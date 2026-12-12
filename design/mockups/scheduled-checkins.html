@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Scheduled check-ins in the conversation</title>
+<style>
+:root {
+  --bg: #ffffff; --bg-2: #f6f6f5; --surface: #ffffff; --side: #fafaf9; --raised: #f4f4f3;
+  --ink: #171717; --ink-2: #3d3d3d; --muted: #6e6e6e; --faint: #959595; --line: #ebebea; --line-2: #dcdcda;
+  --accent: #2f5bea; --accent-soft: rgba(47, 91, 234, 0.08); --accent-line: rgba(47, 91, 234, 0.28);
+  --dot: #7c6cff; --mono: 'SF Mono', ui-monospace, Menlo, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
+[data-theme='dark'] {
+  --bg: #111111; --bg-2: #1a1a1a; --surface: #171717; --side: #141414; --raised: #1d1d1d;
+  --ink: #ededed; --ink-2: #c7c7c7; --muted: #8f8f8f; --faint: #6e6e6e; --line: #262626; --line-2: #333333;
+  --accent: #6d8dff; --accent-soft: rgba(109, 141, 255, 0.12); --accent-line: rgba(109, 141, 255, 0.32);
+  --dot: #8f82ff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg-2); color: var(--ink); font: 13px/1.45 var(--sans); }
+header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+header h1 { font-size: 15px; margin: 0; font-weight: 600; flex: 1; white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+.seg button { font: inherit; border: 0; background: transparent; color: var(--muted); padding: 5px 11px; cursor: pointer; white-space: nowrap; }
+.seg button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
+section.opt { padding: 22px 24px 30px; border-bottom: 1px solid var(--line); }
+.opt > h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+.opt > h2 span { color: var(--faint); font-weight: 500; margin-right: 6px; }
+.opt > p { margin: 0 0 14px; color: var(--muted); max-width: 980px; }
+.pair { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+body.only section.opt:not(.show) { display: none; }
+body.only header { display: none; }
+body.only .pair { flex-wrap: nowrap; gap: 18px; }
+body.only .opt > p { max-width: 1340px; }
+
+.app { width: 960px; height: 560px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); display: grid; grid-template-columns: 250px 1fr; overflow: hidden; }
+.side { background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.logo { font-weight: 700; font-size: 16px; padding: 2px 6px 6px; }
+.newtask { border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 10px; color: var(--muted); background: var(--surface); margin-bottom: 6px; }
+.sec { color: var(--muted); font-size: 12px; padding: 6px 6px 0; white-space: nowrap; }
+.row { padding: 6px 6px 6px 22px; position: relative; border-radius: 8px; }
+.row.sel { background: var(--accent-soft); }
+.row::before { content: ''; position: absolute; left: 8px; top: 12px; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.row.working::before { background: var(--dot); }
+.row b { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .sub { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.main { display: flex; flex-direction: column; overflow: hidden; }
+.bar { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.bar b { flex: 1; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+.bar .ctl { color: var(--muted); border: 1px solid var(--line-2); border-radius: 7px; padding: 3px 9px; font-size: 12px; }
+.turns { flex: 1; padding: 16px 26px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.prompt { align-self: flex-end; max-width: 75%; background: var(--raised); border-radius: 12px; padding: 8px 12px; }
+.by { font-size: 12px; color: var(--muted); white-space: nowrap; display: flex; gap: 5px; align-items: center; }
+.by a { color: var(--accent); text-decoration: none; overflow: hidden; text-overflow: ellipsis; }
+.by .ic { width: 13px; height: 13px; flex: none; }
+.right { align-self: flex-end; }
+.tool { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.ans { color: var(--ink-2); }
+.mono { font-family: var(--mono); font-size: 12px; }
+.composer { margin: 0 26px 16px; border: 1px solid var(--line-2); border-radius: 12px; padding: 8px 10px 10px; background: var(--surface); }
+.composer .ph { color: var(--faint); padding: 6px 2px 0; }
+.cq { display: flex; flex-direction: column; gap: 4px; }
+.cqr { display: flex; gap: 8px; align-items: center; border: 1px dashed var(--line-2); border-radius: 8px; padding: 5px 8px; white-space: nowrap; overflow: hidden; }
+.cqr .tag { color: var(--accent); font-size: 12px; flex: none; }
+.cqr .txt { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; color: var(--ink-2); }
+.cqr .x { color: var(--faint); flex: none; }
+.chip { display: inline-flex; gap: 4px; align-items: center; border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 0 7px; font-size: 11.5px; flex: none; white-space: nowrap; max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+
+
+:root { --warn: #a15c00; --warn-soft: rgba(196,120,0,.09); --ok: #1f7a3d;
+}
+[data-theme='dark'] { --warn: #e0a34a; --warn-soft: rgba(224,163,74,.12); --ok: #5cc581; }
+.ic { width: 13px; height: 13px; flex: none; }
+/* A: a marker across the column, like a date divider */
+.mark { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; margin: 4px 0 -2px; }
+.mark::before, .mark::after { content: ''; flex: 1; height: 1px; background: var(--line-2); min-width: 12px; }
+.mark .t { display: inline-flex; gap: 5px; align-items: center; overflow: hidden; text-overflow: ellipsis; }
+.mark b { color: var(--ink-2); font-weight: 500; }
+.mark.late { color: var(--warn); } .mark.late b { color: var(--warn); }
+.marknote { align-self: center; max-width: 80%; color: var(--muted); font-size: 12.5px; text-align: center; }
+.marknote i { color: var(--ink-2); font-style: normal; }
+/* B: a system card on the left, with the facts */
+.sys { align-self: flex-start; width: 82%; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.sys .head { display: flex; gap: 7px; align-items: center; padding: 7px 12px; font-size: 12.5px; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.sys .head b { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.sys .head .pill { color: var(--ok); font-size: 12px; } .sys.late .head .pill { color: var(--warn); }
+.sys.late { border-color: color-mix(in srgb, var(--warn) 40%, var(--line-2)); }
+.sys .facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; padding: 8px 12px 0; font-size: 12px; }
+.sys .facts span { color: var(--muted); white-space: nowrap; } .sys .facts em { font-style: normal; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sys .body { padding: 6px 12px 8px; color: var(--ink); }
+.sys .foot { display: flex; gap: 6px; align-items: center; padding: 6px 12px; border-top: 1px solid var(--line); background: var(--raised); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.sys .raw { margin: 0 12px 8px; padding: 6px 8px; background: var(--raised); border-radius: 7px; font: 11.5px/1.45 var(--mono); color: var(--muted); }
+.sys .latebox { margin: 0 12px 8px; padding: 6px 9px; border-radius: 7px; background: var(--warn-soft); color: var(--warn); font-size: 12px; }
+/* C: a run of check-ins folds into one wait strip */
+.wait { border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.wait .head { display: flex; gap: 8px; align-items: center; padding: 8px 12px; white-space: nowrap; }
+.wait .head b { font-weight: 600; } .wait .head .m { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.wait .head .chev { width: 13px; height: 13px; color: var(--faint); transform: rotate(90deg); flex: none; }
+.track { display: flex; align-items: center; gap: 0; padding: 0 12px 8px; }
+.track i { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); flex: none; }
+.track i.ok { background: var(--ok); } .track i.now { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.track i.next { background: transparent; border: 1.5px dashed var(--faint); }
+.track s { flex: 1; height: 2px; background: var(--line-2); text-decoration: none; }
+.wait .rows { border-top: 1px solid var(--line); }
+.wait .r { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; padding: 5px 12px; font-size: 12.5px; align-items: baseline; }
+.wait .r + .r { border-top: 1px solid var(--line); }
+.wait .r .tm { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+.wait .r .what { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wait .r .res { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.wait .r.cur .what { color: var(--ink); font-weight: 500; }
+.wait .r.next .what { color: var(--muted); }
+.wait .ctlrow { display: flex; gap: 6px; padding: 6px 12px; border-top: 1px solid var(--line); background: var(--raised); }
+.btn { border: 1px solid var(--line-2); border-radius: 7px; padding: 2px 9px; font-size: 12px; color: var(--ink-2); background: var(--surface); white-space: nowrap; }
+.lnk { color: var(--accent); }
+.phone .sys { width: 94%; }
+.phone { width: 360px; height: 560px; border: 1px solid var(--line-2); border-radius: 30px; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 0 0 6px var(--raised); }
+.phone .bar { padding: 14px 16px 10px; }
+.phone .turns { padding: 12px 14px; }
+.phone .composer { margin: 0 12px 14px; }
+.phone .prompt, .phone .msg { max-width: 88%; }
+</style></head><body>
+<header><h1>Scheduled check-ins: not a user bubble, and say what it is</h1><div class="seg" id="theme"><button data-t="light">Light</button><button data-t="dark">Dark</button></div></header>
+<template id="sidebar">
+  <div class="side">
+    <div class="logo">wisp</div>
+    <div class="newtask">New task</div>
+    <div class="sec">Working</div>
+    <div class="row sel working"><b>Rate limit on /login</b><div class="sub">Checking CI on #1502</div></div>
+    <div class="row"><b>Grid deploy 0.42</b><div class="sub">Scheduled · 02:00</div></div>
+    <div class="sec">Review</div>
+    <div class="row"><b>Fix the reply box on iPad</b><div class="sub">Done · 3 files</div></div>
+  </div>
+</template>
+<svg width="0" height="0" style="position:absolute">
+<symbol id="clock" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="5.8"/><path d="M8 4.8V8l2.2 1.4"/></g></symbol>
+<symbol id="chev" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M6 4l4 4-4 4"/></symbol>
+</svg>
+<section class="opt" id="A"><h2><span>A</span>A marker in the timeline</h2><p>Like a date divider: a thin line across the column with who set it, when, whether it ran on time and how many of the 10 it is; the agent's own note sits under it in small type. The quietest: a check-in reads as an event, not as someone speaking. Late ones turn amber and say why.</p><div class="pair"><div class="app"><div data-side></div><div class="main"><div class="bar"><b>Rate limit on /login</b><span class="ctl">Claude Code</span></div><div class="turns"><div class="prompt">Add a rate limit to /login, open a PR and merge it once CI is green.</div>
+          <div class="tool">✓ Edited 3 files · ✓ Opened PR #1502</div>
+          <div class="ans">PR #1502 is open. CI takes ~15 min; I scheduled a check-in for 01:26.</div>
+<div class="mark"><span class="t"><svg class="ic"><use href="#clock"/></svg><b>Check-in the agent scheduled</b> · set 01:11 · ran 01:26 on time · 1 of 10</span></div>
+<div class="marknote">Its note: <i>“Check CI on #1502; merge on green.”</i> <span class="lnk">Details</span></div>
+<div class="tool">✓ gh pr checks 1502</div>
+          <div class="ans">ubuntu rust and node 22 are green; node 24 still running. Next check-in at 01:41.</div>
+<div class="mark late"><span class="t"><svg class="ic"><use href="#clock"/></svg><b>Check-in, 34 min late</b> · due 01:41 · wisp was off until 02:15</span></div>
+<div class="marknote">Its note: <i>“Check CI on #1502 again.”</i> The agent was told to re-check the state first.</div></div><div class="composer"><div class="ph">Reply…</div></div></div></div><div class="phone"><div class="bar"><b>Rate limit on /login</b></div><div class="turns"><div class="ans">PR #1502 is open. I scheduled a check-in for 01:26.</div>
+<div class="mark"><span class="t"><svg class="ic"><use href="#clock"/></svg><b>Agent check-in</b> · 01:26 · on time</span></div>
+<div class="marknote"><i>“Check CI on #1502; merge on green.”</i></div>
+<div class="tool">✓ gh pr checks 1502</div>
+<div class="ans">Two of three checks green; node 24 still running. Next check-in 01:41.</div>
+<div class="mark late"><span class="t"><svg class="ic"><use href="#clock"/></svg><b>Check-in · 34 min late</b></span></div>
+<div class="marknote"><i>“Check CI on #1502 again.”</i></div></div><div class="composer"><div class="ph">Reply…</div></div></div></div></section>
+<section class="opt" id="B"><h2><span>B</span>A check-in card on the left</h2><p>A card on wisp's side of the column (user bubbles stay on the right): who scheduled it, set/due/ran times, what it's waiting on, the count, the note in full, and a fold with the exact words the agent was sent. Late ones explain that wisp was off and the agent was told to re-check.</p><div class="pair"><div class="app"><div data-side></div><div class="main"><div class="bar"><b>Rate limit on /login</b><span class="ctl">Claude Code</span></div><div class="turns"><div class="prompt">Add a rate limit to /login, open a PR and merge it once CI is green.</div>
+          <div class="tool">✓ Edited 3 files · ✓ Opened PR #1502</div>
+          <div class="ans">PR #1502 is open. CI takes ~15 min; I scheduled a check-in for 01:26.</div>
+<div class="sys"><div class="head"><svg class="ic"><use href="#clock"/></svg><b>Scheduled check-in · set by the agent</b><span class="pill">● on time</span></div>
+<div class="facts"><span>Scheduled</span><em>01:11, for 01:26 (15 min wait)</em><span>Ran</span><em>01:26 · check-in 1 of 10 on this task</em><span>Waiting on</span><em>CI on PR #1502</em></div>
+<div class="body">“Check CI on #1502; merge on green.”</div>
+<div class="foot"><svg class="ic"><use href="#chev"/></svg>What the agent read<span style="flex:1"></span>Next: none scheduled yet</div></div>
+<div class="tool">✓ gh pr checks 1502</div>
+          <div class="ans">ubuntu rust and node 22 are green; node 24 still running. Next check-in at 01:41.</div><div class="sys late" style="display:none"><div class="head"><svg class="ic"><use href="#clock"/></svg><b>Scheduled check-in · set by the agent</b><span class="pill">● 34 min late</span></div>
+<div class="facts"><span>Scheduled</span><em>01:26, for 01:41</em><span>Ran</span><em>02:15 · check-in 2 of 10</em></div>
+<div class="body">“Check CI on #1502 again.”</div>
+<div class="latebox">wisp was off at 01:41, so this ran when it came back. The agent was told to re-check the state before acting.</div>
+<div class="foot" style="display:block;white-space:normal"><div style="display:flex;gap:6px;align-items:center"><svg class="ic" style="transform:rotate(90deg)"><use href="#chev"/></svg>What the agent read</div></div>
+<div class="raw" style="margin-top:8px">(wisp: this is the follow-up you scheduled at 01:26 for 01:41. Carry on from where this conversation left off. It was due at 01:41 but wisp wasn't running then, so it's 34 min late: check the current state…) Check CI on #1502 again.</div></div></div><div class="composer"><div class="ph">Reply…</div></div></div></div><div class="phone"><div class="bar"><b>Rate limit on /login</b></div><div class="turns"><div class="ans">PR #1502 is open. I scheduled a check-in for 01:26.</div>
+<div class="sys"><div class="head"><svg class="ic"><use href="#clock"/></svg><b>Check-in · by the agent</b><span class="pill">● on time</span></div>
+<div class="facts"><span>Set</span><em>01:11 for 01:26</em><span>Ran</span><em>01:26 · 1 of 10</em><span>Waiting on</span><em>CI on #1502</em></div>
+<div class="body">“Check CI on #1502; merge on green.”</div>
+<div class="foot"><svg class="ic"><use href="#chev"/></svg>What the agent read</div></div>
+<div class="tool">✓ gh pr checks 1502</div>
+<div class="ans">Two of three checks green. Next check-in 01:41.</div></div><div class="composer"><div class="ph">Reply…</div></div></div></div></section>
+<section class="opt" id="C"><h2><span>C</span>Check-ins fold into one wait</h2><p>A run of check-ins is one strip titled with what the agent is waiting on: a dot per check-in (green done, blue running, dashed next), each row with its time, note and result, plus Check now and Cancel the waiting. Twenty CI polls take one block instead of twenty.</p><div class="pair"><div class="app"><div data-side></div><div class="main"><div class="bar"><b>Rate limit on /login</b><span class="ctl">Claude Code</span></div><div class="turns"><div class="prompt">Add a rate limit to /login, open a PR and merge it once CI is green.</div>
+<div class="tool">✓ Edited 3 files · ✓ Opened PR #1502</div>
+<div class="ans">PR #1502 is open. Waiting on CI.</div>
+<div class="wait"><div class="head"><svg class="ic"><use href="#clock"/></svg><b>Waiting on CI for #1502</b><span class="m">3 check-ins the agent scheduled · 01:11 → now · 45 min</span><svg class="chev"><use href="#chev"/></svg></div>
+<div class="track"><i class="ok"></i><s></s><i class="ok"></i><s></s><i class="now"></i><s></s><i class="next"></i></div>
+<div class="rows">
+<div class="r"><span class="tm">01:26</span><span class="what">“Check CI on #1502; merge on green.”</span><span class="res">2 of 3 green</span></div>
+<div class="r"><span class="tm">01:41</span><span class="what">“Check CI on #1502 again.”</span><span class="res">node 24 still running</span></div>
+<div class="r cur"><span class="tm">01:56</span><span class="what">“Check CI; merge if green.”</span><span class="res">● working now</span></div>
+<div class="r next"><span class="tm">02:11</span><span class="what">Next one, if this isn’t green</span><span class="res">not set yet</span></div>
+</div>
+<div class="ctlrow"><span class="btn">Check now</span><span class="btn">Cancel the waiting</span><span style="flex:1"></span><span class="btn">What the agent read</span></div></div>
+<div class="tool">● Working · 0:18</div></div><div class="composer"><div class="ph">Reply…</div></div></div></div><div class="phone"><div class="bar"><b>Rate limit on /login</b></div><div class="turns"><div class="ans">PR #1502 is open. Waiting on CI.</div>
+<div class="wait"><div class="head"><svg class="ic"><use href="#clock"/></svg><b>Waiting on CI</b><span class="m">3 check-ins · 45 min</span><svg class="chev"><use href="#chev"/></svg></div>
+<div class="track"><i class="ok"></i><s></s><i class="ok"></i><s></s><i class="now"></i><s></s><i class="next"></i></div>
+<div class="rows">
+<div class="r"><span class="tm">01:26</span><span class="what">“Check CI on #1502…”</span><span class="res">2/3 green</span></div>
+<div class="r"><span class="tm">01:41</span><span class="what">“Check CI again.”</span><span class="res">running</span></div>
+<div class="r cur"><span class="tm">01:56</span><span class="what">“Merge if green.”</span><span class="res">● now</span></div>
+</div>
+<div class="ctlrow"><span class="btn">Check now</span><span class="btn">Cancel</span></div></div>
+<div class="tool">● Working · 0:18</div></div><div class="composer"><div class="ph">Reply…</div></div></div></div></section>
+<section class="opt" id="B2"><h2><span>B</span>Late, with the fold open</h2><p>The same card when wisp was off at the due time.</p><div class="pair"><div style="width:560px;display:flex;flex-direction:column"><div class="sys late"><div class="head"><svg class="ic"><use href="#clock"/></svg><b>Scheduled check-in · set by the agent</b><span class="pill">● 34 min late</span></div>
+<div class="facts"><span>Scheduled</span><em>01:26, for 01:41</em><span>Ran</span><em>02:15 · check-in 2 of 10</em></div>
+<div class="body">“Check CI on #1502 again.”</div>
+<div class="latebox">wisp was off at 01:41, so this ran when it came back. The agent was told to re-check the state before acting.</div>
+<div class="foot" style="display:block;white-space:normal"><div style="display:flex;gap:6px;align-items:center"><svg class="ic" style="transform:rotate(90deg)"><use href="#chev"/></svg>What the agent read</div></div>
+<div class="raw" style="margin-top:8px">(wisp: this is the follow-up you scheduled at 01:26 for 01:41. Carry on from where this conversation left off. It was due at 01:41 but wisp wasn't running then, so it's 34 min late: check the current state…) Check CI on #1502 again.</div></div></div></div></section>
+<script>
+const side = document.getElementById('sidebar');
+document.querySelectorAll('[data-side]').forEach((d) => d.replaceWith(side.content.cloneNode(true)));
+const q = new URLSearchParams(location.search);
+const setTheme = (t) => { document.documentElement.dataset.theme = t; document.querySelectorAll('#theme button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === t))); };
+setTheme(q.get('theme') || 'light');
+document.querySelectorAll('#theme button').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.t)));
+const only = q.get('only');
+if (only) { document.body.classList.add('only'); document.getElementById(only)?.classList.add('show'); }
+</script>
+</body>
+</html>

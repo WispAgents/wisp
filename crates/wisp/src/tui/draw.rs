@@ -616,15 +616,54 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
     };
     let turns = t.turns();
     let mark = app.search.as_ref().filter(|q| !q.is_empty() && app.focus == Zone::Task).map(|q| q.to_lowercase());
-    for turn in &turns {
+    // the agent's own check-ins (resume_later): a run of them is one heading and a line each, the earlier ones' answers
+    // folded away, as the GUI's strip (the owner's pick C)
+    let checks: Vec<Option<String>> = turns.iter().map(check_in).collect();
+    for (k, turn) in turns.iter().enumerate() {
         let id = s(turn, "id");
         let status = s(turn, "status");
         let live = !matches!(status, "done" | "error" | "stopped");
         // a mention reads `@Title`, as the GUI's chip (a terminal can't open it)
-        let prompt = super::mention::plain(s(turn, "prompt"));
-        if !out.is_empty() {
+        let prompt = super::mention::plain(&strip_later_note(s(turn, "by"), s(turn, "prompt")));
+        if let Some(words) = &checks[k] {
+            let first = k == 0 || checks[k - 1].is_none();
+            let last = checks.get(k + 1).is_none_or(Option::is_none);
+            if first {
+                if !out.is_empty() {
+                    out.push((Line::from(""), None));
+                }
+                let n = checks[k..].iter().take_while(|c| c.is_some()).count();
+                // what the agent waits on, as it last said it (resume_later's `waitingOn`), as the GUI's strip title
+                let waiting = turns[k..k + n]
+                    .iter()
+                    .rev()
+                    .find_map(|t| t.pointer("/ext/wisp.later/checkIn/waitingOn").and_then(Value::as_str).filter(|w| !w.trim().is_empty()));
+                let count = if n == 1 { "1 check-in".to_owned() } else { format!("{n} check-ins") };
+                let head = match waiting {
+                    Some(w) => format!("Waiting on {} · {count}", w.trim()),
+                    None if n == 1 => "A check-in the agent scheduled".to_owned(),
+                    None => format!("{n} check-ins the agent scheduled"),
+                };
+                out.push((Line::from(Span::styled(format!(" {} {head}", gl.pick("◷", "@")), Style::default().fg(th.accent_ink))), None));
+            }
+            let when = ago(app.now, turn.get("started_at").and_then(Value::as_i64).unwrap_or(0));
+            let result = if live {
+                "working now".to_owned()
+            } else if matches!(status, "error" | "stopped") {
+                "stopped".to_owned()
+            } else {
+                turn.pointer("/presentation/blocks/0/title").and_then(Value::as_str).unwrap_or("done").to_owned()
+            };
+            let line = format!("   {when:>4}  {words}  · {result}");
+            out.push((Line::from(Span::styled(cut(&line, wu), th.dim())), None));
+            if !last {
+                continue;
+            }
+            out.push((Line::from(""), None));
+        } else if !out.is_empty() {
             out.push((Line::from(""), None));
         }
+        let prompt = if checks[k].is_some() { String::new() } else { prompt };
         if let Some(m) = message_from(app, s(turn, "by")) {
             // a message another task sent (ADR-0184): who sent it, over its words
             out.push((Line::from(Span::styled(format!(" {}", cut(&m, wu.saturating_sub(1))), Style::default().fg(th.accent_ink))), None));
@@ -1213,6 +1252,32 @@ fn view(f: &mut Frame<'_>, app: &App, id: &str, r: Rect) {
         lines.extend(wrap_all(detail.collect(), w).into_iter().take(detail_h));
     }
     f.render_widget(Paragraph::new(lines), inner);
+}
+
+/// wisp.later's note to the agent before a follow-up's words (`(wisp: this is the follow-up … scheduled …)`), dropped:
+/// the transcript shows what the follow-up says.
+fn strip_later_note(by: &str, prompt: &str) -> String {
+    const NOTE: &str = "(wisp: this is the follow-up ";
+    if by != "later" || !prompt.starts_with(NOTE) {
+        return prompt.to_owned();
+    }
+    prompt.find(')').map_or_else(|| prompt.to_owned(), |i| prompt[i + 1..].trim_start().to_owned())
+}
+
+/// A check-in the agent scheduled for itself (`by: "later"`, later's `ext["wisp.later"].checkIn.by == "agent"`, or
+/// an older turn's note saying "you scheduled"): its own words' first line.
+fn check_in(turn: &Value) -> Option<String> {
+    if s(turn, "by") != "later" {
+        return None;
+    }
+    let stamp = turn.get("ext").and_then(|e| e.get("wisp.later")).and_then(|l| l.get("checkIn"));
+    let mine = stamp.map_or_else(|| s(turn, "prompt").starts_with("(wisp: this is the follow-up you scheduled"), |c| s(c, "by") == "agent");
+    if !mine {
+        return None;
+    }
+    let words =
+        stamp.map(|c| s(c, "text").to_owned()).filter(|t| !t.is_empty()).unwrap_or_else(|| strip_later_note("later", s(turn, "prompt")));
+    Some(words.lines().next().unwrap_or("").trim().to_owned())
 }
 
 /// A message another task sent (ADR-0184, `by: "task:<id>"`): "Message from <its title>", or its short id once it's gone.

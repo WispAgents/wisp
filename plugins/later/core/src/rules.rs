@@ -63,6 +63,16 @@ pub fn text_of(t: Option<&str>, what: &str) -> Result<String> {
     Ok(clip(s, TEXT_MAX))
 }
 
+/// What a follow-up waits on, as its check-ins' title: its first line, trimmed, at most `WAITING_MAX` characters;
+/// none when empty.
+pub fn waiting_on_of(w: Option<&str>) -> Option<String> {
+    let line = w.unwrap_or("").lines().next().unwrap_or("").trim();
+    (!line.is_empty()).then(|| clip_dots(line, WAITING_MAX))
+}
+
+/// The longest "waiting on" kept: a title, not a message.
+pub const WAITING_MAX: usize = 80;
+
 /// A plan's title: its prompt's first line, 80 characters.
 pub fn title_of(prompt: &str) -> String {
     clip(prompt.lines().next().unwrap_or(""), 80)
@@ -109,6 +119,7 @@ pub fn new_entry(id: String, task: &Task, meta: &TaskMeta, pending: usize, a: &A
         held: a.held.clone(),
         limit: a.limit.clone().filter(|_| wisp),
         attachments,
+        waiting_on: waiting_on_of(a.waiting_on.as_deref()),
     })
 }
 
@@ -165,6 +176,12 @@ pub fn on_turn(meta: &TaskMeta, by: Option<&str>) -> (TaskMeta, Option<SentMeta>
         next.for_later = None;
     }
     (next, sent)
+}
+
+/// Later's slot on the turn a follow-up started (`ext["wisp.later"]`): `checkIn`, who scheduled it, when, for when,
+/// whether it ran late and its own words. The task page draws the turn as a check-in from it, not as the user's words.
+pub fn check_in_ext(sent: &SentMeta) -> Value {
+    serde_json::json!({ "checkIn": sent })
 }
 
 /// A reminder comes due: the task comes back to Needs you (v1 fire with remind). → (reminder, new state)

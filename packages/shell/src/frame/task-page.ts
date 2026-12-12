@@ -33,6 +33,7 @@ import { placeIn, taskSteps, type TaskSteps } from './task-step.ts';
 import { isStub, turnOpener } from './turn-window.ts';
 import { NOTICE_KINDS, ledgerTurn } from './ledger-turns.ts';
 import { taskSender } from './task-message.ts';
+import { checkInRuns, type RunPlace } from './check-ins.ts';
 import type { LedgerTurn } from '@wisp/ui/pure';
 import { TELEMETRY_TOPIC, feedbackOn } from './feedback-on.ts';
 import type { EventRow, TurnBody, TurnRow } from './task-rows.ts';
@@ -207,6 +208,21 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   const { leave, stepsOpen, setTaskTranscript, showStream, stepsShown, fold, showEarlier, wholeNow, toEnd, onBodyScroll } = useTaskPlace({
     shell, key, onBack: props.onBack, chat, built, turns, bodyEl: () => bodyEl, scrollCtrl: () => scrollCtrl,
   });
+  // the agent's own check-ins among the turns shown: a run of them is one strip, each one's answer behind its row but
+  // the last's (check-ins.ts; the owner's pick C). The shown turns only: a few, and re-read as they change
+  const runs = createMemo(() => checkInRuns(fold().shown));
+  const [checkInsOpen, setCheckInsOpen] = createSignal<ReadonlySet<string>>(new Set());
+  const checkIns = {
+    runOf: (id: string): RunPlace | undefined => runs().get(id),
+    open: (id: string): boolean => checkInsOpen().has(id),
+    toggle: (id: string): void => {
+      setCheckInsOpen((o) => {
+        const n = new Set(o);
+        if (!n.delete(id)) n.add(id);
+        return n;
+      });
+    },
+  };
   // the older turns came as stubs (v1 #788): opening one asks for only that turn
   const opener = turnOpener({
     scope,
@@ -399,6 +415,6 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     openLedgerTurn, openOf, findEnvs, drawnRows, finding, copyTurn, findTurns, closeFind, goFind, chatStepsOf,
     ledger, nav, harnessView, clients, shellHome, attachmentUrl, projects, placeChips, side, sideNewest, openFork,
     steps, stepTo, harnessName, setPaneWide, lastTurn, toggleTranscript, hasPr, diff, toShip, askStop, setStopAsk, stopping,
-    setRestoreAsk, restoring, asks, more, onMore, headBar, unsent,
+    setRestoreAsk, restoring, asks, more, onMore, headBar, unsent, checkIns,
   };
 }

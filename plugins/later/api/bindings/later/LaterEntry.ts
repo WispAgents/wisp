@@ -13,4 +13,9 @@ goal?: number, held?: LaterHeld, limit?: LimitRef,
 /**
  * the runtime's attachments, passed through whole when it goes
  */
-attachments?: Array<unknown>, };
+attachments?: Array<unknown>, 
+/**
+ * what the agent waits on, in its words ("CI on #1502", `resume_later`'s `waitingOn`): its check-ins' title on
+ * the task page. Additive (2026-12-12).
+ */
+waitingOn?: string, };
