@@ -14,6 +14,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Sorting tasks shows a clean line where the task will land.** The line bent down around the row's rounded corners;
+  it's now one straight, round-capped line on the edge between the rows.
+
+## [1.0.0-alpha.39] - 2026-12-12
+
+### Fixed
+
 - **A grid sandbox task's app shows in Preview, Design mode and Watch.** 1.0.0-alpha.38 opened a sandbox task's page as
   if it ran here, but on a grid sandbox (and a task on your wisp Cloud computer) the page said *The wisp on Sandbox is
   too old*, even on the newest wisp: the part that serves the page there wasn't in the set of features a grid box
@@ -25,8 +32,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Clicking a task in the list no longer scrolls the list.** A row you click (or right-click) is already on
   screen, so the list stays where it is; moving with the keyboard (j / k), the palette or a link still brings the
   task's row into view.
-- **Sorting tasks shows a clean line where the task will land.** The line bent down around the row's rounded corners;
-  it's now one straight, round-capped line on the edge between the rows.
 
 ## [1.0.0-alpha.38] - 2026-12-11
 
