@@ -21,7 +21,10 @@ export { isStub, keepTurnsWhole, turnTopic, turnsTopic } from './frame/turn-wind
 export { useNow } from './clock.ts';
 // the harness · model picker New task uses, for any plugin that picks a runner (a trigger, a crew member's job)
 export { RunnerPicker } from './frame/RunnerPicker.tsx';
-export { canPopOut, popOut } from './frame/pop-out.ts';
+export { canPopOut, popOut, undockTask } from './frame/pop-out.ts';
+export { canUndock, openTaskWindow } from './frame/task-window.ts';
+export { keepWindow, keepWindowFlag, ownWindow } from './frame/solo.ts';
+export { dockTask } from './frame/task-window.ts';
 export { useRunWords, type RunIds } from './frame/use-run-words.ts';
 export type { Runner } from './frame/runner.ts';
 export { detectPlatform, nullPlatform, browserPlatform, desktopPlatform, androidPlatform, iosPlatform } from './platform/index.ts';

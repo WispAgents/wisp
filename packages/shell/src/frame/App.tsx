@@ -76,7 +76,8 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
     });
   } else if (!homeIn()) void loadHome().then(() => setHomeIn(true), () => setHomeIn(true));
   // the desktop app on a Mac: the page is the title bar (Stage's titlebar, the platform's drag regions)
-  const titlebar = shell.platform.titlebar === 'mac' ? 'mac' : undefined;
+  // (a task's own window is a popup with the system's title bar: desktop main.rs on_new_window, ADR-0211)
+  const titlebar = shell.platform.titlebar === 'mac' && shell.taskWindow !== true ? 'mac' : undefined;
   onMount(() => onCleanup(shell.platform.dragRegions(document.body)));
   // a phone's New task page: Esc goes back to the list (unless a menu or dialog took the key: defaultPrevented, overlays)
   onMount(() => {
@@ -161,12 +162,14 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
     const s = nav().side;
     return nav().layout === 'split' && nav().main.kind === 'task' && s.kind === 'view' && shell.view(s.id)?.focus === true;
   };
-  const listOpen = (): boolean => !focus() && listShown(listSet(), nav().layout === 'split' && hasSide(), win());
+  // a task's own window (ADR-0211, Undock): the task alone, never the list beside it
+  const alone = shell.taskWindow === true;
+  const listOpen = (): boolean => !alone && !focus() && listShown(listSet(), nav().layout === 'split' && hasSide(), win());
   const savedList = useSignal(() => shell.sidebar.width());
   const savedPanel = useSignal(() => shell.client.settings.get('shell.panel.width')());
   const [dragList, setDragList] = createSignal<number>();
   const [dragPanel, setDragPanel] = createSignal<number>();
-  const railPx = (): number => (shell.platform.phone ? 0 : 64);
+  const railPx = (): number => (shell.platform.phone || alone ? 0 : 64);
   const sideOpen = (): boolean => nav().layout === 'split' && hasSide();
   const wantList = (): number => dragList() ?? (typeof savedList() === 'number' ? (savedList() as number) : SIDE_W);
   const wantPanel = (): number => {
@@ -208,9 +211,11 @@ export function App(props: { readonly clients: Clients; readonly recent: Readabl
       <Stage
         layout={nav().layout}
         page={page()}
-        rail={<Rail />}
+        // a task's own window has no crew rail (ADR-0211)
+        rail={alone ? undefined : <Rail />}
         // the phone apps draw the platform's bar and the FAB in place of v1's head and New task row (step 13)
-        head={phone ? <PhoneHead filter={filter} /> : <Head filter={filter} setFilter={setFilter} />}
+        // a task's own window: no list, so none of the list's head either (its fold button would do nothing)
+        head={alone ? null : phone ? <PhoneHead filter={filter} /> : <Head filter={filter} setFilter={setFilter} />}
         list={
           <>
             {phone ? <PhoneListTop onNew={onNew} /> : <SidebarTop onNew={onNew} homeOn={homeOn()} />}

@@ -7,7 +7,7 @@
 import { render } from 'solid-js/web';
 import type { JSX } from 'solid-js';
 import { computed, effect, signal, untracked, type Client, type PeerId, type PluginClient, type Readable } from '@wisp/client';
-import { soloWindow } from './frame/solo.ts';
+import { soloWindow, taskWindow } from './frame/solo.ts';
 import { afterFirstScreen as afterFirstScreenKit, fileSaver, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPlatformStyles, pageTransition, setMotion, type KitString, type Toaster } from '@wisp/ui';
 import type { ComputerGroup, PluginUiDef, PromptBox, SendHold, SendHoldAsk, SettingsPaneDef, ShellApi, ShellContext } from './contract.ts';
 import { namespaceOf } from './define.ts';
@@ -266,6 +266,8 @@ export function createShell(o: ShellOptions): Shell {
     platform,
     // ADR-0182: a side pane in a window of its own (Design mode undocked): the same page, drawing that pane alone
     solo: soloWindow(),
+    // ADR-0211: a task in a window of its own (Undock): the same page, the task without the rail and the list
+    ...(taskWindow() && { taskWindow: true }),
     ...(o.tasksReady && { tasksReady: o.tasksReady }),
     ...(o.computerGroups && { computerGroups: o.computerGroups }),
     theme: { pref: theme.pref, resolved: theme.resolved, set: theme.set },

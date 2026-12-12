@@ -38,6 +38,11 @@ function side(e: DragEvent, el: HTMLElement): 'before' | 'after' {
 const blank: HTMLImageElement | undefined =
   typeof Image === 'undefined' ? undefined : Object.assign(new Image(1, 1), { src: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' });
 
+/** Drops the browser's snapshot of the dragged item (see `blank`). */
+export function noPreview(e: DragEvent): void {
+  if (blank) e.dataTransfer?.setDragImage?.(blank, 0, 0);
+}
+
 /** The attributes that make item `id` of list `list` (its ids in order: `ids()`) draggable; none without `on`. */
 export function reorderable(list: string, id: string, ids: () => readonly string[], on: OnReorder | undefined): ReorderAttrs {
   if (!on) return {};
@@ -55,7 +60,7 @@ export function reorderable(list: string, id: string, ids: () => readonly string
     onDragStart: (e: DragEvent) => {
       e.dataTransfer?.setData(typeOf(list), id);
       if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
-      if (blank) e.dataTransfer?.setDragImage?.(blank, 0, 0);
+      noPreview(e);
       (e.currentTarget as HTMLElement | null)?.setAttribute('data-dragging', '');
     },
     onDragOver: (e: DragEvent) => {

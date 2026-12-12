@@ -721,6 +721,9 @@ export interface ShellContext {
   /** added 2026-12-06 (additive, ADR-0182): this window shows one side pane alone (a pane popped out with
    *  `popOut(shell, side)` from @wisp/shell) */
   readonly solo?: boolean;
+  /** added 2026-12-12 (additive, ADR-0211): this window shows one task alone, without the crew rail and the task list
+   *  (a task undocked with `undockTask(shell, id)` from @wisp/shell) */
+  readonly taskWindow?: boolean;
   /** the list beside the task (split view): `[` folds it */
   readonly sidebar: { open(): boolean; toggle(): void; width(): number; setWidth(px: number): void };
   /** added 2026-11-11 (additive): the project the list shows, set by the top bar's chips ('all', or a project's id);
