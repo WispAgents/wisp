@@ -175,7 +175,7 @@ fake agents; medians of 5 rounds):
 
 The app's first screen loads 175.4 KB of JavaScript on desktop and 165.5 KB as the phone app (brotli, `node
 tools/budgets.ts` on a fresh build). CI fails a pull request that goes over 176.5 KB and 166.5 KB; the goal is 120 KB
-(ADR-0011, ADR-0105, ADR-0194, ADR-0207, ADR-0212). The server budgets above are gated in CI too, on Linux.
+(ADR-0011, ADR-0105, ADR-0194, ADR-0207, ADR-0213). The server budgets above are gated in CI too, on Linux.
 
 ## Privacy and telemetry
 

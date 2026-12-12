@@ -1,10 +1,10 @@
-# ADR-0212: the first-screen JS budgets make room for Undock
+# ADR-0213: the first-screen JS budgets make room for Undock
 
 - Status: accepted
 - Date: 2026-12-12
 - Source: PR #1500 (Undock, ADR-0211) red on `quick / node (ubuntu-latest, node 22)`'s `npm run budgets`; owner,
   2026-12-12: "Write ADR-0212 raising the first-screen JS budgets by 1 KB (desktop 176.5, phone 166.5) like ADR-0207,
-  naming the next cut".
+  naming the next cut" (numbered 0213: #1503 merged its own ADR-0212 first).
 - Changes: ADR-0207's first-screen JS ratchets, desktop 175.5 → 176.5 KB br and phone 165.5 → 166.5 KB br. The CSS
   ratchets (30.5 / 41.5), initial JS (120) and initial CSS (30.5) stay as they are.
 

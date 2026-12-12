@@ -20,6 +20,7 @@ import { fromPoint, underBox } from './menu-anchor.ts';
 import { Flyout, flyoutPointer, type FlyContext } from './menu-flyout.tsx';
 import { leavesOnClose } from '../motion/leave.ts';
 import { tapOutsideCloses } from './menu-outside.ts';
+import { layerRef, mountOf, strategyOf, useLayerHost } from './layer-host.ts';
 
 const BACK = 'menu:back';
 
@@ -37,6 +38,8 @@ interface MenuState {
   readonly fly: Accessor<FlyContext | undefined>;
   /** a row chosen from outside Zag (Enter in a submenu's filter): the menu closes, as a click on it would */
   readonly choose: (value: string) => void;
+  /** the Dialog or Sheet it opens from (⌘P's Switch project, a dialog's More), else none: the page (./layer-host.ts) */
+  readonly host: Accessor<HTMLElement | undefined>;
 }
 
 const firstItem = (items: readonly MenuEntry[]): string | undefined => {
@@ -50,10 +53,11 @@ const firstItem = (items: readonly MenuEntry[]): string | undefined => {
   return undefined;
 };
 
-function flyContext(parent: menu.Service, onSelect: (value: string) => void, kids: Set<() => void>): FlyContext {
+function flyContext(parent: menu.Service, onSelect: (value: string) => void, kids: Set<() => void>, host: Accessor<HTMLElement | undefined>): FlyContext {
   return {
     parent,
     onSelect,
+    host,
     adopt: (close) => {
       kids.add(close);
       return () => kids.delete(close);
@@ -76,12 +80,12 @@ function anchorOf(props: MenuPlace) {
   return props.below !== undefined ? { getAnchorRect: underBox(props.below) } : {};
 }
 
-function positioningOf(at: 'pointer' | undefined, props: MenuPlace, look: string) {
+function positioningOf(at: 'pointer' | undefined, props: MenuPlace, look: string, host: HTMLElement | undefined) {
   const base = at === 'pointer' ? { placement: 'bottom-start' as const, gutter: 0, flip: false, overlap: true, overflowPadding: 8 } : { placement: props.placement ?? 'bottom-start', gutter: 4, overlap: true, overflowPadding: 8, ...anchorOf(props) };
-  return { ...base, ...(look !== 'web' && { strategy: 'fixed' as const }) };
+  return { ...base, ...(look !== 'web' && { strategy: 'fixed' as const }), ...strategyOf(host) };
 }
 
-function useMenu(props: MenuBaseProps & MenuPlace, at?: 'pointer'): MenuState {
+function useMenu(props: MenuBaseProps & MenuPlace, at: 'pointer' | undefined, control: () => Element | null | undefined): MenuState {
   const id = createUniqueId();
   const [chosen, setPane] = createSignal<string | undefined>();
   const [width, setWidth] = createSignal<string | undefined>();
@@ -104,6 +108,8 @@ function useMenu(props: MenuBaseProps & MenuPlace, at?: 'pointer'): MenuState {
   let api: Accessor<menu.Api> = () => {
     throw new Error('menu: not connected');
   };
+  // inside the Dialog or Sheet its trigger sits in (./layer-host.ts); read once api is connected
+  const host = useLayerHost(control, () => api().open);
   // in or out of a submenu: the first of its items lit (or, coming back, the row that opened it)
   const drill = (value: string | undefined): void => {
     const was = pane();
@@ -134,16 +140,16 @@ function useMenu(props: MenuBaseProps & MenuPlace, at?: 'pointer'): MenuState {
       else setFlying(flyoutPointer(look()));
       props.onOpenChange?.(d.open);
     },
-    positioning: positioningOf(at, props, look()),
+    positioning: positioningOf(at, props, look(), host()),
   }));
   api = createMemo(() => menu.connect(service, normalizeProps));
   onCleanup(tapOutsideCloses({ open: () => api().open, close: () => api().setOpen(false) }));
-  const ctx = flyContext(service, (v) => props.onSelect(v), kids);
+  const ctx = flyContext(service, (v) => props.onSelect(v), kids, host);
   const choose = (value: string): void => {
     api().setOpen(false);
     props.onSelect(value);
   };
-  return { api, pane, drill, width, setBox: (el) => (box = el), reset, fly: () => (flying() ? ctx : undefined), choose };
+  return { api, pane, drill, width, setBox: (el) => (box = el), reset, fly: () => (flying() ? ctx : undefined), choose, host };
 }
 
 function Item(props: { readonly api: menu.Api; readonly item: MenuItem; readonly part: PartName; readonly iconCol?: boolean }): JSX.Element {
@@ -311,7 +317,7 @@ function MenuContent(props: { readonly state: MenuState; readonly items: readonl
     e.stopPropagation();
   };
   return (
-    <Portal>
+    <Portal mount={mountOf(props.state.host())} ref={layerRef}>
       <div {...api().getPositionerProps()} data-kit="positioner" ref={(el) => el.addEventListener('keydown', keys, true)}>
         <div
           {...api().getContentProps()}
@@ -361,7 +367,9 @@ export interface MenuMachineProps {
 }
 
 export function MenuMachine(props: MenuMachineProps): JSX.Element {
-  const state = useMenu(props.base, props.at);
+  // the right-click area, or the button
+  const control = (): Element | null | undefined => (props.at === 'pointer' ? props.area?.() : document.getElementById(String(state.api().getTriggerProps().id ?? '')));
+  const state = useMenu(props.base, props.at, control);
   props.bind(() => (props.at === 'pointer' ? state.api().getContextTriggerProps() : state.api().getTriggerProps()) as Record<string, unknown>);
   onMount(() => {
     // a right-click on another row re-anchors the open menu at its top level

@@ -8,6 +8,7 @@ import * as tooltip from '@zag-js/tooltip';
 import { normalizeProps, useMachine } from '@zag-js/solid';
 import { createMemo, createUniqueId, onCleanup, Show, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { layerRef, mountOf, strategyOf, useLayerHost } from './layer-host.ts';
 import { sub, type KitProps, type PartName, type WithChildren } from '../core/props.ts';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import { useGestureHost } from '../gestures/host.tsx';
@@ -57,11 +58,14 @@ function OnPhone(props: TooltipProps): JSX.Element {
 
 function Hover(props: TooltipProps): JSX.Element {
   const id = createUniqueId();
+  let anchor: HTMLSpanElement | undefined;
+  // inside the Dialog or Sheet it sits in (./layer-host.ts): on the page, the surface hides it from screen readers
+  const host = useLayerHost(() => anchor, () => api().open);
   const service = useMachine(tooltip.machine, () => ({
     id,
     openDelay: props.openDelay ?? 400,
     closeDelay: 100,
-    positioning: { placement: props.placement ?? 'top', gutter: 6 },
+    positioning: { placement: props.placement ?? 'top', gutter: 6, ...strategyOf(host()) },
     ...(props.disabled === undefined ? {} : { disabled: props.disabled }),
     ...(props.open === undefined ? {} : { open: props.open }),
   }));
@@ -71,11 +75,11 @@ function Hover(props: TooltipProps): JSX.Element {
   const trigger = (): JSX.HTMLAttributes<HTMLSpanElement> => api().getTriggerProps() as JSX.HTMLAttributes<HTMLSpanElement>;
   return (
     <>
-      <span {...trigger()} data-kit="tooltip-trigger" data-part={sub(part(), 'trigger')}>
+      <span {...trigger()} ref={(el) => (anchor = el)} data-kit="tooltip-trigger" data-part={sub(part(), 'trigger')}>
         {props.children}
       </span>
       <Show when={api().open}>
-        <Portal>
+        <Portal mount={mountOf(host())} ref={layerRef}>
           <div {...api().getPositionerProps()} data-kit="tooltip-positioner">
             <div {...api().getContentProps()} data-kit="tooltip" data-part={part()} data-card={props.card ? '' : undefined} aria-label={props.card ? props.content : undefined}>
               <Show when={props.card} fallback={<span>{props.content}</span>}>{(card) => card()()}</Show>

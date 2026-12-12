@@ -41,7 +41,7 @@ export const FIRST_SCREEN_BUDGETS: Readonly<Record<Look, LookBudget>> = {
   // ADR-0194: 174 until the grip drag and the @ / menu leave the first screen (then back to 173)
   // ADR-0207: 175.5 / 165.5 JS and 30.5 / 41.5 CSS until ADR-0194's cut and the Watch and fallback-feed CSS leave
   // the first screen (then back to 174 / 164 and 30 / 41)
-  // ADR-0212: JS 176.5 / 166.5 for Undock until ADR-0207's cut and the task window's own lazy frame land (then back
+  // ADR-0213: JS 176.5 / 166.5 for Undock until ADR-0207's cut and the task window's own lazy frame land (then back
   // to 175.5 / 165.5, and on to ADR-0207's numbers)
   desktop: { jsBr: 176.5 * 1024, cssBr: 30.5 * 1024 },
   phone: { jsBr: 166.5 * 1024, cssBr: 41.5 * 1024 }, // CSS: ADR-0138, ADR-0207
