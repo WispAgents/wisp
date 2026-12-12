@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64.workspace = true
+reqwest.workspace = true
 schemars.workspace = true
 wisp-resources-api.workspace = true
 wisp-kernel.workspace = true

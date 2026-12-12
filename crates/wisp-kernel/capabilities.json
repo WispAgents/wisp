@@ -60,6 +60,7 @@
         { "permission": "runtime:projectTest", "why": "set a project's test command (wisp runs it, in a factory's checks without asking): the user does" },
         { "permission": "machines:call", "why": "call another computer's wisp directly: run one of its own commands there instead (a tool's peer)" },
         { "permission": "machines:forward", "why": "open a port of another computer on this one: the app does, to show a task's page" },
+        { "permission": "machine:page", "why": "open a page on this computer's loopback through the link: the wisp that keeps this computer does, to show a task's page" },
         { "permission": "machines:add", "why": "add a machine: the user does" },
         { "permission": "machines:remove", "why": "remove a machine: the user does" },
         { "permission": "machines:update", "why": "change a machine: the user does" },

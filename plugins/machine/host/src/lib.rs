@@ -1,11 +1,14 @@
 //! wisp.machine: This Mac. The plugin wires `this_mac` (sampling, the load guard, the routes of v1
 //! routes/machine.js), `hold` (the before:run limit guard) and `watch` (GET /sessions/:id/watch) to the
-//! kernel, the proc service and HTTP.
+//! kernel, the proc service and HTTP; and `pages` with `page_sockets` (a page on this computer's loopback, its websocket
+//! included, for the wisp that keeps this computer: ADR-0212).
 
 mod calls;
 mod hold;
 mod index;
 mod kinds;
+mod page_sockets;
+mod pages;
 mod procs;
 mod rows;
 mod stopping;
@@ -27,6 +30,8 @@ impl Plugin for MachinePlugin {
         this_mac::setup(s);
         hold::setup(s);
         watch::setup(s);
+        pages::register(s);
+        page_sockets::register(s);
         Ok(())
     }
 }

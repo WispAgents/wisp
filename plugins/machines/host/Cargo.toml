@@ -26,6 +26,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 wisp-kernel.workspace = true
+wisp-machine-api.workspace = true
 wisp-machines-api = { path = "../api" }
 wisp-machines-core = { path = "../core" }
 wisp-proc.workspace = true

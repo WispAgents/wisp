@@ -363,6 +363,8 @@ mod tests {
             |set: &str, p: &str| wisp_kernel::caps::allowed(&Caller { set: set.into(), session: None, plugin: None, surface: None }, p);
         // a hub's machines are its own sandboxes: its people reach them (a box's person never reaches a machine)
         assert!(may("hub:owner", "machines:add") && may("hub:member", "machines:list") && !may("box", "machines:list"));
+        // a box or a sandbox shows its pages to the wisp that keeps it (ADR-0212); an agent never opens one through the link
+        assert!(may("box", "machine:page") && may("user:full", "machine:page") && !may("agent:session", "machine:page"));
         assert!(!may("hub:owner", "grid-client:computer") && !may("hub:owner", "update:apply"));
         // a person's own box with sandboxes on: its sandboxes are machines it reaches, the rest as a box (ADR-0192)
         assert!(may("box:sandboxes", "machines:update") && may("box:sandboxes", "sandbox:launch"));
