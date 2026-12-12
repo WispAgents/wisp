@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   together under Waiting, after Working: a shipped PR on its way to land, a check-in its agent scheduled, a CI run it
   waits on, a scheduled task or reminder. What comes soonest leads, then the rest, latest first; your manual order
   still wins. The same in the fallback list and `wisp tui`.
+- **On a phone, a task's PRs and runs are one line over the reply box.** Each PR and each GitHub Actions run it follows
+  is a small chip in its colour (`#812`, `Deploy site`, `+2`), with Merge at the end, instead of a card each. Tap the line
+  to see every PR and run card in one sheet.
 
 ### Fixed
 
@@ -18,9 +21,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   a release) or a PR's checks and ended its turn, the task sat in Needs you while the run went on. It now waits in
   Scheduled (the list, Home, the crew feed and `wisp tui`), its row says "Waiting on release #232", and it comes back
   to Needs you when the run ends and wakes it, or straight away if its report asks you something.
-- **The phone's run card matches the PR card over the reply box.** On Android and iPhone, the GitHub Actions run line
-  under the PR line had the default card's padding (taller, icon and title further in); it now has the PR line's
-  slim card, gap and icon and title edges.
 
 ## [1.0.0-alpha.40] - 2026-12-12
 

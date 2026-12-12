@@ -224,6 +224,12 @@
   "wisp.ship.runs.passedJobs.one": "{count} job passed",
   "wisp.ship.runs.passedJobs.other": "{count} jobs passed",
   "wisp.ship.runs.foldPassed": "Hide the passed jobs",
-  "wisp.ship.runs.dockMore": "{run} +{count}",
-  "wisp.ship.runs.linkHint": "Click to open the run on GitHub"
+  "wisp.ship.runs.linkHint": "Click to open the run on GitHub",
+  "wisp.ship.dock.pr": "PR {label}",
+  "wisp.ship.dock.prs.one": "{count} PR",
+  "wisp.ship.dock.prs.other": "{count} PRs",
+  "wisp.ship.dock.runs.one": "{count} run",
+  "wisp.ship.dock.runs.other": "{count} runs",
+  "wisp.ship.dock.sheet.one": "PR and runs",
+  "wisp.ship.dock.sheet.other": "PRs and runs"
 }

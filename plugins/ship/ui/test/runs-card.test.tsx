@@ -84,12 +84,14 @@ test('the_wake_switch_runs_ship_run_wake_with_the_runs_ref', () => {
   stop();
 });
 
-test('on_a_phone_the_run_that_needs_eyes_is_one_line_on_the_reply_box_and_no_card_sits_over_the_turns', () => {
+test('on_a_phone_the_runs_are_one_line_of_chips_on_the_reply_box_and_no_card_sits_over_the_turns', () => {
   const failed = run({ id: 9, number: 47, workflow: 'Deploy', status: 'completed', conclusion: 'failure', attachedAt: 1 });
   const { host, stop } = mount(true, [run({}), failed]);
   expect(host.querySelector('[data-part="ship.runs"]')).toBeNull();
-  const dock = host.querySelector('[data-part="ship.runDock"]');
-  // the failed run over the running one, and how many more the sheet has
-  expect(dock?.textContent).toContain('Deploy · run #47 +1');
+  // pick B (2026-12-12): a chip per run, the failed one first, in its tone; the whole line is one tap target
+  const chips = [...host.querySelectorAll('[data-part="ship.runDock.chip"]')];
+  expect(chips.map((c) => c.textContent)).toEqual(['Deploy', 'Release']);
+  expect(chips.map((c) => c.getAttribute('data-tone'))).toEqual(['bad', 'warn']);
+  expect(host.querySelector('[data-part="ship.runDock.hit"]')?.getAttribute('aria-label')).toBe('2 runs');
   stop();
 });
