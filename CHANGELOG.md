@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **The phone's run card matches the PR card over the reply box.** On Android and iPhone, the GitHub Actions run line
+  under the PR line had the default card's padding (taller, icon and title further in); it now has the PR line's
+  slim card, gap and icon and title edges.
+
 ## [1.0.0-alpha.40] - 2026-12-12
 
 ### Added
