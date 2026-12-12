@@ -143,6 +143,8 @@ export interface ShipSession {
   readonly overlap?: string;
   /** GitHub Actions runs it follows (ADR-0176: `wisp_run`, a pasted run link) */
   readonly runs?: readonly AttachedRun[];
+  /** PRs whose checks its agent waits on (`wisp_pr` with `wait`): the task wakes when they finish */
+  readonly waits?: readonly { readonly url: string; readonly number: number; readonly since: number }[];
 }
 
 /** One job of a run (plugins/ship/api/bindings/ship/RunJob.ts). */

@@ -248,12 +248,11 @@ impl Plugin for ShipPlugin {
         commands(s, &self.slot);
         follow_commands(s, &self.slot);
         agent::register(s, &self.slot);
-        let runs_flag = run_wire::Flag::default();
-        run_wire::register(s, &self.slot, &runs_flag);
+        run_wire::register(s, &self.slot);
         let known = wire::register(s, &self.slot);
         let slot = self.slot.clone();
         s.on_start(move |ctx| {
-            let (known, runs_flag) = (known.clone(), runs_flag.clone());
+            let known = known.clone();
             async move {
                 let proc = ctx.service::<Proc>()?;
                 let shipper = Shipper {
@@ -271,7 +270,7 @@ impl Plugin for ShipPlugin {
                 ship.set_review_port(review_port(&ctx));
                 slot.set(ship.clone());
                 wire::start(&ctx, &ship, &known);
-                run_wire::start(&ctx, &ship, runs_flag.clone())?;
+                run_wire::start(&ctx, &ship)?;
                 start_timers(&ctx, &ship, known)
             }
         });

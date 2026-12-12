@@ -236,6 +236,9 @@ pub struct AgentPrArgs {
     pub pr: serde_json::Value,
     #[serde(default)]
     pub remove: bool,
+    /// resume the task when the PR's checks finish (the agent asks; nothing waits unasked)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wait: bool,
 }
 
 /// What an agent tool answers: `text`, or `error` (a refusal the agent reads).

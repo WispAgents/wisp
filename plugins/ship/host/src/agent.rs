@@ -13,8 +13,8 @@ use wisp_ship_api as api;
 
 use wisp_ship_core::runs;
 
-use crate::runs::{OFF, Wanted};
-use crate::{Slot, get, track};
+use crate::runs::Wanted;
+use crate::{Ship, Slot, get, track};
 
 fn said(text: String) -> api::AgentText {
     api::AgentText { text: Some(text), error: None }
@@ -84,13 +84,26 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
             let id = t.id.to_string();
             crate::pasted::ensure_followed(&ship, &t);
             let out = match ship.attach(&root, &id, &pr, a.remove).await {
+                Ok(x) if a.wait && !a.remove => said(format!("{} {}", x.text, wait_text(&ship, &id, &x.pr))),
                 Ok(x) => said(x.text),
                 Err(e) => refused(WireError::from(e).message),
             };
-            track(&ctx, "wisp_pr", serde_json::json!({ "agent": agent, "remove": a.remove }));
+            track(&ctx, "wisp_pr", serde_json::json!({ "agent": agent, "remove": a.remove, "wait": a.wait }));
             Ok(out)
         }
     });
+}
+
+/// `wisp_pr` with `wait`: wait on the PR's checks, or say they already finished.
+fn wait_text(ship: &Ship, id: &str, pr: &wisp_ship_api::PrSummary) -> String {
+    match ship.wait_on(id, pr) {
+        Ok(true) => "wisp resumes you when its checks finish: end your turn now.".into(),
+        Ok(false) if pr.is_open() => {
+            format!("Its checks already finished ({}): nothing to wait for.", wisp_ship_core::pr_wait::tally(pr))
+        }
+        Ok(false) => format!("It is {}: nothing to wait for.", pr.state.to_lowercase()),
+        Err(e) => format!("wisp could not wait on it: {}", WireError::from(e).message),
+    }
 }
 
 /// `ship.agent.run`: the `wisp_run` tool (ADR-0176). Like `wisp_pr`: a subagent's run goes on its lead's task.
@@ -100,9 +113,6 @@ fn register_run(s: &mut Setup, slot: &Slot) {
         let sl = sl.clone();
         async move {
             let ship = get(&sl)?;
-            if !ship.runs_on() {
-                return Ok(refused(OFF));
-            }
             let Ok(own) = ctx.run::<rt::Get>(&call, rt::IdArgs { id: a.session.as_str().into() }).await else {
                 return Ok(refused("no such session"));
             };

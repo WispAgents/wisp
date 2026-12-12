@@ -117,6 +117,7 @@
   "wisp.ship.strip.more": "+{count} more",
   "wisp.ship.strip.moreTitle": "Show all {count} PRs",
   "wisp.ship.strip.open": "{count} open",
+  "wisp.ship.strip.agentWaits": "agent waits on its checks",
   "wisp.ship.strip.running": "{count} running",
   "wisp.ship.verdict.canMerge": "Can merge: {why}",
   "wisp.ship.verdict.changesBy": "{who} asked for changes",
@@ -222,7 +223,5 @@
   "wisp.ship.runs.passedJobs.other": "{count} jobs passed",
   "wisp.ship.runs.foldPassed": "Hide the passed jobs",
   "wisp.ship.runs.dockMore": "{run} +{count}",
-  "wisp.ship.runs.linkHint": "Click to open the run on GitHub",
-  "wisp.ship.settings.runs": "Follow GitHub Actions runs",
-  "wisp.ship.settings.runs.hint": "An agent attaches the runs it waits on (wisp_run), and a pasted run link attaches its run: the task shows each run's jobs, and wakes when one it waits on ends"
+  "wisp.ship.runs.linkHint": "Click to open the run on GitHub"
 }

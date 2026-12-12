@@ -324,6 +324,16 @@ pub struct AttachedPr {
     pub pr: PrSummary,
 }
 
+/// A PR whose checks the task's agent waits on: the task wakes once they finish (or the PR merges or closes).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "ship/")]
+pub struct PrWait {
+    pub url: String,
+    pub number: u64,
+    /// ms: when the agent asked
+    pub since: i64,
+}
+
 /// wisp.ship's slot of a task: what it ships, the PRs it follows, and where a ship stands.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -340,6 +350,10 @@ pub struct ShipTask {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<crate::AttachedRun>>")]
     pub runs: Vec<crate::AttachedRun>,
+    /// the PRs whose checks its agent asked to wait on: the task wakes when they finish. Additive (2026-12-12).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<PrWait>>")]
+    pub waits: Vec<PrWait>,
     #[serde(default)]
     pub to_ship: Option<ToShip>,
     /// the first repo's worktree against its base, counted (`Changed`). Additive (2026-12-04).
