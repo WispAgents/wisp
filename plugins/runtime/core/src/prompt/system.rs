@@ -115,7 +115,8 @@ fn plain(out: &str) -> String {
         ("\n  Show each task you name in the answer as a \"task\" block so the user can open it.", ""),
         (" and show its \"stuff\" block", ""),
     ] {
-        s = s.replacen(from, to, 1);
+        // every one: the stuff-block hint is in two lines (wisp_save of a build, publish)
+        s = s.replace(from, to);
     }
     s
 }

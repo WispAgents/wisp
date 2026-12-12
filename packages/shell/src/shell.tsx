@@ -219,11 +219,15 @@ export function createShell(o: ShellOptions): Shell {
   errorWords((code) => (ERROR_CODES.has(code) ? t(`shell.err.${code}`) : undefined), t('shell.pane.retry'));
   // Download where the page can't save (the Android app): the platform saves it and the toast says where (v1 #507)
   const save = platform.saveFile?.bind(platform);
+  const openSaved = platform.openSaved?.bind(platform);
+  // Open shows the folder in the Files app, where a tap opens the file (an APK an agent built installs from there)
+  const openAction = (where: string) =>
+    openSaved && { action: { label: t('shell.saved.open'), onClick: () => void (openSaved(where) || toaster.error(t('shell.saved.openFailed', { where }))) } };
   fileSaver(
     save &&
       ((url, name) =>
         void save(url, name).then(
-          (where) => void (where && toaster.success(t('shell.saved', { where }))),
+          (where) => void (where && toaster.success(t('shell.saved', { where }), openAction(where))),
           (e: unknown) => void toaster.error(t('shell.saveFailed', { name, why: e instanceof Error ? e.message : String(e) })),
         )),
   );

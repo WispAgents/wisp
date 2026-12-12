@@ -481,5 +481,11 @@ public class MainActivity extends BridgeActivity {
                 js("window.dispatchEvent(new CustomEvent('wisp-saved', { detail: " + d + " }))");
             });
         }
+
+        // The saved toast's Open: the folder a save went to (Saves.open; only Pictures, Movies or Download/wisp).
+        @JavascriptInterface
+        public boolean openSaved(String where) {
+            return Saves.open(MainActivity.this, where);
+        }
     }
 }

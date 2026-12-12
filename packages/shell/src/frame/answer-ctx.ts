@@ -4,7 +4,7 @@
 import { createComponent, createSignal, getOwner, onCleanup } from 'solid-js';
 import type { EntityKey } from '@wisp/client';
 import { entityKey, ownerOf, untracked } from '@wisp/client';
-import { useSignal, type BlockContext, type CapturedChange, type DocText, type EnvReveal, type StuffRef, type TaskRef } from '@wisp/ui';
+import { saveFile, savesNatively, useSignal, type BlockContext, type CapturedChange, type DocText, type EnvReveal, type StuffRef, type TaskRef } from '@wisp/ui';
 import type { ShellContext } from '../contract.ts';
 import { Slot, usePluginClient } from '../slot.tsx';
 import { SESSION, type SessionRow } from '../rows.ts';
@@ -13,6 +13,7 @@ import { appState, approveBlocked, docSource, exec, reveal } from './commands.ts
 import { docRelativePath, isLink, mediaUrl, sessionFilePath } from './answer-of.ts';
 import { peerMedia } from './media-src.ts';
 import { keepHost } from './keep.ts';
+import { downloadsHere, fileSrc, stuffFilePath, type StuffFileRow } from './stuff-here.ts';
 import { fileUrl } from '../editor.ts';
 import { blockPreview, pageAddress } from './page-address.ts';
 import '../i18n/lazy.ts';
@@ -146,7 +147,20 @@ export function answerContext(h: AnswerHost): BlockContext {
     },
     // My Stuff's page (wisp.stuff's view), opening the item on arrival: Launch runs the app, Open shows the rest (its
     // `at` makes each press a new open, and a reload of that page later opens nothing). Items are `stuff.item` rows.
-    openStuff: (id) => shell.navigate({ t: 'openView', id: 'stuff.page' as never, params: { open: keyOf(id), at: Date.now() } }),
+    // A file My Stuff has no viewer for (an APK an agent built) downloads right here instead, so the task stays open.
+    openStuff: (id) => {
+      const k = keyOf(id);
+      const it = shell.client.entities.peek<StuffFileRow>('stuff.item', k);
+      if (!downloadsHere(it)) return void shell.navigate({ t: 'openView', id: 'stuff.page' as never, params: { open: k, at: Date.now() } });
+      const name = it.name || id;
+      const owner = ownerOf(k);
+      // the phone app's save answers only once the file is on the phone: say it started (a browser shows its own)
+      if (savesNatively()) shell.toast.show(shell.t('shell.stuff.downloading', { name }));
+      fileSrc(shell.client, shellClient.http(owner), home, owner, stuffFilePath(it.id ?? id, it.rev)).then(
+        (url) => saveFile(url, name),
+        (e: unknown) => shell.toast.error(shell.t('shell.saveFailed', { name, why: e instanceof Error ? e.message : String(e) })),
+      );
+    },
     // under it, what plugins offer for the item (ADR-0182: Edit in Design mode on an app)
     stuffActs: (id) => createComponent(Slot, { input: 'shell.block:stuff', layout: 'contents', id }),
     // Save to My Stuff on its pictures, videos, docs and code (./keep.ts); the tour's answers keep nothing
