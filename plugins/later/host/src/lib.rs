@@ -172,7 +172,7 @@ impl State {
     /// it must find the send to count as later's (audit doc23a: it found none, reset the chain, and the next turn,
     /// the user's, was counted as later's instead). A refused send takes it back.
     async fn fire(&self, ctx: &Ctx, call: &Call, l: &LaterEntry, late: bool) -> Result<wisp_runtime_api::commands::FollowedUp> {
-        let sent = SentMeta { by: l.by.clone(), set_at: l.set_at, at: l.at, late };
+        let sent = SentMeta { by: l.by.clone(), set_at: l.set_at, at: l.at, late, text: l.text.clone(), waiting_on: l.waiting_on.clone() };
         let note = rules::late_note(&sent, now(ctx), self.tz(now(ctx)));
         let text = format!("{note}\n\n{}", l.text);
         let sid = l.session_id.clone();
@@ -650,6 +650,7 @@ fn commands(s: &mut Setup, slot: &Slot) {
             text: a.message.clone(),
             when: c::When { at: a.at.clone().map(Value::String), in_min: a.minutes.clone() },
             by: Some(BY_AGENT.into()),
+            waiting_on: a.waiting_on.clone(),
             ..c::AddArgs::default()
         };
         match st.add(&ctx, &call, &add).await {
@@ -697,7 +698,13 @@ impl Plugin for LaterPlugin {
                 let sid = e.session_id.as_str();
                 let prev = st.meta(sid);
                 let by = prev.sent.as_ref().map(|_| "later");
-                let (next, _) = rules::on_turn(&prev, by);
+                let (next, sent) = rules::on_turn(&prev, by);
+                // the turn says which follow-up it is (`ext["wisp.later"].checkIn`): the task page shows a check-in as
+                // one, not as the user's words, and folds a run of them into one wait (design/mockups/scheduled-checkins.html, C)
+                if let Some(sent) = &sent {
+                    let value = rules::check_in_ext(sent);
+                    logged(calls::turn_set_ext(&ctx, &ctx.root_call(), sid, e.turn_id.as_str(), value).await, "a check-in's turn");
+                }
                 if next != prev {
                     lock(&st.metas).insert(sid.to_owned(), next.clone());
                     logged(st.write(store::Ops { metas: vec![(sid.to_owned(), next)], ..store::Ops::default() }).await, "on turn");

@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use wisp_kernel::{Caller, Kernel, Manifest, Plugin, Result, Setup, WireError};
 use wisp_later::LaterPlugin;
 use wisp_runtime_api::commands as r;
+use wisp_runtime_api::events::TurnStarted;
 use wisp_runtime_api::model::{Session, SessionState};
 use wisp_store::{Location, Store, SystemClock};
 use wisp_testkit::{FakeClock, TestApp};
@@ -21,6 +22,8 @@ struct Rt {
     sent: Arc<Mutex<Vec<String>>>,
     notes: Arc<Mutex<Vec<String>>>,
     ext: Arc<Mutex<serde_json::Map<String, Value>>>,
+    /// what plugins wrote on turn `u1`, the turn each send starts
+    turn_ext: Arc<Mutex<serde_json::Map<String, Value>>>,
 }
 
 impl Rt {
@@ -58,10 +61,19 @@ impl Plugin for Runtime {
             async move { out }
         });
         let rt = self.0.clone();
-        s.command::<r::FollowUp, _, _>(move |_, _, a: r::FollowUpArgs| {
+        s.command::<r::FollowUp, _, _>(move |ctx, _, a: r::FollowUpArgs| {
             assert_eq!(a.by.as_deref(), Some("later"));
             rt.sent.lock().unwrap().push(a.text);
+            // the send starts a turn, as runtime's does
+            ctx.emit(&ctx.root_call(), &TurnStarted { session_id: "t1".into(), turn_id: "u1".into() });
             async move { Ok(r::FollowedUp { turn_id: None, queued: None, interrupts: false }) }
+        });
+        let rt = self.0.clone();
+        s.command::<r::TurnSetExt, _, _>(move |_, call, a: r::TurnExtArgs| {
+            assert_eq!(call.caller().plugin.as_deref(), Some(a.plugin.as_str()), "a plugin writes only its own slot");
+            assert_eq!((a.id.0.as_str(), a.turn_id.as_str()), ("t1", "u1"));
+            rt.turn_ext.lock().unwrap().insert(a.plugin, a.value);
+            async move { Ok(r::Ack::default()) }
         });
         let rt = self.0.clone();
         s.command::<r::Note, _, _>(move |_, _, a: r::NoteArgs| {
@@ -209,4 +221,38 @@ async fn an_agents_resume_later_mirrors_to_ext_and_clears_on_cancel_and_send_now
         "Send now must clear the task's mirror: {}",
         rt.later_ext()
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fired_check_in_marks_its_turn_with_who_set_it_when_and_its_own_words() {
+    let (rt, clock) = (Rt::default(), FakeClock::at(1_800_000_000_000));
+    rt.set(SessionState::Review);
+    let k = kernel(&rt, &clock).await;
+    k.call(
+        Caller::user(),
+        "later.agent.schedule",
+        json!({ "session": "t1", "minutes": 1, "message": "see if CI passed", "waitingOn": "  CI on #1502\nignored  " }),
+    )
+    .await
+    .unwrap();
+    // what it waits on rides wisp.later's mirror on the task's row (the strip's next row and title)
+    assert_eq!(rt.later_ext()["later"][0]["waitingOn"], "CI on #1502", "{}", rt.later_ext());
+    advance(&clock, 90_000).await;
+    tick(&k).await;
+    // the agent reads wisp's note before its words; the turn keeps them apart, for the page's check-in row
+    assert!(rt.sent.lock().unwrap()[0].starts_with("(wisp: this is the follow-up you scheduled"));
+    let mut ext = Value::Null;
+    for _ in 0..200 {
+        ext = rt.turn_ext.lock().unwrap().get("wisp.later").cloned().unwrap_or(Value::Null);
+        if !ext.is_null() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    let c = &ext["checkIn"];
+    assert_eq!((c["by"].as_str(), c["text"].as_str()), (Some("agent"), Some("see if CI passed")), "{ext}");
+    assert_eq!(c["setAt"].as_i64(), Some(1_800_000_000_000), "{ext}");
+    assert_eq!(c["at"].as_i64(), Some(1_800_000_060_000), "{ext}");
+    assert!(c.get("late").is_none(), "on time: no late flag {ext}");
+    assert_eq!(c["waitingOn"], "CI on #1502", "its first line, trimmed: {ext}");
 }

@@ -1,0 +1,155 @@
+/* A run of check-ins the agent scheduled for itself (CheckInRun.tsx, the owner's pick C): one quiet card on wisp's side
+   of the column in the place of their prompts. Off the first screen: loads with CheckInRun.tsx, which TurnView imports
+   only for such a turn. */
+@layer kit {
+  [data-kit='checkins'] {
+    margin: 0 0 var(--space-5);
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  [data-kit='checkins-head'] {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-width: 0;
+    padding: var(--space-3) 12px;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  [data-kit='checkins-head'] > svg {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    color: var(--muted);
+  }
+  /* the title keeps its words; the span after it gives way first on a phone */
+  [data-kit='checkins-title'] {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: var(--fw-medium);
+  }
+  [data-kit='checkins-meta'] {
+    flex: 1 100 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--muted);
+    font-size: var(--fs-sm);
+  }
+  [data-kit='checkins-chev'] {
+    display: inline-flex;
+    flex: none;
+    color: var(--faint);
+    transform: rotate(90deg);
+    transition: transform 0.15s ease;
+  }
+  [data-kit='checkins-chev'] svg {
+    width: 13px;
+    height: 13px;
+  }
+  [data-kit='checkins'][data-folded] [data-kit='checkins-chev'] {
+    transform: none;
+  }
+  [data-kit='checkins-track'] {
+    display: flex;
+    align-items: center;
+    padding: 0 12px var(--space-3);
+  }
+  [data-kit='checkins-wire'] {
+    flex: 1;
+    height: 2px;
+    background: var(--line-2);
+  }
+  [data-kit='checkins-dot'] {
+    width: 9px;
+    height: 9px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--good);
+  }
+  [data-kit='checkins-dot'][data-late] {
+    background: var(--warn);
+  }
+  [data-kit='checkins-dot'][data-tone='failed'] {
+    background: var(--bad);
+  }
+  [data-kit='checkins-dot'][data-tone='now'] {
+    background: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  [data-kit='checkins-dot'][data-tone='next'] {
+    background: transparent;
+    border: 1.5px dashed var(--faint);
+  }
+  [data-kit='checkins-rows'] {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--line);
+  }
+  [data-kit='checkins-row'] + [data-kit='checkins-row'] {
+    border-top: 1px solid var(--line);
+  }
+  [data-kit='checkins-line'] {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: var(--space-4);
+    align-items: baseline;
+    width: 100%;
+    padding: var(--space-2) 12px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--fs-sm);
+    text-align: left;
+  }
+  button[data-kit='checkins-line'] {
+    cursor: pointer;
+  }
+  button[data-kit='checkins-line']:hover,
+  button[data-kit='checkins-line'][aria-expanded='true'] {
+    background: var(--bg-2);
+  }
+  [data-kit='checkins-time'] {
+    color: var(--muted);
+    font: var(--fs-xs) var(--mono);
+  }
+  [data-kit='checkins-text'] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink-2);
+  }
+  [data-kit='checkins-row'][data-tone='now'] [data-kit='checkins-text'] {
+    color: var(--ink);
+    font-weight: var(--fw-medium);
+  }
+  [data-kit='checkins-row'][data-tone='next'] [data-kit='checkins-text'] {
+    color: var(--muted);
+  }
+  [data-kit='checkins-result'] {
+    max-width: 22ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+  [data-kit='checkins-result'][data-late] {
+    color: var(--warn);
+  }
+  [data-kit='checkins-row'][data-tone='failed'] [data-kit='checkins-result'] {
+    color: var(--bad);
+  }
+}

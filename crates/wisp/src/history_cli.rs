@@ -206,7 +206,7 @@ pub async fn task_history(c: &Client, id: &str, json_out: bool) -> Result<i32> {
     }
     for t in turns.as_array().into_iter().flatten() {
         let mark = if s(t, "status") == "done" { paint(&st, GREEN, "✓") } else { s(t, "status").to_owned() };
-        say(&term::truncate(&format!("  {mark} {}  {}", t["idx"], s(t, "prompt").lines().next().unwrap_or("")), st.width.max(60)));
+        say(&term::truncate(&format!("  {mark} {}  {}", t["idx"], asked(s(t, "prompt"))), st.width.max(60)));
     }
     for f in family {
         say(&format!("  ↳ {}  {}  {}", s(f, "id"), s(f, "state"), lineage_words(&f["lineage"])));
@@ -453,6 +453,16 @@ fn import_words(r: &Value, counted: usize) -> (Vec<String>, bool) {
     (out, none)
 }
 
+/// A turn's ask, one line. A follow-up wisp.later sent reads as what it is and its own words, not wisp's note to the
+/// agent ("(wisp: this is the follow-up you scheduled at …)").
+fn asked(prompt: &str) -> String {
+    const NOTE: &str = "(wisp: this is the follow-up ";
+    let Some(rest) = prompt.strip_prefix(NOTE) else { return prompt.lines().next().unwrap_or("").to_owned() };
+    let who = if rest.starts_with("you ") { "check-in the agent scheduled" } else { "follow-up on a schedule" };
+    let words = rest.find(')').map_or("", |i| rest[i + 1..].trim_start());
+    format!("[{who}] {}", words.lines().next().unwrap_or(""))
+}
+
 #[cfg(test)]
 mod import_tests {
     use serde_json::json;
@@ -534,5 +544,21 @@ mod tests {
         assert_eq!(since_ms("12h", 0).unwrap(), -12 * 3_600_000);
         assert_eq!(since_ms("3", 0).unwrap(), -3 * 86_400_000);
         assert!(since_ms("soon", 0).is_err());
+    }
+}
+
+#[cfg(test)]
+mod asked_tests {
+    use super::asked;
+
+    #[test]
+    fn a_follow_up_wisp_sent_reads_as_what_it_is_not_wisps_note() {
+        let mine =
+            "(wisp: this is the follow-up you scheduled at 01:11 for 01:26. Carry on from where this conversation left off.)\n\nCheck CI";
+        assert_eq!(asked(mine), "[check-in the agent scheduled] Check CI");
+        let theirs =
+            "(wisp: this is the follow-up the user scheduled at 9:00 for 9:30. Carry on from where this conversation left off.) Ship it";
+        assert_eq!(asked(theirs), "[follow-up on a schedule] Ship it");
+        assert_eq!(asked("Fix the login\nmore"), "Fix the login");
     }
 }
