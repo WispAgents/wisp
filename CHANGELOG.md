@@ -7,9 +7,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Shipping and Scheduled are one section: Waiting.** Everything that waits on something other than you sits
+  together under Waiting, after Working: a shipped PR on its way to land, a check-in its agent scheduled, a CI run it
+  waits on, a scheduled task or reminder. What comes soonest leads, then the rest, latest first; your manual order
+  still wins. The same in the fallback list and `wisp tui`.
 - **On a phone, a task's PRs and runs are one line over the reply box.** Each PR and each GitHub Actions run it follows
   is a small chip in its colour (`#812`, `Deploy site`, `+2`), with Merge at the end, instead of a card each. Tap the line
   to see every PR and run card in one sheet.
+
+### Fixed
+
 - **A task waiting on a CI run is in Scheduled, not Needs you.** When its agent attached a run to wait on (`wisp_run`,
   a release) or a PR's checks and ended its turn, the task sat in Needs you while the run went on. It now waits in
   Scheduled (the list, Home, the crew feed and `wisp tui`), its row says "Waiting on release #232", and it comes back

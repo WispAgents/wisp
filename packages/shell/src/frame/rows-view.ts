@@ -6,8 +6,9 @@ import type { SessionRow } from '../rows.ts';
 import type { ShellContext } from '../contract.ts';
 import { isHeld } from '../task-held.ts';
 
-export type SectionId = 'needs' | 'shipping' | 'working' | 'done';
-export const SECTIONS: readonly SectionId[] = ['needs', 'shipping', 'working', 'done'];
+/** `waiting`: the list's Waiting (shell-list's `scheduled`): a shipped PR on its way, a follow-up or a run it waits on. */
+export type SectionId = 'needs' | 'working' | 'waiting' | 'done';
+export const SECTIONS: readonly SectionId[] = ['needs', 'working', 'waiting', 'done'];
 
 /** Saved for later: the server's summary says `{at, by}`, an optimistic patch the same (or `true` from an older one). */
 export const isSaved = (v: unknown): boolean => v === true || (typeof v === 'object' && v !== null);
@@ -141,7 +142,8 @@ export function homeNeeds(rows: readonly SessionRow[], pick?: NeedsPick, taskOrd
 export function sectionOf(s: SessionRow): SectionId {
   if (s.state === 'running') return 'working';
   if (s.state === 'done') return 'done';
-  if (isShippingRow(s)) return 'shipping';
+  // shipped and quiet, or waiting on a follow-up or a run: the list's Waiting
+  if (isShippingRow(s) || (s.state === 'review' && !s.parent_id && !s.archived && !needsYou(s))) return 'waiting';
   return 'needs';
 }
 

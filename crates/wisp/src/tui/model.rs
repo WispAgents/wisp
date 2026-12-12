@@ -51,13 +51,14 @@ pub struct Tasks {
 }
 
 /// Where a section's tasks sort (sections.ts): Needs you asking first then the latest, Working in launch order (the
-/// list doesn't reshuffle on every tool call), Scheduled soonest first, For later latest saved first, the rest latest.
+/// list doesn't reshuffle on every tool call), Waiting soonest first (then the latest), For later latest saved first, the rest latest.
 fn sort_key(sec: Section, id: &str, t: &Value, order: &[String]) -> (usize, i64, i64) {
     let rank = if sec.is_orderable() { order.iter().position(|x| x == id).unwrap_or(usize::MAX) } else { usize::MAX };
     let (a, b) = match sec {
         Section::NeedsYou => (i64::from(s(t, "state") != "waiting"), -updated(t)),
         Section::Working => (0, -created(t)),
-        Section::Scheduled => (later(t).iter().filter_map(|l| l.get("at").and_then(Value::as_i64)).min().unwrap_or(i64::MAX), 0),
+        // Waiting: soonest first, then what has no time ahead (a shipped PR, an awaited run) latest first
+        Section::Scheduled => (later(t).iter().filter_map(|l| l.get("at").and_then(Value::as_i64)).min().unwrap_or(i64::MAX), -updated(t)),
         Section::Later => (0, -t.pointer("/forLater/at").and_then(Value::as_i64).unwrap_or(0)),
         _ => (0, -updated(t)),
     };
