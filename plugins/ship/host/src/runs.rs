@@ -27,9 +27,6 @@ pub enum Wanted {
     },
 }
 
-/// `wisp_run`'s answer when the setting is off.
-pub const OFF: &str = "Following GitHub Actions runs is off (Settings → General → Follow GitHub Actions runs). Ask the user to switch it on, or use resume_later to check back.";
-
 impl Gh {
     /// `gh run view <id> -R <repo> --json …` (no `-R` when the repo isn't known: the folder's).
     pub async fn run_view(&self, cwd: &str, repo: &str, id: u64, now: i64) -> Result<AttachedRun> {
@@ -186,9 +183,9 @@ impl Ship {
     }
 
     /// The runs tick: reads every due run (at most `limit` per tick, oldest look first), then wakes the tasks whose runs
-    /// ended. One tick at a time; nothing while the setting is off.
+    /// ended. One tick at a time.
     pub async fn poll_runs(&self, limit: usize) {
-        if !self.runs_on() || self.run_polling.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        if self.run_polling.swap(true, std::sync::atomic::Ordering::SeqCst) {
             return;
         }
         let now = self.shipper.now();

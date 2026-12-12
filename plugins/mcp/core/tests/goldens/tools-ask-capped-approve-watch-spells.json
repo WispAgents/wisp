@@ -85,7 +85,7 @@
  },
  {
   "name": "wisp_pr",
-  "description": "Attach a GitHub pull request to this task, so the user sees it on the task like one opened with Ship it: its state, checks and reviews, kept current, with Merge. Call it for every PR you open (gh pr create) or work on in this task, one call per PR; a task can have several. remove=true detaches one.",
+  "description": "Attach a GitHub pull request to this task, so the user sees it on the task like one opened with Ship it: its state, checks and reviews, kept current, with Merge. Call it for every PR you open (gh pr create) or work on in this task, one call per PR; a task can have several. remove=true detaches one. wait=true when you wait on its checks: wisp resumes you when they finish.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -96,6 +96,10 @@
     "remove": {
      "type": "boolean",
      "description": "Detach this PR from the task instead."
+    },
+    "wait": {
+     "type": "boolean",
+     "description": "Resume this task when the PR's checks finish (or it merges or closes): you get how they ended and the failed ones by name. Use it when you wait on CI for this PR, then end your turn instead of polling."
     }
    },
    "required": [

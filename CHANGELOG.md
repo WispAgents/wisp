@@ -24,8 +24,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Check-ins say what the agent is waiting on.** `resume_later` takes an optional `waitingOn` ("CI on #1502"), and
   wisp asks agents to give it. The strip is then titled "Waiting on CI on #1502", with the count and time span after
   the title.
+- **Agents wait on CI when they ask, with nothing to switch on.** An agent that waits on a PR's checks calls `wisp_pr`
+  with `wait: true` and ends its turn: wisp resumes it once they finish (or the PR merges or closes), with how they
+  ended and the failed checks by name, and the PR card says "agent waits on its checks" meanwhile. `wisp_run` (wait
+  on a GitHub Actions run) works on every wisp: the *Follow GitHub Actions runs* setting is gone. Nothing waits
+  unless the agent asks, and agents are told to use these instead of guessing a time with `resume_later`
+  (ADR-0214).
 
 ### Fixed
+
+- **The PR card no longer sits tight under a task's "GB disk" line.** In the task's details column the card now has
+  the same 14px above it as every other block there, instead of 6px.
 
 - **Sorting tasks shows a clean line where the task will land.** The line bent down around the row's rounded corners;
   it's now one straight, round-capped line on the edge between the rows.

@@ -64,8 +64,8 @@ pub(crate) async fn turn_started(ctx: &Ctx, ship: &Arc<Ship>, e: &TurnStarted) {
         return;
     }
     let prs = !new_links(ship.tasks.get(id).as_ref(), pr_links(&turn.prompt)).is_empty();
-    // a run link too (ADR-0176), while following runs is on
-    let runs = ship.runs_on() && !crate::run_wire::runs_in(&turn.prompt).is_empty();
+    // a run link too (ADR-0176): attached without waking, since whoever pasted it is there
+    let runs = !crate::run_wire::runs_in(&turn.prompt).is_empty();
     if !prs && !runs {
         return;
     }

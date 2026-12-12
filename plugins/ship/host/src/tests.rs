@@ -7,6 +7,7 @@ mod fake_gh;
 mod fake_git;
 mod flows;
 mod follows;
+mod pr_wait;
 mod runs;
 mod steward;
 mod wire;

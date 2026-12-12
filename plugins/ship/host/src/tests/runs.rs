@@ -32,7 +32,6 @@ fn want(id: u64) -> Wanted {
 #[tokio::test]
 async fn a_run_is_read_while_it_runs_and_wakes_the_task_once_when_it_fails() {
     let h = h();
-    h.ship.set_runs_on(true);
     h.track("t", &[("repo", None)]);
     h.gh.add_run(run(7, "in_progress", ""));
     let r = h.ship.attach_run("t", &want(7), true).await.unwrap_or_else(|e| panic!("{e}"));
@@ -63,7 +62,6 @@ async fn a_run_is_read_while_it_runs_and_wakes_the_task_once_when_it_fails() {
 #[tokio::test]
 async fn a_rerun_arms_waking_again_and_a_cancel_reads_the_run_back() {
     let h = h();
-    h.ship.set_runs_on(true);
     h.track("t", &[("repo", None)]);
     h.gh.add_run(run(7, "completed", "failure"));
     let r = h.ship.attach_run("t", &want(7), true).await.unwrap_or_else(|e| panic!("{e}"));
@@ -85,14 +83,11 @@ async fn a_rerun_arms_waking_again_and_a_cancel_reads_the_run_back() {
 }
 
 #[tokio::test]
-async fn waking_off_a_pasted_run_and_the_setting_off_wake_nobody() {
+async fn a_pasted_run_and_one_with_waking_off_wake_nobody() {
     let h = h();
     h.track("t", &[("repo", None)]);
     h.gh.add_run(run(7, "in_progress", ""));
     h.gh.add_run(json!({ "databaseId": 8, "status": "in_progress", "url": "https://github.com/acme/repo/actions/runs/8", "jobs": [] }));
-    // the setting off: pasted links stay links, the tick reads nothing
-    assert_eq!(crate::run_wire::attach_links(&h.ship, "t", "see https://github.com/acme/repo/actions/runs/7").await, 0);
-    h.ship.set_runs_on(true);
     let n = crate::run_wire::attach_links(
         &h.ship,
         "t",
@@ -120,7 +115,6 @@ async fn waking_off_a_pasted_run_and_the_setting_off_wake_nobody() {
 #[tokio::test]
 async fn the_newest_run_of_a_workflow_is_found_and_a_missing_one_refused() {
     let h = h();
-    h.ship.set_runs_on(true);
     h.track("t", &[("repo", None)]);
     let mut newest = run(9, "queued", "");
     newest["createdAt"] = json!("1970-01-01T00:16:40Z"); // the fake clock's now: just made
