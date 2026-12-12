@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Menus, lists and popovers inside a dialog stay open.** Right-clicking a project in the project switcher opened
+  Edit project… and Remove project, but the menu vanished as the pointer reached it. Every menu, dropdown list,
+  popover, tooltip and small card opened from inside a dialog now stays open until you pick or click away, and
+  isn't cut off at the dialog's edge.
 - **Clicking a task in the list no longer scrolls the list.** A row you click (or right-click) is already on
   screen, so the list stays where it is; moving with the keyboard (j / k), the palette or a link still brings the
   task's row into view.

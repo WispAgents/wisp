@@ -773,8 +773,9 @@
   :root[data-platform='android'] [data-kit='sheet'] > [data-kit='dialog-description'] { margin: var(--space-0); padding: var(--space-0) var(--inset) var(--space-4); font: var(--type-body-m); color: var(--on-surface-var); }
   :root[data-platform='android'] [data-kit='sheet'] > [data-kit='dialog-body'] { padding: var(--space-0) var(--inset); font: var(--type-body-m); color: var(--on-surface); }
   /* a sheet with no actions under its body ends with the body's own inset, not flush on the screen's edge (QA round 2
-     #11: Show tasks from stopped right under its last choice) */
-  :root[data-platform='android'] [data-kit='sheet'] > [data-kit='dialog-body']:last-child { padding-bottom: var(--inset); }
+     #11: Show tasks from stopped right under its last choice); a menu's or a list's layer drawn in the sheet after it
+     doesn't count (controls/layer-host.ts) */
+  :root[data-platform='android'] [data-kit='sheet'] > [data-kit='dialog-body']:nth-last-child(1 of :not([data-kit='layer'])) { padding-bottom: var(--inset); }
   :root[data-platform='android'] [data-kit='sheet'] > [data-kit='dialog-foot'] { margin: var(--space-0); padding: var(--inset); gap: var(--dialog-actions-gap); }
   :root[data-platform='android'] [data-kit='dialog-positioner'][data-sheet][data-size='xl'] { padding: var(--space-0); }
   :root[data-platform='android'] [data-kit='sheet'][data-size='xl'] { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: var(--space-0); }

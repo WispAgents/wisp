@@ -4,6 +4,7 @@ import * as combobox from '@zag-js/combobox';
 import { normalizeProps, useMachine } from '@zag-js/solid';
 import { createMemo, createSignal, createUniqueId, For, Show, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { layerRef, mountOf, strategyOf, useLayerHost } from './layer-host.ts';
 import { flag, sub, type KitProps, type Labelled, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import { useField, useFieldText } from './Field.tsx';
@@ -38,6 +39,9 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     const q = query().trim();
     return q === '' ? [...props.items] : props.items.filter((i) => (props.match ?? defaultMatch)(i, q));
   });
+  let root: HTMLDivElement | undefined;
+  // inside the Dialog or Sheet it sits in (./layer-host.ts)
+  const host = useLayerHost(() => root, () => api().open);
   const service = useMachine(combobox.machine, () => ({
     id,
     collection: combobox.collection<SelectOption>({
@@ -55,7 +59,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     onInputValueChange: (d: combobox.InputValueChangeDetails) => setQuery(d.reason === 'input-change' ? d.inputValue : ''),
     inputBehavior: 'autohighlight' as const,
     openOnClick: true,
-    positioning: { placement: 'bottom-start' as const, gutter: 4, sameWidth: true },
+    positioning: { placement: 'bottom-start' as const, gutter: 4, sameWidth: true, ...strategyOf(host()) },
     invalid: Boolean(props.invalid ?? field()?.invalid),
     ...(props.placeholder === undefined ? {} : { placeholder: props.placeholder }),
     ...(props.disabled === undefined ? {} : { disabled: props.disabled }),
@@ -65,7 +69,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
   const api = createMemo(() => combobox.connect(service, normalizeProps));
   const part = (): PartName => props.part ?? 'ui.combobox';
   return (
-    <div {...api().getRootProps()} data-kit="combobox" data-part={part()}>
+    <div {...api().getRootProps()} ref={(el) => (root = el)} data-kit="combobox" data-part={part()}>
       <div {...api().getControlProps()} data-kit="field-box" data-size={props.size ?? 'md'} data-mono={flag(props.mono)}>
         <input
           {...api().getInputProps()}
@@ -79,7 +83,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
           <Icon name="chevron" size="sm" />
         </button>
       </div>
-      <OptionList api={api()} items={shown()} part={part()} emptyText={props.emptyText} />
+      <OptionList api={api()} items={shown()} part={part()} emptyText={props.emptyText} host={host()} />
     </div>
   );
 }
@@ -89,9 +93,10 @@ function OptionList(props: {
   readonly items: readonly SelectOption[];
   readonly part: PartName;
   readonly emptyText: string;
+  readonly host: HTMLElement | undefined;
 }): JSX.Element {
   return (
-    <Portal>
+    <Portal mount={mountOf(props.host)} ref={layerRef}>
       <div {...props.api.getPositionerProps()} data-kit="positioner">
         <ul {...props.api.getContentProps()} ref={(el) => leavesOnClose(() => props.api.open, () => el, 'listbox')} data-kit="listbox" data-part={sub(props.part, 'list')}>
           <For each={props.items} fallback={<li data-kit="listbox-empty">{props.emptyText}</li>}>

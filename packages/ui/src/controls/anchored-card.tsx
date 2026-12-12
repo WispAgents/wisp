@@ -5,6 +5,7 @@
 // focus back on the control, and a resized window places it again.
 import { For, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { layerRef, mountOf, trapOf } from './layer-host.ts';
 import { flag } from '../core/props.ts';
 import '../css/anchored.css';
 import type { AnchoredCardProps, AskCardProps } from './Anchored.tsx';
@@ -62,7 +63,8 @@ export function AnchoredCardImpl(props: AnchoredCardProps): JSX.Element {
   });
   const attrs = () => ({ 'data-kit': 'anchored', 'data-size': props.size ?? 'ask', 'data-part': props.part ?? 'ui.anchored', role: props.role ?? 'dialog', 'aria-modal': 'false' as const, 'aria-label': props.label });
   return (
-    <Portal>
+    // inside the Dialog or Sheet its anchor sits in (./layer-host.ts): its first field keeps the focus it's given
+    <Portal mount={mountOf(trapOf(props.anchor))} ref={layerRef}>
       <Show
         when={props.onSubmit}
         fallback={
