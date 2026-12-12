@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A task waiting on a CI run is in Scheduled, not Needs you.** When its agent attached a run to wait on (`wisp_run`,
+  a release) or a PR's checks and ended its turn, the task sat in Needs you while the run went on. It now waits in
+  Scheduled (the list, Home, the crew feed and `wisp tui`), its row says "Waiting on release #232", and it comes back
+  to Needs you when the run ends and wakes it, or straight away if its report asks you something.
+
 ## [1.0.0-alpha.40] - 2026-12-12
 
 ### Added

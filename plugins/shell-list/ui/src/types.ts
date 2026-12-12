@@ -110,6 +110,9 @@ export interface Session {
   also?: { projectId: string | null; project: string; color: ColorName; branch?: string }[];
   shipping?: { step: string } | null;
   pr?: PrRef | null;
+  /** CI runs it follows and PR checks its agent waits on (wisp.ship's row fields): an awaited one keeps it in Scheduled */
+  runs?: readonly { readonly workflow?: string; readonly number?: number; readonly status?: string; readonly wake?: boolean; readonly woke?: number; readonly attempt?: number }[];
+  waits?: readonly { readonly number: number }[];
   groupId?: string | null;
   /** Try it two ways (runtime's group.rs, ADR-0056): the run's one change, and its link to the other run */
   variant?: { subagentModel?: string; skills?: string } | null;

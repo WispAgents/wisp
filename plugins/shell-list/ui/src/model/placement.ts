@@ -6,7 +6,7 @@
 // answer itself. The check is one reference compare per row, plus a signature for the rows that
 // changed: about 10 µs for 5k rows (spikes/shell-list-bench).
 
-import { reportNeedsYou, shipNeedsYou } from '@wisp/shell/pure';
+import { awaitsRun, reportNeedsYou, shipNeedsYou } from '@wisp/shell/pure';
 import type { EntityKey, Plan, Row, SessionRow } from '../types.ts';
 import { sections, type Filter, type Keyed, type Sections } from './sections.ts';
 
@@ -30,6 +30,8 @@ export function signature(s: SessionRow): string {
     shipNeedsYou(s.pr, false) ? 1 : 0,
     // a report that asks, is blocked or stopped short keeps a task with a check-in ahead in Needs you, not Scheduled
     reportNeedsYou(s) ? 1 : 0,
+    // an awaited CI run or PR check keeps it in Scheduled until it ends
+    awaitsRun(s) ? 1 : 0,
     s.pending ? 1 : 0,
     s.tui ? 1 : 0,
     s.term ? 1 : 0,

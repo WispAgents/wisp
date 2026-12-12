@@ -179,11 +179,26 @@ fn scheduled(t: &Value) -> bool {
                 && held.is_none()
                 && !truthy(t, "pending")
                 && (!truthy(t, "tui") || !truthy(t, "term"))
-                && later(t).iter().any(|l| !truthy(l, "remind"))
+                && (later(t).iter().any(|l| !truthy(l, "remind")) || awaits_run(t))
                 && !report_needs_you(t)
         }
         _ => false,
     }
+}
+
+/// Its agent waits on a CI run it attached or a PR's checks (rows-view.ts `awaitsRun`, ship's `runs::wakes`):
+/// Scheduled, not Needs you, until that ends.
+fn awaits_run(t: &Value) -> bool {
+    if t.get("waits").and_then(Value::as_array).is_some_and(|w| !w.is_empty()) {
+        return true;
+    }
+    t.get("runs").and_then(Value::as_array).is_some_and(|runs| {
+        runs.iter().any(|r| {
+            let attempt = r.get("attempt").and_then(Value::as_u64).unwrap_or(1).max(1);
+            let woke = r.get("woke").and_then(Value::as_u64).unwrap_or(0);
+            r.get("wake") == Some(&Value::Bool(true)) && (s(r, "status") != "completed" || woke < attempt)
+        })
+    })
 }
 
 /// The report asks, says it is blocked, or stopped short (rows-view.ts `reportNeedsYou`).
@@ -426,6 +441,23 @@ mod tests {
         let del = EntityOp { topic: Topic::parse("list").unwrap(), e: "session".into(), id: "s1".into(), change: Change::Del };
         t.fold(None, vec![del]);
         assert!(t.rows.is_empty());
+    }
+
+    /// A task whose agent waits on an attached CI run (`wisp_run`) or a PR's checks is in Scheduled, not Needs you, until
+    /// the run ends and wakes it (owner, 2026-12-12; rows-view.ts `awaitsRun`).
+    #[test]
+    fn a_task_waiting_on_its_run_is_scheduled() {
+        let run = |status: &str, woke: u64| json!({ "workflow": "release", "number": 232, "attempt": 1, "status": status, "wake": true, "woke": woke });
+        let row = |extra: Value| {
+            let mut t = json!({ "state": "review", "unread": true, "status": "done" });
+            t.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            t
+        };
+        assert_eq!(Section::of(&row(json!({ "runs": [run("in_progress", 0)] }))), Section::Scheduled);
+        assert_eq!(Section::of(&row(json!({ "runs": [run("completed", 0)] }))), Section::Scheduled, "ended, not told yet");
+        assert_eq!(Section::of(&row(json!({ "waits": [{ "number": 1510 }] }))), Section::Scheduled);
+        assert_eq!(Section::of(&row(json!({ "runs": [run("completed", 1)] }))), Section::NeedsYou, "it woke");
+        assert_eq!(Section::of(&row(json!({ "runs": [run("in_progress", 0)], "asks": true }))), Section::NeedsYou, "it asks you");
     }
 
     /// A shipped task back in Needs you says why on its row: the PR's number, then what it wants (ship's `prWhy`).
