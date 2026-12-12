@@ -5,12 +5,12 @@
 import { For, Show, createSignal, type JSX } from 'solid-js';
 import { CommandError, type EntityKey, type PluginClient } from '@wisp/client';
 import type { ExtensionProps } from '@wisp/shell/contract';
-import { Button, Card, CheckList, CheckRow, FoldRow, Icon, IconButton, Inline, ListRow, Stack, Switch, Text } from '@wisp/ui';
+import { Button, Card, CheckList, CheckRow, FoldRow, Icon, IconButton, Inline, ListRow, PaneHead, Stack, Switch } from '@wisp/ui';
 import { runCancel, runDetach, runRerun, runWake } from './commands.ts';
 import { t } from './i18n.ts';
-import { isDone, jobState, jobsInOrder, jobTime, runLabel, runRef, runsOf, runSub, runTone, type RunTone } from './model/runs.ts';
+import { isDone, jobState, jobName, jobsInOrder, jobTime, runLabel, runRef, runsOf, runSub, runTone, type RunTone } from './model/runs.ts';
 import { useShell } from './shell.ts';
-import { RUN_ICON, RUN_TONE } from './tones.ts';
+import { RUN_TONE } from './tones.ts';
 import type { AttachedRun } from './types.ts';
 import { useNow, useSession } from './use.ts';
 import './i18n/lazy.ts';
@@ -40,6 +40,8 @@ export function Runs(props: { readonly client: PluginClient; readonly k: EntityK
   return (
     <Show when={runs().length > 0}>
       <Stack gap="2" part="ship.runs">
+        {/* under the PR card, a heading says these are CI runs, not more PRs (`pr · run #2870` beside `PR #1507`) */}
+        <PaneHead part="ship.runs.head" title={t('wisp.ship.runs.title')} {...(runs().length > 1 && { meta: String(runs().length) })} />
         <For each={runs()}>{(r) => <RunCard client={props.client} k={props.k} run={r} />}</For>
       </Stack>
     </Show>
@@ -64,13 +66,14 @@ function RunCard(props: { readonly client: PluginClient; readonly k: EntityKey; 
     quiet(p.finally(() => setBusy('')));
   };
   return (
-    <Card part="ship.run" tone={RUN_TONE[tone()]} pad="2">
-      <Stack gap="2">
+    <Card part="ship.run" tone={RUN_TONE[tone()]} pad="3">
+      <Stack gap="1">
         <ListRow
           part="ship.run.row"
           title={runLabel(props.run)}
           sub={runSub(t, props.run, now())}
-          lead={<Icon name={RUN_ICON[tone()]} size="md" tone={RUN_TONE[tone()]} />}
+          // a run's own mark (the play of a workflow), in its state's tone: the PR card above leads with the same clock
+          lead={<Icon name="play" size="md" tone={RUN_TONE[tone()]} />}
           actions={<IconButton icon="external" size="xs" part="ship.run.github" label={t('wisp.ship.runs.github')} onClick={() => shell.platform.openExternal(props.run.url)} />}
           onOpen={() => setOpen(!unfolded())}
         />
@@ -82,7 +85,7 @@ function RunCard(props: { readonly client: PluginClient; readonly k: EntityKey; 
                   <CheckRow
                     part="ship.run.job"
                     // the step that failed rides on the name: the card is too narrow for the kit's note column
-                    name={j.failedStep ? `${j.name} · ${j.failedStep}` : j.name}
+                    name={j.failedStep ? `${jobName(props.run, j.name)} · ${j.failedStep}` : jobName(props.run, j.name)}
                     state={jobState(j)}
                     duration={jobTime(t, j, now())}
                     {...(j.url && {
@@ -104,17 +107,22 @@ function RunCard(props: { readonly client: PluginClient; readonly k: EntityKey; 
             </Show>
           </Show>
           <Show when={!isDone(props.run)}>
-            <Inline gap="2" justify="between" part="ship.run.wake">
-              <Text size="sm" tone="muted">
-                {t('wisp.ship.runs.wake')}
-              </Text>
-              <Switch
-                part="ship.run.wakeSwitch"
-                aria-label={t('wisp.ship.runs.wake')}
-                checked={props.run.wake}
-                onChange={(on) => quiet(props.client.run(runWake, { ...args(), wake: on }))}
-              />
-            </Inline>
+            {/* the PR card's Steward row, built the same way: a 232px card has no room for the whole sentence on a line */}
+            <ListRow
+              part="ship.run.wake"
+              lead={<Icon name="bell" size="sm" tone={props.run.wake ? 'accent' : 'faint'} />}
+              title={t('wisp.ship.runs.wakeTitle')}
+              sub={t('wisp.ship.runs.wakeSub')}
+              subTitle={t('wisp.ship.runs.wake')}
+              actions={
+                <Switch
+                  part="ship.run.wakeSwitch"
+                  aria-label={t('wisp.ship.runs.wake')}
+                  checked={props.run.wake}
+                  onChange={(on) => quiet(props.client.run(runWake, { ...args(), wake: on }))}
+                />
+              }
+            />
           </Show>
           <Inline gap="1" justify="between" part="ship.run.bar">
             <Inline gap="1">

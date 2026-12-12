@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import { t } from '../src/i18n.ts';
 import '../src/i18n/lazy.ts';
-import { jobsInOrder, jobState, jobTime, runKeyOf, runLabel, runLine, runOfLink, runState, runSub, runTone, span, worstRun } from '../src/model/runs.ts';
+import { jobName, jobsInOrder, jobState, jobTime, runKeyOf, runLabel, runLine, runOfLink, runState, runSub, runTone, span, worstRun } from '../src/model/runs.ts';
 import type { AttachedRun, RunJob, ShipSession } from '../src/types.ts';
 
 const NOW = Date.parse('2026-12-05T10:04:12Z');
@@ -22,8 +22,9 @@ const run = (over: Partial<AttachedRun> = {}): AttachedRun => ({
 test('a running run says how long and how many jobs are done', () => {
   const r = run();
   expect(runTone(r)).toBe('pending');
-  expect(runLabel(r)).toBe('Release #4821');
-  expect(runSub(t, r, NOW)).toBe('main · a1b2c3d · running 4m 12s');
+  expect(runLabel(r)).toBe('Release · run #4821');
+  expect(runLabel(run({ workflow: '' }))).toBe('Run #4821');
+  expect(runSub(t, r, NOW)).toBe('running 4m 12s · main · a1b2c3d');
   expect(runLine(t, r, NOW)).toBe('running 4m 12s · 1 of 3 jobs done');
   expect(runState(t, run({ status: 'queued' }), NOW)).toBe('queued');
 });
@@ -58,4 +59,12 @@ test("a run's link, any page of it, is the task's run; another repo's or a PR is
   expect(runOfLink(s, 'https://github.com/other/wisp/actions/runs/4821000')).toBeUndefined();
   expect(runOfLink(s, 'https://github.com/WispAgents/wisp/pull/4821000')).toBeUndefined();
   expect(runOfLink(s, 'https://github.com/WispAgents/wisp/actions/workflows/release.yml')).toBeUndefined();
+});
+
+test('a skipped job says skipped, not 0s, and the calling job\'s prefix drops when all share it', () => {
+  expect(jobTime(t, job('full', 'completed', 'skipped', '2026-12-05T10:00:00Z', '2026-12-05T10:00:00Z'), NOW)).toBe('skipped');
+  const r = run({ jobs: [job('affected set (report only)', 'completed', 'success'), job('quick / lint', 'queued'), job('quick / node (ubuntu-latest, node 22)', 'queued'), job('full', 'completed', 'skipped')] });
+  expect(r.jobs.map((j) => jobName(r, j.name))).toEqual(['affected set (report only)', 'lint', 'node (ubuntu-latest, node 22)', 'full']);
+  const two = run({ jobs: [job('quick / lint', 'queued'), job('full / lint', 'queued')] });
+  expect(two.jobs.map((j) => jobName(two, j.name))).toEqual(['quick / lint', 'full / lint']);
 });

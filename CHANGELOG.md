@@ -39,6 +39,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Sorting tasks shows a clean line where the task will land.** The line bent down around the row's rounded corners;
   it's now one straight, round-capped line on the edge between the rows.
 
+- **A task's CI run cards no longer read like more PRs.** They sit under a *GitHub Actions runs* heading, each leads
+  with a run's play mark instead of the PR card's clock, and a run of the `pr` workflow reads `pr · run #2870`, not
+  `pr #2870` under `PR #1507`. Job names drop the shared `quick / ` prefix, a skipped job says `skipped` instead of
+  `0s`, Cancel says `Cancel run` (it cancels the run on GitHub), and the run's state leads its line. The cards now
+  share the PR card's spacing: icons, names and the Wake row (now *Wake the agent · when this run ends*, which no
+  longer wraps) line up on one edge.
+
 ## [1.0.0-alpha.39] - 2026-12-12
 
 ### Fixed
