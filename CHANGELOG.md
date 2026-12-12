@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   wisp asks agents to give it. The strip is then titled "Waiting on CI on #1502", with the count and time span after
   the title.
 
+## [1.0.0-alpha.39] - 2026-12-12
+
 ### Fixed
 
 - **A grid sandbox task's app shows in Preview, Design mode and Watch.** 1.0.0-alpha.38 opened a sandbox task's page as
