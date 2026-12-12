@@ -3,7 +3,8 @@
 // counted there while the list had moved it; and a worktree run (its folder outside the project) belonged to no
 // project, so "All 9" next to "wisp · 1 needs you". They now read the list's rules (shell-list model/sections.ts).
 import { expect, test } from 'vitest';
-import { asking, homeNeeds, needsYou, nextNeedsYou, prWhyOf, projectOfRow, sectionOf, type ProjectView } from '../src/frame/rows-view.ts';
+import { asking, homeNeeds, needsYou, nextNeedsYou, projectOfRow, sectionOf, type ProjectView } from '../src/frame/rows-view.ts';
+import { prWhyOf } from '../src/frame/pr-why.ts';
 import type { SessionRow } from '../src/rows.ts';
 
 const row = (o: Partial<SessionRow> & { sum?: Record<string, unknown>; ext?: Record<string, unknown> } = {}): SessionRow =>
