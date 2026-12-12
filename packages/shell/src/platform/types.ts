@@ -170,6 +170,9 @@ export interface Platform {
    * Android app's WebView opens the file in place of the app). Resolves with where it went ("Pictures/wisp"; empty
    * when the system's share sheet took it), rejects with why not. Absent: the page's own download. */
   saveFile?(url: string, name: string): Promise<string>;
+  /** added 2026-12-12 (additive): shows the folder a saveFile went to (its answer) in the system's Files app, where
+   * a tap opens the file (an APK installs from there). False when nothing could show it. Absent: no Open on the toast. */
+  openSaved?(where: string): boolean;
   copy(text: string): Promise<boolean>;
   openExternal(url: string): void;
   /** the app came back to the foreground (a phone unlocking, a window focused) */
@@ -239,6 +242,8 @@ export interface AndroidBridge {
   dictateStop?(): void;
   /** Saves.java: answers with a `wisp-saved` event `{ id, where, error }` */
   save?(id: string, url: string, name: string): void;
+  /** Saves.open: the folder a save went to ("Download/wisp"), in the Files app; false when it couldn't */
+  openSaved?(where: string): boolean;
 }
 
 /** The part of Capacitor's global the phone implementations use (no @capacitor dependency). */

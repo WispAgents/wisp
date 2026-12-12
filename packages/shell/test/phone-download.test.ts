@@ -51,3 +51,14 @@ test('an older app without the save handler has no native Download: the page kee
   expect(androidSave(fakeWindow(undefined))).toBeUndefined();
   expect(androidPlatform(fakeWindow({})).saveFile).toBeUndefined();
 });
+
+test('the saved toast’s Open shows the folder in the Files app, where an APK installs from_android_open_saved', () => {
+  const asked: string[] = [];
+  const p = androidPlatform(fakeWindow({ save: () => {}, openSaved: (where) => (asked.push(where), where === 'Download/wisp') }));
+  expect(p.openSaved?.('Download/wisp')).toBe(true);
+  // the app said no (a folder it didn't write, no Files app): the shell says so in a toast
+  expect(p.openSaved?.('Documents')).toBe(false);
+  expect(asked).toEqual(['Download/wisp', 'Documents']);
+  // an older app: no Open on the toast
+  expect(androidPlatform(fakeWindow({ save: () => {} })).openSaved).toBeUndefined();
+});

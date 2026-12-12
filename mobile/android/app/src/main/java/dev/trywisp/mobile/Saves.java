@@ -1,5 +1,7 @@
 package dev.trywisp.mobile;
 
+import android.app.DownloadManager;
+import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -7,6 +9,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.CookieManager;
@@ -44,6 +47,35 @@ final class Saves {
                 done.done(null, e.getMessage() != null ? e.getMessage() : e.toString());
             }
         }, "wisp-save").start();
+    }
+
+    /** The folders a save goes to (toMediaStore): the only ones the toast's Open may show. */
+    static boolean ours(String where) {
+        return where != null
+                && (where.equals(Environment.DIRECTORY_PICTURES + "/wisp")
+                        || where.equals(Environment.DIRECTORY_MOVIES + "/wisp")
+                        || where.equals(Environment.DIRECTORY_DOWNLOADS + "/wisp"));
+    }
+
+    /**
+     * The toast's Open: the folder the file went to, in the system's Files app (it answers VIEW on a folder of
+     * shared storage), else the Downloads list. No permission: the Files app opens the file, so an APK installs from
+     * there with its own "install unknown apps" switch, not one wisp would have to ask for.
+     */
+    static boolean open(Context c, String where) {
+        if (!ours(where)) return false;
+        Uri dir = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:" + where);
+        Intent folder = new Intent(Intent.ACTION_VIEW).setDataAndType(dir, DocumentsContract.Document.MIME_TYPE_DIR);
+        Intent downloads = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+        for (Intent i : new Intent[] {folder, downloads}) {
+            try {
+                c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return true;
+            } catch (ActivityNotFoundException | SecurityException ignored) {
+                // the next one
+            }
+        }
+        return false;
     }
 
     private static String write(Context c, String url, String name) throws Exception {

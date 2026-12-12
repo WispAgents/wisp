@@ -78,6 +78,8 @@ export function androidPlatform(w: PlatformWindow): Platform {
   const inApp = pluginFn(w.Capacitor, 'WispSsh', 'openInApp');
   const dictation = androidDictation(w);
   const saveFile = androidSave(w);
+  const app = w.wispAndroid;
+  const openSaved = app?.openSaved;
   const cap = capacitorPlatform(w, 'android', openExternal);
   return {
     ...cap,
@@ -87,5 +89,7 @@ export function androidPlatform(w: PlatformWindow): Platform {
     // the WebView's own Web Speech API answers nothing on Android: the app's recognizer or none
     dictation,
     ...(saveFile && { saveFile }),
+    // the saved toast's Open (an older app: none)
+    ...(typeof openSaved === 'function' && { openSaved: (where: string) => openSaved.call(app, where) === true }),
   };
 }

@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **An app your agent builds installs from your Android phone.** When an agent builds something you'll run on another
+  device (an APK, an installer), it saves it to My Stuff without being asked, so the task's answer has it as a card.
+  Tap it in the Android app and the *Saved to Download/wisp* toast now has **Open**: it shows that folder in the Files
+  app, where one tap installs the APK. wisp asks for no new permission; the phone asks once to let Files install apps.
+
 ## [1.0.0-alpha.41] - 2026-12-12
 
 ### Changed

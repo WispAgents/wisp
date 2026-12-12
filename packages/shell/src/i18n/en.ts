@@ -12,6 +12,8 @@ export const SHELL_STRINGS = {
   'shell.side.sheet': 'Side panel',
   // a Download the Android app saved (shell.tsx fileSaver): where it went, or why not
   'shell.saved': 'Saved to {where}',
+  'shell.saved.open': 'Open',
+  'shell.saved.openFailed': 'Couldn’t open {where}: open it in your Files app',
   'shell.saveFailed': 'Couldn’t save {name}: {why}',
 
   'shell.palette.title': 'Command palette',
