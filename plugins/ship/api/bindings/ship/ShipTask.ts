@@ -22,8 +22,7 @@ cwd: string, repos: Array<ShipRepo>, prs: Array<AttachedPr>,
  */
 runs?: Array<AttachedRun>, 
 /**
- * the PRs whose checks its agent waits on (`wisp_pr` with `wait`): the task wakes when they finish. Additive
- * (2026-12-12).
+ * the PRs whose checks its agent asked to wait on: the task wakes when they finish. Additive (2026-12-12).
  */
 waits?: Array<PrWait>, toShip: ToShip | null, 
 /**

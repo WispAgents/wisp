@@ -350,8 +350,7 @@ pub struct ShipTask {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<crate::AttachedRun>>")]
     pub runs: Vec<crate::AttachedRun>,
-    /// the PRs whose checks its agent waits on (`wisp_pr` with `wait`): the task wakes when they finish. Additive
-    /// (2026-12-12).
+    /// the PRs whose checks its agent asked to wait on: the task wakes when they finish. Additive (2026-12-12).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<PrWait>>")]
     pub waits: Vec<PrWait>,

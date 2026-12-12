@@ -50,6 +50,10 @@
     "cancel": {
      "type": "string",
      "description": "The id of a follow-up you scheduled, to cancel it instead."
+    },
+    "waitingOn": {
+     "type": "string",
+     "description": "What you are waiting on, in a few words (\"CI on #1502\", \"the deploy to staging\"). The user sees it as the title of your check-ins on the task."
     }
    }
   },

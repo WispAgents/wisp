@@ -7,6 +7,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **An agent's own check-ins no longer look like your messages.** When an agent schedules a check-in on itself (for
+  example to wait on CI), the task page used to show wisp's note to the agent ("(wisp: this is the follow-up you
+  scheduled at 01:11 for 01:26…)") as if you had typed it. Now a run of check-ins is one strip on the page. It shows a
+  dot per check-in, and a row each with its time, the agent's note and what came of it (late ones in amber). It also
+  shows the next check-in still to come. Click a row to see that check-in's answer; the latest one's answer always
+  shows. A follow-up you scheduled yourself stays your message, without wisp's note. The terminal UI and
+  `wisp history` show them the same way.
+- **Check-ins say what the agent is waiting on.** `resume_later` takes an optional `waitingOn` ("CI on #1502"), and
+  wisp asks agents to give it. The strip is then titled "Waiting on CI on #1502", with the count and time span after
+  the title.
 - **Agents wait on CI when they ask, with nothing to switch on.** An agent that waits on a PR's checks calls `wisp_pr`
   with `wait: true` and ends its turn: wisp resumes it once they finish (or the PR merges or closes), with how they
   ended and the failed checks by name, and the PR card says "agent waits on its checks" meanwhile. `wisp_run` (wait

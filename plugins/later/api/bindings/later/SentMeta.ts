@@ -3,4 +3,13 @@
 /**
  * Who scheduled the follow-up a turn carries and when (v1 `turn.later`): the note the agent reads.
  */
-export type SentMeta = { by: string, setAt: number, at: number, late?: boolean, };
+export type SentMeta = { by: string, setAt: number, at: number, late?: boolean, 
+/**
+ * the follow-up's own words, without wisp's note before them: the check-in's row in the task (additive, 2026-12-12)
+ */
+text?: string, 
+/**
+ * what the agent waits on, in its words ("CI on #1502", `resume_later`'s `waitingOn`): its check-ins' title on
+ * the task page. Additive (2026-12-12).
+ */
+waitingOn?: string, };

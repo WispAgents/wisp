@@ -23,6 +23,7 @@
 //                                 ?seed=res: the flaky-test task's Resources (its processes, one left running, its folder, its commands);
 //                                 ?seed=subs: the flaky-test task delegated three subagents (its row's fork pill unfolds them);
 //                                 ?seed=multi: the flaky-test task also works in ~/code/api (its badge stacks both);
+//                                 ?seed=checkins: a task waiting on CI through the agent's own check-ins (resume_later);
 //                                 New task's first run; MOCK_FIRST_RUN=1 starts that way)
 // MOCK_SESSIONS=5000 adds that many plain tasks (a long list); MOCK_PEER names the peer.
 // MOCK_SEED=<design/v1-reference/seed.json> replays v1's reference data (qa/parity.mjs), with the
@@ -93,7 +94,7 @@ function shellStream(req: IncomingMessage, res: ServerResponse): void {
   req.on('close', () => clearTimeout(timer));
 }
 
-type Seed = 'first-run' | 'computers' | 'media' | 'ask' | 'risk' | 'prlink' | 'runs' | 'env' | 'usage' | 'trial' | 'cloud' | 'crew' | 'setup' | 'team' | 'factory' | 'sandbox' | 'vendordown' | 'machines' | 'res' | 'subs' | 'multi' | undefined;
+type Seed = 'first-run' | 'computers' | 'media' | 'ask' | 'risk' | 'prlink' | 'runs' | 'env' | 'usage' | 'trial' | 'cloud' | 'crew' | 'setup' | 'team' | 'factory' | 'sandbox' | 'vendordown' | 'machines' | 'res' | 'subs' | 'multi' | 'checkins' | undefined;
 
 /** An answer's picture (v1 /sessions/:id/file): a drawn SVG naming the path; a video isn't there. */
 function mediaFile(url: URL, res: ServerResponse): void {
@@ -170,7 +171,7 @@ export function mockPeer(): Plugin {
     const peer = createMockPeer({
       sessions: Number(process.env['MOCK_SESSIONS'] ?? 0),
       ...(process.env['MOCK_PEER'] && { peer: process.env['MOCK_PEER'] }),
-      ...(seed === 'first-run' ? { firstRun: true } : seed === 'team' ? { team: true } : computers ? { computers: true } : seed === 'media' ? { media: true } : seed === 'ask' ? { ask: true } : seed === 'risk' ? { risk: true } : seed === 'prlink' ? { prlink: true } : seed === 'runs' ? { runs: true } : seed === 'env' ? { env: true } : seed === 'usage' ? { usage: true } : seed === 'trial' ? { trial: true } : seed === 'cloud' ? { cloud: true } : seed === 'crew' ? { crew: true } : seed === 'setup' ? { crew: true, setup: true } : seed === 'factory' ? { factory: true } : seed === 'sandbox' ? { sandbox: true } : seed === 'vendordown' ? { vendorDown: true } : seed === 'machines' ? { machines: true } : seed === 'res' ? { res: true } : seed === 'subs' ? { subs: true } : seed === 'multi' ? { multi: true } : v1Seed()),
+      ...(seed === 'first-run' ? { firstRun: true } : seed === 'team' ? { team: true } : computers ? { computers: true } : seed === 'media' ? { media: true } : seed === 'ask' ? { ask: true } : seed === 'risk' ? { risk: true } : seed === 'prlink' ? { prlink: true } : seed === 'runs' ? { runs: true } : seed === 'env' ? { env: true } : seed === 'usage' ? { usage: true } : seed === 'trial' ? { trial: true } : seed === 'cloud' ? { cloud: true } : seed === 'crew' ? { crew: true } : seed === 'setup' ? { crew: true, setup: true } : seed === 'factory' ? { factory: true } : seed === 'sandbox' ? { sandbox: true } : seed === 'vendordown' ? { vendorDown: true } : seed === 'machines' ? { machines: true } : seed === 'res' ? { res: true } : seed === 'subs' ? { subs: true } : seed === 'multi' ? { multi: true } : seed === 'checkins' ? { checkIns: true } : v1Seed()),
     });
     // Studio: a wisp of its own with no tasks yet (and no projects: Run on sets one up there)
     const others = new Map<string, MockPeer>(computers ? [[STUDIO, createMockPeer({ peer: STUDIO, name: 'Studio', firstRun: true, ...(seed === 'team' && { farJob: true }) })]] : []);

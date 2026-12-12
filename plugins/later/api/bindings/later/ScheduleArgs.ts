@@ -3,4 +3,8 @@
 /**
  * `later.agent.schedule`: the `resume_later` MCP tool (v1 POST /internal/later).
  */
-export type ScheduleArgs = { session: string, minutes?: number, at?: string, message?: string, cancel?: string, };
+export type ScheduleArgs = { session: string, minutes?: number, at?: string, message?: string, cancel?: string, 
+/**
+ * what it waits on, a few words ("CI on #1502"): its check-ins' title on the task page. Additive (2026-12-12).
+ */
+waitingOn?: string, };
