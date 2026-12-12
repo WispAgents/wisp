@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **The PR card no longer sits tight under a task's "GB disk" line.** In the task's details column the card now has
+  the same 14px above it as every other block there, instead of 6px.
+
 ## [1.0.0-alpha.39] - 2026-12-12
 
 ### Fixed
