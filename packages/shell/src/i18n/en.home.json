@@ -1,4 +1,7 @@
 {
+  "shell.home.pr.conflicts": "Conflicts",
+  "shell.home.pr.failing": "Checks failing",
+  "shell.home.pr.changes": "Changes requested",
   "shell.home.placeAria": "Where it works: {name}",
   "shell.prompt.slash": "Commands",
   "shell.runner.title": "Harness and model",

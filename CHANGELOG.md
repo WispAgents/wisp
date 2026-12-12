@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A shipped task back in Needs you says why.** When its PR conflicts with its base, a check fails or a reviewer
+  asks for changes, the task leaves Shipping for Needs you. Its row used to show only a red PR number, so it looked
+  like a mistake while CI was still running. The PR pill now reads "#1507 · Conflicts" (or "2 checks failing",
+  "Changes requested", "Fixing conflicts"), Home's Needs you says "Conflicts" in the state's place, and the terminal
+  UI's row says the same after the PR number.
 - **An agent's own check-ins no longer look like your messages.** When an agent schedules a check-in on itself (for
   example to wait on CI), the task page used to show wisp's note to the agent ("(wisp: this is the follow-up you
   scheduled at 01:11 for 01:26…)") as if you had typed it. Now a run of check-ins is one strip on the page. It shows a

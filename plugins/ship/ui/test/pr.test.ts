@@ -1,7 +1,7 @@
 // Whether Ship it shows (src/model/pr.ts shippable, v1 ship.js shippable), on the row fields the server
 // now sends: `branch` (wisp.worktrees), `pr` and `toShip` (wisp.ship's slot, rechecked at each turn's end).
 import { expect, test } from 'vitest';
-import { prChipLabel, prChipTitle, prLine, prsOf, prTone, shippable } from '../src/model/pr.ts';
+import { pillLabel, prChipLabel, prChipTitle, prLine, prsOf, prTone, shippable } from '../src/model/pr.ts';
 import { prStripSub, prStripTitle } from '../src/model/strip.ts';
 import { dialogTitle } from '../src/model/ship.ts';
 import type { ShipSession } from '../src/types.ts';
@@ -114,4 +114,15 @@ test('a_pr_whose_checks_are_not_listed_yet_waits_amber_instead_of_passing_green'
   // past the grace, no checks is a repo without CI
   expect(prTone(opened)).toBe('pass');
   expect(prLine(t, opened)).toContain(t('wisp.ship.pr.noChecks'));
+});
+
+test('a PR that pulls its task back to Needs you says why on its pill', () => {
+  const pr = { number: 1507, url: 'u', state: 'OPEN' as const, checks: { pass: 5, fail: 0, pending: 4 } };
+  expect(pillLabel(t, pr), 'quiet: the number alone').toBe('#1507');
+  expect(pillLabel(t, { ...pr, conflict: true }), 'a conflict beats running checks').toBe('#1507 · Conflicts');
+  expect(pillLabel(t, { ...pr, conflict: true }, { step: 'fixing' }), 'wisp is fixing them').toBe('#1507 · Fixing conflicts');
+  expect(pillLabel(t, { ...pr, checks: { pass: 0, fail: 1, pending: 0 } })).toBe('#1507 · 1 check failing');
+  expect(pillLabel(t, { ...pr, checks: { pass: 0, fail: 2, pending: 0 } })).toBe('#1507 · 2 checks failing');
+  expect(pillLabel(t, { ...pr, review: 'CHANGES_REQUESTED' })).toBe('#1507 · Changes requested');
+  expect(pillLabel(t, { ...pr, state: 'MERGED', conflict: true }), 'a merged PR wants nothing').toBe('#1507');
 });

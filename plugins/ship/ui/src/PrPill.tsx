@@ -1,5 +1,5 @@
 // A task row's PR pill (v1 ship.js prPill / shipPill): `● #412` in the PR's tone, the line in its
-// tooltip; a tap opens the side panel on PR beside the task. While a ship is in flight the row says
+// tooltip, and why it wants you when it does (`#412 · Conflicts`); a tap opens the side panel on PR beside the task. While a ship is in flight the row says
 // Shipping instead, with the stage in its tooltip.
 
 import { Match, Switch, type JSX } from 'solid-js';
@@ -7,7 +7,7 @@ import type { EntityKey } from '@wisp/client';
 import type { ExtensionProps } from '@wisp/shell/contract';
 import { Pill, ToneChip } from '@wisp/ui';
 import { t } from './i18n.ts';
-import { pillTitle, prOf, prTone } from './model/pr.ts';
+import { pillLabel, pillTitle, prOf, prTone } from './model/pr.ts';
 import { TONE } from './tones.ts';
 import { useSession, useShip } from './use.ts';
 import './i18n/lazy.ts';
@@ -32,7 +32,7 @@ export default function PrPill(props: ExtensionProps): JSX.Element {
         {(pr) => (
           <ToneChip
             part="card.pr"
-            label={`#${pr().number}`}
+            label={pillLabel(t, pr(), s()?.pr ? s()?.conflictFix : undefined)}
             tone={TONE[prTone(pr(), s()?.pr ? s()?.conflictFix : undefined)]}
             live={(!!pr().checks?.pending || !!pr().waitingChecks) && pr().state === 'OPEN'}
             title={pillTitle(t, pr(), s()?.pr ? s()?.conflictFix : undefined)}
