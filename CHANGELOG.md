@@ -12,6 +12,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Tap it in the Android app and the *Saved to Download/wisp* toast now has **Open**: it shows that folder in the Files
   app, where one tap installs the APK. wisp asks for no new permission; the phone asks once to let Files install apps.
 
+### Fixed
+
+- **An answer whose agent forgot the ```` ```wisp ```` fence shows its cards, not raw JSON.** Smaller models (Haiku)
+  sometimes write the `{"topic":…,"blocks":[…]}` payload as a bare paragraph; wisp now reads it as blocks when it starts
+  a line and has at least one typed block. Answers already stored that way are rebuilt when they are opened.
+
 ## [1.0.0-alpha.41] - 2026-12-12
 
 ### Changed

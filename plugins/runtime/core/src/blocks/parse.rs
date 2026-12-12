@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use super::js;
 
 /// Bumped when the parser changes: a stored presentation from an older one is rebuilt lazily.
-pub const PARSER_VERSION: u32 = 1;
+pub const PARSER_VERSION: u32 = 2;
 
 // Only the opener is matched. The closing fence can't be: the JSON itself often contains ``` (a
 // markdown block with a code sample), and a lazy match would cut it there.
@@ -35,7 +35,7 @@ pub struct Parsed {
 
 /// v1's `parsePresentation(text)`.
 pub fn parse(text: &str) -> Parsed {
-    let opens = openers(text);
+    let opens = openers_or_bare(text);
     for &(at, body) in opens.iter().rev() {
         if let Some(p) = from_block(text, at, read_json(&text[body..])) {
             return p;
@@ -57,7 +57,7 @@ pub fn parse(text: &str) -> Parsed {
 /// Chat mode parser: prose outside ` ```wisp ` blocks stays visible as markdown in reading order, and any valid
 /// inline ` ```wisp ` blocks are spliced in place. Plain markdown with no blocks is normal (`fallback: false`).
 pub fn parse_chat(text: &str) -> Parsed {
-    let opens = openers(text);
+    let opens = openers_or_bare(text);
     if opens.is_empty() {
         let md = js::trim(text).to_owned();
         return Parsed { blocks: vec![markdown(if md.is_empty() { EMPTY.to_owned() } else { md })], ..Parsed::default() };
@@ -216,6 +216,37 @@ fn openers(text: &str) -> Vec<(usize, usize)> {
         from = body;
     }
     out
+}
+
+/// The fenced openers, or when there are none the bare payloads: a model that forgets the ```` ```wisp ```` fence (a
+/// small one often does) writes `{"topic":…,"blocks":[…]}` as a paragraph of its own, which would show as raw JSON.
+fn openers_or_bare(text: &str) -> Vec<(usize, usize)> {
+    let fenced = openers(text);
+    if fenced.is_empty() { bare(text) } else { fenced }
+}
+
+/// Unfenced wisp payloads: a line that starts with `{` whose JSON object has a `blocks` array with at least one
+/// typed block. Anything else (a JSON sample in prose, a config) stays prose. Each is (start, start): no fence line.
+fn bare(text: &str) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < text.len() {
+        let next = text[at..].find('\n').map_or(text.len(), |nl| at + nl + 1);
+        if text[at..].starts_with('{')
+            && let Some(len) = json_end(&text[at..])
+            && try_json(&text[at..at + len]).is_some_and(|v| is_payload(&v))
+        {
+            out.push((at, at));
+            at = text[at + len..].find('\n').map_or(text.len(), |nl| at + len + nl + 1);
+            continue;
+        }
+        at = next;
+    }
+    out
+}
+
+fn is_payload(v: &Value) -> bool {
+    v.get("blocks").and_then(Value::as_array).is_some_and(|a| a.iter().any(|b| b.get("type").is_some_and(Value::is_string)))
 }
 
 /// The answer from one opener's JSON, or None to try the opener before it.
