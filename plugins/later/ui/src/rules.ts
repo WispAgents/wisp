@@ -5,7 +5,7 @@ import { t } from './i18n.ts';
 import { aheadLabel, laterLine, planTitle } from './format.ts';
 import type { LaterView, Plan, SessionRow } from './types.ts';
 import type { IconName } from '@wisp/ui';
-import { reportNeedsYou } from '@wisp/shell/pure';
+import { awaitsRun, reportNeedsYou } from '@wisp/shell/pure';
 import './i18n/lazy.ts';
 
 type Row = Readonly<SessionRow>;
@@ -26,7 +26,9 @@ export const isScheduled = (s: Row | undefined): boolean =>
     (s.state === 'review' && !s.reminder && !s.held && !s.pending && !(s.tui && s.term) && !!s.later?.some((l) => !l.remind) && !reportNeedsYou(s)));
 
 /** What the tab title, the crew's dots and home count. */
-export const needsYou = (s: Row): boolean => !isForLater(s) && !s.archived && !isScheduled(s) && (s.state === 'waiting' || (s.state === 'review' && !!s.unread));
+// a task whose agent waits on a CI run or a PR's checks is the list's Scheduled (`awaitsRun`), not Needs you; it has
+// no time ahead, so Later's own Scheduled list (by time) leaves it out
+export const needsYou = (s: Row): boolean => !isForLater(s) && !s.archived && !isScheduled(s) && !(s.state === 'review' && !s.reminder && awaitsRun(s) && !reportNeedsYou(s)) && (s.state === 'waiting' || (s.state === 'review' && !!s.unread));
 
 /** When a scheduled task's next thing happens: its follow-up, or its held run's reset. */
 export const nextAt = (s: Row): number => Math.min(s.later?.[0]?.at ?? Infinity, s.held?.waiting ? (s.held.until ?? Infinity) : Infinity);

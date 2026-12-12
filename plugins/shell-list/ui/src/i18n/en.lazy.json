@@ -69,6 +69,8 @@
   "shell-list.later.computer": "On this computer: {text}",
   "shell-list.later.plan": "{text}",
   "shell-list.later.goal": "Goal: {n}",
+  "shell-list.later.run": "Waiting on {name} #{n}",
+  "shell-list.later.checks": "Waiting on #{n}'s checks",
   "shell-list.later.goal-computer": "On this computer · goal: {n}",
   "shell-list.later.goal-plan": "Then goal: {n}",
   "shell-list.origin": "From {kind} {name}",

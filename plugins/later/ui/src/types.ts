@@ -84,6 +84,9 @@ export interface SessionRow {
   createdAt?: number;
   updatedAt: number;
   later?: LaterView[];
+  /** wisp.ship's CI runs and PR waits (`awaitsRun`: out of Needs you while one is awaited) */
+  runs?: unknown;
+  waits?: unknown;
   reminder?: Reminder;
   forLater?: ForLater;
   held?: Held;

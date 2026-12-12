@@ -125,11 +125,20 @@ function heldSub(s: SessionRow, c: RowContext): Txt {
 
 function laterLine(s: SessionRow): SubView | undefined {
   const l = s.later?.[0];
-  if (!l) return undefined;
+  if (!l) return runWaitLine(s);
   if (l.held?.load) return { icon: 'pause', held: true, text: l.goal ? tx('shell-list.later.goal-computer', { n: l.goal }) : tx('shell-list.later.computer', { text: l.text }) };
   if (l.held) return { icon: 'pause', held: true, text: l.goal ? tx('shell-list.later.goal-plan', { n: l.goal }) : tx('shell-list.later.plan', { text: l.text }) };
   if (l.goal) return { icon: 'target', text: tx('shell-list.later.goal', { n: l.goal }) };
   return { icon: l.remind ? 'bell' : 'clock', text: raw(l.text) };
+}
+
+/** Scheduled with no follow-up: what its agent waits on, an attached CI run or a PR's checks (`awaitsRun`). */
+function runWaitLine(s: SessionRow): SubView | undefined {
+  const run = s.runs?.find((r) => r.wake && r.status !== 'completed') ?? s.runs?.find((r) => r.wake);
+  if (run?.workflow && run.number !== undefined) return { icon: 'clock', text: tx('shell-list.later.run', { name: run.workflow, n: run.number }) };
+  const pr = s.waits?.[0];
+  if (pr) return { icon: 'clock', text: tx('shell-list.later.checks', { n: pr.number }) };
+  return undefined;
 }
 
 /** The line under the title: live text, held, scheduled, then the report's first line. */
@@ -236,7 +245,8 @@ function markOf(s: SessionRow): Mark {
 }
 
 function timeOf(s: SessionRow): TimeView {
-  if (isScheduled(s)) return { kind: 'ahead', at: nextAt(s) };
+  // scheduled on a follow-up: when it comes; on a CI run alone: no time ahead, so when it last changed
+  if (isScheduled(s) && Number.isFinite(nextAt(s))) return { kind: 'ahead', at: nextAt(s) };
   if (isForLater(s) && s.forLater) return { kind: 'ago', at: s.forLater.at, title: tx(s.forLater.by === 'crew' ? 'shell-list.time.filed' : 'shell-list.time.saved', { at: s.forLater.at, updated: s.updatedAt }) };
   return { kind: 'ago', at: s.updatedAt };
 }
