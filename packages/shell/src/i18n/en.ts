@@ -14,6 +14,8 @@ export const SHELL_STRINGS = {
   'shell.saved': 'Saved to {where}',
   'shell.saved.open': 'Open',
   'shell.saved.openFailed': 'Couldn’t open {where}: open it in your Files app',
+  // the stuff card's Open on a file (frame/stuff-here.ts) in the phone app, until the saved toast
+  'shell.stuff.downloading': 'Downloading {name}…',
   'shell.saveFailed': 'Couldn’t save {name}: {why}',
 
   'shell.palette.title': 'Command palette',
