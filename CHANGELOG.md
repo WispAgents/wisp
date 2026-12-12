@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.40] - 2026-12-12
+
 ### Added
 
 - **Undock a task into a window of its own.** Drag a task out of the list past the window's edge, press ⇧W, or pick
