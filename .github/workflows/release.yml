@@ -593,7 +593,7 @@ jobs:
         run: |
           if [ -z "$TOKEN" ]; then echo "::notice::No HOMEBREW_TAP_TOKEN secret: WispAgents/homebrew-tap's bump.yml picks $VERSION up within 20 min."; exit 0; fi
           url="https://registry.npmjs.org/wisp-agents/-/wisp-agents-$VERSION.tgz"
-          for _ in $(seq 1 30); do curl -fsSLo pkg.tgz "$url" && break; sleep 10; done # the CDN can lag the publish
+          for _ in $(seq 1 120); do curl -fsSLo pkg.tgz "$url" && break; sleep 10; done # npm processes a new version for 5+ min after publish (alpha.40: 5m08s), so wait up to 20
           test -s pkg.tgz || { echo "::error::$url never came up"; exit 1; }
           sha=$(sha256sum pkg.tgz | cut -d' ' -f1)
           git clone --depth 1 "https://x-access-token:$TOKEN@github.com/WispAgents/homebrew-tap.git" tap
