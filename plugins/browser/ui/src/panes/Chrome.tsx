@@ -6,8 +6,8 @@ import { useShell } from '@wisp/shell';
 import { Button, englishT, Inline, SettingsGroup, SettingsRow, SwitchSetting, timeLabel, useSignal, type SettingSource } from '@wisp/ui';
 import { t } from '../i18n.ts';
 import '../i18n/lazy.ts';
-import { fromRow, onOff } from '../source.ts';
-import { allow, asking, deny, KIND, paired, revoke, SETTING, TOPIC, type PairRow } from '../types.ts';
+import { fromRow } from '../source.ts';
+import { allow, asking, deny, enabledSwitch, KIND, paired, revoke, SETTING, TOPIC, type PairRow } from '../types.ts';
 
 /** wisp for Chrome's listing (chrome.yml keeps it at the latest release, ADR-0193). */
 const STORE = 'https://chromewebstore.google.com/detail/wisp-for-chrome/pnminmohebafbidjhichmlomijbphckd';
@@ -20,7 +20,7 @@ export default function Chrome(props: { readonly client: PluginClient }): JSX.El
   onCleanup(() => scope.dispose());
   c.watch(peer, TOPIC, scope);
   const rows = useSignal(c.entities.list<PairRow>(KIND));
-  const on: SettingSource<boolean> = onOff(fromRow(c, SETTING, false), false);
+  const on: SettingSource<boolean> = enabledSwitch(fromRow(c, SETTING, false));
   const enabled = useSignal(on.value);
   const [now, setNow] = createSignal(scope.timers.now());
   scope.interval(30_000, () => setNow(scope.timers.now()));
