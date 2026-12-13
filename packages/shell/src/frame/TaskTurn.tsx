@@ -5,7 +5,7 @@ import '../i18n/lazy.ts';
 import { Show, createMemo, getOwner, on, onCleanup, runWithOwner, untrack, type JSX, type Accessor } from 'solid-js';
 import { entityKey, type EntityKey, type PeerId } from '@wisp/client';
 import { Answer, Button, RateButtons, TurnView, WhyForm, WorkingPanel, useSignal, type EnvReveal } from '@wisp/ui';
-import { Dynamic } from 'solid-js/web';
+import { Dynamic, Portal } from 'solid-js/web';
 import { Slot } from '../slot.tsx';
 import { useStepView } from '../step-view.tsx';
 import { changeFigures, duration, ticking, trailActs } from './rows-view.ts';
@@ -84,7 +84,14 @@ export interface TurnCtx {
   /** an answer's chip without ⌘: into the reply box, to read first */
   readonly draft: (v: string) => void;
   /** the agent's own check-ins: a turn's place in its run, and which earlier ones show their answer (task-page.ts) */
-  readonly checkIns: { runOf(id: string): RunPlace | undefined; open(id: string): boolean; toggle(id: string): void };
+  readonly checkIns: {
+    runOf(id: string): RunPlace | undefined;
+    open(id: string): boolean;
+    toggle(id: string): void;
+    /** an open row's place inside the strip, once drawn */
+    slotOf(id: string): HTMLElement | undefined;
+    slot(id: string, el: HTMLElement | undefined): void;
+  };
 }
 
 /** One turn, made once for its id (B35). */
@@ -125,11 +132,16 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   // shows its own words (a turn's `by` never changes)
   const sent = readComments(untrack(() => b.by) === 'later' ? withoutNote(turn.prompt) : turn.prompt);
   // a check-in the agent scheduled for itself (check-ins.ts, the owner's pick C): no prompt card; the first of a run
-  // draws the run's strip, and an earlier one's answer shows only when its row is opened (the last's always does)
+  // draws the run's strip, and an earlier one's answer shows only when its row is opened, inside the box under that
+  // row (the last's always shows, under the strip)
   const place = (): RunPlace | undefined => checkIns.runOf(turn.id);
   const answerShownHere = (): boolean => {
     const p = place();
-    return p === undefined || p.i === p.ids.length - 1 || checkIns.open(turn.id);
+    return p === undefined || p.i === p.ids.length - 1;
+  };
+  const inBox = (): HTMLElement | undefined => {
+    const p = place();
+    return p !== undefined && p.i < p.ids.length - 1 && checkIns.open(turn.id) ? checkIns.slotOf(turn.id) : undefined;
   };
   const strip = createMemo(() => {
     const p = place();
@@ -142,6 +154,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
       now: now(),
       open: checkIns.open,
       toggle: checkIns.toggle,
+      slot: checkIns.slot,
       next: p.ids.at(-1) === latest ? nextCheckIn(s().body) : undefined,
     });
   });
@@ -353,10 +366,8 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
     say: c.note,
   }));
   const activityProp = { open: false, onToggle: toggleTranscript, items: [] as never[] };
-  return (
+  const turnEl = (): JSX.Element => (
     <>
-      <Show when={strip()}>{(v) => <Show when={checkInStrip()}>{(C) => <Dynamic component={C()} {...v()} />}</Show>}</Show>
-      <Show when={answerShownHere()}>
       {/* over each turn, what plugins mark before it (shell-task's harness-switch divider): `shell.turn:head` */}
       <Slot input="shell.turn:head" layout="contents" id={entityKey(peer, turn.id)} session={() => s() as never} />
       <TurnView
@@ -437,6 +448,13 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
       />
       {/* under each turn, what plugins say of it (shell-task's cards: why it stopped, held, what changed, the receipt): `shell.turn:foot`, the turn's key as its id */}
       <Slot input="shell.turn:foot" layout="stack" id={entityKey(peer, turn.id)} session={() => s() as never} />
+    </>
+  );
+  return (
+    <>
+      <Show when={strip()}>{(v) => <Show when={checkInStrip()}>{(C) => <Dynamic component={C()} {...v()} />}</Show>}</Show>
+      <Show when={inBox()} fallback={<Show when={answerShownHere()}>{turnEl()}</Show>}>
+        {(el) => <Portal mount={el()}>{turnEl()}</Portal>}
       </Show>
     </>
   );

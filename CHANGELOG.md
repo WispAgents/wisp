@@ -20,6 +20,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **An agent waiting on a PR's CI is woken when the checks finish.** `wisp_pr` with `wait` never got the `wait` through
   to wisp, so the agent said it would merge on green and then sat there long after CI passed. It now resumes with
   how the checks ended.
+- **An earlier check-in opens inside its strip.** On a task waiting through check-ins the agent scheduled, clicking an
+  earlier check-in's row now shows its answer right under that row, inside the box, instead of below the whole strip.
 - **An answer whose agent forgot the ```` ```wisp ```` fence shows its cards, not raw JSON.** Smaller models (Haiku)
   sometimes write the `{"topic":…,"blocks":[…]}` payload as a bare paragraph; wisp now reads it as blocks when it starts
   a line and has at least one typed block.

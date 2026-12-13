@@ -212,9 +212,21 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   // the last's (check-ins.ts; the owner's pick C). The shown turns only: a few, and re-read as they change
   const runs = createMemo(() => checkInRuns(fold().shown));
   const [checkInsOpen, setCheckInsOpen] = createSignal<ReadonlySet<string>>(new Set());
+  // an open row's place inside the strip, where that turn portals its answer (CheckInRun's checkins-more)
+  const [checkInSlots, setCheckInSlots] = createSignal<ReadonlyMap<string, HTMLElement>>(new Map());
   const checkIns = {
     runOf: (id: string): RunPlace | undefined => runs().get(id),
     open: (id: string): boolean => checkInsOpen().has(id),
+    slotOf: (id: string): HTMLElement | undefined => checkInSlots().get(id),
+    slot: (id: string, el: HTMLElement | undefined): void => {
+      setCheckInSlots((m) => {
+        if (m.get(id) === el) return m;
+        const n = new Map(m);
+        if (el) n.set(id, el);
+        else n.delete(id);
+        return n;
+      });
+    },
     toggle: (id: string): void => {
       setCheckInsOpen((o) => {
         const n = new Set(o);

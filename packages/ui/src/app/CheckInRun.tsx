@@ -1,7 +1,7 @@
 // A run of check-ins the agent scheduled for itself (resume_later), drawn in the place of their prompts: one strip
 // titled with what they are, a dot per check-in and a row each (its time, the agent's own words, what came of it). The
 // owner's pick C (design/mockups/scheduled-checkins.html). Its CSS loads with it, off the first screen.
-import { For, Show, createSignal, type JSX } from 'solid-js';
+import { For, Show, createSignal, onCleanup, type JSX } from 'solid-js';
 import { flag } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import '../css/check-in-run.css';
@@ -17,8 +17,10 @@ export interface CheckInRow {
   readonly tone: 'done' | 'now' | 'failed' | 'next';
   /** it ran late (wisp was off when it was due): its result reads in the warning colour */
   readonly late?: boolean | undefined;
-  /** its answer shown under the strip */
+  /** its answer shown: under its row, in the box */
   readonly open?: boolean | undefined;
+  /** the open row's place for its answer, under its line: the page mounts the turn there (undefined when it goes) */
+  readonly slot?: ((el: HTMLElement | undefined) => void) | undefined;
   /** show or hide its answer; none: the row isn't a button (the next one, the one whose answer always shows) */
   readonly onToggle?: (() => void) | undefined;
 }
@@ -74,6 +76,7 @@ export function CheckInRun(p: CheckInRunProps): JSX.Element {
                       </button>
                     )}
                   </Show>
+                  <Show when={r.open && r.slot}>{(slot) => <RowMore slot={slot()} />}</Show>
                 </li>
               );
             }}
@@ -82,4 +85,10 @@ export function CheckInRun(p: CheckInRunProps): JSX.Element {
       </Show>
     </section>
   );
+}
+
+/** An open row's answer, inside the box under its line: an empty place the page fills with that turn (a Portal). */
+function RowMore(p: { readonly slot: (el: HTMLElement | undefined) => void }): JSX.Element {
+  onCleanup(() => p.slot(undefined));
+  return <div data-kit="checkins-more" ref={(el) => p.slot(el)} />;
 }
