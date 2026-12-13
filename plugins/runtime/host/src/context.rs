@@ -1,6 +1,6 @@
 //! What went into a task's first request (ADR-0208), kept on its first turn as `ext["wisp.runtime"].context` while it
 //! runs, so the page's button under the first message has it before the agent's first word. Behind
-//! `runtime.contextPeek` (off by default).
+//! `runtime.contextPeek` (on by default, ADR-0215).
 //!
 //! Three writers, merged by `wisp_runtime_core::context::merge`: wisp's own view at the start (the instruction files the
 //! harness reads, its skill folders, the MCP servers wisp passed: every harness has these), the harness's `Context`
@@ -29,7 +29,7 @@ const UP_TO: usize = 8;
 
 impl Runtime {
     pub(crate) fn context_peek(&self) -> bool {
-        self.host.setting(CONTEXT_PEEK).and_then(|v| v.as_bool()).unwrap_or(false)
+        self.host.setting(CONTEXT_PEEK).and_then(|v| v.as_bool()).unwrap_or(true)
     }
 
     /// The task's first turn starts: its context is gathered when the switch is on (a side discussion's or a lean run's
@@ -233,5 +233,14 @@ mod tests {
         assert_eq!(c["mcp"], json!([{ "name": "wisp", "status": "configured" }]));
         assert_eq!(c["model"], "opus");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// ADR-0215: the switch is on unless a user turns it off, in the manifest Settings and `wisp.yml` read.
+    #[test]
+    fn the_switch_is_on_by_default() {
+        let m: Value = serde_json::from_str(include_str!("../wisp-plugin.json")).unwrap();
+        let all = m.pointer("/contributes/settings").and_then(Value::as_array).unwrap();
+        let s = all.iter().find(|s| s["key"] == CONTEXT_PEEK).unwrap();
+        assert_eq!(s["default"], json!(true));
     }
 }

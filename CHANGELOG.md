@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device (an APK, an installer), it saves it to My Stuff without being asked, so the task's answer has it as a card.
   Tap it in the Android app and the *Saved to Download/wisp* toast now has **Open**: it shows that folder in the Files
   app, where one tap installs the APK. wisp asks for no new permission; the phone asks once to let Files install apps.
+- **What went into a task's first request shows by default.** The chip under a task's first message (*37.1k in*) is
+  now on for everyone: no need to turn on *Show what went into a task's first request* in Settings → General first.
+  The switch stays there to turn it off.
 - **A file in an answer downloads where it is.** A stuff card for a file My Stuff can't show (an APK, a zip, an
   installer) now downloads when you press Open, and the task stays open; apps, links, pictures, texts and PDFs still
   open in My Stuff.
