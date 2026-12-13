@@ -39,6 +39,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task row's run chip no longer runs off the row.** A long workflow name (`Deploy site to Cloudflare Pages · run
+  #4819`) was cut mid-word at the sidebar's edge; it now ends in an ellipsis inside its chip, the PR chip beside it stays
+  whole, and the tooltip leads with the full name.
 - **Settings search finds Voice, and lands on it.** Typing "voice" (or "mic", "dictate") in Settings' search said *No
   settings match*, and so did Merge risk, Auto-fix PR conflicts, Keep agents running, Interactive answers and Crew
   tint. Every General row is found by its title now, and the Voice hit opens General on its row. A hit near the bottom
