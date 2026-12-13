@@ -195,6 +195,7 @@ impl Plugin for GridClientPlugin {
                 calls::warn("the account's computers", peers::sync_computers(&st2).await);
                 calls::warn("the hubs of your teams", hub_peers::sync_hubs(&st2).await);
                 calls::warn("telling the grid of a sign-out", accounts::tell_pending(&st2).await);
+                peers::keep_in_sync(&st2).await;
             });
             Ok(())
         });

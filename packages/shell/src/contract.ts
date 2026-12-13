@@ -36,6 +36,9 @@ export const INPUTS = {
   // added 2026-12-03 (additive, ADR-0161): Machines → Add to your phone's first way, the one picked when it's there:
   // wisp.grid-client's wisp Grid (sign in first, then the QR that signs the phone in)
   'shell.settings:phone': 'machines.phone',
+  // added 2026-12-13 (additive): Machines → Add a computer's ways before Over SSH (wisp.grid-client's Through your grid:
+  // sign in to the same account on the other computer)
+  'shell.machines:add': 'machines.add.ways',
   // added 2026-11-12 (additive): rows other plugins add to Settings → Usage's first group (wisp.crew's Crew track
   // record), and groups at its end (wisp.machine's Machine load), where v1 had them
   'shell.settings:usage': 'usage.links',
