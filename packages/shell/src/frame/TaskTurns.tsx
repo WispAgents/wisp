@@ -41,7 +41,7 @@ function TurnsSkeleton(): JSX.Element {
 /** The turns, from the ledger to the latest; `renderTurn` draws one whole (TaskTurn.tsx). */
 export function TaskTurns(props: { readonly p: TaskPage; readonly s: () => SessionRow; readonly renderTurn: (tr: () => TurnRow) => JSX.Element }): JSX.Element {
   const {
-    bodyEl, shell, t, ledgerT, key, built, row, turns, run, now, clock, phoneBar, fold, showEarlier, openTurn, openLedgerTurn,
+    bodyEl, shell, t, ledgerT, key, turnsReady, row, turns, run, now, clock, phoneBar, fold, showEarlier, openTurn, openLedgerTurn,
     finding, findTurns, closeFind, goFind, ledger, harnessView, side, wholeNow,
   } = props.p;
   // Find searches the page's turns: every shown one is built first (task-place.ts builds them from the latest back)
@@ -65,7 +65,7 @@ export function TaskTurns(props: { readonly p: TaskPage; readonly s: () => Sessi
   };
   return (
     <Show
-      when={built()}
+      when={turnsReady()}
       fallback={
         // the turns' place, the frame before they're built (design/feedback.md: the destination's shell at once)
         <TurnsSkeleton />

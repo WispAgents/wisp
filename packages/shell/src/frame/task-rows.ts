@@ -60,6 +60,14 @@ export interface TurnRow {
 
 export const ACT_ICON: Readonly<Record<string, IconName>> = { read: 'read', edit: 'pen', run: 'terminal', error: 'warn', text: 'text', thinking: 'spark', tool: 'tool' };
 
+/** Whether the turns held (by idx) stop before the task's own count of them (its list row's `turnCount`, the last
+ *  turn's idx + 1): kept from an earlier look, they miss the turn the task went on to. None held isn't behind (the
+ *  page's skeleton or first prompt covers it), nor is a count that lags the turns. */
+export function keptBehind(turns: readonly Pick<TurnRow, 'idx'>[], turnCount: number | undefined): boolean {
+  const last = turns.at(-1);
+  return last !== undefined && last.idx + 1 < (turnCount ?? 0);
+}
+
 /** The markdown text of a turn's final answer (used to deduplicate trailing text events in Chat mode). */
 export function finalMarkdownOf(blocks: readonly { readonly type: string; readonly text?: string }[]): string | undefined {
   for (let i = blocks.length - 1; i >= 0; i--) {

@@ -17,6 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Opening a running task shows its running turn at once.** A task you'd looked at before showed its last finished
+  turn first, then jumped to the turn running now a moment later. A closed task's feed now stays live while it runs, and
+  turns kept from an earlier look that miss the latest one wait behind the skeleton instead of showing.
 - **An earlier check-in opens inside its strip.** On a task waiting through check-ins the agent scheduled, clicking an
   earlier check-in's row now shows its answer right under that row, inside the box, instead of below the whole strip.
 

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { nextView, viewOf, withView, type TaskView } from '../src/frame/task-view.ts';
+import { keptBehind } from '../src/frame/task-rows.ts';
 import { matches } from '../src/keys.ts';
 import type { ChatSettings } from '../src/frame/chat-settings.ts';
 
@@ -46,4 +47,16 @@ test('ctrl+. is literal Control on a Mac too, not ⌘', () => {
   expect(matches('ctrl+.', ev, true)).toBe(true);
   expect(matches('ctrl+.', ev, false)).toBe(true);
   expect(matches('ctrl+.', { ...ev, ctrlKey: false, metaKey: true }, true)).toBe(false);
+});
+
+test("kept turns are behind only when the task's own count runs past the last one held", () => {
+  // closed at turn 2, a follow-up started since: the list row counts 3
+  expect(keptBehind([{ idx: 0 }, { idx: 1 }], 3)).toBe(true);
+  expect(keptBehind([{ idx: 0 }, { idx: 1 }, { idx: 2 }], 3)).toBe(false);
+  // older turns held as stubs still carry their idx: only the last counts
+  expect(keptBehind([{ idx: 4 }], 5)).toBe(false);
+  // nothing held (a first look: the skeleton covers it), a row without a count, a count that lags the turns
+  expect(keptBehind([], 3)).toBe(false);
+  expect(keptBehind([{ idx: 0 }], undefined)).toBe(false);
+  expect(keptBehind([{ idx: 0 }, { idx: 1 }], 1)).toBe(false);
 });
