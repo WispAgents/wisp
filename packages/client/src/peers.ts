@@ -53,8 +53,11 @@ export interface Peers {
    *  shows names off it reads it again. The link is untouched. Additive (2026-12-03). */
   rename?(peer: PeerId, name: string): void;
   hasFeature(peer: PeerId, need: FeatureNeed): FeatureAnswer;
-  /** keeps `topic` of `peer` live while `scope` lives; a passive watch never wakes a box */
-  watch(peer: PeerId, topic: Topic, scope: Scope, opts?: { passive?: boolean }): void;
+  /** keeps `topic` of `peer` live while `scope` lives; a passive watch never wakes a box. `keepLive` (added 2026-12-13):
+   *  once nothing watches it, the topic stays subscribed (passively) while its rows are kept, so opened again it draws
+   *  what's current rather than what was when it closed, and past KEEP_UNWATCHED_MS for as long as `keepLive()` says
+   *  so (a running task's feed), for at most MAX_KEPT_LIVE topics */
+  watch(peer: PeerId, topic: Topic, scope: Scope, opts?: WatchOpts): void;
   wake(peer: PeerId): Promise<void>;
   /** opens `peer`'s stream again now (every peer when omitted), from its cursor, skipping the backoff: pull to
    *  refresh, the me menu's *Reconnect*, the offline bar's *Retry*. A sleeping box stays asleep. Additive. */
@@ -82,6 +85,11 @@ export interface Peers {
   release?(peer: PeerId): void;
 }
 
+export interface WatchOpts {
+  readonly passive?: boolean;
+  readonly keepLive?: () => boolean;
+}
+
 export interface PeersOptions {
   scope: Scope;
   writer: EntityWriter;
@@ -95,6 +103,8 @@ export interface PeersOptions {
 const WATCH_MS = 5_000;
 /** how long a topic nothing watches keeps its rows: opened again by then (Back, J/K and back) it draws at once */
 export const KEEP_UNWATCHED_MS = 30_000;
+/** how many closed topics `keepLive` keeps subscribed past KEEP_UNWATCHED_MS: each streams while it runs */
+export const MAX_KEPT_LIVE = 6;
 
 interface PeerRuntime {
   cfg: PeerConfig; // replaced by rename(), never mutated
@@ -132,33 +142,70 @@ export function createPeers(o: PeersOptions): Peers {
   const now = (): number => o.scope.timers.now();
   const peers = new Map<PeerId, PeerRuntime>();
   /** watches on a peer not added yet, started when it is */
-  const waiting = new Map<PeerId, { topic: Topic; scope: Scope; opts: { passive?: boolean } }[]>();
+  const waiting = new Map<PeerId, { topic: Topic; scope: Scope; opts: WatchOpts }[]>();
   /** mutations on a peer not added yet (e.g. restored before extraPeers/machines load), handed over on add() */
   const waitingMutates = new Map<PeerId, { mid: string; cmd: string; args: unknown }[]>();
   const ids = signal<readonly PeerId[]>([]);
   // only what's open stays in memory (AGENTS.md): a topic's rows go a while after its last watch ends (perf r2 #14: a
   // task's turns and events stayed for good once it had been opened, every streamed event of a task looked at once)
-  const watching = new Map<string, { n: number; stop?: () => void }>();
+  // `live`: the passive subscription a `keepLive` watch left while its rows are kept; `keepLive`: the last such watch's;
+  // `past`: kept past KEEP_UNWATCHED_MS by it (counted against MAX_KEPT_LIVE)
+  const watching = new Map<string, { n: number; stop?: () => void; live?: boolean; keepLive?: () => boolean; past?: boolean }>();
   const released = new Set<PeerId>(); // peers whose rows go as soon as nothing watches them (release)
+  /** ends the passive subscription a closed `keepLive` topic held */
+  const unlinger = (peer: PeerId, topic: Topic, w: { live?: boolean; past?: boolean }): void => {
+    if (!w.live) return;
+    delete w.live;
+    delete w.past;
+    const p = peers.get(peer);
+    if (p) feed(p, { kind: 'unsubscribe', topic, passive: true });
+  };
   const drop = (peer: PeerId, topic: Topic, k: string): void => {
-    if ((watching.get(k)?.n ?? 0) > 0) return;
-    watching.get(k)?.stop?.();
+    const w = watching.get(k);
+    if ((w?.n ?? 0) > 0) return;
+    w?.stop?.();
+    if (w) unlinger(peer, topic, w);
     watching.delete(k);
     // a released peer leaves memory only: its saved rows stay on disk, so switching back to it paints at once
     o.writer.dropTopic(peer, topic, released.has(peer));
     const p = peers.get(peer);
     if (p) feed(p, { kind: 'evicted', topic });
   };
-  const held = (peer: PeerId, topic: Topic, by: 1 | -1): void => {
+  const pastCount = (): number => {
+    let n = 0;
+    for (const w of watching.values()) if (w.past) n += 1;
+    return n;
+  };
+  const held = (peer: PeerId, topic: Topic, by: 1 | -1, keepLive?: () => boolean): void => {
     const k = `${peer}\u0000${topic}`;
     const w = watching.get(k) ?? { n: 0 };
     w.n += by;
     w.stop?.();
     delete w.stop;
     watching.set(k, w);
-    if (w.n > 0) return;
+    if (w.n > 0) {
+      // watched again: its own subscription is on, the one kept for it goes
+      unlinger(peer, topic, w);
+      return;
+    }
     if (released.has(peer)) return drop(peer, topic, k);
-    w.stop = o.scope.timeout(KEEP_UNWATCHED_MS, () => drop(peer, topic, k));
+    const p = peers.get(peer);
+    if (keepLive && p && !w.live) {
+      // subscribed before the watch's own unsubscribe goes: the link never sends an unsub and a sub again
+      feed(p, { kind: 'subscribe', topic, passive: true });
+      w.live = true;
+      w.keepLive = keepLive;
+    }
+    const end = (): void => {
+      // a running task's feed stays live past the window while it runs, up to MAX_KEPT_LIVE of them
+      if (w.live && w.n === 0 && w.keepLive?.() === true && (w.past === true || pastCount() < MAX_KEPT_LIVE)) {
+        w.past = true;
+        w.stop = o.scope.timeout(KEEP_UNWATCHED_MS, end);
+        return;
+      }
+      drop(peer, topic, k);
+    };
+    w.stop = o.scope.timeout(KEEP_UNWATCHED_MS, end);
   };
   // Each link's stream gets its own client id: a wisp closes an open stream when another opens under the same id, so
   // two holders of one id (two tabs sharing localStorage's `wisp.client`, one computer saved twice on a phone, over
@@ -452,6 +499,12 @@ export function createPeers(o: PeersOptions): Peers {
       feed(p, { kind: 'subscribe', topic, passive });
       held(peer, topic, +1);
       scope.add(() => {
+        if (opts.keepLive) {
+          // the kept subscription starts before this one ends: the topic stays on the stream, no unsub and sub again
+          held(peer, topic, -1, opts.keepLive);
+          feed(p, { kind: 'unsubscribe', topic, passive });
+          return;
+        }
         feed(p, { kind: 'unsubscribe', topic, passive });
         held(peer, topic, -1);
       });

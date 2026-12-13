@@ -3,7 +3,7 @@
 // its own component (TaskDock.tsx, TaskSide.tsx, TaskTop.tsx, TaskTurns.tsx).
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
-import { computed, entityKey, ownerOf, waitingToSend, type EntityKey, type Readable } from '@wisp/client';
+import { computed, entityKey, ownerOf, untracked, waitingToSend, type EntityKey, type Readable } from '@wisp/client';
 import { createMemo, createResource, createSignal, onCleanup, untrack } from 'solid-js';
 import { changedOf } from './change-where.ts';
 import { useSignal, type LedgerString, type TaskPlaceChip, type TaskScroll } from '@wisp/ui';
@@ -36,7 +36,7 @@ import { taskSender } from './task-message.ts';
 import { checkInRuns, type RunPlace } from './check-ins.ts';
 import type { LedgerTurn } from '@wisp/ui/pure';
 import { TELEMETRY_TOPIC, feedbackOn } from './feedback-on.ts';
-import type { EventRow, TurnBody, TurnRow } from './task-rows.ts';
+import { keptBehind, type EventRow, type TurnBody, type TurnRow } from './task-rows.ts';
 import { useTaskActions } from './task-actions.ts';
 import { useTaskPlace } from './task-place.ts';
 import { useTaskFind } from './task-find-view.ts';
@@ -81,7 +81,18 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   // the topic names the session by its own id, the part after `<peer>:`
   const bare = key.slice(key.indexOf(':') + 1);
   // the task's topic, and whether its wisp takes feedback (a turn's 👍 👎 only then, v1 feedbackOn)
-  const watch = (): void => (shell.client.peers.watch(ownerOf(key), `session:${bare}`, scope), shell.client.peers.watch(ownerOf(key), TELEMETRY_TOPIC, scope, { passive: true }));
+  // closed while it runs, its topic stays on the stream (`keepLive`): opened again, its running turn is already here,
+  // not its last finished one first and the running one a moment later
+  // (read off the store, not the page's signal: it's asked after the page is gone)
+  const liveRow = shell.client.entities.row<SessionRow>(SESSION, key);
+  const running = (): boolean => {
+    const st = untracked(liveRow)?.state;
+    return st === 'running' || st === 'waiting';
+  };
+  const watch = (): void => (
+    shell.client.peers.watch(ownerOf(key), `session:${bare}`, scope, { keepLive: running }),
+    shell.client.peers.watch(ownerOf(key), TELEMETRY_TOPIC, scope, { passive: true })
+  );
   const rates = useSignal(feedbackOn(shell.client, ownerOf(key)));
   // on a phone the tap's frame draws the page with its head; the body (turns, reply box, details) comes the frame
   // after, and so does the task's own topic, asked for with it (task-paint.ts, F-phone-8: each request sent is a
@@ -95,7 +106,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
         setBuilt(true);
       }),
     );
-  const row = useSignal(shell.client.entities.row<SessionRow>(SESSION, key));
+  const row = useSignal(liveRow);
   const allTurns = useSignal(shell.client.entities.list<TurnRow>('turn'));
   const allEvents = useSignal(shell.client.entities.list<EventRow | readonly EventRow[]>('event'));
   // a turn's steps, oldest first: its tool calls and its messages. Grouped once per change of the events, a turn whose
@@ -150,6 +161,12 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   const peerStatus = useSignal(shell.client.peers.status(peer));
   // only this task's computer gets its commands, so only its link decides
   const unsent = createMemo(() => waitingToSend(pending(), (p) => p !== peer || peerStatus().kind === 'online').has(key as EntityKey));
+  // turns kept from an earlier look (closed past the keep window, a reload) stop where that look ended: a task that went
+  // on since opened on its last finished turn, and its running one came a moment later with the topic's catch-up. Its
+  // row on the list is live and counts its turns (the last turn's idx + 1): until the kept ones reach it, the turns'
+  // skeleton shows. Offline, the kept turns show, as they are all there is
+  const behind = createMemo(() => keptBehind(realTurns(), (row()?.summary as { turnCount?: number } | undefined)?.turnCount) && peerStatus().kind === 'online');
+  const turnsReady = (): boolean => built() && !behind();
   // the cold-cache line and Compact now (v1 cold-cache.js): asked again whenever the task settles or changes
   const now = useNow(shell.client);
   // the running turn's elapsed time counts each second (v1); only run the 1 s timer while the task is busy so idle
@@ -206,7 +223,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   };
   // the reader's place, Transcript on or off, the fold behind the ledger and the end (task-place.ts)
   const { leave, stepsOpen, setTaskTranscript, showStream, stepsShown, fold, showEarlier, wholeNow, toEnd, onBodyScroll } = useTaskPlace({
-    shell, key, onBack: props.onBack, chat, built, turns, bodyEl: () => bodyEl, scrollCtrl: () => scrollCtrl,
+    shell, key, onBack: props.onBack, chat, built: turnsReady, turns, bodyEl: () => bodyEl, scrollCtrl: () => scrollCtrl,
   });
   // the agent's own check-ins among the turns shown: a run of them is one strip, each one's answer behind its row but
   // the last's (check-ins.ts; the owner's pick C). The shown turns only: a few, and re-read as they change
@@ -421,7 +438,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     setBodyEl: (el: HTMLElement): void => void (bodyEl = el),
     scrollCtrl: (): TaskScroll | undefined => scrollCtrl,
     setScrollCtrl: (ctrl: TaskScroll): void => void (scrollCtrl = ctrl),
-    shell, t, ledgerT, key, rates, built, row, stepsOf, sessions, turns, titleOf, closed, closedReady, closeNote,
+    shell, t, ledgerT, key, rates, built, turnsReady, row, stepsOf, sessions, turns, titleOf, closed, closedReady, closeNote,
     peer, run, now, tick, delegating, hint, chat, clock, phone, detailsOpen, setDetailsOpen, phoneBar, notesOpen,
     setNotesOpen, whyFor, setWhyFor, rate, leave, showStream, stepsShown, fold, showEarlier, wholeNow, onBodyScroll, opener, openTurn,
     openLedgerTurn, openOf, findEnvs, drawnRows, finding, copyTurn, findTurns, closeFind, goFind, chatStepsOf,

@@ -4,7 +4,7 @@ import type { Notice, Topic } from '@wisp/protocol';
 import { createEntityStore } from '../src/entities.ts';
 import { compareVersions, hasFeature } from '../src/features.ts';
 import { entityKey, peerId } from '../src/ids.ts';
-import { KEEP_UNWATCHED_MS, createPeers } from '../src/peers.ts';
+import { KEEP_UNWATCHED_MS, MAX_KEPT_LIVE, createPeers } from '../src/peers.ts';
 import { createScope } from '../src/scope.ts';
 import { PeerDown } from '../src/transport.ts';
 import { fakeTimers, type FakeTimers, fakeTransport, peerInfo, tick, welcome } from './helpers.ts';
@@ -17,6 +17,15 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 5; i++) {
     clockNow?.advance(0);
     await tick();
+  }
+}
+
+/** `ms` pass with the stream's heartbeats coming, so it stays open */
+async function live(clock: FakeTimers, frame: () => void, ms: number): Promise<void> {
+  for (let left = ms; left > 0; left -= 10_000) {
+    clock.advance(Math.min(10_000, left));
+    frame();
+    await settle();
   }
 }
 
@@ -381,6 +390,67 @@ test('a_closed_tasks_rows_leave_memory_a_while_after_its_last_watch_and_a_reopen
   assert.equal(streamed(), undefined, 'what streamed in too');
   assert.deepEqual(reader.peek('session', entityKey(A, 's1')), { title: 'one' }, 'the list still holds the row');
   assert.equal(reader.loaded(A, topic)(), false);
+});
+
+test('a closed keepLive task stays on the stream while its rows are kept: reopened, it shows what streamed meanwhile, with no unsub and sub again', async () => {
+  const { peers, t, conn, scope, reader, clock } = await setup();
+  peers.add({ peer: A, name: 'laptop', transport: t });
+  await settle();
+  conn()?.push(welcome());
+  await settle();
+  const topic: Topic = 'session:s1';
+  let running = false;
+  const open = (): ReturnType<typeof scope.child> => {
+    const v = scope.child('task');
+    peers.watch(A, topic, v, { keepLive: () => running });
+    return v;
+  };
+  const sent = (): string[] => t.posted.filter((m) => 'topic' in m && m.topic === topic).map((m) => `${m.t}${'passive' in m && m.passive ? ' passive' : ''}`);
+  let view = open();
+  await settle();
+  conn()?.frame(4, { t: 'snapshot', topic, seq: 4, rows: [{ e: 'turn', id: 't1', v: { idx: 0, status: 'done' } }] });
+  await settle();
+  view.dispose();
+  await settle();
+  // still subscribed, as a passive watch (an open task's box counts it as use; a closed one's doesn't)
+  assert.deepEqual(sent(), ['sub', 'sub passive']);
+  // a follow-up starts while it's closed: its turn streams in
+  conn()?.frame(5, { t: 'patch', seq: 5, ops: [{ topic, e: 'turn', id: 't2', op: 'upsert', v: { idx: 1, status: 'running' } }] });
+  await settle();
+  assert.deepEqual(reader.peek('turn', entityKey(A, 't2')), { idx: 1, status: 'running' }, 'the running turn is there before the task opens again');
+  view = open();
+  await settle();
+  assert.deepEqual(sent(), ['sub', 'sub passive', 'sub'], 'reopened: back to an active watch, never an unsub');
+  view.dispose();
+  await live(clock, () => conn()?.frame(null), KEEP_UNWATCHED_MS);
+  assert.equal(conn()?.aborted, false);
+  assert.equal(sent().at(-1), 'unsub', 'not running: it leaves the stream with its rows when the window ends');
+  assert.equal(reader.peek('turn', entityKey(A, 't2')), undefined);
+});
+
+test('keepLive keeps a running task past the window, at most MAX_KEPT_LIVE of them, and lets it go once it stops', async () => {
+  const { peers, t, conn, scope, clock } = await setup();
+  peers.add({ peer: A, name: 'laptop', transport: t });
+  await settle();
+  conn()?.push(welcome());
+  await settle();
+  const running = new Set<number>();
+  const n = MAX_KEPT_LIVE + 1;
+  for (let i = 0; i < n; i++) {
+    running.add(i);
+    const v = scope.child(`task${i}`);
+    peers.watch(A, `session:s${i}` as Topic, v, { keepLive: () => running.has(i) });
+    v.dispose();
+  }
+  await settle();
+  const unsubbed = (): string[] => t.posted.filter((m) => m.t === 'unsub').map((m) => ('topic' in m ? m.topic : ''));
+  await live(clock, () => conn()?.frame(null), KEEP_UNWATCHED_MS * 3);
+  assert.equal(conn()?.aborted, false);
+  assert.equal(unsubbed().length, 1, 'one past the cap goes');
+  assert.deepEqual(unsubbed(), [`session:s${n - 1}`]);
+  running.delete(0); // the first one finishes
+  await live(clock, () => conn()?.frame(null), KEEP_UNWATCHED_MS);
+  assert.deepEqual(unsubbed(), [`session:s${n - 1}`, 'session:s0']);
 });
 
 test('frames reach the store, rows from every peer side by side, notices reach their listeners', async () => {
