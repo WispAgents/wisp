@@ -42,6 +42,8 @@ test('once_the_menus_land_the_same_box_opens_them_and_keeps_its_mentions', async
     const [text, setText] = createSignal('');
     const menu = usePromptMenu({ shell: shellWith(store) as never, where: 'reply', task: 'local:t1', draft: ['local:t1', 'reply'], text, setText, input: () => el, id: 'x' });
     menu.restore('see @[Ada](crew:ada) ');
+    // nothing fires "after the first screen" here: the box's first keystroke asks for the menus
+    expect(menu.typed('see @Ada ')).toBe('see @Ada ');
     await loadPromptMenu();
     await Promise.resolve();
     el.value = 'see @Ada @F';
