@@ -521,6 +521,7 @@
       { "key": "runtime.vendorDown", "type": "bool", "default": false, "title": "Vendor down: when one harness fails the same way on 3 or more tasks (model at capacity, server errors, account turned away), offer to move them all to another vendor in one click, and tell your phone" },
       { "key": "runtime.taskMessages", "type": "bool", "default": false, "title": "Messages between tasks: an agent may leave a message for another of your tasks (wisp_message); it waits in that task's queue, marked as from the task that sent it" },
       { "key": "runtime.followUp", "type": "enum", "values": ["interrupt", "queue"], "default": "interrupt", "title": "A follow-up while a task works: interrupt it, or queue after it" },
+      { "key": "runtime.followUpJoins", "type": "bool", "default": true, "title": "A follow-up joins the running turn: the agent reads it after the step under way and carries on with it, instead of being interrupted (Claude Code, Codex, Antigravity and ACP agents; Cursor, Copilot, and Grok and OpenCode as wisp runs them are interrupted as before; on Codex this runs it over `codex app-server`) (ADR-0217)" },
       { "key": "runtime.setupAnswerSets", "type": "json", "default": [], "title": "The API keys' capability sets (custom:<name>) you let answer an agent's setup cards (ADR-0113): none unless you list them" }
     ]
   }

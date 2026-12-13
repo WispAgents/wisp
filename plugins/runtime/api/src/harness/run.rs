@@ -93,6 +93,11 @@ pub struct HarnessRun {
     /// (2026-12-06).
     #[serde(default)]
     pub keep_running: bool,
+    /// a follow-up sent while this turn runs may join it (`runtime.followUpJoins`, ADR-0217): a harness that can take
+    /// one mid-turn ([`crate::Harness::joins`]) launches with its input open for the turn (Claude Code: stream-json
+    /// input, closed at the result unless `keep_running`); one that can't launches as before. Additive (2026-12-13).
+    #[serde(default)]
+    pub join: bool,
 }
 
 /// ADR-0183: whether the process `live` launched can run `next` as its next turn, as far as the launch goes: every
@@ -218,6 +223,10 @@ pub enum ParserInput<'a> {
     },
     /// the process exited; the parser emits its final `Result` now if it hasn't
     Exit(&'a Exit),
+    /// ADR-0217: a follow-up for the turn under way, on a run whose harness [`crate::Harness::joins`]: the driver writes
+    /// what hands it to the CLI (a user line, a steer request), or nothing when it can't now (the follow-up then waits
+    /// for the turn to end). The CLI's echo of it is a [`crate::HarnessEvent::UserMessage`]. Additive (2026-12-13).
+    Join(&'a str),
 }
 
 /// What a parser asks for in answer to one input.

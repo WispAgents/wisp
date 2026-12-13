@@ -73,7 +73,7 @@ impl Plugin for Runtime {
                     ctx.emit(&ctx.root_call(), &TurnStarted { session_id: "t1".into(), turn_id: "u1".into() });
                     until(|| rt.exts.load(Ordering::SeqCst) > before).await;
                 }
-                Ok(r::FollowedUp { turn_id: None, queued: None, interrupts: false })
+                Ok(r::FollowedUp { turn_id: None, queued: None, interrupts: false, joins: false })
             }
         });
         s.command::<r::Note, _, _>(move |_, _, _a: r::NoteArgs| async move { Ok(r::Ack::default()) });

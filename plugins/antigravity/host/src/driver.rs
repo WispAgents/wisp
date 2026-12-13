@@ -54,6 +54,8 @@ impl<P: LineParser + 'static> RunDriver for KitDriver<P> {
                     };
                     self.inner.exit(&exit, now_ms, &disk, &mut events).await;
                 }
+                // ADR-0217: the follow-up as one more stream-json `user` event, which agy reads once its turn is answered
+                ParserInput::Join(text) => out.write(wisp_antigravity_core::stdin_event(text)),
                 ParserInput::Stop | ParserInput::Reply { .. } => {}
             }
             if self.inner.take_stop() {

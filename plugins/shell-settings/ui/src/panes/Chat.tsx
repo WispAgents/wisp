@@ -1,5 +1,6 @@
 // Settings → Chat: Ledger mode (off by default: tasks are a chat; on, cards with an end-of-turn report) and the chat options modeled after t3code
-// (Tool calls in chat, Show thinking, Follow-up behavior, Send shortcut, Chat width, Time format).
+// (Tool calls in chat, Show thinking, Follow-up behavior, Follow-ups join the running turn, Send shortcut, Chat width,
+// Time format).
 // wisp blocks remains an independent toggle in Settings → General so agents can still embed blocks inline.
 
 import type { JSX } from 'solid-js';
@@ -58,6 +59,12 @@ export default function Chat(props: { readonly client: PluginClient }): JSX.Elem
             { value: 'interrupt', label: t('shell-settings.chat-follow-up.interrupt') },
             { value: 'queue', label: t('shell-settings.chat-follow-up.queue') },
           ]}
+        />
+        <SwitchSetting
+          title={t('shell-settings.chat-follow-up-joins')}
+          description={t('shell-settings.chat-follow-up-joins.hint')}
+          source={onOff(fromRow(props.client, KEYS.followUpJoins), true, KEYS.followUpJoins)}
+          locked={locked}
         />
         <SelectSetting
           part="settings.chat.sendShortcut"

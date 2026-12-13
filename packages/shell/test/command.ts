@@ -17,12 +17,14 @@ export function optimisticOf<A, R>(cmd: CommandDef<A, R>): (base: EntityReader, 
   return optimistic;
 }
 
-/** a reader whose peek returns `row` for every key (the other methods are unused by these commands) */
+/** a reader whose peek returns `row` for every key, and no rows of any kind to list (the other methods are unused by
+ *  these commands) */
 export function peekReader(row: unknown): EntityReader {
   const unused = (): never => {
     throw new Error('not used by this test');
   };
-  return { peek: <T>() => row as DeepReadonly<T> | undefined, row: unused, keys: unused, list: unused, pending: unused, loaded: unused };
+  const none = (() => () => []) as unknown as EntityReader['list'];
+  return { peek: <T>() => row as DeepReadonly<T> | undefined, row: unused, keys: unused, list: none, pending: unused, loaded: unused };
 }
 
 /** the JSON-patch ops of the i-th entity op, [] when it is not a patch */

@@ -4,6 +4,12 @@
 //! agent's lines: `session/load` (a resume the agent can take) or `session/new` once it is initialized, then
 //! `session/prompt` once the session is open. The prompt's answer is the turn's `Result`, after which stdin is closed
 //! and the agent stopped (an ACP agent serves until it is told to go).
+//!
+//! ADR-0217: a follow-up for the turn under way is one more `session/prompt` on the same session. ACP has no way to add
+//! to a running prompt, so the agent runs it when it can (Grok queues it after the one under way; another may cancel
+//! that one first): the turn goes on until the last prompt answers. It counts as taken (`UserMessage`) once the agent
+//! works on it (an update after the first prompt's answer) or answers it; one the agent turns down is never echoed, and
+//! the runtime runs it as its own turn.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -78,6 +84,17 @@ enum Pending {
     Load,
     New,
     Prompt,
+    /// ADR-0217: a follow-up sent on the session while its prompt runs
+    Joined,
+}
+
+/// ADR-0217: a follow-up sent as its own `session/prompt`, until the agent answers it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Join {
+    id: u64,
+    text: String,
+    /// echoed as taken (`UserMessage`)
+    taken: bool,
 }
 
 /// The ACP client for one run.
@@ -100,6 +117,10 @@ pub struct AcpClient {
     calls: BTreeMap<String, (String, ToolKind)>,
     stopped: bool,
     done: bool,
+    /// ADR-0217: follow-ups sent on the session, not answered yet, in order
+    joins: Vec<Join>,
+    /// the first prompt answered (with this stop reason) while follow-ups still ran
+    answered: Option<String>,
 }
 
 impl AcpClient {
@@ -119,6 +140,8 @@ impl AcpClient {
             calls: BTreeMap::new(),
             stopped: false,
             done: false,
+            joins: Vec::new(),
+            answered: None,
         }
     }
 
@@ -200,9 +223,35 @@ impl AcpClient {
             (Pending::Prompt, Ok(v)) => {
                 self.flush(out);
                 let reason = v["stopReason"].as_str().unwrap_or("end_turn").to_owned();
-                let stopped = reason == "cancelled";
-                let text = self.last.clone();
-                self.finish_with(out, text, false, stopped, Some(reason), false);
+                if self.joins.is_empty() {
+                    let stopped = reason == "cancelled";
+                    let text = self.last.clone();
+                    self.finish_with(out, text, false, stopped, Some(reason), false);
+                } else {
+                    // its answer so far: the runtime holds it while the agent takes the follow-ups (a prompt it
+                    // cancelled for them is no stop of yours)
+                    self.answered = Some(reason.clone());
+                    out.emit(answer(self.last.clone(), false, false, Some(reason), false));
+                }
+            }
+            (Pending::Joined, answer) => {
+                self.flush(out);
+                let Some(at) = self.joins.iter().position(|j| j.id == id) else { return };
+                let j = self.joins.remove(at);
+                // turned down (it takes one prompt at a time): never echoed, so the runtime runs it as its own turn
+                if answer.is_ok() && !j.taken {
+                    out.emit(HarnessEvent::UserMessage { text: j.text });
+                }
+                let reason = answer.ok().and_then(|v| v["stopReason"].as_str().map(str::to_owned));
+                if let Some(r) = reason {
+                    self.answered = Some(r);
+                }
+                if self.joins.is_empty() && !self.pending.values().any(|p| *p == Pending::Prompt) {
+                    let reason = self.answered.take().unwrap_or_else(|| "end_turn".to_owned());
+                    let stopped = self.stopped && reason == "cancelled";
+                    let text = self.last.clone();
+                    self.finish_with(out, text, false, stopped, Some(reason), false);
+                }
             }
             (Pending::Initialize | Pending::Auth(_) | Pending::New | Pending::Prompt, Err(e)) => {
                 self.flush(out);
@@ -262,6 +311,13 @@ impl AcpClient {
     fn on_update(&mut self, params: &Value, out: &mut ParserOutput) {
         if self.loading || self.done {
             return;
+        }
+        // ADR-0217: the first prompt answered, the agent works on the next follow-up sent: it took it
+        if self.answered.is_some()
+            && let Some(j) = self.joins.iter_mut().find(|j| !j.taken)
+        {
+            j.taken = true;
+            out.emit(HarnessEvent::UserMessage { text: j.text.clone() });
         }
         let u = &params["update"];
         match u["sessionUpdate"].as_str().unwrap_or_default() {
@@ -381,16 +437,7 @@ impl AcpClient {
             return;
         }
         self.done = true;
-        out.emit(HarnessEvent::Result {
-            text,
-            is_error,
-            stopped,
-            stats: None,
-            auth_failed: auth,
-            stop_reason: reason,
-            background: None,
-            background_agents: None,
-        });
+        out.emit(answer(text, is_error, stopped, reason, auth));
         out.close_stdin = true;
         out.stop = Some(StopHow::Terminate);
     }
@@ -421,6 +468,16 @@ impl AcpClient {
         });
     }
 
+    /// ADR-0217: a follow-up for the turn under way, as one more prompt on its session. Not once its answers are all in
+    /// (or before the session is open): the runtime queues it.
+    fn join(&mut self, text: &str, out: &mut ParserOutput) {
+        let running = self.pending.values().any(|p| matches!(p, Pending::Prompt | Pending::Joined));
+        let Some(sid) = self.session.clone().filter(|_| running && !self.done && !self.stopped) else { return };
+        let id = self.next_id;
+        self.send(out, Pending::Joined, "session/prompt", &json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] }));
+        self.joins.push(Join { id, text: text.to_owned(), taken: false });
+    }
+
     fn on_stop(&mut self, out: &mut ParserOutput) {
         if self.done {
             return;
@@ -445,6 +502,7 @@ impl HarnessParser for AcpClient {
                 Some(Incoming::Notification { .. }) | None => {}
             },
             ParserInput::Stderr(_) | ParserInput::Reply { .. } => {}
+            ParserInput::Join(text) => self.join(text, out),
             ParserInput::Stop => self.on_stop(out),
             ParserInput::Exit(e) => self.on_exit(e, out),
         }
@@ -562,6 +620,19 @@ fn relative(cwd: &str, path: &str) -> String {
         .and_then(|r| r.strip_prefix(['/', '\\']))
         .filter(|r| !r.is_empty())
         .map_or_else(|| path.to_owned(), str::to_owned)
+}
+
+fn answer(text: String, is_error: bool, stopped: bool, reason: Option<String>, auth_failed: bool) -> HarnessEvent {
+    HarnessEvent::Result {
+        text,
+        is_error,
+        stopped,
+        stats: None,
+        auth_failed,
+        stop_reason: reason,
+        background: None,
+        background_agents: None,
+    }
 }
 
 #[cfg(test)]

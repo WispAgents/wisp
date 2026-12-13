@@ -358,11 +358,20 @@ impl Runtime {
             let _guard = self.task_lock(sid).await;
             // let go under the task's lock (audit C2): a follow-up deciding in between found the task idle and started
             // a turn of its own beside the queue's next, on the same turn index
-            self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(sid);
+            let stopped = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(sid).is_some_and(|l| l.stopping);
             self.pending_interrupt.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(sid);
+            // ADR-0217: follow-ups sent to join the turn that its CLI never took go back to the front of the queue, in the
+            // order sent (held, as the rest of the queue, when the run was stopped)
+            let unjoined = self.joining.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(sid).unwrap_or_default();
             let Ok(mut s) = self.repo.session(sid).await else {
                 return;
             };
+            let requeued = !unjoined.is_empty();
+            if requeued {
+                let at = s.queue.iter().position(|q| !q.now).unwrap_or(s.queue.len());
+                s.queue.splice(at..at, unjoined.into_iter().map(|q| wisp_runtime_api::model::QueueItem { now: true, ..q }));
+                s.queue_held |= stopped;
+            }
             let mut held = s.queue_held;
             // nothing starts past an open setup card (ADR-0113), also when the run it was asked during ends after it:
             // its answer starts the queue (`answer_setup`)
@@ -371,7 +380,7 @@ impl Runtime {
             } else {
                 queue::next_after_release(&mut Queue { items: &mut s.queue, held: &mut held })
             };
-            if next.is_some() && self.persist(&mut s, Vec::new()).await.is_err() {
+            if (next.is_some() || requeued) && self.persist(&mut s, Vec::new()).await.is_err() {
                 return;
             }
             // the next run is a queued follow-up's own: a later implicit follow-up waits behind it (audit I3); an explicit

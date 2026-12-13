@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { buildChatSteps, turnSteps, type RawTurnEvent } from '../src/frame/chat-steps.ts';
+import { buildChatSteps, replyText, turnSteps, type RawTurnEvent } from '../src/frame/chat-steps.ts';
 import { parseInlineChatBlocks } from '../src/frame/chat-blocks.ts';
 import { asChatMode } from '../src/frame/chat-parse.ts';
 import { turnClock } from '../src/frame/turn-clock.ts';
@@ -181,4 +181,19 @@ test('a hand-off wisp wrote carries its time and stays in every view, Zen includ
   expect(zen.map((s) => s.label)).toEqual(['Delegated to a, b']);
   // the ledger's steps carry it too
   expect(turnSteps(events, []).find((s) => s.kind === 'agent' && s.label === 'Delegated to a, b')?.t).toBe(5000);
+});
+
+// ADR-0217: a follow-up that joined the running turn is your reply in it, at the point it joined; the command still under
+// way stays the one running (hide successful still shows it), and the reply never counts as a call.
+test('a follow-up that joined the turn shows as your reply and the running command stays active_adr_0217', () => {
+  const events: RawTurnEvent[] = [
+    { seq: 1, kind: 'tool', body: { tool: 'run', label: 'sleep 20', callId: 'c1' } },
+    { seq: 2, kind: 'tool', body: { tool: 'answer', label: 'You added: also the tests' } },
+  ];
+  const live = buildChatSteps(events, [], { chatMode: true, toolCalls: 'hideSuccessful', showThinking: false, running: true });
+  expect(live.map((s) => s.kind)).toEqual(['run', 'answer']);
+  expect(replyText(live[1]?.label ?? '')).toBe('also the tests');
+  expect(replyText('You answered: yes')).toBe('yes');
+  const hidden = buildChatSteps(events, [], { chatMode: true, toolCalls: 'hideAll', showThinking: false, running: true });
+  expect(hidden.map((s) => s.kind)).toEqual(['answer']);
 });

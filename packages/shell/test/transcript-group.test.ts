@@ -242,3 +242,7 @@ test('a_stopped_turn_drops_the_wait_lines_after_its_last_step', () => {
   expect(shownSteps(steps, 'running')).toBe(steps);
   expect(shownSteps(steps.slice(0, 2), 'stopped'), 'nothing to drop').toEqual(steps.slice(0, 2));
 });
+
+test('your words in the turn are no action of the agent_adr_0217', () => {
+  expect(actionCount([{ kind: 'run' }, { kind: 'answer' }, { kind: 'text' }])).toBe(1);
+});

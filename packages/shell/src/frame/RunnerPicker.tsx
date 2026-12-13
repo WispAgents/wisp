@@ -496,7 +496,7 @@ function PickerOpen(props: RunnerPickerProps): JSX.Element {
       pane={pane()}
       onClose={close}
       // the harnesses that can run are listed; another is set up in Settings → Agents (UX 2026-11-18 #9)
-      setup={{ label: t('shell.runner.setupAnother'), onClick: () => (close(), shell.navigate({ t: 'openOverlay', overlay: { kind: 'viewer', id: 'shell-settings.sheet' as never, params: { pane: 'agents' } } })) }}
+      setup={{ label: t('shell.runner.setupAnother'), onClick: () => (close(), shell.navigate({ t: 'openOverlay', overlay: { kind: 'viewer', id: 'shell-settings.sheet' as never, params: { pane: 'agents', filter: 'add' } } })) }}
     />
   );
 }
