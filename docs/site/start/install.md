@@ -16,6 +16,7 @@ Wisp Agents runs the coding agents you already have. You need at least one of th
 | [Antigravity CLI](https://antigravity.google/docs/cli/headless/) | `agy` |
 | [Grok Build](https://x.ai/cli) | `grok` |
 | [GitHub Copilot CLI](https://github.com/features/copilot/cli) | `copilot` |
+| Any [ACP agent](/docs/guides/agents/acp/): Gemini CLI, goose, Kiro, Qwen Code… | its own command, from [ACP's registry](https://agentclientprotocol.com/get-started/registry) |
 
 No agent yet? Settings → Agents installs the ones Wisp Agents can install for you, and tells you how to get the others.
 
