@@ -44,7 +44,7 @@ impl Runtime {
         // a lead's delegates elsewhere are asked (left to right) before its lock: never a machine's link under it
         let (far, _guard) = (self.far_ahead(sid).await, self.task_lock(sid).await);
         let mut s = self.repo.session(sid).await?;
-        let mut turn = self.repo.turn(tid).await?;
+        let mut turn = self.ending_turn(tid).await?;
         let (stopping, interrupted, in_place) =
             self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(sid).map_or((false, false, false), |l| {
                 (l.stopping || l.interrupting, l.interrupting, l.interrupting && l.in_place && !l.stopping)

@@ -47,6 +47,11 @@ pub struct Runtime {
     pub(crate) pending_interrupt: Arc<Mutex<std::collections::HashSet<String>>>,
     /// first turns whose harness events add to their context (ADR-0208, `runtime.contextPeek`), while they run
     pub(crate) context_turns: Mutex<std::collections::HashSet<String>>,
+    /// a first turn's context pieces waiting for their one write (turn id → its task, the pieces merged): pieces that
+    /// come close together (wisp's view, Claude's init, the first usage) cost one row write, not one each (ADR-0215)
+    pub(crate) context_pending: Mutex<HashMap<String, crate::context::PendingContext>>,
+    /// first turns whose early context write is done or on its way: their later pieces wait for the turn's end
+    pub(crate) context_written: Mutex<std::collections::HashSet<String>>,
     /// The tasks whose running turn the queue started (a queued follow-up's own): a later follow-up waits behind it,
     /// never interrupts it (audit I3, `queue::run_for_follow_up`). Cleared when a turn starts otherwise, when the start
     /// fails, and when the task is deleted.
@@ -117,6 +122,8 @@ impl Runtime {
             stops: Arc::default(),
             pending_interrupt: Arc::default(),
             context_turns: Mutex::default(),
+            context_pending: Mutex::default(),
+            context_written: Mutex::default(),
             from_queue: Arc::default(),
             locks: Mutex::default(),
             asks: Arc::default(),
