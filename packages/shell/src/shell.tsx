@@ -6,7 +6,7 @@
 
 import { render } from 'solid-js/web';
 import type { JSX } from 'solid-js';
-import { computed, effect, signal, untracked, type Client, type PeerId, type PluginClient, type Readable } from '@wisp/client';
+import { computed, effect, signal, untracked, type Client, type Json, type PeerId, type PluginClient, type Readable } from '@wisp/client';
 import { soloWindow, taskWindow } from './frame/solo.ts';
 import { afterFirstScreen as afterFirstScreenKit, fileSaver, firstScreenDrawn, GestureHostProvider, KitProvider, KIT_STRINGS, loadPlatformStyles, pageTransition, setMotion, type KitString, type Toaster } from '@wisp/ui';
 import type { ComputerGroup, PluginUiDef, PromptBox, SendHold, SendHoldAsk, SettingsPaneDef, ShellApi, ShellContext } from './contract.ts';
@@ -26,6 +26,7 @@ import { SHELL_SETTINGS, SIDE_MAX, SIDE_MIN } from './settings-decls.ts';
 import { listShown } from './frame/pane-widths.ts';
 import { keepsOverlaysOnLoad } from './frame/overlays-on-load.ts';
 import { installKeys } from './keyboard.ts';
+import { readOverrides, rebind } from './keys.ts';
 import { watchCoreTopics } from './watch.ts';
 import { pluginStyles } from './theme-styles/mount.ts';
 import { answeredInPlace, errorWords, wireNotices } from './toasts.ts';
@@ -261,6 +262,9 @@ export function createShell(o: ShellOptions): Shell {
     return m.kind === 'task' ? m.id : undefined;
   });
 
+  // the person's own keys (ADR-0218) over every plugin's: what the keys dispatch and the ? sheet list
+  const keyOverrides = computed(() => readOverrides(settings.get('shell.keys')()));
+  const keyed = computed(() => rebind(registry.shortcuts(), keyOverrides()));
   const context: ShellContext = {
     client,
     nav,
@@ -276,6 +280,7 @@ export function createShell(o: ShellOptions): Shell {
     ...(o.computerGroups && { computerGroups: o.computerGroups }),
     theme: { pref: theme.pref, resolved: theme.resolved, set: theme.set },
     selection: { get: () => selected(), set: (k) => selected(k) },
+    keymap: { defaults: registry.shortcuts, overrides: keyOverrides, set: (next) => settings.set('shell.keys', next as Json) },
     sidebar: {
       open: () => settings.get('shell.sidebar.open')(),
       toggle: () => {
@@ -554,13 +559,13 @@ export function createShell(o: ShellOptions): Shell {
         while (untracked(client.nav.nav).overlays.length > 0) client.nav.navigate({ t: 'closeOverlay' });
       const scope = self.scope.child('render');
       scope.add(trackRecent());
-      scope.add(installKeys(o.window, context, registry, (id) => clients.get(id) ?? self));
+      scope.add(installKeys(o.window, context, { shortcuts: keyed }, (id) => clients.get(id) ?? self));
       const onResize = (): void => client.nav.navigate({ t: 'resize', width: o.window.innerWidth });
       o.window.addEventListener('resize', onResize);
       scope.add(() => o.window.removeEventListener('resize', onResize));
       // the phone apps: the kit's gestures buzz and reach the native accessibility tree through the platform module
       const host = gestureHostOf(platform);
-      const app = (): JSX.Element => <App clients={{ client: (id) => clients.get(id) ?? self, viewOwner: (kind) => registry.viewOwner(kind), palette: registry.palette, shortcuts: registry.shortcuts }} recent={recent} />;
+      const app = (): JSX.Element => <App clients={{ client: (id) => clients.get(id) ?? self, viewOwner: (kind) => registry.viewOwner(kind), palette: registry.palette, shortcuts: keyed }} recent={recent} />;
       const stop = render(
         () => (
           <ShellProvider value={context}>

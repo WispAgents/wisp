@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Set your own keyboard shortcuts.** In Settings → Keyboard shortcuts, click a key and press the one you want. If
+  another action already has it, the row says which one and offers **Override** (the key moves here and the other
+  action is left without one) or **Discard**. Changed keys are marked, with **Reset** on the row and **Reset all** at
+  the top. The list now shows every shortcut wisp and your plugins really have, and the `?` sheet shows your keys.
+
+### Fixed
+
+- **Settings → Keyboard shortcuts is laid out like every other pane.** Its rows touched the card's left edge and long
+  labels pushed the keys out of sight.
+
 ## [1.0.0-alpha.42] - 2026-12-13
 
 ### Added

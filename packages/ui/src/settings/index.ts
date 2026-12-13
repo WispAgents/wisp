@@ -6,6 +6,7 @@ export { SettingsInset, SettingsInsetRow, SettingsInsetAdd, type SettingsInsetPr
 export { SettingsCast, SettingsEmpty, SettingsFieldRow, SettingsInputRow, type SettingsCastProps, type SettingsEmptyProps, type SettingsFieldRowProps, type SettingsInputRowProps } from './SettingsCast.tsx';
 export { SettingsItem, type SettingsItemProps } from './SettingsItem.tsx';
 export { SettingsNote, type SettingsNoteProps } from './SettingsNote.tsx';
+export { KeyClash, KeyRecorder, KeyRecorders, type KeyClashProps, type KeyRecorderProps } from './KeyRecorder.tsx';
 export { SettingsBlock, type SettingsBlockProps } from './SettingsBlock.tsx';
 export { Meter, StackedMeter, type MeterProps, type MeterSegment, type StackedMeterProps } from './Meter.tsx';
 export { PlanAccount, PlanCompare, PlanList, type PlanAccountProps, type PlanCompareProps, type PlanWindowRow, type PlanWhereRow } from './PlanBudget.tsx';
