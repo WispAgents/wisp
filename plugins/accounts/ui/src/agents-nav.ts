@@ -5,6 +5,9 @@
 import type { Tone } from './words.ts';
 
 export const GENERAL = 'general';
+/** The pick a link asks for when it wants the list's add item (the picker's Set up another agent…): whatever other
+ *  plugins add at the list's end (`x:<extension id>`, wisp.acp's Add an agent), so the link names no plugin. */
+export const ADD = 'add';
 
 export interface NavHarness {
   readonly id: string;
@@ -59,8 +62,9 @@ export function navItems(harnesses: readonly NavHarness[], query: string, rows: 
 
 /** The item whose detail shows: the one picked while the list has it, else the list's first (the pick itself is kept,
  *  so clearing the search brings it back). */
-export function shownItem(items: readonly NavItem[], picked: string): string | undefined {
-  return items.some((i) => i.id === picked) ? picked : items[0]?.id;
+export function shownItem(items: readonly { readonly id: string }[], picked: string): string | undefined {
+  const want = picked === ADD ? (items.find((i) => i.id.startsWith('x:'))?.id ?? picked) : picked;
+  return items.some((i) => i.id === want) ? want : items[0]?.id;
 }
 
 /** What a harness's default model row says is wrong: a model it no longer offers (`models`: its ids, Default '' aside). */

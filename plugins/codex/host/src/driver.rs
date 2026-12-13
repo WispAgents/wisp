@@ -54,7 +54,7 @@ impl<P: LineParser + 'static> RunDriver for KitDriver<P> {
                     };
                     self.inner.exit(&exit, now_ms, &disk, &mut events).await;
                 }
-                ParserInput::Stop | ParserInput::Reply { .. } => {}
+                ParserInput::Stop | ParserInput::Reply { .. } | ParserInput::Join(_) => {}
             }
             if self.inner.take_stop() {
                 out.stop = Some(StopHow::Terminate);
@@ -142,5 +142,45 @@ pub fn to_runtime(e: &kit::HarnessEvent) -> Option<HarnessEvent> {
             tracing::warn!(error = %err.message, "harness event dropped");
             None
         }
+    }
+}
+
+/// ADR-0217: a run over `codex app-server`: its JSON-RPC lines through the client (which writes the requests and turns
+/// the notifications into `exec --json` lines), those lines through the kit driver as an `exec` run's would go.
+pub struct AppDriver {
+    client: wisp_codex_core::AppClient,
+    kit: Box<dyn RunDriver>,
+}
+
+impl std::fmt::Debug for AppDriver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppDriver").field("client", &self.client).finish_non_exhaustive()
+    }
+}
+
+impl AppDriver {
+    pub fn boxed(client: wisp_codex_core::AppClient, kit: Box<dyn RunDriver>) -> Box<dyn RunDriver> {
+        Box::new(Self { client, kit })
+    }
+}
+
+impl RunDriver for AppDriver {
+    fn on<'a>(&'a mut self, input: ParserInput<'a>, now_ms: i64, sys: &'a dyn HarnessSys, out: &'a mut ParserOutput) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let mut step = wisp_codex_core::AppStep::default();
+            match input {
+                ParserInput::Stdout(line) => self.client.line(line, &mut step),
+                ParserInput::Join(text) => self.client.join(text, &mut step),
+                other => return self.kit.on(other, now_ms, sys, out).await,
+            }
+            out.writes.append(&mut step.writes);
+            for l in &step.lines {
+                self.kit.on(ParserInput::Stdout(l), now_ms, sys, out).await;
+            }
+            for text in step.took {
+                out.emit(HarnessEvent::UserMessage { text });
+            }
+            out.close_stdin |= step.close;
+        })
     }
 }

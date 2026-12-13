@@ -154,7 +154,7 @@
   "shell.work.noOutputHours": "No output for {h} h {min} min",
   "shell.reply.queue": "Queue",
   "shell.reply.queueOn": "Queueing: follow-ups wait until {name} finishes. Click to send now instead.",
-  "shell.reply.queueOff": "Sending now: follow-ups interrupt {name}. Click to queue them instead.",
+  "shell.reply.queueOff": "Sending now: a follow-up joins what {name} is doing, or interrupts it when it can't. Click to queue them instead.",
   "shell.rerun.loading": "Reading the task…",
   "shell.fork.prompt": "What should the fork try?",
   "shell.fork.go": "Fork",

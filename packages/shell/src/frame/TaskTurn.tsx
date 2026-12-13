@@ -231,7 +231,8 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
     )));
   /** the latest tool step's label, as the working line names it in Chat mode */
   const currentStep = (): string | undefined => {
-    const last = steps().findLast((a) => a.kind !== 'text' && a.kind !== 'thinking');
+    // what the agent does: never your own words in the turn (an answer, a follow-up that joined it: ADR-0217)
+    const last = steps().findLast((a) => a.kind !== 'text' && a.kind !== 'thinking' && a.kind !== 'answer');
     return last ? here(last.label ?? last.kind) : undefined;
   };
   const working = (): JSX.Element =>

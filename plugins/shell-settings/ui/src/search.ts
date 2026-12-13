@@ -89,7 +89,7 @@ const DRAWN: Record<string, readonly OwnKey[]> = {
   // not terminal / terminalCommand: General draws them only with more than one terminal app, and the command only
   // for Custom (SOMETIMES below)
   general: ['editor', 'tui', 'blocks', 'worktree', 'review', 'fixConflicts', 'readTimes', 'watch', 'keepRunning', 'contextPeek', 'makeAhead', 'apps', 'crewTint'],
-  chat: ['transcript', 'chatToolCalls', 'chatThinking', 'followUp', 'sendShortcut', 'chatWidth', 'timeFormat'],
+  chat: ['transcript', 'chatToolCalls', 'chatThinking', 'followUp', 'followUpJoins', 'sendShortcut', 'chatWidth', 'timeFormat'],
   notifications: ['notify', 'acceptChannels', 'channelProject'],
 };
 /** The pane that draws each of these keys' rows, whoever declares the key: channels.acceptChannels is wisp.channels'
