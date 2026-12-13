@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.42] - 2026-12-13
+
 ### Added
 
 - **An app your agent builds installs from your Android phone.** When an agent builds something you'll run on another
