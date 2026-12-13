@@ -189,12 +189,12 @@ pub trait Harness: Send + Sync + 'static {
         None
     }
 
-    /// ADR-0217: the bytes that hand `text` (a follow-up) to the turn running on the process `live` launched with `join`,
-    /// so the CLI reads it into that turn rather than being interrupted, or None when it can't (the follow-up interrupts
-    /// or queues, as without). The CLI must echo what it took as [`HarnessEvent::UserMessage`]: the runtime waits for
-    /// that echo before it ends the turn. Default None. Additive (2026-12-13).
-    fn join(&self, _live: &HarnessRun, _text: &str) -> Option<Vec<u8>> {
-        None
+    /// ADR-0217: the turn running on the process `live` launched (with `join`) can take a follow-up while it works:
+    /// its driver answers [`ParserInput::Join`] with what hands it over, and the CLI echoes what it took as
+    /// [`HarnessEvent::UserMessage`] (the runtime waits for that echo before it ends the turn). Default false: a
+    /// follow-up interrupts or queues, as without. Additive (2026-12-13).
+    fn joins(&self, _live: &HarnessRun) -> bool {
+        false
     }
 
     /// ADR-0208: a run that says what this run's first request carries and spends nothing (Claude's `/context`), started

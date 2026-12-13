@@ -38,6 +38,10 @@ struct Lines;
 
 impl HarnessParser for Lines {
     fn on(&mut self, input: ParserInput<'_>, _now: i64, out: &mut ParserOutput) {
+        // ADR-0217: the follow-up as the next line on its open input
+        if let ParserInput::Join(text) = input {
+            out.write(line(text));
+        }
         if let ParserInput::Stdout(l) = input
             && let Ok(e) = serde_json::from_str::<Value>(l).map_err(|_| ()).and_then(|v| HarnessEvent::from_v1(v).map_err(|_| ()))
         {
@@ -64,8 +68,8 @@ impl Harness for Joinish {
     fn driver(&self, _run: &HarnessRun) -> Box<dyn RunDriver> {
         pure(Lines)
     }
-    fn join(&self, live: &HarnessRun, text: &str) -> Option<Vec<u8>> {
-        live.join.then(|| line(text))
+    fn joins(&self, live: &HarnessRun) -> bool {
+        live.join
     }
     fn next_turn(&self, live: &HarnessRun, next: &HarnessRun) -> Option<Vec<u8>> {
         same_process(live, next).then(|| line(&next.prompt))
@@ -78,7 +82,7 @@ async fn say(io: &SimIo, v: &Value) {
 
 /// Its first line is the turn's prompt: `slow…` waits for another line (a tool under way), anything else is answered at
 /// once. A line written mid-turn: `more…` is taken into the turn (echoed, then one answer for both); `late…` comes after
-/// the answer (it answers, then takes it as its next turn); `drop…` is never taken (it answers and exits); `hold…` is
+/// the answer (`anon…` too, echoed with no text) (it answers, then takes it as its next turn); `drop…` is never taken (it answers and exits); `hold…` is
 /// never taken either (it keeps working until it is stopped). Without `--open` its input is closed after the prompt.
 async fn joiny(mut io: SimIo) -> Exit {
     // the prompt of the turn under way, while one is
@@ -110,15 +114,17 @@ async fn joiny(mut io: SimIo) -> Exit {
                 }
                 continue;
             };
-            if l.starts_with("more") || l.starts_with("late") {
+            if l.starts_with("more") || l.starts_with("late") || l.starts_with("anon") {
                 first = None;
             }
             if l.starts_with("more") {
                 say(&io, &json!({ "type": "user_message", "text": l })).await;
                 say(&io, &json!({ "type": "result", "text": format!("did: {prompt} + {l}"), "isError": false })).await;
-            } else if l.starts_with("late") {
+            } else if l.starts_with("late") || l.starts_with("anon") {
                 say(&io, &json!({ "type": "result", "text": format!("did: {prompt}"), "isError": false })).await;
-                say(&io, &json!({ "type": "user_message", "text": l })).await;
+                // `anon…`: echoed without its text, as agy's `user_input` step is
+                let echo = if l.starts_with("anon") { String::new() } else { l.clone() };
+                say(&io, &json!({ "type": "user_message", "text": echo })).await;
                 say(&io, &json!({ "type": "text", "text": format!("did: {l}") })).await;
                 say(&io, &json!({ "type": "result", "text": format!("did: {l}"), "isError": false })).await;
             } else if l.starts_with("drop") {
@@ -226,6 +232,17 @@ async fn a_follow_up_taken_after_the_answer_carries_the_turn_on() {
     assert_eq!(r.texts(&id).await, ["did: late: and the docs"], "the answer to the follow-up ends the turn, not the one before it");
     assert_eq!(r.sim.spawned().len(), 1);
     assert_eq!(r.rt.get(&id).await.unwrap().queue.len(), 0, "nothing left in the queue");
+}
+
+/// An echo that names no text (agy's) takes the oldest follow-up written.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_echo_with_no_text_takes_the_oldest_follow_up() {
+    let r = rig(&[]).await;
+    let id = r.running("slow work").await;
+    assert!(r.follow(&id, "anon: and the docs").await.joins);
+    r.turns_ended(&id, 1).await;
+    assert_eq!(r.texts(&id).await, ["did: anon: and the docs"]);
+    assert_eq!(r.rt.get(&id).await.unwrap().queue.len(), 0, "taken, not queued again");
 }
 
 /// Never taken (the CLI answered and exited): the turn ends with its answer and the follow-up runs next, never lost.

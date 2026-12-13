@@ -933,8 +933,7 @@ impl Runtime {
     /// ADR-0217: `ext["wisp.runtime"].joins` on a turn a follow-up may join (Settings, a task's own turn, not a fork's
     /// first, a harness that can), so the reply box draws no turn of its own for one.
     fn mark_joinable(&self, s: &Session, turn: &mut Turn, h: &dyn Harness, next: &Value) {
-        let joins =
-            self.follow_up_joins() && !is_side(s) && next.get("fork") != Some(&Value::Bool(true)) && h.join(&joins_probe(), "").is_some();
+        let joins = self.follow_up_joins() && !is_side(s) && next.get("fork") != Some(&Value::Bool(true)) && h.joins(&joins_probe());
         if joins && let Some(o) = turn.ext.entry("wisp.runtime".to_owned()).or_insert_with(|| serde_json::json!({})).as_object_mut() {
             o.insert("joins".to_owned(), Value::Bool(true));
         }
@@ -948,7 +947,7 @@ fn joins_probe() -> HarnessRun {
 
 /// ADR-0217: a turn launched so a follow-up can join it: asked for (`HarnessRun::join`) and its harness can.
 fn joinable(h: &dyn Harness, run: &HarnessRun) -> bool {
-    run.join && h.join(run, "").is_some()
+    run.join && h.joins(run)
 }
 
 /// Where a harness runs, never the server's own folder: the launch's folder, else the task's; with neither

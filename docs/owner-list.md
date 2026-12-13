@@ -187,3 +187,4 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | # | Point | Status |
 |---|---|---|
 | 1 | "A follow-up interrupts the session: can we just continue in the harness, if it is supported?" Build it on by default for Claude, interrupt elsewhere | in PR: ADR-0217, `runtime.followUpJoins` (on). Claude Code reads the follow-up into the turn under way (probed on 2.1.345); other harnesses interrupt as before |
+| 2 | "Add for other harness … do all of it in one PR, and check every one of them" | in PR #1526: Codex (over `codex app-server`, `turn/steer`), Antigravity (a second `user` event) and ACP agents (a second `session/prompt`) join; checked end to end with the real CLIs: Claude, Antigravity, Grok and OpenCode over ACP join; Grok `-p` and OpenCode `run` interrupt as before (no input after the prompt); Cursor has no `--input-format`; Codex's join waits on a Codex sign-in to check end to end; Copilot isn't installed here |

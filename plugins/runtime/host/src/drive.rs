@@ -328,7 +328,7 @@ impl Runtime {
                     Some(Ctl::Join(_) | Ctl::Release) if d.finished => return Ended::LetGo,
                     Some(Ctl::Join(item)) => {
                         if in_place.is_none() && handle.running() {
-                            self.join_turn(d, run, handle, *item);
+                            self.join_turn(d, handle, driver, sys, *item).await;
                         }
                     }
                     // a CLI with a follow-up it hasn't taken would run it after the interrupt: it is stopped instead

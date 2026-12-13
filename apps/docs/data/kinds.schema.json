@@ -1673,7 +1673,7 @@
           "type": "string"
         },
         "runtime.followUpJoins": {
-          "description": "A follow-up joins the running turn: the agent reads it after the step under way and carries on with it, instead of being interrupted (Claude Code; other agents are interrupted as before) (ADR-0217)",
+          "description": "A follow-up joins the running turn: the agent reads it after the step under way and carries on with it, instead of being interrupted (Claude Code, Codex, Antigravity and ACP agents; Cursor, Copilot, and Grok and OpenCode as wisp runs them are interrupted as before; on Codex this runs it over `codex app-server`) (ADR-0217)",
           "type": "boolean"
         },
         "runtime.keepRunning": {

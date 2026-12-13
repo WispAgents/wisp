@@ -311,8 +311,8 @@ fn user_line(prompt: &str) -> Vec<u8> {
 
 /// ADR-0217: a follow-up for the turn running on a process launched with `join`: the next user line, which Claude Code
 /// reads into the running turn (after the tool call under way) or, the turn's answer already on its way, as its next turn.
-pub fn join_line(live: &HarnessRun, text: &str) -> Option<Vec<u8>> {
-    live.join.then(|| user_line(text))
+pub fn join_line(text: &str) -> Vec<u8> {
+    user_line(text)
 }
 
 /// ADR-0183: Claude Code's stream-json `interrupt` control request: the turn ends with its result (what it said so far)
@@ -717,11 +717,10 @@ mod tests {
         assert!(both.args.iter().any(|a| a == "--replay-user-messages"));
         let kept = launch(&HarnessRun { keep_running: true, ..run() }, "claude");
         assert!(!kept.args.iter().any(|a| a == "--replay-user-messages"), "kept only: as before");
-        let line = join_line(&HarnessRun { join: true, ..run() }, "also the tests").expect("a joinable turn");
+        let line = join_line("also the tests");
         let msg: serde_json::Value = serde_json::from_slice(&line).unwrap();
         assert_eq!((msg["type"].as_str(), msg["message"]["content"][0]["text"].as_str()), (Some("user"), Some("also the tests")));
         assert!(line.ends_with(b"\n"));
-        assert!(join_line(&run(), "also the tests").is_none(), "its input was closed after the prompt");
     }
 
     /// The next turn is a user line when the process can run it; a new launch, a slash command or an attachment in a

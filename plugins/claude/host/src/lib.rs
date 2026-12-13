@@ -353,8 +353,8 @@ impl Harness for ClaudeHarness {
         live.keep_running.then(launch::interrupt_line)
     }
 
-    fn join(&self, live: &HarnessRun, text: &str) -> Option<Vec<u8>> {
-        launch::join_line(live, text)
+    fn joins(&self, live: &HarnessRun) -> bool {
+        live.join
     }
 
     /// A live approval in words (v1 claude.js `permission`): `detail` is the exact command or file,

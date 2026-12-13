@@ -58,7 +58,7 @@
   "shell-settings.chat-follow-up.interrupt": "Interrupt",
   "shell-settings.chat-follow-up.queue": "Queue",
   "shell-settings.chat-follow-up-joins": "Follow-ups join the running turn",
-  "shell-settings.chat-follow-up-joins.hint": "A message you send while the agent works goes into what it is doing: it reads it after the step under way and carries on with it, instead of being interrupted. Claude Code only for now; other agents are interrupted as before",
+  "shell-settings.chat-follow-up-joins.hint": "A message you send while the agent works goes into what it is doing: it reads it after the step under way and carries on with it, instead of being interrupted. Claude Code, Codex, Antigravity and agents added over ACP; Cursor, Copilot, Grok and OpenCode are interrupted as before",
   "shell-settings.chat-send-shortcut": "Send shortcut",
   "shell-settings.chat-send-shortcut.hint": "Choose when Enter sends a prompt or inserts a new line. Shift+Enter always inserts a new line",
   "shell-settings.chat-send-shortcut.enter": "Enter",

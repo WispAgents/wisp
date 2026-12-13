@@ -188,7 +188,7 @@ pub enum HarnessEvent {
         tasks: Vec<String>,
     },
     /// a user message the CLI took from its input, as it echoes it (Claude Code's `--replay-user-messages`): a follow-up
-    /// that joined the running turn ([`crate::Harness::join`]) is read here (ADR-0217). Additive (2026-12-13).
+    /// that joined the running turn ([`crate::Harness::joins`]) is read here (ADR-0217). Additive (2026-12-13).
     UserMessage {
         text: String,
     },
