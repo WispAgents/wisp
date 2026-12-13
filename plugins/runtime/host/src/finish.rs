@@ -364,7 +364,13 @@ impl Runtime {
                 return;
             };
             let mut held = s.queue_held;
-            let next = queue::next_after_release(&mut Queue { items: &mut s.queue, held: &mut held });
+            // nothing starts past an open setup card (ADR-0113), also when the run it was asked during ends after it:
+            // its answer starts the queue (`answer_setup`)
+            let next = if crate::more::open_setup(&s).is_some() {
+                None
+            } else {
+                queue::next_after_release(&mut Queue { items: &mut s.queue, held: &mut held })
+            };
             if next.is_some() && self.persist(&mut s, Vec::new()).await.is_err() {
                 return;
             }

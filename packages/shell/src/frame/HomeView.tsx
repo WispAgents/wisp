@@ -6,7 +6,7 @@
 
 import { afterNextPaint } from './task-paint.ts';
 import { useProjects } from './projects.ts';
-import { usePromptMenu } from './prompt-menu.ts';
+import { usePromptMenu } from './prompt-menu-lazy.ts';
 import { useAttachments } from './attach.ts';
 import { attachAct } from './capture.ts';
 import { useMic } from './dictate.ts';

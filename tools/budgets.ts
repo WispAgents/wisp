@@ -43,6 +43,8 @@ export const FIRST_SCREEN_BUDGETS: Readonly<Record<Look, LookBudget>> = {
   // the first screen (then back to 174 / 164 and 30 / 41)
   // ADR-0213: JS 176.5 / 166.5 for Undock until ADR-0207's cut and the task window's own lazy frame land (then back
   // to 175.5 / 165.5, and on to ADR-0207's numbers)
+  // ADR-0216: ADR-0207's cut landed (desktop JS 175.3, phone 166.2 KB br on 2026-12-13); back to 175.5 / 165.5 once
+  // the task window's frame is its own lazy entry
   desktop: { jsBr: 176.5 * 1024, cssBr: 30.5 * 1024 },
   phone: { jsBr: 166.5 * 1024, cssBr: 41.5 * 1024 }, // CSS: ADR-0138, ADR-0207
 };

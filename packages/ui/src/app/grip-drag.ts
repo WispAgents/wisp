@@ -5,10 +5,11 @@
  *  the pointer captured, `resizing` while it moves). The window hears the moves, so a grip that goes away mid-drag (the
  *  panel closed, `[`) still ends it; a cancel keeps the last width; a press that never moved reports nothing. Only the
  *  press reads layout, and only when no width was given. */
-export function drag(width: () => number | undefined, dir: 1 | -1, report: (px: number, done: boolean) => void): (e: PointerEvent) => void {
-  return (e) => {
+export function drag(width: () => number | undefined, dir: 1 | -1, report: (px: number, done: boolean) => void): (e: PointerEvent, on?: HTMLElement) => void {
+  // `on`: the grip, for a press handled after its event was dispatched (grip-drag-load.ts), when `currentTarget` is gone
+  return (e, on) => {
     if (e.button !== 0 || !e.isPrimary) return;
-    const grip = e.currentTarget as HTMLElement;
+    const grip = on ?? (e.currentTarget as HTMLElement);
     const stage = grip.closest<HTMLElement>('[data-kit="stage"]');
     // one drag at a time (a second finger on a grip)
     if (stage?.hasAttribute('data-resizing')) return;
