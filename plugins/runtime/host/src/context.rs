@@ -24,6 +24,9 @@ pub(crate) const CONTEXT_PEEK: &str = "runtime.contextPeek";
 const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 /// What the probe may print (a machine with hundreds of MCP tools lists each).
 const PROBE_OUTPUT: usize = 2 * 1024 * 1024;
+/// How long a first piece of context waits for the next before its write: Claude's init and first usage usually
+/// follow wisp's own view within it, so they are kept in one write (ADR-0215: the budget's write amplification).
+const CONTEXT_WINDOW_MS: u64 = 500;
 /// How far up from the run's folder instruction files are looked for when no repo root comes first.
 const UP_TO: usize = 8;
 
@@ -65,8 +68,29 @@ impl Runtime {
         self.context_turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(tid);
     }
 
-    /// `patch` into the turn's context, under the task's lock (a turn's end writes it too, and reads it fresh).
+    /// `patch` into the turn's context: the first piece waits `CONTEXT_WINDOW_MS` for the ones after it, then all of
+    /// them are kept in one write. `merge` is order-preserving, so pieces merged together first end the same.
     pub(crate) async fn merge_context(self: &Arc<Self>, sid: &str, tid: &str, patch: &Value) {
+        {
+            let mut pending = self.context_pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some((_, waiting)) = pending.get_mut(tid) {
+                wisp_runtime_core::context::merge(waiting, patch);
+                return;
+            }
+            let mut first = Value::Null;
+            wisp_runtime_core::context::merge(&mut first, patch);
+            pending.insert(tid.to_owned(), (sid.to_owned(), first));
+        }
+        self.clock.sleep(CONTEXT_WINDOW_MS).await;
+        let taken = self.context_pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(tid);
+        if let Some((sid, patch)) = taken {
+            self.write_context(&sid, tid, &patch).await;
+        }
+    }
+
+    /// `patch` into the turn's context, under the task's lock (a turn's end writes it too, and reads it fresh). A patch
+    /// that changes nothing writes nothing.
+    async fn write_context(self: &Arc<Self>, sid: &str, tid: &str, patch: &Value) {
         let _guard = self.task_lock(sid).await;
         let (Ok(mut s), Ok(mut t)) = (self.repo.session(sid).await, self.repo.turn(tid).await) else { return };
         if t.session_id != s.id {
@@ -76,8 +100,12 @@ impl Runtime {
         if !own.is_object() {
             *own = json!({});
         }
-        let mut cur = own.get("context").cloned().unwrap_or(Value::Null);
+        let had = own.get("context").cloned().unwrap_or(Value::Null);
+        let mut cur = had.clone();
         wisp_runtime_core::context::merge(&mut cur, patch);
+        if cur == had {
+            return;
+        }
         own["context"] = cur;
         if let Err(e) = self.persist(&mut s, vec![t]).await {
             tracing::warn!(task = %sid, error = %e, "runtime: couldn't keep the turn's context");

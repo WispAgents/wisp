@@ -475,12 +475,19 @@ pub fn record_text(path: &Path) -> String {
     text.rfind('\n').map_or_else(String::new, |end| text[..=end].to_owned())
 }
 
-/// The complete records in a fake's `FAKE_RECORD` file, parsed, in order.
+/// The complete records in a fake's `FAKE_RECORD` file, parsed, in order: the runs, without the context probe's
+/// (`/context` beside a first turn, ADR-0208/0215), which is no run and lands whenever it finishes.
 pub fn records(path: &Path) -> Vec<Value> {
     record_text(path)
         .lines()
-        .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("a complete record line that isn't JSON ({e}): {l}")))
+        .map(|l| -> Value { serde_json::from_str(l).unwrap_or_else(|e| panic!("a complete record line that isn't JSON ({e}): {l}")) })
+        .filter(|r| !is_context_probe(r))
         .collect()
+}
+
+/// A record of Claude's context probe: its prompt is `/context` alone, written once (it never keeps running).
+fn is_context_probe(record: &Value) -> bool {
+    record["stdin"].as_str().is_some_and(|s| s.trim() == "/context")
 }
 
 /// The argv of one record.
