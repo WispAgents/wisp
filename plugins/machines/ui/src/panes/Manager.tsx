@@ -5,8 +5,8 @@
 // stops working agents ask first.
 import { createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch, type JSX } from 'solid-js';
 import type { PluginClient } from '@wisp/client';
-import { Slot, useShell } from '@wisp/shell';
-import { Button, Checkbox, Dialog, Field, Inline, Input, Link, SettingsMasterDetail, Stack, Steps, Text, useSignal, Wrap, type SettingsMasterItem } from '@wisp/ui';
+import { Slot, useExtensions, useShell } from '@wisp/shell';
+import { Button, Checkbox, Dialog, Field, Inline, Input, Link, SettingsBlock, SettingsGroup, SettingsMasterDetail, SettingsRow, Stack, Steps, Text, useSignal, Wrap, type SettingsMasterItem } from '@wisp/ui';
 import {
   addMachine,
   connect,
@@ -26,7 +26,7 @@ import {
   type StatusBody,
 } from '../commands.ts';
 import { t } from '../i18n.ts';
-import { DEFAULT_PORT, foundOf, foundTitle, nameFor, portOf, removeAsk, stopAsk, type Found } from '../view.ts';
+import { DEFAULT_PORT, foundOf, foundTitle, gridHosts, kindOf, nameFor, portOf, removeAsk, stopAsk, type Found } from '../view.ts';
 import { iconOf, listLine, MachineDetail, type CardAct } from './Card.tsx';
 import { PhonePane } from './Phone.tsx';
 import '../i18n/lazy.ts';
@@ -36,6 +36,8 @@ type Ask = { readonly title: string; readonly body: string; readonly ok: string;
 const HERE = 'machines:here';
 const ADD = 'machines:add';
 const PHONE = 'machines:phone';
+// Add a computer's other ways, before Over SSH (wisp.grid-client's Through your grid)
+const ADD_WAYS = 'shell.machines:add';
 const say = t as (k: string, v?: Readonly<Record<string, string | number>>) => string;
 const quiet = (p: Promise<unknown>): void => {
   p.catch(() => {}); // the shell's onError shows the rollback toast
@@ -71,7 +73,7 @@ function MachineFormView(props: {
     <Stack gap="3" part="machines.form">
       <Wrap gap="3" align="start">
         <Field label={t('machines.add.address')} hint={t('machines.add.address.hint')}>
-          <Input {...esc()} mono value={target()} onInput={setTarget} placeholder={t('machines.add.address.placeholder')} spellcheck={false} autocomplete="off" autofocus />
+          <Input {...esc()} mono value={target()} onInput={setTarget} placeholder={t('machines.add.address.placeholder')} spellcheck={false} autocomplete="off" autofocus={!!props.m || !!props.picked} />
         </Field>
         <Field label={t('machines.add.name')}>
           <Input {...esc()} value={name()} onInput={setName} placeholder={nameFor(target(), props.hosts)} spellcheck={false} />
@@ -159,6 +161,10 @@ export function MachinesDialog(props: { readonly client: PluginClient; readonly 
   const [formKey, setFormKey] = createSignal(1);
   const [picked, setPicked] = createSignal<Found | undefined>();
   const [howto, setHowto] = createSignal(false);
+  const ways = useExtensions(ADD_WAYS);
+  // Over SSH opens on Set up SSH, or at once when it's the only way (no grid plugin) or a found host was picked
+  const [sshOpen, setSshOpen] = createSignal(false);
+  const ssh = (): boolean => sshOpen() || ways().length === 0;
   const [ask, setAsk] = createSignal<Ask | undefined>();
   // a sandbox belongs to its owner (ADR-0047): never a machine you manage here
   const list = (): PeerBody[] =>
@@ -168,7 +174,9 @@ export function MachinesDialog(props: { readonly client: PluginClient; readonly 
       .sort((a, b) => a.name.localeCompare(b.name));
   const stateOf = (id: string): StatusBody | undefined => (statuses() as readonly Doc<StatusBody>[]).find((s) => s.body.id === id || s.id === id)?.body;
   const viewOf = (id: string): PeerView | undefined => views()?.find((v) => v.id === id);
-  const found = (): Found[] => foundOf(hosts() ?? [], list());
+  const found = (): Found[] => foundOf(hosts() ?? [], list(), gridHosts(list()));
+  const sshList = (): PeerBody[] => list().filter((m) => kindOf(m) === 'ssh');
+  const accountList = (): PeerBody[] => list().filter((m) => kindOf(m) !== 'ssh');
   const defaultCommand = (): string => views()?.[0]?.defaultCommand ?? 'wisp';
   const copy = (cmd: string): void => void shell.platform.copy(cmd).then((ok) => ok && shell.toast.show(t('machines.copied')));
   const stop = (m: PeerBody, verb: 'restart' | 'update' | 'stop'): void => {
@@ -212,6 +220,7 @@ export function MachinesDialog(props: { readonly client: PluginClient; readonly 
       () => undefined,
     );
   const pick = (h: Found): void => {
+    setSshOpen(true);
     setPicked(h);
     setFormKey((n) => n + 1); // a fresh form, filled in; connecting still waits for the button
   };
@@ -230,48 +239,85 @@ export function MachinesDialog(props: { readonly client: PluginClient; readonly 
     setSel(id);
     setEditing(null);
   };
+  // grouped by how wisp reaches each (owner's pick A): Here, On your account (through a grid), Over SSH; Add last
+  const row = (m: PeerBody, group: string): SettingsMasterItem => {
+    const l = listLine(m, stateOf(m.id), viewOf(m.id));
+    return { id: m.id, label: m.name, icon: iconOf(m), sub: l.sub, dot: l.dot, group };
+  };
   const items = (): SettingsMasterItem[] => [
     ...(props.withGrid ? [{ id: HERE, label: t('machines.here'), icon: 'laptop' as const, sub: t('machines.here.sub'), group: t('machines.group.here') }] : []),
     // the phone app's Add computer → Scan from your computer reads this pane's QR (ADR-0161)
     { id: PHONE, label: t('machines.phone'), icon: 'phone' as const, sub: t('machines.phone.sub'), group: t('machines.group.here') },
-    ...list().map((m) => {
-      const l = listLine(m, stateOf(m.id), viewOf(m.id));
-      return { id: m.id, label: m.name, icon: iconOf(m), sub: l.sub, dot: l.dot, group: t('machines.group.machines') };
-    }),
-    { id: ADD, label: t('machines.add.new'), icon: 'plus' as const, group: list().length ? t('machines.group.machines') : t('machines.group.add') },
+    ...accountList().map((m) => row(m, t('machines.group.account'))),
+    ...sshList().map((m) => row(m, t('machines.group.ssh'))),
+    { id: ADD, label: t('machines.add.new'), icon: 'plus' as const },
   ];
+  const sshPane = (): JSX.Element => (
+    <SettingsBlock part="machines.add.ssh.block" title={t('machines.add.ssh.title')} description={t('machines.add.ssh.lede')}>
+      <Stack gap="4">
+        <Show
+          when={sshList().length === 0 || howto()}
+          fallback={
+            <Inline>
+              <Button size="sm" variant="ghost" icon="info" onClick={() => setHowto(true)} part="machines.howto.open">
+                {t('machines.howto')}
+              </Button>
+            </Inline>
+          }
+        >
+          <HowTo />
+        </Show>
+        <Show when={found().length > 0}>
+          <Stack gap="2" part="machines.found">
+            <Text size="sm" tone="muted">
+              {t('machines.found')}
+            </Text>
+            <Wrap gap="2">
+              <For each={found()}>
+                {(h) => (
+                  <Button size="sm" variant="secondary" icon="server" title={foundTitle(h, say)} onClick={() => pick(h)} part="machines.found.host">
+                    {h.name}
+                  </Button>
+                )}
+              </For>
+            </Wrap>
+          </Stack>
+        </Show>
+        <Show when={formKey()} keyed>
+          {(_k) => <MachineFormView hosts={hosts() ?? []} picked={picked()} defaultCommand={defaultCommand()} cancel={false} onSave={add} onCancel={() => setPicked(undefined)} />}
+        </Show>
+      </Stack>
+    </SettingsBlock>
+  );
+  // Add a computer (owner's pick A, 2026-12-13): the ways a plugin offers (Through your grid) first, then Over SSH
   const addPane = (): JSX.Element => (
     <Stack gap="4" part="machines.add">
-      <Inline gap="2" justify="between">
-        <Text weight="semibold">{list().length ? t('machines.add.another') : t('machines.add.first')}</Text>
-        <Show when={list().length > 0}>
-          <Button size="sm" variant="ghost" icon="info" onClick={() => setHowto(!howto())} part="machines.howto.open">
-            {t('machines.howto')}
-          </Button>
-        </Show>
-      </Inline>
-      <Show when={list().length === 0 || howto()}>
-        <HowTo />
-      </Show>
-      <Show when={found().length > 0}>
-        <Stack gap="2" part="machines.found">
-          <Text size="sm" tone="muted">
-            {t('machines.found')}
-          </Text>
-          <Wrap gap="2">
-            <For each={found()}>
-              {(h) => (
-                <Button size="sm" variant="secondary" icon="server" title={foundTitle(h, say)} onClick={() => pick(h)} part="machines.found.host">
-                  {h.name}
+      <Stack gap="1">
+        <Text weight="semibold">{t('machines.add.new')}</Text>
+        <Text size="sm" tone="muted">
+          {ways().length ? t('machines.add.lede') : t('machines.add.lede.ssh')}
+        </Text>
+      </Stack>
+      <Slot input={ADD_WAYS} layout="contents" />
+      <SettingsGroup part="machines.add.ssh">
+        <Show
+          when={ssh()}
+          fallback={
+            <SettingsRow
+              part="machines.add.ssh.row"
+              title={t('machines.add.ssh.title')}
+              description={t('machines.add.ssh.lede')}
+              control={
+                <Button size="sm" variant="secondary" onClick={() => setSshOpen(true)} part="machines.add.ssh.open">
+                  {t('machines.add.ssh.open')}
                 </Button>
-              )}
-            </For>
-          </Wrap>
-        </Stack>
-      </Show>
-      <Show when={formKey()} keyed>
-        {(_k) => <MachineFormView hosts={hosts() ?? []} picked={picked()} defaultCommand={defaultCommand()} cancel={false} onSave={add} onCancel={() => setPicked(undefined)} />}
-      </Show>
+              }
+            />
+          }
+        >
+          {sshPane()}
+        </Show>
+      </SettingsGroup>
     </Stack>
   );
   const detail = (): JSX.Element => (

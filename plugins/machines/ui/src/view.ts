@@ -142,10 +142,21 @@ export function troubleLog(s: StatusLike, log: readonly string[]): string {
 /** The password box shows for a refused key, not while it's only retrying (v1 `h.letIn && !lost`). */
 export const offersLetIn = (s: StatusLike): boolean => !!s.hint?.letIn && s.state !== 'reconnecting';
 
-/** Hosts wisp found here that aren't added yet, at most 12 (v1 found). */
-export function foundOf(hosts: readonly Found[], added: readonly PeerLike[]): Found[] {
+/** The grids your computers come through (`grid.trywisp.dev`), from the grid and cloud ones. */
+export function gridHosts(added: readonly PeerLike[]): string[] {
+  return [...new Set(added.filter((m) => kindOf(m) !== 'ssh' && str(m.data?.['grid'])).map(gridHost))];
+}
+
+/** Hosts wisp found here that aren't added yet, at most 12 (v1 found). An address on one of your grids
+ *  (`ada.grid.trywisp.dev`, `this-computer--ada.grid.trywisp.dev`: known_hosts keeps them) is a computer reached through
+ *  the grid, never an SSH machine: it isn't offered. */
+export function foundOf(hosts: readonly Found[], added: readonly PeerLike[], grids: readonly string[] = []): Found[] {
   const have = new Set(added.map((m) => m.address));
-  return hosts.filter((h) => !have.has(h.target)).slice(0, 12);
+  const onGrid = (target: string): boolean => {
+    const h = target.replace(/^.*@/, '').replace(/:\d+$/, '').toLowerCase();
+    return grids.some((g) => h.endsWith(`.${g.replace(/:\d+$/, '').toLowerCase()}`));
+  };
+  return hosts.filter((h) => !have.has(h.target) && !onGrid(h.target)).slice(0, 12);
 }
 
 /** The name follows the host until one is typed (v1 input listener): a found host's name, else what's after @. */

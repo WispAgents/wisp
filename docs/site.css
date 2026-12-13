@@ -254,10 +254,10 @@ html[data-way='cli'] [data-way-pick='cli'] { color: var(--fg); background: var(-
 #tab-android, #tab-terminal { margin-left: 9px; }
 #tab-android::before, #tab-terminal::before { content: ''; position: absolute; left: -7px; top: 14px; bottom: 14px; width: 1px; background: var(--line); }
 @media (prefers-reduced-motion: no-preference) { .tile { transition: transform 0.18s cubic-bezier(0.3, 1.5, 0.5, 1), background 0.15s, color 0.15s; } .tile:hover { transform: translateY(-3px); } }
-/* a phone shows its own first; a narrow screen gets two rows of three, never a scrolling dock */
+/* a phone shows its own first; a narrow screen gets two rows of four, never a scrolling dock */
 [data-device='phone'] .tile.t-phone { order: -1; }
 @media (max-width: 34em) {
-  .dock { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+  .dock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
   .tile { min-width: 0; }
   #tab-android, #tab-terminal { margin-left: 0; }
   #tab-android::before, #tab-terminal::before { content: none; }
@@ -266,7 +266,7 @@ html[data-way='cli'] [data-way-pick='cli'] { color: var(--fg); background: var(-
 .pane { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 4vw, 56px); align-items: center; }
 .pane + .pane { margin-top: clamp(56px, 9vw, 104px); }
 html[data-os] .pane { display: none; margin-top: 0; }
-html[data-os='mac'] #pane-mac, html[data-os='windows'] #pane-windows, html[data-os='linux'] #pane-linux, html[data-os='android'] #pane-phone, html[data-os='iphone'] #pane-phone, html[data-os='terminal'] #pane-term { display: grid; }
+html[data-os='mac'] #pane-mac, html[data-os='windows'] #pane-windows, html[data-os='linux'] #pane-linux, html[data-os='android'] #pane-phone, html[data-os='iphone'] #pane-phone, html[data-os='terminal'] #pane-term, html[data-os='chrome'] #pane-chrome { display: grid; }
 html[data-os='iphone'] .for-android, html:not([data-os='iphone']) .for-iphone { display: none; }
 .pane h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); margin: 0 0 12px; }
 .pane-text > p.muted:not(.small) { margin: 0; }

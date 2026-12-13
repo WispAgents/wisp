@@ -1,0 +1,104 @@
+---
+title: Start with any ACP agent
+description: Run Gemini CLI, goose, Kiro, Qwen Code or any other Agent Client Protocol agent in Wisp Agents, added from ACP's registry or by its command line.
+sidebar:
+  order: 8
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Many coding agents speak the [Agent Client Protocol](https://agentclientprotocol.com) (ACP): Gemini CLI, goose, Kiro
+CLI, Qwen Code, Mistral Vibe, Cline, Factory Droid, Junie, Amp, Kimi Code and the rest of
+[ACP's registry](https://agentclientprotocol.com/get-started/registry). Wisp Agents runs any of them like a built-in:
+one worktree per task, the agent picker, questions and approvals on the card, the diff and the report.
+
+ACP agents are off until you turn them on.
+
+## Add one
+
+<Tabs syncKey="way">
+<TabItem label="Desktop app">
+Open **Settings** (the person button in the top bar, or **⌘K** → Settings) → **Agents** → **Add an agent**, at the end
+of the list. Turn on **Use ACP agents**, search ACP's registry and press **Add**. One that isn't on this computer yet
+has **Get it**, which opens its install page.
+
+Not in the registry? Under **Not in the registry?**, give the command line that starts it speaking ACP
+(`kimi acp`, `my-agent --acp`).
+</TabItem>
+<TabItem label="Phone app">
+Tap the person button at the top of **Tasks** → **Settings** → **Agents** → **Add an agent**. It adds the agent on the
+computer the phone is working on.
+</TabItem>
+<TabItem label="TUI">
+```
+/settings set acp.enabled true
+/acp registry
+/acp add --registry goose
+```
+</TabItem>
+<TabItem label="CLI">
+```sh
+wisp settings set acp.enabled true
+wisp acp registry                      # the agents this computer can run
+wisp acp add --registry goose          # from ACP's registry
+wisp acp add --command "kimi acp"      # any ACP agent, by its command line
+```
+</TabItem>
+</Tabs>
+
+Agents that run with `npx` or `uvx` need nothing installed: Wisp Agents runs the version the registry pins, and the
+first run downloads it. An agent named like a built-in comes in as its own harness (**OpenCode (ACP)**), so you can use
+both.
+
+To give the whole team the same agent, declare it in `wisp.yml`:
+
+```yaml
+acp:
+  goose:
+    name: goose
+    registry: goose
+    command: goose
+    args: [acp]
+```
+
+## Test it and sign in
+
+Each added agent has its own page in **Settings → Agents**. **Test** starts it and opens a session without a prompt,
+so nothing is spent. It shows the agent's name and version and what it can do (resume, Wisp Agents' MCP server,
+images), or why it can't start, with one button to fix it: **Get Node.js**, **Get uv**, **Add key**, or **Test** again.
+
+A signed-out agent signs in from the same page with its own methods: **Sign in** opens its sign-in page (or runs its
+login and shows the code), **Add key** keeps its key in `secrets.json`. No terminal needed. From the CLI:
+`wisp acp test <id>`.
+
+## Run a task on it
+
+Pick it like any agent: the harness chip in New task, or `--agent`:
+
+```sh
+wisp "fix the flaky test" --agent goose
+```
+
+Wisp Agents starts the agent's command and speaks ACP over its stdin and stdout. Its messages, thinking, tool calls and
+diffs become the task's card and report. **Stop** cancels the turn; a follow-up resumes the same session when the agent
+can.
+
+Modes decide what Wisp Agents answers when the agent asks for permission:
+
+| Mode | Allowed |
+| --- | --- |
+| **Plan** | read, search, fetch |
+| **Edits** | read, search, fetch, edit files |
+| **Full auto** | everything |
+
+A request the mode refuses shows on the task with **Allow & retry**. An agent asks only for what its own settings say
+to ask about, so check them for commands it runs without asking.
+
+## What only the built-ins have
+
+ACP doesn't carry usage limits, several accounts, a model list or a terminal take-over. An ACP agent runs on the model
+its own settings pick, and has no **Open in**. For those, use a built-in:
+[Claude Code](/docs/guides/agents/claude-code/), [Codex](/docs/guides/agents/codex/),
+[Cursor](/docs/guides/agents/cursor/), [opencode](/docs/guides/agents/opencode/),
+[Copilot](/docs/guides/agents/copilot/), [Grok Build](/docs/guides/agents/grok/) or
+[Antigravity](/docs/guides/agents/antigravity/).

@@ -18,6 +18,8 @@ const ui: PluginUiDef = {
   // this computer on a grid, in Settings → Machines too, where v1 had it (.mc-grid)
   extensions: [
     defineExtension({ id: 'grid-client.machines', attachTo: { id: 'shell.settings:machines' }, component: lazy(() => import('./panes/Reach.tsx')) }),
+    // Machines → Add a computer's first way (owner's pick A, 2026-12-13): through your grid, before Over SSH
+    defineExtension({ id: 'grid-client.machines.add', attachTo: { id: 'shell.machines:add' }, component: lazy(() => import('./panes/ThroughGrid.tsx')) }),
     // Machines → Add to your phone's first way (ADR-0161): sign in first, then the QR that signs the phone in
     defineExtension({ id: 'grid-client.phone', attachTo: { id: 'shell.settings:phone' }, component: lazy(() => import('./panes/PhoneGrid.tsx')) }),
     // Settings → General's Phone app row (ADR-0169): where you stand with the phone apps, Get it, and Home's switch
