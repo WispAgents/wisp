@@ -96,3 +96,42 @@ test('agents_re_picked_by_a_new_filter_lights_and_focuses_the_new_harness_row', 
   await vi.waitFor(() => expect(row('agents.codex.model')?.hasAttribute('data-found')).toBe(true));
   expect(row('agents.codex.model')?.contains(document.activeElement)).toBe(true);
 });
+
+// Voice (ADR-0209): General's plugin rows (Design mode, Devices…) come in after its own, above Voice, so a hit for Voice
+// was scrolled to, then pushed 900 px out of sight. The found row is kept centred while rows still come in, and
+// left alone once you scroll yourself.
+test('a_found_row_stays_in_view_while_rows_come_in_above_it_until_you_scroll', async () => {
+  const seen: Element[] = [];
+  const was = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element) {
+    seen.push(this);
+  };
+  try {
+    const [late, setLate] = createSignal(0);
+    function Late(): ReturnType<typeof SettingsGroup> {
+      return (
+        <SettingsGroup>
+          {Array.from({ length: late() }, (_, i) => <SwitchSetting title={`Plugin row ${i}`} source={{ value: () => false, set: () => undefined, key: `late.${i}` }} />)}
+          <SwitchSetting title="Voice" source={{ value: () => false, set: () => undefined, key: 'shell.voice' }} />
+        </SettingsGroup>
+      );
+    }
+    const client = { navigate: () => undefined, home: 'laptop' } as unknown as PluginClient;
+    const entry = { pane: { id: 'general', group: 'general', title: 'General', icon: 'settings', component: Late }, client } as never;
+    const host = document.createElement('div');
+    document.body.append(host);
+    dispose = render(() => <SettingsView client={client} params={{ pane: 'general', focus: 'shell.voice' }} deps={{ panes: () => [entry], t: (k) => k }} />, host);
+    const voice = (): Element | null => host.querySelector('[data-setting-key="shell.voice"]');
+    expect(seen.filter((e) => e === voice())).toHaveLength(1);
+    setLate(4); // the plugin rows arrive above it
+    await Promise.resolve();
+    expect(seen.filter((e) => e === voice()).length).toBeGreaterThan(1);
+    const before = seen.length;
+    document.dispatchEvent(new Event('wheel')); // you scroll: it stays where you put it
+    setLate(6);
+    await Promise.resolve();
+    expect(seen.length).toBe(before);
+  } finally {
+    Element.prototype.scrollIntoView = was;
+  }
+});

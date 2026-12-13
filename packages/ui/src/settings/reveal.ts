@@ -9,6 +9,9 @@ import { useTimeout } from '../blocks/rich-scope.ts';
 /** How long a found row stays lit (the CSS fades it, or not under reduced motion). */
 export const FOUND_MS = 1500;
 
+/** What says you've taken over the scroll: the found row stops following the pane's late rows. */
+const YOURS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+
 const CONTROL = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** The row for `key` under `root`, by the `data-setting-key` SettingsRow puts on it. */
@@ -23,9 +26,12 @@ export function useRevealSetting(wait = 3000): { readonly reveal: (root: ParentN
   const giveUp = useTimeout();
   let lit: HTMLElement | undefined;
   let watch: MutationObserver | undefined;
+  let unlisten: (() => void) | undefined;
   const stopWatching = (): void => {
     watch?.disconnect();
     watch = undefined;
+    unlisten?.();
+    unlisten = undefined;
     giveUp.stop();
   };
   const stop = (): void => {
@@ -35,10 +41,26 @@ export function useRevealSetting(wait = 3000): { readonly reveal: (root: ParentN
     lit = undefined;
   };
   onCleanup(stop);
-  const light = (row: HTMLElement): void => {
+  // rows built later above the found one (General's plugin rows: Design mode, Devices…) pushed it out of sight (Voice
+  // landed 900 px below the fold): it's kept centred while the pane fills in, until you scroll or `wait` runs out
+  const follow = (root: ParentNode & Node, row: HTMLElement): void => {
+    if (typeof MutationObserver !== 'function') return;
+    watch = new MutationObserver(() => {
+      if (row.isConnected) row.scrollIntoView?.({ block: 'center' });
+    });
+    watch.observe(root, { childList: true, subtree: true });
+    const yours = (): void => stopWatching();
+    for (const kind of YOURS) root.addEventListener(kind, yours, { passive: true });
+    unlisten = () => {
+      for (const kind of YOURS) root.removeEventListener(kind, yours);
+    };
+    giveUp.start(wait, stopWatching);
+  };
+  const light = (row: HTMLElement, root?: ParentNode & Node): void => {
     stopWatching();
     lit = row;
     row.scrollIntoView?.({ block: 'center' });
+    if (root) follow(root, row);
     row.setAttribute('data-found', '');
     // its own control first (a hint's link comes before it in the row), else anything in the row that takes focus
     const control = row.querySelector<HTMLElement>(`[data-kit='settings-row-control'] :is(${CONTROL})`) ?? row.querySelector<HTMLElement>(CONTROL);
@@ -48,11 +70,11 @@ export function useRevealSetting(wait = 3000): { readonly reveal: (root: ParentN
   const reveal = (root: ParentNode & Node, key: string): void => {
     stop();
     const now = settingRow(root, key);
-    if (now) return light(now);
+    if (now) return light(now, root);
     if (typeof MutationObserver !== 'function') return;
     watch = new MutationObserver(() => {
       const row = settingRow(root, key);
-      if (row) light(row);
+      if (row) light(row, root);
     });
     watch.observe(root, { childList: true, subtree: true });
     giveUp.start(wait, stopWatching);

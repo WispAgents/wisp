@@ -39,6 +39,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Settings search finds Voice, and lands on it.** Typing "voice" (or "mic", "dictate") in Settings' search said *No
+  settings match*, and so did Merge risk, Auto-fix PR conflicts, Keep agents running, Interactive answers and Crew
+  tint. Every General row is found by its title now, and the Voice hit opens General on its row. A hit near the bottom
+  of General also stays in view while the rows above it load, instead of being pushed out of sight.
 - **Settings → Secrets no longer lists wisp's own keys as yours.** Connector sign-ins (`connector:linear:oauth`) and
   machine keys showed in the list with a Remove that would sign the connector out. They fold into one read-only
   *Kept by wisp* row now, and `secrets.remove`, `secrets.setRef` and the new `secrets.set` refuse any name that isn't
