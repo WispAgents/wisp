@@ -437,6 +437,11 @@ pub struct FollowedUp {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub interrupts: bool,
+    /// it joined the running turn (ADR-0217, `runtime.followUpJoins`): the CLI reads it into the turn under way, which
+    /// carries on with it, rather than being interrupted. Additive (2026-12-13).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub joins: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

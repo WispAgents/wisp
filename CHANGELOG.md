@@ -12,11 +12,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Code and the rest of ACP's registry, how to add one from Settings → Agents, the CLI or `wisp.yml`, and what only the
   built-ins have. The docs get a *Start with any ACP agent* guide, and the README and the install page mention it.
 
+### Changed
+
+- **A follow-up joins what the agent is doing instead of stopping it.** Send a message while a task works and the agent
+  takes it into the same turn and carries on with it, which shows *You added: …* where it went in. Before, a follow-up
+  interrupted the turn and the work under way was redone. Claude Code reads it after the step under way; Codex takes it
+  as a steer (its runs now go over `codex app-server`); Antigravity and agents added over ACP (Grok, OpenCode …) run it
+  right after their answer, in the same turn. Cursor, Copilot, and Grok and OpenCode as wisp runs them are interrupted
+  as before. Settings → Chat → *Follow-ups join the running turn* switches it off.
+
 ### Fixed
 
+- **Set up another agent… opens on Add an agent.** The row at the end of the agent picker opened Settings → Agents on
+  General; it now opens with Add an agent already picked.
 - **The wisp for Chrome switch turns on.** In Settings → Chrome the switch flipped back to off right away: it saved
   `on` where wisp expects true or false, and wisp refused it. It now saves true / false, so the switch stays on and
   the extension can pair.
+- **wisp for Chrome no longer turns a dark page white.** With your computer in dark mode, picking something on a page
+  covered the whole site with a white sheet behind the New task box. The box now matches the page's light or dark, so
+  the site stays visible around it.
 
 ## [1.0.0-alpha.42] - 2026-12-13
 

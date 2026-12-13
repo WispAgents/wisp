@@ -54,6 +54,8 @@ impl<P: LineParser + 'static> RunDriver for KitDriver<P> {
                     };
                     self.inner.exit(&exit, now_ms, &disk, &mut events).await;
                 }
+                // ADR-0217: the runtime asks only on a run launched with `join` (its input open, echoes on)
+                ParserInput::Join(text) => out.write(crate::launch::join_line(text)),
                 ParserInput::Stop | ParserInput::Reply { .. } => {}
             }
             if self.inner.take_stop() {
