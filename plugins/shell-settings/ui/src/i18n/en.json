@@ -11,6 +11,6 @@
   "shell-settings.pane.notifications": "Notifications",
   "shell-settings.pane.notifications.lede": "Hear about questions and finished tasks, here or on your phone.",
   "shell-settings.pane.keys": "Keyboard shortcuts",
-  "shell-settings.pane.keys.lede": "Keys work when you’re not typing in a box. ⌘K opens search and commands from anywhere.",
+  "shell-settings.pane.keys.lede": "Keys work when you’re not typing in a box. Click a key to set your own.",
   "shell-settings.pane.diagnostics.lede": "What this page knows about its computers, commands and flows. A bug report can carry it."
 }

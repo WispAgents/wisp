@@ -358,4 +358,25 @@
   @media (prefers-reduced-motion: reduce) {
     [data-kit='settings-row'][data-setting-key] { transition: none; }
   }
+
+  /* a shortcut's keys, pressed to set them (KeyRecorder, ADR-0218): the keys as they show everywhere, a soft box on
+     hover, the accent ring while it listens; one line, never cut */
+  [data-kit='key-recorder'] {
+    display: inline-flex; align-items: center; gap: var(--space-1); flex: none; min-height: var(--size-control-xs);
+    padding: 2px 6px; border: var(--size-hairline) solid transparent; border-radius: var(--radius-md); background: none;
+    color: var(--muted); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer;
+  }
+  [data-kit='key-recorder']:hover { background: var(--bg-2); border-color: var(--line); }
+  [data-kit='key-recorder']:focus-visible { outline: none; border-color: var(--accent); }
+  [data-kit='key-recorder'][data-recording] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  [data-kit='key-recorder'][data-changed] > [data-kit='kbd'] { color: var(--ink); border-color: var(--accent); }
+  [data-kit='key-recorder'][data-clash] { border-color: var(--bad); }
+  [data-kit='key-recorder-prompt'] { display: inline-flex; align-items: center; gap: var(--space-1); }
+  [data-kit='key-recorder-empty'] { font-style: italic; }
+  /* the keys of one row (⌘1…⌘9 are nine): several on a line, wrapping as a set of choices does (data-layout="wrap") */
+  [data-kit='key-recorders'] { --k-gap: var(--space-1); justify-content: flex-end; }
+  /* a clash under its row: what has the key, then Override and Discard (KeyClash) */
+  [data-kit='key-clash'] { --k-gap: var(--space-3); --k-row-gap: var(--space-2); font-size: var(--fs-sm); color: var(--ink-2); }
+  [data-kit='key-clash-text'] { flex: 1; min-width: 12em; }
+  [data-kit='key-clash-actions'] { display: inline-flex; gap: var(--space-2); flex: none; }
 }

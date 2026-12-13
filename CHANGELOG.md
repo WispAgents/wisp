@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Set your own keyboard shortcuts.** In Settings → Keyboard shortcuts, click a key and press the one you want. If
+  another action already has it, the row says which one and offers **Override** (the key moves here and the other
+  action is left without one) or **Discard**. Changed keys are marked, with **Reset** on the row and **Reset all** at
+  the top. The list now shows every shortcut wisp and your plugins really have, and the `?` sheet shows your keys.
 - **trywisp.dev says Wisp Agents runs any ACP agent.** The home page, the Agents page, the FAQ and `llms.txt` list
   *Any ACP agent* next to the built-ins, with its own page (trywisp.dev/agents/acp.html): Gemini CLI, goose, Kiro, Qwen
   Code and the rest of ACP's registry, how to add one from Settings → Agents, the CLI or `wisp.yml`, and what only the
@@ -30,6 +34,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Settings → Keyboard shortcuts is laid out like every other pane.** Its rows touched the card's left edge and long
+  labels pushed the keys out of sight.
 - **A harness's name in Settings → Agents stays on one line.** With Sign in or Sign out, Update to … and its state
   beside it, Codex's name and version were squeezed to a letter or two per line; now the name keeps its room and the
   buttons wrap, right-aligned.
