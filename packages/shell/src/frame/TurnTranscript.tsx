@@ -11,6 +11,7 @@ import { changeFigures } from './rows-view.ts';
 import { stepIdOf, stepOpen, type StepOpen } from './step-open.ts';
 import { groupFinishedSteps, groupLine, shownSteps, type ClusterCounts, type TranscriptEntry } from './transcript-group.ts';
 import '../i18n/lazy.ts';
+import { replyText } from './chat-steps.ts';
 
 const ICON: Readonly<Record<string, IconName>> = { read: 'read', edit: 'pen', run: 'terminal', error: 'warn', text: 'text', thinking: 'spark', tool: 'tool', search: 'search', agent: 'agent', ask: 'ask' };
 
@@ -21,14 +22,6 @@ function groupIcon(c: ClusterCounts): IconName {
   if (c.commands > 0) return 'terminal';
   if (c.thoughts > 0) return 'spark';
   return 'tool';
-}
-
-/** An `answer` step's words in its bubble: what you typed or picked, without runtime's "You answered: " (ask.rs);
- *  an approval's ("You allowed: …", "You denied: …") reads whole, as it says which way you went. */
-export function replyText(label: string): string {
-  // an answer to the agent's question, or a follow-up that joined the running turn (ADR-0217)
-  for (const said of ['You answered: ', 'You added: ']) if (label.startsWith(said)) return label.slice(said.length);
-  return label;
 }
 
 export interface TranscriptStepRow {

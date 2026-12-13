@@ -1,9 +1,8 @@
 import { expect, test } from 'vitest';
-import { buildChatSteps, turnSteps, type RawTurnEvent } from '../src/frame/chat-steps.ts';
+import { buildChatSteps, replyText, turnSteps, type RawTurnEvent } from '../src/frame/chat-steps.ts';
 import { parseInlineChatBlocks } from '../src/frame/chat-blocks.ts';
 import { asChatMode } from '../src/frame/chat-parse.ts';
 import { turnClock } from '../src/frame/turn-clock.ts';
-import { replyText } from '../src/frame/TurnTranscript.tsx';
 
 const EVENTS: RawTurnEvent[] = [
   { seq: 1, kind: 'thinking', body: { text: 'Inspect the auth handler first.\nThen check tests.' } },

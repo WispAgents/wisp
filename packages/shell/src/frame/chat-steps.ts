@@ -284,3 +284,11 @@ function filterFallback(activity: readonly TranscriptStepRow[], opts: ChatStepOp
   if (!opts.chatMode && opts.notes) out.push({ kind: 'text', label: opts.notes });
   return out;
 }
+
+/** An `answer` step's words in its bubble: what you typed or picked, without runtime's "You answered: " (ask.rs);
+ *  an approval's ("You allowed: …", "You denied: …") reads whole, as it says which way you went. */
+export function replyText(label: string): string {
+  // an answer to the agent's question, or a follow-up that joined the running turn (ADR-0217)
+  for (const said of ['You answered: ', 'You added: ']) if (label.startsWith(said)) return label.slice(said.length);
+  return label;
+}
