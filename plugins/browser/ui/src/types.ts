@@ -1,6 +1,7 @@
 // wisp.browser's rows and commands as the UI reads them (ADR-0191): one row per browser paired or asking, on TOPIC from
 // the home peer (never a key).
-import { defineCommand, type PeerId } from '@wisp/client';
+import { computed, defineCommand, type Json, type PeerId } from '@wisp/client';
+import type { SettingSource } from '@wisp/ui';
 import type { Topic } from '@wisp/protocol';
 
 export const TOPIC = 'plugin:wisp.browser:pairs' as Topic;
@@ -35,3 +36,16 @@ export function paired(rows: readonly PairRow[]): PairRow[] {
 export const allow = defineCommand<{ peer: PeerId; id: string }, PairRow>({ id: 'browser.allow', owner: (a) => a.peer, wire: (a) => ({ id: a.id }), optimistic: 'none', pending: 'Allow' });
 export const deny = defineCommand<{ peer: PeerId; id: string }, Record<string, never>>({ id: 'browser.deny', owner: (a) => a.peer, wire: (a) => ({ id: a.id }), optimistic: 'none', pending: 'Deny' });
 export const revoke = defineCommand<{ peer: PeerId; id: string }, Record<string, never>>({ id: 'browser.revoke', owner: (a) => a.peer, wire: (a) => ({ id: a.id }), optimistic: 'none', pending: 'Remove' });
+
+/** The switch over `browser.enabled`. It's declared `bool`, so settings.set refuses the 'on' / 'off' a v1 switch writes
+ * ("browser.enabled must be true or false") and the switch snapped back: this one writes true / false. Reads either. */
+export function enabledSwitch(s: SettingSource<Json>): SettingSource<boolean> {
+  return {
+    value: computed(() => {
+      const v = (s.value as () => Json)();
+      return v === true || v === 'on';
+    }),
+    ...(s.lockedBy && { lockedBy: s.lockedBy }),
+    set: (on) => s.set(on),
+  };
+}
