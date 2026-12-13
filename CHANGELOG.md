@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **trywisp.dev says Wisp Agents runs any ACP agent.** The home page, the Agents page, the FAQ and `llms.txt` list
+  *Any ACP agent* next to the built-ins, with its own page (trywisp.dev/agents/acp.html): Gemini CLI, goose, Kiro, Qwen
+  Code and the rest of ACP's registry, how to add one from Settings → Agents, the CLI or `wisp.yml`, and what only the
+  built-ins have. The docs get a *Start with any ACP agent* guide, and the README and the install page mention it.
+
 ### Changed
 
 - **A follow-up joins what the agent is doing instead of stopping it.** Send a message while a task works and the agent

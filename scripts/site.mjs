@@ -236,6 +236,15 @@ export const AGENTS = [
   },
 ];
 
+// Any agent that speaks the Agent Client Protocol (plugins/acp, ADR-0158): not one CLI wisp ships a runner for, so it
+// gets its own page and a pill after the built-ins, never an AGENTS entry (no fixed flags, modes or resume command).
+const ACP = {
+  slug: 'acp', name: 'Any ACP agent', logo: 'acp.svg', mono: true,
+  // a few of ACP's registry (cdn.agentclientprotocol.com/registry/v1/latest/registry.json, 47 agents on 2026-12-13)
+  examples: ['Gemini CLI', 'goose', 'Kiro CLI', 'Qwen Code', 'Mistral Vibe', 'Cline', 'Factory Droid', 'Junie', 'Amp', 'Kimi Code', 'Auggie CLI', 'GitLab Duo'],
+};
+const ACP_PILL = () => `<li><a href="/agents/${ACP.slug}.html">${LOGO(ACP)}${esc(ACP.name)}</a></li>`;
+
 // ---------- page shell ----------
 
 const CSS = minifyCss(readText(path.join(DOCS, 'site.css')));
@@ -598,7 +607,7 @@ const LOGO = (a, size = 20) => `<img src="/assets/logos/${a.logo}" alt="" width=
 
 const FAQ = [
   ['Is Wisp Agents free?', 'Yes. Wisp Agents is open source under the MIT license and runs on your own computers. You use the coding agents you already have, on your own plans and keys, so Wisp Agents adds nothing to your bill. Wisp Agents Cloud, a hosted instance on a server, is optional.'],
-  ['Which coding agents does Wisp Agents work with?', 'Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build and Antigravity. Wisp Agents runs the real CLIs you already installed and signed in to, so each agent keeps its own models, tools and settings.'],
+  ['Which coding agents does Wisp Agents work with?', 'Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build and Antigravity, plus any agent that speaks the Agent Client Protocol (ACP): Gemini CLI, goose, Kiro, Qwen Code, Mistral Vibe and the rest of ACP’s registry, added from Settings → Agents. Wisp Agents runs the real CLIs you already installed and signed in to, so each agent keeps its own models, tools and settings.'],
   ['Does my code leave my computer?', 'No. Wisp Agents runs on your machines. Your prompts and code go only to the agents you use, under your own accounts, as they would without Wisp Agents. Wisp Agents sends anonymous usage counts you can turn off, never your code or prompts.'],
   ['Do I need an API key?', 'No. If you already use Claude Code or Codex with a subscription, Wisp Agents uses that same sign-in. API keys work too, for agents that take them.'],
   ['Can I use it from the terminal?', 'Yes. Everything the app does, the CLI does (wisp "fix the flaky test", wisp ls, wisp ship), and wisp tui is a full terminal UI. After a command fails, wisp "check the error above" hands the agent what just happened in that terminal. Your agents can drive Wisp Agents too, through its MCP server.'],
@@ -611,7 +620,7 @@ const FAQ = [
 
 function landing() {
   waysN = 0;
-  const harnessList = AGENTS.map((a) => `<li><a href="/agents/${a.slug}.html">${LOGO(a)}${esc(a.name)}</a></li>`).join('');
+  const harnessList = AGENTS.map((a) => `<li><a href="/agents/${a.slug}.html">${LOGO(a)}${esc(a.name)}</a></li>`).join('') + ACP_PILL();
   const body = `
 <div class="wrap">
   <section class="hero" aria-labelledby="hero-h">
@@ -619,7 +628,7 @@ function landing() {
     <p class="lede"><b>Declare</b> them. <b>Run</b> them anywhere. <b>Track</b> every line they write. From the desktop app, your phone or the terminal.</p>
     ${homeDownload('hero')}
     ${phoneCta('hero')}
-    <p class="muted small" style="margin-top:14px">Works with Claude Code, Codex, Cursor, opencode, Copilot, Grok and Antigravity, on the plans you already pay for.</p>
+    <p class="muted small" style="margin-top:14px">Works with Claude Code, Codex, Cursor, opencode, Copilot, Grok, Antigravity and <a href="/agents/acp.html">any ACP agent</a>, on the plans you already pay for.</p>
     ${ALPHA_NOTE}
     <div class="stage">
       ${deskShot('desktop-task', 'The Wisp Agents desktop app: a list of tasks on the left, and a finished task with its report: what the agent did, the diff and the tests', { eager: true, sizes: '(max-width: 1100px) 100vw, 1080px' })}
@@ -1148,7 +1157,7 @@ function agentPage(a) {
     <h2>Also</h2>
     <ul>${a.extras.map((x) => `<li>${x}</li>`).join('')}</ul>
     <h2>The other agents</h2>
-    <ul class="logos" style="justify-content:flex-start">${others.map((o) => `<li><a href="/agents/${o.slug}.html">${LOGO(o)}${esc(o.name)}</a></li>`).join('')}</ul>
+    <ul class="logos" style="justify-content:flex-start">${others.map((o) => `<li><a href="/agents/${o.slug}.html">${LOGO(o)}${esc(o.name)}</a></li>`).join('')}${ACP_PILL()}</ul>
   </div>
 </div>`;
   const desc = `Run ${a.name} with Wisp Agents in parallel git worktrees on your own plan. Route questions and approvals to you with a report, diff and test run.`;
@@ -1175,6 +1184,71 @@ function agentPage(a) {
   });
 }
 
+function acpPage() {
+  const body = `
+<div class="wrap">
+  <header class="doc-head">
+    <div class="agent-head">${LOGO(ACP, 44)}<p class="eyebrow" style="margin:0">Agent Client Protocol · <code>acp</code></p></div>
+    <h1>Run any ACP agent with Wisp Agents</h1>
+    <p class="lede">Gemini CLI, goose, Kiro, Qwen Code, Mistral Vibe and every other coding agent that speaks the <a href="https://agentclientprotocol.com" rel="noopener">Agent Client Protocol</a> runs in Wisp Agents like a built-in: its own worktree per task, the agent picker, questions and approvals on the card, the diff and the report. Pick it from ACP’s registry, or give its command.</p>
+    <div class="cta" style="justify-content:flex-start">${install('wisp acp add --registry gemini')}<a class="btn ghost" href="/docs/guides/agents/acp/">Start with an ACP agent ${ARROW}</a></div>
+  </header>
+  <div class="prose">
+    <h2>Add one</h2>
+    <p>In the app: <b>Settings</b> → <b>Agents</b> → <b>Add an agent</b>. Turn on <b>Use ACP agents</b> (off until you do), search ACP’s registry and press <b>Add</b>, or <b>Get it</b> for one that isn’t on this computer yet. Not in the registry? Give its command line under <b>Not in the registry?</b>.</p>
+    <pre><code>${sh('wisp settings set acp.enabled true')}
+${sh('wisp acp registry', 'the agents this computer can run')}
+${sh('wisp acp add --registry goose')}
+${sh('wisp acp add --command "kimi acp"', 'any ACP agent, by its command')}
+${sh('wisp "fix the flaky test" --agent goose')}</code></pre>
+    <p>Or declare it in <code>wisp.yml</code>, so the team gets the same agent:</p>
+    <pre><code>acp:
+  goose:
+    name: goose
+    registry: goose
+    command: goose
+    args: [acp]</code></pre>
+    <h2>From ACP’s registry</h2>
+    <p>${ACP.examples.map(esc).join(', ')} and the rest of <a href="https://agentclientprotocol.com/get-started/registry" rel="noopener">ACP’s registry</a>. Agents that run with <code>npx</code> or <code>uvx</code> need nothing installed: Wisp Agents runs the version the registry pins. An agent named like a built-in comes in as its own harness (<em>OpenCode (ACP)</em>), so you can use both.</p>
+    <h2>How Wisp Agents runs it</h2>
+    <p>It starts the agent’s command and speaks ACP over its stdin and stdout: <code>initialize</code>, then <code>session/new</code> with the task’s worktree, its other folders and Wisp Agents’ MCP server, then <code>session/prompt</code>. The agent’s messages, thinking, tool calls and diffs become the task’s card and report. <b>Stop</b> sends <code>session/cancel</code>. A follow-up resumes the same session when the agent can (<code>session/load</code>).</p>
+    <div class="scroll-x"><table class="table">
+      <thead><tr><th scope="col">Wisp Agents mode</th><th scope="col">What the agent may do when it asks</th></tr></thead>
+      <tbody><tr><td>${esc(MODES.plan)}</td><td>Read, search and fetch</td></tr><tr><td>${esc(MODES.edits)}</td><td>Read, search, fetch and edit files</td></tr><tr><td>${esc(MODES.auto)}</td><td>Everything</td></tr></tbody>
+    </table></div>
+    <p>Each <code>session/request_permission</code> is answered by the task’s mode. One the mode refuses comes back on the card with <b>Allow &amp; retry</b>. An agent asks only for what its own settings say to ask about.</p>
+    <h2>Test and sign in</h2>
+    <p><b>Test</b> starts the agent and opens a session without a prompt, so nothing is spent: it shows the agent’s name and version, whether it can resume, take Wisp Agents’ MCP server and images, or why it can’t start, with one button to fix it (<em>Get Node.js</em>, <em>Get uv</em>, <em>Add key</em>). A signed-out agent signs in from the same page with its own methods (its browser sign-in, its login command, or a key kept in <code>secrets.json</code>), with no terminal.</p>
+    <h2>What only the built-ins have</h2>
+    <p>ACP doesn’t carry usage limits, several accounts, a model list or a terminal take-over, so an ACP agent runs on the model its own settings pick and has no <b>Open in</b>. For those, use one of the built-ins.</p>
+    <h2>The built-in agents</h2>
+    <ul class="logos" style="justify-content:flex-start">${AGENTS.map((o) => `<li><a href="/agents/${o.slug}.html">${LOGO(o)}${esc(o.name)}</a></li>`).join('')}</ul>
+  </div>
+</div>`;
+  const desc = 'Run Gemini CLI, goose, Kiro, Qwen Code or any Agent Client Protocol agent with Wisp Agents: added from ACP’s registry, in parallel git worktrees, with a report and diff.';
+  return page({
+    path: '/agents/acp.html',
+    title: 'Run Any ACP Agent in Parallel · Wisp Agents',
+    description: desc,
+    crumbs: [['Agents', '/agents/'], [ACP.name, '/agents/acp.html']],
+    body,
+    type: 'article',
+    schema: [{
+      '@type': 'TechArticle',
+      headline: 'Run any ACP agent with Wisp Agents',
+      description: desc,
+      url: `${SITE}/agents/acp.html`,
+      image: `${SITE}/assets/og.png`,
+      dateModified: lastmod(['scripts/site.mjs', 'plugins/acp']),
+      author: { '@id': `${SITE}/#org` },
+      publisher: { '@id': `${SITE}/#org` },
+      isPartOf: { '@id': `${SITE}/#website` },
+      about: { '@id': `${SITE}/#app` },
+      inLanguage: 'en',
+    }],
+  });
+}
+
 function agentsIndex() {
   const body = `
 <div class="wrap">
@@ -1185,9 +1259,10 @@ function agentsIndex() {
   </header>
   <div class="grid">
     ${AGENTS.map((a) => `<a class="card" style="text-decoration:none;color:inherit" href="/agents/${a.slug}.html"><span class="agent-head" style="margin:0">${LOGO(a, 32)}<h2 style="font-size:1.2rem;margin:0">${esc(a.name)}</h2></span><p>${esc(a.vendor)} · <code>${esc(a.bin)}</code></p><p>${a.models}</p></a>`).join('\n    ')}
+    <a class="card" style="text-decoration:none;color:inherit" href="/agents/${ACP.slug}.html"><span class="agent-head" style="margin:0">${LOGO(ACP, 32)}<h2 style="font-size:1.2rem;margin:0">${esc(ACP.name)}</h2></span><p>Agent Client Protocol · from ACP’s registry or by its command</p><p>${ACP.examples.slice(0, 6).map(esc).join(', ')} and every other agent that speaks ACP.</p></a>
   </div>
 </div>`;
-  const desc = 'Wisp Agents runs Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build and Antigravity in parallel on your own plans, from one place.';
+  const desc = 'Wisp Agents runs Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build, Antigravity and any ACP agent in parallel on your own plans, from one place.';
   return page({
     path: '/agents/',
     title: 'Run Claude Code, Codex, Cursor & More · Wisp Agents',
@@ -1203,7 +1278,7 @@ function agentsIndex() {
       isPartOf: { '@id': `${SITE}/#website` },
       mainEntity: {
         '@type': 'ItemList',
-        itemListElement: AGENTS.map((a, i) => ({ '@type': 'ListItem', position: i + 1, name: a.name, url: `${SITE}/agents/${a.slug}.html` })),
+        itemListElement: [...AGENTS, ACP].map((a, i) => ({ '@type': 'ListItem', position: i + 1, name: a.name, url: `${SITE}/agents/${a.slug}.html` })),
       },
       inLanguage: 'en',
     }],
@@ -1366,7 +1441,7 @@ function redirectPage(from, to, title) {
 function llmsTxt() {
   return `# Wisp Agents
 
-> Wisp Agents: your coding agents, as code. An open-source app, terminal UI and CLI that runs Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build and Antigravity in parallel (each task in its own git worktree, on your own plans), lets you declare agents, crew, machines, skills and MCP servers as code in a repo's .wisp/ folder, and keeps every task next to the code it wrote (wisp blame, wisp resume). Desktop app for macOS, Windows and Linux; phone apps for iPhone and Android; Wisp Agents Cloud and self-hosted Grids for always-on agents.
+> Wisp Agents: your coding agents, as code. An open-source app, terminal UI and CLI that runs Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build, Antigravity and any Agent Client Protocol (ACP) agent in parallel (each task in its own git worktree, on your own plans), lets you declare agents, crew, machines, skills and MCP servers as code in a repo's .wisp/ folder, and keeps every task next to the code it wrote (wisp blame, wisp resume). Desktop app for macOS, Windows and Linux; phone apps for iPhone and Android; Wisp Agents Cloud and self-hosted Grids for always-on agents.
 
 Install: \`npm install -g wisp-agents\` (Node.js 18+), \`brew install --cask wispagents/tap/wisp\` (desktop app), or \`npx wisp-agents\` to try it. Every feature works from the desktop app, the phone app, \`wisp tui\` and the CLI, and from your own agent through \`wisp mcp\`.
 
@@ -1386,6 +1461,7 @@ Install: \`npm install -g wisp-agents\` (Node.js 18+), \`brew install --cask wis
 - [Wisp Agents Cloud](${SITE}/cloud.html): your own instance on a server; self-hosted Grids
 - [Agents](${SITE}/agents/): how Wisp Agents runs each coding agent
 ${AGENTS.map((a) => `- [${a.name}](${SITE}/agents/${a.slug}.html): flags, modes, models`).join('\n')}
+- [Any ACP agent](${SITE}/agents/acp.html): Gemini CLI, goose, Kiro, Qwen Code and the rest of ACP's registry, added from Settings → Agents
 - [Use Wisp Agents from your agent](${SITE}/docs/integrations/your-agent.md): MCP server and skill
 - [Changelog](${SITE}/changelog.html)
 - [Privacy](${SITE}/privacy.html)
@@ -1422,6 +1498,7 @@ export function build(out = DOCS) {
     { path: '/cloud.html', file: 'cloud.html', html: cloudPage(), sources: ['scripts/site.mjs'], priority: '0.8' },
     { path: '/agents/', file: 'agents/index.html', html: agentsIndex(), sources: ['scripts/site.mjs'], priority: '0.8' },
     ...AGENTS.map((a) => ({ path: `/agents/${a.slug}.html`, file: `agents/${a.slug}.html`, html: agentPage(a), sources: ['scripts/site.mjs', `plugins/${a.id}`], priority: '0.8' })),
+    { path: '/agents/acp.html', file: 'agents/acp.html', html: acpPage(), sources: ['scripts/site.mjs', 'plugins/acp'], priority: '0.8' },
     // integrations live in the docs now (your agent, MCP, the reference); docs/integrations.md describes an older API
     { path: '/integrations.html', file: 'integrations.html', html: redirectPage('/integrations.html', '/docs/integrations/your-agent/', 'Use Wisp Agents from your agent or editor'), noindex: true },
     { path: '/changelog.html', file: 'changelog.html', html: changelogPage(), sources: ['CHANGELOG.md'], priority: '0.5' },
