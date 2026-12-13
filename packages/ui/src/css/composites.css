@@ -875,7 +875,7 @@
     grid-template-columns: auto minmax(min(12.5rem, 100%), 1fr) minmax(0, auto);
   }
   /* a control's Wrap that took two lines keeps to the row's right edge, as one line does */
-  @container settings (min-width: 520.02px) {
+  @container settings (width > 520px) {
     [data-kit='settings-row'][data-layout='wrap'] > [data-kit='settings-row-control'] > [data-kit='wrap'] {
       justify-content: flex-end;
     }
