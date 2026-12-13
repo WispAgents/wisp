@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   as a steer (its runs now go over `codex app-server`); Antigravity and agents added over ACP (Grok, OpenCode …) run it
   right after their answer, in the same turn. Cursor, Copilot, and Grok and OpenCode as wisp runs them are interrupted
   as before. Settings → Chat → *Follow-ups join the running turn* switches it off.
+- **wisp for Chrome on Get the app.** trywisp.dev/app.html gets a Chrome tile beside Terminal, with *Add to Chrome*
+  (the Chrome Web Store) and how to connect it; trywisp.dev/app.html#chrome opens it.
 
 ### Fixed
 
