@@ -68,7 +68,13 @@ pub fn agent_action(name: &str, a: Args, session: &str, info: &SessionInfo) -> R
         "ask_user" => ask(&a)?,
         "resume_later" => owner(owners::LATER_SCHEDULE, with_session(a, s)),
         "wisp_tag" => owner(owners::TAG, json!({ "session": s, "tags": a.get("tags") })),
-        "wisp_pr" => owner(owners::PR, json!({ "session": s, "pr": a.get("pr"), "remove": a.get("remove").is_some_and(truthy) })),
+        "wisp_pr" => owner(
+            owners::PR,
+            json!({
+                "session": s, "pr": a.get("pr"), "remove": a.get("remove").is_some_and(truthy),
+                "wait": a.get("wait").is_some_and(truthy),
+            }),
+        ),
         "wisp_run" => owner(
             owners::RUN,
             json!({
@@ -202,4 +208,31 @@ pub fn owner_text(out: &Value) -> Result<String, McpError> {
         return Err(McpError::Refused(text(Some(e))));
     }
     Ok(text(out.get("text")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(v: Value) -> Args {
+        match v {
+            Value::Object(m) => m,
+            _ => Args::new(),
+        }
+    }
+
+    // wisp_pr's `wait` reached ship.agent.pr as false, so no agent that asked to wait on CI was ever woken
+    #[test]
+    fn wisp_pr_hands_ship_every_argument_the_agent_gave_wait_included() {
+        let a = args(json!({ "pr": "https://github.com/o/r/pull/7", "wait": true, "session": "someone-else" }));
+        let got = agent_action("wisp_pr", a, "t1", &SessionInfo::default());
+        let want = AgentAction::Owner {
+            command: owners::PR,
+            args: json!({ "session": "t1", "pr": "https://github.com/o/r/pull/7", "remove": false, "wait": true }),
+        };
+        assert_eq!(got.ok().flatten(), Some(want));
+        let plain = agent_action("wisp_pr", args(json!({ "pr": "7", "remove": true })), "t1", &SessionInfo::default());
+        let want = AgentAction::Owner { command: owners::PR, args: json!({ "session": "t1", "pr": "7", "remove": true, "wait": false }) };
+        assert_eq!(plain.ok().flatten(), Some(want));
+    }
 }
