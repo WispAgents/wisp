@@ -865,6 +865,21 @@
   [data-kit='settings-row'][data-layout='wrap'] {
     display: grid;
   }
+  /* the words keep 200px (v1 .sx-row's floor) and a long control gives way and wraps inside its own Wrap, instead of
+     squeezing the name to a letter a line ("0.17 / 7.1 · / 11 / mod / els": Codex with Signed in, Sign out, Update to
+     X and Ready) */
+  [data-kit='settings-row'][data-layout='wrap']:not([data-bare]) {
+    grid-template-columns: minmax(min(12.5rem, 100%), 1fr) minmax(0, auto);
+  }
+  [data-kit='settings-row'][data-layout='wrap'][data-tile]:not([data-bare]) {
+    grid-template-columns: auto minmax(min(12.5rem, 100%), 1fr) minmax(0, auto);
+  }
+  /* a control's Wrap that took two lines keeps to the row's right edge, as one line does */
+  @container settings (min-width: 520.02px) {
+    [data-kit='settings-row'][data-layout='wrap'] > [data-kit='settings-row-control'] > [data-kit='wrap'] {
+      justify-content: flex-end;
+    }
+  }
   /* v1 .sx-row in a narrow pane: a control that doesn't fit beside its text (the text would get under 200px) goes
      underneath it, start-aligned; the text keeps its line */
   @container settings (max-width: 520px) {

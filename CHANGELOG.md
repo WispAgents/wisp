@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A harness's name in Settings → Agents stays on one line.** With Sign in or Sign out, Update to … and its state
+  beside it, Codex's name and version were squeezed to a letter or two per line; now the name keeps its room and the
+  buttons wrap, right-aligned.
+
 ## [1.0.0-alpha.42] - 2026-12-13
 
 ### Added
