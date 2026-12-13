@@ -63,29 +63,87 @@ impl Runtime {
         self.context_turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(tid)
     }
 
-    /// The turn's run ended: its later events no longer count (a probe still on its way still writes).
-    pub(crate) fn peeked(&self, tid: &str) {
+    /// The turn's run ended: its later events no longer count (a probe still on its way still writes). Pieces held
+    /// for a turn's end that didn't take them (a run that ended without one) are written now.
+    pub(crate) fn peeked(self: &Arc<Self>, tid: &str) {
         self.context_turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(tid);
+        let held = {
+            let mut pending = self.context_pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if pending.get(tid).is_some_and(|p| p.held) { pending.remove(tid) } else { None }
+        };
+        if let Some(p) = held {
+            let (rt, tid) = (self.clone(), tid.to_owned());
+            self.host.spawn(Box::pin(async move { rt.write_context(&p.sid, &tid, &p.patch).await }));
+        }
     }
 
-    /// `patch` into the turn's context: the first piece waits `CONTEXT_WINDOW_MS` for the ones after it, then all of
-    /// them are kept in one write. `merge` is order-preserving, so pieces merged together first end the same.
+    /// `patch` into the turn's context (ADR-0215). The first pieces are written together once, `CONTEXT_WINDOW_MS`
+    /// after the first, so the page has them before the agent's first word; what comes after while the turn runs is
+    /// held for the turn's end, which writes the turn anyway (`take_context`); what comes after the end (a slow probe)
+    /// is written as the first. `merge` is order-preserving, so pieces merged together first end the same.
     pub(crate) async fn merge_context(self: &Arc<Self>, sid: &str, tid: &str, patch: &Value) {
         {
             let mut pending = self.context_pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            if let Some((_, waiting)) = pending.get_mut(tid) {
-                wisp_runtime_core::context::merge(waiting, patch);
+            if let Some(p) = pending.get_mut(tid) {
+                wisp_runtime_core::context::merge(&mut p.patch, patch);
                 return;
             }
             let mut first = Value::Null;
             wisp_runtime_core::context::merge(&mut first, patch);
-            pending.insert(tid.to_owned(), (sid.to_owned(), first));
+            let held =
+                self.peeking(tid) && !self.context_written.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(tid.to_owned());
+            pending.insert(tid.to_owned(), PendingContext { sid: sid.to_owned(), patch: first, held });
+            if held {
+                return;
+            }
         }
         self.clock.sleep(CONTEXT_WINDOW_MS).await;
         let taken = self.context_pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(tid);
-        if let Some((sid, patch)) = taken {
-            self.write_context(&sid, tid, &patch).await;
+        let Some(p) = taken else { return };
+        // while the turn runs, a patch on the run's activity window (ADR-0083), not a write of the whole task
+        if !(self.peeking(tid) && self.patch_context(tid, &p.patch).await) {
+            self.write_context(&p.sid, tid, &p.patch).await;
         }
+    }
+
+    /// `patch` into the running turn's context as one op on the shared activity coalescer: it rides the window's commit
+    /// with the run's steps (the turn topic gets it as any patch). false: not buffered (no coalescer, no turn row).
+    async fn patch_context(&self, tid: &str, patch: &Value) -> bool {
+        let (Some(coal), Ok(t)) = (self.coal.get(), self.repo.turn(tid).await) else { return false };
+        let mut next = t.clone();
+        if !fold_context(&mut next, patch) {
+            return true;
+        }
+        let context = next.ext.get("wisp.runtime").and_then(|o| o.get("context")).cloned().unwrap_or(Value::Null);
+        let op = if t.ext.get("wisp.runtime").is_some_and(Value::is_object) {
+            wisp_store::PatchOp::Add { path: "/body/ext/wisp.runtime/context".into(), value: context }
+        } else {
+            wisp_store::PatchOp::Add { path: "/body/ext/wisp.runtime".into(), value: json!({ "context": context }) }
+        };
+        coal.patch("turn", tid, vec![op]).is_ok()
+    }
+
+    /// The turn its end rewrites, with what went into its first request (ADR-0215): the early patch committed first
+    /// (it's buffered on the activity window), then the pieces held for this write folded in. Taken before `peeked`,
+    /// which would write held pieces on their own; a piece after both is written as a first one.
+    pub(crate) async fn ending_turn(self: &Arc<Self>, tid: &str) -> crate::error::Result<Turn> {
+        if self.peeking(tid)
+            && let Some(c) = self.coal.get().filter(|c| !c.is_empty())
+        {
+            c.flush().await;
+        }
+        let mut turn = self.repo.turn(tid).await?;
+        self.take_context(&mut turn);
+        self.peeked(tid);
+        Ok(turn)
+    }
+
+    /// The turn ends (its row is written next, under the task's lock): what its context still waits for goes into
+    /// it, and nothing is held for it after. true: the turn changed.
+    pub(crate) fn take_context(&self, t: &mut Turn) -> bool {
+        self.context_written.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&t.id.0);
+        let taken = self.context_pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&t.id.0);
+        taken.is_some_and(|p| fold_context(t, &p.patch))
     }
 
     /// `patch` into the turn's context, under the task's lock (a turn's end writes it too, and reads it fresh). A patch
@@ -96,17 +154,9 @@ impl Runtime {
         if t.session_id != s.id {
             return;
         }
-        let own = t.ext.entry("wisp.runtime".to_owned()).or_insert_with(|| json!({}));
-        if !own.is_object() {
-            *own = json!({});
-        }
-        let had = own.get("context").cloned().unwrap_or(Value::Null);
-        let mut cur = had.clone();
-        wisp_runtime_core::context::merge(&mut cur, patch);
-        if cur == had {
+        if !fold_context(&mut t, patch) {
             return;
         }
-        own["context"] = cur;
         if let Err(e) = self.persist(&mut s, vec![t]).await {
             tracing::warn!(task = %sid, error = %e, "runtime: couldn't keep the turn's context");
         }
@@ -139,6 +189,29 @@ impl Runtime {
         let r = self.proc.exec(&launch.program, &args, opts).await.ok()?;
         (!r.timed_out).then(|| r.stdout_text())
     }
+}
+
+/// A first turn's context pieces waiting for their write: `held` ones wait for the turn's end (`take_context`).
+pub(crate) struct PendingContext {
+    sid: String,
+    patch: Value,
+    held: bool,
+}
+
+/// `patch` into the turn's `ext["wisp.runtime"].context`. false: it changed nothing.
+fn fold_context(t: &mut Turn, patch: &Value) -> bool {
+    let own = t.ext.entry("wisp.runtime".to_owned()).or_insert_with(|| json!({}));
+    if !own.is_object() {
+        *own = json!({});
+    }
+    let had = own.get("context").cloned().unwrap_or(Value::Null);
+    let mut cur = had.clone();
+    wisp_runtime_core::context::merge(&mut cur, patch);
+    if cur == had {
+        return false;
+    }
+    own["context"] = cur;
+    true
 }
 
 /// wisp's own view of what a run starts with, for any harness: the instruction files it reads from its folder up to
