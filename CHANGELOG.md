@@ -19,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A prompt queued behind a setup card waits for your answer.** When the agent asked to change wisp's setup (add a
+  project, a connector) just as its turn ended, a prompt you queued meanwhile could start before you answered, as the
+  finished turn's agent was let go. It now waits until you allow or deny, as it already did otherwise.
+
 - **Opening a running task shows its running turn at once.** A task you'd looked at before showed its last finished
   turn first, then jumped to the turn running now a moment later. A closed task's feed now stays live while it runs, and
   turns kept from an earlier look that miss the latest one wait behind the skeleton instead of showing.

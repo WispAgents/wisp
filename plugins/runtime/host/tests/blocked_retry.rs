@@ -62,3 +62,40 @@ async fn an_unscoped_retry_runs_in_full_auto_and_the_prompt_before_it_doesnt_doc
     let retry = run_of(&runs, "were blocked by your permissions").await;
     assert_eq!(retry.mode, Mode::Auto, "the retry is");
 }
+
+/// ADR-0113: nothing starts past an open setup card, also when the finished turn's CLI is let go after it was asked.
+/// The run's end (`release_run`) took the queue's next past the card; a follow-up's own start already waited. CI flake
+/// in the doc19a test above: its first turn showed Done while its run was still being let go, the card and the prompt
+/// queued behind it came in between, and the prompt ran.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_prompt_queued_behind_a_setup_card_waits_when_the_lingering_run_is_let_go() {
+    use wisp_proc::ProcService as _;
+    let clock = wisp_testkit::FakeClock::at(1_700_000_000_000);
+    let (fake, runs) = Recording::of(Fake::harness());
+    let settings = [("runtime.backgroundWait".to_owned(), json!(1))].into();
+    let r = common::rig_timed(Recorder { settings, harnesses: vec![fake], ..Recorder::default() }, clock.service()).await;
+    let id =
+        r.rt.create(StartArgs { prompt: "devserver start it".into(), cwd: Some(common::tmp()), ..StartArgs::default() }).await.unwrap().id;
+    until("the turn waits on its background command", || async {
+        let Some(t) = r.rt.turns(id.as_str(), None, None).await.unwrap().pop() else { return false };
+        let page = r.rt.activity(t.id.as_str(), None).await.unwrap();
+        page.items.iter().any(|s| format!("{:?}", s.activity).contains("Waiting on background task"))
+    })
+    .await;
+    // its turn lands when runtime.backgroundWait runs out; its CLI then lingers before it is let go
+    clock.advance(60_001);
+    until("the turn ends", || async { r.rt.turns(id.as_str(), None, None).await.unwrap().iter().all(|t| t.status != TurnStatus::Running) })
+        .await;
+    assert_eq!(r.sim.live(), 1, "the finished turn's CLI lingers");
+    let card = Write { command: PROJECT_ADD.into(), args: json!({ "path": "/tmp/qa-proj", "name": "qa-proj", "sid": id.as_str() }) };
+    let asked = r.rt.setup_ask(&id, "Fake CLI", vec![card]).await.unwrap();
+    let behind = FollowUpArgs { id: id.clone(), text: "queued behind".into(), queue: Some(true), ..FollowUpArgs::default() };
+    r.rt.follow_up(behind).await.unwrap();
+    clock.advance(600_000);
+    until("its run is let go", || async { r.sim.live() == 0 }).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let ran: Vec<String> = runs.lock().unwrap().iter().map(|x| x.prompt.clone()).collect();
+    assert_eq!(r.rt.get(id.as_str()).await.unwrap().queue.len(), 1, "it still waits behind the card: ran {ran:?}");
+    r.rt.answer_setup(&id, "Deny", Some(&asked.ask_id), |_c, _a| async { Ok(json!({})) }).await.unwrap();
+    run_of(&runs, "queued behind").await;
+}
