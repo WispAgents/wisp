@@ -170,7 +170,7 @@ async fn done(st: &Arc<St>, f: &SignIn, b: &Value, add_computer: bool) -> Result
     let machine = crate::peers::cloud_box(st, &prev, &f.grid, &handle, &url, token).await?;
     let was = st.accounts().current;
     // a second account is added beside the current one, which keeps this computer on its grid; one added to put this
-    // computer on (Sign in and add it) is the one it goes on
+    // computer on (Sign in) is the one it goes on
     let switch = was.is_empty() || add_computer;
     // the account as it is now (a sign-out or a computer change may have landed while the box was added), then its
     // token: written last, so a sign-out racing this one can't leave the account without it, nor a failed box a

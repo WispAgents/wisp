@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import en from '../src/i18n/en.json' with { type: 'json' };
 import '../src/i18n/lazy.ts'; // the lazily loaded strings too (they load with the code that shows them)
-import { agentsOf, updateLine, versionLine, barOf, cloudOf, foundOf, kindOf, menuOf, nameFor, offersLetIn, portOf, primaryOf, removeAsk, stepsOf, stopAsk, troubleLog, troubleTitle, whereOf, type PeerLike } from '../src/view.ts';
+import { agentsOf, updateLine, versionLine, barOf, cloudOf, foundOf, gridHosts, kindOf, menuOf, nameFor, offersLetIn, portOf, primaryOf, removeAsk, stepsOf, stopAsk, troubleLog, troubleTitle, whereOf, type PeerLike } from '../src/view.ts';
 
 const cat = en as Record<string, string>;
 const t = (k: string, v?: Readonly<Record<string, string | number>>): string => {
@@ -152,4 +152,18 @@ test('the_trouble_log_never_repeats_what_a_step_or_the_title_says', () => {
   expect(troubleLog({ ...s, steps: [] }, [err, 'x'])).toBe(`${err}\nx`);
   // no hint title: the title is the error, so the log doesn't say it again
   expect(troubleLog({ state: 'error', error: err, steps: [] }, [err])).toBe('');
+});
+
+// known_hosts keeps the grid's own addresses (your cloud computer, this computer on the grid): Add a computer offered
+// them as SSH machines ("m0xoo", "this-computer--m0xoo"). They're reached through the grid: never offered.
+test('machines_found_hosts_leave_out_addresses_on_your_grids', () => {
+  const hosts = [
+    { target: 'grid.trywisp.dev', name: 'grid', source: 'known-hosts', detail: '23.88.45.204' },
+    { target: 'm0xoo.grid.trywisp.dev', name: 'm0xoo', source: 'known-hosts', detail: '' },
+    { target: 'this-computer--m0xoo.grid.trywisp.dev', name: 'this-computer--m0xoo', source: 'known-hosts', detail: '' },
+    { target: 'me@studio', name: 'studio', source: 'tailscale', detail: '' },
+  ];
+  expect(gridHosts([ssh, cloud, mine])).toEqual(['grid.trywisp.dev']);
+  expect(foundOf(hosts, [], gridHosts([cloud])).map((h) => h.name)).toEqual(['grid', 'studio']);
+  expect(foundOf(hosts, []).length).toBe(4);
 });

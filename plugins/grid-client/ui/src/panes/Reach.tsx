@@ -1,5 +1,5 @@
 // Settings → Machines, under its first group (v1 cloud.js mountGridHere, .mc-grid): this computer on a wisp Grid.
-// Signed out: Reach this computer from anywhere, the grid's address and Sign in and add it. Signing in: the code to
+// Signed out: Reach this computer from anywhere, the grid's address and Sign in. Signing in: the code to
 // allow. Signed in: this computer, on the grid or not, and Add to grid / Remove from grid.
 import { Match, Show, Switch as Pick, type JSX } from 'solid-js';
 import type { ExtensionProps } from '@wisp/shell/contract';

@@ -14,6 +14,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Machines says how to add a computer, both ways.** *Add a computer* now starts with **Through your grid**: install
+  wisp on the other computer (the wisp app for macOS, Windows or Linux, or `npm install -g wisp-agents`), sign in there
+  with the same account, and it shows up here. **Over SSH** is the second way, one click away. The list is grouped by
+  how wisp reaches each computer (*On your account*, *Over SSH*), the dialog keeps one height while you switch panes,
+  your grid's own addresses are no longer offered as SSH machines, and *Sign in and add it* is now just **Sign in**.
 - **A follow-up joins what the agent is doing instead of stopping it.** Send a message while a task works and the agent
   takes it into the same turn and carries on with it, which shows *You added: …* where it went in. Before, a follow-up
   interrupted the turn and the work under way was redone. Claude Code reads it after the step under way; Codex takes it
@@ -33,6 +38,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The wisp for Chrome switch turns on.** In Settings → Chrome the switch flipped back to off right away: it saved
   `on` where wisp expects true or false, and wisp refused it. It now saves true / false, so the switch stays on and
   the extension can pair.
+- **Another computer on your account shows up without a restart.** A computer you sign in on elsewhere now appears in
+  Machines and *Run on* within half a minute (it used to wait until this wisp restarted or signed in again), and one
+  removed from the grid leaves the list instead of staying there for good.
 - **wisp for Chrome no longer turns a dark page white.** With your computer in dark mode, picking something on a page
   covered the whole site with a white sheet behind the New task box. The box now matches the page's light or dark, so
   the site stays visible around it.
