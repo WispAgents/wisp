@@ -55,12 +55,14 @@ describe('runView', () => {
   ];
   const opened = new Set<string>();
   const toggled: string[] = [];
+  const slotted: [string, unknown][] = [];
   const v = runView(['b', 'c'], (id) => turns.find((x) => x.id === id), {
     t,
     clock,
     now: T0 + 70 * MIN,
     open: (id) => opened.has(id),
     toggle: (id) => toggled.push(id),
+    slot: (id, el) => slotted.push([id, el]),
     next: { at: T0 + 80 * MIN, text: 'Merge if green' },
   });
   it('titles the run by its count and spans it from the first to now while one runs', () => {
@@ -81,6 +83,11 @@ describe('runView', () => {
     expect(toggled).toEqual(['b']);
     expect(v.rows[1]?.onToggle).toBeUndefined();
   });
+  it("gives an earlier one's row the place its answer opens in, inside the box (the last one has none)", () => {
+    v.rows[0]?.slot?.(undefined);
+    expect(slotted).toEqual([['b', undefined]]);
+    expect(v.rows[1]?.slot).toBeUndefined();
+  });
 });
 
 describe('nextCheckIn', () => {
@@ -93,7 +100,7 @@ describe('nextCheckIn', () => {
 
 describe('the strip titled by what the agent waits on', () => {
   const stamp = (waitingOn?: string): unknown => ({ 'wisp.later': { checkIn: { by: 'agent', setAt: T0, at: T0 + 15 * MIN, text: 'Check CI', ...(waitingOn && { waitingOn }) } } });
-  const opts = { t, clock, now: T0 + 40 * MIN, open: () => false, toggle: () => undefined };
+  const opts = { t, clock, now: T0 + 40 * MIN, open: () => false, toggle: () => undefined, slot: () => undefined };
   it('reads waitingOn off the stamp and the mirror', () => {
     expect(checkInOf(`${NOTE} Check CI`, 'later', stamp(' CI on #1502 '))?.waitingOn).toBe('CI on #1502');
     expect(nextCheckIn({ ext: { 'wisp.later': { later: [{ at: 9, text: 'x', by: 'agent', waitingOn: 'the deploy' }] } } })?.waitingOn).toBe('the deploy');

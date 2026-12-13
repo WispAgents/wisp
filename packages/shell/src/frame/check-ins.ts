@@ -107,6 +107,8 @@ export interface RunViewOpts {
   readonly now: number;
   readonly open: (id: string) => boolean;
   readonly toggle: (id: string) => void;
+  /** an open row's place for its answer, inside the box (the turn portals itself there: TaskTurn.tsx) */
+  readonly slot: (id: string, el: HTMLElement | undefined) => void;
   /** the next one scheduled, drawn as the run's dashed last row (only on the run the task's latest turn ends) */
   readonly next?: { readonly at: number; readonly text: string; readonly waitingOn?: string | undefined } | undefined;
 }
@@ -121,6 +123,7 @@ export interface RunRow {
   readonly late?: boolean | undefined;
   readonly open?: boolean | undefined;
   readonly onToggle?: (() => void) | undefined;
+  readonly slot?: ((el: HTMLElement | undefined) => void) | undefined;
 }
 
 const firstLine = (s: string): string => (s.trim().split('\n')[0] ?? '').trim();
@@ -150,8 +153,8 @@ export function runView(ids: readonly string[], byId: (id: string) => RunTurn | 
       result,
       tone: live ? 'now' : failed ? 'failed' : 'done',
       ...(late && { late: true }),
-      // the last one's answer always shows under the strip; an earlier one's opens from its row
-      ...(!last && { open: o.open(r.id), onToggle: () => o.toggle(r.id) }),
+      // the last one's answer always shows under the strip; an earlier one's opens from its row, inside the box under it
+      ...(!last && { open: o.open(r.id), onToggle: () => o.toggle(r.id), slot: (el: HTMLElement | undefined) => o.slot(r.id, el) }),
     };
   });
   if (o.next) rows.push({ id: 'next', time: clock(o.next.at), text: firstLine(o.next.text) || t('shell.checkin.next'), result: t('shell.checkin.nextResult'), tone: 'next' });
