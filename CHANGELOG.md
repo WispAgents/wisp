@@ -15,6 +15,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The wisp for Chrome switch turns on.** In Settings → Chrome the switch flipped back to off right away: it saved
+  `on` where wisp expects true or false, and wisp refused it. It now saves true / false, so the switch stays on and
+  the extension can pair.
 - **Another computer on your account shows up without a restart.** A computer you sign in on elsewhere now appears in
   Machines and *Run on* within half a minute (it used to wait until this wisp restarted or signed in again), and one
   removed from the grid leaves the list instead of staying there for good.
