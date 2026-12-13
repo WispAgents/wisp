@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The wisp for Chrome switch turns on.** In Settings → Chrome the switch flipped back to off right away: it saved
   `on` where wisp expects true or false, and wisp refused it. It now saves true / false, so the switch stays on and
   the extension can pair.
+- **wisp for Chrome no longer turns a dark page white.** With your computer in dark mode, picking something on a page
+  covered the whole site with a white sheet behind the New task box. The box now matches the page's light or dark, so
+  the site stays visible around it.
 
 ## [1.0.0-alpha.42] - 2026-12-13
 
