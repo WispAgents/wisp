@@ -103,6 +103,8 @@ pub async fn run(c: &Client, words: &[String]) -> Result<i32> {
                 let what = match e["kind"].as_str() {
                     Some("reference") => s(e, "reference"),
                     Some("task") => format!("given to task {}", s(e, "taskId")),
+                    // a connector's sign-in, a machine's key: managed where it's used, not with wisp secret
+                    Some("wisp") => "kept by wisp".to_owned(),
                     _ => "stored here".to_owned(),
                 };
                 say(&format!("  {:<28} {what}", s(e, "name")));

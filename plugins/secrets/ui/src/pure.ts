@@ -14,3 +14,21 @@ export function ordered(rs: readonly Request[]): Request[] {
   const done = rs.filter((r) => r.state !== 'waiting').sort((a, b) => b.at - a.at);
   return [...waiting, ...done];
 }
+
+/** wisp's own keys in secrets.json (`kind: 'wisp'`), summed up for the *Kept by wisp* row: the connectors whose
+ *  sign-in is kept (`connector:linear:oauth` → Linear, once however many keys it has), the machines' keys
+ *  (`machines.3f2a`), and anything else. */
+export function wispKeys(names: readonly string[]): { connectors: string[]; machines: number; other: number } {
+  const connectors: string[] = [];
+  let machines = 0;
+  let other = 0;
+  for (const n of names) {
+    const c = /^connector:([^:]+):/.exec(n)?.[1];
+    if (c) {
+      const label = c.charAt(0).toUpperCase() + c.slice(1);
+      if (!connectors.includes(label)) connectors.push(label);
+    } else if (n.startsWith('machines.')) machines += 1;
+    else other += 1;
+  }
+  return { connectors, machines, other };
+}

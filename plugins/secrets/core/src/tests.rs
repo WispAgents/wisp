@@ -133,3 +133,13 @@ fn the_tool_and_its_answers_match_the_golden() {
     });
     wisp_testkit::assert_golden_at(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/goldens"), "tool", &answers);
 }
+
+#[test]
+fn a_person_names_a_secret_and_wisp_keeps_the_rest() {
+    for mine in ["LINEAR_API_KEY", "stripe-test", "a", "X1"] {
+        assert!(user_name(mine), "{mine}");
+    }
+    for wisps in ["", "connector:linear:oauth", "machines.33dbfa", "secrets/token:1password", "A B", "é", &"A".repeat(65)] {
+        assert!(!user_name(wisps), "{wisps}");
+    }
+}

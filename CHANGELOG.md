@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Settings → Secrets explains itself and has one Add secret.** The pane says what secrets are for, then two steps:
+  where values live (*This computer* is ready from the start, so a missing 1Password CLI is one calm line with Test
+  and Install, not a red card) and your secrets. **Add secret** keeps a typed value or picks a 1Password field.
+  *Another vault* is no longer a dead card: **Make one** opens Settings → Plugins with the vault plugin already
+  described in its Cast box.
+
+### Fixed
+
+- **Settings → Secrets no longer lists wisp's own keys as yours.** Connector sign-ins (`connector:linear:oauth`) and
+  machine keys showed in the list with a Remove that would sign the connector out. They fold into one read-only
+  *Kept by wisp* row now, and `secrets.remove`, `secrets.setRef` and the new `secrets.set` refuse any name that isn't
+  letters, digits, `_` and `-`. `wisp secret ls` labels them *kept by wisp*.
+
 ## [1.0.0-alpha.42] - 2026-12-13
 
 ### Added

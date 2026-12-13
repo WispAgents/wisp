@@ -122,7 +122,8 @@ pub const PROVIDER: Point<dyn Provider> = Point::new("secrets.provider", 1);
 pub struct Entry {
     /// what `${secret:NAME}` names (for a task's: the variable)
     pub name: String,
-    /// `value` (stored here) · `reference` (read from a vault) · `task` (given to a task when its agent asked)
+    /// `value` (stored here) · `reference` (read from a vault) · `task` (given to a task when its agent asked) · `wisp`
+    /// (wisp's own: a connector's sign-in, a machine's key; read-only, managed where it's used)
     pub kind: String,
     /// the vault reference, for a reference (or a task's picked item)
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -260,6 +261,22 @@ pub struct ProviderArgs {
     pub item: Option<String>,
 }
 
+/// `secrets.set`: a value typed in Settings → Secrets' *Add secret*, kept in secrets.json as `${secret:NAME}`.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "secrets/")]
+pub struct SetArgs {
+    /// what `${secret:NAME}` names: letters, digits, `_` and `-`
+    pub name: String,
+    pub value: String,
+}
+
+impl std::fmt::Debug for SetArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SetArgs").field("name", &self.name).field("value", &"…").finish()
+    }
+}
+
 /// A service-account token for a provider; none clears it (back to the desktop app).
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -301,6 +318,7 @@ command!(ItemsCmd, "secrets.items", PERM_READ, true, ProviderArgs, Vec<Item>);
 command!(FieldsCmd, "secrets.fields", PERM_READ, true, ProviderArgs, Vec<Field>);
 command!(RequestsCmd, "secrets.requests", PERM_READ, true, TaskArgs, Vec<Request>);
 command!(SetRefCmd, "secrets.setRef", PERM_WRITE, false, RefArgs, Entry);
+command!(SetCmd, "secrets.set", PERM_WRITE, false, SetArgs, Entry);
 command!(RemoveCmd, "secrets.remove", PERM_WRITE, false, NameArgs, Empty);
 command!(TokenCmd, "secrets.token", PERM_WRITE, false, TokenArgs, ProviderStatus);
 command!(AskCmd, "secrets.ask", PERM_ASK, false, AskArgs, Asked);

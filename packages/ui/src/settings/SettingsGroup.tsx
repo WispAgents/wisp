@@ -5,6 +5,7 @@
 // under the box as the footer (HIG: help text in footers).
 import { Show, type JSX } from 'solid-js';
 import { flag, sub, type KitProps, type PartName, type WithChildren } from '../core/props.ts';
+import { Icon } from '../content/Icon.tsx';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import '../css/settings.css';
 
@@ -16,6 +17,8 @@ export interface SettingsGroupProps extends KitProps, WithChildren {
   readonly bodyPart?: PartName;
   /** 14px under it, whatever follows (v1 .mc-grid) */
   readonly spaceAfter?: boolean;
+  /** a step of a pane that reads as steps (Settings → Secrets): its number before the title, a check once it's done */
+  readonly step?: { readonly n: number; readonly done?: boolean };
 }
 
 export function SettingsGroup(props: SettingsGroupProps): JSX.Element {
@@ -25,7 +28,16 @@ export function SettingsGroup(props: SettingsGroupProps): JSX.Element {
   return (
     <section id={props.id} data-kit="settings-group" data-part={part()} data-head={flag(props.title !== undefined || props.actions !== undefined)} data-after={flag(props.spaceAfter)}>
       <Show when={props.title !== undefined || props.actions !== undefined}>
-        <div data-kit="settings-group-head" data-part={sub(part(), 'head')}>
+        <div data-kit="settings-group-head" data-part={sub(part(), 'head')} data-step={flag(props.step !== undefined)}>
+          <Show when={props.step}>
+            {(st) => (
+              <span data-kit="settings-group-step" data-part={sub(part(), 'step')} data-done={flag(st().done)} aria-hidden="true">
+                <Show when={st().done} fallback={st().n}>
+                  <Icon name="check" size="xs" />
+                </Show>
+              </span>
+            )}
+          </Show>
           <div data-kit="settings-group-titles">
             <Show when={props.title}>
               {(t) => (
