@@ -9,6 +9,7 @@ import { allowed, assign, clashes, comboOf, displayCombo, rebind, refOf, useShel
 import { Button, Kbd, KeyClash, KeyRecorder, KeyRecorders, SettingsGroup, SettingsRow, useSignal } from '@wisp/ui';
 import { t } from '../i18n.ts';
 import { fixedGroups, isMac } from '../keys.ts';
+import '../i18n/lazy.ts';
 
 /** one shortcut in a row: its ref, its plugin's default and what it is now ('' when its key was taken) */
 interface Binding {
