@@ -66,7 +66,7 @@ impl Plugin for Runtime {
             rt.sent.lock().unwrap().push(a.text);
             // the send starts a turn, as runtime's does
             ctx.emit(&ctx.root_call(), &TurnStarted { session_id: "t1".into(), turn_id: "u1".into() });
-            async move { Ok(r::FollowedUp { turn_id: None, queued: None, interrupts: false }) }
+            async move { Ok(r::FollowedUp { turn_id: None, queued: None, interrupts: false, joins: false }) }
         });
         let rt = self.0.clone();
         s.command::<r::TurnSetExt, _, _>(move |_, call, a: r::TurnExtArgs| {

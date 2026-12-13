@@ -16,7 +16,11 @@ fn by(id: &str, who: &str) -> QueueItem {
 }
 
 fn inc(it: QueueItem) -> Incoming {
-    Incoming { item: it, queue: false, has_extras: false, hold: false }
+    Incoming { item: it, queue: false, has_extras: false, hold: false, join: false }
+}
+
+fn joins(it: QueueItem) -> Incoming {
+    Incoming { join: true, ..inc(it) }
 }
 
 struct Task {
@@ -64,6 +68,39 @@ fn before_the_agent_reports_a_conversation_it_queues() {
     assert!(t.items[0].now);
     assert_eq!(t.follow(RUNNING, false, false, inc(item("b"))).plan, Plan::Interrupt);
     assert_eq!(t.ids(), ["a", "b"]);
+}
+
+/// ADR-0217: a follow-up the running turn can take joins it: nothing is queued or interrupted, with or without the
+/// agent's conversation id (the CLI reads it from its input either way).
+#[test]
+fn a_follow_up_the_run_can_take_joins_the_turn() {
+    for run in [RUNNING, Run::Running { resumable: false }] {
+        let mut t = Task::new(&["q1"]);
+        let d = t.follow(run, false, false, joins(item("a")));
+        assert!(matches!(d.plan, Plan::Join(ref x) if x.id == "a"), "{run:?}: {d:?}");
+        assert_eq!(t.ids(), ["q1"], "{run:?}: the queue is left as it was");
+    }
+}
+
+/// ADR-0217: joining never skips the order: Queue on, a held turn, an open question, an idle or lingering run, or an
+/// interrupting follow-up already waiting all decide as before.
+#[test]
+fn a_follow_up_joins_only_where_it_would_have_interrupted() {
+    let mut t = Task::new(&[]);
+    assert_eq!(t.follow(RUNNING, false, false, Incoming { queue: true, ..joins(item("a")) }).plan, Plan::Queued { ahead: 0 });
+    let mut t = Task::new(&[]);
+    assert!(matches!(t.follow(RUNNING, false, true, joins(item("a"))).plan, Plan::Queued { .. }), "a held turn goes first");
+    let mut t = Task::new(&[]);
+    assert!(matches!(t.follow(RUNNING, true, false, joins(item("a"))).plan, Plan::Answer(_)));
+    let mut t = Task::new(&[]);
+    assert!(matches!(t.follow(Run::Idle, false, false, joins(item("a"))).plan, Plan::Start(_)));
+    let mut t = Task::new(&[]);
+    assert!(t.follow(Run::Lingering, false, false, joins(item("a"))).release_linger);
+    // one sent before the conversation id waits to interrupt: the next one doesn't go ahead of it
+    let mut t = Task::new(&[]);
+    t.follow(Run::Running { resumable: false }, false, false, inc(item("n1")));
+    assert_eq!(t.follow(RUNNING, false, false, joins(item("b"))).plan, Plan::Interrupt);
+    assert_eq!(t.ids(), ["n1", "b"]);
 }
 
 #[test]
@@ -235,8 +272,9 @@ fn random_operations_keep_the_queue_sound() {
             let before = t.items.len();
             match rnd(6) {
                 0 | 1 => {
-                    let d = t.follow(run, false, false, Incoming { queue: rnd(2) == 0, ..inc(item(&format!("i{n}"))) });
+                    let d = t.follow(run, false, false, Incoming { queue: rnd(2) == 0, join: rnd(2) == 0, ..inc(item(&format!("i{n}"))) });
                     assert_eq!(t.items.len() == before + 1, matches!(d.plan, Plan::Queued { .. } | Plan::Interrupt), "{d:?}");
+                    assert!(!matches!(d.plan, Plan::Join(_)) || matches!(run, Run::Running { .. }), "only a running turn is joined");
                 }
                 2 => {
                     queue::stop(&mut t.q(), run);
