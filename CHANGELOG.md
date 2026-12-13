@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Settings → Secrets explains itself and has one Add secret.** The pane says what secrets are for, then two steps:
+  where values live (*This computer* is ready from the start, so a missing 1Password CLI is one calm line with Test
+  and Install, not a red card) and your secrets. **Add secret** keeps a typed value or picks a 1Password field.
+  *Another vault* is no longer a dead card: **Make one** opens Settings → Plugins with the vault plugin already
+  described in its Cast box.
 - **Machines says how to add a computer, both ways.** *Add a computer* now starts with **Through your grid**: install
   wisp on the other computer (the wisp app for macOS, Windows or Linux, or `npm install -g wisp-agents`), sign in there
   with the same account, and it shows up here. **Over SSH** is the second way, one click away. The list is grouped by
@@ -34,6 +39,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Settings → Secrets no longer lists wisp's own keys as yours.** Connector sign-ins (`connector:linear:oauth`) and
+  machine keys showed in the list with a Remove that would sign the connector out. They fold into one read-only
+  *Kept by wisp* row now, and `secrets.remove`, `secrets.setRef` and the new `secrets.set` refuse any name that isn't
+  letters, digits, `_` and `-`. `wisp secret ls` labels them *kept by wisp*.
 - **Settings → Keyboard shortcuts is laid out like every other pane.** Its rows touched the card's left edge and long
   labels pushed the keys out of sight.
 - **A harness's name in Settings → Agents stays on one line.** With Sign in or Sign out, Update to … and its state

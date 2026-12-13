@@ -5,7 +5,7 @@ import { lazy } from 'solid-js';
 import { ALL } from './commands.ts';
 import { defineExtension, definePluginUi, defineView } from './define.ts';
 import { catalogue, t } from './i18n.ts';
-import { VIEW, answerParams } from './views.ts';
+import { VIEW, addParams, answerParams } from './views.ts';
 
 export default definePluginUi({
   id: 'wisp.secrets',
@@ -26,6 +26,17 @@ export default definePluginUi({
       parse: answerParams,
       component: lazy(() => import('./Answer.tsx')) as never,
       title: (p) => t('secrets.answer.title', { name: p.name }),
+    }),
+    // Settings → Secrets' Add secret: the same dialog, a Name field first
+    defineView({
+      kind: VIEW.add,
+      slot: 'overlay',
+      overlay: 'dialog',
+      bare: true,
+      size: 'md',
+      parse: addParams,
+      component: lazy(() => import('./Answer.tsx')) as never,
+      title: () => t('secrets.add.title'),
     }),
   ],
   commands: ALL,

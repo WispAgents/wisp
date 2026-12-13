@@ -3,6 +3,8 @@
 // to wisp once, as a `secret` command: never kept by this client). *1Password*: vault → item → field in three columns
 // edge to edge (on a phone, one list at a time with a way back), the picked field's reference in the foot bar beside
 // Provide. The picker only ever holds labels and references: `op` reads the value on the server.
+// Settings → Secrets' *Add secret* is the same dialog (`add`): a Name field first, then a typed value (`secrets.set`) or
+// a 1Password field (`secrets.setRef`, its tab only while 1Password is ready).
 
 import { Show, createResource, createSignal, onMount, type JSX } from 'solid-js';
 import type { PluginClient } from '@wisp/client';
@@ -19,13 +21,16 @@ import {
   Text,
   type PickColumn,
 } from '@wisp/ui';
-import { listFields, listItems, listVaults, provide } from './commands.ts';
+import { bump } from './changed.ts';
+import { listFields, listItems, listVaults, provide, setRef, setSecret } from './commands.ts';
 import { t } from './i18n.ts';
 import type { Field, Item, Vault } from './types.ts';
 import type { AnswerParams } from './views.ts';
 import './i18n/lazy.ts';
 
 const MIN = 8;
+/** what `${secret:NAME}` may name (the host's `user_name`) */
+const NAME = /^[A-Za-z0-9_-]{1,64}$/;
 const narrow = (): boolean => globalThis.matchMedia?.('(max-width: 640px)').matches === true;
 
 /** vault → item → field, as PickColumns lists them; the picked field's reference for the foot bar. */
@@ -100,7 +105,11 @@ export default function Answer(props: { readonly client: PluginClient; readonly 
   const peer = props.params.peer as never;
   const [tab, setTab] = createSignal('type');
   const [value, setValue] = createSignal('');
+  const [name, setName] = createSignal('');
   const [busy, setBusy] = createSignal(false);
+  const add = props.params.add === true;
+  const named = (): boolean => NAME.test(name().trim());
+  const badName = (): boolean => name().trim() !== '' && !named();
   const close = (): void => c.navigate({ t: 'closeOverlay' });
   const pick = usePicker(c, peer);
   // the dialog focuses its first control (the tabs) as it opens: the field is what a person types into, so it takes
@@ -109,21 +118,46 @@ export default function Answer(props: { readonly client: PluginClient; readonly 
   onMount(() => requestAnimationFrame(() => input?.focus()));
   const send = (a: { value?: string; reference?: string; item?: string }): void => {
     setBusy(true);
-    void c
-      .run(provide, { peer, id: props.params.id, ...a })
+    const n = name().trim();
+    const run: Promise<unknown> = !add
+      ? c.run(provide, { peer, id: props.params.id, ...a })
+      : a.reference !== undefined
+        ? c.run(setRef, { peer, name: n, reference: a.reference })
+        : c.run(setSecret, { peer, name: n, value: a.value ?? '' });
+    void run
       .then(() => {
         setValue('');
+        if (add) bump();
         close();
       })
       .catch(() => {})
       .finally(() => setBusy(false));
   };
+  // an agent's value is hidden in its output, so it must be long enough to hide; a named one just has to be there
+  const min = add ? 1 : MIN;
+  const ready = (): boolean => value().length >= min && (!add || named());
   const typed = (): void => {
-    if (value().length >= MIN) send({ value: value() });
+    if (ready()) send({ value: value() });
   };
-  const short = (): boolean => value().length > 0 && value().length < MIN;
+  const short = (): boolean => !add && value().length > 0 && value().length < MIN;
+  // made for each place it shows (the typed tab, the 1Password foot): one DOM node can't sit in both
+  const nameField = (): JSX.Element => (
+    <Input
+      part="secrets.add.name"
+      mono
+      ref={(el) => (input = el)}
+      autocomplete="off"
+      spellcheck={false}
+      aria-label={t('secrets.add.name')}
+      placeholder={t('secrets.add.namePlaceholder')}
+      value={name()}
+      onInput={setName}
+      invalid={badName()}
+    />
+  );
   const tools = (
     <Inline gap="2" align="center">
+      <Show when={!add || props.params.op}>
       <Tabs
         part="secrets.answer.tabs"
         variant="seg"
@@ -135,6 +169,7 @@ export default function Answer(props: { readonly client: PluginClient; readonly 
           { value: 'op', label: t('secrets.answer.op') },
         ]}
       />
+      </Show>
       {/* a phone shows it as a page of its own: its way out (a desktop closes it with Escape or outside) */}
       <Show when={narrow()}>
         <IconButton icon="x" label={t('secrets.answer.cancel')} variant="ghost" size="sm" onClick={close} />
@@ -143,6 +178,9 @@ export default function Answer(props: { readonly client: PluginClient; readonly 
   );
   const opFoot = (
     <>
+      <Show when={add}>
+        <Box grow>{nameField()}</Box>
+      </Show>
       <Box grow>
         <Text size="sm" mono tone={pick.field() ? 'ink' : 'muted'} truncate>
           {pick.field()?.reference ?? t('secrets.picker.pick')}
@@ -152,21 +190,21 @@ export default function Answer(props: { readonly client: PluginClient; readonly 
         part="secrets.provide"
         variant="primary"
         size="sm"
-        disabled={!pick.field()}
+        disabled={!pick.field() || (add && !named())}
         loading={busy()}
         onClick={() => {
           const f = pick.field();
           if (f) send({ reference: f.reference, item: pick.item() });
         }}
       >
-        {t('secrets.answer.provide')}
+        {t(add ? 'secrets.add.button' : 'secrets.answer.provide')}
       </Button>
     </>
   );
   return (
     <PickPanel
       part="secrets.answer.dialog"
-      title={props.params.name}
+      title={add ? t('secrets.add.title') : props.params.name}
       tools={tools}
       flush={tab() === 'op'}
       {...(tab() === 'op' && { foot: opFoot })}
@@ -189,16 +227,17 @@ export default function Answer(props: { readonly client: PluginClient; readonly 
         }
       >
         <Stack gap="4">
+          <Show when={add}>{nameField()}</Show>
           <Show when={props.params.reason}>
             <Text>“{props.params.reason}”</Text>
           </Show>
           <Input
             type="password"
             mono
-            ref={(el) => (input = el)}
+            ref={(el) => (add ? undefined : (input = el))}
             autocomplete="off"
             spellcheck={false}
-            aria-label={props.params.name}
+            aria-label={add ? t('secrets.add.value') : props.params.name}
             placeholder={t('secrets.answer.placeholder')}
             value={value()}
             onInput={setValue}
@@ -211,19 +250,19 @@ export default function Answer(props: { readonly client: PluginClient; readonly 
           />
           <Inline gap="3" align="center">
             <Box grow>
-              <Text size="sm" tone={short() ? 'bad' : 'muted'}>
-                {short() ? t('secrets.answer.short', { min: MIN }) : t('secrets.answer.only')}
+              <Text size="sm" tone={short() || badName() ? 'bad' : 'muted'}>
+                {badName() ? t('secrets.add.badName') : short() ? t('secrets.answer.short', { min: MIN }) : t(add ? 'secrets.add.kept' : 'secrets.answer.only')}
               </Text>
             </Box>
             <Button
               part="secrets.provide"
               variant="primary"
               size="sm"
-              disabled={value().length < MIN}
+              disabled={!ready()}
               loading={busy()}
               onClick={typed}
             >
-              {t('secrets.answer.provide')}
+              {t(add ? 'secrets.add.button' : 'secrets.answer.provide')}
             </Button>
           </Inline>
         </Stack>

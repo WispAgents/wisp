@@ -62,6 +62,11 @@
   /* headless, the group is the box (v1 .sx-group: its line, corners and surface); its body inside is plain */
   [data-kit='settings-group']:not([data-head]) { --field-bg: var(--surface); border: var(--size-hairline) solid var(--line); border-radius: calc(var(--radius-lg) + var(--space-1)); background: var(--surface-2); }
   [data-kit='settings-group-head'] { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-6); margin: 0 2px; }
+  /* a step (Settings → Secrets): its number in a ring before the title, filled with a check once done */
+  [data-kit='settings-group-head'][data-step] { justify-content: flex-start; gap: var(--space-3); }
+  [data-kit='settings-group-head'][data-step] > [data-kit='settings-group-titles'] { flex: 1; }
+  [data-kit='settings-group-step'] { align-self: flex-start; flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: var(--size-hairline) solid var(--line-2); color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+  [data-kit='settings-group-step'][data-done] { border-color: var(--good); background: var(--good); color: var(--on-accent); }
   [data-kit='settings-group-titles'] { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   [data-kit='settings-group-title'] { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
   [data-kit='settings-group-description'] { margin: 0; font-size: var(--fs-sm); color: var(--muted); line-height: var(--lh-base); }

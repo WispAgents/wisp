@@ -483,3 +483,44 @@ async fn unanswered_requests_end_when_nobody_can_answer_them() {
     let api = Api { http: reqwest::Client::new(), port, n: 9000.into() };
     request(&api, &id2, "RESTART_TOKEN", "gone").await;
 }
+
+/// Settings → Secrets' list is the secrets a person named; wisp's own keys in secrets.json (a connector's sign-in, a
+/// machine's key) come back as `wisp`, by name only, and neither `secrets.remove` nor `secrets.setRef`/`secrets.set`
+/// can touch them (remove deleted any key, a connector's OAuth token included). `secrets.set` keeps a typed value.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_typed_secret_is_kept_and_wisps_own_keys_are_read_only() {
+    let dir = temp("serve-secrets-own");
+    let home = dir.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(
+        home.join("secrets.json"),
+        json!({ "wisp": { "connector:linear:oauth": "lin_oauth_keep", "machines.33dbfa": "mk_keep" } }).to_string(),
+    )
+    .unwrap();
+    let (_serve, port) = start(&dir);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+
+    let e = api.cmd("secrets.set", json!({ "name": "STRIPE_TEST_KEY", "value": "sk_test_typed" })).await;
+    assert_eq!((e["name"].as_str(), e["kind"].as_str()), (Some("STRIPE_TEST_KEY"), Some("value")), "{e}");
+    let list = api.cmd("secrets.list", json!({})).await;
+    let kind = |n: &str| list.as_array().unwrap().iter().find(|e| e["name"] == n).map(|e| e["kind"].as_str().unwrap().to_owned());
+    assert_eq!(kind("STRIPE_TEST_KEY").as_deref(), Some("value"), "{list}");
+    assert_eq!(kind("connector:linear:oauth").as_deref(), Some("wisp"), "{list}");
+    assert_eq!(kind("machines.33dbfa").as_deref(), Some("wisp"), "{list}");
+    assert!(!list.to_string().contains("_keep") && !list.to_string().contains("sk_test"), "never a value: {list}");
+
+    for (cmd, args) in [
+        ("secrets.remove", json!({ "name": "connector:linear:oauth" })),
+        ("secrets.setRef", json!({ "name": "machines.33dbfa", "reference": "op://Work/x/y" })),
+        ("secrets.set", json!({ "name": "connector:linear:oauth", "value": "overwritten" })),
+        ("secrets.set", json!({ "name": "EMPTY", "value": "" })),
+    ] {
+        let r = api.try_cmd(cmd, args.clone()).await;
+        assert_ne!(r["ok"], true, "{cmd} {args} is refused: {r}");
+    }
+    let file = std::fs::read_to_string(home.join("secrets.json")).unwrap();
+    assert!(file.contains("lin_oauth_keep") && file.contains("mk_keep") && !file.contains("overwritten"), "{file}");
+
+    api.cmd("secrets.remove", json!({ "name": "STRIPE_TEST_KEY" })).await;
+    assert!(!std::fs::read_to_string(home.join("secrets.json")).unwrap().contains("sk_test_typed"));
+}

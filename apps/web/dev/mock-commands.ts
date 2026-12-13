@@ -1347,6 +1347,12 @@ export const COMMANDS: Record<string, CommandFn> = {
     result: [
       { name: 'LINEAR_API_KEY', kind: 'reference', reference: 'op://Work/Linear/credential', provider: '1password' },
       { name: 'SLACK_BOT_TOKEN', kind: 'value' },
+      // wisp's own keys: Settings → Secrets folds them into Kept by wisp
+      { name: 'connector:linear:oauth', kind: 'wisp' },
+      { name: 'connector:linear:refresh', kind: 'wisp' },
+      { name: 'connector:posthog:oauth', kind: 'wisp' },
+      { name: 'machines.33dbfa', kind: 'wisp' },
+      { name: 'machines.78b181', kind: 'wisp' },
     ],
   }),
   'secrets.vaults': () => ({ ops: [], result: [{ id: 'v1', name: 'Work' }, { id: 'v2', name: 'Private' }] }),
@@ -1357,6 +1363,7 @@ export const COMMANDS: Record<string, CommandFn> = {
     return { ops: [], result: [{ id: 'credential', label: 'credential', reference: `op://${vault}/${title}/credential`, concealed: true }, { id: 'username', label: 'username', reference: `op://${vault}/${title}/username`, concealed: false }] };
   },
   'secrets.setRef': (a) => ({ ops: [], result: { name: (a as { name: string }).name, kind: 'reference', reference: (a as { reference: string }).reference, provider: '1password' } }),
+  'secrets.set': (a) => ({ ops: [], result: { name: (a as { name: string }).name, kind: 'value' } }),
   'secrets.remove': () => ({ ops: [], result: {} }),
   'secrets.token': (a) => ({ ops: [], result: { id: '1password', label: '1Password', state: 'ok', how: (a as { token?: string }).token ? 'service' : 'desktop', hasToken: Boolean((a as { token?: string }).token) } }),
   'secrets.provide': (a) => ({ ops: [], result: { id: (a as { id: string }).id, state: 'provided', source: (a as { reference?: string }).reference ? '1password' : 'typed' } }),
