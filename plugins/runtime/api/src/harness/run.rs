@@ -93,6 +93,11 @@ pub struct HarnessRun {
     /// (2026-12-06).
     #[serde(default)]
     pub keep_running: bool,
+    /// a follow-up sent while this turn runs may join it (`runtime.followUpJoins`, ADR-0217): a harness that can take
+    /// one mid-turn ([`crate::Harness::join`]) launches with its input open for the turn (Claude Code: stream-json
+    /// input, closed at the result unless `keep_running`); one that can't launches as before. Additive (2026-12-13).
+    #[serde(default)]
+    pub join: bool,
 }
 
 /// ADR-0183: whether the process `live` launched can run `next` as its next turn, as far as the launch goes: every

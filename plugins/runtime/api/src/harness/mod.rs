@@ -189,6 +189,14 @@ pub trait Harness: Send + Sync + 'static {
         None
     }
 
+    /// ADR-0217: the bytes that hand `text` (a follow-up) to the turn running on the process `live` launched with `join`,
+    /// so the CLI reads it into that turn rather than being interrupted, or None when it can't (the follow-up interrupts
+    /// or queues, as without). The CLI must echo what it took as [`HarnessEvent::UserMessage`]: the runtime waits for
+    /// that echo before it ends the turn. Default None. Additive (2026-12-13).
+    fn join(&self, _live: &HarnessRun, _text: &str) -> Option<Vec<u8>> {
+        None
+    }
+
     /// ADR-0208: a run that says what this run's first request carries and spends nothing (Claude's `/context`), started
     /// beside the task's first turn when `runtime.contextPeek` is on. None: the harness has none, and the turn's context is
     /// what wisp and the run's own events say. Additive (2026-12-11).

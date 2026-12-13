@@ -288,10 +288,15 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
 }
 
 /// ADR-0183: a process that stays for the next turn reads its turns as stream-json user lines on an open stdin;
-/// otherwise the prompt is written once and stdin closed.
+/// otherwise the prompt is written once and stdin closed. ADR-0217: a turn a follow-up may join reads stream-json too,
+/// and echoes each user line it takes (`--replay-user-messages`), so the runtime knows when the CLI read one.
 fn turn_input(run: &HarnessRun, args: &mut Vec<String>, prompt: String) -> Stdin {
-    if run.keep_running {
-        args.splice(1..1, ["--input-format".to_owned(), "stream-json".to_owned()]);
+    if run.keep_running || run.join {
+        let mut flags = vec!["--input-format".to_owned(), "stream-json".to_owned()];
+        if run.join {
+            flags.push("--replay-user-messages".to_owned());
+        }
+        args.splice(1..1, flags);
         Stdin::Stream(user_line(&prompt))
     } else {
         Stdin::Bytes(prompt.into_bytes())
@@ -302,6 +307,12 @@ fn turn_input(run: &HarnessRun, args: &mut Vec<String>, prompt: String) -> Stdin
 fn user_line(prompt: &str) -> Vec<u8> {
     let msg = serde_json::json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": prompt }] } });
     format!("{msg}\n").into_bytes()
+}
+
+/// ADR-0217: a follow-up for the turn running on a process launched with `join`: the next user line, which Claude Code
+/// reads into the running turn (after the tool call under way) or, the turn's answer already on its way, as its next turn.
+pub fn join_line(live: &HarnessRun, text: &str) -> Option<Vec<u8>> {
+    live.join.then(|| user_line(text))
 }
 
 /// ADR-0183: Claude Code's stream-json `interrupt` control request: the turn ends with its result (what it said so far)
@@ -692,6 +703,25 @@ mod tests {
         assert_eq!(msg["message"]["content"][0]["text"], "fix the login");
         assert!(first.ends_with(b"\n"), "one line");
         assert!(!launch(&run(), "claude").args.iter().any(|a| a == "--input-format"), "not kept: as before");
+    }
+
+    /// ADR-0217: a turn a follow-up may join reads stream-json on an open stdin and echoes what it takes; the follow-up
+    /// is a user line, only for a process launched so.
+    #[test]
+    fn join_keeps_the_input_open_and_echoes_what_it_takes() {
+        let joined = launch(&HarnessRun { join: true, ..run() }, "claude");
+        assert_eq!(joined.args[..6], ["-p", "--input-format", "stream-json", "--replay-user-messages", "--output-format", "stream-json"]);
+        assert!(matches!(joined.stdin, Stdin::Stream(_)), "{:?}", joined.stdin);
+        let both = launch(&HarnessRun { join: true, keep_running: true, ..run() }, "claude");
+        assert_eq!(both.args.iter().filter(|a| *a == "--input-format").count(), 1);
+        assert!(both.args.iter().any(|a| a == "--replay-user-messages"));
+        let kept = launch(&HarnessRun { keep_running: true, ..run() }, "claude");
+        assert!(!kept.args.iter().any(|a| a == "--replay-user-messages"), "kept only: as before");
+        let line = join_line(&HarnessRun { join: true, ..run() }, "also the tests").expect("a joinable turn");
+        let msg: serde_json::Value = serde_json::from_slice(&line).unwrap();
+        assert_eq!((msg["type"].as_str(), msg["message"]["content"][0]["text"].as_str()), (Some("user"), Some("also the tests")));
+        assert!(line.ends_with(b"\n"));
+        assert!(join_line(&run(), "also the tests").is_none(), "its input was closed after the prompt");
     }
 
     /// The next turn is a user line when the process can run it; a new launch, a slash command or an attachment in a

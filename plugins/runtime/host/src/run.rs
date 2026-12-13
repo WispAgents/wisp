@@ -22,12 +22,14 @@ use crate::host::Emitted;
 use crate::runtime::Runtime;
 
 /// What the drive loop is told from outside.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Ctl {
     Stop,
     Interrupt,
     /// the result is in and a follow-up waits: let the lingering CLI go
     Release,
+    /// ADR-0217: a follow-up for the running turn (it is in `Runtime::joining` until the drive writes it)
+    Join(Box<wisp_runtime_api::model::QueueItem>),
 }
 
 /// A task's run while its process lives.
@@ -44,6 +46,8 @@ pub(crate) struct Live {
     pub interrupting: bool,
     /// the interrupt was written to the CLI, which ends its turn and stays for the next one (ADR-0183)
     pub in_place: bool,
+    /// ADR-0217: the turn was launched so a follow-up can join it (`HarnessRun::join` and a harness with `join`)
+    pub joinable: bool,
     /// the running turn's last step that isn't text (the row's live line)
     pub label: Option<String>,
     /// the account the run is on (what `before:run` picked): its usage reports are that account's
@@ -214,6 +218,8 @@ impl Runtime {
         let next = item.opts.as_ref().and_then(|o| o.get("next")).filter(|n| n.is_object()).cloned().unwrap_or(left);
         // what other plugins keep on the turn before it runs (git: the checkpoint its rollback goes back to)
         self.kept_before(&s, &mut turn).await;
+        // ADR-0217: a follow-up sent while it runs may join it (the reply box then draws no turn of its own for one)
+        self.mark_joinable(&s, &mut turn, harness.as_ref(), &next);
         s.state = SessionState::Running;
         s.unread = false;
         if turn.by.as_deref() != Some("compact") {
@@ -268,6 +274,8 @@ impl Runtime {
         // ADR-0183: a task's own turn may leave its process up for the next one (never a side discussion's, a lean run
         // or a fork, whose process is a copy for this run alone)
         run.keep_running = self.keep_running() && !is_side(&s) && !run.lean && !run.fork;
+        // ADR-0217: and a follow-up may join it while it runs, on the same terms
+        run.join = self.follow_up_joins() && !is_side(&s) && !run.lean && !run.fork;
         if turn.idx == 0 && !claim.cancelled() {
             self.record_setup(&s, &run);
             // what went into its first request, for the button under it (ADR-0208, off by default)
@@ -719,7 +727,7 @@ impl Runtime {
             let (handle, rx) = child.split();
             let (ended_tx, ended) = tokio::sync::watch::channel(());
             let mut all = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            let ctl_rx = self.insert_live(&mut all, s, t, pid, ended);
+            let ctl_rx = self.insert_live(&mut all, s, t, (pid, joinable(h.as_ref(), run)), ended);
             drop(all);
             Ok((handle, rx, ctl_rx, ended_tx, pid))
         });
@@ -760,7 +768,7 @@ impl Runtime {
         all: &mut HashMap<String, Live>,
         s: &Session,
         t: &Turn,
-        pid: u32,
+        (pid, joinable): (u32, bool),
         ended: tokio::sync::watch::Receiver<()>,
     ) -> mpsc::UnboundedReceiver<Ctl> {
         let (ctl, ctl_rx) = mpsc::unbounded_channel();
@@ -783,6 +791,7 @@ impl Runtime {
             stopping,
             interrupting,
             in_place: false,
+            joinable,
             label: None,
             account: t.account.clone(),
             changes: Vec::new(),
@@ -814,7 +823,7 @@ impl Runtime {
                 return false;
             };
             let mut all = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            let ctl = self.insert_live(&mut all, s, t, parked.pid, parked.ended.clone());
+            let ctl = self.insert_live(&mut all, s, t, (parked.pid, joinable(h.as_ref(), run)), parked.ended.clone());
             drop(all);
             let run = crate::drive::Driven::new(s, t, h.as_ref(), run);
             permit.send(crate::warm::Resume { run, driver, ctl, bytes });
@@ -859,7 +868,7 @@ impl Runtime {
         match c {
             Ctl::Stop => l.stopping = true,
             Ctl::Interrupt => l.interrupting = true,
-            Ctl::Release => {}
+            Ctl::Release | Ctl::Join(_) => {}
         }
         l.ctl.send(c).is_ok()
     }
@@ -902,12 +911,44 @@ impl Runtime {
         }
     }
 
+    /// ADR-0217: the task's running turn can take a follow-up now: launched for it, its answer not in, not being stopped
+    /// or interrupted.
+    pub(crate) fn joinable_now(&self, id: &str) -> bool {
+        self.live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)
+            .is_some_and(|l| l.joinable && !l.finished && !l.stopping && !l.interrupting)
+    }
+
     pub(crate) fn interrupt(&self, id: &str) {
         self.send(id, Ctl::Interrupt);
     }
     pub(crate) fn release_linger(&self, id: &str) {
         self.send(id, Ctl::Release);
     }
+}
+
+impl Runtime {
+    /// ADR-0217: `ext["wisp.runtime"].joins` on a turn a follow-up may join (Settings, a task's own turn, not a fork's
+    /// first, a harness that can), so the reply box draws no turn of its own for one.
+    fn mark_joinable(&self, s: &Session, turn: &mut Turn, h: &dyn Harness, next: &Value) {
+        let joins =
+            self.follow_up_joins() && !is_side(s) && next.get("fork") != Some(&Value::Bool(true)) && h.join(&joins_probe(), "").is_some();
+        if joins && let Some(o) = turn.ext.entry("wisp.runtime".to_owned()).or_insert_with(|| serde_json::json!({})).as_object_mut() {
+            o.insert("joins".to_owned(), Value::Bool(true));
+        }
+    }
+}
+
+/// ADR-0217: a run that asks to be joinable, to ask a harness whether it can be before the turn's own run is made.
+fn joins_probe() -> HarnessRun {
+    HarnessRun { join: true, ..HarnessRun::default() }
+}
+
+/// ADR-0217: a turn launched so a follow-up can join it: asked for (`HarnessRun::join`) and its harness can.
+fn joinable(h: &dyn Harness, run: &HarnessRun) -> bool {
+    run.join && h.join(run, "").is_some()
 }
 
 /// Where a harness runs, never the server's own folder: the launch's folder, else the task's; with neither

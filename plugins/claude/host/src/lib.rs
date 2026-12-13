@@ -353,6 +353,10 @@ impl Harness for ClaudeHarness {
         live.keep_running.then(launch::interrupt_line)
     }
 
+    fn join(&self, live: &HarnessRun, text: &str) -> Option<Vec<u8>> {
+        launch::join_line(live, text)
+    }
+
     /// A live approval in words (v1 claude.js `permission`): `detail` is the exact command or file,
     /// so "Always allow in this task" covers only the same action (v1 runner.js `sameAction`).
     fn permission(&self, tool: &str, input: &serde_json::Value, cwd: &str) -> Option<PermissionAsk> {

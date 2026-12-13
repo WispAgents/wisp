@@ -40,6 +40,7 @@ export const KEYS = {
   chatToolCalls: 'settings.chatToolCalls', // showAll | hideSuccessful | hideAll | zen
   chatThinking: 'settings.chatThinking', // bool, on by default
   followUp: 'runtime.followUp', // interrupt | queue
+  followUpJoins: 'runtime.followUpJoins', // bool, on by default (ADR-0217)
   sendShortcut: 'settings.sendShortcut', // enter | mod-enter-multiline | mod-enter
   chatWidth: 'settings.chatWidth', // comfortable | wide | full
   timeFormat: 'settings.timeFormat', // locale | 12-hour | 24-hour

@@ -1672,6 +1672,10 @@
           ],
           "type": "string"
         },
+        "runtime.followUpJoins": {
+          "description": "A follow-up joins the running turn: the agent reads it after the step under way and carries on with it, instead of being interrupted (Claude Code; other agents are interrupted as before) (ADR-0217)",
+          "type": "boolean"
+        },
         "runtime.keepRunning": {
           "description": "Keep agents running between follow-ups: a task's harness stays up after its turn and takes the next one at once, until the task is done, archived or waits on a schedule (ADR-0183)",
           "type": "boolean"

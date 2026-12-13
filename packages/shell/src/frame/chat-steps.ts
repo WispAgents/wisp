@@ -232,7 +232,10 @@ export function buildChatSteps(
     const toolKind = e.body?.tool ?? 'tool';
     // a failed call is its error's row: shown wherever errors are
     // agent steps stay in every view but Zen; wisp's own hand-offs stay in Zen too, as their subagents show on them
-    if (opts.chatMode && !failed && !(toolKind === 'agent' && (opts.toolCalls !== 'zen' || isHandoff(e))) && !keepTool(opts.toolCalls, active)) continue;
+    // your words in the turn (an answer, a follow-up that joined it: ADR-0217) are the conversation, not a call: every
+    // view but Zen shows them
+    const yours = (toolKind === 'answer' || toolKind === 'ask') && opts.toolCalls !== 'zen';
+    if (opts.chatMode && !failed && !yours && !(toolKind === 'agent' && (opts.toolCalls !== 'zen' || isHandoff(e))) && !keepTool(opts.toolCalls, active)) continue;
     out.push(toolRow(e, outMap, errMap));
   }
 
@@ -247,7 +250,8 @@ export function buildChatSteps(
 function findLastOpenToolSeq(events: readonly RawTurnEvent[], outputs: ReadonlyMap<string, unknown>, errors: ReadonlyMap<string, unknown>): number {
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i];
-    if (!e || kindOf(e) !== 'tool') continue;
+    // your words in the turn (an answer, a follow-up that joined it: ADR-0217) are no call under way
+    if (!e || kindOf(e) !== 'tool' || e.body?.tool === 'answer' || e.body?.tool === 'ask') continue;
     const done = Boolean(e.body?.output) || (e.body?.callId ? outputs.has(e.body.callId) || errors.has(e.body.callId) : false);
     if (!done) return e.seq;
   }

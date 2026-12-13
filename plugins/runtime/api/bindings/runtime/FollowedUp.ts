@@ -9,4 +9,9 @@ export type FollowedUp = { turnId?: TurnId, queued?: string,
  * it interrupts the running turn (the follow-up setting's interrupt), rather than waiting behind it: the CLI says
  * so (audit I3: "✓ queued" was printed either way). Additive (2026-11-20).
  */
-interrupts?: boolean, };
+interrupts?: boolean, 
+/**
+ * it joined the running turn (ADR-0217, `runtime.followUpJoins`): the CLI reads it into the turn under way, which
+ * carries on with it, rather than being interrupted. Additive (2026-12-13).
+ */
+joins?: boolean, };

@@ -6,7 +6,7 @@
 import type { AutoPreview } from './auto.ts';
 import type { ColdOut } from './cold.ts';
 import type { SentDelegate } from './team.ts';
-import { defineCommand, entityKey, type EntityKey, type LocalOp, type PeerId } from '@wisp/client';
+import { defineCommand, entityKey, type EntityKey, type EntityReader, type LocalOp, type PeerId } from '@wisp/client';
 
 /** the bare id the peer knows a task by: nav and rows name it by its entity key (`<peer>:<id>`) */
 const bare = (id: string): string => id.slice(id.indexOf(':') + 1);
@@ -227,6 +227,8 @@ export const followUp = defineCommand<{
   // the turn's id as the server keeps it (bare, 32 hex): its card is the server's turn when it lands (B35)
   wire: (a) => ({ ...a, id: bare(a.id), turnId: bare(a.turnId) }),
   optimistic: (base, a) => {
+    // ADR-0217: a plain follow-up joins the turn under way: no turn of its own appears (its step lands in that turn)
+    if (!a.queue && joinsRunningTurn(base, a)) return [];
     if (!a.queue) return startedOps(a);
     const bareId = bare(a.id);
     // read only when the row keeps its queue as `queue_item` rows (not in `body.queue`)
@@ -291,6 +293,20 @@ export function queuedOps(
       ],
     },
   ];
+}
+
+/** ADR-0217: this follow-up joins the task's running turn rather than starting one: the turn says it may be joined
+ *  (`ext["wisp.runtime"].joins`, Settings → Follow-ups join the running turn) and the follow-up is a plain prompt (no
+ *  harness, mode, attachments or slash command), as the server's `follow_up` decides. */
+export function joinsRunningTurn(
+  base: Partial<Pick<EntityReader, 'list'>>,
+  a: { id: string; text: string; attachments?: readonly unknown[]; run?: unknown; mode?: string; confirmLimit?: boolean; team?: unknown },
+): boolean {
+  if (typeof base.list !== 'function' || a.attachments?.length || a.run || a.mode || a.confirmLimit || a.team || a.text.trimStart().startsWith('/')) return false;
+  const bareId = bare(a.id);
+  type TurnRow = { session_id?: string; status?: string; body?: { ext?: Record<string, { joins?: unknown } | undefined> } };
+  const running = base.list<TurnRow>('turn')().find((t) => t.session_id === bareId && t.status === 'running');
+  return running?.body?.ext?.['wisp.runtime']?.joins === true;
 }
 
 function startedOps(a: { id: string; text: string; turnId: string; idx: number; at: number }): LocalOp[] {

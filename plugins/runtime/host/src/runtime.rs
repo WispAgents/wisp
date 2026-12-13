@@ -45,6 +45,10 @@ pub struct Runtime {
     /// tasks with a waiting direct/interrupting follow-up or Send Now that arrived while the turn was starting or not
     /// yet resumable: once `resumable` becomes true, the run is interrupted immediately.
     pub(crate) pending_interrupt: Arc<Mutex<std::collections::HashSet<String>>>,
+    /// ADR-0217: follow-ups handed to the running turn (`Ctl::Join`) that its CLI hasn't taken yet, per task. The drive
+    /// takes one out as it writes it; whatever is left when the run lets go goes back to the front of the queue
+    /// (`release_run`), so a follow-up is never lost to a turn that ended first.
+    pub(crate) joining: Arc<Mutex<HashMap<String, Vec<wisp_runtime_api::model::QueueItem>>>>,
     /// first turns whose harness events add to their context (ADR-0208, `runtime.contextPeek`), while they run
     pub(crate) context_turns: Mutex<std::collections::HashSet<String>>,
     /// The tasks whose running turn the queue started (a queued follow-up's own): a later follow-up waits behind it,
@@ -116,6 +120,7 @@ impl Runtime {
             starting: Arc::default(),
             stops: Arc::default(),
             pending_interrupt: Arc::default(),
+            joining: Arc::default(),
             context_turns: Mutex::default(),
             from_queue: Arc::default(),
             locks: Mutex::default(),
@@ -319,6 +324,11 @@ impl Runtime {
     }
 
     /// `runtime.keepRunning` (ADR-0183): a task's harness process stays up for its next turn. Off by default.
+    /// ADR-0217: `runtime.followUpJoins` (on unless turned off): a follow-up joins a running turn that can take it.
+    pub(crate) fn follow_up_joins(&self) -> bool {
+        self.on_unless_off("runtime.followUpJoins")
+    }
+
     pub(crate) fn keep_running(&self) -> bool {
         self.host.setting(crate::warm::KEEP_RUNNING).and_then(|v| v.as_bool()).unwrap_or(false)
     }
@@ -926,7 +936,7 @@ impl Runtime {
             let id = item.id.clone();
             s.queue.push(item);
             self.persist(&mut s, Vec::new()).await?;
-            return Ok(FollowedUp { turn_id: None, queued: Some(id), interrupts: false });
+            return Ok(FollowedUp { turn_id: None, queued: Some(id), interrupts: false, joins: false });
         }
         let last_held = self.repo.turns(a.id.as_str(), None, Some(1)).await?.last().is_some_and(|t| t.status == TurnStatus::Held);
         let item_id = item.id.clone();
@@ -937,6 +947,13 @@ impl Runtime {
         let from_queue = a.queue.is_none() && lock(&self.from_queue).contains(a.id.as_str());
         let raw_run = self.run_state(a.id.as_str());
         let run = queue::run_for_follow_up(raw_run, from_queue);
+        // ADR-0217: a plain prompt of yours (no mode, harness, attachments or slash command) may join a turn you started
+        let join = !has_extras
+            && !from_queue
+            && item.attachments.is_empty()
+            && !item.text.trim_start().starts_with('/')
+            && self.follow_up_joins()
+            && self.joinable_now(a.id.as_str());
         let mut held = s.queue_held;
         let mut items = std::mem::take(&mut s.queue);
         let d = queue::follow_up(
@@ -944,7 +961,7 @@ impl Runtime {
             run,
             crate::more::ask_id(&s).is_some(),
             last_held,
-            Incoming { item, queue: want_queue, has_extras, hold: false },
+            Incoming { item, queue: want_queue, has_extras, hold: false, join },
         );
         s.queue = items;
         s.queue_held = held;
@@ -968,7 +985,12 @@ impl Runtime {
                 let _starting = self.mark_starting_by_hand(a.id.as_str());
                 drop(guard);
                 // boxed: a follow-up's future stays small for its callers
-                return Ok(FollowedUp { turn_id: Some(Box::pin(self.start_turn(s, item)).await?), queued: None, interrupts: false });
+                return Ok(FollowedUp {
+                    turn_id: Some(Box::pin(self.start_turn(s, item)).await?),
+                    queued: None,
+                    interrupts: false,
+                    joins: false,
+                });
             }
             Plan::Queued { .. } => {
                 // Direct follow-up arrived while the turn was starting or hadn't reported its harness session id yet:
@@ -976,18 +998,33 @@ impl Runtime {
                 if !want_queue && !last_held && !from_queue && matches!(raw_run, Run::Running { resumable: false }) {
                     lock(&self.pending_interrupt).insert(a.id.0.clone());
                 }
-                FollowedUp { turn_id: None, queued: Some(item_id), interrupts: false }
+                FollowedUp { turn_id: None, queued: Some(item_id), interrupts: false, joins: false }
             }
             Plan::Interrupt => {
                 self.interrupt(a.id.as_str());
-                FollowedUp { turn_id: None, queued: Some(item_id), interrupts: true }
+                FollowedUp { turn_id: None, queued: Some(item_id), interrupts: true, joins: false }
+            }
+            Plan::Join(item) => {
+                // in `joining` before the drive can read it, under the task's lock as `release_run` reads it: whatever
+                // the drive doesn't take goes back to the queue when the run lets go
+                lock(&self.joining).entry(a.id.0.clone()).or_default().push(item.clone());
+                if self.send(a.id.as_str(), crate::run::Ctl::Join(Box::new(item))) {
+                    FollowedUp { turn_id: None, queued: None, interrupts: false, joins: true }
+                } else {
+                    // no run to take it after all: it goes first in the queue
+                    let back = lock(&self.joining).get_mut(a.id.as_str()).and_then(Vec::pop);
+                    if let Some(item) = back {
+                        s.queue.insert(0, QueueItem { now: true, ..item });
+                    }
+                    FollowedUp { turn_id: None, queued: Some(item_id), interrupts: false, joins: false }
+                }
             }
             Plan::Answer(item) => {
                 self.persist(&mut s, Vec::new()).await?;
                 self.answer_locked(&a.id, &item.text).await?;
-                return Ok(FollowedUp { turn_id: None, queued: None, interrupts: false });
+                return Ok(FollowedUp { turn_id: None, queued: None, interrupts: false, joins: false });
             }
-            Plan::Hold(_) => FollowedUp { turn_id: None, queued: None, interrupts: false },
+            Plan::Hold(_) => FollowedUp { turn_id: None, queued: None, interrupts: false, joins: false },
         };
         self.persist(&mut s, Vec::new()).await?;
         drop(guard);
