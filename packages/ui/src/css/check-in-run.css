@@ -121,6 +121,13 @@
   button[data-kit='checkins-line'][aria-expanded='true'] {
     background: var(--bg-2);
   }
+  /* an open row's answer, in the box under its line (the page portals the turn in); the right gutter holds the
+     answer's comment button, which sits past its text as it does in the page's column */
+  [data-kit='checkins-more'] {
+    padding: var(--space-3) 40px var(--space-2) 12px;
+    border-top: 1px solid var(--line);
+    background: var(--bg-2);
+  }
   [data-kit='checkins-time'] {
     color: var(--muted);
     font: var(--fs-xs) var(--mono);
