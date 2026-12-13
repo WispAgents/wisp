@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A harness's name in Settings → Agents stays on one line.** With Sign in or Sign out, Update to … and its state
+  beside it, Codex's name and version were squeezed to a letter or two per line; now the name keeps its room and the
+  buttons wrap, right-aligned.
 - **Set up another agent… opens on Add an agent.** The row at the end of the agent picker opened Settings → Agents on
   General; it now opens with Add an agent already picked.
 - **The wisp for Chrome switch turns on.** In Settings → Chrome the switch flipped back to off right away: it saved
