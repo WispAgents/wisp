@@ -427,8 +427,8 @@ impl Runtime {
             .await?;
         let _starting = starting;
         match start {
-            Some(i) => Ok(FollowedUp { turn_id: Some(self.start_turn(s, i).await?), queued: None, interrupts: false }),
-            None => Ok(FollowedUp { turn_id: None, queued: Some(item.to_owned()), interrupts: false }),
+            Some(i) => Ok(FollowedUp { turn_id: Some(self.start_turn(s, i).await?), queued: None, interrupts: false, joins: false }),
+            None => Ok(FollowedUp { turn_id: None, queued: Some(item.to_owned()), interrupts: false, joins: false }),
         }
     }
 

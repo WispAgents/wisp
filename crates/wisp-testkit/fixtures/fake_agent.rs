@@ -155,28 +155,9 @@ fn meta(name: &str, argv: &[String]) -> Option<i32> {
         println!("{}", if signed { "Logged in using ChatGPT" } else { "Not logged in" });
         return Some(i32::from(!signed));
     }
-    if name == "codex" && joined == "app-server" {
-        // the usage read Codex's own status line does (v1 live-limits.js)
-        let mut input = String::new();
-        let _ = std::io::stdin().read_to_string(&mut input);
-        for line in input.lines() {
-            let Ok(m) = serde_json::from_str::<Value>(line) else { continue };
-            match m["id"].as_i64() {
-                Some(1) => out(&json!({ "id": 1, "result": {} })),
-                // FAKE_CODEX_USAGE: a file whose JSON is the answer's `rateLimits` (a test moves the windows)
-                Some(2) => {
-                    let read = env("FAKE_CODEX_USAGE")
-                        .and_then(|f| std::fs::read_to_string(f).ok())
-                        .and_then(|t| serde_json::from_str::<Value>(&t).ok());
-                    let limits = read.unwrap_or_else(
-                        || json!({ "primary": { "usedPercent": 42, "windowDurationMins": 300, "resetsAt": 1_900_000_000 } }),
-                    );
-                    out(&json!({ "id": 2, "result": { "rateLimits": limits } }));
-                }
-                _ => {}
-            }
-        }
-        return Some(0);
+    // the usage read Codex's own status line does (v1 live-limits.js), and a turn as a joinable run has it (ADR-0217)
+    if name == "codex" && argv.first().is_some_and(|a| a == "app-server") {
+        return Some(codex_app(argv));
     }
     if name == "codex" && joined == "debug models" {
         // no catalog: detect falls back to $CODEX_HOME/models_cache.json
@@ -487,6 +468,83 @@ fn sleeper(file: &str) -> ! {
     hang();
 }
 
+/// `codex app-server` (ADR-0217): answers line by line, as the real server does while its input stays open. The usage
+/// read (`account/rateLimits/read`), and a turn: `turn/start` runs what `codex exec` would, as v2 notifications; a
+/// `turn/steer` is taken into it (its `userMessage` echoed with the `clientId`). Ends when its input closes.
+fn codex_app(argv: &[String]) -> i32 {
+    use std::io::BufRead as _;
+    let mut thread = String::from("codex-session-1");
+    for line in std::io::stdin().lock().lines() {
+        let Ok(line) = line else { break };
+        let Ok(m) = serde_json::from_str::<Value>(&line) else { continue };
+        let id = m["id"].clone();
+        let p = &m["params"];
+        match m["method"].as_str().unwrap_or_default() {
+            "account/rateLimits/read" => {
+                // FAKE_CODEX_USAGE: a file whose JSON is the answer's `rateLimits` (a test moves the windows)
+                let read = env("FAKE_CODEX_USAGE")
+                    .and_then(|f| std::fs::read_to_string(f).ok())
+                    .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+                let limits = read
+                    .unwrap_or_else(|| json!({ "primary": { "usedPercent": 42, "windowDurationMins": 300, "resetsAt": 1_900_000_000 } }));
+                out(&json!({ "id": id, "result": { "rateLimits": limits } }));
+            }
+            "thread/start" | "thread/resume" | "thread/fork" => {
+                if let Some(t) = p["threadId"].as_str() {
+                    t.clone_into(&mut thread);
+                }
+                out(&json!({ "id": id, "result": { "thread": { "id": thread } } }));
+            }
+            "turn/start" => {
+                let prompt = p["input"][0]["text"].as_str().unwrap_or_default().to_owned();
+                record("codex", argv, &prompt);
+                RUN.store(true, std::sync::atomic::Ordering::Relaxed);
+                if env("FAKE_FAIL").is_some() {
+                    eprintln!("Error: the fake codex failed on purpose");
+                    return 1;
+                }
+                wait_ms("FAKE_DELAY");
+                wait_gate(&prompt);
+                out(&json!({ "id": id, "result": { "turn": { "id": "turn-1" } } }));
+                codex_app_turn(&thread, &prompt);
+            }
+            "turn/steer" => {
+                out(&json!({ "id": id, "result": {} }));
+                let item = json!({ "type": "userMessage", "id": "u1", "clientId": p["clientUserMessageId"], "content": p["input"] });
+                out(&json!({ "method": "item/completed", "params": { "threadId": thread, "item": item } }));
+            }
+            _ if !id.is_null() => out(&json!({ "id": id, "result": {} })),
+            _ => {}
+        }
+    }
+    0
+}
+
+/// [`codex`]'s turn as `codex app-server` notifies it.
+fn codex_app_turn(thread: &str, prompt: &str) {
+    let note =
+        |method: &str, item: Value| out(&json!({ "method": method, "params": { "threadId": thread, "turnId": "turn-1", "item": item } }));
+    note("item/started", json!({ "id": "i0", "type": "commandExecution", "command": "/bin/bash -lc 'npm test'", "status": "inProgress" }));
+    if env("FAKE_HANG").is_some() {
+        hang();
+    }
+    note(
+        "item/completed",
+        json!({ "id": "i0", "type": "commandExecution", "command": "npm test", "exitCode": 1, "aggregatedOutput": "1 failing", "status": "failed" }),
+    );
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let target = cwd.join("math.js");
+    let before = std::fs::read_to_string(&target).unwrap_or_default();
+    edit(&target, &before.replace("a - b", "a + b"));
+    edit(&cwd.join("notes.txt"), "new file\n");
+    let changes = json!([{ "path": target, "kind": { "type": "update" } }, { "path": "notes.txt", "kind": { "type": "add" } }]);
+    note("item/completed", json!({ "id": "i1", "type": "fileChange", "changes": changes, "status": "completed" }));
+    note("item/completed", json!({ "id": "i2", "type": "agentMessage", "text": final_text("codex", prompt) }));
+    let total = json!({ "inputTokens": 10, "cachedInputTokens": 0, "outputTokens": 5 });
+    out(&json!({ "method": "thread/tokenUsage/updated", "params": { "threadId": thread, "tokenUsage": { "total": total } } }));
+    out(&json!({ "method": "turn/completed", "params": { "threadId": thread, "turn": { "id": "turn-1", "status": "completed" } } }));
+}
+
 /// `exec-plugin`: answers each request with `null` (so `initialize` finishes), starts the grandchild once set up, and
 /// once its input closes (wisp gone) keeps running: only wisp's containment can end it.
 fn exec_plugin() -> ! {
@@ -528,14 +586,17 @@ fn main() {
     if let Some(code) = meta(&name, &argv) {
         std::process::exit(code);
     }
+    // claude with `--input-format stream-json` and agy take it as a stream-json `user` event on an input that stays
+    // open (ADR-0217: a follow-up may join), so only its first line is read now; grok takes it as a file
+    let streamed = name == "agy" || (name == "claude" && argv.windows(2).any(|w| w[0] == "--input-format" && w[1] == "stream-json"));
+    let mut input = std::io::stdin().lock();
     let mut prompt = String::new();
-    let _ = std::io::stdin().read_to_string(&mut prompt);
-    // agy takes it as a stream-json `user` event, grok as a file
-    if name == "agy" {
-        prompt = serde_json::from_str::<Value>(prompt.lines().next().unwrap_or(""))
-            .ok()
-            .and_then(|v| v["message"]["content"].as_str().map(str::to_owned))
-            .unwrap_or_default();
+    if streamed {
+        use std::io::BufRead as _;
+        let _ = input.read_line(&mut prompt);
+        prompt = serde_json::from_str::<Value>(prompt.trim()).ok().map(|v| user_text(&v["message"]["content"])).unwrap_or_default();
+    } else {
+        let _ = input.read_to_string(&mut prompt);
     }
     if let Some(i) = argv.iter().position(|a| a == "--prompt-file") {
         prompt = std::fs::read_to_string(argv.get(i + 1).map_or("", String::as_str)).unwrap_or_default();
@@ -579,4 +640,16 @@ fn main() {
         }
     }
     wait_ms("FAKE_LINGER");
+    // as the real CLIs: done once wisp closes the input (it does after the answer)
+    if streamed {
+        let _ = std::io::copy(&mut input, &mut std::io::sink());
+    }
+}
+
+/// A stream-json `user` message's words: agy's plain string, or Claude Code's text blocks.
+fn user_text(content: &Value) -> String {
+    content.as_str().map_or_else(
+        || content.as_array().into_iter().flatten().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n"),
+        str::to_owned,
+    )
 }

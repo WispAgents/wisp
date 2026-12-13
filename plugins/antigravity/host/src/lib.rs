@@ -82,8 +82,9 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
         program: bin.to_owned(),
         args: a,
         cwd: run.cwd.clone(),
-        // closing stdin ends the session once that turn's result is out
-        stdin: Stdin::Bytes(stdin_event(&content).into_bytes()),
+        // closing stdin ends the session once that turn's result is out; a run a follow-up may join (ADR-0217) keeps it
+        // open for one, and the runtime closes it when the turn is over
+        stdin: if run.join { Stdin::Stream(stdin_event(&content).into_bytes()) } else { Stdin::Bytes(stdin_event(&content).into_bytes()) },
         files,
         ..Launch::default()
     }
@@ -202,6 +203,11 @@ impl Harness for AntigravityHarness {
     fn driver(&self, run: &HarnessRun) -> Box<dyn RunDriver> {
         let paths = RunPaths::same(run.cwd.clone());
         driver::KitDriver::boxed(AgyParser::new(paths.clone()), paths, true)
+    }
+
+    /// ADR-0217: a follow-up is one more `user` event on the open input; agy runs it once its turn is answered
+    fn joins(&self, live: &HarnessRun) -> bool {
+        live.join
     }
 
     /// Reads Antigravity's quota windows without spending tokens (`agy -p "/usage" --output-format json`),
@@ -354,6 +360,9 @@ mod tests {
         let l = launch(&run, "agy");
         assert_eq!(l.stdin, Stdin::Bytes(b"{\"event\":\"user\",\"message\":{\"content\":\"fix the add bug\"}}\n".to_vec()));
         assert!(l.args.windows(2).any(|w| w == ["--mode", "plan"]));
+        // ADR-0217: a run a follow-up may join keeps its input open for one
+        let open = launch(&HarnessRun { join: true, ..run }, "agy");
+        assert_eq!(open.stdin, Stdin::Stream(b"{\"event\":\"user\",\"message\":{\"content\":\"fix the add bug\"}}\n".to_vec()));
         let h = AntigravityHarness::default();
         let o = ResumeOptions { resume_id: Some("c".into()), trusted: true, cwd: "/w".into(), ..ResumeOptions::default() };
         assert_eq!(
