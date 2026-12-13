@@ -13,7 +13,7 @@ import { t as own } from './i18n.ts';
 import { VIEW_ID, type SettingsParams } from './types.ts';
 import { pickPane, samePane, settingsIntent, type PaneEntry } from './nav.ts';
 import { filterSections, offeredPanes, sectionedPanes } from './phone-nav.ts';
-import { focusOf, foundSettings, harnessRows, HARNESS_ROWS, settingTarget, type FoundSetting } from './search.ts';
+import { deviceRows, focusOf, foundSettings, harnessRows, HARNESS_ROWS, settingTarget, type FoundSetting } from './search.ts';
 import './i18n/lazy.ts';
 
 /** What the frame reads: every registered pane and a translator (titles are other plugins' keys). */
@@ -88,6 +88,8 @@ export function SettingsView(props: { readonly client: PluginClient; readonly pa
   // and each harness's detail rows in Settings → Agents (harness audit r2): "cursor model" opens Agents on Cursor
   const searchable = (): FoundSetting[] => [
     ...(declared() ?? []),
+    // this device's own rows (Voice): no plugin declares them, so the list above never has them
+    ...(panes().some((e) => e.pane.id === 'general') ? deviceRows(own) : []),
     ...(panes().some((e) => e.pane.id === 'agents') ? harnessRows(
           deps.harnesses?.() ?? [],
           HARNESS_ROWS.map((k) => own(k)),
