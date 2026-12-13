@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Machines says how to add a computer, both ways.** *Add a computer* now starts with **Through your grid**: install
+  wisp on the other computer (the wisp app for macOS, Windows or Linux, or `npm install -g wisp-agents`), sign in there
+  with the same account, and it shows up here. **Over SSH** is the second way, one click away. The list is grouped by
+  how wisp reaches each computer (*On your account*, *Over SSH*), the dialog keeps one height while you switch panes,
+  your grid's own addresses are no longer offered as SSH machines, and *Sign in and add it* is now just **Sign in**.
+
+### Fixed
+
+- **Another computer on your account shows up without a restart.** A computer you sign in on elsewhere now appears in
+  Machines and *Run on* within half a minute (it used to wait until this wisp restarted or signed in again), and one
+  removed from the grid leaves the list instead of staying there for good.
+
 ## [1.0.0-alpha.42] - 2026-12-13
 
 ### Added
