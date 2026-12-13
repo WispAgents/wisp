@@ -5,8 +5,7 @@
 
 import type { PluginClient } from '@wisp/client';
 import type { ShellContext } from './contract.ts';
-import { BUILT_IN_KEYS, candidates, imeArtifact, matches } from './keys.ts';
-import type { Registry } from './registry.ts';
+import { BUILT_IN_KEYS, candidates, imeArtifact, matches, type Owned } from './keys.ts';
 import type { ShellWindow } from './shell.tsx';
 
 // a title renamed in place is `plaintext-only` (audit A review: ⌫ there opened Delete, E marked the task done)
@@ -26,7 +25,7 @@ function onControl(e: KeyboardEvent): boolean {
   return (e.key === 'Enter' || e.key === ' ') && typeof el?.closest === 'function' && el.closest('button, a[href], [role="button"], [role="menuitem"], [role="option"], summary') !== null;
 }
 
-export function installKeys(w: ShellWindow, ctx: ShellContext, registry: Registry, clientOf: (plugin: string) => PluginClient): () => void {
+export function installKeys(w: ShellWindow, ctx: ShellContext, registry: { readonly shortcuts: () => readonly Owned[] }, clientOf: (plugin: string) => PluginClient): () => void {
   const guard = (e: Event): void => {
     if (imeArtifact(e as KeyboardEvent)) e.stopImmediatePropagation();
   };

@@ -788,6 +788,14 @@ export interface ShellContext {
    * until then (and with no list plugin), so a borrower shows nothing rather than a card of its own. */
   readonly taskCards?: { provide(render: (key: string) => JSX.Element): () => void; readonly render: Readable<((key: string) => JSX.Element) | undefined> };
   readonly palette: { open(query?: string): void };
+  /** added 2026-12-13 (additive, ADR-0218): the person's own keys. `defaults`: every shortcut as its plugin registered
+   *  it; `overrides`: the `shell.keys` setting ({ 'plugin:id': combo, or '' for a key taken away }); `set` writes it
+   *  whole. The keys dispatch and the ? sheet read the shortcuts with these applied. */
+  readonly keymap?: {
+    readonly defaults: Readable<readonly (ShortcutDef & { readonly plugin: string })[]>;
+    readonly overrides: Readable<Readonly<Record<string, string>>>;
+    set(next: Readonly<Record<string, string>>): Promise<void>;
+  };
   /** `run` once the first screen is drawn (ADR-0105): deferred work (a warm-up, a preload) never competes with it, and
    *  the budget gate's run never sees it. Additive (2026-11-18). */
   readonly afterFirstScreen?: (run: () => void) => void;

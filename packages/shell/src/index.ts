@@ -11,7 +11,7 @@ export { definePluginUi, defineExtension, defineView, defineSettingsPane, define
 export { createShell, type Shell, type ShellOptions, type ShellWindow } from './shell.tsx';
 export { ShellProvider, useShell, useT } from './context.tsx';
 export { Slot, Area, ExtView, useExtensions, usePluginClient } from './slot.tsx';
-export { BUILT_IN_KEYS, displayCombo, matches, parseCombo } from './keys.ts';
+export { BUILT_IN_KEYS, allowed, assign, canonical, clashes, comboOf, displayCombo, matches, parseCombo, readOverrides, rebind, refOf, type KeyOverrides, type Owned } from './keys.ts';
 export { rank as rankPalette, fuzzy, splitQuery } from './palette/match.ts';
 export { commandErrorToast } from './toasts.ts';
 export { PREPAINT_THEME, THEME_KEY, THEMES } from './theme.ts';
