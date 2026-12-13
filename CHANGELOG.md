@@ -10,6 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **wisp for Chrome on Get the app.** trywisp.dev/app.html gets a Chrome tile beside Terminal, with *Add to Chrome*
   (the Chrome Web Store) and how to connect it; trywisp.dev/app.html#chrome opens it.
 
+### Fixed
+
+- **The wisp for Chrome switch turns on.** In Settings → Chrome the switch flipped back to off right away: it saved
+  `on` where wisp expects true or false, and wisp refused it. It now saves true / false, so the switch stays on and
+  the extension can pair.
+
 ## [1.0.0-alpha.42] - 2026-12-13
 
 ### Added
