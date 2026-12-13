@@ -39,11 +39,13 @@ belongs to every app on the computer. Only the known tool caches above are in sc
   is measured.
 - **Measured like the harness disk:** one `nice -n 19 du -sk` over the folders that are there, at most every 6 h, a
   walk on Windows. Contents are never read.
-- **Never under a running build:** a cache whose tool is running (the machine's process table: `cargo`, `rustc`,
-  `pnpm`, `gradle`, `go`) or whose lock is held (`.cargo-lock` in a target dir, Gradle's `*.lck`) is skipped, and the
-  row says why. A target dir must carry `CACHEDIR.TAG`, as in ADR-0144.
-- **Reaches the user's harness** (ADR-0040): `wisp machine caches` and the `machine.caches.clean` MCP tool, so an agent
-  short of space can ask for it, with the user's yes.
+- **Never under a running build:** a cache whose tool is running (one process listing per measure and per Free:
+  `cargo`, `rustc`, `pnpm`, `gradle`, `go`, or a mark in a command line such as a Gradle daemon or a Playwright
+  browser) can't be ticked and is skipped, and the row says why. Locks aren't read: a lock file is there whether or not
+  it's held, and finding out means opening it. A target dir must carry `CACHEDIR.TAG`, as in ADR-0144.
+- **Reaches the user's harness** (ADR-0040): `wisp caches clean --ids …` from the CLI, and `caches.clean` as an MCP
+  tool for the user's own tokens. An agent's token gets no `caches:clean` (default deny), like
+  `machine.harness.clean`: freeing caches slows every build on the computer, so the user decides.
 
 ## The options
 
@@ -69,9 +71,11 @@ a second PR on B's code once the guards have run on real machines.
 
 ## Consequences
 
-- One new plugin (`plugins/caches/{api,host,ui}`), one extension point (`machine.reclaim@1`), and the cache table as
-  data that a user's plugin can extend. No new dependency.
-- Goldens for the new MCP tool and reclaim group shape. Capabilities: `proc:exec{bin:du,nice,pnpm,go,npm}` and
-  file removal under the declared folders only.
-- Tests: each cache's folders per OS and env, a cache under a running build or held lock is skipped, a link is never
-  followed, a tool command's failure keeps the folder.
+- One new plugin (`plugins/caches/{api,core,host}`, no UI of its own), one extension point (`machine.reclaim@1`, its
+  pick group `PickGroup`/`PickItem` and the `Freed` answer in `wisp-machine-api`), drawn by machine's `Pick.tsx` for
+  any plugin. No new dependency.
+- The new types' ts-rs bindings and the docs' settings schema (`caches.enabled`) are regenerated. No capability set
+  changes: `caches:clean` is the user's (`user:full`) only.
+- Tests: each cache's folders per OS and env, the shared target dir from the env or cargo's config, a cache whose tool
+  runs is busy, the home folder and anything near the root never go, emptying keeps the folder, its tag and whatever a
+  link points at, and the group's shape off and on (`plugins/caches/{core,host}`).

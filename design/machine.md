@@ -111,6 +111,27 @@ nothing opens a file, and no link is followed. What's removable is found by name
 Everything else gets the `how` line. On the owner's Mac (7 Nov): 165 GB in 7 harnesses, 150 GB of
 it Antigravity's `~/.gemini/antigravity/scratch`; the `du` took 7 s under a load of 190.
 
+## Tool caches (ADR-0219)
+
+`wisp.caches`, behind `caches.enabled` (off by default). It adds a `machine.reclaim@1` pick group (kind `cache`):
+Free up space draws any such group as rows to tick and one *Free {size}* button that runs the group's command
+(`caches.clean { ids }`) on that computer, with the ticked rows' costs beside it (`Pick.tsx`). Off, the group is its
+switch alone and nothing is measured.
+
+- **What:** cargo's shared target dir (`CARGO_TARGET_DIR`, else `[build] target-dir` in `~/.cargo/config.toml`; only
+  with its `CACHEDIR.TAG`), cargo's downloads, pnpm's store, npm, Yarn, Gradle, Playwright and Puppeteer browsers, Go's
+  build and module caches, Xcode's DerivedData, pip: each where its tool keeps it on that OS, its env override first
+  (`plugins/caches/core`). Never `~/Library/Caches` or `~/.cache` as a whole, never the home folder or anything less
+  than three levels deep.
+- **Measured** like the harness disk: one `nice -n 19 du -sk` over the folders that are there, at most every 6 h and
+  again after a Free; a walk on Windows.
+- **Busy:** one `ps -axo args=` (Windows `tasklist`) per measure and per Free: a cache whose program runs (`cargo`,
+  `pnpm`, `go`, …) or whose mark shows in a command line (a Gradle daemon, a Playwright browser) can't be ticked and
+  is kept by a Free, with why.
+- **Freeing:** pnpm's store through `pnpm store prune` (only what no project links), Go's read-only module cache
+  through `go clean -modcache`, the rest by emptying their folders (the folder and `CACHEDIR.TAG` stay, a link goes as
+  a link). `{ removed, freed, kept: [[id, why]] }`, freed measured before and after.
+
 ## The task list
 
 A running task's summary gets `res: { rss, cpu }` when its tree takes over 500 MB or 50% CPU, and
