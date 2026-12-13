@@ -181,3 +181,10 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | # | Point | Status |
 |---|---|---|
 | 1 | Marking a sandbox task done deletes it with its sandbox: save it in the db, and on reopen recreate the sandbox and the session | in PR: ADR-0203, `sandbox.keepTasks` (off by default). The task, its transcript and the harness's conversation log are saved here before the drop, plus the unpushed work (thin bundle and patch). A reply reopens it in a new sandbox. The conversation resumes exactly (Claude, Codex); other harnesses get the hand-off note (owner's pick) |
+
+## Follow-ups join the running turn, 2026-12-13
+
+| # | Point | Status |
+|---|---|---|
+| 1 | "A follow-up interrupts the session: can we just continue in the harness, if it is supported?" Build it on by default for Claude, interrupt elsewhere | in PR: ADR-0217, `runtime.followUpJoins` (on). Claude Code reads the follow-up into the turn under way (probed on 2.1.345); other harnesses interrupt as before |
+| 2 | "Add for other harness … do all of it in one PR, and check every one of them" | in PR #1526: Codex (over `codex app-server`, `turn/steer`), Antigravity (a second `user` event) and ACP agents (a second `session/prompt`) join; checked end to end with the real CLIs: Claude, Antigravity, Grok and OpenCode over ACP join; Grok `-p` and OpenCode `run` interrupt as before (no input after the prompt); Cursor has no `--input-format`; Codex's join waits on a Codex sign-in to check end to end; Copilot isn't installed here |

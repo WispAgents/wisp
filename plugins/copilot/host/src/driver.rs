@@ -55,7 +55,7 @@ impl<P: LineParser + 'static> RunDriver for KitDriver<P> {
                     };
                     self.inner.exit(&exit, now_ms, &disk, &mut events).await;
                 }
-                ParserInput::Stop | ParserInput::Reply { .. } => {}
+                ParserInput::Stop | ParserInput::Reply { .. } | ParserInput::Join(_) => {}
             }
             if self.inner.take_stop() {
                 out.stop = Some(StopHow::Terminate);

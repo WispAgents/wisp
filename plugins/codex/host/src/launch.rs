@@ -3,7 +3,7 @@
 
 use std::fmt::Write as _;
 
-use wisp_codex_core::{CodexArgs, LEAN_BASE, args, mcp_env};
+use wisp_codex_core::{AppClient, AppStart, CodexArgs, LEAN_BASE, app_server, args, mcp_env};
 use wisp_harness_kit::protocol::{FileNote, attachment_note, with_protocol};
 use wisp_runtime_api::harness::{HarnessRun, Launch, LaunchFile, Stdin};
 use wisp_runtime_api::model::Mode;
@@ -31,8 +31,36 @@ fn mode(m: Mode) -> &'static str {
     }
 }
 
-/// `developer`: this codex takes developer instructions (≥ 0.53, not Windows, none in config.toml).
+/// `developer`: this codex takes developer instructions (≥ 0.53, not Windows, none in config.toml). A run a follow-up
+/// may join (`join`, ADR-0217) runs the same over `codex app-server`, the only way into a Codex turn under way.
 pub fn launch(run: &HarnessRun, bin: &str, developer: bool) -> Launch {
+    let (exec, input) = parts(run, developer);
+    let (args, stdin) = if run.join {
+        (app_server(&exec, &input, &run.cwd).0, Stdin::Stream(AppClient::first()))
+    } else {
+        (exec, Stdin::Bytes(input.into_bytes()))
+    };
+    Launch {
+        program: bin.to_owned(),
+        args,
+        cwd: run.cwd.clone(),
+        stdin,
+        // its MCP servers' secrets (wisp's token, a connector's env) in its environment, which only this user reads,
+        // never on argv (ADR-0116, audit I IS3)
+        env: mcp_env(Some(&run.mcp_servers)),
+        files: if run.lean { vec![LaunchFile { path: LEAN_FILE.into(), contents: LEAN_BASE.into() }] } else { Vec::new() },
+        ..Launch::default()
+    }
+}
+
+/// ADR-0217: what the app-server client of a `join` run opens and starts (its thread's and turn's params).
+pub fn app_start(run: &HarnessRun, developer: bool) -> AppStart {
+    let (exec, input) = parts(run, developer);
+    app_server(&exec, &input, &run.cwd).1
+}
+
+/// `codex exec`'s argv and its stdin (the turn's input) for `run`.
+fn parts(run: &HarnessRun, developer: bool) -> (Vec<String>, String) {
     let resume = run.resume_id.as_deref().filter(|r| !r.is_empty());
     // resumed and forked threads have the protocol in their history already
     let developer = (developer && resume.is_none() && !run.system_prompt.trim().is_empty()).then_some(run.system_prompt.as_str());
@@ -78,17 +106,7 @@ pub fn launch(run: &HarnessRun, bin: &str, developer: bool) -> Launch {
         let n = images.len();
         let _ = write!(input, "\n\n({n} image{} attached to this message.)", if n > 1 { "s are" } else { " is" });
     }
-    Launch {
-        program: bin.to_owned(),
-        args: args(&a),
-        cwd: run.cwd.clone(),
-        stdin: Stdin::Bytes(input.into_bytes()),
-        // its MCP servers' secrets (wisp's token, a connector's env) in its environment, which only this user reads,
-        // never on argv (ADR-0116, audit I IS3)
-        env: mcp_env(Some(&run.mcp_servers)),
-        files: if run.lean { vec![LaunchFile { path: LEAN_FILE.into(), contents: LEAN_BASE.into() }] } else { Vec::new() },
-        ..Launch::default()
-    }
+    (args(&a), input)
 }
 
 #[cfg(test)]
@@ -142,6 +160,24 @@ mod tests {
         assert!(args.iter().any(|a| a.starts_with("hooks.PostCompact=") && a.contains("hook compacted")));
         r.mode = Mode::Edits;
         assert!(!launch(&r, "codex", true).args.iter().any(|a| a.contains("hook-trust")), "not outside Full auto");
+    }
+
+    /// ADR-0217: a run a follow-up may join is the same run over `codex app-server`: the config on its command line,
+    /// `exec`'s own flags as the thread's params, the prompt as the turn's input; its stdin starts with `initialize`.
+    #[test]
+    fn a_joinable_run_goes_over_the_app_server() {
+        let mut r = HarnessRun { mode: Mode::Auto, join: true, ..run() };
+        r.env.insert(wisp_runtime_api::points::OFFLOAD_DIR_ENV.into(), "/h/threads/out/t1".into());
+        let l = launch(&r, "codex", true);
+        assert_eq!(l.args[0], "app-server");
+        assert!(l.args.iter().any(|a| a.starts_with("developer_instructions=")), "{:?}", l.args);
+        assert!(l.args.iter().any(|a| a.starts_with("hooks.PreToolUse=")), "{:?}", l.args);
+        assert!(!l.args.iter().any(|a| a.starts_with("--") || a == "exec" || a == "-m"), "no exec flag: {:?}", l.args);
+        let Stdin::Stream(first) = &l.stdin else { panic!("its input stays open: {:?}", l.stdin) };
+        assert!(String::from_utf8_lossy(first).contains("\"method\":\"initialize\""));
+        let s = app_start(&r, true);
+        assert_eq!((s.prompt.as_str(), s.full, s.hook_trust, s.cwd.as_str()), ("fix the add bug", true, true, r.cwd.as_str()));
+        assert_eq!(launch(&run(), "codex", true).args[0], "exec", "without join, exec as before");
     }
 
     #[test]

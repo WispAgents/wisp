@@ -249,6 +249,11 @@ pub enum HarnessEvent {
     Background {
         tasks: Vec<String>,
     },
+    /// a user message the CLI took from its input, as it echoes it (Claude Code's `--replay-user-messages`): a follow-up
+    /// that joined the running turn is read here (ADR-0217). Additive (2026-12-13).
+    UserMessage {
+        text: String,
+    },
     Result(TurnResult),
 }
 

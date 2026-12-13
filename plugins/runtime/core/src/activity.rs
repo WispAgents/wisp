@@ -457,7 +457,8 @@ pub fn apply(head: &mut Head, ev: &HarnessEvent) -> Effect {
                 return Effect::Waiting(waiting_step(tasks));
             }
         }
-        HarnessEvent::Approval { .. } => {}
+        // a follow-up that joined the turn, as the CLI took it: the drive matches it (ADR-0217); the step was written when it was sent
+        HarnessEvent::Approval { .. } | HarnessEvent::UserMessage { .. } => {}
         HarnessEvent::Result { text, is_error, stopped, stats, auth_failed, background, background_agents, stop_reason, .. } => {
             // Its subagents are still at work: whatever it said, it isn't done; their reports come back into this run
             // and the answer after them ends the turn (v1 #775: a goal is checked on that one, not this).

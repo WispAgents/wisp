@@ -1,6 +1,6 @@
 // A follow-up while the task works, with Settings → Follow-ups on Queue (v1 composer.js queueing, queued.js; F-comp-24).
 import { expect, test } from 'vitest';
-import { followUp, queuedOps, btw, btwDrop, btwOf, btwQuestion } from '../src/frame/commands.ts';
+import { followUp, joinsRunningTurn, queuedOps, btw, btwDrop, btwOf, btwQuestion } from '../src/frame/commands.ts';
 import { field, optimisticOf, patchOps, patchValue, peekReader, wireOf } from './command.ts';
 
 test('a queued reply goes in the queue at once, not as a new turn, and the peer is told to queue_v1_queue_reply', () => {
@@ -59,4 +59,19 @@ test('a new question to an archived task brings it back to the list at once_v1_u
   const ops = patchOps(optimisticOf(followUp)(reader, { id: 'p:s1', text: 'one more thing', turnId: 'p:t9', idx: 3, at: 9 }));
   expect(ops).toContainEqual({ op: 'replace', path: '/archived', value: false });
   expect(ops).toContainEqual({ op: 'replace', path: '/state', value: 'running' });
+});
+
+// ADR-0217: a plain follow-up to a turn that may be joined goes into that turn: no turn of its own appears (the server
+// writes it as a step of the running one); a follow-up with a harness, mode, attachment or slash command still does.
+test('a follow-up that joins the running turn draws no turn of its own_adr_0217', () => {
+  const turns = (joins: boolean) => [{ id: 't1', session_id: 's1', status: 'running', body: { ext: { 'wisp.runtime': joins ? { joins: true } : {} } } }];
+  const base = (joins: boolean) => ({ list: ((e: string) => () => (e === 'turn' ? turns(joins) : [])) as never });
+  const plain = { id: 'p:s1', text: 'also the tests', turnId: 'p:t2', idx: 1, at: 2 };
+  expect(joinsRunningTurn(base(true), plain)).toBe(true);
+  expect(joinsRunningTurn(base(false), plain)).toBe(false);
+  expect(joinsRunningTurn(base(true), { ...plain, text: '/compact' })).toBe(false);
+  expect(joinsRunningTurn(base(true), { ...plain, mode: 'plan' })).toBe(false);
+  expect(joinsRunningTurn(base(true), { ...plain, run: { model: 'm2' } })).toBe(false);
+  expect(joinsRunningTurn(base(true), { ...plain, attachments: [{}] })).toBe(false);
+  expect(joinsRunningTurn({}, plain)).toBe(false);
 });

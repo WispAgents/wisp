@@ -834,7 +834,10 @@ pub async fn reply(c: &Client, f: &Flags, args: &[String], limit: Duration) -> R
     let r = c.cmd("runtime.followUp", a).await.map_err(CliError::not_found)?;
     if !f.wait {
         // an interrupting follow-up says so (audit I3: "✓ queued" was printed for one that stopped the running turn)
-        let said = if r.get("interrupts") == Some(&json!(true)) {
+        // ADR-0217: it went into the turn under way, which carries on with it
+        let said = if r.get("joins") == Some(&json!(true)) {
+            "  ✓ sent: it joins the running turn, which carries on with it (--queue waits behind it instead)"
+        } else if r.get("interrupts") == Some(&json!(true)) {
             "  ✓ sent: it interrupts the running turn and goes next (--queue waits behind it instead)"
         } else if r.get("queued").is_some_and(|v| !v.is_null() && *v != json!(false)) {
             "  ✓ queued"
