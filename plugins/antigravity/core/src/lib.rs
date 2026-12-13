@@ -244,6 +244,8 @@ pub struct AgyParser {
     shown: HashSet<String>,
     saw_result: bool,
     session: Option<String>,
+    /// the user messages agy read (`user_input` steps): the first is the prompt
+    inputs: usize,
 }
 
 impl AgyParser {
@@ -264,6 +266,15 @@ impl AgyParser {
         self.session_from(&s["conversation_id"], out);
         let done = s["state"] == "DONE";
         let idx = js::string(&s["step_index"]);
+        // ADR-0217: a message agy read after the prompt is a follow-up written to its open input (it reads one once its
+        // turn is answered, and runs it as the next): its step names no text, so the echo is the oldest one sent
+        if s["step_type"] == "user_input" && done {
+            self.inputs += 1;
+            if self.inputs > 1 {
+                out.push(HarnessEvent::UserMessage { text: String::new() }.into());
+            }
+            return;
+        }
         if s["step_type"] == "agent_response" {
             let t = self.text.entry(idx).or_default();
             t.push_str(&js::str(&s["text_delta"]));

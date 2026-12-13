@@ -94,7 +94,7 @@ test('a_setting_opens_the_pane_that_draws_its_row_whoever_declares_it', () => {
   expect(settingTarget({ key: 'worktrees.makeAhead', owner: 'wisp.worktrees' }, panes)).toEqual({ pane: 'general' });
   // runtime.contextPeek (ADR-0208) too, beside Keep running
   expect(settingTarget({ key: 'runtime.contextPeek', owner: 'wisp.runtime' }, panes)).toEqual({ pane: 'general' });
-  expect(PANE_OF_KEY.size).toBe(23);
+  expect(PANE_OF_KEY.size).toBe(24);
 });
 
 // doc924a review: a hit that lands on Agents lights its row too: a harness detail row by the key Agents puts on it

@@ -75,7 +75,8 @@ export function shownSteps<S extends Pick<TranscriptStepRow, 'kind'>>(steps: rea
 /** The actions a turn's steps count: what the agent did (its words and the harness's wait lines aside). The working
  *  panel's "N actions" and the clusters' "used N tools" count the same way (R3-09). */
 export function actionCount(steps: readonly Pick<TranscriptStepRow, 'kind'>[]): number {
-  return steps.filter((x) => x.kind !== 'text' && !isWaitStep(x)).length;
+  // your words in the turn (an answer, a follow-up that joined it: ADR-0217) are no action of the agent's
+  return steps.filter((x) => x.kind !== 'text' && x.kind !== 'answer' && !isWaitStep(x)).length;
 }
 
 /** A cluster's line: what it counts, or (only wait lines in it) the latest of them as the harness said it. */

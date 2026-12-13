@@ -7,6 +7,8 @@
 //!   after it. The next message you send (or Send now) carries the queue on.
 //! - Interrupting needs a conversation to resume: before the agent reports one, a follow-up queues.
 //! - An interrupting follow-up goes ahead of what is queued, but after earlier interrupting ones.
+//! - A follow-up that would interrupt a run that can take it mid-turn joins that turn instead (ADR-0217): it never
+//!   enters the queue, and the host puts it back at the front if the run ends before the CLI took it.
 //! - A CLI that only lingers after its result has nothing to wait for: the follow-up goes now.
 //! - A held turn goes first: what you send while one waits queues behind it.
 //! - wisp's own queued items (reports back, repairs) are not yours to edit or merge.
@@ -33,6 +35,7 @@ pub struct Queue<'a> {
 
 /// A follow-up as it arrives.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)] // four independent facts about one follow-up, each read once by `follow_up`
 pub struct Incoming {
     pub item: QueueItem,
     /// the sender asked to wait in the queue rather than interrupt
@@ -41,6 +44,9 @@ pub struct Incoming {
     pub has_extras: bool,
     /// the guard said it would cross the user's line: keep it as a held turn
     pub hold: bool,
+    /// the running turn can take it mid-turn (ADR-0217: `runtime.followUpJoins`, a harness that can, a plain prompt
+    /// from you, a turn you started): where it would interrupt, it joins that turn
+    pub join: bool,
 }
 
 /// What the host does with a follow-up.
@@ -54,6 +60,8 @@ pub enum Plan {
     Queued { ahead: usize },
     /// it went to the front (after earlier interrupting ones); interrupt the run
     Interrupt,
+    /// it joins the running turn (ADR-0217): not queued; the host hands it to the run
+    Join(QueueItem),
     /// keep it as a held turn
     Hold(QueueItem),
 }
@@ -100,7 +108,7 @@ pub fn run_for_follow_up(run: Run, from_queue: bool) -> Run {
 /// A follow-up arrives (v1 `reply`). `asking`: the task has an open ask; `last_held`: its last turn is
 /// held. Edits the queue and says what to do.
 pub fn follow_up(q: &mut Queue<'_>, run: Run, asking: bool, last_held: bool, inc: Incoming) -> Decision {
-    let Incoming { item, mut queue, has_extras, hold } = inc;
+    let Incoming { item, mut queue, has_extras, hold, join } = inc;
     let you = from_you(by(&item));
     let cancel_after = by(&item) != Some("compact");
     // You're back: a queue a Stop held carries on after this one.
@@ -146,6 +154,9 @@ pub fn follow_up(q: &mut Queue<'_>, run: Run, asking: bool, last_held: bool, inc
             q.items.push(item);
             mk(Plan::Queued { ahead: q.items.len() - 1 }, release_held, false)
         }
+        // it can go into the turn under way: no conversation id needed, nothing cut short (ADR-0217); behind follow-ups
+        // that already wait to interrupt, it waits with them, so none goes ahead of one sent before it
+        Run::Running { .. } if join && front(q.items) == 0 => mk(Plan::Join(item), release_held, false),
         // it would interrupt, but can't yet (no conversation to resume, or a follow-up's own turn runs): it waits as an
         // interrupting one, so one sent after it never goes ahead of it (audit I3: I, 1, 9, 15 … ran out of order)
         Run::Running { resumable: false } => {

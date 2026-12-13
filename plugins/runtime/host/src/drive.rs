@@ -23,6 +23,8 @@ use crate::run::Ctl;
 use crate::runtime::Runtime;
 use crate::sys::ProcSys;
 
+mod join;
+
 /// How long a CLI may keep running after it reported its result (v1 `LINGER_MS`).
 pub const LINGER: Duration = Duration::from_secs(3);
 /// stderr kept for an exit without a result.
@@ -107,6 +109,11 @@ pub(crate) struct Drive {
     pub parkable: bool,
     /// what hides the task's secrets in each line before anything reads it (`runtime.redact@1`, ADR-0190)
     redact: Vec<Arc<dyn wisp_runtime_api::points::Redact>>,
+    /// ADR-0217: follow-ups written to the CLI for this turn that it hasn't echoed as taken yet (`join.rs`)
+    pub joined: Vec<wisp_runtime_api::model::QueueItem>,
+    /// ADR-0217: a result that came while a follow-up written to the CLI wasn't taken yet: the CLI takes it as its next
+    /// turn, which this turn carries on with; kept to end the turn with if it never does (by `JOIN_WAIT`)
+    pub held: Option<(Effect, Instant)>,
 }
 
 /// `lines` with the task's secrets hidden: the one place a run's output enters wisp, so a value it was given never
@@ -155,6 +162,7 @@ impl Runtime {
             let ended = self.drive_turn(&mut d, &mut *driver, &p.handle, &mut p.rx, &mut ctl, &sys, &run).await;
             if ended == Ended::LetGo
                 && d.parkable
+                && d.joined.is_empty()
                 && run.run.keep_running
                 && self.keep_running()
                 && p.handle.running()
@@ -210,6 +218,8 @@ impl Runtime {
             changes_told: 0,
             redact: self.host.redactors(),
             parkable: false,
+            joined: Vec::new(),
+            held: None,
         }
     }
 
@@ -273,6 +283,10 @@ impl Runtime {
                             let out = self.feed(driver, input, sys).await;
                             if self.apply(d, out, handle).await && linger.is_none() {
                                 linger = Some(Instant::now() + linger_for(keep, d));
+                                // ADR-0217: a CLI whose input stayed open only for follow-ups to join reads no more
+                                if run.run.join && !keep {
+                                    handle.close_stdin();
+                                }
                             }
                         }
                         // armed once, when it starts waiting: a watcher's silence, or its CLI's chatter, moves nothing
@@ -290,6 +304,15 @@ impl Runtime {
                         linger.get_or_insert_with(|| Instant::now() + linger_for(keep, d));
                     }
                 }
+                () = tokio::time::sleep_until(d.held.as_ref().map_or_else(Instant::now, |h| h.1)), if d.held.is_some() && !d.finished => {
+                    // ADR-0217: the CLI never took the follow-up after its answer: the turn ends with that answer, the
+                    // process goes, and the follow-up goes back to the queue
+                    tracing::info!(task = %d.sid, "runtime: the CLI didn't take the follow-up after its answer: the turn ends");
+                    if let Some((e, _)) = d.held.take() {
+                        self.finish(d, e).await;
+                    }
+                    linger.get_or_insert_with(|| Instant::now() + LINGER);
+                }
                 () = tokio::time::sleep_until(in_place.unwrap_or_else(Instant::now)), if in_place.is_some() && !d.finished => {
                     in_place = None;
                     tracing::info!(task = %d.sid, "runtime: the CLI didn't end its turn on the interrupt: it is stopped");
@@ -301,7 +324,15 @@ impl Runtime {
                     }
                 }
                 c = ctl.recv() => match c {
-                    Some(Ctl::Interrupt) if in_place.is_none() && !d.finished && run.interrupt.is_some() && handle.running() => {
+                    // the turn's answer is in: the follow-up waits in `joining`, which the run's release queues first
+                    Some(Ctl::Join(_) | Ctl::Release) if d.finished => return Ended::LetGo,
+                    Some(Ctl::Join(item)) => {
+                        if in_place.is_none() && handle.running() {
+                            self.join_turn(d, handle, driver, sys, *item).await;
+                        }
+                    }
+                    // a CLI with a follow-up it hasn't taken would run it after the interrupt: it is stopped instead
+                    Some(Ctl::Interrupt) if in_place.is_none() && !d.finished && run.interrupt.is_some() && handle.running() && d.joined.is_empty() => {
                         // ADR-0183: the CLI ends its turn and stays for the follow-up that interrupted it
                         if let Some(b) = &run.interrupt
                             && handle.write(b.clone()).is_ok()
@@ -320,7 +351,6 @@ impl Runtime {
                             let _ = handle.kill().await;
                         }
                     }
-                    Some(Ctl::Release) if d.finished => return Ended::LetGo,
                     Some(Ctl::Release) | None => {}
                 },
                 () = tokio::time::sleep_until(linger.unwrap_or_else(Instant::now)), if linger.is_some() => return Ended::LetGo,
@@ -357,6 +387,12 @@ impl Runtime {
         let tail: String = d.stderr.chars().rev().take(STDERR_TAIL).collect::<Vec<_>>().into_iter().rev().collect();
         let exit =
             Exit { code: exit.code, signal: exit.signal, stderr: tail.trim().to_owned(), stopped: stopping, stop_requested: stopping };
+        // ADR-0217: it exited after an answer, before it took the follow-up: that answer ends the turn
+        if !d.finished
+            && let Some((e, _)) = d.held.take()
+        {
+            self.finish(&mut d, e).await;
+        }
         if !d.finished {
             let out = self.feed(driver, ParserInput::Exit(&exit), sys).await;
             self.apply(&mut d, out, handle).await;
@@ -380,6 +416,7 @@ impl Runtime {
         // the shared buffer stays open for the other turns: this one's last lines commit now
         d.coal.flush().await;
         self.env_remember(&d.sid, &d.head.env_values);
+        self.unjoin(&mut d);
         self.release_run(&d.sid).await;
         self.peeked(&d.tid);
     }
@@ -413,6 +450,9 @@ impl Runtime {
             if d.finished {
                 break;
             }
+            if let wisp_runtime_api::harness::HarnessEvent::UserMessage { text } = ev {
+                join::took(d, text);
+            }
             match activity::apply(&mut d.head, ev) {
                 Effect::Append(a) => {
                     // a tool's result is something to read now (and the next step waits on it): no window
@@ -427,6 +467,10 @@ impl Runtime {
                     d.pending.push(step);
                 }
                 Effect::Limits(limits) => self.limits(d, limits),
+                // ADR-0217: an answer before the CLI took a follow-up written to it: it runs that next, in this turn
+                e @ Effect::Finish { is_error: false, stopped: false, .. } if !d.joined.is_empty() => {
+                    d.held = Some((e, Instant::now() + join::JOIN_WAIT));
+                }
                 e @ Effect::Finish { .. } => {
                     self.publish(d, true);
                     self.finish(d, e).await;
