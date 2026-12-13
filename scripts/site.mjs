@@ -256,11 +256,13 @@ const OS_ICON = {
   linux: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="13.5" rx="6.5" ry="8" fill="currentColor"/><ellipse cx="12" cy="15.5" rx="4" ry="5.2" fill="var(--card)"/><circle cx="10" cy="8.5" r="1.1" fill="var(--card)"/><circle cx="14" cy="8.5" r="1.1" fill="var(--card)"/><path d="M10.4 10.5h3.2L12 12.3z" fill="#f1b52b"/><ellipse cx="8.5" cy="21.5" rx="2.6" ry="1.1" fill="#f1b52b"/><ellipse cx="15.5" cy="21.5" rx="2.6" ry="1.1" fill="#f1b52b"/></svg>',
   android: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 10.5a7 7 0 0 1 14 0z"/><path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M7.3 4.2l1.4 2.3M16.7 4.2l-1.4 2.3"/><circle cx="9.3" cy="8.2" r=".9" fill="var(--card)"/><circle cx="14.7" cy="8.2" r=".9" fill="var(--card)"/><rect x="5" y="11.5" width="14" height="8" rx="1.6" fill="currentColor"/><rect x="8" y="18" width="2.4" height="4" rx="1.2" fill="currentColor"/><rect x="13.6" y="18" width="2.4" height="4" rx="1.2" fill="currentColor"/></svg>',
   iphone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.8"/><path d="M10.5 5h3"/></svg>',
+  chrome: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="3.6"/><path d="M12 8.4h8.6M8.9 13.8 4.6 6.3M15.1 13.8l-4.3 7.6"/></svg>',
   terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 10 3 2.5L7 15M12.5 15H17"/></svg>',
 };
 
 const DOCS_URL = '/docs/';
 const DL = 'https://github.com/WispAgents/wisp/releases/latest/download';
+const CHROME_STORE = 'https://chromewebstore.google.com/detail/wisp-for-chrome/pnminmohebafbidjhichmlomijbphckd';
 const GRID = 'https://grid.trywisp.dev';
 // Book a demo: a Cal.com event (cal.com/<user>/<event>). Cal.com emails the owner each booking with its time and
 // puts it on their calendar. Every header, the home page's section and the footer open its booking page in a new tab
@@ -939,9 +941,9 @@ function waitlistForm(where) {
 
 /** The dock's platforms, in its order on a computer (a phone puts Android and iPhone first, in CSS). Each key is also
  * the page's hash for it: trywisp.dev/app.html#linux opens Linux. */
-const PLATFORMS = [['mac', 'macOS', 'desk'], ['windows', 'Windows', 'desk'], ['linux', 'Linux', 'desk'], ['android', 'Android', 'phone'], ['iphone', 'iPhone', 'phone'], ['terminal', 'Terminal', 'term']];
+const PLATFORMS = [['mac', 'macOS', 'desk'], ['windows', 'Windows', 'desk'], ['linux', 'Linux', 'desk'], ['android', 'Android', 'phone'], ['iphone', 'iPhone', 'phone'], ['terminal', 'Terminal', 'term'], ['chrome', 'Chrome', 'chrome']];
 /** Other names a shared link may use for a platform. */
-const OS_ALIAS = { macos: 'mac', osx: 'mac', win: 'windows', ios: 'iphone', cli: 'terminal', tui: 'terminal' };
+const OS_ALIAS = { macos: 'mac', osx: 'mac', win: 'windows', ios: 'iphone', cli: 'terminal', tui: 'terminal', extension: 'chrome', browser: 'chrome' };
 /** Before paint: which platform the reader is on (or the hash names), so the dock and its panel draw already picked.
  * #desktop and #phone (older links, the home page's) pick the reader's own computer or phone. */
 const OS_HEAD = `<script>try{var r=document.documentElement,n=navigator,u=n.userAgent,p=(n.userAgentData&&n.userAgentData.platform)||n.platform||'',K=${JSON.stringify(PLATFORMS.map(([k]) => k))},A=${JSON.stringify(OS_ALIAS)},h=location.hash.slice(1).toLowerCase(),h=A[h]||h,o=/iPhone|iPad|iPod/.test(u)||(/Mac/.test(p)&&n.maxTouchPoints>1)?'iphone':/Android/.test(u)?'android':/Win/.test(p)?'windows':/Linux|CrOS|X11/.test(p)?'linux':'mac',ph=o==='android'||o==='iphone';r.dataset.os=K.indexOf(h)>=0?h:h==='phone'?(ph?o:'android'):h==='desktop'?(ph?'mac':o):o}catch(e){}</script>`;
@@ -1000,7 +1002,7 @@ function appPage() {
   <header class="get-head" data-where="hero">
     <p class="eyebrow">Get the app</p>
     <h1>Pick your screen</h1>
-    <p class="lede">One Wisp Agents, everywhere you work: your computer, your phone, your terminal. We picked the one you’re on.</p>
+    <p class="lede">One Wisp Agents, everywhere you work: your computer, your phone, your terminal, your browser. We picked the one you’re on.</p>
   </header>
   <div class="dock" role="tablist" aria-label="Platform">${dock}</div>
   <div class="panes">
@@ -1036,6 +1038,18 @@ function appPage() {
 <span class="s">✓</span> fixed · 1 file · tests pass</pre>
     <p class="small muted">A command just failed? The agent gets the command, its exit code, its output and your folder, with secrets masked. <a href="/docs/guides/run/terminal-context/">How it works</a>.</p></div>
   </div>
+  <div class="pane" id="pane-chrome" role="tabpanel" aria-labelledby="tab-chrome">
+    <div class="pane-text">
+      <p class="eyebrow">Browser extension · Chrome</p>
+      <h2>Point at it, don’t describe it</h2>
+      <p class="muted">wisp for Chrome starts a task from any web page: click a button, drag an area or take the whole page, write what you want. The agent gets the page’s address, the element’s HTML, its styles and a screenshot.</p>
+      <div class="pane-cta"><a class="btn primary big" href="${CHROME_STORE}" data-dl="chrome-extension">${OS_ICON.chrome}Add to Chrome</a></div>
+      <p class="small muted">Needs Wisp Agents on your computer: turn it on in Settings → Chrome, then press <b>Connect to wisp</b> in the extension. <a href="/docs/guides/run/wisp-for-chrome/">How it works</a>.</p>
+      ${share('chrome', 'Chrome')}
+    </div>
+    <div class="pane-shot">${deskShot('chrome-pick', 'wisp for Chrome on a landing page: the headline picked, and a New task box beside it with a prompt, the project and Claude Code', { sizes: '(max-width: 880px) 92vw, 620px' })}
+    <p class="small muted">Works on your dev server, your staging site or any page; <code>localhost:5173</code> remembers its own project.</p></div>
+  </div>
   </div>
   <details class="alldl" id="all">
     <summary>Every download: macOS, Windows, Linux, Homebrew, checksums</summary>
@@ -1049,8 +1063,8 @@ function appPage() {
 ${DOCK_JS}`;
   return page({
     path: '/app.html',
-    title: 'Download Wisp Agents — macOS, Windows, Linux & Phone',
-    description: 'Download the Wisp Agents desktop app for macOS, Windows and Linux, or get the iPhone and Android apps. Follow your agents anywhere.',
+    title: 'Download Wisp Agents — macOS, Windows, Linux, Phone & Chrome',
+    description: 'Download the Wisp Agents desktop app for macOS, Windows and Linux, get the iPhone and Android apps, or add wisp for Chrome. Follow your agents anywhere.',
     crumbs: [['Get the app', '/app.html']],
     body,
     head: OS_HEAD,

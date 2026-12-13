@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **wisp for Chrome on Get the app.** trywisp.dev/app.html gets a Chrome tile beside Terminal, with *Add to Chrome*
+  (the Chrome Web Store) and how to connect it; trywisp.dev/app.html#chrome opens it.
+
 ## [1.0.0-alpha.42] - 2026-12-13
 
 ### Added
