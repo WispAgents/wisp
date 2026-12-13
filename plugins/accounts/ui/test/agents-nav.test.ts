@@ -2,7 +2,7 @@
 // its state dot; the search narrows by a harness's name and by the settings its detail holds; nothing left: an empty
 // list; the pick stays while the search hides it.
 import { expect, test } from 'vitest';
-import { GENERAL, modelProblem, navItems, shownItem, type NavHarness, type NavRows } from '../src/agents-nav.ts';
+import { ADD, GENERAL, modelProblem, navItems, shownItem, type NavHarness, type NavRows } from '../src/agents-nav.ts';
 
 const ROWS: NavRows = {
   general: { label: 'General', rows: ['GitHub', 'git', 'Lean Claude Code runs', 'Re-check'] },
@@ -48,4 +48,10 @@ test('the_pick_survives_a_search_that_hides_it_and_a_kept_model_it_no_longer_off
   expect(modelProblem('', models, false), 'Default is always offered').toBeUndefined();
   expect(modelProblem('gpt-1', models, false)).toBe('unknown');
   expect(modelProblem('gpt-1', models, true), 'still checking: not yet an error').toBeUndefined();
+});
+
+test('the_pickers_set_up_another_agent_opens_on_the_add_item_other_plugins_give_the_list', () => {
+  const items = [...navItems(HS, '', ROWS), { id: 'x:acp.add' }];
+  expect(shownItem(items, ADD), 'Set up another agent…: the add item, not General').toBe('x:acp.add');
+  expect(shownItem(navItems(HS, '', ROWS), ADD), 'no plugin adds one: the list opens as usual').toBe(GENERAL);
 });
