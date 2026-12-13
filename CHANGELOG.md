@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Set up another agent… opens on Add an agent.** The row at the end of the agent picker opened Settings → Agents on
+  General; it now opens with Add an agent already picked.
+
 ## [1.0.0-alpha.42] - 2026-12-13
 
 ### Added
