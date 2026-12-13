@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **This computer → Space lists your agents' own folders again.** *Harness data* shows how much Claude Code, Codex,
+  Cursor, opencode, Antigravity, Copilot CLI and Grok keep on disk, folder by folder, with each CLI's own way to keep
+  less, and **Remove** clears their crash dumps over an hour old and Claude Code's stale `claude-*-cwd` temp files.
+  The section was in the page but never filled since v2. On Windows it now has sizes too (v1 had none there).
+
 ## [1.0.0-alpha.42] - 2026-12-13
 
 ### Added

@@ -209,6 +209,20 @@ impl Harness for CodexHarness {
     fn info(&self) -> &HarnessInfo {
         &self.info
     }
+    /// v1 harness-disk.js: `~/.codex` (or `CODEX_HOME`) and the Codex app's folder, with their Crashpads.
+    fn folders(&self, q: &wisp_runtime_api::harness::FolderQuery) -> Option<wisp_runtime_api::harness::HarnessFolders> {
+        let home = q.var("CODEX_HOME").map_or_else(|| q.home(&[".codex"]), str::to_owned);
+        let mut parts = vec![wisp_runtime_api::harness::FolderPart::new("Codex", home.clone())];
+        parts.extend(q.app_support(&["Codex"]).map(|p| wisp_runtime_api::harness::FolderPart::new("Codex app", p)));
+        let mut crash = vec![q.join(&home, &["Crashpad"])];
+        crash.extend(q.app_support(&["Codex", "Crashpad"]));
+        Some(wisp_runtime_api::harness::HarnessFolders {
+            parts,
+            crash,
+            cwd: Vec::new(),
+            how: "Codex keeps every session and its logs (sessions/, logs_*.sqlite) with no limit of its own: archive old threads in Codex, or remove old sessions/ folders with Codex closed.".into(),
+        })
+    }
     fn vendor(&self) -> Option<&str> {
         Some("openai")
     }

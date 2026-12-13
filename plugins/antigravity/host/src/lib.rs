@@ -145,6 +145,19 @@ impl Harness for AntigravityHarness {
     fn info(&self) -> &HarnessInfo {
         &self.info
     }
+    /// v1 harness-disk.js: `~/.gemini` and the Antigravity app's folder; its `crashes/` folders and Crashpad.
+    fn folders(&self, q: &wisp_runtime_api::harness::FolderQuery) -> Option<wisp_runtime_api::harness::HarnessFolders> {
+        let mut parts = vec![wisp_runtime_api::harness::FolderPart::new("Antigravity", q.home(&[".gemini"]))];
+        parts.extend(q.app_support(&["Antigravity"]).map(|p| wisp_runtime_api::harness::FolderPart::new("Antigravity app", p)));
+        let mut crash = vec![q.home(&[".gemini", "antigravity", "crashes"]), q.home(&[".gemini", "antigravity-cli", "crashes"])];
+        crash.extend(q.app_support(&["Antigravity", "Crashpad"]));
+        Some(wisp_runtime_api::harness::HarnessFolders {
+            parts,
+            crash,
+            cwd: Vec::new(),
+            how: "Antigravity keeps its agents’ scratch folders, conversations and browser recordings under ~/.gemini/antigravity: delete old conversations in Antigravity.".into(),
+        })
+    }
 
     fn detect<'a>(&'a self, sys: &'a dyn HarnessSys) -> BoxFuture<'a, HarnessFound> {
         Box::pin(async move {

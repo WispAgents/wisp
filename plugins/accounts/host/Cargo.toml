@@ -17,6 +17,7 @@ tokio.workspace = true
 tracing.workspace = true
 wisp-git-api.workspace = true
 wisp-machines-api.workspace = true
+wisp-machine-api.workspace = true
 wisp-kernel.workspace = true
 wisp-runtime-api.workspace = true
 wisp-accounts-api.workspace = true

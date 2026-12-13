@@ -198,6 +198,17 @@ impl Harness for CursorHarness {
     fn info(&self) -> &HarnessInfo {
         &self.info
     }
+    /// v1 harness-disk.js: `~/.cursor` and the Cursor app's folder, with its Crashpad.
+    fn folders(&self, q: &wisp_runtime_api::harness::FolderQuery) -> Option<wisp_runtime_api::harness::HarnessFolders> {
+        let mut parts = vec![wisp_runtime_api::harness::FolderPart::new("Cursor agent", q.home(&[".cursor"]))];
+        parts.extend(q.app_support(&["Cursor"]).map(|p| wisp_runtime_api::harness::FolderPart::new("Cursor app", p)));
+        Some(wisp_runtime_api::harness::HarnessFolders {
+            parts,
+            crash: q.app_support(&["Cursor", "Crashpad"]).into_iter().collect(),
+            cwd: Vec::new(),
+            how: "Cursor keeps chats and extensions here: delete old chats in Cursor, and remove extensions you don’t use from its Extensions view.".into(),
+        })
+    }
     fn login(&self) -> Option<&HarnessLogin> {
         Some(&self.login)
     }

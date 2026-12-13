@@ -97,15 +97,16 @@ root). A pid it can't read keeps its RSS; perl missing or failing: all RSS, and 
 `server/harness-disk.js`. Per harness, its own folders: `~/.claude` (or `CLAUDE_CONFIG_DIR`),
 Cowork's VM (`~/Library/Application Support/Claude/vm_bundles`), `/tmp/claude-<uid>`; `~/.codex`
 (or `CODEX_HOME`) and the Codex app's folder; `~/.cursor` and the Cursor app's; opencode's data and
-cache (XDG); `~/.gemini` (Antigravity) and its app's; `~/.copilot`; `~/.grok`. Only folders that
-are there, in one `du -sk`, at most every 6 h (a removal measures again), never while the machine is
-short, and never on Windows (no du). Those folders hold sign-ins: nothing opens a file. What's
-removable is found by name and `lstat` only:
+cache (XDG); `~/.gemini` (Antigravity) and its app's; `~/.copilot`; `~/.grok`. In v2 each harness
+plugin declares its own (`Harness::folders`) and wisp.accounts measures them (`machine.harnessDisk@1`,
+`plugins/accounts/host/src/disk.rs`). Only folders that are there, in one `nice -n 19 du -sk`, at most every
+6 h (a removal measures again); on Windows a walk off the async threads. Those folders hold sign-ins:
+nothing opens a file, and no link is followed. What's removable is found by name and `lstat` only:
 
 - crash dumps over an hour old: a `Crashpad`'s `completed/`, `pending/`, `new/`, and Antigravity's
   `crashes/` folders (Claude, Codex, Cursor, Antigravity);
-- Claude Code's `claude-<hex>-cwd` temp files in `/tmp` and the OS temp folder, over a day old and
-  named by no running process.
+- `<harness id>-<hex>-cwd` temp files (Claude Code's `claude-<hex>-cwd`) in `/tmp` and the OS temp folder,
+  over a day old and named by no process a run left running.
 
 Everything else gets the `how` line. On the owner's Mac (7 Nov): 165 GB in 7 harnesses, 150 GB of
 it Antigravity's `~/.gemini/antigravity/scratch`; the `du` took 7 s under a load of 190.
