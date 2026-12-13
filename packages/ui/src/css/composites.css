@@ -28,7 +28,9 @@
     /* the time's width past v1's 26px (--k-time-w: the row's ResizeObserver, composites/time-width.ts) */
     --k-time-x: max(0px, var(--k-time-w, 26px) - 26px);
     /* the mark's column fits a project's two-letter badge (owner 2026-12-11: letters in place of v1's 10px dot) */
-    grid-template-columns: var(--size-icon-lg) minmax(0, 1fr) auto;
+    /* the pills' column gives way like the title's (minmax(0, auto)): a long chip truncates instead of running off the
+       row's edge (owner 2026-12-14: a run chip cut mid-word) */
+    grid-template-columns: var(--size-icon-lg) minmax(0, 1fr) minmax(0, auto);
     grid-template-rows: auto;
     column-gap: 10px;
     row-gap: 1px;
@@ -108,8 +110,14 @@
     flex-wrap: nowrap;
     justify-content: flex-end;
     gap: 2px 6px;
+    min-width: 0;
     min-height: 19px;
     padding-inline-start: 0;
+  }
+  /* a chip marked shrink (a run's `Deploy site · run #4821`) gives way to its ellipsis when the line is short; the
+     status pill, a PR's `#812` and the time stay whole */
+  [data-kit='list-row'][data-layout='feed'] > [data-kit='list-row-pills'] [data-kit='tone-chip'][data-shrink] {
+    flex: 0 1 auto;
   }
   /* nothing on the second line (ListRow oneLine): the pills' cell, which holds only the time pinned in the corner, sits
      on the title's line, so no empty line opens between the title and the run line (v1; QA round 3 #6) */

@@ -39,6 +39,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task row's run chip no longer runs off the row.** A long workflow name (`Deploy site to Cloudflare Pages · run
+  #4819`) was cut mid-word at the sidebar's edge; it now ends in an ellipsis inside its chip, the PR chip beside it stays
+  whole, and the tooltip leads with the full name.
 - **Settings → Secrets no longer lists wisp's own keys as yours.** Connector sign-ins (`connector:linear:oauth`) and
   machine keys showed in the list with a Remove that would sign the connector out. They fold into one read-only
   *Kept by wisp* row now, and `secrets.remove`, `secrets.setRef` and the new `secrets.set` refuse any name that isn't

@@ -14,6 +14,8 @@ export interface ToneChipProps extends KitProps {
   /** pulse the dot: checks are still running */
   readonly live?: boolean;
   readonly pressed?: boolean;
+  /** Give way first on a short line (a row's run chip): its label ends in an ellipsis; other chips stay whole. */
+  readonly shrink?: boolean | undefined;
   readonly title?: string;
   readonly onClick?: () => void;
 }
@@ -28,6 +30,7 @@ export function ToneChip(props: ToneChipProps): JSX.Element {
       data-part={props.part ?? 'ui.tone-chip'}
       data-tone={props.tone ?? 'neutral'}
       data-pressed={flag(props.pressed)}
+      data-shrink={flag(props.shrink)}
       aria-pressed={props.pressed === undefined ? undefined : props.pressed}
       onClick={(e) => {
         e.stopPropagation(); // a chip on a row opens its pane, not the row
