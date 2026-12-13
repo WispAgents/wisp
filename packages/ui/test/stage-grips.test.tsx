@@ -1,9 +1,13 @@
 // Owner's desktop test 2026-11-17 #17, #18: the sidebar button did nothing and neither the task list nor the side panel
 // could be resized. The stage draws the list hidden (v1 body.side-hidden) and both grips drag (v1 split.js #splitGrip,
 // panel.js .pn-grip): the width follows the pointer and is reported once more as it's let go.
-import { describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 import { Stage } from '../src/index.ts';
 import { mount } from './helpers.tsx';
+import { gripDrag } from '../src/app/grip-drag-load.ts';
+
+// the app's preloadControls() fetches the drag once the first screen is up (ADR-0216); a press before that: stage-grips-early
+beforeAll(() => gripDrag.load());
 
 function stage(o: { hidden?: boolean; side?: boolean; list?: (px: number, done: boolean) => void; panel?: (px: number, done: boolean) => void }): HTMLElement {
   return mount(() => (

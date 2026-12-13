@@ -16,7 +16,7 @@ import { useRailCard } from './RailCard.tsx';
 import { usePlatform } from '../platform/PlatformLook.tsx';
 import { ProjectSelect, type ProjectSelectProps } from './ProjectSelect.tsx';
 import { phoneStage } from './phone-stage-load.ts';
-import { drag } from './grip-drag.ts';
+import { drag } from './grip-drag-load.ts';
 
 export type StagePage = 'list' | 'main';
 

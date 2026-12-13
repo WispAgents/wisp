@@ -12,7 +12,7 @@ import { completionOf, suggestedFollowUps } from './follow-ghost.ts';
 import { promptKeys, sentStore } from './prompt-keys.ts';
 import { draftValue, replyDraft } from './drafts.ts';
 import { setGoal, setMode } from './commands.ts';
-import { usePromptMenu } from './prompt-menu.ts';
+import { usePromptMenu } from './prompt-menu-lazy.ts';
 import { useAttachments } from './attach.ts';
 import { useMic } from './dictate.ts';
 import type { PickOptions } from '../platform/types.ts';

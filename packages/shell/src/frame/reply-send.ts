@@ -19,7 +19,7 @@ import type { usePluginClient } from '../slot.tsx';
 import type { SessionRow } from '../rows.ts';
 import { upload, type useAttachments } from './attach.ts';
 import { mergePending } from './pending.ts';
-import type { usePromptMenu } from './prompt-menu.ts';
+import type { usePromptMenu } from './prompt-menu-lazy.ts';
 import type { TurnRow } from './task-rows.ts';
 
 type Shell = ReturnType<typeof useShell>;
