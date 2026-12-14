@@ -26,6 +26,10 @@ impl Doc {
     pub fn commits(&self) -> Vec<&str> {
         self.doc.get("commits").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect()
     }
+    /// Its pull request (a URL), when it has one.
+    pub fn pr(&self) -> Option<&str> {
+        self.doc.get("pr").and_then(Value::as_str).filter(|p| !p.is_empty())
+    }
     pub fn title(&self) -> &str {
         self.doc.get("title").and_then(Value::as_str).unwrap_or_default()
     }
@@ -45,13 +49,19 @@ pub fn find<'a>(all: &'a [Doc], id: &str) -> Option<&'a Doc> {
     it.next().is_none().then_some(one)
 }
 
-/// The tasks a commit is for: its trailers (a short id resolved), else the task files that list it.
+/// The tasks a commit is for: its trailers (a short id resolved), else the task files that list it, else the
+/// tasks whose PR it was merged from (`(#N)` on a squash; a task's `pr` is only ever one of this repo's).
 pub fn tasks_of_commit(all: &[Doc], sha: &str, message: &str) -> Vec<String> {
     let named: Vec<String> = repo::trailers(message).into_iter().map(|t| find(all, &t).map_or(t, |d| d.id().to_owned())).collect();
     if !named.is_empty() {
         return named;
     }
-    all.iter().filter(|d| d.commits().contains(&sha)).map(|d| d.id().to_owned()).collect()
+    let listed: Vec<String> = all.iter().filter(|d| d.commits().contains(&sha)).map(|d| d.id().to_owned()).collect();
+    if !listed.is_empty() {
+        return listed;
+    }
+    let Some(n) = repo::pr_number(message) else { return Vec::new() };
+    all.iter().filter(|d| d.pr().is_some_and(|p| repo::is_pr(p, n))).map(|d| d.id().to_owned()).collect()
 }
 
 /// A file's lines by task: (total, by hand, [(task, lines)] most first).
@@ -159,6 +169,16 @@ mod tests {
         assert_eq!(tasks_of_commit(&all, "s1", "x\n\nWisp-Task: 01a1bc12ab34"), ["01a1bc12ab34ffff"]);
         assert_eq!(tasks_of_commit(&all, "s2", "no trailer"), ["01a1bc12ab34ffff"], "a backfilled task lists its commits");
         assert!(tasks_of_commit(&all, "s3", "by hand").is_empty());
+    }
+
+    #[test]
+    fn a_squashed_commit_resolves_to_the_task_of_its_pr() {
+        let mut t = d("01a1bc12ab34ffff", &[], &[], 1);
+        t.doc["pr"] = json!("https://github.com/acme/app/pull/7");
+        let all = [t, d("02b2", &[], &[], 2)];
+        assert_eq!(tasks_of_commit(&all, "s1", "fix: login (#7)"), ["01a1bc12ab34ffff"]);
+        assert!(tasks_of_commit(&all, "s1", "fix: other (#8)").is_empty(), "another PR is by hand");
+        assert_eq!(tasks_of_commit(&all, "s1", "fix (#7)\n\nWisp-Task: 02b2"), ["02b2"], "a trailer wins");
     }
 
     #[test]

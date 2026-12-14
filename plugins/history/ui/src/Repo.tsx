@@ -67,7 +67,7 @@ const filterOf = (q: string): { grep?: string; path?: string } => {
   return w.endsWith('/') || (w.includes('/') && !w.includes(' ')) ? { path: w } : { grep: w };
 };
 
-export default function Repo(props: { readonly client: PluginClient; readonly params: { project?: string } }): JSX.Element {
+export default function Repo(props: { readonly client: PluginClient; readonly params: { project?: string; task?: string } }): JSX.Element {
   const c = props.client;
   const shell = useShell();
   const nav = useSignal(shell.nav);
@@ -106,7 +106,8 @@ export default function Repo(props: { readonly client: PluginClient; readonly pa
     () => (project() ? ([peer(), project()?.path ?? '', asked()] as const) : undefined),
     ([p, repo, words]) => c.run(list, { peer: p, repo, ...filterOf(words) }).catch((): RepoTask[] => []),
   );
-  const [open, setOpen] = createSignal<string | undefined>(undefined);
+  // ⌘K's "who changed this" opens a saved task's report straight away
+  const [open, setOpen] = createSignal<string | undefined>(props.params.task);
   const [shown] = createResource(
     () => (open() && project() ? ([peer(), project()?.path ?? '', open() ?? ''] as const) : undefined),
     ([p, repo, id]) => c.run(report, { peer: p, repo, id }).catch(() => undefined),

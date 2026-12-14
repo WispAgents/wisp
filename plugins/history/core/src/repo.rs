@@ -58,6 +58,48 @@ pub fn trailers(message: &str) -> Vec<String> {
     message.lines().filter_map(|l| l.trim().strip_prefix(TRAILER)).map(|r| r.trim().to_owned()).filter(|r| !r.is_empty()).collect()
 }
 
+/// The pull request a commit came from, as GitHub writes it on main: a squash's subject ends in `(#N)`, a merge's
+/// reads `Merge pull request #N from …`. Most commits on main carry no trailer (a squash keeps the PR's title, not
+/// its commits' trailers), so this is how a task's PR names its commits.
+pub fn pr_number(message: &str) -> Option<u64> {
+    let subject = message.lines().next().unwrap_or_default().trim();
+    let num = |s: &str| s.parse::<u64>().ok().filter(|n| *n > 0);
+    if let Some(rest) = subject.strip_prefix("Merge pull request #") {
+        return num(rest.split_whitespace().next().unwrap_or_default());
+    }
+    let inner = subject.strip_suffix(')')?;
+    let (_, n) = inner.rsplit_once("(#")?;
+    num(n)
+}
+
+/// The `host/owner/repo` a remote or a PR URL is of, lowercased, so a task's PR is matched to the repo being
+/// blamed and #7 of another repo never is: `git@github.com:Acme/App.git`, `https://github.com/acme/app`,
+/// `https://github.com/acme/app/pull/7` and `ssh://git@github.com/acme/app.git` are all `github.com/acme/app`.
+pub fn remote_slug(url: &str) -> Option<String> {
+    let u = url.trim();
+    let u = u.split_once("/pull/").map_or(u, |(r, _)| r);
+    let rest = match u.split_once("://") {
+        Some((_, r)) => r.to_owned(),
+        // scp-like `user@host:owner/repo`; a bare path (`/home/me/app`, `../app`) is no remote
+        None if u.contains(':') && !u.starts_with('/') && !u.starts_with('.') => u.replacen(':', "/", 1),
+        None => return None,
+    };
+    let rest = rest.rsplit_once('@').map_or(rest.as_str(), |(_, r)| r);
+    let rest = rest.trim_end_matches('/').trim_end_matches(".git");
+    let parts: Vec<&str> = rest.split('/').filter(|p| !p.is_empty()).collect();
+    let [host, path @ ..] = parts.as_slice() else { return None };
+    if path.len() < 2 {
+        return None;
+    }
+    let host = host.split_once(':').map_or(*host, |(h, _)| h);
+    Some(format!("{host}/{}", path.join("/")).to_lowercase())
+}
+
+/// Whether `pr` (a task's PR: its URL, or `#N`) is pull request `n`.
+pub fn is_pr(pr: &str, n: u64) -> bool {
+    pr == format!("#{n}") || pr.trim_end_matches('/').ends_with(&format!("/pull/{n}"))
+}
+
 /// The report as markdown: each answer's prompt, its hero and markdown blocks, then the files.
 pub fn report_md(title: &str, report: &Value) -> String {
     let mut out = format!("# {title}\n");
@@ -204,6 +246,33 @@ mod tests {
             &json!({ "answers": [{ "prompt": "do it", "blocks": [{ "type": "hero", "title": "Done", "summary": "it works" }] }], "files": ["src/a.rs"] }),
         );
         assert!(md.contains("## do it") && md.contains("**Done**: it works") && md.contains("- `src/a.rs`"), "{md}");
+    }
+
+    #[test]
+    fn a_commit_names_its_pull_request() {
+        assert_eq!(pr_number("fix(ui): a run chip truncates (#1539)\n\nbody (#12)"), Some(1539));
+        assert_eq!(pr_number("Merge pull request #42 from acme/fix-login\n\nFix login"), Some(42));
+        assert_eq!(pr_number("fix: see (#12) for why"), None, "only at the subject's end");
+        assert_eq!(pr_number("body only\n\n(#7)"), None, "only the subject");
+        assert_eq!(pr_number("fix (#0)"), None);
+        assert_eq!(pr_number("fix (#abc)"), None);
+        assert_eq!(pr_number(""), None);
+        assert!(is_pr("https://github.com/acme/app/pull/7", 7) && is_pr("#7", 7));
+        assert!(!is_pr("https://github.com/acme/app/pull/17", 7), "not a suffix of another number");
+        let want = Some("github.com/acme/app".to_owned());
+        for u in [
+            "git@github.com:Acme/App.git",
+            "https://github.com/acme/app",
+            "https://github.com/acme/app.git/",
+            "https://github.com/acme/app/pull/7",
+            "ssh://git@github.com:22/acme/app.git",
+            "https://user:tok@github.com/acme/app.git",
+        ] {
+            assert_eq!(remote_slug(u), want, "{u}");
+        }
+        assert_eq!(remote_slug("/home/me/app"), None, "a local path has no host/owner/repo");
+        assert_eq!(remote_slug(r"C:\x\app"), None);
+        assert_ne!(remote_slug("https://github.com/acme/app2"), want);
     }
 
     /// A task run on Windows has `C:\…` folders in its spec: the task file reads back with every backslash (a

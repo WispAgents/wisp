@@ -7,6 +7,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Find the task behind a file, a line, a PR or a commit from ⌘K.** Type `src/auth/login.ts`, `login.ts:42`,
+  `#1539` or a commit's sha in ⌘K: **Who changed it** lists the tasks behind it, each saying what it did there
+  (*Created PR #1539*, *Edited this file · 40 lines still there*, *Wrote line 42*, *Made commit 50c27a7*) and where
+  it lives (*on this computer*, or *saved in the repo*). A task you ran opens as itself; one only the repo's `.wisp/`
+  holds opens its saved report.
+- **`wisp blame` knows the tasks you ran, with nothing saved.** It used to name only tasks saved in `.wisp/tasks/` or
+  commits with a `Wisp-Task:` trailer, and a squash merge keeps neither, so on most repos every line read "by hand".
+  Now the tasks this computer ran count too: a commit squashed or merged from a task's PR (`… (#1539)`) is that
+  task's, with its title, what was asked and its PR, and only PRs of the repo's own `origin` count. The same in
+  `wisp blame`, the TUI's why-gutter and your agent's `wisp_blame` tool; without wisp running, saved tasks with a PR
+  are matched the same way.
 - **Set your own keyboard shortcuts.** In Settings → Keyboard shortcuts, click a key and press the one you want. If
   another action already has it, the row says which one and offers **Override** (the key moves here and the other
   action is left without one) or **Discard**. Changed keys are marked, with **Reset** on the row and **Reset all** at

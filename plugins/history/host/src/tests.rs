@@ -23,6 +23,8 @@ macro_rules! fake_cmd {
 fake_cmd!(Get, "runtime.get");
 fake_cmd!(SetExt, "runtime.setExt");
 fake_cmd!(Turns, "runtime.turns");
+fake_cmd!(List, "runtime.list");
+fake_cmd!(Spec, "runtime.spec");
 /// `share.preview`, under the real one's permission.
 struct Preview;
 impl Command for Preview {
@@ -95,6 +97,24 @@ impl Plugin for Runtime {
             async move { r }
         });
         s.command::<Turns, _, _>(|_c, _call, _a| async { Ok(json!([])) });
+        // the real runtime.list's rows: t1 with PR #7 of acme/app, and a task of another repo with its own #7
+        let title = self.1.clone();
+        s.command::<List, _, _>(move |_c, _call, _a| {
+            let row = |id: &str, title: &str, pr: &str| {
+                let mut r =
+                    wisp_runtime_api::model::Summary { id: id.into(), title: title.into(), agent: "claude".into(), ..Default::default() };
+                r.fields.insert("pr".into(), json!({ "number": 7, "url": pr, "state": "MERGED" }));
+                r
+            };
+            let rows = vec![
+                row("01a1bc12ab34cdef0123456789abcdef", &title.lock().unwrap(), "https://github.com/acme/app/pull/7"),
+                row("02b2bc12ab34cdef0123456789abcdef", "Elsewhere", "https://github.com/other/app/pull/7"),
+            ];
+            async move { Ok(serde_json::to_value(rows).unwrap()) }
+        });
+        s.command::<Spec, _, _>(|_c, _call, _a| async {
+            Ok(serde_json::to_value(wisp_runtime_api::spec::TaskSpec { prompt: "fix the login".into(), ..Default::default() }).unwrap())
+        });
         Ok(())
     }
 }
@@ -360,6 +380,44 @@ async fn a_user_blame_source_answers() {
     k.call(Caller::user(), "history.track", track()).await.unwrap();
     let b = k.call(Caller::user(), "history.blame", json!({ "target": "math.js", "repo": d.display().to_string() })).await.unwrap();
     assert_eq!((b["lines"].clone(), b["tasks"][0]["task"].clone()), (json!(7), json!("01a1bc12ab34cdef0123456789abcdef")), "{b}");
+}
+
+/// No `.wisp/` file and no trailer (a squash keeps neither): blame still names the task this computer ran, by the PR
+/// its commit was merged from, and only a PR of this repo's `origin`.
+#[tokio::test(flavor = "multi_thread")]
+async fn blame_names_a_local_task_by_its_squashed_pr() {
+    let d = dir("local", "", true);
+    git(&d, &["remote", "add", "origin", "git@github.com:Acme/App.git"]);
+    let k = kernel(&d, &Arc::new(Mutex::new("Fix the login".into())), true, &Kept::default()).await;
+    std::fs::write(d.join("code.txt"), "one\ntwo\n").unwrap();
+    git(&d, &["add", "code.txt"]);
+    git(&d, &["commit", "-qm", "fix: the login (#7)"]);
+    let sha = git(&d, &["rev-parse", "HEAD"]).trim().to_owned();
+    let repo = d.display().to_string();
+    let b = k.call(Caller::user(), "history.blame", json!({ "target": "code.txt", "repo": repo, "byLine": true })).await.unwrap();
+    let t = &b["tasks"][0];
+    assert_eq!(
+        (t["task"].clone(), t["title"].clone(), t["local"].clone(), t["tracked"].clone(), t["file"].clone()),
+        (json!("01a1bc12ab34cdef0123456789abcdef"), json!("Fix the login"), json!(true), json!(false), Value::Null),
+        "{b}"
+    );
+    assert_eq!(
+        (t["pr"].clone(), t["prompt"].clone(), b["byHand"].clone()),
+        (json!("https://github.com/acme/app/pull/7"), json!("fix the login"), json!(0)),
+        "{b}"
+    );
+    assert_eq!(b["tasks"].as_array().unwrap().len(), 1, "the other repo's #7 isn't this one: {b}");
+    assert_eq!(b["byLine"][0]["why"], "fix the login", "{b}");
+    // the task's own answer: the commit its PR landed as, though no trailer names it
+    let b = k.call(Caller::user(), "history.blame", json!({ "target": "01a1bc12ab34", "repo": repo })).await.unwrap();
+    assert_eq!((b["kind"].clone(), b["tasks"][0]["what"]["commits"].clone()), (json!("task"), json!([sha])), "{b}");
+    let b = k.call(Caller::user(), "history.blame", json!({ "target": "#7", "repo": repo })).await.unwrap();
+    assert_eq!(b["tasks"][0]["task"], "01a1bc12ab34cdef0123456789abcdef", "{b}");
+    // a commit by hand stays by hand
+    std::fs::write(d.join("code.txt"), "one\ntwo\nthree\n").unwrap();
+    git(&d, &["commit", "-qam", "tweak"]);
+    let b = k.call(Caller::user(), "history.blame", json!({ "target": "code.txt", "repo": repo })).await.unwrap();
+    assert_eq!((b["byHand"].clone(), b["tasks"][0]["what"]["lines"].clone()), (json!(1), json!(2)), "{b}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -8,7 +8,7 @@
   "kind": "plugin",
   "server": { "builtin": "wisp_history" },
   "provides": { "history.store": { "version": "1.0.0" }, "history.blame": { "version": "1.0.0" } },
-  "permissions": ["runtime:get", "runtime:spec", "runtime:turns", "runtime:setExt", "runtime:create", "share:make", "proc:exec{bin:*}"],
+  "permissions": ["runtime:get", "runtime:list", "runtime:spec", "runtime:turns", "runtime:setExt", "runtime:create", "share:make", "proc:exec{bin:*}"],
   "activation": ["onStartup"],
   "contributes": {
     "commands": [
