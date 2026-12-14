@@ -8,6 +8,7 @@
 //! beside it in ~100 ms pieces, and a stop. The first ever downloads the model (`loading` with its progress).
 
 mod engine;
+mod install;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -123,7 +124,7 @@ impl State {
             let _ = tx.try_send(Ev::Loading(0.0));
         }
         *lock(&self.downloading) = Some(0.0);
-        let r = engine::install(&self.ctx, &self.proc, &self.home.join("voice").join("bin")).await;
+        let r = install::install(&self.ctx, &self.proc, &self.home.join("voice").join("bin")).await;
         *lock(&self.downloading) = None;
         r?;
         self.bin().ok_or_else(no_engine)

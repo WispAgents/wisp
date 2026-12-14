@@ -6699,7 +6699,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-voice"
-version = "1.0.0-alpha.42"
+version = "1.0.0-alpha.43"
 dependencies = [
  "serde_json",
  "sha2",
@@ -6711,7 +6711,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-voice-api"
-version = "1.0.0-alpha.42"
+version = "1.0.0-alpha.43"
 dependencies = [
  "serde",
  "serde_json",
