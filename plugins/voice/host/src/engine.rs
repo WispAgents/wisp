@@ -234,7 +234,6 @@ pub async fn fetch(proc: &Proc, ctx: &Ctx, bin: &Path, models: &Path, on: impl F
     }
 }
 
-
 /// Where the release keeps the engine (`WISP_VOICE_RELEASE` for a test's server).
 const RELEASES: &str = "https://github.com/WispAgents/wisp/releases/download";
 

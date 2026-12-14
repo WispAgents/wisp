@@ -82,7 +82,7 @@ impl State {
     fn bin(&self) -> Option<PathBuf> {
         let exe = std::env::current_exe().ok();
         let env = std::env::var("WISP_VOICE_BIN").ok();
-        let path = wisp_proc::search_path().and_then(|p| p.into_string().ok()).or_else(|| std::env::var("PATH").ok());
+        let path = wisp_proc::search_path().and_then(|p| p.into_string().ok());
         engine_bin(&self.home, exe.as_deref(), env.as_deref(), path.as_deref())
     }
 

@@ -18,8 +18,8 @@
 //! `wisp-voice fetch <models>`: downloads the models (checked by sha256), one `{"progress":0..1}` line at a time.
 
 use sherpa_onnx::{
-    OfflineModelConfig, OfflineMoonshineModelConfig, OfflineRecognizer, OfflineRecognizerConfig, SileroVadModelConfig,
-    VadModelConfig, VoiceActivityDetector,
+    OfflineModelConfig, OfflineMoonshineModelConfig, OfflineRecognizer, OfflineRecognizerConfig, SileroVadModelConfig, VadModelConfig,
+    VoiceActivityDetector,
 };
 use std::collections::HashMap;
 use std::io::{BufRead, Read, Write};
@@ -83,8 +83,7 @@ fn threads() -> i32 {
 fn recognizer(models: &Path) -> Result<OfflineRecognizer, String> {
     let d = models.join(MOONSHINE);
     let p = |f: &str| Some(d.join(f).to_string_lossy().into_owned());
-    let mut c = OfflineRecognizerConfig::default();
-    c.model_config = OfflineModelConfig {
+    let model_config = OfflineModelConfig {
         moonshine: OfflineMoonshineModelConfig {
             encoder: p("encoder_model.ort"),
             merged_decoder: p("decoder_model_merged.ort"),
@@ -94,6 +93,7 @@ fn recognizer(models: &Path) -> Result<OfflineRecognizer, String> {
         num_threads: threads(),
         ..Default::default()
     };
+    let c = OfflineRecognizerConfig { model_config, ..Default::default() };
     OfflineRecognizer::create(&c).ok_or_else(|| "the speech model didn't load".to_owned())
 }
 
@@ -154,7 +154,17 @@ struct Session {
 
 impl Session {
     fn new(models: &Path) -> Result<Self, String> {
-        Ok(Self { vad: vad(models)?, kept: String::new(), open: Vec::new(), open_at: 0, fed: 0, decoded_at: 0, said: String::new(), speaking: false, loud_until: 0 })
+        Ok(Self {
+            vad: vad(models)?,
+            kept: String::new(),
+            open: Vec::new(),
+            open_at: 0,
+            fed: 0,
+            decoded_at: 0,
+            said: String::new(),
+            speaking: false,
+            loud_until: 0,
+        })
     }
 
     fn feed(&mut self, samples: &[f32]) {
@@ -244,7 +254,7 @@ fn read_input(tx: &mpsc::Sender<In>) {
                     let _ = tx.send(In::Gone);
                     return;
                 }
-                let pcm = buf.chunks_exact(2).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32_768.0).collect();
+                let pcm = buf.as_chunks::<2>().0.iter().map(|b| f32::from(i16::from_le_bytes(*b)) / 32_768.0).collect();
                 In::Audio(id, pcm)
             }
             _ => continue,
@@ -392,4 +402,3 @@ fn fetch(models: &Path) -> Result<(), String> {
     say(&serde_json::json!({ "progress": 1.0 }));
     Ok(())
 }
-

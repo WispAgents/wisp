@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Voice types your words as you speak.** With Voice on, the words show up in the prompt box while you talk (first
+  words in about a third of a second) and the rest is in by the time you press Stop, with punctuation. It's wisp's own
+  speech engine, running on the computer wisp runs on rather than a cloud service, and it works in every browser (Firefox too)
+  and the app. The first press downloads it once (about 120 MB, shown as *Getting voice N%*). Settings → General →
+  Voice → *Heard by* switches back to your device's own recognizer. English for now.
 - **Set your own keyboard shortcuts.** In Settings → Keyboard shortcuts, click a key and press the one you want. If
   another action already has it, the row says which one and offers **Override** (the key moves here and the other
   action is left without one) or **Discard**. Changed keys are marked, with **Reset** on the row and **Reset all** at
