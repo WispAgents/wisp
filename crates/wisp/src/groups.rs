@@ -20,7 +20,7 @@ pub struct Where {
     pub user_home: PathBuf,
 }
 
-pub const DEFAULT: [&str; 66] = [
+pub const DEFAULT: [&str; 67] = [
     "cli",
     "events",
     "threads",
@@ -50,6 +50,7 @@ pub const DEFAULT: [&str; 66] = [
     "terminal",
     "lsp",
     "machine",
+    "caches",
     "machines",
     "grid-client",
     "crew",
@@ -206,6 +207,8 @@ fn add(g: PluginGroup, name: &str, at: &Where) -> PluginGroup {
         "lsp" => g.add(wisp_lsp::LspPlugin),
         #[cfg(feature = "machine")]
         "machine" => g.add(wisp_machine::MachinePlugin),
+        #[cfg(feature = "caches")]
+        "caches" => g.add(wisp_caches::CachesPlugin),
         #[cfg(feature = "machines")]
         "machines" => g.add(wisp_machines::MachinesPlugin),
         #[cfg(feature = "events")]
@@ -335,6 +338,7 @@ pub fn in_build(name: &str) -> bool {
         "terminal" => cfg!(feature = "terminal"),
         "lsp" => cfg!(feature = "lsp"),
         "machine" => cfg!(feature = "machine"),
+        "caches" => cfg!(feature = "caches"),
         "machines" => cfg!(feature = "machines"),
         "events" => cfg!(feature = "events"),
         "threads" => cfg!(feature = "threads"),

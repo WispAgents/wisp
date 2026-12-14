@@ -246,7 +246,10 @@ pub struct FolderPart {
     pub path: String,
 }
 
-/// The folders it keeps on disk (This Mac → harness disk, v1 harness-disk.js).
+/// The folders it keeps on disk (This Mac → harness disk, v1 harness-disk.js). `parts`: what's measured, each folder
+/// that's there. `crash`: where its crash dumps go (a `Crashpad` folder's `completed/`, `pending/` and `new/`, or a
+/// folder of dumps); dumps over an hour old may go. `cwd`: folders it drops `<harness id>-<hex>-cwd` temp files in;
+/// those over a day old that no running process names may go. `how`: the CLI's own way to keep less.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HarnessFolders {
     pub parts: Vec<FolderPart>,
@@ -256,10 +259,58 @@ pub struct HarnessFolders {
     pub how: String,
 }
 
+/// What a harness's folders depend on, read once by the host that measures them (wisp.accounts' harness disk).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FolderQuery {
     pub home: String,
+    /// `darwin`, `win32` or `linux`: paths come out as that OS writes them
     pub platform: String,
     pub env: BTreeMap<String, String>,
+    /// the temp folders (`/tmp` and the OS's own), none on Windows
     pub tmps: Vec<String>,
+    /// the user's id where the OS has one (Claude Code's `/tmp/claude-<uid>`)
+    pub uid: Option<u32>,
+}
+
+impl FolderQuery {
+    /// `parts` joined under `base` with the platform's separator.
+    pub fn join(&self, base: &str, parts: &[&str]) -> String {
+        let sep = if self.platform == "win32" { '\\' } else { '/' };
+        let mut out = base.trim_end_matches(sep).to_owned();
+        for p in parts {
+            out.push(sep);
+            out.push_str(p);
+        }
+        out
+    }
+    /// `parts` under the home folder.
+    pub fn home(&self, parts: &[&str]) -> String {
+        self.join(&self.home, parts)
+    }
+    /// An env override that is set and not empty.
+    pub fn var(&self, key: &str) -> Option<&str> {
+        self.env.get(key).map(String::as_str).filter(|v| !v.is_empty())
+    }
+    /// `parts` under `~/Library/Application Support` on macOS (a desktop app's own folder); nothing elsewhere.
+    pub fn app_support(&self, parts: &[&str]) -> Option<String> {
+        (self.platform == "darwin").then(|| {
+            let mut all = vec!["Library", "Application Support"];
+            all.extend_from_slice(parts);
+            self.home(&all)
+        })
+    }
+    /// `$XDG_DATA_HOME`, else `~/.local/share`.
+    pub fn xdg_data(&self) -> String {
+        self.var("XDG_DATA_HOME").map_or_else(|| self.home(&[".local", "share"]), str::to_owned)
+    }
+    /// `$XDG_CACHE_HOME`, else `~/.cache`.
+    pub fn xdg_cache(&self) -> String {
+        self.var("XDG_CACHE_HOME").map_or_else(|| self.home(&[".cache"]), str::to_owned)
+    }
+}
+
+impl FolderPart {
+    pub fn new(label: &str, path: String) -> Self {
+        Self { label: label.to_owned(), path }
+    }
 }

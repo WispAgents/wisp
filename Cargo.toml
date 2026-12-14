@@ -135,6 +135,8 @@ wisp-devices-api = { path = "plugins/devices/api" }
 wisp-devices-core = { path = "plugins/devices/core" }
 wisp-machine-api = { path = "plugins/machine/api" }
 wisp-machine-core = { path = "plugins/machine/core" }
+wisp-caches-api = { path = "plugins/caches/api" }
+wisp-caches-core = { path = "plugins/caches/core" }
 # channels, its transports, mcp, connectors (owned by the channels agent)
 wisp-channels-api = { path = "plugins/channels/api" }
 wisp-channels-core = { path = "plugins/channels/core" }

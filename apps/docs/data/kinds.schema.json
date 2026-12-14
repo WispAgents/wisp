@@ -1506,6 +1506,10 @@
           "description": "Window notices: say when a usage window changed length or resets early",
           "type": "boolean"
         },
+        "caches.enabled": {
+          "description": "Tool caches: show the caches your tools make again in Free up space, and free the ones you pick",
+          "type": "boolean"
+        },
         "channels.acceptChannels": {
           "description": "Accept tasks from channels: messages routed here through wisp Cloud (“on this computer …”) may start tasks. Switch it on at this computer.",
           "type": "boolean"
