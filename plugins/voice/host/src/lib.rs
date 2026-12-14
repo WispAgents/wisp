@@ -1,0 +1,406 @@
+//! wisp.voice (ADR-0220): speech to text on the user's own computer, the same for every frontend and every harness.
+//!
+//! The speech runs in `wisp-voice` (plugins/voice/engine), a process of its own: its runtime (ONNX Runtime) and its
+//! model (~200 MB in memory) never live in the wisp binary or the server. It starts on the first dictation, answers
+//! every dictation after it at once, and stops after [`IDLE`] without one, so an idle wisp holds none of it.
+//!
+//! One dictation is an SSE stream (`GET /voice/:id`) that carries the words while the user speaks, the audio `POSTed`
+//! beside it in ~100 ms pieces, and a stop. The first ever downloads the model (`loading` with its progress).
+
+mod engine;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::Duration;
+
+use serde_json::json;
+use tokio::sync::mpsc;
+use wisp_kernel::http::{Response, Route, sse_frame};
+use wisp_kernel::{Ctx, Manifest, Plugin, Result, Setup, WireError};
+use wisp_proc::Proc;
+use wisp_voice_api::{Install, LISTEN, NoArgs, PLUGIN_ID, Status, VoiceStatus};
+
+pub use engine::{Ev, parse_line};
+
+/// The engine stops after this long with no dictation: an idle wisp keeps no speech model in memory.
+const IDLE: Duration = Duration::from_secs(180);
+/// The largest audio piece a POST may carry: 2 s (a client sends 100 ms; a slow network may bundle a few).
+const MAX_AUDIO: usize = 64_000;
+
+#[derive(Debug)]
+pub struct VoicePlugin;
+
+pub(crate) struct State {
+    pub(crate) ctx: Ctx,
+    pub(crate) proc: Proc,
+    pub(crate) home: PathBuf,
+    pub(crate) engine: tokio::sync::Mutex<Option<Arc<engine::Engine>>>,
+    /// the model's download, 0..1, while it runs (one at a time)
+    pub(crate) downloading: Mutex<Option<f64>>,
+    pub(crate) fetching: tokio::sync::Mutex<()>,
+}
+
+type Slot = Arc<OnceLock<Arc<State>>>;
+
+fn state(slot: &Slot) -> Result<Arc<State>> {
+    slot.get().cloned().ok_or_else(|| WireError::unavailable("wisp.voice is starting"))
+}
+
+pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The engine's file name on this platform.
+fn exe_name() -> &'static str {
+    if cfg!(windows) { "wisp-voice.exe" } else { "wisp-voice" }
+}
+
+/// Where `wisp-voice` is: `WISP_VOICE_BIN`, next to wisp's own binary (a release ships it there), wisp's folder
+/// (`~/.wisp/voice/bin`), then the PATH.
+pub fn engine_bin(home: &Path, own_exe: Option<&Path>, env_bin: Option<&str>, path: Option<&str>) -> Option<PathBuf> {
+    if let Some(b) = env_bin.filter(|b| !b.is_empty()) {
+        return Some(PathBuf::from(b)).filter(|p| p.is_file());
+    }
+    let near = own_exe.and_then(Path::parent).map(|d| d.join(exe_name()));
+    let home_bin = Some(home.join("voice").join("bin").join(exe_name()));
+    let on_path = path.into_iter().flat_map(std::env::split_paths).map(|d| d.join(exe_name()));
+    near.into_iter().chain(home_bin).chain(on_path).find(|p| p.is_file())
+}
+
+/// The models' folder: `~/.wisp/voice/models`.
+pub fn models_dir(home: &Path) -> PathBuf {
+    home.join("voice").join("models")
+}
+
+/// Whether the model is downloaded (the engine's own check: the files land under their names only once verified).
+pub fn model_ready(home: &Path) -> bool {
+    let m = models_dir(home);
+    m.join("silero_vad.onnx").is_file() && m.join(engine::MODEL).join("encoder_model.ort").is_file()
+}
+
+impl State {
+    fn bin(&self) -> Option<PathBuf> {
+        let exe = std::env::current_exe().ok();
+        let env = std::env::var("WISP_VOICE_BIN").ok();
+        let path = wisp_proc::search_path().and_then(|p| p.into_string().ok()).or_else(|| std::env::var("PATH").ok());
+        engine_bin(&self.home, exe.as_deref(), env.as_deref(), path.as_deref())
+    }
+
+    async fn status(&self) -> VoiceStatus {
+        let running = self.engine.lock().await.as_ref().is_some_and(|e| e.running());
+        VoiceStatus { engine: self.bin().is_some(), model: model_ready(&self.home), running, downloading: *lock(&self.downloading) }
+    }
+
+    /// Downloads the model when it's missing (`wisp-voice fetch`), its progress to `progress`.
+    async fn fetch(&self, progress: Option<&mpsc::Sender<Ev>>) -> Result<()> {
+        let bin = self.ensure_bin(progress).await?;
+        let _one = self.fetching.lock().await;
+        if model_ready(&self.home) {
+            return Ok(());
+        }
+        *lock(&self.downloading) = Some(0.0);
+        let r = engine::fetch(&self.proc, &self.ctx, &bin, &models_dir(&self.home), |p| {
+            *lock(&self.downloading) = Some(p);
+            if let Some(tx) = progress {
+                let _ = tx.try_send(Ev::Loading(p));
+            }
+        })
+        .await;
+        *lock(&self.downloading) = None;
+        r
+    }
+
+    /// The engine, downloaded from wisp's release into `~/.wisp/voice/bin` when it isn't on this computer.
+    async fn ensure_bin(&self, progress: Option<&mpsc::Sender<Ev>>) -> Result<PathBuf> {
+        if let Some(b) = self.bin() {
+            return Ok(b);
+        }
+        let _one = self.fetching.lock().await;
+        if let Some(b) = self.bin() {
+            return Ok(b);
+        }
+        if let Some(tx) = progress {
+            let _ = tx.try_send(Ev::Loading(0.0));
+        }
+        *lock(&self.downloading) = Some(0.0);
+        let r = engine::install(&self.ctx, &self.proc, &self.home.join("voice").join("bin")).await;
+        *lock(&self.downloading) = None;
+        r?;
+        self.bin().ok_or_else(no_engine)
+    }
+
+    /// The running engine, or a fresh one (the engine and its model downloaded first when they're missing).
+    async fn engine(self: &Arc<Self>, progress: &mpsc::Sender<Ev>) -> Result<Arc<engine::Engine>> {
+        self.ensure_bin(Some(progress)).await?;
+        if !model_ready(&self.home) {
+            self.fetch(Some(progress)).await?;
+        }
+        let mut slot = self.engine.lock().await;
+        if let Some(e) = slot.as_ref().filter(|e| e.running()) {
+            return Ok(e.clone());
+        }
+        let _ = progress.try_send(Ev::Loading(1.0));
+        let bin = self.bin().ok_or_else(no_engine)?;
+        let e = engine::Engine::start(&self.proc, &self.ctx, &bin, &models_dir(&self.home)).await?;
+        *slot = Some(e.clone());
+        drop(slot);
+        // the idle stop: checked each minute, so the engine goes between IDLE and IDLE + 1 min after its last use
+        let me = self.clone();
+        let mine = e.clone();
+        self.ctx.spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                if !mine.running() {
+                    return;
+                }
+                if mine.idle_for() >= IDLE {
+                    let mut slot = me.engine.lock().await;
+                    if slot.as_ref().is_some_and(|x| Arc::ptr_eq(x, &mine)) {
+                        *slot = None;
+                    }
+                    drop(slot);
+                    mine.stop().await;
+                    return;
+                }
+            }
+        });
+        Ok(e)
+    }
+}
+
+fn no_engine() -> WireError {
+    WireError::unavailable("wisp's voice engine (wisp-voice) isn't on this computer")
+}
+
+/// A dictation's id: the client's own (a uuid), kept short and plain so it can't break the engine's line protocol.
+fn session_id(raw: &str) -> Result<String> {
+    if raw.is_empty() || raw.len() > 64 || !raw.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err(WireError::invalid("a dictation's id is 1 to 64 letters, digits, - or _"));
+    }
+    Ok(raw.to_owned())
+}
+
+/// One SSE frame for an engine event.
+pub fn frame(ev: &Ev) -> Vec<u8> {
+    match ev {
+        Ev::Loading(p) => sse_frame(Some("loading"), &json!({ "progress": p }).to_string()),
+        Ev::Ready => sse_frame(Some("ready"), "{}"),
+        Ev::Partial(t) => sse_frame(Some("partial"), &json!({ "text": t }).to_string()),
+        Ev::Final(t, ms) => sse_frame(Some("final"), &json!({ "text": t, "ms": ms }).to_string()),
+        Ev::Error(m) => sse_frame(Some("error"), &json!({ "message": m }).to_string()),
+    }
+}
+
+/// `GET /voice/:id`: a dictation's words, as they come.
+fn words_route(slot: &Slot) -> Route {
+    let sl = slot.clone();
+    Route {
+        method: "GET",
+        pattern: "/voice/:id",
+        permission: LISTEN,
+        doc: true,
+        summary: "Start a dictation: its words as an event stream (loading, ready, partial, final, error) while its audio is POSTed",
+        raw: false,
+        max_body: None,
+        handler: Arc::new(move |_ctx, _call, req| {
+            let sl = sl.clone();
+            Box::pin(async move {
+                let st = state(&sl)?;
+                let id = session_id(req.param("id").unwrap_or_default())?;
+                let (out, resp) = Response::sse();
+                let (tx, mut rx) = mpsc::channel::<Ev>(256);
+                // the engine (and the model, the first time) in a task of its own, so the stream already carries
+                // the download's progress, then the words
+                let (st2, id2) = (st.clone(), id.clone());
+                st.ctx.spawn(async move {
+                    match st2.engine(&tx).await {
+                        Ok(e) => e.open(&id2, tx),
+                        Err(e) => {
+                            let _ = tx.send(Ev::Error(e.message)).await;
+                        }
+                    }
+                });
+                let st3 = st.clone();
+                st.ctx.spawn(async move {
+                    // ends once every sender is gone: the dictation's `final`, an error, or the engine stopping
+                    while let Some(ev) = rx.recv().await {
+                        let last = matches!(ev, Ev::Final(..) | Ev::Error(_));
+                        if out.send(frame(&ev)).await.is_err() {
+                            // the client went: the dictation is dropped
+                            if let Some(e) = st3.engine.lock().await.clone() {
+                                e.drop_session(&id);
+                            }
+                            return;
+                        }
+                        if last {
+                            return;
+                        }
+                    }
+                });
+                Ok(resp)
+            })
+        }),
+    }
+}
+
+fn routes(s: &mut Setup, slot: &Slot) {
+    s.route(words_route(slot));
+    let sl = slot.clone();
+    s.route(Route {
+        method: "POST",
+        pattern: "/voice/:id/audio",
+        permission: LISTEN,
+        doc: true,
+        summary: "A dictation's audio: raw 16 kHz mono signed 16-bit little endian, about 100 ms a request",
+        raw: false,
+        max_body: Some(MAX_AUDIO),
+        handler: Arc::new(move |_ctx, _call, req| {
+            let sl = sl.clone();
+            Box::pin(async move {
+                let st = state(&sl)?;
+                let id = session_id(req.param("id").unwrap_or_default())?;
+                let eng = st.engine.lock().await.clone();
+                let ok = eng.is_some_and(|e| e.audio(&id, &req.body));
+                // before `ready`, or after the stop: nothing to hear it (the client waits for `ready`)
+                Response::ok(json!({ "ok": ok }))
+            })
+        }),
+    });
+    let sl = slot.clone();
+    s.route(Route {
+        method: "POST",
+        pattern: "/voice/:id/stop",
+        permission: LISTEN,
+        doc: true,
+        summary: "The user stopped a dictation: its last words come as `final` on its stream",
+        raw: false,
+        max_body: None,
+        handler: Arc::new(move |_ctx, _call, req| {
+            let sl = sl.clone();
+            Box::pin(async move {
+                let st = state(&sl)?;
+                let id = session_id(req.param("id").unwrap_or_default())?;
+                let eng = st.engine.lock().await.clone();
+                Response::ok(json!({ "ok": eng.is_some_and(|e| e.end(&id)) }))
+            })
+        }),
+    });
+    let sl = slot.clone();
+    s.route(Route {
+        method: "DELETE",
+        pattern: "/voice/:id",
+        permission: LISTEN,
+        doc: true,
+        summary: "Drop a dictation: nothing more is heard or said about it",
+        raw: false,
+        max_body: None,
+        handler: Arc::new(move |_ctx, _call, req| {
+            let sl = sl.clone();
+            Box::pin(async move {
+                let st = state(&sl)?;
+                let id = session_id(req.param("id").unwrap_or_default())?;
+                if let Some(e) = st.engine.lock().await.clone() {
+                    e.drop_session(&id);
+                }
+                Response::ok(json!({ "ok": true }))
+            })
+        }),
+    });
+}
+
+impl Plugin for VoicePlugin {
+    fn manifest(&self) -> Manifest {
+        Manifest::embedded(include_str!("../wisp-plugin.json"))
+    }
+
+    fn setup(&self, s: &mut Setup) -> Result<()> {
+        let slot: Slot = Arc::new(OnceLock::new());
+        let sl = slot.clone();
+        s.command::<Status, _, _>(move |_ctx, _call, _a: NoArgs| {
+            let sl = sl.clone();
+            async move { Ok(state(&sl)?.status().await) }
+        });
+        let sl = slot.clone();
+        s.command::<Install, _, _>(move |_ctx, _call, _a: NoArgs| {
+            let sl = sl.clone();
+            async move {
+                let st = state(&sl)?;
+                st.fetch(None).await?;
+                Ok(st.status().await)
+            }
+        });
+        routes(s, &slot);
+        s.on_start(move |ctx| async move {
+            let proc = ctx.service::<Proc>()?.as_ref().clone();
+            let home = ctx
+                .service::<wisp_kernel::services::Paths>()
+                .map(|p| p.home().to_owned())
+                .map_err(|_| WireError::unavailable("no wisp home"))?;
+            let _ = slot.set(Arc::new(State {
+                ctx: ctx.clone(),
+                proc,
+                home,
+                engine: tokio::sync::Mutex::new(None),
+                downloading: Mutex::new(None),
+                fetching: tokio::sync::Mutex::new(()),
+            }));
+            Ok(())
+        });
+        let _ = PLUGIN_ID;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manifest_is_valid() {
+        if let Err(e) = Manifest::parse(include_str!("../wisp-plugin.json")) {
+            panic!("{}", e.message);
+        }
+        assert_eq!(VoicePlugin.manifest().id, PLUGIN_ID);
+    }
+
+    #[test]
+    fn a_dictation_id_cant_break_the_engines_line_protocol() {
+        assert!(session_id("a1b2-c3_d4").is_ok());
+        for bad in ["", "a b", "a\nS x", "../x", &"x".repeat(65)] {
+            assert!(session_id(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_engine_is_found_where_a_release_puts_it_then_wisps_folder_then_the_path() {
+        let tmp = std::env::temp_dir().join(format!("wisp-voice-bin-{}", std::process::id()));
+        let (rel, home, path) = (tmp.join("rel"), tmp.join("home"), tmp.join("path"));
+        for d in [&rel, &home.join("voice").join("bin"), &path] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let own = rel.join("wisp");
+        let p = path.to_string_lossy().into_owned();
+        assert_eq!(engine_bin(&home, Some(&own), None, Some(&p)), None, "nowhere yet");
+        std::fs::write(path.join(exe_name()), b"").unwrap();
+        assert_eq!(engine_bin(&home, Some(&own), None, Some(&p)), Some(path.join(exe_name())));
+        std::fs::write(home.join("voice").join("bin").join(exe_name()), b"").unwrap();
+        assert_eq!(engine_bin(&home, Some(&own), None, Some(&p)), Some(home.join("voice").join("bin").join(exe_name())));
+        std::fs::write(rel.join(exe_name()), b"").unwrap();
+        assert_eq!(engine_bin(&home, Some(&own), None, Some(&p)), Some(rel.join(exe_name())));
+        let set = tmp.join("set");
+        std::fs::write(&set, b"").unwrap();
+        assert_eq!(engine_bin(&home, Some(&own), Some(&set.to_string_lossy()), Some(&p)), Some(set.clone()));
+        assert_eq!(engine_bin(&home, Some(&own), Some("/nope/wisp-voice"), Some(&p)), None, "a set path that's missing is missing");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn each_event_is_one_sse_frame_with_its_name() {
+        let f = String::from_utf8(frame(&Ev::Partial("Fix the \"login\"".into()))).unwrap();
+        assert!(f.starts_with("event: partial\n"), "{f}");
+        assert!(f.contains(r#"{"text":"Fix the \"login\""}"#), "{f}");
+        let f = String::from_utf8(frame(&Ev::Final("ok".into(), 3))).unwrap();
+        assert!(f.contains(r#""ms":3"#) && f.starts_with("event: final\n"), "{f}");
+    }
+}

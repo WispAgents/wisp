@@ -737,6 +737,8 @@
   "shell.mic.raw": "Use what I said",
   "shell.mic.rawTitle": "Put back the words as you said them, before cleaning",
   "shell.mic.cleaningAny": "Cleaning…",
+  "shell.mic.download": "Getting voice {pct}%",
+  "shell.mic.warming": "Starting voice…",
   "shell.context.inputTokens": "input tokens",
   "shell.context.estimated": "input tokens, estimated before the first answer",
   "shell.context.of": "of {window} ({pct}%)",

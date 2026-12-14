@@ -1,0 +1,20 @@
+{
+  "wispPlugin": 1,
+  "id": "wisp.voice",
+  "name": "Voice",
+  "version": "1.0.0-alpha.42",
+  "api": "^1",
+  "description": "Speech to text on your own computer, the same in every wisp app: a mic streams its audio here and the words come back while you speak (ADR-0220)",
+  "kind": "plugin",
+  "server": { "builtin": "wisp_voice" },
+  "provides": {},
+  "requires": {},
+  "permissions": ["proc:spawn{bin:*}", "proc:exec{bin:tar}", "net:connect{host:github.com}", "net:connect{host:release-assets.githubusercontent.com}", "net:connect{host:objects.githubusercontent.com}"],
+  "activation": ["onStartup"],
+  "contributes": {
+    "commands": [
+      { "id": "voice.status", "title": "Whether this computer can turn speech into text (wisp's voice engine, its model)", "readOnly": true },
+      { "id": "voice.install", "title": "Download wisp's voice model to this computer (~110 MB, once)" }
+    ]
+  }
+}

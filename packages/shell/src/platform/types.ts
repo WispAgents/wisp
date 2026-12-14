@@ -81,6 +81,8 @@ export type DictationEvent =
   | { readonly state: 'error'; readonly error: DictationError; readonly text?: string }
   /** the mic's loudness, 0..1, many times a second while listening (the composer's wave, ADR-0209); additive */
   | { readonly state: 'level'; readonly level: number }
+  /** wisp's voice gets ready (ADR-0220): its model downloads (0..1, once per computer), then loads (1). Additive. */
+  | { readonly state: 'loading'; readonly progress: number }
   | { readonly state: 'end' };
 
 /** The part of the Web Speech API's SpeechRecognition the browser's dictation uses (speech-run.ts). */
@@ -102,6 +104,9 @@ export interface Dictation {
   /** the app's own recognizer (the Android app's): its mic shows without Settings' Voice (v1), and its errors name the
    *  phone. Additive (2026-12-11). */
   readonly native?: boolean;
+  /** its partial words are the words (wisp's own voice, ADR-0220): the box types them as they come, and they need no
+   *  cleaning. Additive (2026-12-14). */
+  readonly live?: boolean;
   /** starts listening; the returned function stops it (the final result still comes, then `end`) */
   start(onEvent: (e: DictationEvent) => void): () => void;
 }
@@ -232,6 +237,8 @@ export interface PlatformWindow {
   readonly webkitSpeechRecognition?: SpeechCtor;
   readonly AudioContext?: typeof AudioContext;
   readonly webkitAudioContext?: typeof AudioContext;
+  /** a dictation's id (wisp's voice, ADR-0220); additive */
+  readonly crypto?: { randomUUID?(): string };
 }
 
 /** The part of MainActivity's `window.wispAndroid` the platform reads (each method may be missing). */

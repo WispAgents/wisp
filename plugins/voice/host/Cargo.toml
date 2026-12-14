@@ -1,0 +1,19 @@
+[package]
+name = "wisp-voice"
+description = "wisp.voice host: speech to text on the user's own computer, its engine (wisp-voice) a process it starts and stops (ADR-0220)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+wisp-kernel.workspace = true
+wisp-proc.workspace = true
+wisp-voice-api.workspace = true
+
+[lints]
+workspace = true

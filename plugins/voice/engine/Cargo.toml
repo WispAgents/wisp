@@ -1,0 +1,31 @@
+# wisp-voice: the voice plugin's speech engine, a separate process (ADR-0219). Its own workspace on purpose: the
+# speech runtime (ONNX Runtime, ~28 MB static) and its model stay out of the wisp binary and the server's memory; the
+# plugin starts it on the first press of a mic and stops it once idle.
+[package]
+name = "wisp-voice-engine"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dependencies]
+# speech recognition (Moonshine, Silero VAD) on ONNX Runtime, linked statically from the project's prebuilt archive
+sherpa-onnx = "=2.0.4"
+serde_json = "1"
+# the model download (`wisp-voice fetch`): HTTPS, .tar.bz2 (pure Rust bzip2), checked by sha256
+ureq = "=3.6.0"
+bzip2 = "=0.6.1"
+tar = "=0.4.46"
+sha2 = "=0.11.3"
+
+[profile.release]
+debug = false
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[[bin]]
+name = "wisp-voice"
+path = "src/main.rs"
