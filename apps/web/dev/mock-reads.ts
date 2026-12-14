@@ -242,7 +242,7 @@ export const NOT_MOCKED: Readonly<Record<string, string>> = Object.fromEntries([
   ...reason('updates: needs the release feed', ['update.check', 'update.install']),
   ...reason(ACTION, [
     'automations.task.remove', 'automations.task.set', 'automations.trigger.fire', 'automations.trigger.test',
-    'budget.dismissDrain', 'budget.dismissNotice', 'budget.setStop', 'caches.clean',
+    'budget.dismissDrain', 'budget.dismissNotice', 'budget.setStop',
     'connectors.add', 'connectors.import', 'connectors.remove', 'connectors.test', 'connectors.update',
     'crew.adopt', 'crew.ask', 'crew.detach', 'crew.import', 'crew.remove', 'crew.reply',
     'goal.check', 'goal.drop', 'goal.pause', 'goal.resume',
