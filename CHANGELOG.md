@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.43] - 2026-12-14
+
 ### Added
 
 - **Find the task behind a file, a line, a PR or a commit from ⌘K.** Type `src/auth/login.ts`, `login.ts:42`,
