@@ -17,6 +17,10 @@ use crate::lock;
 pub const MODEL: &str = "sherpa-onnx-moonshine-base-en-quantized-2026-02-27";
 /// How long the engine may take to load its model (it takes ~0.3 s; a cold disk, a busy machine).
 const READY_WAIT: Duration = Duration::from_secs(30);
+/// A dictation with no audio for this long is gone: an open one POSTs every ~100 ms and a stopped one has its `final`
+/// in well under a second, so only a client that went without a stop (a reload, a closed tab, a lost network) gets
+/// here, and without this it would keep the engine from its idle stop forever.
+pub const STALE: Duration = Duration::from_secs(30);
 
 /// What a dictation's stream says.
 #[derive(Debug, Clone, PartialEq)]
@@ -75,8 +79,19 @@ fn lines(buf: &mut Vec<u8>, data: &[u8]) -> Vec<String> {
 
 pub struct Engine {
     handle: ChildHandle,
-    sessions: Mutex<HashMap<String, mpsc::Sender<Ev>>>,
+    sessions: Mutex<HashMap<String, Open>>,
     last: Mutex<Instant>,
+}
+
+/// An open dictation: where its words go, and when its audio last came.
+struct Open {
+    tx: mpsc::Sender<Ev>,
+    seen: Instant,
+}
+
+/// The dictations to drop: those whose audio last came more than `limit` before `now` (pure: tested on its own).
+pub fn stale<'a>(seen: impl IntoIterator<Item = (&'a str, Instant)>, now: Instant, limit: Duration) -> Vec<String> {
+    seen.into_iter().filter(|(_, t)| now.saturating_duration_since(*t) > limit).map(|(id, _)| id.to_owned()).collect()
 }
 
 impl Engine {
@@ -122,8 +137,8 @@ impl Engine {
                 let _ = r.send(Err(if err.is_empty() { "wisp-voice stopped while loading".to_owned() } else { err }));
             }
             let open: Vec<_> = lock(&me.sessions).drain().collect();
-            for (_, tx) in open {
-                let _ = tx.try_send(Ev::Error("wisp's voice engine stopped".to_owned()));
+            for (_, o) in open {
+                let _ = o.tx.try_send(Ev::Error("wisp's voice engine stopped".to_owned()));
             }
         });
         match tokio::time::timeout(READY_WAIT, ready_rx).await {
@@ -158,9 +173,9 @@ impl Engine {
     fn deliver(&self, id: &str, ev: Ev) {
         let done = matches!(ev, Ev::Final(..));
         let mut s = lock(&self.sessions);
-        if let Some(tx) = s.get(id) {
+        if let Some(o) = s.get(id) {
             // a partial the client is too slow for is replaced by the next one: never block the reader
-            let _ = tx.try_send(ev);
+            let _ = o.tx.try_send(ev);
         }
         if done {
             s.remove(id);
@@ -171,7 +186,7 @@ impl Engine {
     pub fn open(&self, id: &str, tx: mpsc::Sender<Ev>) {
         self.touch();
         let _ = tx.try_send(Ev::Ready);
-        if let Some(old) = lock(&self.sessions).insert(id.to_owned(), tx) {
+        if let Some(old) = lock(&self.sessions).insert(id.to_owned(), Open { tx, seen: Instant::now() }) {
             drop(old);
         }
         let _ = self.handle.write(format!("S {id}\n"));
@@ -179,8 +194,9 @@ impl Engine {
 
     /// Its audio; false when it isn't open (not started, or stopped).
     pub fn audio(&self, id: &str, pcm: &[u8]) -> bool {
-        if !lock(&self.sessions).contains_key(id) {
-            return false;
+        match lock(&self.sessions).get_mut(id) {
+            Some(o) => o.seen = Instant::now(),
+            None => return false,
         }
         self.touch();
         // whole samples only: an odd byte would shift every sample after it
@@ -196,6 +212,19 @@ impl Engine {
         }
         self.touch();
         self.handle.write(format!("E {id}\n")).is_ok()
+    }
+
+    /// Drops the dictations that went quiet ([`STALE`]): their streams hear why, the engine forgets them.
+    pub fn reap(&self) -> usize {
+        let mut s = lock(&self.sessions);
+        let gone = stale(s.iter().map(|(id, o)| (id.as_str(), o.seen)), Instant::now(), STALE);
+        for id in &gone {
+            if let Some(o) = s.remove(id) {
+                let _ = o.tx.try_send(Ev::Error("the dictation stopped hearing audio".to_owned()));
+                let _ = self.handle.write(format!("X {id}\n"));
+            }
+        }
+        gone.len()
     }
 
     pub fn drop_session(&self, id: &str) {
@@ -322,6 +351,18 @@ pub async fn install(ctx: &Ctx, proc: &Proc, bin_dir: &Path) -> Result<()> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dictation_whose_client_went_is_dropped_so_the_engine_can_idle_stop() {
+        let now = Instant::now();
+        let at = |secs: u64| now.checked_sub(Duration::from_secs(secs)).unwrap_or(now);
+        // one still talking, one quiet for 31 s (its tab closed), one for exactly the limit (not yet)
+        let seen = [("talking", at(0)), ("gone", at(31)), ("edge", at(30))];
+        assert_eq!(stale(seen, now, STALE), vec!["gone".to_owned()]);
+        assert_eq!(stale([], now, STALE), Vec::<String>::new());
+        // a clock that reads earlier than a session's last audio never drops it
+        assert_eq!(stale([("future", now + Duration::from_secs(5))], now, STALE), Vec::<String>::new());
+    }
 
     #[test]
     fn the_engines_lines_are_read_whole_and_in_order() {

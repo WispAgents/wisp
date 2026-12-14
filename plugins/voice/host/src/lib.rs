@@ -153,6 +153,7 @@ impl State {
                 if !mine.running() {
                     return;
                 }
+                mine.reap();
                 if mine.idle_for() >= IDLE {
                     let mut slot = me.engine.lock().await;
                     if slot.as_ref().is_some_and(|x| Arc::ptr_eq(x, &mine)) {
