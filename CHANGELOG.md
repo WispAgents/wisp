@@ -39,6 +39,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A subagent sent in a task's first turn stays on that turn.** With *what went in* on (the default since
+  ADR-0215), the turn's context could land just after a delegation and wipe it: the turn lost its subagent and where it
+  ran. The context now only writes its own key.
 - **A task row's run chip no longer runs off the row.** A long workflow name (`Deploy site to Cloudflare Pages · run
   #4819`) was cut mid-word at the sidebar's edge; it now ends in an ellipsis inside its chip, the PR chip beside it stays
   whole, and the tooltip leads with the full name.
