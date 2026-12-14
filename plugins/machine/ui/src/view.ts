@@ -1,7 +1,7 @@
 // This Mac's words and sums (design/machine-page.md), DOM-free: v1 web/js/machine-view.js, with the
 // copy moved to the catalogue. Everything takes `now` and a `t`, so tests pin both.
 
-import type { BuildGroup, Cleaning, HistoryPoint, MachineLoad, MachineSnapshot, ReclaimFolder, ReclaimGroup, ReclaimKind } from './types.ts';
+import type { BuildGroup, Cleaning, HistoryPoint, MachineLoad, MachineSnapshot, PickGroup, ReclaimFolder, ReclaimGroup, ReclaimKind } from './types.ts';
 import './i18n/lazy.ts';
 import { STATIC_NAME_KEY } from './names.ts';
 
@@ -496,4 +496,15 @@ export function dayLine(m: MachineSnapshot, now: number, t: T): string {
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+/** A group another plugin added with rows to tick (`machine.reclaim@1`, ADR-0219). */
+export function isPick(g: ReclaimGroup): g is PickGroup {
+  const x = g as Partial<PickGroup>;
+  return Array.isArray(x.items) && typeof x.command === 'string' && typeof x.title === 'string';
+}
+
+/** Every row's bytes, busy ones too: what the tool caches take. */
+export function pickTotal(g: PickGroup): number {
+  return g.items.reduce((n, i) => n + i.bytes, 0);
 }

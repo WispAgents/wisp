@@ -102,6 +102,17 @@ pub struct Cleaned {
     pub freed: u64,
 }
 
+/// What a pick group's Free did (`machine.reclaim@1`): what went, and each item left with why.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "machine/")]
+pub struct Freed {
+    pub removed: u32,
+    #[ts(type = "number")]
+    pub freed: u64,
+    /// (id, why) of each one that stayed
+    pub kept: Vec<(String, String)>,
+}
+
 /// `POST /automations/pause {until}`: ms since the epoch, at most 30 days on, or 0 to resume.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "machine/")]

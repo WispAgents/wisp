@@ -279,5 +279,15 @@
   "machine.res.runningWord": "running",
   "machine.col.size": "Size",
   "machine.col.took": "Took",
-  "machine.act.delete": "Delete"
+  "machine.act.delete": "Delete",
+  "machine.pick.desc": "{size} your tools make again when they need it",
+  "machine.pick.switch": "Show {name} in Free up space",
+  "machine.pick.none": "Nothing here on this computer",
+  "machine.pick.busy": "Stays for now: {why}",
+  "machine.pick.tick": "Free {name}",
+  "machine.pick.hint": "Tick what goes",
+  "machine.pick.free": "Free {size}",
+  "machine.pick.freeNone": "Free",
+  "machine.pick.freed": "Freed {size}",
+  "machine.pick.kept": "{name} stayed: {why}"
 }

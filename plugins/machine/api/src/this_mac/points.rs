@@ -16,6 +16,10 @@ pub const RUNS: Point<dyn LiveRuns> = Point::new("machine.runs", 1);
 pub const FACTS: Point<dyn TaskFacts> = Point::new("machine.facts", 1);
 /// `machine.harnessDisk@1`: the harnesses' own folders (v1 server/harness-disk.js).
 pub const HARNESS_DISK: Point<dyn HarnessDisk> = Point::new("machine.harnessDisk", 1);
+/// `machine.reclaim@1` (ADR-0219): any plugin's own group in Free up space, after the worktrees' and the harnesses'.
+/// A group whose `extra` is a [`super::view::PickGroup`] is drawn as rows to tick and one Free button that runs its
+/// `command` with the ticked ids; so a plugin adds what may go here without UI code of its own.
+pub const RECLAIM: Point<dyn ReclaimSource> = Point::new("machine.reclaim", 1);
 /// `machine.fixer@1`: who takes a File a fix (the crew's Bugsy). Without one, a task in the project.
 pub const FIXER: Point<dyn FixFiler> = Point::new("machine.fixer", 1);
 
@@ -56,6 +60,12 @@ pub trait HarnessDisk: Send + Sync + 'static {
     /// Removes the crash dumps and stale cwd files of `ids` (none: every harness). `commands`: the
     /// command lines running now, so a cwd file a live process names stays.
     fn clean(&self, ids: Option<Vec<String>>, commands: Vec<String>) -> BoxFuture<'static, Result<Cleaned>>;
+}
+
+pub trait ReclaimSource: Send + Sync + 'static {
+    /// The group as last measured (a lock and a copy, no I/O: a contributor measures on its own schedule), or `None`
+    /// when it has nothing to show.
+    fn group(&self) -> Option<ReclaimGroup>;
 }
 
 pub trait FixFiler: Send + Sync + 'static {

@@ -15,6 +15,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   *Any ACP agent* next to the built-ins, with its own page (trywisp.dev/agents/acp.html): Gemini CLI, goose, Kiro, Qwen
   Code and the rest of ACP's registry, how to add one from Settings → Agents, the CLI or `wisp.yml`, and what only the
   built-ins have. The docs get a *Start with any ACP agent* guide, and the README and the install page mention it.
+- **Free the caches your tools make again, from This computer → Space.** Turn on *Tool caches* there and wisp lists
+  cargo's shared build output and downloads, the pnpm store, npm, Yarn, Gradle, Go, Playwright and Puppeteer browsers,
+  Xcode's DerivedData and pip, each with its size. Tick the ones to go and press **Free**: beside the button it says
+  what that costs your next build. A cache whose tool is running stays and says why, and pnpm and Go modules go
+  through their own clean commands. Off by default; also `wisp caches clean --ids pnpm,gradle`.
 
 ### Changed
 

@@ -107,7 +107,8 @@ export interface BuildFolder {
 }
 
 export interface ReclaimGroup {
-  readonly kind: ReclaimKind | 'harness';
+  /** worktrees' kinds, 'harness', or another plugin's own (`machine.reclaim@1`, ADR-0219: 'cache') */
+  readonly kind: ReclaimKind | 'harness' | (string & {});
   readonly count: number;
   readonly bytes: number;
   readonly ids: readonly string[];
@@ -145,6 +146,38 @@ export interface BuildGroup extends ReclaimGroup {
   readonly kind: 'build';
   readonly leftovers: readonly string[];
   readonly folders: readonly BuildFolder[];
+}
+
+/** One row of a pick group (`machine.reclaim@1`, ADR-0219 option B): a box to tick. */
+export interface PickItem {
+  readonly id: string;
+  readonly label: string;
+  readonly detail: string;
+  readonly bytes: number;
+  /** what freeing it costs later, shown while ticked */
+  readonly cost?: string;
+  /** why it can't go now: its box is off and says so */
+  readonly busy?: string;
+}
+
+/** Another plugin's group in Free up space, drawn as rows to tick and one Free button that runs `command`. */
+export interface PickGroup extends ReclaimGroup {
+  readonly title: string;
+  readonly note: string;
+  readonly command: string;
+  /** a bool setting that turns the group on, shown as its switch */
+  readonly setting?: string;
+  readonly on: boolean;
+  readonly measuring?: boolean;
+  readonly items: readonly PickItem[];
+}
+
+/** What a pick group's Free did. */
+export interface Freed {
+  readonly removed: number;
+  readonly freed: number;
+  /** [id, why] of each one that stayed */
+  readonly kept: readonly (readonly [string, string])[];
 }
 
 export interface HarnessGroup extends ReclaimGroup {

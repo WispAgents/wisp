@@ -13,6 +13,7 @@ import { useMachineData } from './data.ts';
 import { openSettings, useHost } from './host.ts';
 import { machineCommands } from './commands.ts';
 import { BuildOutput, DiskSpace, FreeUp, HarnessData } from './Space.tsx';
+import { PickGroups } from './Pick.tsx';
 import { LeftBehind, Using } from './Using.tsx';
 import { alertOf, buildGroup, pctText, size, updatedLine } from './view.ts';
 import './i18n/lazy.ts';
@@ -110,6 +111,7 @@ export function MachinePane(props: { readonly client: PluginClient; readonly pee
                 <DiskSpace client={props.client} data={data} />
                 <BuildOutput {...shared} review={review} />
                 <FreeUp {...shared} review={review} />
+                <PickGroups {...shared} />
                 <HarnessData {...shared} review={review} />
               </Stack>
             ),

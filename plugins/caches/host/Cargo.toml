@@ -1,0 +1,25 @@
+[package]
+name = "wisp-caches"
+description = "wisp.caches host: tool caches (cargo, pnpm, npm, Gradle, Go, browsers, Xcode, pip) as a machine.reclaim@1 group to tick and free (ADR-0219)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+tokio = { workspace = true, features = ["fs"] }
+tracing.workspace = true
+wisp-caches-api.workspace = true
+wisp-caches-core.workspace = true
+wisp-kernel.workspace = true
+wisp-machine-api.workspace = true
+wisp-proc.workspace = true
+
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

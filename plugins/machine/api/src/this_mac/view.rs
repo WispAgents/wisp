@@ -255,6 +255,64 @@ pub struct Res {
     pub cpu: f64,
 }
 
+/// One thing in a pick group (`machine.reclaim@1`): a row with a box to tick.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "machine/")]
+pub struct PickItem {
+    /// what the group's `command` gets in `ids`
+    pub id: String,
+    pub label: String,
+    /// where it is and why it may go, one line
+    pub detail: String,
+    #[ts(type = "number")]
+    pub bytes: u64,
+    /// what freeing it costs later, shown while it's ticked ("the next cargo build compiles everything again")
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cost: String,
+    /// why it can't go now (its tool is running): the box is off and says so
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub busy: Option<String>,
+}
+
+/// A `machine.reclaim@1` group drawn as rows to tick and one Free button (ADR-0219 option B): `ReclaimGroup.extra` as
+/// written by its plugin. `count`, `bytes` and `ids` of the group are its items'.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "machine/")]
+pub struct PickGroup {
+    pub title: String,
+    /// under the title: what these are, in the plugin's words
+    pub note: String,
+    /// the command Free runs, with `{ ids }`; answers [`super::commands::Freed`]
+    pub command: String,
+    /// a bool setting that turns the group on: shown as its switch; off, the group has no items
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub setting: String,
+    pub on: bool,
+    /// still measuring (on, nothing measured yet)
+    #[serde(default)]
+    pub measuring: bool,
+    pub items: Vec<PickItem>,
+}
+
+impl PickGroup {
+    /// The group as Free up space reads it: `kind`, the items' count, bytes and free ids, and these fields beside them.
+    pub fn into_group(self, kind: &str) -> ReclaimGroup {
+        let free: Vec<&PickItem> = self.items.iter().filter(|i| i.busy.is_none()).collect();
+        let (count, bytes, ids) = (
+            u32::try_from(free.len()).unwrap_or(u32::MAX),
+            free.iter().map(|i| i.bytes).sum(),
+            free.iter().map(|i| i.id.clone()).collect(),
+        );
+        let extra = match serde_json::to_value(&self) {
+            Ok(Value::Object(m)) => m,
+            _ => Map::new(),
+        };
+        ReclaimGroup { kind: kind.to_owned(), count, bytes, ids, extra }
+    }
+}
+
 /// A group Clean up can take: `merged`, `done`, `crew`, `leftover` (ids for `POST /worktrees/clean`),
 /// or `harness` (ids for `POST /machine/harness/clean`, with `total`, `measuredAt` and `harnesses`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
