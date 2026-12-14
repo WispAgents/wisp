@@ -70,6 +70,14 @@ pub fn value_ok(value: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether `key` is a secret a person named (`wisp secret set NAME`, Settings → Secrets' *Add secret*): letters,
+/// digits, `_` and `-`, at most 64, as `resources.secretSet` checks it. Anything else in secrets.json is wisp's own (a
+/// connector's sign-in `connector:linear:oauth`, a machine's key `machines.3f2a`): listed read-only, never set or
+/// removed from here.
+pub fn user_name(key: &str) -> bool {
+    !key.is_empty() && key.len() <= 64 && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
 /// The scheme of a vault reference (`op` for `op://Work/Vercel/credential`): `<scheme>://` then a vault, an item and a
 /// field (a section between them allowed), none empty. 1Password's names may hold spaces (`op://Work/Sentry CI/token`);
 /// a line break or space at either end may not. None: a value, not a reference.

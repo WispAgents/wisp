@@ -96,7 +96,9 @@ impl Plugin for Runtime {
                 }
             }
         });
-        s.command::<r::FollowUp, _, _>(|_, _, _a| async move { Ok(r::FollowedUp { turn_id: None, queued: None, interrupts: false }) });
+        s.command::<r::FollowUp, _, _>(|_, _, _a| async move {
+            Ok(r::FollowedUp { turn_id: None, queued: None, interrupts: false, joins: false })
+        });
         s.command::<r::Ask, _, _>(|_, _, _a| async move { Ok(r::Asked { ask_id: "q1".into() }) });
         Ok(())
     }

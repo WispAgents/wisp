@@ -14,7 +14,7 @@ mod launch;
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
-use wisp_codex_core::{CodexOptions, CodexParser, toml};
+use wisp_codex_core::{AppClient, CodexOptions, CodexParser, toml};
 use wisp_harness_kit::Re;
 use wisp_harness_kit::detect::{version_in, version_triple};
 use wisp_harness_kit::{RunPaths, clip};
@@ -327,7 +327,16 @@ impl Harness for CodexHarness {
             prior: run.prior.clone(),
             unknown_prior: run.unknown_prior,
         });
-        driver::KitDriver::boxed(parser, paths, true)
+        let kit = driver::KitDriver::boxed(parser, paths, true);
+        if run.join {
+            return driver::AppDriver::boxed(AppClient::new(launch::app_start(run, self.found().developer)), kit);
+        }
+        kit
+    }
+
+    /// ADR-0217: a follow-up steers the turn under way (`turn/steer` over `codex app-server`)
+    fn joins(&self, live: &HarnessRun) -> bool {
+        live.join
     }
 
     /// A read of the account's windows that spends nothing (v1 live-limits.js `readCodex`): one

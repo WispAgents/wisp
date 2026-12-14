@@ -114,12 +114,8 @@ impl Runtime {
         if !fold_context(&mut next, patch) {
             return true;
         }
-        let context = next.ext.get("wisp.runtime").and_then(|o| o.get("context")).cloned().unwrap_or(Value::Null);
-        let op = if t.ext.get("wisp.runtime").is_some_and(Value::is_object) {
-            wisp_store::PatchOp::Add { path: "/body/ext/wisp.runtime/context".into(), value: context }
-        } else {
-            wisp_store::PatchOp::Add { path: "/body/ext/wisp.runtime".into(), value: json!({ "context": context }) }
-        };
+        // no slot yet: the caller writes it under the task's lock, as the delegations are
+        let Some(op) = context_op(&t, &next) else { return false };
         coal.patch("turn", tid, vec![op]).is_ok()
     }
 
@@ -214,6 +210,15 @@ fn fold_context(t: &mut Turn, patch: &Value) -> bool {
     true
 }
 
+/// The op that puts `next`'s context into turn `t` on the activity window: only the `context` key, so what else is in
+/// the slot when the window commits (the delegations written meanwhile under the task's lock) stays. None when `t` has
+/// no slot yet: an op adding the whole slot would replace one written before the window commits.
+fn context_op(t: &Turn, next: &Turn) -> Option<wisp_store::PatchOp> {
+    t.ext.get("wisp.runtime").filter(|o| o.is_object())?;
+    let context = next.ext.get("wisp.runtime").and_then(|o| o.get("context")).cloned().unwrap_or(Value::Null);
+    Some(wisp_store::PatchOp::Add { path: "/body/ext/wisp.runtime/context".into(), value: context })
+}
+
 /// wisp's own view of what a run starts with, for any harness: the instruction files it reads from its folder up to
 /// the repo's root (their size in tokens, estimated at 4 bytes each: `approx`), its skill folders' skills, the MCP
 /// servers wisp passed it, and its model.
@@ -300,6 +305,27 @@ mod tests {
         fn skill_dirs(&self, cwd: &str) -> Vec<(std::path::PathBuf, String)> {
             vec![(std::path::Path::new(cwd).join(".x/skills"), ".x/skills".into())]
         }
+    }
+
+    /// The window's op never replaces the turn's whole slot: a delegation written into it before the window commits
+    /// stays (a turn with no slot yet goes through the locked write instead).
+    #[test]
+    fn the_windowed_patch_keeps_the_rest_of_the_slot() {
+        let mut t = Turn::default();
+        let mut next = t.clone();
+        assert!(fold_context(&mut next, &json!({ "files": [] })));
+        assert!(context_op(&t, &next).is_none(), "no slot: the caller writes it under the lock");
+
+        t.ext.insert("wisp.runtime".into(), json!({ "delegations": [{ "name": "far" }] }));
+        let mut next = t.clone();
+        assert!(fold_context(&mut next, &json!({ "files": [] })));
+        let op = context_op(&t, &next).unwrap();
+        // the row as it is when the window commits: a second delegation came in meanwhile
+        let mut row = json!({ "body": { "ext": { "wisp.runtime": { "delegations": [{ "name": "far" }, { "name": "near" }] } } } });
+        wisp_store::json_patch::apply_in_place(&mut row, &[op]).unwrap();
+        let slot = &row["body"]["ext"]["wisp.runtime"];
+        assert_eq!(slot["delegations"].as_array().map(Vec::len), Some(2), "{slot}");
+        assert_eq!(slot["context"], json!({ "files": [] }));
     }
 
     /// Any harness: the instruction files from its folder up to the repo's root (one above it isn't read), its skill

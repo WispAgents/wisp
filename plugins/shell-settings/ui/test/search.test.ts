@@ -1,9 +1,13 @@
 // Audit A F11: Settings' search found panes by name only ("theme", "ntfy", "telemetry" found nothing; "xyzzy" left the
 // old pane showing). It finds a pane by its rows' words too, and every declared setting by its label, description or
 // key, each opening the pane that has it (else All settings, on that setting).
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { focusOf, foundSettings, harnessOfKey, harnessRowKey, harnessRows, HARNESS_ROWS, PANE_OF_KEY, settingTarget, type FoundSetting } from '../src/search.ts';
+import { deviceRows, focusOf, foundSettings, harnessOfKey, harnessRowKey, harnessRows, HARNESS_ROWS, PANE_OF_KEY, settingTarget, type FoundSetting } from '../src/search.ts';
 import { filterSections } from '../src/phone-nav.ts';
+import en from '../src/i18n/en.json' with { type: 'json' };
+import lazy from '../src/i18n/en.lazy.json' with { type: 'json' };
 
 const groups = [
   { id: 'general', label: 'General', items: [{ id: 'general', label: 'General', icon: 'settings' as const }, { id: 'phone', label: 'Phone', icon: 'phone' as const }] },
@@ -94,7 +98,7 @@ test('a_setting_opens_the_pane_that_draws_its_row_whoever_declares_it', () => {
   expect(settingTarget({ key: 'worktrees.makeAhead', owner: 'wisp.worktrees' }, panes)).toEqual({ pane: 'general' });
   // runtime.contextPeek (ADR-0208) too, beside Keep running
   expect(settingTarget({ key: 'runtime.contextPeek', owner: 'wisp.runtime' }, panes)).toEqual({ pane: 'general' });
-  expect(PANE_OF_KEY.size).toBe(23);
+  expect(PANE_OF_KEY.size).toBe(25); // + shell.voice, a device row (DEVICE_ROWS)
 });
 
 // doc924a review: a hit that lands on Agents lights its row too: a harness detail row by the key Agents puts on it
@@ -115,4 +119,36 @@ test('a_harness_row_hit_lands_on_its_row_in_agents', () => {
   expect(harnessRowKey('cursor', HARNESS_ROWS.length - 1, declared), 'no declared stop line: no row to light').toBeUndefined();
   expect(focusOf({ key: 'budget.autoStopClaude' })).toBe('budget.autoStopClaude');
   expect(focusOf({ key: 'agents:codex:9' })).toBeUndefined();
+});
+
+// Voice (ADR-0209) and five other rows of General (Merge risk, Auto-fix PR conflicts, Keep agents running, Interactive
+// answers, Crew tint) were never found: they're this device's or the shell's switches, so no plugin declares them for
+// the search's settings list, and General's keywords didn't name them. Searching "voice" said "No settings match".
+// Every row General titles is found by every word of its title, so a new row can't be left out again.
+test('every_general_row_is_found_by_its_title_voice_merge_risk_crew_tint', () => {
+  const strings: Record<string, string> = { ...en, ...lazy };
+  const src = readFileSync(join(import.meta.dirname, '..', 'src', 'panes', 'General.tsx'), 'utf8');
+  const titles = [...new Set([...src.matchAll(/title(?:=\{t\(|=|: )'?"?(shell-settings\.[\w.-]+)/g)].map((m) => m[1] ?? ''))];
+  expect(titles).toContain('shell-settings.voice');
+  const general = [{ id: 'general', label: 'General', items: [{ id: 'general', label: 'General', icon: 'settings' as const }] }];
+  const about = `${strings['shell-settings.pane.general.lede'] ?? ''} ${strings['shell-settings.pane.general.keywords'] ?? ''}`;
+  const missed = titles.filter((k) => {
+    const title = (strings[k] ?? k).replace(/[()]/g, ''); // "Babysitting mode (Terminals)": nobody types the brackets
+    return filterSections(general, title, () => about).length === 0;
+  });
+  expect(missed).toEqual([]);
+  expect(filterSections(general, 'mic', () => about)).toHaveLength(1);
+  expect(filterSections(general, 'dictate', () => about)).toHaveLength(1);
+});
+
+// Voice is this device's setting (shell.voice), not one a plugin declares, so the settings list never had it: the hit
+// is added by hand, found by its title or hint, and opens General on its row.
+test('voice_is_a_search_hit_that_opens_general_on_its_row', () => {
+  const strings: Record<string, string> = { ...en, ...lazy };
+  const rows = deviceRows((k) => strings[k] ?? k);
+  expect(foundSettings(rows, 'voice').map((s) => s.key)).toEqual(['shell.voice']);
+  expect(foundSettings(rows, 'mic').map((s) => s.key)).toEqual(['shell.voice']);
+  const hit = rows[0] ?? { key: '', owner: '' };
+  expect(settingTarget(hit, [{ id: 'general', plugin: 'shell' }, { id: 'all', plugin: 'wisp.settings' }])).toEqual({ pane: 'general' });
+  expect(focusOf(hit)).toBe('shell.voice');
 });

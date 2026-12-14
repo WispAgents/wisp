@@ -236,6 +236,15 @@ export const AGENTS = [
   },
 ];
 
+// Any agent that speaks the Agent Client Protocol (plugins/acp, ADR-0158): not one CLI wisp ships a runner for, so it
+// gets its own page and a pill after the built-ins, never an AGENTS entry (no fixed flags, modes or resume command).
+const ACP = {
+  slug: 'acp', name: 'Any ACP agent', logo: 'acp.svg', mono: true,
+  // a few of ACP's registry (cdn.agentclientprotocol.com/registry/v1/latest/registry.json, 47 agents on 2026-12-13)
+  examples: ['Gemini CLI', 'goose', 'Kiro CLI', 'Qwen Code', 'Mistral Vibe', 'Cline', 'Factory Droid', 'Junie', 'Amp', 'Kimi Code', 'Auggie CLI', 'GitLab Duo'],
+};
+const ACP_PILL = () => `<li><a href="/agents/${ACP.slug}.html">${LOGO(ACP)}${esc(ACP.name)}</a></li>`;
+
 // ---------- page shell ----------
 
 const CSS = minifyCss(readText(path.join(DOCS, 'site.css')));
@@ -256,11 +265,13 @@ const OS_ICON = {
   linux: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="13.5" rx="6.5" ry="8" fill="currentColor"/><ellipse cx="12" cy="15.5" rx="4" ry="5.2" fill="var(--card)"/><circle cx="10" cy="8.5" r="1.1" fill="var(--card)"/><circle cx="14" cy="8.5" r="1.1" fill="var(--card)"/><path d="M10.4 10.5h3.2L12 12.3z" fill="#f1b52b"/><ellipse cx="8.5" cy="21.5" rx="2.6" ry="1.1" fill="#f1b52b"/><ellipse cx="15.5" cy="21.5" rx="2.6" ry="1.1" fill="#f1b52b"/></svg>',
   android: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 10.5a7 7 0 0 1 14 0z"/><path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M7.3 4.2l1.4 2.3M16.7 4.2l-1.4 2.3"/><circle cx="9.3" cy="8.2" r=".9" fill="var(--card)"/><circle cx="14.7" cy="8.2" r=".9" fill="var(--card)"/><rect x="5" y="11.5" width="14" height="8" rx="1.6" fill="currentColor"/><rect x="8" y="18" width="2.4" height="4" rx="1.2" fill="currentColor"/><rect x="13.6" y="18" width="2.4" height="4" rx="1.2" fill="currentColor"/></svg>',
   iphone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.8"/><path d="M10.5 5h3"/></svg>',
+  chrome: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="3.6"/><path d="M12 8.4h8.6M8.9 13.8 4.6 6.3M15.1 13.8l-4.3 7.6"/></svg>',
   terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 10 3 2.5L7 15M12.5 15H17"/></svg>',
 };
 
 const DOCS_URL = '/docs/';
 const DL = 'https://github.com/WispAgents/wisp/releases/latest/download';
+const CHROME_STORE = 'https://chromewebstore.google.com/detail/wisp-for-chrome/pnminmohebafbidjhichmlomijbphckd';
 const GRID = 'https://grid.trywisp.dev';
 // Book a demo: a Cal.com event (cal.com/<user>/<event>). Cal.com emails the owner each booking with its time and
 // puts it on their calendar. Every header, the home page's section and the footer open its booking page in a new tab
@@ -596,7 +607,7 @@ const LOGO = (a, size = 20) => `<img src="/assets/logos/${a.logo}" alt="" width=
 
 const FAQ = [
   ['Is Wisp Agents free?', 'Yes. Wisp Agents is open source under the MIT license and runs on your own computers. You use the coding agents you already have, on your own plans and keys, so Wisp Agents adds nothing to your bill. Wisp Agents Cloud, a hosted instance on a server, is optional.'],
-  ['Which coding agents does Wisp Agents work with?', 'Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build and Antigravity. Wisp Agents runs the real CLIs you already installed and signed in to, so each agent keeps its own models, tools and settings.'],
+  ['Which coding agents does Wisp Agents work with?', 'Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build and Antigravity, plus any agent that speaks the Agent Client Protocol (ACP): Gemini CLI, goose, Kiro, Qwen Code, Mistral Vibe and the rest of ACP’s registry, added from Settings → Agents. Wisp Agents runs the real CLIs you already installed and signed in to, so each agent keeps its own models, tools and settings.'],
   ['Does my code leave my computer?', 'No. Wisp Agents runs on your machines. Your prompts and code go only to the agents you use, under your own accounts, as they would without Wisp Agents. Wisp Agents sends anonymous usage counts you can turn off, never your code or prompts.'],
   ['Do I need an API key?', 'No. If you already use Claude Code or Codex with a subscription, Wisp Agents uses that same sign-in. API keys work too, for agents that take them.'],
   ['Can I use it from the terminal?', 'Yes. Everything the app does, the CLI does (wisp "fix the flaky test", wisp ls, wisp ship), and wisp tui is a full terminal UI. After a command fails, wisp "check the error above" hands the agent what just happened in that terminal. Your agents can drive Wisp Agents too, through its MCP server.'],
@@ -609,7 +620,7 @@ const FAQ = [
 
 function landing() {
   waysN = 0;
-  const harnessList = AGENTS.map((a) => `<li><a href="/agents/${a.slug}.html">${LOGO(a)}${esc(a.name)}</a></li>`).join('');
+  const harnessList = AGENTS.map((a) => `<li><a href="/agents/${a.slug}.html">${LOGO(a)}${esc(a.name)}</a></li>`).join('') + ACP_PILL();
   const body = `
 <div class="wrap">
   <section class="hero" aria-labelledby="hero-h">
@@ -617,7 +628,7 @@ function landing() {
     <p class="lede"><b>Declare</b> them. <b>Run</b> them anywhere. <b>Track</b> every line they write. From the desktop app, your phone or the terminal.</p>
     ${homeDownload('hero')}
     ${phoneCta('hero')}
-    <p class="muted small" style="margin-top:14px">Works with Claude Code, Codex, Cursor, opencode, Copilot, Grok and Antigravity, on the plans you already pay for.</p>
+    <p class="muted small" style="margin-top:14px">Works with Claude Code, Codex, Cursor, opencode, Copilot, Grok, Antigravity and <a href="/agents/acp.html">any ACP agent</a>, on the plans you already pay for.</p>
     ${ALPHA_NOTE}
     <div class="stage">
       ${deskShot('desktop-task', 'The Wisp Agents desktop app: a list of tasks on the left, and a finished task with its report: what the agent did, the diff and the tests', { eager: true, sizes: '(max-width: 1100px) 100vw, 1080px' })}
@@ -805,7 +816,7 @@ ${sh('wisp adopt --all --since 7d', 'sessions you ran outside wisp')}`,
       </div>
       ${ways({
         label: 'Reach this computer from anywhere',
-        desktop: `<ol><li>Settings → <b>Machines</b> → <b>Reach this computer from anywhere</b> → <b>Sign in and add it</b> (or Home’s tip → <b>Set up</b>).</li><li>Sign in with GitHub or Google.</li><li>Open your grid address from any browser or phone.</li></ol>${wayShot(deskShot('desktop-machines', 'Settings → Machines in the Wisp Agents desktop app: SSH, Tailscale, and Reach this computer from anywhere', { sizes: '(max-width: 880px) 90vw, 540px' }))}`,
+        desktop: `<ol><li>Settings → <b>Machines</b> → <b>Reach this computer from anywhere</b> → <b>Sign in</b> (or Home’s tip → <b>Set up</b>).</li><li>Sign in with GitHub or Google.</li><li>Open your grid address from any browser or phone.</li></ol>${wayShot(deskShot('desktop-machines', 'Settings → Machines in the Wisp Agents desktop app: SSH, Tailscale, and Reach this computer from anywhere', { sizes: '(max-width: 880px) 90vw, 540px' }))}`,
         phone: `<ol><li>Open the <b>Computers</b> tab.</li><li><b>Continue with GitHub</b> or <b>Continue with Google</b>.</li><li>Your cloud instance and the computers on it show there; tap one to open its tasks.</li></ol>`,
         tui: `<ol><li><kbd>g</kbd> <kbd>m</kbd> for machines; <kbd>c</kbd> connects one.</li><li>From the reply box: <code>/grid-client signin --add-computer</code>.</li></ol>`,
         cli: `${sh('wisp cloud signin', 'Wisp Agents Cloud, or: wisp cloud signin <your grid>')}
@@ -939,9 +950,9 @@ function waitlistForm(where) {
 
 /** The dock's platforms, in its order on a computer (a phone puts Android and iPhone first, in CSS). Each key is also
  * the page's hash for it: trywisp.dev/app.html#linux opens Linux. */
-const PLATFORMS = [['mac', 'macOS', 'desk'], ['windows', 'Windows', 'desk'], ['linux', 'Linux', 'desk'], ['android', 'Android', 'phone'], ['iphone', 'iPhone', 'phone'], ['terminal', 'Terminal', 'term']];
+const PLATFORMS = [['mac', 'macOS', 'desk'], ['windows', 'Windows', 'desk'], ['linux', 'Linux', 'desk'], ['android', 'Android', 'phone'], ['iphone', 'iPhone', 'phone'], ['terminal', 'Terminal', 'term'], ['chrome', 'Chrome', 'chrome']];
 /** Other names a shared link may use for a platform. */
-const OS_ALIAS = { macos: 'mac', osx: 'mac', win: 'windows', ios: 'iphone', cli: 'terminal', tui: 'terminal' };
+const OS_ALIAS = { macos: 'mac', osx: 'mac', win: 'windows', ios: 'iphone', cli: 'terminal', tui: 'terminal', extension: 'chrome', browser: 'chrome' };
 /** Before paint: which platform the reader is on (or the hash names), so the dock and its panel draw already picked.
  * #desktop and #phone (older links, the home page's) pick the reader's own computer or phone. */
 const OS_HEAD = `<script>try{var r=document.documentElement,n=navigator,u=n.userAgent,p=(n.userAgentData&&n.userAgentData.platform)||n.platform||'',K=${JSON.stringify(PLATFORMS.map(([k]) => k))},A=${JSON.stringify(OS_ALIAS)},h=location.hash.slice(1).toLowerCase(),h=A[h]||h,o=/iPhone|iPad|iPod/.test(u)||(/Mac/.test(p)&&n.maxTouchPoints>1)?'iphone':/Android/.test(u)?'android':/Win/.test(p)?'windows':/Linux|CrOS|X11/.test(p)?'linux':'mac',ph=o==='android'||o==='iphone';r.dataset.os=K.indexOf(h)>=0?h:h==='phone'?(ph?o:'android'):h==='desktop'?(ph?'mac':o):o}catch(e){}</script>`;
@@ -1000,7 +1011,7 @@ function appPage() {
   <header class="get-head" data-where="hero">
     <p class="eyebrow">Get the app</p>
     <h1>Pick your screen</h1>
-    <p class="lede">One Wisp Agents, everywhere you work: your computer, your phone, your terminal. We picked the one you’re on.</p>
+    <p class="lede">One Wisp Agents, everywhere you work: your computer, your phone, your terminal, your browser. We picked the one you’re on.</p>
   </header>
   <div class="dock" role="tablist" aria-label="Platform">${dock}</div>
   <div class="panes">
@@ -1036,6 +1047,18 @@ function appPage() {
 <span class="s">✓</span> fixed · 1 file · tests pass</pre>
     <p class="small muted">A command just failed? The agent gets the command, its exit code, its output and your folder, with secrets masked. <a href="/docs/guides/run/terminal-context/">How it works</a>.</p></div>
   </div>
+  <div class="pane" id="pane-chrome" role="tabpanel" aria-labelledby="tab-chrome">
+    <div class="pane-text">
+      <p class="eyebrow">Browser extension · Chrome</p>
+      <h2>Point at it, don’t describe it</h2>
+      <p class="muted">wisp for Chrome starts a task from any web page: click a button, drag an area or take the whole page, write what you want. The agent gets the page’s address, the element’s HTML, its styles and a screenshot.</p>
+      <div class="pane-cta"><a class="btn primary big" href="${CHROME_STORE}" data-dl="chrome-extension">${OS_ICON.chrome}Add to Chrome</a></div>
+      <p class="small muted">Needs Wisp Agents on your computer: turn it on in Settings → Chrome, then press <b>Connect to wisp</b> in the extension. <a href="/docs/guides/run/wisp-for-chrome/">How it works</a>.</p>
+      ${share('chrome', 'Chrome')}
+    </div>
+    <div class="pane-shot">${deskShot('chrome-pick', 'wisp for Chrome on a landing page: the headline picked, and a New task box beside it with a prompt, the project and Claude Code', { sizes: '(max-width: 880px) 92vw, 620px' })}
+    <p class="small muted">Works on your dev server, your staging site or any page; <code>localhost:5173</code> remembers its own project.</p></div>
+  </div>
   </div>
   <details class="alldl" id="all">
     <summary>Every download: macOS, Windows, Linux, Homebrew, checksums</summary>
@@ -1049,8 +1072,8 @@ function appPage() {
 ${DOCK_JS}`;
   return page({
     path: '/app.html',
-    title: 'Download Wisp Agents — macOS, Windows, Linux & Phone',
-    description: 'Download the Wisp Agents desktop app for macOS, Windows and Linux, or get the iPhone and Android apps. Follow your agents anywhere.',
+    title: 'Download Wisp Agents — macOS, Windows, Linux, Phone & Chrome',
+    description: 'Download the Wisp Agents desktop app for macOS, Windows and Linux, get the iPhone and Android apps, or add wisp for Chrome. Follow your agents anywhere.',
     crumbs: [['Get the app', '/app.html']],
     body,
     head: OS_HEAD,
@@ -1083,7 +1106,7 @@ function cloudPage() {
     <h2 id="how-h">Get started</h2>
     ${ways({
       label: 'Wisp Agents Cloud',
-      desktop: `<ol><li>Settings → <b>Machines</b> → <b>Reach this computer from anywhere</b> → <b>Sign in and add it</b>, or Home’s tip → <b>Set up</b>.</li><li>Continue with GitHub or Google.</li><li>Your cloud instance and your computers show under <b>Machines</b>.</li></ol>${wayShot(deskShot('desktop-machines', 'Settings → Machines in the Wisp Agents desktop app', { sizes: '(max-width: 880px) 90vw, 760px' }))}`,
+      desktop: `<ol><li>Settings → <b>Machines</b> → <b>Reach this computer from anywhere</b> → <b>Sign in</b>, or Home’s tip → <b>Set up</b>.</li><li>Continue with GitHub or Google.</li><li>Your cloud instance and your computers show under <b>Machines</b>.</li></ol>${wayShot(deskShot('desktop-machines', 'Settings → Machines in the Wisp Agents desktop app', { sizes: '(max-width: 880px) 90vw, 760px' }))}`,
       phone: `<ol><li>Open the <b>Computers</b> tab.</li><li><b>Continue with GitHub</b> or <b>Continue with Google</b>.</li><li>Your cloud instance and the computers on it show there.</li></ol>`,
       tui: `<ol><li><kbd>g</kbd> <kbd>m</kbd> opens the machines view.</li><li>Send <code>/grid-client signin --add-computer</code> from the reply box.</li></ol>`,
       cli: `${sh('wisp cloud signin')}
@@ -1134,7 +1157,7 @@ function agentPage(a) {
     <h2>Also</h2>
     <ul>${a.extras.map((x) => `<li>${x}</li>`).join('')}</ul>
     <h2>The other agents</h2>
-    <ul class="logos" style="justify-content:flex-start">${others.map((o) => `<li><a href="/agents/${o.slug}.html">${LOGO(o)}${esc(o.name)}</a></li>`).join('')}</ul>
+    <ul class="logos" style="justify-content:flex-start">${others.map((o) => `<li><a href="/agents/${o.slug}.html">${LOGO(o)}${esc(o.name)}</a></li>`).join('')}${ACP_PILL()}</ul>
   </div>
 </div>`;
   const desc = `Run ${a.name} with Wisp Agents in parallel git worktrees on your own plan. Route questions and approvals to you with a report, diff and test run.`;
@@ -1161,6 +1184,71 @@ function agentPage(a) {
   });
 }
 
+function acpPage() {
+  const body = `
+<div class="wrap">
+  <header class="doc-head">
+    <div class="agent-head">${LOGO(ACP, 44)}<p class="eyebrow" style="margin:0">Agent Client Protocol · <code>acp</code></p></div>
+    <h1>Run any ACP agent with Wisp Agents</h1>
+    <p class="lede">Gemini CLI, goose, Kiro, Qwen Code, Mistral Vibe and every other coding agent that speaks the <a href="https://agentclientprotocol.com" rel="noopener">Agent Client Protocol</a> runs in Wisp Agents like a built-in: its own worktree per task, the agent picker, questions and approvals on the card, the diff and the report. Pick it from ACP’s registry, or give its command.</p>
+    <div class="cta" style="justify-content:flex-start">${install('wisp acp add --registry gemini')}<a class="btn ghost" href="/docs/guides/agents/acp/">Start with an ACP agent ${ARROW}</a></div>
+  </header>
+  <div class="prose">
+    <h2>Add one</h2>
+    <p>In the app: <b>Settings</b> → <b>Agents</b> → <b>Add an agent</b>. Turn on <b>Use ACP agents</b> (off until you do), search ACP’s registry and press <b>Add</b>, or <b>Get it</b> for one that isn’t on this computer yet. Not in the registry? Give its command line under <b>Not in the registry?</b>.</p>
+    <pre><code>${sh('wisp settings set acp.enabled true')}
+${sh('wisp acp registry', 'the agents this computer can run')}
+${sh('wisp acp add --registry goose')}
+${sh('wisp acp add --command "kimi acp"', 'any ACP agent, by its command')}
+${sh('wisp "fix the flaky test" --agent goose')}</code></pre>
+    <p>Or declare it in <code>wisp.yml</code>, so the team gets the same agent:</p>
+    <pre><code>acp:
+  goose:
+    name: goose
+    registry: goose
+    command: goose
+    args: [acp]</code></pre>
+    <h2>From ACP’s registry</h2>
+    <p>${ACP.examples.map(esc).join(', ')} and the rest of <a href="https://agentclientprotocol.com/get-started/registry" rel="noopener">ACP’s registry</a>. Agents that run with <code>npx</code> or <code>uvx</code> need nothing installed: Wisp Agents runs the version the registry pins. An agent named like a built-in comes in as its own harness (<em>OpenCode (ACP)</em>), so you can use both.</p>
+    <h2>How Wisp Agents runs it</h2>
+    <p>It starts the agent’s command and speaks ACP over its stdin and stdout: <code>initialize</code>, then <code>session/new</code> with the task’s worktree, its other folders and Wisp Agents’ MCP server, then <code>session/prompt</code>. The agent’s messages, thinking, tool calls and diffs become the task’s card and report. <b>Stop</b> sends <code>session/cancel</code>. A follow-up resumes the same session when the agent can (<code>session/load</code>).</p>
+    <div class="scroll-x"><table class="table">
+      <thead><tr><th scope="col">Wisp Agents mode</th><th scope="col">What the agent may do when it asks</th></tr></thead>
+      <tbody><tr><td>${esc(MODES.plan)}</td><td>Read, search and fetch</td></tr><tr><td>${esc(MODES.edits)}</td><td>Read, search, fetch and edit files</td></tr><tr><td>${esc(MODES.auto)}</td><td>Everything</td></tr></tbody>
+    </table></div>
+    <p>Each <code>session/request_permission</code> is answered by the task’s mode. One the mode refuses comes back on the card with <b>Allow &amp; retry</b>. An agent asks only for what its own settings say to ask about.</p>
+    <h2>Test and sign in</h2>
+    <p><b>Test</b> starts the agent and opens a session without a prompt, so nothing is spent: it shows the agent’s name and version, whether it can resume, take Wisp Agents’ MCP server and images, or why it can’t start, with one button to fix it (<em>Get Node.js</em>, <em>Get uv</em>, <em>Add key</em>). A signed-out agent signs in from the same page with its own methods (its browser sign-in, its login command, or a key kept in <code>secrets.json</code>), with no terminal.</p>
+    <h2>What only the built-ins have</h2>
+    <p>ACP doesn’t carry usage limits, several accounts, a model list or a terminal take-over, so an ACP agent runs on the model its own settings pick and has no <b>Open in</b>. For those, use one of the built-ins.</p>
+    <h2>The built-in agents</h2>
+    <ul class="logos" style="justify-content:flex-start">${AGENTS.map((o) => `<li><a href="/agents/${o.slug}.html">${LOGO(o)}${esc(o.name)}</a></li>`).join('')}</ul>
+  </div>
+</div>`;
+  const desc = 'Run Gemini CLI, goose, Kiro, Qwen Code or any Agent Client Protocol agent with Wisp Agents: added from ACP’s registry, in parallel git worktrees, with a report and diff.';
+  return page({
+    path: '/agents/acp.html',
+    title: 'Run Any ACP Agent in Parallel · Wisp Agents',
+    description: desc,
+    crumbs: [['Agents', '/agents/'], [ACP.name, '/agents/acp.html']],
+    body,
+    type: 'article',
+    schema: [{
+      '@type': 'TechArticle',
+      headline: 'Run any ACP agent with Wisp Agents',
+      description: desc,
+      url: `${SITE}/agents/acp.html`,
+      image: `${SITE}/assets/og.png`,
+      dateModified: lastmod(['scripts/site.mjs', 'plugins/acp']),
+      author: { '@id': `${SITE}/#org` },
+      publisher: { '@id': `${SITE}/#org` },
+      isPartOf: { '@id': `${SITE}/#website` },
+      about: { '@id': `${SITE}/#app` },
+      inLanguage: 'en',
+    }],
+  });
+}
+
 function agentsIndex() {
   const body = `
 <div class="wrap">
@@ -1171,9 +1259,10 @@ function agentsIndex() {
   </header>
   <div class="grid">
     ${AGENTS.map((a) => `<a class="card" style="text-decoration:none;color:inherit" href="/agents/${a.slug}.html"><span class="agent-head" style="margin:0">${LOGO(a, 32)}<h2 style="font-size:1.2rem;margin:0">${esc(a.name)}</h2></span><p>${esc(a.vendor)} · <code>${esc(a.bin)}</code></p><p>${a.models}</p></a>`).join('\n    ')}
+    <a class="card" style="text-decoration:none;color:inherit" href="/agents/${ACP.slug}.html"><span class="agent-head" style="margin:0">${LOGO(ACP, 32)}<h2 style="font-size:1.2rem;margin:0">${esc(ACP.name)}</h2></span><p>Agent Client Protocol · from ACP’s registry or by its command</p><p>${ACP.examples.slice(0, 6).map(esc).join(', ')} and every other agent that speaks ACP.</p></a>
   </div>
 </div>`;
-  const desc = 'Wisp Agents runs Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build and Antigravity in parallel on your own plans, from one place.';
+  const desc = 'Wisp Agents runs Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build, Antigravity and any ACP agent in parallel on your own plans, from one place.';
   return page({
     path: '/agents/',
     title: 'Run Claude Code, Codex, Cursor & More · Wisp Agents',
@@ -1189,7 +1278,7 @@ function agentsIndex() {
       isPartOf: { '@id': `${SITE}/#website` },
       mainEntity: {
         '@type': 'ItemList',
-        itemListElement: AGENTS.map((a, i) => ({ '@type': 'ListItem', position: i + 1, name: a.name, url: `${SITE}/agents/${a.slug}.html` })),
+        itemListElement: [...AGENTS, ACP].map((a, i) => ({ '@type': 'ListItem', position: i + 1, name: a.name, url: `${SITE}/agents/${a.slug}.html` })),
       },
       inLanguage: 'en',
     }],
@@ -1352,7 +1441,7 @@ function redirectPage(from, to, title) {
 function llmsTxt() {
   return `# Wisp Agents
 
-> Wisp Agents: your coding agents, as code. An open-source app, terminal UI and CLI that runs Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build and Antigravity in parallel (each task in its own git worktree, on your own plans), lets you declare agents, crew, machines, skills and MCP servers as code in a repo's .wisp/ folder, and keeps every task next to the code it wrote (wisp blame, wisp resume). Desktop app for macOS, Windows and Linux; phone apps for iPhone and Android; Wisp Agents Cloud and self-hosted Grids for always-on agents.
+> Wisp Agents: your coding agents, as code. An open-source app, terminal UI and CLI that runs Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build, Antigravity and any Agent Client Protocol (ACP) agent in parallel (each task in its own git worktree, on your own plans), lets you declare agents, crew, machines, skills and MCP servers as code in a repo's .wisp/ folder, and keeps every task next to the code it wrote (wisp blame, wisp resume). Desktop app for macOS, Windows and Linux; phone apps for iPhone and Android; Wisp Agents Cloud and self-hosted Grids for always-on agents.
 
 Install: \`npm install -g wisp-agents\` (Node.js 18+), \`brew install --cask wispagents/tap/wisp\` (desktop app), or \`npx wisp-agents\` to try it. Every feature works from the desktop app, the phone app, \`wisp tui\` and the CLI, and from your own agent through \`wisp mcp\`.
 
@@ -1372,6 +1461,7 @@ Install: \`npm install -g wisp-agents\` (Node.js 18+), \`brew install --cask wis
 - [Wisp Agents Cloud](${SITE}/cloud.html): your own instance on a server; self-hosted Grids
 - [Agents](${SITE}/agents/): how Wisp Agents runs each coding agent
 ${AGENTS.map((a) => `- [${a.name}](${SITE}/agents/${a.slug}.html): flags, modes, models`).join('\n')}
+- [Any ACP agent](${SITE}/agents/acp.html): Gemini CLI, goose, Kiro, Qwen Code and the rest of ACP's registry, added from Settings → Agents
 - [Use Wisp Agents from your agent](${SITE}/docs/integrations/your-agent.md): MCP server and skill
 - [Changelog](${SITE}/changelog.html)
 - [Privacy](${SITE}/privacy.html)
@@ -1408,6 +1498,7 @@ export function build(out = DOCS) {
     { path: '/cloud.html', file: 'cloud.html', html: cloudPage(), sources: ['scripts/site.mjs'], priority: '0.8' },
     { path: '/agents/', file: 'agents/index.html', html: agentsIndex(), sources: ['scripts/site.mjs'], priority: '0.8' },
     ...AGENTS.map((a) => ({ path: `/agents/${a.slug}.html`, file: `agents/${a.slug}.html`, html: agentPage(a), sources: ['scripts/site.mjs', `plugins/${a.id}`], priority: '0.8' })),
+    { path: '/agents/acp.html', file: 'agents/acp.html', html: acpPage(), sources: ['scripts/site.mjs', 'plugins/acp'], priority: '0.8' },
     // integrations live in the docs now (your agent, MCP, the reference); docs/integrations.md describes an older API
     { path: '/integrations.html', file: 'integrations.html', html: redirectPage('/integrations.html', '/docs/integrations/your-agent/', 'Use Wisp Agents from your agent or editor'), noindex: true },
     { path: '/changelog.html', file: 'changelog.html', html: changelogPage(), sources: ['CHANGELOG.md'], priority: '0.5' },

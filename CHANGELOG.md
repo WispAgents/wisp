@@ -5,12 +5,74 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Set your own keyboard shortcuts.** In Settings → Keyboard shortcuts, click a key and press the one you want. If
+  another action already has it, the row says which one and offers **Override** (the key moves here and the other
+  action is left without one) or **Discard**. Changed keys are marked, with **Reset** on the row and **Reset all** at
+  the top. The list now shows every shortcut wisp and your plugins really have, and the `?` sheet shows your keys.
+- **trywisp.dev says Wisp Agents runs any ACP agent.** The home page, the Agents page, the FAQ and `llms.txt` list
+  *Any ACP agent* next to the built-ins, with its own page (trywisp.dev/agents/acp.html): Gemini CLI, goose, Kiro, Qwen
+  Code and the rest of ACP's registry, how to add one from Settings → Agents, the CLI or `wisp.yml`, and what only the
+  built-ins have. The docs get a *Start with any ACP agent* guide, and the README and the install page mention it.
+
+### Changed
+
+- **Settings → Secrets explains itself and has one Add secret.** The pane says what secrets are for, then two steps:
+  where values live (*This computer* is ready from the start, so a missing 1Password CLI is one calm line with Test
+  and Install, not a red card) and your secrets. **Add secret** keeps a typed value or picks a 1Password field.
+  *Another vault* is no longer a dead card: **Make one** opens Settings → Plugins with the vault plugin already
+  described in its Cast box.
+- **Machines says how to add a computer, both ways.** *Add a computer* now starts with **Through your grid**: install
+  wisp on the other computer (the wisp app for macOS, Windows or Linux, or `npm install -g wisp-agents`), sign in there
+  with the same account, and it shows up here. **Over SSH** is the second way, one click away. The list is grouped by
+  how wisp reaches each computer (*On your account*, *Over SSH*), the dialog keeps one height while you switch panes,
+  your grid's own addresses are no longer offered as SSH machines, and *Sign in and add it* is now just **Sign in**.
+- **A follow-up joins what the agent is doing instead of stopping it.** Send a message while a task works and the agent
+  takes it into the same turn and carries on with it, which shows *You added: …* where it went in. Before, a follow-up
+  interrupted the turn and the work under way was redone. Claude Code reads it after the step under way; Codex takes it
+  as a steer (its runs now go over `codex app-server`); Antigravity and agents added over ACP (Grok, OpenCode …) run it
+  right after their answer, in the same turn. Cursor, Copilot, and Grok and OpenCode as wisp runs them are interrupted
+  as before. Settings → Chat → *Follow-ups join the running turn* switches it off.
+- **wisp for Chrome on Get the app.** trywisp.dev/app.html gets a Chrome tile beside Terminal, with *Add to Chrome*
+  (the Chrome Web Store) and how to connect it; trywisp.dev/app.html#chrome opens it.
+
 ### Fixed
 
 - **This computer → Space lists your agents' own folders again.** *Harness data* shows how much Claude Code, Codex,
   Cursor, opencode, Antigravity, Copilot CLI and Grok keep on disk, folder by folder, with each CLI's own way to keep
   less, and **Remove** clears their crash dumps over an hour old and Claude Code's stale `claude-*-cwd` temp files.
   The section was in the page but never filled since v2. On Windows it now has sizes too (v1 had none there).
+- **A subagent sent in a task's first turn stays on that turn.** With *what went in* on (the default since
+  ADR-0215), the turn's context could land just after a delegation and wipe it: the turn lost its subagent and where it
+  ran. The context now only writes its own key.
+- **A task row's run chip no longer runs off the row.** A long workflow name (`Deploy site to Cloudflare Pages · run
+  #4819`) was cut mid-word at the sidebar's edge; it now ends in an ellipsis inside its chip, the PR chip beside it stays
+  whole, and the tooltip leads with the full name.
+- **Settings search finds Voice, and lands on it.** Typing "voice" (or "mic", "dictate") in Settings' search said *No
+  settings match*, and so did Merge risk, Auto-fix PR conflicts, Keep agents running, Interactive answers and Crew
+  tint. Every General row is found by its title now, and the Voice hit opens General on its row. A hit near the bottom
+  of General also stays in view while the rows above it load, instead of being pushed out of sight.
+- **Settings → Secrets no longer lists wisp's own keys as yours.** Connector sign-ins (`connector:linear:oauth`) and
+  machine keys showed in the list with a Remove that would sign the connector out. They fold into one read-only
+  *Kept by wisp* row now, and `secrets.remove`, `secrets.setRef` and the new `secrets.set` refuse any name that isn't
+  letters, digits, `_` and `-`. `wisp secret ls` labels them *kept by wisp*.
+- **Settings → Keyboard shortcuts is laid out like every other pane.** Its rows touched the card's left edge and long
+  labels pushed the keys out of sight.
+- **A harness's name in Settings → Agents stays on one line.** With Sign in or Sign out, Update to … and its state
+  beside it, Codex's name and version were squeezed to a letter or two per line; now the name keeps its room and the
+  buttons wrap, right-aligned.
+- **Set up another agent… opens on Add an agent.** The row at the end of the agent picker opened Settings → Agents on
+  General; it now opens with Add an agent already picked.
+- **The wisp for Chrome switch turns on.** In Settings → Chrome the switch flipped back to off right away: it saved
+  `on` where wisp expects true or false, and wisp refused it. It now saves true / false, so the switch stays on and
+  the extension can pair.
+- **Another computer on your account shows up without a restart.** A computer you sign in on elsewhere now appears in
+  Machines and *Run on* within half a minute (it used to wait until this wisp restarted or signed in again), and one
+  removed from the grid leaves the list instead of staying there for good.
+- **wisp for Chrome no longer turns a dark page white.** With your computer in dark mode, picking something on a page
+  covered the whole site with a white sheet behind the New task box. The box now matches the page's light or dark, so
+  the site stays visible around it.
 
 ## [1.0.0-alpha.42] - 2026-12-13
 

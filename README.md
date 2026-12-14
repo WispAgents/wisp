@@ -11,7 +11,7 @@ Declare them. Run them anywhere, many at once. Track every line they write, righ
 [![npm](https://img.shields.io/npm/v/wisp-agents?color=cb3837&logo=npm)](https://www.npmjs.com/package/wisp-agents)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6a5cff.svg)](#license)
 [![Desktop](https://img.shields.io/badge/desktop-macOS%20·%20Windows%20·%20Linux-24c8db)](https://trywisp.dev/app.html)
-[![Harnesses](https://img.shields.io/badge/agents-Claude%20Code%20·%20Codex%20·%20Cursor%20·%20opencode%20·%20Copilot%20·%20Grok%20·%20Antigravity-d97757)](https://trywisp.dev/agents/)
+[![Harnesses](https://img.shields.io/badge/agents-Claude%20Code%20·%20Codex%20·%20Cursor%20·%20opencode%20·%20Copilot%20·%20Grok%20·%20Antigravity%20·%20any%20ACP%20agent-d97757)](https://trywisp.dev/agents/)
 
 [Website](https://trywisp.dev/) · [Docs](https://trywisp.dev/docs/) · [Guides](https://trywisp.dev/docs/guides/) · [Get the app](https://trywisp.dev/app.html) · [Wisp Agents Cloud](https://trywisp.dev/cloud.html) · [Changelog](https://trywisp.dev/changelog.html)
 
@@ -24,7 +24,7 @@ Declare them. Run them anywhere, many at once. Track every line they write, righ
 ## What it is
 
 Wisp Agents ([trywisp.dev](https://trywisp.dev/)) runs the coding agents you already use, **Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok
-Build and Antigravity**, signed in with your own plans and keys. It adds what you need once agents write much of the
+Build and Antigravity**, plus any [ACP](https://agentclientprotocol.com) agent (Gemini CLI, goose, Kiro, Qwen Code…), signed in with your own plans and keys. It adds what you need once agents write much of the
 code:
 
 - **Declare.** Your agents, crew, machines, skills, MCP servers, rules and workflows as files in your repo's `.wisp/`
@@ -45,7 +45,7 @@ agent through wisp's MCP tools.
 ## Quick start
 
 You need at least one coding agent installed and signed in (`claude`, `codex`, `cursor-agent`, `opencode`, `copilot`,
-`grok` or `agy`). Then:
+`grok` or `agy`), or any ACP agent added from Settings → Agents. Then:
 
 ```sh
 npx wisp-agents                            # try it: opens the desktop app (or the browser)
@@ -117,7 +117,7 @@ this repo (`--agent codex`, `--agent all`). See [MCP from your harness](https://
 
 ## Guides
 
-- **Start with your agent:** [Claude Code](https://trywisp.dev/docs/guides/agents/claude-code/) · [Codex](https://trywisp.dev/docs/guides/agents/codex/) · [Cursor](https://trywisp.dev/docs/guides/agents/cursor/) · [opencode](https://trywisp.dev/docs/guides/agents/opencode/) · [Copilot](https://trywisp.dev/docs/guides/agents/copilot/) · [Grok](https://trywisp.dev/docs/guides/agents/grok/) · [Antigravity](https://trywisp.dev/docs/guides/agents/antigravity/)
+- **Start with your agent:** [Claude Code](https://trywisp.dev/docs/guides/agents/claude-code/) · [Codex](https://trywisp.dev/docs/guides/agents/codex/) · [Cursor](https://trywisp.dev/docs/guides/agents/cursor/) · [opencode](https://trywisp.dev/docs/guides/agents/opencode/) · [Copilot](https://trywisp.dev/docs/guides/agents/copilot/) · [Grok](https://trywisp.dev/docs/guides/agents/grok/) · [Antigravity](https://trywisp.dev/docs/guides/agents/antigravity/) · [any ACP agent](https://trywisp.dev/docs/guides/agents/acp/)
 - **Declare:** [set up a workflow in one command (`wisp create`)](https://trywisp.dev/docs/guides/declare/presets/) · [build a software factory as code](https://trywisp.dev/docs/guides/declare/software-factory-as-code/) · [a team hub on the Grid](https://trywisp.dev/docs/guides/declare/team-hubs/) · [your team's own sign-in (SSO, SAML, SCIM)](https://trywisp.dev/docs/guides/declare/team-sign-in/) · [share skills, AGENTS.md files and MCP servers with your team](https://trywisp.dev/docs/guides/declare/share-skills-and-mcps/)
 - **Run your own Grid:** [on your server and domain](https://trywisp.dev/docs/guides/run/own-grid/) (sign-in as code, offboarding, audit log, backups) · [security overview](https://trywisp.dev/docs/concepts/security/)
 - **Run:** [run and follow up](https://trywisp.dev/docs/guides/run/run-and-follow-up/) · [compare and try it two ways](https://trywisp.dev/docs/guides/run/compare-and-try/) · [worktrees and shipping](https://trywisp.dev/docs/guides/run/worktrees-and-shipping/) · [goals and judges](https://trywisp.dev/docs/guides/run/goals/) · [review by another agent](https://trywisp.dev/docs/guides/run/review-by-another-agent/) · [crew and check-ins](https://trywisp.dev/docs/guides/run/crew-and-check-ins/) · [automations and triggers](https://trywisp.dev/docs/guides/run/schedules-and-triggers/) · [Slack, Linear, Telegram and more](https://trywisp.dev/docs/guides/run/from-slack-and-linear/) · [long threads](https://trywisp.dev/docs/guides/run/long-threads/) · [machines, the Grid and wisp Cloud](https://trywisp.dev/docs/guides/run/machines/) · [budgets and usage](https://trywisp.dev/docs/guides/run/budgets-and-usage/)

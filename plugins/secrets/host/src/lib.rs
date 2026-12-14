@@ -165,6 +165,11 @@ async fn list(st: &Arc<State>) -> Result<Vec<Entry>> {
             out.push(Entry { name: name.into(), kind: "task".into(), reference, task_id: task.into(), ..Entry::default() });
             continue;
         }
+        // wisp's own (a connector's sign-in, a machine's key): its name only, read-only
+        if !core::user_name(&key) {
+            out.push(Entry { name: key, kind: "wisp".into(), ..Entry::default() });
+            continue;
+        }
         let raw = secrets.get(&key).await?.unwrap_or_default();
         out.push(match core::reference_scheme(&raw) {
             Some(scheme) => {
@@ -181,6 +186,16 @@ async fn list(st: &Arc<State>) -> Result<Vec<Entry>> {
         });
     }
     Ok(out)
+}
+
+/// A name a person gives a secret, checked ([`core::user_name`]): wisp's own keys can't be written or removed here.
+fn user_name(name: &str) -> Result<String> {
+    let n = name.trim();
+    if core::user_name(n) {
+        Ok(n.to_owned())
+    } else {
+        Err(WireError::invalid(format!("name: {n:?} isn't a secret name: letters, digits, _ and - only")))
+    }
 }
 
 #[derive(Debug, Default)]
@@ -217,10 +232,7 @@ fn commands(s: &mut Setup, slot: &Slot) {
         let sl = sl.clone();
         async move {
             let st = state(&sl)?;
-            let name = a.name.trim().to_owned();
-            if name.is_empty() || name.contains('/') || name.contains(char::is_whitespace) {
-                return Err(WireError::invalid("name: what ${secret:NAME} names, without spaces or /"));
-            }
+            let name = user_name(&a.name)?;
             let reference = a.reference.trim().to_owned();
             let scheme = core::reference_scheme(&reference).ok_or_else(|| WireError::invalid("reference: op://vault/item/field"))?;
             wisp_kernel::services::secrets(&ctx)?.set(&name, &reference).await?;
@@ -229,13 +241,25 @@ fn commands(s: &mut Setup, slot: &Slot) {
             Ok(Entry { name, kind: "reference".into(), reference, provider, ..Entry::default() })
         }
     });
+    s.command::<api::SetCmd, _, _>(|ctx, _call, a| async move {
+        let name = user_name(&a.name)?;
+        if a.value.is_empty() {
+            return Err(WireError::invalid("value: type the secret"));
+        }
+        if a.value.len() > core::MAX_LEN {
+            return Err(WireError::invalid("value: over 64 KB"));
+        }
+        wisp_kernel::services::secrets(&ctx)?.set(&name, &a.value).await?;
+        Ok(Entry { name, kind: "value".into(), ..Entry::default() })
+    });
     let sl = slot.clone();
     s.command::<api::RemoveCmd, _, _>(move |ctx, _call, a| {
         let sl = sl.clone();
         async move {
             match a.task_id {
                 Some(task) => requests::remove_given(&state(&sl)?, &task, &a.name).await?,
-                None => wisp_kernel::services::secrets(&ctx)?.delete(&a.name).await?,
+                // a connector's sign-in or 1Password's token isn't removed from here: its own pane does that
+                None => wisp_kernel::services::secrets(&ctx)?.delete(&user_name(&a.name)?).await?,
             }
             Ok(api::Empty {})
         }

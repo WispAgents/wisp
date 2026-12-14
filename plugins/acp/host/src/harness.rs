@@ -120,6 +120,11 @@ impl Harness for AcpHarness {
         pure(AcpClient::new(Plan { auth: self.auth.clone(), ..plan_of(run) }))
     }
 
+    /// ADR-0217: a follow-up is one more `session/prompt` on the open session (its client's `Join`)
+    fn joins(&self, live: &HarnessRun) -> bool {
+        live.join
+    }
+
     fn program(&self) -> Option<String> {
         Some(self.spec.command.clone())
     }

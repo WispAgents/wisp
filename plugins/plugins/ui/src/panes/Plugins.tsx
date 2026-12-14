@@ -16,7 +16,8 @@ const STAYS_ON: readonly string[] = ['wisp.plugins', 'wisp.settings'];
 const IS_URL = /^(https?:\/\/|git@|ssh:\/\/)/;
 const TONE: Record<string, 'good' | 'neutral' | 'bad'> = { active: 'good', resolved: 'good', off: 'neutral', refused: 'bad' };
 
-export default function Plugins(props: { readonly client: PluginClient }): JSX.Element {
+/** `filter`: a change another pane asks for, put in the Cast box to send or edit (Settings → Secrets' *Another vault*). */
+export default function Plugins(props: { readonly client: PluginClient; readonly filter?: string }): JSX.Element {
   const c = props.client;
   const peer = c.home;
   const [rows, { refetch, mutate }] = createResource(() => c.run(list, { peer }).catch((): PluginRow[] => []));
@@ -152,7 +153,7 @@ export default function Plugins(props: { readonly client: PluginClient }): JSX.E
     );
   };
   // Cast (v1 Settings → Spells' box): describe the change, an agent makes it as a plugin and installs it off
-  const [ask, setAsk] = createSignal('');
+  const [ask, setAsk] = createSignal(props.filter ?? '');
   const [casting, setCasting] = createSignal(false);
   const castIt = (): void => {
     const v = ask().trim();

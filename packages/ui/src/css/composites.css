@@ -28,7 +28,9 @@
     /* the time's width past v1's 26px (--k-time-w: the row's ResizeObserver, composites/time-width.ts) */
     --k-time-x: max(0px, var(--k-time-w, 26px) - 26px);
     /* the mark's column fits a project's two-letter badge (owner 2026-12-11: letters in place of v1's 10px dot) */
-    grid-template-columns: var(--size-icon-lg) minmax(0, 1fr) auto;
+    /* the pills' column gives way like the title's (minmax(0, auto)): a long chip truncates instead of running off the
+       row's edge (owner 2026-12-14: a run chip cut mid-word) */
+    grid-template-columns: var(--size-icon-lg) minmax(0, 1fr) minmax(0, auto);
     grid-template-rows: auto;
     column-gap: 10px;
     row-gap: 1px;
@@ -108,8 +110,14 @@
     flex-wrap: nowrap;
     justify-content: flex-end;
     gap: 2px 6px;
+    min-width: 0;
     min-height: 19px;
     padding-inline-start: 0;
+  }
+  /* a chip marked shrink (a run's `Deploy site · run #4821`) gives way to its ellipsis when the line is short; the
+     status pill, a PR's `#812` and the time stay whole */
+  [data-kit='list-row'][data-layout='feed'] > [data-kit='list-row-pills'] [data-kit='tone-chip'][data-shrink] {
+    flex: 0 1 auto;
   }
   /* nothing on the second line (ListRow oneLine): the pills' cell, which holds only the time pinned in the corner, sits
      on the title's line, so no empty line opens between the title and the run line (v1; QA round 3 #6) */
@@ -864,6 +872,21 @@
   /* a grid on a wide pane (its Wrap layout only takes over in a narrow one, below) */
   [data-kit='settings-row'][data-layout='wrap'] {
     display: grid;
+  }
+  /* the words keep 200px (v1 .sx-row's floor) and a long control gives way and wraps inside its own Wrap, instead of
+     squeezing the name to a letter a line ("0.17 / 7.1 · / 11 / mod / els": Codex with Signed in, Sign out, Update to
+     X and Ready) */
+  [data-kit='settings-row'][data-layout='wrap']:not([data-bare]) {
+    grid-template-columns: minmax(min(12.5rem, 100%), 1fr) minmax(0, auto);
+  }
+  [data-kit='settings-row'][data-layout='wrap'][data-tile]:not([data-bare]) {
+    grid-template-columns: auto minmax(min(12.5rem, 100%), 1fr) minmax(0, auto);
+  }
+  /* a control's Wrap that took two lines keeps to the row's right edge, as one line does */
+  @container settings (width > 520px) {
+    [data-kit='settings-row'][data-layout='wrap'] > [data-kit='settings-row-control'] > [data-kit='wrap'] {
+      justify-content: flex-end;
+    }
   }
   /* v1 .sx-row in a narrow pane: a control that doesn't fit beside its text (the text would get under 200px) goes
      underneath it, start-aligned; the text keeps its line */

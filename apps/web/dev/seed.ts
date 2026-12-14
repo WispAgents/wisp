@@ -688,7 +688,7 @@ function withRuns(topics: Map<Topic, Row[]>, list: Row[], now: number): void {
     ],
   };
   const deploy = {
-    ...base, id: 4819000, number: 4819, workflow: 'Deploy site', title: 'docs: the Runs card', url: url(4819000), status: 'completed', conclusion: 'failure',
+    ...base, id: 4819000, number: 4819, workflow: 'Deploy site to Cloudflare Pages', title: 'docs: the Runs card', url: url(4819000), status: 'completed', conclusion: 'failure',
     createdAt: iso(900_000), startedAt: iso(898_000), updatedAt: iso(500_000), wake: true, woke: 1, attachedAt: now - 900_000,
     jobs: [job(11, 'build', 'completed', 'success', 898_000, 700_000), job(12, 'upload', 'completed', 'failure', 700_000, 500_000, 'wrangler deploy')],
   };

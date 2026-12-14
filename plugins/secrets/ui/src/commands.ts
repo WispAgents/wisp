@@ -27,6 +27,15 @@ export const setRef = defineCommand<OnPeer & { readonly name: string; readonly r
   pending: 'the Add button',
 });
 
+export const setSecret = defineCommand<OnPeer & { readonly name: string; readonly value: string }, Entry>({
+  id: 'secrets.set',
+  owner,
+  wire: ({ peer: _p, ...a }) => a,
+  optimistic: 'none',
+  pending: 'the Add button',
+  secret: true,
+});
+
 export const removeSecret = defineCommand<OnPeer & { readonly name: string; readonly taskId?: string }, unknown>({
   id: 'secrets.remove',
   owner,
@@ -61,4 +70,4 @@ export const decline = defineCommand<OnPeer & { readonly id: string }, Request>(
   pending: 'the Decline button',
 });
 
-export const ALL = [secretsStatus, secretsList, listVaults, listItems, listFields, setRef, removeSecret, setToken, provide, decline];
+export const ALL = [secretsStatus, secretsList, listVaults, listItems, listFields, setRef, setSecret, removeSecret, setToken, provide, decline];

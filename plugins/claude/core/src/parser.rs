@@ -180,6 +180,12 @@ impl ClaudeParser {
     }
 
     fn user(&mut self, msg: &Line, out: &mut Vec<Out>) {
+        // ADR-0217: a user line wisp wrote, echoed as the CLI takes it (its prompt, or a follow-up that joined the turn)
+        if msg::truthy(msg.is_replay) {
+            let text = msg.message.0.content.flatten();
+            out.push(ev(HarnessEvent::UserMessage { text }));
+            return;
+        }
         for part in &msg.message.0.content.parts {
             if !msg::is(part.ty, "tool_result") {
                 continue;

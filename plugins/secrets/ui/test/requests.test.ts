@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { ordered, splitTask } from '../src/pure.ts';
+import { ordered, splitTask, wispKeys } from '../src/pure.ts';
 import { requestOf, type Request } from '../src/types.ts';
 import { answerParams } from '../src/views.ts';
 
@@ -21,4 +21,10 @@ test('a row reads as a request with no value field, and the dialog refuses param
   expect(q.taskId).toBe('t');
   expect(() => answerParams({ peer: 'p', name: 'N' })).toThrow();
   expect(answerParams({ peer: 'p', id: 'q', name: 'N' }).reason).toBe('');
+});
+
+test("wisp's own keys sum up by connector once each, machine keys and the rest", () => {
+  const k = wispKeys(['connector:linear:oauth', 'connector:linear:refresh', 'connector:posthog:token', 'machines.33dbfa', 'machines.78b181', 'grid-client:x']);
+  expect(k).toEqual({ connectors: ['Linear', 'Posthog'], machines: 2, other: 1 });
+  expect(wispKeys([])).toEqual({ connectors: [], machines: 0, other: 0 });
 });

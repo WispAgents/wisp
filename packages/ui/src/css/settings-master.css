@@ -222,4 +222,9 @@
       margin-top: 12px;
     }
   }
+  /* Machines (owner's pick A, 2026-12-13): the dialog keeps one height while you switch panes (This computer was half
+     Add a computer's and the card jumped); the picked pane scrolls under the list */
+  @media (min-width: 720px) {
+    [data-kit='dialog'][data-part~='machines.manage.dialog'] { height: min(38rem, 86vh); }
+  }
 }

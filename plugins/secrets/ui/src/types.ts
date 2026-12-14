@@ -43,10 +43,11 @@ export interface Field {
   readonly concealed: boolean;
 }
 
-/** `value` (stored here) · `reference` (read from a vault at launch) · `task` (given to a task that asked) */
+/** `value` (stored here) · `reference` (read from a vault at launch) · `task` (given to a task that asked) · `wisp`
+ *  (wisp's own: a connector's sign-in, a machine's key; read-only) */
 export interface Entry {
   readonly name: string;
-  readonly kind: 'value' | 'reference' | 'task';
+  readonly kind: 'value' | 'reference' | 'task' | 'wisp';
   readonly reference?: string;
   readonly provider?: string;
   readonly taskId?: string;

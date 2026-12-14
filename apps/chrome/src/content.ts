@@ -40,7 +40,9 @@ const SHEET = `
 .bar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 .bar .hint { color: var(--muted); padding: 0 8px; white-space: nowrap; }
 svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.frame { position: fixed; border: 0; z-index: 2147483647; background: transparent; }
+/* Chrome paints a frame opaque when its page's color scheme differs from its element's (a white sheet over the whole site
+   in dark mode). compose.html says light dark; the element says the same, whatever the site declares. */
+.frame { position: fixed; border: 0; z-index: 2147483647; background: transparent; color-scheme: light dark; }
 .frame.full { inset: 0; width: 100vw; height: 100vh; }
 .frame.card { right: 16px; bottom: 16px; width: 380px; height: 176px; }
 `;

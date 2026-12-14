@@ -89,12 +89,25 @@ const DRAWN: Record<string, readonly OwnKey[]> = {
   // not terminal / terminalCommand: General draws them only with more than one terminal app, and the command only
   // for Custom (SOMETIMES below)
   general: ['editor', 'tui', 'blocks', 'worktree', 'review', 'fixConflicts', 'readTimes', 'watch', 'keepRunning', 'contextPeek', 'makeAhead', 'apps', 'crewTint'],
-  chat: ['transcript', 'chatToolCalls', 'chatThinking', 'followUp', 'sendShortcut', 'chatWidth', 'timeFormat'],
+  chat: ['transcript', 'chatToolCalls', 'chatThinking', 'followUp', 'followUpJoins', 'sendShortcut', 'chatWidth', 'timeFormat'],
   notifications: ['notify', 'acceptChannels', 'channelProject'],
 };
+/** Rows a pane draws for this device's own settings (the shell's `device` keys): no plugin declares them, so the
+ *  settings list the search reads never had them and "voice" found nothing (ADR-0209). Each is found by its title and
+ *  hint, and opens its pane on its row. */
+export const DEVICE_ROWS = [{ key: 'shell.voice', pane: 'general', title: 'shell-settings.voice', hint: 'shell-settings.voice.hint' }] as const;
+
+/** DEVICE_ROWS as search hits (`t`: the translator). */
+export function deviceRows(t: (key: (typeof DEVICE_ROWS)[number]['title' | 'hint']) => string): FoundSetting[] {
+  return DEVICE_ROWS.map((r) => ({ key: r.key, owner: 'shell', label: t(r.title), help: t(r.hint) }));
+}
+
 /** The pane that draws each of these keys' rows, whoever declares the key: channels.acceptChannels is wisp.channels'
  *  (whose one pane is Phone) but its row is in Notifications, so routing by the owner opened a pane without it. */
-export const PANE_OF_KEY: ReadonlyMap<string, string> = new Map(Object.entries(DRAWN).flatMap(([pane, keys]) => keys.map((k) => [KEYS[k], pane] as const)));
+export const PANE_OF_KEY: ReadonlyMap<string, string> = new Map([
+  ...Object.entries(DRAWN).flatMap(([pane, keys]) => keys.map((k) => [KEYS[k], pane] as const)),
+  ...DEVICE_ROWS.map((r) => [r.key, r.pane] as const),
+]);
 /** Keys General draws only some of the time: All settings, which always draws them (as before doc924a). */
 const SOMETIMES: ReadonlySet<string> = new Set([KEYS.terminal, KEYS.terminalCommand]);
 
