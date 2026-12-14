@@ -4,6 +4,7 @@ import { lazy } from 'solid-js';
 import { definePalette, definePluginUi, defineView } from '@wisp/shell';
 import { catalogue, t } from './i18n.ts';
 import { REPO_VIEW } from './views.ts';
+import { blameTarget } from './blame-target.ts';
 
 export default definePluginUi({
   id: 'wisp.history',
@@ -15,15 +16,21 @@ export default definePluginUi({
       id: 'history.palette',
       order: 60,
       items: (ctx) => [{ id: 'history.repo', group: 'shell.palette.group.actions', label: t('history.tab.repo'), icon: 'branch', keywords: 'history git commits agents committed', run: () => ctx.client.navigate({ t: 'openView', id: REPO_VIEW as never, params: {} }) }],
+      // a file, a line, a PR or a commit: the tasks behind it, local or saved in the repo (loaded only for such a query)
+      deep: async (q, ctx, signal) => {
+        const target = blameTarget(q);
+        if (!target || ctx.narrowed) return [];
+        return (await import('./blame-search.ts')).blameItems(target, ctx, signal);
+      },
     }),
   ],
   views: [
-    defineView<{ project?: string }>({
+    defineView<{ project?: string; task?: string }>({
       kind: REPO_VIEW,
       slot: 'main',
       parse: (p) => {
-        const id = (p as { project?: unknown } | null)?.project;
-        return typeof id === 'string' ? { project: id } : {};
+        const { project, task } = (p ?? {}) as { project?: unknown; task?: unknown };
+        return { ...(typeof project === 'string' && { project }), ...(typeof task === 'string' && { task }) };
       },
       title: () => t('history.repo.title'),
       component: lazy(() => import('./Repo.tsx')),

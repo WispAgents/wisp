@@ -368,7 +368,7 @@ impl Plugin for HistoryPlugin {
         s.command::<api::Save, _, _>(|ctx, call, a| async move { track(&ctx, &call, &a).await });
         s.command::<api::Push, _, _>(|ctx, call, a| async move { push::push(&ctx, &call, &a).await });
         s.command::<api::Untrack, _, _>(|ctx, call, a| async move { untrack(&ctx, &call, &a).await });
-        s.command::<api::BlameCmd, _, _>(|ctx, _call, a| async move { blame::answer(&ctx, &a).await });
+        s.command::<api::BlameCmd, _, _>(|ctx, call, a| async move { blame::answer(&ctx, &call, &a).await });
         // the Repo tab (ADR-0033): the repo's committed agent history, and one task's read-only report
         s.command::<api::List, _, _>(|_ctx, _call, a| async move {
             let all = docs(&named_repo(&a.repo)?).await;

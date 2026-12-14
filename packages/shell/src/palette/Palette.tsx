@@ -82,7 +82,8 @@ export default function Palette(_p: { readonly client: PluginClient; readonly pa
     cancelAsk?.();
     asking?.abort();
     const words = q.trim();
-    if (words.length < 3 || words.startsWith('#')) return;
+    // `#auth` is a topic, found in what's listed; `#1539` is a PR, which a source may know (who changed it)
+    if (words.length < 3 || (words.startsWith('#') && !/^#\d+$/.test(words))) return;
     cancelAsk = scope.timeout(DEEP_PAUSE_MS, () => {
       const ctl = new AbortController();
       asking = ctl;

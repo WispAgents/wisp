@@ -34,5 +34,16 @@
   "history.pushed.none": "Already on the remote: nothing to push",
   "history.pushed.noPr": "Branch pushed to {branch}: open the pull request",
   "history.openPr": "Open PR",
-  "history.newPr": "Open pull request"
+  "history.newPr": "Open pull request",
+  "history.blame.group": "Who changed it",
+  "history.blame.pr": "Created PR #{n}",
+  "history.blame.lines.one": "Wrote line {where}",
+  "history.blame.lines.other": "Wrote lines {where}",
+  "history.blame.file.one": "Edited this file · 1 line still there",
+  "history.blame.file.other": "Edited this file · {count} lines still there",
+  "history.blame.folder": "Edited files here",
+  "history.blame.commit": "Made commit {sha}",
+  "history.blame.changed": "Changed it",
+  "history.blame.here": "on this computer",
+  "history.blame.saved": "saved in the repo"
 }

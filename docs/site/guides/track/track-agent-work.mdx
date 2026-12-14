@@ -70,7 +70,7 @@ Old work too: a task from before the folder existed can be saved the same way.
 
 ## 3. Link commits to tasks
 
-Ship it already adds `Wisp-Task: <id>` to each commit it makes. For the commits an agent makes itself:
+Commits that land through a task's PR are linked already (see [step 5](#5-find-the-task-behind-any-change)). Ship it also adds `Wisp-Task: <id>` to each commit it makes. For the commits an agent makes itself:
 
 ```sh
 wisp hook install         # a git hook: commits made in a task's run get the trailer
@@ -88,7 +88,53 @@ wisp skill install --agent claude       # from now on, Claude Code hands each se
 
 `history: { adopt: ask | auto | off }` says what happens to a session that ends.
 
-## 5. Use the history
+## 5. Find the task behind any change
+
+You don't need to save anything for this. Wisp Agents knows which task made a change from the tasks you ran on this
+computer (the PR each one opened, the commits it made) and from the ones saved in the repo's `.wisp/`. A squash-merged
+commit (`fix: the login (#1539)`) belongs to the task that opened PR #1539.
+
+<Tabs syncKey="way">
+<TabItem label="Desktop app">
+Press **⌘K** (Ctrl K on Windows and Linux) and type what you're looking at:
+
+| Type | Finds |
+| --- | --- |
+| `src/auth/login.ts` | the tasks that wrote the file: *Edited this file · 40 lines still there* |
+| `src/auth/login.ts:42` or `:40-50` | the task behind those lines: *Wrote line 42* |
+| `#1539` or the PR's link | the task that opened it: *Created PR #1539* |
+| `50c27a7` (a commit) | the task that made it: *Made commit 50c27a7* |
+| `src/auth/` | the tasks that changed files in the folder |
+
+They're under **Who changed it**, each with its project and *on this computer* or *saved in the repo*. Press Enter to
+open the task; one only the repo holds opens its saved report, with **Resume**.
+
+In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same.
+</TabItem>
+<TabItem label="Phone app">
+Tap the search field at the top of **Tasks** and type a path, `#1539` or a commit: **Who changed it** lists the tasks
+behind it.
+</TabItem>
+<TabItem label="TUI">
+Open a file from a task's Changes: the why-gutter marks where each task's lines start. Or send:
+
+```text
+/history blame --target src/auth/login.ts:42 --repo /path/to/repo
+```
+</TabItem>
+<TabItem label="CLI">
+```sh
+wisp blame src/auth/login.ts:42  # the task behind that line: what was asked, its PR, how much of it is still there
+wisp blame '#1539'               # the task that opened that PR
+wisp blame 50c27a7               # the task behind a commit
+wisp blame src/auth --json       # for scripts
+```
+
+Your agents ask the same through the `wisp_blame` MCP tool (`wisp skill install`).
+</TabItem>
+</Tabs>
+
+## 6. Use the history
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
@@ -101,17 +147,12 @@ Type `Repo` in the search field at the top of **Tasks** and tap **Repo**. **Repo
 newest first. Open one to read what was asked and what happened; **Resume** starts a new task from there.
 </TabItem>
 <TabItem label="TUI">
-Press **g** then **h** for Repo history. To find the task behind a line:
-
-```text
-/history blame --target src/auth/login.ts:42 --repo /path/to/repo
-```
+Press **g** then **h** for Repo history.
 </TabItem>
 <TabItem label="CLI">
 ```sh
 wisp log                         # every tracked task, newest first
 wisp log src/auth                # the tasks that touched a path
-wisp blame src/auth/login.ts:42  # the task behind that line: what was asked, its summary, its PR
 wisp tasks --touching src/auth   # the same, for scripts and agents (--json)
 wisp resume <id>                 # a new task that carries on from there, on today's code
 wisp rerun <id>                  # the same ask, from the commit it started on
