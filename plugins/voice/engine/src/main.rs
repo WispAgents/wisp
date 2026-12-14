@@ -12,8 +12,9 @@
 //!
 //! and answers one JSON object a line: `{"id","partial"}` (all the words so far, while the user speaks) and
 //! `{"id","final","ms"}` (`ms`: stop → final words). Live words: each pause the VAD finds closes a segment, decoded once
-//! and kept; the open segment is decoded again whenever 150 ms of new audio came in, so the words grow as you speak
-//! and a long dictation never costs more than its last sentence.
+//! and kept; the open segment is decoded again as often as this machine can (1.2× the last decode, 80–200 ms of new
+//! audio) while a voice is in it, never over silence, so the words grow as you speak and a long dictation never costs
+//! more than its last sentence. A swing between two readings of the last words is held for a refresh ([`steady`]).
 //!
 //! `wisp-voice fetch <models>`: downloads the models (checked by sha256), one `{"progress":0..1}` line at a time.
 
@@ -28,9 +29,16 @@ use std::sync::mpsc;
 use std::time::Instant;
 
 const RATE: i32 = 16_000;
-/// new audio between two decodes of the open segment (the words' refresh; a decode takes ~75 ms on 4 cores, and a
-/// slow one only makes the next refresh later: audio waiting is decoded in one go)
-const REFRESH_SAMPLES: usize = 1_600;
+/// new audio between two decodes of the open segment: 1.2× the last decode's time, within these bounds (a decode takes
+/// 30–150 ms on 4 cores as the segment grows; a slow machine refreshes less often instead of falling behind, and audio
+/// waiting is decoded in one go)
+const REFRESH_MIN: i64 = 1_280;
+const REFRESH_MAX: i64 = 3_200;
+/// a decode this long after the voice went quiet holds every word: decoding the silence after it again is wasted work
+/// (and a Stop would wait behind it)
+const TAIL: i64 = 1_600;
+/// silence after each decode's audio (300 ms)
+const PAD: usize = 4_800;
 const MOONSHINE: &str = "sherpa-onnx-moonshine-base-en-quantized-2026-02-27";
 const RELEASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models";
 /// what `fetch` downloads: file, sha256, size (for the progress), unpacked (a .tar.bz2) or kept as is
@@ -123,8 +131,73 @@ fn decode(r: &OfflineRecognizer, samples: &[f32]) -> String {
     }
     let s = r.create_stream();
     s.accept_waveform(RATE, samples);
+    // silence after it: audio cut mid-word is where Moonshine loops and invents ("5. Fix the…"); heard ending, it
+    // stops (bench, 3 runs × 5 clips: settled words 3.5 → 3.0 s, rewritten words 202 → 36)
+    s.accept_waveform(RATE, &[0.0; PAD]);
     r.decode(&s);
-    s.get_result().map(|x| x.text.trim().to_owned()).unwrap_or_default()
+    let text = s.get_result().map(|x| x.text.trim().to_owned()).unwrap_or_default();
+    #[allow(clippy::cast_precision_loss)] // a segment is at most 15 s
+    unloop(&text, samples.len() as f32 / RATE as f32)
+}
+
+/// Cuts what Moonshine invents when the audio ends mid-word: it loops ("Fix the login page so the login page so the
+/// login page so…", "4-4-4-4-…") until its token cap, and those tails flashed in the box between two refreshes. A
+/// phrase said again right after itself (twice for two words or more, three times for one: "that that" is speech)
+/// ends the words at its first time; a word of one piece repeated ("4-4-4-4") goes; and no one says more than 5 words a
+/// second, so nothing past that is kept.
+fn unloop(text: &str, secs: f32) -> String {
+    fn key(w: &str) -> String {
+        w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()
+    }
+    let mut w: Vec<&str> = text.split_whitespace().collect();
+    let k: Vec<String> = w.iter().map(|x| key(x)).collect();
+    'scan: for i in 0..w.len() {
+        for len in 1..=(w.len() - i) / 2 {
+            let times = if len == 1 { 3 } else { 2 };
+            if i + len * times > w.len() {
+                break;
+            }
+            if (1..times).all(|t| k[i..i + len] == k[i + len * t..i + len * (t + 1)]) {
+                w.truncate(i + len);
+                break 'scan;
+            }
+        }
+    }
+    if let Some(at) = w.iter().position(|x| looped(x)) {
+        w.truncate(at);
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // small and positive
+    let most = 2 + (secs * 5.0) as usize;
+    w.truncate(most);
+    w.join(" ")
+}
+
+/// A word that is one short piece over and over ("4-4-4-4", "lalalalala").
+fn looped(w: &str) -> bool {
+    let b = w.as_bytes();
+    b.len() >= 8 && (1..=3).any(|n| b.len() >= n * 4 && b.chunks(n).all(|c| c == &b[..c.len()]))
+}
+
+/// What to show next, so the words don't flicker. The model often swings between two readings of the last words
+/// ("when CI passes" / "Wednesday eye passes"): when `cur` only swaps the last few shown words for others (no new
+/// words) and the decode before it read them differently too, the shown words stay for this one refresh. Held twice
+/// in a row (`held`), or when `cur` adds words, repeats `prev` or just extends what's shown, `cur` shows as it is: a
+/// hold never drifts from what the model says, and new words never wait. Words compare without case and punctuation.
+/// Returns the words to show and whether they're held.
+fn steady(shown: &str, prev: &str, cur: &str, held: bool) -> (String, bool) {
+    fn key(w: &str) -> String {
+        w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()
+    }
+    let same = |x: &[&str], y: &[&str]| x.iter().zip(y).take_while(|(a, b)| key(a) == key(b)).count();
+    let (s, p, c): (Vec<&str>, Vec<&str>, Vec<&str>) =
+        (shown.split_whitespace().collect(), prev.split_whitespace().collect(), cur.split_whitespace().collect());
+    let kept = same(&s, &c);
+    let repeated = !p.is_empty() && same(&p, &c) == p.len().max(c.len());
+    let swap = kept < s.len() && c.len() <= s.len() && s.len() - kept <= 3;
+    if swap && !held && !repeated {
+        return (shown.to_owned(), true);
+    }
+    (cur.to_owned(), false)
 }
 
 fn join(a: &str, b: &str) -> String {
@@ -148,6 +221,12 @@ struct Session {
     said: String,
     /// speech was in the open segment at the last look: its first words are decoded the moment it starts
     speaking: bool,
+    /// new samples before the next refresh (from the last decode's time)
+    refresh: i64,
+    /// the words on screen, the decode before the last, and whether the shown words are held (what [`steady`] needs)
+    shown: String,
+    prev: String,
+    held: bool,
     /// the end of the last 20 ms frame loud enough to be a voice (in samples since the session began)
     loud_until: i64,
 }
@@ -163,6 +242,10 @@ impl Session {
             decoded_at: 0,
             said: String::new(),
             speaking: false,
+            refresh: REFRESH_MIN,
+            shown: String::new(),
+            prev: String::new(),
+            held: false,
             loud_until: 0,
         })
     }
@@ -212,9 +295,28 @@ impl Session {
     }
 
     /// All the words so far: the kept ones, then the open segment's (decoded again only while speech is in it).
+    /// Whether the open segment is due a decode: it just started or closed, or enough new audio came while a voice was
+    /// in it (and the last decode hasn't heard past it yet).
+    fn due(&self, closed: bool, started: bool) -> bool {
+        closed || started || (self.fed - self.decoded_at >= self.refresh && self.decoded_at < self.loud_until + TAIL)
+    }
+
+    /// The words to show after a decode: [`steady`] against what's shown, except right after a segment closed (its
+    /// words are the closed segment's own decode, as good as they get).
+    fn display(&mut self, closed: bool) -> String {
+        let (next, held) = if closed { (self.said.clone(), false) } else { steady(&self.shown, &self.prev, &self.said, self.held) };
+        self.held = held;
+        self.prev.clone_from(&self.said);
+        self.shown.clone_from(&next);
+        next
+    }
+
     fn words(&mut self, r: &OfflineRecognizer) -> String {
         if self.vad.detected() {
+            let t = Instant::now();
             self.said = join(&self.kept, &decode(r, &self.open));
+            let ms = i64::try_from(t.elapsed().as_millis()).unwrap_or(i64::MAX);
+            self.refresh = (ms.saturating_mul(16) * 6 / 5).clamp(REFRESH_MIN, REFRESH_MAX); // 1.2 × ms, in samples
         } else {
             self.said.clone_from(&self.kept);
         }
@@ -311,9 +413,10 @@ fn serve(models: &Path) -> Result<(), String> {
             let closed = s.close(&r);
             let started = s.vad.detected() && !s.speaking;
             s.speaking = s.vad.detected();
-            if closed || started || s.fed - s.decoded_at >= REFRESH_SAMPLES as i64 {
-                let before = s.said.clone();
-                let words = s.words(&r);
+            if s.due(closed, started) {
+                let before = s.shown.clone();
+                s.words(&r);
+                let words = s.display(closed);
                 if words != before {
                     say(&serde_json::json!({ "id": id, "partial": words }));
                 }
@@ -362,9 +465,15 @@ fn fetch(models: &Path) -> Result<(), String> {
     std::fs::create_dir_all(models).map_err(|e| format!("{}: {e}", models.display()))?;
     let total: u64 = FILES.iter().map(|f| f.2).sum();
     let mut done = 0;
+    // no whole-download timeout (a slow line takes minutes): the plugin stops a download whose progress stalls
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(std::time::Duration::from_secs(20)))
+        .timeout_recv_response(Some(std::time::Duration::from_secs(30)))
+        .build()
+        .into();
     for (name, sha, size, unpack) in FILES {
         let part = models.join(format!("{name}.part"));
-        let resp = ureq::get(&format!("{RELEASE}/{name}")).call().map_err(|e| format!("{name}: {e}"))?;
+        let resp = agent.get(&format!("{RELEASE}/{name}")).call().map_err(|e| format!("{name}: {e}"))?;
         let mut body = Progress::new(resp.into_body().into_reader(), done, total, 0.0, 0.5);
         let mut file = std::fs::File::create(&part).map_err(|e| e.to_string())?;
         let mut hash = sha2::Sha256::new();
@@ -401,4 +510,70 @@ fn fetch(models: &Path) -> Result<(), String> {
     }
     say(&serde_json::json!({ "progress": 1.0 }));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{steady, unloop};
+
+    #[test]
+    fn a_loop_the_model_invents_is_cut_at_its_first_time() {
+        assert_eq!(unloop("Fix the login page so the login page so the login page so", 2.0), "Fix the login page so");
+        assert_eq!(unloop("Fix the law. Fix the law.", 1.0), "Fix the law.");
+        assert_eq!(unloop("Fix the login page page page page page page", 1.5), "Fix the login page");
+        assert_eq!(unloop("Fix fix fix", 0.3), "Fix");
+        assert_eq!(unloop("reads the client ip from the 4-4-4-4-4-4-4-4-4", 4.0), "reads the client ip from the");
+    }
+
+    #[test]
+    fn speech_that_repeats_itself_is_kept() {
+        assert_eq!(unloop("I think that that is right", 2.0), "I think that that is right");
+        assert_eq!(unloop("run it, then run it again", 2.0), "run it, then run it again");
+        assert_eq!(
+            unloop("Fix the login page so the rate limiter reads the client IP.", 4.5),
+            "Fix the login page so the rate limiter reads the client IP."
+        );
+        assert_eq!(unloop("2026", 1.0), "2026");
+    }
+
+    #[test]
+    fn no_more_than_five_words_a_second() {
+        assert_eq!(unloop("one two three four five six seven eight nine ten", 1.0), "one two three four five six seven");
+    }
+
+    #[test]
+    fn new_words_show_at_once() {
+        assert_eq!(steady("fix the", "fix the", "fix the login page", false), ("fix the login page".to_owned(), false));
+        assert_eq!(steady("", "", "fix", false), ("fix".to_owned(), false));
+        // a revision that also adds words isn't held: the new words matter more
+        assert_eq!(steady("open a pool", "open a pool", "open a pull request", false).0, "open a pull request");
+    }
+
+    #[test]
+    fn a_swing_between_two_readings_of_the_last_words_is_held() {
+        let (a, b) = ("Open a PR when CI passes", "Open a PR Wednesday eye passes");
+        assert_eq!(steady(a, a, b, false), (a.to_owned(), true));
+        // the swing back is no change at all
+        assert_eq!(steady(a, b, a, true), (a.to_owned(), false));
+    }
+
+    #[test]
+    fn a_hold_lasts_one_refresh_and_a_repeated_reading_shows_at_once() {
+        let (a, b) = ("the rate limit", "the rate limiter");
+        assert_eq!(steady(a, a, b, false), (a.to_owned(), true));
+        assert_eq!(steady(a, b, b, true), (b.to_owned(), false));
+        assert_eq!(steady(a, "the rate limits", b, true), (b.to_owned(), false));
+    }
+
+    #[test]
+    fn case_and_punctuation_alone_are_not_a_change() {
+        assert_eq!(steady("the header", "the header", "the header.", false).0, "the header.");
+        assert_eq!(steady("then add", "then add", "Then add a test", false).0, "Then add a test");
+    }
+
+    #[test]
+    fn a_rewrite_deeper_than_the_last_words_shows_at_once() {
+        let shown = "fix the log in page so the rate";
+        assert_eq!(steady(shown, shown, "fix the login page so", false).0, "fix the login page so");
+    }
 }

@@ -30,9 +30,24 @@ takes audio as input, so a harness can't hear for us. `docs/research/voice-speed
 
    Threads: 1/2/4/6/8 → final 241/140/105/153/217 ms, so the engine uses ceil(cores/2), clamped to 1..4.
 2. **Pseudo-streaming.** The VAD closes a segment at a 0.45 s pause, and that segment's text is final. The open
-   segment is decoded again for every 100 ms of new audio and as soon as speech starts, so words appear while you
-   speak and later guesses correct earlier ones. On Stop, if the last decode is newer than the moment the voice went
-   quiet (−45 dBFS), that text is the final at once (0 ms). Otherwise one last decode runs (21–160 ms).
+   segment is decoded again as soon as speech starts and then as often as the machine can (1.2× the last decode
+   time, 80–200 ms of new audio), so words appear while you speak and later guesses correct earlier ones. Three
+   things keep those guesses steady and cheap:
+   - Each decode gets 300 ms of silence appended. Audio cut mid-word is where Moonshine loops and invents words
+     ("Fix the login page so the login page so…", "5. Fix the…"); when it hears an ending, it stops.
+   - A loop that gets through anyway is cut at its first repetition (`unloop`), with a cap of 5 words per second.
+   - A swing between two readings of the last few words is held for one refresh (`steady`).
+   - The silence once a voice is quiet is never decoded again, so a Stop never waits behind a decode of it.
+   On Stop, if the last decode came after the voice went quiet (−45 dBFS), that text is the final at once (0 ms).
+   Otherwise one last decode runs. Measured with `spikes/voice-bench/drive.py`, 3 runs × 5 clips, against the first
+   version:
+
+   | | first version | now |
+   | --- | --- | --- |
+   | each final word on screen for good (mean) | 3.50 s | 2.96 s |
+   | words on screen later rewritten | 202 | 36 |
+   | Stop → final | 98 ms | 31 ms |
+   | first words | 287 ms | 300 ms |
 3. **A separate process, not a library in `wisp`.** The ONNX runtime is linked statically, so the engine is 23 MB on
    its own, about 416 MB resident after decoding a 15 s clip (measured), and spawns a thread pool. Inside `wisp` that would
    break the binary's size and the idle-RSS budget (120 MB, ADR-0011) for everyone, including people who never use

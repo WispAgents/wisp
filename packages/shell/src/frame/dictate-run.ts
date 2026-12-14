@@ -175,11 +175,18 @@ function listenLive(shell: ShellContext, box: MicBox, d: Dictation, hooks: Voice
     if (!words.trim()) return;
     heard = words;
     const t = box.el();
-    // the caret follows the words while it's where they put it; one the user moved (a click, a selection) stays
+    // the caret follows the words while it's where they put it; one the user moved (a click, a selection) stays,
+    // moved along by the words' change when it's after them (setting the text puts a caret at its end)
     const follows = !t || caret < 0 || (t.selectionStart === caret && t.selectionEnd === caret);
+    const sel = t ? { from: t.selectionStart, to: t.selectionEnd, len: t.value.length } : undefined;
     caret = live.type(words).caret;
+    if (!t || !w0(t)) return;
     // without taking the focus (a phone's keyboard stays down while it listens)
-    if (t && w0(t) && follows) t.setSelectionRange(caret, caret);
+    if (follows || !sel) return t.setSelectionRange(caret, caret);
+    // past the words (in the text after them): moved by their change; in or before them: where it was
+    const end = sel.len - (live.around?.after.length ?? 0);
+    const shift = (i: number): number => Math.min(i < end ? i : i + t.value.length - sel.len, t.value.length);
+    t.setSelectionRange(shift(sel.from), shift(sel.to));
   };
   return d.start((e) => {
     if (e.state === 'level') return hooks.level(e.level);
