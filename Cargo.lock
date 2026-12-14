@@ -4088,6 +4088,7 @@ dependencies = [
  "wisp-automations-api",
  "wisp-browser",
  "wisp-budget",
+ "wisp-caches",
  "wisp-channels",
  "wisp-claude",
  "wisp-cli",
@@ -4191,6 +4192,7 @@ dependencies = [
  "wisp-git-api",
  "wisp-harness-kit",
  "wisp-kernel",
+ "wisp-machine-api",
  "wisp-machines-api",
  "wisp-proc",
  "wisp-resources-api",
@@ -4458,6 +4460,38 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "wisp-budget-api",
+]
+
+[[package]]
+name = "wisp-caches"
+version = "1.0.0-alpha.42"
+dependencies = [
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-caches-api",
+ "wisp-caches-core",
+ "wisp-kernel",
+ "wisp-machine-api",
+ "wisp-proc",
+]
+
+[[package]]
+name = "wisp-caches-api"
+version = "1.0.0-alpha.42"
+dependencies = [
+ "serde",
+ "ts-rs",
+ "wisp-kernel",
+ "wisp-machine-api",
+]
+
+[[package]]
+name = "wisp-caches-core"
+version = "1.0.0-alpha.42"
+dependencies = [
+ "serde_json",
+ "wisp-machine-api",
 ]
 
 [[package]]

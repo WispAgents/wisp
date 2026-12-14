@@ -16,7 +16,9 @@ use std::time::Duration;
 use serde_json::Value;
 use wisp_kernel::{Call, Ctx, Result, Setup, WireError};
 use wisp_machine_api::this_mac::commands::{self as c, Cleaned, FixFiled, Stopped};
-use wisp_machine_api::this_mac::{FACTS, FIXER, HARNESS_DISK, HistoryPoint, LeftoverGroup, LiveRun, MachineView, MemoryPer, RUNS, WispUse};
+use wisp_machine_api::this_mac::{
+    FACTS, FIXER, HARNESS_DISK, HistoryPoint, LeftoverGroup, LiveRun, MachineView, MemoryPer, RECLAIM, RUNS, WispUse,
+};
 use wisp_machine_core::this_mac::attribute::{Attributor, Placed};
 use wisp_machine_core::this_mac::history::History;
 use wisp_machine_core::this_mac::load::Load;
@@ -260,7 +262,9 @@ impl Procs {
                 }
             }
         }
-        let reclaim = view::reclaim(wt.as_ref(), &|id| tasks.get(id).cloned());
+        let mut reclaim = view::reclaim(wt.as_ref(), &|id| tasks.get(id).cloned());
+        // other plugins' own groups (ADR-0219), counted in what can be freed; the harnesses' still comes last
+        reclaim.extend(ctx.contributions(&RECLAIM).iter().filter_map(|r| r.group()));
         let harness = ctx.contributions(&HARNESS_DISK).iter().find_map(|h| h.view());
         let reading = g.with(Load::reading);
         let hold = g.with(Load::hold);

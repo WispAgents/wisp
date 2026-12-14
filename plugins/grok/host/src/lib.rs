@@ -203,6 +203,15 @@ impl Harness for GrokHarness {
     fn info(&self) -> &HarnessInfo {
         &self.info
     }
+    /// v1 harness-disk.js: `~/.grok`.
+    fn folders(&self, q: &wisp_runtime_api::harness::FolderQuery) -> Option<wisp_runtime_api::harness::HarnessFolders> {
+        Some(wisp_runtime_api::harness::HarnessFolders {
+            parts: vec![wisp_runtime_api::harness::FolderPart::new("Grok", q.home(&[".grok"]))],
+            crash: Vec::new(),
+            cwd: Vec::new(),
+            how: "Grok keeps its sessions here with no limit of its own.".into(),
+        })
+    }
     fn login(&self) -> Option<&HarnessLogin> {
         Some(&self.login)
     }

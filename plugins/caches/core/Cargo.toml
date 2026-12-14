@@ -1,0 +1,18 @@
+[package]
+name = "wisp-caches-core"
+description = "wisp.caches core, sans-IO: the tool caches per OS, what makes one busy, and the Free up space group (ADR-0219)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+wisp-machine-api.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+
+[lints]
+workspace = true

@@ -6,7 +6,7 @@
 
 import { defineCommand, entityKey, type CommandDef, type EntityKey, type EntityOps, type EntityReader, type PeerId } from '@wisp/client';
 import type { PatchOp } from '@wisp/protocol';
-import { LOAD, SNAPSHOT, THIS, type MachineLoad, type MachineSnapshot } from './types.ts';
+import { LOAD, SNAPSHOT, THIS, type Freed, type MachineLoad, type MachineSnapshot } from './types.ts';
 
 type ArrayKey = 'tasks' | 'crew' | 'leftovers' | 'reclaim';
 interface Item {
@@ -107,4 +107,10 @@ export function machineCommands(peer: PeerId): MachineCommands {
     read: defineCommand({ id: 'machine.read', owner: () => peer, optimistic: 'none', pending: 'the This computer pane, which shows its skeleton' }),
     later: defineCommand({ id: 'later.add', owner: (a) => entityKey(peer, a.sessionId), optimistic: 'none', pending: 'the later.add control' }),
   };
+}
+
+/** A pick group's Free (`machine.reclaim@1`): its own command, run on the pane's peer with the ticked ids. The rows stay
+ * until the next measure says what went; the button's pending state is the feedback (ADR-0017). */
+export function pickFree(peer: PeerId, id: string): CommandDef<{ ids: readonly string[] }, Freed> {
+  return defineCommand({ id, owner: () => peer, optimistic: 'none', pending: 'the pick group\'s Free button' });
 }

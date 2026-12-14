@@ -164,6 +164,26 @@ impl Harness for ClaudeHarness {
     fn info(&self) -> &HarnessInfo {
         &self.info
     }
+    /// v1 harness-disk.js: `~/.claude` (or `CLAUDE_CONFIG_DIR`), Cowork's VM, the temp folder per user; Claude's
+    /// desktop Crashpad; its `claude-<hex>-cwd` files in the temp folders.
+    fn folders(&self, q: &wisp_runtime_api::harness::FolderQuery) -> Option<wisp_runtime_api::harness::HarnessFolders> {
+        let mut parts = vec![wisp_runtime_api::harness::FolderPart::new(
+            "Claude Code",
+            q.var("CLAUDE_CONFIG_DIR").map_or_else(|| q.home(&[".claude"]), str::to_owned),
+        )];
+        parts.extend(q.app_support(&["Claude", "vm_bundles"]).map(|p| wisp_runtime_api::harness::FolderPart::new("Cowork’s VM", p)));
+        if let Some(uid) = q.uid {
+            parts.extend(
+                q.tmps.iter().map(|d| wisp_runtime_api::harness::FolderPart::new("Temp files", q.join(d, &[&format!("claude-{uid}")]))),
+            );
+        }
+        Some(wisp_runtime_api::harness::HarnessFolders {
+            parts,
+            crash: q.app_support(&["Claude", "Crashpad"]).into_iter().collect(),
+            cwd: q.tmps.clone(),
+            how: "Claude Code deletes chats older than cleanupPeriodDays (30 by default) in ~/.claude/settings.json: set it lower to keep less. Cowork’s VM comes back when Cowork next runs.".into(),
+        })
+    }
     fn vendor(&self) -> Option<&str> {
         Some("anthropic")
     }
@@ -600,6 +620,36 @@ mod tests {
         assert_eq!(nb.map(|w| w.change), Some(FileChangeOf::Opaque));
         assert_eq!(h.file_write("Bash", &serde_json::json!({ "command": "ls" })), None);
         assert_eq!(h.file_write("Read", &serde_json::json!({ "file_path": "/w/a.js" })), None);
+    }
+
+    /// v1 harness-disk.js: `~/.claude` or `CLAUDE_CONFIG_DIR`, Cowork's VM and Crashpad on macOS only, the per-user
+    /// temp folder in each temp folder when the uid is known, its cwd files in the temp folders.
+    #[test]
+    fn its_folders_are_v1s_for_each_platform() {
+        use wisp_runtime_api::harness::FolderQuery;
+        let h = ClaudeHarness::default();
+        let mac = FolderQuery {
+            home: "/Users/a".into(),
+            platform: "darwin".into(),
+            tmps: vec!["/tmp".into(), "/var/t".into()],
+            uid: Some(501),
+            ..FolderQuery::default()
+        };
+        let f = h.folders(&mac).expect("folders");
+        let paths: Vec<&str> = f.parts.iter().map(|p| p.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            ["/Users/a/.claude", "/Users/a/Library/Application Support/Claude/vm_bundles", "/tmp/claude-501", "/var/t/claude-501"]
+        );
+        assert_eq!(f.crash, ["/Users/a/Library/Application Support/Claude/Crashpad"]);
+        assert_eq!(f.cwd, ["/tmp", "/var/t"]);
+        let mut linux = FolderQuery { home: "/home/a".into(), platform: "linux".into(), ..FolderQuery::default() };
+        linux.env.insert("CLAUDE_CONFIG_DIR".into(), "/cfg".into());
+        let f = h.folders(&linux).expect("folders");
+        assert_eq!(f.parts.iter().map(|p| p.path.as_str()).collect::<Vec<_>>(), ["/cfg"], "no uid: no temp folder; no app folders");
+        assert_eq!(f.crash, Vec::<String>::new());
+        let win = FolderQuery { home: r"C:\Users\a".into(), platform: "win32".into(), ..FolderQuery::default() };
+        assert_eq!(h.folders(&win).expect("folders").parts[0].path, r"C:\Users\a\.claude");
     }
 
     #[test]

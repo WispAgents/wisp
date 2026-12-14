@@ -1,0 +1,24 @@
+{
+  "wispPlugin": 1,
+  "id": "wisp.caches",
+  "name": "Tool caches",
+  "version": "1.0.0-alpha.42",
+  "api": "^1",
+  "description": "The caches your tools make again (cargo, pnpm, npm, Yarn, Gradle, Go, browsers, Xcode, pip) in This computer → Space → Free up space, to tick and free (ADR-0219). Off by default.",
+  "kind": "plugin",
+  "server": { "builtin": "wisp-caches" },
+  "provides": {},
+  "requires": {
+    "wisp.machine": "^1.0.0-0"
+  },
+  "permissions": [],
+  "activation": ["onStartup"],
+  "contributes": {
+    "commands": [
+      { "id": "caches.clean", "title": "Free the tool caches named (a cache whose tool is running stays)" }
+    ],
+    "settings": [
+      { "key": "caches.enabled", "type": "bool", "default": false, "title": "Tool caches: show the caches your tools make again in Free up space, and free the ones you pick" }
+    ]
+  }
+}

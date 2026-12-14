@@ -26,6 +26,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   *Any ACP agent* next to the built-ins, with its own page (trywisp.dev/agents/acp.html): Gemini CLI, goose, Kiro, Qwen
   Code and the rest of ACP's registry, how to add one from Settings → Agents, the CLI or `wisp.yml`, and what only the
   built-ins have. The docs get a *Start with any ACP agent* guide, and the README and the install page mention it.
+- **Free the caches your tools make again, from This computer → Space.** Turn on *Tool caches* there and wisp lists
+  cargo's shared build output and downloads, the pnpm store, npm, Yarn, Gradle, Go, Playwright and Puppeteer browsers,
+  Xcode's DerivedData and pip, each with its size. Tick the ones to go and press **Free**: beside the button it says
+  what that costs your next build. A cache whose tool is running stays and says why, and pnpm and Go modules go
+  through their own clean commands. Off by default; also `wisp caches clean --ids pnpm,gradle`.
 
 ### Changed
 
@@ -50,6 +55,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **This computer → Space lists your agents' own folders again.** *Harness data* shows how much Claude Code, Codex,
+  Cursor, opencode, Antigravity, Copilot CLI and Grok keep on disk, folder by folder, with each CLI's own way to keep
+  less, and **Remove** clears their crash dumps over an hour old and Claude Code's stale `claude-*-cwd` temp files.
+  The section was in the page but never filled since v2. On Windows it now has sizes too (v1 had none there).
+- **A subagent sent in a task's first turn stays on that turn.** With *what went in* on (the default since
+  ADR-0215), the turn's context could land just after a delegation and wipe it: the turn lost its subagent and where it
+  ran. The context now only writes its own key.
 - **A task row's run chip no longer runs off the row.** A long workflow name (`Deploy site to Cloudflare Pages · run
   #4819`) was cut mid-word at the sidebar's edge; it now ends in an ellipsis inside its chip, the PR chip beside it stays
   whole, and the tooltip leads with the full name.

@@ -4,6 +4,7 @@
 
 pub mod accounts;
 pub mod binary;
+pub mod disk;
 pub mod login;
 pub mod update;
 pub mod watch;
