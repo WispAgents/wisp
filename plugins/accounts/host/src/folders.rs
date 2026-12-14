@@ -15,6 +15,11 @@ pub fn default_home(a: &HarnessAccounts) -> PathBuf {
     user_home(std::env::var_os("HOME"), std::env::var_os("USERPROFILE")).join(&a.home_dir)
 }
 
+/// The user's home now (`HOME`, else `USERPROFILE`).
+pub fn user_home_now() -> PathBuf {
+    user_home(std::env::var_os("HOME"), std::env::var_os("USERPROFILE"))
+}
+
 /// The user's home: `HOME`, else `USERPROFILE` (Windows sets only that), else `.`.
 fn user_home(home: Option<std::ffi::OsString>, profile: Option<std::ffi::OsString>) -> PathBuf {
     home.filter(|h| !h.is_empty()).or_else(|| profile.filter(|h| !h.is_empty())).map_or_else(|| PathBuf::from("."), PathBuf::from)

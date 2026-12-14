@@ -4191,6 +4191,7 @@ dependencies = [
  "wisp-git-api",
  "wisp-harness-kit",
  "wisp-kernel",
+ "wisp-machine-api",
  "wisp-machines-api",
  "wisp-proc",
  "wisp-resources-api",

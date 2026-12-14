@@ -163,6 +163,15 @@ impl Harness for CopilotHarness {
     fn info(&self) -> &HarnessInfo {
         &self.info
     }
+    /// v1 harness-disk.js: `~/.copilot`.
+    fn folders(&self, q: &wisp_runtime_api::harness::FolderQuery) -> Option<wisp_runtime_api::harness::HarnessFolders> {
+        Some(wisp_runtime_api::harness::HarnessFolders {
+            parts: vec![wisp_runtime_api::harness::FolderPart::new("Copilot CLI", q.home(&[".copilot"]))],
+            crash: Vec::new(),
+            cwd: Vec::new(),
+            how: "Copilot CLI keeps its sessions here with no limit of its own.".into(),
+        })
+    }
 
     fn detect<'a>(&'a self, sys: &'a dyn HarnessSys) -> BoxFuture<'a, HarnessFound> {
         Box::pin(async move {

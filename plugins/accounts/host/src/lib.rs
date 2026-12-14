@@ -7,6 +7,8 @@
 //! - the harness watch (v1 harness-watch.js): `before:run` pins the program a harness runs
 //!   (`Harness::program()`) and, with Ask before running a changed harness on, holds the turn until
 //!   `accounts.watch.trust` (which starts the held turns).
+//! - the harnesses' own disk (v1 harness-disk.js, `disk.rs`): `machine.harnessDisk@1`, each harness's folders
+//!   (`Harness::folders()`) measured for This Mac → Space, and their old crash dumps and cwd files removed.
 //! - signing in (v1 agent-login.js): the CLI's own login (`Harness::login()`), run through the proc
 //!   service; its link, code and paste box as `accounts_login` rows.
 //!
@@ -14,6 +16,7 @@
 
 mod binary;
 mod calls;
+mod disk;
 mod folders;
 mod gh;
 mod keys;
@@ -127,6 +130,9 @@ impl Plugin for AccountsPlugin {
         crate::kinds::register(s);
         let slot: Slot = Arc::new(OnceLock::new());
         ops::register(s, &slot);
+        // This Mac → Space: the harnesses' own folders and what may go of them (v1 harness-disk.js)
+        let d: Arc<dyn wisp_machine_api::this_mac::HarnessDisk> = Arc::new(disk::Disk::new(s.ctx(), slot.clone()));
+        s.contribute(&wisp_machine_api::this_mac::HARNESS_DISK, d);
         upgrade::register(s, &slot);
         let hook = slot.clone();
         // before trust (50) and the budget guard: the account and the watch decide first

@@ -39,6 +39,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **This computer → Space lists your agents' own folders again.** *Harness data* shows how much Claude Code, Codex,
+  Cursor, opencode, Antigravity, Copilot CLI and Grok keep on disk, folder by folder, with each CLI's own way to keep
+  less, and **Remove** clears their crash dumps over an hour old and Claude Code's stale `claude-*-cwd` temp files.
+  The section was in the page but never filled since v2. On Windows it now has sizes too (v1 had none there).
 - **A subagent sent in a task's first turn stays on that turn.** With *what went in* on (the default since
   ADR-0215), the turn's context could land just after a delegation and wipe it: the turn lost its subagent and where it
   ran. The context now only writes its own key.

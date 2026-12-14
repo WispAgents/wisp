@@ -179,6 +179,19 @@ impl Harness for OpencodeHarness {
     fn info(&self) -> &HarnessInfo {
         &self.info
     }
+    /// v1 harness-disk.js: opencode's data and cache folders (XDG).
+    fn folders(&self, q: &wisp_runtime_api::harness::FolderQuery) -> Option<wisp_runtime_api::harness::HarnessFolders> {
+        Some(wisp_runtime_api::harness::HarnessFolders {
+            parts: vec![
+                wisp_runtime_api::harness::FolderPart::new("opencode", q.join(&q.xdg_data(), &["opencode"])),
+                wisp_runtime_api::harness::FolderPart::new("Cache", q.join(&q.xdg_cache(), &["opencode"])),
+            ],
+            crash: Vec::new(),
+            cwd: Vec::new(),
+            how: "opencode keeps every session in storage/ with no limit of its own: delete old sessions from opencode’s session list."
+                .into(),
+        })
+    }
 
     fn detect<'a>(&'a self, sys: &'a dyn HarnessSys) -> BoxFuture<'a, HarnessFound> {
         Box::pin(async move {
