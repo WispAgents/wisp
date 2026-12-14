@@ -76,9 +76,12 @@ export function canStream(w: PlatformWindow): boolean {
 
 /** wisp's voice on `peer`, `fallback` (the platform's recognizer) where that computer has no engine. */
 export function wispDictation(shell: ShellContext, w: PlatformWindow, peer: () => string, fallback: Dictation | undefined): Dictation {
+  let fellBack = false;
   return {
     live: true,
+    fellBack: () => fellBack,
     start(emit) {
+      fellBack = false;
       let over = false;
       let fell: (() => void) | undefined;
       const ac = new AbortController();
@@ -128,33 +131,45 @@ export function wispDictation(shell: ShellContext, w: PlatformWindow, peer: () =
         (stream) => {
           const end = (): void => stream.getTracks().forEach((t) => t.stop());
           if (over) return end();
+          const wire = (ctx: AudioContext): void => {
+            // WebKit makes a context outside the press's gesture suspended: no audio would ever come
+            void ctx.resume().catch(() => undefined);
+            const src = ctx.createMediaStreamSource(stream);
+            // 1024 frames: ~64 ms at 16 kHz, ~21 ms at 48 kHz; the outbox groups them into 100 ms POSTs
+            const node = ctx.createScriptProcessor(1024, 1, 1);
+            node.onaudioprocess = (ev) => {
+              if (over || stopping) return;
+              const pcm = toPcm16(ev.inputBuffer.getChannelData(0), ctx.sampleRate);
+              emit({ state: 'level', level: levelOf(pcm) });
+              box.push(pcm);
+              pump();
+            };
+            src.connect(node);
+            // a processor only runs while connected to the output; it writes silence
+            node.connect(ctx.destination);
+            micOff = () => {
+              node.onaudioprocess = null;
+              src.disconnect();
+              node.disconnect();
+              end();
+              void ctx.close().catch(() => undefined);
+            };
+          };
           // 16 kHz straight from the browser when it resamples for us; else the device's rate, downsampled here
-          let ctx: AudioContext;
+          // (Firefox makes a 16 kHz context but refuses a mic of another rate in it: createMediaStreamSource throws)
+          let first: AudioContext | undefined;
           try {
-            ctx = new AC({ sampleRate: RATE });
+            first = new AC({ sampleRate: RATE });
+            wire(first);
           } catch {
-            ctx = new AC();
+            void first?.close().catch(() => undefined);
+            try {
+              wire(new AC());
+            } catch {
+              end();
+              return finish({ state: 'error', error: 'audio' });
+            }
           }
-          const src = ctx.createMediaStreamSource(stream);
-          // 1024 frames: ~64 ms at 16 kHz, ~21 ms at 48 kHz; the outbox groups them into 100 ms POSTs
-          const node = ctx.createScriptProcessor(1024, 1, 1);
-          node.onaudioprocess = (ev) => {
-            if (over || stopping) return;
-            const pcm = toPcm16(ev.inputBuffer.getChannelData(0), ctx.sampleRate);
-            emit({ state: 'level', level: levelOf(pcm) });
-            box.push(pcm);
-            pump();
-          };
-          src.connect(node);
-          // a processor only runs while connected to the output; it writes silence
-          node.connect(ctx.destination);
-          micOff = () => {
-            node.onaudioprocess = null;
-            src.disconnect();
-            node.disconnect();
-            end();
-            void ctx.close().catch(() => undefined);
-          };
           emit({ state: 'listening' });
         },
         (err: unknown) => {
@@ -162,6 +177,17 @@ export function wispDictation(shell: ShellContext, w: PlatformWindow, peer: () =
           finish({ state: 'error', error: name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'audio' });
         },
       );
+      // this computer has no engine (or it can't start, or no voice at all): the platform's recognizer takes over,
+      // unseen, before the first word; true when it did
+      const fallBack = (): boolean => {
+        if (ready || !fallback || over || stopping) return false;
+        over = true;
+        fellBack = true;
+        micOff();
+        micOff = () => undefined;
+        fell = fallback.start(emit);
+        return true;
+      };
       void (async () => {
         try {
           for await (const ev of http.events(path, ac.signal)) {
@@ -171,20 +197,15 @@ export function wispDictation(shell: ShellContext, w: PlatformWindow, peer: () =
             else if (ev.event === 'partial') (words = data.text ?? words), emit({ state: 'partial', text: words });
             else if (ev.event === 'final') return finish({ state: 'final', text: data.text ?? words });
             else if (ev.event === 'error') {
-              // this computer has no engine (or it can't start): the platform's recognizer takes over, unseen
-              if (!ready && fallback && !over) {
-                over = true;
-                micOff();
-                fell = fallback.start(emit);
-                return;
-              }
+              if (fallBack()) return;
               return finish({ state: 'error', error: 'failed', ...(words && { text: words }) });
             }
           }
           // the stream ended without its words: what came so far
           finish({ state: 'final', text: words });
         } catch {
-          if (!over) finish({ state: 'error', error: 'network', ...(words && { text: words }) });
+          // no voice route there (an older wisp, one built without voice, the plugin still starting: a 404 or 503)
+          if (!over && !fallBack()) finish({ state: 'error', error: 'network', ...(words && { text: words }) });
         }
       })();
       return () => {

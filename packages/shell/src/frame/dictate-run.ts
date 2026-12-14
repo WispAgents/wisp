@@ -87,10 +87,10 @@ const PHONE_WORDS: Readonly<Partial<Record<DictationError, true>>> = { denied: t
 export class LiveWords {
   private anchor: { before: string; after: string } | undefined;
   private shown: string | undefined;
-  /** words of the dictation already in the box before the anchor moved: never typed again */
-  private skip = 0;
-  /** how many of the dictation's words the box holds now */
-  private count = 0;
+  /** the dictation's words already in the box before the anchor moved: never typed again */
+  private skipped: string[] = [];
+  /** the dictation's words the box holds now */
+  private words: string[] = [];
   private from: number;
   private to: number;
   private readonly box: Pick<MicBox, 'text' | 'set' | 'el'>;
@@ -121,14 +121,14 @@ export class LiveWords {
     const v = this.box.text();
     if (this.shown !== undefined && v !== this.shown) {
       // typed over: the words already shown stay where they are; new ones go at the caret now
-      this.skip = this.count;
+      this.skipped = this.words;
       this.anchor = undefined;
     }
     const all = words.trim().split(/\s+/).filter(Boolean);
-    const tail = all.slice(this.skip).join(' ');
+    const tail = all.slice(skipTo(this.skipped, all)).join(' ');
     const a = this.place();
     const s = spoken(a.before, a.after, tail);
-    this.count = all.length;
+    this.words = all;
     if (s.text !== v) this.box.set(s.text);
     this.shown = s.text;
     return s;
@@ -145,6 +145,23 @@ export class LiveWords {
   }
 }
 
+const wordKey = (w: string): string => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase();
+
+/** Where the new words start in `all` (all of the dictation so far) when `skipped` are in the box already: past the
+ *  last skipped word where `all` still has it (a later guess may merge or split words: "log in page" → "login page so"
+ *  goes on at "so"), else past as many words. */
+export function skipTo(skipped: readonly string[], all: readonly string[]): number {
+  const last = skipped.at(-1);
+  if (last === undefined) return 0;
+  const k = wordKey(last);
+  const near = skipped.length - 1;
+  for (const d of [0, -1, 1, -2, 2]) {
+    const i = near + d;
+    if (i >= 0 && i < all.length && wordKey(all[i] ?? '') === k) return i + 1;
+  }
+  return Math.min(skipped.length, all.length);
+}
+
 /** Listens for `box` with words that come as they're said (wisp's voice): typed live, cleaned only when the user
  *  picked a harness to clean (they are punctuated already). Its stop. */
 function listenLive(shell: ShellContext, box: MicBox, d: Dictation, hooks: VoiceHooks): () => void {
@@ -157,10 +174,12 @@ function listenLive(shell: ShellContext, box: MicBox, d: Dictation, hooks: Voice
   const type = (words: string): void => {
     if (!words.trim()) return;
     heard = words;
-    caret = live.type(words).caret;
-    // the caret follows the words without taking the focus (a phone's keyboard stays down while it listens)
     const t = box.el();
-    if (t && w0(t)) t.setSelectionRange(caret, caret);
+    // the caret follows the words while it's where they put it; one the user moved (a click, a selection) stays
+    const follows = !t || caret < 0 || (t.selectionStart === caret && t.selectionEnd === caret);
+    caret = live.type(words).caret;
+    // without taking the focus (a phone's keyboard stays down while it listens)
+    if (t && w0(t) && follows) t.setSelectionRange(caret, caret);
   };
   return d.start((e) => {
     if (e.state === 'level') return hooks.level(e.level);
@@ -178,12 +197,15 @@ function listenLive(shell: ShellContext, box: MicBox, d: Dictation, hooks: Voice
       if (!heard.trim()) return hooks.done();
       queueMicrotask(() => {
         const t = box.el();
+        const moved = !!t && caret >= 0 && (t.selectionStart !== caret || t.selectionEnd !== caret);
         t?.focus();
-        if (caret >= 0) t?.setSelectionRange(caret, caret);
+        if (caret >= 0 && !moved) t?.setSelectionRange(caret, caret);
       });
       const setting = String(shell.client.settings.get(VOICE_CLEAN_KEY)() ?? '');
-      // punctuated already: a harness cleans only when the user picked one (Settings → Voice → Cleaned by)
-      if (!setting || setting === 'off') return (hooks.landed(box.text(), undefined), hooks.done());
+      // punctuated already: a harness cleans only when the user picked one (Settings → Voice → Cleaned by); the
+      // device's recognizer, when it took over, is cleaned as it always was (unless cleaning is off)
+      const auto = d.fellBack?.() === true;
+      if (setting === 'off' || (!setting && !auto)) return (hooks.landed(box.text(), undefined), hooks.done());
       void cleanLive(shell, box, hooks, live, heard.trim(), setting);
     }
   });

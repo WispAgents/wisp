@@ -78,7 +78,8 @@ takes audio as input, so a harness can't hear for us. `docs/research/voice-speed
 - English only for now. Moonshine has other single-language models, and a language setting can pick one later.
 - `spikes/voice-bench` (engine bench and WER) and `spikes/voice-bench/drive_http.py` (real-time drive of the routes)
   are where a change to the engine's hot path is measured, before and after.
-- Edge case, documented in `packages/shell/test/voice-live.test.ts`: if you type over the live words and a later
-  guess splits a word the engine had already given, one word can come out twice.
+- Edge case, documented in `packages/shell/test/voice-live.test.ts`: if you type over the live words, the later
+  words go on after the last word that was shown (`skipTo`), found within two words of where it was. A guess that
+  rewrites more than that can repeat or drop a word.
 - Places it reaches (ADR-0040): inside wisp (web and desktop prompt box). Harnesses have no audio input, so there's no
   MCP tool. `voice.status` and `voice.install` are commands that a CLI or a plugin can call.

@@ -137,6 +137,8 @@ impl State {
         }
         let mut slot = self.engine.lock().await;
         if let Some(e) = slot.as_ref().filter(|e| e.running()) {
+            // under the slot's lock: the idle stop, which takes it too, sees this use
+            e.touch();
             return Ok(e.clone());
         }
         let _ = progress.try_send(Ev::Loading(1.0));
@@ -156,6 +158,10 @@ impl State {
                 mine.reap();
                 if mine.idle_for() >= IDLE {
                     let mut slot = me.engine.lock().await;
+                    // again under the lock: a dictation may have taken it meanwhile
+                    if mine.idle_for() < IDLE {
+                        continue;
+                    }
                     if slot.as_ref().is_some_and(|x| Arc::ptr_eq(x, &mine)) {
                         *slot = None;
                     }

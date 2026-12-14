@@ -2,7 +2,7 @@
 // replacing the last; typed over, what's there stays and only later words go in at the caret. The mic's audio as
 // 16 kHz s16le pieces, in order, joined while one POST is in flight.
 import { expect, test } from 'vitest';
-import { LiveWords } from '../src/frame/dictate-run.ts';
+import { LiveWords, skipTo } from '../src/frame/dictate-run.ts';
 import { levelOf, Outbox, toPcm16 } from '../src/frame/dictate-wisp.ts';
 
 /** A box: its text, set by the words; the caret where a test puts it. */
@@ -46,8 +46,7 @@ test('typed over while it listens: the words shown stay as left, later ones go a
   b.caret(0);
   live.type('Fix the login page');
   expect(b.v).toBe('page Fix the sign-in');
-  // the next guess revises the earlier words: those stay as the user left them (counted by words: a guess that splits
-  // an earlier word in two lets one word through, ADR-0220)
+  // the next guess revises the earlier words: those stay as the user left them
   live.type('Fix the logon page so');
   expect(b.v).toBe('page so Fix the sign-in');
   expect(live.intact).toBe(true);
@@ -87,4 +86,17 @@ test('the outbox keeps the audio in order and joins pieces up to a cap', () => {
   expect([...(o.take(10) ?? [])]).toEqual([5, 6]);
   expect(o.take(10)).toBeUndefined();
   expect(o.size).toBe(0);
+});
+
+test('typed over, a later guess that merges or splits the shown words goes on after the last one shown', () => {
+  const w = (t: string): string[] => t.split(' ');
+  // "log in page" became "login page so": only "so" is new
+  expect(skipTo(w('Fix the log in page'), w('Fix the login page so'))).toBe(4);
+  // "login" split in two: still only what follows "page"
+  expect(skipTo(w('Fix the login page'), w('Fix the log in page so'))).toBe(5);
+  // punctuation and case don't hide the word
+  expect(skipTo(w('the header'), w('the header. Then'))).toBe(2);
+  // the last word itself changed: as many words as were shown
+  expect(skipTo(w('open a pool'), w('open a pull request'))).toBe(3);
+  expect(skipTo([], w('anything'))).toBe(0);
 });

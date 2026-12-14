@@ -79,6 +79,7 @@ fn lines(buf: &mut Vec<u8>, data: &[u8]) -> Vec<String> {
 
 pub struct Engine {
     handle: ChildHandle,
+    ctx: Ctx,
     sessions: Mutex<HashMap<String, Open>>,
     last: Mutex<Instant>,
 }
@@ -102,7 +103,7 @@ impl Engine {
             .spawn(&bin.to_string_lossy(), &args, SpawnOpts { scope: Some(ctx.scope().clone()), ..SpawnOpts::default() })
             .map_err(|e| WireError::unavailable(format!("wisp-voice didn't start: {e}")))?;
         let (handle, mut rx) = child.split();
-        let eng = Arc::new(Self { handle, sessions: Mutex::new(HashMap::new()), last: Mutex::new(Instant::now()) });
+        let eng = Arc::new(Self { handle, ctx: ctx.clone(), sessions: Mutex::new(HashMap::new()), last: Mutex::new(Instant::now()) });
         let (ready_tx, ready_rx) = oneshot::channel::<std::result::Result<(), String>>();
         let me = eng.clone();
         ctx.spawn(async move {
@@ -138,7 +139,7 @@ impl Engine {
             }
             let open: Vec<_> = lock(&me.sessions).drain().collect();
             for (_, o) in open {
-                let _ = o.tx.try_send(Ev::Error("wisp's voice engine stopped".to_owned()));
+                me.tell(o.tx, Ev::Error("wisp's voice engine stopped".to_owned()));
             }
         });
         match tokio::time::timeout(READY_WAIT, ready_rx).await {
@@ -166,16 +167,29 @@ impl Engine {
         let _ = self.handle.kill().await;
     }
 
-    fn touch(&self) {
+    /// Marks it used now (a dictation about to open counts: the idle stop never takes an engine just handed out).
+    pub fn touch(&self) {
         *lock(&self.last) = Instant::now();
+    }
+
+    /// A stream's last word (its `final`, an `error`): never dropped, so a stream that's full waits for room, in the
+    /// plugin's scope and off the reader.
+    fn tell(&self, tx: mpsc::Sender<Ev>, ev: Ev) {
+        self.ctx.spawn(async move {
+            let _ = tx.send(ev).await;
+        });
     }
 
     fn deliver(&self, id: &str, ev: Ev) {
         let done = matches!(ev, Ev::Final(..));
         let mut s = lock(&self.sessions);
         if let Some(o) = s.get(id) {
-            // a partial the client is too slow for is replaced by the next one: never block the reader
-            let _ = o.tx.try_send(ev);
+            if done {
+                self.tell(o.tx.clone(), ev);
+            } else {
+                // a partial the client is too slow for is dropped: the next one holds all the words anyway
+                let _ = o.tx.try_send(ev);
+            }
         }
         if done {
             s.remove(id);
@@ -220,7 +234,7 @@ impl Engine {
         let gone = stale(s.iter().map(|(id, o)| (id.as_str(), o.seen)), Instant::now(), STALE);
         for id in &gone {
             if let Some(o) = s.remove(id) {
-                let _ = o.tx.try_send(Ev::Error("the dictation stopped hearing audio".to_owned()));
+                self.tell(o.tx, Ev::Error("the dictation stopped hearing audio".to_owned()));
                 let _ = self.handle.write(format!("X {id}\n"));
             }
         }
@@ -243,7 +257,17 @@ pub async fn fetch(proc: &Proc, ctx: &Ctx, bin: &Path, models: &Path, on: impl F
     let (handle, mut rx) = child.split();
     let mut buf = Vec::new();
     let mut err = None;
-    while let Some(o) = rx.recv().await {
+    loop {
+        // a download that stalls (a dead connection keeps a read waiting forever) ends instead of holding every
+        // dictation behind it: the engine says progress at each percent, so a minute without a line is a stall
+        let o = match tokio::time::timeout(STALL, rx.recv()).await {
+            Ok(Some(o)) => o,
+            Ok(None) => break,
+            Err(_) => {
+                let _ = handle.kill().await;
+                return Err(WireError::unavailable("The voice model's download stalled: try again"));
+            }
+        };
         if o.stream != Stream::Stdout {
             continue;
         }
@@ -262,6 +286,9 @@ pub async fn fetch(proc: &Proc, ctx: &Ctx, bin: &Path, models: &Path, on: impl F
         None => Err(WireError::unavailable("The voice model didn't download")),
     }
 }
+
+/// A model download with no progress for this long has stalled (a percent is ~1.1 MB: under 20 KB/s).
+const STALL: Duration = Duration::from_secs(60);
 
 /// Where the release keeps the engine (`WISP_VOICE_RELEASE` for a test's server).
 const RELEASES: &str = "https://github.com/WispAgents/wisp/releases/download";
@@ -334,17 +361,38 @@ pub async fn install(ctx: &Ctx, proc: &Proc, bin_dir: &Path) -> Result<()> {
     if hex(&sha2::Sha256::digest(&r.body)) != want {
         return Err(WireError::unavailable("wisp's voice engine didn't match its checksum: not installed"));
     }
-    tokio::fs::create_dir_all(bin_dir).await.map_err(|e| WireError::unavailable(e.to_string()))?;
-    let archive = bin_dir.join(".wisp-voice.tar.gz");
-    tokio::fs::write(&archive, &r.body).await.map_err(|e| WireError::unavailable(e.to_string()))?;
-    let args = vec!["-xzf".to_owned(), archive.to_string_lossy().into_owned(), "-C".to_owned(), bin_dir.to_string_lossy().into_owned()];
-    let out = proc.exec("tar", &args, wisp_proc::ExecOpts { timeout: Some(Duration::from_secs(60)), ..Default::default() }).await;
-    let _ = tokio::fs::remove_file(&archive).await;
-    match out {
-        Ok(o) if o.exit.code == Some(0) => Ok(()),
-        Ok(o) => Err(WireError::unavailable(format!("wisp's voice engine didn't unpack: {}", String::from_utf8_lossy(&o.stderr).trim()))),
-        Err(e) => Err(WireError::unavailable(format!("wisp's voice engine didn't unpack: {e}"))),
+    // unpacked aside, then moved in whole: a failed unpack (a full disk, a timeout) never leaves a cut engine where
+    // the next start would find it
+    let tmp = bin_dir.join(format!(".unpack-{}", std::process::id()));
+    let _ = tokio::fs::remove_dir_all(&tmp).await;
+    tokio::fs::create_dir_all(&tmp).await.map_err(|e| WireError::unavailable(e.to_string()))?;
+    let r = unpack(proc, &tmp, &r.body, bin_dir).await;
+    let _ = tokio::fs::remove_dir_all(&tmp).await;
+    r
+}
+
+async fn unpack(proc: &Proc, tmp: &Path, archive: &[u8], bin_dir: &Path) -> Result<()> {
+    let io = |e: std::io::Error| WireError::unavailable(format!("wisp's voice engine didn't unpack: {e}"));
+    tokio::fs::write(tmp.join("engine.tar.gz"), archive).await.map_err(io)?;
+    // relative paths in the folder itself: Git's GNU tar on Windows reads `C:\…` as a remote host
+    let args = vec!["-xzf".to_owned(), "engine.tar.gz".to_owned()];
+    let opts = wisp_proc::ExecOpts { cwd: Some(tmp.to_path_buf()), timeout: Some(Duration::from_secs(60)), ..Default::default() };
+    match proc.exec("tar", &args, opts).await {
+        Ok(o) if o.exit.code == Some(0) => {}
+        Ok(o) => {
+            return Err(WireError::unavailable(format!(
+                "wisp's voice engine didn't unpack: {}",
+                String::from_utf8_lossy(&o.stderr).trim()
+            )));
+        }
+        Err(e) => return Err(WireError::unavailable(format!("wisp's voice engine didn't unpack: {e}"))),
     }
+    let name = crate::exe_name();
+    let from = tmp.join(name);
+    if !tokio::fs::try_exists(&from).await.unwrap_or(false) {
+        return Err(WireError::unavailable(format!("wisp's voice engine archive has no {name}")));
+    }
+    tokio::fs::rename(&from, bin_dir.join(name)).await.map_err(io)
 }
 
 #[cfg(test)]

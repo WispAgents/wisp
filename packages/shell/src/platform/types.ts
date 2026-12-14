@@ -107,6 +107,9 @@ export interface Dictation {
   /** its partial words are the words (wisp's own voice, ADR-0220): the box types them as they come, and they need no
    *  cleaning. Additive (2026-12-14). */
   readonly live?: boolean;
+  /** after a start: whether the device's recognizer took over (no wisp engine there), so its words are cleaned as
+   *  the device's are. Additive (2026-12-14). */
+  readonly fellBack?: () => boolean;
   /** starts listening; the returned function stops it (the final result still comes, then `end`) */
   start(onEvent: (e: DictationEvent) => void): () => void;
 }

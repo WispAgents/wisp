@@ -428,7 +428,9 @@ jobs:
 
   release:
     needs: [plan, binaries, desktop, packages, voice]
-    if: needs.plan.outputs.dry != 'true' && needs.plan.outputs.channel == 'stable'
+    # a voice engine that didn't build never holds the release back: that platform's voice falls back to the
+    # device's recognizer (ADR-0220)
+    if: ${{ !cancelled() && needs.plan.outputs.dry != 'true' && needs.plan.outputs.channel == 'stable' && needs.binaries.result == 'success' && needs.desktop.result == 'success' && needs.packages.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -463,10 +465,11 @@ jobs:
       # wisp-voice-<os>-<arch>.tar.gz, the engine at its root: what the voice plugin downloads (ADR-0220)
       - name: Pack the voice engines
         run: |
+          shopt -s nullglob
           for d in voice/wisp-voice-*; do
             chmod +x "$d"/wisp-voice* && tar -czf "out/$(basename "$d").tar.gz" -C "$d" .
           done
-          ls out/wisp-voice-*.tar.gz
+          ls out/wisp-voice-*.tar.gz || echo "::warning::no voice engine built: voice falls back to the device's recognizer"
       # wisp from npm opens its window from these (bin/desktop-shell.js): without one, a tab.
       - name: The shell archives are there
         run: for a in mac-arm64 mac-x64 windows-x64 windows-arm64; do test -s "out/wisp-shell-$a.tar.gz" || { echo "::error::no wisp-shell-$a.tar.gz"; exit 1; }; done
@@ -577,7 +580,7 @@ jobs:
   # links (releases/download/nightly/<name>) never change.
   nightly:
     needs: [plan, binaries, desktop, npm, voice]
-    if: ${{ !cancelled() && needs.plan.outputs.channel == 'nightly' && needs.npm.result == 'success' && needs.voice.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.outputs.channel == 'nightly' && needs.npm.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -613,10 +616,11 @@ jobs:
       # wisp-voice-<os>-<arch>.tar.gz, the engine at its root: what the voice plugin downloads (ADR-0220)
       - name: Pack the voice engines
         run: |
+          shopt -s nullglob
           for d in voice/wisp-voice-*; do
             chmod +x "$d"/wisp-voice* && tar -czf "out/$(basename "$d").tar.gz" -C "$d" .
           done
-          ls out/wisp-voice-*.tar.gz
+          ls out/wisp-voice-*.tar.gz || echo "::warning::no voice engine built: voice falls back to the device's recognizer"
       - name: The shell archives are there
         run: for a in mac-arm64 mac-x64 windows-x64 windows-arm64; do test -s "out/wisp-shell-$a.tar.gz" || { echo "::error::no wisp-shell-$a.tar.gz"; exit 1; }; done
       - name: Update the nightly release

@@ -91,7 +91,7 @@ pub const DEFAULT: [&str; 67] = [
 ];
 /// A grid box serves the web frontend only (ADR-0024). Docker and Docker Sandboxes need the computer they run on, which a
 /// box isn't (ADR-0192: a box's destinations are cloud ones).
-pub const BOX_OFF: [&str; 5] = ["machines", "update", "cli", "sandbox-docker", "sandbox-sbx"];
+pub const BOX_OFF: [&str; 6] = ["machines", "update", "cli", "sandbox-docker", "sandbox-sbx", "voice"];
 /// A team's hub box (ADR-0148 §8): a box that keeps machines, so its sandboxes are peers it reaches. People there still
 /// can't (every box and hub set denies `machines:*`); only plugins, on their own grants.
 pub const HUB_OFF: [&str; 4] = ["update", "cli", "sandbox-docker", "sandbox-sbx"];
