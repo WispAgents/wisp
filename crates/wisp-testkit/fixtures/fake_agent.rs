@@ -2,7 +2,7 @@
 //! The CLI it plays comes from its file name (link it as `claude`, `codex`, …). It speaks each one's
 //! stream format, edits `math.js` for real (`a - b` → `a + b`) and ends with a wisp block.
 //!
-//!   `FAKE_RECORD`      directory; each run appends {argv, stdin, cwd, pid, live, codexHome, subagentModel} to
+//!   `FAKE_RECORD`      directory; each run appends {argv, stdin, cwd, pid, live, codexHome, subagentModel, appThread} to
 //!                      `<name>.jsonl`; `live` is a file it holds locked until it ends (see `hold_live`)
 //!   `FAKE_HANG=1`      stop after the first events and wait to be killed
 //!   `FAKE_GRANDCHILD`  a file: a run starts a copy of this binary that only sleeps, then appends `<own pid> <its pid>\n`
@@ -38,6 +38,9 @@ use serde_json::{Value, json};
 /// A run: it was given a prompt. A harness's detect probe (`models`, `--help`, `auth list`) has none, runs in
 /// the server's folder, and must never edit a file there (it left math.js and notes.txt in crates/wisp).
 static RUN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// `codex app-server`'s `thread/start` params (its model, …), recorded with its turn as `appThread`: what `exec` had on
+/// its argv (`-m`)
+static APP_THREAD: std::sync::Mutex<Option<Value>> = std::sync::Mutex::new(None);
 
 fn edit(path: &Path, text: &str) {
     if RUN.load(std::sync::atomic::Ordering::Relaxed) {
@@ -239,7 +242,7 @@ fn record(name: &str, argv: &[String], prompt: &str) {
     let live = Path::new(&dir).join("live").join(format!("{name}.{}.{nanos}", std::process::id()));
     // taken before the record is written: a test that reads the record finds the lock held while this runs
     hold_live(&live);
-    let line = json!({ "argv": argv, "stdin": prompt, "cwd": std::env::current_dir().ok(), "pid": std::process::id(), "live": live, "codexHome": env("CODEX_HOME"), "subagentModel": env("CLAUDE_CODE_SUBAGENT_MODEL"), "mcpConfig": mcp_config(argv), "mcpEnv": mcp_env(argv), "envSeen": env("FAKE_ENV_NAME").and_then(|n| env(&n)) });
+    let line = json!({ "argv": argv, "stdin": prompt, "cwd": std::env::current_dir().ok(), "pid": std::process::id(), "live": live, "codexHome": env("CODEX_HOME"), "subagentModel": env("CLAUDE_CODE_SUBAGENT_MODEL"), "mcpConfig": mcp_config(argv), "mcpEnv": mcp_env(argv), "envSeen": env("FAKE_ENV_NAME").and_then(|n| env(&n)), "appThread": APP_THREAD.lock().ok().and_then(|t| t.clone()) });
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(Path::new(&dir).join(format!("{name}.jsonl"))) {
         // one write per line: `writeln!` may split a long argv line, and a reader would see half of it
         let _ = f.write_all(format!("{line}\n").as_bytes());
@@ -490,6 +493,9 @@ fn codex_app(argv: &[String]) -> i32 {
                 out(&json!({ "id": id, "result": { "rateLimits": limits } }));
             }
             "thread/start" | "thread/resume" | "thread/fork" => {
+                if let Ok(mut t) = APP_THREAD.lock() {
+                    *t = Some(p.clone());
+                }
                 if let Some(t) = p["threadId"].as_str() {
                     t.clone_into(&mut thread);
                 }

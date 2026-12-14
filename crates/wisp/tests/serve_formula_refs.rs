@@ -291,8 +291,10 @@ async fn a_picked_task_file_runs_its_agents_model_not_the_bars_audit_i4() {
     let id = made["id"].as_str().unwrap_or_else(|| panic!("{made}")).to_owned();
     let runs = common::until_records(&rec.join("codex.jsonl"), "codex's run", |r| !r.is_empty()).await;
     let argv = common::argv(&runs[0]).join(" ");
-    assert!(argv.contains("-m gpt-5") && argv.contains("model_reasoning_effort=\"high\""), "{argv}");
-    assert!(!argv.contains("opus"), "{argv}");
+    // the model: `-m` for `codex exec`, the thread's params for `codex app-server` (follow-ups join, ADR-0217)
+    let model = runs[0]["appThread"]["model"].as_str().map_or_else(|| argv.contains("-m gpt-5"), |m| m == "gpt-5");
+    assert!(model && argv.contains("model_reasoning_effort=\"high\""), "{argv} {}", runs[0]["appThread"]);
+    assert!(!argv.contains("opus") && runs[0]["appThread"]["model"] != "opus", "{argv}");
     assert_eq!(made_task(&api, &id).await["model"], "gpt-5");
     drop(serve);
 }

@@ -183,7 +183,11 @@ impl ClaudeParser {
         // ADR-0217: a user line wisp wrote, echoed as the CLI takes it (its prompt, or a follow-up that joined the turn)
         if msg::truthy(msg.is_replay) {
             let text = msg.message.0.content.flatten();
-            out.push(ev(HarnessEvent::UserMessage { text }));
+            // a slash command's own echo comes replayed too (`/compact`: "<local-command-stdout>Compacted …"): the CLI
+            // wrote it, not the user, and v1 never showed it
+            if !is_command_echo(&text) {
+                out.push(ev(HarnessEvent::UserMessage { text }));
+            }
             return;
         }
         for part in &msg.message.0.content.parts {
@@ -422,6 +426,14 @@ pub fn handback(text: &str) -> String {
         lines.push(l.strip_prefix("  ").unwrap_or(l));
     }
     lines.join("\n").trim().to_owned()
+}
+
+/// A line Claude Code replays for a slash command (its name, its caveat, its output), not one the user wrote.
+fn is_command_echo(text: &str) -> bool {
+    let t = text.trim_start();
+    ["<local-command-stdout>", "<local-command-stderr>", "<local-command-caveat>", "<command-name>", "<command-message>"]
+        .iter()
+        .any(|p| t.starts_with(p))
 }
 
 #[cfg(test)]

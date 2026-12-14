@@ -49,7 +49,8 @@ async fn a_second_codex_account_signs_in_and_its_runs_use_its_folder() {
         .to_owned();
     api.until(&id, "the turn ends", |t| t.len() == 1 && ended(&t[0])).await;
     let runs = common::records(&rec.join("codex.jsonl"));
-    let home = runs.iter().rev().find(|r| r["argv"][0] == "exec").map(|r| r["codexHome"].clone()).unwrap();
+    // its turn: `codex exec`, or `codex app-server` when follow-ups join the turn (ADR-0217, on by default)
+    let home = runs.iter().rev().find(|r| r["argv"][0] == "exec" || r["argv"][0] == "app-server").map(|r| r["codexHome"].clone()).unwrap();
     // the same folder, however it's spelled (Windows: `\\` and the temp folder's 8.3 `RUNNER~1` against its long name)
     let want = dir.join("home").join("accounts").join("codex").join("w1");
     let canon = |p: &std::path::Path| wisp_proc::canonical_blocking(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
