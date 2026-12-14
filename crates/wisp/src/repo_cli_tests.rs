@@ -87,6 +87,25 @@ fn blame_names_each_commits_task_from_its_trailer_or_the_file_that_lists_it() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// A squash-merged PR keeps no trailer: offline, a saved task still owns the commit its PR landed as (`(#7)`).
+#[test]
+fn blame_offline_names_the_saved_task_of_a_squashed_pr() {
+    let dir = std::env::temp_dir().join(format!("wisp-blame-pr-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    git(&dir, &["init", "-q"]);
+    std::fs::write(dir.join("a.txt"), "one\ntwo\n").unwrap();
+    git(&dir, &["add", "a.txt"]);
+    git(&dir, &["commit", "-q", "-m", "fix: the login (#7)"]);
+    task(&dir, "aaaaaaaa1111", 1, &["a.txt"], &[]);
+    let f = dir.join(".wisp/tasks/2026/11/aaaaaaaa1111.task.yml");
+    let text = std::fs::read_to_string(&f).unwrap() + "pr: https://github.com/acme/app/pull/7\n";
+    std::fs::write(&f, text).unwrap();
+    let b = blame(&root(&dir), "a.txt");
+    assert_eq!((ids(&b), b["byHand"].as_u64()), (vec!["aaaaaaaa1111".to_owned()], Some(0)), "{b}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn the_agent_filter_matches_the_harness_a_default_agent_task_ran_on() {
     let dir = std::env::temp_dir().join(format!("wisp-agent-filter-{}", std::process::id()));
@@ -168,6 +187,7 @@ fn the_tool_list_starts_wisp_and_can_change() {
     assert_eq!(needs_wisp("tools/call", "wisp_wait"), Need::Start, "a task tool");
     assert_eq!(needs_wisp("tools/call", "runtime_list"), Need::Start, "a catalogue tool");
     assert_eq!(needs_wisp("tools/call", "wisp_resume"), Need::Running);
+    assert_eq!(needs_wisp("tools/call", "wisp_blame"), Need::Running, "the local tasks when a wisp runs, the files when none");
     assert_eq!(needs_wisp("tools/call", "wisp_history"), Need::No, "the history tools need no wisp");
     assert_eq!(needs_wisp("ping", ""), Need::No);
     let init = mcp_reply(Path::new("/nowhere"), &serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize" })).unwrap();

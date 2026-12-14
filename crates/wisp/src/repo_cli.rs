@@ -290,6 +290,8 @@ fn blame_lines(root: &Path, file: &str, range: Option<(u32, u32)>) -> Vec<(Strin
 struct Commits {
     bodies: std::collections::HashMap<String, String>,
     listed: std::collections::HashMap<String, Vec<String>>,
+    /// PR number → the saved tasks of that PR
+    by_pr: std::collections::HashMap<u64, Vec<String>>,
 }
 
 /// `%H NUL %B RS` records, as `git log --format=%H%x00%B%x1e` writes them.
@@ -315,6 +317,22 @@ impl Commits {
         listed
     }
 
+    fn prs(all: &[Tracked]) -> std::collections::HashMap<u64, Vec<String>> {
+        let mut by: std::collections::HashMap<u64, Vec<String>> = std::collections::HashMap::new();
+        for t in all {
+            let n = t
+                .doc
+                .get("pr")
+                .and_then(Value::as_str)
+                .and_then(|p| p.trim_end_matches('/').rsplit_once("/pull/"))
+                .and_then(|(_, n)| n.parse().ok());
+            if let Some(n) = n {
+                by.entry(n).or_default().push(t.id().to_owned());
+            }
+        }
+        by
+    }
+
     /// The messages of `shas`, from one `git log --no-walk` fed the list on its stdin.
     fn of(root: &Path, all: &[Tracked], shas: &[String]) -> Self {
         let mut want: Vec<&str> = shas.iter().map(String::as_str).collect();
@@ -326,7 +344,7 @@ impl Commits {
             let list = want.join("\n") + "\n";
             parse_bodies(&git_in(root, &["log", "--no-walk=unsorted", "--stdin", "--format=%H%x00%B%x1e"], &list).unwrap_or_default())
         };
-        Self { bodies, listed: Self::index(all) }
+        Self { bodies, listed: Self::index(all), by_pr: Self::prs(all) }
     }
 
     /// The messages of every commit that touched `path`, newest first, from one `git log` (a folder's blame).
@@ -334,16 +352,21 @@ impl Commits {
         let text = git(root, &["log", "--format=%H%x00%B%x1e", "--", path]).unwrap_or_default();
         let order: Vec<String> =
             text.split('\u{1e}').filter_map(|r| r.trim_start_matches('\n').split_once('\0')).map(|(s, _)| s.trim().to_owned()).collect();
-        (order, Self { bodies: parse_bodies(&text), listed: Self::index(all) })
+        (order, Self { bodies: parse_bodies(&text), listed: Self::index(all), by_pr: Self::prs(all) })
     }
 
-    /// The tasks a commit is for: its trailers, else the task files that list it (a backfilled task).
+    /// The tasks a commit is for: its trailers, else the task files that list it (a backfilled task), else the
+    /// tasks whose PR it was squashed or merged from (`(#N)`: no trailer survives a squash).
     fn tasks(&self, sha: &str) -> Vec<String> {
-        let ids = repo::trailers(self.bodies.get(sha).map_or("", String::as_str));
+        let body = self.bodies.get(sha).map_or("", String::as_str);
+        let ids = repo::trailers(body);
         if !ids.is_empty() {
             return ids;
         }
-        self.listed.get(sha).cloned().unwrap_or_default()
+        if let Some(ids) = self.listed.get(sha).filter(|ids| !ids.is_empty()) {
+            return ids.clone();
+        }
+        repo::pr_number(body).and_then(|n| self.by_pr.get(&n)).cloned().unwrap_or_default()
     }
 }
 
@@ -977,7 +1000,8 @@ pub(crate) fn needs_wisp(method: &str, tool: &str) -> Need {
     match method {
         "tools/list" => Need::Start,
         "tools/call" if !is_own_tool(tool) || crate::mcp_tasks::is_task_tool(tool) => Need::Start,
-        "tools/call" if tool == "wisp_resume" => Need::Running,
+        // the running wisp knows the tasks this computer ran (no `.wisp/` file needed); none running: the files alone
+        "tools/call" if tool == "wisp_resume" || tool == "wisp_blame" => Need::Running,
         // MCP Events (ADR-0146): the running wisp's, started when none answers
         m if m.starts_with("events/") => Need::Start,
         _ => Need::No,
@@ -1049,6 +1073,16 @@ impl Mcp {
             (m, None) if m.starts_with("events/") => Some(
                 json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32603, "message": "wisp isn't running and didn't start: run wisp serve" } }),
             ),
+            ("tools/call", Some(c)) if tool == "wisp_blame" => {
+                let target = args.get("target").and_then(Value::as_str).unwrap_or_default();
+                match c.cmd("history.blame", json!({ "target": target, "repo": self.root.display().to_string() })).await {
+                    Ok(b) => Some(
+                        json!({ "jsonrpc": "2.0", "id": id, "result": tool_text(&serde_json::to_string_pretty(&b).unwrap_or_default()) }),
+                    ),
+                    // an older wisp, or one that refuses: what the repo's files say
+                    Err(_) => self.local(msg).await,
+                }
+            }
             ("tools/call", Some(c)) if tool == "wisp_resume" => {
                 Some(json!({ "jsonrpc": "2.0", "id": id, "result": resume_request(c, &self.root, &args).await }))
             }

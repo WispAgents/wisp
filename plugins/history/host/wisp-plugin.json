@@ -2,13 +2,13 @@
   "wispPlugin": 1,
   "id": "wisp.history",
   "name": "History",
-  "version": "1.0.0-alpha.42",
+  "version": "1.0.0-alpha.43",
   "api": "^1",
   "description": "A repo's agent history in .wisp/: track, blame, offers, resume requests, context injection (ADR-0033, 0042)",
   "kind": "plugin",
   "server": { "builtin": "wisp_history" },
   "provides": { "history.store": { "version": "1.0.0" }, "history.blame": { "version": "1.0.0" } },
-  "permissions": ["runtime:get", "runtime:spec", "runtime:turns", "runtime:setExt", "runtime:create", "share:make", "proc:exec{bin:*}"],
+  "permissions": ["runtime:get", "runtime:list", "runtime:spec", "runtime:turns", "runtime:setExt", "runtime:create", "share:make", "proc:exec{bin:*}"],
   "activation": ["onStartup"],
   "contributes": {
     "commands": [
