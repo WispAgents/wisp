@@ -30,31 +30,35 @@ fn load(engine: &str, models: &str, threads: i32) -> Engine {
         "moonshine-tiny" | "moonshine-base" => {
             let size = engine.trim_start_matches("moonshine-");
             let d = format!("{models}/sherpa-onnx-moonshine-{size}-en-quantized-2026-02-27");
-            let mut c = OfflineRecognizerConfig::default();
-            c.model_config = OfflineModelConfig {
-                moonshine: OfflineMoonshineModelConfig {
-                    encoder: p(&d, "encoder_model.ort"),
-                    merged_decoder: p(&d, "decoder_model_merged.ort"),
+            let c = OfflineRecognizerConfig {
+                model_config: OfflineModelConfig {
+                    moonshine: OfflineMoonshineModelConfig {
+                        encoder: p(&d, "encoder_model.ort"),
+                        merged_decoder: p(&d, "decoder_model_merged.ort"),
+                        ..Default::default()
+                    },
+                    tokens: p(&d, "tokens.txt"),
+                    num_threads: threads,
                     ..Default::default()
                 },
-                tokens: p(&d, "tokens.txt"),
-                num_threads: threads,
                 ..Default::default()
             };
             Engine::Offline(OfflineRecognizer::create(&c).expect("moonshine"))
         }
         "parakeet-v3" => {
             let d = format!("{models}/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8");
-            let mut c = OfflineRecognizerConfig::default();
-            c.model_config = OfflineModelConfig {
-                transducer: OfflineTransducerModelConfig {
-                    encoder: p(&d, "encoder.int8.onnx"),
-                    decoder: p(&d, "decoder.int8.onnx"),
-                    joiner: p(&d, "joiner.int8.onnx"),
+            let c = OfflineRecognizerConfig {
+                model_config: OfflineModelConfig {
+                    transducer: OfflineTransducerModelConfig {
+                        encoder: p(&d, "encoder.int8.onnx"),
+                        decoder: p(&d, "decoder.int8.onnx"),
+                        joiner: p(&d, "joiner.int8.onnx"),
+                    },
+                    tokens: p(&d, "tokens.txt"),
+                    model_type: Some("nemo_transducer".into()),
+                    num_threads: threads,
+                    ..Default::default()
                 },
-                tokens: p(&d, "tokens.txt"),
-                model_type: Some("nemo_transducer".into()),
-                num_threads: threads,
                 ..Default::default()
             };
             Engine::Offline(OfflineRecognizer::create(&c).expect("parakeet"))
@@ -66,14 +70,16 @@ fn load(engine: &str, models: &str, threads: i32) -> Engine {
                 (format!("{models}/sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06"), false)
             };
             let f = |n: &str| p(&d, &if int8 { format!("{n}.int8.onnx") } else { format!("{n}.onnx") });
-            let mut c = OnlineRecognizerConfig::default();
-            c.model_config = OnlineModelConfig {
-                transducer: OnlineTransducerModelConfig { encoder: f("encoder"), decoder: f("decoder"), joiner: f("joiner") },
-                tokens: p(&d, "tokens.txt"),
-                num_threads: threads,
+            let c = OnlineRecognizerConfig {
+                model_config: OnlineModelConfig {
+                    transducer: OnlineTransducerModelConfig { encoder: f("encoder"), decoder: f("decoder"), joiner: f("joiner") },
+                    tokens: p(&d, "tokens.txt"),
+                    num_threads: threads,
+                    ..Default::default()
+                },
+                decoding_method: Some("greedy_search".into()),
                 ..Default::default()
             };
-            c.decoding_method = Some("greedy_search".into());
             Engine::Online(OnlineRecognizer::create(&c).expect("online"))
         }
         _ => panic!("unknown engine {engine}"),
@@ -81,11 +87,7 @@ fn load(engine: &str, models: &str, threads: i32) -> Engine {
 }
 
 fn words(s: &str) -> Vec<String> {
-    s.to_lowercase()
-        .split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .filter(|w| !w.is_empty())
-        .map(str::to_owned)
-        .collect()
+    s.to_lowercase().split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|w| !w.is_empty()).map(str::to_owned).collect()
 }
 
 /// Word error rate: edit distance over words / reference words.
@@ -112,7 +114,14 @@ struct Run {
 }
 
 fn run_offline(r: &OfflineRecognizer, audio: &[f32], every_ms: usize) -> Run {
-    let mut run = Run { first_audio_ms: None, partial_max: Duration::ZERO, partial_sum: Duration::ZERO, partials: 0, final_ms: Duration::ZERO, text: String::new() };
+    let mut run = Run {
+        first_audio_ms: None,
+        partial_max: Duration::ZERO,
+        partial_sum: Duration::ZERO,
+        partials: 0,
+        final_ms: Duration::ZERO,
+        text: String::new(),
+    };
     let every = every_ms * 16;
     let mut next = every;
     let mut fed = 0;
@@ -144,7 +153,14 @@ fn run_offline(r: &OfflineRecognizer, audio: &[f32], every_ms: usize) -> Run {
 }
 
 fn run_online(r: &OnlineRecognizer, audio: &[f32]) -> Run {
-    let mut run = Run { first_audio_ms: None, partial_max: Duration::ZERO, partial_sum: Duration::ZERO, partials: 0, final_ms: Duration::ZERO, text: String::new() };
+    let mut run = Run {
+        first_audio_ms: None,
+        partial_max: Duration::ZERO,
+        partial_sum: Duration::ZERO,
+        partials: 0,
+        final_ms: Duration::ZERO,
+        text: String::new(),
+    };
     let s = r.create_stream();
     let mut fed = 0;
     while fed < audio.len() {
@@ -184,10 +200,13 @@ fn main() {
     let t = Instant::now();
     let e = load(engine, models, threads);
     let load_ms = t.elapsed().as_millis();
-    let mut names: Vec<_> = std::fs::read_dir(clips).unwrap().filter_map(|e| {
-        let n = e.ok()?.file_name().into_string().ok()?;
-        n.ends_with(".wav").then_some(n)
-    }).collect();
+    let mut names: Vec<_> = std::fs::read_dir(clips)
+        .unwrap()
+        .filter_map(|e| {
+            let n = e.ok()?.file_name().into_string().ok()?;
+            n.ends_with(".wav").then_some(n)
+        })
+        .collect();
     names.sort();
     // warm the engine once (first inference allocates)
     if let Some(n) = names.first() {
