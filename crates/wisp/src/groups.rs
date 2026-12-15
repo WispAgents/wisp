@@ -20,7 +20,7 @@ pub struct Where {
     pub user_home: PathBuf,
 }
 
-pub const DEFAULT: [&str; 66] = [
+pub const DEFAULT: [&str; 67] = [
     "cli",
     "events",
     "threads",
@@ -87,10 +87,11 @@ pub const DEFAULT: [&str; 66] = [
     "sandbox-sbx",
     "computer",
     "devices",
+    "voice",
 ];
 /// A grid box serves the web frontend only (ADR-0024). Docker and Docker Sandboxes need the computer they run on, which a
 /// box isn't (ADR-0192: a box's destinations are cloud ones).
-pub const BOX_OFF: [&str; 5] = ["machines", "update", "cli", "sandbox-docker", "sandbox-sbx"];
+pub const BOX_OFF: [&str; 6] = ["machines", "update", "cli", "sandbox-docker", "sandbox-sbx", "voice"];
 /// A team's hub box (ADR-0148 §8): a box that keeps machines, so its sandboxes are peers it reaches. People there still
 /// can't (every box and hub set denies `machines:*`); only plugins, on their own grants.
 pub const HUB_OFF: [&str; 4] = ["update", "cli", "sandbox-docker", "sandbox-sbx"];
@@ -218,6 +219,8 @@ fn add(g: PluginGroup, name: &str, at: &Where) -> PluginGroup {
         "secrets" => g.add(wisp_secrets::SecretsPlugin),
         #[cfg(feature = "termctx")]
         "termctx" => g.add(wisp_termctx::TermctxPlugin),
+        #[cfg(feature = "voice")]
+        "voice" => g.add(wisp_voice::VoicePlugin),
         #[cfg(feature = "grid-client")]
         "grid-client" => g.add(wisp_grid_client::GridClientPlugin),
         #[cfg(feature = "crew")]
@@ -341,6 +344,7 @@ pub fn in_build(name: &str) -> bool {
         "threads" => cfg!(feature = "threads"),
         "secrets" => cfg!(feature = "secrets"),
         "termctx" => cfg!(feature = "termctx"),
+        "voice" => cfg!(feature = "voice"),
         "grid-client" => cfg!(feature = "grid-client"),
         "crew" => cfg!(feature = "crew"),
         "goal" => cfg!(feature = "goal"),

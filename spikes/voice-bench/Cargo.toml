@@ -1,0 +1,15 @@
+# The voice engine bench (ADR draft "wisp voice"): end-of-speech → final text, partial cost, first words, per model.
+# Its own workspace, so the native speech runtime never joins the shared build while we choose.
+[package]
+name = "voice-bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+sherpa-onnx = "=2.0.4"
+
+[profile.release]
+debug = false

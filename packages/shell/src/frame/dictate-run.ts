@@ -1,5 +1,6 @@
-// The mic's listening and cleaning (dictate.ts's engine; v1 dictate.js, ADR-0209): the platform's recognizer hears the
-// words (the box shows the wave meanwhile, not the words); on stop they are cleaned by the user's own harness through
+// The mic's listening and cleaning (dictate.ts's engine; v1 dictate.js, ADR-0209, ADR-0220). wisp's own voice types
+// the words into the box as they're said (`listenLive`). A platform's recognizer hears the words (the box shows the
+// wave meanwhile, not the words); on stop they are cleaned by the user's own harness through
 // `runtime.quick` (punctuation, fillers and false starts out, code names put right) and typed where the caret was, a
 // space from the words around it. Cleaning off, too slow, failed, or skipped by a press on the spinner: the words land
 // as heard. Lazy, with dictate-voice.ts: only a page with voice on carries it (budget, ADR-0011).
@@ -80,8 +81,188 @@ const QUIET: Readonly<Partial<Record<DictationError, true>>> = { silence: true }
 /** the errors whose words name the phone: a browser or the desktop app says its own */
 const PHONE_WORDS: Readonly<Partial<Record<DictationError, true>>> = { denied: true, blocked: true, network: true, busy: true, audio: true };
 
+/** The words typed live into a box (wisp's voice, ADR-0220): each new guess of the whole dictation replaces the last
+ *  one where the caret was. Typed over (the user edits while it listens): what is there stays as they left it, and
+ *  only words said after that go in, at their caret then. */
+export class LiveWords {
+  private anchor: { before: string; after: string } | undefined;
+  private shown: string | undefined;
+  /** the dictation's words already in the box before the anchor moved: never typed again */
+  private skipped: string[] = [];
+  /** the dictation's words the box holds now */
+  private words: string[] = [];
+  private from: number;
+  private to: number;
+  private readonly box: Pick<MicBox, 'text' | 'set' | 'el'>;
+  private readonly start: string;
+  constructor(box: Pick<MicBox, 'text' | 'set' | 'el'>, start: string, at: { from: number; to: number }) {
+    this.box = box;
+    this.start = start;
+    this.from = at.from;
+    this.to = at.to;
+  }
+
+  /** the box's text now, and where the words go in it */
+  private place(): { before: string; after: string } {
+    const v = this.box.text();
+    const same = this.shown === undefined ? v === this.start : v === this.shown;
+    if (this.anchor && same) return this.anchor;
+    const el = this.box.el();
+    const f0 = same ? this.from : (el?.selectionStart ?? v.length);
+    const t0 = same ? this.to : (el?.selectionEnd ?? v.length);
+    const from = outOfWord(v, f0, t0);
+    const to = f0 === t0 ? from : t0;
+    this.anchor = { before: v.slice(0, from), after: v.slice(to) };
+    return this.anchor;
+  }
+
+  /** Types `words` (all of the dictation so far); the box's text after it, and where its caret goes. */
+  type(words: string): { text: string; caret: number } {
+    const v = this.box.text();
+    if (this.shown !== undefined && v !== this.shown) {
+      // typed over: the words already shown stay where they are; new ones go at the caret now
+      this.skipped = this.words;
+      this.anchor = undefined;
+    }
+    const all = words.trim().split(/\s+/).filter(Boolean);
+    const tail = all.slice(skipTo(this.skipped, all)).join(' ');
+    const a = this.place();
+    const s = spoken(a.before, a.after, tail);
+    this.words = all;
+    if (s.text !== v) this.box.set(s.text);
+    this.shown = s.text;
+    return s;
+  }
+
+  /** the box still holds exactly what was typed last */
+  get intact(): boolean {
+    return this.shown !== undefined && this.box.text() === this.shown;
+  }
+
+  /** where the words went (for the cleaned ones in their place): the text around them */
+  get around(): { before: string; after: string } | undefined {
+    return this.anchor;
+  }
+}
+
+const wordKey = (w: string): string => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase();
+
+/** Where the new words start in `all` (all of the dictation so far) when `skipped` are in the box already: past the
+ *  last skipped word where `all` still has it (a later guess may merge or split words: "log in page" → "login page so"
+ *  goes on at "so"), else past as many words. */
+export function skipTo(skipped: readonly string[], all: readonly string[]): number {
+  const last = skipped.at(-1);
+  if (last === undefined) return 0;
+  const k = wordKey(last);
+  const near = skipped.length - 1;
+  for (const d of [0, -1, 1, -2, 2]) {
+    const i = near + d;
+    if (i >= 0 && i < all.length && wordKey(all[i] ?? '') === k) return i + 1;
+  }
+  return Math.min(skipped.length, all.length);
+}
+
+/** Listens for `box` with words that come as they're said (wisp's voice): typed live, cleaned only when the user
+ *  picked a harness to clean (they are punctuated already). Its stop. */
+function listenLive(shell: ShellContext, box: MicBox, d: Dictation, hooks: VoiceHooks): () => void {
+  const el = box.el();
+  const start = box.text();
+  const live = new LiveWords(box, start, { from: el?.selectionStart ?? start.length, to: el?.selectionEnd ?? start.length });
+  let heard = '';
+  let over = false;
+  let caret = -1;
+  const type = (words: string): void => {
+    if (!words.trim()) return;
+    heard = words;
+    const t = box.el();
+    // the caret follows the words while it's where they put it; one the user moved (a click, a selection) stays,
+    // moved along by the words' change when it's after them (setting the text puts a caret at its end)
+    const follows = !t || caret < 0 || (t.selectionStart === caret && t.selectionEnd === caret);
+    const sel = t ? { from: t.selectionStart, to: t.selectionEnd, len: t.value.length } : undefined;
+    caret = live.type(words).caret;
+    if (!t || !w0(t)) return;
+    // without taking the focus (a phone's keyboard stays down while it listens)
+    if (follows || !sel) return t.setSelectionRange(caret, caret);
+    // past the words (in the text after them): moved by their change; in or before them: where it was
+    const end = sel.len - (live.around?.after.length ?? 0);
+    const shift = (i: number): number => Math.min(i < end ? i : i + t.value.length - sel.len, t.value.length);
+    t.setSelectionRange(shift(sel.from), shift(sel.to));
+  };
+  return d.start((e) => {
+    if (e.state === 'level') return hooks.level(e.level);
+    if (e.state === 'loading') return hooks.loading?.(e.progress);
+    if (e.state === 'listening') return hooks.loading?.(undefined);
+    if (e.state === 'partial' || e.state === 'final') type(e.text);
+    if (e.state === 'error') {
+      if (e.text) type(e.text);
+      if (!(e.error === 'silence' && heard.trim())) sayError(shell, d, e.error);
+    }
+    if ((e.state === 'end' || e.state === 'error') && !over) {
+      over = true;
+      hooks.level(0);
+      hooks.loading?.(undefined);
+      if (!heard.trim()) return hooks.done();
+      queueMicrotask(() => {
+        const t = box.el();
+        const moved = !!t && caret >= 0 && (t.selectionStart !== caret || t.selectionEnd !== caret);
+        t?.focus();
+        if (caret >= 0 && !moved) t?.setSelectionRange(caret, caret);
+      });
+      const setting = String(shell.client.settings.get(VOICE_CLEAN_KEY)() ?? '');
+      // punctuated already: a harness cleans only when the user picked one (Settings → Voice → Cleaned by); the
+      // device's recognizer, when it took over, is cleaned as it always was (unless cleaning is off)
+      const auto = d.fellBack?.() === true;
+      if (setting === 'off' || (!setting && !auto)) return (hooks.landed(box.text(), undefined), hooks.done());
+      void cleanLive(shell, box, hooks, live, heard.trim(), setting);
+    }
+  });
+}
+
+/** whether a textarea can take a caret now (in the page, not disabled) */
+const w0 = (t: HTMLTextAreaElement): boolean => t.isConnected && !t.disabled;
+
+/** The live words, cleaned by the harness the user picked, in their place, when the box still holds them as typed. */
+async function cleanLive(shell: ShellContext, box: MicBox, hooks: VoiceHooks, live: LiveWords, said: string, setting: string): Promise<void> {
+  let settled = false;
+  const finish = (): void => {
+    if (settled) return;
+    settled = true;
+    hooks.done();
+  };
+  hooks.cleaning('', finish);
+  try {
+    const peer = box.peer();
+    const offers = await shell.client.commands.run(agentsOf, { peer }).catch(() => [] as AgentOffer[]);
+    const who = settled ? undefined : cleanerOf(setting, offers);
+    if (!who) return finish();
+    hooks.cleaning(who.by, finish);
+    const context = [box.hint?.() ?? '', live.around?.before ?? ''].filter(Boolean).join('\n');
+    const answer = await shell.client.commands.run(quick, { peer, prompt: cleanPrompt(said, context), agent: who.agent, model: who.model });
+    const clean = cleanedOf(answer.text, said);
+    const around = live.around;
+    if (settled || !clean || !around || !live.intact) return finish();
+    const asSaid = box.text();
+    const s = spoken(around.before, around.after, clean);
+    box.set(s.text);
+    queueMicrotask(() => box.el()?.setSelectionRange(s.caret, s.caret));
+    settled = true;
+    hooks.landed(s.text, () => box.text() === s.text && box.set(asSaid));
+    hooks.done();
+  } catch (err) {
+    if (!settled) shell.toast.show(shell.t('shell.mic.cleanFailed', { why: err instanceof Error ? err.message : String(err) }));
+    finish();
+  }
+}
+
+function sayError(shell: ShellContext, d: Dictation, error: DictationError): void {
+  const msg = shell.t(`shell.mic.${error}${!d.native && PHONE_WORDS[error] ? '.web' : ''}`);
+  if (QUIET[error]) shell.toast.show(msg);
+  else shell.toast.error(msg, { duration: error === 'blocked' ? 8000 : 4200 });
+}
+
 /** Listens for `box`; on stop, cleans and types what was heard. Its stop. */
 export function listen(shell: ShellContext, box: MicBox, d: Dictation, hooks: VoiceHooks): () => void {
+  if (d.live) return listenLive(shell, box, d, hooks);
   // where the words go: the caret as the mic was pressed (the box may be typed in meanwhile: then its caret then)
   const el = box.el();
   const start = box.text();

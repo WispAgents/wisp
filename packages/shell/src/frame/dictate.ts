@@ -14,6 +14,9 @@ export const VOICE_KEY = 'shell.voice';
 /** who cleans what was said: '' the first signed-in harness on its fastest model, 'off' the words as heard, or
  *  'agent' / 'agent:model' */
 export const VOICE_CLEAN_KEY = 'shell.voice.cleanBy';
+/** what hears the words (ADR-0220): 'wisp' (the computer's own engine, words typed as you speak; the default where the
+ *  page can stream a mic) or 'device' (the platform's recognizer) */
+export const VOICE_ENGINE_KEY = 'shell.voice.engine';
 
 /** The box a mic types into: its text, setting it, and the textarea (for the caret). */
 export interface MicBox {
@@ -38,6 +41,8 @@ export interface VoiceHooks {
   level(v: number): void;
   /** the words are being cleaned by `by` ("Haiku"); `skip` lands them as heard instead */
   cleaning(by: string, skip: () => void): void;
+  /** wisp's voice gets ready: its model downloads (0..1), then loads (1); undefined once it listens (ADR-0220) */
+  loading?(progress: number | undefined): void;
   /** the words landed: `useRaw` puts them back as said, while the box still holds `text` */
   landed(text: string, useRaw: (() => void) | undefined): void;
   done(): void;
@@ -47,13 +52,14 @@ export interface VoiceHooks {
  *  dictate-voice.ts, fetched (and made under this box's owner) the first time the mic shows. */
 export function useMic(shell: ShellContext, box: MicBox, onStart?: () => void): () => Voice | undefined {
   const d = shell.platform.dictation;
-  if (!d) return () => undefined;
+  // a page that can stream its mic has wisp's own voice even with no recognizer of its own (Firefox, ADR-0220)
+  if (!d && typeof globalThis.navigator?.mediaDevices?.getUserMedia !== 'function') return () => undefined;
   const enabled = useSignal(shell.client.settings.get(VOICE_KEY));
   const owner = getOwner();
   const [voice, setVoice] = createSignal<Voice>();
   let asked = false;
   return () => {
-    if (d.native !== true && enabled() !== true) return undefined;
+    if (d?.native !== true && enabled() !== true) return undefined;
     if (!asked) {
       asked = true;
       import('./dictate-voice.ts').then(

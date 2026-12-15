@@ -124,11 +124,15 @@ export function voiceChoices(offers: readonly VoiceOffer[], picked: string): Sel
  *  (no speech recognizer: Firefox), the switch says so and stays off. The Android app always has its mic (v1). */
 function Voice(props: { readonly client: PluginClient }): JSX.Element {
   const shell = useShell();
-  const can = shell.platform.dictation !== undefined;
+  // a recognizer of its own, or a mic it can stream to wisp's voice (ADR-0220)
+  const stream = typeof globalThis.navigator?.mediaDevices?.getUserMedia === 'function';
+  const can = shell.platform.dictation !== undefined || stream;
   // the app's own recognizer (the Android app's): its mic always shows (v1), so only Cleaned by is asked
   const native = shell.platform.dictation?.native === true;
   const voiceOn = useSignal(shell.client.settings.get('shell.voice'));
   const cleanBy = useSignal(shell.client.settings.get('shell.voice.cleanBy'));
+  const engine = useSignal(shell.client.settings.get('shell.voice.engine'));
+  const heardBy = (): string => (String(engine() ?? '') === 'device' ? 'device' : '');
   const on = (): boolean => native || voiceOn() === true;
   const by = (): string => String(cleanBy() ?? '');
   const [offers] = createResource(on, () => props.client.run(agentsOf, { peer: props.client.home }).catch(() => [] as VoiceOffer[]));
@@ -142,6 +146,19 @@ function Voice(props: { readonly client: PluginClient }): JSX.Element {
           source={{ value: () => can && voiceOn() === true, set: (v: boolean) => void shell.client.settings.set('shell.voice', v).catch(() => undefined), key: 'shell.voice' }}
           locked={locked}
           {...(!can && { disabled: true })}
+        />
+      </Show>
+      <Show when={can && on() && stream && shell.platform.dictation !== undefined}>
+        <SelectSetting
+          part="settings.voiceEngine"
+          title={t('shell-settings.voice.engine')}
+          description={t('shell-settings.voice.engine.hint')}
+          source={{ value: heardBy, set: (v: string) => void shell.client.settings.set('shell.voice.engine', v).catch(() => undefined), key: 'shell.voice.engine' }}
+          locked={locked}
+          items={[
+            { value: '', label: t('shell-settings.voice.engine.wisp') },
+            { value: 'device', label: t('shell-settings.voice.engine.device') },
+          ]}
         />
       </Show>
       <Show when={can && on()}>

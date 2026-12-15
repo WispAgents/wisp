@@ -4171,6 +4171,7 @@ dependencies = [
  "wisp-threads-core",
  "wisp-tui-api",
  "wisp-update",
+ "wisp-voice",
  "wisp-workflows",
  "wisp-worktrees",
 ]
@@ -6694,6 +6695,28 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "wisp-voice"
+version = "1.0.0-alpha.43"
+dependencies = [
+ "serde_json",
+ "sha2",
+ "tokio",
+ "wisp-kernel",
+ "wisp-proc",
+ "wisp-voice-api",
+]
+
+[[package]]
+name = "wisp-voice-api"
+version = "1.0.0-alpha.43"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "wisp-kernel",
 ]
 
 [[package]]

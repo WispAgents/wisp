@@ -14,7 +14,7 @@ members = [
   "apps/grid/boxd",
 ]
 # the v1 Tauri app has its own Cargo.toml (apps/desktop is v2's)
-exclude = ["desktop/src-tauri"]
+exclude = ["desktop/src-tauri", "plugins/voice/engine"]
 
 [workspace.package]
 version = "1.0.0-alpha.43"
@@ -103,6 +103,7 @@ wisp-automations-core = { path = "plugins/automations/core" }
 wisp-termctx-api = { path = "plugins/termctx/api" }
 wisp-tui-api = { path = "plugins/tui/api" }
 wisp-termctx-core = { path = "plugins/termctx/core" }
+wisp-voice-api = { path = "plugins/voice/api" }
 wisp-learn-api = { path = "plugins/learn/api" }
 wisp-browser-api = { path = "plugins/browser/api" }
 wisp-browser-core = { path = "plugins/browser/core" }

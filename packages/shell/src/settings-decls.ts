@@ -48,6 +48,9 @@ export const SHELL_SETTINGS = [
   /** who cleans what was said (dictate-run.ts): '' the first signed-in harness on its fastest model, 'off' the words as
    *  heard, 'agent' or 'agent:model' */
   { key: 'shell.voice.cleanBy', type: 'string', default: '', scope: 'device' },
+  /** what hears the words (ADR-0220): '' wisp's own voice on the computer (words typed as you speak; the platform's
+   *  recognizer where that computer has no engine), 'device' the platform's recognizer */
+  { key: 'shell.voice.engine', type: 'string', default: '', scope: 'device' },
   /** the person's own keys (Settings → Keyboard shortcuts, ADR-0218): { 'plugin:id': combo, or '' for a key taken by
    *  Override }; on this device, as the keys it has are its own */
   { key: 'shell.keys', type: 'json', default: {} as Json, scope: 'device' },
