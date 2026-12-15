@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and the app. The first press downloads it once (about 120 MB, shown as *Getting voice N%*). Settings → General →
   Voice → *Heard by* switches back to your device's own recognizer. English for now.
 
+### Fixed
+
+- **`/compact` no longer shows as something you said.** After a compaction in a Claude Code task, the transcript showed
+  *Compacted* as a message from you. Claude Code's own command output stays out of the conversation again, as it was
+  before follow-ups could join a running turn.
+
 ## [1.0.0-alpha.43] - 2026-12-14
 
 ### Added
