@@ -2,7 +2,6 @@
 // an open task (waiting ones in its reply box), and the dialog that answers one. Each part loads with import() on first show.
 
 import { lazy } from 'solid-js';
-import { ALL } from './commands.ts';
 import { defineExtension, definePluginUi, defineView } from './define.ts';
 import { catalogue, t } from './i18n.ts';
 import { VIEW, addParams, answerParams } from './views.ts';
@@ -39,6 +38,5 @@ export default definePluginUi({
       title: () => t('secrets.add.title'),
     }),
   ],
-  commands: ALL,
   catalogue,
 });

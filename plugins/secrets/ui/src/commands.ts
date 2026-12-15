@@ -70,4 +70,3 @@ export const decline = defineCommand<OnPeer & { readonly id: string }, Request>(
   pending: 'the Decline button',
 });
 
-export const ALL = [secretsStatus, secretsList, listVaults, listItems, listFields, setRef, setSecret, removeSecret, setToken, provide, decline];
