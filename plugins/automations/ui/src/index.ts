@@ -1,11 +1,38 @@
 // wisp.automations' UI: Settings → Automations (recipes and the triggers that launch them).
-import { lazy } from 'solid-js';
-import { defineExtension, definePalette, type PluginUiDef } from '@wisp/shell';
+import { createSignal, lazy, untrack } from 'solid-js';
+import { defineExtension, definePalette, type PluginUiDef, type PromptSourceDef } from '@wisp/shell';
 import { parseDraft, parseRun, recipeName } from './recipe.ts';
 import { catalogue } from './i18n.ts';
-import { recipeSource, replyRecipeSource } from './slash.ts';
 
 const parsePage = (p: unknown): { tab: 'recipes' | 'triggers' } => ({ tab: (p as { tab?: unknown } | null)?.tab === 'recipes' ? 'recipes' : 'triggers' });
+
+// The `/recipe` menu's code loads the first time `/` is typed, not with the first screen (the phone's first-screen
+// budget, ADR-0105). Its recipes are read on that first `/` anyway, so the menu shows them no later than before; a
+// `/name` sent before the menu ever opened went to the agent before too (no recipes were known yet).
+type Slash = typeof import('./slash.ts');
+const [slash, setSlash] = createSignal<Slash>();
+const [asked, setAsked] = createSignal(false);
+function slashLoaded(): Slash | undefined {
+  const m = slash();
+  if (!m && !untrack(asked)) {
+    setAsked(true);
+    void import('./slash.ts').then((x) => setSlash(() => x), () => setAsked(false));
+  }
+  return m;
+}
+const lazySource = (pick: (m: Slash) => PromptSourceDef, base: Pick<PromptSourceDef, 'id' | 'trigger' | 'where' | 'order'>): PromptSourceDef => ({
+  ...base,
+  items: (query, ctx) => {
+    const m = slashLoaded();
+    return m ? pick(m).items(query, ctx) : [];
+  },
+  send: (text, ctx) => {
+    const m = untrack(slash);
+    return m ? (pick(m).send?.(text, ctx) ?? false) : false;
+  },
+});
+const recipeSource = lazySource((m) => m.recipeSource, { id: 'automations.slash', trigger: '/', where: ['home'], order: 90 });
+const replyRecipeSource = lazySource((m) => m.replyRecipeSource, { id: 'automations.slash.reply', trigger: '/', where: ['reply'], order: 90 });
 
 const ui: PluginUiDef = {
   id: 'wisp.automations',
