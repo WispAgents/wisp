@@ -322,6 +322,9 @@ pub(crate) struct State {
     pub runs: Mutex<HashSet<String>>,
     /// each run's running check, killed by a Stop or a delete (review r194 factories #4)
     pub cancels: Mutex<HashMap<String, wisp_proc::Scope>>,
+    /// the runs whose check command hasn't returned yet: a delete waits for it before taking the worktree it runs in
+    /// (Windows can't remove a folder a dying process still has open)
+    pub checking: Mutex<HashSet<String>>,
     /// the runs are known (`recover` read them at start): until then a turn's task is read to tell
     pub ready: std::sync::atomic::AtomicBool,
 }
@@ -436,6 +439,7 @@ impl Plugin for FactoryPlugin {
             declared: Arc::default(),
             runs: Mutex::default(),
             cancels: Mutex::default(),
+            checking: Mutex::default(),
             ready: std::sync::atomic::AtomicBool::new(false),
         });
 
@@ -501,8 +505,8 @@ impl Plugin for FactoryPlugin {
             // a deleted run stops at once (its check killed) and its stations go with it, as a task's worktree does
             if lock(&gone.runs).remove(&id) {
                 drive::halt(&gone, &id, "its task was deleted");
-                let c = ctx.clone();
-                ctx.spawn(async move { drive::delete_stations(&c, &id).await });
+                let (c, st) = (ctx.clone(), gone.clone());
+                ctx.spawn(async move { drive::delete_stations(&c, &st, &id).await });
             }
             async {}
         });

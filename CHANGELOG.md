@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Deleting a factory run on Windows takes its build's worktree too.** A check that was running held the folder open
+  while the delete tried to remove it, so the worktree stayed behind; the delete now waits for the check to end.
+
 ## [1.0.0-alpha.44] - 2026-12-18
 
 ### Added

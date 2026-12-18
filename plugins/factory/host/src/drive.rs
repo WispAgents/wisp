@@ -538,6 +538,7 @@ async fn checks(ctx: &Ctx, call: &Call, st: &State, run: &str, task: &str, comma
     };
     let scope = wisp_proc::Scope::new();
     lock(&st.cancels).insert(run.to_owned(), scope.clone());
+    let _checking = Checking::new(st, run);
     let env = wisp_proc::Env::exactly(check_env(wisp_proc::vars()));
     let mut out = Vec::new();
     for c in commands {
@@ -626,6 +627,23 @@ async fn take_back_question(ctx: &Ctx, call: &Call, s: &wisp_runtime_api::model:
     }
 }
 
+/// A run's check command is running until this drops (every way out of `checks`).
+struct Checking<'a>(&'a State, String);
+impl<'a> Checking<'a> {
+    fn new(st: &'a State, run: &str) -> Self {
+        lock(&st.checking).insert(run.to_owned());
+        Self(st, run.to_owned())
+    }
+}
+impl Drop for Checking<'_> {
+    fn drop(&mut self) {
+        lock(&self.0.checking).remove(&self.1);
+    }
+}
+
+/// How long a delete waits for a killed check to end before it takes the run's worktrees anyway.
+const CHECK_GONE_MS: u64 = 10_000;
+
 /// The run `id` stops: its loop sees why, and a check it's running is killed now.
 pub(crate) fn halt(st: &State, id: &str, why: &str) {
     lock(&st.stops).insert(id.to_owned(), why.to_owned());
@@ -635,7 +653,15 @@ pub(crate) fn halt(st: &State, id: &str, why: &str) {
 }
 
 /// A deleted run's stations go with it: their tasks, and their worktrees unless one holds work (review r194 factories #4).
-pub(crate) async fn delete_stations(ctx: &Ctx, run: &str) {
+pub(crate) async fn delete_stations(ctx: &Ctx, st: &State, run: &str) {
+    // the killed check ends first: it ran in the build's worktree, which Windows can't remove while it's still open
+    if let Ok(clock) = ctx.clock() {
+        let mut waited = 0;
+        while lock(&st.checking).contains(run) && waited < CHECK_GONE_MS {
+            clock.sleep(25).await;
+            waited += 25;
+        }
+    }
     let call = ctx.root_call();
     let a = r::SlotsArgs { plugins: vec![EXT.into()], all: false, having: vec![run.to_owned()] };
     let Ok(found) = ctx.run::<r::Slots>(&call, a).await else { return };
