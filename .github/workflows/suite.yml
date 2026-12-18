@@ -167,16 +167,25 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # The voice engine's crates (ADR-0220) build here too. sherpa-onnx-sys's build script downloads its static
-      # runtime into target/sherpa-onnx-prebuilt, which rust-cache doesn't keep, while it keeps the record that the
-      # script ran: a cached run then rebuilt the crate without the library ("could not find native static library
-      # sherpa-onnx-c-api", nightly 2026-12-18). Without that folder, the crate's build units go so the script runs again.
-      - name: voice engine's runtime matches the cache
+      # The voice engine's crates (ADR-0220: plugins/voice/engine, spikes/voice-bench) build here too, on one target
+      # dir. sherpa-onnx-sys's build script downloads its static runtime into target/sherpa-onnx-prebuilt and, each time
+      # it runs, deletes and unpacks that folder again: the two crates, built side by side by ci-verify, wiped it under
+      # each other's link ("could not find native static library sherpa-onnx-c-api", nightly 2026-12-18, #1545), and
+      # rust-cache keeps the record that the script ran but not the folder. So the runtime is unpacked once here (a
+      # stale record without the folder goes first) and SHERPA_ONNX_LIB_DIR points every later build at it: read only.
+      - name: voice engine's runtime, unpacked once
         shell: bash
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
         run: |
-          if [ -d target ] && [ ! -d target/sherpa-onnx-prebuilt ]; then
+          if [ ! -d target/sherpa-onnx-prebuilt ] && [ -d target ]; then
             find target \( -path '*/build/sherpa-onnx-sys' -o -path '*/build/sherpa-onnx-sys-*' -o -path '*/.fingerprint/sherpa-onnx-sys-*' \) -prune -exec rm -rf {} +
           fi
+          cargo build --locked --manifest-path plugins/voice/engine/Cargo.toml
+          lib=$(find target/sherpa-onnx-prebuilt -mindepth 2 -maxdepth 2 -type d -name lib | head -1)
+          [ -f "$lib/libsherpa-onnx-c-api.a" ] || [ -f "$lib/sherpa-onnx-c-api.lib" ] || { find target/sherpa-onnx-prebuilt -maxdepth 3 | head -40; echo "::error::no sherpa-onnx runtime in '$lib'"; exit 1; }
+          # a Windows path on Windows (Git Bash's pwd -W), for the build script that reads it
+          echo "SHERPA_ONNX_LIB_DIR=$(cd "$lib" && (pwd -W 2>/dev/null || pwd))" >> "$GITHUB_ENV"
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-nextest@0.9.152
