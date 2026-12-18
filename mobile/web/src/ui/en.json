@@ -104,6 +104,7 @@
   "phone.cloud.retry": "Try again",
   "phone.cloud.error.unreachable": "Can’t reach {host}. Check your connection and try again.",
   "phone.cloud.error.notGrid": "{host} isn’t a wisp Grid.",
+  "phone.cloud.error.gridDown": "{host} is having trouble right now. Try again in a few minutes.",
   "phone.cloud.error.denied": "Sign-in was declined in the browser.",
   "phone.cloud.error.expired": "The code expired. Sign in again.",
   "phone.cloud.error.noVault": "This phone can’t keep your sign-in safely, so it wasn’t kept.",

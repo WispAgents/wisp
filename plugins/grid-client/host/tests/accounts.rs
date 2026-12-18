@@ -55,7 +55,7 @@ struct FakeGrid {
     who: Arc<Mutex<String>>,
     /// the tokens a device revoked itself (`POST /api/device/revoke`)
     revoked: Arc<Mutex<Vec<String>>>,
-    /// the grid answers 503 to a revoke (down for a moment)
+    /// the grid answers 503 to a revoke and 500 to a sign-in (down for a moment, its disk full)
     down: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -79,6 +79,9 @@ async fn fake_grid(n: u8) -> FakeGrid {
                         let auth = req.headers().get("authorization").map(|v| v.to_str().unwrap().to_owned()).unwrap_or_default();
                         let _ = req.into_body().collect().await;
                         let (status, v) = match (m.as_str(), p.as_str()) {
+                            ("POST", "/api/device/code") if dn.load(std::sync::atomic::Ordering::SeqCst) => {
+                                (500, json!({ "error": "grid.db: database or disk is full" }))
+                            }
                             ("POST", "/api/device/code") => (
                                 200,
                                 json!({ "device_code": "dc", "user_code": "ABCD-EFGH", "verification_uri": format!("{base}/activate"), "interval": 1, "expires_in": 600 }),
@@ -426,4 +429,24 @@ async fn signing_in_without_a_grid_goes_to_the_one_this_wisp_was_last_signed_in_
     let a = app(d, secrets).await;
     assert!(start(&a).await.starts_with(&g2.url), "after a restart too");
     // never signed in: wisp Cloud (src/accounts.rs's unit test: never asked here, it's the real grid)
+}
+
+/// 2026-12-18: grid.trywisp.dev's disk was full and `POST /api/device/code` answered 500; sign-in said "isn't a wisp
+/// Grid", which sent people looking at the address. A grid failing says it's having trouble (retry: true, with the
+/// grid's reason); only a 4xx or a missing code still says it isn't a grid.
+#[tokio::test(flavor = "multi_thread")]
+async fn signing_in_while_the_grid_fails_says_it_is_having_trouble_not_that_it_isnt_a_grid() {
+    let g = fake_grid(4).await;
+    let d = dir("grid-down");
+    let a = app(d.clone(), Arc::default()).await;
+    g.down.store(true, std::sync::atomic::Ordering::SeqCst);
+    let e = a.k.call(Caller::user(), "grid-client.signin", json!({ "grid": g.url })).await.unwrap_err();
+    assert_eq!((e.code, e.retry), (Code::Unavailable, true), "{e:?}");
+    assert!(e.message.contains("is having trouble right now (HTTP 500: grid.db: database or disk is full)"), "{}", e.message);
+    assert!(!e.message.contains("isn’t a wisp Grid"), "{}", e.message);
+    // back up: the same sign-in goes through
+    g.down.store(false, std::sync::atomic::Ordering::SeqCst);
+    a.sign_in(&g, "ada").await;
+    drop(a);
+    let _ = std::fs::remove_dir_all(&d);
 }
