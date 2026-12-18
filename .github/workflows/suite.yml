@@ -171,14 +171,15 @@ jobs:
       # dir. sherpa-onnx-sys's build script downloads its static runtime into target/sherpa-onnx-prebuilt and, each time
       # it runs, deletes and unpacks that folder again: the two crates, built side by side by ci-verify, wiped it under
       # each other's link ("could not find native static library sherpa-onnx-c-api", nightly 2026-12-18, #1545), and
-      # rust-cache keeps the record that the script ran but not the folder. So the runtime is unpacked once here (a
-      # stale record without the folder goes first) and SHERPA_ONNX_LIB_DIR points every later build at it: read only.
+      # rust-cache keeps the record that the script ran but not the library. So the runtime is unpacked once here (a
+      # stale record without the library goes first) and SHERPA_ONNX_LIB_DIR points every later build at it: read only.
       - name: voice engine's runtime, unpacked once
         shell: bash
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
         run: |
-          if [ ! -d target/sherpa-onnx-prebuilt ] && [ -d target ]; then
+          # the record without the library itself (the folder can come back from the cache half there): the script runs again
+          if [ -d target ] && [ -z "$(find target/sherpa-onnx-prebuilt -name 'libsherpa-onnx-c-api.a' -o -name 'sherpa-onnx-c-api.lib' 2>/dev/null | head -1)" ]; then
             find target \( -path '*/build/sherpa-onnx-sys' -o -path '*/build/sherpa-onnx-sys-*' -o -path '*/.fingerprint/sherpa-onnx-sys-*' \) -prune -exec rm -rf {} +
           fi
           cargo build --locked --manifest-path plugins/voice/engine/Cargo.toml
