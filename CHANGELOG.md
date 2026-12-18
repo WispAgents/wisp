@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A grid that's failing says so when you sign in.** When the grid answered with a server error (grid.trywisp.dev's
+  disk filled up on 2026-12-18), signing in on the phone, the app, the web page or `wisp cloud login` said *isn't a
+  wisp Grid*, as if the address were wrong. It now says the grid *is having trouble right now* and to try again in a
+  few minutes.
+
 ## [1.0.0-alpha.44] - 2026-12-18
 
 ### Added
@@ -20,10 +27,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`/compact` no longer shows as something you said.** After a compaction in a Claude Code task, the transcript showed
   *Compacted* as a message from you. Claude Code's own command output stays out of the conversation again, as it was
   before follow-ups could join a running turn.
-- **A grid that's failing says so when you sign in.** When the grid answered with a server error (grid.trywisp.dev's
-  disk filled up on 2026-12-18), signing in on the phone, the app, the web page or `wisp cloud login` said *isn't a
-  wisp Grid*, as if the address were wrong. It now says the grid *is having trouble right now* and to try again in a
-  few minutes.
 
 ## [1.0.0-alpha.43] - 2026-12-14
 
