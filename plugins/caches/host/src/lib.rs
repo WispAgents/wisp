@@ -286,9 +286,13 @@ impl Plugin for CachesPlugin {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::fs;
 
+    // only the unix tests make folders
+    #[cfg(unix)]
     struct Tmp(std::path::PathBuf);
+    #[cfg(unix)]
     impl Tmp {
         fn new(name: &str) -> Self {
             let p = std::env::temp_dir().join(format!("wisp-caches-{name}-{}", std::process::id()));
@@ -297,6 +301,7 @@ mod tests {
             Self(p)
         }
     }
+    #[cfg(unix)]
     impl Drop for Tmp {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);

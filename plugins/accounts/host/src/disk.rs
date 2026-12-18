@@ -183,6 +183,7 @@ async fn uid(home: &str) -> Option<u32> {
     tokio::fs::metadata(home).await.ok().map(|m| m.uid())
 }
 #[cfg(not(unix))]
+#[allow(clippy::unused_async)] // the same signature as the unix one, which awaits the metadata
 async fn uid(_home: &str) -> Option<u32> {
     None
 }
