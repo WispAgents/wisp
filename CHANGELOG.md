@@ -27,6 +27,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`/compact` no longer shows as something you said.** After a compaction in a Claude Code task, the transcript showed
   *Compacted* as a message from you. Claude Code's own command output stays out of the conversation again, as it was
   before follow-ups could join a running turn.
+- **Deleting a factory run on Windows takes its build's worktree too.** A check that was running held the folder open
+  while the delete tried to remove it, so the worktree stayed behind; the delete now waits for the check to end.
 
 ## [1.0.0-alpha.43] - 2026-12-14
 
