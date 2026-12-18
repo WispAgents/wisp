@@ -167,6 +167,16 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The voice engine's crates (ADR-0220) build here too. sherpa-onnx-sys's build script downloads its static
+      # runtime into target/sherpa-onnx-prebuilt, which rust-cache doesn't keep, while it keeps the record that the
+      # script ran: a cached run then rebuilt the crate without the library ("could not find native static library
+      # sherpa-onnx-c-api", nightly 2026-12-18). Without that folder, the crate's build units go so the script runs again.
+      - name: voice engine's runtime matches the cache
+        shell: bash
+        run: |
+          if [ -d target ] && [ ! -d target/sherpa-onnx-prebuilt ]; then
+            find target \( -path '*/build/sherpa-onnx-sys' -o -path '*/build/sherpa-onnx-sys-*' -o -path '*/.fingerprint/sherpa-onnx-sys-*' \) -prune -exec rm -rf {} +
+          fi
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-nextest@0.9.152
