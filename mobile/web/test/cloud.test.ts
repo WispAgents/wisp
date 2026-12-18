@@ -115,6 +115,9 @@ test('start_flow_asks_the_grid_for_a_code_and_refuses_what_isnt_a_grid', async (
   assert.equal(f.expiresAt, 61_000);
   await assert.rejects(startFlow(grid({}), DEFAULT_GRID, { name: 'x', now: 0 }), (e: CloudError) => e.code === 'notGrid');
   await assert.rejects(startFlow(grid({ '/api/device/code': () => new Error('offline') }), DEFAULT_GRID, { name: 'x', now: 0 }), (e: CloudError) => e.code === 'unreachable');
+  // 2026-12-18: the grid's disk was full and it answered 500; the phone said "isn't a wisp Grid"
+  const full = grid({ '/api/device/code': () => res(500, { error: 'grid.db: database or disk is full' }) });
+  await assert.rejects(startFlow(full, DEFAULT_GRID, { name: 'x', now: 0 }), (e: CloudError) => e.code === 'gridDown' && e.message === 'grid.db: database or disk is full');
 });
 
 test('polling_waits_out_pending_slow_down_and_blips_then_hands_over_the_token', async () => {
@@ -766,6 +769,9 @@ test('a_pairing_code_from_the_desktop_signs_the_phone_in', async () => {
   await assert.rejects(redeemPair(f, DEFAULT_GRID, 'wgp_used', 'Pixel 9'), (e: unknown) => e instanceof CloudError && e.code === 'expired');
   // a grid from before it
   await assert.rejects(redeemPair(grid({}), DEFAULT_GRID, 'wgp_live', 'x'), (e: unknown) => e instanceof CloudError && e.code === 'notGrid');
+  // a grid failing (5xx) says so, not "check your connection"
+  const down = grid({ '/api/device/pair/redeem': () => res(503, { error: 'down' }) });
+  await assert.rejects(redeemPair(down, DEFAULT_GRID, 'wgp_live', 'x'), (e: unknown) => e instanceof CloudError && e.code === 'gridDown');
 });
 
 test('scanning_the_desktops_grid_code_signs_in_like_the_browser_flow_with_no_browser', async () => {

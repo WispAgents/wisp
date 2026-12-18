@@ -90,7 +90,9 @@ export interface RemoteComputer {
   readonly online: boolean;
 }
 
-export type CloudErrorCode = 'unreachable' | 'notGrid' | 'denied' | 'expired' | 'cancelled' | 'noVault' | 'signedOut';
+/** 'gridDown': the grid answered, with a 5xx (its disk full on 2026-12-18): not 'notGrid', which sent people checking the
+ *  address. */
+export type CloudErrorCode = 'unreachable' | 'notGrid' | 'gridDown' | 'denied' | 'expired' | 'cancelled' | 'noVault' | 'signedOut';
 
 export class CloudError extends Error {
   readonly code: CloudErrorCode;
@@ -156,6 +158,7 @@ export async function startFlow(
   });
   const b = rec(r.body);
   const deviceCode = str(b['device_code']);
+  if (r.status >= 500) throw new CloudError('gridDown', str(b['error']) || `HTTP ${r.status}`);
   if (r.status >= 400 || !deviceCode) throw new CloudError('notGrid');
   const interval = Math.max(1, Number(b['interval']) || 5);
   const expires = Number(b['expires_in']) || 600;
@@ -241,7 +244,8 @@ export async function redeemPair(fetch: FetchLike, grid: string, code: string, n
   const token = str(b['token']);
   if (r.status === 200 && token.startsWith('wgd_')) return grantedOf(b, token);
   if (str(b['error']) === 'invalid_grant') throw new CloudError('expired');
-  throw new CloudError(r.status === 404 ? 'notGrid' : 'unreachable', str(b['message']) || str(b['error']) || `HTTP ${r.status}`);
+  const kind = r.status === 404 ? 'notGrid' : r.status >= 500 ? 'gridDown' : 'unreachable';
+  throw new CloudError(kind, str(b['message']) || str(b['error']) || `HTTP ${r.status}`);
 }
 
 /** AbortSignal.any for WebViews older than it (Chrome 116, Safari 17.4), with the way to take its listeners off (one

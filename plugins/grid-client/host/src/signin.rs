@@ -55,6 +55,15 @@ pub async fn start(st: &Arc<St>, a: &SignInArgs) -> Result<SignIn> {
             .await
             .map_err(|e| WireError::invalid(format!("Couldn’t reach {}: {}", net::host_of(&grid), e.message)))?;
     let code = b.get("device_code").and_then(Value::as_str).unwrap_or_default().to_owned();
+    // a 5xx is the grid failing (its disk full on 2026-12-18), not "not a grid": say so, and that trying again may work
+    if status >= 500 {
+        let why = b.get("error").and_then(Value::as_str).unwrap_or_default();
+        let why = if why.is_empty() { format!("HTTP {status}") } else { format!("HTTP {status}: {why}") };
+        return Err(WireError::unavailable(format!(
+            "{} is having trouble right now ({why}). Try again in a few minutes.",
+            net::host_of(&grid)
+        )));
+    }
     if status >= 400 || code.is_empty() {
         return Err(WireError::invalid(format!("{} isn’t a wisp Grid (HTTP {status})", net::host_of(&grid))));
     }
