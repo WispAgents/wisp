@@ -167,6 +167,33 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The voice engine's crates (ADR-0220: plugins/voice/engine, spikes/voice-bench) build here too, on one target
+      # dir. sherpa-onnx-sys's build script downloads its static runtime into target/sherpa-onnx-prebuilt and deletes
+      # and unpacks it again each time it runs: the two crates, built side by side, wiped it under each other's link,
+      # and rust-cache brings back the record that the script ran without the library ("could not find native static
+      # library sherpa-onnx-c-api", nightly 2026-12-18, #1545). So the same archive the script would fetch (the
+      # crate's version, this runner's OS and CPU) is unpacked here, outside target/, and SHERPA_ONNX_LIB_DIR (the
+      # crate's own override, a rerun-if-env-changed) points every build at it: read only, whatever the cache holds.
+      - name: voice engine's runtime, outside the cache
+        shell: bash
+        run: |
+          v=$(grep -A1 '^name = "sherpa-onnx-sys"' plugins/voice/engine/Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) a=linux-x64-static-lib ;;
+            Linux-ARM64) a=linux-aarch64-static-lib ;;
+            macOS-ARM64) a=osx-arm64-static-lib ;;
+            macOS-X64) a=osx-x64-static-lib ;;
+            Windows-X64) a=win-x64-static-MT-Release-lib ;;
+            Windows-ARM64) a=win-arm64-static-MT-Release-lib ;;
+            *) echo "::error::no sherpa-onnx runtime for $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+          esac
+          d="$RUNNER_TEMP/sherpa-onnx"
+          mkdir -p "$d"
+          (cd "$d" && curl -fsSL --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$v/sherpa-onnx-v$v-$a.tar.bz2" | tar -xj)
+          lib="$d/sherpa-onnx-v$v-$a/lib"
+          [ -f "$lib/libsherpa-onnx-c-api.a" ] || [ -f "$lib/sherpa-onnx-c-api.lib" ] || { find "$d" -maxdepth 3 | head -40; echo "::error::no sherpa-onnx runtime in $lib"; exit 1; }
+          # a Windows path on Windows (Git Bash's pwd -W), for the build script that reads it
+          echo "SHERPA_ONNX_LIB_DIR=$(cd "$lib" && (pwd -W 2>/dev/null || pwd))" >> "$GITHUB_ENV"
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-nextest@0.9.152
