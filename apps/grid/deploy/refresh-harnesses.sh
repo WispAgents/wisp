@@ -59,4 +59,7 @@ echo "$VERSIONS"
 docker tag "$IMAGE:next" "$IMAGE"
 docker rmi "$IMAGE:next" >/dev/null
 docker image prune -f >/dev/null
+# The daily rebuild leaves BuildKit cache behind (10 GB by 2026-12-18, when the full disk failed every grid.db write and
+# phone sign-in with it). Plain prune keeps the layers the live image shares, so tomorrow's rebuild still reuses them.
+docker builder prune -f >/dev/null
 echo "boxes start on the new image from their next start"
