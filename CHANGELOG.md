@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.44] - 2026-12-18
+
 ### Added
 
 - **Voice types your words as you speak.** With Voice on, the words show up in the prompt box while you talk (first
