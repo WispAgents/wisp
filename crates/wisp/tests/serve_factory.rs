@@ -402,6 +402,23 @@ fn tasks_left() -> String {
         .join("\n")
 }
 
+/// TMP (#1552): every fake-agent run whose folder is `tree`: when it started (ns), its argv and prompt's start.
+fn fake_runs_in(rec: &Path, tree: &str) -> String {
+    let leaf = Path::new(tree).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut out = Vec::new();
+    for name in ["claude", "codex"] {
+        for l in std::fs::read_to_string(rec.join(format!("{name}.jsonl"))).unwrap_or_default().lines() {
+            let v: Value = serde_json::from_str(l).unwrap_or_default();
+            if v["cwd"].as_str().is_some_and(|c| c.contains(&leaf)) {
+                let at = v["live"].as_str().and_then(|p| p.rsplit('.').next()).unwrap_or_default().to_owned();
+                let prompt: String = v["stdin"].as_str().unwrap_or_default().chars().take(120).collect();
+                out.push(format!("{name} at {at} pid {} argv {} prompt {prompt:?}", v["pid"], v["argv"]));
+            }
+        }
+    }
+    out.join("\n")
+}
+
 fn alive(pid: &str) -> bool {
     Command::new("kill").args(["-0", pid.trim()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
@@ -446,14 +463,15 @@ async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() 
     // then rightly stays for its work (Windows main, 2026-12-19: kept with dirty=1)
     let check = |n: &str| {
         format!(
-            "until git stash -u -q && test -z \"$(git status --porcelain)\"; do sleep 0.2; done; echo $$ > '{}'; exec sleep 60",
+            "until git stash -u -q && test -z \"$(git status --porcelain)\"; do sleep 0.2; done; date +%s%N > '{}.clean'; echo $$ > '{}'; exec sleep 60",
+            pids.join(n).display(),
             pids.join(n).display()
         )
     };
     // the factory's and the worktrees' own account of the delete, for a failure to show (Windows kept the worktree)
     let (dir, repo, serve, api) = with_factories(
         "serve-factory-stop",
-        &[("WISP_LOG", "warn,wisp_factory=info,wisp_worktrees=info,wisp_git=info")],
+        &[("WISP_LOG", "warn,wisp_factory=info,wisp_worktrees=info,wisp_git=info"), ("FAKE_RECORD", pids.join("rec").to_str().unwrap())],
         json!({ "slow": { "stations": { "build": {}, "checks": { "run": [check("a")] } } }, "slower": { "stations": { "build": {}, "checks": { "run": [check("b")] } } } }),
     )
     .await;
@@ -504,7 +522,7 @@ async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() 
             }
             assert!(
                 at.elapsed() < Duration::from_secs(20),
-                "TMP round {round}: after the delete: station gone {gone}, check alive {}, worktree there {}\nprocesses: {}\nstatus: {}\ndiff: {}\n{}",
+                "TMP round {round}: after the delete: station gone {gone}, check alive {}, worktree there {}\nprocesses: {}\nstatus: {}\ndiff: {}\nclean at: {}\nfake runs in it:\n{}\n{}",
                 alive(&pid),
                 Path::new(&tree).exists(),
                 tasks_left(),
@@ -519,6 +537,8 @@ async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() 
                 } else {
                     String::new()
                 },
+                std::fs::read_to_string(pids.join("b.clean")).unwrap_or_default(),
+                fake_runs_in(&pids.join("rec"), &tree),
                 std::fs::read_to_string(dir.join("serve.log"))
                     .unwrap_or_default()
                     .lines()
