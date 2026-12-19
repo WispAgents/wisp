@@ -504,10 +504,21 @@ async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() 
             }
             assert!(
                 at.elapsed() < Duration::from_secs(20),
-                "TMP round {round}: after the delete: station gone {gone}, check alive {}, worktree there {}\nprocesses: {}\n{}",
+                "TMP round {round}: after the delete: station gone {gone}, check alive {}, worktree there {}\nprocesses: {}\nstatus: {}\ndiff: {}\n{}",
                 alive(&pid),
                 Path::new(&tree).exists(),
                 tasks_left(),
+                if Path::new(&tree).exists() {
+                    git(Path::new(&tree), &["status", "--porcelain", "--ignored", "-uall"])
+                } else {
+                    String::new()
+                },
+                if Path::new(&tree).exists() {
+                    git(Path::new(&tree), &["diff", "--stat", "--ignore-cr-at-eol"])
+                        + &git(Path::new(&tree), &["diff"]).chars().take(1500).collect::<String>()
+                } else {
+                    String::new()
+                },
                 std::fs::read_to_string(dir.join("serve.log"))
                     .unwrap_or_default()
                     .lines()
