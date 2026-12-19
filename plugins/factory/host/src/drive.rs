@@ -675,7 +675,14 @@ pub(crate) async fn delete_stations(ctx: &Ctx, st: &State, run: &str) {
             let a = wisp_worktrees_api::RemoveArgs { worktree: w, opts: wisp_worktrees_api::RemoveOpts::default() };
             match ctx.run::<wisp_worktrees_api::Remove>(&call, a).await {
                 Ok(r) if !r.removed => {
-                    tracing::info!(task = t.id.as_str(), dirty = r.dirty, "factory: a deleted run's worktree kept: it holds work");
+                    // why it stays: work in it (dirty), a task still in it (busy) or not one of wisp's (foreign)
+                    tracing::info!(
+                        task = t.id.as_str(),
+                        dirty = r.dirty,
+                        busy = r.busy,
+                        foreign = r.foreign,
+                        "factory: a deleted run's worktree kept"
+                    );
                 }
                 Ok(_) => {}
                 Err(err) => tracing::warn!(error = %err.message, task = t.id.as_str(), "factory: worktrees.remove"),
