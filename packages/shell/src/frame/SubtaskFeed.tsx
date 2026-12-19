@@ -4,6 +4,7 @@
 import { createMemo, onCleanup, Show, type JSX } from 'solid-js';
 import { ownerOf, type EntityKey } from '@wisp/client';
 import { Box, Text, useSignal } from '@wisp/ui';
+import '../i18n/lazy.ts';
 import { useShell } from '../context.tsx';
 import { FeedView } from './FeedView.tsx';
 import { stepOpen } from './step-open.ts';

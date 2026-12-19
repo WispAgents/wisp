@@ -207,7 +207,7 @@ async fn attached_run_answers_a_question_inline_and_replies_from_the_box() {
     let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
     let mut t = Pty::spawn(&dir, port, &["fix the add bug", "--agent", "claude"]);
     let seen = t.expect("Enter to leave");
-    assert!(seen.contains("▸ Reading math.js") && seen.contains("✓ Fake claude finished"), "{seen}");
+    assert!(seen.contains("▸ Read math.js") && seen.contains("✓ Fake claude finished"), "{seen}");
     let id = api.cmd("runtime.list", json!({})).await[0]["id"].as_str().unwrap().to_owned();
     // the agent asks (as its MCP tool does); the terminal asks you and sends your pick
     let api2 = api;
@@ -263,7 +263,7 @@ async fn ctrl_c_detaches_and_a_second_ctrl_c_stops() {
     let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
     // once: detached, still running
     let mut t = Pty::spawn(&dir, port, &["fix the add bug", "--agent", "claude"]);
-    t.expect("▸ Reading");
+    t.expect("Reading math.js");
     t.keys("\x03");
     let seen = t.expect("Ctrl-C again");
     assert!(seen.contains("detached") && seen.contains("wisp attach"), "{seen}");
@@ -272,7 +272,7 @@ async fn ctrl_c_detaches_and_a_second_ctrl_c_stops() {
     assert_eq!(api.cmd("runtime.get", json!({ "id": id })).await["state"], "running");
     // attach again: twice stops it
     let mut t = Pty::spawn(&dir, port, &["attach", &id]);
-    t.expect("▸ Reading");
+    t.expect("Reading math.js");
     t.keys("\x03");
     t.expect("Ctrl-C again");
     t.keys("\x03");
