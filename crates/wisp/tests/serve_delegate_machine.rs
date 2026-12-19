@@ -153,7 +153,9 @@ async fn deleting_the_lead_deletes_its_delegates_copy_and_task_there() {
     a.cmd("runtime.delete", json!({ "id": lead_id })).await;
     until("the delegate's task there goes", 30, async || nothing_runs_here(&b, there_id).await.then_some(Value::Null)).await;
     until("its copy there goes", 30, async || (!copy.exists()).then_some(Value::Null)).await;
-    assert!(copy.parent().is_some_and(|p| !p.exists()), "the copy's own folder too");
+    // the copy's own folder goes last (its contents first): on a slow disk it's still going when the copy has gone
+    let folder = copy.parent().expect("a copy sits in a folder of its own").to_owned();
+    until("the copy's own folder too", 30, async || (!folder.exists()).then_some(Value::Null)).await;
     assert!(proj.join("math.js").is_file(), "the lead's own folder stays");
     let row = a.cmd("machines.get", json!({ "id": machine })).await;
     assert!(row["uncarry"].is_null(), "nothing kept for the sweep: {row}");
