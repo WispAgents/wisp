@@ -177,6 +177,14 @@
   [data-kit='dock-chip-label'] { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-variant-numeric: tabular-nums; }
   [data-kit='dock-chip'][data-more] { flex: none; background: var(--bg-2); color: var(--muted); }
   [data-kit='dock-chips-action'] { display: flex; flex: none; }
+  /* A desktop task's runs (ADR-0176): cards in the wide pane's details column, the phone's line on the reply box in the
+     narrow one (under 860 × 520, app-task.css). There the details are a row of the sticky bar over the turns, and a
+     few run cards stacked in it covered the whole chat. */
+  [data-part~='ship.runDock.narrow'] { display: none; }
+  @container pane not ((min-width: 860px) and (min-height: 520px)) {
+    [data-kit='it-extra'] [data-part~='ship.runs'] { display: none; }
+    [data-part~='ship.runDock.narrow'] { display: flex; }
+  }
   @media (prefers-reduced-motion: reduce) {
     [data-kit='tone-chip-dot'][data-live] { animation: none; }
   }

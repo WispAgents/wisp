@@ -73,7 +73,9 @@ test('on_a_computer_each_run_is_a_card_with_its_jobs_passed_ones_folded_and_noth
   expect(cards[1]!.querySelector('[data-part="ship.run.wake"]')).toBeNull();
   expect(cards[0]!.querySelector('[data-part="ship.run.cancel"]')?.textContent).toBe('Cancel run');
   expect(cards[0]!.querySelector('[data-part="ship.run.wake"]')?.textContent).toContain('when this run ends');
+  // a desktop draws the phone's line too, under its own part: ship.css shows it only while the pane is narrow
   expect(host.querySelector('[data-part="ship.runDock"]')).toBeNull();
+  expect(host.querySelector('[data-part="ship.runDock.narrow"]')).not.toBeNull();
   stop();
 });
 

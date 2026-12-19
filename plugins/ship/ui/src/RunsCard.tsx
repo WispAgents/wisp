@@ -1,7 +1,7 @@
 // The Runs card (ADR-0176, owner's pick B, 2026-12-05): under the PR card in the open task's details column, a card per
 // GitHub Actions run the task follows. Its row (workflow #n, branch · commit · state, GitHub), its jobs with how long
 // each took, the Wake switch, and Re-run failed / Cancel / stop following. A run that passed folds to its row. On a
-// phone the dock (RunDock) opens the same cards in a sheet.
+// phone, and in a desktop's narrow pane (ship.css), the dock (RunDock) opens the same cards in a sheet.
 import { For, Show, createSignal, type JSX } from 'solid-js';
 import { CommandError, type EntityKey, type PluginClient } from '@wisp/client';
 import type { ExtensionProps } from '@wisp/shell/contract';
