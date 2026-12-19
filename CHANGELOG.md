@@ -35,6 +35,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Deleting a worktree on Windows right after its process stopped removes it.** Windows still held the folder for a
+  moment after a check or command in it was killed (deleting a factory run that was running its checks), so the one
+  removal failed and the worktree stayed. wisp now tries again for a few seconds while a file in it is still held.
+
 - **A grid that's failing says so when you sign in.** When the grid answered with a server error (grid.trywisp.dev's
   disk filled up on 2026-12-18), signing in on the phone, the app, the web page or `wisp cloud login` said *isn't a
   wisp Grid*, as if the address were wrong. It now says the grid *is having trouble right now* and to try again in a
