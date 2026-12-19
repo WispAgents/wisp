@@ -441,8 +441,15 @@ async fn checks_ask_first_after_a_build_that_needed_approvals_and_never_see_wisp
 #[tokio::test(flavor = "multi_thread")]
 async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() {
     let pids = temp("serve-factory-stop-files");
-    // the build's edit set aside first, so its worktree holds no work and a delete may take it (one with work stays)
-    let check = |n: &str| format!("git stash -u -q; echo $$ > '{}'; exec sleep 60", pids.join(n).display());
+    // the build's edit set aside first, so its worktree holds no work and a delete may take it (one with work stays).
+    // Until the folder is clean: a stash can fail (Windows, a git wisp runs there holding the index), and the worktree
+    // then rightly stays for its work (Windows main, 2026-12-19: kept with dirty=1)
+    let check = |n: &str| {
+        format!(
+            "until git stash -u -q && test -z \"$(git status --porcelain)\"; do sleep 0.2; done; echo $$ > '{}'; exec sleep 60",
+            pids.join(n).display()
+        )
+    };
     // the factory's and the worktrees' own account of the delete, for a failure to show (Windows kept the worktree)
     let (dir, repo, serve, api) = with_factories(
         "serve-factory-stop",

@@ -90,34 +90,16 @@ impl Inner {
                 )));
             }
         }
-        // Windows lets go of a killed process's open files a moment after it ends (a check stopped in the folder, a
-        // scanner): a removal in that moment fails on a file still held, so it's tried again for a few seconds (a
-        // factory run's delete left its worktree, serve_factory stop_and_delete_... red on Windows). A refusal stands.
-        let mut tries = 0;
-        loop {
-            tries += 1;
-            let again = tries < HELD_TRIES;
-            let r = self.git.exec(&self.root, &args(&["worktree", "remove", "--force", path]), Opts::timeout(300)).await?;
-            if let Err(e) = check(&r) {
-                let why = r.stderr_text();
-                if real.is_some() && !why.contains("is not a working tree") {
-                    if again && still_held(&why) {
-                        tokio::time::sleep(std::time::Duration::from_millis(HELD_WAIT_MS)).await;
-                        continue;
-                    }
-                    return Err(e);
-                }
+        let r = self.git.exec(&self.root, &args(&["worktree", "remove", "--force", path]), Opts::timeout(300)).await?;
+        if let Err(e) = check(&r) {
+            let why = r.stderr_text();
+            if real.is_some() && !why.contains("is not a working tree") {
+                return Err(e);
             }
-            match tokio::fs::remove_dir_all(path).await {
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) if again && held_io(&e) => {
-                    tokio::time::sleep(std::time::Duration::from_millis(HELD_WAIT_MS)).await;
-                    continue;
-                }
-                Err(e) => return Err(e.into()),
-                Ok(()) => {}
-            }
-            break;
+        }
+        match tokio::fs::remove_dir_all(path).await {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
         }
         let _ = self.git.exec(&self.root, &args(&["worktree", "prune"]), Opts::timeout(60)).await?;
         self.notify("worktrees");
@@ -372,46 +354,4 @@ impl Inner {
 
 fn temp_index() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("wisp-index-{}-{}", std::process::id(), wisp_kernel::ids::uuid7()))
-}
-
-/// How often a removal tries a folder a file in it is still held open (Windows), and how long it waits in between.
-const HELD_TRIES: u32 = if cfg!(windows) { 20 } else { 1 };
-const HELD_WAIT_MS: u64 = 250;
-
-/// git couldn't delete a file in the folder because something still has it open (Windows: "Permission denied",
-/// "Directory not empty", "Invalid argument" for a file being deleted): worth another try. A locked worktree, the
-/// main checkout or a bad path is git's answer and isn't. Git for Windows says "Unlink of file … failed" for a file
-/// another process has open.
-pub(crate) fn still_held(stderr: &str) -> bool {
-    let s = stderr.to_ascii_lowercase();
-    s.contains("unlink of file")
-        || (s.contains("failed to delete") || s.contains("unable to remove") || s.contains("could not remove"))
-            && (s.contains("permission denied")
-                || s.contains("directory not empty")
-                || s.contains("invalid argument")
-                || s.contains("resource busy"))
-}
-
-/// The same for the folder removed by hand: denied (Windows' sharing violation reads as access denied), not empty
-/// yet, or busy.
-fn held_io(e: &std::io::Error) -> bool {
-    use std::io::ErrorKind as K;
-    matches!(e.kind(), K::PermissionDenied | K::DirectoryNotEmpty | K::ResourceBusy) || e.raw_os_error() == Some(32)
-}
-
-#[cfg(test)]
-mod held_tests {
-    use super::still_held;
-
-    #[test]
-    fn a_file_still_held_is_tried_again_and_a_refusal_is_not() {
-        assert!(still_held("error: failed to delete 'C:/w/wt-1': Permission denied"));
-        assert!(still_held("error: failed to delete 'C:/w/wt-1': Directory not empty"));
-        assert!(still_held("Unlink of file 'C:/w/wt-1/a.txt' failed. Should I try again? (y/n)"));
-        assert!(!still_held("fatal: 'C:/w/wt-1' is a main working tree"));
-        assert!(!still_held(
-            "fatal: cannot remove a locked working tree, lock reason: kept\nuse 'remove -f -f' to override or unlock first"
-        ));
-        assert!(!still_held("fatal: '/w/wt-1' contains modified or untracked files, use --force to delete it"));
-    }
 }
