@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
-import { BUDGETS, FIRST_SCREEN_BUDGETS, LAZY_CHUNK_BUDGETS, SERVER_BUDGETS, initialFiles, measure, nearBudget, overBudget, summary, type Measured } from '../budgets.ts';
+import { BUDGETS, FIRST_SCREEN_BUDGETS, LAZY_CHUNK_BUDGETS, SERVER_BUDGETS, hashMask, initialFiles, measure, nearBudget, overBudget, summary, type Measured } from '../budgets.ts';
 import { beforeMark } from '../first-screen.ts';
 
 const roots: string[] = [];
@@ -151,9 +151,11 @@ test('budgets: the ratchet is pinned here (lowering it is a deliberate edit, rai
   // ADR-0194: desktop JS 174 until its named cut lands, then 173
   // ADR-0207: 175.5 / 165.5 JS and 30.5 / 41.5 CSS until its named cut lands, then 174 / 164 and 30 / 41
   // ADR-0213: JS 176.5 / 166.5 for Undock until its named cut lands, then back to 175.5 / 165.5
+  // ADR-0222: hashes blanked, so every JS number above reads 3.8 KB lower (176.5 / 166.5 are now 172.7 / 162.7)
   // ADR-0216: the grips and prompt menus are off the first screen (its first half); the task window frame is next
   assert.deepEqual(BUDGETS, { initialJsBr: 120 * KB, initialCssBr: 30.5 * KB });
-  assert.deepEqual(FIRST_SCREEN_BUDGETS, { desktop: { jsBr: 176.5 * KB, cssBr: 30.5 * KB }, phone: { jsBr: 166.5 * KB, cssBr: 41.5 * KB } });
+  // ADR-0222: hashes blanked before brotli, the JS ratchets 3.8 KB lower for the same slack
+  assert.deepEqual(FIRST_SCREEN_BUDGETS, { desktop: { jsBr: Math.round(172.7 * KB), cssBr: 30.5 * KB }, phone: { jsBr: Math.round(162.7 * KB), cssBr: 41.5 * KB } });
   for (const b of Object.values(FIRST_SCREEN_BUDGETS)) {
     assert.ok(b.jsBr >= BUDGETS.initialJsBr && b.cssBr >= BUDGETS.initialCssBr, 'a ratchet below the target is the target: lower BUDGETS instead');
   }
@@ -231,4 +233,26 @@ test('budgets: a miss smaller than 0.1 KB still shows, in bytes', () => {
   const part = (br: number): { files: string[]; raw: number; br: number } => ({ files: ['/assets/x.js'], raw: br, br });
   const m: Measured = { entry: { js: part(BUDGETS.initialJsBr + 30), css: part(1) }, initialJs: part(1), initialCss: part(1), lazy: [], lazyCss: [] };
   assert.deepEqual(overBudget(m), ['initial JS 120.0 KB br > 120.0 KB (+30 B)']);
+});
+
+// ADR-0222: Vite renames every chunk on a changed file's path to the entry, and brotli packs new names by chance
+test('budgets: two builds that differ only in chunk hashes measure the same; the raw bytes stay real', () => {
+  const build = (h: readonly [string, string]): Measured => {
+    const root = mkdtempSync(join(tmpdir(), 'wisp-budgets-'));
+    roots.push(root);
+    mkdirSync(join(root, 'assets'));
+    writeFileSync(join(root, 'index.html'), `<script type="module" crossorigin src="/assets/index-${h[0]}.js"></script>`);
+    // the entry names many lazy chunks, each by its hash: the text a rename changes
+    const lazy = Array.from({ length: 300 }, (_, i) => `Pane${i}-${h[1].slice(0, 4)}${String(i).padStart(4, '0')}.js`);
+    for (const f of lazy) writeFileSync(join(root, 'assets', f), 'export default 1;');
+    writeFileSync(join(root, 'assets', `index-${h[0]}.js`), lazy.map((f) => `const p=()=>import("./${f}");`).join('\n'));
+    return measure(root);
+  };
+  const a = build(['Ab3_x-9Q', 'kQ_z']);
+  const b = build(['zz8-Yy1W', 'P-7a']);
+  assert.equal(a.entry.js.br, b.entry.js.br);
+  assert.equal(a.entry.js.raw, b.entry.js.raw);
+  // nothing is blanked in a name that isn't an asset's, or in code
+  const mask = hashMask(['assets/index-Ab3_x-9Q.js', 'assets/phone-sheets-d-Z7kIeh.js', 'assets/TaskView-d.js']);
+  assert.equal(mask(Buffer.from('import"./index-Ab3_x-9Q.js";import"./phone-sheets-d-Z7kIeh.js";x-Ab3_x-9Qy;"./TaskView-d.js"')).toString(), 'import"./index-00000000.js";import"./phone-sheets-00000000.js";x-Ab3_x-9Qy;"./TaskView-d.js"');
 });

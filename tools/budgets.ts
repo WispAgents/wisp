@@ -45,8 +45,11 @@ export const FIRST_SCREEN_BUDGETS: Readonly<Record<Look, LookBudget>> = {
   // to 175.5 / 165.5, and on to ADR-0207's numbers)
   // ADR-0216: ADR-0207's cut landed (desktop JS 175.3, phone 166.2 KB br on 2026-12-13); back to 175.5 / 165.5 once
   // the task window's frame is its own lazy entry
-  desktop: { jsBr: 176.5 * 1024, cssBr: 30.5 * 1024 },
-  phone: { jsBr: 166.5 * 1024, cssBr: 41.5 * 1024 }, // CSS: ADR-0138, ADR-0207
+  // ADR-0222: chunk hashes are blanked before brotli (hashMask), which measures JS 3.9 KB lower with the same code
+  // (desktop 179.8 → 175.9, phone 170.4 → 166.5 KB br on 2026-12-20): the JS ratchets go down by 3.8 KB, the same slack.
+  // ADR-0213's next numbers are 3.8 KB lower with them (171.7 / 161.7); CSS has no hashed names and doesn't move
+  desktop: { jsBr: Math.round(172.7 * 1024), cssBr: 30.5 * 1024 },
+  phone: { jsBr: Math.round(162.7 * 1024), cssBr: 41.5 * 1024 }, // CSS: ADR-0138, ADR-0207
 };
 
 /** A lazy chunk with its own ceiling: `pattern` names its file in assets/; `neverFirst` fails the build when any look's
@@ -61,7 +64,8 @@ export interface LazyChunkBudget {
 /** Lazy chunks with a ceiling of their own (ADR-0118). mermaid's core is 133.9 KB br at 12.3.0 (2026-11-25): it loads
  *  on the first diagram only, never with the first screen; its diagram types are chunks of their own, under the
  *  general ceiling. */
-export const LAZY_CHUNK_BUDGETS: readonly LazyChunkBudget[] = [{ name: 'mermaid', pattern: /^assets\/mermaid\.core-[\w-]+\.js$/, brMax: 140 * 1024, neverFirst: true }];
+// ADR-0222: 140 → 139.5 KB with hashes blanked (136.7 KB br measured, was 137.1)
+export const LAZY_CHUNK_BUDGETS: readonly LazyChunkBudget[] = [{ name: 'mermaid', pattern: /^assets\/mermaid\.core-[\w-]+\.js$/, brMax: 139.5 * 1024, neverFirst: true }];
 
 /** Any other lazy chunk, each on its own: the largest was mermaid's elk layout at 347.2 KB br (2026-11-25). */
 export const LAZY_CHUNK_MAX_BR = 360 * 1024;
@@ -104,7 +108,24 @@ export const EVENT_BUDGETS = {
 const arg = (name: string): string | undefined => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const dist = arg('dist') ?? join(import.meta.dirname, '..', 'apps', 'web', 'dist');
 
-const br = (buf: Buffer): number => brotliCompressSync(buf, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: buf.length } }).length;
+const brotli = (buf: Buffer): number => brotliCompressSync(buf, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: buf.length } }).length;
+
+/** ADR-0222: the content hashes in `assets/` names (`name-<8>.ext`, vite.config.ts), blanked to one placeholder in
+ *  what's compressed. Vite renames every chunk on a changed file's import path up to the entry, and brotli packs the
+ *  new names better or worse by chance: up to ~0.2 KB on the first screen with no byte of code changed (ADR-0216
+ *  #1522, #1553), more than some ratchets had to spare. Blanked, a rename moves no gated number. Raw sizes stay real. */
+export function hashMask(names: readonly string[]): (buf: Buffer) => Buffer {
+  const hashes = new Set<string>();
+  for (const n of names) {
+    const m = /-([\w-]{8})\.[a-z0-9]+$/.exec(n);
+    if (m?.[1]) hashes.add(m[1]);
+  }
+  if (hashes.size === 0) return (buf) => buf;
+  // a hash is [A-Za-z0-9_-] only: nothing in it to escape; latin1 maps each byte to one char and back
+  const re = new RegExp(`-(?:${[...hashes].join('|')})\\.`, 'g');
+  return (buf) => Buffer.from(buf.toString('latin1').replace(re, '-00000000.'), 'latin1');
+}
+
 const kb = (n: number): string => `${(n / 1024).toFixed(1)} KB`;
 /** A miss in exact bytes: `kb` rounds to 0.1 KB, so a build 212 B over read "167.0 KB br > 167.0 KB". */
 const by = (got: number, max: number): string => `(+${got - max} B)`;
@@ -140,6 +161,9 @@ export function measure(dir: string, loaded?: Partial<Record<Look, Loaded>>): Me
   const html = readFileSync(join(dir, 'index.html'), 'utf8');
   const tags = initialFiles(html);
   const read = (url: string): Buffer => readFileSync(join(dir, url.replace(/^\//, '')));
+  const assets = existsSync(join(dir, 'assets')) ? readdirSync(join(dir, 'assets')).map((f) => `assets/${f}`) : [];
+  const mask = hashMask(assets);
+  const br = (buf: Buffer): number => brotli(mask(buf));
   const sum = (urls: string[]): { files: string[]; raw: number; br: number } => {
     let raw = 0;
     let b = 0;
@@ -159,7 +183,6 @@ export function measure(dir: string, loaded?: Partial<Record<Look, Loaded>>): Me
     Object.values(looks).reduce<{ files: string[]; raw: number; br: number } | undefined>((w, x) => (x && (!w || x[k].br > w.br) ? x[k] : w), undefined);
   // what any look loaded first is not lazy
   const initial = new Set([...tags.js, ...tags.css, ...Object.values(looks).flatMap((x) => (x ? [...x.js.files, ...x.css.files] : []))].map((u) => u.replace(/^\//, '')));
-  const assets = existsSync(join(dir, 'assets')) ? readdirSync(join(dir, 'assets')).map((f) => `assets/${f}`) : [];
   const later = (ext: string): { file: string; br: number }[] =>
     assets
       .filter((f) => f.endsWith(ext) && !initial.has(f))
