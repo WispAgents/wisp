@@ -497,7 +497,7 @@ async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() 
     }
     // delete: the check dies, the stations' tasks and the build's worktree go
     // TMP (#1552): repeated to catch the Windows failure with its log; reverted before merge
-    for round in 0..8 {
+    for round in 0..24 {
         let _ = std::fs::remove_file(pids.join("b"));
         let id = api
             .cmd(
