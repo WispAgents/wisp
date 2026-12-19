@@ -1,0 +1,207 @@
+[
+  {
+    "id": 101,
+    "kind": "thinking",
+    "status": "done",
+    "t": 1000,
+    "end": 1000,
+    "text": "Map the feed pipeline before proposing anything."
+  },
+  {
+    "id": 102,
+    "kind": "text",
+    "status": "done",
+    "t": 1400,
+    "end": 1400,
+    "text": "I'll start by mapping the current chat feed."
+  },
+  {
+    "id": 103,
+    "kind": "tool",
+    "status": "done",
+    "t": 1500,
+    "end": 1520,
+    "tool": "read",
+    "label": "Read TaskTurns.tsx",
+    "file": "packages/shell/src/frame/TaskTurns.tsx",
+    "call": "r1",
+    "out": {
+      "text": "// The open task's turns…",
+      "seq": 104
+    }
+  },
+  {
+    "id": 105,
+    "kind": "tool",
+    "status": "done",
+    "t": 1600,
+    "end": 1600,
+    "tool": "search",
+    "label": "Searched for transcript|feed",
+    "detail": "transcript|feed",
+    "call": "s1",
+    "out": {
+      "text": "42 files",
+      "seq": 105
+    }
+  },
+  {
+    "id": 106,
+    "kind": "subagent",
+    "status": "done",
+    "t": 2000,
+    "end": 20000,
+    "tool": "agent",
+    "label": "Study how open-source agent apps build their feed",
+    "call": "task1",
+    "via": "harness",
+    "out": {
+      "text": "Report: 7 apps, see docs/research/chat-feed-competitors.md",
+      "seq": 110
+    }
+  },
+  {
+    "id": 107,
+    "kind": "tool",
+    "status": "done",
+    "t": 2100,
+    "end": 9000,
+    "tool": "run",
+    "label": "Ran git clone --depth 1 (7 repos)",
+    "detail": "git clone --depth 1 https://example.invalid/repo",
+    "call": "c1",
+    "parent": "task1",
+    "out": {
+      "text": "Cloning into 'repo'…",
+      "seq": 108
+    }
+  },
+  {
+    "id": 109,
+    "kind": "tool",
+    "status": "done",
+    "t": 9100,
+    "end": 9100,
+    "tool": "read",
+    "label": "Read session-turn.tsx",
+    "file": "repo/session-turn.tsx",
+    "call": "r2",
+    "parent": "task1",
+    "out": {
+      "text": "export function SessionTurn…",
+      "seq": 109
+    }
+  },
+  {
+    "id": 111,
+    "kind": "subagent",
+    "status": "done",
+    "t": 20100,
+    "end": 20100,
+    "tool": "agent",
+    "label": "Delegated to feed-research",
+    "via": "wisp"
+  },
+  {
+    "id": 112,
+    "kind": "tool",
+    "status": "done",
+    "t": 21000,
+    "end": 22200,
+    "tool": "run",
+    "label": "Ran node bench.ts",
+    "detail": "node --experimental-strip-types bench.ts",
+    "call": "c2",
+    "out": {
+      "text": "{ otherEvents: 20000, perEventMs: 0.548 }",
+      "seq": 113
+    }
+  },
+  {
+    "id": 114,
+    "kind": "tool",
+    "status": "failed",
+    "t": 23000,
+    "end": 31000,
+    "tool": "run",
+    "label": "Ran cargo build",
+    "detail": "cargo build -p wisp-runtime-core",
+    "call": "c3",
+    "out": {
+      "text": "error[E0425]: cannot find value `x`\nexit 101",
+      "seq": 115
+    }
+  },
+  {
+    "id": 116,
+    "kind": "tool",
+    "status": "done",
+    "t": 31500,
+    "end": 31500,
+    "tool": "edit",
+    "label": "Edited feed.rs",
+    "file": "plugins/runtime/core/src/feed.rs",
+    "call": "e1",
+    "out": {
+      "text": "ok",
+      "seq": 116
+    }
+  },
+  {
+    "id": 117,
+    "kind": "blocked",
+    "status": "failed",
+    "t": 32000,
+    "label": "Bash",
+    "detail": "rm -rf ~/.wisp"
+  },
+  {
+    "id": 118,
+    "kind": "notice",
+    "status": "done",
+    "t": 33000,
+    "end": 33000,
+    "text": "Rate limited: retrying in 12s",
+    "tone": "warn"
+  },
+  {
+    "id": 119,
+    "kind": "error",
+    "status": "failed",
+    "t": 34000,
+    "end": 34000,
+    "label": "API",
+    "out": {
+      "text": "overloaded_error",
+      "seq": 119
+    }
+  },
+  {
+    "id": 120,
+    "kind": "ask",
+    "status": "done",
+    "t": 35000,
+    "end": 35000,
+    "tool": "ask",
+    "label": "Which look should I build?"
+  },
+  {
+    "id": 121,
+    "kind": "text",
+    "status": "done",
+    "t": 40000,
+    "end": 40000,
+    "text": "Starting the dev server to check the feed."
+  },
+  {
+    "id": 122,
+    "kind": "tool",
+    "status": "interrupted",
+    "t": 41000,
+    "end": 60000,
+    "tool": "run",
+    "label": "Ran npm run dev",
+    "detail": "npm run dev",
+    "call": "c4"
+  }
+]

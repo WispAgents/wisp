@@ -1,10 +1,11 @@
-// A step's output of a .env file in the transcript (TurnTranscript stepOutput, env-reveal.ts): masked like v1's
+// A step's output of a .env file in the chat feed (TurnTranscript stepOutput, env-reveal.ts): masked like v1's
 // maskStep, revealed per task for the tab's life.
 import { afterEach, expect, test } from 'vitest';
 import { render } from 'solid-js/web';
 import type { EnvReveal } from '@wisp/ui';
 import { askOf, envShown, maskIsOn, setEnvShown } from '../src/frame/env-reveal.ts';
-import { TurnTranscript, stepOutput } from '../src/frame/TurnTranscript.tsx';
+import { stepOutput } from '../src/frame/TurnTranscript.tsx';
+import { Feed } from './feed-harness.tsx';
 
 const off: (() => void)[] = [];
 afterEach(() => {
@@ -39,7 +40,8 @@ test('F-page-41: the transcript step’s output has v1’s line over it, Reveal 
   const host = document.createElement('div');
   document.body.append(host);
   const t = (k: string, v?: Readonly<Record<string, string | number>>): string => (k === 'shell.env.hidden' ? `${String(v?.['name'])}’s values are hidden` : k);
-  off.push(render(() => <TurnTranscript steps={[{ kind: 'run', label: 'Show the env', detail: 'cat apps/.env.local', out: 'SECRET=hunter2' }]} changes={[]} here={(s) => s} status="done" env={env} t={t as never} />, host));
+  const events = [{ seq: 1, kind: 'tool', tool: 'run', label: 'Show the env', detail: 'cat apps/.env.local', output: 'SECRET=hunter2' }];
+  off.push(render(() => <Feed events={() => events} density={() => 'detailed'} env={env} t={t} />, host));
   (host.querySelector('[data-kit="timeline-row"]') as HTMLButtonElement).click();
   expect(host.querySelector('[data-kit="timeline-res"]')?.textContent).toBe('SECRET=••••');
   expect(host.querySelector('[data-part="turn.transcript.envMask"]')?.textContent).toBe('.env.local’s values are hiddenshell.env.reveal');

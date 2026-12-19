@@ -277,7 +277,12 @@ impl AgyParser {
         }
         if s["step_type"] == "agent_response" {
             let t = self.text.entry(idx).or_default();
-            t.push_str(&js::str(&s["text_delta"]));
+            let piece = js::str(&s["text_delta"]);
+            t.push_str(&piece);
+            // ADR-0221 §2: shown as it comes; the whole message is said when its step is done
+            if !piece.is_empty() {
+                out.push(HarnessEvent::Delta { text: piece, thinking: false }.into());
+            }
             if done && js::has_text(t) {
                 out.push(HarnessEvent::text(t.clone()).into());
             }
@@ -515,7 +520,7 @@ mod tests {
             0,
             &mut out,
         );
-        assert_eq!(out, Vec::<Out>::new());
+        assert_eq!(out, vec![Out::Event(HarnessEvent::Delta { text: "Fixed ".into(), thinking: false })], "a live piece, nothing kept yet");
         p.line(
             r#"{"event":"step_update","step_update":{"step_index":4,"state":"DONE","step_type":"agent_response","text_delta":"it."}}"#,
             1,

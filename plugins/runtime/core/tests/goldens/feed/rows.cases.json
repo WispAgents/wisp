@@ -1,0 +1,13 @@
+[
+  { "name": "quiet.running", "steps": ["turn.steps.json"], "prefs": {} },
+  { "name": "detailed.running", "steps": ["turn.steps.json"], "prefs": { "density": "detailed" } },
+  { "name": "quiet.done", "steps": ["turn.steps.json", "turn.done.steps.json"], "end": { "how": "finished", "at": 48000 }, "prefs": {} },
+  { "name": "quiet.done.thinking", "steps": ["turn.steps.json", "turn.done.steps.json"], "end": { "how": "finished", "at": 48000 }, "prefs": { "thinking": true } },
+  { "name": "quiet.done.opened", "steps": ["turn.steps.json", "turn.done.steps.json"], "end": { "how": "finished", "at": 48000 }, "prefs": { "opened": [103] } },
+  { "name": "detailed.done", "steps": ["turn.steps.json", "turn.done.steps.json"], "end": { "how": "finished", "at": 48000 }, "prefs": { "density": "detailed" } },
+  { "name": "quiet.stopped", "steps": ["turn.steps.json"], "end": { "how": "cut", "at": 48000 }, "prefs": {} },
+  { "name": "quiet.delegate.running", "steps": ["turn.delegate.steps.json"], "prefs": {} },
+  { "name": "detailed.delegate.running", "steps": ["turn.delegate.steps.json"], "prefs": { "density": "detailed" } },
+  { "name": "quiet.delegate.done", "steps": ["turn.delegate.steps.json", "turn.delegate.done.steps.json"], "end": { "how": "finished", "at": 12000 }, "prefs": {} },
+  { "name": "detailed.delegate.done", "steps": ["turn.delegate.steps.json", "turn.delegate.done.steps.json"], "end": { "how": "finished", "at": 12000 }, "prefs": { "density": "detailed" } }
+]

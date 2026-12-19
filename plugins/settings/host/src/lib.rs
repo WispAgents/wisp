@@ -23,6 +23,16 @@ async fn durable(ctx: &Ctx) {
 #[derive(Debug, Default)]
 pub struct SettingsPlugin;
 
+/// The retired Tool calls in chat setting: no plugin declares it any more, its saved value still reads.
+const OLD_TOOL_CALLS: &str = "settings.chatToolCalls";
+const CHAT_FEED: &str = "settings.chatFeed";
+
+/// The feed's density a saved Tool calls value asks for: Detailed for Show all, when the feed was never set (the rest,
+/// and no saved value, are Quiet: the default, nothing to write).
+fn feed_from_tool_calls(old: Option<&Value>, feed: Option<&Value>) -> Option<&'static str> {
+    (feed.is_none_or(Value::is_null) && old.and_then(Value::as_str) == Some("showAll")).then_some("detailed")
+}
+
 impl Plugin for SettingsPlugin {
     fn manifest(&self) -> Manifest {
         Manifest::embedded(include_str!("../wisp-plugin.json"))
@@ -43,6 +53,15 @@ impl Plugin for SettingsPlugin {
                 None => Err(WireError::not_found(format!("no plugin declares the setting {key}"))),
             }
         });
+        // Tool calls in chat (`settings.chatToolCalls`) gave way to the feed's density (ADR-0221, owner 2026-12-18): a
+        // saved Show all reads as Detailed, the rest as Quiet (the default). Once: only while the feed is unset
+        s.on_start(|ctx| async move {
+            if let Some(v) = feed_from_tool_calls(ctx.setting(OLD_TOOL_CALLS).as_ref(), ctx.setting(CHAT_FEED).as_ref()) {
+                ctx.set_setting(CHAT_FEED, Some(Value::from(v)))?;
+                durable(&ctx).await;
+            }
+            Ok(())
+        });
         s.command::<api::Set, _, _>(|ctx, _call, a| async move {
             let key = key_of(&a.key).to_owned();
             ctx.set_setting(&key, (!a.value.is_null()).then_some(a.value))?;
@@ -56,6 +75,17 @@ impl Plugin for SettingsPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_show_all_reads_as_detailed_once_the_rest_as_quiet() {
+        let v = |s: &str| Value::from(s);
+        assert_eq!(feed_from_tool_calls(Some(&v("showAll")), None), Some("detailed"));
+        for quiet in ["hideSuccessful", "hideAll", "zen"] {
+            assert_eq!(feed_from_tool_calls(Some(&v(quiet)), None), None, "{quiet}: Quiet, the default");
+        }
+        assert_eq!(feed_from_tool_calls(None, None), None, "never set: Quiet");
+        assert_eq!(feed_from_tool_calls(Some(&v("showAll")), Some(&v("quiet"))), None, "the feed set since: never again");
+    }
 
     #[test]
     fn manifest_is_valid() {

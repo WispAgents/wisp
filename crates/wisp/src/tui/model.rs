@@ -48,7 +48,12 @@ pub struct Tasks {
     raw_order: Value,
     /// the machine a task's row came from (All computers): its id; absent, this computer
     pub on: BTreeMap<String, String>,
+    /// Settings → Chat as the transcript draws it (`settings.chatFeed`, `settings.chatThinking`): key → value
+    pub chat: BTreeMap<String, Value>,
 }
+
+/// The settings the transcript reads (ADR-0221: the feed's density and whether a finished turn keeps its thoughts).
+pub const CHAT_KEYS: [&str; 2] = ["settings.chatFeed", "settings.chatThinking"];
 
 /// Where a section's tasks sort (sections.ts): Needs you asking first then the latest, Working in launch order (the
 /// list doesn't reshuffle on every tool call), Waiting soonest first (then the latest), For later latest saved first, the rest latest.
@@ -86,6 +91,7 @@ impl Tasks {
 
     /// Fold `runtime.taskOrder` from the home machine's `config` topic (`setting` rows).
     pub fn fold_task_order(&mut self, rows: Option<&[Row]>, ops: &[EntityOp]) {
+        self.fold_chat(rows, ops);
         if let Some(rows) = rows {
             if let Some(r) = rows.iter().find(|r| r.e == "setting" && r.id == TASK_ORDER) {
                 self.raw_order = r.v.clone();
@@ -111,6 +117,45 @@ impl Tasks {
                 }
                 Change::Append { .. } => {}
             }
+        }
+    }
+
+    /// Fold Settings → Chat's feed keys ([`CHAT_KEYS`]) from the same `setting` rows.
+    fn fold_chat(&mut self, rows: Option<&[Row]>, ops: &[EntityOp]) {
+        if let Some(rows) = rows {
+            self.chat = rows
+                .iter()
+                .filter(|r| r.e == "setting" && CHAT_KEYS.contains(&r.id.as_str()))
+                .map(|r| (r.id.clone(), r.v.clone()))
+                .collect();
+        }
+        for op in ops.iter().filter(|o| o.e == "setting" && CHAT_KEYS.contains(&o.id.as_str())) {
+            match &op.change {
+                Change::Upsert { v } => {
+                    self.chat.insert(op.id.clone(), v.clone());
+                }
+                Change::Del => {
+                    self.chat.remove(&op.id);
+                }
+                Change::Patch { ops } => {
+                    if let Some(v) = self.chat.get_mut(&op.id) {
+                        let _ = wisp_protocol::apply_patch(v, ops);
+                    }
+                }
+                Change::Append { .. } => {}
+            }
+        }
+    }
+
+    /// The feed's prefs from Settings → Chat: Quiet unless Detailed; thoughts kept unless switched off.
+    pub fn feed_prefs(&self) -> wisp_runtime_api::feed::Prefs {
+        let value = |k: &str| self.chat.get(k).map(|v| v.get("value").unwrap_or(v).clone());
+        let detailed = value("settings.chatFeed").is_some_and(|v| v == "detailed");
+        let thinking = value("settings.chatThinking").is_none_or(|v| v != false);
+        wisp_runtime_api::feed::Prefs {
+            density: if detailed { wisp_runtime_api::feed::Density::Detailed } else { wisp_runtime_api::feed::Density::Quiet },
+            thinking,
+            opened: Vec::new(),
         }
     }
 
@@ -222,6 +267,8 @@ pub struct Transcript {
     pub full: BTreeSet<i64>,
     /// /btw entries `runtime.btw` answered with, until the session's own copy of them comes
     pub asked: Vec<Value>,
+    /// the block the harness is writing now, from the task's `live` notices (ADR-0221 §2); never stored
+    pub live: Option<wisp_runtime_api::feed_words::LiveText>,
 }
 
 impl Transcript {
@@ -329,6 +376,19 @@ impl Transcript {
         self.turns().into_iter().rev().find(|t| !matches!(s(t, "status"), "done" | "error" | "stopped"))
     }
 
+    /// The replies of the question block the last answer ends on, while nothing answered it (the last turn ended and
+    /// none came after): a number key sends one, as a click on it does (QA r3 nit 7).
+    pub fn block_options(&self) -> Vec<String> {
+        let turns = self.turns();
+        let Some(last) = turns.last().filter(|t| s(t, "status") == "done") else { return Vec::new() };
+        let blocks = last.pointer("/presentation/blocks").and_then(Value::as_array);
+        let Some(q) = blocks.and_then(|b| b.iter().rev().find(|b| s(b, "type") == "question")) else { return Vec::new() };
+        q.get("options")
+            .and_then(Value::as_array)
+            .map(|o| o.iter().map(|x| if s(x, "reply").is_empty() { s(x, "label").to_owned() } else { s(x, "reply").to_owned() }).collect())
+            .unwrap_or_default()
+    }
+
     pub fn ask(&self) -> Option<Ask> {
         let session = self.session();
         let ask = session.get("ext")?.get("wisp.runtime")?.get("ask")?;
@@ -369,6 +429,32 @@ impl Transcript {
             .flatten()
             .map(|q| (s(q, "id").to_owned(), s(q, "text").to_owned(), s(q, "by").to_owned()))
             .collect()
+    }
+
+    /// A turn's feed (ADR-0221): its stored steps through the reducer, closed by its end, and the rows the projection
+    /// draws for `prefs`.
+    pub fn feed(
+        &self,
+        turn: &Value,
+        prefs: &wisp_runtime_api::feed::Prefs,
+    ) -> (wisp_runtime_api::feed_reduce::Reducer, Vec<wisp_runtime_api::feed::Row>) {
+        use wisp_runtime_api::feed_words::{end_of, step_of};
+        let id = s(turn, "id");
+        let steps: Vec<wisp_runtime_api::model::Step> = self
+            .rows
+            .iter()
+            .filter(|((e, _), v)| e == "event" && s(v, "turn_id") == id)
+            .filter_map(|(_, v)| {
+                let seq = v.get("seq").and_then(Value::as_u64)?;
+                let body = v.get("body").filter(|b| b.is_object()).unwrap_or(v);
+                step_of(seq, v.get("t").and_then(Value::as_i64).unwrap_or(0), body)
+            })
+            .collect();
+        let status = s(turn, "status");
+        let at = turn.get("ended_at").and_then(Value::as_i64).or_else(|| steps.iter().map(|x| x.t).max()).unwrap_or(0);
+        let r = wisp_runtime_api::feed_reduce::Reducer::from_steps(&steps, end_of(status).map(|how| (how, at)));
+        let rows = wisp_runtime_api::feed_project::project(r.items(), end_of(status).is_none(), prefs);
+        (r, rows)
     }
 
     /// Toggles a tool row open or closed; closed, it opens cut at [`OUTPUT_LINES`] again next time.

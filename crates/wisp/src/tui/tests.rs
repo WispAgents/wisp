@@ -144,11 +144,18 @@ fn a_tool_step_shows_its_counts_and_opens_to_its_diff() {
     let mut a = opened();
     a.focus = Zone::Task;
     let s = screen(&a, 160, 48);
-    assert!(s.contains("✓ Edit src/auth.ts  +1 −1"), "collapsed, with its counts:\n{s}");
+    // Quiet (ADR-0221): the finished turn's edits are one line, which opens to the calls; a turn that only edited has
+    // no Worked line over it (it would fold nothing)
+    assert!(!s.contains("✓ Worked 0ms · 0 actions") && s.contains("✓ Edited 1 file  ⋯"), "folded:\n{s}");
+    assert!(!s.contains("Edit src/auth.ts"), "the call is inside it");
+    a.key(ch('k'));
+    a.key(ch('k'));
+    a.key(ch(' '));
+    let s = screen(&a, 160, 48);
+    assert!(s.contains("✓ Edited src/auth.ts  +1 −1"), "open: the call, said once it ended, with its counts:\n{s}");
     assert!(!s.contains("ttl = 3600"), "closed: no diff");
-    a.key(ch('k'));
-    a.key(ch('k'));
-    assert_eq!(a.cursor, Some(1), "k walks back to the edit");
+    a.key(ch('j'));
+    assert_eq!(a.cursor, Some(1), "j walks into it, to the edit");
     a.key(ch(' '));
     let s = screen(&a, 160, 48);
     assert!(s.contains("ttl = 60;") && s.contains("ttl = 3600;"), "open: the diff, side by side when wide:\n{s}");
@@ -156,12 +163,12 @@ fn a_tool_step_shows_its_counts_and_opens_to_its_diff() {
     assert!(!screen(&a, 160, 48).contains("ttl = 3600"));
 }
 
-/// "thinking" shows only while it's the running turn's newest step: the next phrase or step takes its place, so the
-/// transcript reads thinking, phrase, thinking, never a pile of old "thinking" lines (as the CLI's attached view).
+/// A thought is one line (ADR-0221): "Thinking 2s" once the next step came, "Thinking…" while it's the newest, never a
+/// pile of bare "thinking" lines.
 #[test]
-fn only_the_newest_thinking_step_shows() {
+fn a_thought_is_one_line_and_only_the_newest_says_it_is_thinking_now() {
     let mut a = opened();
-    let ev = |seq: i64, b: Value| row("event", &seq.to_string(), json!({ "seq": seq, "turn_id": "T2", "body": b }));
+    let ev = |seq: i64, b: Value| row("event", &seq.to_string(), json!({ "seq": seq, "turn_id": "T2", "t": seq * 1000, "body": b }));
     let text = |a: &App| {
         let (lines, _) = draw::transcript(a, a.open.as_ref().unwrap(), 120);
         lines.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>()).collect::<Vec<_>>().join("\n")
@@ -170,26 +177,23 @@ fn only_the_newest_thinking_step_shows() {
     t.snapshot(vec![
         row("session", "t2", json!({ "id": "t2", "title": "Add dark mode", "state": "running" })),
         row("turn", "T2", json!({ "id": "T2", "idx": 1, "body": { "status": "running", "prompt": "Add dark mode" } })),
-        ev(4, json!({ "kind": "thinking" })),
-        ev(5, json!({ "kind": "text", "text": "Reading the tokens." })),
-        ev(6, json!({ "kind": "thinking" })),
-        ev(7, json!({ "kind": "text", "text": "Now the toggle." })),
-        ev(8, json!({ "kind": "thinking" })),
+        ev(4, json!({ "kind": "thinking", "text": "Which file holds the tokens?" })),
+        ev(6, json!({ "kind": "text", "text": "Reading the tokens." })),
+        ev(7, json!({ "kind": "thinking" })),
     ]);
     let s = text(&a);
-    assert_eq!(s.matches("thinking").count(), 1, "one, the newest:\n{s}");
-    assert!(s.find("Now the toggle.").unwrap() < s.find("thinking").unwrap(), "after the last phrase:\n{s}");
+    assert_eq!(s.matches("Thinking…").count(), 1, "one, the newest:\n{s}");
+    assert!(s.contains("Thinking 2s  ⋯"), "the earlier one, timed, opens to its words:\n{s}");
+    assert!(!s.contains("Which file"), "closed");
+    assert!(s.find("Reading the tokens.").unwrap() < s.find("Thinking…").unwrap(), "after the last phrase:\n{s}");
     let t = a.open.as_mut().unwrap();
     t.snapshot(vec![
         row("session", "t2", json!({ "id": "t2", "title": "Add dark mode", "state": "running" })),
         row("turn", "T2", json!({ "id": "T2", "idx": 1, "body": { "status": "running", "prompt": "Add dark mode" } })),
         ev(4, json!({ "kind": "thinking" })),
-        ev(5, json!({ "kind": "text", "text": "Reading the tokens." })),
-        ev(6, json!({ "kind": "thinking" })),
-        ev(7, json!({ "kind": "text", "text": "Done thinking it through." })),
+        ev(6, json!({ "kind": "text", "text": "Done thinking it through." })),
     ]);
-    let s = text(&a);
-    assert!(!s.contains("   thinking") && !s.lines().any(|l| l.trim_end().ends_with(" thinking")), "a phrase replaced it:\n{s}");
+    assert!(!text(&a).contains("Thinking…"), "a phrase came after it:\n{}", text(&a));
 }
 
 /// `opened()` with its open ask replaced by `ask`.
@@ -940,9 +944,13 @@ fn a_failed_steps_line_is_its_labels_first_line_not_its_output_run_together() {
     t.snapshot(vec![
         row("session", "t2", json!({ "id": "t2", "title": "Add dark mode", "state": "review", "cwd": "/w/api", "agent": "codex" })),
         row("turn", "T2", json!({ "id": "T2", "idx": 0, "body": { "status": "done", "prompt": "List the files" } })),
-        row("event", "4", json!({ "seq": 4, "turn_id": "T2", "body": { "kind": "tool", "tool": "bash", "status": "error", "label": "Exit code 1\ntotal 16\ndrwxr-xr-x  4 me wheel 128 .\n-rw-r--r--  1 me wheel 1458 hello.mjs" } })),
+        row("event", "4", json!({ "seq": 4, "turn_id": "T2", "body": { "kind": "tool", "tool": "run", "callId": "c4", "label": "Exit code 1\ntotal 16\ndrwxr-xr-x  4 me wheel 128 .\n-rw-r--r--  1 me wheel 1458 hello.mjs" } })),
+        row("event", "5", json!({ "seq": 5, "turn_id": "T2", "body": { "kind": "tool_error", "name": "Bash", "callId": "c4", "text": "ls: hello.mjs: denied" } })),
     ]);
     let sc = screen(&a, 120, 40);
+    assert!(sc.contains("✗ Exit code 1"), "a failed call keeps a row of its own, marked failed, in a folded turn too:\n{sc}");
+    // Worked counts what ran, not what failed: the failure is the row's own mark (QA r2)
+    assert!(!sc.contains("1 failed"), "{sc}");
     assert!(sc.contains("Exit code 1"), "{sc}");
     assert!(!sc.contains("Exit code 1total"), "the output ran into the label:\n{sc}");
     assert!(!sc.contains("hello.mjs"), "the output belongs to the open step:\n{sc}");
@@ -1539,7 +1547,8 @@ fn transcript_search_jumps_to_a_match_off_screen() {
     let mut a = opened();
     add_steps(
         &mut a,
-        &[(10, "T1", json!({ "kind": "text", "text": "NEEDLE here" })), (11, "T2", json!({ "kind": "text", "text": items }))],
+        // the running turn's prose (a finished turn folds its commentary into its Worked line)
+        &[(10, "T2", json!({ "kind": "text", "text": "NEEDLE here" })), (11, "T2", json!({ "kind": "text", "text": items }))],
     );
     a.focus = Zone::Task;
     assert!(!drawn(&mut a, 160, 48).contains("NEEDLE"), "following the end");
@@ -1963,4 +1972,99 @@ fn a_run_of_the_agents_check_ins_is_one_heading_and_a_line_each() {
     assert!(text.contains("Check CI on #1502  · 2 of 3 green") && text.contains("Check CI again  · Merged #1502"), "a line each:\n{text}");
     assert!(!text.contains("EARLIER ANSWER") && text.contains("LAST ANSWER"), "the earlier answer folds, the last shows:\n{text}");
     assert!(text.contains("› Ship it"), "one the user scheduled stays their prompt, without the note:\n{text}");
+}
+
+/// Settings → Chat → Feed: Detailed draws every call on its own row and folds nothing; Quiet (the default) folds a
+/// finished turn into its Worked line (ADR-0221).
+#[test]
+fn detailed_draws_every_call_quiet_folds_a_finished_turn() {
+    let mut a = opened();
+    let text = |a: &App| {
+        let (lines, _) = draw::transcript(a, a.open.as_ref().unwrap(), 120);
+        lines.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>()).collect::<Vec<_>>().join("\n")
+    };
+    let s = text(&a);
+    assert!(s.contains("Edited 1 file") && !s.contains("Edit src/auth.ts"), "Quiet:\n{s}");
+    a.tasks.chat.insert("settings.chatFeed".into(), json!({ "key": "settings.chatFeed", "value": "detailed" }));
+    let s = text(&a);
+    assert!(!s.contains("Worked") && s.contains("✓ Edited src/auth.ts  +1 −1"), "Detailed:\n{s}");
+    assert!(s.contains("✓ Read src/theme.ts") && !s.contains("· 1 action"), "a call of its own, no now line:\n{s}");
+}
+
+/// The text a harness is writing streams in from the task's `live` notices (ADR-0221 §2), under the stored rows, and
+/// goes once its stored step lands.
+#[test]
+fn live_text_streams_under_the_rows_until_its_stored_step_lands() {
+    let mut a = opened();
+    let text = |a: &App| {
+        let (lines, _) = draw::transcript(a, a.open.as_ref().unwrap(), 120);
+        lines.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>()).collect::<Vec<_>>().join("\n")
+    };
+    let frame = |offset: u64, text: &str, end: bool| json!({ "session": "t2", "frames": [{ "key": "T2:1", "after": 3, "offset": offset, "text": text, "end": end }] });
+    let t = a.open.as_mut().unwrap();
+    t.live = wisp_runtime_api::feed_words::LiveText::frames(None, &frame(0, "The toggle goes ", false), "t2");
+    t.live = wisp_runtime_api::feed_words::LiveText::frames(t.live.take(), &frame(16, "in the header.", true), "t2");
+    let s = text(&a);
+    let at = s.find("The toggle goes in the header.").unwrap_or_else(|| panic!("streaming:\n{s}"));
+    assert!(
+        s.find("Reading the theme tokens first.").unwrap() < at && at < s.find("Working · 1 action").unwrap(),
+        "under the rows, over the now line:\n{s}"
+    );
+    add_steps(&mut a, &[(4, "T2", json!({ "kind": "text", "text": "The toggle goes in the header." }))]);
+    assert_eq!(text(&a).matches("The toggle goes in the header.").count(), 1, "the stored step took its place");
+}
+
+/// An answered `wisp` question block marks the option the user sent (the next turn's prompt) and dims the rest, as
+/// the GUI does (QA r2 nit 8); the open question keeps its numbers.
+#[test]
+fn an_answered_question_block_marks_its_pick() {
+    let mut a = opened();
+    let t = a.open.as_mut().unwrap();
+    let q = json!({ "blocks": [{ "type": "question", "question": "Which next?", "options": [{ "label": "Add div" }, { "label": "Add tests", "reply": "Add tests for calc" }] }] });
+    t.snapshot(vec![
+        row("session", "t2", json!({ "id": "t2", "title": "Calc", "state": "review", "cwd": "/w/api", "agent": "codex" })),
+        row("turn", "T1", json!({ "id": "T1", "idx": 0, "body": { "status": "done", "prompt": "Start", "presentation": q } })),
+        row("turn", "T2", json!({ "id": "T2", "idx": 1, "body": { "status": "done", "prompt": "Add tests for calc", "presentation": q } })),
+    ]);
+    let (lines, _) = draw::transcript(&a, a.open.as_ref().unwrap(), 120);
+    let text = lines.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>()).collect::<Vec<_>>().join("\n");
+    assert_eq!(text.matches("  ✓ Add tests").count(), 1, "the first one is answered, by its reply:\n{text}");
+    assert!(text.contains("  1 Add div") && text.contains("  2 Add tests"), "the last one is still open:\n{text}");
+    // a number answers it, sending the option's reply as the follow-up (QA r3 nit 7)
+    a.focus = Zone::Task;
+    let fx = a.key(ch('2'));
+    assert!(matches!(fx.as_slice(), [Effect::Send { text, queue: false, .. }] if text == "Add tests for calc"), "{fx:?}");
+}
+
+/// Claude's edit steps carry no diff: the figures come from what the turn recorded, chained as the diff counts them
+/// (a second edit rewording what the first added is +1 −0, not +2 −1), under the task's own paths (QA r4).
+#[test]
+fn edit_figures_come_from_the_turns_recorded_changes_under_relative_paths() {
+    let mut a = opened();
+    let t = a.open.as_mut().unwrap();
+    let f = "/private/w/api/src/math.py";
+    let changes = json!([{ "file": f, "op": "modify", "edits": [
+        { "before": "def add(a, b):\n    return a + b", "after": "def add(a, b):\n    \"\"\"Add.\"\"\"\n    return a + b" },
+        { "before": "    \"\"\"Add.\"\"\"", "after": "    \"\"\"Return the sum.\"\"\"" },
+    ] }]);
+    t.snapshot(vec![
+        row("session", "t2", json!({ "id": "t2", "title": "Doc", "state": "review", "cwd": "/w/api", "agent": "claude" })),
+        row("turn", "T1", json!({ "id": "T1", "idx": 0, "body": { "status": "done", "prompt": "Doc it", "ext": { "wisp.runtime": { "changes": changes } } } })),
+        row("event", "1", json!({ "seq": 1, "turn_id": "T1", "body": { "kind": "tool", "tool": "edit", "callId": "e1", "file": f, "label": format!("Editing {f}") } })),
+        row("event", "2", json!({ "seq": 2, "turn_id": "T1", "body": { "kind": "tool_output", "callId": "e1", "text": "ok" } })),
+        row("event", "3", json!({ "seq": 3, "turn_id": "T1", "body": { "kind": "tool", "tool": "edit", "callId": "e2", "file": f, "label": format!("Editing {f}") } })),
+        row("event", "4", json!({ "seq": 4, "turn_id": "T1", "body": { "kind": "tool_output", "callId": "e2", "text": "ok" } })),
+    ]);
+    let text = |a: &App| {
+        let (lines, _) = draw::transcript(a, a.open.as_ref().unwrap(), 120);
+        lines.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>()).collect::<Vec<_>>().join("\n")
+    };
+    let s = text(&a);
+    assert!(s.contains("Edited 1 file") && s.contains("+1 −0"), "the net lines on the edits row:\n{s}");
+    a.tasks.chat.insert("settings.chatFeed".into(), json!({ "key": "settings.chatFeed", "value": "detailed" }));
+    let s = text(&a);
+    assert!(s.contains("Edited src/math.py  +1 −0") && s.contains("Edited src/math.py  +1 −1"), "each edit its own, relative:\n{s}");
+    assert!(!s.contains("/private"), "{s}");
+    let (file, rows) = draw::changes(a.open.as_ref().unwrap()).remove(0);
+    assert_eq!((file.as_str(), wisp_tui_api::diff::counts(&rows)), (f, (1, 0)));
 }

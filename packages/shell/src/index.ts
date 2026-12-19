@@ -2,6 +2,7 @@
 // imports definePluginUi and the define* helpers, renders its inputs with <Slot>, and reads the
 // shell's state through useShell(). apps/web creates the shell and renders it.
 
+import { lazy } from 'solid-js';
 export * from './contract.ts';
 export { editorUrl } from './editor.ts';
 export { menuEntryOf, taskMenu, type TaskMenuEntry, type TaskMenuInput } from './task-menu.ts';
@@ -19,6 +20,8 @@ export { STANDALONE_CHECK, HOME_SCREEN_TAGS, homeScreenTags, addHomeScreenTags, 
 export { CORE_TOPICS } from './watch.ts';
 export { isStub, keepTurnsWhole, turnTopic, turnsTopic } from './frame/turn-window.ts';
 export { useNow } from './clock.ts';
+// a delegate's feed inside its lead's (ADR-0221 §4): loaded with import(), never on the first screen
+export const SubtaskFeed = lazy(() => import('./frame/SubtaskFeed.tsx'));
 // the harness · model picker New task uses, for any plugin that picks a runner (a trigger, a crew member's job)
 export { RunnerPicker } from './frame/RunnerPicker.tsx';
 export { canPopOut, popOut, undockTask } from './frame/pop-out.ts';

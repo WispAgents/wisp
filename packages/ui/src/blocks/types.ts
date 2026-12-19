@@ -161,6 +161,9 @@ export interface BlockContext {
   readonly reveal?: boolean;
   /** this answer is the task's latest: `next`/`question`/`actions` are live only there */
   readonly latest?: boolean;
+  /** what you sent after this answer (the next turn's words): a `question` shows the option it picked. Additive
+   *  (2026-12-19, QA #16). */
+  readonly answered?: string | undefined;
   /** shown in a task's own page (v1 ctx.trail): its head says the title, its bar the latest turn's state, so a hero
    *  doesn't say them twice. Additive (2026-11-12). */
   readonly inTask?: boolean;

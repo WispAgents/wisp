@@ -27,6 +27,10 @@ test('a_turns_tools_copy_it_as_markdown_and_the_task_menu_finds_in_it', () => {
 });
 
 test('both_transcripts_of_a_turn_get_its_one_open_store', () => {
-  expect(task.match(/<TurnTranscript[\s\S]*?\/>/g)?.every((x) => /\bopen=\{open\}/.test(x))).toBe(true);
+  // the running and the finished turn hold one feed node (QA #14), so one open store for both
+  const feeds = task.match(/<FeedView[\s\S]*?\/>/g) ?? [];
+  expect(feeds.length).toBe(1);
+  expect(feeds.every((x) => /\bopen=\{open\}/.test(x))).toBe(true);
+  expect(task).toMatch(/feedNode \?\?= runWithOwner\(owner, feedMake\)/);
   expect(task).toMatch(/const open = openOf\(turn\.id\);/);
 });

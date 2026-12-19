@@ -2,7 +2,7 @@
 // and a subagent's report, and that queued follow-ups stay) and Restore to before a turn (orch #17: it undoes every
 // change made in the folder since then, with Undo after).
 import '../i18n/lazy.ts';
-import { Show, createSignal, type JSX } from 'solid-js';
+import { Show, createEffect, createSignal, onCleanup, type JSX } from 'solid-js';
 import { Button, Dialog, Inline } from '@wisp/ui';
 import { stopQuestion, type StopQuestion } from './stop-question.ts';
 import { stopFactoryRun, stopRun, restore } from './commands.ts';
@@ -30,6 +30,15 @@ export function useTaskAsks(c: TaskAsksCtx) {
 // Stop asks first (v1 #781): what else stops (its running subagents, a subagent's report), and that queued follow-ups stay
 const [stopAsk, setStopAsk] = createSignal<(StopQuestion & { readonly factory?: true }) | undefined>();
 const [stopping, setStopping] = createSignal(false);
+// Stopping… holds until the run has really ended (QA #17: runtime.stop answers at once, the turn settles 1–4 s
+// later, and the button went back to Stop in between); a stop that never lands gives the button back after 15 s
+createEffect(() => {
+  if (!stopping()) return;
+  const st = row()?.state;
+  if (st !== 'running' && st !== 'waiting') return void setStopping(false);
+  const give = setTimeout(() => setStopping(false), 15_000);
+  onCleanup(() => clearTimeout(give));
+});
 const askStop = (): void => {
   const r = row();
   if (!r) return;
@@ -68,9 +77,7 @@ const doStop = (): void => {
   const st = row()?.state;
   if (st !== 'running' && st !== 'waiting') return;
   setStopping(true);
-  void run(factory ? stopFactoryRun : stopRun, { id: key })
-    .catch(() => undefined)
-    .finally(() => setStopping(false));
+  void run(factory ? stopFactoryRun : stopRun, { id: key }).catch(() => setStopping(false));
 };
 const [restoring, setRestoring] = createSignal(false);
   /** the two dialogs, drawn with the page */

@@ -328,7 +328,8 @@ impl Harness for CodexHarness {
             unknown_prior: run.unknown_prior,
         });
         let kit = driver::KitDriver::boxed(parser, paths, true);
-        if run.join {
+        // ADR-0221 §2: only the app server says the text as it's written
+        if run.join || run.stream {
             return driver::AppDriver::boxed(AppClient::new(launch::app_start(run, self.found().developer)), kit);
         }
         kit

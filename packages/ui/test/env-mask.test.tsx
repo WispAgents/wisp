@@ -3,7 +3,7 @@
 import { expect, test } from 'vitest';
 import { createSignal } from 'solid-js';
 import { mount } from './helpers.tsx';
-import { Answer, DOTS, envFileNamed, isEnvFile, maskBlock, maskDiffs, maskEdit, maskLine, maskText, namesEnvFile, readsEnvFile, type EnvReveal } from '../src/index.ts';
+import { Answer, DOTS, combinedCommand, envFileNamed, isEnvFile, maskBlock, maskDiffs, maskEdit, maskEnvLines, maskLine, maskText, namesEnvFile, readsEnvFile, type EnvReveal } from '../src/index.ts';
 
 
 test('F-page-41: isEnvFile is .env and .env.*, not the templates (v1 cases)', () => {
@@ -129,4 +129,11 @@ test('ADR-0050: a block the server masked stays masked when revealed until the h
   expect(src()).toContain(`API_KEY=${DOTS}`); // on its way: still masked, never the dots as "the value"
   setRaw({ type: 'code', file: '.env', code: 'API_KEY=sk-live-1' });
   expect(src()).toContain('API_KEY=sk-live-1');
+});
+
+test('a_combined_commands_output_masks_its_env_lines_only', () => {
+  // QA C, as wisp-envmask mask_env_lines: the traceback after `cat .env` stays readable
+  expect(combinedCommand('cat .env; echo ---; python3 t.py')).toBe(true);
+  expect(combinedCommand('cat .env')).toBe(false);
+  expect(maskEnvLines('TOKEN=abc\nK="-----BEGIN\nbody\n-----END"\n---\nAssertionError: boom')).toBe(`TOKEN=${DOTS}\nK=${DOTS}\n${DOTS}\n${DOTS}\n---\nAssertionError: boom`);
 });

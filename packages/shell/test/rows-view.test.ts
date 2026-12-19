@@ -1,6 +1,6 @@
 // The task header's status pill (frame/rows-view.ts statusOf).
 import { describe, expect, it, test } from 'vitest';
-import { nextNeedsYou, statusOf, duration, changeFigures, folded, trailActs } from '../src/frame/rows-view.ts';
+import { nextNeedsYou, statusOf, duration, changeFigures, editFigures, folded, trailActs } from '../src/frame/rows-view.ts';
 import { isHeld } from '../src/pure.ts';
 import type { SessionRow } from '../src/rows.ts';
 
@@ -31,7 +31,9 @@ describe('turn figures', () => {
       { file: 'a.ts', edits: [{ before: '', after: 'new\n' }] },
       { file: 'b.ts', edits: [] },
     ]);
-    expect(f).toEqual({ files: 2, plus: 4, minus: 2 });
+    // QA #12: the lines an edit's old and new text share are context, not change: x and y stay, z and new are added
+    expect(f).toEqual({ files: 2, plus: 2, minus: 0 });
+    expect(changeFigures([{ file: 'c.ts', edits: [{ before: 'a\nb\nc', after: 'a\nB\nc\nd\ne' }] }])).toEqual({ files: 1, plus: 3, minus: 1 });
     expect(folded([1, 2, 3, 4], false)).toEqual({ hidden: 0, shown: [1, 2, 3, 4] });
     expect(folded([1, 2, 3, 4, 5, 6], false)).toEqual({ hidden: 3, shown: [4, 5, 6] });
     expect(folded([1, 2, 3, 4, 5, 6], true).hidden).toBe(0);
@@ -71,4 +73,26 @@ test('a_held_task_says_held_on_home_the_task_header_and_the_list_alike', () => {
   expect(isHeld('review', { status: 'held' })).toBe(true);
   expect(isHeld('running', { status: 'held' })).toBe(false);
   expect(isHeld('review', { status: 'done' })).toBe(false);
+});
+
+describe('editFigures (QA r3)', () => {
+  it('chains a second edit that rewrites what the first added: the net lines, as the diff counts them', () => {
+    const changes = [
+      {
+        file: 'src/util.py',
+        edits: [
+          { before: 'def greet(name):\n    return', after: 'def greet(name):\n    """Return a greeting for name."""\n    return' },
+          { before: '    """Return a greeting for name."""', after: '    """Build a short hello string for the given person."""' },
+        ],
+      },
+    ];
+    expect(changeFigures(changes)).toEqual({ files: 1, plus: 1, minus: 0 });
+    const fig = editFigures(changes);
+    expect(fig.get('src/util.py')).toEqual({ plus: 1, minus: 0 });
+    expect(fig.get('src/util.py#0')).toEqual({ plus: 1, minus: 0 });
+    expect(fig.get('src/util.py#1')).toEqual({ plus: 1, minus: 1 });
+  });
+  it('keeps unrelated edits to one file apart', () => {
+    expect(changeFigures([{ file: 'a', edits: [{ before: 'x', after: 'y' }, { before: 'p', after: 'p\nq' }] }])).toEqual({ files: 1, plus: 2, minus: 1 });
+  });
 });

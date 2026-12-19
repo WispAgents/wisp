@@ -6,11 +6,11 @@ import type { ChatSettings } from '../src/frame/chat-settings.ts';
 
 const base = (chat: boolean): ChatSettings => ({
   chatMode: () => chat,
-  toolCalls: () => 'showAll',
   showThinking: () => true,
   sendShortcut: () => 'enter' as never,
   chatWidth: () => 'comfortable',
   timeFormat: () => 'locale',
+  feedDensity: () => 'quiet',
 });
 
 test("a task's own view wins over Ledger mode in Settings, both ways; unset follows Settings", () => {
@@ -18,7 +18,7 @@ test("a task's own view wins over Ledger mode in Settings, both ways; unset foll
   const chat = withView(base(true), () => v);
   expect(chat.chatMode()).toBe(true);
   v = 'ledger';
-  expect([chat.chatMode(), chat.toolCalls(), chat.chatWidth()]).toEqual([false, 'showAll', 'comfortable']);
+  expect([chat.chatMode(), chat.feedDensity(), chat.chatWidth()]).toEqual([false, 'quiet', 'comfortable']);
   const ledger = withView(base(false), () => v);
   expect(ledger.chatMode()).toBe(false);
   v = 'chat';

@@ -1,6 +1,6 @@
-// Settings → Chat: Ledger mode (off by default: tasks are a chat; on, cards with an end-of-turn report) and the chat options modeled after t3code
-// (Tool calls in chat, Show thinking, Follow-up behavior, Follow-ups join the running turn, Send shortcut, Chat width,
-// Time format).
+// Settings → Chat: Ledger mode (off by default: tasks are a chat; on, cards with an end-of-turn report), the feed's
+// density (Quiet or Detailed, ADR-0221) and the chat options modeled after t3code (Show thinking, Follow-up behavior,
+// Follow-ups join the running turn, Send shortcut, Chat width, Time format).
 // wisp blocks remains an independent toggle in Settings → General so agents can still embed blocks inline.
 
 import type { JSX } from 'solid-js';
@@ -27,20 +27,22 @@ export default function Chat(props: { readonly client: PluginClient }): JSX.Elem
           locked={locked}
         />
       </SettingsGroup>
-      <SettingsGroup part="settings.chat.activity">
-        <SelectSetting
-          part="settings.chat.toolCalls"
-          title={t('shell-settings.chat-tool-calls')}
-          description={t('shell-settings.chat-tool-calls.hint')}
-          source={text(fromRow(props.client, KEYS.chatToolCalls), 'showAll')}
+      <SettingsGroup part="settings.chat.feed">
+        {/* how much of a turn the feed shows (ADR-0221 §3); it took Tool calls in chat's place (unset: Quiet) */}
+        <ChoiceSetting
+          fieldset
+          part="settings.chat.feedDensity"
+          title={t('shell-settings.chat-feed')}
+          description={t('shell-settings.chat-feed.hint')}
+          source={text(fromRow(props.client, KEYS.chatFeed), 'quiet')}
           locked={locked}
           items={[
-            { value: 'showAll', label: t('shell-settings.chat-tool-calls.showAll') },
-            { value: 'hideSuccessful', label: t('shell-settings.chat-tool-calls.hideSuccessful') },
-            { value: 'hideAll', label: t('shell-settings.chat-tool-calls.hideAll') },
-            { value: 'zen', label: t('shell-settings.chat-tool-calls.zen') },
+            { value: 'quiet', label: t('shell-settings.chat-feed.quiet') },
+            { value: 'detailed', label: t('shell-settings.chat-feed.detailed') },
           ]}
         />
+      </SettingsGroup>
+      <SettingsGroup part="settings.chat.activity">
         <SwitchSetting
           title={t('shell-settings.chat-thinking')}
           description={t('shell-settings.chat-thinking.hint')}

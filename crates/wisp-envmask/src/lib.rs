@@ -24,6 +24,8 @@ pub const CHANGED: &str = " (changed)";
 #[allow(clippy::expect_used)] // a literal pattern, checked by every test
 static LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\s*(?:export\s+)?[A-Za-z_][\w.-]*\s*[=:]\s*)(\S.*)$").expect("LINE"));
 #[allow(clippy::expect_used)]
+static NUMBERED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*\d+(?:\t|→)").expect("NUMBERED"));
+#[allow(clippy::expect_used)]
 static KEPT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(#.*|(?:export\s+)?[A-Za-z_][\w.-]*\s*[=:]\s*)?$").expect("KEPT"));
 #[allow(clippy::expect_used)]
 static HUNK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@").expect("HUNK"));
@@ -64,6 +66,69 @@ pub fn mask_line(line: &str) -> String {
 /// Every line of a .env file's text masked.
 pub fn mask_text(text: &str) -> String {
     text.split('\n').map(mask_line).collect::<Vec<_>>().join("\n")
+}
+
+/// A command line that does more than print .env files (`cat .env; echo ---; python3 t.py`): some part of it
+/// names no .env file. Its output is masked line by line ([`mask_env_lines`]), not whole (QA C: a test run's whole
+/// traceback read `••••` after a `cat .env`). Split at `;`, `|`, `&` and line ends.
+pub fn combined_command(cmd: &str) -> bool {
+    names_env_file(cmd) && cmd.split([';', '|', '&', '\n']).map(str::trim).filter(|p| !p.is_empty()).any(|p| !names_env_file(p))
+}
+
+#[allow(clippy::expect_used)]
+static ENV_LINE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(\s*(?:\d+(?:\t|→))?\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*)(\S.*)$").expect("ENV_LINE"));
+
+/// The .env part of a combined command's output: its `KEY=value` lines and a quoted value's following lines up to
+/// its closing quote (a PEM key). What the task learns values from ([`env_values`]), never the rest (a traceback's
+/// `AssertionError: boom` is no value).
+pub fn env_lines(text: &str) -> String {
+    env_parts(text).into_iter().map(|(at, end, _)| &text[at..end]).collect::<Vec<_>>().join("\n")
+}
+
+/// Each .env line of `text`: its byte range, and where its value starts (a continuation line's after its indent).
+fn env_parts(text: &str) -> Vec<(usize, usize, usize)> {
+    let mut out = Vec::new();
+    let mut open: Option<char> = None;
+    let mut at = 0;
+    for raw in text.split('\n') {
+        let l = raw.strip_suffix('\r').unwrap_or(raw);
+        if let Some(q) = open {
+            if l.contains(q) {
+                open = None;
+            }
+            out.push((at, at + l.len(), at + l.len() - l.trim_start().len()));
+        } else if let Some(c) = ENV_LINE.captures(l)
+            && let (Some(key), Some(value)) = (c.get(1), c.get(2))
+        {
+            let v = value.as_str();
+            if let Some(q @ ('"' | '\'')) = v.chars().next()
+                && !v[1..].contains(q)
+            {
+                open = Some(q);
+            }
+            out.push((at, at + l.len(), at + key.end()));
+        }
+        at += raw.len() + 1;
+    }
+    out
+}
+
+/// Byte ranges of a combined command's output ([`combined_command`]) to hide: each .env line's value, a quoted
+/// value's following lines, then wherever else the output quotes one of those values. Every other line (an `echo`, a
+/// test's traceback) stays as printed (QA C). Sorted, merged.
+pub fn env_line_spans(text: &str) -> Vec<[u32; 2]> {
+    let parts = env_parts(text);
+    let values = env_values(&parts.iter().map(|(at, end, _)| &text[*at..*end]).collect::<Vec<_>>().join("\n"));
+    let mut spans: Vec<(usize, usize)> = parts.iter().filter(|(_, end, v)| end > v).map(|(_, end, v)| (*v, *end)).collect();
+    spans.extend(value_hits(text, &values));
+    spans.extend(cut_hits(text, &values));
+    merged(spans)
+}
+
+/// A combined command's output with only its .env part masked ([`env_line_spans`]).
+pub fn mask_env_lines(text: &str) -> String {
+    mask_spans(text, &env_line_spans(text))
 }
 
 /// One edit's before/after masked on both sides. A line it changed that masks the same as a line it replaced says
@@ -250,7 +315,11 @@ pub fn env_values(text: &str) -> Vec<String> {
     };
     // a quoted value that runs on past its line (a PEM key in quotes): its quote and the lines read so far
     let mut open: Option<(char, Vec<String>)> = None;
-    for l in text.split('\n').map(|l| l.trim_end_matches('\r')) {
+    // a file read with its line numbers (Claude Code's Read: `1\tAPI_KEY=…`, older ones `     1→…`): no key starts
+    // with a digit, so its first line says whether every line carries one; without this nothing was learned from it
+    let numbered = text.split('\n').next().is_some_and(|l| NUMBERED.is_match(l));
+    let lines = text.split('\n').map(|l| l.trim_end_matches('\r'));
+    for l in lines.map(|l| if numbered { NUMBERED.find(l).map_or(l, |m| &l[m.end()..]) } else { l }) {
         if let Some((q, lines)) = open.as_mut() {
             // every line of it is a value of its own (each shows alone in a later text), and so is the whole
             let (piece, closed) = l.split_once(*q).map_or((l, false), |(p, _)| (p, true));

@@ -1769,19 +1769,17 @@
           "description": "Secrets from a vault and secret requests: agents may ask for a secret on a private card, and op:// references are read from 1Password when a process starts",
           "type": "boolean"
         },
+        "settings.chatFeed": {
+          "description": "How much of the work the chat feed shows: Quiet (unset, the default: the work between messages as one line, a finished turn folded) or Detailed (every command and edit on its own row)",
+          "enum": [
+            "quiet",
+            "detailed"
+          ],
+          "type": "string"
+        },
         "settings.chatThinking": {
           "description": "Show thinking: display agent reasoning steps inline in chat",
           "type": "boolean"
-        },
-        "settings.chatToolCalls": {
-          "description": "Tool calls in chat: show all, hide successful, hide all, or zen (final answers only)",
-          "enum": [
-            "showAll",
-            "hideSuccessful",
-            "hideAll",
-            "zen"
-          ],
-          "type": "string"
         },
         "settings.chatWidth": {
           "description": "Chat width: comfortable, wide, or full",

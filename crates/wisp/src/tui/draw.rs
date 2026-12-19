@@ -16,12 +16,13 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph};
 use serde_json::Value;
+use wisp_runtime_api::feed_words::Mark;
 use wisp_tui_api::diff;
 use wisp_tui_api::{InputCx, Slot, Theme, cell};
 
 use super::app::{App, Hit, Mode, Overlay, Side, Zone};
 use super::keys::{KEYS, Where};
-use super::model::{OUTPUT_LINES, Transcript, s};
+use super::model::{Transcript, s};
 
 /// Narrower than this, one zone shows at a time.
 pub const ONE_ZONE: u16 = 100;
@@ -29,33 +30,33 @@ const SPIN: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧"
 const SPIN_ASCII: [&str; 4] = ["|", "/", "-", "\\"];
 
 /// The glyphs (docs/v2-tui-design.md: `◆ ● ○ ✓ ✗ › ⋯ ↳` and braille), or ASCII when `$TERM` is dumb.
-struct G {
+pub(super) struct G {
     ascii: bool,
 }
 
 impl G {
-    fn pick(&self, fancy: &'static str, plain: &'static str) -> &'static str {
+    pub(super) fn pick(&self, fancy: &'static str, plain: &'static str) -> &'static str {
         if self.ascii { plain } else { fancy }
     }
-    fn dot(&self) -> &'static str {
+    pub(super) fn dot(&self) -> &'static str {
         self.pick("●", "*")
     }
-    fn ok(&self) -> &'static str {
+    pub(super) fn ok(&self) -> &'static str {
         self.pick("✓", "v")
     }
-    fn no(&self) -> &'static str {
+    pub(super) fn no(&self) -> &'static str {
         self.pick("✗", "x")
     }
-    fn prompt(&self) -> &'static str {
+    pub(super) fn prompt(&self) -> &'static str {
         self.pick("›", ">")
     }
-    fn more(&self) -> &'static str {
+    pub(super) fn more(&self) -> &'static str {
         self.pick("⋯", "...")
     }
-    fn sub(&self) -> &'static str {
+    pub(super) fn sub(&self) -> &'static str {
         self.pick("↳", "->")
     }
-    fn bar(&self) -> &'static str {
+    pub(super) fn bar(&self) -> &'static str {
         self.pick("▌", "|")
     }
     fn rule(&self) -> &'static str {
@@ -64,12 +65,12 @@ impl G {
     fn vrule(&self) -> &'static str {
         self.pick("│", "|")
     }
-    fn spin(&self, tick: u64) -> &'static str {
+    pub(super) fn spin(&self, tick: u64) -> &'static str {
         if self.ascii { SPIN_ASCII[usize::try_from(tick / 8 % 4).unwrap_or(0)] } else { SPIN[usize::try_from(tick / 6 % 10).unwrap_or(0)] }
     }
 }
 
-fn g(app: &App) -> G {
+pub(super) fn g(app: &App) -> G {
     G { ascii: app.ascii }
 }
 
@@ -148,12 +149,12 @@ pub fn wrap(line: Line<'static>, w: usize) -> Vec<Line<'static>> {
     out
 }
 
-fn wrap_all(lines: Vec<Line<'static>>, w: usize) -> Vec<Line<'static>> {
+pub(super) fn wrap_all(lines: Vec<Line<'static>>, w: usize) -> Vec<Line<'static>> {
     lines.into_iter().flat_map(|l| wrap(l, w)).collect()
 }
 
 /// At most `w` columns, ending in `…` when cut.
-fn cut(t: &str, w: usize) -> String {
+pub(super) fn cut(t: &str, w: usize) -> String {
     if t.chars().count() <= w {
         return t.to_owned();
     }
@@ -163,7 +164,7 @@ fn cut(t: &str, w: usize) -> String {
 }
 
 /// A line filled to `w` columns with `bg` (a band, the selected row): every cell is drawn.
-fn band(mut spans: Vec<Span<'static>>, w: usize, bg: Color) -> Line<'static> {
+pub(super) fn band(mut spans: Vec<Span<'static>>, w: usize, bg: Color) -> Line<'static> {
     let n: usize = spans.iter().map(Span::width).sum();
     if n < w {
         spans.push(Span::raw(" ".repeat(w - n)));
@@ -568,26 +569,28 @@ pub fn project_label(cwd: &str) -> String {
     name.to_owned()
 }
 
-fn tool_line(app: &App, b: &Value, live: bool, open: bool, at: bool, w: usize) -> Line<'static> {
+/// A call's one line: its state's mark (`state`: from its item, ADR-0221), its verb and target, a diff's counts.
+pub(super) fn tool_line(app: &App, b: &Value, state: Mark, open: bool, at: bool, w: usize) -> Line<'static> {
     let th = &app.th;
     let gl = g(app);
     // one line: a label can carry a failed command's whole output (`Exit code 1\ntotal 16…`), which the open step shows
     let label = if s(b, "label").is_empty() { s(b, "tool") } else { s(b, "label") };
-    let label = label.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim_end();
-    let file = s(b, "file");
-    let rel = file.strip_prefix(&format!("{}/", app.cwd)).unwrap_or(file);
+    // paths as the task's folder names them, not this terminal's (QA r4: "Edited /private/tmp/…/math.py")
+    let cwd = app.open.as_ref().map(|t| s(&t.session(), "cwd").to_owned()).filter(|c| !c.is_empty()).unwrap_or_else(|| app.cwd.clone());
+    let label = wisp_runtime_api::feed_words::relative(label.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim_end(), &cwd);
+    let label = label.as_str();
+    let file = wisp_runtime_api::feed_words::relative(s(b, "file"), &cwd);
+    let rel = file.as_str();
     let (verb, target) = match label.split_once(' ') {
         _ if !rel.is_empty() && !label.contains(rel) => (label.to_owned(), rel.to_owned()),
         Some((v, t)) => (v.to_owned(), t.to_owned()),
         None => (label.to_owned(), String::new()),
     };
-    let failed = s(b, "status") == "error";
-    let (mark, mark_st) = if live {
-        (gl.spin(app.tick), Style::default().fg(th.accent))
-    } else if failed {
-        (gl.no(), Style::default().fg(th.bad))
-    } else {
-        (gl.ok(), Style::default().fg(th.good))
+    let (mark, mark_st) = match state {
+        Mark::Running => (gl.spin(app.tick), Style::default().fg(th.accent)),
+        Mark::Failed => (gl.no(), Style::default().fg(th.bad)),
+        Mark::Interrupted => (gl.pick("○", "o"), th.dim()),
+        _ => (gl.ok(), Style::default().fg(th.good)),
     };
     let mut spans = vec![
         Span::styled(if at { gl.bar() } else { " " }, Style::default().fg(th.accent)),
@@ -627,7 +630,6 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
     // folded away, as the GUI's strip (the owner's pick C)
     let checks: Vec<Option<String>> = turns.iter().map(check_in).collect();
     for (k, turn) in turns.iter().enumerate() {
-        let id = s(turn, "id");
         let status = s(turn, "status");
         let live = !matches!(status, "done" | "error" | "stopped");
         // a mention reads `@Title`, as the GUI's chip (a terminal can't open it)
@@ -695,99 +697,8 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
             }
             out.push((Line::from(""), None));
         }
-        let events = t.events(id);
-        let outputs: BTreeMap<String, String> = events
-            .iter()
-            .filter(|(_, b)| s(b, "kind") == "tool_output")
-            .map(|(_, b)| (s(b, "callId").to_owned(), s(b, "text").to_owned()))
-            .collect();
-        let last = events.last().map(|(seq, _)| *seq);
-        for (seq, b) in &events {
-            match s(b, "kind") {
-                "tool" => {
-                    let open = t.expanded.contains(seq);
-                    let done = !live || outputs.contains_key(s(b, "callId")) || Some(*seq) != last;
-                    out.push((tool_line(app, b, !done, open, app.cursor == Some(*seq), wu), Some(*seq)));
-                    if open {
-                        let detail = s(b, "detail");
-                        let mut body: Vec<Line<'static>> = match diff::parse_unified(detail) {
-                            Some(rows) => diff::render(&rows, w.saturating_sub(6), th).0,
-                            None => detail.lines().map(|l| Line::from(Span::styled(l.to_owned(), th.text()))).collect(),
-                        };
-                        let output = if s(b, "output").is_empty() {
-                            outputs.get(s(b, "callId")).map(String::as_str).unwrap_or_default()
-                        } else {
-                            s(b, "output")
-                        };
-                        // a long output is cut, and says so: 40 lines with nothing after them read as all of it
-                        let all = t.full.contains(seq);
-                        let n = output.lines().count();
-                        body.extend(
-                            output
-                                .lines()
-                                .take(if all { n } else { OUTPUT_LINES })
-                                .map(|l| Line::from(Span::styled(l.to_owned(), Style::default().fg(th.ink2)))),
-                        );
-                        if !all && n > OUTPUT_LINES {
-                            body.push(Line::from(Span::styled(
-                                format!("{} {} more lines · Enter shows all", gl.pick("…", "..."), n - OUTPUT_LINES),
-                                th.dim(),
-                            )));
-                        }
-                        let lead =
-                            |i: usize| Span::styled(if i == 0 { format!("    {} ", gl.sub()) } else { "      ".to_owned() }, th.dim());
-                        let body = body
-                            .into_iter()
-                            .enumerate()
-                            .map(|(i, l)| Line::from([vec![lead(i)], l.spans].concat()).style(l.style))
-                            .collect();
-                        add(body, Some(*seq), &mut out);
-                    }
-                }
-                // text streams in full while the turn runs; once it's done the answer says it, so a done turn
-                // keeps only its first line, as a note
-                "text" if live => add(wisp_tui_api::blocks::markdown(s(b, "text"), th), None, &mut out),
-                "text" => {
-                    let first = s(b, "text").lines().find(|l| !l.trim().is_empty()).unwrap_or_default().trim().to_owned();
-                    add(vec![Line::from(vec![Span::raw("   "), Span::styled(first, Style::default().fg(th.ink2))])], None, &mut out);
-                }
-                "thinking" if live && Some(*seq) == last => add(
-                    vec![Line::from(vec![
-                        Span::styled(format!("   {} ", gl.spin(app.tick)), Style::default().fg(th.accent)),
-                        Span::styled("thinking", th.dim()),
-                    ])],
-                    None,
-                    &mut out,
-                ),
-                "tool_error" => add(
-                    vec![Line::from(vec![
-                        Span::styled(format!("   {} ", gl.no()), Style::default().fg(th.bad).add_modifier(Modifier::BOLD)),
-                        Span::styled(s(b, "name").to_owned(), Style::default().fg(th.ink2)),
-                        Span::styled(format!(" {}", s(b, "text")), th.text()),
-                    ])],
-                    None,
-                    &mut out,
-                ),
-                "blocked" => add(
-                    vec![Line::from(vec![
-                        Span::styled(format!("   {} ", gl.no()), Style::default().fg(th.bad).add_modifier(Modifier::BOLD)),
-                        Span::styled(format!("{} blocked", s(b, "tool")), Style::default().fg(th.ink2)),
-                        Span::styled(format!(" {}", s(b, "detail")), th.text()),
-                    ])],
-                    None,
-                    &mut out,
-                ),
-                "notice" => add(
-                    vec![Line::from(vec![
-                        Span::styled("   ! ", Style::default().fg(th.warn).add_modifier(Modifier::BOLD)),
-                        Span::styled(s(b, "text").to_owned(), th.text()),
-                    ])],
-                    None,
-                    &mut out,
-                ),
-                _ => {}
-            }
-        }
+        // its steps as the chat feed draws them (ADR-0221)
+        out.extend(super::feed_draw::turn_feed(app, t, turn, live, wu));
         if !live {
             let blocks = turn.pointer("/presentation/blocks").and_then(Value::as_array).filter(|b| !b.is_empty());
             let fallback = turn.pointer("/presentation/fallback").and_then(Value::as_bool) == Some(true);
@@ -798,7 +709,16 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
                         if i > 0 {
                             answer.push(Line::from(""));
                         }
-                        answer.extend(app.reg.render_block(b, w, th));
+                        // an answered question marks its pick: the next turn's prompt is the reply it sent (as the GUI)
+                        let next = turns.get(k + 1).map(|n| s(n, "prompt")).filter(|p| !p.is_empty());
+                        match next.filter(|_| s(b, "type") == "question") {
+                            Some(p) => {
+                                let mut q = b.clone();
+                                q["picked"] = Value::from(p);
+                                answer.extend(app.reg.render_block(&q, w, th));
+                            }
+                            None => answer.extend(app.reg.render_block(b, w, th)),
+                        }
                     }
                 }
                 _ => answer.extend(wisp_tui_api::blocks::markdown(s(turn, "text"), th)),
@@ -1036,18 +956,51 @@ fn search_line(f: &mut Frame<'_>, app: &App, q: &str, n: usize, r: Rect) {
     f.render_widget(Paragraph::new(Line::from(split(left, right, usize::from(r.width)))), r);
 }
 
-/// The changes the open task made, from its edit steps' diffs: (file, rows).
+/// A file's recorded edits (`before`/`after`) as its diff sees them: an edit whose old text is inside an earlier
+/// one's new text rewrote it, so the two are one (the web's `chainEdits`; QA r4: the TUI said "+0 −0").
+pub fn chain_edits(edits: &[Value]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for e in edits {
+        let (before, after) = (s(e, "before").to_owned(), s(e, "after").to_owned());
+        match out.iter_mut().rev().find(|(_, a)| !before.is_empty() && a.contains(&before)) {
+            Some((_, a)) => *a = a.replacen(&before, &after, 1),
+            None => out.push((before, after)),
+        }
+    }
+    out
+}
+
+/// A turn's changed files with their line rows, from what the turn recorded (`ext.wisp.runtime.changes`).
+pub fn turn_changes(turn: &Value) -> Vec<(String, Vec<diff::Row>)> {
+    let list = turn.pointer("/ext/wisp.runtime/changes").and_then(Value::as_array);
+    list.into_iter()
+        .flatten()
+        .map(|c| {
+            let edits = c.get("edits").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+            let rows = chain_edits(edits).iter().flat_map(|(b, a)| diff::lines(b, a)).collect();
+            (s(c, "file").to_owned(), rows)
+        })
+        .collect()
+}
+
+/// The changes the open task made: each turn's recorded edits, else its edit steps' diffs: (file, rows).
 pub fn changes(t: &Transcript) -> Vec<(String, Vec<diff::Row>)> {
     let mut out: Vec<(String, Vec<diff::Row>)> = Vec::new();
+    let mut add = |file: String, rows: Vec<diff::Row>| match out.iter_mut().find(|(f, _)| *f == file) {
+        Some((_, r)) => r.extend(rows),
+        None => out.push((file, rows)),
+    };
     for turn in t.turns() {
+        let recorded = turn_changes(&turn);
         for (_, b) in t.events(s(&turn, "id")) {
-            if let Some(rows) = diff::parse_unified(s(&b, "detail")) {
-                let file = s(&b, "file").to_owned();
-                match out.iter_mut().find(|(f, _)| *f == file) {
-                    Some((_, r)) => r.extend(rows),
-                    None => out.push((file, rows)),
-                }
+            if !recorded.iter().any(|(f, _)| f == s(&b, "file"))
+                && let Some(rows) = diff::parse_unified(s(&b, "detail"))
+            {
+                add(s(&b, "file").to_owned(), rows);
             }
+        }
+        for (file, rows) in recorded {
+            add(file, rows);
         }
     }
     out
@@ -1082,7 +1035,8 @@ fn side(f: &mut Frame<'_>, app: &App, r: Rect) -> (usize, usize) {
     let which = app.side.unwrap_or(Side::Changes);
     let inner = padded(r);
     let w = usize::from(inner.width);
-    let rel = |file: &str| file.strip_prefix(&format!("{}/", app.cwd)).unwrap_or(file).to_owned();
+    let cwd = app.open.as_ref().map(|t| s(&t.session(), "cwd").to_owned()).filter(|c| !c.is_empty()).unwrap_or_else(|| app.cwd.clone());
+    let rel = |file: &str| wisp_runtime_api::feed_words::relative(file, &cwd);
     let mut lines: Vec<Line<'static>> =
         pane_head(app, which.title(), hints(th, &[("p", "next"), ("d", "close")]), app.focus == Zone::Side, w);
     lines.push(Line::from(""));

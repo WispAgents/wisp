@@ -71,6 +71,7 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
         effort: &run.effort,
         resume_id: run.resume_id.as_deref(),
         agent_file: agent,
+        stream: run.stream,
     };
     Launch {
         program: bin.to_owned(),

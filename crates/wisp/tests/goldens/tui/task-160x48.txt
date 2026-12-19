@@ -6,7 +6,7 @@
  ● claude · api                   │  › Make sessions last longer
                                   │
  WORKING  1                       │
-▌Add dark mode                 2m │   ✓ Edit src/auth.ts  +1 −1  ⋯
+▌Add dark mode                 2m │   ✓ Edited 1 file  ⋯
 ▌⠋ codex · web                    │
                                   │ ▌ ✓ Sessions last an hour
  ▸ DONE  1                        │ ▌ ttl 60 → 3600
@@ -18,14 +18,14 @@
                                   │  › Add dark mode
                                   │
                                   │
-                                  │   ✓ Read src/theme.ts
+                                  │   ✓ Read 1 file  ⋯
                                   │ Reading the theme tokens first.
+                                  │   ⠋ Working · 1 action
                                   │
                                   │ ◆ Use the system theme by default?
                                   │   1 Yes
                                   │   2 No, dark
                                   │   1-9 choose   i write an answer
-                                  │
                                   │
                                   │
                                   │

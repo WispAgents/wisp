@@ -1,0 +1,5 @@
+[
+  { "seq": 123, "t": 45000, "kind": "tool_output", "callId": "c4", "text": "ready on http://localhost:5173" },
+  { "seq": 124, "t": 46000, "kind": "thinking", "text": "The dev server is up; summarise." },
+  { "seq": 125, "t": 47000, "kind": "text", "text": "The feed pipeline is mapped and the bench is in. Look A is ready to build." }
+]

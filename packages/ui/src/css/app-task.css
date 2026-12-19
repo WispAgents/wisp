@@ -763,6 +763,10 @@
     width: var(--size-icon-sm);
     height: var(--size-icon-sm);
   }
+  /* the feed sat in the answer's column, 14px over it: the same gap from its own slot */
+  [data-kit='turn-feed'] + [data-kit='presentation'] {
+    margin-top: 14px;
+  }
   [data-kit='presentation'] {
     display: flex;
     flex-direction: column;

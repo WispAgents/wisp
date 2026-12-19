@@ -14,44 +14,13 @@ const EVENTS: RawTurnEvent[] = [
   { seq: 7, kind: 'text', body: { text: 'Fixed the timeout in auth.ts.' } },
 ];
 
-test('chat mode toolCallVisibility filters tool calls while keeping errors', () => {
-  const showAll = buildChatSteps(EVENTS, [], { chatMode: true, toolCalls: 'showAll', showThinking: true, running: false, finalText: 'Fixed the timeout in auth.ts.' });
-  expect(showAll.map((s) => s.kind)).toEqual(['thinking', 'read', 'text', 'run', 'error']);
-  expect(showAll[0]?.label).toBe('Inspect the auth handler first.');
-  expect(showAll[0]?.out).toContain('Then check tests.');
-
-  // hideSuccessful hides finished tools when not running, keeps errors + thinking + intermediate text
-  const hideOkDone = buildChatSteps(EVENTS, [], { chatMode: true, toolCalls: 'hideSuccessful', showThinking: true, running: false, finalText: 'Fixed the timeout in auth.ts.' });
-  expect(hideOkDone.map((s) => s.kind)).toEqual(['thinking', 'text', 'error']);
-
-  // hideSuccessful keeps the currently active (unfinished) tool while running
-  const hideOkLive = buildChatSteps(EVENTS.slice(0, 5), [], { chatMode: true, toolCalls: 'hideSuccessful', showThinking: false, running: true });
-  expect(hideOkLive.map((s) => s.kind)).toEqual(['text', 'run']);
-
-  // hideAll hides every routine tool call even while running, keeping errors + text
-  const hideAllLive = buildChatSteps(EVENTS, [], { chatMode: true, toolCalls: 'hideAll', showThinking: false, running: true });
-  expect(hideAllLive.map((s) => s.kind)).toEqual(['text', 'error', 'text']);
-
-  // zen hides tools, thinking, and intermediate messages — only errors stay in the stream
-  const zen = buildChatSteps(EVENTS, [], { chatMode: true, toolCalls: 'zen', showThinking: true, running: false, finalText: 'Fixed the timeout in auth.ts.' });
-  expect(zen.map((s) => s.kind)).toEqual(['error']);
-});
-
-test('zen keeps the latest message while a turn runs or when it ended with no answer, so the page never goes blank', () => {
-  // running: no answer yet, so the agent's newest message shows (the older one and every tool stay hidden)
-  const live = buildChatSteps(EVENTS.slice(0, 5), [], { chatMode: true, toolCalls: 'zen', showThinking: true, running: true });
-  expect(live.map((s) => [s.kind, s.label])).toEqual([['text', 'Found the timeout issue, patching now.']]);
-  const liveLater = buildChatSteps(EVENTS, [], { chatMode: true, toolCalls: 'zen', showThinking: true, running: true });
-  expect(liveLater.map((s) => [s.kind, s.label])).toEqual([['error', '1 test failed'], ['text', 'Fixed the timeout in auth.ts.']]);
-  // stopped before any answer: its last message is all there is to read
-  const stopped = buildChatSteps(EVENTS.slice(0, 5), [], { chatMode: true, toolCalls: 'zen', showThinking: true, running: false, finalText: [undefined, ''] });
-  expect(stopped.map((s) => s.label)).toEqual(['Found the timeout issue, patching now.']);
-  // the same from a turn's activity (no events)
-  const fallback = buildChatSteps([], [{ kind: 'text', label: 'one' }, { kind: 'run', label: 'npm test' }, { kind: 'text', label: 'two' }], { chatMode: true, toolCalls: 'zen', showThinking: false, running: true });
-  expect(fallback.map((s) => s.label)).toEqual(['two']);
-  // finished with an answer: the answer alone, as before
-  const done = buildChatSteps(EVENTS.slice(0, 5), [], { chatMode: true, toolCalls: 'zen', showThinking: true, running: false, finalText: 'Fixed the timeout in auth.ts.' });
-  expect(done).toEqual([]);
+test('every call, error, thought and message is a step, the answer itself left out (find in task searches them)', () => {
+  const all = buildChatSteps(EVENTS, [], { chatMode: true, showThinking: true, running: false, finalText: 'Fixed the timeout in auth.ts.' });
+  expect(all.map((s) => s.kind)).toEqual(['thinking', 'read', 'text', 'run', 'error']);
+  expect(all[0]?.label).toBe('Inspect the auth handler first.');
+  expect(all[0]?.out).toContain('Then check tests.');
+  // Show thinking off: no thought
+  expect(buildChatSteps(EVENTS, [], { chatMode: true, showThinking: false, running: false }).map((s) => s.kind)).toEqual(['read', 'text', 'run', 'error', 'text']);
 });
 
 test('turnClock respects 12-hour and 24-hour timeFormat settings', () => {
@@ -95,7 +64,7 @@ test('chat mode drops the last message when it is the answer, even when the answ
     { seq: 1, kind: 'tool', body: { kind: 'tool', tool: 'read', label: 'Read auth.ts', output: 'x' } },
     { seq: 2, kind: 'text', body: { kind: 'text', text: answer } },
   ];
-  const opts = { chatMode: true, toolCalls: 'showAll' as const, showThinking: true, running: false };
+  const opts = { chatMode: true, showThinking: true, running: false };
   // the last markdown block alone ("The test passes now.") never matched: the answer showed twice
   expect(buildChatSteps(events, [], { ...opts, finalText: 'The test passes now.' }).map((s) => s.kind)).toEqual(['read', 'text']);
   expect(buildChatSteps(events, [], { ...opts, finalText: [answer, 'The test passes now.'] }).map((s) => s.kind)).toEqual(['read']);
@@ -129,13 +98,11 @@ test('a tool error that names its call marks that call failed, with the error as
     { seq: 1, kind: 'tool', body: { tool: 'run', label: 'Running tests', callId: 'a' } },
     { seq: 2, kind: 'tool_error', body: { name: 'Bash', text: 'assertion failed', callId: 'a' } },
   ];
-  for (const toolCalls of ['showAll', 'hideSuccessful', 'hideAll', 'zen'] as const) {
-    const rows = buildChatSteps(events, [], { chatMode: true, toolCalls, showThinking: true, running: false });
-    expect(rows, toolCalls).toEqual([{ kind: 'run', label: 'Running tests', out: 'assertion failed', seq: 2, at: 1, bad: true }]);
-  }
+  const rows = buildChatSteps(events, [], { chatMode: true, showThinking: true, running: false });
+  expect(rows).toEqual([{ kind: 'run', label: 'Running tests', out: 'assertion failed', seq: 2, at: 1, bad: true }]);
   expect(turnSteps(events, [])).toEqual([{ kind: 'run', label: 'Running tests', out: 'assertion failed', seq: 2, at: 1, bad: true }]);
   // while it runs, the failed call is done: not the active one
-  expect(buildChatSteps(events, [], { chatMode: true, toolCalls: 'hideSuccessful', showThinking: true, running: true }).length).toBe(1);
+  expect(buildChatSteps(events, [], { chatMode: true, showThinking: true, running: true }).length).toBe(1);
 });
 
 // audit F8: the row names the event whose whole output the server keeps
@@ -146,7 +113,7 @@ test('a clipped output carries its whole text count on the row it shows on', () 
     { seq: 3, kind: 'tool', body: { tool: 'run', label: 'make', callId: 'b' } },
     { seq: 4, kind: 'tool_error', body: { name: 'Bash', text: 'head … cut … error', callId: 'b', full: { lines: 40 } } },
   ];
-  const rows = buildChatSteps(events, [], { chatMode: true, toolCalls: 'showAll', showThinking: true, running: false });
+  const rows = buildChatSteps(events, [], { chatMode: true, showThinking: true, running: false });
   expect(rows.map((r) => [r.seq, r.full?.lines])).toEqual([[2, 900], [4, 40]]);
   expect(turnSteps(events, []).map((r) => [r.seq, r.full?.lines])).toEqual([[2, 900], [4, 40]]);
 });
@@ -157,7 +124,7 @@ test('a tool error naming no call it follows stays a row of its own', () => {
     { seq: 2, kind: 'tool_error', body: { name: 'apply_patch', text: 'The patch did not apply.', callId: 'zz' } },
     { seq: 3, kind: 'tool_error', body: { name: 'Bash', text: 'exit 1' } },
   ];
-  const rows = buildChatSteps(events, [], { chatMode: true, toolCalls: 'showAll', showThinking: true, running: false });
+  const rows = buildChatSteps(events, [], { chatMode: true, showThinking: true, running: false });
   expect(rows.map((r) => [r.kind, r.bad ?? false])).toEqual([['run', false], ['error', true], ['error', true]]);
   expect(turnSteps(events, []).map((r) => [r.kind, r.label, r.bad ?? false])).toEqual([
     ['run', 'Running tests', false],
@@ -166,34 +133,30 @@ test('a tool error naming no call it follows stays a row of its own', () => {
   ]);
 });
 
-test('a hand-off wisp wrote carries its time and stays in every view, Zen included; a harness subagent call does not', () => {
+test('a hand-off wisp wrote carries its time; a harness subagent call does not', () => {
   const events: RawTurnEvent[] = [
     { seq: 1, t: 5000, kind: 'tool', body: { tool: 'agent', label: 'Delegated to a, b' } },
     { seq: 2, t: 6000, kind: 'tool', body: { tool: 'agent', label: 'Explore the repo', callId: 'k1', output: 'found it' } },
     { seq: 3, t: 7000, kind: 'text', body: { text: 'Done.' } },
   ];
-  const all = buildChatSteps(events, [], { chatMode: true, toolCalls: 'showAll', showThinking: false, running: false, finalText: 'Done.' });
+  const all = buildChatSteps(events, [], { chatMode: true, showThinking: false, running: false, finalText: 'Done.' });
   expect(all.map((s) => [s.label, s.t])).toEqual([
     ['Delegated to a, b', 5000],
     ['Explore the repo', undefined],
   ]);
-  const zen = buildChatSteps(events, [], { chatMode: true, toolCalls: 'zen', showThinking: false, running: false, finalText: 'Done.' });
-  expect(zen.map((s) => s.label)).toEqual(['Delegated to a, b']);
   // the ledger's steps carry it too
   expect(turnSteps(events, []).find((s) => s.kind === 'agent' && s.label === 'Delegated to a, b')?.t).toBe(5000);
 });
 
 // ADR-0217: a follow-up that joined the running turn is your reply in it, at the point it joined; the command still under
-// way stays the one running (hide successful still shows it), and the reply never counts as a call.
+// way stays a step of its own, and the reply never counts as a call.
 test('a follow-up that joined the turn shows as your reply and the running command stays active_adr_0217', () => {
   const events: RawTurnEvent[] = [
     { seq: 1, kind: 'tool', body: { tool: 'run', label: 'sleep 20', callId: 'c1' } },
     { seq: 2, kind: 'tool', body: { tool: 'answer', label: 'You added: also the tests' } },
   ];
-  const live = buildChatSteps(events, [], { chatMode: true, toolCalls: 'hideSuccessful', showThinking: false, running: true });
+  const live = buildChatSteps(events, [], { chatMode: true, showThinking: false, running: true });
   expect(live.map((s) => s.kind)).toEqual(['run', 'answer']);
   expect(replyText(live[1]?.label ?? '')).toBe('also the tests');
   expect(replyText('You answered: yes')).toBe('yes');
-  const hidden = buildChatSteps(events, [], { chatMode: true, toolCalls: 'hideAll', showThinking: false, running: true });
-  expect(hidden.map((s) => s.kind)).toEqual(['answer']);
 });

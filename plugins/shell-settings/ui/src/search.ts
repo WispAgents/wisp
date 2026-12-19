@@ -89,7 +89,7 @@ const DRAWN: Record<string, readonly OwnKey[]> = {
   // not terminal / terminalCommand: General draws them only with more than one terminal app, and the command only
   // for Custom (SOMETIMES below)
   general: ['editor', 'tui', 'blocks', 'worktree', 'review', 'fixConflicts', 'readTimes', 'watch', 'keepRunning', 'contextPeek', 'makeAhead', 'apps', 'crewTint'],
-  chat: ['transcript', 'chatToolCalls', 'chatThinking', 'followUp', 'followUpJoins', 'sendShortcut', 'chatWidth', 'timeFormat'],
+  chat: ['transcript', 'chatFeed', 'chatThinking', 'followUp', 'followUpJoins', 'sendShortcut', 'chatWidth', 'timeFormat'],
   notifications: ['notify', 'acceptChannels', 'channelProject'],
 };
 /** Rows a pane draws for this device's own settings (the shell's `device` keys): no plugin declares them, so the

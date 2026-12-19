@@ -142,21 +142,37 @@ export function findChange(changes: readonly CapturedChange[], file: string): Ca
  * The edits wisp captured for `file` in this turn as one file of the kit Diff: each edit's hunks in order (an edit's
  * line numbers count within its own snippet, as v1). undefined: no captured change, or none with text.
  */
+/** One file's edits as its diff sees them: an edit whose old text is inside an earlier edit's new text rewrote that
+ *  edit's lines (a second Edit rewording the docstring the first added), so the two are one hunk (QA r3/r4: they
+ *  read +2 −1 as two hunks where git says +1 −0). */
+export function chainEdits(edits: readonly unknown[]): { before: string; after: string }[] {
+  const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+  const out: { before: string; after: string }[] = [];
+  for (const e of edits) {
+    if (!e || typeof e !== 'object') continue;
+    const r = e as Readonly<Record<string, unknown>>;
+    if (typeof r['before'] !== 'string' && typeof r['after'] !== 'string') continue;
+    const x = { before: text(r['before']), after: text(r['after']) };
+    const into = x.before === '' ? undefined : out.findLast((p) => p.after.includes(x.before));
+    if (into) into.after = into.after.replace(x.before, x.after);
+    else out.push(x);
+  }
+  return out;
+}
+
 export function capturedDiff(changes: readonly CapturedChange[], file: string): DiffFile | undefined {
   const c = findChange(changes, file);
   if (!c) return undefined;
-  const text = (v: unknown): string => (typeof v === 'string' ? v : '');
-  const files = (c.edits ?? [])
-    .map((e) => (e && typeof e === 'object' ? (e as Readonly<Record<string, unknown>>) : {}))
-    .filter((e) => typeof e['before'] === 'string' || typeof e['after'] === 'string')
-    .map((e) => diffFileOf(c.file, text(e['before']), text(e['after'])));
+  // named as the block names it (the project's path), not the worktree's absolute one (QA r4)
+  const name = file || c.file;
+  const files = chainEdits(c.edits ?? []).map((e) => diffFileOf(name, e.before, e.after));
   const first = files[0];
   if (!first) return undefined;
   const status = c.op === 'create' ? 'added' : c.op === 'delete' ? 'deleted' : files.length === 1 ? first.status : 'modified';
   return {
     ...first,
-    oldPath: status === 'added' ? null : c.file,
-    newPath: status === 'deleted' ? null : c.file,
+    oldPath: status === 'added' ? null : name,
+    newPath: status === 'deleted' ? null : name,
     status,
     additions: files.reduce((n, f) => n + f.additions, 0),
     deletions: files.reduce((n, f) => n + f.deletions, 0),

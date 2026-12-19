@@ -2,6 +2,7 @@
 // harness line, the goal and overlap pills, the short time. Pure, so it's tested without a page.
 
 import { keyOfId } from '@wisp/client';
+import { chainEdits } from '@wisp/ui/pure';
 import type { SessionRow } from '../rows.ts';
 import type { ShellContext } from '../contract.ts';
 import { isHeld } from '../task-held.ts';
@@ -252,19 +253,52 @@ export function ticking(ms: number): string {
   return ms < 1000 ? '0s' : duration(Math.floor(ms / 1000) * 1000);
 }
 
-/** A turn's files and lines: each edit counts its new text's lines added and its old text's lines removed. */
-export function changeFigures(changes: readonly { readonly file: string; readonly edits?: readonly unknown[] }[]): { files: number; plus: number; minus: number } {
-  const lines = (s: unknown): number => (typeof s === 'string' && s !== '' ? s.replace(/\n$/, '').split('\n').length : 0);
+/** The lines an edit really adds and removes: its old and new text less the lines they share, in order (QA #12: an
+ *  Edit's old text carries context lines, so counting every line read +4 −1 where the diff showed +3). */
+function lineDelta(before: unknown, after: unknown): { plus: number; minus: number } {
+  const split = (s: unknown): string[] => (typeof s === 'string' && s !== '' ? s.replace(/\n$/, '').split('\n') : []);
+  const a = split(before);
+  const b = split(after);
+  // a longest common subsequence over lines; past 4M cells (two 2000-line texts) count every line, as before
+  if (a.length * b.length > 4_000_000) return { plus: b.length, minus: a.length };
+  let prev = new Array<number>(b.length + 1).fill(0);
+  for (const x of a) {
+    const row = new Array<number>(b.length + 1).fill(0);
+    for (let j = 0; j < b.length; j++) row[j + 1] = x === b[j] ? (prev[j] ?? 0) + 1 : Math.max(prev[j + 1] ?? 0, row[j] ?? 0);
+    prev = row;
+  }
+  const same = prev[b.length] ?? 0;
+  return { plus: b.length - same, minus: a.length - same };
+}
+
+type Change = { readonly file: string; readonly edits?: readonly unknown[] };
+type Lines = { readonly plus: number; readonly minus: number };
+
+/** A turn's figures: each file's net lines (`file`), and each edit's own (`file#n`, the nth edit to the file that
+ *  worked: the feed's edit rows). */
+export function editFigures(changes: readonly Change[]): Map<string, Lines> {
+  const edits = new Map<string, unknown[]>();
+  for (const c of changes) if (c.file) edits.set(c.file, [...(edits.get(c.file) ?? []), ...(c.edits ?? [])]);
+  const out = new Map<string, Lines>();
+  for (const [file, list] of edits) {
+    list.forEach((e, n) => out.set(`${file}#${n}`, lineDelta((e as { before?: unknown }).before, (e as { after?: unknown }).after)));
+    out.set(file, chainEdits(list).reduce((a, e) => ((d) => ({ plus: a.plus + d.plus, minus: a.minus + d.minus }))(lineDelta(e.before, e.after)), { plus: 0, minus: 0 }));
+  }
+  return out;
+}
+
+/** A turn's files and lines, as its diff counts them: each file's edits chained (`chainEdits`, as the diff card), then the lines each adds
+ *  and removes, less the lines its old and new text share. */
+export function changeFigures(changes: readonly Change[]): { files: number; plus: number; minus: number } {
+  const fig = editFigures(changes);
+  const files = new Set(changes.map((c) => c.file));
   let plus = 0;
   let minus = 0;
-  for (const c of changes) {
-    for (const e of c.edits ?? []) {
-      const x = e as { before?: unknown; after?: unknown };
-      plus += lines(x.after);
-      minus += lines(x.before);
-    }
+  for (const f of files) {
+    plus += fig.get(f)?.plus ?? 0;
+    minus += fig.get(f)?.minus ?? 0;
   }
-  return { files: new Set(changes.map((c) => c.file)).size, plus, minus };
+  return { files: files.size, plus, minus };
 }
 
 /** Older turns fold away behind one line once a task has more than `keep` (v1 transcript.js): the newest stay. */

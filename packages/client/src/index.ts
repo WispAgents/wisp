@@ -60,3 +60,6 @@ export type { DevEntry, Devtools } from './devtools.ts';
 // the whole client
 export { createClient } from './client.ts';
 export type { Client, ClientOptions, PluginClient } from './client.ts';
+// the chat feed (ADR-0221): steps → items → rows, and the live text, one turn at a time
+export { FeedReducer, LONG_PROSE, WAITING_ON_SUBAGENTS, createTurnFeed, isOpen, keepRows, liveTurn, mergeStatus, project, settledLabel, spliceLive, waitReports, withoutBlocks } from './feed.ts';
+export type { Count, Density, FeedItem, FeedPrefs, FeedRow, FeedStep, ItemKind, ItemOut, ItemStatus, LiveBlock, LiveFrame, RowKind, ToolKind as FeedToolKind, TurnEnd, TurnFeed } from './feed.ts';

@@ -37,3 +37,18 @@ test('diff_block_naming_a_file_shows_its_captured_edits_not_missing', () => {
   expect(missing?.hasAttribute('data-missing')).toBe(true);
   expect(root.querySelector('[data-part="block.files.item"]')?.getAttribute('data-has-diff')).not.toBeNull();
 });
+
+test('a second edit that rewrites what the first added is one hunk, as git counts it, under the path the block names (QA r4)', () => {
+  const changes = [
+    {
+      file: '/private/tmp/w/proj/src/math.py',
+      op: 'modify',
+      edits: [
+        { before: 'def add(a, b):\n    return a + b', after: 'def add(a, b):\n    """Add two numbers."""\n    return a + b' },
+        { before: '    """Add two numbers."""', after: '    """Return the sum of a and b."""' },
+      ],
+    },
+  ];
+  const d = capturedDiff(changes, 'src/math.py');
+  expect([d?.additions, d?.deletions, d?.hunks.length, d?.newPath]).toEqual([1, 0, 1, 'src/math.py']);
+});

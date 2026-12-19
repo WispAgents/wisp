@@ -641,3 +641,39 @@ fn an_answer_text_step_is_flagged_where_it_quotes_a_value_the_task_read_and_mask
     assert!(mask_steps_known([&mut v1], Some(&["sk-live-one".to_owned()])));
     assert_eq!(v1["label"], format!("the key {DOTS}"), "an imported v1 step's label");
 }
+
+#[test]
+fn a_combined_commands_output_keeps_every_line_but_its_env_ones() {
+    // QA C: the call and its separate output in one batch, and a v1-style step carrying its output
+    let mut steps = [
+        json!({"kind": "tool", "callId": "c1", "tool": "run", "detail": "cat .env; echo ---; python3 t.py"}),
+        json!({"kind": "tool_output", "callId": "c1", "env": true, "text": "TOKEN=tok-abcdef0123456789\n---\nAssertionError: boom"}),
+        json!({"kind": "tool_output", "callId": "c2", "env": true, "text": "TOKEN=tok-abcdef0123456789\nnot a key line"}),
+    ];
+    mask_steps(steps.iter_mut());
+    assert_eq!(steps[1]["text"], format!("TOKEN={DOTS}\n---\nAssertionError: boom"));
+    // its call out of sight: masked whole, as before (fail closed)
+    assert_eq!(steps[2]["text"], format!("TOKEN={DOTS}\n{DOTS}"));
+}
+
+#[test]
+fn a_combined_command_that_failed_hides_its_env_lines_not_its_traceback() {
+    // QA C round 2: the failing test made it a tool_error, whose text was hidden whole
+    let mut h = Head::default();
+    let evs = [
+        run_ev("c1", "Print .env then run the failing test", "cat .env; echo ---; python3 t.py"),
+        HarnessEvent::ToolError {
+            name: "Bash".into(),
+            text: "Exit code 1\nTOKEN=tok-abcdef0123456789\n---\nAssertionError: boom".into(),
+            id: Some("c1".into()),
+        },
+        run_ev("c2", "Print .env and list", "cat .env && ls"),
+        HarnessEvent::ToolOutput { id: "c2".into(), text: "TOKEN=tok-abcdef0123456789\nREADME.md".into() },
+    ];
+    let mut rows = rows_of(&mut h, &evs);
+    mask_steps(rows.iter_mut());
+    assert_eq!(rows[1]["text"], format!("Exit code 1\nTOKEN={DOTS}\n---\nAssertionError: boom"));
+    assert_eq!(rows[3]["text"], format!("TOKEN={DOTS}\nREADME.md"));
+    // the traceback's words never became values
+    assert!(h.env_values.0.iter().all(|v| !v.contains("boom")));
+}

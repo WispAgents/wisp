@@ -8,6 +8,7 @@
 //! - [`human`]: a command's result as text.
 
 pub mod attach;
+mod attach_feed;
 pub mod blocks;
 pub mod completions;
 pub mod decl;

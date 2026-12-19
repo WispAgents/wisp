@@ -238,11 +238,19 @@ fn more(b: &Value, th: &Theme, out: &mut Vec<Line<'static>>) {
                 format!("? {}", s(b, "question")),
                 Style::default().fg(th.warn).add_modifier(Modifier::BOLD),
             )));
+            // `picked`: the reply sent after it (the caller knows the next turn); its option gets ✓, the rest go dim
+            let picked = s(b, "picked").trim();
             for (i, o) in b.get("options").and_then(Value::as_array).into_iter().flatten().enumerate() {
-                out.push(Line::from(vec![
-                    Span::styled(format!("  {} ", i + 1), th.accent()),
-                    Span::styled(s(o, "label").to_owned(), th.text()),
-                ]));
+                let label = s(o, "label");
+                let reply = if s(o, "reply").is_empty() { label } else { s(o, "reply") };
+                let mine = !picked.is_empty() && (reply.trim() == picked || label.trim() == picked);
+                out.push(Line::from(if picked.is_empty() {
+                    vec![Span::styled(format!("  {} ", i + 1), th.accent()), Span::styled(label.to_owned(), th.text())]
+                } else if mine {
+                    vec![Span::styled("  ✓ ".to_owned(), th.accent()), Span::styled(label.to_owned(), th.strong())]
+                } else {
+                    vec![Span::styled(format!("  {} ", i + 1), th.dim()), Span::styled(label.to_owned(), th.dim())]
+                }));
             }
         }
         "code" | "terminal" => {

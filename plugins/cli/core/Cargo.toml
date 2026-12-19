@@ -13,6 +13,8 @@ serde_json.workspace = true
 wisp-cli-api.workspace = true
 wisp-protocol.workspace = true
 wisp-kernel.workspace = true
+# the chat feed's reducer, projection and words (ADR-0221): `wisp attach` prints the rows every frontend draws
+wisp-runtime-api.workspace = true
 
 [lints]
 workspace = true

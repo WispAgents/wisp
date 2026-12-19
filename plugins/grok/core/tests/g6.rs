@@ -69,6 +69,7 @@ fn every_fixture_builds_v1s_argv() {
             effort: s(&o["effort"]),
             resume_id: o["resumeId"].as_str(),
             agent_file: o["mcpServers"].is_object().then_some("AGENT"),
+            stream: false,
         });
         // v1's prompt and agent files had random temp names
         let want: Vec<String> = m["argv"]

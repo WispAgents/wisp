@@ -37,8 +37,8 @@ export const KEYS = {
   taskMessages: 'runtime.taskMessages', // bool, off by default (ADR-0184)
   apps: 'runtime.apps', // on unless 'off'
   transcript: 'settings.transcript', // Chat mode, on unless 'off'; Settings shows it inverted as Ledger mode (wisp.settings)
-  chatToolCalls: 'settings.chatToolCalls', // showAll | hideSuccessful | hideAll | zen
   chatThinking: 'settings.chatThinking', // bool, on by default
+  chatFeed: 'settings.chatFeed', // quiet | detailed: the feed's density (ADR-0221), unset is quiet
   followUp: 'runtime.followUp', // interrupt | queue
   followUpJoins: 'runtime.followUpJoins', // bool, on by default (ADR-0217)
   sendShortcut: 'settings.sendShortcut', // enter | mod-enter-multiline | mod-enter

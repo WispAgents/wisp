@@ -373,6 +373,13 @@ impl LineParser for ClaudeParser {
         let Some(mut msg) = Line::parse(line) else {
             return;
         };
+        // a piece of what the main thread writes now (ADR-0221 §2): shown live, the whole message still comes after
+        if &*msg::text(msg.ty) == "stream_event" {
+            if !msg::truthy(msg.parent_tool_use_id) {
+                out.extend(msg.event.and_then(stream_delta).map(ev));
+            }
+            return;
+        }
         if msg::truthy(msg.session_id) {
             let id = msg::text(msg.session_id).into_owned();
             // a main-thread assistant message: where a fork from this turn ends its copy (`--resume-session-at`)
@@ -407,6 +414,42 @@ impl LineParser for ClaudeParser {
         }
         let text = if exit.stderr.is_empty() { exit_text("claude", exit.code, exit.signal.as_deref()) } else { exit.stderr.clone() };
         out.push(ev(HarnessEvent::Result(TurnResult { stopped: Some(exit.stopped), ..TurnResult::error(text) })));
+    }
+}
+
+/// A `stream_event`'s text or thinking delta (`content_block_delta`), as a live piece; anything else (a block's start or
+/// stop, a tool's input JSON, message deltas) is not shown live.
+fn stream_delta(raw: &serde_json::value::RawValue) -> Option<HarnessEvent> {
+    #[derive(serde::Deserialize)]
+    struct Event<'a> {
+        #[serde(rename = "type", borrow)]
+        ty: &'a str,
+        delta: Option<Delta>,
+        content_block: Option<Block>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Block {
+        #[serde(rename = "type")]
+        ty: String,
+    }
+    #[derive(serde::Deserialize)]
+    struct Delta {
+        #[serde(rename = "type")]
+        ty: String,
+        text: Option<String>,
+        thinking: Option<String>,
+    }
+    let e: Event<'_> = serde_json::from_str(raw.get()).ok()?;
+    // a thought starts: said at once, even one whose words the model keeps to itself (no thinking_delta ever comes),
+    // so the feed says "Thinking…" for all of it, not nothing for 17 s (QA #5)
+    if e.ty == "content_block_start" && e.content_block.as_ref().is_some_and(|b| b.ty == "thinking" || b.ty == "redacted_thinking") {
+        return Some(HarnessEvent::Delta { text: String::new(), thinking: true });
+    }
+    let d = e.delta.filter(|_| e.ty == "content_block_delta")?;
+    match d.ty.as_str() {
+        "text_delta" => d.text.filter(|t| !t.is_empty()).map(|text| HarnessEvent::Delta { text, thinking: false }),
+        "thinking_delta" => d.thinking.filter(|t| !t.is_empty()).map(|text| HarnessEvent::Delta { text, thinking: true }),
+        _ => None,
     }
 }
 

@@ -107,6 +107,70 @@ impl Runtime {
         Ok(AgentText { text: Some(text), error: None })
     }
 
+    /// A turn's work as an agent reads it: the feed's Quiet rows in words, at most 20 lines.
+    async fn did(&self, t: &wisp_runtime_api::model::Turn) -> Vec<String> {
+        use wisp_runtime_api::feed_reduce::{Reducer, TurnEnd};
+        use wisp_runtime_api::model::TurnStatus;
+        let Ok(steps) = self.repo.steps(t.id.as_str(), None).await else { return Vec::new() };
+        let Ok(steps) = crate::env_view::mask_items(steps) else { return Vec::new() };
+        let end = match t.status {
+            TurnStatus::Done => Some(TurnEnd::Finished),
+            TurnStatus::Error | TurnStatus::Stopped => Some(TurnEnd::Cut),
+            TurnStatus::Running | TurnStatus::Held => None,
+        };
+        let at = t.ended_at.or_else(|| steps.iter().map(|x| x.t).max()).unwrap_or(t.started_at);
+        let f = Reducer::from_steps(&steps, end.map(|how| (how, at)));
+        let quiet = wisp_runtime_api::feed::Prefs { density: wisp_runtime_api::feed::Density::Quiet, thinking: false, opened: Vec::new() };
+        let rows = wisp_runtime_api::feed_project::project(f.items(), end.is_none(), &quiet);
+        let took = t.ended_at.map(|e| e - t.started_at).filter(|d| *d >= 0);
+        let subs = self.handoffs(t, &f).await;
+        let look = |i: &wisp_runtime_api::feed::Item| subs.get(&i.id).cloned().unwrap_or_default();
+        wisp_runtime_api::feed_words::plain_lines(&f, &rows, took, 20, &look)
+    }
+
+    /// How the subagents of each wisp hand-off in `f` stand (its item id → them), from the lead's delegation records and
+    /// each child's turn: what the web's hand-off card says, for an agent reading the task (QA #7).
+    pub(crate) async fn handoffs(
+        &self,
+        t: &wisp_runtime_api::model::Turn,
+        f: &wisp_runtime_api::feed_reduce::Reducer,
+    ) -> std::collections::HashMap<u64, Vec<wisp_runtime_api::feed_words::SubagentInfo>> {
+        use serde_json::Value;
+        use wisp_runtime_api::feed::{ItemStatus, Via};
+        use wisp_runtime_api::model::TurnStatus;
+        let mut out = std::collections::HashMap::new();
+        let hands: Vec<_> = f.items().filter(|i| i.via == Some(Via::Wisp)).collect();
+        if hands.is_empty() {
+            return out;
+        }
+        let records: Vec<Value> = match self.repo.turns(t.session_id.as_str(), None, None).await {
+            Ok(ts) => ts
+                .iter()
+                .filter_map(|x| x.ext.get("wisp.runtime").and_then(|r| r.get("delegations")).and_then(Value::as_array))
+                .flatten()
+                .cloned()
+                .collect(),
+            Err(_) => return out,
+        };
+        let now = self.now();
+        for h in hands {
+            let mut list = Vec::new();
+            for (name, _, turn) in wisp_runtime_api::feed_words::handoff_records(h.label.as_deref().unwrap_or(""), h.t, &records) {
+                let Ok(c) = self.repo.turn(&turn).await else { continue };
+                let status = match c.status {
+                    TurnStatus::Running | TurnStatus::Held => ItemStatus::Running,
+                    TurnStatus::Done => ItemStatus::Done,
+                    TurnStatus::Error => ItemStatus::Failed,
+                    TurnStatus::Stopped => ItemStatus::Interrupted,
+                };
+                let took = Some(c.ended_at.unwrap_or(now) - c.started_at).filter(|d| *d >= 0);
+                list.push(wisp_runtime_api::feed_words::SubagentInfo { name, status, took, doing: None });
+            }
+            out.insert(h.id, list);
+        }
+        out
+    }
+
     pub async fn agent_session(&self, a: &AgentSessionArgs, capped: bool) -> Result<AgentText> {
         let id = a.of.trim().trim_start_matches("wisp:");
         let missing = || AgentText {
@@ -157,7 +221,29 @@ impl Runtime {
             format!("Asked: {}", clip(&t.prompt, 600)),
             String::new(),
         ]);
-        out.push(t.text.clone().unwrap_or_else(|| "(no answer yet)".into()));
+        // what it did, in the chat feed's Quiet words (ADR-0221): the steps masked as `runtime.activity` answers them,
+        // left out when they couldn't be (fail closed)
+        // its paths as its folder names them (QA r4: "Failed: Edited /private/tmp/…/math.py")
+        let did: Vec<String> = self.did(t).await.into_iter().map(|l| wisp_runtime_api::feed_words::relative(&l, &x.cwd)).collect();
+        if !did.is_empty() {
+            out.push("What it did:".into());
+            out.extend(did);
+            out.push(String::new());
+        }
+        // its words, the ```wisp blocks drawn for people left out (QA r2)
+        out.push(
+            t.text
+                .as_deref()
+                // a turn that ended without one says how it ended, not that one is coming (QA r4)
+                .map_or_else(
+                    || match t.status {
+                        TurnStatus::Stopped => "(stopped before it answered)".into(),
+                        TurnStatus::Error => "(it failed before it answered)".into(),
+                        _ => "(no answer yet)".into(),
+                    },
+                    |a| wisp_runtime_api::feed_words::without_blocks(a).trim_end().to_owned(),
+                ),
+        );
         out.extend([String::new(), "## Requests".into()]);
         out.extend(asks);
         Ok(AgentText { text: Some(out.join("\n")), error: None })

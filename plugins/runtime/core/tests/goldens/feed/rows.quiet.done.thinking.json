@@ -1,0 +1,151 @@
+[
+  {
+    "id": 101,
+    "kind": "worked",
+    "status": "done",
+    "items": [
+      101,
+      102,
+      103,
+      105,
+      112,
+      121,
+      122,
+      124
+    ],
+    "counts": [
+      {
+        "tool": "read",
+        "n": 1
+      },
+      {
+        "tool": "search",
+        "n": 1
+      },
+      {
+        "tool": "run",
+        "n": 2
+      }
+    ],
+    "t": 1000,
+    "end": 45000
+  },
+  {
+    "id": 116,
+    "kind": "edits",
+    "status": "done",
+    "items": [
+      116
+    ],
+    "counts": [
+      {
+        "tool": "edit",
+        "n": 1
+      }
+    ],
+    "t": 31500,
+    "end": 31500
+  },
+  {
+    "id": 106,
+    "kind": "subagent",
+    "status": "done",
+    "items": [
+      106
+    ],
+    "t": 2000,
+    "end": 20000,
+    "children": [
+      {
+        "id": 107,
+        "kind": "worked",
+        "status": "done",
+        "items": [
+          107,
+          109
+        ],
+        "counts": [
+          {
+            "tool": "run",
+            "n": 1
+          },
+          {
+            "tool": "read",
+            "n": 1
+          }
+        ],
+        "t": 2100,
+        "end": 9100
+      }
+    ]
+  },
+  {
+    "id": 111,
+    "kind": "subagent",
+    "status": "done",
+    "items": [
+      111
+    ],
+    "t": 20100,
+    "end": 20100
+  },
+  {
+    "id": 114,
+    "kind": "tool",
+    "status": "failed",
+    "items": [
+      114
+    ],
+    "t": 23000,
+    "end": 31000
+  },
+  {
+    "id": 117,
+    "kind": "blocked",
+    "status": "failed",
+    "items": [
+      117
+    ],
+    "t": 32000
+  },
+  {
+    "id": 118,
+    "kind": "notice",
+    "status": "done",
+    "items": [
+      118
+    ],
+    "t": 33000,
+    "end": 33000
+  },
+  {
+    "id": 119,
+    "kind": "error",
+    "status": "failed",
+    "items": [
+      119
+    ],
+    "t": 34000,
+    "end": 34000
+  },
+  {
+    "id": 120,
+    "kind": "ask",
+    "status": "done",
+    "items": [
+      120
+    ],
+    "t": 35000,
+    "end": 35000
+  },
+  {
+    "id": 125,
+    "kind": "answer",
+    "status": "done",
+    "items": [
+      125
+    ],
+    "t": 47000,
+    "end": 47000
+  }
+]

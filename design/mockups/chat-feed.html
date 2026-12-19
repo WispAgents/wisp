@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chat feed rewrite: mocks A / B / C</title>
+<!-- the kit's real tokens. Data is this task's own run (chat feed research, 2026-12-18).
+     ?opt=A|B|C  &theme=light|dark  &state=running|done  &w=phone -->
+<link rel="stylesheet" href="../../packages/tokens/dist/tokens.css" />
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-lg)/1.55 var(--sans); letter-spacing: var(--tracking-body); }
+.page { max-width: 760px; margin: 0 auto; padding: 18px 24px 24px; }
+body.phone .page { max-width: 390px; padding: 12px 14px 20px; font-size: var(--fs-md); }
+.head { display: flex; align-items: center; gap: 10px; padding: 0 0 14px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.head b { font: 600 15px/1.2 var(--display); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head .tag { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.you { margin: 0 0 18px auto; max-width: 78%; width: fit-content; background: var(--bg-2); border-radius: 14px; padding: 9px 13px; }
+.you .meta { font-size: var(--fs-xs); color: var(--faint); margin-top: 2px; }
+p { margin: 0 0 10px; }
+code { font: 12.5px var(--mono); background: var(--bg-2); padding: 1px 5px; border-radius: 5px; }
+.mut { color: var(--muted); } .faint { color: var(--faint); } .good { color: var(--good); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.nw { white-space: nowrap; }
+.caret::after { content: ''; display: inline-block; width: 7px; height: 15px; margin-left: 2px; vertical-align: -2px; background: var(--ink); border-radius: 1px; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.spin { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--line-2); border-top-color: var(--ink-2); display: inline-block; animation: spin .9s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.ic { width: 16px; flex: none; text-align: center; color: var(--muted); font-size: 12px; }
+.chev { color: var(--faint); font-size: 11px; width: 12px; flex: none; }
+.row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-md); color: var(--ink-2); }
+.row .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.row .r { margin-left: auto; color: var(--faint); font-size: var(--fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.face { width: 18px; height: 18px; border-radius: 5px; background: #d97757; color: #fff; display: grid; place-items: center; font-size: 10px; font-weight: 700; flex: none; }
+.chip { display: inline-flex; align-items: center; padding: 0 6px; border-radius: 5px; background: var(--bg-2); font: 11.5px/18px var(--mono); color: var(--ink-2); white-space: nowrap; }
+.answer h3 { font: 600 15px/1.3 var(--display); margin: 14px 0 6px; }
+.answer ul { margin: 0 0 10px; padding-left: 20px; }
+.answer li { margin: 2px 0; }
+.trail { display: flex; gap: 14px; font-size: var(--fs-sm); color: var(--faint); margin: 8px 0 22px; }
+.composer { position: relative; margin-top: 22px; width: 100%; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface); padding: 10px 12px; box-shadow: var(--shadow-1, 0 2px 10px rgba(0,0,0,.15)); }
+.composer .ph { color: var(--faint); }
+.composer .q { display: flex; gap: 8px; align-items: center; font-size: var(--fs-sm); color: var(--muted); padding: 0 0 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.jump { position: absolute; top: -34px; left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--line-2); border-radius: 999px; padding: 3px 12px; font-size: var(--fs-sm); color: var(--ink-2); white-space: nowrap; }
+.join { display: flex; gap: 8px; align-items: baseline; margin: 6px 0 12px; font-size: var(--fs-md); }
+.join .bub { background: var(--bg-2); border-radius: 12px; padding: 6px 11px; color: var(--ink); }
+.join .when { font-size: var(--fs-xs); color: var(--faint); white-space: nowrap; }
+
+/* ---------- A: Quiet (answer-first) ---------- */
+.A .work { display: flex; align-items: center; gap: 8px; padding: 5px 0; margin: 2px 0 10px; color: var(--muted); font-size: var(--fs-md); cursor: pointer; }
+.A .work .l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.A .now { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--fs-md); margin: 4px 0 12px; }
+.A .now .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.A .now .r { margin-left: auto; color: var(--faint); font-size: var(--fs-xs); white-space: nowrap; }
+.A .sub { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--bg-2); margin: 4px 0 12px; font-size: var(--fs-md); }
+.A .sub .t { min-width: 0; flex: 1; }
+.A .sub .t div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.A .sub .t .s { color: var(--muted); font-size: var(--fs-sm); }
+.A .open { padding: 2px 0 8px 20px; display: grid; gap: 3px; }
+.A .worked { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-md); padding: 6px 0; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+
+/* ---------- B: Rail (every action, grouped) ---------- */
+.B .rail { position: relative; padding-left: 22px; margin: 0 0 12px; }
+.B .rail::before { content: ''; position: absolute; left: 7px; top: 6px; bottom: 6px; width: 1px; background: var(--line-2); }
+.B .it { position: relative; margin: 0 0 7px; }
+.B .it::before { content: ''; position: absolute; left: -19px; top: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--bg); border: 1.5px solid var(--line-2); }
+.B .it.live::before { border-color: var(--ink-2); background: var(--ink-2); animation: pulse 1.2s ease-in-out infinite; }
+.B .it.ok::before { border-color: var(--good); }
+.B .it.err::before { border-color: var(--bad); background: var(--bad); }
+@keyframes pulse { 50% { opacity: .35; } }
+.B .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 0; }
+.B .out { margin: 5px 0 2px; border-radius: 8px; background: var(--term-bg); color: var(--term-ink); font: 11.5px/1.5 var(--mono); padding: 7px 10px; white-space: pre; overflow: hidden; }
+.B .out .d { color: var(--term-dim); }
+.B .nest { margin: 6px 0 2px; padding: 8px 10px 4px; border-radius: 10px; background: var(--bg-2); }
+.B .nest .rail { margin: 6px 0 0; }
+.B .nest .rail::before { background: var(--line); }
+.B .nest .it::before { background: var(--bg-2); }
+.B .msg { margin: 0 0 9px; }
+.B .msg p { margin: 0; }
+
+/* ---------- C: Phases ---------- */
+.C .ph { border-radius: 12px; background: var(--panel); margin: 0 0 12px; overflow: hidden; }
+.C .ph .h { display: flex; align-items: center; gap: 10px; padding: 9px 12px; }
+.C .ph .h b { font-weight: 500; font-size: var(--fs-md); white-space: nowrap; }
+.C .ph .h .s { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.C .ph .h .r { margin-left: auto; color: var(--faint); font-size: var(--fs-xs); white-space: nowrap; }
+.C .ph .b { padding: 0 12px 10px 38px; display: grid; gap: 4px; }
+.C .ph .say { padding: 0 12px 10px 38px; color: var(--ink-2); font-size: var(--fs-md); }
+.C .dot { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; flex: none; }
+.C .dot.ok { background: var(--good); color: var(--bg); }
+.C .dot.live { border: 1.5px solid var(--ink-2); }
+.C .dot.wait { border: 1.5px dashed var(--line-2); }
+.C .lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px 10px 38px; }
+body.phone .C .lanes { grid-template-columns: 1fr; }
+.C .lane { border-radius: 9px; background: var(--bg); padding: 8px 10px; font-size: var(--fs-sm); display: grid; gap: 3px; }
+.C .lane .n { display: flex; gap: 8px; align-items: center; font-size: var(--fs-md); }
+.C .bar { height: 3px; border-radius: 2px; background: var(--bg-2); overflow: hidden; margin-top: 3px; }
+.C .bar i { display: block; height: 100%; background: var(--ink-2); }
+.C .crumbs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--muted); font-size: var(--fs-md); margin: 0 0 12px; }
+.C .crumbs .sep { color: var(--faint); }
+</style>
+</head>
+<body>
+<div class="page" id="page"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const opt = q.get('opt') || 'A', theme = q.get('theme') || 'dark', state = q.get('state') || 'running';
+document.documentElement.dataset.theme = theme;
+if (q.get('w') === 'phone') document.body.classList.add('phone');
+const page = document.getElementById('page');
+page.classList.add(opt);
+
+const head = `<div class="head"><b>Chat feed full rewrite for wisp</b><span class="tag">Claude Code · Opus</span></div>
+<div class="you">i want a full rework of chat feed in wisp, radical and full rewrite… start by research how other apps do it, check opensource like orca, opencode<div class="meta">19:47</div></div>`;
+const p1 = `<p>I'll start by mapping wisp's current chat feed, then research Orca, opencode and others before proposing anything.</p>`;
+const p2 = `<p>Found the first real hot-path issue: every streamed event regroups <b>all</b> events the client holds (<code>eventsByTurn(allEvents())</code>), then re-derives the turn's steps from scratch.</p>`;
+const p3 = `<p>Per-event work is O(everything held): 0.04 ms with an empty store, 0.55 ms with 20k events, before any rendering.</p>`;
+const joinMsg = `<div class="join"><span class="bub">please full rewrite of everything, how to handle subagents and show them, how to call the harnesses…</span><span class="when">joined · 19:58</span></div>`;
+const streaming = `<p class="caret">Scope noted: the whole pipeline — harness calls, event model, subagents, responses, continuation — not only the rendering. Wisp never streams tokens: Claude runs without</p>`;
+const answer = `<div class="answer"><p>The research is in: every app that feels fast streams tokens, keys each item by id, and folds a finished turn's work into one line. Wisp does none of the three.</p>
+<h3>What changes</h3><ul><li><b>Harnesses stream tokens</b> (Claude partial messages, Codex deltas, ACP chunks) as live frames that are never written per token.</li><li><b>One item per thing</b>: a tool call is one row that goes running → done, keyed by id; the client patches one row per event.</li><li><b>Subagents nest</b>: wisp delegates and a harness's own subagents draw the same card, live, where they were started.</li></ul></div>
+<div class="trail"><span>21m 14s</span><span>$2.41</span><span>612k tokens</span></div>`;
+const composer = (running, jump) => `<div class="composer">${jump ? `<div class="jump">${jump}</div>` : ''}${running ? `<div class="q"><span class="spin"></span><span class="nw">Working · 6m 12s · your message joins the turn</span></div>` : ''}<span class="ph">${running ? 'Steer the run or queue a follow-up…' : 'Follow up with Claude Code…'}</span></div>`;
+
+const sub = (live) => live
+  ? { name: 'feed-research', what: 'Study how open-source agent apps build their chat feed', now: 'Reading opencode/packages/ui/src/components/session-turn.tsx', n: 31, t: '4m 12s' }
+  : { name: 'feed-research', what: 'Study how open-source agent apps build their chat feed', now: 'Report: docs/research/chat-feed-competitors.md · 7 apps', n: 88, t: '11m 40s' };
+
+function A() {
+  if (state === 'running') {
+    const s = sub(true);
+    return head + p1 +
+      `<div class="work"><span class="chev">›</span><span class="l">Read 5 files, searched 2 times</span></div>` +
+      `<div class="sub"><span class="face">C</span><div class="t"><div><b>${s.name}</b> <span class="mut">· ${s.what}</span></div><div class="s"><span class="spin" style="vertical-align:-2px;margin-right:6px"></span>${s.now}</div></div><span class="r faint nw" style="font-size:var(--fs-xs)">${s.n} actions · ${s.t}</span></div>` +
+      p2 +
+      `<div class="work"><span class="chev">›</span><span class="l">Ran <code>node bench.ts</code> <span class="good">✓</span> · read 3 files</span></div>` +
+      p3 + joinMsg + streaming +
+      `<div class="now"><span class="spin"></span><span class="l">Reading <span class="mono">plugins/claude/host/src/launch.rs</span></span><span class="r">0:03 · 47 actions · 6m 12s</span></div>` +
+      `<div class="jump">↓ Latest</div>` + composer(true);
+  }
+  const s = sub(false);
+  return head +
+    `<div class="worked"><span class="chev">›</span><span class="nw">Worked 21m · 58 actions · 1 subagent · 2 files written</span></div>` +
+    `<div class="you" style="margin-left:auto">please full rewrite of everything, how to handle subagents…<div class="meta">joined the run · 19:58</div></div>` +
+    answer + composer(false);
+}
+
+function B() {
+  const s = sub(state === 'running');
+  const explore = `<div class="it ok"><div class="row"><span class="ic">◎</span><span class="l">Explored 5 files · 2 searches</span><span class="r">1.1s</span></div><div class="chips"><span class="chip">TaskTurns.tsx</span><span class="chip">TaskTurn.tsx</span><span class="chip">TurnTranscript.tsx</span><span class="chip">transcript-group.ts</span><span class="chip">chat-steps.ts</span></div></div>`;
+  const subIt = `<div class="it ${state === 'running' ? 'live' : 'ok'}"><div class="row"><span class="face">C</span><span class="l"><b>${s.name}</b> <span class="mut">· ${s.what}</span></span><span class="r">${s.n} actions · ${s.t}</span></div>
+    <div class="nest"><div class="row"><span class="mut l">Claude Code · medium · in this folder</span><span class="r">Open task ↗</span></div><div class="rail">
+      <div class="it ok"><div class="row"><span class="ic">$</span><span class="l mono">git clone --depth 1 … (7 repos)</span><span class="r">38s</span></div></div>
+      <div class="it ok"><div class="row"><span class="ic">◎</span><span class="l">Explored 23 files in orca, t3code</span><span class="r">2m</span></div></div>
+      <div class="it ${state === 'running' ? 'live' : 'ok'}"><div class="row"><span class="ic">◎</span><span class="l">${s.now}</span><span class="r">${state === 'running' ? '0:04' : ''}</span></div></div>
+    </div></div></div>`;
+  const bench = `<div class="it ok"><div class="row"><span class="ic">$</span><span class="l mono">node --experimental-strip-types bench.ts</span><span class="r">1.2s</span></div><div class="out"><span class="d">{ otherEvents: 0,     perEventMs: 0.042 }</span>
+{ otherEvents: 20000, perEventMs: 0.548 }</div></div>`;
+  const edit = `<div class="it ok"><div class="row"><span class="ic">✎</span><span class="l mono">design/mockups/chat-feed.html</span><span class="r"><span class="good">+212</span> <span class="bad">−0</span></span></div></div>`;
+  const live = `<div class="it live"><div class="row"><span class="ic">◎</span><span class="l">Reading <span class="mono">plugins/claude/host/src/launch.rs</span></span><span class="r">0:03</span></div></div>`;
+  const msg = (p) => `<div class="msg">${p}</div>`;
+  if (state === 'running')
+    return head + msg(p1) + `<div class="rail">${explore}${subIt}</div>` + msg(p2) + `<div class="rail">${bench}</div>` + msg(p3) + joinMsg + msg(streaming) + `<div class="rail">${live}</div>` + composer(true, '↓ Latest · 3 new');
+  return head + msg(p1) + `<div class="rail"><div class="it ok"><div class="row"><span class="chev">›</span><span class="l">Explored 5 files · 2 searches</span><span class="r">1.1s</span></div></div>${subIt}</div>` + msg(p2) +
+    `<div class="rail"><div class="it ok"><div class="row"><span class="chev">›</span><span class="l mono">node --experimental-strip-types bench.ts</span><span class="r good">✓ 1.2s</span></div></div>${edit}</div>` + joinMsg + answer + composer(false);
+}
+
+function C() {
+  const s = sub(state === 'running');
+  const r = state === 'running';
+  const explore = `<div class="ph"><div class="h"><span class="dot ok">✓</span><b>Explore</b><span class="s">5 files, 2 searches · current feed pipeline</span><span class="r">1m 10s</span></div>${r ? `<div class="say">${p2.replace(/<\/?p>/g, '')}</div>` : ''}</div>`;
+  const deleg = `<div class="ph"><div class="h"><span class="dot ${r ? 'live' : 'ok'}">${r ? '' : '✓'}</span><b>Delegate</b><span class="s">1 subagent</span><span class="r">${s.t}</span></div><div class="lanes">
+    <div class="lane"><div class="n"><span class="face">C</span><b>${s.name}</b></div><div class="mut">${s.now}</div><div class="bar"><i style="width:${r ? 42 : 100}%"></i></div></div>
+    </div></div>`;
+  const measure = `<div class="ph"><div class="h"><span class="dot ok">✓</span><b>Measure</b><span class="s"><span class="mono">bench.ts</span> · 0.55 ms/event at 20k held</span><span class="r">1.2s</span></div></div>`;
+  const now = `<div class="ph"><div class="h"><span class="dot live"><span class="spin" style="width:10px;height:10px"></span></span><b>Harness audit</b><span class="s">Reading <span class="mono">launch.rs</span></span><span class="r">0:03</span></div><div class="say caret">Scope noted: the whole pipeline — harness calls, event model, subagents, responses, continuation</div></div>`;
+  if (r) return head + p1 + explore + deleg + measure + joinMsg + now + composer(true, '↓ Latest');
+  return head + `<div class="crumbs"><span class="good">✓</span>Explore <span class="sep">›</span> Delegate <span class="sep">›</span> Measure <span class="sep">›</span> Harness audit <span class="sep">›</span> Mocks<span class="faint" style="margin-left:auto">21m</span></div>` + joinMsg + answer + composer(false);
+}
+page.innerHTML = ({ A, B, C })[opt]();
+</script>
+</body>
+</html>

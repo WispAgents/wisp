@@ -25,6 +25,11 @@ impl Host for CtxHost {
     fn net(&self) -> Option<wisp_kernel::services::NetService> {
         wisp_kernel::services::net(&self.ctx).ok()
     }
+    fn live(&self, session: &str, frames: &[wisp_runtime_core::live::Frame]) {
+        if let Ok(n) = wisp_kernel::services::notify(&self.ctx) {
+            n.notice("live", serde_json::json!({ "session": session, "frames": frames }), Some(&format!("session:{session}")));
+        }
+    }
     fn command(
         &self,
         cmd: &str,

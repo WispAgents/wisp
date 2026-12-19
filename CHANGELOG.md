@@ -7,6 +7,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A new chat feed.** The agent's words stream in as it writes them, for every agent. While it works, the line under
+  the turn says what it's doing now. A finished turn folds its work into one line (*Worked 12s · 5 actions*) above the
+  answer; open it to see each call. A hand-off to subagents is one row: open a subagent there to follow its steps in
+  place, or use the arrow beside it to open its task. A follow-up you send while the agent works shows where it picked
+  it up. Settings → Chat → *Feed* picks Quiet (the default) or Detailed (every call on its own row). It replaces *Tool
+  calls in chat*: if yours was *Show all* you get Detailed, otherwise Quiet. `wisp tui` and `wisp attach` draw turns
+  the same way, and `wisp_session` tells an agent what a task did in a few lines. A long message the agent wrote before
+  its first call stays above the *Worked* line (and `wisp attach` and `wisp_session` give it whole). A finished call
+  is said in the past tense, every verb of it (*Printed .env and ran the tests*). *Worked* counts what ran (a failed
+  call keeps its red mark instead) and doesn't show when no call is in it. Two edits to one file count as one file,
+  and the line under the turn names a call only while it runs. A hand-off names up to three subagents, with how each
+  did and its time, in `wisp attach` too.
+- **Find in a task counts every match.** It used to count steps ("1 of 1" for 148 matches). It now reaches words in
+  the final answer too, scrolls a long command output to the match, and the find bar stays above an opened group.
+- **A question you answered shows your pick.** The option you chose is marked and the others can't be clicked, in
+  `wisp tui` too, where a number key now answers it.
+- **Stop says "Stopping…" until the task has stopped,** not only while the request is sent.
+- **The output of a command that also printed a .env file stays readable.** Only its `KEY=value` lines are hidden; a
+  test's traceback after `cat .env` used to read `••••` on every line, also when the command failed.
+- **Edit figures match the diff.** An edit's `+N −M` counts the lines it really changed, not the context lines; two
+  edits where the second rewrites what the first added count as the diff does (the answer's file card too), and each
+  edit's row shows its own, in `wisp tui` as well. An edit that failed no longer counts as a change and reads
+  *Couldn't edit a.ts*. Paths read from the task's folder in `wisp tui` and `wisp_session` too.
 - **Voice types your words as you speak.** With Voice on, the words show up in the prompt box while you talk (first
   words in about a third of a second) and the rest is in by the time you press Stop, with punctuation. It's wisp's own
   speech engine, running on the computer wisp runs on rather than a cloud service, and it works in every browser (Firefox too)
@@ -14,6 +37,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Voice → *Heard by* switches back to your device's own recognizer. English for now.
 
 ### Fixed
+
+- **A .env value Claude Code read is now hidden when the agent quotes it.** Claude Code's file reader numbers each
+  line, so wisp didn't learn the file's values, and an answer that quoted a key showed it in full. wisp now reads the
+  numbered lines too, and the key shows as `••••`.
 
 - **`/compact` no longer shows as something you said.** After a compaction in a Claude Code task, the transcript showed
   *Compacted* as a message from you. Claude Code's own command output stays out of the conversation again, as it was

@@ -1,7 +1,6 @@
-// Pure conversion of a turn's event log into inline chat / transcript steps, respecting Chat mode's
-// Tool calls in chat (`showAll` | `hideSuccessful` | `hideAll` | `zen`) and Show thinking settings.
+// Pure conversion of a turn's event log into its step rows: every call, error, thought (Show thinking) and message,
+// in order. Find in task searches them (task-find.ts); the feed draws the turn (ADR-0221).
 
-import type { ToolCallVisibility } from './chat-parse.ts';
 import type { TranscriptStepRow } from './TurnTranscript.tsx';
 
 export interface RawTurnEvent {
@@ -34,12 +33,13 @@ type Said = { readonly text: string; readonly seq: number; readonly full?: StepF
 
 export interface ChatStepOpts {
   readonly chatMode: boolean;
-  readonly toolCalls: ToolCallVisibility;
   readonly showThinking: boolean;
   readonly running: boolean;
   /** The final answer's text, or the ways it may be written (the raw answer, its last markdown block): the last
    *  message matching any of them is the answer itself, rendered under the steps, so it isn't shown twice in Chat mode. */
   readonly finalText?: string | readonly (string | undefined)[] | undefined;
+  /** keep the trailing answer, marked `answer` (Find: it's drawn under the feed, not as a step) */
+  readonly keepFinal?: boolean;
   /** Presentation notes (appended in non-chat Transcript mode). */
   readonly notes?: string | undefined;
 }
@@ -52,17 +52,6 @@ const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
 /** Matches the server's activity.rs MAX_TEXT cap (20,000 UTF-16 code units). */
 const MAX_EVENT_TEXT = 20_000;
 
-const hasFinal = (opts: ChatStepOpts): boolean =>
-  (typeof opts.finalText === 'string' ? [opts.finalText] : (opts.finalText ?? [])).some((x) => !!x?.trim());
-
-/** Zen shows no in-between messages, only the answer; but a turn still running, or one that ended with no answer (stopped,
- *  failed), has no answer to show, and the page went blank: there zen keeps the agent's latest message. */
-function zenMessages(out: TranscriptStepRow[], opts: ChatStepOpts): void {
-  if (!opts.chatMode || opts.toolCalls !== 'zen') return;
-  const keep = opts.running || !hasFinal(opts) ? out.findLast((r) => r.kind === 'text') : undefined;
-  for (let i = out.length - 1; i >= 0; i--) if (out[i]?.kind === 'text' && out[i] !== keep) out.splice(i, 1);
-}
-
 /** Drop a trailing text step if it duplicates the final rendered answer (whitespace aside, including MAX_TEXT-clipped events). */
 function dropTrailingFinal(out: TranscriptStepRow[], opts: ChatStepOpts, rawLen?: number): void {
   if (!opts.chatMode || opts.running || !opts.finalText) return;
@@ -72,7 +61,10 @@ function dropTrailingFinal(out: TranscriptStepRow[], opts: ChatStepOpts, rawLen?
   const label = squash(last.label ?? '');
   if (!label) return;
   const clipped = (rawLen ?? (last.label ?? '').length) >= MAX_EVENT_TEXT;
-  if (finals.some((f) => f === label || (clipped && f.startsWith(label)))) out.pop();
+  if (!finals.some((f) => f === label || (clipped && f.startsWith(label)))) return;
+  out.pop();
+  // Find keeps it as the answer drawn under the feed (its anchor `answer`, TurnView): a word there is a hit (QA #11)
+  if (opts.keepFinal) out.push({ kind: 'text', label: last.label ?? '', answer: true });
 }
 
 /** A failed call's error by the call it ends (audit F3): the call's row shows it as its output, marked failed, instead
@@ -195,14 +187,13 @@ export function buildChatSteps(
 
   const outMap = outputs ?? EMPTY_SAID;
   const errMap = errors ?? EMPTY_SAID;
-  const lastToolSeq = opts.running ? findLastOpenToolSeq(relevant, outMap, errMap) : -1;
   const out: TranscriptStepRow[] = [];
   let lastTextRawLen: number | undefined;
   for (let i = 0; i < relevant.length; i++) {
     const e = relevant[i]!;
     const k = kindOf(e);
     if (k === 'tool_error') {
-      // Errors always show in every visibility mode (matches t3code); one that names its call is that call's row.
+      // an error that names its call is that call's row
       if (e.body?.callId && errMap.has(e.body.callId)) continue;
       out.push(errorRow(e));
       continue;
@@ -210,7 +201,6 @@ export function buildChatSteps(
     if (k === 'thinking') {
       const full = (e.body?.text ?? '').trim();
       if (!full || !opts.showThinking) continue;
-      if (opts.chatMode && opts.toolCalls === 'zen') continue;
       const summary = firstLine(full) || 'Thought';
       out.push({ kind: 'thinking', label: summary, out: full, seq: e.seq });
       continue;
@@ -224,44 +214,15 @@ export function buildChatSteps(
       out.push({ kind: 'text', label: msg, seq: e.seq });
       continue;
     }
-    // k === 'tool'
-    const cid = e.body?.callId;
-    const o = cid ? outMap.get(cid) : undefined;
-    const failed = !!cid && errMap.has(cid);
-    const active = opts.running && e.seq === lastToolSeq && !e.body?.output && !o;
-    const toolKind = e.body?.tool ?? 'tool';
-    // a failed call is its error's row: shown wherever errors are
-    // agent steps stay in every view but Zen; wisp's own hand-offs stay in Zen too, as their subagents show on them
-    // your words in the turn (an answer, a follow-up that joined it: ADR-0217) are the conversation, not a call: every
-    // view but Zen shows them
-    const yours = (toolKind === 'answer' || toolKind === 'ask') && opts.toolCalls !== 'zen';
-    if (opts.chatMode && !failed && !yours && !(toolKind === 'agent' && (opts.toolCalls !== 'zen' || isHandoff(e))) && !keepTool(opts.toolCalls, active)) continue;
+    // k === 'tool': every call (a failed one is its error's row)
     out.push(toolRow(e, outMap, errMap));
   }
 
-  zenMessages(out, opts);
   dropTrailingFinal(out, opts, lastTextRawLen);
   if (!opts.chatMode && opts.notes) {
     out.push({ kind: 'text', label: opts.notes });
   }
   return out;
-}
-
-function findLastOpenToolSeq(events: readonly RawTurnEvent[], outputs: ReadonlyMap<string, unknown>, errors: ReadonlyMap<string, unknown>): number {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i];
-    // your words in the turn (an answer, a follow-up that joined it: ADR-0217) are no call under way
-    if (!e || kindOf(e) !== 'tool' || e.body?.tool === 'answer' || e.body?.tool === 'ask') continue;
-    const done = Boolean(e.body?.output) || (e.body?.callId ? outputs.has(e.body.callId) || errors.has(e.body.callId) : false);
-    if (!done) return e.seq;
-  }
-  return -1;
-}
-
-function keepTool(vis: ToolCallVisibility, active: boolean): boolean {
-  if (vis === 'showAll') return true;
-  if (vis === 'hideSuccessful') return active;
-  return false;
 }
 
 function filterFallback(activity: readonly TranscriptStepRow[], opts: ChatStepOpts): TranscriptStepRow[] {
@@ -270,16 +231,11 @@ function filterFallback(activity: readonly TranscriptStepRow[], opts: ChatStepOp
     if (a.kind === 'error' || a.bad) {
       out.push(a);
     } else if (a.kind === 'thinking') {
-      if (opts.showThinking && (!opts.chatMode || opts.toolCalls !== 'zen')) out.push(a);
-    } else if (a.kind === 'text') {
-      out.push(a);
-    } else if (a.kind === 'agent') {
-      if (!opts.chatMode || opts.toolCalls !== 'zen') out.push(a);
-    } else if (!opts.chatMode || opts.toolCalls === 'showAll') {
+      if (opts.showThinking) out.push(a);
+    } else {
       out.push(a);
     }
   }
-  zenMessages(out, opts);
   dropTrailingFinal(out, opts);
   if (!opts.chatMode && opts.notes) out.push({ kind: 'text', label: opts.notes });
   return out;

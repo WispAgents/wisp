@@ -171,6 +171,8 @@ line_fields! {
     /// a user line echoed back as the CLI takes it (`--replay-user-messages`, ADR-0217)
     #[serde(rename = "isReplay", borrow)] is_replay: Option<&'a RawValue>,
     #[serde(borrow)] message: Lenient<Msg<'a>>,
+    /// a `stream_event` line's API event (`--include-partial-messages`, ADR-0221 §2)
+    #[serde(borrow)] event: Option<&'a RawValue>,
     #[serde(borrow)] parent_tool_use_id: Option<&'a RawValue>,
     #[serde(borrow)] error: Option<&'a RawValue>,
     tool_use_result: Option<ToolUseResult>,

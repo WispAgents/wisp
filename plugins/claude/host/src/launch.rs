@@ -260,7 +260,9 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
         args.push("--add-dir".into());
         args.extend(dirs);
     }
-    args.push("--verbose".into()); // ends the variadic flags above
+    // `--verbose` ends the variadic flags above; ADR-0221 §2: a streaming run also gets the prose and thoughts as
+    // they're written (`stream_event` lines), not only each whole message
+    args.extend(std::iter::once("--verbose").chain(run.stream.then_some("--include-partial-messages")).map(str::to_owned));
     let mut env = std::collections::BTreeMap::new();
     // Claude Code gives up on an HTTP MCP call after 60 s ("The operation timed out."): `ask_user`, `delegate` and a
     // waiting `wisp_launch` wait far longer, and an answer sent after that reached no one (v1 claude.js set it too)
@@ -362,6 +364,13 @@ mod tests {
         assert_eq!(l.stdin, Stdin::Bytes(b"fix the login".to_vec()));
         assert_eq!(l.cwd, "/w");
         assert!(l.env_remove.iter().any(|k| k == "CLAUDECODE"));
+    }
+
+    #[test]
+    fn a_streaming_run_asks_for_partial_messages() {
+        let l = launch(&HarnessRun { stream: true, ..run() }, "claude");
+        assert_eq!(l.args.last().map(String::as_str), Some("--include-partial-messages"));
+        assert!(!launch(&run(), "claude").args.iter().any(|a| a == "--include-partial-messages"));
     }
 
     #[test]

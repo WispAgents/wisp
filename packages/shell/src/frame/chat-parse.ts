@@ -2,15 +2,11 @@
 
 import type { SendShortcut } from '@wisp/ui';
 
-export type ToolCallVisibility = 'showAll' | 'hideSuccessful' | 'hideAll' | 'zen';
 export type ChatWidth = 'comfortable' | 'wide' | 'full';
 export type TimeFormat = 'locale' | '12-hour' | '24-hour';
 
 // Chat mode is on by default: only an explicit 'off' / false brings back the Cards view
 export const asChatMode = (v: unknown): boolean => v !== 'off' && v !== false;
-
-export const asToolCallVisibility = (v: unknown): ToolCallVisibility =>
-  v === 'hideSuccessful' || v === 'hideAll' || v === 'zen' ? v : 'showAll';
 
 export const asShowThinking = (v: unknown): boolean => v !== false && v !== 'off';
 

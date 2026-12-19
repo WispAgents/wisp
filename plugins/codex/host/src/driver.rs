@@ -174,6 +174,9 @@ impl RunDriver for AppDriver {
                 other => return self.kit.on(other, now_ms, sys, out).await,
             }
             out.writes.append(&mut step.writes);
+            for (text, thinking) in step.deltas {
+                out.emit(HarnessEvent::Delta { text, thinking });
+            }
             for l in &step.lines {
                 self.kit.on(ParserInput::Stdout(l), now_ms, sys, out).await;
             }
