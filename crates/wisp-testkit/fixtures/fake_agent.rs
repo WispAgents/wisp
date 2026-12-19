@@ -608,7 +608,10 @@ fn main() {
         prompt = std::fs::read_to_string(argv.get(i + 1).map_or("", String::as_str)).unwrap_or_default();
     }
     record(&name, &argv, &prompt);
-    let run = !prompt.trim().is_empty();
+    // Claude's context probe (`claude -p /context`, ADR-0208) is answered by the CLI itself: no model, no tools, so no
+    // edit. As a run it re-wrote math.js in the task's folder whenever it landed (after its first turn), which left a
+    // factory build's worktree dirty after its check had cleaned it (serve_factory stop_and_delete_..., Windows)
+    let run = !prompt.trim().is_empty() && prompt.trim() != "/context";
     if run && let Some(f) = env("FAKE_GRANDCHILD") {
         grandchild(&f);
     }

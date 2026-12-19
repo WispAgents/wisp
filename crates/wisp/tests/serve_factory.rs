@@ -431,9 +431,10 @@ async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() 
     let pids = temp("serve-factory-stop-files");
     // the build's edit set aside first, so its worktree holds no work and a delete may take it (one with work stays)
     let check = |n: &str| format!("git stash -u -q; echo $$ > '{}'; exec sleep 60", pids.join(n).display());
-    let (_dir, repo, serve, api) = with_factories(
+    // the factory's own account of the delete (why it kept a worktree), for a failure to show
+    let (dir, repo, serve, api) = with_factories(
         "serve-factory-stop",
-        &[],
+        &[("WISP_LOG", "warn,wisp_factory=info")],
         json!({ "slow": { "stations": { "build": {}, "checks": { "run": [check("a")] } } }, "slower": { "stations": { "build": {}, "checks": { "run": [check("b")] } } } }),
     )
     .await;
@@ -478,9 +479,16 @@ async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() 
         }
         assert!(
             at.elapsed() < Duration::from_secs(20),
-            "after the delete: station gone {gone}, check alive {}, worktree there {}",
+            "after the delete: station gone {gone}, check alive {}, worktree there {}\nits status: {}\n{}",
             alive(&pid),
-            Path::new(&tree).exists()
+            Path::new(&tree).exists(),
+            if Path::new(&tree).exists() { git(Path::new(&tree), &["status", "--porcelain"]) } else { String::new() },
+            std::fs::read_to_string(dir.join("serve.log"))
+                .unwrap_or_default()
+                .lines()
+                .filter(|l| l.contains("factory"))
+                .collect::<Vec<_>>()
+                .join("\n")
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
