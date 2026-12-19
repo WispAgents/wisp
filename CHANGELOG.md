@@ -5,14 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Fixed
-
-- **A grid that's failing says so when you sign in.** When the grid answered with a server error (grid.trywisp.dev's
-  disk filled up on 2026-12-18), signing in on the phone, the app, the web page or `wisp cloud login` said *isn't a
-  wisp Grid*, as if the address were wrong. It now says the grid *is having trouble right now* and to try again in a
-  few minutes.
-
-## [1.0.0-alpha.44] - 2026-12-18
+## [1.0.0-alpha.45] - 2026-12-19
 
 ### Added
 
@@ -39,6 +32,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   edits where the second rewrites what the first added count as the diff does (the answer's file card too), and each
   edit's row shows its own, in `wisp tui` as well. An edit that failed no longer counts as a change and reads
   *Couldn't edit a.ts*. Paths read from the task's folder in `wisp tui` and `wisp_session` too.
+
+### Fixed
+
+- **A grid that's failing says so when you sign in.** When the grid answered with a server error (grid.trywisp.dev's
+  disk filled up on 2026-12-18), signing in on the phone, the app, the web page or `wisp cloud login` said *isn't a
+  wisp Grid*, as if the address were wrong. It now says the grid *is having trouble right now* and to try again in a
+  few minutes.
+
+## [1.0.0-alpha.44] - 2026-12-18
+
+### Added
+
 - **Voice types your words as you speak.** With Voice on, the words show up in the prompt box while you talk (first
   words in about a third of a second) and the rest is in by the time you press Stop, with punctuation. It's wisp's own
   speech engine, running on the computer wisp runs on rather than a cloud service, and it works in every browser (Firefox too)
