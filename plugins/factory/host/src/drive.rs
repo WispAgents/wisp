@@ -664,14 +664,29 @@ pub(crate) async fn delete_stations(ctx: &Ctx, st: &State, run: &str) {
     }
     let call = ctx.root_call();
     let a = r::SlotsArgs { plugins: vec![EXT.into()], all: false, having: vec![run.to_owned()] };
-    let Ok(found) = ctx.run::<r::Slots>(&call, a).await else { return };
-    for t in found.into_iter().filter(|t| t.ext.get(EXT).and_then(|v| v.get("run")).and_then(Value::as_str) == Some(run)) {
+    let found = match ctx.run::<r::Slots>(&call, a).await {
+        Ok(f) => f,
+        Err(err) => {
+            tracing::warn!(error = %err.message, run, "factory: a deleted run's stations couldn't be read");
+            return;
+        }
+    };
+    let stations: Vec<_> =
+        found.into_iter().filter(|t| t.ext.get(EXT).and_then(|v| v.get("run")).and_then(Value::as_str) == Some(run)).collect();
+    tracing::info!(
+        run,
+        stations = stations.len(),
+        still_checking = lock(&st.checking).contains(run),
+        "factory: a deleted run's stations go"
+    );
+    for t in stations {
         // its worktree first (a build's): removed as the worktrees plugin removes one, never with work in it (that one
         // stays, as Merge keeps it, for Worktrees to show)
         if let Ok(s) = get(ctx, &call, t.id.as_str()).await
             && let Some(w) =
                 s.ext.get("wisp.worktrees").and_then(|w| serde_json::from_value::<wisp_worktrees_api::Worktree>(w.clone()).ok())
         {
+            let path = w.path.clone();
             let a = wisp_worktrees_api::RemoveArgs { worktree: w, opts: wisp_worktrees_api::RemoveOpts::default() };
             match ctx.run::<wisp_worktrees_api::Remove>(&call, a).await {
                 Ok(r) if !r.removed => {
@@ -684,7 +699,7 @@ pub(crate) async fn delete_stations(ctx: &Ctx, st: &State, run: &str) {
                         "factory: a deleted run's worktree kept"
                     );
                 }
-                Ok(_) => {}
+                Ok(_) => tracing::info!(task = t.id.as_str(), path = path.as_str(), "factory: a deleted run's worktree removed"),
                 Err(err) => tracing::warn!(error = %err.message, task = t.id.as_str(), "factory: worktrees.remove"),
             }
         }

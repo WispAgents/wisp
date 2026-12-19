@@ -446,7 +446,7 @@ async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() 
     // the factory's and the worktrees' own account of the delete, for a failure to show (Windows kept the worktree)
     let (dir, repo, serve, api) = with_factories(
         "serve-factory-stop",
-        &[("RUST_LOG", "warn,wisp_factory=info,wisp_worktrees=info,wisp_git=info")],
+        &[("WISP_LOG", "warn,wisp_factory=info,wisp_worktrees=info,wisp_git=info")],
         json!({ "slow": { "stations": { "build": {}, "checks": { "run": [check("a")] } } }, "slower": { "stations": { "build": {}, "checks": { "run": [check("b")] } } } }),
     )
     .await;
