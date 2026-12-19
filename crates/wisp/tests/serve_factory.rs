@@ -390,6 +390,18 @@ async fn pid_in(file: &Path) -> String {
     }
 }
 
+/// TMP (#1552): the sh, sleep and git processes still running (Windows), for the failure message.
+fn tasks_left() -> String {
+    if !cfg!(windows) {
+        return String::new();
+    }
+    let out = Command::new("tasklist").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    out.lines()
+        .filter(|l| ["sh.exe", "bash.exe", "sleep.exe", "git.exe"].iter().any(|n| l.to_ascii_lowercase().starts_with(n)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn alive(pid: &str) -> bool {
     Command::new("kill").args(["-0", pid.trim()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
@@ -459,37 +471,45 @@ async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() 
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     // delete: the check dies, the stations' tasks and the build's worktree go
-    let id = api
-        .cmd("runtime.create", json!({ "prompt": "Fix it again", "cwd": repo, "agent": "claude", "worktree": true, "factory": "slower" }))
-        .await["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let run = until_run(&api, &id, "the check runs", |v| v["station"] == "checks").await;
-    let build = station(&run, "build")["tasks"][0].as_str().unwrap().to_owned();
-    let tree = api.cmd("runtime.get", json!({ "id": build })).await["ext"]["wisp.worktrees"]["path"].as_str().unwrap().to_owned();
-    assert!(Path::new(&tree).is_dir());
-    let pid = pid_in(&pids.join("b")).await;
-    api.cmd("runtime.delete", json!({ "id": id })).await;
-    let at = Instant::now();
-    loop {
-        let gone = api.try_cmd("runtime.get", json!({ "id": build })).await["ok"] == false;
-        if gone && !alive(&pid) && !Path::new(&tree).exists() {
-            break;
+    // TMP (#1552): repeated to catch the Windows failure with its log; reverted before merge
+    for round in 0..8 {
+        let _ = std::fs::remove_file(pids.join("b"));
+        let id = api
+            .cmd(
+                "runtime.create",
+                json!({ "prompt": "Fix it again", "cwd": repo, "agent": "claude", "worktree": true, "factory": "slower" }),
+            )
+            .await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let run = until_run(&api, &id, "the check runs", |v| v["station"] == "checks").await;
+        let build = station(&run, "build")["tasks"][0].as_str().unwrap().to_owned();
+        let tree = api.cmd("runtime.get", json!({ "id": build })).await["ext"]["wisp.worktrees"]["path"].as_str().unwrap().to_owned();
+        assert!(Path::new(&tree).is_dir());
+        let pid = pid_in(&pids.join("b")).await;
+        api.cmd("runtime.delete", json!({ "id": id })).await;
+        let at = Instant::now();
+        loop {
+            let gone = api.try_cmd("runtime.get", json!({ "id": build })).await["ok"] == false;
+            if gone && !alive(&pid) && !Path::new(&tree).exists() {
+                break;
+            }
+            assert!(
+                at.elapsed() < Duration::from_secs(20),
+                "TMP round {round}: after the delete: station gone {gone}, check alive {}, worktree there {}\nprocesses: {}\n{}",
+                alive(&pid),
+                Path::new(&tree).exists(),
+                tasks_left(),
+                std::fs::read_to_string(dir.join("serve.log"))
+                    .unwrap_or_default()
+                    .lines()
+                    .filter(|l| l.contains("factory") || l.contains("worktree"))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        assert!(
-            at.elapsed() < Duration::from_secs(20),
-            "after the delete: station gone {gone}, check alive {}, worktree there {}\n{}",
-            alive(&pid),
-            Path::new(&tree).exists(),
-            std::fs::read_to_string(dir.join("serve.log"))
-                .unwrap_or_default()
-                .lines()
-                .filter(|l| l.contains("factory") || l.contains("worktree"))
-                .collect::<Vec<_>>()
-                .join("\n")
-        );
-        tokio::time::sleep(Duration::from_millis(100)).await;
     }
     drop(serve);
     let _ = std::fs::remove_dir_all(pids);
