@@ -18,26 +18,26 @@ import './i18n/lazy.ts';
 
 export default function RunDock(props: ExtensionProps): JSX.Element {
   const key = (): EntityKey | undefined => (props.id ?? props.session?.()?.id) as EntityKey | undefined;
-  const phone = useShell().platform.phone;
   return (
     <Show when={key()} keyed>
-      {(k) => <Dock client={props.client} k={k} phone={phone} />}
+      {(k) => <Dock client={props.client} k={k} />}
     </Show>
   );
 }
 
-function Dock(props: { readonly client: PluginClient; readonly k: EntityKey; readonly phone: boolean }): JSX.Element {
+function Dock(props: { readonly client: PluginClient; readonly k: EntityKey }): JSX.Element {
+  const phone = useShell().platform.phone;
   const s = useSession(props.client, () => props.k);
   const [open, setOpen] = createSignal(false);
   // a phone's PR line carries the runs whenever it shows; a desktop's PR card stays in the details, so the runs keep theirs
-  const own = (): boolean => !props.phone || prsOf(s()).length === 0 || !!s()?.shipping;
+  const own = (): boolean => !phone || prsOf(s()).length === 0 || !!s()?.shipping;
   const line = createMemo(() => {
     const cur = s();
     return dockLine(t, cur && { ...cur, pr: null, also: [], prs: [] });
   });
   return (
     <Show when={own() && line().runs > 0}>
-      <DockChips part={props.phone ? 'ship.runDock' : 'ship.runDock.narrow'} label={line().label} chips={line().shown} more={line().more} onOpen={() => setOpen(true)} />
+      <DockChips part={phone ? 'ship.runDock' : 'ship.runDock.narrow'} label={line().label} chips={line().shown} more={line().more} onOpen={() => setOpen(true)} />
       <Sheet title={t('wisp.ship.runs.title')} open={open()} onOpenChange={setOpen} part="ship.runDock.sheet">
         <Runs client={props.client} k={props.k} />
       </Sheet>
