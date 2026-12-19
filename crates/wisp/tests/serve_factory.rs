@@ -390,35 +390,6 @@ async fn pid_in(file: &Path) -> String {
     }
 }
 
-/// TMP (#1552): the sh, sleep and git processes still running (Windows), for the failure message.
-fn tasks_left() -> String {
-    if !cfg!(windows) {
-        return String::new();
-    }
-    let out = Command::new("tasklist").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-    out.lines()
-        .filter(|l| ["sh.exe", "bash.exe", "sleep.exe", "git.exe"].iter().any(|n| l.to_ascii_lowercase().starts_with(n)))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// TMP (#1552): every fake-agent run whose folder is `tree`: when it started (ns), its argv and prompt's start.
-fn fake_runs_in(rec: &Path, tree: &str) -> String {
-    let leaf = Path::new(tree).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut out = Vec::new();
-    for name in ["claude", "codex"] {
-        for l in std::fs::read_to_string(rec.join(format!("{name}.jsonl"))).unwrap_or_default().lines() {
-            let v: Value = serde_json::from_str(l).unwrap_or_default();
-            if v["cwd"].as_str().is_some_and(|c| c.contains(&leaf)) {
-                let at = v["live"].as_str().and_then(|p| p.rsplit('.').next()).unwrap_or_default().to_owned();
-                let prompt: String = v["stdin"].as_str().unwrap_or_default().chars().take(120).collect();
-                out.push(format!("{name} at {at} pid {} argv {} prompt {prompt:?}", v["pid"], v["argv"]));
-            }
-        }
-    }
-    out.join("\n")
-}
-
 fn alive(pid: &str) -> bool {
     Command::new("kill").args(["-0", pid.trim()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
@@ -458,20 +429,12 @@ async fn checks_ask_first_after_a_build_that_needed_approvals_and_never_see_wisp
 #[tokio::test(flavor = "multi_thread")]
 async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() {
     let pids = temp("serve-factory-stop-files");
-    // the build's edit set aside first, so its worktree holds no work and a delete may take it (one with work stays).
-    // Until the folder is clean: a stash can fail (Windows, a git wisp runs there holding the index), and the worktree
-    // then rightly stays for its work (Windows main, 2026-12-19: kept with dirty=1)
-    let check = |n: &str| {
-        format!(
-            "until git stash -u -q && test -z \"$(git status --porcelain)\"; do sleep 0.2; done; date +%s%N > '{}.clean'; echo $$ > '{}'; exec sleep 60",
-            pids.join(n).display(),
-            pids.join(n).display()
-        )
-    };
-    // the factory's and the worktrees' own account of the delete, for a failure to show (Windows kept the worktree)
+    // the build's edit set aside first, so its worktree holds no work and a delete may take it (one with work stays)
+    let check = |n: &str| format!("git stash -u -q; echo $$ > '{}'; exec sleep 60", pids.join(n).display());
+    // the factory's own account of the delete (why it kept a worktree), for a failure to show
     let (dir, repo, serve, api) = with_factories(
         "serve-factory-stop",
-        &[("WISP_LOG", "warn,wisp_factory=info,wisp_worktrees=info,wisp_git=info"), ("FAKE_RECORD", pids.join("rec").to_str().unwrap())],
+        &[("WISP_LOG", "warn,wisp_factory=info")],
         json!({ "slow": { "stations": { "build": {}, "checks": { "run": [check("a")] } } }, "slower": { "stations": { "build": {}, "checks": { "run": [check("b")] } } } }),
     )
     .await;
@@ -496,58 +459,38 @@ async fn stop_and_delete_kill_a_running_check_and_take_the_stations_with_them() 
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     // delete: the check dies, the stations' tasks and the build's worktree go
-    // TMP (#1552): repeated to catch the Windows failure with its log; reverted before merge
-    for round in 0..24 {
-        let _ = std::fs::remove_file(pids.join("b"));
-        let id = api
-            .cmd(
-                "runtime.create",
-                json!({ "prompt": "Fix it again", "cwd": repo, "agent": "claude", "worktree": true, "factory": "slower" }),
-            )
-            .await["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let run = until_run(&api, &id, "the check runs", |v| v["station"] == "checks").await;
-        let build = station(&run, "build")["tasks"][0].as_str().unwrap().to_owned();
-        let tree = api.cmd("runtime.get", json!({ "id": build })).await["ext"]["wisp.worktrees"]["path"].as_str().unwrap().to_owned();
-        assert!(Path::new(&tree).is_dir());
-        let pid = pid_in(&pids.join("b")).await;
-        api.cmd("runtime.delete", json!({ "id": id })).await;
-        let at = Instant::now();
-        loop {
-            let gone = api.try_cmd("runtime.get", json!({ "id": build })).await["ok"] == false;
-            if gone && !alive(&pid) && !Path::new(&tree).exists() {
-                break;
-            }
-            assert!(
-                at.elapsed() < Duration::from_secs(20),
-                "TMP round {round}: after the delete: station gone {gone}, check alive {}, worktree there {}\nprocesses: {}\nstatus: {}\ndiff: {}\nclean at: {}\nfake runs in it:\n{}\n{}",
-                alive(&pid),
-                Path::new(&tree).exists(),
-                tasks_left(),
-                if Path::new(&tree).exists() {
-                    git(Path::new(&tree), &["status", "--porcelain", "--ignored", "-uall"])
-                } else {
-                    String::new()
-                },
-                if Path::new(&tree).exists() {
-                    git(Path::new(&tree), &["diff", "--stat", "--ignore-cr-at-eol"])
-                        + &git(Path::new(&tree), &["diff"]).chars().take(1500).collect::<String>()
-                } else {
-                    String::new()
-                },
-                std::fs::read_to_string(pids.join("b.clean")).unwrap_or_default(),
-                fake_runs_in(&pids.join("rec"), &tree),
-                std::fs::read_to_string(dir.join("serve.log"))
-                    .unwrap_or_default()
-                    .lines()
-                    .filter(|l| l.contains("factory") || l.contains("worktree"))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            );
-            tokio::time::sleep(Duration::from_millis(100)).await;
+    let id = api
+        .cmd("runtime.create", json!({ "prompt": "Fix it again", "cwd": repo, "agent": "claude", "worktree": true, "factory": "slower" }))
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let run = until_run(&api, &id, "the check runs", |v| v["station"] == "checks").await;
+    let build = station(&run, "build")["tasks"][0].as_str().unwrap().to_owned();
+    let tree = api.cmd("runtime.get", json!({ "id": build })).await["ext"]["wisp.worktrees"]["path"].as_str().unwrap().to_owned();
+    assert!(Path::new(&tree).is_dir());
+    let pid = pid_in(&pids.join("b")).await;
+    api.cmd("runtime.delete", json!({ "id": id })).await;
+    let at = Instant::now();
+    loop {
+        let gone = api.try_cmd("runtime.get", json!({ "id": build })).await["ok"] == false;
+        if gone && !alive(&pid) && !Path::new(&tree).exists() {
+            break;
         }
+        assert!(
+            at.elapsed() < Duration::from_secs(20),
+            "after the delete: station gone {gone}, check alive {}, worktree there {}\nits status: {}\n{}",
+            alive(&pid),
+            Path::new(&tree).exists(),
+            if Path::new(&tree).exists() { git(Path::new(&tree), &["status", "--porcelain"]) } else { String::new() },
+            std::fs::read_to_string(dir.join("serve.log"))
+                .unwrap_or_default()
+                .lines()
+                .filter(|l| l.contains("factory"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
     drop(serve);
     let _ = std::fs::remove_dir_all(pids);

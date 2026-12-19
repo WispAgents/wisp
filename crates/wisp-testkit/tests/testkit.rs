@@ -197,6 +197,23 @@ fn the_fake_harness_plays_claude_and_codex() {
     assert!(err.contains("failed on purpose"));
 }
 
+/// Claude's context probe (`claude -p /context`, ADR-0208) is answered by the CLI itself: the fake edits nothing for it.
+/// It used to edit math.js as a run, and a probe that landed after a factory check had cleaned the build's worktree
+/// left it dirty, so a delete kept it (`serve_factory` `stop_and_delete_...`, red on Windows).
+#[test]
+fn the_context_probe_edits_nothing() {
+    let d = tmp("probe");
+    let bin = d.join("bin");
+    install_fakes(&bin, &["claude"]);
+    let work = d.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(work.join("math.js"), "export const add = (a, b) => a - b;\n").unwrap();
+    let (code, out, _) = run(&bin.join("claude"), &["-p", "--output-format", "stream-json"], &work, "/context", &[]);
+    assert_eq!(code, 0);
+    assert_eq!(out.lines().last().map(|l| serde_json::from_str::<Value>(l).unwrap()["type"].clone()), Some(Value::from("result")));
+    assert_eq!(std::fs::read_to_string(work.join("math.js")).unwrap(), "export const add = (a, b) => a - b;\n");
+}
+
 /// `FAKE_STREAM` (spikes/server-budgets' running tasks): stamped assistant text at the rate asked, each line the length
 /// asked, paced from the run's start, then the turn ends as usual; a detect probe (no prompt) streams nothing.
 #[test]
