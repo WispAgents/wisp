@@ -12,6 +12,7 @@ pub mod app;
 pub mod commands;
 pub mod composer;
 pub mod draw;
+mod feed_draw;
 pub mod follow;
 pub mod keys;
 pub mod mention;
@@ -434,7 +435,11 @@ pub async fn run(c: &Client, cwd: &str) -> Result<i32> {
                 Err(e) => break Err(e),
             },
             got = async { match task.as_mut() { Some(t) => t.next().await, None => std::future::pending().await } } => match got {
-                Ok(got) => { fold_task(&mut app, got); dirty = true; }
+                Ok(got) => {
+                    let live = task.as_mut().map(Conn::take_live).unwrap_or_default();
+                    fold_task(&mut app, got, live);
+                    dirty = true;
+                }
                 Err(e) => { app.toast(e.to_string(), true); task = None; }
             },
             d = done.recv() => if let Some((then, r)) = d {
@@ -499,7 +504,7 @@ async fn watch(c: &Client, app: &mut App, id: Option<String>) -> Option<Conn> {
     let topics = [wisp_runtime_api::session_topic(&id), format!("{}/all", wisp_runtime_api::session_topic(&id))];
     let mut conn = Conn::new(c, &topics);
     match conn.start().await {
-        Ok(got) => fold_task(app, got),
+        Ok(got) => fold_task(app, got, conn.take_live()),
         Err(e) => app.toast(e.to_string(), true),
     }
     Some(conn)
@@ -526,13 +531,17 @@ fn fold_list(app: &mut App, got: Vec<Got>) -> Vec<String> {
     changed
 }
 
-fn fold_task(app: &mut App, got: Vec<Got>) {
+/// The open task's rows, and the text its harness is writing now (`live`: its `live` notices' data, ADR-0221 §2).
+fn fold_task(app: &mut App, got: Vec<Got>, live: Vec<serde_json::Value>) {
     let Some(t) = app.open.as_mut() else { return };
     for g in got {
         match g {
             Got::Snapshot(rows) => t.snapshot(rows),
             Got::Ops(ops) => t.ops(ops),
         }
+    }
+    for d in live {
+        t.live = wisp_runtime_api::feed_words::LiveText::frames(t.live.take(), &d, &t.task);
     }
     app.task_mode_came();
 }

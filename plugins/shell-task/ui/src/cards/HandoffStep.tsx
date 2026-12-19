@@ -5,8 +5,8 @@
 // are done; a click keeps it as you left it (owner's pick A, 2026-12-11: the card at the turn's foot is gone).
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import { entityKey, ownerOf, type EntityKey } from '@wisp/client';
-import { Avatar, AvatarStack, ListRow, Pill, Stack, StepSummary, TeamPlace, TeamTime, TimelineStep, useSignal } from '@wisp/ui';
-import type { ExtensionProps, TurnStepRef } from '@wisp/shell';
+import { Avatar, AvatarStack, IconButton, ListRow, Pill, Stack, StepSummary, TeamPlace, TeamTime, Text, TimelineStep, useSignal } from '@wisp/ui';
+import { SubtaskFeed, type ExtensionProps, type TurnStepRef } from '@wisp/shell';
 import { useShell } from '../shell.ts';
 import '../i18n/lazy.ts';
 import { delegationRows, delegationTime, handoffOpens, handoffRecords, handoffTally, handoffTime, type DelegationSessionLike } from './delegations.ts';
@@ -47,10 +47,20 @@ export default function HandoffStep(props: ExtensionProps): JSX.Element {
   const open = (): boolean => picked() ?? handoffOpens(rows());
   const label = (): string => {
     const r = rows();
-    return r.length === 1 ? t('shell-task.handoff.one', { name: r[0]?.name ?? '' }) : t('shell-task.handoff.other', { n: r.length });
+    // up to three named, as the text frontends say it (QA r3: "2 subagents" here, "a, b" in the TUI and attach)
+    return r.length >= 1 && r.length <= 3 ? t('shell-task.handoff.one', { name: r.map((x) => x.name).join(', ') }) : t('shell-task.handoff.other', { n: r.length });
   };
   const openTask = (sessionId: string): void => {
     shell.navigate({ t: 'openTask', id: entityKey(ownerOf(turnKey), sessionId) as never });
+  };
+  // a subagent's row opens its feed here, one level deep (ADR-0221 §4); its task is the arrow beside it
+  const [inline, setInline] = createSignal<ReadonlySet<string>>(new Set());
+  const toggleInline = (id: string): void => {
+    const next = new Set(inline());
+    if (!next.delete(id)) next.add(id);
+    setInline(next);
+    // a card the reader opened a subagent in never folds under them when the last one is done
+    setPicked(true);
   };
   const summary = (): JSX.Element => {
     const ms = handoffTime(rows(), now());
@@ -67,6 +77,14 @@ export default function HandoffStep(props: ExtensionProps): JSX.Element {
         <Show when={ms !== undefined}>
           <TeamTime part="turn.handoff.time" ms={ms ?? 0} />
         </Show>
+        {/* folded, it still says what the one at work does now, as the mocks do (QA #15) */}
+        <Show when={!open() && rows().find((r) => r.doing)?.doing}>
+          {(d) => (
+            <Text size="sm" tone="accent-ink" truncate part="turn.handoff.doing">
+              {d()}
+            </Text>
+          )}
+        </Show>
       </StepSummary>
     );
   };
@@ -75,7 +93,7 @@ export default function HandoffStep(props: ExtensionProps): JSX.Element {
       <For each={rows()}>
         {(r) => {
           const ms = (): number | undefined => delegationTime(r, now());
-          return (
+          const row = (): JSX.Element => (
             <ListRow
               part="turn.delegation"
               title={r.name}
@@ -93,8 +111,17 @@ export default function HandoffStep(props: ExtensionProps): JSX.Element {
                 </Pill>
               }
               {...(ms() !== undefined && { time: <TeamTime part="turn.delegation.time" ms={ms() ?? 0} /> })}
-              {...(r.openable && { onOpen: () => openTask(r.id) })}
+              {...(r.openable && { onOpen: () => toggleInline(r.id) })}
+              {...(r.openable && { actions: <IconButton part="turn.delegation.openTask" icon="arrow" variant="ghost" size="sm" label={t('shell-task.handoff.openTask')} onClick={() => openTask(r.id)} /> })}
             />
+          );
+          return (
+            <>
+              {row()}
+              <Show when={inline().has(r.id)}>
+                <SubtaskFeed task={entityKey(ownerOf(turnKey), r.id)} />
+              </Show>
+            </>
           );
         }}
       </For>

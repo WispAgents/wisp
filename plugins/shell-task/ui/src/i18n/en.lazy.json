@@ -61,6 +61,7 @@
   "shell-task.delegations.blocked": "Blocked",
   "shell-task.delegations.partial": "Partly done",
   "shell-task.handoff.one": "Handed off to {name}",
+  "shell-task.handoff.openTask": "Open its task",
   "shell-task.handoff.other": "Handed off to {n} subagents",
   "shell-task.handoff.working": "{n} working",
   "shell-task.handoff.asking": "{n} asking",

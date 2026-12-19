@@ -1,0 +1,83 @@
+[
+  {
+    "id": 201,
+    "kind": "worked",
+    "status": "done",
+    "items": [
+      201,
+      212
+    ],
+    "counts": [
+      {
+        "tool": "run",
+        "n": 1
+      }
+    ],
+    "t": 1000,
+    "end": 10000
+  },
+  {
+    "id": 202,
+    "kind": "subagent",
+    "status": "done",
+    "items": [
+      202,
+      203
+    ],
+    "t": 2000,
+    "end": 9000
+  },
+  {
+    "id": 204,
+    "kind": "subagent",
+    "status": "done",
+    "items": [
+      204
+    ],
+    "t": 3000,
+    "end": 7500,
+    "children": [
+      {
+        "id": 205,
+        "kind": "worked",
+        "status": "done",
+        "items": [
+          205,
+          207
+        ],
+        "counts": [
+          {
+            "tool": "read",
+            "n": 1
+          },
+          {
+            "tool": "search",
+            "n": 1
+          }
+        ],
+        "t": 3500,
+        "end": 7000
+      }
+    ]
+  },
+  {
+    "id": 208,
+    "kind": "ask",
+    "status": "done",
+    "items": [
+      208
+    ],
+    "t": 6000,
+    "end": 6000
+  },
+  {
+    "id": 214,
+    "kind": "answer",
+    "status": "done",
+    "items": [
+      214
+    ],
+    "t": 11000,
+    "end": 11000
+  }
+]

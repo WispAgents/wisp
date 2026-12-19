@@ -98,6 +98,10 @@ pub struct HarnessRun {
     /// input, closed at the result unless `keep_running`); one that can't launches as before. Additive (2026-12-13).
     #[serde(default)]
     pub join: bool,
+    /// stream the prose and thoughts as they are written (`HarnessEvent::Delta`, ADR-0221 §2; always, since the feed): a
+    /// harness that can launches so (Claude Code: `--include-partial-messages`). Additive (2026-12-18).
+    #[serde(default)]
+    pub stream: bool,
 }
 
 /// ADR-0183: whether the process `live` launched can run `next` as its next turn, as far as the launch goes: every

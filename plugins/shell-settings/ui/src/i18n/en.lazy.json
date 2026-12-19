@@ -43,15 +43,9 @@
   "shell-settings.motion": "Animations",
   "shell-settings.motion.hint": "Pages slide as you open a task, go back or switch tabs, Back follows your finger, and menus and sheets open and close in place, the way this phone’s own apps move",
   "shell-settings.pane.general.keywords": "theme light dark system appearance animations motion editor vscode cursor open files in terminal command take over tasks babysitting mode terminals worktree per task make new task's while you type review by another harness merge risk auto-fix pr conflicts read times prompts wisp blocks watch agents work keep running between follow-ups show what went into first request context messages interactive answers crew tint voice mic microphone dictate dictation speech speak cleaned by heard engine",
-  "shell-settings.pane.chat.keywords": "ledger mode cards report chat mode transcript tool calls zen hide successful thinking reasoning follow-up queue interrupt steer send shortcut enter width time format 12-hour 24-hour",
+  "shell-settings.pane.chat.keywords": "ledger mode cards report chat mode transcript feed quiet detailed tool calls thinking reasoning follow-up queue interrupt steer send shortcut enter width time format 12-hour 24-hour",
   "shell-settings.ledger-mode": "Ledger mode",
   "shell-settings.ledger-mode.hint": "Show tasks as cards, each turn ending with a report. Off, tasks are a continuous chat with live messages and steps (agents can still use wisp blocks inside responses when enabled in General). ⌃. switches one task",
-  "shell-settings.chat-tool-calls": "Tool calls in chat",
-  "shell-settings.chat-tool-calls.hint": "Hide commands, edits, and searches agents run in chat. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show",
-  "shell-settings.chat-tool-calls.showAll": "Show all",
-  "shell-settings.chat-tool-calls.hideSuccessful": "Hide successful",
-  "shell-settings.chat-tool-calls.hideAll": "Hide all",
-  "shell-settings.chat-tool-calls.zen": "Zen",
   "shell-settings.chat-thinking": "Show thinking",
   "shell-settings.chat-thinking.hint": "Display agent reasoning steps inline in chat as expandable rows",
   "shell-settings.chat-follow-up": "Follow-up behavior",
@@ -176,5 +170,9 @@
   "shell-settings.keys.reset": "Reset",
   "shell-settings.keys.resetRow": "Reset {action} to its default",
   "shell-settings.keys.resetAll": "Reset all",
-  "shell-settings.keys.hint": "Click a key to change it. Esc cancels."
+  "shell-settings.keys.hint": "Click a key to change it. Esc cancels.",
+  "shell-settings.chat-feed": "Feed",
+  "shell-settings.chat-feed.hint": "Quiet shows the work between messages as one line; Detailed gives every command and edit its own row",
+  "shell-settings.chat-feed.quiet": "Quiet",
+  "shell-settings.chat-feed.detailed": "Detailed"
 }

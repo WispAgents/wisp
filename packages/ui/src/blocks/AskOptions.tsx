@@ -18,6 +18,8 @@ export function AskOptions(props: {
   readonly options: readonly AskOption[];
   readonly onPick: (index: number) => void;
   readonly disabled?: boolean;
+  /** the option that was picked: marked, the rest inert (QA #16) */
+  readonly picked?: number | undefined;
   readonly part?: PartName;
   readonly optionPart?: PartName;
 }): JSX.Element {
@@ -25,8 +27,8 @@ export function AskOptions(props: {
     <Wrap gap="4" part={props.part ?? 'ui.ask.options'}>
       <For each={props.options}>
         {(o, i) => (
-          <button type="button" data-kit="rb-opt" data-part={props.optionPart ?? 'ui.ask.option'} disabled={props.disabled} onClick={() => props.onPick(i())}>
-            <span data-kit="rb-opt-k">{i() + 1}</span>
+          <button type="button" data-kit="rb-opt" data-part={props.optionPart ?? 'ui.ask.option'} disabled={props.disabled || props.picked !== undefined} data-picked={props.picked === i() ? '' : undefined} onClick={() => props.onPick(i())}>
+            <span data-kit="rb-opt-k">{props.picked === i() ? <Icon name="check" size="xs" /> : i() + 1}</span>
             <span>
               {o.label}
               <Show when={o.detail}>{(d) => <small>{d()}</small>}</Show>

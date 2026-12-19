@@ -2,6 +2,9 @@
 // the table stays small), cut into hunks with 3 lines of context, as the kit Diff's DiffFile.
 import { parseDiff, type DiffFile, type DiffHunk, type DiffLine } from '../content/diff/parse.ts';
 import type { CapturedChange } from './types.ts';
+import { chainEdits } from './chain-edits.ts';
+
+export { chainEdits };
 
 export interface LineOp {
   readonly op: ' ' | '+' | '-';
@@ -145,18 +148,16 @@ export function findChange(changes: readonly CapturedChange[], file: string): Ca
 export function capturedDiff(changes: readonly CapturedChange[], file: string): DiffFile | undefined {
   const c = findChange(changes, file);
   if (!c) return undefined;
-  const text = (v: unknown): string => (typeof v === 'string' ? v : '');
-  const files = (c.edits ?? [])
-    .map((e) => (e && typeof e === 'object' ? (e as Readonly<Record<string, unknown>>) : {}))
-    .filter((e) => typeof e['before'] === 'string' || typeof e['after'] === 'string')
-    .map((e) => diffFileOf(c.file, text(e['before']), text(e['after'])));
+  // named as the block names it (the project's path), not the worktree's absolute one (QA r4)
+  const name = file || c.file;
+  const files = chainEdits(c.edits ?? []).map((e) => diffFileOf(name, e.before, e.after));
   const first = files[0];
   if (!first) return undefined;
   const status = c.op === 'create' ? 'added' : c.op === 'delete' ? 'deleted' : files.length === 1 ? first.status : 'modified';
   return {
     ...first,
-    oldPath: status === 'added' ? null : c.file,
-    newPath: status === 'deleted' ? null : c.file,
+    oldPath: status === 'added' ? null : name,
+    newPath: status === 'deleted' ? null : name,
     status,
     additions: files.reduce((n, f) => n + f.additions, 0),
     deletions: files.reduce((n, f) => n + f.deletions, 0),

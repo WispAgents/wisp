@@ -9,7 +9,8 @@ import { buildChatSteps, type RawTurnEvent } from '../src/frame/chat-steps.ts';
 import { stepOpen } from '../src/frame/step-open.ts';
 import TaskFind from '../src/frame/TaskFind.tsx';
 import { findInTurns, landed, mergeHits, type FindEnv, type FindHit, type FindTurn } from '../src/frame/task-find.ts';
-import { TurnTranscript, type TranscriptStepRow } from '../src/frame/TurnTranscript.tsx';
+import type { TranscriptStepRow } from '../src/frame/TurnTranscript.tsx';
+import { Feed, evOf } from './feed-harness.tsx';
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -33,6 +34,21 @@ test('words_match_a_steps_label_title_output_and_message_case_insensitive_one_hi
   const hits = findInTurns([{ turnId: 't1', stub: false, steps: rows, env: env(false) }], 'ZEBRA');
   expect(hits.map((h) => h.stepId)).toEqual(['step:1', 'step:2', 'step:3', 'step:9']);
   expect(findInTurns([{ turnId: 't1', stub: false, steps: rows }], '  ')).toEqual([]);
+});
+
+test('each_occurrence_is_a_hit_and_the_answer_under_the_feed_is_found_by_its_anchor', () => {
+  // QA #11: "zebra" 148 times read "1 of 1"; a word in the answer was marked but never counted
+  const steps: TranscriptStepRow[] = [
+    { kind: 'run', label: 'ls', out: 'zebra one\nzebra two', seq: 3 },
+    { kind: 'text', label: 'A zebra.\n\n```wisp\n{"blocks":[{"type":"markdown","text":"zebra"}]}\n```', answer: true },
+  ];
+  const hits = findInTurns([{ turnId: 't1', stub: false, steps }], 'zebra');
+  expect(hits.map((h) => [h.stepId, h.nth])).toEqual([['step:3', 0], ['step:3', 1], ['answer', 0]]);
+  // the chat steps keep the answer for Find, marked, once it matches what's drawn
+  const events: RawTurnEvent[] = [{ seq: 1, kind: 'text', body: { kind: 'text', text: 'The zebra.' } }];
+  const kept = buildChatSteps(events, [], { chatMode: true, showThinking: false, running: false, finalText: 'The zebra.', keepFinal: true });
+  expect(kept).toEqual([{ kind: 'text', label: 'The zebra.', answer: true }]);
+  expect(buildChatSteps(events, [], { chatMode: true, showThinking: false, running: false, finalText: 'The zebra.' })).toEqual([]);
 });
 
 test('a_env_files_value_is_not_matched_while_masked_and_is_once_revealed', () => {
@@ -64,7 +80,7 @@ test('a_servers_hit_on_a_tools_label_lands_on_that_step_when_its_output_is_a_sep
     { seq: 13, kind: 'tool_output', body: { callId: 'c2', text: 'ok' } },
     { seq: 14, kind: 'tool', body: { tool: 'run', label: 'Running zebra three', callId: 'c3' } },
   ];
-  const steps = buildChatSteps(events, [], { chatMode: false, toolCalls: 'showAll', showThinking: true, running: false });
+  const steps = buildChatSteps(events, [], { chatMode: false, showThinking: true, running: false });
   const turns: FindTurn[] = [{ turnId: 'old', stub: false, steps }];
   const now = mergeHits(turns, findInTurns(turns, 'zebra'), []);
   expect(now.map((h) => h.stepId)).toEqual(['step:11', 'step:13', 'index:2']);
@@ -95,7 +111,7 @@ test('going_to_a_hit_in_a_folded_clusters_closed_step_opens_both_and_marks_the_w
     { kind: 'run', label: 'a', out: 'nothing', seq: 1 },
     { kind: 'run', label: 'b', out: 'here is the needle', seq: 2 },
     { kind: 'run', label: 'c', out: 'nothing', seq: 3 },
-    { kind: 'edit', label: 'Editing x', file: 'x' },
+    { kind: 'edit', label: 'Editing x', file: 'x', seq: 4 },
   ];
   const shell = { t: (k: string) => k, client: { commands: { run: vi.fn() } } } as unknown as ShellContext;
   const go = (hit: FindHit): Promise<Element | undefined> => {
@@ -109,7 +125,7 @@ test('going_to_a_hit_in_a_folded_clusters_closed_step_opens_both_and_marks_the_w
       <>
         <TaskFind shell={shell} task="p:task" turns={() => [{ turnId: 't1', stub: false, steps }]} go={go} scope={() => host.querySelector('[data-turn]') ?? undefined} onClose={() => {}} />
         <article data-kit="turn" data-turn="t1">
-          <TurnTranscript steps={steps} changes={[]} open={open} here={(s) => s} status="done" t={(k) => k} />
+          <Feed events={() => evOf(steps)} open={open} />
         </article>
       </>
     ),
@@ -124,7 +140,8 @@ test('going_to_a_hit_in_a_folded_clusters_closed_step_opens_both_and_marks_the_w
   await Promise.resolve();
   await Promise.resolve();
   const hit = host.querySelector('[data-anchor="step:2"]');
-  expect(hit?.closest('[data-part="turn.transcript.group"]')?.getAttribute('data-open')).not.toBeNull();
+  // the finished turn's Worked line that held it opened too
+  expect(hit?.closest('[data-group]')?.getAttribute('data-open')).not.toBeNull();
   expect(hit?.querySelector('[data-kit="timeline-detail"] pre')?.textContent).toBe('here is the needle');
   const current = sets.findLast((s) => s.name === 'wisp-find-current');
   expect(current?.ranges.map((r) => r.toString())).toEqual(['needle']);

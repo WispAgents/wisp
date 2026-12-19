@@ -192,6 +192,13 @@ pub enum HarnessEvent {
     UserMessage {
         text: String,
     },
+    /// a piece of the prose (or, `thinking`, the thought) being written now, before its block ends (ADR-0221 §2): shown
+    /// live, never stored; the whole `Text` / `Thinking` at the block's end is what's kept. Additive (2026-12-18).
+    Delta {
+        text: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        thinking: bool,
+    },
     /// a live approval the harness is waiting on (`approve_tool`); answered with `ParserInput::Reply`
     Approval {
         id: String,

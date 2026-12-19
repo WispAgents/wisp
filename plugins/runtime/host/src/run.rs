@@ -276,6 +276,8 @@ impl Runtime {
         run.keep_running = self.keep_running() && !is_side(&s) && !run.lean && !run.fork;
         // ADR-0217: and a follow-up may join it while it runs, on the same terms
         run.join = self.follow_up_joins() && !is_side(&s) && !run.lean && !run.fork;
+        // ADR-0221 §2: every harness that can streams its prose and thoughts as they are written
+        run.stream = true;
         if turn.idx == 0 && !claim.cancelled() {
             self.record_setup(&s, &run);
             // what went into its first request, for the button under it (ADR-0208, off by default)

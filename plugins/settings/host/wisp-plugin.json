@@ -77,16 +77,13 @@
         "title": "Chat mode (on, the default) or Ledger mode (off): on, tasks show as a chat without an end-of-turn report (wisp blocks can still be used inside responses); off, as cards that each end with a report. A task's own ext[\"wisp.view\"] (chat or ledger) wins"
       },
       {
-        "key": "settings.chatToolCalls",
+        "key": "settings.chatFeed",
         "type": "enum",
         "values": [
-          "showAll",
-          "hideSuccessful",
-          "hideAll",
-          "zen"
+          "quiet",
+          "detailed"
         ],
-        "default": "showAll",
-        "title": "Tool calls in chat: show all, hide successful, hide all, or zen (final answers only)"
+        "title": "How much of the work the chat feed shows: Quiet (unset, the default: the work between messages as one line, a finished turn folded) or Detailed (every command and edit on its own row)"
       },
       {
         "key": "settings.chatThinking",

@@ -3,6 +3,7 @@
 // steps aren't in the page until opened. A step's output is read as the step shows it (stepOutput): a .env file's
 // masked text, its value only once Reveal brought it. The turns the window sends as stubs have no rows here: the
 // server searches those (`runtime.searchTask`) and its hits stand in for theirs until the turn is opened.
+import { withoutBlocks } from '@wisp/client';
 import type { EnvReveal } from '@wisp/ui';
 import { stepIdOf } from './step-open.ts';
 import { stepOutput, type TranscriptStepRow } from './TurnTranscript.tsx';
@@ -47,11 +48,14 @@ export interface FindHit {
   /** a loaded tool row's own event when `seq` is its output's or it has none (TranscriptStepRow.at) */
   readonly at?: number;
   readonly snippet?: string;
+  /** which of the step's occurrences of the words this hit is (0 first): one hit per occurrence (QA #11) */
+  readonly nth?: number;
 }
 
 /** What a step says that Find reads, as its transcript shows it. */
 export function stepTexts(a: TranscriptStepRow, id: string, env?: FindEnv): string[] {
-  if (a.kind === 'text') return [a.label ?? ''];
+  // an answer's ```wisp block is drawn as blocks, never as its JSON: Find doesn't hit what isn't on the page
+  if (a.kind === 'text') return [withoutBlocks(a.label ?? '')];
   if (a.kind === 'thinking') return [a.out ?? a.label ?? ''];
   return [a.label ?? '', a.title ?? '', a.detail ?? '', shownOutput(a, id, env) ?? ''];
 }
@@ -64,7 +68,16 @@ export function shownOutput(a: TranscriptStepRow, id: string, env?: FindEnv): st
   return whole ?? out?.text;
 }
 
-/** The steps of the loaded turns that hold `query` (case-insensitive), in order: one hit per step. */
+/** How often `q` (lower case) occurs in `s`, not overlapping, as find-mark.ts marks it. */
+function occurrences(s: string, q: string): number {
+  const t = s.toLowerCase();
+  let n = 0;
+  for (let at = t.indexOf(q); at >= 0; at = t.indexOf(q, at + q.length)) n++;
+  return n;
+}
+
+/** Where each occurrence of `query` (case-insensitive) is in the loaded turns, in order: one hit per occurrence, so the
+ *  counter counts what the page marks (QA #11). The answer under the feed is a hit too, by its anchor `answer`. */
 export function findInTurns(turns: readonly FindTurn[], query: string): FindHit[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
@@ -72,8 +85,10 @@ export function findInTurns(turns: readonly FindTurn[], query: string): FindHit[
   for (const t of turns) {
     if (t.stub) continue;
     t.steps.forEach((a, i) => {
-      const id = stepIdOf(a, i);
-      if (stepTexts(a, id, t.env).some((s) => s.toLowerCase().includes(q))) out.push({ turnId: t.turnId, stepId: id, ...(a.seq !== undefined && { seq: a.seq }), ...(a.at !== undefined && { at: a.at }) });
+      const id = a.answer ? 'answer' : stepIdOf(a, i);
+      // a text said twice (a label that is its title) is counted once
+      const n = [...new Set(stepTexts(a, id, t.env))].reduce((m, s) => m + occurrences(s, q), 0);
+      for (let k = 0; k < n; k++) out.push({ turnId: t.turnId, stepId: id, nth: k, ...(a.seq !== undefined && { seq: a.seq }), ...(a.at !== undefined && { at: a.at }) });
     });
   }
   return out;

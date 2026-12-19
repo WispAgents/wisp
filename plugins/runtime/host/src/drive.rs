@@ -103,8 +103,6 @@ pub(crate) struct Drive {
     /// the live line the task's row was last written with, and when: a newer step rewrites it (`ROW_EVERY`)
     row_label: Option<String>,
     row_at: Instant,
-    /// how many of the turn's changed files `Live::changes` has
-    changes_told: usize,
     /// its turn landed cleanly and its process may take the task's next turn (ADR-0183: `finish.rs` decides)
     pub parkable: bool,
     /// what hides the task's secrets in each line before anything reads it (`runtime.redact@1`, ADR-0190)
@@ -114,6 +112,8 @@ pub(crate) struct Drive {
     /// ADR-0217: a result that came while a follow-up written to the CLI wasn't taken yet: the CLI takes it as its next
     /// turn, which this turn carries on with; kept to end the turn with if it never does (by `JOIN_WAIT`)
     pub held: Option<(Effect, Instant)>,
+    /// the text being written now, sent as live frames (ADR-0221 §2)
+    live_text: wisp_runtime_core::live::Live,
 }
 
 /// `lines` with the task's secrets hidden: the one place a run's output enters wisp, so a value it was given never
@@ -215,11 +215,11 @@ impl Runtime {
             stderr: String::new(),
             row_label: None,
             row_at: Instant::now(),
-            changes_told: 0,
             redact: self.host.redactors(),
             parkable: false,
             joined: Vec::new(),
             held: None,
+            live_text: wisp_runtime_core::live::Live::new(tid),
         }
     }
 
@@ -446,6 +446,7 @@ impl Runtime {
         }
         let mut ended = false;
         let mut now = false;
+        let mut frames = Vec::new();
         for ev in &out.events {
             if d.finished {
                 break;
@@ -458,8 +459,20 @@ impl Runtime {
                     // a tool's result is something to read now (and the next step waits on it): no window
                     now |= matches!(a, Activity::ToolOutput { .. } | Activity::ToolError { .. } | Activity::Tool { output: Some(_), .. });
                     self.keep_full(&d.sid, d.head.take_full());
+                    // a thought stored while the answer is already being written (Claude Code stores a hidden thought
+                    // late) doesn't end the answer's live block: it streams on (QA r2 desktop #5)
+                    let late_thought = matches!(a, Activity::Thinking { .. }) && d.live_text.writing() == Some(false);
                     let step = self.append(d, a);
                     d.pending.push(step);
+                    // any other stored step ends the block written live: the whole prose or thought, or the call that
+                    // came after it (a harness whose thought is stored without its text, Codex's)
+                    if !late_thought {
+                        frames.extend(d.live_text.end());
+                    }
+                }
+                Effect::Live { text, thinking } => {
+                    // `after`: the last step stored; the block's own step comes after it
+                    frames.extend(d.live_text.delta(&text, thinking, d.seq.saturating_sub(1)));
                 }
                 Effect::Waiting(a) => {
                     now = true;
@@ -472,6 +485,7 @@ impl Runtime {
                     d.held = Some((e, Instant::now() + join::JOIN_WAIT));
                 }
                 e @ Effect::Finish { .. } => {
+                    frames.extend(d.live_text.end());
                     self.publish(d, true);
                     self.finish(d, e).await;
                     ended = true;
@@ -485,6 +499,11 @@ impl Runtime {
             if let Some(id) = d.head.resume_id.clone() {
                 self.resumable(&d.sid, &id);
             }
+        }
+        // one splice per batch of deltas (a read's worth), not one per delta
+        frames.extend(d.live_text.take(&d.head.env_values.0));
+        if !frames.is_empty() {
+            self.host.live(&d.sid, &frames);
         }
         self.live_changes(d);
         if now && !d.finished {
@@ -585,14 +604,14 @@ impl Runtime {
     }
 
     /// The running turn's newly changed files onto its `Live` (a side discussion's write checks them: `touched`).
+    /// The list is the turn's as it is now, not appended to: a failed call takes its change back, so it may shrink
+    /// (QA r4: slicing from the count told panicked the drive and hung the turn).
     fn live_changes(&self, d: &mut Drive) {
-        if d.head.changes.len() == d.changes_told {
-            return;
+        if let Some(l) = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get_mut(&d.sid)
+            && (l.changes.len() != d.head.changes.len() || l.changes.iter().zip(&d.head.changes).any(|(a, c)| *a != c.file))
+        {
+            l.changes = d.head.changes.iter().map(|c| c.file.clone()).collect();
         }
-        if let Some(l) = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get_mut(&d.sid) {
-            l.changes.extend(d.head.changes[d.changes_told..].iter().map(|c| c.file.clone()));
-        }
-        d.changes_told = d.head.changes.len();
     }
 
     fn resumable(&self, sid: &str, _id: &str) {

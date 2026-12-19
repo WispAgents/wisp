@@ -1,0 +1,8 @@
+[
+  { "seq": 209, "t": 7000, "kind": "tool_output", "callId": "x3", "text": "2 matches" },
+  { "seq": 210, "t": 7500, "kind": "tool_output", "callId": "x1", "text": "Two tests." },
+  { "seq": 211, "t": 9000, "kind": "tool_output", "callId": "d1", "text": "{\"reports\":[]}" },
+  { "seq": 212, "t": 9500, "kind": "tool", "tool": "run", "label": "Count lines", "detail": "wc -l src/math.js", "callId": "r1" },
+  { "seq": 213, "t": 10000, "kind": "tool_output", "callId": "r1", "text": "3 src/math.js" },
+  { "seq": 214, "t": 11000, "kind": "text", "text": "math.js has one function and 3 lines; there are two tests." }
+]

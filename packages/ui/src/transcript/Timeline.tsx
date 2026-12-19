@@ -7,6 +7,7 @@ import type { IconName } from '../content/icons.ts';
 import { flag, sub, type KitProps, type PartName } from '../core/props.ts';
 import { Wrap } from '../layout/Stack.tsx';
 import { CopyButton } from '../blocks/content-copy.tsx';
+import { Spinner } from '../controls/Spinner.tsx';
 import '../css/transcript.css';
 
 export interface TimelineProps extends KitProps {
@@ -16,7 +17,7 @@ export interface TimelineProps extends KitProps {
   /** Chat mode: inline activity stream without the transcript frame. Additive. */
   readonly chat?: boolean;
   readonly children?: JSX.Element;
-  readonly 'aria-label'?: string;
+  readonly 'aria-label'?: string | undefined;
 }
 
 export function Timeline(props: TimelineProps): JSX.Element {
@@ -62,6 +63,8 @@ export interface TimelineStepProps extends KitProps {
   readonly copy?: (() => string) | undefined;
   /** a short summary on the row, after the label: a StepSummary (a hand-off's subagents and how they stand). Additive. */
   readonly summary?: JSX.Element | undefined;
+  /** still under way: a spinner where its icon is (the new feed, ADR-0221). Additive (2026-12-18). */
+  readonly running?: boolean | undefined;
 }
 
 export interface TimelineOutputProps extends KitProps {
@@ -69,12 +72,14 @@ export interface TimelineOutputProps extends KitProps {
   readonly command?: string | undefined;
   /** what it printed */
   readonly text: string;
+  /** its whole text, fetched by Show all: the box grows to it rather than scrolling at 340px (QA #10). Additive. */
+  readonly whole?: boolean | undefined;
 }
 
 /** An opened step's output (v1 .tx-out): a mono box, the command first when there is one, then what it printed. */
 export function TimelineOutput(props: TimelineOutputProps): JSX.Element {
   return (
-    <pre data-kit="timeline-out" data-part={props.part ?? 'ui.timeline.out'}>
+    <pre data-kit="timeline-out" data-part={props.part ?? 'ui.timeline.out'} data-whole={flag(props.whole)}>
       <Show when={props.command}>
         {(c) => (
           <span data-kit="timeline-cmdline">
@@ -89,11 +94,22 @@ export function TimelineOutput(props: TimelineOutputProps): JSX.Element {
   );
 }
 
+/** What follows an opened step's output (its Show all): under the box, lined up with the text in it (QA r2). */
+export function TimelineMore(props: KitProps & { readonly children: JSX.Element }): JSX.Element {
+  return (
+    <div data-kit="timeline-more" data-part={props.part ?? 'ui.timeline.more'}>
+      {props.children}
+    </div>
+  );
+}
+
 function StepRow(props: TimelineStepProps & { readonly part: PartName }): JSX.Element {
   return (
     <>
       <span data-kit="timeline-icon">
-        <Icon name={props.icon} size="sm" />
+        <Show when={props.running} fallback={<Icon name={props.icon} size="sm" />}>
+          <Spinner label={props.label} />
+        </Show>
       </span>
       {/* an opened step shows its whole title (v1 #779): no longer one control line, it wraps; one with a summary is a
           heading over its rows (a hand-off), and stays one line */}
@@ -135,7 +151,7 @@ function StepRow(props: TimelineStepProps & { readonly part: PartName }): JSX.El
 export function TimelineStep(props: TimelineStepProps): JSX.Element {
   const part = (): PartName => props.part ?? 'ui.timeline.step';
   return (
-    <li data-kit="timeline-step" data-part={part()} data-kind={props.kind} data-anchor={props.anchor} data-tone={props.tone ?? 'neutral'} data-open={flag(props.expanded)} data-summary={flag(props.summary !== undefined)}>
+    <li data-kit="timeline-step" data-part={part()} data-kind={props.kind} data-anchor={props.anchor} data-tone={props.tone ?? 'neutral'} data-open={flag(props.expanded)} data-summary={flag(props.summary !== undefined)} data-running={flag(props.running)}>
       <Show
         when={props.detail && props.onToggle}
         fallback={
@@ -170,7 +186,7 @@ export function TimelineStep(props: TimelineStepProps): JSX.Element {
   );
 }
 
-export function TimelineMessage(props: KitProps & { readonly children?: JSX.Element; readonly time?: string; readonly timeTitle?: string; readonly anchor?: string }): JSX.Element {
+export function TimelineMessage(props: KitProps & { readonly children?: JSX.Element; readonly time?: string; readonly timeTitle?: string; readonly anchor?: string | undefined }): JSX.Element {
   const part = (): PartName => props.part ?? 'ui.timeline.message';
   return (
     <li data-kit="timeline-msg" data-part={part()} data-anchor={props.anchor}>
@@ -225,23 +241,37 @@ export interface TimelineGroupProps extends KitProps {
   readonly expanded: boolean;
   readonly onToggle: () => void;
   /** Compact read-file chips shown at the top of the expanded group (instead of one tall row per file). */
-  readonly files?: readonly TimelineFileChip[];
+  readonly files?: readonly TimelineFileChip[] | undefined;
   readonly children?: JSX.Element;
+  /** one of its steps is still under way: a spinner where its icon is (the new feed, ADR-0221). Additive (2026-12-18). */
+  readonly running?: boolean | undefined;
+  /** the lines its edits add and remove, as a step shows them (QA #12). Additive (2026-12-19). */
+  readonly nums?: { readonly add: number; readonly del: number } | undefined;
 }
 
 /** A collapsed cluster of routine steps on a finished turn's timeline: a quiet capsule that opens into a unified card. */
 export function TimelineGroup(props: TimelineGroupProps): JSX.Element {
   const part = (): PartName => props.part ?? 'ui.timeline.group';
   return (
-    <li data-kit="timeline-step" data-group="" data-part={part()} data-tone="quiet" data-open={flag(props.expanded)}>
+    <li data-kit="timeline-step" data-group="" data-part={part()} data-tone="quiet" data-open={flag(props.expanded)} data-running={flag(props.running)}>
       <button type="button" data-kit="timeline-row" aria-expanded={props.expanded ? 'true' : 'false'} onClick={() => props.onToggle()}>
         <span data-kit="timeline-icon">
-          <Icon name={props.icon ?? 'read'} size="sm" />
+          <Show when={props.running} fallback={<Icon name={props.icon ?? 'read'} size="sm" />}>
+            <Spinner label={props.label} />
+          </Show>
         </span>
         <span data-kit="timeline-label" data-part={sub(part(), 'label')} data-text="control" title={props.label}>
           {props.label}
         </span>
         <span data-kit="timeline-trail">
+          <Show when={props.nums}>
+            {(n) => (
+              <span data-kit="timeline-nums" data-text="control">
+                <span data-kit="timeline-add">+{n().add}</span>
+                <span data-kit="timeline-del">−{n().del}</span>
+              </span>
+            )}
+          </Show>
           <span data-kit="timeline-group-count" data-text="control">
             {props.count}
           </span>

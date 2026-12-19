@@ -265,6 +265,35 @@ pub static LEGACY_KNOWN: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 /// Whether the fake CLI is signed in: a `signedout…` prompt fails signed out until a test sets it.
 pub static SIGNED_IN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// The chat feed's scripts (ADR-0221): `livetext…` and `takeback…`.
+fn feed_script(prompt: &str) -> Option<Vec<Value>> {
+    // `livetext…`: the prose comes as live pieces first (a streaming harness's deltas, ADR-0221 §2), then whole
+    if prompt.starts_with("livetext") {
+        return Some(vec![
+            json!({"type":"session","id":"conv-1"}),
+            json!({"type":"delta","text":"Let me th","thinking":true}),
+            json!({"type":"delta","text":"ink. ","thinking":true}),
+            json!({"type":"thinking","text":"Let me think."}),
+            json!({"type":"delta","text":"Hello wor"}),
+            json!({"type":"delta","text":"ld, all done"}),
+            json!({"type":"text","text":"Hello world, all done"}),
+            json!({"type":"result","text":"Hello world, all done","isError":false}),
+        ]);
+    }
+    // `takeback…`: an Edit whose early change is taken back when it fails (QA r4: the drive panicked on it)
+    if prompt.starts_with("takeback") {
+        return Some(vec![
+            json!({"type":"session","id":"conv-1"}),
+            json!({"type":"tool","kind":"edit","label":"Editing a.ts","file":"a.ts","id":"e1"}),
+            json!({"type":"change","file":"a.ts","op":"edit","edits":[{"before":"def ","after":"# top\ndef "}],"early":true}),
+            json!({"type":"tool_error","name":"Edit","text":"Found 2 matches","id":"e1"}),
+            json!({"type":"text","text":"It failed."}),
+            json!({"type":"result","text":"It failed.","isError":false}),
+        ]);
+    }
+    None
+}
+
 /// The answer a turn prints, by its prompt: `slow…` waits to be killed, `fail…` errors, `refuse…` turns it down,
 /// else a hero.
 pub fn script(prompt: &str) -> Vec<Value> {
@@ -306,6 +335,9 @@ pub fn script(prompt: &str) -> Vec<Value> {
     // `untitled…`: a plain answer with no wisp block, so no topic names the task
     if prompt.starts_with("untitled") {
         return vec![json!({"type":"session","id":"conv-1"}), json!({"type":"result","text":"Which login page?","isError":false})];
+    }
+    if let Some(steps) = feed_script(prompt) {
+        return steps;
     }
     if prompt.starts_with("refuse") {
         return vec![

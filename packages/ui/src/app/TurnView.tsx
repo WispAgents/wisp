@@ -145,6 +145,9 @@ export interface TurnViewProps {
   readonly live?: string | undefined;
   /** it hasn't run (held before it started): no trail, as v1 drew one only under a finished turn. Additive (B10). */
   readonly untold?: boolean | undefined;
+  /** the turn's feed (ADR-0221): one slot, above the answer and the working panel alike, so the node never moves
+   *  when the turn ends (a move resets an opened output's scroll: QA r3) */
+  readonly feed?: JSX.Element | undefined;
   /** still running: v1's working panel (status, last steps, Stop), in place of the live line. Additive (2026-11-12). */
   readonly working?: JSX.Element | undefined;
   /** 👍 / 👎 at the trail's end (a RateButtons). Additive (2026-11-12). */
@@ -239,12 +242,15 @@ export function TurnView(props: TurnViewProps): JSX.Element {
         </div>
       </div>
       </Show>
+      <Show when={props.feed}>
+        <div data-kit="turn-feed">{props.feed}</div>
+      </Show>
       <Show when={props.answer}>
-        <div data-kit="presentation">{props.answer}</div>
+        <div data-kit="presentation" data-anchor="answer">{props.answer}</div>
       </Show>
       <Show when={!props.answer && props.hero}>
         {(h) => (
-          <div data-kit="presentation">
+          <div data-kit="presentation" data-anchor="answer">
             <div data-kit="b-hero">
               <h2>{h().title}</h2>
               <p>{h().summary}</p>

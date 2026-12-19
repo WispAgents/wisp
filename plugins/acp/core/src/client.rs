@@ -327,6 +327,10 @@ impl AcpClient {
                 }
                 if let Some(t) = u["content"]["text"].as_str().filter(|_| u["content"]["type"] == "text") {
                     self.text.push_str(t);
+                    // ADR-0221 §2: shown as it comes; the whole message is still said when it ends
+                    if !t.is_empty() {
+                        out.emit(HarnessEvent::Delta { text: t.to_owned(), thinking: false });
+                    }
                 }
             }
             "agent_thought_chunk" => {
@@ -335,6 +339,9 @@ impl AcpClient {
                 }
                 if let Some(t) = u["content"]["text"].as_str() {
                     self.thought.push_str(t);
+                    if !t.is_empty() {
+                        out.emit(HarnessEvent::Delta { text: t.to_owned(), thinking: true });
+                    }
                 }
             }
             "tool_call" => {

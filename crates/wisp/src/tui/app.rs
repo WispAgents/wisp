@@ -582,10 +582,17 @@ impl App {
         self.open.as_ref().is_some_and(|t| t.running().is_some())
     }
 
-    /// The tool steps of the open task, in order (what j/k move between).
+    /// The rows of the open task's feed that open, in order (what j/k move between): its calls and the rows that
+    /// hold others, as they're drawn now (ADR-0221).
     pub fn steps(&self) -> Vec<i64> {
         let Some(t) = &self.open else { return Vec::new() };
-        t.turns().iter().flat_map(|turn| t.events(s(turn, "id"))).filter(|(_, b)| s(b, "kind") == "tool").map(|(seq, _)| seq).collect()
+        let mut keys: Vec<i64> = Vec::new();
+        for k in super::draw::transcript(self, t, 200).1.into_iter().flatten() {
+            if keys.last() != Some(&k) {
+                keys.push(k);
+            }
+        }
+        keys
     }
 
     fn step(&mut self, by: isize) {
@@ -1061,6 +1068,16 @@ impl App {
                 let opts = ask.map(|a| a.options).unwrap_or_default();
                 let i = usize::from(u8::try_from(c).unwrap_or(b'1') - b'1');
                 opts.get(i).cloned().map_or_else(Vec::new, |o| self.answer(&o))
+            }
+            // the last answer's question block, still unanswered: its option's reply goes as the follow-up
+            KeyCode::Char(c @ '1'..='9') if self.sel.is_some() && !self.running() => {
+                let opts = self.open.as_ref().map(Transcript::block_options).unwrap_or_default();
+                let i = usize::from(u8::try_from(c).unwrap_or(b'1') - b'1');
+                let Some(text) = opts.get(i).cloned() else { return Vec::new() };
+                let local = self.local();
+                self.sending.push((local.clone(), text.clone()));
+                let mode = self.mode_touched.then_some(self.mode);
+                vec![Effect::Send { task: self.sel.clone(), text, attachments: Vec::new(), mode, queue: false, local, agent: None }]
             }
             KeyCode::Char('y') if approval => self.approve("allow"),
             KeyCode::Char('a') if approval => self.approve("always"),

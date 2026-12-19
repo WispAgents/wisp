@@ -27,6 +27,8 @@ export interface AnswerHost {
   readonly blocked?: () => 'allowable' | 'unallowed' | 'none';
   /** this answer is the task's latest (read live: a new turn makes the older answers inert) */
   readonly latest: () => boolean;
+  /** what was sent after this answer, when something was (a `question` shows the option it picked) */
+  readonly answered?: () => string | undefined;
   /** the task's title (a hero repeating it says nothing) */
   readonly title?: () => string;
   /** the transcript shows: the hero says its state and meta again (v1: not the trail then) */
@@ -71,6 +73,9 @@ export function answerContext(h: AnswerHost): BlockContext {
     ...(h.changes && { changes: h.changes }),
     get latest() {
       return h.latest();
+    },
+    get answered() {
+      return h.answered?.();
     },
     get inTask() {
       return !h.transcript?.();

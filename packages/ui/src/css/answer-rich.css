@@ -35,6 +35,9 @@
   [data-kit='rb-opt-k'] { display: grid; place-items: center; width: var(--size-avatar-sm); height: var(--size-avatar-sm); border-radius: var(--radius-sm); background: var(--bg-2); font: var(--fw-medium) var(--fs-xs) var(--mono); color: var(--muted); flex: none; }
   [data-kit='rb-opt']:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
   [data-kit='rb-opt']:disabled { cursor: default; }
+  /* the option you picked (QA #16): accent-ringed with a check, the card greyed around it */
+  [data-kit='rb-opt'][data-picked] { border-color: var(--accent); background: var(--accent-soft); }
+  [data-kit='rb-opt'][data-picked] > [data-kit='rb-opt-k'] { background: var(--accent); color: var(--on-accent); }
 
   /* blocked (v1 .b-blocked): the refused tool calls, Allow & retry / Deny */
   [data-kit='rb-blocked'] { padding: 14px var(--space-7); border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }

@@ -216,6 +216,8 @@ pub(crate) struct Conn {
     /// the stream has opened once: a refusal after that is a drop to reconnect from (a machine's blip), before it the
     /// command's answer. `ls --watch --on box` with box offline retried forever, saying nothing (QA 2026-11-30)
     opened: bool,
+    /// the `live` notices' data that came since the last [`Conn::take_live`] (ADR-0221 §2: the text being written)
+    live: Vec<Value>,
 }
 
 /// What the connection handed the view.
@@ -232,7 +234,19 @@ impl Conn {
             sync.handle(Input::Subscribe { topic: t.clone(), passive: false }, 0);
         }
         let (tx, rx) = mpsc::channel(64);
-        Self { c: c.clone(), events: None, id, sync, parser: SseParser::new(), tx, rx, start: Instant::now(), retry: None, opened: false }
+        Self {
+            c: c.clone(),
+            events: None,
+            id,
+            sync,
+            parser: SseParser::new(),
+            tx,
+            rx,
+            start: Instant::now(),
+            retry: None,
+            opened: false,
+            live: Vec::new(),
+        }
     }
 
     fn now(&self) -> i64 {
@@ -263,6 +277,8 @@ impl Conn {
                     )));
                 }
                 Output::Denied { topic, code } => return Err(CliError::said(format!("{topic}: {code}"))),
+                // the text a harness is writing now: kept for whoever draws it, never folded as rows
+                Output::Notice(n) if n.kind == "live" => self.live.push(n.data),
                 _ => {}
             }
         }
@@ -270,6 +286,11 @@ impl Conn {
     }
 
     /// The stream dropped and a reconnect is due (the TUI's connection banner).
+    /// The `live` notices' data since the last call, oldest first.
+    pub(crate) fn take_live(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.live)
+    }
+
     pub(crate) fn reconnecting(&self) -> bool {
         self.retry.is_some()
     }
@@ -450,16 +471,37 @@ pub async fn attach(c: &Client, home: &Path, id: &str, mode: Mode) -> Result<i32
     let mut conn = Conn::new(c, &[wisp_runtime_api::session_topic(id)]);
     let mut keys = if mode.interactive { Some(stdin_lines()) } else { None };
     let mut asking = Prompt::None;
+    // Settings → Chat's Feed: Quiet, or every call on its own row (QA D)
+    if let Ok(v) = c.cmd("settings.get", json!({ "key": "settings.chatFeed" })).await {
+        view.set_density(&v);
+    }
     let mut got = conn.start().await?;
     // listening before anything is shown: a Ctrl-C typed as the first step appears is never lost (and one during the
     // connect still ends the command, as before)
     let mut ctrl_c = CtrlC::listen()?;
     loop {
+        let mut batches: Vec<Vec<Out>> = Vec::new();
         for g in got.drain(..) {
-            let outs = match g {
+            batches.push(match g {
                 Got::Snapshot(rows) => view.snapshot(rows, &st, &r),
                 Got::Ops(ops) => view.ops(ops, &st, &r),
-            };
+            });
+        }
+        // the text the harness is writing now (ADR-0221 §2): the transient line, word by word
+        for d in conn.take_live() {
+            batches.push(view.live(&d, &st, &r));
+        }
+        // a hand-off says how its subagents did: their turns, looked up (QA #7)
+        let mut looked = Vec::new();
+        for (task, turn) in view.needs() {
+            if let Ok(Value::Array(ts)) = c.cmd("runtime.turns", json!({ "id": task, "limit": 5 })).await {
+                looked.extend(ts.into_iter().filter(|t| t.get("id").and_then(Value::as_str) == Some(turn.as_str())));
+            }
+        }
+        if !looked.is_empty() {
+            batches.push(view.children(looked, &st, &r));
+        }
+        for outs in batches {
             for o in outs {
                 match o {
                     Out::Line(l) => out_line(&l),

@@ -40,9 +40,8 @@ export function useTaskFind(c: TaskFindCtx) {
 // transcripts share it, and Find opens a hit's step through it before the turn is drawn
 const opens = new Map<string, StepOpen>();
 const openOf = (turnId: string): StepOpen => opens.get(turnId) ?? ((o) => (opens.set(turnId, o), o))(stepOpen());
-// what Find reads of a drawn turn: its .env Reveal and the rows its transcript draws (an undrawn one's are built)
+// what Find reads of a drawn turn: its .env Reveal; its steps are built from its events (every call, error and message)
 const findEnvs = new Map<string, EnvReveal>();
-const drawnRows = new Map<string, () => TranscriptStepRow[]>();
 const [finding, setFinding] = createSignal(false);
 // Copy turn as Markdown (R4-6): its serializer loads on the click; it copies the steps as the transcript shows them
 // (.env outputs masked unless revealed) and the answer's markdown source
@@ -52,7 +51,7 @@ const copyTurn = (turn: TurnRow, b: TurnBody, prompt: string, steps: readonly Tr
   void import('./turn-markdown.ts')
     .then((m) =>
       shell.platform.copy(
-        m.turnMarkdown({ prompt, steps, answer, env: findEnvOf(env, openOf(turn.id).whole), here, words: { prompt: t('shell.md.prompt'), steps: t('shell.md.steps'), answer: t('shell.md.answer') } }),
+        m.turnMarkdown({ prompt, steps, answer, env: findEnvOf(env, openOf(turn.id).whole), here, running: turn.status === 'running' || turn.status === 'starting', words: { prompt: t('shell.md.prompt'), steps: t('shell.md.steps'), answer: t('shell.md.answer') } }),
       ),
     )
     .then((ok) => shell.toast.show(t(ok ? 'shell.task.copiedMarkdown' : 'shell.task.copyFailedMarkdown'), ok ? {} : { tone: 'error' }));
@@ -62,7 +61,7 @@ const findTurns = (): FindTurn[] =>
   turns().map((x) => {
     const stub = isStub(x.body);
     const env = findEnvs.get(x.id);
-    return { turnId: x.id, stub, steps: stub ? [] : (drawnRows.get(x.id)?.() ?? chatStepsOf(x, x.body, stepsOf(x.id))), ...(env && { env: findEnvOf(env, openOf(x.id).whole) }) };
+    return { turnId: x.id, stub, steps: stub ? [] : chatStepsOf(x, x.body, stepsOf(x.id), true), ...(env && { env: findEnvOf(env, openOf(x.id).whole) }) };
   });
 let findFrom: Element | null = null;
 const openFind = (): void => {
@@ -108,19 +107,20 @@ const goFind = (hit: FindHit): Promise<Element | undefined> => {
     else look();
   });
 };
-// a turn's inline steps (its transcript's rows) as Chat mode's Tool calls and Show thinking say; `turn` and `b` may be
-// renderTurn's views of the row (through), read in its memo
+// a turn's steps, every call, error and message (and its thoughts with Show thinking): what Find searches and Copy as
+// Markdown writes; `turn` and `b` may be renderTurn's views of the row (through), read in its memo
 // (its events given: a drawn turn reads its own memo of them, not every turn's)
-const chatStepsOf = (turn: TurnRow, b: TurnBody, events: readonly EventRow[]): TranscriptStepRow[] => {
+const chatStepsOf = (turn: TurnRow, b: TurnBody, events: readonly EventRow[], keepFinal = false): TranscriptStepRow[] => {
   return buildChatSteps(events, b.activity ?? [], {
     chatMode: chat.chatMode(),
-    toolCalls: chat.toolCalls(),
     showThinking: chat.showThinking(),
     running: turn.status === 'running' || turn.status === 'starting',
     // the answer as it is shown, so its repeat in the last message isn't shown twice (task-rows.ts)
     finalText: shownAnswers(turn, b),
+    // Find reads the answer under the feed too (QA #11)
+    keepFinal,
     notes: (b as { presentation?: { notes?: string } }).presentation?.notes,
   });
 };
-  return { openOf, findEnvs, drawnRows, finding, copyTurn, findTurns, openFind, closeFind, goFind, chatStepsOf };
+  return { openOf, findEnvs, finding, copyTurn, findTurns, openFind, closeFind, goFind, chatStepsOf };
 }

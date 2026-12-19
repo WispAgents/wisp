@@ -282,3 +282,38 @@ fn a_quote_never_closed_still_lets_the_keys_after_it_be_known() {
         assert!(v.iter().any(|x| x == want), "{want} in {v:?}");
     }
 }
+
+/// A .env file read with its line numbers (Claude Code's Read answers `1\tAPI_KEY=…`; older ones `     1→…`): its
+/// values are learned as from the bare file. Nothing was, so an answer quoting the key showed it (found streaming a
+/// real Claude Code turn, ADR-0221 §2).
+#[test]
+fn a_file_read_with_line_numbers_gives_its_values() {
+    let bare = env_values("API_KEY=zq7Xk2LmP9vR4tWc8Yb1\nPORT=3000\n");
+    assert_eq!(env_values("1\tAPI_KEY=zq7Xk2LmP9vR4tWc8Yb1\n2\tPORT=3000\n3\t"), bare);
+    assert_eq!(env_values("     1→API_KEY=zq7Xk2LmP9vR4tWc8Yb1\n     2→PORT=3000"), bare);
+    let said = "line 1 is `API_KEY=zq7Xk2LmP9vR4tWc8Yb1` and line 2 is `PORT=3000`";
+    let spans = wisp_envmask::raw_prose_spans(said, &bare);
+    let shown = wisp_envmask::mask_spans(said, &spans);
+    assert!(!shown.contains("zq7X"), "{shown}");
+    // a file whose first line isn't numbered keeps its digits (a value's line in a PEM never loses its start)
+    let v = env_values("K=\"ab-cdef-xyz\n12\tgh-ijkl\"");
+    assert!(v.contains(&"12\tgh-ijkl".to_owned()), "{v:?}");
+}
+
+#[test]
+fn a_combined_commands_output_hides_its_env_lines_only() {
+    // QA C: `cat .env; echo ---; python3 t.py` read `••••` on every traceback line
+    assert!(wisp_envmask::combined_command("cat .env; echo ---; python3 test_calc.py; echo exit=$?"));
+    assert!(!wisp_envmask::combined_command("cat .env"));
+    assert!(!wisp_envmask::combined_command("cat .env .env.local"));
+    assert!(!wisp_envmask::combined_command("python3 t.py; echo done"));
+    let out = "FAKE_TOKEN=tok-abcdef0123456789\nKEY=\"-----BEGIN\nmiddle line\n-----END\"\n---\nTraceback (most recent call last):\nAssertionError: expected 3\nleaked tok-abcdef0123456789 here\nexit=1";
+    let m = wisp_envmask::mask_env_lines(out);
+    let want = format!(
+        // the quoted value over three lines is one value: hidden as one
+        "FAKE_TOKEN={DOTS}\nKEY={DOTS}\n---\nTraceback (most recent call last):\nAssertionError: expected 3\nleaked {DOTS} here\nexit={DOTS}"
+    );
+    assert_eq!(m, want);
+    // what the task learns values from: the .env lines only, never the traceback
+    assert!(!wisp_envmask::env_lines(out).contains("AssertionError"));
+}

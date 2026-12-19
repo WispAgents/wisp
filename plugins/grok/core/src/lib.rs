@@ -34,6 +34,8 @@ pub struct GrokArgs<'a> {
     pub resume_id: Option<&'a str>,
     /// the agent definition's path, when the run has MCP servers
     pub agent_file: Option<&'a str>,
+    /// the prose and thoughts as they're written (`stream_event` lines, ADR-0221 §2)
+    pub stream: bool,
 }
 
 pub fn args(a: &GrokArgs<'_>) -> Vec<String> {
@@ -68,6 +70,9 @@ pub fn args(a: &GrokArgs<'_>) -> Vec<String> {
     }
     if let Some(f) = a.agent_file {
         out.extend(["--agent".into(), f.into()]);
+    }
+    if a.stream {
+        out.push("--include-partial-messages".into());
     }
     out
 }
@@ -297,6 +302,20 @@ impl LineParser for GrokParser {
             return;
         }
         match js::str_ref(&msg["type"]) {
+            // ADR-0221 §2: a piece of what the main thread writes now (Claude Code's shape); the whole message follows
+            "stream_event" => {
+                let d = &msg["event"]["delta"];
+                if msg["event"]["type"] == "content_block_delta" {
+                    let piece = match js::str_ref(&d["type"]) {
+                        "text_delta" => Some((js::str_ref(&d["text"]), false)),
+                        "thinking_delta" => Some((js::str_ref(&d["thinking"]), true)),
+                        _ => None,
+                    };
+                    if let Some((text, thinking)) = piece.filter(|(t, _)| !t.is_empty()) {
+                        out.push(HarnessEvent::Delta { text: text.to_owned(), thinking }.into());
+                    }
+                }
+            }
             "assistant" => {
                 for part in js::arr(&msg["message"]["content"]) {
                     match js::str_ref(&part["type"]) {

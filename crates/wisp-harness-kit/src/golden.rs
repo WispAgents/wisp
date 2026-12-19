@@ -86,6 +86,8 @@ pub fn check<P: LineParser + ?Sized>(
     }
     parser.close(&exit_of(meta), at(lines.len()), &mut outs);
     take(&mut outs, &mut events);
+    // a live piece (ADR-0221 §2) is shown and never kept: v1 had none, and what's kept is what's compared
+    events.retain(|e| !matches!(e, HarnessEvent::Delta { .. }));
     let text = serde_json::to_string(&events.iter().map(HarnessEvent::to_json).collect::<Vec<_>>())
         .map_err(|e| e.to_string())?
         .replace(cwd, "@CWD@");

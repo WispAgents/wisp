@@ -267,7 +267,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     if (id !== undefined && turns().find((x) => x.id === id && isStub(x.body))) opener.open(id);
   };
   // Find in task, Copy turn as Markdown, each turn's open steps and its chat steps (task-find-view.ts)
-  const { openOf, findEnvs, drawnRows, finding, copyTurn, findTurns, openFind, closeFind, goFind, chatStepsOf } = useTaskFind({
+  const { openOf, findEnvs, finding, copyTurn, findTurns, openFind, closeFind, goFind, chatStepsOf } = useTaskFind({
     shell, t, chat, turns, stepsOf, fold, showEarlier, openTurn, openLedgerTurn, opener, showStream, setTaskTranscript, bodyEl: () => bodyEl, scrollCtrl: () => scrollCtrl,
   });
   const noticeKind = (by: string): string =>
@@ -441,7 +441,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     shell, t, ledgerT, key, rates, built, turnsReady, row, stepsOf, sessions, turns, titleOf, closed, closedReady, closeNote,
     peer, run, now, tick, delegating, hint, chat, clock, phone, detailsOpen, setDetailsOpen, phoneBar, notesOpen,
     setNotesOpen, whyFor, setWhyFor, rate, leave, showStream, stepsShown, fold, showEarlier, wholeNow, onBodyScroll, opener, openTurn,
-    openLedgerTurn, openOf, findEnvs, drawnRows, finding, copyTurn, findTurns, closeFind, goFind, chatStepsOf,
+    openLedgerTurn, openOf, findEnvs, finding, copyTurn, findTurns, closeFind, goFind, chatStepsOf,
     ledger, nav, harnessView, clients, shellHome, attachmentUrl, projects, placeChips, side, sideNewest, openFork,
     steps, stepTo, harnessName, setPaneWide, lastTurn, toggleTranscript, hasPr, diff, toShip, askStop, setStopAsk, stopping,
     setRestoreAsk, restoring, asks, more, onMore, headBar, unsent, checkIns,

@@ -4614,6 +4614,7 @@ dependencies = [
  "wisp-cli-api",
  "wisp-kernel",
  "wisp-protocol",
+ "wisp-runtime-api",
 ]
 
 [[package]]

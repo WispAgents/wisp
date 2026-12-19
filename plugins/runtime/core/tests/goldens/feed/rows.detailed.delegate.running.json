@@ -1,0 +1,62 @@
+[
+  {
+    "id": 201,
+    "kind": "prose",
+    "status": "done",
+    "items": [
+      201
+    ],
+    "t": 1000,
+    "end": 1000
+  },
+  {
+    "id": 202,
+    "kind": "subagent",
+    "status": "running",
+    "items": [
+      202,
+      203
+    ],
+    "t": 2000
+  },
+  {
+    "id": 204,
+    "kind": "subagent",
+    "status": "running",
+    "items": [
+      204
+    ],
+    "t": 3000,
+    "children": [
+      {
+        "id": 205,
+        "kind": "tool",
+        "status": "done",
+        "items": [
+          205
+        ],
+        "t": 3500,
+        "end": 4000
+      },
+      {
+        "id": 207,
+        "kind": "tool",
+        "status": "running",
+        "items": [
+          207
+        ],
+        "t": 4500
+      }
+    ]
+  },
+  {
+    "id": 208,
+    "kind": "ask",
+    "status": "done",
+    "items": [
+      208
+    ],
+    "t": 6000,
+    "end": 6000
+  }
+]

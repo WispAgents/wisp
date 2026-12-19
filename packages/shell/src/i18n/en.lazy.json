@@ -45,6 +45,7 @@
   "shell.stop.cancel": "Cancel",
   "shell.stop.stopping": "Stopping…",
   "shell.work.working": "{name} is working",
+  "shell.work.writing": "Writing",
   "shell.work.waiting": "{name} is waiting for you",
   "shell.work.compacting": "Compacting",
   "shell.work.actions.one": "{count} action",
@@ -778,5 +779,14 @@
   "shell.context.mode.auto": "Full auto",
   "shell.more.newWindow": "New window",
   "shell.more.mainWindow": "Main window",
-  "shell.more.newWindowFailed": "Couldn't open a window: allow pop-ups for wisp"
+  "shell.more.newWindowFailed": "Couldn't open a window: allow pop-ups for wisp",
+  "shell.feed.label": "What the agent did",
+  "shell.feed.thinkingNow": "Thinking…",
+  "shell.feed.subtaskLoading": "Loading its steps…",
+  "shell.feed.thinking": "Thinking {time}",
+  "shell.feed.worked": "Worked {time} · {actions}",
+  "shell.feed.stopped": "Stopped after {time} · {actions}",
+  "shell.feed.failed.one": "{count} failed",
+  "shell.feed.failed.other": "{count} failed",
+  "shell.feed.blocked": "Blocked: {what}"
 }

@@ -10,12 +10,12 @@ const EVENTS: RawTurnEvent[] = [
 ];
 const last = 'Good, the tests pass. Committing and opening a PR.';
 const interrupted = { blocks: [{ type: 'hero', title: 'Interrupted', summary: 'You sent a follow-up while this was running, so it picked that up instead.' }] };
-const steps = (status: string, presentation: TurnBody['presentation'], toolCalls: 'hideAll' | 'zen' = 'hideAll') =>
-  buildChatSteps(EVENTS, [], { chatMode: true, toolCalls, showThinking: false, running: false, finalText: shownAnswers({ status, answer: last }, { presentation } as TurnBody) });
+// its messages (the call is a step too)
+const steps = (status: string, presentation: TurnBody['presentation']) =>
+  buildChatSteps(EVENTS, [], { chatMode: true, showThinking: false, running: false, finalText: shownAnswers({ status, answer: last }, { presentation } as TurnBody) }).filter((s) => s.kind === 'text');
 
 test('an interrupted turn keeps its last message in Chat mode', () => {
   expect(steps('stopped', interrupted).map((s) => s.label)).toEqual([last]);
-  expect(steps('stopped', interrupted, 'zen').map((s) => s.label)).toEqual([last]);
   expect(steps('error', { blocks: [{ type: 'hero', title: 'Claude failed' }] }).map((s) => s.label)).toEqual([last]);
 });
 

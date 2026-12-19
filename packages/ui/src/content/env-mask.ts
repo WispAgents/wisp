@@ -55,6 +55,36 @@ export function namesEnvFile(cmd: unknown): boolean {
   return false;
 }
 
+/** A command that does more than print .env files (`cat .env; python3 t.py`): a part of it names none. Its output
+ *  keeps every line but the .env ones (wisp-envmask combined_command, QA C). */
+export function combinedCommand(cmd: unknown): boolean {
+  const c = String(cmd ?? '');
+  return namesEnvFile(c) && c.split(/[;|&\n]/).map((p) => p.trim()).some((p) => p !== '' && !namesEnvFile(p));
+}
+
+const ENV_LINE = /^(\s*(?:\d+(?:\t|→))?\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*)(\S.*)$/;
+
+/** A combined command's output with only its .env lines masked: each `KEY=value`'s value, and a quoted value's lines
+ *  up to its closing quote (wisp-envmask mask_env_lines; the server also hides those values quoted elsewhere). */
+export function maskEnvLines(text: string): string {
+  let open: string | undefined;
+  return text
+    .split('\n')
+    .map((l) => {
+      if (open !== undefined) {
+        if (l.includes(open)) open = undefined;
+        return l.replace(/^(\s*).*?(\r?)$/, `$1${DOTS}$2`);
+      }
+      const m = ENV_LINE.exec(l.replace(/\r$/, ''));
+      if (!m) return l;
+      const v = m[2] ?? '';
+      const q = v[0];
+      if ((q === '"' || q === "'") && !v.slice(1).includes(q)) open = q;
+      return `${m[1] ?? ''}${DOTS}${l.endsWith('\r') ? '\r' : ''}`;
+    })
+    .join('\n');
+}
+
 /** A step whose output is a .env file's text: it read one, or its command names one. */
 export const readsEnvFile = (a: { readonly file?: unknown; readonly detail?: unknown; readonly label?: unknown }): boolean =>
   isEnvFile(a.file) || namesEnvFile(a.detail) || namesEnvFile(a.label);

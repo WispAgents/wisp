@@ -123,6 +123,18 @@ fn a_turn_streams_text_tools_and_changes_then_one_result() {
     let end = line(&mut c, &json!({ "jsonrpc": "2.0", "id": 2, "result": { "stopReason": "end_turn" } }));
     events.extend(end.events.clone());
 
+    // ADR-0221 §2: each chunk is also said as it comes, a live piece the runtime shows and never stores
+    let (pieces, events): (Vec<HarnessEvent>, Vec<HarnessEvent>) =
+        events.into_iter().partition(|e| matches!(e, HarnessEvent::Delta { .. }));
+    assert_eq!(
+        pieces,
+        [
+            HarnessEvent::Delta { text: "look at add".into(), thinking: true },
+            HarnessEvent::Delta { text: "I'll ".into(), thinking: false },
+            HarnessEvent::Delta { text: "fix it.".into(), thinking: false },
+            HarnessEvent::Delta { text: "Fixed.".into(), thinking: false },
+        ]
+    );
     assert_eq!(events[0], HarnessEvent::Thinking { text: Some("look at add".into()) });
     assert_eq!(events[1], HarnessEvent::Text { text: "I'll fix it.".into() });
     assert!(matches!(&events[2], HarnessEvent::Tool { kind: ToolKind::Edit, label, file: Some(f), id: Some(i), .. }

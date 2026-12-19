@@ -76,6 +76,8 @@ pub struct AppStep {
     pub lines: Vec<String>,
     /// follow-ups the server took into the turn (their text as sent)
     pub took: Vec<String>,
+    /// pieces of the prose (`false`) or the thought (`true`) being written now (ADR-0221 §2)
+    pub deltas: Vec<(String, bool)>,
     /// the turn is over: close the server's stdin, which ends it
     pub close: bool,
 }
@@ -251,6 +253,12 @@ impl AppClient {
             return;
         }
         match method {
+            // ADR-0221 §2: what the agent writes now; the whole message still comes with `item/completed`
+            "item/agentMessage/delta" | "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta" => {
+                if let Some(d) = p["delta"].as_str().filter(|d| !d.is_empty()) {
+                    step.deltas.push((d.to_owned(), method != "item/agentMessage/delta"));
+                }
+            }
             "item/started" | "item/completed" => {
                 let item = &p["item"];
                 if item["type"] == "userMessage" {
@@ -366,5 +374,26 @@ mod tests {
                 fork: false,
             }
         );
+    }
+
+    /// ADR-0221 §2: the prose and the thought as they're written (Codex 0.177's `item/agentMessage/delta`,
+    /// `item/reasoning/summaryTextDelta`, `item/reasoning/textDelta`), this thread's only.
+    #[test]
+    fn deltas_are_live_pieces_of_this_threads_text() {
+        let mut c = AppClient::new(AppStart::default());
+        c.thread = Some("th1".into());
+        let mut step = AppStep::default();
+        for (method, delta, thread) in [
+            ("item/reasoning/summaryTextDelta", "Checking the", "th1"),
+            ("item/agentMessage/delta", "Done: it ", "th1"),
+            ("item/agentMessage/delta", "works.", "th1"),
+            ("item/agentMessage/delta", "a subagent's", "th2"),
+            ("item/agentMessage/delta", "", "th1"),
+        ] {
+            let line = json!({ "jsonrpc": "2.0", "method": method, "params": { "threadId": thread, "turnId": "t", "itemId": "i", "delta": delta } });
+            c.line(&line.to_string(), &mut step);
+        }
+        assert_eq!(step.deltas, [("Checking the".to_owned(), true), ("Done: it ".to_owned(), false), ("works.".to_owned(), false)]);
+        assert!(step.lines.is_empty(), "a piece is not an exec line");
     }
 }

@@ -2,13 +2,13 @@
 // transcript and answer, its trail and tools. Made once per turn id (B35): `turn` and `b` read the latest row, and
 // what's derived from them is a function, read where it's shown.
 import '../i18n/lazy.ts';
-import { Show, createMemo, getOwner, on, onCleanup, runWithOwner, untrack, type JSX, type Accessor } from 'solid-js';
+import { Show, createMemo, getOwner, on, runWithOwner, untrack, type JSX, type Accessor } from 'solid-js';
 import { entityKey, type EntityKey, type PeerId } from '@wisp/client';
 import { Answer, Button, RateButtons, TurnView, WhyForm, WorkingPanel, useSignal, type EnvReveal } from '@wisp/ui';
 import { Dynamic, Portal } from 'solid-js/web';
 import { Slot } from '../slot.tsx';
 import { useStepView } from '../step-view.tsx';
-import { changeFigures, duration, ticking, trailActs } from './rows-view.ts';
+import { changeFigures, duration, editFigures, ticking, trailActs } from './rows-view.ts';
 import { readComments } from './comment-text.ts';
 import { turnLongTime } from './turn-clock.ts';
 import { turnSteps } from './chat-steps.ts';
@@ -17,7 +17,9 @@ import { ratingOf, fullOutput } from './commands.ts';
 import { answerContext } from './answer-ctx.ts';
 import { answerComments } from './answer-comments.ts';
 import { blockedOf } from './answer-of.ts';
-import { TurnTranscript, type TranscriptStepRow } from './TurnTranscript.tsx';
+import type { FileFigures, TranscriptStepRow } from './TurnTranscript.tsx';
+import { FeedView } from './FeedView.tsx';
+import { useTurnFeed, type TurnFeedView } from './turn-feed.ts';
 import { isStub, type turnOpener } from './turn-window.ts';
 import { envReveal } from './env-reveal.ts';
 import { promptHarness } from './prompt-harness.ts';
@@ -27,8 +29,7 @@ import type { Runner } from './runner.ts';
 import type { StepOpen } from './step-open.ts';
 import { SESSION, type SessionRow } from '../rows.ts';
 import { senderName, taskSender } from './task-message.ts';
-import { ACT_ICON, through, type EventRow, type TurnBody, type TurnRow } from './task-rows.ts';
-import { actionCount } from './transcript-group.ts';
+import { ACT_ICON, shownAnswers, through, type EventRow, type TurnBody, type TurnRow } from './task-rows.ts';
 import { chipOf, contextOf } from './context-chip.ts';
 import { nextCheckIn, runView, withoutNote, type RunPlace } from './check-ins.ts';
 import { checkInStrip } from './check-in-strip.ts';
@@ -47,7 +48,6 @@ export interface TurnCtx {
   readonly turns: () => readonly TurnRow[];
   readonly stepsOf: (turnId: string) => readonly EventRow[];
   readonly chatStepsOf: (turn: TurnRow, b: TurnBody, events: readonly EventRow[]) => TranscriptStepRow[];
-  readonly drawnRows: Map<string, () => TranscriptStepRow[]>;
   readonly findEnvs: Map<string, EnvReveal>;
   readonly openOf: (turnId: string) => StepOpen;
   readonly opener: ReturnType<typeof turnOpener>;
@@ -96,7 +96,7 @@ export interface TurnCtx {
 
 /** One turn, made once for its id (B35). */
 export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
-  const { shell, t, key, peer, s, row, turns, stepsOf, chatStepsOf, drawnRows, findEnvs, openOf, opener, chat, clients, clock, now, tick } = c;
+  const { shell, t, key, peer, s, row, turns, stepsOf, chatStepsOf, findEnvs, openOf, opener, chat, clients, clock, now, tick } = c;
   const { unsent, showStream, stepsShown, toggleTranscript, delegating, harnessName, harnessView, replyRun, attachmentUrl, rates, rate, whyFor, setWhyFor } = c;
   const { notesOpen, setNotesOpen, restoring, setRestoreAsk, stopping, askStop, openFork, copyTurn, side, reply, draft, checkIns } = c;
   const turn = through(tr);
@@ -118,11 +118,8 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   const quietSteps = createMemo(() => turnEvents().map((e) => ({ kind: e.kind ?? e.body?.kind, t: e.t, outAt: e.body?.outAt, call: e.body?.callId, output: e.body?.output })));
   const count = (k: string): number => steps().filter((a) => a.kind === k).length;
   const blocks = () => b.presentation?.blocks ?? [];
-  const streamSteps = createMemo(() => chatStepsOf(turn, b, turnEvents()));
   // a step a plugin draws in its place (`shell.turn:step`): shell-task's hand-off with its subagents
   const stepView = useStepView(entityKey(peer, turn.id));
-  drawnRows.set(turn.id, streamSteps);
-  onCleanup(() => drawnRows.get(turn.id) === streamSteps && drawnRows.delete(turn.id));
   const stubbed = () => isStub(b);
   const changes = () => b.ext?.['wisp.runtime']?.changes ?? b.changes ?? [];
   const figures = createMemo(() => changeFigures(changes()));
@@ -198,7 +195,6 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   let made: JSX.Element | undefined;
   // v1 transcript.js renderLiveTranscript: with Transcript on, a running turn shows its timeline so far above the
   // working panel, growing as steps come (owner, 2026-11-17: Transcript did nothing on a working task). Made once.
-  let madeTx: JSX.Element | undefined;
   const turnAnswerCtx = Object.assign(
     answerContext({
       shell,
@@ -207,6 +203,10 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
       env,
       blocked: () => blockedOf(b),
       latest: () => turn.id === turns().at(-1)?.id,
+      answered: () => {
+        const all = turns();
+        return all[all.findIndex((x) => x.id === turn.id) + 1]?.prompt;
+      },
       title: () => s().title,
       transcript: showStream,
       meta: () => [
@@ -223,18 +223,55 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
     }),
     { comment },
   );
-  const liveTx = (): JSX.Element =>
-    (madeTx ??= runWithOwner(owner, () => (
-      <Show when={showStream() && (!chat.chatMode() || streamSteps().length > 0)}>
-        <TurnTranscript steps={streamSteps()} changes={changes()} env={env} open={open} whole={whole} here={here} status={turn.status ?? ''} chat={chat.chatMode()} quiet={chat.chatMode() && !stepsShown()} answerCtx={turnAnswerCtx} stepView={stepView} t={t} />
-      </Show>
-    )));
-  /** the latest tool step's label, as the working line names it in Chat mode */
-  const currentStep = (): string | undefined => {
-    // what the agent does: never your own words in the turn (an answer, a follow-up that joined it: ADR-0217)
-    const last = steps().findLast((a) => a.kind !== 'text' && a.kind !== 'thinking' && a.kind !== 'answer');
-    return last ? here(last.label ?? last.kind) : undefined;
+  // the chat feed (ADR-0221): one per turn, made the first time it's drawn, shared by the live turn and its finished
+  // view (FeedView.tsx, turn-feed.ts)
+  let tfeed: TurnFeedView | undefined;
+  const turnFeed = (): TurnFeedView =>
+    (tfeed ??= runWithOwner(owner, () =>
+      useTurnFeed({
+        turnId: turn.id,
+        taskId: key.slice(key.indexOf(':') + 1),
+        peer,
+        events: turnEvents,
+        status: () => turn.status ?? '',
+        endedAt: () => b.endedAt ?? undefined,
+        density: chat.feedDensity,
+        thinking: chat.showThinking,
+        open,
+        onNotice: (fn) => shell.client.peers.onNotice(fn),
+      }),
+    )!);
+  // each file's net lines, as the diff counts them, and each edit's own (QA #12, r3)
+  const feedFigures = createMemo((): FileFigures => editFigures(changes()));
+  // one feed per turn, made once: the running turn's slot and the finished turn's place hold the same node, which
+  // moves at the turn's end rather than being drawn again (QA #14: every row was rebuilt when the turn ended)
+  let feedNode: JSX.Element | undefined;
+  const feedEl = (): JSX.Element => (feedNode ??= runWithOwner(owner, feedMake));
+  const feedMake = (): JSX.Element => {
+    const f = turnFeed();
+    return (
+      <FeedView
+        feed={f.feed}
+        rows={f.rows}
+        version={f.version}
+        streaming={f.streaming}
+        running={() => turn.status === 'running' || turn.status === 'starting'}
+        took={() => (b.endedAt && b.endedAt > turn.started_at ? b.endedAt - turn.started_at : undefined)}
+        density={chat.feedDensity}
+        finals={() => shownAnswers(turn, b)}
+        figures={feedFigures}
+        env={env}
+        open={open}
+        whole={whole}
+        here={here}
+        chat={chat.chatMode()}
+        answerCtx={turnAnswerCtx}
+        stepView={stepView}
+        t={t}
+      />
+    );
   };
+  // the feed shows in Chat mode, and in Ledger mode with Transcript on (v1 transcript.js renderLiveTranscript)
   const working = (): JSX.Element =>
     (made ??= runWithOwner(owner, () => (
       <WorkingPanel
@@ -245,14 +282,21 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
         status={
           (b as { by?: string }).by === 'compact'
             ? t('shell.work.compacting')
-            : s().state !== 'waiting' && chat.chatMode() && showStream() && currentStep()
-              ? // Chat mode's working line says what the agent does now (owner 2026-12-02, option A)
-                (currentStep() ?? '')
+            : stopping()
+              ? // Stop confirmed: said at once, until the run has ended (QA #17)
+                t('shell.stop.stopping')
+              : s().state !== 'waiting' && showStream() && turnFeed().now()?.doing
+              ? // writing its answer or thinking, live: said so, not the last call it ran (QA #6)
+                t(turnFeed().now()?.doing === 'thinking' ? 'shell.feed.thinkingNow' : 'shell.work.writing')
+              : s().state !== 'waiting' && showStream() && turnFeed().now()?.label
+              ? // the feed's now line: its newest call, beside Stop (ADR-0221 §3)
+                here(turnFeed().now()?.label ?? '')
               : t(s().state === 'waiting' ? 'shell.work.waiting' : 'shell.work.working', { name: harnessName() })
         }
         // a first turn counts from the send: its worktree and setup are part of the wait
         elapsed={ticking(Math.max(0, tick() - (turn.idx === 0 ? Math.min(turn.started_at, s().created_at || turn.started_at) : turn.started_at)))}
-        count={t('shell.work.actions', { count: actionCount(steps()) })}
+        // a turn that called nothing yet has no count to say ("0 actions": QA r2)
+        count={(turnFeed().now()?.actions ?? 0) > 0 ? t('shell.work.actions', { count: turnFeed().now()?.actions ?? 0 }) : ''}
         note={noOutputLine(
           {
             running: turn.status === 'running',
@@ -276,7 +320,8 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
               <span data-kit="working-queued">{t('shell.work.queued', { count: Number(s().summary.queued ?? 0) })}</span>
             </Show>
             <span data-kit="working-grow" />
-            <Button size="sm" variant="ghost" tone="bad" icon="stop" part="task.stop" loading={stopping()} onClick={askStop}>
+            {/* Stopping…: the words, not a spinner over them (QA r2: the small ghost button showed a speck) */}
+            <Button size="sm" variant="ghost" tone="bad" icon="stop" part="task.stop" disabled={stopping()} onClick={askStop}>
               {stopping() ? t('shell.stop.stopping') : t('shell.stop.ok')}
             </Button>
           </>
@@ -287,26 +332,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   // spread that read blocks() built the answer, its timeline and its bar again (owner, 2026-11-17)
   const answerShown = createMemo(() => !stubbed() && blocks().length > 0);
   const answerView = createMemo(on(answerShown, (shown) => (shown ? untrack(() => (
-            <>
-              {/* v1 transcript.js renderTranscript & Chat mode: inline stream before the answer */}
-              <Show when={showStream() && (!chat.chatMode() || streamSteps().length > 0)}>
-                <TurnTranscript
-                  steps={streamSteps()}
-                  changes={changes()}
-                  env={env}
-                  open={open}
-                  whole={whole}
-                  here={here}
-                  status={turn.status ?? ''}
-                  chat={chat.chatMode()}
-                  quiet={chat.chatMode() && !stepsShown()}
-                  answerCtx={turnAnswerCtx}
-                  stepView={stepView}
-                  t={t}
-                />
-              </Show>
-              <Answer blocks={blocks()} ctx={turnAnswerCtx} />
-            </>
+            <Answer blocks={blocks()} ctx={turnAnswerCtx} />
   )) : undefined)));
   // plain reactive props (no dynamic {...(cond && ...)} spreads that compile to mergeProps thunks re-evaluated on every
   // streaming tick) and memoized turn sub-views; `activity` has open: false so never eagerly maps/regex-replaces steps
@@ -397,7 +423,9 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
         answer={answerEl()}
         live={liveText()}
         untold={turn.status === 'held'}
-        working={live() ? [liveTx(), working()] : undefined}
+        // v1 transcript.js renderTranscript & Chat mode: the turn's feed, one node in one slot from its start to its end
+        feed={showStream() && !stubbed() && (live() || steps().length > 0) ? feedEl() : undefined}
+        working={live() ? working() : undefined}
         actsTitle={t('shell.task.activity')}
         acts={trailActs(stepsShown() ? 0 : steps().length, { read: count('read'), edit: count('edit'), run: count('run') }, t)}
         stats={[
@@ -429,7 +457,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
           },
           { id: 'fork', icon: 'fork', label: t('shell.task.fork'), part: 'turn.fork', act: { onClick: () => openFork(turn.id) } },
           // on the trail on a computer, in the answer's menu on a phone (R4-6)
-          { id: 'copy-md', icon: 'transcript', label: t('shell.task.copyMarkdown'), part: 'turn.copy-md', act: { onClick: () => copyTurn(turn, b, sent.rest, streamSteps(), env, here) } },
+          { id: 'copy-md', icon: 'transcript', label: t('shell.task.copyMarkdown'), part: 'turn.copy-md', act: { onClick: () => copyTurn(turn, b, sent.rest, chatStepsOf(turn, b, turnEvents()), env, here) } },
         ]}
         // a phone's answer menu (its ⋯ and a long-press, UX 2026-11-18 phone #8, QA r9 #2): Copy, Comment… on the
         // block held, the tools above, and Good / Bad result (their buttons are on the trail already)

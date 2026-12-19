@@ -35,7 +35,7 @@ fn mode(m: Mode) -> &'static str {
 /// may join (`join`, ADR-0217) runs the same over `codex app-server`, the only way into a Codex turn under way.
 pub fn launch(run: &HarnessRun, bin: &str, developer: bool) -> Launch {
     let (exec, input) = parts(run, developer);
-    let (args, stdin) = if run.join {
+    let (args, stdin) = if run.join || run.stream {
         (app_server(&exec, &input, &run.cwd).0, Stdin::Stream(AppClient::first()))
     } else {
         (exec, Stdin::Bytes(input.into_bytes()))
@@ -160,6 +160,12 @@ mod tests {
         assert!(args.iter().any(|a| a.starts_with("hooks.PostCompact=") && a.contains("hook compacted")));
         r.mode = Mode::Edits;
         assert!(!launch(&r, "codex", true).args.iter().any(|a| a.contains("hook-trust")), "not outside Full auto");
+    }
+
+    /// ADR-0221 §2: only the app server says the text as it's written, so a streaming run goes over it too.
+    #[test]
+    fn a_streaming_run_goes_over_the_app_server() {
+        assert_eq!(launch(&HarnessRun { stream: true, ..run() }, "codex", true).args[0], "app-server");
     }
 
     /// ADR-0217: a run a follow-up may join is the same run over `codex app-server`: the config on its command line,

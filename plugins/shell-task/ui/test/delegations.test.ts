@@ -40,6 +40,8 @@ test('delegationsOf joins turn delegations with live child session rows', () => 
       name: 'codex',
       agent: 'codex',
       line: 'Codex · gpt-5.4 — Running tests',
+      // what it does now, for the hand-off's folded line (QA #15)
+      doing: 'Running tests',
       outcome: 'working',
       status: 'Working',
       tone: 'accent',

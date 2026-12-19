@@ -25,20 +25,31 @@ test('the_question_has_no_own_words_chip_and_keys_pick_its_options_while_the_rep
   ));
   expect(part('block.question')?.querySelector('[data-own]')).toBeNull();
   expect(part('block.question')?.textContent).not.toContain('own words');
-  key('2');
-  expect(said).toEqual(['SQLite']);
   key('9'); // no such option
   key('1', { metaKey: true }); // ⌘1 is the app's
-  expect(said).toEqual(['SQLite']);
+  expect(said).toEqual([]);
   const box = document.querySelector('textarea') as HTMLTextAreaElement;
   box.focus();
-  key('3');
-  expect(said).toEqual(['SQLite', 'Both']);
   box.value = 'well';
-  key('1');
+  key('1'); // typing in the reply box
   (document.querySelector('[data-test="other"]') as HTMLInputElement).focus();
-  key('1');
-  expect(said).toEqual(['SQLite', 'Both']);
+  key('1'); // typing elsewhere
+  expect(said).toEqual([]);
+  box.value = '';
+  box.focus();
+  key('2');
+  expect(said).toEqual(['SQLite']);
+  // answered (QA #16): the pick is marked, every option inert, another key picks nothing
+  const picked = part('block.question')?.querySelectorAll('[data-picked]');
+  expect([...(picked ?? [])].map((x) => x.textContent)).toEqual(['SQLite']);
+  expect([...(part('block.question')?.querySelectorAll('button') ?? [])].every((x) => (x as HTMLButtonElement).disabled)).toBe(true);
+  key('3');
+  expect(said).toEqual(['SQLite']);
+});
+
+test('a_question_answered_by_the_next_turn_shows_its_pick', () => {
+  mount(() => <Answer ctx={{ latest: false, answered: 'Both', reply: () => {} }} blocks={[{ type: 'question', question: 'Which?', options: ['Postgres', 'Both'] }]} />);
+  expect([...(part('block.question')?.querySelectorAll('[data-picked]') ?? [])].map((x) => x.textContent)).toEqual(['Both']);
 });
 
 test('an_earlier_question_takes_no_keys', () => {

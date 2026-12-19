@@ -1,10 +1,11 @@
-// R4-6: Copy turn as Markdown (frame/turn-markdown.ts) and a step's Copy (TurnTranscript → Timeline's detail): what
+// R4-6: Copy turn as Markdown (frame/turn-markdown.ts) and a step's Copy (the feed's Step → Timeline's detail): what
 // they copy is what the step shows, a .env file's masked text until Reveal.
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'solid-js/web';
 import type { EnvReveal } from '@wisp/ui';
 import { codeSpan, fenceFor, turnMarkdown } from '../src/frame/turn-markdown.ts';
-import { TurnTranscript, type TranscriptStepRow } from '../src/frame/TurnTranscript.tsx';
+import type { TranscriptStepRow } from '../src/frame/TurnTranscript.tsx';
+import { Feed, evOf } from './feed-harness.tsx';
 import { stepOpen } from '../src/frame/step-open.ts';
 import { findInTurns, type FindEnv } from '../src/frame/task-find.ts';
 
@@ -29,8 +30,9 @@ const env = (shown: boolean): FindEnv => ({ on: () => true, shown: (id) => shown
 test('a_turn_as_markdown_has_its_prompt_each_step_with_its_output_fenced_and_the_answers_source', () => {
   const md = turnMarkdown({ prompt: 'Fix the tests', steps, answer: '**Done.** All green.', env: env(false), words });
   expect(md).toContain('## Prompt\n\nFix the tests');
-  expect(md).toContain('- **Running tests**\n\n  `npm test`\n\n```\nok 3 tests\n```');
-  expect(md).toContain('- **Editing src/a.ts**');
+  // a finished turn's steps read in the past (QA #3)
+  expect(md).toContain('- **Ran tests**\n\n  `npm test`\n\n```\nok 3 tests\n```');
+  expect(md).toContain('- **Edited src/a.ts**');
   // masked, not the value
   expect(md).toContain('API_KEY=••••');
   expect(md).not.toContain('sk-live-1');
@@ -68,7 +70,7 @@ test('a_steps_copy_copies_the_masked_text_while_hidden_and_the_value_after_revea
   const reveal: EnvReveal = { on: () => true, shown: () => shown, set: () => undefined, raw: () => (shown ? { output: 'API_KEY=sk-live-1' } : undefined) };
   const host = document.createElement('div');
   document.body.append(host);
-  dispose = render(() => <TurnTranscript steps={[envStep]} changes={[]} env={reveal} here={(s) => s} status="done" t={(k) => k} />, host);
+  dispose = render(() => <Feed events={() => evOf([envStep])} density={() => 'detailed'} env={reveal} />, host);
   host.querySelector<HTMLButtonElement>('button[data-kit="timeline-row"]')?.click();
   const copy = host.querySelector<HTMLButtonElement>('[data-part="turn.transcript.step.copy"]') ?? host.querySelector<HTMLButtonElement>('[data-kit="timeline-copy"] button');
   expect(copy?.getAttribute('aria-label')).toBeTruthy();
@@ -78,7 +80,7 @@ test('a_steps_copy_copies_the_masked_text_while_hidden_and_the_value_after_revea
   shown = true;
   dispose();
   host.innerHTML = '';
-  dispose = render(() => <TurnTranscript steps={[envStep]} changes={[]} env={reveal} here={(s) => s} status="done" t={(k) => k} />, host);
+  dispose = render(() => <Feed events={() => evOf([envStep])} density={() => 'detailed'} env={reveal} />, host);
   host.querySelector<HTMLButtonElement>('button[data-kit="timeline-row"]')?.click();
   host.querySelector<HTMLButtonElement>('[data-kit="timeline-copy"] button')?.click();
   expect(writeText).toHaveBeenLastCalledWith('API_KEY=sk-live-1');
@@ -94,7 +96,7 @@ test('a_clipped_steps_whole_output_once_fetched_is_what_copy_copy_turn_and_find_
   document.body.append(host);
   const draw = (): void => {
     dispose = render(
-      () => <TurnTranscript steps={[clipped]} changes={[]} here={(s) => s} status="done" open={open} whole={() => Promise.resolve('HEAD\nthe needle\nTAIL')} t={(k) => k} />,
+      () => <Feed events={() => evOf([clipped])} density={() => 'detailed'} open={open} whole={() => Promise.resolve('HEAD\nthe needle\nTAIL')} />,
       host,
     );
   };

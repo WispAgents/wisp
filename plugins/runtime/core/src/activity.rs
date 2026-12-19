@@ -146,6 +146,9 @@ pub struct Head {
     pub cli: Option<Value>,
     /// the calls that read a .env file: their `tool_output` is flagged `env` (ADR-0050)
     pub env_calls: Vec<String>,
+    /// of `env_calls`, those whose command did more than print a .env file (`cat .env; python3 t.py`): their output
+    /// and error hide only the .env lines (`wisp_envmask::env_line_spans`, QA C)
+    pub env_combined: Vec<String>,
     /// the values of the .env files this task's calls printed (seeded with the earlier turns', `Head::seeded`), so
     /// its thinking, tool errors, tool calls and outputs that quote one are flagged where (`hide`). In memory only:
     /// never written, never logged.
@@ -155,6 +158,10 @@ pub struct Head {
     pub full: Vec<String>,
     /// its host keeps whole outputs (a turn's run): a side run's steps are kept nowhere, so they name none
     pub keep_full: bool,
+    /// the newest call's id: an early change (read from that call's input) is that call's
+    pub last_call: Option<String>,
+    /// the early changes by call: a call that then fails takes its change back (QA r3: a failed Edit read "+2 −1")
+    pub early_edits: Vec<(String, String, Vec<Edit>)>,
 }
 
 impl Head {
@@ -239,6 +246,8 @@ pub enum Effect {
     None,
     /// append this step to the log
     Append(Activity),
+    /// a piece of the text being written now (ADR-0221 §2): to the watchers, never to the log
+    Live { text: String, thinking: bool },
     /// the turn's result: end the turn
     Finish {
         text: String,
@@ -322,12 +331,62 @@ fn record_change(head: &mut Head, file: &str, op: ChangeOp, edits: &[Edit]) {
     }
 }
 
+/// A call's bookkeeping: whether it read a .env file, the newest call (its early change is its), and a failed one's
+/// early change taken back.
+fn note_call(head: &mut Head, ev: &HarnessEvent) {
+    note_env_call(head, ev);
+    match ev {
+        HarnessEvent::Tool { id: Some(id), .. } => head.last_call = Some(id.clone()),
+        HarnessEvent::ToolError { id: Some(id), .. } => take_back(head, id),
+        _ => {}
+    }
+}
+
+/// A call that failed made no change: the edits its input promised (recorded early) come out of the turn's changes,
+/// and a file left with none of them is no longer changed.
+fn take_back(head: &mut Head, call: &str) {
+    let mine: Vec<(String, Vec<Edit>)> =
+        head.early_edits.iter().filter(|(c, ..)| c == call).map(|(_, f, e)| (f.clone(), e.clone())).collect();
+    head.early_edits.retain(|(c, ..)| c != call);
+    for (file, edits) in mine {
+        let mut took = false;
+        if let Some(c) = head.changes.iter_mut().find(|c| c.file == file) {
+            for e in &edits {
+                if let Some(at) = c.edits.iter().rposition(|x| x == e) {
+                    c.edits.remove(at);
+                    took = true;
+                }
+            }
+        }
+        if took {
+            head.changes.retain(|c| c.file != file || !c.edits.is_empty());
+        }
+    }
+}
+
+/// Two sorted span lists as one, sorted and merged.
+fn merge_spans(a: Vec<[u32; 2]>, b: Vec<[u32; 2]>) -> Vec<[u32; 2]> {
+    let mut all: Vec<[u32; 2]> = a.into_iter().chain(b).collect();
+    all.sort_unstable();
+    let mut out: Vec<[u32; 2]> = Vec::with_capacity(all.len());
+    for s in all {
+        match out.last_mut() {
+            Some(l) if s[0] <= l[1] => l[1] = l[1].max(s[1]),
+            _ => out.push(s),
+        }
+    }
+    out
+}
+
 /// A call that names a .env file: its `tool_output` is flagged `env` (ADR-0050).
 fn note_env_call(head: &mut Head, ev: &HarnessEvent) {
     if let HarnessEvent::Tool { file, detail, label, id: Some(id), .. } = ev
         && crate::env_mask::call_reads_env(file.as_deref(), detail.as_deref(), Some(label))
     {
         head.env_calls.push(id.clone());
+        if crate::env_mask::call_is_combined(file.as_deref(), detail.as_deref(), Some(label)) {
+            head.env_combined.push(id.clone());
+        }
     }
 }
 
@@ -339,7 +398,12 @@ fn flag_quotes(head: &mut Head, ev: &HarnessEvent, mut a: Activity) -> Activity 
         (Activity::Tool { label, detail, title, output, hide, .. }, HarnessEvent::Tool { file, detail: d, label: l, output: o, .. }) => {
             let reads = crate::env_mask::call_reads_env(file.as_deref(), d.as_deref(), Some(l));
             if reads && let Some(out) = o {
-                head.env_values.add(out);
+                // a combined command's output: only its .env lines are values (QA C)
+                if crate::env_mask::call_is_combined(file.as_deref(), d.as_deref(), Some(l)) {
+                    head.env_values.add(&wisp_envmask::env_lines(out));
+                } else {
+                    head.env_values.add(out);
+                }
             }
             // its own command line or label quoting a value (`curl -H "Bearer sk-…"`); an output it printed inline
             // that isn't the .env file's own (that one is masked whole)
@@ -353,7 +417,11 @@ fn flag_quotes(head: &mut Head, ev: &HarnessEvent, mut a: Activity) -> Activity 
         }
         (Activity::Thinking { text: Some(text), hide }, _) => *hide = wisp_envmask::quote_spans(text, &head.env_values.0),
         (Activity::ToolError { text, hide, .. }, HarnessEvent::ToolError { id, .. }) => {
-            *hide = if id.as_ref().is_some_and(|id| head.env_calls.contains(id)) {
+            *hide = if id.as_ref().is_some_and(|id| head.env_combined.contains(id)) {
+                // a combined command that failed (its test did): its .env lines only, the traceback stays (QA C)
+                head.env_values.add(&wisp_envmask::env_lines(text));
+                wisp_envmask::env_line_spans(text)
+            } else if id.as_ref().is_some_and(|id| head.env_calls.contains(id)) {
                 wisp_envmask::text_spans(text)
             } else {
                 wisp_envmask::quote_spans(text, &head.env_values.0)
@@ -414,26 +482,44 @@ pub fn apply(head: &mut Head, ev: &HarnessEvent) -> Effect {
             });
         }
         HarnessEvent::Tool { .. } | HarnessEvent::ToolError { .. } | HarnessEvent::Thinking { .. } => {
-            note_env_call(head, ev);
+            note_call(head, ev);
             return step_of(ev).map_or(Effect::None, |a| {
                 let a = flag_quotes(head, ev, a);
                 Effect::Append(keep_full(head, ev, a))
             });
         }
         HarnessEvent::ToolOutput { id, text } => {
-            let env = head.env_calls.contains(id);
+            // a combined command's output (`cat .env; python3 t.py`) isn't a .env file's text: its .env lines are
+            // hidden where they are, and only they are values (QA C)
+            let combined = head.env_combined.contains(id);
+            let env = head.env_calls.contains(id) && !combined;
             if env {
                 head.env_values.add(text);
+            } else if combined {
+                head.env_values.add(&wisp_envmask::env_lines(text));
             }
             let clipped = clip_output(text);
             // another command's output quoting a value the task read (`printenv`, `echo $KEY`)
-            let hide = if env { Vec::new() } else { wisp_envmask::value_spans(&clipped, &head.env_values.0) };
+            let hide = if env {
+                Vec::new()
+            } else if combined {
+                merge_spans(wisp_envmask::env_line_spans(&clipped), wisp_envmask::value_spans(&clipped, &head.env_values.0))
+            } else {
+                wisp_envmask::value_spans(&clipped, &head.env_values.0)
+            };
             let a = Activity::ToolOutput { call_id: id.clone(), text: clipped, env, hide, full: None };
             return Effect::Append(keep_full(head, ev, a));
         }
         HarnessEvent::Change { file, op, edits, early, .. } => {
-            if !*early || !head.changes.iter().any(|c| &c.file == file) {
+            // an early capture (an edit read from the call's input, Claude Code's) is skipped only when the same edits
+            // are in already: a second edit to the file is a change of its own (QA r2: it was dropped, so the figures,
+            // the diff and the file count were the first edit's)
+            let repeat = *early && head.changes.iter().any(|c| &c.file == file && edits.iter().all(|e| c.edits.contains(e)));
+            if !repeat {
                 record_change(head, file, op.normalised(), edits);
+                if *early && let Some(call) = head.last_call.clone() {
+                    head.early_edits.push((call, file.clone(), edits.clone()));
+                }
             }
         }
         HarnessEvent::Blocked { tool, detail, rule } => {
@@ -458,6 +544,7 @@ pub fn apply(head: &mut Head, ev: &HarnessEvent) -> Effect {
             }
         }
         // a follow-up that joined the turn, as the CLI took it: the drive matches it (ADR-0217); the step was written when it was sent
+        HarnessEvent::Delta { text, thinking } => return Effect::Live { text: text.clone(), thinking: *thinking },
         HarnessEvent::Approval { .. } | HarnessEvent::UserMessage { .. } => {}
         HarnessEvent::Result { text, is_error, stopped, stats, auth_failed, background, background_agents, stop_reason, .. } => {
             // Its subagents are still at work: whatever it said, it isn't done; their reports come back into this run

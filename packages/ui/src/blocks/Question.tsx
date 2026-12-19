@@ -3,7 +3,7 @@
 // number key while the reply box is empty (UX 2026-11-18 #1). The reply box is the other way to answer: it says "Or
 // answer in your own words…" (no second control for it here). On an earlier answer it reads "Agent asked", greyed,
 // its options inert.
-import { onCleanup, onMount, type JSX } from 'solid-js';
+import { createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { Icon } from '../content/Icon.tsx';
 import { AskOptions } from './AskOptions.tsx';
 import { InlineMd } from './content-parts.tsx';
@@ -20,7 +20,17 @@ interface Option {
 export function QuestionBlock(props: BlockProps): JSX.Element {
   const ctx = useBlocks();
   const t = useBlockT();
-  const live = (): boolean => ctx.latest === true && !!ctx.reply;
+  // picked here (at once, before the reply lands), or the words sent after this answer that are one of its options
+  const [mine, setMine] = createSignal<number | undefined>();
+  const picked = (): number | undefined => {
+    const m = mine();
+    if (m !== undefined) return m;
+    const said = ctx.answered?.trim();
+    if (!said) return undefined;
+    const i = options().findIndex((o) => o.reply.trim() === said || o.label.trim() === said);
+    return i >= 0 ? i : undefined;
+  };
+  const live = (): boolean => ctx.latest === true && !!ctx.reply && ctx.answered === undefined && mine() === undefined;
   const options = (): Option[] =>
     items<Option>(
       props.block['options'],
@@ -42,6 +52,7 @@ export function QuestionBlock(props: BlockProps): JSX.Element {
     const o = options()[Number(e.key) - 1];
     if (!o) return;
     e.preventDefault();
+    setMine(Number(e.key) - 1);
     ctx.reply?.(o.reply);
   };
   onMount(() => document.addEventListener('keydown', onKey));
@@ -55,9 +66,11 @@ export function QuestionBlock(props: BlockProps): JSX.Element {
       <p data-kit="rb-q-text">
         <InlineMd source={str(props.block['question'])} part="block.question.text" />
       </p>
-      <AskOptions options={options()} disabled={!live()} part="block.question.options" optionPart="block.question.option" onPick={(i) => {
+      <AskOptions options={options()} disabled={!live()} picked={picked()} part="block.question.options" optionPart="block.question.option" onPick={(i) => {
         const o = options()[i];
-        if (o) ctx.reply?.(o.reply);
+        if (!o || !live()) return;
+        setMine(i);
+        ctx.reply?.(o.reply);
       }} />
     </div>
   );

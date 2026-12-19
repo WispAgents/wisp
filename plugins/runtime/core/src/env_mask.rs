@@ -33,6 +33,8 @@ pub fn mask_step(step: &mut Value) -> bool {
 #[derive(Default)]
 struct Calls {
     env: std::collections::HashSet<String>,
+    /// of `env`, the calls whose command did more than print a .env file: their output is masked line by line
+    combined: std::collections::HashSet<String>,
     seen: std::collections::HashSet<String>,
     values: Vec<String>,
     /// what the batch's task read (`None`: unknown), for an answer text step stored before its ranges existed
@@ -51,6 +53,9 @@ impl Calls {
             };
             if reads_env_file(s(st, "file"), s(st, "detail"), s(st, "label")) {
                 c.env.insert(id.to_owned());
+                if combined(st) {
+                    c.combined.insert(id.to_owned());
+                }
                 c.add(s(st, "output"));
             }
             c.seen.insert(id.to_owned());
@@ -117,7 +122,13 @@ fn mask_step_in(step: &mut Value, calls: &Calls) -> bool {
     if kind == "tool_output" || kind == "output" {
         if calls.output_is_env(step) {
             step.as_object_mut().map(|o| o.remove("hide"));
-            return mask_field(step, &["text", "output"]);
+            let call = s(step, "callId").or_else(|| s(step, "call")).unwrap_or_default();
+            // a combined command's output (`cat .env; python3 t.py`): its .env lines only (QA C)
+            return if calls.combined.contains(call) {
+                mask_env_part(step, &["text", "output"])
+            } else {
+                mask_field(step, &["text", "output"])
+            };
         }
         // another command's output that quotes a value the task read
         return mask_quotes(step, &["text", "output"], &calls.values, value_spans);
@@ -130,7 +141,8 @@ fn mask_step_in(step: &mut Value, calls: &Calls) -> bool {
         return mask_text_step(step, calls);
     }
     // a v2 tool step, or a v1 activity item (`run`, `read`… with `output`) the importer kept as it was
-    let mut changed = reads_env_file(s(step, "file"), s(step, "detail"), s(step, "label")) && mask_field(step, &["output"]);
+    let mut changed = reads_env_file(s(step, "file"), s(step, "detail"), s(step, "label"))
+        && if combined(step) { mask_env_part(step, &["output"]) } else { mask_field(step, &["output"]) };
     // its command line, label or title quoting a value (`curl -H "Bearer sk-…"`)
     changed |= mask_tool_quotes(step, &calls.values);
     changed
@@ -214,6 +226,26 @@ fn mask_quotes(step: &mut Value, keys: &[&str], values: &[String], spans: fn(&st
     changed
 }
 
+/// A call whose command did more than print a .env file (no `file`: a Read of one is the file whole).
+fn combined(step: &Value) -> bool {
+    call_is_combined(s(step, "file"), s(step, "detail"), s(step, "label"))
+}
+
+/// [`mask_field`] for a combined command's output: its .env lines only.
+fn mask_env_part(v: &mut Value, keys: &[&str]) -> bool {
+    let mut changed = false;
+    for k in keys {
+        if let Some(t) = s(v, k) {
+            let m = wisp_envmask::mask_env_lines(t);
+            if m != t {
+                v[*k] = Value::String(m);
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
 fn mask_field(v: &mut Value, keys: &[&str]) -> bool {
     let mut changed = false;
     for k in keys {
@@ -226,6 +258,11 @@ fn mask_field(v: &mut Value, keys: &[&str]) -> bool {
         }
     }
     changed
+}
+
+/// Whether a call that reads a .env file did more too (`cat .env; python3 t.py`): its output hides only the .env lines.
+pub fn call_is_combined(file: Option<&str>, detail: Option<&str>, label: Option<&str>) -> bool {
+    file.is_none_or(|f| !is_env_file(f)) && [detail, label].into_iter().flatten().any(wisp_envmask::combined_command)
 }
 
 /// Whether a tool call's `output` will be a .env file's text (the turn machine flags its `tool_output`).

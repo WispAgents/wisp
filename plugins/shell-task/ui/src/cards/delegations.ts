@@ -22,6 +22,8 @@ export interface TurnDelegationRow {
   readonly name: string;
   readonly agent: string;
   readonly line: string;
+  /** what it does now (its newest step), while it works */
+  readonly doing?: string;
   readonly outcome: SubagentOutcome;
   readonly status: string;
   readonly tone: 'accent' | 'warn' | 'bad' | 'good' | 'neutral';
@@ -133,7 +135,10 @@ export function delegationRows(items: readonly HandoffRecord[], sessions: readon
     const model = str(sum['model']) || rec.model || '';
     // its child's row when this wisp has it; one on another wisp stands as the lead's turn does
     const st = row ? subagentState(row.state ?? '', sum) : subagentState(turnStatus === 'running' ? 'running' : 'done', undefined);
-    const detail = st.live ? str(sum['live']) : str(sum['preview']);
+    // its paths as its own folder names them: a doing-now line held the worktree's whole absolute path (QA #15)
+    const cwd = str(sum['cwd']);
+    const rel = (x: string): string => (cwd ? x.split(`${cwd}/`).join('') : x);
+    const detail = rel(st.live ? str(sum['live']) : str(sum['preview']));
     const line = [model ? `${harness} · ${model}` : harness, detail].filter(Boolean).join(' — ');
     const startedAt = num(sum['startedAt']) ?? num(rec.startedAt);
     const endedAt = num(sum['endedAt']);
@@ -142,6 +147,7 @@ export function delegationRows(items: readonly HandoffRecord[], sessions: readon
       name: rec.name || row?.title || harness,
       agent,
       line,
+      ...(st.live && detail && { doing: detail }),
       outcome: st.outcome,
       status: t(SAY[st.outcome]),
       tone: st.tone,

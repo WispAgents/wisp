@@ -47,6 +47,8 @@ impl Emitted {
 
 pub trait Host: Send + Sync + 'static {
     fn emit(&self, e: Emitted);
+    /// The text a task's agent is writing now (ADR-0221 §2), to whoever watches `session:<session>`: never stored.
+    fn live(&self, _session: &str, _frames: &[wisp_runtime_core::live::Frame]) {}
     /// The kernel's outbox carrying `events` for the store write that causes them (ADR-0074): they're queued inside
     /// its transaction and go out with its commit, so whoever reads its rows finds them queued. None: the runtime
     /// emits them itself once the write returns (a test's host). Additive (2026-11-15).
@@ -141,6 +143,8 @@ pub struct Recorder {
     pub answers: std::collections::BTreeMap<String, serde_json::Value>,
     /// answers a test changes as it goes (a job elsewhere that ends): looked up before `answers`, the same way
     pub live: Mutex<std::collections::BTreeMap<String, serde_json::Value>>,
+    /// the live text frames it was given to send (ADR-0221 §2), by task, one entry per send
+    pub frames: Mutex<Vec<(String, Vec<wisp_runtime_core::live::Frame>)>>,
     /// the commands it was asked, in order
     pub asked: Mutex<Vec<(String, serde_json::Value)>>,
     /// where an answer's pictures are kept (`~/.wisp/shots`); none: not copied
@@ -198,6 +202,9 @@ impl Host for Recorder {
     }
     fn shots(&self) -> Option<std::path::PathBuf> {
         self.shots.clone()
+    }
+    fn live(&self, session: &str, frames: &[wisp_runtime_core::live::Frame]) {
+        self.frames.lock().unwrap_or_else(PoisonError::into_inner).push((session.to_owned(), frames.to_vec()));
     }
     fn emit(&self, e: Emitted) {
         self.events.lock().unwrap_or_else(PoisonError::into_inner).push(e);

@@ -568,3 +568,69 @@ fn a_result_while_its_subagents_still_work_keeps_the_turn_open_even_with_a_prese
     let e = apply(&mut Head::default(), json!({"type":"result","text":"boom","isError":true,"background":1,"backgroundAgents":1}));
     assert!(matches!(e, Effect::Finish { is_error: true, .. }));
 }
+
+#[test]
+fn two_early_edits_to_one_file_are_both_kept_and_a_repeat_is_not() {
+    // QA r2: Claude Code's edits are all `early`; the second edit to a file was dropped
+    let edit = |b: &str, a: &str| Edit { before: b.into(), after: a.into() };
+    let change = |e: Edit| HarnessEvent::Change {
+        file: "src/util.py".into(),
+        op: HarnessChangeOp::Edit,
+        edits: vec![e],
+        early: true,
+        before_file: None,
+    };
+    let mut h = Head::default();
+    for ev in [
+        change(edit("def f():", "def f():\n    \"\"\"Doc.\"\"\"")),
+        change(edit("\"\"\"Doc.\"\"\"", "\"\"\"Better doc.\"\"\"")),
+        change(edit("def f():", "def f():\n    \"\"\"Doc.\"\"\"")),
+    ] {
+        activity::apply(&mut h, &ev);
+    }
+    assert_eq!(h.changes.len(), 1, "one file");
+    assert_eq!(h.changes[0].edits.len(), 2, "both edits, the repeat once");
+}
+
+#[test]
+fn a_failed_edit_takes_back_the_change_its_input_promised() {
+    // QA r3: Claude Code's Edit failed ("Found 2 matches"), the file is unchanged, yet the turn said "+2 −1"
+    let tool = |id: &str| HarnessEvent::Tool {
+        kind: ToolKind::Edit,
+        label: "Editing src/math.py".into(),
+        file: Some("src/math.py".into()),
+        detail: None,
+        id: Some(id.into()),
+        output: None,
+        parent: None,
+        title: None,
+    };
+    let change = |b: &str, a: &str| HarnessEvent::Change {
+        file: "src/math.py".into(),
+        op: HarnessChangeOp::Edit,
+        edits: vec![Edit { before: b.into(), after: a.into() }],
+        early: true,
+        before_file: None,
+    };
+    let mut h = Head::default();
+    for ev in [
+        tool("ok"),
+        change("x = 1", "x = 2"),
+        tool("bad"),
+        change("def ", "# top\ndef "),
+        HarnessEvent::ToolError { name: "Edit".into(), text: "Found 2 matches".into(), id: Some("bad".into()) },
+    ] {
+        activity::apply(&mut h, &ev);
+    }
+    assert_eq!(h.changes.len(), 1, "the file keeps the edit that worked");
+    assert_eq!(h.changes[0].edits, vec![Edit { before: "x = 1".into(), after: "x = 2".into() }]);
+    let mut h = Head::default();
+    for ev in [
+        tool("bad"),
+        change("def ", "# top\ndef "),
+        HarnessEvent::ToolError { name: "Edit".into(), text: "no".into(), id: Some("bad".into()) },
+    ] {
+        activity::apply(&mut h, &ev);
+    }
+    assert!(h.changes.is_empty(), "a file only the failed call touched isn't changed");
+}

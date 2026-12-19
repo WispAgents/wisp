@@ -151,6 +151,8 @@
   [data-kit='timeline-sublist'] button[data-kit='timeline-row']:hover > [data-kit='timeline-icon'],
   [data-kit='timeline-sublist'] [data-kit='timeline-step'][data-open] > [data-kit='timeline-row'] > [data-kit='timeline-icon'] { background: transparent; }
   [data-kit='timeline-sublist'] [data-kit='timeline-detail'] { margin: 0; }
+  /* the new feed's prose between folded calls (ADR-0221): set in like the rows around it, a hairline apart */
+  [data-kit='timeline'] [data-kit='timeline-sublist'] > li[data-kit='timeline-msg'] { padding: var(--space-3) var(--space-6); border-top: var(--size-hairline) solid var(--line); }
   [data-kit='timeline-sublist'] [data-kit='timeline-detail'] > pre {
     padding: var(--space-5) var(--space-9) var(--space-5) var(--space-6); background: var(--bg-2); border: 0; border-top: var(--size-hairline) solid var(--line);
     border-radius: 0; font-size: var(--fs-xs);
@@ -166,6 +168,10 @@
     background: var(--surface-2); border: var(--size-hairline) solid var(--line);
     font-family: var(--mono); font-size: var(--fs-xs); line-height: var(--lh-base); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere;
   }
+  /* Show all fetched the whole output: the box grows to it (QA #10); the link sits under the box, lined up with its
+     text (TimelineMore: the link itself is inline, so it takes no margin) */
+  [data-kit='timeline-detail'] > pre[data-whole] { max-height: none; }
+  [data-kit='timeline-more'] { margin-top: var(--space-2); padding-left: var(--space-5); }
   /* an opened run step's output starts with its command (v1 .tx-cmdline/.tx-res), a dashed line between them */
   [data-kit='timeline-cmdline'], [data-kit='timeline-res'] { display: block; }
   [data-kit='timeline-cmdline'] { color: var(--ink); }
@@ -231,6 +237,9 @@
   [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-detail'] > pre { padding: var(--space-5) var(--space-9) var(--space-5) var(--space-6); border: 0; border-radius: 0; background: var(--bg-2); }
   [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group])[data-tone='bad'] > [data-kit='timeline-detail'] > pre { background: var(--del-bg); }
   [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step']:not([data-group]) > [data-kit='timeline-detail'] > [data-kit='env-mask'] { margin: 0; border: 0; border-bottom: var(--size-hairline) solid var(--line); border-radius: 0; }
+  /* the new feed (ADR-0221): a step still under way keeps its place's icon slot for the spinner, in chat mode too */
+  [data-kit='timeline'][data-chat] [data-kit='timeline-list'] > [data-kit='timeline-step'][data-running]:not([data-group]) > [data-kit='timeline-row'] > [data-kit='timeline-icon'] { display: inline-flex; }
+  [data-kit='timeline-step'][data-running] > [data-kit='timeline-row'] > [data-kit='timeline-icon'] { color: var(--accent); }
   /* the working line closing a chat turn says what it does now, quietly: no orb, the step in muted shine */
   [data-kit='turn'][data-chat] [data-kit='working'][data-inline] { padding-left: 0; }
   [data-kit='turn'][data-chat] [data-kit='working'][data-inline] [data-kit='working-orb'] { display: none; }

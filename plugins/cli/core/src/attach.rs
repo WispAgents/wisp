@@ -10,10 +10,9 @@ use wisp_cli_api::Style;
 use wisp_protocol::{Change, EntityOp, Row, apply_patch};
 
 use crate::blocks::Renderers;
-use crate::term::{self, DIM, GREEN, RED, YELLOW, paint};
+use crate::term::{GREEN, RED, YELLOW, paint};
 
-/// How many steps of a turn already running when you attach are shown (the rest are counted).
-pub const BACKLOG: usize = 12;
+pub use crate::attach_feed::BACKLOG;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Out {
@@ -37,7 +36,8 @@ pub struct View {
     task: String,
     /// (entity, id) → the row's value
     rows: BTreeMap<(String, String), Value>,
-    shown_seq: i64,
+    /// the turns' steps as the chat feed prints them (ADR-0221)
+    feed: crate::attach_feed::Printed,
     answered: HashSet<String>,
     ask: Option<String>,
     idle: Option<String>,
@@ -71,39 +71,6 @@ fn merged(v: &Value) -> Value {
     Value::Object(out)
 }
 
-/// `text` with the task's folder taken off its paths (`/Users/me/proj/src/a.ts` → `src/a.ts`; macOS
-/// reports `/tmp` as `/private/tmp`).
-fn relative(text: &str, cwd: &str) -> String {
-    if cwd.len() < 2 {
-        return text.to_owned();
-    }
-    let dir = format!("{}/", cwd.trim_end_matches('/'));
-    text.replace(&format!("/private{dir}"), "").replace(&dir, "")
-}
-
-/// One step of a turn as the GUI's activity line says it, its paths relative to the task's folder.
-pub fn activity(a: &Value, s: &Style, cwd: &str) -> Option<String> {
-    let w = s.width.saturating_sub(4);
-    let line = match st(a, "kind") {
-        "tool" => {
-            let file = relative(st(a, "file"), cwd);
-            let label = relative(if st(a, "label").is_empty() { st(a, "tool") } else { st(a, "label") }, cwd);
-            let txt = if file.is_empty() || label.contains(&file) { label } else { format!("{label} {}", paint(s, DIM, &file)) };
-            format!("  {} {}", paint(s, DIM, "▸"), term::truncate(&txt, w))
-        }
-        "text" => {
-            let t = st(a, "text").lines().find(|l| !l.trim().is_empty())?.trim();
-            format!("  {} {}", paint(s, DIM, "┆"), paint(s, DIM, &term::truncate(t, w)))
-        }
-        "thinking" => format!("  {}", paint(s, DIM, "… thinking")),
-        "tool_error" => format!("  {} {}", paint(s, RED, "✗"), term::truncate(&format!("{}: {}", st(a, "name"), st(a, "text")), w)),
-        "blocked" => format!("  {} {}", paint(s, RED, "⊘"), term::truncate(&format!("{}: {}", st(a, "tool"), st(a, "detail")), w)),
-        "notice" => format!("  {} {}", paint(s, YELLOW, "!"), term::truncate(st(a, "text"), w)),
-        _ => return None,
-    };
-    Some(line)
-}
-
 /// A turn's answer: its presentation's blocks, else its text as markdown.
 pub fn answer(turn: &Value, s: &Style, r: &Renderers) -> Vec<String> {
     let p = turn.get("presentation");
@@ -121,7 +88,7 @@ fn ended(status: &str) -> bool {
 
 impl View {
     pub fn new(task: impl Into<String>) -> Self {
-        Self { task: task.into(), shown_seq: -1, ..Self::default() }
+        Self { task: task.into(), ..Self::default() }
     }
 
     /// A task this terminal just started: its steps are shown from the first one.
@@ -136,6 +103,28 @@ impl View {
     /// The task's state (`running`, `waiting`, `review`, `done`, `error`).
     pub fn state(&self) -> &str {
         self.session().map_or("", |s| st(s, "state"))
+    }
+
+    /// Settings → Chat's Feed (`settings.chatFeed`): `detailed` prints every call on its own row (owner, QA D).
+    pub fn set_density(&mut self, value: &Value) {
+        let detailed = value.get("value").unwrap_or(value) == "detailed";
+        self.feed.prefs.density = if detailed { wisp_runtime_api::feed::Density::Detailed } else { wisp_runtime_api::feed::Density::Quiet };
+    }
+
+    /// The subagents' `(task, turn)` a hand-off waits to say: look them up and hand them to [`Self::children`].
+    pub fn needs(&mut self) -> Vec<(String, String)> {
+        self.feed.needs()
+    }
+
+    /// Subagents' turns looked up (each a `runtime.turns` row): what a hand-off says of them, and what that prints.
+    pub fn children(&mut self, turns: Vec<Value>, s: &Style, r: &Renderers) -> Vec<Out> {
+        for t in turns {
+            let id = st(&t, "id").to_owned();
+            if !id.is_empty() {
+                self.feed.children.insert(id, t);
+            }
+        }
+        self.settle(s, r)
     }
 
     pub fn title(&self) -> &str {
@@ -207,6 +196,12 @@ impl View {
         self.settle(s, r)
     }
 
+    /// A `live` notice's data (ADR-0221 §2): the text the harness is writing now, as the transient line.
+    pub fn live(&mut self, data: &Value, s: &Style, r: &Renderers) -> Vec<Out> {
+        self.feed.live = wisp_runtime_api::feed_words::LiveText::frames(self.feed.live.take(), data, &self.task);
+        self.settle(s, r)
+    }
+
     /// What changed since the last look, as lines and prompts.
     fn settle(&mut self, s: &Style, r: &Renderers) -> Vec<Out> {
         let mut out = Vec::new();
@@ -223,33 +218,28 @@ impl View {
                 }
             }
         }
-        let mut events: Vec<(i64, String, Value)> = self
+        let events: Vec<(u64, i64, String, Value)> = self
             .rows
             .iter()
             .filter(|((e, _), _)| e == "event")
-            .map(|(_, v)| (v.get("seq").and_then(Value::as_i64).unwrap_or(0), st(v, "turn_id").to_owned(), body(v).clone()))
-            .filter(|(seq, turn, _)| *seq > self.shown_seq && !self.answered.contains(turn))
+            .filter_map(|(_, v)| {
+                Some((
+                    v.get("seq")?.as_u64()?,
+                    v.get("t").and_then(Value::as_i64).unwrap_or(0),
+                    st(v, "turn_id").to_owned(),
+                    body(v).clone(),
+                ))
+            })
             .collect();
-        events.sort_by_key(|e| e.0);
         let cwd = st(&self.session, "cwd").to_owned();
         let running: Option<String> = turns.iter().rev().find(|(_, t)| !ended(st(t, "status"))).map(|(id, _)| id.clone());
-        if first && events.len() > BACKLOG {
-            let skip = events.len() - BACKLOG;
-            out.push(Out::Line(paint(s, DIM, &format!("  … {skip} earlier steps"))));
-            events.drain(..skip);
-        }
-        for (seq, turn, a) in events {
-            self.shown_seq = self.shown_seq.max(seq);
-            // a finished turn's own steps were shown live; on a first look only the running turn's
-            if first && Some(&turn) != running.as_ref() && running.is_some() {
-                continue;
-            }
-            if let Some(line) = activity(&a, s, &cwd) {
-                out.push(if st(&a, "kind") == "thinking" { Out::Thinking(line) } else { Out::Line(line) });
-            }
-        }
+        out.extend(self.feed.settle(&turns, &events, first, s, &cwd));
         let mut answered_now = false;
         for (id, t) in &turns {
+            // its rows wait on its subagents' lookup: so does its answer
+            if self.feed.held.as_ref() == Some(id) {
+                break;
+            }
             if ended(st(t, "status")) && self.answered.insert(id.clone()) {
                 answered_now = true;
                 let lines = answer(t, s, r);
@@ -357,10 +347,19 @@ mod tests {
             },
         };
         let out = v.ops(vec![log], &s, &r);
-        assert_eq!(lines(&out), ["  ▸ Read math.js", "TRANSIENT  … thinking"]);
+        // a thought never splits the group: the read may still take the next call, so it waits (QA #1)
+        assert_eq!(lines(&out), ["TRANSIENT  … thinking"]);
         let done = json!({ "id": "T1", "idx": 0, "body": { "status": "done", "presentation": { "v": 1, "blocks": [{ "type": "hero", "title": "Fixed add", "status": "done", "summary": "a + b" }] } } });
-        let out = v.ops(vec![up("turn", "T1", done), up("session", "S", session("review", Value::Null))], &s, &r);
-        assert_eq!(lines(&out), ["✓ Fixed add", "  a + b", "IDLE review"]);
+        // its last prose comes with its end: that's the answer, printed whole below, never also cut as a feed row
+        let last = EntityOp {
+            topic: wisp_protocol::Topic::parse("session:S").unwrap(),
+            e: "event".into(),
+            id: "S".into(),
+            change: Change::Append { v: vec![ev(3, json!({ "kind": "text", "text": "Fixed add: it returns a + b now." }))] },
+        };
+        let out = v.ops(vec![last, up("turn", "T1", done), up("session", "S", session("review", Value::Null))], &s, &r);
+        // the turn's work in one line (ADR-0221), then its answer
+        assert_eq!(lines(&out), ["  ▸ Read math.js", "  ✓ Worked 0ms · 1 action", "✓ Fixed add", "  a + b", "IDLE review"]);
         assert_eq!(v.ops(vec![], &s, &r), Vec::new(), "nothing twice");
         // a follow-up that ran start to end between two looks: its answer, then idle again
         let t2 = json!({ "id": "T2", "idx": 1, "body": { "status": "done", "text": "**again**" } });
@@ -394,12 +393,86 @@ mod tests {
             rows.push(row(
                 "event",
                 &n.to_string(),
-                json!({ "seq": n, "turn_id": "T1", "body": { "kind": "tool", "label": format!("step {n}") } }),
+                // edits: each one a row of its own (reads and the like would be one growing group)
+                json!({ "seq": n, "turn_id": "T1", "body": { "kind": "tool", "tool": "edit", "label": format!("Edit f{n}.rs") } }),
             ));
         }
         let got = lines(&v.snapshot(rows, &s, &r));
-        assert_eq!(got.first().map(String::as_str), Some("  … 8 earlier steps"));
-        assert_eq!(got.len(), 1 + BACKLOG, "{got:?}");
+        // 19 rows can't change any more (the newest still may): the last BACKLOG of them, the rest counted
+        assert_eq!(got.first().map(String::as_str), Some("  … 7 earlier steps"), "{got:?}");
+        assert_eq!(got.len(), 1 + BACKLOG + 1, "{got:?}");
+        assert_eq!(
+            got.last().map(String::as_str),
+            Some("TRANSIENT  … Working · 20 actions"),
+            "what it does now, over the rest (no call is open)"
+        );
         assert!(!got.iter().any(|l| l.contains("old answer")), "a finished turn before the running one isn't replayed");
+    }
+
+    /// A hand-off prints once wisp knows who it went to and how each did, with the time `runtime.turns` gives
+    /// (camelCase `startedAt`/`endedAt`): never "Delegated to a · …" (QA r3).
+    #[test]
+    fn a_hand_off_waits_for_its_record_then_says_how_its_subagent_did_and_its_time() {
+        let (s, r) = (Style::plain(80), Renderers::builtin());
+        let mut v = View::new("S");
+        let handoff =
+            json!({ "seq": 1, "turn_id": "T1", "t": 1_000, "body": { "kind": "tool", "tool": "agent", "label": "Delegated to a" } });
+        let mut rows = vec![
+            row("session", "S", session("running", Value::Null)),
+            row("turn", "T1", json!({ "id": "T1", "idx": 0, "body": { "status": "running" } })),
+            row("event", "1", handoff),
+            row("event", "2", json!({ "seq": 2, "turn_id": "T1", "body": { "kind": "tool", "tool": "read", "label": "Read x.rs" } })),
+        ];
+        let got = lines(&v.snapshot(rows.clone(), &s, &r));
+        assert!(!got.iter().any(|l| l.contains("Delegated") || l.contains("Handed off")), "no record yet: it waits {got:?}");
+        // the record lands with the turn's ext, then the subagent's turn is looked up
+        let rec = json!([{ "name": "a", "sessionId": "C", "turnId": "CT", "startedAt": 1_000 }]);
+        rows[1] = row(
+            "turn",
+            "T1",
+            json!({ "id": "T1", "idx": 0, "body": { "status": "running", "ext": { "wisp.runtime": { "delegations": rec } } } }),
+        );
+        let _ = v.snapshot(rows, &s, &r);
+        assert_eq!(v.needs(), vec![("C".to_owned(), "CT".to_owned())]);
+        let got = lines(&v.children(vec![json!({ "id": "CT", "status": "done", "startedAt": 1_000, "endedAt": 4_000 })], &s, &r));
+        assert!(got.iter().any(|l| l.contains("◇ Handed off to a") && l.contains("1 done") && l.contains("3s")), "{got:?}");
+    }
+
+    /// Quiet in a terminal that only appends: reads in a row are one line once something follows them, and the text
+    /// being written (`live` notices) is the transient line until its stored step lands.
+    #[test]
+    fn a_group_prints_once_whole_and_live_text_is_the_transient_line() {
+        let (s, r) = (Style::plain(80), Renderers::builtin());
+        let mut v = View::new("S");
+        let ev = |seq: u64, b: Value| row("event", &seq.to_string(), json!({ "seq": seq, "turn_id": "T1", "body": b }));
+        let base = || {
+            vec![
+                row("session", "S", session("running", Value::Null)),
+                row("turn", "T1", json!({ "id": "T1", "idx": 0, "body": { "status": "running" } })),
+            ]
+        };
+        let read = |n: u64| ev(n, json!({ "kind": "tool", "tool": "read", "label": format!("Read a{n}.rs") }));
+        let mut rows = base();
+        rows.extend([read(1), read(2)]);
+        assert_eq!(
+            lines(&v.snapshot(rows, &s, &r)),
+            ["TRANSIENT  … Working · 2 actions"],
+            "the group may still grow; a call that ended isn't what it does now"
+        );
+        let up_ev = |seq: u64, b: Value| up("event", &seq.to_string(), json!({ "seq": seq, "turn_id": "T1", "body": b }));
+        let out = v.ops(
+            vec![
+                up_ev(3, json!({ "kind": "tool", "tool": "read", "label": "Read a3.rs" })),
+                up_ev(4, json!({ "kind": "text", "text": "Found it." })),
+            ],
+            &s,
+            &r,
+        );
+        assert_eq!(lines(&out), ["  ▸ Read 3 files", "TRANSIENT  … Working · 3 actions"], "whole, once a phrase follows it");
+        let frame =
+            |offset: u64, text: &str| json!({ "session": "S", "frames": [{ "key": "T1:1", "after": 4, "offset": offset, "text": text }] });
+        assert_eq!(lines(&v.live(&frame(0, "The fix is "), &s, &r)), ["TRANSIENT  ┆ The fix is"]);
+        assert_eq!(lines(&v.live(&frame(11, "one line."), &s, &r)), ["TRANSIENT  ┆ The fix is one line."]);
+        assert_eq!(lines(&v.live(&json!({ "session": "other", "frames": [] }), &s, &r)), Vec::<String>::new(), "another task's");
     }
 }

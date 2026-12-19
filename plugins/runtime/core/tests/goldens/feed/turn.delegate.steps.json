@@ -1,0 +1,10 @@
+[
+  { "seq": 201, "t": 1000, "kind": "text", "text": "I'll hand the two counts to subagents and look at the tests myself." },
+  { "seq": 202, "t": 2000, "kind": "tool", "tool": "agent", "label": "Delegating to subagents", "callId": "d1" },
+  { "seq": 203, "t": 2500, "kind": "tool", "tool": "agent", "label": "Delegated to fn-counter, test-counter" },
+  { "seq": 204, "t": 3000, "kind": "tool", "tool": "agent", "label": "Explore the tests", "callId": "x1" },
+  { "seq": 205, "t": 3500, "kind": "tool", "tool": "read", "label": "Read math.test.js", "file": "src/math.test.js", "callId": "x2", "parent": "x1" },
+  { "seq": 206, "t": 4000, "kind": "tool_output", "callId": "x2", "text": "test('add', …)" },
+  { "seq": 207, "t": 4500, "kind": "tool", "tool": "search", "label": "Search for test(", "callId": "x3", "parent": "x1" },
+  { "seq": 208, "t": 6000, "kind": "tool", "tool": "answer", "label": "You added: Also say how many lines math.js has." }
+]

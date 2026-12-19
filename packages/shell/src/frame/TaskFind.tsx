@@ -56,10 +56,10 @@ export default function TaskFind(props: TaskFindProps): JSX.Element {
     }),
   );
 
-  const mark = (el: Element | undefined): void => {
+  const mark = (el: Element | undefined, nth?: number): void => {
     unmark?.();
     const scope = props.scope();
-    unmark = scope ? markFind(scope, el, q().trim()) : undefined;
+    unmark = scope ? markFind(scope, el, q().trim(), nth) : undefined;
   };
   const goTo = (i: number): void => {
     const h = hits()[i];
@@ -67,7 +67,7 @@ export default function TaskFind(props: TaskFindProps): JSX.Element {
     if (!h) return mark(undefined);
     waiting = h.stepId === undefined ? h : undefined;
     void props.go(h).then((el) => {
-      if (untrack(at) === i && untrack(hits)[i] === h) mark(el);
+      if (untrack(at) === i && untrack(hits)[i] === h) mark(el, h.nth);
     });
   };
   const step = (by: 1 | -1): void => {
