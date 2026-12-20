@@ -6,7 +6,7 @@
 import { createEffect, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { defineCommand, ownerOf, readonly, type EntityKey } from '@wisp/client';
 import { runRequest } from './run-request.ts';
-import { RunPreview, Screen, Terminal, useShown, useSignal } from '@wisp/ui';
+import { RunPreview, Screen, Terminal, useShown, useSignal, slicedWriter } from '@wisp/ui';
 import { useShell } from '../shell.ts';
 import { onLoopback, pageAddress } from '@wisp/shell';
 import { useTask } from '../task-context.tsx';
@@ -57,6 +57,9 @@ export function PreviewPane(): JSX.Element {
   const c = task.client;
   const id = bare(task.key);
   const screen = new Screen(100, 24);
+  // a replay of the app's output (up to 1 MB) is parsed in slices, the page painting between them
+  const out = slicedWriter(screen);
+  onCleanup(() => out.dispose());
   let es: AbortController | undefined;
   let seen = '';
   // attached again after a stream that ended without exit or gone (the server dropped this page as it fell behind, or
@@ -158,11 +161,12 @@ export function PreviewPane(): JSX.Element {
             backoff = 250;
             seen = '';
             const h = JSON.parse(ev.data) as { cols: number; rows: number };
+            out.clear();
             screen.reset();
             screen.resize(h.cols, h.rows);
           } else if (ev.event === 'data') {
             const d = JSON.parse(ev.data) as string;
-            screen.write(d);
+            out.write(d);
             if (!url()) {
               seen = (seen + d).slice(-8192);
               const u = urlIn(seen);
@@ -230,6 +234,7 @@ export function PreviewPane(): JSX.Element {
     setState('live');
     setUrl(undefined);
     setEnded(undefined);
+    out.clear();
     screen.reset();
     c.run(start, { key: task.key, id, command: cmd, cols: 100, rows: 24, ...(restart && { restart: true }) }).then(
       (r) => {
