@@ -336,6 +336,11 @@ pub fn script(prompt: &str) -> Vec<Value> {
     if prompt.starts_with("untitled") {
         return vec![json!({"type":"session","id":"conv-1"}), json!({"type":"result","text":"Which login page?","isError":false})];
     }
+    // a title asked for (`land::retitle_prompt`): the name of its ask
+    if prompt.starts_with("Name this coding task") {
+        let said = if prompt.contains("nameless") { "" } else { "Title: \"Login fix\"" };
+        return vec![json!({"type":"session","id":"conv-1"}), json!({"type":"result","text":said,"isError":false})];
+    }
     if let Some(steps) = feed_script(prompt) {
         return steps;
     }

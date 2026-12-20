@@ -25,6 +25,8 @@
 //!                      (thinking, Bash calls, their results, answers), each sized so the step wisp keeps is its bytes
 //!   `FAKE_CODEX_USAGE` a file: codex app-server's `account/rateLimits/read` answers its JSON as `rateLimits`
 //!   `FAKE_CLI_VERSION` what --version says (9.9.9); `FAKE_AUTH_PROFILE`, `FAKE_AUTH_FAIL` for `auth status --text`
+//!   a task-naming run (`runtime.nameTasks`, ADR-0223) fails at once, never recorded: the first answer's topic names
+//!   the task as before, and the run never prints a replay, a tool step or a turn's answer beside the turn under test
 //!   TOPIC[…] in the prompt: the hero names it
 //!   named `exec-plugin`: an exec plugin (JSON-RPC on stdio) that answers `initialize`, starts `FAKE_GRANDCHILD`'s
 //!   sleeper then, and ignores its input closing (it never exits on its own); `FAKE_EXEC_CRASH=1`: exits 1 right after
@@ -75,6 +77,11 @@ fn wait_gate(prompt: &str) {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }
+}
+
+/// wisp's task-naming prompt (`land::retitle_prompt`).
+fn naming(prompt: &str) -> bool {
+    prompt.contains("Name this coding task in at most")
 }
 
 fn hang() -> ! {
@@ -503,6 +510,10 @@ fn codex_app(argv: &[String]) -> i32 {
             }
             "turn/start" => {
                 let prompt = p["input"][0]["text"].as_str().unwrap_or_default().to_owned();
+                if naming(&prompt) {
+                    eprintln!("Error: the fake codex names no task");
+                    return 1;
+                }
                 record("codex", argv, &prompt);
                 RUN.store(true, std::sync::atomic::Ordering::Relaxed);
                 if env("FAKE_FAIL").is_some() {
@@ -606,6 +617,10 @@ fn main() {
     }
     if let Some(i) = argv.iter().position(|a| a == "--prompt-file") {
         prompt = std::fs::read_to_string(argv.get(i + 1).map_or("", String::as_str)).unwrap_or_default();
+    }
+    if naming(&prompt) {
+        eprintln!("Error: the fake {name} names no task");
+        std::process::exit(1);
     }
     record(&name, &argv, &prompt);
     // Claude's context probe (`claude -p /context`, ADR-0208) is answered by the CLI itself: no model, no tools, so no

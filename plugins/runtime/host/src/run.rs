@@ -136,9 +136,11 @@ pub(crate) const SPAWN_FAILED: &str = "spawnFailed";
 
 /// The queue as it is now, over the one `s` was read with before the start's awaits (audit C2): the start took its
 /// item out under the task's lock already, and a follow-up queued meanwhile (or a Stop that held them) stays.
-fn keep_queue(s: &mut Session, now: &Session) {
+/// Its title too: a Rename, or the name written as the task started, landed while its folder was made ready.
+fn keep_queue_and_title(s: &mut Session, now: &Session) {
     s.queue.clone_from(&now.queue);
     s.queue_held = now.queue_held;
+    s.title.clone_from(&now.title);
 }
 
 fn shown(title: &str, summary: &str, status: &str) -> Presentation {
@@ -482,7 +484,7 @@ impl Runtime {
             return Err(RuntimeError::NoTask(s.id.0.clone()));
         }
         let now = self.repo.session(s.id.as_str()).await?;
-        keep_queue(s, &now);
+        keep_queue_and_title(s, &now);
         carry_others_ext(s, now.ext);
         let (prev, taken) = self.take_over_owed(s, turn).await?;
         self.persist(s, prev.into_iter().chain(std::iter::once(turn.clone())).collect()).await?;
@@ -495,7 +497,7 @@ impl Runtime {
             return Err(RuntimeError::NoTask(s.id.0.clone()));
         }
         let now = self.repo.session(s.id.as_str()).await?;
-        keep_queue(s, &now);
+        keep_queue_and_title(s, &now);
         carry_others_ext(s, now.ext);
         self.persist(s, turns).await.map(drop)
     }
@@ -958,17 +960,19 @@ fn joinable(h: &dyn Harness, run: &HarnessRun) -> bool {
 /// refused: it would resolve against the server's folder.
 /// Every ext slot but runtime's own as `now` has it (other plugins write theirs under the task's lock).
 /// Runtime's own fields the list sets at any time (`runtime.pin`) come from `now` too: a pin made while the turn
-/// started was overwritten by the copy read before the start's awaits (TRY-17 #30).
+/// started was overwritten by the copy read before the start's awaits (TRY-17 #30). So does whose title it has.
 fn carry_others_ext(s: &mut Session, mut now: wisp_runtime_api::model::Ext) {
-    let pinned = now.get(OWN).and_then(|o| o.get(PINNED)).cloned();
     let mut own = s.ext.remove(OWN);
-    if let Some(o) = own.as_mut().and_then(Value::as_object_mut) {
-        match pinned {
-            Some(p) => o.insert(PINNED.to_owned(), p),
-            None => o.remove(PINNED),
-        };
-    } else if let Some(p) = pinned {
-        own = Some(serde_json::json!({ PINNED: p }));
+    for key in [PINNED, TITLE_AUTO] {
+        let set = now.get(OWN).and_then(|o| o.get(key)).cloned();
+        if let Some(o) = own.as_mut().and_then(Value::as_object_mut) {
+            match set {
+                Some(v) => o.insert(key.to_owned(), v),
+                None => o.remove(key),
+            };
+        } else if let Some(v) = set {
+            own = Some(serde_json::json!({ key: v }));
+        }
     }
     match own {
         Some(own) => now.insert(OWN.to_owned(), own),
@@ -978,6 +982,7 @@ fn carry_others_ext(s: &mut Session, mut now: wisp_runtime_api::model::Ext) {
 }
 
 const PINNED: &str = "pinned";
+const TITLE_AUTO: &str = "titleAuto";
 
 const OWN: &str = "wisp.runtime";
 /// How long `stop_and_wait` waits for a stopped run (its CLI's kill grace and tree sweep are 2 s each).

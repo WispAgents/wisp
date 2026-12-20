@@ -33,6 +33,7 @@ export const KEYS = {
   watch: 'runtime.watch', // on unless 'off'
   keepRunning: 'runtime.keepRunning', // bool, off by default (ADR-0183)
   contextPeek: 'runtime.contextPeek', // bool, on by default (ADR-0215)
+  nameTasks: 'runtime.nameTasks', // bool, on by default (ADR-0223)
   makeAhead: 'worktrees.makeAhead', // bool, off by default (ADR-0198)
   taskMessages: 'runtime.taskMessages', // bool, off by default (ADR-0184)
   apps: 'runtime.apps', // on unless 'off'

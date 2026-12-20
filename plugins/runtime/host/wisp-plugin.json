@@ -504,6 +504,7 @@
         "title": "Lean Claude Code runs (no telemetry or update checks, and no claude.ai connectors): on, only wisp's own side runs; all, every run; off, none"
       },
       { "key": "runtime.contextPeek", "type": "bool", "default": true, "title": "What went in: a small button under a task's first message shows what its first request carried (input tokens, instruction files, skills, MCP servers, agents, tools), before the agent answers (ADR-0208)" },
+      { "key": "runtime.nameTasks", "type": "bool", "default": true, "title": "Name a new task as it starts: a short run on the task's own agent writes its title from your first message; off, the first answer names it (ADR-0223)" },
       { "key": "runtime.apps", "type": "bool", "default": true, "title": "Interactive answers: agents may answer with a small app" },
       { "key": "runtime.watch", "type": "bool", "default": true, "title": "Watch agents work: agents may open what they built in wisp's browser to check it" },
       { "key": "runtime.blocks", "type": "bool", "default": true, "title": "wisp blocks: answers come as cards (off: plain markdown)" },

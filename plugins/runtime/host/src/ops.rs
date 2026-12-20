@@ -19,6 +19,20 @@ use crate::host::Emitted;
 use crate::rows;
 use crate::runtime::Runtime;
 
+/// A title that stays: the first answer's topic no longer names the task (`titleAuto` off).
+pub(crate) fn set_title(s: &mut Session, title: String) {
+    s.title = title;
+    // merged into runtime's slot: replacing it dropped what else it keeps (a channel's cap, an open ask)
+    match s.ext.get_mut("wisp.runtime").and_then(serde_json::Value::as_object_mut) {
+        Some(own) => {
+            own.insert("titleAuto".into(), false.into());
+        }
+        None => {
+            s.ext.insert("wisp.runtime".into(), serde_json::json!({ "titleAuto": false }));
+        }
+    }
+}
+
 impl Runtime {
     /// Loads the task under its lock, lets `f` change it, writes it.
     pub(crate) async fn edit(self: &Arc<Self>, id: &str, f: impl FnOnce(&mut Session) -> Result<()>) -> Result<Session> {
@@ -35,16 +49,7 @@ impl Runtime {
             return Err(RuntimeError::Invalid("a title can't be empty".into()));
         }
         self.edit(id, |s| {
-            s.title = title;
-            // merged into runtime's slot: replacing it dropped what else it keeps (a channel's cap, an open ask)
-            match s.ext.get_mut("wisp.runtime").and_then(serde_json::Value::as_object_mut) {
-                Some(own) => {
-                    own.insert("titleAuto".into(), false.into());
-                }
-                None => {
-                    s.ext.insert("wisp.runtime".into(), serde_json::json!({ "titleAuto": false }));
-                }
-            }
+            set_title(s, title);
             Ok(())
         })
         .await

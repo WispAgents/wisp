@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **A new task gets its name while it starts.** The task's own agent writes a short title from your first message
+  beside its first turn, the way *Regenerate title* does, instead of showing the message's first line until the first
+  answer. A name you give it is never replaced. Settings → General → *Name new tasks as they start* turns it off.
+
 ### Fixed
 
 - **Changes no longer freezes the app on a big task.** Expand all mounted every diff at once (1.6 s stuck on 224 files),
@@ -21,6 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   app, now one frame of about 90 ms), the Shell no longer reconnects and replays its screen, and the Preview's page doesn't reload.
 - **A busy Shell opens without holding the page on a slow device.** The screen it replays (up to 1 MB of output) is
   read in slices of under 50 ms: at 4x CPU the 110 ms task it took is now tasks of 51–77 ms.
+- **A rename made while a task is starting stays.** The start could put the old title back.
 
 ### Changed
 

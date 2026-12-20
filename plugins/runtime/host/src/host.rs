@@ -192,7 +192,8 @@ impl Host for Recorder {
         Box::pin(async move { out })
     }
     fn setting(&self, key: &str) -> Option<serde_json::Value> {
-        self.settings.get(key).cloned()
+        // a new task's naming run is off unless a test asks for it: the runs a test counts are the ones it started
+        self.settings.get(key).cloned().or_else(|| (key == crate::more::NAME_TASKS).then(|| false.into()))
     }
     fn run_parts(&self) -> Vec<Arc<dyn RunPart>> {
         self.parts.clone()
