@@ -102,12 +102,14 @@ pub async fn changes(svc: &Arc<GitServiceImpl>, a: ChangesArgs) -> Result<Option
         }));
     }
     // the stage reads run beside the Changes diff: each is ~one full diff on a big change
-    let (collected, reads) = tokio::join!(me.collect(&a.base), async { if a.stage_state { Some(me.stage_reads().await) } else { None } });
+    let only = a.only;
+    let (collected, reads) =
+        tokio::join!(me.collect(&a.base, &only), async { if a.stage_state { Some(me.stage_reads(&only).await) } else { None } });
     let Some(mut c) = collected? else {
         return Ok(None);
     };
     // per-file work over a big change runs on the blocking pool, never a runtime worker
-    let (mask, reveal) = (a.mask, a.reveal);
+    let (mask, reveal, rows_max) = (a.mask, a.reveal, a.rows_max);
     let c = tokio::task::spawn_blocking(move || {
         if let Some(reads) = reads {
             c.staged = Some(crate::changes::apply_stage_state(&mut c.files, &reads));
@@ -118,6 +120,10 @@ pub async fn changes(svc: &Arc<GitServiceImpl>, a: ChangesArgs) -> Result<Option
                 mask_file(f, shown);
             }
         }
+        // after the stage state: a held file keeps its hunks' state for when its rows come
+        if let Some(max) = rows_max {
+            wisp_git_core::diff::hold(&mut c.files, max);
+        }
         c
     })
     .await
@@ -126,7 +132,7 @@ pub async fn changes(svc: &Arc<GitServiceImpl>, a: ChangesArgs) -> Result<Option
 }
 
 async fn file_of(me: &Inner, base: &str, path: &str) -> Result<(String, Option<wisp_git_api::FileDiff>)> {
-    let c = me.collect(base).await?.ok_or_else(|| GitError::Stale(STALE.into()))?;
+    let c = me.collect(base, &[]).await?.ok_or_else(|| GitError::Stale(STALE.into()))?;
     let f = c.files.into_iter().find(|f| f.path == path);
     Ok((c.at, f))
 }

@@ -41,6 +41,15 @@ pub struct ChangesArgs {
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     pub stats_only: bool,
+    /// rows sent in all: files past it come `held` (counts and stage state, no rows), each read on its own with
+    /// `only` when it's opened. Unset, every file's rows (a 224-file change sent 1.6 MB; a 5,664-file one 39 MB)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rows_max: Option<u32>,
+    /// read these paths only (a held file's rows; a renamed one's old path with it, or git sees it added)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub only: Vec<String>,
 }
 
 fn yes() -> bool {

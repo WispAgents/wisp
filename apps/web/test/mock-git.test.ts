@@ -57,3 +57,15 @@ test('F-page-41: the mock masks a .env file as wisp-git does (KEY=••••, 
   expect(shown?.masked).toBeUndefined();
   expect(shown?.rows.map((r) => r.text)).toEqual(['KEY=old', 'KEY=new']);
 });
+
+test('rowsMax holds rows past it and only reads those paths alone, as wisp-git does', () => {
+  type Held = { body: { files: { path: string; rows: unknown[]; held?: boolean; add: number }[] } };
+  const math = (gitChanges({ path: '/w', base: 'main' }, ctx) as Held).body.files[0]!.rows.length;
+  const held = (gitChanges({ path: '/w', base: 'main', rowsMax: math }, ctx) as Held).body.files;
+  expect(held.map((f) => [f.path, f.rows.length > 0, f.held ?? false, f.add])).toEqual([
+    ['math.js', true, false, 1],
+    ['new.txt', false, true, 1],
+  ]);
+  const one = (gitChanges({ path: '/w', base: 'main', only: ['new.txt'] }, ctx) as Held).body.files;
+  expect(one.map((f) => [f.path, f.rows.length, f.held ?? false])).toEqual([['new.txt', 1, false]]);
+});

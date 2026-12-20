@@ -4,7 +4,7 @@
 // ⋯) opening in place to its diff: one block per hunk with its own head row (Line n, Stage / Unstage, Revert), the
 // unchanged runs between folded to a line. A file or hunk being reverted is hidden until the diff comes back.
 import { Key } from '@zag-js/solid';
-import { For, Index, Show, createMemo, createSelector, createSignal, onCleanup, onMount, type Accessor, type JSX } from 'solid-js';
+import { For, Index, Show, createEffect, createMemo, createSelector, createSignal, onCleanup, onMount, untrack, type Accessor, type JSX } from 'solid-js';
 import { flag, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import '../css/platform/android-changes.css';
@@ -45,7 +45,12 @@ export interface ChangeFile {
   readonly more?: number;
   /** a .env file (v1 env-mask.js): its values read KEY=•••• ('hidden') until Reveal shows them ('shown') */
   readonly env?: 'hidden' | 'shown';
+  /** its rows weren't sent with the list (git.changes' rowsMax): opened and near the screen, it asks `onRows` */
+  readonly held?: boolean;
 }
+
+/** How many rows a file has, or about (a held file's changed lines, before its rows come). */
+export const rowCount = (f: Pick<ChangeFile, 'rows' | 'held' | 'add' | 'del'>): number => (f.held ? f.add + f.del : f.rows.length);
 
 export interface ChangesLabels {
   readonly files: (n: number) => string;
@@ -90,6 +95,8 @@ export interface ChangesListProps {
   readonly viewed: (path: string) => boolean;
   readonly onToggle: (path: string) => void;
   readonly onViewed: (path: string) => void;
+  /** a held file is open and near the screen: read its rows (the list shows its place until they come) */
+  readonly onRows?: (path: string) => void;
   readonly allOpen: boolean;
   readonly onAll: () => void;
   readonly onFind?: () => void;
@@ -448,9 +455,11 @@ function NearDiff(props: { readonly f: ChangeFile; readonly p: ChangesListProps 
   });
   onCleanup(() => io?.disconnect());
   const cap = props.p.rowLimit ?? DEFAULT_ROW_LIMIT;
-  const rows = (): number => (cap > 0 ? Math.min(props.f.rows.length, cap) : props.f.rows.length);
+  const rows = (): number => (cap > 0 ? Math.min(rowCount(props.f), cap) : rowCount(props.f));
+  // held and now near: its rows are asked for, its place kept until they come
+  createEffect(() => near() && props.f.held && untrack(() => props.p.onRows?.(props.f.path)));
   return (
-    <Show when={near()} fallback={<div ref={box} data-kit="cx-wait" aria-hidden="true" style={{ '--cx-h': `${rows() * LINE_PX + 4}px` }} />}>
+    <Show when={near() && !props.f.held} fallback={<div ref={box} data-kit="cx-wait" aria-hidden="true" style={{ '--cx-h': `${rows() * LINE_PX + 4}px` }} />}>
       <FileDiff f={props.f} p={props.p} />
     </Show>
   );
@@ -516,7 +525,7 @@ function RowMenu(props: { readonly menu: NonNullable<ChangesListProps['fileMenu'
 
 function FileRow(props: { readonly f: ChangeFile; readonly p: ChangesListProps }): JSX.Element {
   const L = live(() => props.p.labels);
-  const opens = (): boolean => !props.f.binary && props.f.rows.length > 0;
+  const opens = (): boolean => !props.f.binary && rowCount(props.f) > 0;
   const isOpen = (): boolean => opens() && props.p.open(props.f.path);
   const seen = (): boolean => props.p.viewed(props.f.path);
   const stage = (): StageState | undefined => props.f.stage;
@@ -524,7 +533,7 @@ function FileRow(props: { readonly f: ChangeFile; readonly p: ChangesListProps }
   const estimate = (): number => {
     if (!isOpen()) return HEAD_PX;
     const cap = props.p.rowLimit ?? DEFAULT_ROW_LIMIT;
-    return HEAD_PX + 5 + (cap > 0 ? Math.min(props.f.rows.length, cap) : props.f.rows.length) * LINE_PX;
+    return HEAD_PX + 5 + (cap > 0 ? Math.min(rowCount(props.f), cap) : rowCount(props.f)) * LINE_PX;
   };
   return (
     <div

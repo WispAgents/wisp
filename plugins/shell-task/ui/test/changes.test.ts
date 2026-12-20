@@ -146,6 +146,9 @@ test('defaultOpen_opens_at_most_three_or_only_the_first_and_skips_generated_larg
   expect([...defaultOpen([mk('Cargo.lock', 10, { generated: true }), mk('huge.ts', LARGE_DIFF_ROWS + 1)], new Set())]).toEqual([]);
   expect(autoOpenable(mk('ok.ts', LARGE_DIFF_ROWS), false)).toBe(true);
   expect(autoOpenable(mk('over.ts', LARGE_DIFF_ROWS + 1), false)).toBe(false);
+  // a held file (rows not sent with the list) is sized by its changed lines until its rows come
+  expect(autoOpenable({ path: 'h.ts', binary: false, rows: [], held: true, add: 10, del: 5 }, false)).toBe(true);
+  expect(autoOpenable({ path: 'h.ts', binary: false, rows: [], held: true, add: LARGE_DIFF_ROWS, del: 1 }, false)).toBe(false);
 });
 
 test('hasOutsideFolder_and_include_filter_skip_worktree_files_when_git_already_has_them', () => {

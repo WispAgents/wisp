@@ -209,6 +209,53 @@ async fn change_stats_from_numstat_are_the_full_reads_counts() {
     assert_eq!(r.change_stats(&stranger(), "origin/main").await.unwrap_err().code, wisp_kernel::Code::Forbidden);
 }
 
+/// Diffs on demand: a read with `rowsMax` sends rows up to it and holds the rest (counts and stage state kept); a held
+/// file's own read (`only`, a renamed file's old path with it) gives the rows the full read has, as a rename still.
+#[tokio::test]
+async fn rows_past_rows_max_are_held_and_a_held_files_own_read_matches_the_full_read() {
+    let t = tmp("held");
+    let dir = repo(&t);
+    let body: String = (1..=40).map(|i| format!("keep {i}\n")).collect();
+    write(&dir, "moved.txt", &body);
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "more"]);
+    git(&dir, &["push", "-q", "origin", "main"]);
+    git(&dir, &["checkout", "-q", "-b", "wisp/h"]);
+    edit(&dir);
+    git(&dir, &["mv", "moved.txt", "renamed.txt"]);
+    write(&dir, "renamed.txt", &body.replace("keep 20\n", "kept 20\n"));
+    let (svc, _) = service();
+    let args =
+        ChangesArgs { path: dir.display().to_string(), base: "origin/main".into(), stage_state: true, inline: true, ..Default::default() };
+    let full = wisp_git::commands::changes(&svc, args.clone()).await.unwrap().unwrap();
+    let a_rows = files(&full).iter().find(|f| f.path == "a.txt").unwrap().rows.len();
+    // room for a.txt's rows only: new.txt (untracked) and renamed.txt come held, their counts and stage state kept
+    let held = wisp_git::commands::changes(&svc, ChangesArgs { rows_max: Some(u32::try_from(a_rows).unwrap()), ..args.clone() })
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(held.stats, full.stats);
+    let look: Vec<(&str, bool, bool)> = files(&held).iter().map(|f| (f.path.as_str(), f.held, f.rows.is_empty())).collect();
+    assert_eq!(look, [("a.txt", false, false), ("new.txt", true, true), ("renamed.txt", true, true)]);
+    for (h, f) in files(&held).iter().zip(files(&full)) {
+        assert_eq!((h.add, h.del, h.status, h.staged, h.unstaged), (f.add, f.del, f.status, f.staged, f.unstaged), "{}", f.path);
+    }
+    // each held file's own read: the full read's rows and hunk stage; the rename stays one (its old path asked too)
+    for (path, from) in [("new.txt", None), ("renamed.txt", Some("moved.txt"))] {
+        let only: Vec<String> = std::iter::once(path).chain(from).map(String::from).collect();
+        let one = wisp_git::commands::changes(&svc, ChangesArgs { only, ..args.clone() }).await.unwrap().unwrap();
+        let want = files(&full).iter().find(|f| f.path == path).unwrap();
+        let got: Vec<&wisp_git_api::FileDiff> = files(&one).iter().collect();
+        assert_eq!(got.len(), 1, "{path}: only it");
+        assert_eq!(
+            (&got[0].rows, &got[0].from, got[0].status, &got[0].hunk_stage),
+            (&want.rows, &want.from, want.status, &want.hunk_stage),
+            "{path}"
+        );
+        assert!(!got[0].held);
+    }
+}
+
 /// QA r1 #3: Changes on a task with no repo (a scratch folder) was refused with "<path> isn’t in a git repo", which
 /// the app showed as an error toast with the internal path. No repo is a normal answer: none (git can't tell).
 #[tokio::test]

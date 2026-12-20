@@ -429,3 +429,23 @@ test('a_file_rows_menu_is_made_on_the_first_hover_focus_or_press_not_with_the_ro
   await Promise.resolve();
   expect(handed).toEqual(['More a.ts', 'More a.ts']);
 });
+
+// diffs on demand: a held file (its rows not sent with the list) keeps its place open, asks for its rows once when it's
+// near the screen, and draws them when they come
+test('a_held_file_asks_for_its_rows_once_when_open_and_draws_them_when_they_come', async () => {
+  const asked: string[] = [];
+  const rows: ChangeRow[] = [{ op: '-', a: 1, text: 'old' }, { op: '+', b: 1, text: 'new' }];
+  const [held, setHeld] = createSignal(true);
+  const file = (): ChangeFile => ({ path: 'big.ts', status: 'M', add: 1, del: 1, binary: false, revertable: true, rows: held() ? [] : rows, ...(held() ? { held: true } : {}) });
+  const host = mount(() => (
+    <ChangesList files={[file()]} labels={L} open={() => true} viewed={() => false} onToggle={() => {}} onViewed={() => {}} onRows={(p) => asked.push(p)} allOpen onAll={() => {}} />
+  ));
+  // openable with no rows yet, its place kept (sized by its changed lines), asked once
+  expect(host.querySelector('[data-kit="cx-row"]')?.hasAttribute('disabled')).toBe(false);
+  expect(host.querySelector('[data-kit="cx-wait"]')).not.toBeNull();
+  expect(asked).toEqual(['big.ts']);
+  setHeld(false);
+  expect(host.querySelector('[data-kit="cx-wait"]')).toBeNull();
+  expect(host.textContent).toContain('new');
+  expect(asked).toEqual(['big.ts']);
+});

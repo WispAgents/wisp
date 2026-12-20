@@ -143,6 +143,7 @@ impl Row {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "git/")]
+#[allow(clippy::struct_excessive_bools)] // independent wire flags of one file (binary, generated, masked, held)
 pub struct FileDiff {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -172,6 +173,9 @@ pub struct FileDiff {
     /// a .env file's values shown as KEY=•••• (the page's Reveal asks for it unmasked)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub masked: bool,
+    /// its rows weren't sent (past the read's `rowsMax`): `git.changes` with `only` reads them
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
 }
 
 impl FileDiff {
@@ -190,6 +194,7 @@ impl FileDiff {
             unstaged: None,
             hunk_stage: None,
             masked: false,
+            held: false,
         }
     }
     pub fn stat(&self) -> FileStat {
