@@ -5,7 +5,7 @@
 // comes back. A refusal puts it back as it was, with the error. Without git, the edits wisp saw, per file.
 import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, untrack, type JSX } from 'solid-js';
 import { defineCommand, entityKey, ownerOf, type EntityKey, type SettingRow } from '@wisp/client';
-import { Button, ChangesList, CommentCard, Dialog, EmptyState, Inline, isEnvFile, rowKey, useSignal, type ChangeFile, type ChangeRow, type StageState } from '@wisp/ui';
+import { Button, ChangesList, CommentCard, Dialog, EmptyState, Inline, isEnvFile, rowKey, useShown, useSignal, type ChangeFile, type ChangeRow, type StageState } from '@wisp/ui';
 import { openFinder } from './open-file.ts';
 import { added, commentStore, isLine, lineKey, lineLabel, placeOf, waiting } from '../comments.ts';
 import { isStub, keepTurnsWhole } from '@wisp/shell';
@@ -197,12 +197,29 @@ export function ChangesPane(): JSX.Element {
     const r = raw() as { state?: string; summary?: { toShip?: { dirty?: number; ahead?: number } | null } } | undefined;
     return { running: r?.state === 'running', counts: `${r?.summary?.toShip?.dirty ?? 0}|${r?.summary?.toShip?.ahead ?? 0}` };
   }, undefined, { equals: (a, b) => a.running === b.running && a.counts === b.counts });
+  // kept hidden while another tab shows (SidePanel's Kept): git isn't read for a pane nobody sees; shown again, it reads
+  // once if the task moved meanwhile
+  const shownNow = useShown();
+  let stale = false;
   createEffect(
     on(
       moved,
       (now, before) => {
         const settled = before?.running === true && !now.running;
-        if ((settled || before?.counts !== now.counts) && readArgs() && !refused()) void refetch();
+        if (!(settled || before?.counts !== now.counts) || !readArgs() || refused()) return;
+        if (untrack(shownNow)) void refetch();
+        else stale = true;
+      },
+      { defer: true },
+    ),
+  );
+  createEffect(
+    on(
+      shownNow,
+      (s) => {
+        if (!s || !stale) return;
+        stale = false;
+        if (readArgs() && !refused()) void refetch();
       },
       { defer: true },
     ),

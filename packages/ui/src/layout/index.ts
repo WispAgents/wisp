@@ -6,3 +6,4 @@ export { PageShell, type PageShellBack, type PageShellProps } from './PageShell.
 export { Reserved, type ReservedProps } from './Reserved.tsx';
 export { Float, type FloatProps } from './Float.tsx';
 export { SideBySide, type SideBySideProps } from './SideBySide.tsx';
+export { Kept, useShown, type KeptProps } from './Kept.tsx';

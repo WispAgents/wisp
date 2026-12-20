@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **The side panel's tabs switch back instantly.** Changes, PR, Shell and Preview are made the first time they're opened
+  and kept: back on Changes it no longer reads git and rebuilds hundreds of files (about 400 ms over four long tasks in the desktop
+  app, now one frame of about 90 ms), the Shell no longer reconnects and replays its screen, and the Preview's page doesn't reload.
+
 ## [1.0.0-alpha.45] - 2026-12-19
 
 ### Added
