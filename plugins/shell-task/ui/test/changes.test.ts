@@ -4,6 +4,7 @@ import {
   LARGE_DIFF_ROWS,
   autoOpenable,
   defaultOpen,
+  editedOutside,
   envState,
   filesOf,
   gitFiles,
@@ -159,4 +160,20 @@ test('hasOutsideFolder_and_include_filter_skip_worktree_files_when_git_already_h
   ];
   expect(hasOutsideFolder(withOutside, 's', '/w/task')).toBe(true);
   expect(filesOf(withOutside, 's', '/w/task', undefined, undefined, isOutsidePath).map((f) => f.path)).toEqual(['/other/doc.md']);
+});
+
+test('an edit outside the folder is seen from a stub turn too: its paths, without its edits', () => {
+  const cwd = '/repo/wt';
+  const stub = (files: string[]): ChangeTurn => ({ session_id: 's1', idx: 0, body: { stub: true, files } });
+  const whole = (file: string): ChangeTurn => ({ session_id: 's1', idx: 1, body: { changes: [{ file, op: 'modify', edits: [{ before: 'a', after: 'b' }] }] } });
+  // inside the folder: whole turns aren't needed with git's read in
+  expect(editedOutside([stub(['/repo/wt/src/a.ts']), whole('/repo/wt/b.ts')], 's1', cwd)).toBe(false);
+  // a stub that touched a file elsewhere (the agent's own worktree): its edits are needed
+  expect(editedOutside([stub(['/repo/wt/a.ts', '/elsewhere/x.ts'])], 's1', cwd)).toBe(true);
+  // a whole turn's change elsewhere
+  expect(editedOutside([whole('/elsewhere/y.ts')], 's1', cwd)).toBe(true);
+  // a stub's list is cut at 100 paths: a full one may hide a path outside
+  expect(editedOutside([stub(Array.from({ length: 100 }, (_, i) => `/repo/wt/f${i}.ts`))], 's1', cwd)).toBe(true);
+  // another task's turns don't count
+  expect(editedOutside([{ ...stub(['/elsewhere/z.ts']), session_id: 's2' }], 's1', cwd)).toBe(false);
 });

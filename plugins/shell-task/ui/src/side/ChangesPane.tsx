@@ -5,7 +5,7 @@
 // comes back. A refusal puts it back as it was, with the error. Without git, the edits wisp saw, per file.
 import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, untrack, type JSX } from 'solid-js';
 import { defineCommand, entityKey, ownerOf, type EntityKey, type SettingRow } from '@wisp/client';
-import { Button, ChangesList, CommentCard, Dialog, EmptyState, Inline, isEnvFile, rowKey, useSignal, type ChangeFile, type ChangeRow, type StageState } from '@wisp/ui';
+import { Button, ChangesList, CommentCard, Dialog, EmptyState, Inline, isEnvFile, rowKey, useShown, useSignal, type ChangeFile, type ChangeRow, type ChangesLabels, type StageState } from '@wisp/ui';
 import { openFinder } from './open-file.ts';
 import { added, commentStore, isLine, lineKey, lineLabel, placeOf, waiting } from '../comments.ts';
 import { isStub, keepTurnsWhole } from '@wisp/shell';
@@ -13,7 +13,7 @@ import { useShell } from '../shell.ts';
 import { useTask } from '../task-context.tsx';
 import { setChangeStat } from './changes-stat.ts';
 import { baseName, revertAsk, undoSteps, type UndoStep } from './revert.ts';
-import { autoOpenable, changesOf, defaultOpen, envState, filesOf, hasOutsideFolder, isOutsidePath, relative, revealedOf, seenMasked, setRevealed, worktreeDir, ofTask, type ChangeTurn } from './changes.ts';
+import { autoOpenable, changesOf, defaultOpen, editedOutside, envState, filesOf, hasOutsideFolder, isOutsidePath, relative, revealedOf, seenMasked, setRevealed, worktreeDir, ofTask, type ChangeTurn } from './changes.ts';
 import '../i18n/lazy.ts';
 
 interface GitFileRow {
@@ -197,24 +197,57 @@ export function ChangesPane(): JSX.Element {
     const r = raw() as { state?: string; summary?: { toShip?: { dirty?: number; ahead?: number } | null } } | undefined;
     return { running: r?.state === 'running', counts: `${r?.summary?.toShip?.dirty ?? 0}|${r?.summary?.toShip?.ahead ?? 0}` };
   }, undefined, { equals: (a, b) => a.running === b.running && a.counts === b.counts });
+  // kept hidden while another tab shows (SidePanel's Kept): git isn't read for a pane nobody sees; shown again, it reads
+  // once if the task moved meanwhile
+  const shownNow = useShown();
+  let stale = false;
   createEffect(
     on(
       moved,
       (now, before) => {
         const settled = before?.running === true && !now.running;
-        if ((settled || before?.counts !== now.counts) && readArgs() && !refused()) void refetch();
+        if (!(settled || before?.counts !== now.counts) || !readArgs() || refused()) return;
+        if (untrack(shownNow)) void refetch();
+        else stale = true;
+      },
+      { defer: true },
+    ),
+  );
+  createEffect(
+    on(
+      shownNow,
+      (s) => {
+        if (!s || !stale) return;
+        stale = false;
+        if (readArgs() && !refused()) void refetch();
       },
       { defer: true },
     ),
   );
   const whole = task.client.scope.child(`changes:${task.key}`);
   onCleanup(() => whole.dispose());
-  keepTurnsWhole({
-    scope: whole,
-    bare: task.id,
-    watch: (topic, sc) => task.client.watch(ownerOf(task.key), topic, sc),
-    stubbed: () => taskTurns().some((x) => isStub(x.body)),
+  // every turn whole only when their edits are what this shows: an edit outside the folder git reads (the stubs' paths
+  // say so, at once), or no git (the edits wisp saw; known once git answers). With git's read in and every edit inside
+  // the folder, the older turns' edits went unused: on a long task ~1 MB of turns streamed and stored at each open.
+  const wantWhole = createMemo((): boolean => {
+    if (editedOutside(taskTurns(), task.id, folder())) return true;
+    if (git.loading && git() === undefined) return false;
+    const g = git();
+    return !g || g.body.kind !== 'inline';
   });
+  createEffect(
+    on(wantWhole, (want) => {
+      if (!want) return;
+      const sc = whole.child('turns-whole');
+      onCleanup(() => sc.dispose());
+      keepTurnsWhole({
+        scope: sc,
+        bare: task.id,
+        watch: (topic, s) => task.client.watch(ownerOf(task.key), topic, s),
+        stubbed: () => taskTurns().some((x) => isStub(x.body)),
+      });
+    }),
+  );
   // Settings → Privacy's Hide .env values (git masks its own rows by it; the edits wisp saw follow it here)
   const maskSetting = useSignal(task.client.entities.row<SettingRow>('setting', entityKey(ownerOf(task.key), 'git.maskEnvFiles')));
   const maskOn = createMemo((): boolean => !(maskSetting()?.value === false || maskSetting()?.value === 'off'));
@@ -440,6 +473,40 @@ export function ChangesPane(): JSX.Element {
       return commentOpen();
     },
   };
+  // one object, made again only when what it reads changes: inline, Solid rebuilt every label (and viewedOf's count over
+  // every file) at each label any row read, O(files²) when the list mounted (23 ms of 216 files' open, profiled)
+  const labels = createMemo((): ChangesLabels => ({
+      files: (n) => t(n === 1 ? 'shell-task.changes.file' : 'shell-task.changes.files', { n }),
+      vs: git() ? t('shell-task.changes.vs', { base: git()?.base ?? base() }) : t('shell-task.changes.seen'),
+      vsTitle: git() ? t('shell-task.changes.vsTitle', { base: git()?.base ?? base() }) : t('shell-task.changes.seenTitle'),
+      ...(viewedOf() ? { viewedOf: viewedOf() as string } : {}),
+      expandAll: t('shell-task.changes.expandAll'),
+      collapseAll: t('shell-task.changes.collapseAll'),
+      openFile: t('shell-task.changes.openFile'),
+      openFileTitle: t('shell-task.changes.openFileTitle'),
+      stage: t('shell-task.changes.stage'),
+      part: t('shell-task.changes.part'),
+      staged: t('shell-task.changes.stagedOne'),
+      viewed: t('shell-task.changes.viewed'),
+      viewedTitle: (on) => t(on ? 'shell-task.changes.viewedOn' : 'shell-task.changes.viewedOff'),
+      edit: t('shell-task.changes.edit'),
+      more: t('shell-task.changes.more'),
+      line: (n) => t('shell-task.changes.line', { n }),
+      revert: t('shell-task.changes.revert'),
+      revertTitle: t('shell-task.changes.revertTitle'),
+      stageHunk: t('shell-task.changes.stage'),
+      unstageHunk: t('shell-task.changes.unstage'),
+      unchanged: (n) => t(n === 1 ? 'shell-task.changes.unchangedOne' : 'shell-task.changes.unchanged', { n }),
+      commit: t('shell-task.changes.commit'),
+      commitPlaceholder: t('shell-task.changes.message'),
+      envHidden: (name) => t('shell-task.changes.envHidden', { name }),
+      envShown: (name) => t('shell-task.changes.envShown', { name }),
+      reveal: t('shell-task.changes.reveal'),
+      hide: t('shell-task.changes.hide'),
+      showMore: (n, left) =>
+        left > n ? t('shell-task.changes.showMoreOf', { n, left }) : t(n === 1 ? 'shell-task.changes.showMoreOne' : 'shell-task.changes.showMore', { n }),
+      moreFiles: (n) => t(n === 1 ? 'shell-task.changes.moreFilesOne' : 'shell-task.changes.moreFiles', { n }),
+  }));
   return (
     <>
     <Show when={files().length > 0} fallback={<ChangesEmpty loading={git.loading} {...(refused() && { refused: refused() as { code: string; message: string }, onRetry: () => void refetch() })} />}>
@@ -507,38 +574,7 @@ export function ChangesPane(): JSX.Element {
               },
             }
           : {})}
-        labels={{
-          files: (n) => t(n === 1 ? 'shell-task.changes.file' : 'shell-task.changes.files', { n }),
-          vs: git() ? t('shell-task.changes.vs', { base: git()?.base ?? base() }) : t('shell-task.changes.seen'),
-          vsTitle: git() ? t('shell-task.changes.vsTitle', { base: git()?.base ?? base() }) : t('shell-task.changes.seenTitle'),
-          ...(viewedOf() ? { viewedOf: viewedOf() as string } : {}),
-          expandAll: t('shell-task.changes.expandAll'),
-          collapseAll: t('shell-task.changes.collapseAll'),
-          openFile: t('shell-task.changes.openFile'),
-          openFileTitle: t('shell-task.changes.openFileTitle'),
-          stage: t('shell-task.changes.stage'),
-          part: t('shell-task.changes.part'),
-          staged: t('shell-task.changes.stagedOne'),
-          viewed: t('shell-task.changes.viewed'),
-          viewedTitle: (on) => t(on ? 'shell-task.changes.viewedOn' : 'shell-task.changes.viewedOff'),
-          edit: t('shell-task.changes.edit'),
-          more: t('shell-task.changes.more'),
-          line: (n) => t('shell-task.changes.line', { n }),
-          revert: t('shell-task.changes.revert'),
-          revertTitle: t('shell-task.changes.revertTitle'),
-          stageHunk: t('shell-task.changes.stage'),
-          unstageHunk: t('shell-task.changes.unstage'),
-          unchanged: (n) => t(n === 1 ? 'shell-task.changes.unchangedOne' : 'shell-task.changes.unchanged', { n }),
-          commit: t('shell-task.changes.commit'),
-          commitPlaceholder: t('shell-task.changes.message'),
-          envHidden: (name) => t('shell-task.changes.envHidden', { name }),
-          envShown: (name) => t('shell-task.changes.envShown', { name }),
-          reveal: t('shell-task.changes.reveal'),
-          hide: t('shell-task.changes.hide'),
-          showMore: (n, left) =>
-            left > n ? t('shell-task.changes.showMoreOf', { n, left }) : t(n === 1 ? 'shell-task.changes.showMoreOne' : 'shell-task.changes.showMore', { n }),
-          moreFiles: (n) => t(n === 1 ? 'shell-task.changes.moreFilesOne' : 'shell-task.changes.moreFiles', { n }),
-        }}
+        labels={labels()}
       />
     </Show>
     {/* v1 revertFile: "Revert math.js to origin/main? Every change this task made to math.js goes. Undo puts it back." */}

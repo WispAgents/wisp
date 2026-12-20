@@ -9,7 +9,7 @@
 import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
 import { ownerOf, uuidv7, type EntityKey, type PluginClient } from '@wisp/client';
 import { canPopOut, onLoopback, pageAddress, popOut, useShell } from '@wisp/shell';
-import { DesignStage, DesignStart, EmptyState, Screen, Terminal, useSignal, type DesignConsoleLine, type DesignSize, type DesignTool } from '@wisp/ui';
+import { DesignStage, DesignStart, EmptyState, Screen, Terminal, slicedWriter, useSignal, type DesignConsoleLine, type DesignSize, type DesignTool } from '@wisp/ui';
 import { previewAttach, runInfo, runInput, runStart, type RunInfo } from './commands.ts';
 import { addressOf, listening, marksOf, nextN, pinOf, shotOf, sizeOf, stateOf, typedAddress, whereOf, type Pin } from './model.ts';
 import { pinsOf } from './pins.ts';
@@ -91,6 +91,9 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
     return phase() === 'live' || preview().attached ? `${o}${base()}` : undefined;
   };
   const screen = new Screen(100, 24);
+  // a replay of the run's output (up to 1 MB) is parsed in slices, the page painting between them
+  const out = slicedWriter(screen);
+  onCleanup(() => out.dispose());
   let es: AbortController | undefined;
   let seen = '';
   let soon: (() => void) | undefined;
@@ -114,11 +117,12 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
         for await (const ev of c.http(ownerOf(key)).events(`/sessions/${encodeURIComponent(key.slice(key.indexOf(':') + 1))}/run`, ac.signal)) {
           if (ev.event === 'hello') {
             const h = JSON.parse(ev.data) as { cols: number; rows: number };
+            out.clear();
             screen.reset();
             screen.resize(h.cols, h.rows);
           } else if (ev.event === 'data') {
             const d = JSON.parse(ev.data) as string;
-            screen.write(d);
+            out.write(d);
             if (phase() === 'starting') {
               seen = (seen + d).slice(-8192);
               if (listening(seen)) setPhase('live');
@@ -146,6 +150,7 @@ function TaskStage(props: { readonly client: PluginClient; readonly task: Entity
     setEnded(undefined);
     soon?.();
     soon = undefined;
+    out.clear();
     screen.reset();
     c.run(runStart, { key, command: cmd, ...(restart && { restart: true }) }).then(
       (r) => {

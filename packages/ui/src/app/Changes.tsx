@@ -4,7 +4,7 @@
 // ⋯) opening in place to its diff: one block per hunk with its own head row (Line n, Stage / Unstage, Revert), the
 // unchanged runs between folded to a line. A file or hunk being reverted is hidden until the diff comes back.
 import { Key } from '@zag-js/solid';
-import { For, Index, Show, createMemo, createSelector, createSignal, type Accessor, type JSX } from 'solid-js';
+import { For, Index, Show, createMemo, createSelector, createSignal, onCleanup, onMount, type Accessor, type JSX } from 'solid-js';
 import { flag, type PartName } from '../core/props.ts';
 import { Icon } from '../content/Icon.tsx';
 import '../css/platform/android-changes.css';
@@ -392,14 +392,149 @@ function FileDiff(props: { readonly f: ChangeFile; readonly p: ChangesListProps 
   );
 }
 
+// how far past the list's visible edge an open diff mounts ahead of the scroll, and a diff line's height (12.5px / 1.6)
+const NEAR_PX = 600;
+const LINE_PX = 20;
+// a file's head row: 30 px and its border
+const HEAD_PX = 31;
+
+/** The nearest ancestor that scrolls up and down, whose edge clips what is "on screen"; found once per list (a style
+ *  read per ancestor per open file cost 41 ms of a 216-file list's open, profiled) and kept while the list lives. */
+const scrollers = new WeakMap<Element, Element | null>();
+function scroller(el: Element): Element | null {
+  const list = el.closest('[data-kit="cx-list"]') ?? el;
+  const known = scrollers.get(list);
+  if (known !== undefined) return known;
+  let found: Element | null = null;
+  for (let p: Element | null = list; p; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY;
+    if (y === 'auto' || y === 'scroll') {
+      found = p;
+      break;
+    }
+  }
+  scrollers.set(list, found);
+  return found;
+}
+
+/**
+ * An open file's diff mounts once it comes within NEAR_PX of the list's visible edge, then stays. Expand all on 224
+ * files mounted every diff in one task (75k nodes, a 1.6 s freeze of the whole app); now it mounts the few in view and
+ * the rest as they're scrolled to. Until then a box of the diff's height keeps the list's length and the scrollbar
+ * where they'll be. A diff already in view mounts before the first paint (no flash of the box).
+ */
+function NearDiff(props: { readonly f: ChangeFile; readonly p: ChangesListProps }): JSX.Element {
+  const [near, setNear] = createSignal(typeof IntersectionObserver === 'undefined');
+  let box: HTMLDivElement | undefined;
+  let io: IntersectionObserver | undefined;
+  onMount(() => {
+    if (near() || !box) return;
+    const root = scroller(box);
+    const top = box.getBoundingClientRect().top;
+    const bottom = root ? root.getBoundingClientRect().bottom : (box.ownerDocument.defaultView?.innerHeight ?? 0);
+    if (top <= bottom + NEAR_PX) {
+      setNear(true);
+      return;
+    }
+    io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        io?.disconnect();
+        setNear(true);
+      },
+      { root, rootMargin: `${NEAR_PX}px 0px` },
+    );
+    io.observe(box);
+  });
+  onCleanup(() => io?.disconnect());
+  const cap = props.p.rowLimit ?? DEFAULT_ROW_LIMIT;
+  const rows = (): number => (cap > 0 ? Math.min(props.f.rows.length, cap) : props.f.rows.length);
+  return (
+    <Show when={near()} fallback={<div ref={box} data-kit="cx-wait" aria-hidden="true" style={{ '--cx-h': `${rows() * LINE_PX + 4}px` }} />}>
+      <FileDiff f={props.f} p={props.p} />
+    </Show>
+  );
+}
+
+/** A file row's ⋯: the same button from the first frame, its menu (a machine, its effects, its items) made on the
+ *  first hover, focus or press. Made at once in every row, it was half of what a 224-file list cost to open (a 51–57
+ *  ms task, none without it). The press that made it lands on it: its button is in place before the pointer's down,
+ *  and a bare click (no pointer or focus first) is handed on to it. */
+function RowMenu(props: { readonly menu: NonNullable<ChangesListProps['fileMenu']>; readonly path: string; readonly more: string }): JSX.Element {
+  const [armed, setArmed] = createSignal(false);
+  // made once (per path): read inline, the prop's getter made the menu again at each read, four times a row
+  const act = createMemo(() => (armed() ? props.menu(props.path) : undefined));
+  let refocus = false;
+  let reclick = false;
+  const arm = (e: Event): void => {
+    refocus = e.type === 'focus';
+    // a click with no pointer or focus before it (a screen reader's, a script's): the menu's button takes it
+    reclick = e.type === 'click';
+    setArmed(true);
+  };
+  return (
+    <Show
+      when={armed()}
+      fallback={
+        <button
+          type="button"
+          data-kit="cx-icon"
+          data-more=""
+          title={props.more}
+          aria-label={`${props.more} ${props.path}`}
+          aria-haspopup="menu"
+          aria-expanded="false"
+          data-state="closed"
+          onPointerEnter={arm}
+          onPointerDown={arm}
+          onFocus={arm}
+          onClick={arm}
+        >
+          <Icon name="dots" />
+        </button>
+      }
+    >
+      <WithAct
+        act={act()}
+        render={(trigger) => (
+          <button
+            type="button"
+            {...trigger()}
+            ref={(el) => (refocus || reclick) && queueMicrotask(() => (refocus && el.focus(), reclick && el.click()))}
+            data-kit="cx-icon"
+            data-more=""
+            title={props.more}
+            aria-label={`${props.more} ${props.path}`}
+          >
+            <Icon name="dots" />
+          </button>
+        )}
+      />
+    </Show>
+  );
+}
+
 function FileRow(props: { readonly f: ChangeFile; readonly p: ChangesListProps }): JSX.Element {
   const L = live(() => props.p.labels);
   const opens = (): boolean => !props.f.binary && props.f.rows.length > 0;
   const isOpen = (): boolean => opens() && props.p.open(props.f.path);
   const seen = (): boolean => props.p.viewed(props.f.path);
   const stage = (): StageState | undefined => props.f.stage;
+  // the file's height before it's first shown (content-visibility): its head, and open, the rows it will show
+  const estimate = (): number => {
+    if (!isOpen()) return HEAD_PX;
+    const cap = props.p.rowLimit ?? DEFAULT_ROW_LIMIT;
+    return HEAD_PX + 5 + (cap > 0 ? Math.min(props.f.rows.length, cap) : props.f.rows.length) * LINE_PX;
+  };
   return (
-    <div data-kit="cx-file" data-part="changes.file" data-open={flag(isOpen())} data-viewed={flag(seen())} data-gone={flag(props.f.status === 'D')}>
+    <div
+      data-kit="cx-file"
+      data-part="changes.file"
+      data-open={flag(isOpen())}
+      data-viewed={flag(seen())}
+      data-gone={flag(props.f.status === 'D')}
+      style={{ '--cx-ih': `${estimate()}px` }}
+    >
       <div data-kit="cx-head">
         <button type="button" data-kit="cx-row" aria-expanded={isOpen()} title={props.f.from ?? props.f.path} disabled={!opens()} onClick={() => props.p.onToggle(props.f.path)}>
           <span data-kit="cx-chev">
@@ -456,22 +591,11 @@ function FileRow(props: { readonly f: ChangeFile; readonly p: ChangesListProps }
               <Icon name="pen" />
             </button>
           </Show>
-          <Show when={props.p.fileMenu}>
-            {(menu) => (
-              <WithAct
-                act={menu()(props.f.path)}
-                render={(trigger) => (
-                  <button type="button" {...trigger()} data-kit="cx-icon" data-more="" title={L.more} aria-label={`${L.more} ${props.f.path}`}>
-                    <Icon name="dots" />
-                  </button>
-                )}
-              />
-            )}
-          </Show>
+          <Show when={props.p.fileMenu}>{(menu) => <RowMenu menu={menu()} path={props.f.path} more={L.more} />}</Show>
         </div>
       </div>
       <Show when={isOpen()}>
-        <FileDiff f={props.f} p={props.p} />
+        <NearDiff f={props.f} p={props.p} />
       </Show>
     </div>
   );
