@@ -8,7 +8,7 @@
 // first time, resumed after) and streamed from `/sessions/:id/term`; ending it leaves the task for review.
 import { Show, createEffect, createRoot, createSignal, on, onCleanup, onMount, untrack, type JSX } from 'solid-js';
 import { defineCommand, ownerOf, type EntityKey } from '@wisp/client';
-import { Button, Dialog, EmptyState, Inline, Screen, Stack, Terminal, Text, afterNextPaint, slicedWriter, type TerminalHandle } from '@wisp/ui';
+import { Button, Dialog, EmptyState, Inline, Screen, Stack, Terminal, Text, afterNextPaint, useShown, type TerminalHandle, slicedWriter } from '@wisp/ui';
 import { resizeOnHello } from './shell-size.ts';
 import { useShell } from '../shell.ts';
 import { useTask } from '../task-context.tsx';
@@ -222,14 +222,28 @@ export function ShellPane(props: { readonly kind: Kind }): JSX.Element {
     document.addEventListener('focusin', away, true);
     onCleanup(() => (document.removeEventListener('pointerdown', away, true), document.removeEventListener('focusin', away, true)));
   });
+  // kept while another tab shows (SidePanel's Kept): shown again, the keys come back to it as when it was first made
+  // (not when an arrow walked onto its tab, nor from a field the user is in); hidden, no ask below reaches it
+  const shownNow = useShown();
+  createEffect(
+    on(
+      shownNow,
+      (s) => {
+        if (!s) return;
+        if (untrack(walked)) setWalked(false);
+        else afterNextPaint(() => focusTerm(untouched()));
+      },
+      { defer: true },
+    ),
+  );
   // the Shell tab pressed while the Shell shows (the panel opened on it; the tabs report no change then): the keys go
   // to it too
-  createEffect(on(shellAsked, () => focusTerm(true), { defer: true }));
+  createEffect(on(shellAsked, () => shownNow() && focusTerm(true), { defer: true }));
   onMount(() => {
     if (typeof document === 'undefined') return;
     const pressed = (e: Event): void => {
       const tab = (e.target as Element | null)?.closest?.("[data-part~='panel.tabs'] [data-kit='tab'][data-selected]");
-      if (tab && document.querySelector("[data-part~='side.shell'] [data-kit='term']")) focusTerm(true);
+      if (tab && shownNow() && document.querySelector("[data-part~='side.shell'] [data-kit='term']")) focusTerm(true);
     };
     document.addEventListener('click', pressed);
     onCleanup(() => document.removeEventListener('click', pressed));

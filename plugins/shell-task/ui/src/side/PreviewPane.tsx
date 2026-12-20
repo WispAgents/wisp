@@ -6,7 +6,7 @@
 import { createEffect, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { defineCommand, ownerOf, readonly, type EntityKey } from '@wisp/client';
 import { runRequest } from './run-request.ts';
-import { RunPreview, Screen, Terminal, slicedWriter, useSignal } from '@wisp/ui';
+import { RunPreview, Screen, Terminal, useShown, useSignal, slicedWriter } from '@wisp/ui';
 import { useShell } from '../shell.ts';
 import { onLoopback, pageAddress } from '@wisp/shell';
 import { useTask } from '../task-context.tsx';
@@ -135,6 +135,9 @@ export function PreviewPane(): JSX.Element {
       pick(false);
     }
   };
+  // kept hidden while another tab shows (SidePanel's Kept): picking ends there, as it did when the pane went
+  const shownNow = useShown();
+  createEffect(() => !shownNow() && picking() && pick(false));
   onMount(() => {
     window.addEventListener('message', onMessage);
     window.addEventListener('keydown', onKey, true);

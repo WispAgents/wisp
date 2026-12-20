@@ -7,6 +7,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Changes no longer freezes the app on a big task.** Expand all mounted every diff at once (1.6 s stuck on 224 files),
+  and the desktop app then took 1 to 10 s to draw each scroll step; now each diff mounts as it's scrolled near and
+  files off screen aren't laid out, so scrolling 224 open files stays under 60 ms a frame.
+- **Changes opens faster on a big task.** Each file's ⋯ menu is made when it's first hovered, focused or pressed, not
+  with its row: opening 224 files no longer blocks the page (a 51–73 ms task before), and the desktop app's slowest
+  frame there went from 114–143 ms to 83–106 ms.
+- **The side panel's tabs switch back instantly.** Changes, PR, Shell and Preview are made the first time they're opened
+  and kept: back on Changes it no longer reads git and rebuilds hundreds of files (about 400 ms over four long tasks in the desktop
+  app, now one frame of about 90 ms), the Shell no longer reconnects and replays its screen, and the Preview's page doesn't reload.
 - **A busy Shell opens without holding the page on a slow device.** The screen it replays (up to 1 MB of output) is
   read in slices of under 50 ms: at 4x CPU the 110 ms task it took is now tasks of 51–77 ms.
 
