@@ -25,6 +25,8 @@
 //!                      (thinking, Bash calls, their results, answers), each sized so the step wisp keeps is its bytes
 //!   `FAKE_CODEX_USAGE` a file: codex app-server's `account/rateLimits/read` answers its JSON as `rateLimits`
 //!   `FAKE_CLI_VERSION` what --version says (9.9.9); `FAKE_AUTH_PROFILE`, `FAKE_AUTH_FAIL` for `auth status --text`
+//!   `FAKE_TITLE`       what a task-naming run (`runtime.nameTasks`, Regenerate title) answers; unset, it answers nothing.
+//!                      Never recorded, gated or failed: it runs beside the turn a test is about
 //!   TOPIC[…] in the prompt: the hero names it
 //!   named `exec-plugin`: an exec plugin (JSON-RPC on stdio) that answers `initialize`, starts `FAKE_GRANDCHILD`'s
 //!   sleeper then, and ignores its input closing (it never exits on its own); `FAKE_EXEC_CRASH=1`: exits 1 right after
@@ -77,6 +79,11 @@ fn wait_gate(prompt: &str) {
     }
 }
 
+/// The answer to wisp's task-naming prompt (`land::retitle_prompt`); None for any other prompt.
+fn naming(prompt: &str) -> Option<String> {
+    prompt.contains("Name this coding task in at most").then(|| env("FAKE_TITLE").unwrap_or_default())
+}
+
 fn hang() -> ! {
     loop {
         std::thread::sleep(std::time::Duration::from_secs(3600));
@@ -84,6 +91,9 @@ fn hang() -> ! {
 }
 
 fn final_text(name: &str, prompt: &str) -> String {
+    if let Some(title) = naming(prompt) {
+        return title;
+    }
     let mut hero = json!({ "type": "hero", "title": format!("Fake {name} finished"), "summary": "No question asked.", "status": "done" });
     if let Some(t) = prompt.split_once("TOPIC[").and_then(|(_, r)| r.split_once(']')).map(|(t, _)| t) {
         hero["topic"] = Value::from(t);
@@ -503,14 +513,17 @@ fn codex_app(argv: &[String]) -> i32 {
             }
             "turn/start" => {
                 let prompt = p["input"][0]["text"].as_str().unwrap_or_default().to_owned();
-                record("codex", argv, &prompt);
-                RUN.store(true, std::sync::atomic::Ordering::Relaxed);
-                if env("FAKE_FAIL").is_some() {
-                    eprintln!("Error: the fake codex failed on purpose");
-                    return 1;
+                let side = naming(&prompt).is_some();
+                RUN.store(!side, std::sync::atomic::Ordering::Relaxed);
+                if !side {
+                    record("codex", argv, &prompt);
+                    if env("FAKE_FAIL").is_some() {
+                        eprintln!("Error: the fake codex failed on purpose");
+                        return 1;
+                    }
+                    wait_ms("FAKE_DELAY");
+                    wait_gate(&prompt);
                 }
-                wait_ms("FAKE_DELAY");
-                wait_gate(&prompt);
                 out(&json!({ "id": id, "result": { "turn": { "id": "turn-1" } } }));
                 codex_app_turn(&thread, &prompt);
             }
@@ -607,11 +620,14 @@ fn main() {
     if let Some(i) = argv.iter().position(|a| a == "--prompt-file") {
         prompt = std::fs::read_to_string(argv.get(i + 1).map_or("", String::as_str)).unwrap_or_default();
     }
-    record(&name, &argv, &prompt);
+    let side = naming(&prompt).is_some();
+    if !side {
+        record(&name, &argv, &prompt);
+    }
     // Claude's context probe (`claude -p /context`, ADR-0208) is answered by the CLI itself: no model, no tools, so no
     // edit. As a run it re-wrote math.js in the task's folder whenever it landed (after its first turn), which left a
     // factory build's worktree dirty after its check had cleaned it (serve_factory stop_and_delete_..., Windows)
-    let run = !prompt.trim().is_empty() && prompt.trim() != "/context";
+    let run = !side && !prompt.trim().is_empty() && prompt.trim() != "/context";
     if run && let Some(f) = env("FAKE_GRANDCHILD") {
         grandchild(&f);
     }
@@ -619,6 +635,7 @@ fn main() {
     // only a run (it has a prompt) hits it: a harness's detect probe (`opencode models`, `auth list`) that
     // lands late must not use the limit up (serve_kinds' best-of-n flaked on that under CI load)
     if let Some(f) = env("FAKE_LIMIT_ONCE")
+        && !side
         && !prompt.trim().is_empty()
         && !Path::new(&f).exists()
     {
@@ -626,7 +643,7 @@ fn main() {
         eprintln!("{}", env("FAKE_LIMIT_TEXT").unwrap_or_else(|| "Claude AI usage limit reached|1767225600".into()));
         std::process::exit(1);
     }
-    if env("FAKE_FAIL").is_some() {
+    if !side && env("FAKE_FAIL").is_some() {
         eprintln!("Error: the fake {name} failed on purpose");
         std::process::exit(1);
     }

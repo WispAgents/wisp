@@ -41,6 +41,7 @@ pub(crate) use background::{keep_stopped_background, take_stopped_background};
 pub(crate) use propose::take_applied;
 pub(crate) use quick::QuickRuns;
 pub(crate) use report_back::{lead_of, still_working};
+pub(crate) use retitle::NAME_TASKS;
 pub(crate) use sign_in::SignIn;
 
 /// How often a wait on an answer or on subagents looks again.

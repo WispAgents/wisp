@@ -1705,6 +1705,10 @@
           "description": "Wait for the reset: a task at its usage limit carries on by itself after the reset, in the same conversation",
           "type": "boolean"
         },
+        "runtime.nameTasks": {
+          "description": "Name a new task as it starts: a short run on the task's own agent writes its title from your first message; off, the first answer names it (ADR-0223)",
+          "type": "boolean"
+        },
         "runtime.picker": {
           "description": "The runner picker's Recent (the last 5 harness + model picks, latest first) and Favourites (starred): { recent: [{ agent, model }], favourites: [{ agent, model }] }"
         },

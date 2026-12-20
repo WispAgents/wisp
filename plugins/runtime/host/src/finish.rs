@@ -457,7 +457,7 @@ fn keep_in_slot<const N: usize>(turn: &mut Turn, fields: [(&str, serde_json::Val
 
 /// The first answer may name the task: its title is still the prompt's, and it isn't one of Compare's runs (they're
 /// one ask, and one run's answer shouldn't name it: v1 runner.js `!session.groupId`).
-fn title_auto(s: &Session) -> bool {
+pub(crate) fn title_auto(s: &Session) -> bool {
     crate::group::group_of(s).is_none()
         && s.ext.get("wisp.runtime").and_then(|v| v.get("titleAuto")).and_then(serde_json::Value::as_bool).unwrap_or(false)
 }

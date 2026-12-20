@@ -788,6 +788,7 @@ impl Runtime {
         let summary = self.persist(&mut s, Vec::new()).await?;
         self.host.emit(Emitted::Created(SessionCreated { session: (*summary).clone() }));
         self.auto_learn(&s, &a, pick.as_ref());
+        self.name_new(&s, &a);
         let item = QueueItem {
             id: wisp_kernel::ids::uuid7(),
             text: a.prompt,

@@ -68,9 +68,13 @@ async fn a_slot_written_while_a_turn_starts_is_kept() {
     // the follow-up's start has read the task and waits on its folder: the goal is dropped now
     gate.hit.acquire().await.unwrap().forget();
     r.rt.set_ext(&id, "wisp.goal", json!({ "state": "cleared" }), None).await.unwrap();
+    // and it's renamed (ADR-0223: a name written as a task starts lands here too)
+    r.rt.rename(&id, "My name").await.unwrap();
     gate.go.add_permits(1);
     started.await.unwrap().unwrap();
     until("the follow-up", || async { r.rt.turns(&id, None, None).await.unwrap().len() == 2 }).await;
     assert_eq!(r.rt.get(&id).await.unwrap().ext["wisp.goal"], json!({ "state": "cleared" }), "the drop stands");
+    let s = r.rt.get(&id).await.unwrap();
+    assert_eq!((s.title.as_str(), &s.ext["wisp.runtime"]["titleAuto"]), ("My name", &json!(false)), "the rename stands");
     std::fs::remove_dir_all(&dir).ok();
 }

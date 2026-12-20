@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **A new task gets its name while it starts.** The task's own agent writes a short title from your first message
+  beside its first turn, the way *Regenerate title* does, instead of showing the message's first line until the first
+  answer. A name you give it is never replaced. Settings → General → *Name new tasks as they start* turns it off.
+
 ### Fixed
 
 - **Changes no longer freezes the app on a big task.** Expand all mounted every diff at once (1.6 s stuck on 224 files),
@@ -13,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Changes opens faster on a big task.** Each file's ⋯ menu is made when it's first hovered, focused or pressed, not
   with its row: opening 224 files no longer blocks the page (a 51–73 ms task before), and the desktop app's slowest
   frame there went from 114–143 ms to 83–106 ms.
+- **A rename made while a task is starting stays.** The start could put the old title back.
 
 ## [1.0.0-alpha.45] - 2026-12-19
 
