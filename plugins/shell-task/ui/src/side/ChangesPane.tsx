@@ -13,7 +13,7 @@ import { useShell } from '../shell.ts';
 import { useTask } from '../task-context.tsx';
 import { setChangeStat } from './changes-stat.ts';
 import { baseName, revertAsk, undoSteps, type UndoStep } from './revert.ts';
-import { autoOpenable, changesOf, defaultOpen, envState, filesOf, hasOutsideFolder, isOutsidePath, relative, revealedOf, seenMasked, setRevealed, worktreeDir, ofTask, type ChangeTurn } from './changes.ts';
+import { autoOpenable, changesOf, defaultOpen, editedOutside, envState, filesOf, hasOutsideFolder, isOutsidePath, relative, revealedOf, seenMasked, setRevealed, worktreeDir, ofTask, type ChangeTurn } from './changes.ts';
 import '../i18n/lazy.ts';
 
 interface GitFileRow {
@@ -209,12 +209,28 @@ export function ChangesPane(): JSX.Element {
   );
   const whole = task.client.scope.child(`changes:${task.key}`);
   onCleanup(() => whole.dispose());
-  keepTurnsWhole({
-    scope: whole,
-    bare: task.id,
-    watch: (topic, sc) => task.client.watch(ownerOf(task.key), topic, sc),
-    stubbed: () => taskTurns().some((x) => isStub(x.body)),
+  // every turn whole only when their edits are what this shows: an edit outside the folder git reads (the stubs' paths
+  // say so, at once), or no git (the edits wisp saw; known once git answers). With git's read in and every edit inside
+  // the folder, the older turns' edits went unused: on a long task ~1 MB of turns streamed and stored at each open.
+  const wantWhole = createMemo((): boolean => {
+    if (editedOutside(taskTurns(), task.id, folder())) return true;
+    if (git.loading && git() === undefined) return false;
+    const g = git();
+    return !g || g.body.kind !== 'inline';
   });
+  createEffect(
+    on(wantWhole, (want) => {
+      if (!want) return;
+      const sc = whole.child('turns-whole');
+      onCleanup(() => sc.dispose());
+      keepTurnsWhole({
+        scope: sc,
+        bare: task.id,
+        watch: (topic, s) => task.client.watch(ownerOf(task.key), topic, s),
+        stubbed: () => taskTurns().some((x) => isStub(x.body)),
+      });
+    }),
+  );
   // Settings → Privacy's Hide .env values (git masks its own rows by it; the edits wisp saw follow it here)
   const maskSetting = useSignal(task.client.entities.row<SettingRow>('setting', entityKey(ownerOf(task.key), 'git.maskEnvFiles')));
   const maskOn = createMemo((): boolean => !(maskSetting()?.value === false || maskSetting()?.value === 'off'));
