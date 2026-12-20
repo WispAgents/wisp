@@ -89,8 +89,10 @@ export function gitChanges(a: Args, g: GitCtx): unknown {
       for (const e of c.edits ?? []) if (e.before !== undefined && e.after !== undefined) after = after.replace(e.before, e.after);
       files.set(c.file, { before: cur.before, after });
     }
+  // `only`: these paths alone (a held file's rows), as wisp-git reads them
+  const only = Array.isArray(a['only']) ? new Set((a['only'] as unknown[]).map(String)) : undefined;
   const out = [...files]
-    .filter(([path]) => !state.get(`${dir}\n${path}`)?.gone)
+    .filter(([path]) => !state.get(`${dir}\n${path}`)?.gone && (!only || only.has(path)))
     .map(([path, f]) => {
       // git.changes masks a .env file unless the page revealed it (`reveal`), and says so (`masked`)
       const masked = a['mask'] !== false && isEnvFile(path) && !(Array.isArray(a['reveal']) && (a['reveal'] as unknown[]).includes(path));
@@ -112,6 +114,20 @@ export function gitChanges(a: Args, g: GitCtx): unknown {
         ...(masked && { masked: true }),
       };
     });
+  // `rowsMax`: rows past it held back, as wisp-git's hold() (a row weighs one more per 120 characters of its text)
+  if (typeof a['rowsMax'] === 'number') {
+    let left = a['rowsMax'];
+    for (const f of out as { rows: { text?: string }[]; generated: boolean; held?: boolean }[]) {
+      if (f.rows.length === 0) continue;
+      const w = f.rows.reduce((n, r) => n + 1 + Math.floor((r.text?.length ?? 0) / 120), 0);
+      if (!f.generated && w <= left) {
+        left -= w;
+        continue;
+      }
+      f.rows = [];
+      f.held = true;
+    }
+  }
   return {
     base: g.base(dir),
     at: '0000000',

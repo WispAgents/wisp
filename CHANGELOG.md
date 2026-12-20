@@ -13,6 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Changes opens faster on a big task.** Each file's ⋯ menu is made when it's first hovered, focused or pressed, not
   with its row: opening 224 files no longer blocks the page (a 51–73 ms task before), and the desktop app's slowest
   frame there went from 114–143 ms to 83–106 ms.
+- **Changes loads a big task's diffs as you open them.** The list's read sends rows for its first files only (about
+  2,000 rows) and each other file's when it's opened: 224 files went from 1.6 MB to 193 KB, and a change of 5,664
+  files from 40 MB to 471 KB.
 - **The side panel's tabs switch back instantly.** Changes, PR, Shell and Preview are made the first time they're opened
   and kept: back on Changes it no longer reads git and rebuilds hundreds of files (about 400 ms over four long tasks in the desktop
   app, now one frame of about 90 ms), the Shell no longer reconnects and replays its screen, and the Preview's page doesn't reload.

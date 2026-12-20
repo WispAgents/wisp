@@ -56,11 +56,16 @@ export interface OpenableFile {
   readonly binary: boolean;
   readonly generated?: boolean;
   readonly rows: readonly unknown[];
+  /** rows not sent with the list (git.changes' rowsMax): sized by its changed lines until they come */
+  readonly held?: boolean;
+  readonly add?: number;
+  readonly del?: number;
 }
 
 /** Whether auto-open and Expand all open this file: skips binary, empty, generated, >300-row and viewed files. */
 export function autoOpenable(f: OpenableFile, viewed: boolean): boolean {
-  return !f.binary && !f.generated && f.rows.length > 0 && f.rows.length <= LARGE_DIFF_ROWS && !viewed;
+  const n = f.held ? (f.add ?? 0) + (f.del ?? 0) : f.rows.length;
+  return !f.binary && !f.generated && n > 0 && n <= LARGE_DIFF_ROWS && !viewed;
 }
 
 /** Files opened by default before the user opens, folds or views any file (v1 opensNow, design/side-panel.md):

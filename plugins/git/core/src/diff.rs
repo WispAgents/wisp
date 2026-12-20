@@ -223,6 +223,36 @@ pub fn finish(files: &mut [FileDiff]) {
     files.sort_by(|x, y| x.path.cmp(&y.path));
 }
 
+/// A row's text past this many characters counts as one row more for each (`hold`): a minified file's one line can
+/// be a megabyte.
+pub const ROW_CHARS: usize = 120;
+
+/// What a file's rows weigh against `hold`'s budget: one per row, one more per `ROW_CHARS` of a long row's text.
+pub fn weight(f: &FileDiff) -> usize {
+    f.rows.iter().map(|r| 1 + r.text().len() / ROW_CHARS).sum()
+}
+
+/// Keeps rows for at most `max` in all (`weight`: about `ROW_CHARS` bytes each), in list order, and holds back the
+/// rest (`held`, rows cleared, counts and stage state kept): a big change's list shows at once, and an opened file
+/// reads its own rows (`only`). A file that doesn't fit is held, and a smaller one after it may still fit. Generated
+/// files (lockfiles, dist/) are held whatever their size, as the page folds them. Files with no rows (binary, a bare
+/// rename) hold nothing.
+pub fn hold(files: &mut [FileDiff], max: u32) {
+    let mut left = usize::try_from(max).unwrap_or(usize::MAX);
+    for f in files.iter_mut() {
+        if f.rows.is_empty() {
+            continue;
+        }
+        let w = weight(f);
+        if !f.generated && w <= left {
+            left -= w;
+            continue;
+        }
+        f.rows = Vec::new();
+        f.held = true;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::fmt::Write as _;
@@ -342,5 +372,43 @@ mod tests {
         finish(&mut v);
         assert_eq!(v.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["Cargo.lock", "a", "z"]);
         assert!(v[0].generated && !v[1].generated);
+    }
+
+    #[test]
+    fn hold_keeps_rows_up_to_the_budget_in_list_order_and_holds_the_rest() {
+        let rows = |n: u32| (1..=n).map(|i| Row::context("x", i, i)).collect::<Vec<_>>();
+        let file = |p: &str, n: u32| {
+            let mut f = FileDiff::new(p, 'M');
+            f.rows = rows(n);
+            f.add = n;
+            f
+        };
+        let mut lock = file("package-lock.json", 2);
+        lock.generated = true;
+        let mut files = vec![file("a.ts", 3), file("b.ts", 5), lock, file("c.ts", 2), FileDiff::new("d.png", 'A'), file("e.ts", 1)];
+        hold(&mut files, 5);
+        let kept: Vec<(&str, usize, bool)> = files.iter().map(|f| (f.path.as_str(), f.rows.len(), f.held)).collect();
+        // a (3) fits, b (5) doesn't and is held, the lockfile is held whatever its size, c (2) still fits, the
+        // binary holds nothing, e is over what's left
+        assert_eq!(
+            kept,
+            vec![
+                ("a.ts", 3, false),
+                ("b.ts", 0, true),
+                ("package-lock.json", 0, true),
+                ("c.ts", 2, false),
+                ("d.png", 0, false),
+                ("e.ts", 0, true)
+            ]
+        );
+        // counts stay: the list's +n −n read them
+        assert_eq!(files[1].add, 5);
+        // one long row weighs as many as its text's ROW_CHARS: a minified file's single line doesn't slip through
+        let mut min = FileDiff::new("app.min.css", 'M');
+        min.rows = vec![Row::context("x".repeat(ROW_CHARS * 10), 1, 1)];
+        let mut files = vec![min, file("z.ts", 4)];
+        assert_eq!(weight(&files[0]), 11);
+        hold(&mut files, 10);
+        assert_eq!((files[0].held, files[1].held), (true, false));
     }
 }
