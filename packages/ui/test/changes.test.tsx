@@ -341,3 +341,50 @@ test('many_files_cap_initial_rows_and_unfold_in_batches', () => {
   expect(host.querySelectorAll('[data-kit="cx-file"]').length).toBe(250);
   expect(host.querySelector('[data-part="panel.changes.moreFiles"]')).toBeNull();
 });
+
+test('Expand all mounts only the diffs near the screen; the rest are boxes of their height until scrolled to', () => {
+  // the list's scroller ends at 500 px and file fN's diff starts at N × 2000 px: only f0's is within 600 px of it
+  const proto = Element.prototype;
+  const rect = proto.getBoundingClientRect;
+  const IO = globalThis.IntersectionObserver;
+  const watched = new Map<Element, IntersectionObserverCallback>();
+  globalThis.IntersectionObserver = class {
+    readonly cb: IntersectionObserverCallback;
+    constructor(cb: IntersectionObserverCallback) {
+      this.cb = cb;
+    }
+    observe(el: Element): void {
+      watched.set(el, this.cb);
+    }
+    disconnect(): void {
+      for (const [el, cb] of watched) if (cb === this.cb) watched.delete(el);
+    }
+  } as unknown as typeof IntersectionObserver;
+  proto.getBoundingClientRect = function (this: Element): DOMRect {
+    const name = this.closest('[data-kit="cx-file"]')?.querySelector('[data-kit="cx-base"]')?.textContent ?? '';
+    const top = /^f(\d+)/.test(name) ? Number(name.slice(1, name.indexOf('.'))) * 2000 : 0;
+    const bottom = name ? top + 100 : 500;
+    return { top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+  };
+  try {
+    const files: ChangeFile[] = [0, 1, 2].map((i) => ({ path: `f${i}.ts`, status: 'M', add: 1, del: 1, binary: false, revertable: true, rows: ROWS }));
+    const host = mount(() => (
+      <div style={{ 'overflow-y': 'auto' }}>
+        <ChangesList files={files} labels={L} open={() => true} viewed={() => false} onToggle={() => {}} onViewed={() => {}} allOpen onAll={() => {}} />
+      </div>
+    ));
+    expect(host.querySelectorAll('[data-kit="cx-diff"]').length).toBe(1);
+    const boxes = [...host.querySelectorAll<HTMLElement>('[data-kit="cx-wait"]')];
+    expect(boxes.length).toBe(2);
+    // a box is as tall as its diff will be (6 rows × 20 px + 4), so the list doesn't move when it mounts
+    expect(boxes[0]?.style.getPropertyValue('--cx-h')).toBe('124px');
+    // f1 scrolled near: its diff mounts in place of its box, f2 still waits
+    const box = boxes[0] as HTMLElement;
+    watched.get(box)?.([{ isIntersecting: true, target: box } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
+    expect(host.querySelectorAll('[data-kit="cx-diff"]').length).toBe(2);
+    expect(host.querySelectorAll('[data-kit="cx-wait"]').length).toBe(1);
+  } finally {
+    proto.getBoundingClientRect = rect;
+    globalThis.IntersectionObserver = IO;
+  }
+});

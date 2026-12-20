@@ -37,6 +37,10 @@
 
   [data-kit='cx-list'] { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }
   [data-kit='cx-file'] { border-bottom: 1px solid var(--line); }
+  /* each file lays out and paints alone, and one off screen isn't laid out at all: with 224 files open WebKit (the desktop
+     app) spent 0.5–10 s a scroll frame on the whole list, 9–34 ms with these. --cx-ih is the file's height until it is
+     first shown (FileRow's estimate), then the height it had (auto) */
+  [data-kit='cx-file'] { contain: layout style; content-visibility: auto; contain-intrinsic-size: auto var(--cx-ih); }
   [data-kit='cx-head'] { display: flex; flex-wrap: nowrap; align-items: center; min-width: 0; background: var(--bg); }
   [data-kit='cx-head']:hover { background: var(--bg-2); }
   [data-kit='cx-file'][data-open] > [data-kit='cx-head'] { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--line); }
@@ -87,6 +91,8 @@
 
   /* the diff: one tbody per hunk, its head row (git's @@) with Line n, Stage and Revert, quiet until hovered */
   [data-kit='cx-diff'] { background: var(--surface); }
+  /* an open diff not mounted yet (NearDiff): its height, so the list and its scrollbar don't move when it mounts */
+  [data-kit='cx-wait'] { height: var(--cx-h); background: var(--surface); }
   [data-kit='cx-scroll'] { overflow-x: auto; padding-top: 4px; }
   [data-kit='cx-diff'] table { width: 100%; border-collapse: collapse; font: 12.5px / 1.6 var(--mono); }
   [data-kit='cx-diff'] td { padding: 0; vertical-align: top; }

@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Changes no longer freezes the app on a big task.** Expand all mounted every diff at once (1.6 s stuck on 224 files),
+  and the desktop app then took 1 to 10 s to draw each scroll step; now each diff mounts as it's scrolled near and
+  files off screen aren't laid out, so scrolling 224 open files stays under 60 ms a frame.
+
 ## [1.0.0-alpha.45] - 2026-12-19
 
 ### Added
