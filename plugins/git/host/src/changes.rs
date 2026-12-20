@@ -48,26 +48,34 @@ async fn parse(out: Vec<u8>) -> Result<Vec<FileDiff>> {
 
 impl Inner {
     pub async fn changes(&self, base: &str, inline: bool) -> Result<Option<Changes>> {
-        let Some(c) = self.collect(base).await? else {
+        let Some(c) = self.collect(base, &[]).await? else {
             return Ok(None);
         };
         Ok(Some(self.pack(c, inline).await?))
     }
 
-    /// Changes' files, not yet packed: the command layer adds stage state and masking first.
-    pub async fn collect(&self, base: &str) -> Result<Option<Collected>> {
+    /// Changes' files, not yet packed: the command layer adds stage state and masking first. `only` narrows the read
+    /// to those paths (a held file's rows): git diffs them alone, and untracked files outside them aren't read.
+    pub async fn collect(&self, base: &str, only: &[String]) -> Result<Option<Collected>> {
         let Some(at) = self.merge_base("HEAD", base).await? else {
             return Ok(None);
         };
         // `--relative`: from a subfolder of a monorepo, diff paths are the subfolder's like `ls-files`', so
         // every path in Changes is one frame and Stage, Revert and Undo resolve it in `dir` (outside it, unseen)
-        let diff_args = ["diff", "--relative", "--no-color", "--no-ext-diff", "-M", "-U3", at.as_str()];
+        let mut diff_args = vec!["diff", "--relative", "--no-color", "--no-ext-diff", "-M", "-U3", at.as_str()];
+        if !only.is_empty() {
+            diff_args.push("--");
+            diff_args.extend(only.iter().map(String::as_str));
+        }
         let (out, listed) = tokio::join!(
             self.git.raw(&self.dir, &diff_args),
             self.git.raw(&self.dir, &["ls-files", "--others", "--exclude-standard", "-z"]),
         );
         let mut files = parse(out?).await?;
-        let untracked = paths(&String::from_utf8_lossy(&listed?));
+        let mut untracked = paths(&String::from_utf8_lossy(&listed?));
+        if !only.is_empty() {
+            untracked.retain(|p| only.contains(p));
+        }
         let extra = untracked.len().saturating_sub(UNTRACKED_MAX);
         files.extend(read_untracked(&self.dir, untracked.into_iter().take(UNTRACKED_MAX).collect()).await);
         let files = tokio::task::spawn_blocking(move || {
@@ -149,12 +157,18 @@ impl Inner {
     /// hunk for files staged hunk by hunk. Committed-only files are neither.
     /// git's own two diffs (index → folder, HEAD → index) and the untracked list, side by side:
     /// lock-free reads, so they may run with the Changes diff itself.
-    pub async fn stage_reads(&self) -> StageReads {
-        // in Changes' frame (see `collect`)
+    pub async fn stage_reads(&self, only: &[String]) -> StageReads {
+        // in Changes' frame (see `collect`), narrowed to `only` as it is
         let mut un: Vec<&str> = APPLY_DIFF.to_vec();
         un.push("--relative");
         let mut cached = un.clone();
         cached.push("--cached");
+        if !only.is_empty() {
+            for a in [&mut un, &mut cached] {
+                a.push("--");
+                a.extend(only.iter().map(String::as_str));
+            }
+        }
         let (un, st, ut) = tokio::join!(
             self.git.raw(&self.dir, &un),
             self.git.raw(&self.dir, &cached),

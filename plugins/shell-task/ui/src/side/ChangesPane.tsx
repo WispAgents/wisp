@@ -5,7 +5,7 @@
 // comes back. A refusal puts it back as it was, with the error. Without git, the edits wisp saw, per file.
 import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, untrack, type JSX } from 'solid-js';
 import { defineCommand, entityKey, ownerOf, type EntityKey, type SettingRow } from '@wisp/client';
-import { Button, ChangesList, CommentCard, Dialog, EmptyState, Inline, isEnvFile, rowKey, useSignal, type ChangeFile, type ChangeRow, type ChangesLabels, type StageState } from '@wisp/ui';
+import { Button, ChangesList, CommentCard, Dialog, EmptyState, Inline, isEnvFile, rowKey, useShown, useSignal, type ChangeFile, type ChangeRow, type ChangesLabels, type StageState } from '@wisp/ui';
 import { openFinder } from './open-file.ts';
 import { added, commentStore, isLine, lineKey, lineLabel, placeOf, waiting } from '../comments.ts';
 import { isStub, keepTurnsWhole } from '@wisp/shell';
@@ -13,7 +13,7 @@ import { useShell } from '../shell.ts';
 import { useTask } from '../task-context.tsx';
 import { setChangeStat } from './changes-stat.ts';
 import { baseName, revertAsk, undoSteps, type UndoStep } from './revert.ts';
-import { autoOpenable, changesOf, defaultOpen, envState, filesOf, hasOutsideFolder, isOutsidePath, relative, revealedOf, seenMasked, setRevealed, worktreeDir, ofTask, type ChangeTurn } from './changes.ts';
+import { autoOpenable, changesOf, defaultOpen, editedOutside, envState, filesOf, hasOutsideFolder, isOutsidePath, relative, revealedOf, seenMasked, setRevealed, worktreeDir, ofTask, type ChangeTurn } from './changes.ts';
 import '../i18n/lazy.ts';
 
 interface GitFileRow {
@@ -31,16 +31,28 @@ interface GitFileRow {
   readonly hunkStage?: readonly { readonly staged: boolean; readonly unstaged: boolean }[] | null;
   /** a .env file's values sent as KEY=•••• */
   readonly masked?: boolean | null;
+  /** its rows weren't sent (past ROWS_MAX): read with `only` when it's opened */
+  readonly held?: boolean | null;
 }
 interface GitRead {
   readonly base: string;
   readonly body: { readonly kind: 'inline'; readonly files: readonly GitFileRow[] } | { readonly kind: 'blob' };
 }
 
-export const read = defineCommand<{ key: EntityKey; path: string; base: string; reveal: readonly string[] }, GitRead | null>({
+/** Rows the list's read sends in all: past them a file comes held, its rows read when it's opened. A 224-file change
+ *  sent 1.6 MB to show a list with one file open (a 5,664-file one, 39 MB). */
+export const ROWS_MAX = 2000;
+
+export const read = defineCommand<{ key: EntityKey; path: string; base: string; reveal: readonly string[]; only?: readonly string[] }, GitRead | null>({
   id: 'git.changes',
   owner: (a) => a.key,
-  wire: (a) => ({ path: a.path, base: a.base, stageState: true, ...(a.reveal.length ? { reveal: [...a.reveal] } : {}) }),
+  wire: (a) => ({
+    path: a.path,
+    base: a.base,
+    stageState: true,
+    ...(a.reveal.length ? { reveal: [...a.reveal] } : {}),
+    ...(a.only ? { only: [...a.only] } : { rowsMax: ROWS_MAX }),
+  }),
   optimistic: 'none',
   pending: 'the Changes pane',
 });
@@ -197,24 +209,57 @@ export function ChangesPane(): JSX.Element {
     const r = raw() as { state?: string; summary?: { toShip?: { dirty?: number; ahead?: number } | null } } | undefined;
     return { running: r?.state === 'running', counts: `${r?.summary?.toShip?.dirty ?? 0}|${r?.summary?.toShip?.ahead ?? 0}` };
   }, undefined, { equals: (a, b) => a.running === b.running && a.counts === b.counts });
+  // kept hidden while another tab shows (SidePanel's Kept): git isn't read for a pane nobody sees; shown again, it reads
+  // once if the task moved meanwhile
+  const shownNow = useShown();
+  let stale = false;
   createEffect(
     on(
       moved,
       (now, before) => {
         const settled = before?.running === true && !now.running;
-        if ((settled || before?.counts !== now.counts) && readArgs() && !refused()) void refetch();
+        if (!(settled || before?.counts !== now.counts) || !readArgs() || refused()) return;
+        if (untrack(shownNow)) void refetch();
+        else stale = true;
+      },
+      { defer: true },
+    ),
+  );
+  createEffect(
+    on(
+      shownNow,
+      (s) => {
+        if (!s || !stale) return;
+        stale = false;
+        if (readArgs() && !refused()) void refetch();
       },
       { defer: true },
     ),
   );
   const whole = task.client.scope.child(`changes:${task.key}`);
   onCleanup(() => whole.dispose());
-  keepTurnsWhole({
-    scope: whole,
-    bare: task.id,
-    watch: (topic, sc) => task.client.watch(ownerOf(task.key), topic, sc),
-    stubbed: () => taskTurns().some((x) => isStub(x.body)),
+  // every turn whole only when their edits are what this shows: an edit outside the folder git reads (the stubs' paths
+  // say so, at once), or no git (the edits wisp saw; known once git answers). With git's read in and every edit inside
+  // the folder, the older turns' edits went unused: on a long task ~1 MB of turns streamed and stored at each open.
+  const wantWhole = createMemo((): boolean => {
+    if (editedOutside(taskTurns(), task.id, folder())) return true;
+    if (git.loading && git() === undefined) return false;
+    const g = git();
+    return !g || g.body.kind !== 'inline';
   });
+  createEffect(
+    on(wantWhole, (want) => {
+      if (!want) return;
+      const sc = whole.child('turns-whole');
+      onCleanup(() => sc.dispose());
+      keepTurnsWhole({
+        scope: sc,
+        bare: task.id,
+        watch: (topic, s) => task.client.watch(ownerOf(task.key), topic, s),
+        stubbed: () => taskTurns().some((x) => isStub(x.body)),
+      });
+    }),
+  );
   // Settings → Privacy's Hide .env values (git masks its own rows by it; the edits wisp saw follow it here)
   const maskSetting = useSignal(task.client.entities.row<SettingRow>('setting', entityKey(ownerOf(task.key), 'git.maskEnvFiles')));
   const maskOn = createMemo((): boolean => !(maskSetting()?.value === false || maskSetting()?.value === 'off'));
@@ -230,6 +275,53 @@ export function ChangesPane(): JSX.Element {
   const envOf = (f: GitFileRow): 'hidden' | 'shown' | undefined => envState(f, revealed()) ?? (hiding().has(f.path) ? 'hidden' : undefined);
   // what a revealed .env file's edits read unmasked (wisp saw them, no git): read by `files` as it's made
   const [seenShown, setSeenShown] = createSignal<ReadonlyMap<string, Edits>>(new Map());
+  // held files' rows (git.changes with `only`), asked as each opens near the screen: those asked in one frame go in
+  // one read. Dropped with each new read of the list, whose files they belong to
+  const [rowsOf, setRowsOf] = createSignal<ReadonlyMap<string, GitFileRow>>(new Map());
+  let rowsAsked = new Set<string>();
+  let queued: string[] = [];
+  createEffect(
+    on(
+      git,
+      () => {
+        rowsAsked = new Set();
+        queued = [];
+        setRowsOf(new Map());
+      },
+      { defer: true },
+    ),
+  );
+  const onRows = (path: string): void => {
+    if (rowsAsked.has(path)) return;
+    rowsAsked.add(path);
+    queued.push(path);
+    if (queued.length > 1) return;
+    queueMicrotask(() => {
+      const paths = queued;
+      queued = [];
+      const g = git();
+      const a = readArgs();
+      const mine = rowsAsked;
+      if (!g || !a || g.body.kind !== 'inline') return;
+      // a renamed file's old path too: alone, git reads the new one as added
+      const froms = g.body.files.flatMap((f) => (f.from && paths.includes(f.path) ? [f.from] : []));
+      void task.client.run(readHere, { key: task.key, ...a, only: [...paths, ...froms] }).then(
+        (r) => {
+          if (git() !== g) return;
+          const got = new Map((r?.body.kind === 'inline' ? r.body.files : []).map((f) => [f.path, f] as const));
+          const next = new Map(rowsOf());
+          // one git no longer lists (gone since): shown with no rows rather than waiting on them
+          for (const p of paths) next.set(p, got.get(p) ?? { path: p, status: 'M', add: 0, del: 0, binary: false, rows: [] });
+          setRowsOf(next);
+        },
+        (e: unknown) => {
+          // asked again when it's next opened
+          for (const p of paths) mine.delete(p);
+          failed(e);
+        },
+      );
+    });
+  };
   const files = createMemo((): ChangeFile[] => {
     const g = git();
     const myTurns = taskTurns();
@@ -238,22 +330,29 @@ export function ChangesPane(): JSX.Element {
     const st = staging();
     const fl = flipped();
     const go = going();
+    const loaded = rowsOf();
     const fromGit: ChangeFile[] = g.body.files
       .filter((f) => !go.has(f.path))
-      .map((f) => ({
+      .map((f) => {
+        // a held file's rows (and their hunks' stage) once its own read is in
+        const r = (f.held && loaded.get(f.path)) || f;
+        return { f, r };
+      })
+      .map(({ f, r }) => ({
         path: f.path,
         status: f.status,
         add: f.add,
         del: f.del,
         binary: f.binary,
-        rows: f.rows,
-        ...(f.more ? { more: f.more } : {}),
+        rows: r.rows,
+        ...(r.held ? { held: true } : {}),
+        ...(r.more ? { more: r.more } : {}),
         ...(f.generated ? { generated: true } : {}),
         ...(f.from ? { from: f.from } : {}),
-        revertable: (f.status === 'M' || f.status === 'R') && !f.binary && f.rows.length > 0,
+        revertable: (f.status === 'M' || f.status === 'R') && !f.binary && (f.rows.length > 0 || !!f.held),
         ...(envOf(f) ? { env: envOf(f) as 'hidden' | 'shown' } : {}),
         ...(st ? { stage: fl.get(f.path) ?? stageOf(f) } : {}),
-        ...(st && f.hunkStage ? { hunkStage: f.hunkStage.map((h) => (h.unstaged ? ('stage' as const) : h.staged ? ('unstage' as const) : undefined)) } : {}),
+        ...(st && r.hunkStage ? { hunkStage: r.hunkStage.map((h) => (h.unstaged ? ('stage' as const) : h.staged ? ('unstage' as const) : undefined)) } : {}),
       }));
     // what wisp saw edited outside the folder git reads (an agent's own worktree): skip line diffing unless any exist
     if (!hasOutsideFolder(myTurns, task.id, cwd)) return fromGit;
@@ -484,6 +583,7 @@ export function ChangesPane(): JSX.Element {
         open={isOpen}
         viewed={(p) => viewed().has(p)}
         onToggle={toggle}
+        onRows={onRows}
         onViewed={(p) => {
           const s = new Set(viewed());
           if (s.has(p)) s.delete(p);

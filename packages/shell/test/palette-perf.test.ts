@@ -3,7 +3,7 @@
 // machine's speed, is what these catch.
 import { expect, test } from 'vitest';
 import type { PaletteItem } from '../src/contract.ts';
-import { createRanker, rank } from '../src/palette/match.ts';
+import { createRanker, matchOne, rank } from '../src/palette/match.ts';
 import { taskItems } from '../src/palette/tasks.ts';
 
 const N = 5000;
@@ -87,4 +87,57 @@ test('a_topic_item_left_out_while_its_topic_is_typed_comes_back_as_the_topic_gro
   const r = createRanker();
   for (const q of ['#t', '#tag', '#tags']) expect(r(topics, q, 0).map((x) => x.item.id), q).toEqual(rank(topics, q, 0).map((x) => x.item.id));
   expect(r(topics, '#tags', 0).map((x) => x.item.id)).toEqual(['topic:tag']);
+});
+
+// ⌘K's first keys (one or two letters match nearly every item): the scattered match now finds each letter with a
+// native indexOf. It must place them where v1's per-character scan did: the earliest end, the latest start before it,
+// then the first letters from there. The old scan, kept here as the model, against random texts and needles.
+function scanModel(n: string, h: string): number[] | null {
+  let end = -1;
+  for (let i = 0, j = 0; i < h.length; i++) {
+    if (h[i] === n[j] && ++j === n.length) {
+      end = i;
+      break;
+    }
+  }
+  if (end < 0) return null;
+  const sub = h.indexOf(n);
+  if (sub >= 0) return null; // a substring: not the scattered path
+  let start = end;
+  for (let j = n.length - 1; j >= 0; start--) if (h[start] === n[j]) j--;
+  start++;
+  const idx: number[] = [];
+  for (let i = start, j = 0; j < n.length; i++) {
+    if (h[i] === n[j]) {
+      idx.push(i);
+      j++;
+    }
+  }
+  return idx;
+}
+
+test('the_scattered_match_places_letters_where_the_per_character_scan_did_on_random_texts', () => {
+  let seed = 7; // mulberry32: integer math, the same draws everywhere
+  const rnd = (k: number): number => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) % k;
+  };
+  const pick = (len: number, abc: string): string => Array.from({ length: len }, () => abc[rnd(abc.length)]).join('');
+  let scattered = 0;
+  for (let t = 0; t < 4000; t++) {
+    const h = pick(1 + rnd(40), 'abcde -/');
+    const n = pick(1 + rnd(5), 'abcde');
+    const want = scanModel(n, h);
+    const got = matchOne(n, h);
+    if (h.includes(n)) continue; // the substring path is unchanged
+    if (want === null) {
+      expect(got, `${n} in ${h}`).toBeNull();
+      continue;
+    }
+    scattered++;
+    expect(got?.idx, `${n} in ${h}`).toEqual(want);
+  }
+  expect(scattered).toBeGreaterThan(500);
 });

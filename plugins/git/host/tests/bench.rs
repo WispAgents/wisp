@@ -131,3 +131,50 @@ async fn bench_status_and_changes_on_1000_files() {
     );
     assert!(l99 - b99 < 10.0, "a runtime worker was blocked: p99 {l99:.1} ms against {b99:.1} ms idle");
 }
+
+/// Diffs on demand on a real change: what the Changes list's read sends and takes in full, with `rowsMax` (the pane's
+/// 2,000), and for one held file's own read (`only`). Run on a worktree:
+/// `WISP_BENCH_DIR=<repo> WISP_BENCH_BASE=origin/main cargo test -p wisp-git --release --test bench rows_max -- --ignored --nocapture`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "bench: run with --ignored --nocapture on WISP_BENCH_DIR"]
+async fn bench_changes_rows_max_on_a_real_worktree() {
+    let Ok(dir) = std::env::var("WISP_BENCH_DIR") else {
+        println!("WISP_BENCH_DIR unset: nothing to read");
+        return;
+    };
+    let base = std::env::var("WISP_BENCH_BASE").unwrap_or_else(|_| "origin/main".into());
+    let (svc, _) = service();
+    let args = ChangesArgs { path: dir, base, stage_state: true, inline: true, mask: true, ..Default::default() };
+    let read = |a: ChangesArgs| {
+        let svc = svc.clone();
+        async move {
+            let mut ms = Vec::new();
+            let mut bytes = 0;
+            let mut held = 0;
+            for _ in 0..5 {
+                let t = Instant::now();
+                let c = wisp_git::commands::changes(&svc, a.clone()).await.unwrap().unwrap();
+                bytes = serde_json::to_vec(&c).unwrap().len();
+                ms.push(t.elapsed().as_secs_f64() * 1000.0);
+                held = match &c.body {
+                    wisp_git_api::Body::Inline { files } => files.iter().filter(|f| f.held).count(),
+                    wisp_git_api::Body::Blob { .. } => 0,
+                };
+            }
+            (pct(&mut ms, 0.5), bytes, held)
+        }
+    };
+    let (ms, bytes, _) = read(args.clone()).await;
+    println!("full read: {} KB, p50 {ms:.0} ms", bytes / 1024);
+    let (ms, bytes, held) = read(ChangesArgs { rows_max: Some(2000), ..args.clone() }).await;
+    println!("rowsMax 2000: {} KB, p50 {ms:.0} ms, {held} files held", bytes / 1024);
+    let full = wisp_git::commands::changes(&svc, ChangesArgs { rows_max: Some(2000), ..args.clone() }).await.unwrap().unwrap();
+    let one = match &full.body {
+        wisp_git_api::Body::Inline { files } => files.iter().find(|f| f.held).map(|f| f.path.clone()),
+        wisp_git_api::Body::Blob { .. } => None,
+    };
+    if let Some(p) = one {
+        let (ms, bytes, _) = read(ChangesArgs { only: vec![p.clone()], ..args }).await;
+        println!("one held file's read ({p}): {} KB, p50 {ms:.0} ms", bytes / 1024);
+    }
+}

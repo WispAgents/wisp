@@ -25,4 +25,8 @@ hunkStage?: Array<HunkStage>,
 /**
  * a .env file's values shown as KEY=•••• (the page's Reveal asks for it unmasked)
  */
-masked?: boolean, };
+masked?: boolean, 
+/**
+ * its rows weren't sent (past the read's `rowsMax`): `git.changes` with `only` reads them
+ */
+held?: boolean, };
