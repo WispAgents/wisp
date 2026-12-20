@@ -51,14 +51,7 @@ export function matchOne(needle: string, text: string): Hit | null {
 /** `matchOne` with the needle (`n`) and the text (`h`) already lower case; `text` as written, for word starts. */
 function matchLow(n: string, text: string, h: string): Hit | null {
   if (!n) return { score: 0, idx: [] };
-  let end = -1;
-  for (let i = 0, j = 0; i < h.length; i++) {
-    if (h[i] === n[j] && ++j === n.length) {
-      end = i;
-      break;
-    }
-  }
-  if (end < 0) return null;
+  // a substring first: one native search, and most hits are one
   const sub = h.indexOf(n);
   if (sub >= 0) {
     let at = sub;
@@ -75,15 +68,20 @@ function matchLow(n: string, text: string, h: string): Hit | null {
     // model in the launcher") its position cost more than the scattered "mode … colors" did (audit C7)
     return { score: score(text, idx) + (word ? WORD : 0), idx };
   }
-  let start = end;
-  for (let j = n.length - 1; j >= 0; start--) if (h[start] === n[j]) j--;
-  start++;
+  // scattered: the earliest end of the letters in order, then the latest start before it, then the first match from
+  // there; each letter found by a native search (per key, a JS loop over every character of every item was most of
+  // the palette's time on the first, broad keys)
+  let end = -1;
+  for (let j = 0; j < n.length; j++) {
+    end = h.indexOf(n[j] ?? '', end + 1);
+    if (end < 0) return null;
+  }
+  let start = end + 1;
+  for (let j = n.length - 1; j >= 0; j--) start = h.lastIndexOf(n[j] ?? '', start - 1);
   const idx: number[] = [];
-  for (let i = start, j = 0; j < n.length; i++) {
-    if (h[i] === n[j]) {
-      idx.push(i);
-      j++;
-    }
+  for (let j = 0, i = start - 1; j < n.length; j++) {
+    i = h.indexOf(n[j] ?? '', i + 1);
+    idx.push(i);
   }
   return { score: score(text, idx), idx };
 }

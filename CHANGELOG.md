@@ -18,11 +18,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   app, now one frame of about 90 ms), the Shell no longer reconnects and replays its screen, and the Preview's page doesn't reload.
 - **A busy Shell opens without holding the page on a slow device.** The screen it replays (up to 1 MB of output) is
   read in slices of under 50 ms: at 4x CPU the 110 ms task it took is now tasks of 51–77 ms.
+
 ### Changed
 
 - **Changes opens without loading the task's older turns whole** when git has read the folder and every edit is inside
   it: those turns' edits went unused (git's diff is what shows). A task that edited files outside its folder still loads
   them at once, as their edits are what Changes shows there.
+- **⌘K answers its first keys sooner.** Matching letters spread through a title now uses the browser's own search
+  instead of a loop over every character: the keys of a search take about 12% less work, the second and third about
+  a quarter less.
 
 ## [1.0.0-alpha.45] - 2026-12-19
 
