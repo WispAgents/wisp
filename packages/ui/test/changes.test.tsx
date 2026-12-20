@@ -390,7 +390,7 @@ test('Expand all mounts only the diffs near the screen; the rest are boxes of th
 });
 
 // a 224-file list built 224 menus (a machine, effects, items) before anyone pressed one: half of what it cost to open
-test('a_file_rows_menu_is_made_on_the_first_hover_focus_or_press_not_with_the_row', () => {
+test('a_file_rows_menu_is_made_on_the_first_hover_focus_or_press_not_with_the_row', async () => {
   const asked: string[] = [];
   const files: ChangeFile[] = ['a.ts', 'b.ts', 'c.ts'].map((path) => ({ path, status: 'M', add: 1, del: 0, binary: false, revertable: false, rows: [] }));
   const host = mount(() => (
@@ -419,5 +419,13 @@ test('a_file_rows_menu_is_made_on_the_first_hover_focus_or_press_not_with_the_ro
   // focus (the keyboard) makes it too, and the focus stays on its ⋯
   more()[2]?.focus();
   expect(asked).toEqual(['b.ts', 'c.ts']);
-  return Promise.resolve().then(() => expect(document.activeElement).toBe(more()[2]));
+  await Promise.resolve();
+  expect(document.activeElement).toBe(more()[2]);
+  // a bare click (a screen reader's, a script's: no pointer or focus first) makes it and is handed on to its button
+  const handed: string[] = [];
+  host.addEventListener('click', (e) => (e.target as HTMLElement).closest('[data-more]') && handed.push((e.target as HTMLElement).getAttribute('aria-label') ?? ''));
+  more()[0]?.click();
+  expect(asked).toEqual(['b.ts', 'c.ts', 'a.ts']);
+  await Promise.resolve();
+  expect(handed).toEqual(['More a.ts', 'More a.ts']);
 });

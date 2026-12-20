@@ -458,14 +458,18 @@ function NearDiff(props: { readonly f: ChangeFile; readonly p: ChangesListProps 
 
 /** A file row's ⋯: the same button from the first frame, its menu (a machine, its effects, its items) made on the
  *  first hover, focus or press. Made at once in every row, it was half of what a 224-file list cost to open (a 51–57
- *  ms task, none without it). The press that made it lands on it: its button is in place before the pointer's down. */
+ *  ms task, none without it). The press that made it lands on it: its button is in place before the pointer's down,
+ *  and a bare click (no pointer or focus first) is handed on to it. */
 function RowMenu(props: { readonly menu: NonNullable<ChangesListProps['fileMenu']>; readonly path: string; readonly more: string }): JSX.Element {
   const [armed, setArmed] = createSignal(false);
   // made once (per path): read inline, the prop's getter made the menu again at each read, four times a row
   const act = createMemo(() => (armed() ? props.menu(props.path) : undefined));
   let refocus = false;
+  let reclick = false;
   const arm = (e: Event): void => {
     refocus = e.type === 'focus';
+    // a click with no pointer or focus before it (a screen reader's, a script's): the menu's button takes it
+    reclick = e.type === 'click';
     setArmed(true);
   };
   return (
@@ -484,6 +488,7 @@ function RowMenu(props: { readonly menu: NonNullable<ChangesListProps['fileMenu'
           onPointerEnter={arm}
           onPointerDown={arm}
           onFocus={arm}
+          onClick={arm}
         >
           <Icon name="dots" />
         </button>
@@ -495,7 +500,7 @@ function RowMenu(props: { readonly menu: NonNullable<ChangesListProps['fileMenu'
           <button
             type="button"
             {...trigger()}
-            ref={(el) => refocus && queueMicrotask(() => el.focus())}
+            ref={(el) => (refocus || reclick) && queueMicrotask(() => (refocus && el.focus(), reclick && el.click()))}
             data-kit="cx-icon"
             data-more=""
             title={props.more}
