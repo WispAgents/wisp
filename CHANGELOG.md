@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A task's CI runs no longer cover the chat in a narrow window.** Below 860 px wide (or 520 px tall) the runs a
+  task follows are one line of chips over the reply box, as on a phone; a click opens every run's card. A wide window
+  keeps the cards in the details column.
+
 ## [1.0.0-alpha.45] - 2026-12-19
 
 ### Added

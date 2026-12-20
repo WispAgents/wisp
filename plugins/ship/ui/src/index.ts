@@ -63,7 +63,7 @@ export default definePluginUi({
     defineExtension({ id: 'wisp.ship.strip', attachTo: { id: 'shell.task:details' }, component: lazy(() => import('./PrStrip.tsx')) }),
     // a phone's PR line on the reply box (PrDock); the strip above draws nothing there
     defineExtension({ id: 'wisp.ship.dock', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./PrDock.tsx')) }),
-    // the Runs card under the PR card (ADR-0176, pick B), and its line on a phone's reply box; only on a task with runs
+    // the Runs card under the PR card (ADR-0176, pick B), and its line on the reply box (a phone, a desktop's narrow pane); only on a task with runs
     defineExtension({ id: 'wisp.ship.runs', attachTo: { id: 'shell.task:details' }, component: lazy(() => import('./RunsCard.tsx')), if: (p) => runsOf(sess(p)).length > 0 }),
     defineExtension({ id: 'wisp.ship.runDock', attachTo: { id: 'shell.task:foot' }, component: lazy(() => import('./RunDock.tsx')), if: (p) => runsOf(sess(p)).length > 0 }),
   ],
