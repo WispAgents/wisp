@@ -15,7 +15,13 @@ export interface ChangeTurn {
   readonly id?: string;
   readonly session_id: string;
   readonly idx: number;
-  readonly body?: { readonly changes?: readonly FileChange[]; readonly ext?: { readonly 'wisp.runtime'?: { readonly changes?: readonly FileChange[] } } };
+  readonly body?: {
+    readonly changes?: readonly FileChange[];
+    readonly ext?: { readonly 'wisp.runtime'?: { readonly changes?: readonly FileChange[] } };
+    /** an older turn sent without its edits (turn_window.rs stub_row): `files` keeps the paths it touched */
+    readonly stub?: boolean;
+    readonly files?: readonly string[];
+  };
 }
 
 /** A turn's changes: runtime keeps them in its ext (`ext["wisp.runtime"].changes`); `changes` is the older place. */
@@ -78,6 +84,23 @@ export const isOutsidePath = (path: string): boolean => /^([A-Za-z]:)?[\\/]/.tes
  *  see them, so the pane shows them beside git's (QA r1 #2: an agent's own worktree read "No changes yet"). */
 export function outsideFolder<F extends { readonly path: string }>(seen: readonly F[]): F[] {
   return seen.filter((f) => isOutsidePath(f.path));
+}
+
+/** The most paths a stub turn lists (wisp_runtime_core::turn_window::STUB_FILES). */
+const STUB_FILES = 100;
+
+/** Whether any of the task's turns edited outside `cwd`, stubs included: a stub (an older turn sent without its edits)
+ *  keeps the paths it touched (`files`), enough to tell. The Changes pane needs whole turns only then, as git already
+ *  has every file inside the folder. */
+export function editedOutside(turns: readonly ChangeTurn[], session: string, cwd = ''): boolean {
+  for (const turn of turns) {
+    if (!ofTask(turn.session_id, session)) continue;
+    // a stub lists at most STUB_FILES paths: a full list may hide one outside, so it counts as one
+    if (turn.body?.stub && (turn.body.files?.length ?? 0) >= STUB_FILES) return true;
+    const paths = turn.body?.stub ? (turn.body.files ?? []) : changesOf(turn).map((c) => c.file);
+    if (paths.some((f) => isOutsidePath(relative(f, cwd)))) return true;
+  }
+  return false;
 }
 
 /** Fast check (no line diffing) for whether any turn of `session` edited a file outside `cwd`. */

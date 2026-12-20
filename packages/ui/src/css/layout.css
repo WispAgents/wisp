@@ -8,6 +8,9 @@
   [data-kit='wrap'], [data-layout='wrap'] { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: var(--k-gap); row-gap: var(--k-row-gap, var(--k-gap)); min-width: 0; }
   [data-kit='grid'] { display: grid; grid-template-columns: var(--k-cols); column-gap: var(--k-gap); row-gap: var(--k-row-gap); min-width: 0; }
   [data-kit='box'] { min-width: 0; }
+  /* Kept: a growing column; hidden, laid over its (positioned) parent, unseen, its rendering kept for when it shows */
+  [data-kit='kept'] { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+  [data-kit='kept'][data-off] { position: absolute; inset: 0; visibility: hidden; content-visibility: hidden; pointer-events: none; }
   /* Align and justify only mean something on the kit's layouts; Zag sets data-align on its own nodes. */
 
   :where([data-kit='stack'], [data-kit='inline'], [data-kit='wrap'], [data-kit='grid'])[data-align='start'] { align-items: flex-start; }
