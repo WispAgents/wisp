@@ -340,9 +340,11 @@ impl Runtime {
         self.host.setting(crate::warm::KEEP_RUNNING).and_then(|v| v.as_bool()).unwrap_or(false)
     }
 
-    /// ADR-0183: whether the task's process is parked for its next turn.
+    /// ADR-0183: whether the task's process is parked for its next turn: in the warm pool and its run let go, so a
+    /// follow-up sent now starts that turn on it. `park` pools the process before it releases the run (a queued
+    /// follow-up the release starts must find it), and a follow-up in between still finds the turn running and queues.
     pub fn is_parked(&self, id: &str) -> bool {
-        self.warm.pids().iter().any(|(t, _)| t == id)
+        self.warm.pids().iter().any(|(t, _)| t == id) && !lock(&self.live).contains_key(id)
     }
 
     /// `runtime.keepRunningMax`: how many processes may wait for their task's next turn at once.
