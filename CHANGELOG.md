@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Changes no longer freezes the app on a big task.** Expand all mounted every diff at once (1.6 s stuck on 224 files),
   and the desktop app then took 1 to 10 s to draw each scroll step; now each diff mounts as it's scrolled near and
   files off screen aren't laid out, so scrolling 224 open files stays under 60 ms a frame.
+- **Changes opens faster on a big task.** Each file's ⋯ menu is made when it's first hovered, focused or pressed, not
+  with its row: opening 224 files no longer blocks the page (a 51–73 ms task before), and the desktop app's slowest
+  frame there went from 114–143 ms to 83–106 ms.
 
 ## [1.0.0-alpha.45] - 2026-12-19
 

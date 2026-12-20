@@ -388,3 +388,36 @@ test('Expand all mounts only the diffs near the screen; the rest are boxes of th
     globalThis.IntersectionObserver = IO;
   }
 });
+
+// a 224-file list built 224 menus (a machine, effects, items) before anyone pressed one: half of what it cost to open
+test('a_file_rows_menu_is_made_on_the_first_hover_focus_or_press_not_with_the_row', () => {
+  const asked: string[] = [];
+  const files: ChangeFile[] = ['a.ts', 'b.ts', 'c.ts'].map((path) => ({ path, status: 'M', add: 1, del: 0, binary: false, revertable: false, rows: [] }));
+  const host = mount(() => (
+    <ChangesList
+      files={files}
+      labels={L}
+      open={() => false}
+      viewed={() => false}
+      onToggle={() => {}}
+      onViewed={() => {}}
+      allOpen={false}
+      onAll={() => {}}
+      fileMenu={(path) => (asked.push(path), { menu: { items: [{ value: 'copy', label: 'Copy path' }], onSelect: () => {} } })}
+    />
+  ));
+  const more = (): HTMLButtonElement[] => [...host.querySelectorAll<HTMLButtonElement>('[data-more]')];
+  // every row has its ⋯ from the first frame, as a menu button, and no menu was made
+  expect(more().map((b) => b.getAttribute('aria-label'))).toEqual(['More a.ts', 'More b.ts', 'More c.ts']);
+  expect(more().every((b) => b.getAttribute('aria-haspopup') === 'menu')).toBe(true);
+  expect(asked).toEqual([]);
+  // hover makes the one under the pointer, in place
+  more()[1]?.dispatchEvent(new PointerEvent('pointerenter'));
+  expect(asked).toEqual(['b.ts']);
+  expect(more().length).toBe(3);
+  expect(more()[1]?.getAttribute('aria-label')).toBe('More b.ts');
+  // focus (the keyboard) makes it too, and the focus stays on its ⋯
+  more()[2]?.focus();
+  expect(asked).toEqual(['b.ts', 'c.ts']);
+  return Promise.resolve().then(() => expect(document.activeElement).toBe(more()[2]));
+});
