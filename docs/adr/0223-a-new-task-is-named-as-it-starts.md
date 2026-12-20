@@ -36,4 +36,4 @@ on every harness. The title syncs to every client as a rename does.
 
 - One more short harness run per new task, on the task's own account and model.
 - Tests: `plugins/runtime/host/tests/name_new.rs`. The test host answers `runtime.nameTasks` off unless a test sets
-  it, and the fake agent never records, gates or fails a naming run (`FAKE_TITLE` sets its answer).
+  it, and the fake agent fails a naming run at once without recording it, so serve tests see the topic name as before.
