@@ -8,7 +8,7 @@
 // first time, resumed after) and streamed from `/sessions/:id/term`; ending it leaves the task for review.
 import { Show, createEffect, createRoot, createSignal, on, onCleanup, onMount, untrack, type JSX } from 'solid-js';
 import { defineCommand, ownerOf, type EntityKey } from '@wisp/client';
-import { Button, Dialog, EmptyState, Inline, Screen, Stack, Terminal, Text, afterNextPaint, type TerminalHandle } from '@wisp/ui';
+import { Button, Dialog, EmptyState, Inline, Screen, Stack, Terminal, Text, afterNextPaint, slicedWriter, type TerminalHandle } from '@wisp/ui';
 import { resizeOnHello } from './shell-size.ts';
 import { useShell } from '../shell.ts';
 import { useTask } from '../task-context.tsx';
@@ -77,6 +77,9 @@ export function ShellPane(props: { readonly kind: Kind }): JSX.Element {
   const id = bare(task.key);
   const tui = props.kind === 'takeover';
   const screen = new Screen(100, 30);
+  // the replay (up to 1 MB of what the shell printed) is parsed in slices, the page painting between them
+  const out = slicedWriter(screen);
+  onCleanup(() => out.dispose());
   const sender = (): string => Math.random().toString(36).slice(2, 10);
   let from = sender();
   let seq = 0;
@@ -122,6 +125,7 @@ export function ShellPane(props: { readonly kind: Kind }): JSX.Element {
           if (ev.event === 'hello') {
             backoff = 250;
             const h = JSON.parse(ev.data) as { cols: number; rows: number };
+            out.clear();
             screen.reset();
             // a shell started at another width (another window, the panel dragged since) is told the pane's own, so
             // its prompt isn't cut at the pane's edge (audit 2026-11-19)
@@ -130,7 +134,7 @@ export function ShellPane(props: { readonly kind: Kind }): JSX.Element {
             if (want) void c.run(phone ? inputHere : input, { key: task.key, kind: props.kind, id, ...want }).catch(() => undefined);
             setEnded(undefined);
           } else if (ev.event === 'data') {
-            screen.write(JSON.parse(ev.data) as string);
+            out.write(JSON.parse(ev.data) as string);
             setDrawn(true);
           } else if (ev.event === 'exit' || ev.event === 'gone') {
             over = true;

@@ -107,7 +107,24 @@ export class Screen {
     return () => this.#watchers.delete(fn);
   }
 
+  #muted = 0;
+  #held = false;
+  /** holds the watchers' calls (a replay written in slices: no paint of a half-written screen) until the returned
+   *  function is called, then makes one if anything changed meanwhile */
+  mute(): () => void {
+    this.#muted += 1;
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      this.#muted -= 1;
+      if (this.#muted === 0 && this.#held) this.#notify();
+    };
+  }
+
   #notify(): void {
+    if (this.#muted > 0) return void (this.#held = true);
+    this.#held = false;
     for (const fn of this.#watchers) fn();
   }
 
