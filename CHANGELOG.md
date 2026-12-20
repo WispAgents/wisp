@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **⌘K answers its first keys sooner.** Matching letters spread through a title now uses the browser's own search
+  instead of a loop over every character: the keys of a search take about 12% less work, the second and third about
+  a quarter less.
+
 ## [1.0.0-alpha.45] - 2026-12-19
 
 ### Added
