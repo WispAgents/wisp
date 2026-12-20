@@ -5,7 +5,7 @@
 import { Match, Show, Switch, createEffect, createMemo, createResource, createRoot, createSignal, onCleanup, onMount, untrack, type JSX } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { defineCommand, readonly, entityKey, type EntityKey } from '@wisp/client';
-import { IconButton, type IconName, Icon, Inline, Menu, Stack, Tabs, Text, afterNextPaint, useAfterPaint, useDerived, useSignal } from '@wisp/ui';
+import { IconButton, type IconName, Icon, Inline, Kept, Menu, Stack, Tabs, Text, afterNextPaint, useAfterPaint, useDerived, useSignal } from '@wisp/ui';
 import { editorUrl } from '../editor.ts';
 import { TAB_VIEW, TERM_VIEW, WATCH_VIEW, pickedTab, tabKey, type SidePane } from '../open-task.ts';
 import { showsPlace } from './place.ts';
@@ -257,25 +257,28 @@ export function SidePanel(props: { readonly pane: SidePane; readonly file?: stri
           body's padding, and so does a phone's Shell (its look sets its own) */}
       <Stack gap="0" grow part={(body().pane === 'changes' && !body().file) || body().pane === 'preview' || body().pane === 'watch' || body().pane === 'tab' || (!shell.platform.phone && (body().pane === 'shell' || body().pane === 'term')) ? 'side.body side.flush' : 'side.body'}>
         <Show when={opened()}>
+        {/* Changes, PR, Shell and Preview are made the first time they're opened and kept: back on one shows it in a
+            frame, as it was (a 216-file diff took 65–150 ms to make again in WebKit; Shell reconnected and replayed its
+            screen; Preview's page reloaded) */}
+        <Kept shown={body().pane === 'changes' && !body().file} part="side.kept.changes">
+          <ChangesPane />
+        </Kept>
+        <Kept shown={body().pane === 'pr'} part="side.kept.pr">
+          <PrPane />
+        </Kept>
+        <Kept shown={body().pane === 'shell'} part="side.kept.shell">
+          <ShellPane kind="shell" />
+        </Kept>
+        <Kept shown={body().pane === 'term'} part="side.kept.term">
+          <ShellPane kind="takeover" />
+        </Kept>
+        <Kept shown={body().pane === 'preview'} part="side.kept.preview">
+          <PreviewPane />
+        </Kept>
         <Switch>
           <Match when={body().pane === 'changes' && body().file}>{(f) => <FilePane path={f()} />}</Match>
-          <Match when={body().pane === 'changes'}>
-            <ChangesPane />
-          </Match>
-          <Match when={body().pane === 'pr'}>
-            <PrPane />
-          </Match>
-          <Match when={body().pane === 'shell'}>
-            <ShellPane kind="shell" />
-          </Match>
-          <Match when={body().pane === 'preview'}>
-            <PreviewPane />
-          </Match>
           <Match when={body().pane === 'watch'}>
             <WatchPane />
-          </Match>
-          <Match when={body().pane === 'term'}>
-            <ShellPane kind="takeover" />
           </Match>
           <Match when={body().pane === 'tab' && shown()}>{(x) => <Dynamic component={x().def.component} client={x().def.client} task={task.key} value={x().value} />}</Match>
         </Switch>
