@@ -3,6 +3,7 @@
 import { dur, fixText, talk, type CheckItem, type PrPanel } from './pr.ts';
 import { findingsText, type ReviewFinding, type ReviewSection } from './review.ts';
 import type { RiskSection } from './risk.ts';
+import '../i18n/lazy.ts';
 
 type Vars = Readonly<Record<string, string | number>>;
 export interface Words {
