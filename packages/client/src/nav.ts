@@ -89,7 +89,10 @@ export function initialNav(width: number, splitAt?: number): Nav {
   return { layout: layoutFor(width, splitAt), main: HOME, side: NO_SIDE, overlays: [] };
 }
 
-const sideTask = (s: Side): SessionId | undefined => (s.kind === 'changes' || s.kind === 'shell' || s.kind === 'pr' || s.kind === 'preview' ? s.id : undefined);
+/** Changes and PR are one page (Review, ADR-0225) under two names: either's key puts it away. A file open in the editor
+ *  is over it, so its key brings the page back. */
+const page = (s: Side): Side => (s.kind === 'pr' ? { kind: 'changes', id: s.id } : s);
+const sideTask = (s: Side): SessionId | undefined => (s.kind === 'none' || s.kind === 'view' || s.kind === 'task' ? undefined : s.id);
 /** the pane is bound to the open task, not to a task of its own: a view, or a task beside it */
 const besideTask = (s: Side): SessionId | undefined => (s.kind === 'task' ? s.id : undefined);
 const mainTask = (m: Main): SessionId | undefined => (m.kind === 'task' ? m.id : undefined);
@@ -207,7 +210,7 @@ function step(nav: Nav, intent: Intent): Nav {
     case 'openSide':
       return toSide(nav, intent.side);
     case 'toggleSide':
-      return same(nav.side, intent.side) ? { ...nav, side: NO_SIDE } : toSide(nav, intent.side);
+      return same(page(nav.side), page(intent.side)) ? { ...nav, side: NO_SIDE } : toSide(nav, intent.side);
     case 'closeSide':
       return nav.side.kind === 'none' ? nav : { ...nav, side: NO_SIDE };
     case 'openOverlay': {

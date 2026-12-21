@@ -2,7 +2,7 @@
 import { afterEach, expect, test } from 'vitest';
 import { render } from 'solid-js/web';
 import { createSignal, type JSX } from 'solid-js';
-import { ChangesList, firstLine, hunkKey, hunkRuns, type ChangeFile, type ChangesLabels, type ChangeRow } from '../src/app/Changes.tsx';
+import { ChangesList, CommitRow, firstLine, hunkKey, hunkRuns, type ChangeFile, type ChangesLabels, type ChangeRow } from '../src/app/Changes.tsx';
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -24,12 +24,10 @@ const L: ChangesLabels = {
   vsTitle: 'compared with main',
   expandAll: 'Expand all',
   collapseAll: 'Collapse all',
-  stage: 'Stage',
   part: 'Partly',
   staged: 'Staged',
   viewed: 'Viewed',
   viewedTitle: (on) => (on ? 'Viewed' : 'Mark viewed'),
-  edit: 'Edit',
   more: 'More',
   line: (n) => `Line ${n}`,
   revert: 'Revert',
@@ -37,8 +35,10 @@ const L: ChangesLabels = {
   stageHunk: 'Stage',
   unstageHunk: 'Unstage',
   unchanged: (n) => `${n} unchanged`,
-  commit: 'Commit',
-  commitPlaceholder: 'Fix the sum',
+  added: 'new',
+  deleted: 'deleted',
+  renamed: 'renamed',
+  listMore: 'More',
 };
 
 const ROWS: ChangeRow[] = [
@@ -72,9 +72,10 @@ test('a diff splits into hunks at each gap, each knowing the gap before it and i
 const UNSTAGED: ChangeFile = { path: 'src/math.js', status: 'M', add: 1, del: 2, binary: false, rows: ROWS, revertable: true };
 const FILE: ChangeFile = { ...UNSTAGED, stage: 'part', hunkStage: ['unstage', 'stage'] };
 
-test('stage, stage a hunk, revert a hunk and commit call back with the path, hunk and key', () => {
+test('stage a hunk, revert a hunk, view and commit call back with the path, hunk and key', () => {
   const calls: string[] = [];
   const host = mount(() => (
+    <>
     <ChangesList
       files={[FILE]}
       labels={L}
@@ -84,15 +85,14 @@ test('stage, stage a hunk, revert a hunk and commit call back with the path, hun
       onViewed={(p) => calls.push(`viewed ${p}`)}
       allOpen
       onAll={() => {}}
-      onStage={(p, un) => calls.push(`stage ${p} ${un}`)}
       onHunkStage={(p, i, k, un) => calls.push(`hunk ${p} ${i} ${k} ${un}`)}
       onRevertHunk={(p, i, k) => calls.push(`revert ${p} ${i} ${k}`)}
-      commit={{ count: '1 staged', countTitle: 'staged files', placeholder: 'Fix the sum', onCommit: (m) => calls.push(`commit ${m}`) }}
     />
+    <CommitRow label="Commit" c={{ count: '1 staged', countTitle: 'staged files', placeholder: 'Fix the sum', onCommit: (m) => calls.push(`commit ${m}`) }} />
+    </>
   ));
-  const stage = host.querySelector<HTMLButtonElement>('[data-part~="panel.changes.stage"]');
-  expect(stage?.hasAttribute('data-part-staged')).toBe(true); // part-staged
-  stage?.click();
+  // the row says how much of it is staged; staging it whole is in its ⋯
+  expect(host.querySelector('[data-kit="cx-state"]')?.textContent).toBe('Partly');
   const hunkStage = host.querySelectorAll<HTMLButtonElement>('[data-part~="panel.changes.stageHunk"]');
   expect([...hunkStage].map((b) => b.textContent)).toEqual(['Unstage', 'Stage']);
   hunkStage[1]?.click();
@@ -103,12 +103,45 @@ test('stage, stage a hunk, revert a hunk and commit call back with the path, hun
   host.querySelector<HTMLButtonElement>('[data-kit="cx-cm-go"]')?.click(); // empty: the placeholder is the message
   const [h0, h1] = hunkRuns(ROWS);
   expect(calls).toEqual([
-    'stage src/math.js false', // part-staged: Stage stages the rest
     `hunk src/math.js 1 ${hunkKey(h1?.rows ?? [])} false`,
     `revert src/math.js 0 ${hunkKey(h0?.rows ?? [])}`,
     'viewed src/math.js',
     'commit Fix the sum',
   ]);
+});
+
+// ADR-0225: what a reviewer said sits under the line it's about; a note on no line of the diff goes over it
+test('notes_show_under_their_line_or_over_the_diff_and_a_word_marks_the_file', () => {
+  const host = mount(() => (
+    <ChangesList
+      files={[UNSTAGED]}
+      labels={L}
+      open={() => true}
+      viewed={() => false}
+      onToggle={() => {}}
+      onViewed={() => {}}
+      allOpen
+      onAll={() => {}}
+      mark={() => ({ label: '2 findings', tone: 'bad' })}
+      notes={() => [
+        { id: 'a', key: 'n2', render: () => <b>under two</b> },
+        { id: 'b', key: 'n900', render: () => <b>nowhere</b> },
+      ]}
+    />
+  ));
+  expect(host.querySelector('[data-kit="cx-mark-word"]')?.textContent).toBe('2 findings');
+  const row = [...host.querySelectorAll('b')].find((x) => x.textContent === 'under two')?.closest('tr');
+  expect(row?.previousElementSibling?.textContent).toContain('return a + b;');
+  expect([...host.querySelectorAll('b')].find((x) => x.textContent === 'nowhere')?.closest('table')).toBeNull();
+});
+
+test('escape_puts_the_commit_away_and_an_empty_message_is_the_placeholder', () => {
+  const said: string[] = [];
+  const host = mount(() => <CommitRow label="Commit" cancelLabel="Cancel" onCancel={() => said.push('cancel')} c={{ count: '1', countTitle: '', placeholder: 'Fix the sum', onCommit: (m) => said.push(m) }} />);
+  const input = host.querySelector('input') as HTMLInputElement;
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(said).toEqual(['Fix the sum', 'cancel']);
 });
 
 test('a hunk being reverted is hidden at once, and the file without staging has no stage controls', () => {
@@ -309,7 +342,7 @@ test('file_rows_key_by_path_so_updating_files_patches_in_place_without_remountin
   setFiles([{ ...FILE, stage: 'staged' }]);
   expect(host.querySelector('[data-kit="cx-file"]')).toBe(rowNode);
   expect(host.querySelector('[data-kit="cx-diff"] table')).toBe(tableNode);
-  expect(host.querySelector('[data-part~="panel.changes.stage"]')?.getAttribute('aria-pressed')).toBe('true');
+  expect(host.querySelector('[data-kit="cx-state"]')?.textContent).toBe('Staged');
 });
 
 test('many_files_cap_initial_rows_and_unfold_in_batches', () => {

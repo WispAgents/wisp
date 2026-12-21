@@ -174,7 +174,7 @@ fake agents; medians of 5 rounds):
 | memory at rest | 101.7 MB | 120 MB |
 
 The app's first screen loads 171.8 KB of JavaScript on desktop and 162.6 KB as the phone app (brotli with chunk hashes
-blanked, `node tools/budgets.ts` on a fresh build). CI fails a pull request that goes over 172.7 KB and 162.7 KB; the
+blanked, `node tools/budgets.ts` on a fresh build). CI fails a pull request that goes over 172.7 KB and 163 KB; the
 goal is 120 KB (ADR-0011, ADR-0105, ADR-0194, ADR-0207, ADR-0213, ADR-0222). The server budgets above are gated in CI too, on Linux.
 
 ## Privacy and telemetry

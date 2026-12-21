@@ -235,7 +235,7 @@ for (const kind of ['android', 'ios'] as const) {
     client.nav.navigate({ t: 'openSide', side: { kind: 'changes', id: id as never } });
     const labels = (): string[] => [...document.querySelectorAll('[data-part~="phone.side.sheet"] [data-part="panel.tabs"] [data-kit="tab"]')].map((x) => (x.querySelector('[data-kit="tab-label"]')?.textContent ?? '').trim());
     await until(() => labels().includes('Thread'));
-    for (const l of ['Changes', 'PR', 'Shell', 'Preview', 'Thread']) expect(labels(), l).toContain(l);
+    for (const l of ['Review', 'Shell', 'Preview', 'Thread']) expect(labels(), l).toContain(l);
     expect(labels().every((l) => l !== ''), 'no unlabelled icon tab').toBe(true);
     expect(q('[data-part~="phone.side.sheet"] [data-part~="panel.tabs.more"]'), 'nothing behind +').toBeNull();
     // QA r7 #1: a screen reader's way out: the grabber is a button named Close, and pressing it closes the sheet

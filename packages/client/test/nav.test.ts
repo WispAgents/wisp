@@ -88,6 +88,12 @@ test('a side pane belongs to its task: opening another task closes it, opening i
   assert.equal(run(wide, { t: 'openSide', side: view }), wide);
   assert.deepEqual(run(withView, { t: 'restore', to: { main: { kind: 'home' }, side: view, overlays: [] } }).side, { kind: 'none' });
   assert.equal(run(withShell, { t: 'toggleSide', side: { kind: 'shell', id: T1 } }).side.kind, 'none');
+  // Changes and PR are one page (ADR-0225): either's key puts it away, whichever opened it; a file in the editor isn't it
+  const page = run(withShell, { t: 'toggleSide', side: { kind: 'pr', id: T1 } });
+  assert.equal(page.side.kind, 'pr');
+  assert.equal(run(page, { t: 'toggleSide', side: { kind: 'changes', id: T1 } }).side.kind, 'none');
+  const editor = run(withShell, { t: 'openSide', side: { kind: 'changes', id: T1, file: 'a.ts' } });
+  assert.deepEqual(run(editor, { t: 'toggleSide', side: { kind: 'changes', id: T1 } }).side, { kind: 'changes', id: T1 });
 });
 
 test('home_url_with_stale_side_param_starts_without_a_side_pane_and_cleans_the_url', () => {

@@ -1,0 +1,62 @@
+<!doctype html><meta charset="utf-8"><title>Side panel options</title>
+<link rel="stylesheet" href="../../../packages/tokens/dist/tokens.css">
+<style>
+*{box-sizing:border-box;margin:0}body{font:13px/1.45 var(--sans);background:#e4e4e1;padding:28px;width:1560px}
+.opt{display:none}.opt.on{display:block}.row{display:flex;gap:30px}.cap{font:600 13px var(--sans);color:#333;margin:0 0 8px}
+.p{width:480px;height:800px;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 0 0 1px var(--line-2)}
+.hd{height:44px;flex:none;display:flex;align-items:center;gap:18px;padding:0 10px 0 16px;border-bottom:1px solid var(--line);white-space:nowrap}
+.hd span{color:var(--muted)}.hd .on{color:var(--ink);font-weight:600;box-shadow:0 14px 0 -12px var(--ink);height:44px;line-height:44px;box-shadow:inset 0 -2px 0 var(--ink)}
+.hd .sp{flex:1}.hd i,.ic{font-style:normal;color:var(--muted);width:24px;text-align:center}
+.bd{flex:1;overflow:hidden;min-height:0}.ft{flex:none;border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:8px;align-items:center;white-space:nowrap}
+.b{height:32px;padding:0 13px;border-radius:8px;border:1px solid var(--line-2);display:inline-flex;align-items:center;gap:7px;font-weight:500;background:var(--surface);color:var(--ink);white-space:nowrap}
+.b.k{background:var(--ink);color:var(--bg);border-color:var(--ink)}.b.off{color:var(--faint)}
+.tl{color:var(--accent-ink);font-weight:500;white-space:nowrap}
+.g{flex:1;min-width:0}.mu{color:var(--muted)}.fa{color:var(--faint)}.good{color:var(--good)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.t{font:600 16px/1.3 var(--display);letter-spacing:-.01em}.sec{padding:16px 16px 4px}
+.r{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 16px;white-space:nowrap}.r .g{overflow:hidden;text-overflow:ellipsis}
+.r.two{padding-top:7px;padding-bottom:7px;align-items:flex-start}.h{font-weight:600;padding:14px 16px 4px;display:flex;gap:8px}
+.m{font:12px/20px var(--mono)}.n{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums}
+.f{border-top:1px solid var(--line)}.d{font:12px/20px var(--mono);white-space:pre;overflow:hidden}
+.d div{padding-right:8px}.d b{display:inline-block;width:40px;text-align:right;padding-right:12px;color:var(--faint);font-weight:400}
+.a{background:var(--add-bg)}.x{background:var(--del-bg)}.a u{background:var(--add-strong);text-decoration:none}
+.note{margin:6px 16px 10px 40px;padding:10px 12px;background:var(--bg-2);border-radius:8px;font:13px/1.45 var(--sans);white-space:normal}
+.note p+p{margin-top:6px;display:flex;gap:14px}.v{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line-2);flex:none;font-size:10px;line-height:13px;text-align:center}
+.v.y{background:var(--good);border-color:var(--good);color:var(--bg)}.in{flex:1;height:32px;border:1px solid var(--line-2);border-radius:8px;padding:0 10px;line-height:30px;color:var(--muted);overflow:hidden}
+.bar{display:flex;align-items:center;gap:10px;height:40px;padding:0 16px;white-space:nowrap}
+</style><body><script>
+const X={ok:'<span class="good ic">✓</span>',no:'<span class="bad ic">✕</span>',w:'<span class="warn ic">!</span>',o:'<span class="mu ic">◌</span>'};
+const hd=(on,...t)=>`<div class="hd">${t.map(x=>`<span class="${x===on?'on':''}">${x}</span>`).join('')}<div class="sp"></div><i>⤢</i><i>✕</i></div>`;
+const pm=(a,d)=>`<span class="n good">+${a}</span><span class="n bad">−${d}</span>`;
+const file=(n,dir,a,d,o={})=>`<div class="r f"><span class="fa" style="width:10px">${o.open?'⌄':'›'}</span><span class="g"><b style="font-weight:600">${n}</b> <span class="fa">${dir}</span></span>${o.mark||''}${pm(a,d)}<span class="v ${o.seen?'y':''}">${o.seen?'✓':''}</span></div>`;
+const diff=(note)=>`<div class="d"><div><b>86</b>  const retry = () => {</div><div class="x"><b>87</b>-   setTimeout(() => feed(p, open), delay);</div><div class="a"><b>87</b>+   <u>p.scope.timeout(delay,</u> () => feed(p, open));</div><div class="a"><b>88</b>+   p.attempt += 1;</div>${note||''}<div><b>89</b>  };</div><div><b>90</b>  p.on('close', retry);</div></div>`;
+const find=`<div class="note"><p>A close during the backoff wait leaves the timer armed. Clear it in the scope's dispose.</p><p><span class="fa g">Codex review</span><span class="tl">Ask to fix</span><span class="mu">Dismiss</span></p></div>`;
+const files=(open,note,mark)=>file('peers.ts','packages/client/src',14,3,{open,mark})+(open?diff(note):'')+file('peers.test.ts','packages/client/test',58,4,{seen:1})+file('util.ts','packages/client/src',11,5,{mark:mark&&'<span class="warn">not asked for</span>'})+file('CHANGELOG.md','',3,0,{seen:1});
+const P=(cap,html,dark)=>`<div><p class="cap">${cap}</p><div class="p" data-theme="${dark?'dark':'light'}">${html}</div></div>`;
+// A
+const Ah=['Changes 4','PR #812','Shell','Preview'];
+const A1=hd('Changes 4','Changes 4','PR','Shell','Preview')+`<div class="bd"><div class="bar"><span class="g">4 files ${pm(86,12)} <span class="mu">vs main ⌄</span></span><span class="mu">2 of 4 viewed</span><span class="ic">⋯</span></div>${files(1)}</div><div class="ft"><div class="in">Keep the retry in the stream scope</div><span class="b k">Commit 4 files</span></div>`;
+const A2=hd('PR #812',...Ah)+`<div class="bd"><div class="sec"><div class="t">Keep the retry in the stream scope</div><div class="mu" style="margin-top:3px">Open · fix/retry-scope → main</div></div>
+<div class="h">Checks</div><div class="r">${X.no}<span class="g">clippy <span class="mu">unused variable, peers.ts:88</span></span><span class="tl">Ask to fix</span></div><div class="r">${X.o}<span class="g">2 running</span></div><div class="r">${X.ok}<span class="g">5 passed</span><span class="fa">›</span></div>
+<div class="h">Review</div><div class="r two">${X.w}<span class="g" style="white-space:normal">A close during the backoff wait leaves the timer armed<br><span class="fa">peers.ts:88</span></span><span class="tl">Ask to fix</span></div><div class="r two">${X.w}<span class="g" style="white-space:normal">Renamed every helper: not asked for<br><span class="fa">util.ts</span></span><span class="tl">Ask to fix</span></div>
+<div class="h">Merge risk</div><div class="r">${X.ok}<span class="g">Low <span class="mu">one client file, covered by its test</span></span><span class="fa">›</span></div></div><div class="ft"><span class="mu g">1 check failing</span><span class="b">Merge when green</span><span class="b k">Fix all 3</span></div>`;
+// B
+const Bt=['Review','Shell','Preview'];
+const B1=hd('Review',...Bt)+`<div class="bd"><div class="sec"><div class="t">4 files changed, no pull request yet</div><div class="mu" style="margin-top:3px">feat/retry-scope, from main ⌄</div></div>
+<div class="r" style="margin-top:8px">${X.ok}<span class="g">48 tests passed</span><span class="fa">npm test, 2m ago</span></div><div class="r">${X.o}<span class="g">Not reviewed by another agent</span><span class="tl">Review it</span></div>
+<div class="h" style="padding-bottom:10px"><span>Files</span>${pm(86,12)}<span class="g"></span><span class="mu" style="font-weight:400">2 of 4 viewed</span><span class="ic">⋯</span></div>${files(1)}</div><div class="ft"><span class="mu g">Nothing committed yet</span><span class="b">Commit</span><span class="b k">Open pull request</span></div>`;
+const B2=hd('Review',...Bt)+`<div class="bd"><div class="sec"><div class="t">Keep the retry in the stream scope</div><div class="mu" style="margin-top:3px"><span class="tl">#812</span> to main ⌄</div></div>
+<div class="r" style="margin-top:8px">${X.no}<span class="g">clippy failed <span class="mu">unused variable, peers.ts:88</span></span><span class="tl">Fix</span></div><div class="r">${X.w}<span class="g">2 review findings <span class="mu">in peers.ts and util.ts</span></span><span class="tl">Fix</span></div><div class="r">${X.o}<span class="g">2 checks running</span><span class="fa">about 3m</span></div><div class="r">${X.ok}<span class="g mu">5 checks passed, low merge risk</span><span class="fa">›</span></div>
+<div class="h" style="padding-bottom:10px"><span>Files</span>${pm(86,12)}<span class="g"></span><span class="mu" style="font-weight:400">2 of 4 viewed</span><span class="ic">⋯</span></div>${files(1,find,'<span class="bad">1 finding</span>')}</div><div class="ft"><span class="mu g">3 things left</span><span class="b">Merge when green</span><span class="b k">Fix all 3</span></div>`;
+const B3=hd('Review',...Bt)+`<div class="bd"><div class="sec"><div class="t">Keep the retry in the stream scope</div><div class="mu" style="margin-top:3px"><span class="tl">#812</span> to main ⌄</div></div>
+<div class="r" style="margin-top:8px">${X.ok}<span class="g">Ready to merge <span class="mu">8 checks passed, low risk</span></span><span class="fa">›</span></div>
+<div class="h" style="padding-bottom:10px"><span>Files</span>${pm(88,12)}<span class="g"></span><span class="mu" style="font-weight:400">4 of 4 viewed</span><span class="ic">⋯</span></div>${files(1)}</div><div class="ft"><span class="mu g">Nothing left to do</span><span class="b k">Merge ⌄</span></div>`;
+// C
+const Ct=['Files 4','Shell','Preview'];
+const fr=(n,dir,a,d,note,o={})=>`<div class="r two f" style="padding-top:11px;padding-bottom:11px"><span class="v ${o.seen?'y':''}" style="margin-top:2px">${o.seen?'✓':''}</span><span class="g"><b style="font-weight:600">${n}</b> <span class="fa">${dir}</span><br><span class="mu">${note}</span>${o.w?`<br><span class="${o.c||'bad'}">${o.w}</span>`:''}</span>${pm(a,d)}</div>`;
+const st=`<div class="ft"><span class="bad">✕</span><span class="g">#812 <span class="mu">1 check failing, 2 findings</span></span><span class="b">Details</span><span class="b k">Fix all 3</span></div>`;
+const list=`<div class="bd"><div class="bar"><span class="g">4 files ${pm(86,12)} <span class="mu">vs main ⌄</span></span><span class="mu">2 of 4 viewed</span><span class="ic">⋯</span></div>`+fr('peers.ts','packages/client/src',14,3,'The retry timer moves into the peer scope',{w:'1 finding, 1 failing check'})+fr('util.ts','packages/client/src',11,5,'Helpers renamed to camelCase',{w:'Not asked for',c:'warn'})+fr('peers.test.ts','packages/client/test',58,4,'Waits on welcome before reconnecting',{seen:1})+fr('CHANGELOG.md','',3,0,'One line under Unreleased',{seen:1})+`</div>`;
+const one=`<div class="hd"><i>‹</i><span class="on" style="box-shadow:none">peers.ts</span><span class="fa" style="margin-left:-12px">packages/client/src</span><div class="sp"></div>${pm(14,3)}<i>⋯</i></div><div class="bd" style="padding-top:8px">`+`<div class="d"><div><b>79</b>export function connect(p: Peer) {</div><div><b>80</b>  const delay = backoff(p.attempt);</div><div><b>81</b>  p.state = 'waiting';</div><div class="x"><b>82</b>- clearTimeout(p.timer);</div><div><b>83</b>  p.emit('wait', delay);</div><div><b>84</b></div></div>`+diff(find)+`<div class="d"><div><b>91</b>  p.on('error', (e) => {</div><div class="a"><b>92</b>+   log.warn({ peer: p.id, e }, 'retrying');</div><div class="a"><b>93</b>+   retry();</div><div><b>94</b>  });</div><div><b>95</b>  return p;</div><div><b>96</b>}</div></div></div><div class="ft"><span class="mu g">1 of 4 files</span><span class="b">Comment to agent</span><span class="b k">Viewed, next file ↓</span></div>`;
+const O={A:[P('Changes tab, before a PR',A1),P('PR tab, a check failing',A2),P('PR tab, dark',A2,1)],B:[P('Before a PR',B1),P('PR open, a check failing',B2),P('Ready to merge, dark',B3,1)],C:[P('File list, a check failing',hd('Files 4',...Ct)+list+st),P('One file open',one),P('File list, dark',hd('Files 4',...Ct)+list+st,1)]};
+const k=new URLSearchParams(location.search).get('o');
+document.body.innerHTML=Object.entries(O).filter(([x])=>!k||x===k).map(([x,h])=>`<div class="opt on" style="margin-bottom:34px"><div class="row">${h.join('')}</div></div>`).join('');
+</script>

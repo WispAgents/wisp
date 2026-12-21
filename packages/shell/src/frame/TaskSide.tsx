@@ -56,7 +56,7 @@ export function TaskSide(props: { readonly p: TaskPage; readonly s: () => Sessio
     return {
       label: t('shell.task.changes'),
       title: t('shell.task.changesTitle'),
-      on: props.p.nav().side.kind === 'changes',
+      on: (props.p.nav().side.kind === 'changes' || props.p.nav().side.kind === 'pr'),
       onOpen: () => props.p.side('changes'),
       ...(d.files > 0 && { figures: { plus: `+${d.plus}`, minus: `−${d.minus}` } }),
     };

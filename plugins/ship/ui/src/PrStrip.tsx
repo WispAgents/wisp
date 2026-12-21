@@ -53,7 +53,7 @@ export function Strip(props: { readonly client: PluginClient; readonly k: Entity
   // through useSignal (round 324): the nav is an alien signal; read directly, the row didn't hide when the PR pane
   // opened beside the task after it showed, nor come back when the pane closed
   const nav = useSignal(ship.shell.nav);
-  const paneOpen = (): boolean => nav().side.kind === 'pr' && (nav().side as { id?: string }).id === props.k;
+  const paneOpen = (): boolean => (nav().side.kind === 'pr' || (nav().side.kind === 'changes' && (nav().side as { file?: string }).file === undefined)) && (nav().side as { id?: string }).id === props.k;
   // Started here, or elsewhere (another tab, the API): the server's stage moves the track along.
   const live = (): ReturnType<typeof track> | undefined => {
     const r = run();

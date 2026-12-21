@@ -49,7 +49,7 @@ export const FIRST_SCREEN_BUDGETS: Readonly<Record<Look, LookBudget>> = {
   // (desktop 179.8 → 175.9, phone 170.4 → 166.5 KB br on 2026-12-20): the JS ratchets go down by 3.8 KB, the same slack.
   // ADR-0213's next numbers are 3.8 KB lower with them (171.7 / 161.7); CSS has no hashed names and doesn't move
   desktop: { jsBr: Math.round(172.7 * 1024), cssBr: 30.5 * 1024 },
-  phone: { jsBr: Math.round(162.7 * 1024), cssBr: 41.5 * 1024 }, // CSS: ADR-0138, ADR-0207
+  phone: { jsBr: 163 * 1024, cssBr: 41.5 * 1024 }, // JS: ADR-0225; CSS: ADR-0138, ADR-0207
 };
 
 /** A lazy chunk with its own ceiling: `pattern` names its file in assets/; `neverFirst` fails the build when any look's

@@ -37,6 +37,7 @@ export type * from './platform/types.ts';
 export { routeOf, routeTip, type RouteSeen } from './frame/auto.ts';
 export { PROJECT_ORDER, movedOrder, projectList, projectOf, type ProjectView } from './frame/rows-view.ts';
 export { useHere, type Here } from './frame/use-here.ts';
+export { PANEL_MAX, PANEL_W } from './settings-decls.ts';
 export { onLoopback, pageAddress } from './frame/page-address.ts';
 export { remoteUiDefs, RemoteView, clean as cleanDescriptor, frameDoc, SANDBOX as REMOTE_SANDBOX, CSP as REMOTE_CSP, type RemoteUi } from './remote/index.ts';
 export { loadRemoteUiDefs } from './remote/load.ts';

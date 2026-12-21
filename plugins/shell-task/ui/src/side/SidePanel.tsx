@@ -12,17 +12,14 @@ import { showsPlace } from './place.ts';
 import { useShell } from '../shell.ts';
 import '../i18n/lazy.ts';
 import { useTask } from '../task-context.tsx';
-import { PrPane } from './PrPane.tsx';
+import { ReviewPane } from './ReviewPane.tsx';
 import { ShellPane, askShellFocus, shellWalkedTo, walksTabs } from './ShellPane.tsx';
-import { ChangesPane } from './ChangesPane.tsx';
-import { changeStat, setChangeStat } from './changes-stat.ts';
-import { changesOf, outsideFolder, relative, type ChangeTurn } from './changes.ts';
-import { sideStrip, tabCount } from './strip.ts';
+import { sideStrip } from './strip.ts';
 import { ofTask, worktreeDir } from './changes.ts';
 import { FilePane } from './FilePane.tsx';
 import { PreviewPane } from './PreviewPane.tsx';
 import { WatchPane } from './WatchPane.tsx';
-import { useHere } from '@wisp/shell';
+import { PANEL_MAX, PANEL_W, useHere } from '@wisp/shell';
 
 const bare = (k: string): string => k.slice(k.indexOf(':') + 1);
 /** How long the ⋯ shows its check after a copy (as the sign-in Copy, SettingsSignIn's COPIED_MS). */
@@ -48,6 +45,8 @@ const openApp = defineCommand<{ key: EntityKey; cwd: string }, { ok: boolean }>(
  * E #5: → reached Thread, then the focus fell to the page and the next → did nothing). */
 const [refocusUntil, setRefocusUntil] = createRoot(() => createSignal(0));
 const REFOCUS_MS = 1000;
+/** the panel's width before Widen, for the way back; a reload goes back to the usual one */
+const [widthBefore, setWidthBefore] = createRoot(() => createSignal(PANEL_W));
 
 export function SidePanel(props: { readonly pane: SidePane; readonly file?: string }): JSX.Element {
   const shell = useShell();
@@ -121,7 +120,7 @@ export function SidePanel(props: { readonly pane: SidePane; readonly file?: stri
     // walked onto by an arrow key: the shell starts, the keys stay on the strip (audit G tasks #3)
     if ((pane === 'shell' || pane === 'term') && walksTabs(lastKey) && typeof document !== 'undefined' && document.activeElement?.closest("[data-part~='panel.tabs']")) shellWalkedTo();
     if (typeof document !== 'undefined' && document.activeElement?.closest("[data-part~='panel.tabs']") && pane !== 'shell' && pane !== 'term') setRefocusUntil(Date.now() + REFOCUS_MS);
-    if (pane === 'changes' || pane === 'pr' || pane === 'shell' || pane === 'preview') shell.navigate({ t: 'openSide', side: { kind: pane, id: task.key as never } });
+    if (pane === 'changes' || pane === 'shell' || pane === 'preview') shell.navigate({ t: 'openSide', side: { kind: pane, id: task.key as never } });
     if (pane === 'term') shell.navigate({ t: 'openSide', side: { kind: 'view', id: TERM_VIEW as never } });
     if (pane === 'watch') shell.navigate({ t: 'openSide', side: { kind: 'view', id: WATCH_VIEW as never } });
     if (extra().some((x) => x.key === pane)) {
@@ -137,41 +136,6 @@ export function SidePanel(props: { readonly pane: SidePane; readonly file?: stri
   const extra = useDerived(() => (defs?.() ?? []).flatMap((d) => d.tabs({ client: d.client, task: task.key }).map((x) => ({ ...x, key: tabKey(d.plugin, d.id, x.value), def: d }))));
   const picked = useSignal(readonly(pickedTab));
   const shown = createMemo(() => (props.pane === 'tab' ? extra().find((x) => x.key === picked()) : undefined));
-  // Changes counts its files (the Changes pane's read, else one of the panel's own while another pane is open), PR names
-  // its number and checks (UX 2026-11-18 #5's counts, kept by the owner's 2026-11-19 decision)
-  type Raw = { cwd?: string; summary?: { pr?: { number: number; checks?: { pass?: number; fail?: number; pending?: number } } | null; worktree?: { baseRef?: string; base?: string; path?: string; cwd?: string } | null }; body?: { cwd?: string; ext?: Record<string, { baseRef?: string; base?: string; path?: string; cwd?: string } | undefined> } };
-  const raw = (): Raw | undefined => task.task() as Raw | undefined;
-  const wt = () => raw()?.body?.ext?.['wisp.worktrees'] ?? raw()?.summary?.worktree ?? undefined;
-  // the folder git diffs: the task's worktree only. A task in place (or a scratch folder) shows the edits wisp saw, as
-  // v1's GET /sessions/:id/changes did: a diff of the project folder holds the user's own work too (audit 2026-11-19:
-  // an in-place task in the shared checkout counted 198 files, every session's)
-  const gitDir = (): string => worktreeDir(wt());
-  const folder = (): string => String(wt()?.path ?? wt()?.cwd ?? raw()?.body?.cwd ?? raw()?.cwd ?? '');
-  // a folder git can't read (no repo, too big a diff): the files the task's turns edited, as Changes then lists them
-  const turns = useSignal(task.client.entities.list<ChangeTurn>('turn'));
-  const taskTurns = createMemo(
-    () => turns().filter((x) => ofTask(x.session_id, task.id)),
-    undefined,
-    { equals: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]) },
-  );
-  const edited = createMemo(() => [...new Set(taskTurns().flatMap((x) => changesOf(x).map((c) => relative(c.file, folder()))))]);
-  const touched = (): number => edited().length;
-  // what wisp saw edited outside the folder git reads: the Changes pane lists those beside git's, so the count does too
-  const outside = (): number => outsideFolder(edited().map((path) => ({ path }))).length;
-  // git's count of the worktree, off the task's row (`summary.changed`, counted by wisp.ship whenever the worktree changes):
-  // no read of the tab's own, so it moves with the row; dropped once Changes is open (its own read is the newer one)
-  const counted = (): number | undefined => {
-    const c = (task.task() as { summary?: { changed?: { files?: unknown } | null } } | undefined)?.summary?.changed;
-    return typeof c?.files === 'number' && c.files > 0 ? c.files : gitDir() ? 0 : undefined;
-  };
-  createEffect(() => {
-    const n = counted();
-    if (n === undefined || props.pane === 'changes') return;
-    setChangeStat(task.key, { files: n + untrack(outside) });
-  });
-  // what isn't committed counts only in a worktree (in place it's the project folder's, the user's own work too)
-  const files = (): number => changeStat(task.key)?.files ?? Math.max(touched(), gitDir() ? (place()?.dirty ?? 0) : 0);
-  const pr = () => raw()?.summary?.pr ?? undefined;
   // owner, 2026-11-19: every tab in the strip by default, labelled, in v1's fixed order (strip.ts)
   const order = (): string[] => sideStrip({ term: props.pane === 'term', watch: watched(), extras: extra().map((x) => x.key) });
   const tabOf = (p: string) => {
@@ -179,21 +143,30 @@ export function SidePanel(props: { readonly pane: SidePane; readonly file?: stri
     // last in the strip, a pinned tab goes to its icon first when the panel runs short (Tabs `fit`), so the panel's own keep
     // their labels (audit 2026-11-19: "Cha…", "#…", "S…" beside a whole "Token budget dash…")
     if (x) return { value: x.key, label: x.label, icon: (x.icon ?? 'app') as IconName, minor: true, ...(x.title !== undefined && { title: x.title }) };
-    const n = p === 'changes' ? files() : 0;
-    const prWords = p === 'pr' ? tabCount.pr(pr(), t('shell-task.side.pr')) : undefined;
     return {
       value: p,
-      label: prWords ?? t(`shell-task.side.${p}`),
+      label: t(`shell-task.side.${p}`),
       // Watch gives way with the pinned tabs, before the row tightens and Preview goes (owner follow-up, 2026-11-19)
       ...(p === 'watch' && { minor: true }),
-      ...(n > 0 && { count: n }),
-      icon: (p === 'changes' ? 'file' : p === 'pr' ? 'merge' : p === 'preview' ? 'web' : p === 'watch' ? 'eye' : 'terminal') as IconName,
+      icon: (p === 'changes' ? 'file' : p === 'preview' ? 'web' : p === 'watch' ? 'eye' : 'terminal') as IconName,
     };
   };
   // its tab gone (unpinned while open, or a reload forgot which): Changes, as v1 (panel.js tabOf)
   createEffect(() => {
     if (props.pane === 'tab' && !shown()) shell.navigate({ t: 'openSide', side: { kind: 'changes', id: task.key as never } });
   });
+  // the Review page is one tab under both names it's opened by (nav.ts)
+  const tab = (): string => (props.pane === 'pr' ? 'changes' : props.pane);
+  // wide: all the room the task leaves it (App clamps it to the window), and back to the width it had; a drag sets its own
+  const width = useSignal(shell.client.settings.get('shell.panel.width'));
+  const px = (): number => (typeof width() === 'number' ? (width() as number) : PANEL_W);
+  const wide = (): boolean => px() >= PANEL_MAX;
+  const nav = useSignal(shell.nav);
+  const widen = (): void => {
+    const to = wide() ? untrack(widthBefore) : PANEL_MAX;
+    if (!wide()) setWidthBefore(px());
+    void shell.client.settings.set('shell.panel.width', to).catch(() => undefined);
+  };
   let head: HTMLElement | undefined;
   onMount(() => {
     const el = head;
@@ -212,7 +185,7 @@ export function SidePanel(props: { readonly pane: SidePane; readonly file?: stri
   return (
     <Stack gap="0" part={'side.panel panel' as `${string}.${string}`} grow ref={(el) => (head = el)}>
       <Inline gap="2" align="center" part="side.head">
-        <Tabs part="panel.tabs" variant="pill" fit aria-label={t('shell-task.side.label')} value={shown()?.key ?? props.pane} onChange={open} items={order().map(tabOf)} />
+        <Tabs part="panel.tabs" variant="pill" fit aria-label={t('shell-task.side.label')} value={shown()?.key ?? tab()} onChange={open} items={order().map(tabOf)} />
         {/* where the work is: copy it, open it elsewhere (v1's place row ⋯, in the head over every pane) */}
         <Show when={place()}>
           {(pl) => (
@@ -225,6 +198,9 @@ export function SidePanel(props: { readonly pane: SidePane; readonly file?: stri
               />
             </Show>
           )}
+        </Show>
+        <Show when={!shell.platform.phone && nav().layout !== 'stack'}>
+          <IconButton icon="expand" pressed={wide()} part="panel.widen" label={t(wide() ? 'shell-task.side.narrow' : 'shell-task.side.wide')} onClick={widen} />
         </Show>
         <IconButton icon="x" label={t('shell-task.side.close')} onClick={() => shell.navigate({ t: 'closeSide' })} />
       </Inline>
@@ -255,16 +231,13 @@ export function SidePanel(props: { readonly pane: SidePane; readonly file?: stri
       {/* Changes runs edge to edge (v1 #sidePanel .cx), and so does Shell in the browser (v1 .pn-shell: the terminal's
           colour to the panel's edges, audit 2026-11-19: a dark box in a white margin read as an empty area); PR keeps the
           body's padding, and so does a phone's Shell (its look sets its own) */}
-      <Stack gap="0" grow part={(body().pane === 'changes' && !body().file) || body().pane === 'preview' || body().pane === 'watch' || body().pane === 'tab' || (!shell.platform.phone && (body().pane === 'shell' || body().pane === 'term')) ? 'side.body side.flush' : 'side.body'}>
+      <Stack gap="0" grow part={(body().pane === 'changes' && !body().file) || body().pane === 'pr' || body().pane === 'preview' || body().pane === 'watch' || body().pane === 'tab' || (!shell.platform.phone && (body().pane === 'shell' || body().pane === 'term')) ? 'side.body side.flush' : 'side.body'}>
         <Show when={opened()}>
         {/* Changes, PR, Shell and Preview are made the first time they're opened and kept: back on one shows it in a
             frame, as it was (a 216-file diff took 65–150 ms to make again in WebKit; Shell reconnected and replayed its
             screen; Preview's page reloaded) */}
-        <Kept shown={body().pane === 'changes' && !body().file} part="side.kept.changes">
-          <ChangesPane />
-        </Kept>
-        <Kept shown={body().pane === 'pr'} part="side.kept.pr">
-          <PrPane />
+        <Kept shown={(body().pane === 'changes' && !body().file) || body().pane === 'pr'} part="side.kept.changes">
+          <ReviewPane at={body().pane === 'pr' ? 'top' : 'files'} />
         </Kept>
         <Kept shown={body().pane === 'shell'} part="side.kept.shell">
           <ShellPane kind="shell" />
