@@ -24,6 +24,15 @@ pub enum For {
     Sent(String, String),
     /// a task leaving or coming back: its state before, put back if it's refused
     Moved(String, Box<Value>),
+    /// the panel's reads, for this task
+    Files(String),
+    File(String),
+    Prs(String),
+    Draft(String),
+    /// a pull request on its way out
+    Shipped(String),
+    /// nothing to do but say so
+    Said(String),
     Other,
 }
 

@@ -16,6 +16,7 @@ use wisp_view::model::{Tasks, Transcript, s};
 use wisp_view::sections::{Section, project_of_row};
 
 use crate::link::{For, Link, News};
+use crate::panel::Panel;
 
 /// How long a toast (and its Undo) stays.
 const TOAST: Duration = Duration::from_secs(6);
@@ -102,6 +103,9 @@ pub struct App {
     pub page: Page,
     pub open: Option<Transcript>,
     pub turns: Vec<Turn>,
+    pub panel: Panel,
+    /// each task's helpers, by their lead's id
+    pub kids: BTreeMap<String, Vec<String>>,
     /// the tasks open before this one, latest last: going back to one shows it at once, then its news
     kept: Vec<(Transcript, Vec<Turn>)>,
     pub agents: Vec<Agent>,
@@ -178,6 +182,8 @@ impl App {
             open: None,
             kept: Vec::new(),
             turns: Vec::new(),
+            panel: Panel::default(),
+            kids: BTreeMap::new(),
             agents: Vec::new(),
             crew: Vec::new(),
             pick: Pick::default(),
@@ -231,6 +237,8 @@ impl App {
             }
         }
         self.dirty = Dirty::No;
+        // the panel stays open where you left it, for the task you go to
+        self.panel = Panel { tab: self.panel.tab, w: self.panel.w, ..Panel::default() };
         self.opened.clear();
         self.hover = None;
         self.pop = None;
@@ -300,6 +308,7 @@ impl App {
             self.arrange();
         }
         self.read_turns();
+        self.read_panel();
         if self.toast.as_ref().is_some_and(|t| t.until <= Instant::now()) {
             self.toast = None;
             drew = true;
@@ -374,6 +383,22 @@ impl App {
                     self.pick.agent.clone_from(&a.id);
                 }
             }
+            (why @ (For::Files(_) | For::File(_) | For::Prs(_) | For::Draft(_)), r) => self.panel_came(why, r),
+            (For::Shipped(id), r) => {
+                self.panel.busy = false;
+                match r {
+                    Ok(_) => {
+                        self.say("Pull request opened".to_owned());
+                        if self.draft_key() == id {
+                            self.panel.draft = None;
+                            self.panel.seen = Value::Null;
+                        }
+                    }
+                    Err(e) => self.say(e),
+                }
+            }
+            (For::Said(words), Ok(_)) => self.say(words),
+            (For::Said(_), Err(e)) => self.say(e),
             (For::Crew, Ok(v)) => self.crew = v.as_array().cloned().unwrap_or_default(),
             (For::Created, Ok(v)) => {
                 let id =
@@ -421,6 +446,15 @@ impl App {
         self.side =
             projects.into_iter().flat_map(|(p, ids)| std::iter::once(Side::Project(p)).chain(ids.into_iter().map(Side::Task))).collect();
         self.by = by;
+        self.kids.clear();
+        for (id, t) in &self.tasks.rows {
+            if !s(t, "parentId").is_empty() {
+                self.kids.entry(s(t, "parentId").to_owned()).or_default().push(id.clone());
+            }
+        }
+        for ids in self.kids.values_mut() {
+            ids.sort_by_key(|id| self.tasks.rows.get(id).map_or(0, wisp_view::model::created));
+        }
     }
 
     pub fn project(&self, t: &Value) -> String {

@@ -57,7 +57,7 @@ pub fn view(app: &App, l: &Look) -> El {
         let rows = done.iter().take(FINISHED).map(|(id, t)| line(id, t, s(t, "title"), &first_line(s(t, "preview")), l)).collect();
         c = c.child(section("Finished", rows, l));
     }
-    col().w_full().h_full().child(header(None, Vec::new(), l)).child(column("home", c, l)).child(prompt::view(app, None, l))
+    col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column("home", c, l)).child(prompt::view(app, None, Vec::new(), l))
 }
 
 fn section(title: &str, rows: Vec<El>, l: &Look) -> El {
@@ -152,7 +152,7 @@ pub fn new_task(app: &App, l: &Look) -> El {
         .w_full()
         .child(words("line", "What should get done?", theme::TITLE, l.t.ink))
         .child(words("sub", "Say it in your own words. You can leave; it carries on.", theme::BODY, l.t.mut_).mt(4.0));
-    col().w_full().h_full().child(header(None, Vec::new(), l)).child(column("new", c, l)).child(prompt::view(app, None, l))
+    col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column("new", c, l)).child(prompt::view(app, None, Vec::new(), l))
 }
 
 #[cfg(test)]

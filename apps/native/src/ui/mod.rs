@@ -3,9 +3,11 @@
 pub mod blocks;
 pub mod home;
 pub mod lists;
+pub mod panel;
 pub mod prompt;
 pub mod side;
 pub mod task;
+pub mod work;
 
 use rune::{Beat, Cx, Easing, El, Icon, Sequence, Spring, TextStyle, col, el, icon, row, text};
 use serde_json::Value;
@@ -193,7 +195,7 @@ pub fn column(key: &str, inner: El, l: &Look) -> El {
 }
 
 /// The bar over a page: on phones the way to the list, then the title and its actions.
-pub fn header(title: Option<&str>, actions: Vec<El>, l: &Look) -> El {
+pub fn header(title: Option<&str>, under: Option<String>, actions: Vec<El>, l: &Look) -> El {
     let mut r = row()
         .key("header")
         .window_drag()
@@ -206,7 +208,11 @@ pub fn header(title: Option<&str>, actions: Vec<El>, l: &Look) -> El {
     if l.phone {
         r = r.child(icon_button("nav", &icons::MENU, "Tasks", l).on_press(|s: &mut App| s.drawer = true));
     }
-    r = r.child(text(title.unwrap_or_default().to_owned()).font(theme::HEAD).color(l.t.ink).grow(1.0).truncate());
+    r = r.child(text(title.unwrap_or_default().to_owned()).font(theme::HEAD).color(l.t.ink).shrink().truncate());
+    if let Some(u) = under.filter(|_| !l.phone) {
+        r = r.child(text(u).font(theme::SMALL).color(l.t.mut_).pl(4.0).shrink().truncate());
+    }
+    r = r.child(el().grow(1.0));
     r.children(actions)
 }
 

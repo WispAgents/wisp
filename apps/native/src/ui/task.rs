@@ -9,9 +9,10 @@ use wisp_runtime_api::feed_words::{Mark, duration, said};
 use wisp_view::model::s;
 use wisp_view::sections::Section;
 
-use super::{COLUMN, Look, ago, blocks, button, header, ic, icon_button, key_hint, plus_minus, prompt};
+use super::{COLUMN, Look, ago, blocks, button, header, ic, icon_button, plus_minus, prompt, work};
 use crate::icons;
-use crate::state::{App, Turn};
+use crate::panel::{Tab, can_ship};
+use crate::state::{App, Page, Turn};
 use crate::theme;
 
 pub fn view(app: &App, id: &str, l: &Look) -> El {
@@ -22,22 +23,54 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
             theme::BODY,
             l.t.mut_,
         ));
-        return col().w_full().h_full().child(header(None, Vec::new(), l)).child(super::column("task", c, l));
+        return col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(super::column("task", c, l));
     };
-    let mut acts: Vec<El> = plus_minus(t, l).filter(|_| !l.phone).into_iter().collect();
     let gone = matches!(Section::of(t), Section::Done | Section::Archived | Section::Later);
+    let working = s(t, "state") == "running";
     let idv = id.to_owned();
+    let mut acts: Vec<El> = Vec::new();
+    if !l.phone {
+        let on = app.panel.tab.is_some();
+        let mut b = row()
+            .key("panel-open")
+            .role("button")
+            .label("Side panel")
+            .focusable(true)
+            .h(34.0)
+            .px(9.0)
+            .gap(9.0)
+            .center_y()
+            .radius(8.0)
+            .hover_fill(l.t.hov);
+        if on {
+            b = b.fill(l.t.up);
+        }
+        acts.push(b.children(plus_minus(t, l)).child(ic(&icons::SIDE, 17.0, l.t.mut_)).on_press(App::toggle_panel));
+    }
     if gone {
         acts.push(button("bring", "Bring back", false, l).on_press(move |s: &mut App| s.bring_back(&idv)));
     } else if l.phone {
         let other = idv.clone();
         acts.push(icon_button("later", &icons::LATER, "For later", l).on_press(move |s: &mut App| s.later(&other)));
         acts.push(icon_button("settle", &icons::CHECK, "Settle", l).on_press(move |s: &mut App| s.settle(&idv)));
+    } else if working {
+        acts.push(button("stop", "Stop", false, l).on_press(move |s: &mut App| s.stop(&idv)));
+    } else if can_ship(t) {
+        acts.push(button("ship-it", "Ship it", true, l).on_press(|s: &mut App| s.show(Some(Tab::Ship))));
     }
+    let lead = s(t, "parentId").to_owned();
+    let under = if let Some(p) = app.task(&lead) {
+        format!("helping {}", s(p, "title"))
+    } else if s(t, "branch").is_empty() {
+        app.project(t)
+    } else {
+        format!("{} / {}", app.project(t), s(t, "branch"))
+    };
     let mut c = col().w_full();
     if app.turns.is_empty() {
         c = c.child(super::words("opening", "Opening", theme::BODY, l.t.mut_));
     }
+    c = c.children(work::helpers(app, id, l));
     if let Some(a) = app.open.as_ref().and_then(wisp_view::model::Transcript::ask) {
         c = c.child(
             col()
@@ -50,17 +83,8 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         );
     }
     let ended = app.open.as_ref().is_some_and(|o| o.running().is_none());
-    if ended && !gone && !l.phone {
-        let (a, b) = (id.to_owned(), id.to_owned());
-        c = c.child(
-            row()
-                .key("away")
-                .w_full()
-                .mt(26.0)
-                .gap(8.0)
-                .child(button("settle", "Settle", false, l).child(key_hint("E", l)).on_press(move |s: &mut App| s.settle(&a)))
-                .child(button("later", "For later", false, l).child(key_hint("L", l)).on_press(move |s: &mut App| s.later(&b))),
-        );
+    if ended && !gone && lead.is_empty() && !l.phone {
+        c = c.child(work::away(id, l));
     }
     let pad = if l.phone { 18.0 } else { 24.0 };
     // one turn a row, built only while it's on screen; what follows the last turn is the last row
@@ -82,9 +106,21 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .min_h(0.0)
         .w_full()
         .scroll(rune::ScrollSpec::stick_bottom())
+        .children(work::goal(app, id, t, l).map(place))
         .child(turns)
         .child(row().w_full().justify_center().child(c.max_w(COLUMN + pad * 2.0).px(pad).pb(36.0)));
-    col().w_full().h_full().child(header(Some(s(t, "title")), acts, l)).child(feed).child(prompt::view(app, Some(id), l))
+    let mut head = header(Some(s(t, "title")), Some(under), acts, l);
+    if !lead.is_empty() && !l.phone {
+        head = row().w_full().pl(10.0).center_y().child(
+            icon_button("to-lead", &icons::BACK, "Back to the lead", l).mt(10.0).on_press(move |s: &mut App| s.go(Page::Task(lead.clone()))),
+        ).child(head.shrink());
+    }
+    let over: Vec<El> = work::now(t, l).into_iter().chain(work::ship_line(app, id, t, l)).collect();
+    let mid = col().grow(1.0).min_w(0.0).h_full().child(head).child(feed).child(prompt::view(app, Some(id), over, l));
+    if l.phone || app.panel.tab.is_none() {
+        return mid.w_full();
+    }
+    row().w_full().h_full().child(mid).child(super::panel::view(app, id, l.width - super::side::WIDE, l))
 }
 
 /// A turn's height until it has been laid out once.

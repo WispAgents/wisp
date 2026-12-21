@@ -4,6 +4,7 @@
 pub mod icons;
 pub mod link;
 pub mod logos;
+pub mod panel;
 pub mod state;
 pub mod theme;
 pub mod ui;
@@ -50,6 +51,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     }
     match &e.key {
         Key::Escape if s.pop.is_some() => s.pop = None,
+        Key::Escape if s.panel.tab.is_some() => s.show(None),
         Key::Escape if s.drawer => s.drawer = false,
         Key::Escape if s.page != Page::Home => s.go(Page::Home),
         Key::Text(t) if !e.mods.cmd && !typing => match (t.as_str(), open) {
@@ -59,6 +61,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             }
             ("e", Some(id)) => s.settle(&id),
             ("l", Some(id)) => s.later(&id),
+            ("]", Some(_)) => s.toggle_panel(),
             _ => return false,
         },
         _ => return false,

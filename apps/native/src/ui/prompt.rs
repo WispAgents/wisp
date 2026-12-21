@@ -21,7 +21,7 @@ pub fn mode_name(m: &str) -> &'static str {
 }
 
 /// The box; `id` is the open task's, None for a new one.
-pub fn view(app: &App, id: Option<&str>, l: &Look) -> El {
+pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let t = &l.t;
     let task = id.and_then(|id| app.task(id));
     let pick = |k: &str, new: &str| task.map_or_else(|| new.to_owned(), |t| s(t, k).to_owned());
@@ -109,6 +109,7 @@ pub fn view(app: &App, id: Option<&str>, l: &Look) -> El {
     inside = inside.child(bar);
     let mut dock =
         col().w_full().max_w(COLUMN + 48.0).px(if l.phone { 12.0 } else { 24.0 }).pb(if l.phone { 10.0 + l.bottom } else { 20.0 });
+    dock = dock.children(over);
     if let Some(p) = app.pop {
         dock = dock.child(list(app, id, p, l));
     }
@@ -132,6 +133,10 @@ fn waiting(item: &str, words: &str, id: &str, l: &Look) -> El {
         .center_y()
         .child(text("Next").font(theme::SMALL_B).color(l.t.mut_))
         .child(text(super::home::first_line(words)).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
+        .child({
+            let gone = args.clone();
+            icon_button("drop", &icons::X, "Don't send it", l).on_press(move |s: &mut App| s.link.cmd("runtime.queue.cancel", gone.clone(), For::Other))
+        })
         .child(
             text("Send now")
                 .key("now")

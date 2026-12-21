@@ -89,7 +89,7 @@ pub fn view(app: &App, l: &Look) -> El {
         }));
     col()
         .key("side")
-        .w(if l.phone { (l.width * 0.86).min(330.0) } else { 272.0 })
+        .w(if l.phone { (l.width * 0.86).min(330.0) } else { WIDE })
         .h_full()
         .fill(l.t.side)
         .px(10.0)
@@ -99,6 +99,9 @@ pub fn view(app: &App, l: &Look) -> El {
         .child(list)
         .child(foot)
 }
+
+/// How wide it is on a desktop.
+pub const WIDE: f32 = 272.0;
 
 fn side_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
     match s.side.get(i) {

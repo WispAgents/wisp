@@ -19,7 +19,7 @@ fn page(key: &str, title: &str, sub: String, rows: Vec<El>, l: &Look) -> El {
         .child(words("line", title, theme::TITLE, l.t.ink))
         .child(words("sub", sub, theme::BODY, l.t.mut_).mt(4.0).mb(18.0))
         .children(rows);
-    col().w_full().h_full().child(header(None, Vec::new(), l)).child(column(key, c, l))
+    col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column(key, c, l))
 }
 
 fn tasks(app: &App, sec: Section, max: usize, l: &Look) -> Vec<El> {
