@@ -5,7 +5,7 @@
 // Mark done, a follow-up, Rerun and Fork show their result before the peer answers; Ship it and a
 // restore show their control working; the panes and menus open in the same frame.
 import { Show, onCleanup, type JSX } from 'solid-js';
-import { Button, EmptyState, Skeleton, Stack, TaskBody, TaskScreen, Text } from '@wisp/ui';
+import { Button, EmptyState, SideTask, Skeleton, Stack, TaskBody, TaskScreen, Text } from '@wisp/ui';
 import type { EntityKey } from '@wisp/client';
 import { useShell } from '../context.tsx';
 import { Slot, useAnyShown } from '../slot.tsx';
@@ -20,8 +20,19 @@ import { shortTaskId, useTaskPageState } from './task-gone.ts';
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
 
-/** The open task: its page's state (task-page.ts) drawn as its head, its body (details, turns, dock) and its questions. */
+/** The task's page; `beside`: in the side panel, beside the open task (/side, ADR-0224). */
 export default function TaskView(props: { readonly id: string; readonly onBack?: () => void; readonly beside?: boolean }): JSX.Element {
+  return props.beside ? (
+    <SideTask>
+      <TaskPageView {...props} />
+    </SideTask>
+  ) : (
+    <TaskPageView {...props} />
+  );
+}
+
+/** Its state (task-page.ts) drawn as its head, its body (details, turns, dock) and its questions. */
+function TaskPageView(props: { readonly id: string; readonly onBack?: () => void; readonly beside?: boolean }): JSX.Element {
   const p = useTaskPage(props);
   const { t, key, chat, built, phoneBar, setPaneWide, onBodyScroll, setBodyEl, setScrollCtrl, asks } = p;
   const state = useTaskPageState(key, () => !!p.row());
