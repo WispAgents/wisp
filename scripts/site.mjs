@@ -12,6 +12,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { MOVED_GUIDES } from './guides.mjs';
+import { fieldData, fieldVersion, homeBody, homeHead } from './site-home.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = path.join(ROOT, 'docs');
@@ -248,6 +249,7 @@ const ACP_PILL = () => `<li><a href="/agents/${ACP.slug}.html">${LOGO(ACP)}${esc
 // ---------- page shell ----------
 
 const CSS = minifyCss(readText(path.join(DOCS, 'site.css')));
+const HOME_CSS = minifyCss(readText(path.join(DOCS, 'field.css')));
 function minifyCss(css) {
   return css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').replace(/\s*([{};,>])\s*/g, '$1').replace(/:\s+/g, ':').replace(/;}/g, '}').trim();
 }
@@ -438,7 +440,7 @@ const NAV = [
   ['Changelog', '/changelog.html', 'opt'],
 ];
 
-function page({ path: p, title, description, crumbs = [], body, schema = [], noindex = false, image = '/assets/og.png', imageAlt = 'Wisp Agents: your coding agents, as code', head = '', type = 'website', main = 'doc' }) {
+function page({ path: p, title, description, crumbs = [], body, schema = [], noindex = false, image = '/assets/og.png', imageAlt = 'Wisp Agents: your coding agents, as code', head = '', type = 'website', main = 'doc', css = '', bodyClass = '' }) {
   const url = `${SITE}${p.replace(/index\.html$/, '')}`;
   const trail = [['Wisp Agents', '/'], ...crumbs];
   const breadcrumb = {
@@ -480,9 +482,9 @@ ${noindex ? '<meta name="robots" content="noindex" />' : `<link rel="canonical" 
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" sizes="180x180" />
 <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
 <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt" />
-${graph.length ? `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })}</script>\n` : ''}<style>${CSS}</style>
+${graph.length ? `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })}</script>\n` : ''}<style>${CSS}${css}</style>
 ${head}</head>
-<body>
+<body${bodyClass ? ` class="${bodyClass}"` : ''}>
 <a class="skip" href="#main">Skip to content</a>
 <header class="nav">
   <div class="wrap nav-in">
@@ -554,36 +556,9 @@ const phoneShot = (name, alt, o) => `<div class="phone">${shot(name, PHONE, [390
 const wayShot = (html, phone = false) => `<div class="way-shot${phone ? ' is-phone' : ''}">${html}</div>`;
 /** Where install is shown: wisp is in alpha, and where to say what broke. */
 const ALPHA_NOTE = `<p class="muted small alpha-note">Wisp Agents is in alpha: expect rough edges, and <a href="${REPO}/issues">tell us what breaks</a>.</p>`;
-// On a phone, instead of npx and the desktop download: that phone's app first (iPhone or Android, from the user agent:
-// data-phone), its early access on Get the app; then send this page to a computer, or start in Wisp Agents Cloud.
-// 60% of the home page's readers came on a phone (PostHog, Nov 2026), mostly from X.
 const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M12 3v12M7 8l5-5 5 5"/></svg>';
-const phoneCta = (where) => `<div class="cta only-phone" data-where="${where}">
-      <a class="btn primary for-phone" data-for="iphone" href="/app.html#iphone" data-cta="phone-app-iphone">${OS_ICON.iphone}<span>Get the iPhone app</span></a>
-      <a class="btn primary for-phone" data-for="android" href="/app.html#android" data-cta="phone-app-android">${OS_ICON.android}<span>Get the Android app</span></a>
-      <button class="btn ghost" type="button" data-send>${SEND_ICON}<span>Send it to my computer</span></button>
-      <a class="btn ghost" href="https://grid.trywisp.dev/" data-cta="cloud">Try it in the cloud</a>
-    </div>
-    <p class="muted small only-phone phone-note"><span class="for-phone" data-for="iphone">On TestFlight: we email you the link.</span><span class="for-phone" data-for="android">On Google Play: we email you the link.</span> Your agents run on your computer or in the cloud; the app follows them.</p>`;
-// the hero's no-install way in: Wisp Agents Cloud drawn as a browser address bar, so the address says there's nothing to install
-const LOCK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const install = (cmd = 'npx wisp-agents') =>
   `<div class="install"><span class="dollar" aria-hidden="true">$</span><code>${esc(cmd)}</code><button class="copy" type="button" data-copy="${esc(cmd)}" aria-label="Copy command">${COPY_ICON}</button></div>`;
-// One-click OS-matched download button for the home page (hero + close), with a direct link to Get the app underneath.
-const homeDownload = (where, { docs = true } = {}) => `<div class="cta not-phone"${where === 'hero' ? ' id="install"' : ''} data-where="${where}">
-      <a class="btn primary for-os" data-for="mac" href="${DL}/wisp-mac-arm64.dmg" data-dl="mac-arm64">${OS_ICON.mac}Download for macOS</a>
-      <a class="btn primary for-os" data-for="windows" href="${DL}/wisp-windows-x64-setup.exe" data-dl="win-x64">${OS_ICON.windows}Download for Windows</a>
-      <a class="btn primary for-os" data-for="linux" href="${DL}/wisp-linux-x64.AppImage" data-dl="linux-appimage">${DL_ICON}Download for Linux</a>
-      ${docs ? '<a class="btn ghost" href="/docs/start/install/" data-cta="docs">Read the docs</a>' : ''}
-    </div>
-    <p class="dl-sub not-phone" data-where="${where}">
-      <span class="for-os" data-for="mac">Apple Silicon (.dmg) · <a href="/app.html" data-cta="all-downloads">Other platforms, Intel Mac &amp; CLI →</a></span>
-      <span class="for-os" data-for="windows">Windows x64 (.exe) · <a href="/app.html" data-cta="all-downloads">Other platforms, Arm &amp; CLI →</a></span>
-      <span class="for-os" data-for="linux">Linux x64 (.AppImage) · <a href="/app.html" data-cta="all-downloads">Other platforms, .deb, Arm &amp; CLI →</a></span>
-    </p>${where === 'hero' ? `
-    <p class="or-line not-phone">or skip the install</p>
-    <a class="addr not-phone" href="${GRID}/" data-cta="cloud" aria-label="No install needed: open Wisp Agents Cloud at grid.trywisp.dev">${LOCK_ICON}<span class="host">grid.trywisp.dev</span><span class="go">Open ${ARROW}</span></a>` : ''}`;
-
 /** One task four ways: the desktop app, the phone app, the terminal UI and the command line. `desktop`, `phone`,
  * `tui`: HTML; `cli`: a shell snippet. The pick is one for the whole site and the docs: WAYS' labels are what
  * trywisp.dev/docs's synced tabs keep in localStorage (`starlight-synced-tabs__way`), and the head's script draws the
@@ -618,275 +593,8 @@ const FAQ = [
 
 // ---------- the home page ----------
 
-function landing() {
-  waysN = 0;
-  const harnessList = AGENTS.map((a) => `<li><a href="/agents/${a.slug}.html">${LOGO(a)}${esc(a.name)}</a></li>`).join('') + ACP_PILL();
-  const body = `
-<div class="wrap">
-  <section class="hero" aria-labelledby="hero-h">
-    <h1 id="hero-h">Your coding agents, as code.</h1>
-    <p class="lede"><b>Declare</b> them. <b>Run</b> them anywhere. <b>Track</b> every line they write. From the desktop app, your phone or the terminal.</p>
-    ${homeDownload('hero')}
-    ${phoneCta('hero')}
-    <p class="muted small" style="margin-top:14px">Works with Claude Code, Codex, Cursor, opencode, Copilot, Grok, Antigravity and <a href="/agents/acp.html">any ACP agent</a>, on the plans you already pay for.</p>
-    ${ALPHA_NOTE}
-    <div class="stage">
-      ${deskShot('desktop-task', 'The Wisp Agents desktop app: a list of tasks on the left, and a finished task with its report: what the agent did, the diff and the tests', { eager: true, sizes: '(max-width: 1100px) 100vw, 1080px' })}
-      <div class="for-phone" data-for="iphone">${phoneShot('ios-task', 'The Wisp Agents iPhone app showing the same task’s report', { sizes: '(max-width: 700px) 34vw, 260px' })}</div>
-      <div class="for-phone" data-for="android">${phoneShot('android-task', 'The Wisp Agents Android app showing the same task’s report', { sizes: '(max-width: 700px) 34vw, 260px' })}</div>
-    </div>
-  </section>
-
-  <section aria-labelledby="agents-h" style="padding-top:24px">
-    <h2 id="agents-h" class="lead-h">One place for every coding agent you use</h2>
-    <ul class="logos">${harnessList}</ul>
-  </section>
-
-  <section aria-labelledby="why-h">
-    <div class="sec-head">
-      <p class="eyebrow">Why Wisp Agents</p>
-      <h2 id="why-h">The new way to build with agents</h2>
-      <p>Coding agents now write much of the code. The hard part moved: keeping several of them busy, checking their work, and knowing later why a line is there. Wisp Agents is built for that part.</p>
-    </div>
-    <div class="why">
-      <div class="card"><span class="num">01</span><h3>Your agents, your plans</h3><p>Wisp Agents runs the real Claude Code, Codex and the others, signed in with your own accounts. No new model, no markup, no lock-in.</p></div>
-      <div class="card"><span class="num">02</span><h3>Many at once, nothing collides</h3><p>Each task gets its own git worktree. Run several at once, on this computer, your other ones or the cloud, and ship each as its own pull request.</p></div>
-      <div class="card"><span class="num">03</span><h3>Done means done</h3><p>Give a task a goal and judges on other harnesses. It keeps going until they agree, or tells you why it can’t.</p></div>
-      <div class="card"><span class="num">04</span><h3>Code that remembers why</h3><p>Every task is a file in your repo. <code>wisp blame</code> shows which task wrote a line and what it was asked. Rerun it, resume it, share it.</p></div>
-    </div>
-  </section>
-
-  <section id="declare" aria-labelledby="declare-h">
-    <div class="pillar">
-      <div>
-        <p class="eyebrow">1 · Declare</p>
-        <h2 id="declare-h">Your AI dev team, as code</h2>
-        <p class="muted">Agents, crew members, machines, skills, MCP servers, rules and workflows live in your repo’s <code>.wisp/</code> folder. Review a change to your team like any other change. Share it with a link.</p>
-        <ul>
-          <li>Variables, references and modules, like infrastructure as code.</li>
-          <li><code>wisp plan</code> shows what will change; <code>wisp apply</code> makes it so.</li>
-          <li>Skills, <code>AGENTS.md</code> notes and MCP servers shared with the whole team.</li>
-        </ul>
-        <p><a href="/docs/guides/declare/software-factory-as-code/">Build a software factory as code ${'→'}</a></p>
-      </div>
-      ${ways({
-        label: 'Set up a team',
-        desktop: `<ol><li>Open the <b>Org</b> page (its button is at the bottom of the rail on the left) and choose <b>Add member</b>: a reviewer, a fixer, a nightly bot.</li><li>Settings (<kbd>⌘K</kbd> → Settings) → <b>Setup</b> → <b>Make the formula</b> writes your whole setup as a file to commit.</li><li>Paste a formula in the same pane to import one: you see what it would change first.</li></ol>${wayShot(deskShot('desktop-org', 'The Org page in the Wisp Agents desktop app: the crew, and who hands work to whom', { sizes: '(max-width: 880px) 90vw, 540px' }))}`,
-        phone: `<ol><li>Open the <b>Crew</b> tab to see your members and add one.</li><li>Tap a member’s story under the Tasks bar to see what they’re doing, and reply.</li><li>Writing the formula itself is easier on a computer: the Desktop app or the CLI.</li></ol>`,
-        tui: `<ol><li><code>wisp tui</code>, then <kbd>g</kbd> <kbd>c</kbd> for the crew view.</li><li><kbd>n</kbd> adds a member, <kbd>a</kbd> gives one a job, <kbd>c</kbd> checks in.</li><li>Any CLI command runs from the reply box: <code>/crew create --name Ada</code>.</li></ol>`,
-        cli: `<span class="c"># .wisp/wisp.yml</span>
-<span class="k">wisp</span>: 1
-<span class="k">agents</span>:
-  <span class="k">reviewer</span>: { <span class="k">harness</span>: <span class="s">codex</span>, <span class="k">mode</span>: <span class="s">plan</span> }
-  <span class="k">fixer</span>:    { <span class="k">harness</span>: <span class="s">claude</span>, <span class="k">model</span>: <span class="s">opus</span> }
-
-${sh('wisp init', 'a .wisp/ folder in this repo')}
-${sh('wisp plan', 'what applying it would change')}
-${sh('wisp apply -f .wisp/wisp.yml')}`,
-      })}
-    </div>
-
-    <div class="pillar" id="run">
-      <div>
-        <p class="eyebrow">2 · Run</p>
-        <h2>Every harness, any machine, from anywhere</h2>
-        <p class="muted">Start a task in one line. Wisp Agents runs the agent in its own worktree, streams what it does, and hands back a short report with the diff and the tests. The full transcript is always one click away.</p>
-        <ul>
-          <li>Follow up, queue the next step, or ask on the side with <code>btw</code> without stopping it.</li>
-          <li><b>Compare</b> two agents on the same task, or <b>try it two ways</b> on one.</li>
-          <li>Run it here, on your other computers over SSH, or in Wisp Agents Cloud.</li>
-        </ul>
-        <p><a href="/docs/guides/run/run-and-follow-up/">Run a task and follow up ${'→'}</a></p>
-      </div>
-      ${ways({
-        label: 'Start and ship a task',
-        desktop: `<ol><li>Press <kbd>N</kbd> for <b>New task</b>, pick the agent and model in its footer, type, <kbd>Enter</kbd>.</li><li>Answer its questions on the task page; reply below to follow up. <kbd>]</kbd> opens the side panel: Changes, PR, Shell, Preview.</li><li><b>Ship</b> (<kbd>S</kbd>) commits, pushes and opens the pull request.</li></ol><p class="small muted">In the browser it’s the same window, menus and keys.</p>${wayShot(deskShot('desktop-new-task', 'New task in the Wisp Agents desktop app: a prompt typed, with the mode, Claude Code and where it runs under it', { sizes: '(max-width: 880px) 90vw, 540px' }))}`,
-        phone: `<ol><li>In <b>Tasks</b>, tap <b>New task</b>, write what you want, send.</li><li>Answer its questions in the task; the reply bar follows up. Swipe a row right to mark it done.</li><li><b>⋯</b> (iPhone) or <b>⋮</b> (Android) → <b>Ship it…</b> opens the pull request.</li></ol>${wayShot(phoneShot('ios-list', 'The task list in the Wisp Agents iPhone app: tasks that need you, and tasks still working', { sizes: '200px' }), true)}`,
-        tui: `<ol><li><code>wisp tui</code>, <kbd>n</kbd> for a new task, <kbd>Enter</kbd> to send.</li><li><kbd>1</kbd>–<kbd>9</kbd> answers a question; <kbd>y</kbd> <kbd>a</kbd> <kbd>n</kbd> allow a tool.</li><li><code>/ship ship</code> opens the pull request; <kbd>d</kbd> shows the diff.</li></ol>`,
-        cli: `${sh('wisp "fix the flaky reconnect test"', 'runs in its own worktree')}
-${sh('wisp "add rate limiting to /login" --agent codex --effort high')}
-${sh('wisp "audit the auth flow" --compare claude,codex')}
-${sh('wisp attach last', 'follow it live; reply after')}
-${sh('wisp ship <id>', 'commit, push, open the PR')}`,
-      })}
-    </div>
-
-    <div class="pillar" id="track">
-      <div>
-        <p class="eyebrow">3 · Track</p>
-        <h2>Know why every line exists</h2>
-        <p class="muted">A repo built by agents should remember how it was built. Wisp Agents keeps each task in <code>.wisp/tasks</code>: what was asked, from which commit, what the agent said, the code it wrote.</p>
-        <ul>
-          <li><code>wisp blame</code> on a line, a file or a pull request gives the task and its ask.</li>
-          <li><code>wisp resume</code> picks last month’s task up on today’s code.</li>
-          <li>Tasks you ran in a harness outside Wisp Agents come in with <code>wisp adopt</code>.</li>
-        </ul>
-        <p><a href="/docs/guides/track/track-agent-work/">Track your agents’ work beside your code ${'→'}</a></p>
-      </div>
-      ${ways({
-        label: 'Find out why',
-        desktop: `<ol><li><kbd>⌘K</kbd> → <b>Repo history</b>: what agents did in this repo, from everyone who worked on it.</li><li>Open a task to read what was asked and its report; <b>Resume</b> carries it on, on today’s code.</li><li>Keep a task in the repo with <b>Track</b> in its <b>⋯</b> menu.</li></ol>${wayShot(deskShot('desktop-task', 'A task in the Wisp Agents desktop app: its turns, what was asked, and the report with the diff and the tests', { sizes: '(max-width: 880px) 90vw, 540px' }))}`,
-        phone: `<ol><li>Open a task to read what was asked, its turns and its report.</li><li><b>⋯</b> / <b>⋮</b> → <b>Rerun…</b> asks the same again; <b>Keep and copy ›</b> forks or shares it.</li><li>The repo’s full history is in the Desktop app, the TUI and the CLI.</li></ol>${wayShot(phoneShot('ios-task', 'A task in the Wisp Agents iPhone app: its turns, what was asked, and the report', { sizes: '200px' }), true)}`,
-        tui: `<ol><li><code>wisp tui</code>, then <kbd>g</kbd> <kbd>h</kbd> for the repo history view.</li><li><kbd>Enter</kbd> opens a task; <kbd>/</kbd> searches.</li><li>A task’s page says what it was asked and from which commit.</li></ol>`,
-        cli: `${sh('wisp blame src/sync/peers.ts:118', 'the task that wrote it, and what it was asked')}
-${sh("wisp blame '#812'", 'the tasks behind a pull request')}
-${sh('wisp log src/sync', 'the tasks that touched it, newest first')}
-${sh('wisp resume <id>', 'carry on, on today’s code')}
-${sh('wisp adopt --all --since 7d', 'sessions you ran outside wisp')}`,
-      })}
-    </div>
-  </section>
-
-  <section aria-labelledby="more-h">
-    <div class="sec-head">
-      <p class="eyebrow">Everything else</p>
-      <h2 id="more-h">One tool for the whole loop</h2>
-      <p>Every feature works from the desktop app, the phone app, the TUI and the CLI, and from your own agent through Wisp Agents’ MCP tools.</p>
-    </div>
-    <div class="grid">
-      ${[
-        ['Worktrees and pull requests', 'Each task on its own branch and worktree. See the changes, fix conflicts, ship and merge from Wisp Agents.', 'wisp ship <id> --draft', '/docs/guides/run/worktrees-and-shipping/'],
-        ['Compare and try it two ways', 'The same task on two agents side by side, or twice on one with one setting changed. Keep the better one.', 'wisp "…" --try skills=off', '/docs/guides/run/compare-and-try/'],
-        ['Goals and judges', 'Agents keep going until judges on other harnesses agree the goal is met.', 'wisp goal set <id> "tests pass"', '/docs/guides/run/goals/'],
-        ['Crew and check-ins', 'Named agents with a role, a kit and a schedule. They check in, pick up jobs and hand work to each other.', 'wisp crew assign <id> "review #812"', '/docs/guides/run/crew-and-check-ins/'],
-        ['Automations and triggers', 'Run a task on a schedule, on a GitHub event, when a goal is met, or when anything else happens.', 'wisp automations tasks', '/docs/guides/run/schedules-and-triggers/'],
-        ['Slack, Telegram, Discord, Linear…', 'Start tasks and talk to your crew from Slack, Telegram, Discord, ntfy, GitHub, Linear or email.', 'wisp help channels', '/docs/guides/run/from-slack-and-linear/'],
-        ['Review by another agent', 'Have a second harness read the diff before you do. Blind spots differ; so do the bugs they catch.', 'wisp help review', '/docs/guides/run/review-by-another-agent/'],
-        ['Long threads, fresh threads', 'Wisp Agents keeps a task’s Notes: goal, decisions, what failed. Start a fresh conversation from them when one wears out.', 'wisp fresh <id> --print', '/docs/guides/run/long-threads/'],
-        ['Machines, Grid and Cloud', 'Run on your other computers over SSH, put one on the Grid, or get your own Wisp Agents in the cloud.', 'wisp "…" --on studio', '/docs/guides/run/machines/'],
-        ['MCP from your harness', 'Your Claude Code or Codex can start Wisp Agents tasks, read results and talk to the crew, without leaving its chat.', 'wisp skill install --agent all', '/docs/guides/run/mcp-from-your-harness/'],
-        ['Budgets and usage', 'See your plan’s limits and what each task took. Hold work near the limit instead of hitting it.', 'wisp usage', '/docs/guides/run/budgets-and-usage/'],
-        ['Plugins', 'Everything in Wisp Agents is a plugin. Add a command, a pane, a channel or a theme with the same API the built-ins use.', 'wisp plugin new my-plugin', '/docs/plugins/make-wisp-your-own/'],
-      ].map(([t, p, c, h]) => `<div class="card"><h3>${esc(t)}</h3><p>${esc(p)}</p><pre><code>${esc(c)}</code></pre><a class="more" href="${h}">Read the guide <span aria-hidden="true">→</span></a></div>`).join('\n      ')}
-    </div>
-  </section>
-
-  <section id="apps" aria-labelledby="apps-h">
-    <div class="sec-head">
-      <p class="eyebrow">Apps</p>
-      <h2 id="apps-h">On your desk, and in your pocket</h2>
-      <p>The same Wisp Agents, everywhere: a fast native window on your computer, and apps for your phone so a question from an agent never waits for you to get back.</p>
-    </div>
-    <div class="apps">
-      <div class="app-card desk">
-        <h3>Desktop app</h3>
-        <p class="muted">For macOS, Windows and Linux. Every task in one window, your shortcuts, notifications when an agent needs you. It updates itself.</p>
-        <div class="dl">
-          <a class="btn primary" href="${DL}/wisp-mac-arm64.dmg" data-dl="mac-arm64">${DL_ICON}macOS</a>
-          <a class="btn ghost" href="${DL}/wisp-windows-x64-setup.exe" data-dl="win-x64">Windows</a>
-          <a class="btn ghost" href="${DL}/wisp-linux-x64.deb" data-dl="linux-deb">Linux</a>
-        </div>
-        <p class="small muted" style="margin:0">Intel Mac, Arm and AppImage builds on the <a href="/app.html#desktop">download page</a>.</p>
-        <div class="app-shots">${deskShot('desktop-org', 'The crew’s Org page in the Wisp Agents desktop app: who hands work to whom', { sizes: '(max-width: 880px) 92vw, 540px' })}</div>
-      </div>
-      <div class="app-card" id="phone">
-        <h3>Phone apps</h3>
-        <p class="muted">For iPhone and Android, built for each. Answer an agent’s question, check a report, start a task from the train. Both are out now.</p>
-        ${waitlistForm('home')}
-        <div class="app-shots">
-          ${phoneShot('ios-list', 'The task list in the Wisp Agents iPhone app', { sizes: '210px' })}
-          ${phoneShot('android-task', 'A finished task’s report in the Wisp Agents Android app', { sizes: '210px' })}
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section aria-labelledby="speed-h">
-    <div class="sec-head">
-      <p class="eyebrow">Speed is a feature</p>
-      <h2 id="speed-h">Fast enough to forget it’s there</h2>
-      <p>One Rust binary runs the server, the CLI, the TUI and the built-in plugins; a small Solid app sits on top. Speed budgets fail the build, so they stay met.</p>
-    </div>
-    <div class="stats">
-      <div class="stat"><b>55 ms</b><span>from a cold start to the first answer, with 5,000 tasks</span></div>
-      <div class="stat"><b>0.95 ms</b><span>to read the first page of a 5,000-task list</span></div>
-      <div class="stat"><b>103 ms</b><span>for an agent’s step to reach every connected app (p99), 10 tasks running</span></div>
-      <div class="stat"><b>102 MB</b><span>of memory at rest, holding 5,000 tasks</span></div>
-    </div>
-    <p class="muted small" style="margin-top:14px">Measured on 19 November 2026 on an Apple M2 (macOS 15.6) with the repo’s <code>spikes/server-budgets</code>: <code>wisp serve</code> in its release build on 5,000 seeded tasks, fake agents, no network; each time the median of 5 rounds (cold start: 5 restarts a round; the stream: 4 clients, 2,400 steps). The same budgets gate every pull request on Linux, where the numbers are higher.</p>
-  </section>
-
-  <section id="cloud" aria-labelledby="cloud-h">
-    <div class="pillar">
-      <div>
-        <p class="eyebrow">Wisp Agents Cloud &amp; Grid</p>
-        <h2 id="cloud-h">Agents that keep working when your laptop sleeps</h2>
-        <p class="muted">Wisp Agents Cloud gives you your own instance on a server, signed in with GitHub or Google. Put your own computers on it too, and reach all of them from any browser or your phone. No SSH, no open ports. Or run a Grid on your own server for your team.</p>
-        <p><a class="btn ghost" href="/cloud.html">About Wisp Agents Cloud ${ARROW}</a></p>
-      </div>
-      ${ways({
-        label: 'Reach this computer from anywhere',
-        desktop: `<ol><li>Settings → <b>Machines</b> → <b>Reach this computer from anywhere</b> → <b>Sign in</b> (or Home’s tip → <b>Set up</b>).</li><li>Sign in with GitHub or Google.</li><li>Open your grid address from any browser or phone.</li></ol>${wayShot(deskShot('desktop-machines', 'Settings → Machines in the Wisp Agents desktop app: SSH, Tailscale, and Reach this computer from anywhere', { sizes: '(max-width: 880px) 90vw, 540px' }))}`,
-        phone: `<ol><li>Open the <b>Computers</b> tab.</li><li><b>Continue with GitHub</b> or <b>Continue with Google</b>.</li><li>Your cloud instance and the computers on it show there; tap one to open its tasks.</li></ol>`,
-        tui: `<ol><li><kbd>g</kbd> <kbd>m</kbd> for machines; <kbd>c</kbd> connects one.</li><li>From the reply box: <code>/grid-client signin --add-computer</code>.</li></ol>`,
-        cli: `${sh('wisp cloud signin', 'Wisp Agents Cloud, or: wisp cloud signin <your grid>')}
-${sh('wisp computer on', 'this computer on the grid')}
-${sh('wisp ls --on cloud')}
-${sh('wisp grid serve', 'run a Grid on your own server')}`,
-      })}
-    </div>
-  </section>
-
-  <section id="hubs" aria-labelledby="hubs-h">
-    <div class="pillar">
-      <div>
-        <p class="eyebrow">Team hubs</p>
-        <h2 id="hubs-h">Your team’s agents, deployed like infrastructure</h2>
-        <p class="muted">A team gets its own Wisp Agents on the Grid: a hub where its shared agents and triggers run, day and night. Declare them in a folder in your repo, plan every pull request and deploy every merge with a deploy key. Invite people with a link, and each opens the hub with their role: from the browser, the desktop app, the TUI or the CLI. Connect the grid’s GitHub App for the team’s repos; secrets stay on the grid, and each job can run in a sandbox of its own.</p>
-        <p class="muted">Your people sign in with your own identity provider (Okta, Microsoft Entra, Google Workspace, ADFS: OIDC or SAML), with roles from its groups; SCIM adds and removes them at once, and owners read who did what in the team’s audit log.</p>
-        <p><a class="btn ghost" href="/docs/guides/declare/team-hubs/">Set up a team hub ${ARROW}</a> <a class="btn ghost" href="/docs/guides/declare/pr-reviewer/">Your own PR reviewer ${ARROW}</a> <a class="btn ghost" href="/docs/guides/declare/team-sign-in/">SSO, SAML and SCIM ${ARROW}</a></p>
-      </div>
-      ${ways({
-        label: 'A hub for your team',
-        desktop: `<ol><li>On your grid: <b>Teams</b> → <b>New team</b>. The team gets its hub, at its own address.</li><li><b>Invite links</b> for your people; <b>Deploy keys</b> for CI; <b>GitHub</b> to connect the team’s repos; <b>Secrets</b> for its sign-ins.</li><li>In the app, the hub is one more machine (<b>Acme hub</b>), and its tasks are in your list.</li></ol>`,
-        phone: `<ol><li>Open your grid in the phone’s browser → <b>Teams</b>.</li><li>Pick the team → <b>Open the hub</b>: the same Wisp Agents, as you, with your role.</li></ol>`,
-        tui: `<ol><li><kbd>g</kbd> <kbd>m</kbd> for machines: the hub is there as <b>Acme hub</b>.</li><li>Or open it whole: <code>wisp tui --on "Acme hub"</code>.</li></ol>`,
-        cli: `${sh('wisp team new acme')}
-${sh('wisp team invite acme member 5', 'a link for five people')}
-${sh('wisp grid init acme ops/hub', 'projects, agents, triggers')}
-${sh('wisp grid deploy ops/hub')}
-${sh('wisp team key acme ci', 'a deploy key for CI')}
-${sh('wisp team sso acme set sso.json', 'your identity provider: OIDC or SAML')}
-${sh('wisp ls --on "Acme hub"')}`,
-      })}
-    </div>
-  </section>
-
-  <section id="demo" aria-labelledby="demo-h">
-    <div class="pillar">
-      <div>
-        <p class="eyebrow">Book a demo</p>
-        <h2 id="demo-h">See Wisp Agents on your team’s work</h2>
-        <p class="muted">Thirty minutes with the people who build it, on a call. Bring a repo and the agents you use; we’ll show you how it fits.</p>
-        <p><a class="btn primary" href="${DEMO_URL}" target="_blank" rel="noopener" data-cta="demo-section">Pick a time ${ARROW}</a></p>
-      </div>
-      <div class="card demo-card">
-        <h3>What we’ll cover</h3>
-        <ul>
-          <li>Your agents running in parallel, on a repo like yours.</li>
-          <li>Agents, projects and triggers declared as code, deployed to a team hub.</li>
-          <li>Every line traced back to the task and the prompt that wrote it.</li>
-          <li>Wisp Agents Cloud, your own Grid, SSO and SCIM.</li>
-        </ul>
-        <p class="muted small">30 minutes · video call · you get a calendar invite with the link</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="faq" aria-labelledby="faq-h">
-    <div class="sec-head center" style="text-align:center"><p class="eyebrow">Questions</p><h2 id="faq-h">Frequently asked</h2></div>
-    <div class="faq">
-      ${FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n      ')}
-    </div>
-  </section>
-
-  <section class="close" aria-labelledby="close-h">
-    <h2 id="close-h">Declare. Run. Track.</h2>
-    <p class="lede">Your agents write the code. Wisp Agents keeps them busy, checks their work and remembers why.</p>
-    ${homeDownload('close')}
-    ${phoneCta('close')}
-  </section>
-</div>`;
+function landing(field) {
+  const body = homeBody(field, { REPO, DL, GRID, DEMO_URL, OS_ICON, SEND_ICON, FAQ, esc, shot, DESK, PHONE, sh, waitlistForm });
   const homeDesc = 'Wisp Agents is an open-source app, TUI and CLI to run Claude Code, Codex and Cursor in parallel, declare agents as code, and track every line they write.';
   return page({
     path: '/',
@@ -894,6 +602,11 @@ ${sh('wisp ls --on "Acme hub"')}`,
     description: homeDesc,
     body,
     main: '',
+    css: HOME_CSS,
+    bodyClass: 'home',
+    image: '/assets/og-home.jpg',
+    imageAlt: 'Your coding agents, as code: the Wisp Agents spirits over a marsh at dusk, where every flower is a commit',
+    head: homeHead(fieldVersion(DOCS, field)),
     schema: [
       { '@type': 'WebSite', '@id': `${SITE}/#website`, url: `${SITE}/`, name: 'Wisp Agents', alternateName: ['wisp', 'wisp-agents'], description: homeDesc, publisher: { '@id': `${SITE}/#org` }, inLanguage: 'en' },
       { '@type': 'Organization', '@id': `${SITE}/#org`, name: 'Wisp Agents', alternateName: 'wisp', url: `${SITE}/`, email: 'hello@trywisp.dev', logo: { '@type': 'ImageObject', url: `${SITE}/assets/icon.png`, width: 1024, height: 1024 }, sameAs: [REPO, 'https://github.com/WispAgents', 'https://x.com/trywispagents', 'https://www.npmjs.com/package/wisp-agents', 'https://github.com/WispAgents/homebrew-tap'] },
@@ -1492,8 +1205,9 @@ function lastmod(files) {
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function build(out = DOCS) {
+  const field = fieldData(ROOT);
   const pages = [
-    { path: '/', file: 'index.html', html: landing(), sources: ['scripts/site.mjs', 'docs/site.css'], priority: '1.0' },
+    { path: '/', file: 'index.html', html: landing(field), sources: ['scripts/site.mjs', 'scripts/site-home.mjs', 'docs/site.css', 'docs/field.css', 'docs/assets/field'], priority: '1.0' },
     { path: '/app.html', file: 'app.html', html: appPage(), sources: ['scripts/site.mjs'], priority: '0.9' },
     { path: '/cloud.html', file: 'cloud.html', html: cloudPage(), sources: ['scripts/site.mjs'], priority: '0.8' },
     { path: '/agents/', file: 'agents/index.html', html: agentsIndex(), sources: ['scripts/site.mjs'], priority: '0.8' },
@@ -1512,6 +1226,7 @@ export function build(out = DOCS) {
     fs.mkdirSync(path.dirname(path.join(out, p.file)), { recursive: true });
     fs.writeFileSync(path.join(out, p.file), p.html);
   }
+  fs.writeFileSync(path.join(out, 'field.json'), JSON.stringify(field.commits)); // the home page's flowers
   fs.writeFileSync(path.join(out, 'llms.txt'), llmsTxt());
   fs.writeFileSync(path.join(out, 'robots.txt'), ROBOTS);
   const urls = pages.filter((p) => !p.noindex).map((p) => `  <url>\n    <loc>${SITE}${p.path}</loc>\n    <lastmod>${lastmod(p.sources)}</lastmod>\n    <priority>${p.priority}</priority>\n  </url>`);
