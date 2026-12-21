@@ -17,7 +17,7 @@ export interface Crate {
   /** plugins/<plugin>/<role> */
   plugin?: string;
   role?: CrateRole;
-  /** crates/* except the binary */
+  /** crates/* except the binary and wisp-view (what the frontends read, ADR-0226) */
   base: boolean;
   /** normal and build dependencies, by crate name (renames resolved) */
   deps: string[];
@@ -81,7 +81,7 @@ function readCrate(root: string, dir: string): Crate {
     if (!depLine.has(dep)) depLine.set(dep, i + 1);
   });
   const p = /^plugins\/([^/]+)\/(api|core|host|tui)$/.exec(dir);
-  const crate: Crate = { name, dir, base: /^crates\/[^/]+$/.test(dir) && dir !== 'crates/wisp', deps, devDeps, depLine };
+  const crate: Crate = { name, dir, base: /^crates\/[^/]+$/.test(dir) && dir !== 'crates/wisp' && dir !== 'crates/wisp-view', deps, devDeps, depLine };
   if (p?.[1] && p[2]) {
     crate.plugin = p[1];
     crate.role = p[2] as CrateRole;

@@ -1,0 +1,275 @@
+//! The connection to a wisp: the sync stream (`GET /api/events`) through the same machine the CLI and the TUI use
+//! ([`SyncClient`]), and commands (`POST /api/cmd`). It lives on its own threads; the UI thread only drains [`Link::take`].
+
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use rune::Waker;
+use serde_json::{Value, json};
+use wisp_protocol::{ClientMessage, EntityOp, Row};
+use wisp_sync::client::{Input, Options, Output, State, SyncClient};
+use wisp_sync::sse::{SseParser, decode_frame};
+
+/// What a command was for, so its answer lands where it was asked.
+#[derive(Debug, Clone, PartialEq)]
+pub enum For {
+    Agents,
+    Crew,
+    /// a new task: open it
+    Created,
+    /// a follow-up on this task, and the words to put back if it's refused
+    Sent(String, String),
+    /// a task leaving or coming back: its state before, put back if it's refused
+    Moved(String, Box<Value>),
+    Other,
+}
+
+#[derive(Debug)]
+pub enum News {
+    State(State),
+    Snapshot(String, Vec<Row>),
+    Ops(Vec<EntityOp>),
+    /// the text an agent is writing now (never stored)
+    Live(Value),
+    Answer(For, Result<Value, String>),
+}
+
+enum In {
+    Watch(String, bool),
+    Cmd(String, Value, For),
+    Chunk(u64, Vec<u8>),
+    Ended(u64),
+}
+
+#[derive(Default)]
+struct Out {
+    news: Vec<News>,
+    waker: Option<Waker>,
+}
+
+/// The UI's end: say what to follow and what to do, take what came.
+#[derive(Clone)]
+pub struct Link {
+    tx: Sender<In>,
+    out: Arc<Mutex<Out>>,
+}
+
+fn put(out: &Mutex<Out>, news: News) {
+    let mut o = out.lock().unwrap_or_else(PoisonError::into_inner);
+    o.news.push(news);
+    if let Some(w) = o.waker.clone() {
+        drop(o);
+        w();
+    }
+}
+
+/// A key no other command has: the time and a counter (a command is run once per key, so a resend is safe).
+fn fresh_key() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    let t = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    format!("native-{t:x}-{:x}-{:x}", std::process::id(), N.fetch_add(1, Ordering::Relaxed))
+}
+
+impl Link {
+    /// Connects to the wisp at `url` and follows `topics`.
+    pub fn open(url: &str, topics: &[&str]) -> Self {
+        let (tx, rx) = channel();
+        let out = Arc::new(Mutex::new(Out::default()));
+        let topics: Vec<String> = topics.iter().map(|t| (*t).to_owned()).collect();
+        let (url, back, o) = (url.trim_end_matches('/').to_owned(), tx.clone(), out.clone());
+        std::thread::spawn(move || Wire::new(url, back, o).run(&rx, topics));
+        Self { tx, out }
+    }
+
+    /// A link to nowhere: tests and the speed check hand the app its news themselves.
+    pub fn offline() -> Self {
+        let (tx, _) = channel();
+        Self { tx, out: Arc::default() }
+    }
+
+    pub fn waker(&self, w: &Waker) {
+        let mut o = self.out.lock().unwrap_or_else(PoisonError::into_inner);
+        let waiting = !o.news.is_empty();
+        o.waker = Some(w.clone());
+        drop(o);
+        if waiting {
+            w();
+        }
+    }
+
+    /// Another frame after `secs` even if nothing comes (a toast that has to go).
+    pub fn wake_in(&self, secs: u64) {
+        let out = self.out.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(secs));
+            let w = out.lock().unwrap_or_else(PoisonError::into_inner).waker.clone();
+            if let Some(w) = w {
+                w();
+            }
+        });
+    }
+
+    pub fn take(&self) -> Vec<News> {
+        std::mem::take(&mut self.out.lock().unwrap_or_else(PoisonError::into_inner).news)
+    }
+
+    pub fn watch(&self, topic: String, on: bool) {
+        let _ = self.tx.send(In::Watch(topic, on));
+    }
+
+    pub fn cmd(&self, cmd: &str, args: Value, why: For) {
+        let _ = self.tx.send(In::Cmd(cmd.to_owned(), args, why));
+    }
+}
+
+struct Wire {
+    url: String,
+    id: String,
+    agent: ureq::Agent,
+    tx: Sender<In>,
+    out: Arc<Mutex<Out>>,
+    sync: SyncClient,
+    parser: SseParser,
+    /// which opened stream counts: a late chunk of the one before is dropped
+    stream: u64,
+    start: Instant,
+    retry: Option<Instant>,
+    posts: Sender<ClientMessage>,
+}
+
+impl Wire {
+    fn new(url: String, tx: Sender<In>, out: Arc<Mutex<Out>>) -> Self {
+        let id = fresh_key();
+        let agent: ureq::Agent =
+            ureq::Agent::config_builder().http_status_as_error(false).timeout_connect(Some(Duration::from_secs(5))).build().into();
+        // subs and unsubs keep their order, so one thread posts them
+        let (posts, rx) = channel::<ClientMessage>();
+        let (a, to, client) = (agent.clone(), format!("{url}/api/events"), id.clone());
+        std::thread::spawn(move || {
+            for m in rx {
+                let _ = a
+                    .post(&to)
+                    .header("x-wisp-client", &client)
+                    .config()
+                    .timeout_global(Some(Duration::from_secs(20)))
+                    .build()
+                    .send_json(&m);
+            }
+        });
+        let sync = SyncClient::new(Options::new("local", id.clone(), env!("CARGO_PKG_VERSION")));
+        Self { url, id, agent, tx, out, sync, parser: SseParser::new(), stream: 0, start: Instant::now(), retry: None, posts }
+    }
+
+    fn now(&self) -> i64 {
+        i64::try_from(self.start.elapsed().as_millis()).unwrap_or(i64::MAX)
+    }
+
+    fn step(&mut self, input: Input) {
+        let now = self.now();
+        let outs = self.sync.handle(input, now);
+        self.carry(outs);
+    }
+
+    fn run(mut self, rx: &Receiver<In>, topics: Vec<String>) {
+        for topic in topics {
+            self.step(Input::Subscribe { topic, passive: false });
+        }
+        self.step(Input::Open);
+        loop {
+            let got = match self.retry {
+                Some(at) => rx.recv_timeout(at.saturating_duration_since(Instant::now())),
+                None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match got {
+                Ok(In::Watch(topic, true)) => self.step(Input::Subscribe { topic, passive: false }),
+                Ok(In::Watch(topic, false)) => self.step(Input::Unsubscribe { topic, passive: false }),
+                Ok(In::Cmd(cmd, args, why)) => self.cmd(cmd, args, why),
+                Ok(In::Chunk(n, bytes)) if n == self.stream => {
+                    for e in self.parser.push(&bytes) {
+                        if let Some((id, messages)) = decode_frame(&e) {
+                            self.step(Input::Frame { id, messages });
+                        }
+                    }
+                }
+                Ok(In::Ended(n)) if n == self.stream => self.step(Input::Lost),
+                Ok(_) => {}
+                Err(RecvTimeoutError::Timeout) => {
+                    self.retry = None;
+                    self.step(Input::Open);
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    }
+
+    fn carry(&mut self, outs: Vec<Output>) {
+        for o in outs {
+            match o {
+                Output::Request { params } => self.open(&params),
+                Output::Send(m) => {
+                    let _ = self.posts.send(m);
+                }
+                Output::Snapshot { topic, rows, .. } => put(&self.out, News::Snapshot(topic, rows)),
+                Output::EntityOps { ops, .. } => put(&self.out, News::Ops(ops)),
+                Output::Notice(n) if n.kind == "live" => put(&self.out, News::Live(n.data)),
+                Output::State { state, .. } => put(&self.out, News::State(state)),
+                Output::Retry { at } => {
+                    self.retry = Some(self.start + Duration::from_millis(u64::try_from(at).unwrap_or(0)));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn open(&mut self, params: &BTreeMap<String, String>) {
+        self.stream += 1;
+        self.parser = SseParser::new();
+        let (n, tx, agent, url) = (self.stream, self.tx.clone(), self.agent.clone(), format!("{}/api/events", self.url));
+        let params = params.clone();
+        std::thread::spawn(move || {
+            let mut req = agent.get(&url).header("accept", "text/event-stream");
+            for (k, v) in &params {
+                req = req.query(k, v);
+            }
+            if let Ok(res) = req.call()
+                && res.status().is_success()
+            {
+                let mut body = res.into_body().into_reader();
+                let mut buf = vec![0_u8; 64 * 1024];
+                while let Ok(len) = body.read(&mut buf) {
+                    if len == 0 || tx.send(In::Chunk(n, buf[..len].to_vec())).is_err() {
+                        break;
+                    }
+                }
+            }
+            let _ = tx.send(In::Ended(n));
+        });
+    }
+
+    fn cmd(&self, cmd: String, args: Value, why: For) {
+        let (agent, out, url, client) = (self.agent.clone(), self.out.clone(), format!("{}/api/cmd", self.url), self.id.clone());
+        std::thread::spawn(move || {
+            let r = agent
+                .post(&url)
+                .header("idempotency-key", fresh_key())
+                .header("x-wisp-client", client)
+                .config()
+                .timeout_global(Some(Duration::from_secs(60)))
+                .build()
+                .send_json(json!({ "cmd": cmd, "args": args }));
+            let answer = match r {
+                Err(_) => Err("wisp isn't answering.".to_owned()),
+                Ok(mut res) => match res.body_mut().read_json::<Value>() {
+                    Ok(v) if v.get("ok") == Some(&Value::Bool(true)) => Ok(v.get("result").cloned().unwrap_or(Value::Null)),
+                    Ok(v) => Err(v.pointer("/error/message").and_then(Value::as_str).unwrap_or("That didn't work.").to_owned()),
+                    Err(_) => Err("wisp's answer couldn't be read.".to_owned()),
+                },
+            };
+            put(&out, News::Answer(why, answer));
+        });
+    }
+}

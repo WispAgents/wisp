@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 use wisp_protocol::{Change, EntityOp, Row};
 
-use super::model::s;
+use crate::model::s;
 
 /// Setting key keeping your manual task order across active sections (`Needs you`, `Working`, `Scheduled`, `For later`).
 pub const TASK_ORDER: &str = "runtime.taskOrder";
@@ -414,7 +414,7 @@ mod tests {
     use wisp_protocol::{Change, EntityOp, PatchOp, Row, Topic};
 
     use super::*;
-    use crate::tui::model::Tasks;
+    use crate::model::Tasks;
 
     /// The list topic's rows as the server sends them: hot columns at the top, `cwd` in `body`, the list's own
     /// fields in `summary`. The sidebar reads all three, and a patch to the summary moves a task between sections.

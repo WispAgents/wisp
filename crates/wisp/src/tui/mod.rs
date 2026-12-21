@@ -16,10 +16,9 @@ mod feed_draw;
 pub mod follow;
 pub mod keys;
 pub mod mention;
-pub mod model;
+pub use wisp_view::{model, sections};
 pub mod palette;
 pub mod sandbox;
-pub mod sections;
 pub mod thread;
 pub mod views;
 

@@ -1,0 +1,16 @@
+[package]
+name = "wisp-view"
+description = "what wisp's Rust frontends know, from the sync stream: the task list in its sections and an open task's transcript, shared by the TUI and the native app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+wisp-protocol.workspace = true
+wisp-runtime-api.workspace = true
+
+[lints]
+workspace = true

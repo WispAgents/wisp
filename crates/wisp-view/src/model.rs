@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 use wisp_protocol::{Change, EntityOp, Row};
 
-pub use super::sections::{Project, Projects, Section, TASK_ORDER, list_row, move_step, move_to_top, parse_task_order, reset_order};
-use super::sections::{later, project_of_row, truthy};
+pub use crate::sections::{Project, Projects, Section, TASK_ORDER, list_row, move_step, move_to_top, parse_task_order, reset_order};
+use crate::sections::{later, project_of_row, truthy};
 
 pub fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or_default()
@@ -55,6 +55,9 @@ pub struct Tasks {
 /// The settings the transcript reads (ADR-0221: the feed's density and whether a finished turn keeps its thoughts).
 pub const CHAT_KEYS: [&str; 2] = ["settings.chatFeed", "settings.chatThinking"];
 
+/// A task's section, whether it's another's helper, its project, and where it sorts in the section.
+pub type Place = (Section, bool, Option<String>, (usize, i64, i64));
+
 /// Where a section's tasks sort (sections.ts): Needs you asking first then the latest, Working in launch order (the
 /// list doesn't reshuffle on every tool call), Waiting soonest first (then the latest), For later latest saved first, the rest latest.
 fn sort_key(sec: Section, id: &str, t: &Value, order: &[String]) -> (usize, i64, i64) {
@@ -71,6 +74,14 @@ fn sort_key(sec: Section, id: &str, t: &Value, order: &[String]) -> (usize, i64,
 }
 
 impl Tasks {
+    /// All that decides where a task is in [`Self::ordered`]: the same before and after a change, nothing moved.
+    pub fn place(&self, id: &str) -> Option<Place> {
+        let t = self.rows.get(id)?;
+        let sec = Section::of(t);
+        let sub = truthy(t, "parentId") || truthy(t, "parent_id");
+        Some((sec, sub, project_of_row(t, &self.projects.list).map(|p| p.id.clone()), sort_key(sec, id, t, &self.order)))
+    }
+
     /// The tasks in their sections, in the GUI's order: subagents left out (they sit under their lead), and with
     /// `project` only that project's (None: every project).
     pub fn ordered(&self, project: Option<&str>) -> Vec<(Section, &String, &Value)> {
@@ -81,11 +92,7 @@ impl Tasks {
             .filter(|(_, t)| project.is_none_or(|p| project_of_row(t, &self.projects.list).is_some_and(|x| x.id == p)))
             .map(|(id, t)| (Section::of(t), id, t))
             .collect();
-        v.sort_by(|a, b| {
-            a.0.cmp(&b.0)
-                .then_with(|| sort_key(a.0, a.1, a.2, &self.order).cmp(&sort_key(b.0, b.1, b.2, &self.order)))
-                .then_with(|| a.1.cmp(b.1))
-        });
+        v.sort_by_cached_key(|(sec, id, t)| (*sec, sort_key(*sec, id, t, &self.order), *id));
         v
     }
 
@@ -353,6 +360,16 @@ impl Transcript {
         let mut t: Vec<Value> = self.rows.iter().filter(|((e, _), _)| e == "turn").map(|(_, v)| merged(v)).collect();
         t.sort_by_key(|v| v.get("idx").and_then(Value::as_i64).unwrap_or(0));
         t
+    }
+
+    /// Some turn is here without its answer and steps (a window's older ones): `session:<id>/all` brings them.
+    pub fn has_stubs(&self) -> bool {
+        self.rows.iter().any(|((e, _), v)| e == "turn" && is_stub(v))
+    }
+
+    /// One turn, by its id: what changed is read alone, not the whole transcript.
+    pub fn turn(&self, id: &str) -> Option<Value> {
+        self.rows.get(&("turn".to_owned(), id.to_owned())).map(merged)
     }
 
     /// A turn's steps, in order: `(seq, step)`.

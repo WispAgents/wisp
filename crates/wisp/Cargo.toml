@@ -91,6 +91,7 @@ update = ["dep:wisp-update"]
 wisp-kernel.workspace = true
 wisp-api.workspace = true
 wisp-protocol.workspace = true
+wisp-view.workspace = true
 wisp-store.workspace = true
 wisp-runtime-api.workspace = true
 wisp-proc = { workspace = true, optional = true }

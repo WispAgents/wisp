@@ -1,0 +1,285 @@
+//! One task: what you asked, the steps while it works (folded once it ends), and the answer in prose.
+
+use rune::{El, col, el, row, text};
+use rune_kit::markdown::Markdown;
+use serde_json::Value;
+use wisp_runtime_api::feed::{Row, RowKind};
+use wisp_runtime_api::feed_reduce::Reducer;
+use wisp_runtime_api::feed_words::{Mark, duration, said};
+use wisp_view::model::s;
+use wisp_view::sections::Section;
+
+use super::{COLUMN, Look, ago, blocks, button, header, ic, icon_button, key_hint, plus_minus, prompt};
+use crate::icons;
+use crate::state::{App, Turn};
+use crate::theme;
+
+pub fn view(app: &App, id: &str, l: &Look) -> El {
+    let Some(t) = app.task(id) else {
+        let c = col().w_full().child(super::words(
+            "gone",
+            if app.loaded { "This task isn't here any more." } else { "Opening" },
+            theme::BODY,
+            l.t.mut_,
+        ));
+        return col().w_full().h_full().child(header(None, Vec::new(), l)).child(super::column("task", c, l));
+    };
+    let mut acts: Vec<El> = plus_minus(t, l).filter(|_| !l.phone).into_iter().collect();
+    let gone = matches!(Section::of(t), Section::Done | Section::Archived | Section::Later);
+    let idv = id.to_owned();
+    if gone {
+        acts.push(button("bring", "Bring back", false, l).on_press(move |s: &mut App| s.bring_back(&idv)));
+    } else if l.phone {
+        let other = idv.clone();
+        acts.push(icon_button("later", &icons::LATER, "For later", l).on_press(move |s: &mut App| s.later(&other)));
+        acts.push(icon_button("settle", &icons::CHECK, "Settle", l).on_press(move |s: &mut App| s.settle(&idv)));
+    }
+    let mut c = col().w_full();
+    if app.turns.is_empty() {
+        c = c.child(super::words("opening", "Opening", theme::BODY, l.t.mut_));
+    }
+    if let Some(a) = app.open.as_ref().and_then(wisp_view::model::Transcript::ask) {
+        c = c.child(
+            col()
+                .key("ask")
+                .w_full()
+                .mt(20.0)
+                .gap(12.0)
+                .child(text(a.question).font(theme::STRONG).color(l.t.ink).wrap().w_full())
+                .child(answers(app, id, Some(&a.id), &a.options, l)),
+        );
+    }
+    let ended = app.open.as_ref().is_some_and(|o| o.running().is_none());
+    if ended && !gone && !l.phone {
+        let (a, b) = (id.to_owned(), id.to_owned());
+        c = c.child(
+            row()
+                .key("away")
+                .w_full()
+                .mt(26.0)
+                .gap(8.0)
+                .child(button("settle", "Settle", false, l).child(key_hint("E", l)).on_press(move |s: &mut App| s.settle(&a)))
+                .child(button("later", "For later", false, l).child(key_hint("L", l)).on_press(move |s: &mut App| s.later(&b))),
+        );
+    }
+    let pad = if l.phone { 18.0 } else { 24.0 };
+    // one turn a row, built only while it's on screen; what follows the last turn is the last row
+    let look = *l;
+    let place = move |x: El| row().w_full().justify_center().child(x.w_full().max_w(COLUMN + pad * 2.0).px(pad));
+    let turns = col().key("turns").w_full().growth(rune::GrowthSpec::default()).virtual_rows(
+        app.turns.len(),
+        TURN_H,
+        turn_key,
+        move |s: &App, i| {
+            let Some(turn) = s.turns.get(i) else { return el() };
+            let task = s.draft_key().to_owned();
+            place(turn_view(s, &task, turn, i + 1 == s.turns.len(), &look))
+        },
+    );
+    let feed = col()
+        .key(format!("feed-{id}"))
+        .grow(1.0)
+        .min_h(0.0)
+        .w_full()
+        .scroll(rune::ScrollSpec::stick_bottom())
+        .child(turns)
+        .child(row().w_full().justify_center().child(c.max_w(COLUMN + pad * 2.0).px(pad).pb(36.0)));
+    col().w_full().h_full().child(header(Some(s(t, "title")), acts, l)).child(feed).child(prompt::view(app, Some(id), l))
+}
+
+/// A turn's height until it has been laid out once.
+const TURN_H: f32 = 260.0;
+
+fn turn_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
+    s.turns.get(i).map_or_else(|| format!("gone-{i}").into(), |t| t.id.as_str().into())
+}
+
+fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
+    let mut c = col().key(format!("turn-{}", turn.id)).w_full().mt(14.0).child(asked(app, turn, l));
+    let Some(o) = &app.open else { return el() };
+    let (reducer, rows) = turn.feed(o);
+    let live = !matches!(turn.status.as_str(), "done" | "error" | "stopped" | "");
+    // the feed carries the answer too, unless this turn came as a stub (its words only)
+    let prose_in_rows = rows.iter().any(|r| matches!(r.kind, RowKind::Answer | RowKind::Prose));
+    // the wisp gives a finished answer as blocks, its words among them as markdown and in their place: then the feed's
+    // own copy of those words isn't drawn too
+    let whole = turn.blocks.iter().any(|b| s(b, "type") == "markdown");
+    for r in rows {
+        if whole && matches!(r.kind, RowKind::Answer | RowKind::Prose) && is_answer(turn, reducer, r) {
+            continue;
+        }
+        c = c.child(row_view(app, turn, reducer, r, 0, l));
+    }
+    if !live && !whole && !prose_in_rows && !turn.answer.is_empty() {
+        c = c.child(prose(&format!("answer-{}", turn.id), &turn.answer, false, l));
+    }
+    if let Some(x) = app.open.as_ref().and_then(|o| o.live.as_ref()).filter(|x| live && last && !x.thinking && !x.ended) {
+        c = c.child(prose("live", &crate::state::without_blocks(&x.text), true, l));
+    }
+    if live && rows.is_empty() {
+        c = c.child(
+            row()
+                .key("starting")
+                .mt(14.0)
+                .gap(11.0)
+                .center_y()
+                .child(super::ring(12.0, l))
+                .child(text("Reading your message").font(theme::ROW).color(l.t.mut_)),
+        );
+    }
+    if turn.status == "error" {
+        c = c.child(super::words("failed", "It stopped before it finished.", theme::ROW, l.t.bad).mt(10.0));
+    }
+    for (i, b) in turn.blocks.iter().enumerate() {
+        c = c.child(blocks::view(id, b, i, last, l));
+    }
+    c
+}
+
+fn is_answer(turn: &Turn, reducer: &Reducer, r: &Row) -> bool {
+    said(reducer, r, turn.took).is_some_and(|w| crate::state::without_blocks(&w.text) == turn.answer)
+}
+
+/// Your words, and what they ran on: that line is there only while the pointer (or a finger) is on them.
+fn asked(app: &App, turn: &Turn, l: &Look) -> El {
+    let on = app.hover.as_deref() == Some(turn.id.as_str());
+    let (a, b, d) = (turn.id.clone(), turn.id.clone(), turn.id.clone());
+    let (agent, model) = app.named(&turn.by.agent, &turn.by.model);
+    let computer = if turn.by.computer.is_empty() { "This computer".to_owned() } else { turn.by.computer.clone() };
+    let mut by = vec![agent];
+    by.extend([model, computer].into_iter().filter(|x| !x.is_empty()));
+    let time = if turn.by.at > 0 { format!("{} ago", ago(turn.by.at)).replace("now ago", "now") } else { String::new() };
+    by.push(time);
+    by.retain(|x| !x.is_empty());
+    let said = text(turn.prompt.clone()).font(theme::BODY).color(l.t.ink).wrap().selectable(true).max_lines(14);
+    col()
+        .key("asked")
+        .w_full()
+        .items_end()
+        .child(
+            el().key("words")
+                .max_w(COLUMN * 0.84)
+                .px(16.0)
+                .py(10.0)
+                .radius(16.0)
+                .fill(l.t.up)
+                .child(said)
+                .on_hover_change(move |s: &mut App, inside: bool, _: &mut rune::Tx| {
+                    if inside {
+                        s.hover = Some(a.clone());
+                    } else if s.hover.as_deref() == Some(b.as_str()) {
+                        s.hover = None;
+                    }
+                })
+                .on_press(move |s: &mut App| s.hover = if s.hover.as_deref() == Some(d.as_str()) { None } else { Some(d.clone()) }),
+        )
+        // its room is always there, so nothing moves when it shows
+        .child(
+            row()
+                .h(24.0)
+                .center_y()
+                .px(6.0)
+                .opacity(if on { 1.0 } else { 0.0 })
+                .child(text(by.join(", ")).font(theme::SMALL).color(l.t.mut_).truncate()),
+        )
+}
+
+fn prose(key: &str, words: &str, streaming: bool, l: &Look) -> El {
+    el().key(key.to_owned()).w_full().mt(8.0).child(
+        Markdown::new(words.to_owned())
+            .key(format!("md-{key}"))
+            .streaming(streaming)
+            .selectable(true)
+            .scroll_wide(true)
+            .style(crate::reading(l.t.dark))
+            .build(&crate::kit(l.t.dark))
+            .w_full(),
+    )
+}
+
+fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &Look) -> El {
+    let Some(w) = said(reducer, r, turn.took) else { return el().key(format!("none-{}", r.id)) };
+    match w.mark {
+        Mark::Prose => return prose(&format!("p-{}-{}", turn.id, r.id), &crate::state::without_blocks(&w.text), false, l),
+        Mark::Reply => {
+            return el()
+                .key(format!("r-{}", r.id))
+                .self_end()
+                .mt(8.0)
+                .px(16.0)
+                .py(10.0)
+                .radius(16.0)
+                .fill(l.t.up)
+                .child(text(w.text).font(theme::BODY).color(l.t.ink).wrap());
+        }
+        _ => {}
+    }
+    let open = app.opened.contains(&(turn.id.clone(), r.id));
+    let folded = r.kind == RowKind::Worked;
+    let more = !r.children.is_empty() || w.body.is_some();
+    let mark = match w.mark {
+        Mark::Running => super::ring(12.0, l),
+        Mark::Done => ic(&icons::CHECK, 14.0, l.t.mut_),
+        Mark::Failed | Mark::Warn => ic(&icons::X, 14.0, l.t.bad),
+        Mark::Interrupted => ic(&icons::STOP, 14.0, l.t.mut_),
+        _ => el().size(4.0, 4.0).radius(2.0).fill(l.t.mut_),
+    };
+    let tone = if w.mark == Mark::Running { l.t.ink } else { l.t.mut_ };
+    let mut line = row().key("line").w_full().min_h(if l.phone { 40.0 } else { 30.0 }).gap(10.0).center_y();
+    if !folded {
+        line = line.child(el().size(16.0, 16.0).center().child(mark));
+    }
+    line = line.child(text(w.text).font(theme::ROW).color(tone).shrink().truncate());
+    if let Some(n) = w.note.filter(|n| !n.is_empty()) {
+        line = line.child(text(n).font(theme::SMALL).color(l.t.mut_).shrink().truncate());
+    }
+    if more {
+        let k = (turn.id.clone(), r.id);
+        line = line
+            .child(ic(&icons::CHEV, 13.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
+            .role("button")
+            .focusable(true)
+            .on_press(move |s: &mut App| {
+                if !s.opened.remove(&k) {
+                    s.opened.insert(k.clone());
+                }
+            });
+    }
+    let mut c = col().key(format!("row-{}", r.id)).w_full().mt(if folded { 6.0 } else { 0.0 }).child(line);
+    if open && depth < 4 {
+        let mut inner = col().key("inner").w_full().pl(if folded { 0.0 } else { 26.0 });
+        for x in &r.children {
+            inner = inner.child(row_view(app, turn, reducer, x, depth + 1, l));
+        }
+        if let Some(b) = w.body {
+            inner = inner.child(text(b).font(theme::ROW).color(l.t.mut_).wrap().w_full().selectable(true));
+        }
+        c = c.child(inner);
+    }
+    c
+}
+
+pub fn options_of(ask: &Value) -> Vec<String> {
+    ask.get("options")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|o| o.as_str().map_or_else(|| s(o, "label").to_owned(), str::to_owned))
+        .filter(|o| !o.is_empty())
+        .collect()
+}
+
+/// A question's answers: the first is the one filled in.
+pub fn answers(_app: &App, id: &str, ask: Option<&str>, options: &[String], l: &Look) -> El {
+    let mut r = row().key("answers").w_full().gap(8.0).flex_wrap();
+    for (i, o) in options.iter().enumerate() {
+        let (id, ask, say) = (id.to_owned(), ask.map(str::to_owned), o.clone());
+        r = r.child(button(&format!("answer-{i}"), o, i == 0, l).on_press(move |s: &mut App| s.answer(&id, ask.as_deref(), &say)));
+    }
+    r
+}
+
+/// "Worked for 8m", for a turn whose steps aren't here yet.
+pub fn took(ms: i64) -> String {
+    format!("Worked for {}", duration(ms))
+}

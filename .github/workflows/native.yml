@@ -1,0 +1,40 @@
+name: native
+
+# The native app (apps/native, ADR-0226) is a cargo workspace of its own, so the suite never builds it: here, when it
+# or what it reads changes, it's formatted, linted and its tests pass.
+on:
+  pull_request:
+    paths: ['apps/native/**', 'crates/wisp-view/**', '.github/workflows/native.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/native
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/native/target
+          key: native-${{ runner.os }}-${{ hashFiles('apps/native/Cargo.lock') }}
+          restore-keys: native-${{ runner.os }}-
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test -p wisp-native --lib --locked

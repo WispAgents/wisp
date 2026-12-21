@@ -1,0 +1,215 @@
+//! The screens. Each takes the state and returns what to draw; every number is the mock's.
+
+pub mod blocks;
+pub mod home;
+pub mod lists;
+pub mod prompt;
+pub mod side;
+pub mod task;
+
+use rune::{Beat, Cx, Easing, El, Icon, Sequence, Spring, TextStyle, col, el, icon, row, text};
+use serde_json::Value;
+use wisp_view::model::{s, updated};
+
+use crate::icons;
+use crate::state::{App, Page, now_ms};
+use crate::theme::{self, Theme};
+
+/// Below this width it's a phone: one page at a time, the list in a drawer, finger-sized rows.
+pub const PHONE: f32 = 760.0;
+/// The reading column.
+pub const COLUMN: f32 = 696.0;
+
+/// What a screen needs besides the state.
+#[derive(Clone, Copy)]
+pub struct Look {
+    pub t: Theme,
+    pub phone: bool,
+    pub width: f32,
+    pub height: f32,
+    pub top: f32,
+    pub bottom: f32,
+}
+
+pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    // a row that left with the focus must not hand it to the prompt box: E, L and N would be typed instead
+    cx.no_focus_rescue();
+    let (width, height) = cx.window_size();
+    let phone = width < PHONE;
+    let [top, _, bottom, _] = cx.safe_area();
+    let t = Theme::of(app.dark.unwrap_or_else(|| cx.system_dark()));
+    let look = Look { t, phone, width, height, top: if phone { top } else { top.max(28.0) }, bottom: bottom.max(cx.keyboard_inset()) };
+    let page = match &app.page {
+        Page::Home => home::view(app, &look),
+        Page::New => home::new_task(app, &look),
+        Page::Task(id) => task::view(app, id, &look),
+        Page::Crew => lists::crew(app, &look),
+        Page::Later => lists::later(app, &look),
+        Page::Settled => lists::settled(app, &look),
+    };
+    let mut root = el().w_full().h_full().fill(t.bg);
+    if !phone {
+        root = root.child(side::view(app, &look));
+    }
+    root = root.child(col().key("page").grow(1.0).min_w(0.0).h_full().child(page));
+    if phone && app.drawer {
+        root = root.child(
+            el().key("veil")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(rune::Color::BLACK.alpha(0.45))
+                .on_press(|s: &mut App| s.drawer = false),
+        );
+        root = root.child(side::view(app, &look).absolute(0.0, 0.0));
+    }
+    if let Some(toast) = &app.toast {
+        root = root.child(toast_view(toast, &look));
+    }
+    root
+}
+
+fn toast_view(toast: &crate::state::Toast, l: &Look) -> El {
+    let mut r = row()
+        .key("toast")
+        .role("status")
+        .center_y()
+        .gap(18.0)
+        .px(16.0)
+        .h(42.0)
+        .radius(10.0)
+        .max_w(l.width - 32.0)
+        .fill(l.t.ink)
+        .shadow(6.0, 24.0, l.t.shade)
+        .child(text(toast.text.clone()).font(theme::ROW).color(l.t.bg).truncate());
+    if toast.undo.is_some() {
+        r = r.child(text("Undo").key("undo").role("button").font(theme::ROW_B).color(l.t.bg).on_press(App::undo));
+    }
+    row()
+        .key("toast-place")
+        .absolute(0.0, l.height - 192.0 - l.bottom)
+        .w_full()
+        .h(42.0)
+        .justify_center()
+        .child(r.motion(Spring::new(0.25, 0.0)))
+}
+
+pub fn ic(i: &'static Icon, size: f32, c: rune::Color) -> El {
+    icon(i, size).color(c)
+}
+
+/// A square button that is only an icon; `label` is what a screen reader says.
+pub fn icon_button(key: &str, i: &'static Icon, label: &str, l: &Look) -> El {
+    let side = if l.phone { 44.0 } else { 34.0 };
+    el().key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .size(side, side)
+        .center()
+        .radius(8.0)
+        .hover_fill(l.t.hov)
+        .child(ic(i, 17.0, l.t.mut_))
+}
+
+/// A worded button: quiet, or filled for the one thing to do.
+pub fn button(key: &str, label: &str, main: bool, l: &Look) -> El {
+    let (bg, fg) = if main { (l.t.ink, l.t.bg) } else { (l.t.up, l.t.ink) };
+    let b = row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .h(if l.phone { 44.0 } else { 34.0 })
+        .px(14.0)
+        .gap(9.0)
+        .center()
+        .radius(8.0)
+        .fill(bg);
+    let b = if main { b } else { b.hover_fill(l.t.hov) };
+    b.child(text(label.to_owned()).font(theme::ROW_B).color(fg))
+}
+
+pub fn key_hint(k: &str, l: &Look) -> El {
+    text(k.to_owned()).font(theme::SMALL).color(l.t.mut_)
+}
+
+/// The one mark a task has: amber asks, a turning ring works, green finished, red failed.
+pub fn dot(t: &Value, l: &Look) -> El {
+    match s(t, "state") {
+        "running" | "starting" | "queued" => ring(12.0, l),
+        "waiting" | "asking" => mark(l.t.ask),
+        "error" => mark(l.t.bad),
+        "review" => mark(l.t.fin),
+        _ => mark(l.t.line),
+    }
+}
+
+/// Something is going on: a ring with a gap, turning.
+pub fn ring(size: f32, l: &Look) -> El {
+    static TURN: [Beat; 2] = [Beat::new(0.0).easing(Easing::LINEAR), Beat::new(1.1).rotate(std::f32::consts::TAU).easing(Easing::LINEAR)];
+    el().size(size, size).child(ic(&icons::RING, size, l.t.run).key("ring").sequence(Sequence::new(&TURN).repeating().fps(24.0)))
+}
+
+fn mark(c: rune::Color) -> El {
+    el().size(12.0, 12.0).center().child(el().size(8.0, 8.0).radius(4.0).fill(c))
+}
+
+/// How long ago, as short as it gets: now, 4m, 3h, 2d.
+pub fn ago(at: i64) -> String {
+    let m = (now_ms() - at).max(0) / 60_000;
+    match m {
+        0 => "now".to_owned(),
+        1..60 => format!("{m}m"),
+        60..1440 => format!("{}h", m / 60),
+        _ => format!("{}d", m / 1440),
+    }
+}
+
+pub fn when(t: &Value, l: &Look) -> El {
+    text(ago(updated(t))).font(theme::SMALL.features("'tnum' 1")).color(l.t.mut_)
+}
+
+pub fn plus_minus(t: &Value, l: &Look) -> Option<El> {
+    let n = |k: &str| t.pointer(k).and_then(Value::as_i64).unwrap_or(0);
+    let (a, d) = (n("/changed/plus"), n("/changed/minus"));
+    (a + d > 0).then(|| {
+        row()
+            .gap(6.0)
+            .child(text(format!("+{a}")).font(theme::CODE).color(l.t.fin))
+            .child(text(format!("\u{2212}{d}")).font(theme::CODE).color(l.t.bad))
+    })
+}
+
+/// A page's scrolling middle, its text in one reading column.
+pub fn column(key: &str, inner: El, l: &Look) -> El {
+    let pad = if l.phone { 18.0 } else { 24.0 };
+    col().key(key).grow(1.0).min_h(0.0).w_full().scroll(rune::ScrollSpec::default()).child(
+        row()
+            .w_full()
+            .justify_center()
+            .child(inner.w_full().max_w(COLUMN + pad * 2.0).px(pad).pt(if l.phone { 10.0 } else { 26.0 }).pb(40.0)),
+    )
+}
+
+/// The bar over a page: on phones the way to the list, then the title and its actions.
+pub fn header(title: Option<&str>, actions: Vec<El>, l: &Look) -> El {
+    let mut r = row()
+        .key("header")
+        .window_drag()
+        .w_full()
+        .center_y()
+        .gap(8.0)
+        .px(if l.phone { 8.0 } else { 24.0 })
+        .pt(if l.phone { l.top } else { 10.0 })
+        .min_h(if l.phone { 52.0 + l.top } else { 52.0 });
+    if l.phone {
+        r = r.child(icon_button("nav", &icons::MENU, "Tasks", l).on_press(|s: &mut App| s.drawer = true));
+    }
+    r = r.child(text(title.unwrap_or_default().to_owned()).font(theme::HEAD).color(l.t.ink).grow(1.0).truncate());
+    r.children(actions)
+}
+
+pub fn words(key: &'static str, body: impl Into<String>, style: TextStyle, c: rune::Color) -> El {
+    text(body.into()).key(key).font(style).color(c).wrap().w_full()
+}

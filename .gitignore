@@ -18,6 +18,7 @@ docs/crew/
 
 # Rust build output of the Tauri shell
 desktop/src-tauri/target/
+apps/native/target/
 # per-agent target dirs some sessions make in the checkout (target-agents/ reached 87 GB), and Claude Code's worktrees
 /target-*/
 /.claude/worktrees/

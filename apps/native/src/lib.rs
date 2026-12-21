@@ -1,0 +1,81 @@
+//! wisp's native app (ADR-0226): the calm design drawn with Rune, on the desktop and on phones. It is a client like the
+//! TUI: every row comes from the sync stream, every change is a command.
+
+pub mod icons;
+pub mod link;
+pub mod logos;
+pub mod state;
+pub mod theme;
+pub mod ui;
+
+use rune::{AppSpec, Key, KeyEvent, Tx};
+use rune_kit::Kit;
+
+use state::{App, Page};
+
+/// The kit's own components (markdown, the spinner) in wisp's colours.
+pub fn kit(dark: bool) -> Kit {
+    let t = theme::Theme::of(dark);
+    let mut k = Kit::neutral(dark);
+    k.c.page = t.bg;
+    k.c.text_base = t.ink;
+    k.c.text_muted = t.mut_;
+    k.c.border_base = t.line;
+    k
+}
+
+/// How an answer reads: the page's own body size, headings a step above it.
+pub fn reading(dark: bool) -> rune_kit::markdown::MarkdownStyle {
+    let h = |size: f32, lh: f32| rune::TextStyle::new(size, 600.0).lh(lh).tracking(-0.2);
+    rune_kit::markdown::MarkdownStyle::from_kit(&kit(dark))
+        .body_font(theme::BODY)
+        .heading_font(1, h(20.0, 27.0))
+        .heading_font(2, h(18.0, 25.0))
+        .heading_font(3, h(16.0, 24.0))
+        .heading_font(4, h(15.0, 23.0))
+        .code_block_font(theme::CODE)
+}
+
+/// Single keys, only while nothing is being typed. Caught before the prompt box, which otherwise takes any letter.
+fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
+    let typing = tx.text_focused();
+    let open = match &s.page {
+        Page::Task(id) => Some(id.clone()),
+        _ => None,
+    };
+    if e.is_command('n') {
+        s.go(Page::New);
+        tx.focus("prompt", false);
+        return true;
+    }
+    match &e.key {
+        Key::Escape if s.pop.is_some() => s.pop = None,
+        Key::Escape if s.drawer => s.drawer = false,
+        Key::Escape if s.page != Page::Home => s.go(Page::Home),
+        Key::Text(t) if !e.mods.cmd && !typing => match (t.as_str(), open) {
+            ("n", _) => {
+                s.go(Page::New);
+                tx.focus("prompt", false);
+            }
+            ("e", Some(id)) => s.settle(&id),
+            ("l", Some(id)) => s.later(&id),
+            _ => return false,
+        },
+        _ => return false,
+    }
+    true
+}
+
+pub fn app() -> rune::App<App> {
+    rune::App::new(spec()).on_key_capture(on_key)
+}
+
+fn spec() -> AppSpec<App> {
+    AppSpec {
+        min_size: Some((360.0, 480.0)),
+        families: ("system-ui", "ui-monospace"),
+        setup: Some(|s, waker| s.link.waker(&waker)),
+        poll: Some(|s, _, _| s.poll()),
+        ..AppSpec::new("wisp", (1280.0, 820.0), App::start, ui::view)
+    }
+}

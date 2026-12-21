@@ -1,0 +1,47 @@
+# wisp as a native app (ADR-0226): one Rune app for the desktop, iPhone and Android, a sync client of any wisp like the
+# TUI. Its own workspace, as desktop/src-tauri is: Rune is a large, pinned git dependency the server's build never needs.
+[workspace]
+
+[package]
+name = "wisp-native"
+description = "wisp's native app for the desktop and phones, drawn with Rune"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+# pre-release: one pinned rev for every Rune line, bumped on purpose in its own PR
+rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767", default-features = false, features = ["markdown", "syntax"] }
+serde_json = "1"
+# blocking HTTP on the app's own threads (the stream and the commands), so the app carries no async runtime of its own
+ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
+wisp-protocol = { path = "../../crates/wisp-protocol" }
+wisp-runtime-api = { path = "../../plugins/runtime/api" }
+wisp-sync = { path = "../../crates/wisp-sync" }
+wisp-view = { path = "../../crates/wisp-view" }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# the workspace's own rules (../../Cargo.toml): this one can't inherit them
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+must_use_candidate = "allow"
+similar_names = "allow"
+# a view reads its state, its look and its transaction as `s`, `l` and `tx`, as Rune's own docs do
+many_single_char_names = "allow"
+
+[profile.release]
+lto = "thin"
+strip = true

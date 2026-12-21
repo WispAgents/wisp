@@ -29,6 +29,8 @@ wisp-kernel = { path = "crates/wisp-kernel" }
 wisp-store = { path = "crates/wisp-store" }
 wisp-sync = { path = "crates/wisp-sync" }
 wisp-protocol = { path = "crates/wisp-protocol" }
+# the task list and transcript every Rust frontend folds from the sync stream (ADR-0226): the TUI and the native app
+wisp-view = { path = "crates/wisp-view" }
 wisp-proc = { path = "crates/wisp-proc" }
 wisp-cloudsign = { path = "crates/wisp-cloudsign" }
 wisp-api = { path = "crates/wisp-api" }

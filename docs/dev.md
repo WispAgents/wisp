@@ -179,6 +179,18 @@ Each skill is in `.claude/skills/<name>/SKILL.md`. Any agent can read them.
 - **record-decision**: a decision that changes the architecture gets an ADR in `docs/adr/`, in the same PR.
 - **release**: bump the workspace version and `npm/wisp-agents/package.json`; `release.yml` publishes.
 
+### The native app
+
+`apps/native` (ADR-0226) is a cargo workspace of its own, so run cargo inside it. The first build compiles Rune and
+takes a few minutes.
+
+```sh
+cd apps/native
+WISP_URL=http://127.0.0.1:4800 cargo run     # the app on your dev wisp; without WISP_URL, the installed one on :4477
+cargo test -p wisp-native --lib
+cargo run --release --example speed          # its speed budgets; exits 1 when one is over
+```
+
 ## 5. Troubleshooting
 
 - **The build is slow, or the disk is full:** each worktree builds into its own `target/` unless you set
