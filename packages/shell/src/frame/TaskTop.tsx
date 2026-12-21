@@ -23,7 +23,7 @@ const PhoneTaskBar = lazy(() => import('./PhoneHead.tsx').then((m) => ({ default
 /** The head; `screen` says a terminal task's CLI has the body (the head then spans the page). */
 export function TaskTop(props: { readonly p: TaskPage; readonly s: () => SessionRow; readonly screen: () => boolean }): JSX.Element {
   const {
-    shell, t, key, run, chat, detailsOpen, setDetailsOpen, phoneBar, leave, nav, side, sideNewest, steps,
+    shell, t, key, beside, run, chat, detailsOpen, setDetailsOpen, phoneBar, leave, nav, side, sideNewest, steps,
     stepTo, diff, more, onMore, headBar,
   } = props.p;
   const { menu, when } = props.p.r;
@@ -45,7 +45,8 @@ export function TaskTop(props: { readonly p: TaskPage; readonly s: () => Session
       fallback={
     <>
     <TaskHead
-      actions={<TaskHeadSlot id={key} session={() => s() as never} form="full" />}
+      // beside the open task: what plugins put here opens beside that one, so it stays on the task's own page
+      actions={beside ? undefined : <TaskHeadSlot id={key} session={() => s() as never} form="full" />}
       title={s().title}
       color={color()}
       project={place().name || undefined}
@@ -55,10 +56,11 @@ export function TaskTop(props: { readonly p: TaskPage; readonly s: () => Session
       closeLabel={t('shell.task.close')}
       {...(leave && { onBack: leave, backLabel: t('shell.home.back') })}
       // a task's own window (ADR-0211): ✕ closes the window, the main window still has the task
-      onClose={() => (shell.taskWindow ? window.close() : shell.navigate({ t: 'home' }))}
-      trail={trail()}
+      onClose={() => (beside ? shell.navigate({ t: 'closeSide' }) : shell.taskWindow ? window.close() : shell.navigate({ t: 'home' }))}
+      trail={beside ? [] : trail()} // its main task is the page beside it
       trailLabel={t('shell.task.lineage')}
       onRename={(title) => void run(rename, { id: key, title }).catch(() => undefined)}
+      {...(beside && { onExpand: () => shell.navigate({ t: 'openTask', id: key as never }), expandLabel: t('shell.task.expand') })}
       onPanel={sideNewest}
       panelOn={nav().side.kind !== 'none'}
       bar={headBar(s())}

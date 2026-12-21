@@ -16,7 +16,8 @@ import { assertNever, type CrewId, type ExtensionId, type Json, type SessionId }
 export type Layout = 'split' | 'stack';
 export type Main = { kind: 'home' } | { kind: 'task'; id: SessionId } | { kind: 'crew'; id: CrewId } | { kind: 'view'; id: ExtensionId; params: Json };
 /** `changes` with `file`: that file of the task's folder in the file view (Back goes to Changes). Additive (2026-11-11). */
-export type Side = { kind: 'none' } | { kind: 'changes'; id: SessionId; file?: string } | { kind: 'shell' | 'pr' | 'preview'; id: SessionId } | { kind: 'view'; id: ExtensionId };
+/** `task`: another task's own page beside the open one (`/side`, ADR-0224): it goes when the open task changes. Additive (2026-12-21). */
+export type Side = { kind: 'none' } | { kind: 'task'; id: SessionId } | { kind: 'changes'; id: SessionId; file?: string } | { kind: 'shell' | 'pr' | 'preview'; id: SessionId } | { kind: 'view'; id: ExtensionId };
 export type Overlay = { kind: 'viewer' | 'dialog' | 'sheet'; id: ExtensionId; params: Json };
 
 export type Nav = {
@@ -89,6 +90,8 @@ export function initialNav(width: number, splitAt?: number): Nav {
 }
 
 const sideTask = (s: Side): SessionId | undefined => (s.kind === 'changes' || s.kind === 'shell' || s.kind === 'pr' || s.kind === 'preview' ? s.id : undefined);
+/** the pane is bound to the open task, not to a task of its own: a view, or a task beside it */
+const besideTask = (s: Side): SessionId | undefined => (s.kind === 'task' ? s.id : undefined);
 const mainTask = (m: Main): SessionId | undefined => (m.kind === 'task' ? m.id : undefined);
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -103,12 +106,25 @@ export function sameNav(a: Nav, b: Nav): boolean {
  */
 function toMain(nav: Nav, main: Main): Nav {
   const st = sideTask(nav.side);
-  const side = main.kind !== 'task' || (st !== undefined && st !== mainTask(main)) ? NO_SIDE : nav.side;
+  // a task beside the open one belongs there: any other task (itself too, opened as the page) leaves it behind
+  const strayed = besideTask(nav.side) !== undefined && mainTask(nav.main) !== mainTask(main);
+  const side = main.kind !== 'task' || strayed || (st !== undefined && st !== mainTask(main)) ? NO_SIDE : nav.side;
   if (same(nav.main, main) && same(nav.side, side) && nav.overlays.length === 0) return nav;
   return { ...nav, main, side, overlays: [] };
 }
 
+/** The side a URL may ask for beside `main`: none on Home, a task only beside another task. */
+export function keptSide(main: Main, side: Side): Side {
+  if (side.kind === 'none') return side; // the same object: nothing dropped
+  if (main.kind === 'home') return NO_SIDE;
+  const beside = besideTask(side);
+  return beside !== undefined && (main.kind !== 'task' || main.id === beside) ? NO_SIDE : side;
+}
+
 function toSide(nav: Nav, side: Side): Nav {
+  const beside = besideTask(side);
+  // beside a task only, never beside itself: from anywhere else it opens as the page
+  if (beside !== undefined && (nav.main.kind !== 'task' || nav.main.id === beside)) return toMain(nav, { kind: 'task', id: beside });
   const st = sideTask(side);
   // a task's pane opens beside that task: from anywhere else it brings the task along
   const main: Main = st !== undefined && mainTask(nav.main) !== st ? { kind: 'task', id: st } : nav.main;
@@ -128,7 +144,7 @@ function closeOverlay(nav: Nav, id: ExtensionId | undefined): Nav {
 /** The task leaves its list (done, archived, deleted): if it was open, Home (#354). */
 function leaveTask(nav: Nav, id: SessionId): Nav {
   const openMain = mainTask(nav.main) === id;
-  const openSide = sideTask(nav.side) === id;
+  const openSide = sideTask(nav.side) === id || besideTask(nav.side) === id;
   if (!openMain && !openSide) return nav;
   // a picked member's task: back to their page, where it was opened from (the rail stays on them)
   const away: Main = nav.pick ? { kind: 'crew', id: nav.pick } : HOME;
@@ -218,7 +234,7 @@ function step(nav: Nav, intent: Intent): Nav {
       return layout === nav.layout ? nav : { ...nav, layout };
     }
     case 'restore': {
-      const side = intent.to.main.kind === 'home' ? NO_SIDE : intent.to.side;
+      const side = keptSide(intent.to.main, intent.to.side);
       const next: Nav = { layout: nav.layout, main: intent.to.main, side, overlays: intent.to.overlays, ...(intent.to.pick !== undefined && { pick: intent.to.pick }) };
       return same(next, nav) ? nav : next;
     }

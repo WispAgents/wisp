@@ -400,9 +400,13 @@
     display: none;
   }
 
+  /* another task's page in the side panel (SideTask): the main pane's column */
+  [data-kit='side-task'] { height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line); }
+
   /* the wide pane (split.js pane-wide: the pane at least 860 × 520): the details as a column beside
      the turns, its actions one a row with their keys, the page centred past --read-w */
-  [data-kit='split-main'] {
+  [data-kit='split-main'],
+  [data-kit='side-task'] {
     container: pane / size;
   }
   @container pane (min-width: 860px) and (min-height: 520px) {

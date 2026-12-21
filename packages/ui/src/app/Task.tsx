@@ -11,6 +11,7 @@ import '../css/app-usage.css';
 import '../css/rate.css';
 import '../css/task-tint.css';
 export * from './TaskHead.tsx';
+export * from './SideTask.tsx';
 export * from './TaskDetails.tsx';
 export * from './TurnView.tsx';
 export type { CheckInRow, CheckInRunProps } from './CheckInRun.tsx';

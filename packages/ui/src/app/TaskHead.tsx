@@ -29,6 +29,9 @@ export interface TaskHeadProps {
   readonly onBack?: () => void;
   readonly onPanel?: () => void;
   readonly onClose?: () => void;
+  /** in the side panel, beside another task: opens this one as the page; in the panel button's place. Additive (2026-12-21). */
+  readonly onExpand?: () => void;
+  readonly expandLabel?: string;
   /** the side panel is open */
   readonly panelOn?: boolean;
   /** what plugins put in the head (v1 SLOTS split.head), before its own buttons */
@@ -239,9 +242,18 @@ export function TaskHead(props: TaskHeadProps): JSX.Element {
           <HeadPressed.Provider value={press}>{props.actions}</HeadPressed.Provider>
           <Show when={props.bar}>{(b) => <HeadBar items={b()} fold={fold()} />}</Show>
           <Show when={!props.onBack}>
-            <button type="button" data-kit="head-btn" data-side-toggle="" aria-label={props.panelLabel} title={props.panelLabel} aria-pressed={props.panelOn === true} onClick={() => props.onPanel?.()}>
-              <Icon name="panel" />
-            </button>
+            <Show
+              when={props.onExpand}
+              fallback={
+                <button type="button" data-kit="head-btn" data-side-toggle="" aria-label={props.panelLabel} title={props.panelLabel} aria-pressed={props.panelOn === true} onClick={() => props.onPanel?.()}>
+                  <Icon name="panel" />
+                </button>
+              }
+            >
+              <button type="button" data-kit="head-btn" data-part="split.expand" aria-label={props.expandLabel} title={props.expandLabel} onClick={() => props.onExpand?.()}>
+                <Icon name="expand" />
+              </button>
+            </Show>
             <button type="button" data-kit="head-btn" aria-label={props.closeLabel} title={props.closeLabel} onClick={() => props.onClose?.()}>
               <Icon name="x" />
             </button>

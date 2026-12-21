@@ -240,7 +240,8 @@ export function TaskDock(props: { readonly p: TaskPage; readonly s: () => Sessio
         <RunnerPicker
           open={runnerOpen()}
           onOpenChange={setPickingRunner}
-          anchor={() => document.querySelector('[data-part="composer.harness"]')}
+          // this page's own: a side discussion's box may be beside it
+          anchor={() => (input()?.closest('[data-kit="side-task"], [data-kit="split-main"]') ?? document).querySelector('[data-part="composer.harness"]')}
           back={input}
           peer={peer}
           defaultWord={(a) => defaultName(a, '')}

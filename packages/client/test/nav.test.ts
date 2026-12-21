@@ -115,6 +115,28 @@ test('overlays: a double open is one, closing by id closes what sits above it', 
   assert.deepEqual(run(stack, { t: 'closeOverlay' }).overlays, [viewer]);
 });
 
+test('/side: a task opens beside the open one, which stays; another task as the page leaves it behind', () => {
+  const beside = run(openT1, { t: 'openSide', side: { kind: 'task', id: T2 } });
+  assert.deepEqual(beside.main, { kind: 'task', id: T1 }, 'the main task stays where it is');
+  assert.deepEqual(beside.side, { kind: 'task', id: T2 });
+  assert.equal(run(beside, { t: 'openTask', id: T1 }), beside, 'the open task pressed again changes nothing');
+  assert.deepEqual(run(beside, { t: 'openTask', id: T2 }), { ...openT1, main: { kind: 'task', id: T2 } }, 'opened as the page: not beside itself');
+  assert.deepEqual(run(beside, { t: 'back' }), openT1);
+  assert.deepEqual(run(beside, { t: 'markDone', id: T2 }), openT1, 'done from the panel: the main task stays open');
+  assert.equal(run(beside, { t: 'home' }).side.kind, 'none');
+  // nothing to sit beside: it is the page
+  assert.deepEqual(run(wide, { t: 'openSide', side: { kind: 'task', id: T2 } }).main, { kind: 'task', id: T2 });
+  assert.equal(run(openT1, { t: 'openSide', side: { kind: 'task', id: T1 } }), openT1);
+});
+
+test('/side: the pane is in the address, and one beside itself or beside no task is dropped', () => {
+  const beside = run(openT1, { t: 'openSide', side: { kind: 'task', id: T2 } });
+  const { layout: _l, ...place } = beside;
+  assert.deepEqual(decodeNav(encodeNav(beside)), place);
+  const self = decodeNav(encodeNav({ ...beside, side: { kind: 'task', id: T1 } }));
+  assert.equal(run(wide, { t: 'restore', to: self }).side.kind, 'none');
+});
+
 // ---------- model: random intents keep the invariants ----------
 
 function randomIntent(r: ReturnType<typeof prng>): Intent {
@@ -126,6 +148,7 @@ function randomIntent(r: ReturnType<typeof prng>): Intent {
     { t: 'home' },
     { t: 'openSide', side: { kind: r.pick(['changes', 'shell', 'pr'] as const), id } },
     { t: 'openSide', side: { kind: 'view', id: 'shell-task.tab' as ExtensionId } },
+    { t: 'openSide', side: { kind: 'task', id } },
     { t: 'closeSide' },
     { t: 'openOverlay', overlay: r.pick([viewer, dialog]) },
     { t: 'closeOverlay' },
@@ -148,6 +171,7 @@ test('model: after any intents, a task pane sits beside its own task, a toast le
       if (next.side.kind === 'changes' || next.side.kind === 'shell' || next.side.kind === 'pr') {
         assert.deepEqual(next.main, { kind: 'task', id: next.side.id }, `seed ${seed}: ${intent.t}`);
       }
+      if (next.side.kind === 'task') assert.ok(next.main.kind === 'task' && next.main.id !== next.side.id, `seed ${seed}: ${intent.t} put a task beside itself or beside no task`);
       if (next.main.kind === 'home') assert.equal(next.side.kind, 'none', `seed ${seed}: ${intent.t} left a side pane on Home`);
       if (intent.t === 'openFromToast') assert.deepEqual(next.overlays, []);
       if (intent.t === 'rename') assert.equal(next, nav);

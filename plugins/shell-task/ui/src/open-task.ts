@@ -60,5 +60,6 @@ export function watchOpened(row: unknown): number {
 export function opensWatch(seen: number | undefined, now: number, side: { readonly kind: string; readonly id?: string }, stacked: boolean): boolean {
   if (seen === undefined || now <= seen || stacked) return false;
   if (side.kind === 'view' && side.id === WATCH_VIEW) return false;
-  return side.kind !== 'changes' && side.kind !== 'shell';
+  // nor over a side discussion being talked over
+  return side.kind !== 'changes' && side.kind !== 'shell' && side.kind !== 'task';
 }

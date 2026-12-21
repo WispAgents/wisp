@@ -157,7 +157,11 @@ export function SidePane(): JSX.Element {
           <PaneBoundary pane="side">
             <Switch>
               <Match when={s.kind === 'view' && s}>{(v) => <ViewOf kind={v().id} params={null} />}</Match>
-              <Match when={s.kind !== 'view' && s.kind !== 'none' && s}>
+              {/* a task beside the open one (/side): its own page, reply box and all (ADR-0224) */}
+              <Match when={s.kind === 'task' && s}>
+                {(v) => <TaskView id={v().id} beside />}
+              </Match>
+              <Match when={s.kind !== 'view' && s.kind !== 'none' && s.kind !== 'task' && s}>
                 {(p) => {
                   const id = p().id;
                   const session = useSession(() => id);

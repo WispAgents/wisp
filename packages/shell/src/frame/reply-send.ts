@@ -4,7 +4,7 @@
 // last the follow-up itself, its files uploaded first.
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
-import { createEffect, createMemo, createSignal, on, type Accessor } from 'solid-js';
+import { createEffect, createMemo, createSignal, on, untrack, type Accessor } from 'solid-js';
 import { entityKey, newRowId, uuidv7, type EntityKey, type PeerId } from '@wisp/client';
 import type { SendHold } from '../contract.ts';
 import { goalGate, goalWire, type DeclaredGoal } from './goal-gate.ts';
@@ -150,8 +150,8 @@ export function useReplySend(c: ReplySendCtx): {
       void run(btw, { id: key, question: q, tmp: uuidv7(), at: Date.now() }).catch(() => setText(`/btw ${q}`));
       return;
     }
-    // /side: a side discussion of its own beside this task (v1 side.js), never a follow-up into its conversation; its
-    // page opens at once, Starting… (orch #5)
+    // /side: a side discussion of its own beside this task (v1 side.js), never a follow-up into its conversation; it
+    // opens in the side panel, this task staying where it is (ADR-0224), or as the page where one pane fits; at once, Starting… (orch #5)
     const sq = sideAsk(text());
     if (sq !== undefined && !row()?.summary['sideOf']) {
       if (!sq) return void shell.toast.show(t('shell.side.empty'));
@@ -163,7 +163,7 @@ export function useReplySend(c: ReplySendCtx): {
       const at = Date.now();
       const open = (attachments: readonly Attachment[]): void => {
         run(sideStart, { id: sideId, main: key, text: stored, at, ...(attachments.length > 0 && { attachments }) }).catch(() => text() === '' && menu.restore(`/side ${stored}`));
-        shell.navigate({ t: 'openTask', id: sideId as never });
+        shell.navigate(untrack(shell.nav).layout === 'split' ? { t: 'openSide', side: { kind: 'task', id: sideId as never } } : { t: 'openTask', id: sideId as never });
       };
       if (files().length === 0) open([]);
       else void att.take().then(open);

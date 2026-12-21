@@ -236,10 +236,11 @@ export function startNotifier(d: NotifierDeps): () => void {
     return r?.body?.name ?? r?.name;
   };
   const viewing = (key: EntityKey, row: TaskRow): boolean => {
-    const main = d.nav?.().main;
+    const open = d.nav?.();
+    const main = open?.main;
     if (!(d.onScreen ?? d.focused)()) return false;
     // the task itself is open, or (a member's job) their thread is (v1: not while it's in view)
-    return (main?.kind === 'task' && main.id === (key as string)) || (!!row.crew?.id && main?.kind === 'crew' && bareId(String(main.id)) === row.crew.id);
+    return (main?.kind === 'task' && main.id === (key as string)) || (open?.side?.kind === 'task' && open.side.id === (key as string)) || (!!row.crew?.id && main?.kind === 'crew' && bareId(String(main.id)) === row.crew.id);
   };
   const tell = (key: EntityKey, n: Notice, row: TaskRow): void => {
     if (viewing(key, row)) return;

@@ -787,7 +787,7 @@ Source: `docs/v1-features.md` (each row's evidence and test). `[x]` built, `[ ]`
 - [x] F-comp-26: a follow-up, when I switch mode or harness in the reply box, then the next turn uses it and the box names it
 - [x] F-comp-27: a hand-off to another harness, when it continues, then my rules and effort go with it
 - [x] F-comp-28: a running task, when I type `/btw did you update the docs?`, then the agent answers on the side without stopping
-- [x] F-comp-29: a task, when I type `/side`, then a side discussion opens on its own page and can run commands in the task's folder
+- [x] F-comp-29: a task, when I type `/side`, then a side discussion opens beside the task (its own page where one pane fits, ADR-0224) and can run commands in the task's folder
 - [x] F-comp-30: the launcher, when I turn on vs and pick Codex and opencode, then the same task runs on each, shown as one task with a row per run and honest totals
 - [x] F-comp-31: a harness, when I click *Try it two ways*, then one task runs twice with one setting changed
 - [x] F-comp-32: the launcher, when I add subagents (a team), then the lead hands parts to other harnesses
