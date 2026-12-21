@@ -62,3 +62,19 @@ export function findingsText(by: string, pr: number, s: ReviewSection): string {
   if (s.unasked.length) out.push('', 'Not asked for (undo each one unless the task needs it, then say why):', ...s.unasked.map(line));
   return out.join('\n');
 }
+
+/** Where another harness's review of the PR's head stands: `none` never asked for, `stale` pushed to since, `other` the
+ *  row's review is of another of the task's PRs. */
+export function reviewStand(row: unknown, url: string): 'done' | 'running' | 'none' | 'stale' | 'failed' | 'other' {
+  const f = fieldsOf(row);
+  const own = (row as { pr?: { url?: string } } | undefined)?.pr?.url ?? f.pr?.url;
+  if (own !== undefined && own !== url) return 'other';
+  const r = f.review;
+  if (!r) return 'none';
+  if (r.status === 'running') return 'running';
+  if (r.status === 'failed') return 'failed';
+  return r.status === 'held' ? 'none' : r.current ? 'done' : 'stale';
+}
+
+/** Who reviewed, or is reviewing. */
+export const reviewBy = (row: unknown): string => fieldsOf(row).review?.by?.agent ?? '';

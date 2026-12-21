@@ -155,7 +155,8 @@ test('budgets: the ratchet is pinned here (lowering it is a deliberate edit, rai
   // ADR-0216: the grips and prompt menus are off the first screen (its first half); the task window frame is next
   assert.deepEqual(BUDGETS, { initialJsBr: 120 * KB, initialCssBr: 30.5 * KB });
   // ADR-0222: hashes blanked before brotli, the JS ratchets 3.8 KB lower for the same slack
-  assert.deepEqual(FIRST_SCREEN_BUDGETS, { desktop: { jsBr: Math.round(172.7 * KB), cssBr: 30.5 * KB }, phone: { jsBr: Math.round(162.7 * KB), cssBr: 41.5 * KB } });
+  // ADR-0225: phone JS 162.7 → 163.0
+  assert.deepEqual(FIRST_SCREEN_BUDGETS, { desktop: { jsBr: Math.round(172.7 * KB), cssBr: 30.5 * KB }, phone: { jsBr: 163 * KB, cssBr: 41.5 * KB } });
   for (const b of Object.values(FIRST_SCREEN_BUDGETS)) {
     assert.ok(b.jsBr >= BUDGETS.initialJsBr && b.cssBr >= BUDGETS.initialCssBr, 'a ratchet below the target is the target: lower BUDGETS instead');
   }

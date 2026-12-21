@@ -5,13 +5,12 @@
 // comes back. A refusal puts it back as it was, with the error. Without git, the edits wisp saw, per file.
 import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, untrack, type JSX } from 'solid-js';
 import { defineCommand, entityKey, ownerOf, type EntityKey, type SettingRow } from '@wisp/client';
-import { Button, ChangesList, CommentCard, Dialog, EmptyState, Inline, isEnvFile, rowKey, useShown, useSignal, type ChangeFile, type ChangeRow, type ChangesLabels, type StageState } from '@wisp/ui';
+import { Button, ChangesList, CommentCard, Dialog, EmptyState, Inline, isEnvFile, rowKey, useShown, useSignal, type ChangeFile, type ChangeNote, type ChangeRow, type ChangesLabels, type CommitProps, type StageState } from '@wisp/ui';
 import { openFinder } from './open-file.ts';
 import { added, commentStore, isLine, lineKey, lineLabel, placeOf, waiting } from '../comments.ts';
 import { isStub, keepTurnsWhole } from '@wisp/shell';
 import { useShell } from '../shell.ts';
 import { useTask } from '../task-context.tsx';
-import { setChangeStat } from './changes-stat.ts';
 import { baseName, revertAsk, undoSteps, type UndoStep } from './revert.ts';
 import { autoOpenable, changesOf, defaultOpen, editedOutside, envState, filesOf, hasOutsideFolder, isOutsidePath, relative, revealedOf, seenMasked, setRevealed, worktreeDir, ofTask, type ChangeTurn } from './changes.ts';
 import '../i18n/lazy.ts';
@@ -141,7 +140,29 @@ function seenFiles(
   }));
 }
 
-export function ChangesPane(): JSX.Element {
+/** What the page around the files reads off them. */
+export interface ChangesState {
+  readonly files: () => number;
+  /** nothing read yet */
+  readonly loading: () => boolean;
+  /** git's diff of the task's own worktree (else the edits wisp saw) */
+  readonly worktree: () => boolean;
+  /** files not committed, and how to commit them; none when nothing is */
+  readonly commit: () => (CommitProps & { readonly n: number }) | undefined;
+}
+
+export interface ChangesPaneProps {
+  /** what a reviewer said, by the file's path */
+  readonly notes?: (path: string) => readonly ChangeNote[];
+  readonly mark?: (path: string) => { readonly label: string; readonly tone: 'bad' | 'warn' } | undefined;
+  /** files opened from the start beside the usual ones: those a reviewer said something on */
+  readonly opens?: () => ReadonlySet<string>;
+  readonly onState?: (s: ChangesState) => void;
+  /** shown for no files, in place of the line that says so */
+  readonly empty?: JSX.Element;
+}
+
+export function ChangesPane(props: ChangesPaneProps = {}): JSX.Element {
   const shell = useShell();
   const task = useTask();
   const t = shell.t;
@@ -358,10 +379,14 @@ export function ChangesPane(): JSX.Element {
     if (!hasOutsideFolder(myTurns, task.id, cwd)) return fromGit;
     return [...fromGit, ...seenFiles(myTurns, task.id, cwd, maskOn(), revealed(), seenShown(), isOutsidePath)];
   });
-  // the side panel's Changes tab counts what this read found (UX 2026-11-18 #5)
-  createEffect(() => !git.loading && setChangeStat(task.key, { files: files().length }));
   // v1 opensNow (design/side-panel.md): all eligible files when ≤3, else only the first eligible (skipping generated, >300-row, viewed)
-  const openSet = createMemo(() => open() ?? defaultOpen(files(), viewed()));
+  const openSet = createMemo(() => {
+    const o = open();
+    if (o) return o;
+    const noted = props.opens?.();
+    const usual = defaultOpen(files(), viewed());
+    return noted?.size ? new Set([...usual, ...files().flatMap((f) => (noted.has(f.path) && !f.binary && !viewed().has(f.path) ? [f.path] : []))]) : usual;
+  });
   const isOpen = (p: string): boolean => openSet().has(p);
   const touch = (): Set<string> => new Set(openSet());
   const toggle = (p: string): void => {
@@ -469,6 +494,24 @@ export function ChangesPane(): JSX.Element {
       ),
     );
   };
+  const go = (file: string): void => shell.navigate({ t: 'openSide', side: { kind: 'changes', id: task.key as never, file } });
+  // a phone commits everything (UX 2026-11-18): staging is a desktop's
+  const menuOf = (path: string) => {
+    const st = shell.platform.phone ? undefined : files().find((f) => f.path === path)?.stage;
+    return [
+      ...(st === 'stage' || st === 'part' ? [{ value: 'stage', label: t('shell-task.changes.stage'), icon: 'plus' as const }] : []),
+      ...(st === 'staged' || st === 'part' ? [{ value: 'unstage', label: t('shell-task.changes.unstage'), icon: 'minus' as const }] : []),
+      ...(git() ? [{ value: 'edit', label: t('shell-task.changes.edit'), icon: 'pen' as const }] : []),
+      { value: 'copy', label: t('shell-task.changes.copyPath'), icon: 'copy' as const },
+      { value: 'revert', label: t('shell-task.changes.revertFile'), icon: 'replay' as const, danger: true },
+    ];
+  };
+  const onMenu = (path: string, v: string): void => {
+    if (v === 'stage' || v === 'unstage') onStage(path, v === 'unstage');
+    else if (v === 'edit') go(path);
+    else if (v === 'revert') askRevert(path);
+    else void shell.platform.copy(path);
+  };
   const changed = (): number => files().filter((f) => f.stage && f.stage !== 'none').length;
   const staged = (): number => files().filter((f) => f.stage === 'staged' || f.stage === 'part').length;
   const onCommit = (message: string): void => {
@@ -543,19 +586,20 @@ export function ChangesPane(): JSX.Element {
   // every file) at each label any row read, O(files²) when the list mounted (23 ms of 216 files' open, profiled)
   const labels = createMemo((): ChangesLabels => ({
       files: (n) => t(n === 1 ? 'shell-task.changes.file' : 'shell-task.changes.files', { n }),
-      vs: git() ? t('shell-task.changes.vs', { base: git()?.base ?? base() }) : t('shell-task.changes.seen'),
+      ...(!git() && { vs: t('shell-task.changes.seen') }),
       vsTitle: git() ? t('shell-task.changes.vsTitle', { base: git()?.base ?? base() }) : t('shell-task.changes.seenTitle'),
       ...(viewedOf() ? { viewedOf: viewedOf() as string } : {}),
       expandAll: t('shell-task.changes.expandAll'),
       collapseAll: t('shell-task.changes.collapseAll'),
       openFile: t('shell-task.changes.openFile'),
-      openFileTitle: t('shell-task.changes.openFileTitle'),
-      stage: t('shell-task.changes.stage'),
       part: t('shell-task.changes.part'),
       staged: t('shell-task.changes.stagedOne'),
+      added: t('shell-task.changes.added'),
+      deleted: t('shell-task.changes.deleted'),
+      renamed: t('shell-task.changes.renamed'),
+      listMore: t('shell-task.changes.listMore'),
       viewed: t('shell-task.changes.viewed'),
       viewedTitle: (on) => t(on ? 'shell-task.changes.viewedOn' : 'shell-task.changes.viewedOff'),
-      edit: t('shell-task.changes.edit'),
       more: t('shell-task.changes.more'),
       line: (n) => t('shell-task.changes.line', { n }),
       revert: t('shell-task.changes.revert'),
@@ -563,8 +607,6 @@ export function ChangesPane(): JSX.Element {
       stageHunk: t('shell-task.changes.stage'),
       unstageHunk: t('shell-task.changes.unstage'),
       unchanged: (n) => t(n === 1 ? 'shell-task.changes.unchangedOne' : 'shell-task.changes.unchanged', { n }),
-      commit: t('shell-task.changes.commit'),
-      commitPlaceholder: t('shell-task.changes.message'),
       envHidden: (name) => t('shell-task.changes.envHidden', { name }),
       envShown: (name) => t('shell-task.changes.envShown', { name }),
       reveal: t('shell-task.changes.reveal'),
@@ -573,9 +615,21 @@ export function ChangesPane(): JSX.Element {
         left > n ? t('shell-task.changes.showMoreOf', { n, left }) : t(n === 1 ? 'shell-task.changes.showMoreOne' : 'shell-task.changes.showMore', { n }),
       moreFiles: (n) => t(n === 1 ? 'shell-task.changes.moreFilesOne' : 'shell-task.changes.moreFiles', { n }),
   }));
+  const commitNow = createMemo((): (CommitProps & { readonly n: number }) | undefined =>
+    staging() && changed() > 0
+      ? {
+          n: changed(),
+          count: staged() ? t('shell-task.changes.staged', { n: staged() }) : t('shell-task.changes.commitsAll', { n: changed() }),
+          countTitle: staged() ? t('shell-task.changes.stagedTitle', { n: staged(), total: changed() }) : t('shell-task.changes.allTitle', { n: changed() }),
+          placeholder: raw()?.title || t('shell-task.changes.message'),
+          onCommit,
+        }
+      : undefined,
+  );
+  untrack(() => props.onState?.({ files: () => files().length, loading: () => git.loading && git() === undefined, worktree: () => staging() && !refused(), commit: commitNow }));
   return (
     <>
-    <Show when={files().length > 0} fallback={<ChangesEmpty loading={git.loading} {...(refused() && { refused: refused() as { code: string; message: string }, onRetry: () => void refetch() })} />}>
+    <Show when={files().length > 0} fallback={props.empty ?? <ChangesEmpty loading={git.loading} {...(refused() && { refused: refused() as { code: string; message: string }, onRetry: () => void refetch() })} />}>
       <ChangesList
         part={'side.changes panel.changes' as `${string}.${string}`}
         files={files()}
@@ -616,31 +670,13 @@ export function ChangesPane(): JSX.Element {
             },
           ),
         })}
-        onEdit={(file) => shell.navigate({ t: 'openSide', side: { kind: 'changes', id: task.key as never, file } })}
-        onStage={onStage}
+        {...(props.notes && { notes: props.notes })}
+        {...(props.mark && { mark: props.mark })}
         onHunkStage={onHunkStage}
         onRevertHunk={onRevertHunk}
         onReveal={onReveal}
         comment={commentProp}
-        fileMenu={(path) => ({
-          menu: {
-            items: [
-              { value: 'revert', label: t('shell-task.changes.revertFile'), icon: 'replay', danger: true },
-              { value: 'copy', label: t('shell-task.changes.copyPath'), icon: 'copy' },
-            ],
-            onSelect: (v: string) => (v === 'revert' ? askRevert(path) : void shell.platform.copy(path)),
-          },
-        })}
-        {...(staging() && changed() > 0
-          ? {
-              commit: {
-                count: staged() ? t('shell-task.changes.staged', { n: staged() }) : t('shell-task.changes.commitsAll', { n: changed() }),
-                countTitle: staged() ? t('shell-task.changes.stagedTitle', { n: staged(), total: changed() }) : t('shell-task.changes.allTitle', { n: changed() }),
-                placeholder: raw()?.title || t('shell-task.changes.message'),
-                onCommit,
-              },
-            }
-          : {})}
+        fileMenu={(path) => ({ menu: { items: menuOf(path), onSelect: (v: string) => onMenu(path, v) } })}
         labels={labels()}
       />
     </Show>

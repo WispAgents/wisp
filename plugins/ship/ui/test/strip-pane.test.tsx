@@ -49,6 +49,10 @@ test('the_pr_row_hides_when_the_pr_pane_opens_beside_the_task_and_comes_back_whe
   expect(strip(), 'the PR row on the task').not.toBeNull();
   nav({ ...nav(), side: { kind: 'pr', id: KEY } } as unknown as Nav);
   expect(strip(), 'the PR pane opened beside it: the row hides').toBeNull();
+  nav({ ...nav(), side: { kind: 'changes', id: KEY } } as unknown as Nav);
+  expect(strip(), 'the same page by its files').toBeNull();
+  nav({ ...nav(), side: { kind: 'changes', id: KEY, file: 'a.ts' } } as unknown as Nav);
+  expect(strip(), 'a file in the editor is over that page').not.toBeNull();
   nav({ ...nav(), side: { kind: 'none' } } as unknown as Nav);
   expect(strip(), 'the pane closed: the row is back').not.toBeNull();
   stop();

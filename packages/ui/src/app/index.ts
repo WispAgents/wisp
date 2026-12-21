@@ -72,7 +72,7 @@ export {
 export { WithAct, ActIcon, type Act } from './act.tsx';
 export { HeadButton } from './HeadButton.tsx';
 export { HomePanes, PaneCard, PaneOff, PaneRow, PaneRows, PaneView, type HomePanesProps, type PaneCardProps, type PaneRowProps, type PaneSeg, type PaneViewProps } from './Panes.tsx';
-export { ChangesList, firstLine, hunkKey, hunkRuns, rowKey, type ChangeFile, type ChangeRow, type ChangesLabels, type ChangesListProps, type StageState } from './Changes.tsx';
+export { ChangesList, CommitRow, firstLine, hunkKey, hunkRuns, rowKey, type ChangeFile, type ChangeNote, type ChangeRow, type ChangesLabels, type CommitProps, type ChangesListProps, type StageState } from './Changes.tsx';
 export { PickStrip, type PickStripChip, type PickStripProps } from './PickStrip.tsx';
 export { ProjectSelect, type ProjectSelectProps } from './ProjectSelect.tsx';
 export { PaletteSheet, paletteRowId, type PaletteRow, type PaletteSheetProps } from './Palette.tsx';
@@ -100,3 +100,4 @@ export { loadPhoneStage } from './phone-stage-load.ts';
 export { StuffPhone, StuffPhoneApp, type StuffPhoneProps, type StuffPhoneAppProps, type StuffPhoneItem, type StuffPhoneGroup, type StuffPhoneKind } from './StuffPhone.tsx';
 export { DesignStage, DesignStart, fitScale, type DesignStartLabels, type DesignStartProps, type DesignConsoleLine, type DesignNote, type DesignPinState, type DesignSize, type DesignStageLabels, type DesignStageProps, type DesignTool } from './DesignStage.tsx';
 export { DeviceScreen, seenSize, type DeviceMark, type DevicePhase, type DeviceScreenProps, type DeviceShownMark } from './DeviceScreen.tsx';
+export { ReviewFoot, ReviewHead, ReviewLine, ReviewLines, ReviewNote, ReviewPage, type ReviewLineProps, type ReviewTone } from './Review.tsx';

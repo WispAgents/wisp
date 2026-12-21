@@ -1,0 +1,38 @@
+/* The side panel's Review page (app/Review.tsx, ADR-0225; mock: docs/ux/2026-12-21-side-panel option B). Flat: lines and
+   space, one surface for a reviewer's note, no boxes. */
+@layer kit {
+  [data-kit='rv'] { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  [data-kit='rv-scroll'] { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }
+  /* several PRs: whose, before its title */
+  [data-kit='rv-scroll'] > [data-part='side.pr.chips'] { padding: 14px 16px 0; }
+  [data-kit='rv-head'] { padding: 16px 16px 8px; }
+  [data-kit='rv-title'] { margin: 0; font: 600 var(--fs-lg) / 1.3 var(--display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+  [data-kit='rv-sub'] { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 3px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+  [data-kit='rv-lines'] { margin: 0; padding: 0 0 8px; list-style: none; }
+  [data-kit='rv-row'] { display: flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 12px 0 16px; }
+  [data-kit='rv-main'] { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 34px; padding: 0; border: 0; background: none; color: var(--ink); font: 13px / 1.45 var(--sans); text-align: left; }
+  button[data-kit='rv-main'] { cursor: pointer; }
+  [data-kit='rv-main'] > [data-kit='icon'] { flex: none; width: 15px; height: 15px; color: var(--muted); }
+  [data-kit='rv-line'][data-tone='bad'] [data-kit='rv-main'] > [data-kit='icon'] { color: var(--bad); }
+  [data-kit='rv-line'][data-tone='warn'] [data-kit='rv-main'] > [data-kit='icon'] { color: var(--warn); }
+  [data-kit='rv-line'][data-tone='good'] [data-kit='rv-main'] > [data-kit='icon'] { color: var(--good); }
+  [data-kit='rv-words'] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  [data-kit='rv-detail'] { color: var(--muted); }
+  [data-kit='rv-chev'] { flex: none; display: inline-flex; margin-left: -4px; color: var(--faint); transition: transform var(--dur-fast) var(--ease); }
+  [data-kit='rv-chev'][data-open] { transform: rotate(90deg); }
+  button[data-kit='rv-main']:hover > [data-kit='rv-chev'] { color: var(--ink); }
+  [data-kit='rv-more'] { display: flex; flex-direction: column; gap: 14px; padding: 4px 16px 12px 41px; }
+
+  [data-kit='rv-note'] { margin: 6px 12px 10px 40px; padding: 10px 12px; border-radius: 8px; background: var(--bg-2); color: var(--ink); font: 13px / 1.45 var(--sans); }
+  [data-kit='rv-note'] > p { margin: 0; overflow-wrap: anywhere; }
+  [data-kit='rv-note-foot'] { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--faint); }
+  [data-kit='rv-note-foot'] > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  [data-kit='rv-foot'] { flex: none; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 11px 16px; border-top: 1px solid var(--line); background: var(--surface); white-space: nowrap; }
+  [data-kit='rv-left'] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 13px; }
+  /* the commit's message takes the foot while it's written */
+  [data-kit='rv'] > [data-kit='cx-commit'] { min-height: 56px; padding: 11px 16px; border-top: 1px solid var(--line); border-bottom: 0; }
+  [data-part~='phone.side.sheet'] [data-kit='rv-foot'], [data-part~='phone.side.sheet'] [data-kit='rv'] > [data-kit='cx-commit'] { background: none; }
+  @media (pointer: coarse) { [data-kit='rv-row'], [data-kit='rv-main'] { min-height: 44px; } }
+  @media (prefers-reduced-motion: reduce) { [data-kit='rv-chev'] { transition: none; } }
+}

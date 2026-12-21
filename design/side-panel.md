@@ -1,4 +1,24 @@
-# The side panel: Changes, PR, Shell, Preview and Watch
+# The side panel: Review, Shell, Preview and Watch
+
+> **Since ADR-0225 (2026-12-21) Changes and PR are one tab, Review.** This section is how the panel is now; where *Changes*
+> and *PR* below describe a tab, its place line, its summary, its banner or its foot, this section wins. How a diff, a
+> hunk, a comment, the editor and each command behave is unchanged.
+
+- **Head:** the tabs are words, the open one in `--ink` 600 with a 2px underline on the head's own line; an icon stands in
+  only for a tab with no room for its word. Then ⋯ (where the work is), Widen and ✕.
+- **Title:** the PR's title, `#812` (the link) *to main*, and check now; before a PR, *4 files changed, no pull request yet*
+  and *branch, from main*. Several PRs: a chip each, over the title.
+- **Lines**, 34px (44 on touch), an icon, the words in `--ink`, more in `--muted`, a chevron when it opens, and its one
+  action at the right as a link (*Fix*, *Review it*). Red: has to be fixed. Amber: to look at. Grey: under way or missing.
+  Green: fine, one line, last. No boxes, no section titles.
+- **Files:** *7 files +15 −7*, *2 of 7 viewed*, ⋯ (Expand all, Open file…). A row: chevron, the name in 600, its folder in
+  `--faint`, a word if there is one (*1 finding*, *not asked for*, *new*, *staged*), its counts, Viewed (a round tick), ⋯.
+- **A reviewer's note** under its line: `--bg-2`, 8px radius, who said it, *Ask to fix* and *Dismiss*.
+- **Foot**, always in sight: what's left, then the step before and the next step (the primary button, last). Commit turns
+  the foot into its message row.
+- The page scrolls whole; an open file's row sticks to the top. D opens it at its files, P at its top; either closes it.
+- Phones: the same page in the sheet, no Viewed tick, no Stage in ⋯, the platform's own tabs and buttons.
+
 
 A third column in split view, on the task's far side from the list, for doing things with what an
 agent made without leaving wisp. It shows one thing at a time: **Changes**, every file the task

@@ -5,7 +5,7 @@
 import { expect, test } from 'vitest';
 import type { CommandDef } from '@wisp/client';
 import type { ToastOptions } from '@wisp/ui';
-import { ChangesPane } from '../src/side/ChangesPane.tsx';
+import { ChangesPane, type ChangesState } from '../src/side/ChangesPane.tsx';
 import { baseName, revertAsk, undoSteps } from '../src/side/revert.ts';
 import { useShell } from '../src/shell.ts';
 import { useTask } from '../src/task-context.tsx';
@@ -44,6 +44,7 @@ const ROWS = [
 ];
 
 async function mountChanges(files: { path: string; status: string }[]) {
+  let state: ChangesState | undefined;
   const calls: { id: string; args: Record<string, unknown> }[] = [];
   const toasts: { message: string; options?: ToastOptions }[] = [];
   let listed = files;
@@ -64,10 +65,10 @@ async function mountChanges(files: { path: string; status: string }[]) {
       if (cmd.id === 'git.commit') return Promise.resolve({ ok: true, sha: 'abc1234' });
       return Promise.resolve(null);
     };
-    return <ChangesPane />;
+    return <ChangesPane onState={(x) => (state = x)} />;
   });
   await until(() => parts('changes.file').length === files.length);
-  return { calls, toasts, relist: (f: typeof files) => (listed = f) };
+  return { state: () => state, calls, toasts, relist: (f: typeof files) => (listed = f) };
 }
 
 test('a_hunks_revert_toasts_reverted_with_undo_which_puts_the_text_back_audit_f_tasks_2', async () => {
@@ -105,12 +106,10 @@ test('committed_files_stay_listed_once_gits_read_is_in_audit_f_tasks_3', async (
     { path: 'a.js', status: 'M' },
     { path: 'b.js', status: 'A' },
   ]);
-  const box = part('panel.changes.commit')?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
-  if (box) {
-    box.value = 'msg';
-    box.dispatchEvent(new Event('input', { bubbles: true }));
-  }
-  part('panel.changes.commit')?.querySelector<HTMLButtonElement>('button[type="submit"], button')?.click();
+  // the page's foot takes the message (review-pane.test.tsx); the pane commits
+  expect(m.state()?.commit()?.n).toBe(2);
+  m.state()?.commit()?.onCommit('msg');
+  expect(m.state()?.commit()).toBeUndefined();
   await until(() => m.toasts.some((x) => x.message.startsWith('Committed')));
   // git still lists them vs origin/main: so does the pane
   await until(() => parts('changes.file').length === 2);

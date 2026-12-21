@@ -35,6 +35,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Changes and PR are one page in the side panel: Review.** It lists what stands between the work and its merge, one line
+  each: conflicts, failing checks, another agent's findings, risk, checks still running. Findings and review comments sit
+  under the line of code they're about, and the foot always holds the next step: Commit, Open pull request, Push, Fix all
+  or Merge. *Fix* puts the details in the reply box; nothing is sent until you send it. D and P both open the page and
+  close it, *Stage* for a whole file is in its ⋯, and a button in the panel's head makes it wide.
+
 - **`/side` opens to the side.** The side discussion opens in the side panel, beside the task you typed it in, with its
   own reply box; the task stays where it was. Its head opens it as the page or closes it, and a reload keeps both. On a
   phone or a narrow window, where one pane fits, it still opens as the page.

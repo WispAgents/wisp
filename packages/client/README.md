@@ -101,7 +101,7 @@ Intents name what the user did; the reducer decides what that means.
 | Intent | What happens |
 |---|---|
 | `openTask`, `openCrew`, `openView`, `home` | a new main; the overlays close, and so does a side pane bound to another task |
-| `openSide`, `toggleSide`, `closeSide` | a task's pane (`changes`, `shell`, `pr`) opens beside that task |
+| `openSide`, `toggleSide`, `closeSide` | a task's pane (`changes`, `shell`, `pr`) opens beside that task; `changes` and `pr` are one page (Review, ADR-0225), so either toggles it away |
 | `openOverlay`, `closeOverlay{id?}` | a stack; a double open is one open; closing by id closes everything above it |
 | `back` | pops the top overlay, then the side pane, then main (to Home) |
 | `markDone`, `archive`, `delete` | if the task was open: Home, not the next task (#354) |

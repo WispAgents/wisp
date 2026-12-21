@@ -1,8 +1,8 @@
-// v1 features/changes.js (design/side-panel.md): the side panel's Changes. A summary row (files, +/−, what it's
-// compared with, how many viewed, Expand / Collapse all, Open file…), the commit row (a one-line message, how many
-// staged, Commit), then one row per file (its status badge, the path cut from its start, +/−, Stage, Viewed, Edit,
-// ⋯) opening in place to its diff: one block per hunk with its own head row (Line n, Stage / Unstage, Revert), the
-// unchanged runs between folded to a line. A file or hunk being reverted is hidden until the diff comes back.
+// The Review page's files (ADR-0225; from v1 features/changes.js): a summary row (files, +/−, what it's compared with,
+// how many viewed, ⋯: Expand / Collapse all, Open file…), then one row per file (its name, its folder, a word when a
+// reviewer or git has one to say, +/−, Viewed, ⋯) opening in place to its diff: one block per hunk with its own head row
+// (Line n, Stage / Unstage, Revert), a reviewer's note under its line, the unchanged runs between folded to a line. A
+// file or hunk being reverted is hidden until the diff comes back. The list doesn't scroll itself: its page does.
 import { Key } from '@zag-js/solid';
 import { For, Index, Show, createEffect, createMemo, createSelector, createSignal, onCleanup, onMount, untrack, type Accessor, type JSX } from 'solid-js';
 import { flag, type PartName } from '../core/props.ts';
@@ -11,6 +11,7 @@ import '../css/platform/android-changes.css';
 import '../css/platform/ios-changes.css';
 import { EnvMask } from '../content/EnvMask.tsx';
 import { WithAct, type Act } from './act.tsx';
+import { Menu } from '../controls/Menu.tsx';
 import '../css/changes.css';
 
 /** A row of a git diff (wisp-git's FileDiff rows): ' ', '+', '-', or '…' for a gap of `count` unchanged lines. */
@@ -54,19 +55,22 @@ export const rowCount = (f: Pick<ChangeFile, 'rows' | 'held' | 'add' | 'del'>): 
 
 export interface ChangesLabels {
   readonly files: (n: number) => string;
-  readonly vs: string;
+  /** what the diff is, when it isn't git's (the edits wisp saw), and the count's tooltip */
+  readonly vs?: string;
   readonly vsTitle: string;
   readonly viewedOf?: string;
   readonly expandAll: string;
   readonly collapseAll: string;
   readonly openFile?: string;
-  readonly openFileTitle?: string;
-  readonly stage: string;
   readonly part: string;
+  readonly added: string;
+  readonly deleted: string;
+  readonly renamed: string;
   readonly staged: string;
   readonly viewed: string;
   readonly viewedTitle: (on: boolean) => string;
-  readonly edit: string;
+  /** the summary's ⋯ */
+  readonly listMore: string;
   readonly more: string;
   readonly line: (n: string | number) => string;
   readonly revert: string;
@@ -74,8 +78,6 @@ export interface ChangesLabels {
   readonly stageHunk: string;
   readonly unstageHunk: string;
   readonly unchanged: (n: number) => string;
-  readonly commit: string;
-  readonly commitPlaceholder: string;
   /** the line over a .env file's diff: what's hidden or shown, and its button */
   readonly envHidden?: (name: string) => string;
   readonly envShown?: (name: string) => string;
@@ -87,6 +89,14 @@ export interface ChangesLabels {
   /** "Show N more files" under a list capped at fileLimit */
   readonly moreFiles?: (n: number) => string;
 }
+
+export interface ChangeNote {
+  readonly id: string;
+  readonly key?: string | undefined;
+  readonly render: () => JSX.Element;
+}
+
+export interface CommitProps { readonly count: string; readonly countTitle: string; readonly placeholder: string; readonly onCommit: (message: string) => void }
 
 export interface ChangesListProps {
   readonly files: readonly ChangeFile[];
@@ -100,16 +110,16 @@ export interface ChangesListProps {
   readonly allOpen: boolean;
   readonly onAll: () => void;
   readonly onFind?: () => void;
-  readonly onStage?: (path: string, unstage: boolean) => void;
   readonly onHunkStage?: (path: string, hunk: number, key: string, unstage: boolean) => void;
   readonly onRevertHunk?: (path: string, hunk: number, key: string) => void;
   /** Reveal (true) or Hide (false) a .env file's values */
   readonly onReveal?: (path: string, on: boolean) => void;
-  readonly onEdit?: (path: string) => void;
   /** the file's ⋯ (Revert file…, Copy path, Open in editor) */
   readonly fileMenu?: (path: string) => Act;
-  /** the commit row: shown while anything here is staged or still to stage */
-  readonly commit?: { readonly count: string; readonly countTitle: string; readonly placeholder: string; readonly onCommit: (message: string) => void };
+  /** what a reviewer said, under its line (`key`, as rowKey's: `n88`); without one, or its line not in the diff, over it */
+  readonly notes?: (path: string) => readonly ChangeNote[];
+  /** a word on the file's row (1 finding) */
+  readonly mark?: (path: string) => { readonly label: string; readonly tone: 'bad' | 'warn' } | undefined;
   /** hunks being reverted: `path#hunk`, hidden until the diff comes back */
   readonly going?: ReadonlySet<string>;
   /** comments on lines, like a review (v1 comments.js): a + over the sign of the line under the pointer, each
@@ -137,7 +147,8 @@ const ROW_STEP = 1000;
 const DEFAULT_FILE_LIMIT = 200;
 const FILE_STEP = 200;
 
-const BADGE: Readonly<Record<string, string>> = { A: 'add', M: 'mod', D: 'del', R: 'ren' };
+/** a file that isn't simply changed says so in a word */
+const STATUS: Readonly<Record<string, 'added' | 'deleted' | 'renamed'>> = { A: 'added', D: 'deleted', R: 'renamed' };
 
 /** djb2 over `op + (text ?? count) + "\n"` per row, base 36: the hunk's key, as wisp-git checks it (v1 hash()). */
 export function hunkKey(rows: readonly ChangeRow[]): string {
@@ -178,12 +189,12 @@ function Path(props: { readonly path: string }): JSX.Element {
   const i = (): number => props.path.lastIndexOf('/');
   return (
     <span data-kit="cx-path">
+      <span data-kit="cx-base">{props.path.slice(i() + 1)}</span>
       <Show when={i() >= 0}>
         <span data-kit="cx-dir">
-          <bdi>{props.path.slice(0, i() + 1)}</bdi>
+          <bdi>{props.path.slice(0, i())}</bdi>
         </span>
       </Show>
-      <span data-kit="cx-base">{props.path.slice(i() + 1)}</span>
     </span>
   );
 }
@@ -205,6 +216,8 @@ interface LineCtx {
   /** true only for the row key whose comment card is open in this file */
   readonly isOpen: (key: string) => boolean;
   readonly openCard: Accessor<JSX.Element | undefined>;
+  /** the reviewer's notes on this line */
+  readonly notes: (key: string) => readonly ChangeNote[] | undefined;
 }
 
 function Line(props: { readonly o: ChangeRow; readonly c?: LineCtx | undefined }): JSX.Element {
@@ -246,6 +259,15 @@ function Line(props: { readonly o: ChangeRow; readonly c?: LineCtx | undefined }
         <tr data-kit="cx-cmt-row">
           <td colSpan={3}>{props.c?.openCard()}</td>
         </tr>
+      </Show>
+      <Show when={key !== undefined && props.c?.notes(key)}>
+        {(ns) => (
+          <tr data-kit="cx-note-row">
+            <td colSpan={3}>
+              <For each={ns()}>{(n) => n.render()}</For>
+            </td>
+          </tr>
+        )}
       </Show>
     </>
   );
@@ -290,6 +312,19 @@ function FileDiff(props: { readonly f: ChangeFile; readonly p: ChangesListProps 
     const o = props.p.comment?.open;
     return o && o.path === props.f.path ? o : undefined;
   });
+  // each note by its line; one whose line this diff doesn't show stands over it
+  const notes = createMemo((): { readonly at: ReadonlyMap<string, readonly ChangeNote[]>; readonly over: readonly ChangeNote[] } => {
+    const all = props.p.notes?.(props.f.path) ?? [];
+    const at = new Map<string, ChangeNote[]>();
+    if (all.length === 0) return { at, over: [] };
+    const here = new Set(shownRows().map(rowKey));
+    const over: ChangeNote[] = [];
+    for (const n of all) {
+      if (n.key === undefined || !here.has(n.key)) over.push(n);
+      else at.set(n.key, [...(at.get(n.key) ?? []), n]);
+    }
+    return { at, over };
+  });
   const isOpenRow = createSelector<string | undefined>(() => openInFile()?.key);
   const ctx: LineCtx = {
     path: () => props.f.path,
@@ -301,6 +336,7 @@ function FileDiff(props: { readonly f: ChangeFile; readonly p: ChangesListProps 
     marks,
     isOpen: (k) => isOpenRow(k),
     openCard: () => openInFile()?.card,
+    notes: (k) => notes().at.get(k),
   };
   const gap = (o: ChangeRow): JSX.Element =>
     isSep(o) ? (
@@ -337,6 +373,7 @@ function FileDiff(props: { readonly f: ChangeFile; readonly p: ChangesListProps 
           </p>
         )}
       </Show>
+      <For each={notes().over}>{(n) => n.render()}</For>
       <div data-kit="cx-scroll">
         <table>
           <Show
@@ -409,7 +446,7 @@ const HEAD_PX = 31;
  *  read per ancestor per open file cost 41 ms of a 216-file list's open, profiled) and kept while the list lives. */
 const scrollers = new WeakMap<Element, Element | null>();
 function scroller(el: Element): Element | null {
-  const list = el.closest('[data-kit="cx-list"]') ?? el;
+  const list = el.closest('[data-kit="rv-scroll"]') ?? el;
   const known = scrollers.get(list);
   if (known !== undefined) return known;
   let found: Element | null = null;
@@ -551,36 +588,28 @@ function FileRow(props: { readonly f: ChangeFile; readonly p: ChangesListProps }
               <Icon name="chevron" size="sm" />
             </Show>
           </span>
-          <span data-kit="cx-badge" data-st={BADGE[props.f.status] ?? 'mod'}>
-            {props.f.status in BADGE ? props.f.status : 'M'}
-          </span>
           <Path path={props.f.path} />
         </button>
         <div data-kit="cx-acts">
+          <Show when={props.p.mark?.(props.f.path)}>
+            {(m) => (
+              <span data-kit="cx-mark-word" data-tone={m().tone} data-part="changes.mark">
+                {m().label}
+              </span>
+            )}
+          </Show>
+          <Show when={STATUS[props.f.status]}>{(k) => <span data-kit="cx-state">{L[k()]}</span>}</Show>
+          <Show when={stage() === 'staged' || stage() === 'part'}>
+            <span data-kit="cx-state" data-part="changes.staged">
+              {stage() === 'part' ? L.part : L.staged}
+            </span>
+          </Show>
           <span data-kit="cx-n" data-op="add">
             {props.f.add ? `+${props.f.add}` : ''}
           </span>
           <span data-kit="cx-n" data-op="del">
             {props.f.del ? `−${props.f.del}` : ''}
           </span>
-          <Show when={stage() !== undefined}>
-            <Show when={stage() !== 'none'} fallback={<span data-kit="cx-stage" data-none="" aria-hidden="true" />}>
-              <button
-                type="button"
-                data-kit="cx-stage"
-                data-part="panel.changes.stage"
-                data-part-staged={flag(stage() === 'part')}
-                aria-pressed={stage() === 'staged'}
-                aria-label={`${stage() === 'staged' ? L.staged : L.stage} ${props.f.path}`}
-                onClick={() => props.p.onStage?.(props.f.path, stage() === 'staged')}
-              >
-                <span data-kit="cx-box">
-                  <Icon name="check" size="sm" />
-                </span>
-                <span>{stage() === 'staged' ? L.staged : stage() === 'part' ? L.part : L.stage}</span>
-              </button>
-            </Show>
-          </Show>
           <button
             type="button"
             data-kit="cx-viewed"
@@ -593,13 +622,7 @@ function FileRow(props: { readonly f: ChangeFile; readonly p: ChangesListProps }
             <span data-kit="cx-box">
               <Icon name="check" size="sm" />
             </span>
-            <span>{L.viewed}</span>
           </button>
-          <Show when={props.p.onEdit && props.f.status !== 'D' && !props.f.binary}>
-            <button type="button" data-kit="cx-icon" data-part="panel.changes.edit" title={L.edit} aria-label={`${L.edit} ${props.f.path}`} onClick={() => props.p.onEdit?.(props.f.path)}>
-              <Icon name="pen" />
-            </button>
-          </Show>
           <Show when={props.p.fileMenu}>{(menu) => <RowMenu menu={menu()} path={props.f.path} more={L.more} />}</Show>
         </div>
       </div>
@@ -610,7 +633,8 @@ function FileRow(props: { readonly f: ChangeFile; readonly p: ChangesListProps }
   );
 }
 
-function CommitRow(props: { readonly c: NonNullable<ChangesListProps['commit']>; readonly label: string }): JSX.Element {
+/** The commit: a one-line message (empty, the placeholder is it), how much goes, Commit; Escape or ✕ puts it away. */
+export function CommitRow(props: { readonly c: CommitProps; readonly label: string; readonly cancelLabel?: string; readonly onCancel?: () => void }): JSX.Element {
   const [msg, setMsg] = createSignal('');
   const go = (): void => {
     props.c.onCommit(msg().trim() || props.c.placeholder);
@@ -620,6 +644,7 @@ function CommitRow(props: { readonly c: NonNullable<ChangesListProps['commit']>;
     <div data-kit="cx-commit" data-part="panel.changes.commit">
       <label data-kit="cx-cm-field">
         <input
+          ref={(el) => props.onCancel && queueMicrotask(() => el.focus({ preventScroll: true }))}
           type="text"
           value={msg()}
           placeholder={props.c.placeholder}
@@ -628,6 +653,10 @@ function CommitRow(props: { readonly c: NonNullable<ChangesListProps['commit']>;
           autocomplete="off"
           onInput={(e) => setMsg(e.currentTarget.value)}
           onKeyDown={(e) => {
+            if (e.key === 'Escape' && props.onCancel) {
+              e.stopPropagation();
+              props.onCancel();
+            }
             if (e.key === 'Enter' && !e.isComposing) {
               e.preventDefault();
               go();
@@ -638,6 +667,11 @@ function CommitRow(props: { readonly c: NonNullable<ChangesListProps['commit']>;
           {props.c.count}
         </span>
       </label>
+      <Show when={props.onCancel}>
+        <button type="button" data-kit="cx-icon" aria-label={props.cancelLabel} title={props.cancelLabel} onClick={() => props.onCancel?.()}>
+          <Icon name="x" />
+        </button>
+      </Show>
       <button type="button" data-kit="cx-cm-go" onClick={go}>
         {props.label}
       </button>
@@ -659,12 +693,18 @@ export function ChangesList(props: ChangesListProps): JSX.Element {
   return (
     <section data-kit="cx" data-part={props.part ?? 'panel.changes'}>
       <div data-kit="cx-sum" data-part="panel.changes.summary">
-        <span data-kit="cx-files">{L.files(props.files.length)}</span>
+        <span data-kit="cx-files" title={L.vsTitle}>
+          {L.files(props.files.length)}
+        </span>
         <span data-kit="cx-plus">+{add()}</span>
         <span data-kit="cx-minus">−{del()}</span>
-        <span data-kit="cx-vs" title={L.vsTitle}>
-          {L.vs}
-        </span>
+        <Show when={L.vs}>
+          {(v) => (
+            <span data-kit="cx-vs" title={L.vsTitle}>
+              {v()}
+            </span>
+          )}
+        </Show>
         <span data-kit="cx-grow" />
         <Show when={L.viewedOf}>
           {(v) => (
@@ -673,17 +713,16 @@ export function ChangesList(props: ChangesListProps): JSX.Element {
             </span>
           )}
         </Show>
-        <button type="button" data-kit="cx-ghost" aria-pressed={props.allOpen} onClick={() => props.onAll()}>
-          {props.allOpen ? L.collapseAll : L.expandAll}
-        </button>
-        <Show when={props.onFind && L.openFile}>
-          <button type="button" data-kit="cx-ghost" data-part="panel.changes.open" title={L.openFileTitle} onClick={() => props.onFind?.()}>
-            <Icon name="search" size="sm" />
-            <span>{L.openFile}</span>
-          </button>
-        </Show>
+        <Menu
+          part="panel.changes.more"
+          trigger={{ icon: 'dots', 'aria-label': L.listMore, variant: 'ghost', size: 'sm' }}
+          items={[
+            { value: 'all', label: props.allOpen ? L.collapseAll : L.expandAll, icon: 'expand' as const },
+            ...(props.onFind && L.openFile ? [{ value: 'open', label: L.openFile, icon: 'search' as const }] : []),
+          ]}
+          onSelect={(v) => (v === 'open' ? props.onFind?.() : props.onAll())}
+        />
       </div>
-      <Show when={props.commit}>{(c) => <CommitRow c={c()} label={L.commit} />}</Show>
       <div data-kit="cx-list" data-part="panel.changes.list">
         <Key each={visibleFiles()} by={(f: ChangeFile) => f.path}>
           {(f) => <FileRow f={f()} p={props} />}
