@@ -10,6 +10,7 @@ docs/changelog.html
 docs/integrations.html
 docs/privacy.html
 docs/sitemap.xml
+docs/field.json
 dist/
 qa/out/
 docs/spirit.js

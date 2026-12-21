@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   beside its first turn, the way *Regenerate title* does, instead of showing the message's first line until the first
   answer. A name you give it is never replaced. Settings → General → *Name new tasks as they start* turns it off.
 
+- **trywisp.dev has a new home page.** It's a marsh you scroll through from dusk to dawn, where every flower is a real
+  commit of wisp's own repo and the crew's spirits light the way: switch agents on in the team file, watch five tasks
+  take five branches, and point at a flower to see why it's there.
+
 ### Fixed
 
 - **Changes no longer freezes the app on a big task.** Expand all mounted every diff at once (1.6 s stuck on 224 files),
