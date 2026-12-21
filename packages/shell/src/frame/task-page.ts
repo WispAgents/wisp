@@ -64,7 +64,9 @@ function runningParentsOf(client: ReturnType<typeof useShell>['client']): Readab
 
 export type TaskPage = ReturnType<typeof useTaskPage>;
 
-export function useTaskPage(props: { readonly id: string; readonly onBack?: () => void }) {
+/** `beside`: the page is in the side panel, beside the open task (/side): the task keys, the reply box plugins fill and
+ *  what opens next stay the open task's. */
+export function useTaskPage(props: { readonly id: string; readonly onBack?: () => void; readonly beside?: boolean }) {
   const shell = useShell();
   // the answer blocks' copy, before the first answer draws (block-strings.ts)
   blockStrings(shell.client);
@@ -334,7 +336,11 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   // Take over (T, Open in <harness>): the task's conversation in its harness's own CLI, in shell-task's Terminal tab
   // or, with Settings → General → Take over in set to an app, in that app on this computer (take-over.ts); one that
   // can't open (no desktop, a custom command missing) says why and falls back to the Terminal tab
-  const inWisp = (): void => shell.navigate({ t: 'openSide', side: { kind: 'view', id: 'shell-task.term' as never } });
+  const inWisp = (): void => {
+    // a view opens beside the open task: this one takes the page first
+    if (props.beside) shell.navigate({ t: 'openTask', id: key as never });
+    shell.navigate({ t: 'openSide', side: { kind: 'view', id: 'shell-task.term' as never } });
+  };
   const takeOver = (): void => {
     const setting = shell.client.entities.peek<{ value?: unknown }>('setting', entityKey(shellHome, TAKE_OVER_SETTING))?.value;
     const where = takeOverIn({ setting, ownTask: peer === shellHome, terminalTask: isTerminalTask(row()), platform: shell.platform });
@@ -349,6 +355,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   const ship = (): void => shell.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'ship.dialog' as never, params: { key } } });
   // v1: leaving a task (done, archived, deleted) opens the next that needs you, else New task
   const next = (): void => {
+    if (props.beside) return; // the open task stays open
     const id = nextNeedsYou(untrack(sessions), key, untrack(shell.client.entities.keys(SESSION)));
     if (id) shell.navigate({ t: 'openTask', id: id as never });
   };
@@ -397,7 +404,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     return x ? ({ ...(x.body as TurnBody), id: x.id } as TurnBody & { id: string }) : undefined;
   };
   // the reply: its draft, caret, files, team, goal, time, harness, menus and Send (task-reply.ts)
-  const r = useTaskReply({ shell, t, key, bare, peer, shellHome, run, clients, row, turns, built, busyNow, lastTurn, toEnd });
+  const r = useTaskReply({ shell, t, key, bare, peer, shellHome, run, clients, row, turns, built, busyNow, lastTurn, toEnd, beside: props.beside });
   const canRollback = (): boolean => {
     const l = lastTurn();
     return row()?.agent !== 'wisp' && !busyNow() && !!l && (!!(l.changes ?? l.ext?.['wisp.runtime']?.changes)?.length || !!l.checkpoint?.commit);
@@ -427,7 +434,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   const { askStop, setStopAsk, stopping, setRestoreAsk, restoring, asks } = useTaskAsks({ shell, t, key, bare, run, row, sessions, harnessView });
   // the head's bar, its More menu and the task keys (task-actions.ts)
   const { more, onMore, headBar } = useTaskActions({
-    shell, t, key, bare, peer, run, clients, row, sessions, nav, phoneBar, busyNow, lastTurn, canRollback, forLaterNow, canSaveForLater,
+    shell, t, key, beside: props.beside, bare, peer, run, clients, row, sessions, nav, phoneBar, busyNow, lastTurn, canRollback, forLaterNow, canSaveForLater,
     compactOffer, hasPr, harnessName, stepsShown, steps, stepTo, input: r.input, scrollCtrl: () => scrollCtrl, markDone, reopen,
     next, ship, side, sideNewest, takeOver, startRename, openFind, openFork, openRerun, toggleTranscript, setTaskTranscript, setOpenTurn,
     setDetailsOpen, setRestoreAsk, ledgerView, toggleView,
@@ -438,7 +445,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     setBodyEl: (el: HTMLElement): void => void (bodyEl = el),
     scrollCtrl: (): TaskScroll | undefined => scrollCtrl,
     setScrollCtrl: (ctrl: TaskScroll): void => void (scrollCtrl = ctrl),
-    shell, t, ledgerT, key, rates, built, turnsReady, row, stepsOf, sessions, turns, titleOf, closed, closedReady, closeNote,
+    shell, t, ledgerT, key, beside: props.beside === true, rates, built, turnsReady, row, stepsOf, sessions, turns, titleOf, closed, closedReady, closeNote,
     peer, run, now, tick, delegating, hint, chat, clock, phone, detailsOpen, setDetailsOpen, phoneBar, notesOpen,
     setNotesOpen, whyFor, setWhyFor, rate, leave, showStream, stepsShown, fold, showEarlier, wholeNow, onBodyScroll, opener, openTurn,
     openLedgerTurn, openOf, findEnvs, finding, copyTurn, findTurns, closeFind, goFind, chatStepsOf,

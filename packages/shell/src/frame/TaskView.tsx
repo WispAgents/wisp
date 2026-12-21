@@ -21,7 +21,7 @@ import '../i18n/lazy.ts';
 import '../i18n/home.ts';
 
 /** The open task: its page's state (task-page.ts) drawn as its head, its body (details, turns, dock) and its questions. */
-export default function TaskView(props: { readonly id: string; readonly onBack?: () => void }): JSX.Element {
+export default function TaskView(props: { readonly id: string; readonly onBack?: () => void; readonly beside?: boolean }): JSX.Element {
   const p = useTaskPage(props);
   const { t, key, chat, built, phoneBar, setPaneWide, onBodyScroll, setBodyEl, setScrollCtrl, asks } = p;
   const state = useTaskPageState(key, () => !!p.row());
@@ -61,7 +61,7 @@ export default function TaskView(props: { readonly id: string; readonly onBack?:
                 if (b) setPaneWide(b.inlineSize >= 860 && b.blockSize >= 520);
               });
               queueMicrotask(() => {
-                const pane = el.closest('[data-kit="split-main"]');
+                const pane = el.closest('[data-kit="split-main"], [data-kit="side-task"]');
                 if (pane) ro.observe(pane);
               });
               onCleanup(() => ro.disconnect());

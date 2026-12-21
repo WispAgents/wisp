@@ -68,6 +68,8 @@ export interface TaskActionsCtx {
   /** this task shows as the Ledger (cards), not Chat (⌃., task-view.ts) */
   readonly ledgerView: () => boolean;
   readonly toggleView: () => void;
+  /** in the side panel, beside the open task: the task keys are that one's */
+  readonly beside?: boolean | undefined;
 }
 
 /** The head's bar, the More menu and what its entries do; the task keys are listened for while the page is open. */
@@ -363,6 +365,7 @@ const onKey = (e: Event): void => {
   })();
   if (did) e.preventDefault();
 };
+if (c.beside) return { more, onMore, headBar };
 document.addEventListener(TASK_KEY, onKey);
 onCleanup(() => document.removeEventListener(TASK_KEY, onKey));
 // a key pressed on this task's row in the list (V, T, P, D, S, ⌃`): the list opened it, the page does it (audit A #12)

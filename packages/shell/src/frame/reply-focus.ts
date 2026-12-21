@@ -7,5 +7,5 @@
 export function mayTakeCaret(active: Element | null | undefined, doc: { readonly body: Element | null }, side = 'none'): boolean {
   if (side === 'shell') return false;
   if (!active || active === doc.body) return true;
-  return !active.closest("[data-part~='side.panel'], [data-pane='side']");
+  return !active.closest("[data-part~='side.panel'], [data-pane='side'], [data-kit='side-task']");
 }

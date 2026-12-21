@@ -31,6 +31,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **`/side` opens to the side.** The side discussion opens in the side panel, beside the task you typed it in, with its
+  own reply box; the task stays where it was. Its head opens it as the page or closes it, and a reload keeps both. On a
+  phone or a narrow window, where one pane fits, it still opens as the page.
 - **Changes opens without loading the task's older turns whole** when git has read the folder and every edit is inside
   it: those turns' edits went unused (git's diff is what shows). A task that edited files outside its folder still loads
   them at once, as their edits are what Changes shows there.

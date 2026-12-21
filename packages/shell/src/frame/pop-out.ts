@@ -8,7 +8,7 @@ import { SOLO } from './solo.ts';
 
 /** The address of `side`'s own window: beside its task (a task's pane), or beside the task open now (a view). */
 export function soloUrl(nav: Pick<Nav, 'main'>, side: Exclude<Side, { kind: 'none' }>): string | undefined {
-  const main: Main | undefined = side.kind === 'view' ? (nav.main.kind === 'task' ? nav.main : undefined) : { kind: 'task', id: side.id };
+  const main: Main | undefined = side.kind === 'view' || side.kind === 'task' ? (nav.main.kind === 'task' ? nav.main : undefined) : { kind: 'task', id: side.id };
   if (!main) return undefined;
   const at = encodeNav({ main, side, overlays: [] });
   return `${at}${at.includes('?') ? '&' : '?'}${SOLO}=side`;

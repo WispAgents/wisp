@@ -8,7 +8,7 @@
 //   /crew/<id>                a crew member   ?p=<json params>                  (a view's params)
 //   /view/<ext>               a plugin view
 
-import { NO_SIDE, initialNav, navigate, pushes, sameNav, type Intent, type Main, type Nav, type Overlay, type Side } from './nav.ts';
+import { NO_SIDE, initialNav, keptSide, navigate, pushes, sameNav, type Intent, type Main, type Nav, type Overlay, type Side } from './nav.ts';
 import type { Scope } from './scope.ts';
 import { signal, untracked, type Readable } from './signals.ts';
 import type { CrewId, ExtensionId, Json, SessionId, Warn } from './types.ts';
@@ -74,7 +74,7 @@ function decodeSide(raw: string | null): Side {
   const id = raw.slice(i + 1);
   if (i < 0 || !ID.test(id)) return { kind: 'none' };
   if (kind === 'view') return EXT.test(id) ? { kind: 'view', id: id as ExtensionId } : { kind: 'none' };
-  if (kind === 'changes' || kind === 'shell' || kind === 'pr' || kind === 'preview') return { kind, id: id as SessionId };
+  if (kind === 'task' || kind === 'changes' || kind === 'shell' || kind === 'pr' || kind === 'preview') return { kind, id: id as SessionId };
   return { kind: 'none' };
 }
 
@@ -255,7 +255,7 @@ export function homed(nav: Omit<Nav, 'layout'>, home: string | undefined, taskKe
   if (!home && !taskKey) return nav;
   const key = (id: string): SessionId => (id.includes(':') ? id : (taskKey?.(id) ?? (home ? `${home}:${id}` : id))) as SessionId;
   const main = nav.main.kind === 'task' ? { kind: 'task' as const, id: key(nav.main.id) } : nav.main;
-  const side = nav.side.kind === 'changes' || nav.side.kind === 'shell' || nav.side.kind === 'pr' || nav.side.kind === 'preview' ? { ...nav.side, id: key(nav.side.id) } : nav.side;
+  const side = nav.side.kind === 'task' || nav.side.kind === 'changes' || nav.side.kind === 'shell' || nav.side.kind === 'pr' || nav.side.kind === 'preview' ? { ...nav.side, id: key(nav.side.id) } : nav.side;
   return main === nav.main && side === nav.side ? nav : { ...nav, main, side };
 }
 
@@ -274,12 +274,13 @@ export function createNavigation(o: NavigationOptions): Navigation {
   const home = (): string | undefined => (typeof o.home === 'function' ? o.home() : o.home);
   const raw0 = decodeNav(url0);
   const decoded = knownViews(homed(raw0, home()), o.views);
-  const start = decoded.main.kind === 'home' && decoded.side.kind !== 'none' ? { ...decoded, side: NO_SIDE } : decoded;
+  const side0 = keptSide(decoded.main, decoded.side);
+  const start = side0 !== decoded.side ? { ...decoded, side: side0 } : decoded;
   const state = signal<Nav>({ ...initialNav(o.width, o.splitAt?.()), ...start, ...(start.main.kind === 'crew' && { pick: start.main.id }) });
   // a share link to carry into New task: taken once, and gone from the URL (a reload or a Back doesn't bring it again)
   let share = shareLinkOf(url0);
   let shared = sharedIdOf(url0);
-  const clean0 = raw0.main.kind === 'home' && raw0.side.kind !== 'none' ? encodeNav(start) : withoutShare(url0);
+  const clean0 = keptSide(raw0.main, raw0.side) !== raw0.side ? encodeNav(start) : withoutShare(url0);
   if (o.history && clean0 !== url0) o.history.replace(clean0);
 
   // a write waiting for its page transition to capture the old page (ADR-0165): what's open already, for whoever asks

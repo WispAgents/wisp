@@ -47,6 +47,8 @@ export interface TaskReplyCtx {
   readonly busyNow: () => boolean;
   readonly lastTurn: () => (TurnBody & { id: string }) | undefined;
   readonly toEnd: () => void;
+  /** the page is beside the open task (/side), whose reply box is the one plugins fill */
+  readonly beside?: boolean | undefined;
 }
 
 export type TaskReply = ReturnType<typeof useTaskReply>;
@@ -127,7 +129,7 @@ const [when, setWhen] = createSignal<When | undefined>(undefined);
 const menu = usePromptMenu({ shell, where: 'reply', task: key, draft: [rKey, rField], text, setText, input: () => input, id: `reply-suggest-${bare}` });
 // a plugin may fill this reply box (the file view's ✦: "@src/a.ts:12-20 "): set it, the caret at its end
 const replyBox = { text: () => text(), set: (v: string) => (setText(v), menu.typed(v)), focus: () => (input?.focus(), input?.setSelectionRange(input.value.length, input.value.length)) };
-if (shell.prompts) onCleanup(shell.prompts.provide('reply', replyBox));
+if (shell.prompts && !c.beside) onCleanup(shell.prompts.provide('reply', replyBox));
 // the mic left of Send (v1 dictate.js, ADR-0209): the words cleaned by a harness on the task's computer
 const mic = useMic(shell, { text, set: replyBox.set, el: () => input, peer: () => peer, hint: () => String(row()?.summary['title'] ?? ''), part: 'composer' });
 // the reply box's harness · model (v1 S.replyRunners): the next follow-ups run on it, the task keeps its own

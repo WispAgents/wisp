@@ -14,6 +14,7 @@ export interface DrawnBy {
 export function sideKey(side: { readonly kind: string; readonly id?: unknown }, drawnBy: (kind: string) => DrawnBy | undefined, idOf: (component: object) => number): string {
   if (side.kind === 'none') return '';
   if (side.kind === 'view') return `view:${String(side.id)}`;
+  if (side.kind === 'task') return `task:${String(side.id)}`;
   const d = drawnBy(side.kind);
   const who = d ? `${d.plugin}#${idOf(d.component)}#${JSON.stringify(d.config)}` : side.kind;
   return `${who}:${String(side.id)}`;

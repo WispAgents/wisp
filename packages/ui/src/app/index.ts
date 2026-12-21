@@ -48,6 +48,7 @@ export {
   OverlapNote,
   ReplyBox,
   TaskBody,
+  SideTask,
   TaskScreen,
   TaskDetails,
   TaskHead,

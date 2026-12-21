@@ -7,7 +7,7 @@
 import { Match, Show, Switch, createMemo, createSignal, getOwner, lazy, runWithOwner, untrack, type JSX } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { EntityKey, Nav } from '@wisp/client';
-import { EmptyState, Skeleton, Stack, useDerived, useSignal } from '@wisp/ui';
+import { EmptyState, SideTask, Skeleton, Stack, useDerived, useSignal } from '@wisp/ui';
 import { useShell } from '../context.tsx';
 import type { ExtensionProps, ResolvedExtension } from '../contract.ts';
 import { Area, Slot, useExtensions, useViewClient } from '../slot.tsx';
@@ -157,7 +157,15 @@ export function SidePane(): JSX.Element {
           <PaneBoundary pane="side">
             <Switch>
               <Match when={s.kind === 'view' && s}>{(v) => <ViewOf kind={v().id} params={null} />}</Match>
-              <Match when={s.kind !== 'view' && s.kind !== 'none' && s}>
+              {/* a task beside the open one (/side): its own page, reply box and all (ADR-0224) */}
+              <Match when={s.kind === 'task' && s}>
+                {(v) => (
+                  <SideTask>
+                    <TaskView id={v().id} beside />
+                  </SideTask>
+                )}
+              </Match>
+              <Match when={s.kind !== 'view' && s.kind !== 'none' && s.kind !== 'task' && s}>
                 {(p) => {
                   const id = p().id;
                   const session = useSession(() => id);
