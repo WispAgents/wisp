@@ -237,10 +237,12 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
             let (task, path) = (id.to_owned(), s(b, "path").to_owned());
             let named = if s(b, "source").is_empty() { &path } else { s(b, "source") };
             let file = named.rsplit('/').next().unwrap_or("A video").to_owned();
-            let name = if s(b, "caption").is_empty() { file.clone() } else { s(b, "caption").to_owned() };
-            let under = if name == file { "Play it" } else { &file };
+            let name = if s(b, "caption").is_empty() { file } else { s(b, "caption").to_owned() };
             let title = name.clone();
-            open_row(c, &name, under, l, move |s, _| s.play(&task, &path, &title))
+            let url = app.on(id).address(&crate::pics::file_of(id, &path));
+            let c = c.child(super::films::view(app, &url, &name, wide(l), l, move |s| s.play(&task, &path, &title)));
+            // its words under it, as a picture has them; one with none keeps its file's name
+            c.child(words("caption", &name, theme::SMALL, l.t.mut_))
         }
         "stuff" => {
             let of = s(b, "id").to_owned();

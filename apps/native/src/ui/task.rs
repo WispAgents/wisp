@@ -425,6 +425,7 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     let told = turn.blocks.iter().any(|b| matches!(b.get("type").and_then(serde_json::Value::as_str), Some("files" | "tree" | "diff")));
     let lists = !told && !live && !turn.changes.is_empty();
     let mut asked = None;
+    let mut wrong: Vec<&Row> = Vec::new();
     for r in rows {
         // what it's doing now has one place: over the prompt box, in sight wherever you've scrolled to
         if r.kind == RowKind::Now || lists && r.kind == RowKind::Edits {
@@ -440,8 +441,14 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
             continue;
         }
         asked = words.or(asked);
-        c = c.child(row_view(app, turn, reducer, r, 0, l));
+        // an agent tries things that don't work all day: a run of those is one line, not a page of crosses
+        if fell(r) {
+            wrong.push(r);
+            continue;
+        }
+        c = c.children(fallen(app, id, turn, reducer, &mut wrong, l)).child(row_view(app, id, turn, reducer, r, 0, l));
     }
+    c = c.children(fallen(app, id, turn, reducer, &mut wrong, l));
     c = c.children(super::vault::answered(app, id, turn, l));
     // a program you stopped has only its own end to tell, and that's said under it
     let only_ended = turn.status == "stopped" && crate::plain::plain(&turn.answer) == crate::plain::STOPPED;
@@ -538,6 +545,13 @@ fn long(words: &str, w: f32) -> usize {
     words.lines().map(|x| x.chars().count().div_ceil(fits).max(1)).sum()
 }
 
+/// The widest your words get: most of the column, or of what an open panel leaves of it.
+fn bubble(app: &App, id: &str, l: &Look) -> f32 {
+    let side = app.beside.as_ref().is_some_and(|b| b.t.task == id);
+    let panel = if l.phone || side || app.panel.tab.is_none() { 0.0 } else { super::panel::width(app, l.width - l.side) };
+    (l.col * 0.84).min((l.width - l.side - panel - 48.0) * 0.9)
+}
+
 fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let on = app.hover.as_deref() == Some(turn.id.as_str());
     let (a, b, d) = (turn.id.clone(), turn.id.clone(), turn.id.clone());
@@ -558,9 +572,7 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let (notes, words) = crate::review::comments_in(&plain).or_else(|| crate::pins::notes_in(&plain)).unwrap_or((Vec::new(), &plain));
     let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap_anywhere().selectable(true);
     let said = crate::seek::plain(words, l.t.dark).into_iter().fold(said, El::text_highlight);
-    let side = app.beside.as_ref().is_some_and(|b| b.t.task == id);
-    let panel = if l.phone || side || app.panel.tab.is_none() { 0.0 } else { super::panel::width(app, l.width - l.side) };
-    let most = (l.col * 0.84).min((l.width - l.side - panel - 48.0) * 0.9);
+    let most = bubble(app, id, l);
     // a very long one opens at a press, so what you asked never hides the answer
     let long = (long(words, most - 32.0) > 18).then(|| format!("asked:{}", turn.id));
     let whole = long.as_ref().is_none_or(|k| app.longer.contains(k));
@@ -648,7 +660,7 @@ pub fn prose(key: &str, words: &str, streaming: bool, l: &Look) -> El {
     )
 }
 
-fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &Look) -> El {
+fn row_view(app: &App, id: &str, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &Look) -> El {
     let Some(w) = said(reducer, r, turn.took) else { return el().key(format!("none-{}", r.id)) };
     match w.mark {
         Mark::Prose if turn.status == "stopped" && crate::plain::plain(&w.text) == crate::plain::STOPPED => {
@@ -661,13 +673,22 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
             return el()
                 .key(format!("r-{}", r.id))
                 .self_end()
-                .max_w(l.col * 0.84)
+                .max_w(bubble(app, id, l))
                 .mt(8.0)
                 .px(16.0)
                 .py(10.0)
                 .radius(16.0)
                 .fill(l.t.up)
-                .child(text(w.text).font(theme::BODY).color(l.t.ink).wrap());
+                .child(
+                    // yours by where it stands: the words that say so are for those who only read
+                    text(w.text.strip_prefix("You added: ").unwrap_or(&w.text).to_owned())
+                        .font(theme::BODY)
+                        .color(l.t.ink)
+                        .wrap_anywhere()
+                        .selectable(true)
+                        .shrink()
+                        .min_w(0.0),
+                );
         }
         _ => {}
     }
@@ -716,12 +737,12 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
             let mine: BTreeSet<u64> = r.items.iter().copied().collect();
             let every = Prefs { density: Density::Detailed, thinking: true, ..Prefs::default() };
             for x in project(reducer.items().filter(|i| mine.contains(&i.id)), false, &every) {
-                inner = inner.child(row_view(app, turn, reducer, &x, depth + 1, l));
+                inner = inner.child(row_view(app, id, turn, reducer, &x, depth + 1, l));
             }
         }
         inner = inner.children(call.map(|i| ran(app, turn, i, l)));
         for x in &r.children {
-            inner = inner.child(row_view(app, turn, reducer, x, depth + 1, l));
+            inner = inner.child(row_view(app, id, turn, reducer, x, depth + 1, l));
         }
         if let Some(b) = w.body {
             inner = inner.child(text(b).font(theme::ROW).color(l.t.mut_).wrap().w_full().selectable(true));
@@ -799,6 +820,54 @@ pub fn end_of(out: &str) -> String {
 }
 
 const FOLD: u64 = 1 << 63;
+/// The fold of a run of failed steps, by its first one's number.
+const WRONG: u64 = 1 << 62;
+/// This many failed steps in a row are drawn as they are.
+const FEW: usize = 2;
+
+/// A step that failed or was cut short.
+fn fell(r: &Row) -> bool {
+    r.kind == RowKind::Tool && matches!(r.status, ItemStatus::Failed | ItemStatus::Interrupted)
+}
+
+/// "19 steps failed", or that some were cut short when the turn was.
+fn fell_says(failed: usize, cut: usize) -> String {
+    match (failed, cut) {
+        (n, 0) => format!("{n} steps failed"),
+        (0, n) => format!("{n} steps were cut short"),
+        (n, m) => format!("{n} {} failed, {m} cut short", if n == 1 { "step" } else { "steps" }),
+    }
+}
+
+/// The failed steps gathered so far: a few as they are, more as one line that opens to them.
+fn fallen(app: &App, id: &str, turn: &Turn, reducer: &Reducer, rows: &mut Vec<&Row>, l: &Look) -> Vec<El> {
+    let rows = std::mem::take(rows);
+    let each = |rows: &[&Row]| rows.iter().map(|r| row_view(app, id, turn, reducer, r, 0, l)).collect::<Vec<_>>();
+    if rows.len() <= FEW {
+        return each(&rows);
+    }
+    let failed = rows.iter().filter(|r| r.status == ItemStatus::Failed).count();
+    let key = (turn.id.clone(), rows[0].id | WRONG);
+    // a search looks in them too
+    let open = app.opened.contains(&key) || app.seek.is_some();
+    let say = fell_says(failed, rows.len() - failed);
+    let head = row()
+        .key("line")
+        .role("button")
+        .label(say.clone())
+        .expanded(open)
+        .focusable(true)
+        .w_full()
+        .min_h(if l.phone { 40.0 } else { 30.0 })
+        .gap(10.0)
+        .center_y()
+        .child(el().size(16.0, 16.0).center().child(ic(&icons::X, 14.0, l.t.mut_)))
+        .child(text(say).font(theme::ROW).color(l.t.mut_).shrink().truncate())
+        .child(ic(&icons::CHEV, 13.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
+        .on_press(move |s: &mut App| s.toggle_open(&key));
+    let inside = open.then(|| col().key("inner").w_full().pl(26.0).children(each(&rows)));
+    vec![col().key(format!("wrong-{}", rows[0].id)).w_full().child(head).children(inside)]
+}
 
 /// One line for several steps.
 fn folds(r: &Row) -> bool {
@@ -898,7 +967,15 @@ pub fn took(ms: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::worked;
+    use super::{fell_says, worked};
+
+    #[test]
+    fn many_failed_steps_are_one_line() {
+        assert_eq!(
+            [fell_says(19, 0), fell_says(0, 3), fell_says(1, 2)],
+            ["19 steps failed", "3 steps were cut short", "1 step failed, 2 cut short"]
+        );
+    }
 
     #[test]
     fn a_folded_turn_says_how_long_and_how_many_steps() {

@@ -69,10 +69,12 @@ pub struct RunEnd<'a> {
 pub fn refusal_of(r: &RunEnd<'_>) -> Option<Refusal> {
     let t = trim(r.text);
     let line = truncate(t.split('\n').find(|l| !trim(l).is_empty()).unwrap_or(""), 200);
-    if r.stop_reason == "refusal" || POLICY.is_match(t) {
+    // a long answer that isn't an error only talks about refusals (a report on this very check was taken for one)
+    let short = len16(t) <= DECLINE_SHORT;
+    if r.stop_reason == "refusal" || ((short || r.is_error) && POLICY.is_match(t)) {
         return Some(Refusal { kind: RefusalKind::Policy, line });
     }
-    if r.is_error || r.changes > 0 || t.is_empty() || len16(t) > DECLINE_SHORT {
+    if r.is_error || r.changes > 0 || t.is_empty() || !short {
         return None;
     }
     // Markdown a model may open with (a heading, bold) doesn't hide the sentence.
@@ -83,6 +85,16 @@ pub fn refusal_of(r: &RunEnd<'_>) -> Option<Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_report_about_refusals_is_not_one() {
+        let error = "API Error: this request appears to violate our Usage Policy.";
+        let of = |text: &str, is_error| refusal_of(&RunEnd { text, is_error, ..RunEnd::default() }).map(|r| r.kind);
+        assert_eq!(of(error, false), Some(RefusalKind::Policy));
+        let report = format!("```wisp\n{{}}\n```\nThe check misses this message: {error} {}", "It should be read too. ".repeat(40));
+        assert_eq!(of(&report, false), None);
+        assert_eq!(of(&report, true), Some(RefusalKind::Policy), "an error is the CLI's own word, however long");
+    }
 
     #[test]
     fn every_pattern_compiles() {

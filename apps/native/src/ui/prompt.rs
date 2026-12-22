@@ -62,52 +62,46 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         |p: &str| if p.chars().count() > 30 { format!("{}…", p.chars().take(28).collect::<String>().trim_end()) } else { p.to_owned() };
     let project = if id.is_some() { String::new() } else { cut(&app.pick.project) };
     let mode = task.map_or_else(|| app.pick.mode.clone(), |t| s(t, "mode").to_owned());
-    let others = [place.as_str(), mode_name(&mode), project.as_str()];
     // no name is cut: with less room it's said in fewer words, then by its mark
     let has = box_room(app, id, l);
+    let others = [mode_name(&mode)];
     let shown = if l.phone { brief } else { [whole, named].into_iter().find(|x| bar_needs(x, &others) <= has).unwrap_or(brief) };
-    // where it runs changes least, so its name goes first, then the mode's, then the agent's
-    let marks = |n: usize| bar_needs(&shown, &others[n..]) + if n == 0 { 0.0 } else { MARK * if n == 1 { 1.0 } else { 2.0 } };
-    let (place_named, mode_named, fits) = if l.phone { (false, false, true) } else { (marks(0) <= has, marks(1) <= has, marks(2) <= has) };
-    // three names don't fit a phone: the project keeps its own, the agent is its mark and the mode its shield
-    // beside a wide panel the same: marks, not cut words
-    let beside = !l.phone && !fits;
-    let room = (!l.phone || id.is_some()) && !beside;
-    let mut bar = row().key("bar").w_full().h(36.0).gap(4.0).center_y().child(plus(l)).child(picker(
-        "pick-agent",
-        crate::logos::of(&agent_id, t).unwrap_or((&icons::CREW, t.mut_)),
-        shown,
-        room,
-        Pop::Agent,
-        l,
-    ));
-    if id.is_none() {
-        let p = if app.pick.project.is_empty() { "No project".to_owned() } else { project.clone() };
-        bar = bar.child(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l));
-        let i = if app.place == Place::Here { &icons::PC } else { &icons::CLOUD };
-        bar = bar.child(picker("pick-place", (i, t.mut_), place, room && (l.phone || place_named), Pop::Place, l));
-    } else if let Some(id) = id.filter(|_| !l.phone) {
-        // a task stays on the computer it started on: said, not picked
-        let i = if app.machine_of(id).is_some() { &icons::CLOUD } else { &icons::PC };
-        bar = bar.child(
-            row()
-                .h(32.0)
-                .px(8.0)
-                .gap(7.0)
-                .center_y()
-                .label(app.where_is(id))
-                .child(ic(i, if place_named { 16.0 } else { 19.0 }, t.mut_))
-                .children(place_named.then(|| text(place).font(theme::ROW).color(t.mut_).nowrap())),
-        );
-    }
-    bar = bar
-        .child(picker("pick-mode", (&icons::SHIELD, t.mut_), mode_name(&mode).to_owned(), room && (l.phone || mode_named), Pop::Mode, l))
+    let mode_named = bar_needs(&shown, &others) <= has;
+    let room = mode_named || bar_needs(&shown, &[]) + MARK <= has;
+    let bar = row()
+        .key("bar")
+        .w_full()
+        .h(36.0)
+        .gap(4.0)
+        .center_y()
+        .child(plus(l))
+        .child(picker("pick-agent", crate::logos::of(&agent_id, t).unwrap_or((&icons::CREW, t.mut_)), shown, room, Pop::Agent, l))
+        .child(picker("pick-mode", (&icons::SHIELD, t.mut_), mode_name(&mode).to_owned(), mode_named, Pop::Mode, l))
         .child(el().grow(1.0));
+    // where it's done stands over the box: a task's own page names its project, and its computer when that's another one
+    let at = row().key("where").w_full().h(34.0).px(8.0).gap(4.0).center_y();
+    let at = match id {
+        None => {
+            let p = if app.pick.project.is_empty() { "No project".to_owned() } else { project };
+            let i = if app.place == Place::Here { &icons::PC } else { &icons::CLOUD };
+            Some(at.child(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l)).child(picker(
+                "pick-place",
+                (i, t.mut_),
+                place,
+                true,
+                Pop::Place,
+                l,
+            )))
+        }
+        Some(id) if app.machine_of(id).is_some() => {
+            Some(at.pl(16.0).gap(7.0).child(ic(&icons::CLOUD, 16.0, t.mut_)).child(text(place).font(theme::ROW).color(t.mut_).truncate()))
+        }
+        Some(_) => None,
+    };
     // on a desktop Stop is in the header: once is enough
     let stop = working && empty && l.phone;
     let go = send_button(stop, empty, l);
-    bar = bar.children(voice(app, l));
-    bar = bar.child(match (stop, id) {
+    let bar = bar.children(voice(app, l)).child(match (stop, id) {
         (true, Some(id)) => {
             let id = id.to_owned();
             go.on_press(move |s: &mut App| s.ask_stop(&id))
@@ -121,7 +115,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     if let Some(id) = id {
         dock = dock.children(super::ways::due(app, id, l)).children(super::ways::queue(app, id, l)).children(super::ways::cold(app, id, l));
     }
-    dock = dock.children(super::ways::held(app, l));
+    dock = dock.children(super::ways::held(app, l)).children(at);
     row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, l)))
 }
 

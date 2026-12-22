@@ -18,6 +18,7 @@ pub mod ends;
 pub mod far;
 pub mod feed;
 pub mod files;
+pub mod films;
 pub mod find;
 pub mod flip;
 pub mod formula;
@@ -399,7 +400,8 @@ fn spec() -> AppSpec<App> {
             }
             s.app_here();
             let pressed = s.letter_due(tx);
-            let drew = s.poll() || pressed;
+            let moved = s.film_beat();
+            let drew = s.poll() || pressed || moved;
             // after the answers are in
             let found = s.seek_late(tx);
             s.post();

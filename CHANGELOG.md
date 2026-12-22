@@ -12,7 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   a task reads as prose, and *Settle* and *For later* take a task off the list. With 5,000 tasks, a key you type is on
   screen in under 2 ms and a 200-turn task opens in under 10 ms. The desktop app does what the browser does: review and
   merge, preview and Design mode, the shell, notes, crew, triggers, workflows, factories, My Stuff and its apps, sharing,
-  dictation, other computers and sandboxes, and every setting.
+  dictation, other computers and sandboxes, and every setting. Videos play in their place in an answer, and many
+  helpers, failed steps or queued messages are one line until you open them.
 
 - **Search says why a task matched.** A task found by words inside its conversation comes with the line they're in, not
   its latest answer.
@@ -26,6 +27,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   take five branches, and point at a flower to see why it's there.
 
 ### Fixed
+
+- **A long report about refusals isn't taken for one.** A finished answer that quoted a usage-policy message got the
+  "turned this down" card in its place, with *Hand it to…* under it.
 
 - **A task a trigger or recipe started says so again.** Its mark in the sidebar had no data behind it since v2.
 

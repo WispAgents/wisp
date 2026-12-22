@@ -1,6 +1,6 @@
 //! Settings, wisp Grid: your account, this computer on it, what you shared, and keys for scripts.
 
-use rune::{El, col, el, row, text};
+use rune::{El, PopupItem, PopupMenu, col, el, row, text};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
@@ -11,7 +11,8 @@ use super::trees::many;
 use super::{Look, button, ic, icon_button, words};
 use crate::desk::{Kind, Sheet, field};
 use crate::icons;
-use crate::state::{App, now_ms};
+use crate::settings::Part;
+use crate::state::{App, Page, now_ms};
 use crate::theme;
 
 const AGAIN: [&str; 4] = ["grid", "shares", "grid-keys", "guests"];
@@ -30,6 +31,53 @@ impl App {
         ] {
             self.read(k, cmd, if k == "teams" { json!({ "op": "list" }) } else { json!({}) });
         }
+    }
+
+    /// Whose wisp this is: the sidebar says it.
+    pub fn ask_account(&mut self) {
+        self.follow("plugin:wisp.grid-client:account", "grid");
+        self.read("grid", "grid-client.status", json!({}));
+    }
+
+    /// Your account, from the sidebar's foot: sign in, or go to another one, or out.
+    pub fn grid_menu(&mut self, tx: &mut rune::Tx) {
+        let v = self.got("grid").clone();
+        if v.get("signedIn") != Some(&Value::Bool(true)) {
+            self.drawer = false;
+            return self.grid_in(tx);
+        }
+        let all: Vec<Value> = v.get("accounts").and_then(Value::as_array).cloned().unwrap_or_default();
+        let mut m = PopupMenu::new();
+        for (i, a) in all.iter().enumerate() {
+            let on = a.get("current") == Some(&Value::Bool(true));
+            m = m.item(PopupItem::new(format!("to-{i}"), format!("{} on {}", s(a, "handle"), host(s(a, "grid")))).checked(on));
+        }
+        m = m.separator().item(PopupItem::new("add", "Add an account\u{2026}")).item(PopupItem::new("page", "Account and sharing"));
+        m = m.separator().item(PopupItem::new("out", "Sign out\u{2026}"));
+        tx.popup_menu(m, "go-account", move |x: &mut Self, picked, tx| match picked {
+            Some("add") => x.grid_in(tx),
+            Some("page") => x.go(Page::Settings(Part::Grid)),
+            Some("out") => {
+                if let Some(a) = all.iter().find(|a| a.get("current") == Some(&Value::Bool(true))) {
+                    x.sign_out(a);
+                }
+            }
+            Some(to) => {
+                let a = to.strip_prefix("to-").and_then(|i| i.parse::<usize>().ok()).and_then(|i| all.get(i));
+                if let Some(a) = a.filter(|a| a.get("current") != Some(&Value::Bool(true))) {
+                    x.act("grid-client.accountSwitch", json!({ "key": s(a, "key") }), &format!("Now {}", s(a, "handle")), &AGAIN);
+                }
+            }
+            None => {}
+        });
+    }
+
+    fn sign_out(&mut self, a: &Value) {
+        let key = s(a, "key").to_owned();
+        let note = "Its tasks stay on the grid: sign in again to see them. Its cloud computer leaves this list.";
+        self.sure(&format!("Sign out of {} on {}?", s(a, "handle"), host(s(a, "grid"))), note, "Sign out", move |s| {
+            s.act("grid-client.accountRemove", json!({ "key": key }), "Signed out", &AGAIN);
+        });
     }
 
     fn grid_in(&mut self, tx: &mut rune::Tx) {
@@ -167,14 +215,8 @@ fn account(a: &Value, l: &Look) -> El {
                 .on_press(move |s: &mut App| s.act("grid-client.accountSwitch", json!({ "key": k }), "", &AGAIN)),
         );
     }
-    let (w, h) = (who.clone(), at.clone());
-    right.push(act("out", "Sign out", l).on_press(move |s: &mut App| {
-        let key = key.clone();
-        let note = "Its tasks stay on the grid: sign in again to see them. Its cloud computer leaves this list.";
-        s.sure(&format!("Sign out of {w} on {h}?"), note, "Sign out", move |s| {
-            s.act("grid-client.accountRemove", json!({ "key": key }), "Signed out", &AGAIN);
-        });
-    }));
+    let me = a.clone();
+    right.push(act("out", "Sign out", l).on_press(move |s: &mut App| s.sign_out(&me)));
     line(s(a, "key"), Some(ic(&icons::CLOUD, 20.0, l.t.mut_)), &who, &at, right, l)
 }
 

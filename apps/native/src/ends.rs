@@ -38,6 +38,18 @@ pub enum Halt {
     },
 }
 
+/// The words it turned the job down with. An answer that opens with a wisp block has them inside it, not on its first line.
+fn declined(line: &str, t: &Value) -> String {
+    let line = line.trim();
+    if !line.is_empty() && !line.starts_with("```") {
+        return line.to_owned();
+    }
+    let blocks = t.pointer("/presentation/blocks").and_then(Value::as_array).into_iter().flatten();
+    let said =
+        blocks.filter(|b| s(b, "type") == "markdown").map(|b| crate::ui::home::first_line(&crate::state::without_blocks(s(b, "text"))));
+    said.into_iter().find(|w| !w.is_empty() && w != "No answer." && w != "wisp").unwrap_or_else(|| "It didn't say why.".to_owned())
+}
+
 /// A program a repo asks to run: what it is, its name, its command and the file that names it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Asks {
@@ -138,11 +150,13 @@ fn halt(t: &Value, run: &Value) -> Option<Halt> {
     if yes(run.get("authFailed")) {
         return Some(Halt::SignedOut);
     }
-    if let Some(r) = t.get("refusal").filter(|r| r.is_object()) {
+    // an older wisp took a long report about refusals for one
+    let report = s(t, "status") == "done" && s(t, "text").len().max(s(t, "answer").len()) > 1500;
+    if let Some(r) = t.get("refusal").filter(|r| r.is_object() && !report) {
         let agent = if s(r, "agent").is_empty() { s(t, "agent") } else { s(r, "agent") }.to_owned();
         let known = s(r, "vendor").to_owned();
         let vendor = if known.is_empty() { vendor(s(r, "model"), &agent).to_owned() } else { known };
-        return Some(Halt::Refused { says: s(r, "line").trim().to_owned(), agent, vendor });
+        return Some(Halt::Refused { says: declined(s(r, "line"), t), agent, vendor });
     }
     let hero = t.pointer("/presentation/blocks").and_then(Value::as_array).into_iter().flatten().find(|b| s(b, "type") == "hero");
     let says = hero.map(|b| s(b, "summary")).filter(|x| !x.is_empty()).unwrap_or(if s(t, "text").is_empty() {
@@ -751,6 +765,11 @@ mod tests {
         assert_eq!(ends(&t).halt, Some(Halt::SignedOut));
         let t = json!({ "status": "error", "text": "You hit your usage limit" });
         assert!(matches!(ends(&t).halt, Some(Halt::Limit { until: 0, .. })));
+        let mut no = json!({ "status": "done", "text": "```wisp\n{}\n```", "refusal": { "kind": "policy", "line": "```wisp", "agent": "claude" },
+            "presentation": { "blocks": [{ "type": "hero", "title": "x" }, { "type": "markdown", "text": "I can't help with that." }] } });
+        assert!(matches!(ends(&no).halt, Some(Halt::Refused { says, .. }) if says == "I can't help with that."), "never the block's fence");
+        no["text"] = json!("a report on refusals ".repeat(100));
+        assert_eq!(ends(&no).halt, None);
         let t = json!({ "status": "done", "text": "I raised the usage limit in the config" });
         assert_eq!(ends(&t).halt, None, "it talks about one, it didn't hit one");
         let t = json!({ "status": "error", "text": "The disk is full" });

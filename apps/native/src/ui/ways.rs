@@ -129,9 +129,11 @@ pub fn held(app: &App, l: &Look) -> Option<El> {
     Some(body.key("hold").px(16.0).py(8.0))
 }
 
+/// Up to this many wait in sight over the box.
+const SHOWN: usize = 3;
+
 /// What goes to this task by itself, and when: the soonest first. Its menu sends it now, moves it, changes its words.
 pub fn due(app: &App, id: &str, l: &Look) -> Vec<El> {
-    const SHOWN: usize = 3;
     let all: Vec<&Value> = app.task(id).into_iter().flat_map(wisp_view::sections::later).collect();
     let more = all.len().saturating_sub(SHOWN);
     let mut rows: Vec<El> = all.into_iter().take(SHOWN).map(|x| goes(id, x, l)).collect();
@@ -196,15 +198,32 @@ pub fn queue(app: &App, id: &str, l: &Look) -> Vec<El> {
                 })),
         );
     }
-    for (i, (item, said, _)) in list.iter().enumerate() {
+    // many of them would push the conversation off the page: the next two, then how many follow
+    let key = format!("queue:{id}");
+    let many = list.len() > SHOWN;
+    let open = !many || app.longer.contains(&key);
+    let mut rows = Vec::new();
+    for (i, (item, said, _)) in list.iter().enumerate().take(if open { list.len() } else { SHOWN - 1 }) {
         let mark = match (held, i) {
             (true, _) => "Held",
             (_, 0) => "Next",
             _ => "Then",
         };
         let one = waiting(item, said, mark, id, l);
-        v.push(if list.len() > 1 { moves(app, id, item, said, one, l) } else { one });
+        rows.push(if list.len() > 1 { moves(app, id, item, said, one, l) } else { one });
     }
+    if !many {
+        v.extend(rows);
+        return v;
+    }
+    let say = if open { "Show fewer".to_owned() } else { format!("{} more after these", list.len() + 1 - SHOWN) };
+    let list = col().key("queue-list").w_full();
+    v.push(if open { list.max_h(209.0).scroll(rune::ScrollSpec::default()).children(rows) } else { list.children(rows) });
+    v.push(row().key("queue-rest").w_full().px(3.0).pb(6.0).child(super::desk::act("queue-more", &say, l).on_press(move |s: &mut App| {
+        if !s.longer.remove(&key) {
+            s.longer.insert(key.clone());
+        }
+    })));
     v
 }
 

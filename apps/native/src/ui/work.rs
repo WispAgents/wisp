@@ -158,50 +158,151 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
     c.child(r.child(act("goal-drop", "Drop the goal", "goal.drop")))
 }
 
-/// The tasks this one handed parts of its work to.
+/// This many helpers stand as rows; more are one line until you open it, so they never push the conversation away.
+const ROWS: usize = 2;
+/// The fold of a task's helpers among what's open on its page.
+const HELPERS: u64 = u64::MAX;
+
+/// The tasks this one handed parts of its work to: a few as rows, many as one line that says how they stand. One that
+/// needs you is always a row of its own.
 pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
-    let kids = app.kids.get(id)?;
-    let mut c = col().key("helpers").w_full().mt(12.0);
-    for k in kids {
-        // a run shows its own steps
-        let Some(t) = app.task(k).filter(|t| !super::runs::is_step(t)) else { continue };
-        let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
-        let live = s(t, "state") == "running";
-        let says = super::home::first_line(if live && !s(t, "live").is_empty() { s(t, "live") } else { s(t, "preview") });
-        let (go, next, menu) = (k.clone(), k.clone(), k.clone());
-        c = c.child(
-            row()
-                .key(format!("helper-{k}"))
-                .role("button")
-                .label(s(t, "title").to_owned())
-                .focusable(true)
-                .w_full()
-                .px(10.0)
-                .py(7.0)
-                .gap(11.0)
-                .center_y()
-                .radius(10.0)
-                .hover_fill(l.t.up)
-                .child(dot(t, l))
-                .child(ic(logo.0, 16.0, logo.1))
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .child(text(s(t, "title").to_owned()).font(theme::ROW_B).color(l.t.ink).truncate())
-                        .child(text(says).font(theme::SMALL).color(l.t.mut_).truncate()),
-                )
-                .child(text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_))
-                .children((!l.phone).then(|| {
-                    let b = super::icon_button("beside", &icons::SIDE, "Open it beside this one", l).size(28.0, 28.0);
-                    b.group_opacity(0.0, 1.0).on_press(move |s: &mut App| s.open_beside(&next))
-                }))
-                .hover_group()
-                .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.open_task_menu(&menu, at, tx))
-                .on_press(move |s: &mut App| s.go(Page::Task(go.clone()))),
-        );
+    // a run shows its own steps
+    let kids: Vec<(&String, &Value)> =
+        app.kids.get(id)?.iter().filter_map(|k| Some((k, app.task(k)?))).filter(|(_, t)| !super::runs::is_step(t)).collect();
+    let c = col().key("helpers").w_full().mt(12.0);
+    if kids.len() <= ROWS {
+        return (!kids.is_empty()).then(|| c.children(kids.iter().map(|(k, t)| helper(k, t, l)).collect::<Vec<_>>()));
     }
-    Some(c)
+    let (ask, rest): (Vec<_>, Vec<_>) = kids.iter().partition(|(_, t)| stands(t) == ASKS);
+    let key = (id.to_owned(), HELPERS);
+    let open = app.opened.contains(&key);
+    let name = format!("{} helpers", super::home::number(kids.len()));
+    let how = tally(kids.iter().map(|(_, t)| stands(t)));
+    let marks = (!l.phone && !open)
+        .then(|| row().shrink_by(0.0).gap(5.0).children(kids.iter().take(MARKS).map(|(_, t)| its_mark(t, l)).collect::<Vec<_>>()));
+    let head = row()
+        .key("helpers-all")
+        .role("button")
+        .label(format!("{name}, {how}"))
+        .focusable(true)
+        .w_full()
+        .h(36.0)
+        .px(10.0)
+        .gap(11.0)
+        .center_y()
+        .radius(10.0)
+        .hover_fill(l.t.up)
+        .child(ic(&icons::CREW, 16.0, l.t.mut_))
+        .child(text(name).font(theme::ROW_B).color(l.t.ink).shrink_by(0.0).nowrap())
+        .child(text(how).font(theme::ROW).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
+        .children(marks)
+        .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
+        .on_press(move |s: &mut App| s.toggle_open(&key));
+    // its own scroll: thirty of them take no more of the page than eight
+    let list = open.then(|| {
+        col()
+            .key("helpers-list")
+            .w_full()
+            .max_h(LINE * 8.5)
+            .scroll(rune::ScrollSpec::default())
+            .children(rest.iter().map(|(k, t)| helper_line(k, t, l)).collect::<Vec<_>>())
+    });
+    Some(c.child(head).children(ask.iter().map(|(k, t)| helper(k, t, l)).collect::<Vec<_>>()).children(list))
+}
+
+/// The most marks the line shows; the words count them all.
+const MARKS: usize = 16;
+const LINE: f32 = 32.0;
+const ASKS: usize = 0;
+
+/// Where a helper stands, as an index into the words that count them.
+fn stands(t: &Value) -> usize {
+    match s(t, "state") {
+        "waiting" | "asking" => ASKS,
+        "running" | "starting" | "queued" => 1,
+        _ if super::home::halted_by_you(t) => 3,
+        "error" => 2,
+        "review" if s(t, "status") == "failed" => 2,
+        _ => 4,
+    }
+}
+
+/// A helper's mark. One cut off with its wisp is its lead's to pick up: it stopped, it doesn't ask you.
+fn its_mark(t: &Value, l: &Look) -> El {
+    if super::home::cut(t) { super::halted(l) } else { dot(t, l) }
+}
+
+/// "2 working, 1 failed, 9 finished": what there is none of isn't said.
+fn tally(of: impl Iterator<Item = usize>) -> String {
+    let mut n = [0_usize; 5];
+    of.for_each(|i| n[i] += 1);
+    let words = [if n[ASKS] == 1 { "needs you" } else { "need you" }, "working", "failed", "stopped", "finished"];
+    n.iter().zip(words).filter(|(n, _)| **n > 0).map(|(n, w)| format!("{n} {w}")).collect::<Vec<_>>().join(", ")
+}
+
+/// What it's doing, else what came of it.
+fn says(t: &Value) -> String {
+    let live = s(t, "state") == "running" && !s(t, "live").is_empty();
+    super::home::first_line(if live { s(t, "live") } else { s(t, "preview") })
+}
+
+/// A helper as something to press: its own page, beside this one, or its menu.
+fn way_in(k: &str, t: &Value, l: &Look) -> El {
+    let (go, menu) = (k.to_owned(), k.to_owned());
+    row()
+        .key(format!("helper-{k}"))
+        .role("button")
+        .label(s(t, "title").to_owned())
+        .focusable(true)
+        .w_full()
+        .px(10.0)
+        .gap(11.0)
+        .center_y()
+        .radius(10.0)
+        .hover_fill(l.t.up)
+        .hover_group()
+        .child(its_mark(t, l))
+        .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.open_task_menu(&menu, at, tx))
+        .on_press(move |s: &mut App| s.go(Page::Task(go.clone())))
+}
+
+fn beside(k: &str, l: &Look) -> Option<El> {
+    let next = k.to_owned();
+    (!l.phone).then(|| {
+        let b = super::icon_button("beside", &icons::SIDE, "Open it beside this one", l).size(28.0, 28.0);
+        b.group_opacity(0.0, 1.0).on_press(move |s: &mut App| s.open_beside(&next))
+    })
+}
+
+fn helper(k: &str, t: &Value, l: &Look) -> El {
+    let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
+    way_in(k, t, l)
+        .py(7.0)
+        .child(ic(logo.0, 16.0, logo.1))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(text(s(t, "title").to_owned()).font(theme::ROW_B).color(l.t.ink).truncate())
+                .child(text(says(t)).font(theme::SMALL).color(l.t.mut_).truncate()),
+        )
+        .child(text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_))
+        .children(beside(k, l))
+}
+
+/// One of many: a single line, its name first and what it says in what's left.
+fn helper_line(k: &str, t: &Value, l: &Look) -> El {
+    let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
+    let title = text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate();
+    let said = (!l.phone).then(|| text(says(t)).font(theme::SMALL).color(l.t.mut_).truncate().grow(1.0).flex_basis(0.0).min_w(0.0));
+    way_in(k, t, l)
+        .h(LINE)
+        .shrink_by(0.0)
+        .child(ic(logo.0, 15.0, logo.1))
+        .child(if l.phone { title.grow(1.0).min_w(0.0) } else { title.max_w(330.0).shrink_by(0.0) })
+        .children(said)
+        .child(text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0))
+        .children(beside(k, l))
 }
 
 /// What it's doing right now, over the box, so it's there wherever you've scrolled to.
@@ -337,4 +438,26 @@ pub fn away(app: &App, id: &str, l: &Look) -> El {
         );
     }
     r
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{stands, tally};
+
+    #[test]
+    fn many_helpers_are_counted_in_words() {
+        let of = [
+            json!({ "state": "review", "status": "done" }),
+            json!({ "state": "running" }),
+            json!({ "state": "review", "status": "failed" }),
+            json!({ "state": "waiting" }),
+            json!({ "state": "review", "stopped": true }),
+            json!({ "state": "running" }),
+        ];
+        assert_eq!(tally(of.iter().map(stands)), "1 needs you, 2 working, 1 failed, 1 stopped, 1 finished");
+        assert_eq!(tally([0, 0].into_iter()), "2 need you");
+        assert_eq!(tally([4, 4, 4].into_iter()), "3 finished");
+    }
 }

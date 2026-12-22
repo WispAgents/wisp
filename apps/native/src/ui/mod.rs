@@ -19,6 +19,7 @@ pub mod desk;
 mod device;
 pub mod ends;
 pub mod file;
+pub mod films;
 pub mod find;
 mod flip;
 pub mod here;

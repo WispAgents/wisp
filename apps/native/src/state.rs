@@ -231,6 +231,11 @@ pub struct App {
     pub to_run: Option<(String, String)>,
     /// pictures in the open task's answers, and the one shown whole
     pub pics: crate::pics::Pics,
+    pub films: crate::films::Films,
+    /// the headings in the sidebar you closed
+    pub folded: BTreeSet<String>,
+    /// under each of those, how many tasks there are and whether one needs you
+    pub under: BTreeMap<String, (usize, bool)>,
     pub zoom: Option<String>,
     /// notes made on a page, by task, until they're sent
     pub pins: BTreeMap<String, Vec<crate::pins::Pin>>,
@@ -515,6 +520,7 @@ impl App {
         me.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         me.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
         me.nav.w = kept.get("side").and_then(Value::as_i64);
+        me.folded = kept.get("folded").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         if let Some(id) = std::env::var(crate::here::ONE).ok().filter(|x| !x.is_empty()) {
             (me.solo, me.nav.shut) = (true, true);
             if let Ok(mut c) = me.clicked.lock() {
@@ -589,6 +595,9 @@ impl App {
             pieces: Vec::new(),
             dark_now: std::cell::Cell::new(true),
             pics: crate::pics::Pics::default(),
+            films: crate::films::Films::default(),
+            folded: BTreeSet::new(),
+            under: BTreeMap::new(),
             zoom: None,
             to_run: None,
             pins: BTreeMap::new(),
@@ -824,6 +833,7 @@ impl App {
         // the panel stays open where you left it, for the task you go to
         self.panel = self.panel.next();
         self.pics.clear();
+        self.films.clear();
         self.zoom = None;
         self.to_run = None;
         self.opened.clear();
@@ -980,6 +990,7 @@ impl App {
                         self.tasks.projects.fold_on(None, Some(rows), Vec::new());
                         // the sidebar and answers name what's kept there
                         self.read("stuff", "stuff.list", json!({}));
+                        self.ask_account();
                         self.look_wants();
                         list = true;
                     }
@@ -1375,14 +1386,19 @@ impl App {
         // your own order, with what's in no project first
         projects.sort_by_key(|(p, _)| at.get(p.as_str()).map_or((p != "No project", usize::MAX), |i| (true, *i)));
         let pinned = (!pinned.is_empty()).then(|| ("Pinned".to_owned(), pinned));
-        self.side = pinned
-            .into_iter()
-            .chain(projects)
-            .flat_map(|(p, ids)| std::iter::once(Side::Project(p)).chain(ids.into_iter().map(Side::Task)))
-            .collect();
         self.by = by;
         self.back_later = crate::ui::lists::settled_until(self);
         self.need = crate::ui::home::in_need(self);
+        self.under.clear();
+        self.side.clear();
+        for (p, ids) in pinned.into_iter().chain(projects) {
+            let shut = self.folded.contains(&p);
+            if shut {
+                self.under.insert(p.clone(), (ids.len(), ids.iter().any(|id| self.need.contains(id))));
+            }
+            self.side.push(Side::Project(p));
+            self.side.extend(ids.into_iter().filter(|_| !shut).map(Side::Task));
+        }
         self.kids.clear();
         for (id, t) in &self.tasks.rows {
             if !s(t, "parentId").is_empty() {
@@ -1491,6 +1507,15 @@ impl App {
                 self.on(id).cmd("later.cancel", json!({ "sessionId": id, "item": s(x, "id") }), For::Other);
             }
         }
+    }
+
+    /// Closes a heading of the sidebar over its tasks, or opens it: the next window has it so too.
+    pub fn fold_project(&mut self, p: &str) {
+        if !self.folded.remove(p) {
+            self.folded.insert(p.to_owned());
+        }
+        self.arrange();
+        self.keep();
     }
 
     /// Opens what's folded, or folds it.

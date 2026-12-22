@@ -151,41 +151,46 @@ fn newer(app: &App, row_h: f32, l: &Look) -> Option<El> {
     })
 }
 
-/// What sits at the bottom: what's settled, the settings, light or dark.
+/// What sits at the bottom: what's settled, then you, the settings, light or dark.
 fn foot(app: &App, row_h: f32, l: &Look) -> El {
-    row()
-        .w_full()
-        .center_y()
-        .pt(8.0)
-        .child(
-            row()
-                .key("go-settled")
-                .role("button")
-                .label("Settled")
-                .focusable(true)
-                .h(row_h)
-                .px(10.0)
-                .gap(9.0)
-                .center_y()
-                .radius(8.0)
-                .hover_fill(l.t.hov)
-                .child(ic(&icons::CHECK, 16.0, l.t.mut_))
-                .child(text("Settled").font(theme::ROW).color(l.t.mut_))
-                .on_press(|s: &mut App| s.go(Page::Settled)),
-        )
-        .child(el().grow(1.0))
-        .child(
-            icon_button("go-settings", &icons::GEAR, "Settings", l)
-                .fill(if matches!(app.page, Page::Settings(_)) { l.t.hov } else { rune::Color::TRANSPARENT })
-                .on_press(|s: &mut App| s.go(Page::Settings(crate::settings::Part::General))),
-        )
-        .child(icon_button("theme", &icons::SUN, "Light or dark", l).on_press({
-            let dark = l.t.dark;
-            move |s: &mut App| {
-                s.dark = Some(!dark);
-                s.keep();
-            }
-        }))
+    let said = |key: &str, i: &'static Icon, name: String| {
+        row()
+            .key(key.to_owned())
+            .role("button")
+            .label(name.clone())
+            .focusable(true)
+            .h(row_h)
+            .px(10.0)
+            .gap(9.0)
+            .center_y()
+            .radius(8.0)
+            .hover_fill(l.t.hov)
+            .child(ic(i, 16.0, l.t.mut_))
+            .child(text(name).font(theme::ROW).color(l.t.mut_).truncate().min_w(0.0).shrink())
+    };
+    let v = app.got("grid");
+    let who = if v.get("signedIn") == Some(&serde_json::Value::Bool(true)) { wisp_view::model::s(v, "handle") } else { "" };
+    let who = if who.is_empty() { "Sign in".to_owned() } else { who.to_owned() };
+    let settled = said("go-settled", &icons::CHECK, "Settled".to_owned());
+    let you = said("go-account", &icons::PERSON, who).grow(1.0).min_w(0.0);
+    col().w_full().pt(8.0).child(settled.w_full().on_press(|s: &mut App| s.go(Page::Settled))).child(
+        row()
+            .w_full()
+            .center_y()
+            .child(you.on_press(|s: &mut App, tx: &mut rune::Tx| s.grid_menu(tx)))
+            .child(
+                icon_button("go-settings", &icons::GEAR, "Settings", l)
+                    .fill(if matches!(app.page, Page::Settings(_)) { l.t.hov } else { rune::Color::TRANSPARENT })
+                    .on_press(|s: &mut App| s.go(Page::Settings(crate::settings::Part::General))),
+            )
+            .child(icon_button("theme", &icons::SUN, "Light or dark", l).on_press({
+                let dark = l.t.dark;
+                move |s: &mut App| {
+                    s.dark = Some(!dark);
+                    s.keep();
+                }
+            })),
+    )
 }
 
 /// How wide it is on a desktop, until it's dragged.
@@ -346,9 +351,32 @@ fn line(app: &App, i: usize, l: &Look) -> El {
     let h = if l.phone { 46.0 } else { TASK_H };
     match app.side.get(i) {
         Some(Side::Project(p)) => {
-            let name = text(p.clone()).font(theme::SMALL_B).color(l.t.mut_).truncate();
+            let shut = app.folded.contains(p);
+            let of = p.clone();
+            let turn = if shut { 0.0 } else { std::f32::consts::FRAC_PI_2 };
+            let chev = el().group_opacity(if shut { 1.0 } else { 0.0 }, 1.0).child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(turn));
+            // closed, it says how many it holds, and whether one of them needs you
+            let holds = app
+                .under
+                .get(p)
+                .map(|(n, asks)| text(n.to_string()).font(theme::SMALL).color(if *asks { l.t.ask } else { l.t.mut_ }).shrink_by(0.0));
+            let name = row()
+                .key("fold")
+                .role("button")
+                .label(p.clone())
+                .expanded(!shut)
+                .focusable(true)
+                .h(24.0)
+                .gap(6.0)
+                .center_y()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(text(p.clone()).font(theme::SMALL_B).color(l.t.mut_).truncate().shrink().min_w(0.0))
+                .children(holds)
+                .child(chev)
+                .on_press(move |s: &mut App| s.fold_project(&of));
             if !app.projects().list.iter().any(|x| x.id == *p) {
-                return row().h(h).px(10.0).pb(5.0).items_end().child(name);
+                return row().key(format!("in-{p}")).w_full().h(h).pl(10.0).pr(4.0).items_end().hover_group().child(name);
             }
             let (add, menu) = (p.clone(), p.clone());
             let r = row()
@@ -360,7 +388,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .items_end()
                 .hover_group()
                 .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.project_menu(&menu, at, tx))
-                .child(row().h(24.0).center_y().grow(1.0).min_w(0.0).child(name))
+                .child(name)
                 .child(
                     super::icon_button("add", &crate::icons::PLUS, "New task in it", l)
                         .size(24.0, 24.0)
