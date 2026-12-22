@@ -426,7 +426,7 @@ impl App {
 
     /// Remembers this window's own things.
     pub fn keep(&self) {
-        if self.solo {
+        if self.solo || !self.keeps {
             return;
         }
         let (v, at) = (self.to_keep(), KEPT.fetch_add(1, Relaxed));
@@ -435,7 +435,7 @@ impl App {
 
     /// The same before the window goes, when nothing after it may run.
     pub fn keep_now(&self) {
-        if self.solo {
+        if self.solo || !self.keeps {
             return;
         }
         put(&self.to_keep(), KEPT.fetch_add(1, Relaxed));
@@ -496,6 +496,11 @@ impl Link {
 mod tests {
     /// Quitting ends an idle wisp this app started, and leaves one that works.
     #[cfg(unix)]
+    #[test]
+    fn a_test_never_writes_over_what_the_app_keeps() {
+        assert!(!crate::state::App::with(crate::link::Link::offline()).keeps);
+    }
+
     #[test]
     fn quitting_stops_its_wisp_only_when_nothing_works() {
         let quit = |state: &str| {

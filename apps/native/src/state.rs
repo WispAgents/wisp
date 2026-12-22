@@ -461,6 +461,8 @@ pub struct App {
     pub cleans: String,
     /// a window of its own for one task: what it's like isn't remembered
     pub solo: bool,
+    /// Only one with a wisp behind it remembers anything: a test's or a bench's never writes over the real app's file.
+    pub keeps: bool,
     /// when Home last asked what plans have left, and the ones put away with their reset
     pub spared: (i64, Vec<(String, i64)>),
     /// a dictation going on
@@ -568,6 +570,7 @@ impl App {
         let link = Link::open(url, &["list", "config"]);
         let mut me = Self::with(link);
         me.here = crate::here::Here::new(url);
+        me.keeps = true;
         me
     }
 
@@ -749,6 +752,7 @@ impl App {
             voice: None,
             spared: (0, Vec::new()),
             solo: false,
+            keeps: false,
             nav: Nav::default(),
             dirty: Dirty::No,
         }
