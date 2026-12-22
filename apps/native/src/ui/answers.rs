@@ -70,7 +70,7 @@ fn one(app: &App, task: &str, x: &Value, last: bool, l: &Look) -> El {
             let sheet = Sheet::new(&title, "Send", move |s, v| {
                 let a = json!({ "sessionId": task, "entry": me, "text": wisp_view::model::s(&v, "text") });
                 s.link.cmd("crew.reply", a, For::Said(String::new()));
-                s.shut_sheet();
+                s.sheet = None;
             });
             s.open_sheet(sheet.with(field("text", "Your reply", Kind::Area).must()), tx);
         });

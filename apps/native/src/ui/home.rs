@@ -451,7 +451,7 @@ pub fn asks(t: &Value) -> String {
         let bad = r.get("steps").and_then(Value::as_array).into_iter().flatten().filter(|x| s(x, "state") == "failed");
         let bad: Vec<String> = bad.map(super::runs::step_name).collect();
         return match &bad[..] {
-            [] => format!("{} failed.", s(r, "workflow")),
+            [] => format!("{} failed.", super::runs::run_name(r)),
             [one] => format!("{one} failed."),
             more => format!("{} steps failed, {} first.", more.len(), more[0]),
         };

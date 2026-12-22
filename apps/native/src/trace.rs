@@ -142,7 +142,7 @@ impl App {
     pub fn ask_about_run(&mut self) {
         let Page::Trace(task, run) = self.page.clone() else { return };
         let row = self.run_row(&task, &run);
-        let name = row.map_or("", |r| s(r, "workflow")).to_owned();
+        let name = row.map_or("", crate::ui::runs::run_name).to_owned();
         let went_wrong = row.is_some_and(|r| !matches!(s(r, "state"), "done" | "running"));
         let t = self.task(&task);
         let prompt = [

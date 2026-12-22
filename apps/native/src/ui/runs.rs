@@ -192,7 +192,21 @@ impl App {
             w["name"] = json!(crate::autos::slug(s(&v, "name")));
             a.act("workflows.set", w, "Saved. It's under Scheduled", &["flows"]);
         });
-        self.open_sheet(sheet.with(field("name", "Name", Kind::Line).must().is(s(run, "workflow"))), tx);
+        self.open_sheet(
+            sheet.with(
+                field("name", "Name", Kind::Line).must().is(Some(s(run, "workflow")).filter(|n| *n != "workflow").unwrap_or_default()),
+            ),
+            tx,
+        );
+    }
+}
+
+/// What a run is called: one made without a name says what it's for.
+pub fn run_name(run: &Value) -> &str {
+    match (s(run, "workflow"), s(run, "description")) {
+        ("workflow", "") => "Workflow",
+        ("workflow", d) => d,
+        (n, _) => n,
     }
 }
 
@@ -255,7 +269,7 @@ fn flow(app: &App, on: &str, r: &Value, latest: bool, many: bool, l: &Look) -> E
     let (whole, task) = (r.clone(), on.to_owned());
     let mut top = head(
         &format!("run-top-{id}"),
-        s(r, "workflow"),
+        run_name(r),
         &line,
         vec![
             icon_button(&format!("run-m-{id}"), &icons::MORE, "More", l)

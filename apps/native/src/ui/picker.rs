@@ -813,9 +813,15 @@ pub fn judge_name(app: &App, j: &str) -> String {
 fn votes(x: &crate::compose::Extra, l: &Look) -> El {
     let n = x.judges.len();
     let now = if x.vote.is_empty() { "majority" } else { &x.vote };
-    let mut r = row().key("vote").gap(4.0).mt(4.0);
-    for (v, name) in [("majority", format!("{} of {n}", n / 2 + 1)), ("all", "All".to_owned()), ("any", "Any one".to_owned())] {
-        let on = now == v;
+    let mut r = row().key("vote").gap(4.0);
+    let most = ("majority", format!("{} of {n}", n / 2 + 1));
+    let (all, any) = if n == 2 { ("Both", "Either") } else { ("All", "Any one") };
+    for (v, name) in [most, ("all", all.to_owned()), ("any", any.to_owned())] {
+        // most of two is both of them
+        if n == 2 && v == "majority" {
+            continue;
+        }
+        let on = now == v || (n == 2 && v == "all" && now == "majority");
         r = r.child(
             text(name)
                 .key(format!("vote-{v}"))
@@ -830,7 +836,7 @@ fn votes(x: &crate::compose::Extra, l: &Look) -> El {
                 .on_press(move |s: &mut App| v.clone_into(&mut s.extra.vote)),
         );
     }
-    row().w_full().gap(10.0).center_y().child(text("Enough to agree").font(theme::ROW).color(l.t.mut_)).child(r)
+    row().w_full().gap(10.0).center_y().mt(4.0).child(text("Enough to agree").font(theme::ROW).color(l.t.mut_)).child(r)
 }
 
 /// When it's done, who says so, and how many of them have to agree.
@@ -877,7 +883,7 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
                 .h(34.0)
                 .gap(10.0)
                 .center_y()
-                .child(ic(logo.0, 16.0, logo.1))
+                .child(app.member(j).map_or_else(|| ic(logo.0, 16.0, logo.1), |m| super::crew::face(m, 18.0)))
                 .child(text(judge_name(app, j)).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
                 .child(
                     super::icon_button("judge-off", &icons::X, "Remove", l)

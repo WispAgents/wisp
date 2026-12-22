@@ -21,7 +21,9 @@ pub struct Seat {
 /// Takes in a task's news, noting which turns to read again.
 pub fn take_in(o: &mut Transcript, dirty: &mut Dirty, news: &[EntityOp]) {
     let topic = format!("session:{}", o.task);
-    let mine: Vec<EntityOp> = news.iter().filter(|x| x.topic.as_str() == topic).cloned().collect();
+    // a change to the task's own row, which the list has too, comes once: on the list
+    let own = |x: &EntityOp| x.topic.as_str() == "list" && x.e == "session" && x.id == o.task && matches!(x.change, Change::Patch { .. });
+    let mine: Vec<EntityOp> = news.iter().filter(|x| x.topic.as_str() == topic || own(x)).cloned().collect();
     if mine.is_empty() {
         return;
     }
@@ -99,5 +101,33 @@ impl App {
         self.send_on(&id, &text, None, &[]);
         self.extra = extra;
         self.drafts.insert(id, TextEdit::new(""));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_task_asks_next_replaces_what_it_asked() {
+        let of = |topic: &str, change: Value| -> EntityOp {
+            let mut o = json!({ "topic": topic, "e": "session", "id": "t" });
+            o.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+            serde_json::from_value(o).unwrap()
+        };
+        let mut o = Transcript::new("t");
+        let mut dirty = Dirty::No;
+        let row = json!({ "id": "t", "body": { "ext": { "wisp.runtime": { "ask": { "id": "1", "question": "First?" } } } } });
+        take_in(&mut o, &mut dirty, &[of("session:t", json!({ "op": "upsert", "v": row }))]);
+        assert_eq!(o.ask().unwrap().question, "First?");
+        // the wisp sends a change to a row two topics have once, on the list
+        let next = json!([{ "op": "replace", "path": "/body/ext/wisp.runtime/ask", "value": { "id": "2", "question": "Second?" } }]);
+        take_in(&mut o, &mut dirty, &[of("list", json!({ "op": "patch", "ops": next }))]);
+        assert_eq!(o.ask().unwrap().question, "Second?");
+        // another task's isn't this one's
+        let mut other = of("list", json!({ "op": "patch", "ops": [{ "op": "remove", "path": "/body/ext/wisp.runtime/ask" }] }));
+        other.id = "u".to_owned();
+        take_in(&mut o, &mut dirty, &[other]);
+        assert!(o.ask().is_some());
     }
 }

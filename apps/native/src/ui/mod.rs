@@ -40,7 +40,7 @@ pub mod prompt;
 mod remarks;
 pub mod review;
 pub mod rich;
-mod runs;
+pub mod runs;
 mod saved;
 pub mod seek;
 pub mod sender;

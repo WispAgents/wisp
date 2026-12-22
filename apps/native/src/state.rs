@@ -982,6 +982,7 @@ impl App {
 
     fn ops(&mut self, ops: Vec<EntityOp>) -> bool {
         let (mut list, mut config, mut mine) = (Vec::new(), Vec::new(), Vec::new());
+        self.open_hears(&ops);
         for op in ops {
             match op.topic.as_str() {
                 "list" => list.push(op),
@@ -1019,15 +1020,17 @@ impl App {
             self.fold_rows(&mine);
             self.moved(&topics);
         }
-        if !mine.is_empty() {
-            if let Some(o) = &mut self.open {
-                take_in(o, &mut self.dirty, &mine);
-            }
-            if let Some(b) = &mut self.beside {
-                take_in(&mut b.t, &mut b.dirty, &mine);
-            }
-        }
         moved
+    }
+
+    /// The tasks on screen take in what's theirs.
+    pub fn open_hears(&mut self, ops: &[EntityOp]) {
+        if let Some(o) = &mut self.open {
+            take_in(o, &mut self.dirty, ops);
+        }
+        if let Some(b) = &mut self.beside {
+            take_in(&mut b.t, &mut b.dirty, ops);
+        }
     }
 
     fn answered(&mut self, why: For, r: Result<Value, String>) {

@@ -161,6 +161,7 @@ impl App {
                     News::Ops(ops) => {
                         let (list, mine): (Vec<EntityOp>, Vec<EntityOp>) =
                             ops.into_iter().partition(|o| matches!(o.topic.as_str(), "list" | "config"));
+                        self.open_hears(&list);
                         self.far_ops(&id, list);
                         rest.push(News::Ops(mine));
                     }

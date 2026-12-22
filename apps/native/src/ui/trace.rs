@@ -56,7 +56,7 @@ fn titled(x: &str, named: &[(String, String)]) -> String {
 
 fn inside(app: &App, task: &str, run: &str, l: &Look) -> El {
     let t = &app.trace;
-    let name = app.run_row(task, run).map_or("This run", |r| s(r, "workflow")).to_owned();
+    let name = app.run_row(task, run).map_or("This run", super::runs::run_name).to_owned();
     let back = task.to_owned();
     let up = l.phone.then(|| {
         super::desk::act("back", "Back to the task", l).ml(-9.0).self_start().on_press(move |s: &mut App| s.go(Page::Task(back.clone())))

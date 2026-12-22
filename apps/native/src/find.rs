@@ -180,6 +180,12 @@ impl App {
         if hits.is_empty() {
             hits = self.tasks_by(room, &typed, |t| scattered(&typed, s(t, "title")));
         }
+        // no task yet: what a new wisp can start with
+        if hits.is_empty() && words.is_empty() {
+            hits.push(hit(To::Page(Page::New), "New task", ""));
+            let first = ["project", "member", "app", "keys"];
+            hits.extend(first.iter().filter_map(|w| DOES.iter().find(|x| x.1 == *w)).map(|x| hit(To::Does(x.1), x.0, "")));
+        }
         hits.truncate(MOST);
         if let Some(f) = &mut self.find {
             f.at = f.at.min(hits.len().saturating_sub(1));
