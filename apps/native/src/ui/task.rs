@@ -197,8 +197,12 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     if turn.status == "error" {
         c = c.child(super::words("failed", "It stopped before it finished.", theme::ROW, l.t.bad).mt(10.0));
     }
+    let told = turn.blocks.iter().any(|b| matches!(b.get("type").and_then(serde_json::Value::as_str), Some("files" | "tree" | "diff")));
+    if !told && !turn.changes.is_empty() {
+        c = c.child(blocks::changed(app, turn, l));
+    }
     for (i, b) in turn.blocks.iter().enumerate() {
-        c = c.child(blocks::view(id, b, i, last, l));
+        c = c.child(blocks::view(app, id, b, i, last, l));
     }
     c
 }
@@ -258,6 +262,16 @@ fn asked(app: &App, turn: &Turn, l: &Look) -> El {
                 })
                 .on_press(move |s: &mut App| s.hover = if s.hover.as_deref() == Some(d.as_str()) { None } else { Some(d.clone()) }),
         )
+        .children((!turn.sent.is_empty()).then(|| {
+            row()
+                .key("sent")
+                .w_full()
+                .justify_end()
+                .gap(8.0)
+                .mt(8.0)
+                .flex_wrap()
+                .children(turn.sent.iter().map(|x| super::pics::sent(app, x, l)))
+        }))
         // its room is always there, so nothing moves when it shows
         .child(
             row()

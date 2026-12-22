@@ -4,12 +4,14 @@
 pub mod clock;
 pub mod compose;
 pub mod crew;
+pub mod edits;
 pub mod far;
 pub mod find;
 pub mod icons;
 pub mod link;
 pub mod logos;
 pub mod panel;
+pub mod pics;
 pub mod preview;
 pub mod spirit;
 pub mod state;
@@ -84,6 +86,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     match &e.key {
+        Key::Escape if s.zoom.is_some() => s.zoom = None,
         Key::Escape if s.pop.is_some() => s.pop = None,
         Key::Escape if s.back.is_some() => s.back = None,
         Key::Escape if s.form.is_some() => s.form = None,

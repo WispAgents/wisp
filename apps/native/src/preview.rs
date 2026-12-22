@@ -343,6 +343,15 @@ impl App {
         }
     }
 
+    /// A page an answer names, beside the task: only one its own computer serves.
+    pub fn show_page(&mut self, url: &str) -> bool {
+        let id = self.draft_key().to_owned();
+        let Some((port, path)) = address_in(url).filter(|_| self.task(&id).is_some() && crate::web::CAN) else { return false };
+        self.on(&id).cmd("terminal.preview.attach", json!({ "id": id, "port": port, "path": path }), For::Other);
+        self.show(Some(crate::panel::Tab::Preview));
+        true
+    }
+
     pub fn reload_page(&mut self) {
         self.stage("stage.go('reload')");
     }

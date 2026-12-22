@@ -65,6 +65,8 @@ pub struct Panel {
     /// what the files were like when last read (the row's counts and state): different means read again
     pub seen: Value,
     pub busy: bool,
+    /// the file an answer pointed at: it opens, first in the list, once the files are read
+    pub want: String,
 }
 
 #[derive(Debug)]
@@ -154,7 +156,7 @@ impl Panel {
 
 impl App {
     /// The open task's folder, and the ref its work left from.
-    fn work(&self) -> Option<(String, String)> {
+    pub fn work(&self) -> Option<(String, String)> {
         let o = self.open.as_ref()?;
         let session = o.session();
         let tree = session.pointer("/ext/wisp.worktrees");
@@ -217,7 +219,10 @@ impl App {
             For::Files(_) => {
                 self.panel.busy = false;
                 match r {
-                    Ok(v) => self.panel.files_came(&v),
+                    Ok(v) => {
+                        self.panel.files_came(&v);
+                        self.want_file();
+                    }
                     Err(e) => {
                         self.panel.files = Some(Vec::new());
                         self.panel.none = e;
@@ -253,6 +258,37 @@ impl App {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// A file an answer names, opened in Changes.
+    pub fn show_file(&mut self, path: &str) {
+        path.clone_into(&mut self.panel.want);
+        self.show(Some(Tab::Changes));
+        self.want_file();
+    }
+
+    fn want_file(&mut self) {
+        let want = std::mem::take(&mut self.panel.want);
+        if want.is_empty() {
+            return;
+        }
+        let Some(files) = &mut self.panel.files else {
+            self.panel.want = want;
+            return;
+        };
+        let Some(i) =
+            files.iter().position(|f| f.path == want || f.path.ends_with(&format!("/{want}")) || want.ends_with(&format!("/{}", f.path)))
+        else {
+            self.panel.lay();
+            return self.say("That file has no changes any more".to_owned());
+        };
+        let f = files.remove(i);
+        let shut = !self.panel.open.contains(&f.path);
+        files.insert(0, f);
+        self.panel.lay();
+        if shut {
+            self.fold_file(0);
         }
     }
 

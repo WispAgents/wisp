@@ -137,21 +137,24 @@ fn line(app: &App, i: usize, l: &Look) -> El {
             };
             row().h(28.0).px(20.0).center_y().child(text(words).font(theme::SMALL).color(l.t.mut_))
         }),
-        At::Row(f, r) => files.get(f).and_then(|x| x.rows.get(r)).map_or_else(el, |x| {
-            let (bg, fg) = match x.op {
-                '+' => (Some(l.t.fin.alpha(0.13)), l.t.ink),
-                '-' => (Some(l.t.bad.alpha(0.13)), l.t.ink),
-                _ => (None, l.t.mut_),
-            };
-            let sign = if x.op == '…' { ' ' } else { x.op };
-            let mut r = row().w_full().h(ROW_H).px(20.0).gap(10.0).center_y();
-            if let Some(bg) = bg {
-                r = r.fill(bg);
-            }
-            r.child(text(sign.to_string()).font(theme::CODE).color(fg).w(8.0))
-                .child(text(x.text.clone()).font(theme::CODE).color(fg).grow(1.0).nowrap().clip_x().selectable(true))
-        }),
+        At::Row(f, r) => files.get(f).and_then(|x| x.rows.get(r)).map_or_else(el, |x| diff_line(x.op, &x.text, l)),
     }
+}
+
+/// One line of a diff, here and in an answer.
+pub fn diff_line(op: char, words: &str, l: &Look) -> El {
+    let (bg, fg) = match op {
+        '+' => (Some(l.t.fin.alpha(0.13)), l.t.ink),
+        '-' => (Some(l.t.bad.alpha(0.13)), l.t.ink),
+        _ => (None, l.t.mut_),
+    };
+    let sign = if op == '…' { ' ' } else { op };
+    let mut r = row().w_full().h(ROW_H).px(20.0).gap(10.0).center_y();
+    if let Some(bg) = bg {
+        r = r.fill(bg);
+    }
+    r.child(text(sign.to_string()).font(theme::CODE).color(fg).w(8.0))
+        .child(text(words.to_owned()).font(theme::CODE).color(fg).grow(1.0).nowrap().clip_x().selectable(true))
 }
 
 pub fn stand_mark(st: Stand, l: &Look) -> El {

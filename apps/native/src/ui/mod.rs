@@ -6,6 +6,7 @@ pub mod find;
 pub mod home;
 pub mod lists;
 pub mod panel;
+pub mod pics;
 pub mod preview;
 pub mod prompt;
 pub mod settings;
@@ -86,6 +87,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     if app.find.is_some() {
         root = root.child(find::view(app, &look));
+    }
+    if let Some(k) = &app.zoom {
+        root = root.child(pics::whole(app, k, &look));
     }
     if let Some(toast) = &app.toast {
         root = root.child(toast_view(toast, &look));
@@ -217,12 +221,16 @@ pub fn when(t: &Value, l: &Look) -> El {
 pub fn plus_minus(t: &Value, l: &Look) -> Option<El> {
     let n = |k: &str| t.pointer(k).and_then(Value::as_i64).unwrap_or(0);
     let (a, d) = (n("/changed/plus"), n("/changed/minus"));
-    (a + d > 0).then(|| {
-        row()
-            .gap(6.0)
-            .child(text(format!("+{a}")).font(theme::CODE).color(l.t.fin))
-            .child(text(format!("\u{2212}{d}")).font(theme::CODE).color(l.t.bad))
-    })
+    (a + d > 0).then(|| counts(a, d, l))
+}
+
+/// Lines added and taken away.
+pub fn counts(a: impl std::fmt::Display, d: impl std::fmt::Display, l: &Look) -> El {
+    row()
+        .gap(6.0)
+        .shrink_by(0.0)
+        .child(text(format!("+{a}")).font(theme::CODE).color(l.t.fin).nowrap())
+        .child(text(format!("\u{2212}{d}")).font(theme::CODE).color(l.t.bad).nowrap())
 }
 
 /// A page's scrolling middle, its text in one reading column.

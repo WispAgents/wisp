@@ -94,6 +94,11 @@ pub struct Turn {
     /// the answer's own words, its `wisp` blocks taken out
     pub answer: String,
     pub blocks: Vec<Value>,
+    /// what it changed, file by file, where its agent said so
+    pub changes: Vec<Value>,
+    pub edits: OnceCell<Vec<crate::edits::Edited>>,
+    /// pictures and files that went with the prompt
+    pub sent: Vec<Value>,
     pub took: Option<i64>,
 }
 
@@ -129,6 +134,11 @@ pub struct App {
     pub room: Option<crate::term::Room>,
     pub preview: crate::preview::Preview,
     pub web: Option<crate::web::Web>,
+    /// a command waiting for its task's shell to start
+    pub to_run: Option<(String, String)>,
+    /// pictures in the open task's answers, and the one shown whole
+    pub pics: crate::pics::Pics,
+    pub zoom: Option<String>,
     /// notes made on a page, by task, until they're sent
     pub pins: BTreeMap<String, Vec<crate::preview::Pin>>,
     /// each task's helpers, by their lead's id
@@ -216,6 +226,12 @@ pub fn url() -> String {
     std::env::var("WISP_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| "http://127.0.0.1:4477".to_owned())
 }
 
+impl Turn {
+    pub fn edited(&self) -> &[crate::edits::Edited] {
+        self.edits.get_or_init(|| crate::edits::edited(&self.changes))
+    }
+}
+
 impl App {
     pub fn start() -> Self {
         let link = Link::open(&url(), &["list", "config"]);
@@ -246,6 +262,9 @@ impl App {
             room: None,
             preview: crate::preview::Preview::default(),
             web: None,
+            pics: crate::pics::Pics::default(),
+            zoom: None,
+            to_run: None,
             pins: BTreeMap::new(),
             kids: BTreeMap::new(),
             agents: Vec::new(),
@@ -322,6 +341,9 @@ impl App {
         self.dirty = Dirty::No;
         // the panel stays open where you left it, for the task you go to
         self.panel = Panel { tab: self.panel.tab, w: self.panel.w, ..Panel::default() };
+        self.pics.clear();
+        self.zoom = None;
+        self.to_run = None;
         self.opened.clear();
         self.hover = None;
         self.pop = None;
@@ -405,6 +427,7 @@ impl App {
                 }
                 News::Answer(why, r) => self.answered(why, r),
                 News::Term(key, said) => self.term_said(key, &said),
+                News::Bytes(key, r) => self.pic_came(&key, r),
             }
         }
         if list {
@@ -813,6 +836,9 @@ fn read_turn(session: &Value, t: &Value) -> Turn {
         took: t.get("ended_at").and_then(Value::as_i64).map(|e| e - started).filter(|n| *n > 0 && started > 0),
         answer: without_blocks(s(t, "answer")),
         blocks: t.pointer("/presentation/blocks").and_then(Value::as_array).cloned().unwrap_or_default(),
+        changes: t.pointer("/ext/wisp.runtime/changes").and_then(Value::as_array).cloned().unwrap_or_default(),
+        edits: OnceCell::new(),
+        sent: t.get("attachments").and_then(Value::as_array).cloned().unwrap_or_default(),
         feed: OnceCell::new(),
     }
 }

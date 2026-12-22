@@ -74,6 +74,8 @@ pub enum News {
     Answer(For, Result<Value, String>),
     /// what a shell or a running app wrote, for the screen with this key
     Term(u64, Said),
+    /// a file's bytes, for the picture with this key
+    Bytes(String, Result<Vec<u8>, String>),
 }
 
 /// One thing a program's stream says.
@@ -97,6 +99,7 @@ enum In {
     Watch(String, bool),
     Cmd(String, Value, For),
     Upload { name: String, mime: String, from: Bytes, why: For },
+    Fetch { path: String, key: String },
     Follow { path: String, key: u64, stop: Arc<AtomicBool> },
     Chunk(u64, Vec<u8>),
     Ended(u64),
@@ -111,6 +114,7 @@ struct Out {
 /// The UI's end: say what to follow and what to do, take what came.
 #[derive(Clone)]
 pub struct Link {
+    at: Arc<str>,
     tx: Sender<In>,
     out: Arc<Mutex<Out>>,
 }
@@ -138,15 +142,16 @@ impl Link {
         let (tx, rx) = channel();
         let out = Arc::new(Mutex::new(Out::default()));
         let topics: Vec<String> = topics.iter().map(|t| (*t).to_owned()).collect();
+        let at: Arc<str> = url.trim_end_matches('/').into();
         let (url, back, o) = (url.trim_end_matches('/').to_owned(), tx.clone(), out.clone());
         std::thread::spawn(move || Wire::new(url, back, o).run(&rx, topics));
-        Self { tx, out }
+        Self { at, tx, out }
     }
 
     /// A link to nowhere: tests and the speed check hand the app its news themselves.
     pub fn offline() -> Self {
         let (tx, _) = channel();
-        Self { tx, out: Arc::default() }
+        Self { at: "".into(), tx, out: Arc::default() }
     }
 
     pub fn waker(&self, w: &Waker) {
@@ -157,6 +162,16 @@ impl Link {
         if waiting {
             w();
         }
+    }
+
+    /// The whole address of something this wisp serves, for the browser.
+    pub fn address(&self, path: &str) -> String {
+        if path.starts_with("http") { path.to_owned() } else { format!("{}{path}", self.at) }
+    }
+
+    /// Reads a file the wisp serves: a picture in an answer, one sent with a message.
+    pub fn fetch(&self, path: String, key: String) {
+        let _ = self.tx.send(In::Fetch { path, key });
     }
 
     /// Follows what a program writes (`/api/sessions/<id>/shell`) until it ends or `stop` is set; a dropped connection is
@@ -258,6 +273,7 @@ impl Wire {
                 Ok(In::Watch(topic, false)) => self.step(Input::Unsubscribe { topic, passive: false }),
                 Ok(In::Cmd(cmd, args, why)) => self.cmd(cmd, args, why),
                 Ok(In::Upload { name, mime, from, why }) => self.upload(name, mime, from, why),
+                Ok(In::Fetch { path, key }) => self.fetch(&path, key),
                 Ok(In::Follow { path, key, stop }) => self.follow(&path, key, stop),
                 Ok(In::Chunk(n, bytes)) if n == self.stream => {
                     for e in self.parser.push(&bytes) {
@@ -318,6 +334,21 @@ impl Wire {
                 }
             }
             let _ = tx.send(In::Ended(n));
+        });
+    }
+
+    fn fetch(&self, path: &str, key: String) {
+        let (agent, out) = (self.agent.clone(), self.out.clone());
+        let url = if path.starts_with("http") { path.to_owned() } else { format!("{}{path}", self.url) };
+        std::thread::spawn(move || {
+            let got = agent.get(&url).config().timeout_global(Some(Duration::from_secs(60))).build().call();
+            let got = match got {
+                Ok(res) if res.status().is_success() => {
+                    res.into_body().with_config().limit(64 << 20).read_to_vec().map_err(|_| "That picture is too big to show.".to_owned())
+                }
+                _ => Err("That picture isn't there any more.".to_owned()),
+            };
+            put(&out, News::Bytes(key, got));
         });
     }
 

@@ -267,6 +267,25 @@ impl App {
         self.shell = Some(t);
     }
 
+    /// A command an answer offers: run in the task's shell, where what it says is seen.
+    pub fn run_here(&mut self, cmd: &str) {
+        let id = self.draft_key().to_owned();
+        if let Some(t) = self.shell.as_ref().filter(|t| t.task == id && t.started && !t.ended) {
+            if t.screen().alternate_screen() {
+                return self.say("Something is open in the shell. Close it first.".to_owned());
+            }
+            let key = t.key;
+            self.show(Some(Tab::Shell));
+            return self.type_in(key, &format!("{cmd}\r"));
+        }
+        let over = self.shell.as_ref().is_some_and(|t| t.task == id && t.ended);
+        self.to_run = Some((id.clone(), cmd.to_owned()));
+        self.show(Some(Tab::Shell));
+        if over {
+            self.start_shell(&id, true);
+        }
+    }
+
     pub fn end_shell(&mut self) {
         if let Some(t) = &self.shell {
             self.on(&t.task).cmd("terminal.close", json!({ "kind": "shell", "id": t.task }), For::Other);
@@ -288,6 +307,10 @@ impl App {
                 self.on(&task).follow(format!("/api/sessions/{task}/{kind}"), key, stop);
                 // its room may have changed while it started
                 self.tell_size();
+                if kind == "shell" && self.to_run.as_ref().is_some_and(|r| r.0 == task) {
+                    let cmd = self.to_run.take().map_or_else(String::new, |r| r.1);
+                    self.type_in(key, &format!("{cmd}\r"));
+                }
             }
             Err(e) => {
                 t.ended = true;
