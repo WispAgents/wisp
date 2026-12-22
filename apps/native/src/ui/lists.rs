@@ -67,9 +67,14 @@ pub fn back(t: &Value) -> Option<i64> {
 /// What's put away until a time, or until you want it: what was settled with a time to come back at waits here too, as it
 /// does under Scheduled.
 pub fn for_later(app: &App) -> Vec<&String> {
-    let ids = app.list(Section::Later);
-    let also = app.tasks.rows.iter().filter(|(id, t)| !ids.contains(id) && s(t, "state") == "done" && back(t).is_some()).map(|x| x.0);
-    ids.iter().chain(also).collect()
+    app.list(Section::Later).iter().chain(&app.back_later).collect()
+}
+
+/// The settled ones with a time to come back at. It looks at every task, so it's asked when one changes, not as it's drawn.
+pub fn settled_until(app: &App) -> Vec<String> {
+    let ids: std::collections::HashSet<&String> = app.list(Section::Later).iter().collect();
+    let all = app.tasks.rows.iter().filter(|(id, t)| s(t, "state") == "done" && back(t).is_some() && !ids.contains(id));
+    all.map(|x| x.0.clone()).collect()
 }
 
 pub fn later(app: &App, l: &Look) -> El {

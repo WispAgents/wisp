@@ -405,7 +405,14 @@ impl Transcript {
     }
 
     pub fn running(&self) -> Option<Value> {
-        self.turns().into_iter().rev().find(|t| !matches!(s(t, "status"), "done" | "error" | "stopped"))
+        // asked for every frame: only the one found is put together
+        let of = |v: &'_ Value, k: &str| {
+            let at = |v: &Value| v.get(k).cloned();
+            at(v).or_else(|| v.get("body").and_then(at)).or_else(|| v.get("summary").and_then(at)).unwrap_or(Value::Null)
+        };
+        let turns = self.rows.iter().filter(|((e, _), _)| e == "turn").map(|(_, v)| v);
+        let on = turns.filter(|v| !matches!(of(v, "status").as_str(), Some("done" | "error" | "stopped")));
+        on.max_by_key(|v| of(v, "idx").as_i64().unwrap_or(0)).map(merged)
     }
 
     /// The replies of the question block the last answer ends on, while nothing answered it (the last turn ended and

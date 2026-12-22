@@ -51,13 +51,13 @@ p95 is over its budget. It measures everything up to the GPU: the news folded in
 
 | What | p95 on 2026-12-22 (Apple silicon laptop, other work running) | Budget |
 | --- | --- | --- |
-| First frame, nothing loaded | 12 ms | 40 ms |
+| First frame, nothing loaded | 22 ms | 40 ms |
 | The list arrives, 5,000 tasks, to a frame | 17 ms | 40 ms |
-| A working task says something, on Home | 0.8 ms | 4 ms |
-| Opening a task of 200 turns and 4,000 steps | 15 ms (46 before turns were read as they show) | 30 ms |
-| A step arrives in the open task | 3.1 ms | 8 ms |
+| A working task says something, on Home | 0.9 ms | 4 ms |
+| Opening a task of 200 turns and 4,000 steps | 6.4 ms (46 before turns were read as they show) | 30 ms |
+| A step arrives in the open task | 2.4 ms | 8 ms |
 | A key typed, to its frame | 1.8 ms | 4 ms |
-| Switching tasks, to its frame | 3.8 ms | 8 ms |
+| Switching tasks, to its frame | 4.5 ms | 8 ms |
 
 A 120 Hz screen gives a frame 8.3 ms, so nothing that happens again and again may take longer than that. The budgets
 aren't in CI yet: Rune's optimised build takes minutes and shared runners have noisy clocks. That comes with the first

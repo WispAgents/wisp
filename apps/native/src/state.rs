@@ -385,6 +385,9 @@ pub struct App {
     pub files: BTreeMap<String, Vec<File>>,
     pub files_made: u64,
     pub extra: Extra,
+    /// the tasks that need you, and the settled ones that come back, as they were last arranged
+    pub need: Vec<String>,
+    pub back_later: Vec<String>,
     /// the other boxes', by whose they are
     pub extras: BTreeMap<String, Extra>,
     pub trace: crate::trace::Trace,
@@ -645,6 +648,8 @@ impl App {
             files: BTreeMap::new(),
             files_made: 0,
             extra: Extra::default(),
+            need: Vec::new(),
+            back_later: Vec::new(),
             extras: BTreeMap::new(),
             visited: Vec::new(),
             flip: None,
@@ -1348,6 +1353,8 @@ impl App {
             .flat_map(|(p, ids)| std::iter::once(Side::Project(p)).chain(ids.into_iter().map(Side::Task)))
             .collect();
         self.by = by;
+        self.back_later = crate::ui::lists::settled_until(self);
+        self.need = crate::ui::home::in_need(self);
         self.kids.clear();
         for (id, t) in &self.tasks.rows {
             if !s(t, "parentId").is_empty() {

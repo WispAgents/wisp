@@ -42,13 +42,19 @@ pub fn to_merge(t: &Value) -> Option<Item> {
     ship_items(t).into_iter().find(|i| i.stand == Stand::Ready && i.number > 0)
 }
 
-/// Everything that needs you: what asks or failed, and what is ready to merge.
+/// Everything that needs you.
 pub fn needs(app: &App) -> Vec<(&String, &Value)> {
+    app.need.iter().filter_map(|id| Some((id, app.task(id)?))).collect()
+}
+
+/// What asks or failed, and what is ready to merge: looked for when a task changes, not as it's drawn.
+pub fn in_need(app: &App) -> Vec<String> {
     let of = |sec: Section| app.list(sec).iter().filter_map(|id| Some((id, app.task(id)?)));
     of(Section::NeedsYou)
         .filter(|(_, t)| !halted_by_you(t) || cut(t) || to_merge(t).is_some())
         .filter(|(_, t)| s(t, "state") != "review" || stuck(t) || to_merge(t).is_some())
         .chain(of(Section::Scheduled).filter(|(_, t)| to_merge(t).is_some()))
+        .map(|x| x.0.clone())
         .collect()
 }
 

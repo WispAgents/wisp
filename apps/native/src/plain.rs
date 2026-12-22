@@ -21,10 +21,19 @@ pub fn step(title: &str) -> Option<String> {
 
 /// "claude: claude gave no verdict" names its reviewer twice: once is enough.
 fn once(x: &str) -> String {
-    let mut out = x.to_owned();
-    for who in ["the reviewer", "claude", "codex", "gemini", "opencode", "cursor", "grok"] {
-        out = out.replace(&format!("{who}: {who} "), &format!("{who} "));
+    const WHO: [&str; 7] = ["the reviewer", "claude", "codex", "gemini", "opencode", "cursor", "grok"];
+    let mut out = String::with_capacity(x.len());
+    let mut from = 0;
+    for (i, _) in x.match_indices(": ") {
+        if i >= from
+            && let Some(who) = WHO.iter().find(|w| x[from..i].ends_with(**w))
+            && x[i + 2..].strip_prefix(who).is_some_and(|r| r.starts_with(' '))
+        {
+            out.push_str(&x[from..i - who.len()]);
+            from = i + 2;
+        }
     }
+    out.push_str(&x[from..]);
     out
 }
 
