@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use rune::{El, col, el, row, text};
 use rune_kit::markdown::Markdown;
-use serde_json::Value;
+use serde_json::{Value, json};
 use wisp_runtime_api::feed::{Density, Item, Prefs, Row, RowKind};
 use wisp_runtime_api::feed_project::project;
 use wisp_runtime_api::feed_reduce::Reducer;
@@ -14,6 +14,7 @@ use wisp_view::sections::Section;
 
 use super::{COLUMN, Look, blocks, button, header, ic, icon_button, plus_minus, prompt, work};
 use crate::icons;
+use crate::link::For;
 use crate::panel::{Tab, can_ship};
 use crate::state::{App, Page, Turn};
 use crate::theme;
@@ -152,6 +153,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
         c = c.child(super::words("opening", "Opening", theme::BODY, l.t.mut_));
     }
     c = c.children(work::helpers(app, id, l));
+    c = c.children(app.open.iter().flat_map(wisp_view::model::Transcript::btw).map(|x| aside(id, &x, l)));
     if let Some(a) = app.open.as_ref().and_then(wisp_view::model::Transcript::ask) {
         c = c.child(
             col()
@@ -171,6 +173,40 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
         c = c.child(work::away(app, id, l));
     }
     c
+}
+
+/// A question asked on the side, and what came back.
+fn aside(id: &str, x: &Value, l: &Look) -> El {
+    let (task, me) = (id.to_owned(), s(x, "id").to_owned());
+    let said = match (s(x, "answer"), s(x, "error")) {
+        ("", "") => {
+            row().gap(9.0).center_y().mt(8.0).child(super::ring(12.0, l)).child(text("Asking on the side").font(theme::ROW).color(l.t.mut_))
+        }
+        ("", e) => super::words("aside-failed", e, theme::ROW, l.t.bad).mt(6.0),
+        (a, _) => prose(&format!("aside-{me}"), a, false, l),
+    };
+    col()
+        .key(format!("btw-{me}"))
+        .w_full()
+        .mt(20.0)
+        .px(16.0)
+        .py(12.0)
+        .radius(12.0)
+        .border(1.0, l.t.line)
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(text(s(x, "question").to_owned()).font(theme::STRONG).color(l.t.ink).grow(1.0).min_w(0.0).wrap())
+                .child(icon_button("aside-drop", &icons::X, "Take it away", l).on_press(move |s: &mut App| {
+                    s.on(&task).cmd("runtime.btw.drop", json!({ "id": task, "btwId": me }), For::Other);
+                    if let Some(o) = &mut s.open {
+                        o.asked.retain(|x| wisp_view::model::s(x, "id") != me);
+                    }
+                })),
+        )
+        .child(said)
 }
 
 /// A turn's height until it has been laid out once.
@@ -243,6 +279,16 @@ fn note(i: usize, (on, words): &(String, String), l: &Look) -> El {
         .child(text(words.clone()).font(theme::BODY).color(l.t.ink).truncate().shrink())
 }
 
+/// 940 tokens, 38k tokens, 1.2M tokens.
+#[allow(clippy::cast_precision_loss)] // said to one place at most
+fn tokens(n: i64) -> String {
+    match n {
+        0..1_000 => format!("{n} tokens"),
+        1_000..1_000_000 => format!("{}k tokens", (n + 500) / 1_000),
+        _ => format!("{:.1}M tokens", n as f64 / 1e6),
+    }
+}
+
 fn asked(app: &App, turn: &Turn, l: &Look) -> El {
     let on = app.hover.as_deref() == Some(turn.id.as_str());
     let (a, b, d) = (turn.id.clone(), turn.id.clone(), turn.id.clone());
@@ -252,8 +298,12 @@ fn asked(app: &App, turn: &Turn, l: &Look) -> El {
     by.extend([model, computer].into_iter().filter(|x| !x.is_empty()));
     let time = if turn.by.at > 0 { crate::clock::said(turn.by.at, crate::state::now_ms()) } else { String::new() };
     by.push(time);
+    if turn.tokens > 0 {
+        by.push(tokens(turn.tokens));
+    }
     by.retain(|x| !x.is_empty());
-    let (notes, words) = crate::preview::notes_in(&turn.prompt).unwrap_or((Vec::new(), &turn.prompt));
+    let plain = crate::suggest::decoded(&turn.prompt);
+    let (notes, words) = crate::preview::notes_in(&plain).unwrap_or((Vec::new(), &plain));
     let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap().selectable(true).max_lines(14);
     let panel = if l.phone || app.panel.tab.is_none() { 0.0 } else { super::panel::width(app, l.width - l.side) };
     let most = (COLUMN * 0.84).min((l.width - l.side - panel - 48.0) * 0.9);

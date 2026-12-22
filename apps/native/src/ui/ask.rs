@@ -53,6 +53,17 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
                 l.t.mut_,
             ))
             .child(answers("Delete", true, l)),
+        Ask::Revert(path) => card("Undo its changes?", 420.0, l)
+            .child(words("why", format!("{path} goes back to how it was before this task."), theme::ROW, l.t.mut_))
+            .child(answers("Undo them", true, l)),
+        Ask::Restore(..) => card("Undo its changes?", 420.0, l)
+            .child(words(
+                "why",
+                "The task's folder goes back to how it was before this message: every change made in it since goes.",
+                theme::ROW,
+                l.t.mut_,
+            ))
+            .child(answers("Undo them", true, l)),
         Ask::Remove(id) => {
             let name = app.member(id).map_or_else(String::new, |m| s(m, "name").to_owned());
             card(&format!("Remove {name} from the crew?"), 420.0, l)

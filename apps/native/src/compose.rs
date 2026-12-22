@@ -160,6 +160,10 @@ impl App {
         if text.is_empty() && files.is_empty() && notes.is_empty() && (self.starts() || goal.is_none()) {
             return;
         }
+        if files.is_empty() && notes.is_empty() && self.slash(&text) {
+            return;
+        }
+        let text = self.linked.get(&key).map_or_else(|| text.clone(), |n| crate::suggest::encoded(&text, n));
         let mut files: Vec<Value> = files.into_iter().filter_map(|f| f.sent).collect();
         files.extend(notes.iter().filter_map(|p| p.shot.clone()));
         let app = self.address();
@@ -169,6 +173,7 @@ impl App {
         if sent {
             self.drafts.insert(key.clone(), TextEdit::new(""));
             self.files.remove(&key);
+            self.linked.remove(&key);
             if self.pins.remove(&key).is_some() {
                 self.preview.pointing = false;
                 self.aim();
@@ -182,14 +187,14 @@ impl App {
     fn send_new(&mut self, text: &str, goal: Option<String>, files: &[Value]) -> bool {
         let member = match &self.page {
             Page::Member(id) => Some((id.clone(), text.to_owned())),
-            _ => self.for_member(text),
+            _ => self.for_member(&crate::suggest::decoded(text)),
         };
         if let Some((id, job)) = member {
             self.link.cmd("crew.assign", json!({ "id": id, "prompt": job, "attachments": files }), For::Created);
             return true;
         }
         let mut a = json!({ "prompt": text, "agent": self.pick.agent });
-        for (k, v) in [("model", &self.pick.model), ("mode", &self.pick.mode)] {
+        for (k, v) in [("model", &self.pick.model), ("mode", &self.pick.mode), ("effort", &self.pick.effort)] {
             if !v.is_empty() {
                 a[k] = json!(v);
             }
@@ -256,6 +261,9 @@ impl App {
         }
         let queue = self.open.as_ref().is_some_and(|o| o.running().is_some());
         let mut a = json!({ "id": id, "text": text, "queue": queue });
+        if let Some(r) = self.runs.get(id) {
+            a["run"] = json!({ "agent": r.agent, "model": r.model, "effort": r.effort });
+        }
         if !files.is_empty() {
             a["attachments"] = json!(files);
         }

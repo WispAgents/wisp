@@ -18,6 +18,7 @@ pub mod pics;
 pub mod preview;
 pub mod spirit;
 pub mod state;
+pub mod suggest;
 pub mod term;
 pub mod theme;
 pub mod ui;
@@ -94,6 +95,18 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         match &e.key {
             Key::Escape => s.ask = None,
             Key::Enter if !typing => s.asked_yes(),
+            _ => return false,
+        }
+        return true;
+    }
+    // the list under what you're typing takes the arrows, Tab and Enter
+    if let Some(x) = &s.suggest {
+        let at = x.at;
+        match &e.key {
+            Key::Escape => s.suggest = None,
+            Key::Down => s.move_suggest(1),
+            Key::Up => s.move_suggest(-1),
+            Key::Enter | Key::Tab if !e.mods.shift => s.pick_suggest(at, tx),
             _ => return false,
         }
         return true;

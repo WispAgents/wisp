@@ -47,6 +47,14 @@ pub enum For {
     Copied,
     /// the command that carries a task on in a terminal
     Resume,
+    /// a folder put back to before a message
+    Restored,
+    Reverted,
+    /// a task carried on in its own terminal here
+    TakeOver(String),
+    /// an answer on the side, and the files `@` can name
+    Aside(String),
+    Names(String),
     /// how a task began, to write it again
     Again(String),
     Settings,

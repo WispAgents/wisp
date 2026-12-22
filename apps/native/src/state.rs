@@ -80,6 +80,8 @@ pub struct Agent {
     pub id: String,
     pub name: String,
     pub models: Vec<(String, String)>,
+    /// how hard it can think, least first
+    pub efforts: Vec<String>,
 }
 
 /// What the next prompt runs on. Empty: the wisp's own default.
@@ -88,6 +90,7 @@ pub struct Pick {
     pub agent: String,
     pub model: String,
     pub mode: String,
+    pub effort: String,
     pub project: String,
 }
 
@@ -120,6 +123,8 @@ pub struct Turn {
     /// pictures and files that went with the prompt
     pub sent: Vec<Value>,
     pub took: Option<i64>,
+    /// tokens read and written
+    pub tokens: i64,
 }
 
 /// What a prompt ran on: shown under it while the pointer is on it.
@@ -193,6 +198,13 @@ pub struct App {
     pub issues_say: String,
     pub find: Option<Find>,
     pub ask: Option<crate::menus::Ask>,
+    /// what an open task's next messages run on, once picked: its agent, model and effort
+    pub runs: BTreeMap<String, Pick>,
+    pub suggest: Option<crate::suggest::Suggest>,
+    /// each folder's files, for `@`
+    pub names: BTreeMap<String, Vec<String>>,
+    /// the names picked in each draft, with what they stand for
+    pub linked: BTreeMap<String, Vec<(String, String)>>,
     /// the task whose way back is being picked (For later)
     pub back: Option<String>,
     pub pick: Pick,
@@ -328,6 +340,10 @@ impl App {
             issues_say: String::new(),
             find: None,
             ask: None,
+            runs: BTreeMap::new(),
+            suggest: None,
+            names: BTreeMap::new(),
+            linked: BTreeMap::new(),
             back: None,
             pick: Pick::default(),
             picked: false,
@@ -361,6 +377,32 @@ impl App {
         match &self.page {
             Page::Task(id) | Page::Member(id) => id,
             _ => "",
+        }
+    }
+
+    /// Whether a name is being typed: `@` and maybe more, with nothing offered yet.
+    fn draft_ends_at(&self) -> bool {
+        self.drafts.get(self.draft_key()).and_then(|d| d.text.split_whitespace().next_back()).is_some_and(|w| w.starts_with('@'))
+    }
+
+    /// What the next message on this task runs on.
+    pub fn run_of(&self, id: &str) -> Pick {
+        if let Some(r) = self.runs.get(id) {
+            return r.clone();
+        }
+        let of = |k: &str| self.task(id).map_or_else(String::new, |t| s(t, k).to_owned());
+        Pick { agent: of("agent"), model: of("model"), mode: of("mode"), effort: of("effort"), project: String::new() }
+    }
+
+    /// Picks it: for the open task's next messages, or for the next new task.
+    pub fn run_on(&mut self, id: Option<&str>, agent: &str, model: &str, effort: &str) {
+        let effort = if self.agents.iter().any(|a| a.id == agent && a.efforts.iter().any(|e| e == effort)) { effort } else { "" };
+        let p = Pick { agent: agent.to_owned(), model: model.to_owned(), effort: effort.to_owned(), ..Pick::default() };
+        match id {
+            Some(id) => {
+                self.runs.insert(id.to_owned(), p);
+            }
+            None => self.pick = Pick { mode: self.pick.mode.clone(), project: self.pick.project.clone(), ..p },
         }
     }
 
@@ -401,6 +443,7 @@ impl App {
         self.form = None;
         self.find = None;
         self.ask = None;
+        self.suggest = None;
         self.drawer = false;
         if let Page::Member(id) = &page {
             self.drafts.entry(id.clone()).or_insert_with(|| TextEdit::new(""));
@@ -577,6 +620,13 @@ impl App {
                     .flatten()
                     .filter(|a| a.get("available").and_then(Value::as_bool) == Some(true))
                     .map(|a| Agent {
+                        efforts: a
+                            .get("efforts")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|x| x.as_str().map(str::to_owned))
+                            .collect(),
                         id: s(a, "id").to_owned(),
                         name: s(a, "name").to_owned(),
                         models: a
@@ -671,6 +721,40 @@ impl App {
             (For::Resume, Ok(v)) => {
                 self.clip = Some(s(&v, "command").to_owned());
                 self.say("Copied. Run it in a terminal".to_owned());
+            }
+            (For::Names(k), Ok(v)) => {
+                let all = v.get("files").and_then(Value::as_array).into_iter().flatten();
+                self.names.insert(k, all.filter_map(|x| x.as_str().map(str::to_owned)).collect());
+                if self.suggest.is_some() || self.draft_ends_at() {
+                    self.suggest();
+                }
+            }
+            (For::Names(k), Err(_)) => {
+                self.names.remove(&k);
+            }
+            (For::Aside(id), Ok(v)) => {
+                if let Some(o) = self.open.as_mut().filter(|o| o.task == id) {
+                    o.asked.push(v);
+                }
+            }
+            (For::Reverted, Ok(_)) => {
+                self.panel.seen = Value::Null;
+                self.read_panel();
+            }
+            (For::TakeOver(id), Ok(v)) if self.page == Page::Task(id.clone()) => self.run_here(s(&v, "command")),
+            (For::Aside(_) | For::Restored | For::Reverted | For::TakeOver(_), Err(e)) => self.say(e),
+            (For::Restored, Ok(v)) => {
+                self.panel.seen = Value::Null;
+                self.read_panel();
+                let done = v.get("restored") == Some(&Value::Bool(true));
+                self.say(
+                    if done {
+                        "The files are as they were before it"
+                    } else {
+                        "Nothing to go back to: this message has no copy of the files"
+                    }
+                    .to_owned(),
+                );
             }
             (For::Again(id), Ok(v)) => self.again(&id, &v),
             (For::Machines, Ok(v)) => self.machines_came(&v),
@@ -932,6 +1016,7 @@ fn read_turn(session: &Value, t: &Value) -> Turn {
         by: By { agent: pick("agent"), model: pick("model"), at: started },
         status: s(t, "status").to_owned(),
         took: t.get("ended_at").and_then(Value::as_i64).map(|e| e - started).filter(|n| *n > 0 && started > 0),
+        tokens: ["/stats/inputTokens", "/stats/outputTokens"].iter().filter_map(|k| t.pointer(k).and_then(Value::as_i64)).sum(),
         answer: without_blocks(s(t, "answer")),
         blocks: t.pointer("/presentation/blocks").and_then(Value::as_array).cloned().unwrap_or_default(),
         changes: t.pointer("/ext/wisp.runtime/changes").and_then(Value::as_array).cloned().unwrap_or_default(),

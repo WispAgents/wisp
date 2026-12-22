@@ -141,7 +141,11 @@ fn line(app: &App, i: usize, l: &Look) -> El {
             };
             row().h(28.0).px(20.0).center_y().child(text(words).font(theme::SMALL).color(l.t.mut_))
         }),
-        At::Row(f, r) => files.get(f).and_then(|x| x.rows.get(r)).map_or_else(el, |x| diff_line(x.op, &x.text, l)),
+        At::Row(f, r) => files.get(f).and_then(|x| x.rows.get(r)).map_or_else(el, |x| {
+            let (path, line) = (files[f].path.clone(), x.text.clone());
+            diff_line(x.op, &x.text, l)
+                .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.line_menu(&path, &line, at, tx))
+        }),
     }
 }
 

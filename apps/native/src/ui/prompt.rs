@@ -25,9 +25,9 @@ pub fn mode_name(m: &str) -> &'static str {
 pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let t = &l.t;
     let task = id.and_then(|id| app.task(id));
-    let pick = |k: &str, new: &str| task.map_or_else(|| new.to_owned(), |t| s(t, k).to_owned());
-    let agent_id = pick("agent", &app.pick.agent);
-    let (agent, model) = app.named(&agent_id, &pick("model", &app.pick.model));
+    let run = id.map_or_else(|| app.pick.clone(), |id| app.run_of(id));
+    let agent_id = run.agent.clone();
+    let (agent, model) = app.named(&agent_id, &run.model);
     let working = app.open.as_ref().is_some_and(|o| o.running().is_some());
     let asked = app.open.as_ref().is_some_and(|o| o.ask().is_some());
     let hint = match (id, asked, working) {
@@ -50,6 +50,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     } else {
         format!("{agent}, {model}")
     };
+    let shown = if run.effort.is_empty() || l.phone { shown } else { format!("{shown}, {}", effort_name(&run.effort).to_lowercase()) };
     // three names don't fit a phone: the project keeps its own, the agent is its mark and the mode its shield
     // beside a wide panel the same: marks, not cut words
     let beside = id.is_some() && super::task::tight(app, l);
@@ -85,7 +86,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
                 .children(room.then(|| text(app.where_is(id)).font(theme::ROW).color(t.mut_).nowrap())),
         );
     }
-    let mode = pick("mode", &app.pick.mode);
+    let mode = task.map_or_else(|| app.pick.mode.clone(), |t| s(t, "mode").to_owned());
     bar = bar.child(picker("pick-mode", (&icons::SHIELD, t.mut_), mode_name(&mode).to_owned(), room, Pop::Mode, l)).child(el().grow(1.0));
     // on a desktop Stop is in the header: once is enough
     let stop = working && empty && l.phone;
@@ -98,6 +99,9 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         _ => go.on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
     });
     let mut dock = dock(l).children(over);
+    if let Some(x) = &app.suggest {
+        dock = dock.child(offered(x, l));
+    }
     if let Some(p) = app.pop {
         dock = dock.child(list(app, id, p, l));
     }
@@ -129,6 +133,7 @@ fn field(app: &App, hint: &str, l: &Look) -> Option<El> {
             .min_h(24.0)
             .max_h(200.0)
             .on_edit_opt(|s: &mut App| s.draft())
+            .on_input_change(|s: &mut App, _: &mut rune::Tx| s.suggest())
             .on_input_paste(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| s.pasted(c))
             .on_submit(|s: &mut App, tx: &mut rune::Tx| s.send(tx))
     })
@@ -311,7 +316,23 @@ fn waiting(item: &str, words: &str, id: &str, l: &Look) -> El {
         .gap(10.0)
         .center_y()
         .child(text("Next").font(theme::SMALL_B).color(l.t.mut_))
-        .child(text(super::home::first_line(words)).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
+        .child({
+            let (gone, task, words) = (args.clone(), id.to_owned(), words.to_owned());
+            text(super::home::first_line(&words))
+                .key("change")
+                .role("button")
+                .help("Change it")
+                .font(theme::ROW)
+                .color(l.t.ink)
+                .grow(1.0)
+                .truncate()
+                // back in the box, to change and send again
+                .on_press(move |s: &mut App, tx: &mut rune::Tx| {
+                    s.on(&task).cmd("runtime.queue.cancel", gone.clone(), For::Other);
+                    s.write(&crate::suggest::decoded(&words));
+                    tx.focus("prompt", false);
+                })
+        })
         .child({
             let (gone, task) = (args.clone(), id.to_owned());
             icon_button("drop", &icons::X, "Don't send it", l)
@@ -347,13 +368,87 @@ fn picker(key: &'static str, i: (&'static Icon, rune::Color), label: String, nam
     if named { r.child(text(label).font(theme::ROW).color(l.t.mut_).truncate()) } else { r.w(44.0).justify_center() }
 }
 
+/// The levels as people say them.
+fn effort_name(e: &str) -> String {
+    match e {
+        "" => "Default".to_owned(),
+        "xhigh" => "Very high".to_owned(),
+        "max" => "Highest".to_owned(),
+        x => x.chars().next().into_iter().flat_map(char::to_uppercase).chain(x.chars().skip(1)).collect(),
+    }
+}
+
+/// How hard the picked agent thinks, where it can be told. Picking a level leaves the list open.
+fn thinking(app: &App, id: Option<&str>, now: &crate::state::Pick, l: &Look) -> Option<El> {
+    let a = app.agents.iter().find(|a| a.id == now.agent).filter(|a| !a.efforts.is_empty())?;
+    let levels = std::iter::once(String::new()).chain(a.efforts.iter().cloned()).map(|e| {
+        let on = now.effort == e;
+        let (id, now, k) = (id.map(str::to_owned), now.clone(), e.clone());
+        let mut b = el()
+            .key(format!("think-{e}"))
+            .role("button")
+            .focusable(true)
+            .px(9.0)
+            .py(5.0)
+            .radius(7.0)
+            .hover_fill(l.t.hov)
+            .child(text(effort_name(&e)).font(theme::SMALL_B).color(if on { l.t.ink } else { l.t.mut_ }).nowrap());
+        if on {
+            b = b.fill(l.t.up);
+        }
+        b.on_press(move |s: &mut App| s.run_on(id.as_deref(), &now.agent, &now.model, &k))
+    });
+    Some(
+        col()
+            .key("thinking")
+            .w_full()
+            .child(text("Thinking").font(theme::SMALL_B).color(l.t.mut_).px(10.0).py(6.0))
+            .child(row().w_full().flex_wrap().px(3.0).pb(6.0).children(levels)),
+    )
+}
+
+/// What `@` and `/` offer, the picked one marked.
+fn offered(x: &crate::suggest::Suggest, l: &Look) -> El {
+    let mut c = col()
+        .key("offered")
+        .role("menu")
+        .w_full()
+        .max_w(460.0)
+        .mb(8.0)
+        .padding(6.0)
+        .radius(12.0)
+        .fill(l.t.bg)
+        .border(1.0, l.t.line)
+        .shadow(12.0, 36.0, l.t.shade);
+    for (i, it) in x.items.iter().enumerate() {
+        let mut r = row()
+            .key(format!("offer-{i}"))
+            .role("menuitem")
+            .label(it.label.clone())
+            .w_full()
+            .h(32.0)
+            .px(10.0)
+            .gap(10.0)
+            .center_y()
+            .radius(7.0)
+            .hover_fill(l.t.hov)
+            .child(text(it.label.clone()).font(theme::ROW).color(l.t.ink).shrink().truncate())
+            .child(text(it.detail.clone()).font(theme::SMALL).color(l.t.mut_).grow(1.0).min_w(40.0).truncate());
+        if i == x.at {
+            r = r.fill(l.t.hov);
+        }
+        c = c.child(r.on_press(move |s: &mut App, tx: &mut rune::Tx| s.pick_suggest(i, tx)));
+    }
+    c
+}
+
 /// The open list over the box: one tap picks and closes.
 fn list(app: &App, id: Option<&str>, pop: Pop, l: &Look) -> El {
     let mut c = col()
         .key("pop")
         .role("menu")
         .w_full()
-        .max_w(380.0)
+        .max_w(440.0)
         .max_h(340.0)
         .mb(8.0)
         .padding(6.0)
@@ -366,19 +461,17 @@ fn list(app: &App, id: Option<&str>, pop: Pop, l: &Look) -> El {
     let on = id.map(str::to_owned);
     match pop {
         Pop::Agent => {
+            let now = id.map_or_else(|| app.pick.clone(), |id| app.run_of(id));
+            c = c.children(thinking(app, id, &now, l));
             for a in &app.agents {
                 c = c.child(text(a.name.clone()).font(theme::SMALL_B).color(l.t.mut_).px(10.0).py(6.0));
                 for (m, name) in &a.models {
                     let (agent, model, on) = (a.id.clone(), m.clone(), on.clone());
-                    let picked = app.pick.agent == a.id && app.pick.model == *m;
+                    let picked = now.agent == a.id && now.model == *m;
                     c = c.child(option(&format!("{}:{m}", a.id), name, None, picked, l).on_press(move |s: &mut App| {
                         s.pop = None;
-                        if let Some(id) = &on {
-                            s.on(id).cmd("runtime.setAgent", json!({ "id": id, "agent": agent, "model": model }), For::Other);
-                        } else {
-                            s.pick.agent.clone_from(&agent);
-                            s.pick.model.clone_from(&model);
-                        }
+                        let effort = on.as_deref().map_or_else(|| s.pick.effort.clone(), |id| s.run_of(id).effort);
+                        s.run_on(on.as_deref(), &agent, &model, &effort);
                     }));
                 }
             }

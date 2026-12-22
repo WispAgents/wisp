@@ -15,6 +15,10 @@ use crate::state::{App, Page};
 pub enum Ask {
     Rename(String, Box<TextEdit>),
     Delete(String),
+    /// the files as they were before a message: its task and its turn
+    Restore(String, String),
+    /// a file as it was before the task: its path
+    Revert(String),
     /// a crew member leaving
     Remove(String),
     /// the keys there are: nothing to answer
@@ -88,6 +92,9 @@ impl App {
         }
         copy = copy.item(item("copy-resume", "Command to go on in a terminal")).item(item("copy-id", "Task ID"));
         m = m.submenu("Copy", copy);
+        if !working {
+            m = m.item(item("terminal", "Go on in a terminal"));
+        }
         if self.is_here(id) && !s(t, "cwd").is_empty() {
             m = m.item(item("folder", "Show its folder"));
         }
@@ -139,6 +146,10 @@ impl App {
             "copy-folder" => self.copied(copy("cwd"), "the folder", tx),
             "copy-id" => self.copied(id.to_owned(), "the task's ID", tx),
             "copy-resume" => self.on(id).cmd("runtime.resumeCommand", json!({ "id": id }), For::Resume),
+            "terminal" => {
+                self.go(Page::Task(id.to_owned()));
+                self.on(id).cmd("runtime.resumeCommand", json!({ "id": id }), For::TakeOver(id.to_owned()));
+            }
             "folder" => self.reveal(&copy("cwd"), tx),
             "browser" => {
                 let _ = tx.open_url(&self.address_of(id));
@@ -203,14 +214,16 @@ impl App {
         if self.projects().list.iter().any(|p| p.id == project) {
             self.pick.project = project;
         }
-        self.write(s(spec, "prompt"));
+        self.write(&crate::suggest::decoded(s(spec, "prompt")));
     }
 
     /// These words in the prompt box, the caret after them.
     pub fn write(&mut self, words: &str) {
         let words = words.to_owned();
         if let Some(d) = self.draft() {
+            let end = words.len();
             *d = TextEdit::new(words);
+            d.set_caret(end);
         }
     }
 
@@ -242,6 +255,14 @@ impl App {
                 self.arrange();
                 self.say("Deleted".to_owned());
             }
+            Some(Ask::Restore(id, turn)) => {
+                self.on(&id).cmd("git.restoreTurn", json!({ "id": id, "turn": turn }), For::Restored);
+            }
+            Some(Ask::Revert(path)) => {
+                let Some((dir, base)) = self.work() else { return };
+                let id = self.draft_key().to_owned();
+                self.on(&id).cmd("git.revert", json!({ "dir": dir, "base": base, "path": path }), For::Reverted);
+            }
             Some(Ask::Remove(id)) => {
                 self.link.cmd("crew.remove", json!({ "id": id }), For::CrewMoved);
                 self.crew.retain(|m| s(m, "id") != id);
@@ -264,11 +285,13 @@ impl App {
             .item(item("prompt", "Copy your message"))
             .separator()
             .item(item("edit", "Write it again"))
-            .item(item("fork", "Fork from here"));
+            .item(item("fork", "Fork from here"))
+            .separator()
+            .item(item("restore", "Undo its changes…"));
         let turn = turn.to_owned();
         tx.popup_menu(m, at, move |s: &mut Self, picked, tx| {
             let Some(t) = s.turns.iter().find(|t| t.id == turn) else { return };
-            let (answer, prompt) = (crate::state::without_blocks(&t.answer), t.prompt.clone());
+            let (answer, prompt) = (crate::state::without_blocks(&t.answer), crate::suggest::decoded(&t.prompt));
             match picked {
                 Some("answer") => s.copied(answer, "the answer", tx),
                 Some("prompt") => s.copied(prompt, "your message", tx),
@@ -276,6 +299,7 @@ impl App {
                     s.write(&prompt);
                     tx.focus("prompt", false);
                 }
+                Some("restore") => s.ask = Some(Ask::Restore(s.draft_key().to_owned(), turn)),
                 Some("fork") => {
                     let id = s.draft_key().to_owned();
                     s.on(&id).cmd("runtime.fork", json!({ "id": id, "turnId": turn }), For::Created);
@@ -298,9 +322,13 @@ impl App {
             m = m.item(item("open", "Open")).item(item("reveal", "Show in its folder")).separator();
         }
         m = m.item(item("copy", "Copy path"));
+        if self.panel.tab == Some(Tab::Changes) {
+            m = m.separator().item(item("revert", "Undo its changes…").destructive(true));
+        }
         let path = path.to_owned();
         tx.popup_menu(m, at, move |s: &mut Self, picked, tx| match picked {
             Some("changes") => s.show_file(&path),
+            Some("revert") => s.ask = Some(Ask::Revert(path)),
             Some("mention") => {
                 if let Some(d) = s.draft() {
                     let gap = if d.text.is_empty() || d.text.ends_with(char::is_whitespace) { "" } else { " " };
@@ -313,6 +341,22 @@ impl App {
             }
             Some("open" | "reveal") => s.reveal(&full, tx),
             Some("copy") => s.copied(full, "the path", tx),
+            _ => {}
+        });
+    }
+
+    /// A changed line: what you'd say about it goes in your message.
+    pub fn line_menu(&self, path: &str, line: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
+        let m = PopupMenu::new().item(item("say", "Write about this line")).item(item("copy", "Copy line"));
+        let (path, line) = (path.to_owned(), line.trim().to_owned());
+        tx.popup_menu(m, at, move |s: &mut Self, picked, tx| match picked {
+            Some("say") => {
+                let was = s.draft().map_or_else(String::new, |d| d.text.trim_end().to_owned());
+                let gap = if was.is_empty() { "" } else { "\n\n" };
+                s.write(&format!("{was}{gap}{path}: `{line}`\n"));
+                tx.focus("prompt", false);
+            }
+            Some("copy") => s.copied(line, "the line", tx),
             _ => {}
         });
     }
