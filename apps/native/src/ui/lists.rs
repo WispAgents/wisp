@@ -211,7 +211,7 @@ impl App {
         );
     }
 
-    fn soon_menu(key: &str, task: &str, words: &str, timed: bool, tx: &mut rune::Tx) {
+    pub fn soon_menu(key: &str, task: &str, words: &str, timed: bool, tx: &mut rune::Tx) {
         use rune::{PopupItem, PopupMenu};
         let mut m = PopupMenu::new().item(PopupItem::new("when", if timed { "Another time…" } else { "Start it at a time…" }));
         if !words.is_empty() {

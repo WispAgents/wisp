@@ -72,6 +72,8 @@ pub struct Past {
     pub at: Option<usize>,
     /// the last thing sent, until it's taken
     pub sent: Option<Sent>,
+    /// the words the wisp hasn't answered yet: whose box they came from, and when
+    pub on_way: Option<(String, i64, String)>,
     pub hold: Option<Hold>,
     /// this send goes past the line you set for a plan
     pub anyway: bool,
@@ -84,6 +86,9 @@ pub struct Past {
     /// how a long list on a page is shown, by the page
     pub views: BTreeMap<&'static str, String>,
 }
+
+/// How long the wisp may take before what you sent is shown on its way, in ms.
+pub const MOMENT: i64 = 200;
 
 /// What was sent last, to put back whole if it's refused.
 #[derive(Debug, Clone)]
@@ -253,6 +258,7 @@ impl App {
         let group = format!("g-{:012x}", now_ms());
         let mut lead = a.clone();
         lead["ext"] = json!({ "wisp.runtime": { "group": group } });
+        self.off(s(a, "prompt"));
         self.there().cmd("runtime.create", lead.clone(), For::Created);
         for (agent, model) in &self.extra.also {
             let mut b = lead.clone();

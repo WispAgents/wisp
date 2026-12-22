@@ -10,7 +10,7 @@ use super::prompt::option;
 use super::{Look, ic, icon_button, words};
 use crate::icons;
 use crate::link::For;
-use crate::state::App;
+use crate::state::{App, Page};
 use crate::theme;
 
 /// The agents that do the same job beside the one in the box.
@@ -127,6 +127,43 @@ pub fn held(app: &App, l: &Look) -> Option<El> {
     let body =
         if l.phone { col().w_full().gap(8.0).child(says).child(acts) } else { row().w_full().gap(14.0).center_y().child(says).child(acts) };
     Some(body.key("hold").px(16.0).py(8.0))
+}
+
+/// What goes to this task by itself, and when: the soonest first. Its menu sends it now, moves it, changes its words.
+pub fn due(app: &App, id: &str, l: &Look) -> Vec<El> {
+    const SHOWN: usize = 3;
+    let all: Vec<&Value> = app.task(id).into_iter().flat_map(wisp_view::sections::later).collect();
+    let more = all.len().saturating_sub(SHOWN);
+    let mut rows: Vec<El> = all.into_iter().take(SHOWN).map(|x| goes(id, x, l)).collect();
+    if more > 0 {
+        let say = super::desk::act("due-more", &format!("{more} more in Scheduled"), l).on_press(|s: &mut App| s.go(Page::Scheduled));
+        rows.push(row().key("due-rest").w_full().px(3.0).child(say));
+    }
+    rows
+}
+
+fn goes(id: &str, x: &Value, l: &Look) -> El {
+    let (item, said) = (s(x, "id").to_owned(), s(x, "text").to_owned());
+    let at = x.get("at").and_then(Value::as_i64).map_or_else(String::new, |at| crate::clock::said(at, crate::state::now_ms()));
+    let words = match s(x, "waitingOn") {
+        "" if said == crate::ends::AFTER_LIMIT => "It carries on where the limit stopped it".to_owned(),
+        "" => super::home::first_line(&crate::suggest::decoded(&said)),
+        on => format!("Looks again at {on}"),
+    };
+    let (key, of) = (item.clone(), id.to_owned());
+    let menu = move |_: &mut App, tx: &mut rune::Tx| App::soon_menu(&key, &of, &said, true, tx);
+    row()
+        .key(format!("due-{item}"))
+        .w_full()
+        .h(38.0)
+        .pl(12.0)
+        .pr(4.0)
+        .gap(10.0)
+        .center_y()
+        .child(ic(&icons::CLOCK, 14.0, l.t.mut_))
+        .child(text(at).font(theme::SMALL_B).color(l.t.mut_).shrink_by(0.0))
+        .child(text(words).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+        .child(icon_button(&format!("soon-m-{item}"), &icons::MORE, "More", l).size(28.0, 28.0).on_press(menu))
 }
 
 /// What the agent gets once it's done with this: each message, in order.

@@ -224,7 +224,11 @@ impl App {
     fn rest(&mut self, id: &str, at: i64) {
         self.stop(id);
         let args = json!({ "sessionId": id, "text": "Carry on where you stopped.", "at": at });
-        self.on(id).cmd("later.add", args, For::Said(format!("Stopped. It carries on {}", crate::clock::said(at, now_ms()))));
+        self.on(id).cmd(
+            "later.add",
+            args,
+            For::Said(format!("Stopped. It carries on {}", crate::compose::lower(&crate::clock::said(at, now_ms())))),
+        );
     }
 }
 

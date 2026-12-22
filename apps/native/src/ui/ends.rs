@@ -43,8 +43,11 @@ pub fn halt(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> Option<El
             })
         }
         Halt::Limit { says, until, extra, waiting, others } => {
-            let c = card("halt", &format!("{name} is at its usage limit"), says, l);
-            Some(if last { c.child(limit(app, id, turn, (*until, *waiting), others, extra, l)) } else { c })
+            // you chose to wait: it goes on by itself then
+            let set = app.task(id).into_iter().flat_map(wisp_view::sections::later).find(|x| s(x, "text") == crate::ends::AFTER_LIMIT);
+            let at = set.and_then(|x| x.get("at")).and_then(serde_json::Value::as_i64);
+            let c = card("halt", &format!("{name} is at its usage limit"), if at.is_some() && last { "" } else { says }, l);
+            Some(if last { c.child(limit(app, id, turn, (at.unwrap_or(*until), *waiting || at.is_some()), others, extra, l)) } else { c })
         }
         Halt::Refused { says, agent, vendor } => {
             let c = card("halt", &format!("{name} turned this down"), says, l);
@@ -78,8 +81,9 @@ fn limit(app: &App, id: &str, turn: &Turn, (until, waiting): (i64, bool), others
     let mut list = Vec::new();
     let at = crate::clock::said(until, now_ms()).replacen("Today", "today", 1).replacen("Tomorrow", "tomorrow", 1);
     if waiting && until > 0 {
-        list.push(text(format!("It carries on {at}, once the limit starts over")).font(theme::ROW).color(l.t.ink).wrap());
-    } else if until > now_ms() {
+        return text(format!("It carries on {at}, once the limit starts over")).font(theme::ROW).color(l.t.ink).wrap();
+    }
+    if until > now_ms() {
         let of = id.to_owned();
         list.push(button("halt-wait", &format!("Wait until {at}"), true, l).on_press(move |s: &mut App| s.wait_for_reset(&of, until)));
     } else {

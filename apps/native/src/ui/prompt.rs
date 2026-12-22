@@ -114,15 +114,26 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         }
         _ => go.on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
     });
-    let mut dock = dock(l).children(over);
+    let mut dock = dock(l).children(over).children(on_way(app, l));
     if id.is_none() {
         dock = dock.children(app.sent.as_ref().map(|x| super::share::sent(app, x, l)));
     }
     if let Some(id) = id {
-        dock = dock.children(super::ways::queue(app, id, l)).children(super::ways::cold(app, id, l));
+        dock = dock.children(super::ways::due(app, id, l)).children(super::ways::queue(app, id, l)).children(super::ways::cold(app, id, l));
     }
     dock = dock.children(super::ways::held(app, l));
     row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, l)))
+}
+
+/// What you sent, while the wisp takes its time to answer.
+fn on_way(app: &App, l: &Look) -> Option<El> {
+    let (_, _, said) =
+        app.past.on_way.as_ref().filter(|(k, at, _)| k == app.draft_key() && crate::state::now_ms() - at >= crate::launch::MOMENT)?;
+    let line = row().key("on-way").w_full().h(40.0).px(16.0).gap(10.0).center_y().child(super::ring(13.0, l));
+    Some(
+        line.child(text("Sending").font(theme::ROW_B).color(l.t.ink).shrink_by(0.0))
+            .child(text(said.clone()).font(theme::ROW).color(l.t.mut_).grow(1.0).min_w(0.0).truncate()),
+    )
 }
 
 /// A mark with no name beside it.
@@ -349,7 +360,12 @@ fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
         .child(el().grow(1.0))
         .children(voice(app, l))
         .child(send_button(false, empty(app), l).on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)));
-    row().key("dock").w_full().justify_center().child(dock(l).children(over).child(inside(app, Some(field), bar, l)))
+    row().key("dock").w_full().justify_center().child(dock(l).children(over).children(on_way(app, l)).child(inside(
+        app,
+        Some(field),
+        bar,
+        l,
+    )))
 }
 
 /// One thing that goes with the prompt, and its way out.

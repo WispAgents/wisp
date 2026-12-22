@@ -246,6 +246,13 @@ impl App {
         tx.focus("prompt", false);
     }
 
+    /// These words are on their way: they're shown once the wisp takes longer than a moment.
+    pub fn off(&mut self, words: &str) {
+        let said = crate::suggest::decoded(words).lines().next().unwrap_or_default().to_owned();
+        self.past.on_way = Some((self.draft_key().to_owned(), now_ms(), said));
+        self.link.wake_ms(crate::launch::MOMENT.unsigned_abs() + 20);
+    }
+
     /// A new task: here, on another computer, in a sandbox, for a crew member, or at a time.
     fn send_new(&mut self, text: &str, goal: Option<String>, files: &[Value]) -> bool {
         let member = match &self.page {
@@ -253,6 +260,7 @@ impl App {
             _ => self.for_member(&crate::suggest::decoded(text)),
         };
         if let Some((id, job)) = member {
+            self.off(text);
             self.link.cmd("crew.assign", json!({ "id": id, "prompt": job, "attachments": files }), For::Created);
             return true;
         }
@@ -329,6 +337,7 @@ impl App {
             return true;
         }
         let far = if let Place::Far(id) = &self.place { Some(id.clone()) } else { None };
+        self.off(text);
         self.there().cmd("runtime.create", a, For::Created);
         if let Some(id) = far {
             self.say(format!("Starting on {}", self.place_name(&id)));
@@ -404,6 +413,7 @@ impl App {
             return true;
         }
         let back = For::Sent(id.to_owned(), text.to_owned());
+        self.off(text);
         let ask = self.open_of(id).and_then(Transcript::ask);
         if let Some(ask) = ask.filter(|_| files.is_empty()) {
             self.on(id).cmd("runtime.answer", json!({ "id": id, "text": text, "askId": ask.id }), back);

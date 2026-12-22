@@ -1034,6 +1034,9 @@ impl App {
     }
 
     fn answered(&mut self, why: For, r: Result<Value, String>) {
+        if matches!(why, For::Created | For::Sent(..)) {
+            self.past.on_way = None;
+        }
         match (why, r) {
             (For::Agents, Ok(v)) => {
                 self.agents = v

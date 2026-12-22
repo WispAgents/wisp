@@ -62,6 +62,9 @@ pub fn truthy(t: &Value, k: &str) -> bool {
     }
 }
 
+/// What wisp.later says for a task that carries on once its limit starts over (`LIMIT_CARRY_ON`).
+const LIMIT_CARRY_ON: &str = "Carry on from where the last run stopped at the usage limit.";
+
 pub fn later(t: &Value) -> &[Value] {
     t.get("later").and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
@@ -203,7 +206,12 @@ fn awaits_run(t: &Value) -> bool {
 }
 
 /// The report asks, says it is blocked, or stopped short (rows-view.ts `reportNeedsYou`).
+///
+/// One at its plan's limit with a time to carry on doesn't: it waits, as you or a setting chose.
 fn report_needs_you(t: &Value) -> bool {
+    if s(t, "halt") == "limit" && t.get("asks") != Some(&Value::Bool(true)) && later(t).iter().any(|x| s(x, "text") == LIMIT_CARRY_ON) {
+        return false;
+    }
     t.get("asks") == Some(&Value::Bool(true)) || s(t, "status") == "blocked" || !s(t, "halt").is_empty()
 }
 

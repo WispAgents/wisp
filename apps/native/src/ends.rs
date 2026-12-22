@@ -13,7 +13,7 @@ use crate::state::{Agent, App, now_ms};
 
 /// Nothing out of a running turn for this long is worth saying: a command may take ten minutes by itself.
 const QUIET: i64 = 12 * 60_000;
-const AFTER_LIMIT: &str = "Carry on from where the last run stopped at the usage limit.";
+pub const AFTER_LIMIT: &str = "Carry on from where the last run stopped at the usage limit.";
 /// How long a card waits for the wisp to say what came of a press before it offers the press again.
 const TRIES: Duration = Duration::from_secs(20);
 const GO_ON: &str = "Carry on with this task from where it is.";
@@ -549,7 +549,7 @@ impl App {
     pub fn wait_for_reset(&mut self, id: &str, at: i64) {
         let args = json!({ "sessionId": id, "text": AFTER_LIMIT, "at": at });
         let when = crate::clock::said(at, now_ms());
-        self.on(id).cmd("later.add", args, For::Said(format!("It carries on {when}")));
+        self.on(id).cmd("later.add", args, For::Said(format!("It carries on {}", crate::compose::lower(&when))));
     }
 
     pub fn rate(&mut self, id: &str, turn: &str, good: bool, tx: &mut Tx) {
