@@ -57,12 +57,12 @@ const KNOWN: &[Known] = &[
     k("settings.sendShortcut", Part::General, "Send with", ""),
     k("settings.readTimes", Part::General, "Read times in what you ask", "\u{201c}tomorrow at 9, check the build\u{201d} waits until then"),
     k("settings.timeFormat", Part::General, "Clock", ""),
-    k("settings.timeZone", Part::General, "Time zone", "Like Europe/Zurich. Empty: this computer's"),
-    k("settings.editor", Part::General, "Open files in", "vscode, cursor, windsurf, zed, idea, or none"),
-    k("terminal.terminal", Part::General, "Go on in a terminal", "wisp's own shell, a terminal app on this computer, or custom"),
-    k("terminal.command", Part::General, "Your own terminal command", "{cmd} is the agent's command"),
+    k("settings.timeZone", Part::General, "Time zone", "What tomorrow at 9 is counted in"),
+    k("settings.editor", Part::General, "Open files in", "A file an answer or a change names"),
+    k("terminal.terminal", Part::General, "Go on in a terminal", "Where you carry a task on yourself"),
+    k("terminal.command", Part::General, "Your own terminal command", "{cwd} and {cmd} are filled in"),
     k("terminal.design", Part::General, "Design mode", "Point at the page a task built and say what to change"),
-    k("update.updateChannel", Part::General, "Updates", "Beta and nightly get changes sooner, and break sooner"),
+    k("update.updateChannel", Part::General, "Which ones", "Beta and nightly get changes sooner, and break sooner"),
     k("settings.chatFeed", Part::Answers, "Steps while it works", "Quiet folds them into one line. Detailed shows each one"),
     k("settings.chatThinking", Part::Answers, "Show its thinking", ""),
     k("settings.chatWidth", Part::Answers, "Reading width", ""),
@@ -108,16 +108,16 @@ const KNOWN: &[Known] = &[
     k("terminal.terminalSessions", Part::Tasks, "Open tasks in the agent's own terminal", ""),
     k("termctx.enabled", Part::Tasks, "What happened in your terminal", "wisp in a terminal may bring it along"),
     k("threads.compactAudit", Part::Tasks, "Check what it remembers", "After a long conversation was shortened"),
-    k("machine.maxRuns", Part::Tasks, "Automations wait past", "Tasks working at once"),
-    k("machine.memoryFloor", Part::Tasks, "Automations wait under", "Free memory"),
-    k("machine.cpuCeiling", Part::Tasks, "Automations wait over", "Processor use, of one core per core"),
-    k("machine.batteryHold", Part::Tasks, "Automations wait on battery under", ""),
+    k("machine.maxRuns", Part::Computers, "Automations wait past", "Tasks working at once"),
+    k("machine.memoryFloor", Part::Computers, "Automations wait under", "Free memory"),
+    k("machine.cpuCeiling", Part::Computers, "Automations wait over", "Processor use, of one core per core"),
+    k("machine.batteryHold", Part::Computers, "Automations wait on battery under", ""),
     k("review.harness", Part::Pulls, "Second look", "Another agent reads each pull request before you merge"),
     k("risk.harness", Part::Pulls, "Merge risk", "Another agent says how risky each one is"),
     k("ship.steward", Part::Pulls, "Keep them passing", "The task fixes its own failing checks"),
     k("ship.fixConflicts", Part::Pulls, "Fix conflicts by itself", ""),
     k("ship.attachPasted", Part::Pulls, "Follow ones you link", "A link in a message shows its checks on the task"),
-    k("git.cloneDir", Part::Pulls, "Clone into", "Empty: where your other projects are"),
+    k("git.cloneDir", Part::Pulls, "Clone into", "The folder a new clone lands in"),
     k("worktrees.worktree", Part::Worktrees, "A worktree for each new task", "Your own files stay as they are"),
     k("worktrees.makeAhead", Part::Worktrees, "Make it while you type", "So the task starts at once"),
     k("worktrees.onDone", Part::Worktrees, "When you settle a task", "What becomes of its worktree"),
@@ -126,7 +126,7 @@ const KNOWN: &[Known] = &[
     k("worktrees.projectAsk", Part::Worktrees, "Ask before running a project's setup", ""),
     k("caches.enabled", Part::Worktrees, "Free up tool caches", "Shows what your tools can make again"),
     k("sandbox.byoc", Part::Computers, "Sandboxes on your own accounts", "Docker here, or your own cloud"),
-    k("sandbox.defaultDestination", Part::Computers, "Where a sandbox goes", "Empty: wisp Grid when you're signed in"),
+    k("sandbox.defaultDestination", Part::Computers, "Where a sandbox goes", ""),
     k("sandbox.makeAhead", Part::Computers, "Make a sandbox while you type", "So it starts at once"),
     k("sandbox.keepTasks", Part::Computers, "Keep a sandbox's task when it goes", ""),
     k("grid-client.previews", Part::Grid, "Show local pages from your other devices", ""),
@@ -136,10 +136,76 @@ const KNOWN: &[Known] = &[
     k("connectors.events.callback", Part::Connectors, "This wisp's public address", "For events that are pushed. Empty: they're fetched"),
     k("events.webhooks.allowPrivate", Part::Connectors, "Send events to private addresses", "On your network, or for a test"),
     k("channels.acceptChannels", Part::Messages, "Messages may start tasks here", ""),
-    k("channels.project", Part::Messages, "Their project", "When a message names none. Empty: the last one you used"),
+    k("channels.project", Part::Messages, "Their project", "When a message names none"),
     k("automations.webhookTriggers", Part::Messages, "Other services may start triggers", "With each trigger's own secret"),
     k("crew.tint", Part::General, "Tint the list with a member's colour", ""),
 ];
+
+/// The settings that go together, in the order a part shows them. One left out is under "More".
+const GROUPS: &[(&str, &[&str])] = &[
+    ("Writing", &["settings.sendShortcut", "settings.readTimes"]),
+    ("Opening things", &["settings.editor", "terminal.terminal", "terminal.command"]),
+    ("Time", &["settings.timeFormat", "settings.timeZone"]),
+    ("While it works", &["settings.chatFeed", "settings.chatThinking"]),
+    ("How they read", &["settings.chatWidth", "settings.transcript", "runtime.blocks", "runtime.apps"]),
+    ("What an agent sees", &["runtime.contextPeek", "git.maskEnvFiles"]),
+    ("On this computer", &["settings.notify"]),
+    ("About your plans", &["budget.drainWatch", "budget.windowNotice", "budget.spareCard"]),
+    ("About your agents", &["runtime.vendorDown"]),
+    (
+        "Runs",
+        &[
+            "runtime.auto",
+            "runtime.keepRunning",
+            "runtime.keepRunningMax",
+            "runtime.leanRuns",
+            "runtime.subagentModel",
+            "accounts.updateCheck",
+        ],
+    ),
+    ("What agents may use", &["runtime.watch", "runtime.browser", "computer.enabled", "browser.enabled", "devices.on", "acp.enabled"]),
+    ("Limits", &["budget.limitHold", "runtime.limitWait", "budget.silentStop", "budget.burnWatch", "budget.liveLimits"]),
+    ("Learning", &["learn.enabled"]),
+    ("Starting one", &["runtime.nameTasks", "terminal.terminalSessions", "termctx.enabled"]),
+    ("While one works", &["runtime.followUp", "runtime.followUpJoins", "runtime.taskMessages", "runtime.backgroundWait"]),
+    ("Afterwards", &["runtime.retentionDays", "threads.compactAudit"]),
+    ("Before you merge", &["review.harness", "risk.harness"]),
+    ("Once one is open", &["ship.steward", "ship.fixConflicts", "ship.attachPasted"]),
+    ("Projects from GitHub", &["git.cloneDir"]),
+    ("New tasks", &["worktrees.worktree", "worktrees.makeAhead", "worktrees.projectAsk"]),
+    ("Cleaning up", &["worktrees.onDone", "worktrees.cleanup", "worktrees.max", "caches.enabled"]),
+    ("When this computer is busy", &["machine.maxRuns", "machine.memoryFloor", "machine.cpuCeiling", "machine.batteryHold"]),
+    ("How sandboxes run", &["sandbox.makeAhead", "sandbox.keepTasks", "sandbox.byoc", "sandbox.defaultDestination"]),
+    ("Who can look in", &["share.guestLinks", "grid-client.previews"]),
+    ("Events", &["connectors.events.callback", "events.webhooks.allowPrivate"]),
+    ("Tasks from a message", &["channels.acceptChannels", "channels.project", "automations.webhookTriggers"]),
+];
+
+/// Shown beside what they're about, not in a group.
+const BESIDE: [&str; 2] = ["update.updateChannel", "secrets.enabled"];
+
+/// Settings that only mean something once another one is on.
+#[must_use]
+pub fn needs(key: &str) -> Option<(&'static str, &'static str)> {
+    match key {
+        "terminal.command" => Some(("terminal.terminal", "custom")),
+        "runtime.keepRunningMax" => Some(("runtime.keepRunning", "true")),
+        "runtime.followUpJoins" => Some(("runtime.followUp", "interrupt")),
+        "sandbox.defaultDestination" => Some(("sandbox.byoc", "true")),
+        "channels.project" => Some(("channels.acceptChannels", "true")),
+        _ => None,
+    }
+}
+
+/// The group a setting is in, and where it stands there.
+#[must_use]
+pub fn group(key: &str) -> (usize, &'static str, usize) {
+    GROUPS.iter().enumerate().find_map(|(i, (name, keys))| keys.iter().position(|k| *k == key).map(|at| (i, *name, at))).unwrap_or((
+        usize::MAX,
+        if BESIDE.contains(&key) { "Beside its own" } else { "More" },
+        place(key),
+    ))
+}
 
 /// Kept by the app itself, or shown whole somewhere else: not a line here.
 const HIDDEN: [&str; 13] = [

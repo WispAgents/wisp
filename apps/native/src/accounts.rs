@@ -34,7 +34,25 @@ impl App {
         self.read("tools", "git.tools", Value::Null);
     }
 
+    /// The wisp whose agent signs in.
+    #[must_use]
+    pub fn login_link(&self) -> &crate::link::Link {
+        self.far.get(&self.login_on).map_or(&self.link, |f| &f.link)
+    }
+
+    /// An agent on another computer signs in there.
+    pub fn sign_in_on(&mut self, machine: &str, agent: &str) {
+        machine.clone_into(&mut self.login_on);
+        self.login_link().watch("plugin:wisp.accounts:harnesses".to_owned(), true);
+        self.begin_login(agent, "");
+    }
+
     pub fn sign_in(&mut self, agent: &str, account: &str) {
+        self.login_on.clear();
+        self.begin_login(agent, account);
+    }
+
+    fn begin_login(&mut self, agent: &str, account: &str) {
         self.login = Some((agent.to_owned(), account.to_owned()));
         self.follow("plugin:wisp.accounts:harnesses", "login");
         self.reads.remove("login");

@@ -4,7 +4,7 @@ use rune::{El, PopupItem, PopupMenu, el, row};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use super::desk::{act, line, part, quiet};
+use super::desk::{act, few, line, part, quiet};
 use super::parts::note;
 use super::{Look, button, icon_button};
 use crate::icons;
@@ -89,20 +89,13 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     if !offers.is_empty() {
         out.push(part("Left by another tool", Vec::new(), offers, l));
     }
+    out.extend(["New tasks", "Cleaning up"].iter().filter_map(|g| super::settings::group_of(app, g, l)));
     let rows = if items.is_empty() { vec![quiet("No task has one now.", l)] } else { items.into_iter().map(|x| item(x, l)).collect() };
-    out.push(part("Tasks", Vec::new(), rows, l));
+    out.push(part("On disk", Vec::new(), few(app, "trees", rows, 8, l), l));
     if !left.is_empty() {
         let n = left.len();
-        let mut rows: Vec<El> = left.into_iter().take(if app.whole { 400 } else { 6 }).map(|x| leftover(x, l)).collect();
-        if n > 6 {
-            rows.push(
-                act("all", if app.whole { "Show fewer" } else { "Show all" }, l)
-                    .ml(-9.0)
-                    .self_start()
-                    .on_press(|s: &mut App| s.whole = !s.whole),
-            );
-        }
-        out.push(part(&format!("No task uses these, {n}"), Vec::new(), rows, l));
+        let rows = left.into_iter().map(|x| leftover(x, l)).collect();
+        out.push(part(&format!("No task uses these, {n}"), Vec::new(), few(app, "left", rows, 6, l), l));
     }
     out
 }

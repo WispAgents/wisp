@@ -345,6 +345,7 @@ fn secrets(app: &App, l: &Look) -> El {
         }
         rows.push(line(s(p, "id"), Some(ic(&icons::SHIELD, 20.0, l.t.mut_)), s(p, "label"), s(p, "message"), right, l));
     }
+    rows.extend(super::settings::line_of(app, "secrets.enabled", l));
     part("Secrets", vec![add], rows, l)
 }
 

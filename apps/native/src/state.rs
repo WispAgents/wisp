@@ -52,6 +52,8 @@ pub enum Page {
     Home,
     New,
     Task(String),
+    /// a task whose sandbox is still coming up
+    Launch(String),
     Crew,
     /// a crew member, by id
     Member(String),
@@ -60,6 +62,9 @@ pub enum Page {
     Versus(String),
     Later,
     Settled,
+    /// what agents did in a project, as its repo keeps it, and one of those tasks
+    Repo(String),
+    Saved(String, String),
     /// what you and your agents kept, and one of its apps
     Stuff,
     App(String),
@@ -261,6 +266,12 @@ pub struct App {
     pub scope: String,
     /// a long list shown whole
     pub whole: bool,
+    /// what a project's saved tasks are looked through by
+    pub repo_q: TextEdit,
+    /// a list over the prompt box was open the last time it looked
+    pub popped: bool,
+    /// long lists shown to their end, by what they're called
+    pub longer: std::collections::BTreeSet<String>,
     /// a box of its own over the page
     pub card: Option<crate::ui::Card>,
     /// the line of a list that shows more
@@ -298,6 +309,8 @@ pub struct App {
     pub follows: Vec<(String, String)>,
     /// the rows of the topics it follows, by topic, kind and id
     pub rows: BTreeMap<(String, String, String), Value>,
+    /// the computer it's for; empty: this one
+    pub login_on: String,
     pub login: Option<crate::accounts::Login>,
     /// an account being made: signed in to once it's there
     pub adding: Option<crate::accounts::Login>,
@@ -453,6 +466,7 @@ impl App {
             beside: None,
             follows: Vec::new(),
             rows: BTreeMap::new(),
+            login_on: String::new(),
             login: None,
             adding: None,
             keys_of: None,
@@ -519,6 +533,9 @@ impl App {
             span: 7,
             scope: String::new(),
             whole: false,
+            repo_q: TextEdit::new(""),
+            popped: false,
+            longer: std::collections::BTreeSet::new(),
             card: None,
             shown: None,
             keys: BTreeMap::new(),
@@ -584,6 +601,12 @@ impl App {
     }
 
     /// The open task's id, or the member's, or "" anywhere else: whose draft the prompt box holds.
+    /// This page has a prompt box.
+    #[must_use]
+    pub fn writes_here(&self) -> bool {
+        matches!(self.page, Page::Home | Page::New | Page::Task(_) | Page::Member(_))
+    }
+
     pub fn draft_key(&self) -> &str {
         match &self.page {
             Page::Task(id) | Page::Member(id) => id,
@@ -665,6 +688,7 @@ impl App {
         self.ask = None;
         self.shut_sheet();
         (self.card, self.keys_of, self.taking, self.shown, self.whole) = (None, None, None, None, false);
+        self.longer.clear();
         self.suggest = None;
         self.drawer = false;
         if let Page::Member(id) = &page {
@@ -676,11 +700,20 @@ impl App {
                 self.link.cmd("crew.graph", json!({}), For::Hands);
             }
             Page::Scheduled => self.ask_autos(),
+            Page::Repo(p) => {
+                self.repo_q = TextEdit::new("");
+                self.read_repo(&p.clone());
+            }
+            Page::Saved(p, id) => {
+                let a = json!({ "repo": self.repo_of(p), "id": id });
+                self.read("report", "history.report", a);
+            }
             Page::Settings(p) => self.open_part(*p),
             Page::Stuff | Page::App(_) => self.open_stuff(),
             _ => {}
         }
         if let Page::Task(id) = &page {
+            self.wake_for(id);
             self.on(id).watch(format!("session:{id}"), true);
             let (open, turns) = self.from_kept(id);
             (self.open, self.turns) = (Some(open), turns);
@@ -733,7 +766,7 @@ impl App {
     pub fn poll(&mut self) -> bool {
         let news = self.link.take();
         let far = self.poll_far();
-        let web = self.poll_web() | self.poll_app() | self.poll_mini() | self.poll_watch() | self.poll_device();
+        let web = self.poll_web() | self.poll_app() | self.poll_mini() | self.poll_watch() | self.poll_device() | self.look_launch();
         self.stuff_due();
         // "12 min ago" is true for a minute
         let minute = now_ms() / 60_000;
@@ -756,6 +789,8 @@ impl App {
                         self.link.cmd("runtime.agents", json!({}), For::Agents);
                         self.link.cmd("settings.list", json!({}), For::Settings);
                         self.ask_declared("project");
+                        self.follow(crate::boxes::TOPIC, "launches");
+                        self.follow("machines", "computers");
                         self.link.cmd("crew.list", json!({}), For::Crew);
                         self.link.cmd("machines.list", json!({}), For::Machines);
                     }

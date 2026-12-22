@@ -82,12 +82,15 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     let mut out = vec![this_one(app, l)];
     let mut rows: Vec<El> = match app.unread("machines") {
         Some(say) => vec![quiet(&say, l)],
-        None => app.got("machines").as_array().into_iter().flatten().map(|m| computer(app, m, l)).collect(),
+        None => {
+            app.got("machines").as_array().into_iter().flatten().filter(|m| !crate::boxes::is_box(m)).map(|m| computer(app, m, l)).collect()
+        }
     };
     if rows.is_empty() {
         rows.push(quiet("None yet. A task can run on any computer you reach over SSH, or on your grid.", l));
     }
     let add = button("add-computer", "Add a computer", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.add_computer("", "", tx));
+    out.extend(super::settings::group_of(app, "When this computer is busy", l));
     out.push(part("Your other computers", vec![add], rows, l));
     let found: Vec<El> = app.got("found").as_array().into_iter().flatten().map(|h| host(h, l)).collect();
     if !found.is_empty() {
@@ -107,6 +110,8 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         l,
     ));
     out.push(sandboxes(app, l));
+    out.extend(super::boxes::gets(app, l));
+    out.extend(super::settings::group_of(app, "How sandboxes run", l));
     out
 }
 
@@ -497,29 +502,7 @@ fn sandboxes(app: &App, l: &Look) -> El {
     let (v, d) = (app.got("boxes"), app.got("dests"));
     let mut rows = Vec::new();
     for x in v.get("sandboxes").and_then(Value::as_array).into_iter().flatten() {
-        let id = s(x, "machine").to_owned();
-        let owner = x.pointer("/owner/title").or_else(|| x.pointer("/owner/task")).and_then(Value::as_str).unwrap_or_default();
-        let says = [s(x, "state"), owner, s(x, "destination")].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(", ");
-        let name = s(x, "name").to_owned();
-        let ask = name.clone();
-        rows.push(line(
-            &id.clone(),
-            Some(ic(&icons::SHIELD, 20.0, l.t.mut_)),
-            &name,
-            &says,
-            vec![icon_button("off", &icons::X, "Delete it", l).on_press(move |s: &mut App| {
-                let id = id.clone();
-                s.sure(
-                    &format!("Delete {ask}?"),
-                    "What its task changed there goes with it, unless it was brought back.",
-                    "Delete",
-                    move |s| {
-                        s.act("sandbox.drop", json!({ "machine": id }), "Deleted", &["boxes"]);
-                    },
-                );
-            })],
-            l,
-        ));
+        rows.push(sandbox(app, x, l));
     }
     let now = d.get("default").and_then(Value::as_str).unwrap_or_default().to_owned();
     for x in d.get("destinations").and_then(Value::as_array).into_iter().flatten() {
@@ -544,6 +527,72 @@ fn sandboxes(app: &App, l: &Look) -> El {
         ));
     }
     part("Sandboxes", right, rows, l)
+}
+
+/// Whose a sandbox is, in words, and its task when it has one.
+fn owner(app: &App, o: &Value) -> (String, String) {
+    let task = s(o, "task").rsplit(':').next().unwrap_or_default().to_owned();
+    let who = || app.member(s(o, "crew")).map_or_else(|| s(o, "crew").to_owned(), |m| s(m, "name").to_owned());
+    let words = if !task.is_empty() {
+        app.task(&task).map_or_else(|| "A task's".to_owned(), |t| s(t, "title").to_owned())
+    } else if o.get("pending").is_some() {
+        "Starting".to_owned()
+    } else if !s(o, "lead").is_empty() {
+        format!("{}, a helper's", s(o, "member"))
+    } else if !s(o, "job").is_empty() {
+        format!("A job of {}'s", who())
+    } else if !s(o, "crew").is_empty() {
+        format!("{}'s own", who())
+    } else if !s(o, "judges").is_empty() {
+        "The judges of a goal".to_owned()
+    } else {
+        "Yours. It stays until you delete it".to_owned()
+    };
+    (words, task)
+}
+
+fn sandbox(app: &App, x: &Value, l: &Look) -> El {
+    let (id, name) = (s(x, "machine").to_owned(), s(x, "name").to_owned());
+    let elsewhere = x.get("elsewhere") == Some(&Value::Bool(true));
+    let (whose, task) = owner(app, x.get("owner").unwrap_or(&Value::Null));
+    let mut says = vec![if elsewhere { "Made on another computer".to_owned() } else { whose }];
+    if !s(x, "destination").is_empty() {
+        says.push(format!("on {}", s(x, "destination")));
+    }
+    let (c, state) = match s(x, "state") {
+        "online" | "connected" | "running" => (l.t.fin, "On"),
+        "waking" | "connecting" | "starting" => (l.t.run, "Waking"),
+        "error" | "failed" | "unreachable" => (l.t.bad, "Can't connect"),
+        _ => (l.t.mut_, "Asleep"),
+    };
+    let at = format!("box-{}", if elsewhere { s(x, "sandbox") } else { &id });
+    let (at2, which) = (at.clone(), if elsewhere { json!({ "sandbox": x["sandbox"] }) } else { json!({ "machine": id }) });
+    let has_task = app.task(&task).is_some();
+    let more = icon_button(&at, &icons::MORE, &format!("More for {name}"), l).on_press(move |_: &mut App, tx: &mut rune::Tx| {
+        let mut m = PopupMenu::new();
+        if has_task {
+            m = m.item(PopupItem::new("open", "Open its task"));
+        }
+        if !elsewhere {
+            m = m.item(PopupItem::new("codex", "Sign in to Codex there"));
+        }
+        let m = m.separator().item(PopupItem::new("rm", "Delete\u{2026}").destructive(true));
+        let (id, task, name, which) = (id.clone(), task.clone(), name.clone(), which.clone());
+        tx.popup_menu(m, at2.as_str(), move |s: &mut App, picked, _| match picked {
+            Some("open") => s.go(crate::state::Page::Task(task)),
+            Some("codex") if s.far.contains_key(&id) => s.sign_in_on(&id, "codex"),
+            Some("codex") => s.say("It isn't connected yet".to_owned()),
+            Some("rm") => s.sure(
+                &format!("Delete {name}?"),
+                "Anything in it not yet brought back is lost, and this can't be undone.",
+                "Delete",
+                move |s| s.act("sandbox.drop", which.clone(), "Deleted", &["boxes", "machines"]),
+            ),
+            _ => {}
+        });
+    });
+    let stands = row().gap(7.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(c)).child(note(state, l));
+    line(&at, Some(ic(&icons::CLOUD, 20.0, l.t.mut_)), s(x, "name"), &says.join(", "), vec![stands, more], l)
 }
 
 fn destination(x: &Value, now: &str, l: &Look) -> El {

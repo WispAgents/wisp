@@ -119,6 +119,7 @@ pub fn view(app: &App, l: &Look) -> El {
         .pt(if l.phone { l.top + 14.0 } else { super::BAR })
         .pb(10.0 + if l.phone { l.bottom } else { 0.0 })
         .child(top)
+        .children(super::boxes::lines(app, row_h, l))
         .child(list)
         .children(lost)
         .child(foot(row_h, l))

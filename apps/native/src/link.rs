@@ -208,12 +208,22 @@ impl Link {
     /// Connects to the wisp at `url` and follows `topics`.
     #[must_use]
     pub fn open(url: &str, topics: &[&str]) -> Self {
+        Self::opened(url, topics, false)
+    }
+
+    /// The same, without waking a computer that sleeps: only a task opened there does.
+    #[must_use]
+    pub fn open_quiet(url: &str, topics: &[&str]) -> Self {
+        Self::opened(url, topics, true)
+    }
+
+    fn opened(url: &str, topics: &[&str], passive: bool) -> Self {
         let (tx, rx) = channel();
         let out = Arc::new(Mutex::new(Out::default()));
         let topics: Vec<String> = topics.iter().map(|t| (*t).to_owned()).collect();
         let at: Arc<str> = url.trim_end_matches('/').into();
         let (url, back, o) = (url.trim_end_matches('/').to_owned(), tx.clone(), out.clone());
-        std::thread::spawn(move || Wire::new(url, back, o).run(&rx, topics));
+        std::thread::spawn(move || Wire::new(url, back, o).run(&rx, topics, passive));
         Self { at, tx, out }
     }
 
@@ -353,9 +363,9 @@ impl Wire {
         self.carry(outs);
     }
 
-    fn run(mut self, rx: &Receiver<In>, topics: Vec<String>) {
+    fn run(mut self, rx: &Receiver<In>, topics: Vec<String>, passive: bool) {
         for topic in topics {
-            self.step(Input::Subscribe { topic, passive: false });
+            self.step(Input::Subscribe { topic, passive });
         }
         self.step(Input::Open);
         loop {

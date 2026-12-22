@@ -71,7 +71,8 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         let (i, name) = match &app.place {
             Place::Here => (&icons::PC, "This computer".to_owned()),
             Place::Far(m) => (&icons::CLOUD, app.place_name(m)),
-            Place::Sandbox => (&icons::CLOUD, "A new sandbox".to_owned()),
+            Place::Sandbox(to) if to.is_empty() => (&icons::CLOUD, "A new sandbox".to_owned()),
+            Place::Sandbox(to) => (&icons::CLOUD, format!("Sandbox on {to}")),
         };
         bar = bar.child(picker("pick-place", (i, t.mut_), name, room, Pop::Place, l));
     } else if let Some(id) = id.filter(|_| !l.phone) {

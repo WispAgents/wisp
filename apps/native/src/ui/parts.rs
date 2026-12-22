@@ -29,12 +29,55 @@ pub fn view(app: &App, p: Part, l: &Look) -> Vec<El> {
     }
 }
 
+/// What a part ends with.
+pub fn after(app: &App, p: Part, l: &Look) -> Vec<El> {
+    if p == Part::General { updates(app, l) } else { Vec::new() }
+}
+
 impl App {
+    /// The choices of a setting whose list this computer has, and the one it's on.
+    #[must_use]
+    pub fn list_for(&self, key: &str, now: &Value, _: &Look) -> Option<(Vec<(String, String)>, String)> {
+        let mut list: Vec<(String, String)> = match key {
+            "settings.editor" => crate::menus::EDITORS.iter().map(|(a, b, _)| ((*a).to_owned(), (*b).to_owned())).collect(),
+            "terminal.terminal" => {
+                let have = self.got("terminals").get("terminals").and_then(Value::as_array)?;
+                have.iter()
+                    .map(|t| {
+                        let name = match s(t, "id") {
+                            "auto" => "The one you use",
+                            "wisp" => "Here, in wisp",
+                            "custom" => "A command of yours",
+                            _ => s(t, "label"),
+                        };
+                        (s(t, "id").to_owned(), name.trim_end_matches(".app").to_owned())
+                    })
+                    .collect()
+            }
+            "channels.project" => std::iter::once((String::new(), "The last one you used".to_owned()))
+                .chain(self.projects().list.iter().map(|p| (p.path.clone(), p.id.clone())))
+                .collect(),
+            "sandbox.defaultDestination" => std::iter::once((String::new(), "wisp Grid".to_owned()))
+                .chain(self.got("dests").get("destinations").and_then(Value::as_array).into_iter().flatten().map(|d| {
+                    let n = s(d, "name");
+                    (n.to_owned(), n.to_owned())
+                }))
+                .collect(),
+            _ => return None,
+        };
+        let now = now.as_str().unwrap_or(if key == "settings.editor" { "vscode" } else { "" }).to_owned();
+        if !list.iter().any(|x| x.0 == now) {
+            list.push((now.clone(), now.clone()));
+        }
+        Some((list, now))
+    }
+
     pub fn ask_part(&mut self, p: Part) {
         match p {
             Part::General => {
                 self.follow("plugin:wisp.update:state", "update");
                 self.read("update", "update.view", json!({}));
+                self.read("terminals", "terminal.apps", json!({}));
             }
             Part::Agents => {
                 self.follow("plugin:wisp.accounts:harnesses", "accounts");
@@ -149,6 +192,11 @@ fn general(app: &App, l: &Look) -> Vec<El> {
         };
         s.keep();
     });
+    vec![setting("look", "Look", "", theme_row, l).mt(10.0)]
+}
+
+/// What this wisp is on and what's out, and which wisp this is.
+fn updates(app: &App, l: &Look) -> Vec<El> {
     let u = app.got("update");
     let (now, new) = (s(u, "current"), s(u, "latest"));
     let (says, act) = match (s(u, "status"), u.get("available") == Some(&Value::Bool(true))) {
@@ -165,11 +213,10 @@ fn general(app: &App, l: &Look) -> Vec<El> {
         || text(""),
         |(name, cmd, said)| button("update", name, false, l).on_press(move |s: &mut App| s.act(cmd, json!({}), said, &["update"])),
     );
-    vec![
-        setting("look", "Look", "", theme_row, l).mt(10.0),
-        setting("version", "wisp", &says, update, l),
-        part("The wisp this window shows", Vec::new(), vec![super::here::field(app, l)], l).mb(6.0),
-    ]
+    let lines = std::iter::once(setting("version", "wisp", &says, update, l))
+        .chain(super::settings::line_of(app, "update.updateChannel", l))
+        .collect();
+    vec![part("Updates", Vec::new(), lines, l), part("The wisp this window shows", Vec::new(), vec![super::here::field(app, l)], l).mb(6.0)]
 }
 
 /// Something small and muted at the end of a line.

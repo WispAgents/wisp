@@ -5,6 +5,7 @@ pub mod ask;
 mod auto;
 pub mod autos;
 pub mod blocks;
+pub mod boxes;
 pub mod check;
 mod cloud;
 mod computers;
@@ -32,6 +33,7 @@ pub mod prompt;
 pub mod review;
 pub mod rich;
 mod runs;
+mod saved;
 pub mod seek;
 pub mod settings;
 mod share;
@@ -133,6 +135,7 @@ fn page(app: &App, l: &Look) -> El {
         Page::Home => home::view(app, l),
         Page::New => home::new_task(app, l),
         Page::Task(id) => task::view(app, id, l),
+        Page::Launch(id) => boxes::page(app, id, l),
         Page::Crew => crew::view(app, l),
         Page::Member(id) => crew::member(app, id, l),
         Page::Scheduled => autos::view(app, l),
@@ -140,6 +143,8 @@ fn page(app: &App, l: &Look) -> El {
         Page::Versus(g) => versus::view(app, g, l),
         Page::Later => lists::later(app, l),
         Page::Settled => lists::settled(app, l),
+        Page::Repo(p) => saved::repo(app, p, l),
+        Page::Saved(p, id) => saved::report(app, p, id, l),
         Page::Stuff => stuff::view(app, l),
         Page::App(id) => stuff::app(app, id, l),
     }

@@ -2,12 +2,12 @@
 //! and are opened, answered and shipped the same way.
 
 use serde_json::{Value, json};
-use wisp_protocol::{Change, EntityOp};
+use wisp_protocol::{Change, EntityOp, Row};
 use wisp_view::model::{Tasks, s};
 use wisp_view::sections::Projects;
 
 use crate::compose::Place;
-use crate::link::{For, Link, News};
+use crate::link::{For, Link, News, Then};
 use crate::state::App;
 
 /// The key a row from another computer carries: that computer's id here.
@@ -46,33 +46,77 @@ impl App {
         }
     }
 
-    /// The computers as this wisp lists them; the ones that are awake are followed.
+    /// The computers as this wisp lists them. Each is followed, and none is woken for it: one that sleeps shows the
+    /// tasks it had when it was last heard.
     pub fn machines_came(&mut self, v: &Value) {
-        self.machines = v.as_array().cloned().unwrap_or_default();
-        let awake: Vec<String> = self.machines.iter().filter(|m| s(m, "state") == "online").map(|m| s(m, "id").to_owned()).collect();
-        let gone: Vec<String> = self.far.keys().filter(|k| !awake.contains(k)).cloned().collect();
+        let before = std::mem::replace(&mut self.machines, v.as_array().cloned().unwrap_or_default());
+        let was = |id: &str| before.iter().find(|m| s(m, "id") == id).map_or("", |m| s(m, "state"));
+        let now: Vec<(String, String)> = self.machines.iter().map(|m| (s(m, "id").to_owned(), s(m, "state").to_owned())).collect();
+        let gone: Vec<String> = self.far.keys().filter(|k| !now.iter().any(|m| m.0 == **k)).cloned().collect();
         for id in gone {
             self.far.remove(&id);
             self.tasks.rows.retain(|_, t| s(t, FROM) != id);
         }
-        for id in awake {
-            if self.far.contains_key(&id) {
+        for (id, state) in now {
+            // it woke: a new link hears it at once, where the old one waits out its next try
+            let woke = state == "online" && was(&id) != "online" && !was(&id).is_empty();
+            if self.far.contains_key(&id) && !woke {
                 continue;
             }
-            let link = Link::open(&format!("{}/api/peer/{id}", self.here.url), &["list", "config"]);
+            let link = Link::open_quiet(&format!("{}/api/peer/{id}", self.here.url), &["list", "config"]);
             if let Some(w) = &self.waker {
                 link.waker(w);
             }
-            self.far.insert(id, Far { link, tasks: Tasks::default() });
+            let open = self.open.as_ref().map(|o| o.task.clone()).filter(|t| self.machine_of(t) == Some(id.as_str()));
+            if let Some(t) = open {
+                link.watch(format!("session:{t}"), true);
+            }
+            let tasks = self.far.remove(&id).map_or_else(Tasks::default, |f| f.tasks);
+            self.far.insert(id.clone(), Far { link, tasks });
+            if state != "online" {
+                self.remember(&id);
+            }
         }
         self.arrange();
+    }
+
+    /// The tasks a computer had when it was last heard, until it answers itself.
+    fn remember(&mut self, id: &str) {
+        let me = id.to_owned();
+        let came = Then::new(move |a: &mut Self, r: Result<Value, String>| {
+            let Ok(v) = r else { return };
+            let Some(f) = a.far.get_mut(&me).filter(|f| f.tasks.rows.is_empty()) else { return };
+            let rows: Vec<Row> = v
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|r| Row { e: "session".to_owned(), id: s(r, "id").to_owned(), v: r.get("v").cloned().unwrap_or_default() })
+                .collect();
+            f.tasks.fold(Some(rows), Vec::new());
+            a.join_far(&me);
+        });
+        self.link.cmd("machines.sessions", json!({ "id": id }), For::Then(came));
+    }
+
+    /// The computer this task is on sleeps, or can't be reached: its name, and whether it's only asleep.
+    #[must_use]
+    pub fn away(&self, task: &str) -> Option<(String, bool)> {
+        let id = self.machine_of(task)?;
+        let m = self.machines.iter().find(|m| s(m, "id") == id)?;
+        (s(m, "state") != "online").then(|| (s(m, "name").to_owned(), matches!(s(m, "state"), "asleep" | "waking" | "connecting")))
+    }
+
+    /// Opening one of its tasks wakes the computer.
+    pub fn wake_for(&mut self, task: &str) {
+        let Some(id) = self.away(task).and_then(|_| self.machine_of(task)).map(str::to_owned) else { return };
+        self.link.cmd("machines.connect", json!({ "id": id }), For::Awake(id.clone()));
     }
 
     /// Picks where the next task runs, waking that computer if it sleeps.
     pub fn pick_place(&mut self, p: Place) {
         self.pop = None;
         if let Place::Far(id) = &p
-            && !self.far.contains_key(id)
+            && self.machines.iter().any(|m| s(m, "id") == id && s(m, "state") != "online")
         {
             self.link.cmd("machines.connect", json!({ "id": id }), For::Awake(id.clone()));
             self.say(format!("Waking {}", self.place_name(id)));

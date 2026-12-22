@@ -149,7 +149,7 @@ impl App {
         let run = format!("{}|{}", h.agent, h.model);
         let copies = (1..=COPIES).map(|n| (n.to_string(), if n == 1 { "Just one".to_owned() } else { n.to_string() })).collect();
         let mut at = vec![(String::new(), "Beside the task".to_owned()), ("sandbox".to_owned(), "A sandbox".to_owned())];
-        at.extend(self.machines.iter().filter(|m| s(m, "kind") != "sandbox").map(|m| (s(m, "id").to_owned(), s(m, "name").to_owned())));
+        at.extend(self.machines.iter().filter(|m| !crate::boxes::is_box(m)).map(|m| (s(m, "id").to_owned(), s(m, "name").to_owned())));
         if !at.iter().any(|x| x.0 == h.machine) {
             at.push((h.machine.clone(), if h.machine == "here" { "This computer".to_owned() } else { h.machine.clone() }));
         }

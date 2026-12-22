@@ -69,6 +69,28 @@ pub fn part(title: &str, right: Vec<El>, rows: Vec<El>, l: &Look) -> El {
         .children(rows)
 }
 
+/// A long list by its first few, with the rest a press away.
+#[must_use]
+pub fn few(app: &App, name: &str, mut rows: Vec<El>, at_first: usize, l: &Look) -> Vec<El> {
+    let n = rows.len();
+    // one more line isn't worth a button
+    if n <= at_first + 1 {
+        return rows;
+    }
+    let all = app.longer.contains(name);
+    if !all {
+        rows.truncate(at_first);
+    }
+    let me = name.to_owned();
+    let says = if all { "Show fewer".to_owned() } else { format!("Show all {n}") };
+    rows.push(act(&format!("all-{name}"), &says, l).ml(-9.0).mt(4.0).self_start().on_press(move |s: &mut App| {
+        if !s.longer.remove(&me) {
+            s.longer.insert(me.clone());
+        }
+    }));
+    rows
+}
+
 /// How much of something is gone, as a bar.
 #[must_use]
 pub fn meter(part_gone: f32, l: &Look) -> El {

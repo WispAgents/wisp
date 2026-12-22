@@ -220,9 +220,18 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
     let mut c = col().w_full();
     let runs = app.task(id).map_or_default(|t| super::runs::view(app, id, t, l));
     if app.turns_of(id).is_empty() && runs.is_empty() {
-        c = c.child(super::words("opening", "Opening", theme::BODY, l.t.mut_));
+        c = c.child(match app.away(id) {
+            Some((name, true)) => {
+                let say = text(format!("Waking {name}")).font(theme::BODY).color(l.t.mut_);
+                row().key("waking").gap(10.0).center_y().child(super::ring(13.0, l)).child(say)
+            }
+            Some((name, false)) => {
+                super::words("away", format!("{name} can't be reached. This task shows once it can."), theme::BODY, l.t.mut_)
+            }
+            None => super::words("opening", "Opening", theme::BODY, l.t.mut_),
+        });
     }
-    c = c.children(runs).children(work::helpers(app, id, l)).children(proposals(app, id, l));
+    c = c.children(super::saved::offer(app, id, l)).children(runs).children(work::helpers(app, id, l)).children(proposals(app, id, l));
     c = c.children(app.open_of(id).into_iter().flat_map(wisp_view::model::Transcript::btw).map(|x| aside(id, &x, l)));
     // an answered question can outlive its answer until the next one
     let working = app.task(id).is_some_and(|t| s(t, "state") == "running");
@@ -345,7 +354,10 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     let halt = ends::halt(app, id, turn, last, l);
     // its card says why it stopped: the same words as an answer would say it twice
     let short = halt.is_some();
-    let whole = short || turn.blocks.iter().any(|b| s(b, "type") == "markdown");
+    // a failure's blocks say why, once: neither the words before them nor what it printed are the same again
+    let why = turn.blocks.iter().find(|b| turn.status == "error" && s(b, "type") == "hero").map_or("", |b| s(b, "summary").trim());
+    let says_why = !why.is_empty() && why == turn.answer.trim();
+    let whole = short || says_why || turn.blocks.iter().any(|b| s(b, "type") == "markdown");
     let told = turn.blocks.iter().any(|b| matches!(b.get("type").and_then(serde_json::Value::as_str), Some("files" | "tree" | "diff")));
     let lists = !told && !live && !turn.changes.is_empty();
     for r in rows {
@@ -366,10 +378,11 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
         c = c.child(prose("live", &crate::state::without_blocks(&x.text), true, l));
     }
     c = c.children(ends::since(app, id, turn, l)).children(ends::holding(app, id, turn, l));
-    if turn.status == "error" && !short {
+    if turn.status == "error" && !short && why.is_empty() {
         c = c.child(super::words("failed", "It stopped before it finished.", theme::ROW, l.t.bad).mt(10.0));
     }
-    for (i, b) in turn.blocks.iter().enumerate().filter(|_| !short) {
+    let again = |b: &Value| !why.is_empty() && s(b, "type") == "terminal" && s(b, "output").trim() == why;
+    for (i, b) in turn.blocks.iter().enumerate().filter(|(_, b)| !short && !again(b)) {
         c = c.child(match s(b, "type") {
             "app" => blocks::small_app(id, turn, b, i, l),
             "blocked" => {

@@ -312,7 +312,7 @@ impl App {
                 }
             }
             ("sandbox", true) => {
-                self.pick_place(crate::compose::Place::Sandbox);
+                self.pick_place(crate::compose::Place::Sandbox(String::new()));
                 self.write(&words);
             }
             ("compact", false) => {

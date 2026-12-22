@@ -111,8 +111,9 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     let rows = if hist.is_empty() {
         vec![quiet("Nothing yet. It looks back after each task.", l)]
     } else {
-        hist.into_iter().take(15).map(|r| retro(r, l)).collect()
+        super::desk::few(app, "hist", hist.into_iter().map(|r| retro(r, l)).collect(), 6, l)
     };
+    out.extend(super::settings::group_of(app, "Learning", l));
     out.push(part("Looked back at", Vec::new(), rows, l));
     out
 }

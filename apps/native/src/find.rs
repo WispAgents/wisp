@@ -17,6 +17,8 @@ pub struct Find {
     pub hits: Vec<Hit>,
     /// what the wisp found in the tasks' words, for the last question it was asked
     said: Vec<Hit>,
+    /// the tasks behind the file, pull request or commit that's typed
+    made: Vec<Hit>,
 }
 
 /// Where a line takes you, or what it does.
@@ -121,7 +123,7 @@ impl App {
         if !words.is_empty() {
             hits.extend(self.done_by(&words));
         }
-        for h in &f.said {
+        for h in f.made.iter().chain(&f.said) {
             if !words.is_empty() && !hits.iter().any(|x| x.to == h.to) {
                 hits.push(h.clone());
             }
@@ -184,6 +186,8 @@ impl App {
                 .filter(|p| by(&p.id, "project"))
                 .map(|p| hit(To::Project(p.id.clone()), &p.id, "New task in this project")),
         );
+        let kept = self.tasks.projects.list.iter().filter(|p| !p.path.is_empty() && by(&p.id, "history what agents did in the saved repo"));
+        out.extend(kept.map(|p| hit(To::Page(Page::Repo(p.id.clone())), &format!("What agents did in {}", p.id), "Saved in its repo")));
         out.extend(DOES.iter().filter(|x| by(x.0, x.2)).map(|x| hit(To::Does(x.1), x.0, "")));
         let parts = crate::settings::PARTS.iter().flat_map(|g| g.iter());
         out.extend(parts.filter(|(_, n)| by(n, "settings")).map(|(p, n)| hit(To::Page(Page::Settings(*p)), n, "Settings")));
@@ -197,9 +201,22 @@ impl App {
         let Some(f) = &mut self.find else { return };
         f.at = 0;
         f.said.clear();
+        f.made.clear();
         let q = f.q.text.trim().to_owned();
         if q.len() > 1 {
             self.link.cmd("runtime.search", json!({ "q": q }), For::Found(q.clone()));
+        }
+        self.who_changed(&q);
+        self.look_up();
+    }
+
+    /// More for what's typed, unless it isn't typed any more.
+    pub fn also_found(&mut self, q: &str, hits: Vec<Hit>) {
+        let Some(f) = self.find.as_mut().filter(|f| f.q.text.trim() == q) else { return };
+        for h in hits {
+            if !f.made.iter().any(|x| x.to == h.to) {
+                f.made.push(h);
+            }
         }
         self.look_up();
     }

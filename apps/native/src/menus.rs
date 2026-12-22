@@ -36,6 +36,31 @@ fn keyed(id: &str, name: &str, key: &str) -> PopupItem {
     }
 }
 
+/// The editors a file can go to: what Settings keeps, the name, and how its address starts.
+pub const EDITORS: [(&str, &str, &str); 6] = [
+    ("vscode", "VS Code", "vscode://file"),
+    ("cursor", "Cursor", "cursor://file"),
+    ("windsurf", "Windsurf", "windsurf://file"),
+    ("zed", "Zed", "zed://file"),
+    ("idea", "JetBrains", "idea://open?file="),
+    ("none", "Copy the path", ""),
+];
+
+/// The address that opens a path in an editor. None: there's no such editor, or the path isn't whole.
+fn editor_url(id: &str, path: &str, line: usize) -> Option<String> {
+    let start = EDITORS.iter().find(|e| e.0 == id && !e.2.is_empty())?.2;
+    if !path.starts_with('/') {
+        return None;
+    }
+    let safe = crate::pics::encoded(path);
+    let at = match (line, id) {
+        (0, _) => String::new(),
+        (n, "idea") => format!("&line={n}"),
+        (n, _) => format!(":{n}"),
+    };
+    Some(format!("{start}{safe}{at}"))
+}
+
 impl App {
     /// Whether this task's files are on the computer this window is on.
     pub fn is_here(&self, task: &str) -> bool {
@@ -96,6 +121,16 @@ impl App {
             .item(item("shell", "Shell"))
             .item(item("preview", "Preview"))
             .item(item("notes", "Notes"));
+        if !working && !s(t, "cwd").is_empty() {
+            m = m.item(item(
+                "save",
+                if crate::saved::kept(t).is_some_and(|k| k != crate::saved::Kept::Offered) {
+                    "Save it in the repo again"
+                } else {
+                    "Save it in the repo"
+                },
+            ));
+        }
         m = m.separator().submenu("Show", show);
         if !crate::term::in_terminal(t) {
             m = m.item(keyed("find", "Find in it", "cmd+f"));
@@ -129,6 +164,9 @@ impl App {
             m = m.item(item("terminal", "Go on in a terminal"));
         }
         if self.is_here(id) && !s(t, "cwd").is_empty() {
+            if let Some(name) = self.editor() {
+                m = m.item(item("editor", format!("Open in {name}")));
+            }
             m = m.item(item("folder", "Show its folder"));
         }
         m.item(item("browser", "Open in the browser")).separator().item(item("delete", "Delete…").destructive(true))
@@ -159,6 +197,7 @@ impl App {
             }
             "hand" => self.hand_on(id, None, None, tx),
             "beside" => self.open_beside(id),
+            "save" => self.save_in_repo(id),
             "stop" => self.stop(id),
             "settle" => self.settle(id),
             "back" => self.bring_back(id),
@@ -209,6 +248,7 @@ impl App {
                 self.on(id).cmd("runtime.resumeCommand", json!({ "id": id }), For::TakeOver(id.to_owned()));
             }
             "folder" => self.reveal(&copy("cwd"), tx),
+            "editor" => self.edit_at(&copy("cwd"), 0, tx),
             "browser" => {
                 let _ = tx.open_url(&self.address_of(id));
             }
@@ -225,6 +265,31 @@ impl App {
     pub fn copied(&mut self, words: String, what: &str, tx: &mut Tx) {
         tx.copy(words);
         self.say(format!("Copied {what}"));
+    }
+
+    /// The editor Settings names, as it's called. None: it's set to copy paths.
+    #[must_use]
+    pub fn editor(&self) -> Option<&'static str> {
+        let id = self.conf("settings.editor").as_str().unwrap_or("vscode");
+        EDITORS.iter().find(|e| e.0 == id && !e.2.is_empty()).map(|e| e.1)
+    }
+
+    /// A file of the open task, from the top of the disk.
+    #[must_use]
+    pub fn whole_path(&self, path: &str) -> String {
+        if path.starts_with('/') {
+            return path.to_owned();
+        }
+        format!("{}/{path}", self.task(self.draft_key()).map_or("", |t| s(t, "cwd")).trim_end_matches('/'))
+    }
+
+    /// Opens a file or a folder of this computer in your editor, at a line when there's one.
+    pub fn edit_at(&mut self, path: &str, line: usize, tx: &mut Tx) {
+        let id = self.conf("settings.editor").as_str().unwrap_or("vscode").to_owned();
+        match editor_url(&id, path, line) {
+            Some(url) if tx.open_url(&url).is_ok() => {}
+            _ => self.copied(path.to_owned(), "its path", tx),
+        }
     }
 
     pub fn reveal(&mut self, path: &str, tx: &mut Tx) {
@@ -358,11 +423,7 @@ impl App {
     /// A file of the open task: `path` as its agent wrote it.
     pub fn file_menu(&self, path: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
         let id = self.draft_key().to_owned();
-        let full = if path.starts_with('/') {
-            path.to_owned()
-        } else {
-            format!("{}/{path}", self.task(&id).map_or("", |t| s(t, "cwd")).trim_end_matches('/'))
-        };
+        let full = self.whole_path(path);
         let on = self.panel.files.iter().flatten().find(|f| f.d.path == path).filter(|_| self.panel.tab == Some(Tab::Review));
         let mut m = PopupMenu::new();
         if on.is_none() {
@@ -370,7 +431,11 @@ impl App {
         }
         m = m.item(item("edit", "Read or edit it here")).item(item("mention", "Name it in your message")).separator();
         if self.is_here(&id) {
-            m = m.item(item("open", "Open")).item(item("reveal", "Show in its folder")).separator();
+            m = m.item(item("open", "Open"));
+            if let Some(name) = self.editor() {
+                m = m.item(item("editor", format!("Open in {name}")));
+            }
+            m = m.item(item("reveal", "Show in its folder")).separator();
         }
         m = m.item(item("copy", "Copy path"));
         if let Some(f) = on.filter(|f| !f.seen) {
@@ -410,6 +475,7 @@ impl App {
                 let _ = tx.open_path(&full);
             }
             Some("open" | "reveal") => s.reveal(&full, tx),
+            Some("editor") => s.edit_at(&full, 0, tx),
             Some("copy") => s.copied(full, "the path", tx),
             _ => {}
         });
@@ -420,12 +486,19 @@ impl App {
         let mut m = PopupMenu::new().item(item("say", "Comment on this line")).item(item("copy", "Copy line"));
         if !line.0 {
             m = m.item(item("edit", "Edit here"));
+            if let Some(name) = self.editor().filter(|_| self.is_here(self.draft_key())) {
+                m = m.item(item("editor", format!("Open in {name}")));
+            }
         }
         let (path, quote) = (path.to_owned(), quote.to_owned());
         tx.popup_menu(m, at, move |s: &mut Self, picked, tx| match picked {
             Some("say") => s.write_on(&path, line, &quote, tx),
             Some("copy") => s.copied(quote, "the line", tx),
             Some("edit") => s.edit_file(&path, usize::try_from(line.1).unwrap_or(0)),
+            Some("editor") => {
+                let full = s.whole_path(&path);
+                s.edit_at(&full, usize::try_from(line.1).unwrap_or(0), tx);
+            }
             _ => {}
         });
     }
@@ -482,6 +555,14 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_file_opens_in_the_editor_at_its_line() {
+        assert_eq!(super::editor_url("zed", "/a/b c.rs", 12).as_deref(), Some("zed://file/a/b%20c.rs:12"));
+        assert_eq!(super::editor_url("idea", "/a/b.rs", 3).as_deref(), Some("idea://open?file=/a/b.rs&line=3"));
+        assert_eq!(super::editor_url("vscode", "/a", 0).as_deref(), Some("vscode://file/a"));
+        assert!(super::editor_url("none", "/a", 0).is_none() && super::editor_url("vscode", "a.rs", 0).is_none());
+    }
+
     use serde_json::json;
 
     use super::App;

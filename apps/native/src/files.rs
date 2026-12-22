@@ -246,6 +246,14 @@ impl App {
         });
     }
 
+    /// The file at the caret's line, in the editor Settings names.
+    pub fn edit_file_out(&mut self, at: usize, tx: &mut Tx) {
+        let Some(f) = &self.panel.file else { return };
+        let line = f.text.text.get(..at).map_or(1, |t| t.matches('\n').count() + 1);
+        let full = self.whole_path(&f.path);
+        self.edit_at(&full, line, tx);
+    }
+
     /// Names the file, or the lines selected, in the reply box.
     pub fn ask_about_file(&mut self, tx: &mut Tx) {
         let Some(f) = &self.panel.file else { return };

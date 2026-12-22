@@ -6,7 +6,7 @@ use wisp_view::model::s;
 
 use super::{Look, button, header, ic, words};
 use crate::icons;
-use crate::settings::{PARTS, Part, about, choice, name_of, place, unset};
+use crate::settings::{PARTS, Part, about, choice, group, name_of, needs, unset};
 use crate::state::{App, Page};
 use crate::theme;
 
@@ -95,6 +95,8 @@ fn index(app: &App, part: Part, l: &Look) -> El {
                 .center_y()
                 .radius(8.0)
                 .hover_fill(l.t.up)
+                .gap(10.0)
+                .child(ic(mark(p), 15.0, if on { l.t.ink } else { l.t.mut_ }))
                 .child(text(*name).font(if on { theme::ROW_B } else { theme::ROW }).color(if on { l.t.ink } else { l.t.mut_ }).truncate());
             if on {
                 r = r.fill(l.t.up);
@@ -109,10 +111,30 @@ fn index(app: &App, part: Part, l: &Look) -> El {
     c
 }
 
+fn mark(p: Part) -> &'static rune::Icon {
+    match p {
+        Part::General => &icons::GEAR,
+        Part::Answers => &icons::ANSWER,
+        Part::Notifications => &icons::BELL,
+        Part::Agents => &icons::SPARK,
+        Part::Usage => &icons::GAUGE,
+        Part::Memory => &icons::BULB,
+        Part::Tasks => &icons::LIST,
+        Part::Pulls => &icons::BRANCH,
+        Part::Worktrees => &icons::TREE,
+        Part::Computers => &icons::PC,
+        Part::Grid => &icons::CLOUD,
+        Part::Connectors => &icons::PLUG,
+        Part::Messages => &icons::MAIL,
+        Part::Plugins => &icons::PIECE,
+        Part::Keys => &icons::KEYS,
+    }
+}
+
 fn found(app: &App, q: &str, l: &Look) -> Vec<El> {
     let mut rows: Vec<(Part, El)> = Vec::new();
     for x in &app.settings {
-        let Some((p, name, says)) = about(x) else { continue };
+        let Some((p, name, says)) = about(x).filter(|_| shows(app, x)) else { continue };
         let all = format!("{name} {says} {}", name_of(p)).to_lowercase();
         if q.split(' ').all(|w| all.contains(w)) {
             rows.push((p, one(app, x, l)));
@@ -134,19 +156,53 @@ fn found(app: &App, q: &str, l: &Look) -> Vec<El> {
     out
 }
 
-/// The part's own page, then its settings.
+/// The settings of a group, as its lines; none of it here: nothing.
+#[must_use]
+pub fn group_of(app: &App, name: &str, l: &Look) -> Option<El> {
+    let mut list: Vec<(usize, &Value)> =
+        app.settings.iter().map(|x| (group(s(x, "key")), x)).filter(|(g, x)| g.1 == name && shows(app, x)).map(|(g, x)| (g.2, x)).collect();
+    list.sort_by_key(|x| x.0);
+    let lines: Vec<El> = list.into_iter().map(|x| one(app, x.1, l)).collect();
+    (!lines.is_empty()).then(|| super::desk::part(name, Vec::new(), lines, l))
+}
+
+/// One setting beside what it's about.
+#[must_use]
+pub fn line_of(app: &App, key: &str, l: &Look) -> Option<El> {
+    app.settings.iter().find(|x| s(x, "key") == key).map(|x| one(app, x, l))
+}
+
+/// It's a line here, and what it hangs on is on.
+fn shows(app: &App, x: &Value) -> bool {
+    about(x).is_some()
+        && needs(s(x, "key")).is_none_or(|(k, v)| {
+            let now = app.conf(k);
+            now.as_str().map_or_else(|| now == v, |t| t == v)
+        })
+}
+
+/// Groups a part's own page puts where they belong.
+const PLACED: [&str; 6] = ["New tasks", "Cleaning up", "Learning", "Limits", "When this computer is busy", "How sandboxes run"];
+
+/// The part's own page and its settings, a group after a group.
 fn one_part(app: &App, part: Part, l: &Look) -> Vec<El> {
     let mut rows = super::parts::view(app, part, l);
-    let mut list: Vec<&Value> = app.settings.iter().filter(|x| about(x).is_some_and(|a| a.0 == part)).collect();
-    list.sort_by_key(|x| place(s(x, "key")));
-    if !list.is_empty() {
-        let lines = list.into_iter().map(|x| one(app, x, l)).collect::<Vec<_>>();
-        if rows.is_empty() {
-            rows.push(col().key("options").w_full().mt(10.0).children(lines));
-        } else {
-            rows.push(super::desk::part("Options", Vec::new(), lines, l));
-        }
-    } else if app.settings.is_empty() && rows.is_empty() {
+    let mut names: Vec<(usize, &str)> = app
+        .settings
+        .iter()
+        .filter(|x| about(x).is_some_and(|a| a.0 == part))
+        .map(|x| group(s(x, "key")))
+        .filter(|g| g.1 != "Beside its own" && !PLACED.contains(&g.1))
+        .map(|g| (g.0, g.1))
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    let first = rows.is_empty();
+    for (i, (_, name)) in names.into_iter().enumerate() {
+        rows.extend(group_of(app, name, l).map(|g| if first && i == 0 { g.mt(14.0) } else { g }));
+    }
+    rows.extend(super::parts::after(app, part, l));
+    if app.settings.is_empty() && rows.is_empty() {
         rows.push(super::desk::quiet("One moment", l));
     }
     rows
@@ -227,6 +283,9 @@ fn one(app: &App, x: &Value, l: &Look) -> El {
     let now = x.get("value").unwrap_or(&Value::Null);
     let ty = s(d, "type");
     let k = key.clone();
+    if let Some((list, now)) = app.list_for(&key, now, l) {
+        return setting(&key, &name, &says, chooses(&key, list, &now, l, move |s: &mut App, v: &str| s.set(&k, &json!(v))), l);
+    }
     let control = match ty {
         "bool" => {
             let on = now.as_bool() == Some(true);
@@ -259,6 +318,16 @@ fn one(app: &App, x: &Value, l: &Look) -> El {
     setting(&key, &name, &says, control, l)
 }
 
+/// What an empty one means.
+fn empty(key: &str) -> &'static str {
+    match key {
+        "settings.timeZone" => "This computer's",
+        "git.cloneDir" => "Beside your others",
+        "terminal.command" => "Write it",
+        _ => "Not set",
+    }
+}
+
 /// A value you type: it's saved with Return or its button, never by leaving.
 fn typed(app: &App, key: &str, name: &str, now: &Value, number: bool, l: &Look) -> El {
     let shown = now.as_str().map_or_else(|| if now.is_null() { String::new() } else { now.to_string() }, str::to_owned);
@@ -278,7 +347,7 @@ fn typed(app: &App, key: &str, name: &str, now: &Value, number: bool, l: &Look) 
             .fill(l.t.up)
             .hover_fill(l.t.hov)
             .child(
-                text(if none { "Not set".to_owned() } else { shown })
+                text(if none { empty(key).to_owned() } else { shown })
                     .font(theme::ROW)
                     .color(if none { l.t.mut_ } else { l.t.ink })
                     .truncate(),

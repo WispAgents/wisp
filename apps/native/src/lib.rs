@@ -6,6 +6,7 @@ pub mod apps;
 pub mod autos;
 pub mod ax;
 pub mod beside;
+pub mod boxes;
 pub mod clock;
 pub mod compose;
 pub mod crew;
@@ -34,6 +35,7 @@ pub mod pins;
 pub mod preview;
 pub mod projects;
 pub mod review;
+pub mod saved;
 pub mod seek;
 pub mod settings;
 pub mod share;
@@ -293,6 +295,12 @@ fn spec() -> AppSpec<App> {
         poll: Some(|s, _, tx| {
             if let Some(url) = s.visit.take() {
                 let _ = tx.open_url(&url);
+            }
+            // a list over the prompt box went: you go on writing
+            if s.pop.is_some() {
+                s.popped = true;
+            } else if std::mem::take(&mut s.popped) && s.focus.is_none() && s.card.is_none() && s.sheet.is_none() && s.writes_here() {
+                s.focus = Some("prompt");
             }
             if let Some(key) = s.focus.take() {
                 tx.focus_when_shown(key, false);

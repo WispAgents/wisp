@@ -59,6 +59,7 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
             .child(text(title.clone()).font(theme::SMALL_B).color(l.t.ink).truncate())
             .on_press(move |s: &mut App| s.open_writer(&a, &b))
     });
+    let here = app.is_here(app.draft_key());
     let edit = CodeEditor::new(&f.text)
         .key("editor")
         .label(f.path.clone())
@@ -77,7 +78,8 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
             false
         })
         .field_menu(
-            |_: &mut App, _, m| {
+            move |_: &mut App, _, m| {
+                let m = if here { m.separator().item(rune::PopupItem::new("editor", "Open in your editor")) } else { m };
                 m.separator()
                     .item(rune::PopupItem::new("go", "Go to where it's declared"))
                     .item(rune::PopupItem::new("ask", "Ask about these lines"))
@@ -85,11 +87,11 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
             |s: &mut App, id, at, tx| match id {
                 "go" => s.go_to_name(at.hit_offset().unwrap_or(at.caret())),
                 "ask" => s.ask_about_file(tx),
+                "editor" => s.edit_file_out(at.hit_offset().unwrap_or(at.caret()), tx),
                 _ => {}
             },
         )
         .build(&crate::kit(l.t.dark));
-    let _ = app;
     col()
         .key("file")
         .grow(1.0)

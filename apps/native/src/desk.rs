@@ -248,7 +248,8 @@ impl App {
             return;
         }
         r.busy = true;
-        self.link.cmd(cmd, args, For::Read(key.to_owned()));
+        let link = if key == "login" { self.login_link() } else { &self.link };
+        link.cmd(cmd, args, For::Read(key.to_owned()));
     }
 
     /// While this page is on screen, news on a topic makes these reads old.
@@ -264,10 +265,16 @@ impl App {
     }
 
     pub fn unfollow(&mut self) {
-        let mut topics: Vec<String> = std::mem::take(&mut self.follows).into_iter().map(|f| f.0).collect();
+        // the sandboxes that start are in the list on every page
+        let (stay, go) = std::mem::take(&mut self.follows)
+            .into_iter()
+            .partition(|f: &(String, String)| matches!(f.1.as_str(), "launches" | "computers"));
+        self.follows = stay;
+        let mut topics: Vec<String> = go.into_iter().map(|f| f.0).filter(|t| !self.follows.iter().any(|f| f.0 == *t)).collect();
         topics.sort();
         topics.dedup();
-        self.rows.clear();
+        let stay = &self.follows;
+        self.rows.retain(|k, _| stay.iter().any(|f| f.0 == k.0));
         for t in topics {
             self.link.watch(t, false);
         }
@@ -301,6 +308,9 @@ impl App {
     }
 
     pub fn moved(&mut self, topics: &[String]) {
+        if topics.iter().any(|t| t == "machines") {
+            self.link.cmd("machines.list", json!({}), For::Machines);
+        }
         let mut keys: Vec<String> = self.follows.iter().filter(|f| topics.contains(&f.0)).map(|f| f.1.clone()).collect();
         keys.sort();
         keys.dedup();
@@ -355,7 +365,8 @@ impl App {
             s.busy = true;
             s.bad.clear();
         }
-        self.link.cmd(
+        let link = if cmd.starts_with("accounts.login") { self.login_link() } else { &self.link };
+        link.cmd(
             cmd,
             args,
             For::Did { cmd: cmd.to_owned(), said: said.to_owned(), again: again.iter().map(|x| (*x).to_owned()).collect() },

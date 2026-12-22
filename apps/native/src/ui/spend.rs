@@ -57,6 +57,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     }
     let mut out = vec![part("Your plans", Vec::new(), plans, l).mt(14.0)];
     out.push(stops(app, l));
+    out.extend(super::settings::group_of(app, "Limits", l));
     out.push(spent(app, l));
     out
 }
@@ -299,7 +300,7 @@ fn spent(app: &App, l: &Look) -> El {
     if let Some(w) = u.get("worked").and_then(Value::as_f64) {
         put(format!("{w:.0}%"), "worked the first time");
     }
-    let mut rows = vec![nums, days(u, priced, l)];
+    let mut lines = vec![nums, days(u, priced, l)];
     for (title, key) in [("By project", "projects"), ("By agent and model", "runners")] {
         let list: Vec<Value> =
             u.get(key).and_then(Value::as_array).into_iter().flatten().filter(|x| n(x, "turns") > 0.0).cloned().collect();
@@ -307,8 +308,9 @@ fn spent(app: &App, l: &Look) -> El {
         let by = if priced { "cost" } else { "turns" };
         list.sort_by(|a, b| n(b, by).total_cmp(&n(a, by)));
         let most = list.iter().map(|x| n(x, by)).fold(0.0, f64::max);
-        let mut c = col().key(key).w_full().mt(22.0).child(text(title).font(theme::SMALL_B).color(l.t.mut_).mb(4.0));
-        for x in list.iter().take(12) {
+        let c = col().key(key).w_full().mt(22.0).child(text(title).font(theme::SMALL_B).color(l.t.mut_).mb(4.0));
+        let mut rows = Vec::new();
+        for x in &list {
             let name = if key == "projects" { s(x, "name").to_owned() } else { runner(app, x) };
             let mut says = vec![count(n(x, "turns"), "turn"), format!("{} tokens", short(n(x, "tokens")))];
             if let Some(w) = x.get("worked").and_then(Value::as_f64) {
@@ -319,11 +321,11 @@ fn spent(app: &App, l: &Look) -> El {
             }
             let sum =
                 if n(x, "priced") > 0.0 { money(n(x, "cost"), x.get("costEstimated") == Some(&Value::Bool(true))) } else { String::new() };
-            c = c.child(share(&name, &says.join(", "), &sum, if most > 0.0 { n(x, by) / most } else { 0.0 }, l));
+            rows.push(share(&name, &says.join(", "), &sum, if most > 0.0 { n(x, by) / most } else { 0.0 }, l));
         }
-        rows.push(c);
+        lines.push(c.children(super::desk::few(app, key, rows, 6, l)));
     }
-    part("What it went on", vec![pick], rows, l)
+    part("What it went on", vec![pick], lines, l)
 }
 
 /// A task's worktree is its project's; a task without one worked in a folder of its own.
@@ -331,8 +333,13 @@ fn project_of(key: &str, name: &str) -> String {
     if key.contains("/.wisp/scratch/") {
         return "No project".to_owned();
     }
+    let id = |x: &str| x.len() == 32 && x.bytes().all(|b| b.is_ascii_hexdigit());
+    // a folder a task was given for itself
+    if id(name) {
+        return "No project".to_owned();
+    }
     match name.rsplit_once('-') {
-        Some((p, id)) if key.contains("/worktrees/") && id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()) => p.to_owned(),
+        Some((p, x)) if key.contains("/worktrees/") && id(x) => p.to_owned(),
         _ => name.to_owned(),
     }
 }

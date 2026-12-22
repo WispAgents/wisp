@@ -161,6 +161,7 @@ impl App {
                 self.read("accounts", "accounts.harnesses", Value::Null);
                 self.preview_auto();
             }
+            Pop::Place => self.read("dests", "sandbox.dest.list", json!({})),
             Pop::Issue => self.read_issues(),
             Pop::Goal if self.extra.goal.is_none() => {
                 let had = id.and_then(|id| self.goal_of(&id));
@@ -631,7 +632,7 @@ fn places(app: &App, l: &Look) -> El {
         dot(l.t.fin, option("place-here", "This computer", Some(&says(busy)), app.place == Place::Here, l))
             .on_press(|s: &mut App| s.pick_place(Place::Here)),
     ];
-    for m in app.machines.iter().filter(|m| s(m, "kind") != "sandbox") {
+    for m in app.machines.iter().filter(|m| !crate::boxes::is_box(m)) {
         let id = s(m, "id").to_owned();
         let (c, words) = match s(m, "state") {
             "online" => (l.t.fin, says(m.get("working").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0))),
@@ -649,10 +650,29 @@ fn places(app: &App, l: &Look) -> El {
     rows.push(
         with_icon(
             cloud,
-            option("place-sandbox", "A new sandbox", Some("Nothing it does touches your computers"), app.place == Place::Sandbox, l),
+            option(
+                "place-sandbox",
+                "A new sandbox",
+                Some("Nothing it does touches your computers"),
+                app.place == Place::Sandbox(String::new()),
+                l,
+            ),
         )
-        .on_press(|s: &mut App| s.pick_place(Place::Sandbox)),
+        .on_press(|s: &mut App| s.pick_place(Place::Sandbox(String::new()))),
     );
+    // your own accounts: one that isn't set up can't take a task
+    let own = app.got("dests").get("destinations").and_then(Value::as_array).into_iter().flatten();
+    for d in own.filter(|d| d.get("bootstrappedAt").and_then(Value::as_i64).is_some() && d.get("missing") != Some(&Value::Bool(true))) {
+        let to = Place::Sandbox(s(d, "name").to_owned());
+        let on = app.place == to;
+        rows.push(
+            with_icon(
+                cloud,
+                option(&format!("place-box-{}", s(d, "name")), &format!("Sandbox on {}", s(d, "name")), Some(s(d, "label")), on, l),
+            )
+            .on_press(move |s: &mut App| s.pick_place(to.clone())),
+        );
+    }
     col().w_full().child(lines(rows)).child(rule(l)).child(
         foot("add-computer", &icons::PLUS, "Add a computer", l)
             .on_press(|s: &mut App| s.go(Page::Settings(crate::settings::Part::Computers))),

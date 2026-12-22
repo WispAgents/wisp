@@ -17,8 +17,8 @@ pub enum Place {
     Here,
     /// another computer, by its id here
     Far(String),
-    /// a sandbox made for it
-    Sandbox,
+    /// a sandbox made for it, on one of your own accounts by name; empty: the usual place
+    Sandbox(String),
 }
 
 /// The parts of a prompt that aren't words. Emptied when it's sent.
@@ -261,13 +261,15 @@ impl App {
         if let Some(g) = goal {
             a["goal"] = self.goal_with(&g);
         }
-        if self.place == Place::Sandbox {
+        if let Place::Sandbox(to) = self.place.clone() {
             if !files.is_empty() || self.team_rows().is_some() {
                 self.say("A sandbox can't take files or helpers from here yet".to_owned());
                 return false;
             }
-            self.link.cmd("sandbox.launch", a, For::Created);
-            self.say("Starting a sandbox for it".to_owned());
+            if !to.is_empty() {
+                a["destination"] = json!(to);
+            }
+            self.start_box(a);
             return true;
         }
         if !files.is_empty() {

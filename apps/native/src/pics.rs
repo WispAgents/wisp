@@ -33,7 +33,8 @@ impl Pics {
     }
 }
 
-fn encoded(s: &str) -> String {
+/// An address with what can't stand in one written out; its slashes stay.
+pub fn encoded(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.~/".contains(&b) {

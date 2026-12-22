@@ -76,7 +76,9 @@ impl App {
         let m = PopupMenu::new()
             .item(PopupItem::new("new", "New task in it"))
             .separator()
+            .item(PopupItem::new("repo", "What agents did here"))
             .item(PopupItem::new("edit", "Edit\u{2026}"))
+            .item(PopupItem::new("editor", self.editor().map_or_else(|| "Copy its path".to_owned(), |n| format!("Open in {n}"))))
             .item(PopupItem::new("folder", "Show its folder"))
             .item(PopupItem::new("copy", "Copy its path"))
             .separator()
@@ -86,7 +88,9 @@ impl App {
             match picked {
                 Some("new") => s.new_in(&me, tx),
                 Some("edit") => s.edit_project(&me, tx),
+                Some("repo") => s.go(crate::state::Page::Repo(me)),
                 Some("folder") => s.reveal(&path, tx),
+                Some("editor") => s.edit_at(&path, 0, tx),
                 Some("copy") => s.copied(path, "its path", tx),
                 Some("remove") => {
                     let me = me.clone();
