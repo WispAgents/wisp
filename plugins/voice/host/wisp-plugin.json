@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.voice",
   "name": "Voice",
-  "version": "1.0.0-alpha.45",
+  "version": "1.0.0-alpha.46",
   "api": "^1",
   "description": "Speech to text on your own computer, the same in every wisp app: a mic streams its audio here and the words come back while you speak (ADR-0220)",
   "kind": "plugin",

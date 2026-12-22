@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.46] - 2026-12-22
+
 ### Added
 
 - **The desktop app is a new one**, on macOS, Windows and Linux (ADR-0227). An installed wisp updates onto it, with
