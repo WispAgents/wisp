@@ -387,3 +387,28 @@ async fn the_iphone_sweep_takes_in_the_waitlist_and_emails_each_the_testflight_l
     assert_eq!(ea.sweep().await, 0);
     assert_eq!(m.sent.lock().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn the_android_sweep_takes_in_waitlist_addresses_without_a_row_and_emails_each_once() {
+    let (ea, g, m, _) = access(30, true);
+    // Ada's request went through; Bob's and Cyd's were cut off after the list, and Dee asked for the iPhone only
+    ea.request("ada@x.dev").await;
+    ea.db
+        .with(|c| {
+            c.execute_batch(
+                "INSERT INTO app_waitlist VALUES ('ada@x.dev', 'phone-app', 'both', 'site', 1);
+                 INSERT INTO app_waitlist VALUES ('bob@x.dev', 'phone-app', 'both', 'site', 2);
+                 INSERT INTO app_waitlist VALUES ('cyd@x.dev', 'phone-app', 'android', 'in-app', 3);
+                 INSERT INTO app_waitlist VALUES ('dee@x.dev', 'phone-app', 'ios', 'site', 4);",
+            )
+        })
+        .unwrap();
+    assert_eq!(ea.sweep().await, 2);
+    assert_eq!(*g.added.lock().unwrap(), ["ada@x.dev", "bob@x.dev", "cyd@x.dev"]);
+    let sent = m.sent.lock().unwrap().clone();
+    assert_eq!(sent.iter().map(|s| s.0.as_str()).collect::<Vec<_>>(), ["ada@x.dev", "bob@x.dev", "cyd@x.dev"]);
+    assert!(sent.iter().all(|s| s.1 == "Your wisp app for Android" && s.2.contains(LINK)));
+    // never twice
+    assert_eq!(ea.sweep().await, 0);
+    assert_eq!(m.sent.lock().unwrap().len(), 3);
+}
