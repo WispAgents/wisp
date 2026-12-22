@@ -9,6 +9,8 @@ on:
   pull_request:
     paths:
       - 'desktop/**'
+      # what makes the app one of the computer's (the rest of it is native.yml's)
+      - 'apps/native/src/{bar,here,main,own}.rs'
       - 'crates/wisp/src/serve.rs'
       - 'qa/desktop-v2.mjs'
       - '.github/workflows/tauri-windows.yml'
@@ -36,9 +38,9 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            desktop/src-tauri/target
-          key: tauri-windows-qa-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: tauri-windows-qa-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}-
+            apps/native/target
+          key: tauri-windows-qa-${{ hashFiles('apps/native/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: tauri-windows-qa-${{ hashFiles('apps/native/Cargo.lock') }}-
       - run: npm ci # the web build the app carries (desktop/scripts/package.mjs)
       - run: node desktop/scripts/package.mjs --target x86_64-pc-windows-msvc
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

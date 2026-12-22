@@ -14,4 +14,8 @@ agent: string, to: RunPick,
 /**
  * only these of its stuck tasks; absent: every one
  */
-ids?: Array<SessionId>, };
+ids?: Array<SessionId>, 
+/**
+ * you said yes to going past Ask near the limit's line on `to`'s plan. Additive (2026-12-22).
+ */
+confirm_limit?: boolean, };

@@ -310,6 +310,10 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 - **Developer experience is first-class**: easy to use, debug, test and work on; a dev mode for the desktop app;
   documented commands must work (11-14 23:40, 23:48).
 - **Repo lives at github.com/WispAgents/wisp** (11-09 14:19).
+- **One native app for the desktop, iPhone and Android, written in Rune** (2026-12-21): the calm design
+  (`design/mockups/app-calm/`), not v1's look; "make sure performance is a high priority, I want this to be the fastest
+  app for talking to agents" (ADR-0226). Built: the desktop app, whole (`apps/native/docs/compared.md` holds it
+  against the browser UI). To do: iPhone and Android, a release that carries it, a plugin's own UI in it.
 - **Computer use for every harness: use Cua Driver and build wisp's layer** (11-26): one standard way, wisp's own
   `computer` MCP server for every harness (ADR-0127); tested on the grid and in a sandbox; grid boxes and sandboxes come
   with a browser ready for agents to test with.

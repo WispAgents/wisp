@@ -1,0 +1,425 @@
+//! The single keys and what each does. Yours to change in Settings; a key means one thing.
+
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+use rune::Tx;
+
+use crate::menus::Ask;
+use crate::panel::Tab;
+use crate::state::{App, Page};
+
+/// How long a letter waits for a second one.
+const SECOND: Duration = Duration::from_millis(170);
+/// What can be taken back: the screen answers a press within a tenth of a second.
+const SOON: Duration = Duration::from_millis(80);
+/// As long as a slow writer takes over one.
+const SLOW: Duration = Duration::from_millis(400);
+/// How long what's typed after them is still sent on to the box.
+const WRITES: Duration = Duration::from_millis(400);
+
+/// A letter pressed outside any field.
+#[derive(Debug)]
+pub struct Held {
+    key: String,
+    at: Instant,
+    then: Then,
+}
+
+/// Where a loose letter is.
+#[derive(Debug, Clone, PartialEq)]
+enum Then {
+    /// to be seen whether another follows
+    Waits,
+    /// the same, and what it's about to do is on the screen
+    Told,
+    /// a message was begun: what comes before the box has the keyboard goes to it
+    Writes,
+    /// it did what it does, from this page: another right after it says it was a slow writer's first letter
+    Did(Page, Option<Tab>),
+}
+
+impl Held {
+    /// How long it waits. What leaves the window waits out a slow writer, a form a quick one; the rest answers at once
+    /// and is taken back.
+    fn waits(&self, mine: &BTreeMap<String, String>) -> Duration {
+        match does(mine, &self.key).map(|k| k.what) {
+            Some(Do::Pr | Do::Terminal | Do::First | Do::Unmoved) => SLOW,
+            Some(Do::Rename | Do::Menu | Do::Ship | Do::Again | Do::Fork) => SECOND,
+            _ => SOON,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Do {
+    New,
+    Home,
+    Down,
+    Up,
+    Side,
+    Write,
+    Keys,
+    Settle,
+    Later,
+    Rename,
+    Menu,
+    Panel,
+    Changes,
+    Preview,
+    Ship,
+    Pr,
+    Terminal,
+    Again,
+    Fork,
+    Top,
+    Fold,
+    First,
+    Unmoved,
+}
+
+pub struct Known {
+    pub what: Do,
+    pub id: &'static str,
+    pub name: &'static str,
+    pub key: &'static str,
+    /// only with a task open
+    pub task: bool,
+}
+
+const fn k(what: Do, id: &'static str, name: &'static str, key: &'static str, task: bool) -> Known {
+    Known { what, id, name, key, task }
+}
+
+pub const KNOWN: [Known; 23] = [
+    k(Do::New, "new", "New task", "n", false),
+    k(Do::Home, "home", "Home", "h", false),
+    k(Do::Down, "down", "Next task", "j", false),
+    k(Do::Up, "up", "Previous task", "k", false),
+    k(Do::Side, "side", "Show or hide the sidebar", "[", false),
+    k(Do::Write, "write", "Write", "/", false),
+    k(Do::Keys, "keys", "All the keys", "?", false),
+    k(Do::Settle, "settle", "Settle", "e", true),
+    k(Do::Later, "later", "Save for later", "l", true),
+    k(Do::Rename, "rename", "Rename", "r", true),
+    k(Do::Menu, "menu", "Everything it can do", "m", true),
+    k(Do::Panel, "panel", "Show or hide the panel", "]", true),
+    k(Do::Changes, "changes", "Review", "d", true),
+    k(Do::Preview, "preview", "Preview", "v", true),
+    k(Do::Ship, "ship", "Open or push its pull request", "s", true),
+    k(Do::Pr, "pr", "Open its pull request", "p", true),
+    k(Do::Terminal, "terminal", "Take it over in a terminal", "t", true),
+    k(Do::Again, "again", "Run it again", "R", true),
+    k(Do::Fork, "fork", "Fork", "F", true),
+    k(Do::Top, "top", "To the start of the conversation", "u", true),
+    k(Do::First, "first", "First in its list", "T", true),
+    k(Do::Unmoved, "unmoved", "Back to its own place in the list", "U", true),
+    k(Do::Fold, "fold", "Fold what's open in it", "c", true),
+];
+
+/// The ones that are always the same.
+pub const FIXED: [(&str, &str); 18] = [
+    ("Search everything", "\u{2318}K"),
+    ("Find in a task", "\u{2318}F"),
+    ("Find or replace in its files", "\u{21e7}\u{2318}F"),
+    ("Start in another project", "\u{2318}P"),
+    ("Settings", "\u{2318},"),
+    ("Pick an answer it offers", "1 to 9"),
+    ("Move a task up or down", "\u{2325}\u{2191} \u{2325}\u{2193}"),
+    ("Delete a task", "\u{232b}"),
+    ("Home", "\u{2318}1"),
+    ("New task, while you type too", "\u{2318}N"),
+    ("The sidebar, while you type too", "\u{2318}B"),
+    ("Larger, smaller", "\u{2318}+ \u{2318}\u{2212}"),
+    ("The size it came with", "\u{2318}0"),
+    ("The shell, there and back", "\u{2303}`"),
+    ("The task you were on before", "\u{2303}\u{21e5}"),
+    ("What you sent before", "\u{2191}"),
+    ("A new line", "\u{21e7}\u{21a9}"),
+    ("Close what's open", "esc"),
+];
+
+/// The key an action has now: yours, or its own.
+pub fn key_of<'a>(yours: &'a BTreeMap<String, String>, k: &Known) -> &'a str {
+    yours.get(k.id).map_or(k.key, String::as_str)
+}
+
+/// What a typed character does.
+#[must_use]
+pub fn does(yours: &BTreeMap<String, String>, typed: &str) -> Option<&'static Known> {
+    KNOWN.iter().find(|k| key_of(yours, k) == typed)
+}
+
+/// As it's shown on a key.
+#[must_use]
+pub fn shown(key: &str) -> String {
+    match key {
+        "" => "None".to_owned(),
+        k if k.chars().any(char::is_uppercase) => format!("\u{21e7}{k}"),
+        k => k.to_uppercase(),
+    }
+}
+
+/// The sizes everything can be drawn at, in percent.
+pub const SIZES: [i64; 9] = [80, 90, 100, 110, 125, 140, 150, 175, 200];
+
+/// The size after this one, or before it; `0` is the one it came with.
+fn size_by(now: i64, by: i32) -> i64 {
+    match by {
+        0 => 100,
+        1.. => SIZES.into_iter().find(|x| *x > now).unwrap_or(200),
+        _ => SIZES.into_iter().rev().find(|x| *x < now).unwrap_or(80),
+    }
+}
+
+impl App {
+    /// Everything a size larger or smaller, words and all.
+    pub fn larger(&mut self, by: i32) {
+        self.size = size_by(self.size, by);
+        self.say(format!("Text size {}%", self.size));
+        self.keep();
+    }
+
+    /// The same, as what everything is multiplied by.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)] // 80 to 200
+    pub fn drawn_at(&self) -> f32 {
+        self.size as f32 / 100.0
+    }
+
+    /// The key as it's bound: `e`, or `R` for Shift and R.
+    pub fn raw_key(&self, d: Do) -> String {
+        KNOWN.iter().find(|k| k.what == d).map_or_else(String::new, |k| key_of(&self.keys, k).to_owned())
+    }
+
+    pub fn key(&self, d: Do) -> String {
+        KNOWN.iter().find(|k| k.what == d).map_or_else(String::new, |k| match key_of(&self.keys, k) {
+            "" => String::new(),
+            x => shown(x),
+        })
+    }
+
+    /// Gives an action this key. Another one that had it is left with none, and says so.
+    pub fn bind(&mut self, id: &str, key: &str) {
+        let had = does(&self.keys, key).filter(|k| k.id != id);
+        if let Some(k) = had {
+            self.keys.insert(k.id.to_owned(), String::new());
+            self.say(format!("{} has no key now", k.name));
+        }
+        match KNOWN.iter().find(|k| k.id == id) {
+            Some(k) if k.key == key => self.keys.remove(id),
+            _ => self.keys.insert(id.to_owned(), key.to_owned()),
+        };
+        self.taking = None;
+        self.keep();
+    }
+
+    fn open_pr(&mut self, id: &str, tx: &mut Tx) {
+        let all = self.task(id).map_or_default(crate::panel::ship_items);
+        match all.iter().find(|i| i.number > 0 && !i.url.is_empty()) {
+            Some(i) => {
+                let _ = tx.open_url(&i.url);
+            }
+            None => self.say("It has no pull request yet".to_owned()),
+        }
+    }
+
+    /// 1 to 9: that answer, while a task offers some.
+    fn nth_answer(&mut self, typed: &str) -> bool {
+        let (Page::Task(id), Ok(n @ 1..=9)) = (self.page.clone(), typed.parse::<usize>()) else { return false };
+        let ask = self.open_of(&id).and_then(wisp_view::model::Transcript::ask);
+        if let Some((ask, say)) = ask.and_then(|a| Some((a.id.clone(), a.options.get(n - 1)?.clone()))) {
+            self.answer(&id, Some(&ask), &say);
+            return true;
+        }
+        // a question its last answer ends with
+        let last = self.turns.last().filter(|t| t.status == "done");
+        let asks = last.and_then(|t| t.blocks.iter().rev().find(|b| wisp_view::model::s(b, "type") == "question"));
+        let Some(o) = asks.and_then(|b| b.get("options")?.get(n - 1).cloned()) else { return false };
+        self.answer(&id, None, crate::ui::blocks::reply_of(&o));
+        true
+    }
+
+    /// A key with no field to go to, where there's a box to write in. One letter is what it does; two in a row are a
+    /// message, begun without pressing the box first, so a letter waits a moment to see whether another follows.
+    pub fn loose_letter(&mut self, typed: &str, tx: &mut Tx) -> bool {
+        let letter = typed.chars().all(char::is_alphabetic) && !typed.is_empty();
+        // the ones pressed again and again to walk the list answer at once
+        let walks = matches!(does(&self.keys, typed).map(|k| k.what), Some(Do::Up | Do::Down));
+        match self.held.take() {
+            // the box has the keyboard from the next frame on: what comes before that is the message's too
+            Some(h) if h.then == Then::Writes && h.at.elapsed() < WRITES => {
+                self.begin(typed, tx);
+                return true;
+            }
+            Some(h) if matches!(h.then, Then::Waits | Then::Told) => {
+                if h.then == Then::Told {
+                    self.toasts.pop();
+                }
+                if letter && h.at.elapsed() < h.waits(&self.keys) {
+                    self.begin(&format!("{}{typed}", h.key), tx);
+                    return true;
+                }
+                self.press_key(&h.key, tx);
+                // what it opened has the keyboard now
+                if self.sheet.is_some() || self.ask.is_some() {
+                    return true;
+                }
+            }
+            Some(h) if letter && !walks && h.key != typed && h.at.elapsed() < SLOW => {
+                if let Then::Did(from, tab) = h.then {
+                    self.take_back(&h.key, from, tab);
+                    self.begin(&format!("{}{typed}", h.key), tx);
+                    return true;
+                }
+            }
+            _ => {}
+        }
+        if matches!(does(&self.keys, typed).map(|k| k.what), Some(Do::New)) {
+            // its page is all for writing: what comes next is the message
+            self.press_key(typed, tx);
+            self.held = Some(Held { key: String::new(), at: Instant::now(), then: Then::Writes });
+            return true;
+        }
+        if !letter || walks || !self.writes_here() {
+            return self.press_key(typed, tx);
+        }
+        self.held = Some(Held { key: typed.to_owned(), at: Instant::now(), then: Then::Waits });
+        self.link.wake_ms(SOON.as_millis().try_into().unwrap_or(80) + 5);
+        true
+    }
+
+    /// A press is answered within a tenth of a second, also when what it does waits out a second letter.
+    fn tell(&mut self) -> bool {
+        let Some(h) = self.held.as_ref().filter(|h| h.then == Then::Waits && h.at.elapsed() >= SOON) else { return false };
+        let left = h.waits(&self.keys).saturating_sub(h.at.elapsed());
+        let Some(name) = does(&self.keys, &h.key).map(|k| k.name) else { return false };
+        if left.is_zero() {
+            return false;
+        }
+        self.held.as_mut().into_iter().for_each(|h| h.then = Then::Told);
+        self.say(format!("{name}\u{2026}"));
+        self.link.wake_ms(left.as_millis().try_into().unwrap_or(200) + 5);
+        true
+    }
+
+    /// The letter nothing followed: what it does, or the first of a message when it does nothing.
+    pub fn letter_due(&mut self, tx: &mut Tx) -> bool {
+        if self.tell() {
+            return true;
+        }
+        if !self.held.as_ref().is_some_and(|h| matches!(h.then, Then::Waits | Then::Told) && h.at.elapsed() >= h.waits(&self.keys)) {
+            return false;
+        }
+        let Some(h) = self.held.take() else { return false };
+        if h.then == Then::Told {
+            self.toasts.pop();
+        }
+        let (from, tab) = (self.page.clone(), self.panel.tab);
+        if self.press_key(&h.key, tx) {
+            self.held = Some(Held { key: h.key, at: Instant::now(), then: Then::Did(from, tab) });
+        } else {
+            self.begin(&h.key, tx);
+        }
+        true
+    }
+
+    /// It was a word's first letter: back to the page it was written on, its task as it was.
+    fn take_back(&mut self, key: &str, from: Page, tab: Option<Tab>) {
+        if does(&self.keys, key).is_some_and(|k| k.what == Do::Settle) {
+            self.undo();
+        }
+        self.back = None;
+        if self.page != from {
+            self.go(from);
+        }
+        if self.panel.tab != tab {
+            self.show(tab);
+        }
+    }
+
+    fn begin(&mut self, words: &str, tx: &mut Tx) {
+        let all = format!("{}{words}", self.draft().map_or("", |d| d.text.as_str()));
+        self.write(&all);
+        self.held = Some(Held { key: String::new(), at: Instant::now(), then: Then::Writes });
+        tx.focus("prompt", false);
+    }
+
+    /// Runs what a key means. False: nothing here.
+    pub fn press_key(&mut self, typed: &str, tx: &mut Tx) -> bool {
+        let Some(k) = does(&self.keys, typed) else { return self.nth_answer(typed) };
+        let open = match &self.page {
+            Page::Task(id) => Some(id.clone()),
+            _ => None,
+        };
+        match (k.what, open) {
+            (Do::New, _) => {
+                self.go(Page::New);
+                tx.focus("prompt", false);
+            }
+            (Do::Home, _) => self.go(Page::Home),
+            (Do::Down, _) => self.step(1),
+            (Do::Up, _) => self.step(-1),
+            (Do::Side, _) => self.toggle_side(),
+            (Do::Write, _) => tx.focus("prompt", false),
+            (Do::Keys, _) => self.ask = Some(Ask::Keys),
+            (Do::Settle, Some(id)) => self.settle(&id),
+            (Do::Later, Some(id)) => self.back = if self.back.is_some() { None } else { Some(id) },
+            (Do::Rename, Some(id)) => self.ask_rename(&id, tx),
+            (Do::Menu, Some(id)) => self.open_task_menu(&id, "more", tx),
+            (Do::Panel, Some(_)) => self.toggle_panel(),
+            (Do::Changes, Some(id)) => {
+                if self.panel.tab == Some(Tab::Review) {
+                    self.show(None);
+                } else {
+                    self.task_do(&id, "changes", tx);
+                }
+            }
+            (Do::Preview, Some(id)) => self.task_do(&id, "preview", tx),
+            (Do::Terminal, Some(id)) => self.task_do(&id, "terminal", tx),
+            (Do::Again, Some(id)) => self.task_do(&id, "again", tx),
+            (Do::Fork, Some(id)) => self.task_do(&id, "fork", tx),
+            (Do::Ship, Some(id)) => {
+                self.task_do(&id, "changes", tx);
+                self.ship_sheet(tx);
+            }
+            (Do::Pr, Some(id)) => self.open_pr(&id, tx),
+            (Do::First, Some(id)) => self.lead(&id),
+            (Do::Unmoved, Some(id)) => self.unmoved(&id),
+            (Do::Top, Some(id)) => {
+                self.spot.still = true;
+                tx.scroll_to_instant(crate::spot::feed(&id), 0.0, 0.0);
+            }
+            (Do::Fold, Some(_)) => self.opened.clear(),
+            _ => return false,
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use super::{Do, KNOWN, does, size_by};
+
+    #[test]
+    fn a_size_goes_up_and_down_and_back() {
+        assert_eq!((size_by(100, 1), size_by(110, -1), size_by(200, 1), size_by(80, -1), size_by(175, 0)), (110, 100, 200, 80, 100));
+    }
+
+    #[test]
+    fn each_key_means_one_thing() {
+        let keys: BTreeSet<_> = KNOWN.iter().map(|k| k.key).collect();
+        assert_eq!(keys.len(), KNOWN.len());
+    }
+
+    #[test]
+    fn a_key_you_gave_is_the_one_that_works() {
+        let mut mine = BTreeMap::from([("settle".to_owned(), "x".to_owned())]);
+        assert_eq!(does(&mine, "x").map(|k| k.what), Some(Do::Settle));
+        assert!(does(&mine, "e").is_none());
+        mine.insert("home".to_owned(), String::new());
+        assert!(does(&mine, "h").is_none());
+    }
+}

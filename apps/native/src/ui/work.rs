@@ -1,0 +1,463 @@
+//! What stands around a task's conversation: the goal over it, the helpers under it, and over the prompt box what the
+//! agent is doing and where the pull request stands.
+
+use rune::{El, col, el, row, text};
+use serde_json::{Value, json};
+use wisp_view::model::s;
+
+use super::{Look, ago, button, dot, ic, key_hint};
+use crate::icons;
+use crate::link::For;
+use crate::panel::{Item, Stand, Tab, ship_items};
+use crate::state::{App, Page};
+use crate::theme;
+
+/// What a goal's check says, in a word a person would use.
+fn round_mark(v: &str, l: &Look) -> El {
+    match v {
+        "met" => ic(&icons::CHECK, 15.0, l.t.fin),
+        "" => super::ring(13.0, l),
+        _ => ic(&icons::X, 15.0, l.t.bad),
+    }
+}
+
+/// "Until …": the goal, its rounds and its judges when opened.
+pub fn goal(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
+    let g = t.get("goal").filter(|g| g.is_object() && !s(g, "text").is_empty())?;
+    let status = s(g, "status");
+    let round = g.get("round").and_then(Value::as_i64).unwrap_or(0);
+    let said = match status {
+        "met" => "It holds".to_owned(),
+        "paused" if g.get("held").is_some_and(|h| !h.is_null() && *h != Value::Bool(false)) => "Waiting for your plan".to_owned(),
+        "paused" => "Paused".to_owned(),
+        "impossible" => "It can't be done".to_owned(),
+        "handed" => "Another run carries it on".to_owned(),
+        // rounds or a plan that ran out, or a check that gave no verdict
+        "out" => "It stopped trying".to_owned(),
+        "checking" => "Checking".to_owned(),
+        _ if round > 0 => format!("Round {round}"),
+        _ => String::new(),
+    };
+    let said = match far(g).filter(|_| status != "met") {
+        Some(p) if said.is_empty() => format!("{p}%"),
+        Some(p) => format!("{said}, {p}%"),
+        None => said,
+    };
+    let key = ("goal".to_owned(), 0);
+    let open = app.opened.contains(&key);
+    let mark = if status == "met" { ic(&icons::CHECK, 16.0, l.t.fin) } else { ic(&icons::GOAL, 16.0, l.t.mut_) };
+    let mut c = col().key("goal").w_full().mb(10.0).child(
+        row()
+            .key("goal-line")
+            .role("button")
+            .focusable(true)
+            .label("The goal")
+            .w_full()
+            .min_h(38.0)
+            .gap(11.0)
+            .center_y()
+            .child(mark)
+            .child(text("Until").font(theme::ROW_B).color(l.t.ink))
+            .child(text(s(g, "text").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
+            .child(text(said).font(theme::ROW).color(if status == "met" { l.t.fin } else { l.t.mut_ }))
+            .child(ic(&icons::CHEV, 13.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
+            .on_press(move |s: &mut App| {
+                s.toggle_open(&key);
+            }),
+    );
+    if open {
+        c = c.child(goal_open(app, id, g, l));
+    }
+    Some(c)
+}
+
+/// How far along the last check said it is.
+fn far(g: &Value) -> Option<i64> {
+    let told = g.pointer("/last/progress").or_else(|| g.get("progress")).and_then(Value::as_i64);
+    told.or_else(|| g.get("checks")?.as_array()?.iter().rev().find_map(|c| c.get("progress").and_then(Value::as_i64)))
+}
+
+/// A line that opens what its judge did.
+fn reads(line: El, id: &str, run: &str, l: &Look) -> El {
+    let to = (id.to_owned(), run.to_owned());
+    line.role("button").focusable(true).radius(8.0).hover_fill(l.t.hov).help("What it did").on_press(move |s: &mut App| {
+        s.check = Some(to.clone());
+        s.card = Some(super::Card::Check);
+    })
+}
+
+/// The run of this judge in this round, while it's at it.
+fn judging(app: &App, id: &str, round: i64, i: usize) -> Option<String> {
+    let o = app.open_of(id)?;
+    let mut all: Vec<&Value> = o.of("goal_run").filter(|r| r.get("round").and_then(Value::as_i64) == Some(round)).collect();
+    all.sort_by_key(|r| s(r, "id"));
+    all.get(i).map(|r| s(r, "id").to_owned())
+}
+
+fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
+    let line = |k: String, mark: El, head: String, rest: String| {
+        row()
+            .key(k)
+            .w_full()
+            .gap(11.0)
+            .items_start()
+            .py(4.0)
+            .child(el().size(16.0, 20.0).center().child(mark))
+            .child(text(head).font(theme::ROW_B).color(l.t.ink).shrink_by(0.0))
+            .child(text(rest).font(theme::ROW).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
+    };
+    let list = |k: &str| g.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut c = col().key("goal-open").w_full().pl(27.0).pb(10.0);
+    for (i, x) in list("checks").iter().enumerate() {
+        let n = x.get("round").and_then(Value::as_i64).unwrap_or(0);
+        let one = line(format!("round-{i}"), round_mark(s(x, "verdict"), l), format!("Round {n}"), app.plainly(s(x, "why")));
+        let votes = x.get("votes").and_then(Value::as_array).into_iter().flatten();
+        let run = std::iter::once(x).chain(votes).map(|v| s(v, "run")).find(|r| !r.is_empty());
+        c = c.child(match run {
+            Some(r) => reads(one, id, r, l),
+            None => one,
+        });
+    }
+    let round = g.get("round").and_then(Value::as_i64).unwrap_or(0);
+    let votes = g.pointer("/last/votes").and_then(Value::as_array).cloned().unwrap_or_default();
+    for (i, j) in list("judges").iter().enumerate() {
+        let (agent, model) = app.named(s(j, "agent"), s(j, "model"));
+        let name = if s(j, "crew").is_empty() { if model.is_empty() { agent } else { model } } else { s(j, "name").to_owned() };
+        let vote = votes.get(i);
+        let logo = crate::logos::of(s(j, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
+        // the check under way, else the last one
+        let run = vote.map(|v| s(v, "run")).filter(|r| !r.is_empty()).map(str::to_owned).or_else(|| judging(app, id, round, i));
+        let one = line(
+            format!("judge-{i}"),
+            ic(logo.0, 16.0, logo.1),
+            name,
+            vote.map_or_else(|| "judges it when a round ends".to_owned(), |v| app.plainly(s(v, "why"))),
+        );
+        c = c.child(match run {
+            Some(r) => reads(one, id, &r, l),
+            None => one,
+        });
+    }
+    let act = |k: &'static str, name: &str, cmd: &'static str| {
+        let id = id.to_owned();
+        button(k, name, false, l).on_press(move |s: &mut App| s.on(&id).cmd(cmd, json!({ "id": id }), For::Other))
+    };
+    let mut r = row().mt(8.0).gap(8.0);
+    match s(g, "status") {
+        "met" | "handed" => {}
+        "paused" | "out" | "impossible" => r = r.child(act("goal-on", "Carry on", "goal.resume")),
+        _ => {
+            if s(g, "status") != "checking" && app.open_of(id).is_some_and(|o| o.running().is_none()) {
+                r = r.child(act("goal-check", "Check it now", "goal.check"));
+            }
+            r = r.child(act("goal-pause", "Pause", "goal.pause"));
+        }
+    }
+    let was = g.clone();
+    r = r.child(button("goal-edit", "Change it", false, l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.edit_goal(&was, tx)));
+    c.child(r.child(act("goal-drop", "Drop the goal", "goal.drop")))
+}
+
+/// This many helpers stand as rows; more are one line until you open it, so they never push the conversation away.
+const ROWS: usize = 1;
+/// The fold of a task's helpers among what's open on its page.
+const HELPERS: u64 = u64::MAX;
+
+/// The tasks this one handed parts of its work to: a few as rows, many as one line that says how they stand. One that
+/// needs you is always a row of its own.
+pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
+    // a run shows its own steps
+    let kids: Vec<(&String, &Value)> =
+        app.kids.get(id)?.iter().filter_map(|k| Some((k, app.task(k)?))).filter(|(_, t)| !super::runs::is_step(t)).collect();
+    let c = col().key("helpers").w_full();
+    if kids.len() <= ROWS {
+        return (!kids.is_empty()).then(|| c.children(kids.iter().map(|(k, t)| helper(k, t, l)).collect::<Vec<_>>()));
+    }
+    let (ask, rest): (Vec<_>, Vec<_>) = kids.iter().partition(|(_, t)| stands(t) == ASKS);
+    let key = (id.to_owned(), HELPERS);
+    let open = app.opened.contains(&key);
+    let name = format!("{} helpers", super::home::number(kids.len()));
+    let how = tally(kids.iter().map(|(_, t)| stands(t)));
+    let marks = (!l.phone && !open)
+        .then(|| row().shrink_by(0.0).gap(5.0).children(kids.iter().take(MARKS).map(|(_, t)| its_mark(t, l)).collect::<Vec<_>>()));
+    let head = row()
+        .key("helpers-all")
+        .role("button")
+        .label(format!("{name}, {how}"))
+        .focusable(true)
+        .w_full()
+        .h(36.0)
+        .px(10.0)
+        .gap(11.0)
+        .center_y()
+        .radius(10.0)
+        .hover_fill(l.t.up)
+        .child(ic(&icons::CREW, 16.0, l.t.mut_))
+        .child(text(name).font(theme::ROW_B).color(l.t.ink).shrink_by(0.0).nowrap())
+        .child(text(how).font(theme::ROW).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
+        .children(marks)
+        .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
+        .on_press(move |s: &mut App| s.toggle_open(&key));
+    // its own scroll: thirty of them take no more of the page than eight
+    let list = open.then(|| {
+        col()
+            .key("helpers-list")
+            .w_full()
+            .max_h(LINE * 8.5)
+            .scroll(rune::ScrollSpec::default())
+            .children(rest.iter().map(|(k, t)| helper_line(k, t, l)).collect::<Vec<_>>())
+    });
+    Some(c.child(head).children(ask.iter().map(|(k, t)| helper(k, t, l)).collect::<Vec<_>>()).children(list))
+}
+
+/// The most marks the line shows; the words count them all.
+const MARKS: usize = 16;
+const LINE: f32 = 32.0;
+const ASKS: usize = 0;
+
+/// Where a helper stands, as an index into the words that count them.
+fn stands(t: &Value) -> usize {
+    match s(t, "state") {
+        "waiting" | "asking" => ASKS,
+        "running" | "starting" | "queued" => 1,
+        _ if super::home::halted_by_you(t) => 3,
+        "error" => 2,
+        "review" if s(t, "status") == "failed" => 2,
+        _ => 4,
+    }
+}
+
+/// A helper's mark. One cut off with its wisp is its lead's to pick up: it stopped, it doesn't ask you.
+fn its_mark(t: &Value, l: &Look) -> El {
+    if super::home::cut(t) { super::halted(l) } else { dot(t, l) }
+}
+
+/// "2 working, 1 failed, 9 finished": what there is none of isn't said.
+fn tally(of: impl Iterator<Item = usize>) -> String {
+    let mut n = [0_usize; 5];
+    of.for_each(|i| n[i] += 1);
+    let words = [if n[ASKS] == 1 { "needs you" } else { "need you" }, "working", "failed", "stopped", "finished"];
+    n.iter().zip(words).filter(|(n, _)| **n > 0).map(|(n, w)| format!("{n} {w}")).collect::<Vec<_>>().join(", ")
+}
+
+/// What it's doing, else what came of it.
+fn says(t: &Value) -> String {
+    let live = s(t, "state") == "running" && !s(t, "live").is_empty();
+    super::home::first_line(if live { s(t, "live") } else { s(t, "preview") })
+}
+
+/// A helper as something to press: its own page, beside this one, or its menu.
+fn way_in(k: &str, t: &Value, l: &Look) -> El {
+    let (go, menu) = (k.to_owned(), k.to_owned());
+    row()
+        .key(format!("helper-{k}"))
+        .role("button")
+        .label(s(t, "title").to_owned())
+        .focusable(true)
+        .w_full()
+        .px(10.0)
+        .gap(11.0)
+        .center_y()
+        .radius(10.0)
+        .hover_fill(l.t.up)
+        .hover_group()
+        .child(its_mark(t, l))
+        .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.open_task_menu(&menu, at, tx))
+        .on_press(move |s: &mut App| s.go(Page::Task(go.clone())))
+}
+
+fn beside(k: &str, l: &Look) -> Option<El> {
+    let next = k.to_owned();
+    (!l.phone).then(|| {
+        let b = super::icon_button("beside", &icons::SIDE, "Open it beside this one", l).size(28.0, 28.0);
+        b.group_opacity(0.0, 1.0).on_press(move |s: &mut App| s.open_beside(&next))
+    })
+}
+
+fn helper(k: &str, t: &Value, l: &Look) -> El {
+    let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
+    way_in(k, t, l)
+        .py(7.0)
+        .child(ic(logo.0, 16.0, logo.1))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(text(s(t, "title").to_owned()).font(theme::ROW_B).color(l.t.ink).truncate())
+                .child(text(says(t)).font(theme::SMALL).color(l.t.mut_).truncate()),
+        )
+        .child(text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_))
+        .children(beside(k, l))
+}
+
+/// One of many: a single line, its name first and what it says in what's left.
+fn helper_line(k: &str, t: &Value, l: &Look) -> El {
+    let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
+    let title = text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate();
+    let said = (!l.phone).then(|| text(says(t)).font(theme::SMALL).color(l.t.mut_).truncate().grow(1.0).flex_basis(0.0).min_w(0.0));
+    way_in(k, t, l)
+        .h(LINE)
+        .shrink_by(0.0)
+        .child(ic(logo.0, 15.0, logo.1))
+        .child(if l.phone { title.grow(1.0).min_w(0.0) } else { title.max_w(330.0).shrink_by(0.0) })
+        .children(said)
+        .child(text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0))
+        .children(beside(k, l))
+}
+
+/// What it's doing right now, over the box, so it's there wherever you've scrolled to.
+#[must_use]
+pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
+    // a run's own steps say what goes on
+    if s(t, "state") != "running" || super::runs::stands_alone(t) {
+        return None;
+    }
+    let (words, steps) = doing.unwrap_or_else(|| (super::home::first_line(s(t, "live")), String::new()));
+    let words = if words.is_empty() { "Reading your message".to_owned() } else { words };
+    Some(
+        row()
+            .key("now")
+            .w_full()
+            .h(34.0)
+            .px(12.0)
+            .gap(10.0)
+            .center_y()
+            .child(super::ring(12.0, l))
+            .child(text(words).font(theme::ROW).color(l.t.ink).shrink().min_w(0.0).truncate())
+            .child(text(steps).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0).nowrap()),
+    )
+}
+
+/// The pull requests and runs in one line: the one most worth knowing, and what moves it on.
+pub fn ship_line(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
+    // Review says it whole, right beside
+    if !l.phone && app.panel.tab == Some(crate::panel::Tab::Review) {
+        return None;
+    }
+    let items = ship_items(t);
+    let first = items.first()?;
+    let key = ("ship".to_owned(), 0);
+    let open = app.opened.contains(&key);
+    let working = s(t, "state") == "running";
+    let mut top = item(first, 0, l);
+    let on = id.to_owned();
+    let n = first.number;
+    match first.stand {
+        Stand::Ready if !working => {
+            top = top.child(button("merge", "Merge", true, l).on_press(move |s: &mut App| s.merge(&on)));
+        }
+        Stand::Failed | Stand::Conflict if working => top = top.child(text("being fixed").font(theme::ROW).color(l.t.mut_)),
+        Stand::Failed | Stand::Conflict if n > 0 => {
+            let conflict = first.stand == Stand::Conflict;
+            top = top.child(button("fix", "Fix it", false, l).on_press(move |s: &mut App| s.fix(&on, n, conflict)));
+        }
+        _ => {}
+    }
+    if items.len() > 1 {
+        let words = if open { "Less".to_owned() } else { format!("{} more", items.len() - 1) };
+        top = top.child(text(words).key("ship-more").role("button").focusable(true).font(theme::SMALL).color(l.t.mut_).px(6.0).on_press(
+            move |s: &mut App| {
+                s.toggle_open(&key);
+            },
+        ));
+    }
+    let mut c = col().key("ship").w_full().pb(8.0).child(top);
+    if open {
+        c = c.children(items.iter().enumerate().skip(1).map(|(i, x)| item(x, i, l)));
+    }
+    Some(c)
+}
+
+fn item(it: &Item, i: usize, l: &Look) -> El {
+    let calm = matches!(it.stand, Stand::Running | Stand::Merged | Stand::Ran | Stand::Closed | Stand::Open);
+    let mut name = row()
+        .key("item")
+        .role("button")
+        .label(it.words.clone())
+        .focusable(true)
+        .grow(1.0)
+        .min_w(0.0)
+        .h(34.0)
+        .gap(9.0)
+        .center_y()
+        .child(el().size(16.0, 16.0).center().child(super::panel::stand_mark(it.stand, l)));
+    if it.number > 0 {
+        name = name.child(text(format!("#{}", it.number)).font(theme::ROW_B).color(l.t.ink));
+    }
+    let name = name
+        .child(text(it.words.clone()).font(theme::ROW).color(if calm { l.t.mut_ } else { l.t.ink }).truncate())
+        .on_press(|s: &mut App| s.show(Some(Tab::Review)));
+    row().key(format!("ship-{i}")).w_full().min_h(36.0).pl(12.0).pr(4.0).gap(10.0).center_y().child(name)
+}
+
+/// A quiet button with its icon.
+fn marked(key: &str, i: &'static rune::Icon, label: &str, l: &Look) -> El {
+    super::pressable(key, label, false, l).child(ic(i, 15.0, l.t.mut_)).child(text(label.to_owned()).font(theme::ROW_B).color(l.t.ink))
+}
+
+/// Settle and For later, under an answer that's in; then the next task that needs you, if any does.
+pub fn away(app: &App, id: &str, l: &Look) -> El {
+    let (a, b) = (id.to_owned(), id.to_owned());
+    let mut r = row()
+        .key("away")
+        .w_full()
+        .center_y()
+        .mt(26.0)
+        .gap(8.0)
+        .child(
+            marked("settle", &icons::SETTLED, "Settle", l)
+                .child(key_hint(&app.key(crate::keys::Do::Settle), l).opacity(if app.typing_now { 0.0 } else { 1.0 }))
+                .on_press(move |s: &mut App| s.settle(&a)),
+        )
+        .child(
+            marked(&format!("later-{id}"), &icons::LATER, "For later", l)
+                .child(key_hint(&app.key(crate::keys::Do::Later), l).opacity(if app.typing_now { 0.0 } else { 1.0 }))
+                .on_press(move |s: &mut App| s.back = Some(b.clone())),
+        );
+    if let Some((next, t)) = super::home::needs(app).into_iter().find(|(x, _)| *x != id && !super::task::tight(app, l)) {
+        let go = next.clone();
+        r = r.child(el().grow(1.0)).child(
+            row()
+                .key("next-one")
+                .role("button")
+                .label(format!("Next: {}", s(t, "title")))
+                .focusable(true)
+                .max_w(300.0)
+                .shrink()
+                .min_w(0.0)
+                .h(34.0)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(8.0)
+                .hover_fill(l.t.hov)
+                .child(text("Next:").font(theme::ROW).color(l.t.mut_).shrink_by(0.0))
+                .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).shrink().min_w(0.0).truncate())
+                .child(ic(&icons::CHEV, 13.0, l.t.mut_))
+                .on_press(move |s: &mut App| s.go(Page::Task(go.clone()))),
+        );
+    }
+    r
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{stands, tally};
+
+    #[test]
+    fn many_helpers_are_counted_in_words() {
+        let of = [
+            json!({ "state": "review", "status": "done" }),
+            json!({ "state": "running" }),
+            json!({ "state": "review", "status": "failed" }),
+            json!({ "state": "waiting" }),
+            json!({ "state": "review", "stopped": true }),
+            json!({ "state": "running" }),
+        ];
+        assert_eq!(tally(of.iter().map(stands)), "1 needs you, 2 working, 1 failed, 1 stopped, 1 finished");
+        assert_eq!(tally([0, 0].into_iter()), "2 need you");
+        assert_eq!(tally([4, 4, 4].into_iter()), "3 finished");
+    }
+}

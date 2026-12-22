@@ -1,0 +1,514 @@
+//! An answer's rich blocks, drawn quietly in the conversation. A kind it doesn't know says so and opens
+//! in the browser, so nothing in an answer goes missing silently.
+
+use rune::{El, col, el, row, text};
+use rune_kit::markdown::Markdown;
+use serde_json::Value;
+use wisp_view::model::s;
+
+use super::{Look, button, ic, reads as words};
+use crate::edits::lines_of;
+use crate::icons;
+use crate::state::{App, Turn};
+use crate::theme;
+
+fn items(b: &Value) -> impl Iterator<Item = &Value> {
+    b.get("items").and_then(Value::as_array).into_iter().flatten()
+}
+
+/// What choosing one of a question's options says.
+pub fn reply_of(o: &Value) -> &str {
+    let reply = s(o, "reply");
+    if reply.is_empty() { s(o, "label") } else { reply }
+}
+
+pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> El {
+    let c = col().key(format!("block-{i}")).w_full().mt(18.0).gap(6.0);
+    let titled = |c: El| {
+        let t = s(b, "title");
+        if t.is_empty() { c } else { c.child(words("title", t, theme::ROW_B, l.t.ink)) }
+    };
+    match s(b, "type") {
+        "markdown" => c.child(
+            Markdown::new(s(b, "text").to_owned())
+                .highlights(crate::seek::marks(s(b, "text")))
+                .key(format!("block-md-{i}"))
+                .selectable(true)
+                .scroll_wide(true)
+                .wrap_anywhere(true)
+                .style(crate::reading(&l.t))
+                .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
+                .build(&crate::kit(&l.t))
+                .w_full(),
+        ),
+        "hero" => {
+            let sum = s(b, "summary");
+            let c = c.child(words("title", s(b, "title"), theme::HEAD, l.t.ink));
+            if sum.is_empty() { c } else { c.child(words("sum", sum, theme::BODY, l.t.ink)) }
+        }
+        "callout" => {
+            let tone = match s(b, "tone") {
+                "danger" => l.t.bad,
+                "warn" => l.t.ask,
+                "success" => l.t.fin,
+                _ => l.t.mut_,
+            };
+            titled(c).child(
+                row()
+                    .w_full()
+                    .gap(10.0)
+                    .items_start()
+                    .child(el().mt(8.0).size(7.0, 7.0).radius(3.5).fill(tone))
+                    .child(words("text", s(b, "text"), theme::ROW, l.t.ink).grow(1.0).min_w(0.0)),
+            )
+        }
+        "checklist" | "steps" => titled(c).children(items(b).enumerate().map(|(n, x)| step(n, x, l))),
+        "tests" => super::rich::tests(b, c, l),
+        "files" | "tree" => titled(c).children(items(b).enumerate().map(|(n, x)| {
+            let dir = app.task(id).map_or("", |t| s(t, "cwd"));
+            file(
+                n,
+                inside(dir, s(x, "path")),
+                s(x, "change"),
+                text(s(x, "note").to_owned()).font(theme::SMALL).color(l.t.mut_).truncate(),
+                l,
+            )
+        })),
+        "question" => {
+            let mut r = row().key("options").w_full().gap(8.0).flex_wrap();
+            for (n, o) in b.get("options").and_then(Value::as_array).into_iter().flatten().enumerate().filter(|_| last) {
+                let say = reply_of(o).to_owned();
+                let id = id.to_owned();
+                r = r.child(button(&format!("o{n}"), s(o, "label"), false, l).on_press(move |s: &mut App| s.answer(&id, None, &say)));
+            }
+            c.gap(12.0).child(words("q", s(b, "question"), theme::STRONG, l.t.ink)).child(r)
+        }
+        "next" | "actions" => c.children(items(b).filter(|_| last).enumerate().filter_map(|(n, x)| {
+            let run = s(x, "command").to_owned();
+            if !run.is_empty() {
+                return Some(command(n, s(x, "label"), run, l));
+            }
+            let (label, say) = x.as_str().map_or_else(|| (s(x, "label"), s(x, "reply")), |t| (t, t));
+            let (id, say2) = (id.to_owned(), say.to_owned());
+            (!say.is_empty()).then(|| {
+                row()
+                    .key(format!("n{n}"))
+                    .role("button")
+                    .label(label.to_owned())
+                    .focusable(true)
+                    .w_full()
+                    .min_h(if l.phone { 44.0 } else { 32.0 })
+                    .gap(9.0)
+                    .center_y()
+                    .child(ic(&icons::CHEV, 13.0, l.t.mut_))
+                    .child(text(label.to_owned()).font(theme::ROW).color(l.t.mut_).truncate())
+                    .on_press(move |s: &mut App| s.answer(&id, None, &say2))
+            })
+        })),
+        "image" => {
+            let (key, caption) = (crate::pics::file_of(id, s(b, "path")), s(b, "caption"));
+            let c = c.child(super::pics::view(app, &key, caption, wide(l), l));
+            if caption.is_empty() { c } else { c.child(words("caption", caption, theme::SMALL, l.t.mut_)) }
+        }
+        _ => more(app, id, b, c, l),
+    }
+}
+
+/// A command it offers: the words, and what would run, so it's never pressed blind.
+fn command(n: usize, label: &str, run: String, l: &Look) -> El {
+    row()
+        .key(format!("n{n}"))
+        .role("button")
+        .label(format!("{label}: runs {run}"))
+        .focusable(true)
+        .w_full()
+        .min_h(if l.phone { 44.0 } else { 32.0 })
+        .gap(9.0)
+        .center_y()
+        .child(ic(&icons::CHEV, 13.0, l.t.mut_))
+        .child(text(label.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap())
+        .child(text(run.clone()).font(theme::CODE).color(l.t.mut_).truncate().shrink().min_w(0.0))
+        .on_press(move |s: &mut App| s.run_here(&run))
+}
+
+/// A file an answer names: what happened to it, and a press to read its changes.
+fn file(n: usize, path: &str, change: &str, end: El, l: &Look) -> El {
+    let (mark, tone) = match change {
+        "added" => ("A", l.t.fin),
+        "deleted" => ("D", l.t.bad),
+        "renamed" => ("R", l.t.mut_),
+        "modified" => ("M", l.t.mut_),
+        _ => ("", l.t.mut_),
+    };
+    let open = path.to_owned();
+    let mut r = row()
+        .key(format!("f{n}"))
+        .role("button")
+        .label(format!("Show {path} in Review"))
+        .focusable(true)
+        .w_full()
+        .h(if l.phone { 40.0 } else { 28.0 })
+        .gap(10.0)
+        .center_y();
+    if !mark.is_empty() {
+        r = r.child(text(mark).font(theme::CODE).color(tone).w(10.0).shrink_by(0.0));
+    }
+    r.child(text(path.to_owned()).font(theme::CODE).color(l.t.ink).truncate_head().shrink().min_w(60.0))
+        .child(end)
+        .on_secondary_press({
+            let path = open.clone();
+            move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.file_menu(&path, at, tx)
+        })
+        .on_press(move |s: &mut App| s.show_file(&open))
+}
+
+/// A file's path within its task's folder: some agents name files whole, and through a link (`/private/tmp`).
+fn inside<'a>(dir: &str, path: &'a str) -> &'a str {
+    if let Some(i) = path.find(dir).filter(|_| !dir.is_empty()) {
+        return path[i + dir.len()..].trim_start_matches('/');
+    }
+    // a fork carries the words of the task it came from, which worked in a copy of its own
+    path.split_once("/worktrees/").and_then(|(_, x)| x.split_once('/')).map_or(path, |x| x.1)
+}
+
+/// The files a turn changed, under its answer; past a few they're read in Changes.
+pub fn changed(app: &App, turn: &Turn, l: &Look) -> El {
+    const FEW: usize = 5;
+    let root = app.work().map_or_else(String::new, |w| w.0);
+    let of = app.owner_of(turn);
+    let cwd = app.task(&of).map_or("", |t| s(t, "cwd"));
+    let rows = turn.edited().iter().take(FEW).enumerate();
+    let rows = rows.map(|(n, x)| file(n, inside(&root, inside(cwd, &x.file)), x.change, super::counts(x.count('+'), x.count('-'), l), l));
+    let c = col().key("changed").w_full().mt(14.0).children(rows);
+    let left = turn.changes.len().saturating_sub(FEW);
+    if left == 0 {
+        return c;
+    }
+    c.child(
+        row()
+            .key("rest")
+            .role("button")
+            .label("Show every changed file")
+            .focusable(true)
+            .h(28.0)
+            .center_y()
+            .child(text(format!("{left} more")).font(theme::ROW).color(l.t.mut_))
+            .on_press(|s: &mut App| s.show(Some(crate::panel::Tab::Review))),
+    )
+}
+
+/// How wide something in an answer may be: the column, or what a narrow window leaves of it.
+pub fn wide(l: &Look) -> f32 {
+    let room = if l.phone { l.width - 36.0 } else { l.width - l.side - 48.0 };
+    room.min(l.col)
+}
+
+/// What numbers and records an answer carries.
+fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
+    let title = s(b, "title");
+    let c = if title.is_empty() { c } else { c.child(words("title", title, theme::ROW_B, l.t.ink)) };
+    match s(b, "type") {
+        "stats" => c.child(row().key("stats").w_full().gap(28.0).flex_wrap().children(items(b).enumerate().map(|(n, x)| stat(n, x, l)))),
+        "chart" => chart(b, c, l),
+        "code" | "terminal" => c.child(code(b, l)),
+        "diff" => diff(app, id, b, c, l),
+        "commits" => c.children(items(b).enumerate().map(|(n, x)| commit(n, x, l))),
+        "compare" => c.child(
+            row()
+                .key("sides")
+                .w_full()
+                .gap(24.0)
+                .items_start()
+                .children(["before", "after"].iter().map(|k| side(b.get(*k).unwrap_or(&Value::Null), k, l))),
+        ),
+        "flow" => flow(b, c, l),
+        "map" => super::rich::places(b, c, l),
+        "graph" => super::rich::graph(b, c, l),
+        "doc" => {
+            let c = c.child(words("path", s(b, "path"), theme::CODE, l.t.mut_));
+            if s(b, "text").is_empty() { c } else { c.child(md("doc", s(b, "text"), l)) }
+        }
+        "task" => {
+            let to = s(b, "id").to_owned();
+            let name = app.task(&to).map_or("A task", |t| s(t, "title")).to_owned();
+            open_row(c, &name, s(b, "note"), l, move |s, _| s.go(crate::state::Page::Task(to.clone())))
+        }
+        "video" => {
+            let (task, path) = (id.to_owned(), s(b, "path").to_owned());
+            let named = if s(b, "source").is_empty() { &path } else { s(b, "source") };
+            let file = named.rsplit('/').next().unwrap_or("A video").to_owned();
+            let name = if s(b, "caption").is_empty() { file } else { s(b, "caption").to_owned() };
+            let title = name.clone();
+            let url = app.on(id).address(&crate::pics::file_of(id, &path));
+            let c = c.child(super::films::view(app, &url, &name, wide(l), l, move |s| s.play(&task, &path, &title)));
+            // its words under it, as a picture has them; one with none keeps its file's name
+            c.child(words("caption", &name, theme::SMALL, l.t.mut_))
+        }
+        "stuff" => {
+            let of = s(b, "id").to_owned();
+            let it = app.thing(&of);
+            let name = it.map_or("No longer in My Stuff", |x| s(x, "title")).to_owned();
+            let under = if s(b, "note").is_empty() { it.map_or_else(String::new, crate::stuff::facts) } else { s(b, "note").to_owned() };
+            open_row(
+                c,
+                &name,
+                &under,
+                l,
+                move |s, _| {
+                    if s.thing(&of).is_some() { s.open_thing(&of) } else { s.go(crate::state::Page::Stuff) }
+                },
+            )
+        }
+        _ => elsewhere(app, id, b, c, l),
+    }
+}
+
+/// A kind this app doesn't know: one press opens the task in the browser.
+fn elsewhere(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
+    let say = [s(b, "note"), s(b, "caption")].into_iter().find(|x| !x.is_empty()).unwrap_or("Something this version can't show");
+    let url = app.link.address(&format!("/#/s/{id}"));
+    open_row(c, say, "Opens in your browser", l, move |_, tx| drop(tx.open_url(&url)))
+}
+
+fn open_row(c: El, name: &str, under: &str, l: &Look, go: impl Fn(&mut App, &mut rune::Tx) + 'static) -> El {
+    let mut names = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate());
+    if !under.is_empty() {
+        names = names.child(text(under.to_owned()).font(theme::SMALL).color(l.t.mut_).truncate());
+    }
+    c.child(
+        row()
+            .key("open")
+            .role("button")
+            .label(format!("Open {name}"))
+            .focusable(true)
+            .w_full()
+            .px(14.0)
+            .py(10.0)
+            .gap(12.0)
+            .center_y()
+            .radius(12.0)
+            .fill(l.t.up)
+            .hover_fill(l.t.hov)
+            .child(names)
+            .child(ic(&icons::CHEV, 14.0, l.t.mut_))
+            .on_press(move |s: &mut App, tx: &mut rune::Tx| go(s, tx)),
+    )
+}
+
+fn num(v: &Value) -> Option<f64> {
+    v.as_f64().or_else(|| v.as_str().and_then(|t| t.trim().parse().ok()))
+}
+
+/// A value as its agent wrote it.
+fn shown(v: &Value) -> String {
+    v.as_str().map_or_else(|| if v.is_null() { "–".to_owned() } else { v.to_string() }, str::to_owned)
+}
+
+fn stat(n: usize, x: &Value, l: &Look) -> El {
+    let tone = match s(x, "tone") {
+        "good" => l.t.fin,
+        "bad" => l.t.bad,
+        _ => l.t.ink,
+    };
+    let unit = s(x, "unit");
+    let v = shown(x.get("value").unwrap_or(&Value::Null));
+    let big = if unit.is_empty() { v } else { format!("{v} {unit}") };
+    let mut top = row().gap(8.0).items_baseline().child(text(big).font(theme::HEAD).color(tone).nowrap());
+    if !s(x, "delta").is_empty() {
+        top = top.child(text(s(x, "delta").to_owned()).font(theme::SMALL).color(l.t.mut_).nowrap());
+    }
+    col().key(format!("stat{n}")).child(top).child(text(s(x, "label").to_owned()).font(theme::SMALL).color(l.t.mut_).nowrap())
+}
+
+/// One bar an item, against the largest, its number beside it.
+fn chart(b: &Value, c: El, l: &Look) -> El {
+    let most = items(b).filter_map(|x| x.get("value").and_then(num)).fold(0.0_f64, |m, v| m.max(v.abs()));
+    c.children(items(b).enumerate().map(|(n, x)| {
+        let v = x.get("value").unwrap_or(&Value::Null);
+        let part = num(v).map_or(0.0, |v| if most > 0.0 { v.abs() / most } else { 0.0 });
+        let said = if s(b, "unit").is_empty() { shown(v) } else { format!("{} {}", shown(v), s(b, "unit")) };
+        #[allow(clippy::cast_possible_truncation)] // a share of the bar, 0 to 1
+        let part = part as f32;
+        row()
+            .key(format!("bar{n}"))
+            .w_full()
+            .h(26.0)
+            .gap(12.0)
+            .center_y()
+            .child(text(s(x, "label").to_owned()).font(theme::ROW).color(l.t.mut_).w(150.0).shrink_by(0.0).truncate())
+            .child(row().grow(1.0).min_w(0.0).child(el().h(8.0).radius(4.0).fill(l.t.run).w_frac(part.max(0.004))))
+            .child(text(said).font(theme::ROW).color(l.t.ink).min_w(64.0).shrink_by(0.0).nowrap())
+    }))
+}
+
+/// What somebody said beside the work: the size of the panel's own words.
+pub fn note(key: &'static str, body: &str, l: &Look) -> El {
+    let style = crate::reading(&l.t).body_font(theme::ROW);
+    Markdown::new(body.to_owned())
+        .key(key)
+        .selectable(true)
+        .wrap_anywhere(true)
+        .style(style)
+        .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
+        .build(&crate::kit(&l.t))
+        .w_full()
+}
+
+pub fn md(key: &'static str, body: &str, l: &Look) -> El {
+    Markdown::new(body.to_owned())
+        .highlights(crate::seek::marks(body))
+        .key(key)
+        .selectable(true)
+        .scroll_wide(true)
+        .wrap_anywhere(true)
+        .style(crate::reading(&l.t))
+        .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
+        .build(&crate::kit(&l.t))
+        .w_full()
+}
+
+/// Code and a command's output read as code does in the prose around them.
+fn code(b: &Value, l: &Look) -> El {
+    let (lang, body) = if s(b, "type") == "code" {
+        (s(b, "language"), s(b, "code").to_owned())
+    } else {
+        let cmd = if s(b, "command").is_empty() { String::new() } else { format!("$ {}\n", s(b, "command")) };
+        ("", format!("{cmd}{}", s(b, "output")))
+    };
+    // longer than any fence inside it
+    let fence = "`".repeat(body.split(|c| c != '`').map(str::len).max().unwrap_or(0).max(2) + 1);
+    md("code", &format!("{fence}{lang}\n{}\n{fence}", body.trim_end()), l).clip_rounded(12.0)
+}
+
+/// Rows of a diff shown in an answer; past them it's read in Review.
+const DIFF_ROWS: usize = 40;
+
+fn diff(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
+    let file = inside(app.task(id).map_or("", |t| s(t, "cwd")), s(b, "file"));
+    let mut rows = lines_of(s(b, "before"), s(b, "after"));
+    if rows.is_empty() {
+        let turn =
+            app.turns.iter().rev().chain(app.beside.iter().flat_map(|b| b.turns.iter().rev())).find(|t| t.blocks.iter().any(|x| x == b));
+        rows = turn.into_iter().flat_map(Turn::edited).find(|x| x.file.ends_with(file)).map_or_else(Vec::new, |x| x.rows.clone());
+    }
+    let open = file.to_owned();
+    let of = |op| rows.iter().filter(|r| r.0 == op).count();
+    let head = row()
+        .key("diff-head")
+        .role("button")
+        .label(format!("Show {file} in Changes"))
+        .focusable(true)
+        .w_full()
+        .h(36.0)
+        .gap(10.0)
+        .center_y()
+        .child(text(file.to_owned()).font(theme::CODE).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
+        .child(super::counts(of('+'), of('-'), l))
+        .on_secondary_press({
+            let path = open.clone();
+            move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.file_menu(&path, at, tx)
+        })
+        .on_press(move |s: &mut App| s.show_file(&open));
+    let c = if s(b, "caption").is_empty() { c } else { c.child(words("caption", s(b, "caption"), theme::ROW, l.t.ink)) };
+    if rows.is_empty() {
+        return c.child(head);
+    }
+    let left = rows.len().saturating_sub(DIFF_ROWS);
+    let body = col().key("diff").w_full().py(8.0).radius(12.0).fill(l.t.up).clip_rounded(12.0).children(
+        rows.into_iter().take(DIFF_ROWS).enumerate().map(|(n, (op, t))| super::review::plain_row(op, file, &t, l).key(format!("d{n}"))),
+    );
+    let c = c.child(head).child(body);
+    if left == 0 { c } else { c.child(words("left", format!("{left} more lines in Review"), theme::SMALL, l.t.mut_)) }
+}
+
+fn commit(n: usize, x: &Value, l: &Look) -> El {
+    let count = |k: &str| x.get(k).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
+    let r = row()
+        .key(format!("commit{n}"))
+        .w_full()
+        .min_h(30.0)
+        .gap(12.0)
+        .center_y()
+        .child(text(s(x, "hash").chars().take(8).collect::<String>()).font(theme::CODE).color(l.t.mut_).nowrap())
+        .child(text(s(x, "message").to_owned()).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0));
+    if count("additions") + count("deletions") == 0 { r } else { r.child(super::counts(count("additions"), count("deletions"), l)) }
+}
+
+fn side(b: &Value, key: &str, l: &Look) -> El {
+    let label = if s(b, "label").is_empty() { if key == "before" { "Before" } else { "After" } } else { s(b, "label") };
+    col()
+        .key(key.to_owned())
+        .grow(1.0)
+        .flex_basis(0.0)
+        .min_w(0.0)
+        .gap(6.0)
+        .child(text(label.to_owned()).font(theme::SMALL_B).color(l.t.mut_))
+        .children(items(b).enumerate().map(|(n, x)| words("i", x.as_str().unwrap_or_default(), theme::ROW, l.t.ink).key(format!("i{n}"))))
+}
+
+/// Where things go, one step a line.
+fn flow(b: &Value, c: El, l: &Look) -> El {
+    let nodes: Vec<(&str, &str)> = b
+        .get("nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|n| (s(n, "id"), if s(n, "label").is_empty() { s(n, "id") } else { s(n, "label") }))
+        .collect();
+    let name = |id: &str| nodes.iter().find(|n| n.0 == id).map_or_else(|| id.to_owned(), |n| n.1.to_owned());
+    let mut steps: Vec<(String, String, String)> = b
+        .get("edges")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_array)
+        .map(|e| {
+            let at = |i: usize| e.get(i).and_then(Value::as_str).unwrap_or_default();
+            (name(at(0)), name(at(1)), at(2).to_owned())
+        })
+        .collect();
+    if steps.is_empty() {
+        steps = nodes.windows(2).map(|w| (w[0].1.to_owned(), w[1].1.to_owned(), String::new())).collect();
+    }
+    c.children(steps.into_iter().enumerate().map(|(n, (a, z, why))| {
+        row()
+            .key(format!("e{n}"))
+            .w_full()
+            .min_h(28.0)
+            .gap(10.0)
+            .center_y()
+            .child(text(a).font(theme::ROW).color(l.t.ink).nowrap())
+            .child(ic(&icons::CHEV, 13.0, l.t.mut_))
+            .child(text(z).font(theme::ROW).color(l.t.ink).nowrap())
+            .child(text(why).font(theme::ROW).color(l.t.mut_).truncate().shrink().min_w(0.0))
+    }))
+}
+
+/// A line of a checklist, or of the steps a turn says it took.
+fn step(n: usize, x: &Value, l: &Look) -> El {
+    let done = x.get("done").and_then(Value::as_bool).unwrap_or(s(x, "status") == "done");
+    let label = if s(x, "text").is_empty() { s(x, "title") } else { s(x, "text") };
+    let mark = match s(x, "status") {
+        "failed" => ic(&icons::X, 15.0, l.t.bad),
+        _ if done => ic(&icons::CHECK, 15.0, l.t.fin),
+        _ => el().size(9.0, 9.0).radius(4.5).border(1.5, l.t.mut_),
+    };
+    let mut said = col().grow(1.0).min_w(0.0).child(words("t", label, theme::ROW, l.t.ink));
+    if !s(x, "detail").is_empty() {
+        said = said.child(words("d", s(x, "detail"), theme::SMALL, l.t.mut_));
+    }
+    row().key(format!("i{n}")).w_full().gap(10.0).items_start().child(el().size(18.0, 20.0).center().child(mark)).child(said)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inside;
+
+    #[test]
+    fn a_file_is_named_from_its_folder_a_forks_too() {
+        assert_eq!(inside("/tmp/w/web-1", "/private/tmp/w/web-1/src/a.ts"), "src/a.ts");
+        assert_eq!(inside("/h/worktrees/web-2", "/h/worktrees/web-1/src/a.ts"), "src/a.ts");
+        assert_eq!(inside("/h/web", "/etc/hosts"), "/etc/hosts");
+        assert_eq!(inside("", "a.ts"), "a.ts");
+    }
+}

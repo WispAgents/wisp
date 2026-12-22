@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 use wisp_protocol::{Change, EntityOp, Row};
 
-pub use super::sections::{Project, Projects, Section, TASK_ORDER, list_row, move_step, move_to_top, parse_task_order, reset_order};
-use super::sections::{later, project_of_row, truthy};
+pub use crate::sections::{Project, Projects, Section, TASK_ORDER, list_row, move_step, move_to_top, parse_task_order, reset_order};
+use crate::sections::{later, project_of_row, truthy};
 
 pub fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or_default()
@@ -55,6 +55,9 @@ pub struct Tasks {
 /// The settings the transcript reads (ADR-0221: the feed's density and whether a finished turn keeps its thoughts).
 pub const CHAT_KEYS: [&str; 2] = ["settings.chatFeed", "settings.chatThinking"];
 
+/// A task's section, whether it's another's helper, its project, and where it sorts in the section.
+pub type Place = (Section, bool, Option<String>, (usize, i64, i64));
+
 /// Where a section's tasks sort (sections.ts): Needs you asking first then the latest, Working in launch order (the
 /// list doesn't reshuffle on every tool call), Waiting soonest first (then the latest), For later latest saved first, the rest latest.
 fn sort_key(sec: Section, id: &str, t: &Value, order: &[String]) -> (usize, i64, i64) {
@@ -71,6 +74,14 @@ fn sort_key(sec: Section, id: &str, t: &Value, order: &[String]) -> (usize, i64,
 }
 
 impl Tasks {
+    /// All that decides where a task is in [`Self::ordered`]: the same before and after a change, nothing moved.
+    pub fn place(&self, id: &str) -> Option<Place> {
+        let t = self.rows.get(id)?;
+        let sec = Section::of(t);
+        let sub = truthy(t, "parentId") || truthy(t, "parent_id");
+        Some((sec, sub, project_of_row(t, &self.projects.list).map(|p| p.id.clone()), sort_key(sec, id, t, &self.order)))
+    }
+
     /// The tasks in their sections, in the GUI's order: subagents left out (they sit under their lead), and with
     /// `project` only that project's (None: every project).
     pub fn ordered(&self, project: Option<&str>) -> Vec<(Section, &String, &Value)> {
@@ -81,11 +92,7 @@ impl Tasks {
             .filter(|(_, t)| project.is_none_or(|p| project_of_row(t, &self.projects.list).is_some_and(|x| x.id == p)))
             .map(|(id, t)| (Section::of(t), id, t))
             .collect();
-        v.sort_by(|a, b| {
-            a.0.cmp(&b.0)
-                .then_with(|| sort_key(a.0, a.1, a.2, &self.order).cmp(&sort_key(b.0, b.1, b.2, &self.order)))
-                .then_with(|| a.1.cmp(b.1))
-        });
+        v.sort_by_cached_key(|(sec, id, t)| (*sec, sort_key(*sec, id, t, &self.order), *id));
         v
     }
 
@@ -276,6 +283,16 @@ impl Transcript {
         Self { task: task.to_owned(), ..Self::default() }
     }
 
+    /// One of the task's own rows that isn't a turn or a step: `watch`, `watch_page`.
+    pub fn row(&self, e: &str, id: &str) -> Option<&Value> {
+        self.rows.get(&(e.to_owned(), id.to_owned()))
+    }
+
+    /// Every row of a kind the task's topic carries, as they come: `secrets_request`.
+    pub fn rows_of<'a>(&'a self, e: &'a str) -> impl Iterator<Item = &'a Value> + 'a {
+        self.rows.iter().filter(move |((k, _), _)| k == e).map(|(_, v)| v)
+    }
+
     /// A first look at one of the task's two topics: `session:<id>`, a window whose older turns are stubs
     /// (v1 #788), or `session:<id>/all`, every turn whole. A window keeps the whole turns (and their events)
     /// the other brought, so a resync of the window never empties the older turns.
@@ -330,6 +347,11 @@ impl Transcript {
         }
     }
 
+    /// The rows of one kind on the task's topic, as they came: what a plugin keeps beside the conversation.
+    pub fn of<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a Value> {
+        self.rows.iter().filter(move |((e, _), _)| e == kind).map(|(_, v)| v)
+    }
+
     /// The task's Notes, `(section, text)` (wisp.threads' `threads_notes` rows on the task's topic, ADR-0079).
     pub fn thread_notes(&self) -> Vec<(String, String)> {
         self.rows
@@ -355,6 +377,16 @@ impl Transcript {
         t
     }
 
+    /// Some turn is here without its answer and steps (a window's older ones): `session:<id>/all` brings them.
+    pub fn has_stubs(&self) -> bool {
+        self.rows.iter().any(|((e, _), v)| e == "turn" && is_stub(v))
+    }
+
+    /// One turn, by its id: what changed is read alone, not the whole transcript.
+    pub fn turn(&self, id: &str) -> Option<Value> {
+        self.rows.get(&("turn".to_owned(), id.to_owned())).map(merged)
+    }
+
     /// A turn's steps, in order: `(seq, step)`.
     pub fn events(&self, turn: &str) -> Vec<(i64, Value)> {
         let mut e: Vec<(i64, Value)> = self
@@ -373,7 +405,14 @@ impl Transcript {
     }
 
     pub fn running(&self) -> Option<Value> {
-        self.turns().into_iter().rev().find(|t| !matches!(s(t, "status"), "done" | "error" | "stopped"))
+        // asked for every frame: only the one found is put together
+        let of = |v: &'_ Value, k: &str| {
+            let at = |v: &Value| v.get(k).cloned();
+            at(v).or_else(|| v.get("body").and_then(at)).or_else(|| v.get("summary").and_then(at)).unwrap_or(Value::Null)
+        };
+        let turns = self.rows.iter().filter(|((e, _), _)| e == "turn").map(|(_, v)| v);
+        let on = turns.filter(|v| !matches!(of(v, "status").as_str(), Some("done" | "error" | "stopped")));
+        on.max_by_key(|v| of(v, "idx").as_i64().unwrap_or(0)).map(merged)
     }
 
     /// The replies of the question block the last answer ends on, while nothing answered it (the last turn ended and
@@ -420,15 +459,27 @@ impl Transcript {
         out
     }
 
-    /// Follow-ups waiting while a turn runs: `(item id, text)`.
+    /// Follow-ups waiting while a turn runs, next first: `(item id, text, by)`. A server keeps each in a row of its own
+    /// (`queue_item`); a mock may still put them in the session's body.
     pub fn queue(&self) -> Vec<(String, String, String)> {
-        self.session()
-            .get("queue")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .map(|q| (s(q, "id").to_owned(), s(q, "text").to_owned(), s(q, "by").to_owned()))
-            .collect()
+        let one = |q: &Value| (s(q, "id").to_owned(), s(q, "text").to_owned(), s(q, "by").to_owned());
+        let mut rows: Vec<(i64, Value)> = self
+            .rows
+            .iter()
+            .filter(|((e, _), _)| e == "queue_item")
+            .map(|((_, id), v)| {
+                let mut m = merged(v);
+                if s(&m, "id").is_empty() {
+                    m["id"] = Value::from(id.as_str());
+                }
+                (m.get("pos").and_then(Value::as_i64).unwrap_or(0), m)
+            })
+            .collect();
+        if rows.is_empty() {
+            return self.session().get("queue").and_then(Value::as_array).into_iter().flatten().map(one).collect();
+        }
+        rows.sort_by_key(|r| r.0);
+        rows.iter().map(|r| one(&r.1)).collect()
     }
 
     /// A turn's feed (ADR-0221): its stored steps through the reducer, closed by its end, and the rows the projection
@@ -509,5 +560,19 @@ mod tests {
         assert!(!ask(&[]).is_approval(), "a free-text question");
         assert_eq!(ask(&["Allow", "Always", "Deny"]).option("deny"), Some("Deny"), "its own words");
         assert_eq!(ask(&["Allow", "Deny"]).option("always"), None);
+    }
+
+    #[test]
+    fn what_waits_is_read_from_its_own_rows_in_order() {
+        let mut t = Transcript::new("t1");
+        let row = |id: &str, pos: i64, text: &str| {
+            (
+                ("queue_item".to_owned(), id.to_owned()),
+                serde_json::json!({ "session_id": "t1", "pos": pos, "body": { "id": id, "text": text } }),
+            )
+        };
+        t.rows.extend([row("b", 1, "then this"), row("a", 0, "first")]);
+        let got: Vec<String> = t.queue().into_iter().map(|q| q.1).collect();
+        assert_eq!(got, ["first", "then this"]);
     }
 }

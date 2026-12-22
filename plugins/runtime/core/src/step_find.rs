@@ -64,6 +64,16 @@ pub fn find_steps(mut steps: Vec<Value>, query: &str, mask: bool, known: Known<'
     out
 }
 
+/// The line of a turn that a search for these words found it by: around the whole of them, or else the first of them.
+#[must_use]
+pub fn around(texts: &[&str], query: &str) -> Option<String> {
+    let q = query.trim().to_lowercase();
+    std::iter::once(q.as_str())
+        .chain(q.split(|c: char| !c.is_alphanumeric()))
+        .filter(|w| !w.is_empty())
+        .find_map(|w| texts.iter().find_map(|t| snippet(t, w)))
+}
+
 /// A line of `text` around the first place it holds `q` (lowercase), or `None`.
 fn snippet(text: &str, q: &str) -> Option<String> {
     let lower = text.to_lowercase();
@@ -84,6 +94,15 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_turn_says_the_words_it_was_found_by() {
+        let texts = ["Make the pricing page simpler", "Done: one plan per person."];
+        assert_eq!(around(&texts, "page").as_deref(), Some("Make the pricing page simpler"));
+        assert_eq!(around(&texts, "plan pricing").as_deref(), Some("Done: one plan per person."));
+        assert_eq!(around(&texts, "invoice"), None);
+        assert_eq!(around(&texts, "  "), None);
+    }
 
     #[test]
     fn a_label_or_an_output_finds_its_step_case_insensitive_with_a_line_around_it() {

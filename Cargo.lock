@@ -4171,6 +4171,7 @@ dependencies = [
  "wisp-threads-core",
  "wisp-tui-api",
  "wisp-update",
+ "wisp-view",
  "wisp-voice",
  "wisp-workflows",
  "wisp-worktrees",
@@ -5018,6 +5019,7 @@ dependencies = [
 name = "wisp-git"
 version = "1.0.0-alpha.45"
 dependencies = [
+ "base64 0.22.1",
  "serde",
  "serde_json",
  "sha2",
@@ -6696,6 +6698,15 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "wisp-view"
+version = "1.0.0-alpha.45"
+dependencies = [
+ "serde_json",
+ "wisp-protocol",
+ "wisp-runtime-api",
 ]
 
 [[package]]

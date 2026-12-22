@@ -28,6 +28,9 @@ impl ResourceKind for Mem {
     fn also_named<'a>(&'a self, _call: &'a Call) -> BoxFuture<'a, Vec<String>> {
         Box::pin(async move { self.also.clone() })
     }
+    fn known_by<'a>(&'a self, _call: &'a Call) -> BoxFuture<'a, Vec<String>> {
+        Box::pin(async move { if self.info.kind == "crew" { vec!["crew-id-1".to_owned()] } else { Vec::new() } })
+    }
     fn apply<'a>(&'a self, _call: &'a Call, op: &'a Op) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             let mut have = self.have.lock().unwrap();
@@ -52,7 +55,10 @@ impl Plugin for Kinds {
         };
         s.contribute(&RESOURCE_KIND, mk(KindInfo::new("agent", "agents", "acme.kinds", json!({})).order(1), &["codex", "auto"]));
         s.contribute(&RESOURCE_KIND, mk(KindInfo::new("connector", "connectors", "acme.kinds", json!({})).order(1), &[]));
-        s.contribute(&RESOURCE_KIND, mk(KindInfo::new("goal", "goals", "acme.kinds", json!({})).order(1), &[]));
+        s.contribute(
+            &RESOURCE_KIND,
+            mk(KindInfo::new("goal", "goals", "acme.kinds", json!({})).order(1).names(Names::new("judges[]", "agent").or("crew")), &[]),
+        );
         s.contribute(&RESOURCE_KIND, mk(KindInfo::new("skill", "skills", "acme.kinds", json!({})).order(1), &[]));
         s.contribute(
             &RESOURCE_KIND,
@@ -267,4 +273,18 @@ async fn a_picked_task_file_reads_its_formula_beside_it_audit_g10() {
     let said = o["problems"].to_string();
     assert!(said.contains("./gone.yml isn't in the project folder") && !said.contains("os error"), "{said}");
     let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A goal's judge is an agent or a crew member, by name or id: "Always check like this" with a crew member was refused as
+/// "no agent named b746…".
+#[tokio::test]
+async fn a_field_takes_the_other_kinds_it_says() {
+    let store = Store::open(Location::Memory, Arc::new(SystemClock)).unwrap();
+    let app = TestApp::new().with(wisp_resources::ResourcesPlugin).with(Kinds).service(store).start().await;
+    let k = &app;
+    let goal = |j: &str| json!([r("crew", "Ada", json!({})), r("goal", "ship", json!({ "judges": [j] }))]);
+    for j in ["Ada", "crew-id-1", "codex"] {
+        assert_eq!(problems(k, goal(j), json!({})).await, Vec::<String>::new(), "{j}");
+    }
+    assert!(problems(k, goal("nobody"), json!({})).await[0].starts_with("goals.ship: no agent named nobody"));
 }

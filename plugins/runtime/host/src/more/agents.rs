@@ -92,6 +92,7 @@ fn status_of(h: &dyn Harness, found: HarnessFound) -> AgentStatus {
         signed_in: found.signed_in,
         bin: found.bin,
         browser: crate::browser::support(info.own_chrome, info.ask_tool.is_some()),
+        variants: info.variants,
     }
 }
 
@@ -111,6 +112,7 @@ fn declared_status(h: &dyn Harness) -> AgentStatus {
         signed_in: None,
         bin: None,
         browser: crate::browser::support(info.own_chrome, info.ask_tool.is_some()),
+        variants: info.variants,
     }
 }
 

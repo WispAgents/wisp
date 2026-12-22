@@ -326,7 +326,7 @@ pub(crate) async fn rerun(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RerunArgs)
         triggered_by: None,
         ..RunArgs::default()
     };
-    let mut started = crate::run::start_with(ctx, call, st, args, Some((seeded, format!("rerun of {} from {}", a.id, a.from)))).await?;
+    let mut started = crate::run::start_with(ctx, call, st, args, Some((seeded, format!("again from {}", a.from)))).await?;
     started.said = format!("{} It reruns {} from {}: {kept} steps before it keep their outputs.", started.said, a.id, a.from);
     Ok(started)
 }

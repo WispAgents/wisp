@@ -197,6 +197,7 @@ fn offline_feedback_goes_with_the_next_one_the_last_hundred_and_long_text_is_cut
 fn shells_hosts_and_the_batch_request() {
     let e = common::env;
     assert_eq!(shell_of(&e(&[("WISP_DESKTOP", "tauri")])), "tauri");
+    assert_eq!(shell_of(&e(&[("WISP_DESKTOP", "native")])), "native");
     assert_eq!(shell_of(&e(&[("WISP_GRID_URL", "https://grid.example")])), "grid");
     assert_eq!(shell_of(&e(&[])), "browser");
     // the endpoint, the key and the request are the PostHog sink's (plugins/posthog, ADR-0021)

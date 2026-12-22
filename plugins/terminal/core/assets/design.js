@@ -50,7 +50,11 @@
     if (!timer) timer = setTimeout(flush, 400);
   };
   const show = (v) => {
-    if (v instanceof Error) return (v.stack || v.name + ': ' + v.message);
+    if (v instanceof Error) {
+      // Safari's stack is the places only: what went wrong comes first there
+      const what = v.name + ': ' + v.message;
+      return v.stack ? (v.stack.includes(v.message) ? v.stack : what + '\n' + v.stack) : what;
+    }
     if (typeof v === 'string') return v;
     try { return JSON.stringify(v); } catch (e) { return String(v); }
   };

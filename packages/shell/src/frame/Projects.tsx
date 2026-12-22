@@ -5,7 +5,7 @@
 
 import { createMemo, createResource, createSignal, onMount, Show, type JSX } from 'solid-js';
 import { defineCommand, type PluginClient } from '@wisp/client';
-import { PROJECT_COLORS, addProject, dropProject, putProject, renameProject, specOf as specIn } from './project-commands.ts';
+import { PROJECT_COLORS, addProject, dropProject, keepPlace, putProject, renameProject, specOf as specIn } from './project-commands.ts';
 import { Button, Dialog, Inline, PathField, ProjectsSheet, reorderable, useSignal } from '@wisp/ui';
 import { useShell } from '../context.tsx';
 import { usePluginClient } from '../slot.tsx';
@@ -120,7 +120,7 @@ export default function Projects(_p: { readonly client: PluginClient; readonly p
         .filter((x) => x !== p.id),
     );
     if (!draft().trim() || to === p.id) return;
-    void shell.client.commands.run(renameProject, { peer: home, from: p.id, to, spec: specOf(p.id) }).catch(() => undefined);
+    void shell.client.commands.run(renameProject, { peer: home, from: p.id, to, spec: specOf(p.id) }).then(() => keepPlace(shell, home, p.id, to)).catch(() => undefined);
   };
   // the row's name, edited in place (v1 .pname): Enter or leaving it keeps it, Escape puts it back
   const renameTo = (id: string, name: string): void => {

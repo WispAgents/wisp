@@ -337,6 +337,33 @@ async fn stage_a_hunk_unstage_it_commit_and_refuse_a_stale_key() {
 }
 
 #[tokio::test]
+async fn a_picture_comes_as_it_was_and_as_it_is_and_nothing_else_does() {
+    use wisp_git_api::commands::PictureArgs;
+    let t = tmp("picture");
+    let dir = repo(&t);
+    let png = |b: u8| [&b"\x89PNG\r\n\x1a\n"[..], &[b; 40], &[0, 1]].concat();
+    std::fs::write(dir.join("logo.png"), png(1)).unwrap();
+    std::fs::write(dir.join("keys.txt"), "secret\n").unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-qm", "with a logo"]);
+    std::fs::write(dir.join("logo.png"), png(2)).unwrap();
+    std::fs::write(dir.join("new.png"), png(3)).unwrap();
+    std::fs::write(dir.join("keys.txt"), "other\n").unwrap();
+    let (svc, _) = service();
+    let of = |path: &str| {
+        wisp_git::commands::picture(&svc, PictureArgs { dir: dir.display().to_string(), base: "HEAD".into(), path: path.into() })
+    };
+    let r = of("logo.png").await.unwrap();
+    assert!(r.was.as_deref().is_some_and(|x| x.starts_with("iVBORw0KGgoBAQ")), "{r:?}");
+    assert!(r.now.as_deref().is_some_and(|x| x.starts_with("iVBORw0KGgoCAg")), "{r:?}");
+    let r = of("new.png").await.unwrap();
+    assert!(r.was.is_none() && r.now.is_some(), "a new one had nothing before");
+    let r = of("keys.txt").await.unwrap();
+    assert!(r.was.is_none() && r.now.is_none(), "only pictures are sent");
+    assert!(of("../../etc/logo.png").await.is_err(), "nothing outside the folder");
+}
+
+#[tokio::test]
 async fn revert_a_hunk_then_undo_it_and_revert_a_new_file() {
     let t = tmp("revert");
     let dir = repo(&t);

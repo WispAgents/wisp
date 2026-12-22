@@ -1,7 +1,8 @@
 // The Rust half of ARCHITECTURE.md's rules (docs/v2-quality-audit.md "Checks to add"), read from the
 // workspace's Cargo.toml files and .rs sources (core/rust.ts):
 //   rust-layers     a plugin's crates use other plugins' -api crates only; api ↛ core ↛ host within a
-//                   plugin; base crates (crates/* but the binary) use no plugin crate
+//                   plugin; base crates (crates/* but the binary) use no plugin crate; wisp-view, which the
+//                   frontends share, uses -api crates only (ADR-0226)
 //   rust-sans-io    plugins/*/core, wisp-sync, wisp-protocol and wisp-envmask: no IO crate, no fs/net/process/clock
 //   rust-unsafe     `unsafe` only in crates/wisp-proc/src/sys/
 //   rust-sizes      src files over 400 lines and fns over 60 warn, unless a `size-ok:` reason is written
@@ -57,6 +58,7 @@ export const rustLayers: Rule = {
         const line = c.depLine.get(name) ?? 1;
         const bad = (why: string): void => void out.push(finding(manifestOf(c), line, 'rust-layers', `${c.name} depends on ${name} (${where(d)}): ${why}`));
         if (c.base) bad('a base crate depends on no plugin (ADR-0003)');
+        else if (c.dir === 'crates/wisp-view' && d.role !== 'api') bad('what the frontends share reads plugins through their api crate only (ADR-0226)');
         else if (c.plugin && c.role && d.plugin !== c.plugin && d.role !== 'api') bad(`a plugin uses other plugins through their api crate only (wisp-${d.plugin}-api)`);
         else if (c.plugin && c.role && d.plugin === c.plugin && order[d.role] > order[c.role]) bad(`${c.role} sits below ${d.role} (api ← core ← host)`);
         else if (c.plugin && c.role && d.plugin === c.plugin && order[d.role] === order[c.role] && d.role !== c.role) bad(`${c.role} and ${d.role} sit side by side (a tui crate runs in the CLI, the host in the server)`);

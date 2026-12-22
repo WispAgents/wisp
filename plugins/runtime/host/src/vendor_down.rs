@@ -135,16 +135,20 @@ impl Runtime {
                 text: outage::move_text(&from_name, *class),
                 run: Some(a.to.clone()),
                 handoff: Some(HandoffContext::Summary),
+                confirm_limit: a.confirm_limit,
                 ..Default::default()
             };
             match calls::run::<FollowUp>(&*self.host, args).await {
                 Ok(_) => out.moved.push(r.id.clone()),
-                Err(err) => out.skipped.push(MoveSkipped { id: r.id.clone(), why: err.message }),
+                Err(err) => {
+                    let held = err.details.as_ref().and_then(|d| d.get("reason")).and_then(|x| x.as_str()) == Some("budget_hold");
+                    out.skipped.push(MoveSkipped { id: r.id.clone(), why: err.message, held });
+                }
             }
         }
         // an id asked for that isn't stuck there (moved already, answered since): said, never sent
         for id in a.ids.iter().flatten().filter(|id| !stuck.iter().any(|(r, _)| r.id == **id)) {
-            out.skipped.push(MoveSkipped { id: id.clone(), why: format!("not stuck on {from_name}") });
+            out.skipped.push(MoveSkipped { id: id.clone(), why: format!("not stuck on {from_name}"), held: false });
         }
         Ok(out)
     }

@@ -1,0 +1,282 @@
+//! The parts of Settings that are more than switches: the things they look after, over their options.
+
+use rune::{El, row, text};
+use serde_json::{Value, json};
+use wisp_view::model::s;
+
+use super::desk::part;
+use super::settings::{segments, setting};
+use super::{Look, button};
+use crate::desk::{Kind, Sheet, field};
+use crate::settings::Part;
+use crate::state::App;
+use crate::theme;
+
+pub fn view(app: &App, p: Part, l: &Look) -> Vec<El> {
+    match p {
+        Part::General => general(app, l),
+        Part::Agents => super::agents::view(app, l),
+        Part::Usage => super::spend::view(app, l),
+        Part::Memory => super::memory::view(app, l),
+        Part::Worktrees => super::trees::view(app, l),
+        Part::Computers => super::computers::view(app, l),
+        Part::Grid => super::cloud::view(app, l),
+        Part::Connectors => super::connect::view(app, l),
+        Part::Messages => super::messages::view(app, l),
+        Part::Plugins => super::plugins::view(app, l),
+        Part::Privacy => vec![super::plugins::sends(app, l).mt(14.0)],
+        Part::Setup => super::setup::view(app, l),
+        Part::Keys => keys(app, l),
+        Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls => Vec::new(),
+    }
+}
+
+/// What a part ends with.
+pub fn after(app: &App, p: Part, l: &Look) -> Vec<El> {
+    if p == Part::General { updates(app, l) } else { Vec::new() }
+}
+
+impl App {
+    /// The choices of a setting whose list this computer has, and the one it's on.
+    #[must_use]
+    pub fn list_for(&self, key: &str, now: &Value, _: &Look) -> Option<(Vec<(String, String)>, String)> {
+        let mut list: Vec<(String, String)> = match key {
+            "settings.editor" => crate::menus::EDITORS.iter().map(|(a, b, _)| ((*a).to_owned(), (*b).to_owned())).collect(),
+            "terminal.terminal" => {
+                let have = self.got("terminals").get("terminals").and_then(Value::as_array)?;
+                have.iter()
+                    .map(|t| {
+                        let name = match s(t, "id") {
+                            "auto" => "The one you use",
+                            "wisp" => "Here, in wisp",
+                            "custom" => "A command of yours",
+                            _ => s(t, "label"),
+                        };
+                        (s(t, "id").to_owned(), name.trim_end_matches(".app").to_owned())
+                    })
+                    .collect()
+            }
+            "channels.project" => std::iter::once((String::new(), "The last one you used".to_owned()))
+                .chain(self.projects().list.iter().map(|p| (p.path.clone(), p.id.clone())))
+                .collect(),
+            "sandbox.defaultDestination" => std::iter::once((String::new(), "wisp Grid".to_owned()))
+                .chain(self.got("dests").get("destinations").and_then(Value::as_array).into_iter().flatten().map(|d| {
+                    let n = s(d, "name");
+                    (n.to_owned(), n.to_owned())
+                }))
+                .collect(),
+            _ => return None,
+        };
+        let now = now.as_str().unwrap_or(if key == "settings.editor" { "vscode" } else { "" }).to_owned();
+        if !list.iter().any(|x| x.0 == now) {
+            list.push((now.clone(), now.clone()));
+        }
+        Some((list, now))
+    }
+
+    pub fn ask_part(&mut self, p: Part) {
+        match p {
+            Part::General => {
+                self.follow("plugin:wisp.update:state", "update");
+                self.read("update", "update.view", json!({}));
+                self.read("terminals", "terminal.apps", json!({}));
+            }
+            Part::Agents => {
+                self.follow("plugin:wisp.accounts:harnesses", "accounts");
+                self.follow("plugin:wisp.runtime:harnesses", "agents");
+                self.ask_agents();
+                self.ask_auto();
+            }
+            Part::Usage => self.ask_spend(),
+            Part::Computers => self.ask_computers(),
+            Part::Memory => {
+                self.follow("plugin:wisp.learn:view", "learn");
+                self.read("learn", "learn.view", json!({}));
+            }
+            Part::Worktrees => {
+                self.follow("plugin:wisp.worktrees:worktrees", "trees");
+                self.read("trees", "worktrees.viewLast", json!({}));
+                // looks at the disk again, for what came since: the last look stands until it's back
+                self.act("worktrees.view", json!({}), "", &["trees"]);
+            }
+            Part::Grid => self.ask_grid(),
+            Part::Connectors => self.ask_connectors(),
+            Part::Messages => self.ask_messages(),
+            Part::Plugins => self.ask_plugins(),
+            Part::Privacy => self.follow("plugin:wisp.telemetry:state", "stats"),
+            Part::Setup => {
+                self.read("setup-kinds", "resources.kinds", json!({}));
+                self.read("setup", "resources.export", json!({}));
+            }
+            Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls | Part::Keys => {}
+        }
+    }
+
+    /// A note to the people who make wisp.
+    pub fn feedback(&mut self, bug: bool, tx: &mut rune::Tx) {
+        let about = match &self.page {
+            crate::state::Page::Task(id) => Some(id.clone()),
+            _ => None,
+        };
+        let kinds = [("idea", "An idea"), ("bug", "A bug")].map(|(a, b)| (a.to_owned(), b.to_owned())).to_vec();
+        let mut sheet = Sheet::new("Tell us", "Send", move |s, v| {
+            let mut a = json!({ "text": v["text"], "source": "dialog" });
+            if self::s(&v, "kind") == "bug" {
+                a["kind"] = json!("bug");
+            }
+            if let Some(id) = about.as_ref().filter(|_| v["with"] == true) {
+                a["sessionId"] = json!(id);
+            }
+            s.act("telemetry.feedback", a, "Sent. Thank you", &[]);
+        })
+        .note("It goes to the people who make wisp.")
+        .with(field("kind", "What it is", Kind::Pick(kinds)).is(if bug { "bug" } else { "idea" }))
+        .with(field("text", "What happened, or what you wish it did", Kind::Area).must());
+        if matches!(self.page, crate::state::Page::Task(_)) {
+            sheet = sheet.with(field("with", "Say which task it's about", Kind::Switch).hint("Its id only, never what's in it"));
+        }
+        self.open_sheet(sheet, tx);
+    }
+}
+
+/// Every key, and pressing a new one for it.
+fn keys(app: &App, l: &Look) -> Vec<El> {
+    use crate::keys::{FIXED, KNOWN, key_of, shown};
+    let one = |k: &'static crate::keys::Known| {
+        let taking = app.taking.as_deref() == Some(k.id);
+        let now = key_of(&app.keys, k);
+        let cap = row()
+            .key(format!("key-{}", k.id))
+            .role("button")
+            .label(format!("{}, {}. Change the key", k.name, if taking { "Press a key".to_owned() } else { shown(now) }))
+            .focusable(true)
+            .min_w(38.0)
+            .h(30.0)
+            .px(11.0)
+            .center()
+            .radius(8.0)
+            .fill(if taking { l.t.ink } else { l.t.up })
+            .child(
+                text(if taking { "Press a key".to_owned() } else { shown(now) })
+                    .font(theme::SMALL_B)
+                    .color(if taking { l.t.bg } else { l.t.ink })
+                    .nowrap(),
+            )
+            .on_press(|s: &mut App| s.taking = if s.taking.as_deref() == Some(k.id) { None } else { Some(k.id.to_owned()) });
+        let cap = if taking { cap } else { cap.hover_fill(l.t.hov) };
+        let mut right = row().gap(6.0).center_y();
+        if now != k.key {
+            right = right.child(super::desk::act("back", "Undo", l).on_press(|s: &mut App| s.bind(k.id, k.key)));
+        }
+        setting(k.id, k.name, "", right.child(cap), l).min_h(44.0).py(5.0)
+    };
+    let fixed = FIXED.iter().map(|(name, key)| {
+        row()
+            .key((*name).to_owned())
+            .w_full()
+            .h(36.0)
+            .center_y()
+            .child(text(*name).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
+            .child(note(key, l))
+    });
+    vec![
+        part("Anywhere", Vec::new(), KNOWN.iter().filter(|k| !k.task).map(one).collect(), l).mt(14.0),
+        part("With a task open", Vec::new(), KNOWN.iter().filter(|k| k.task).map(one).collect(), l),
+        part("Always the same", Vec::new(), fixed.collect(), l),
+    ]
+}
+
+fn general(app: &App, l: &Look) -> Vec<El> {
+    let look = match app.dark {
+        None => "",
+        Some(true) => "dark",
+        Some(false) => "light",
+    };
+    let looks = [("", "System"), ("light", "Light"), ("dark", "Dark")].map(|(a, b)| (a.to_owned(), b.to_owned()));
+    let theme_row = segments("look", &looks, look, l, |s: &mut App, v: &str| {
+        s.dark = match v {
+            "dark" => Some(true),
+            "light" => Some(false),
+            _ => None,
+        };
+        s.keep();
+    });
+    let sizes = crate::keys::SIZES.iter().map(|n| (n.to_string(), format!("{n}%"))).collect();
+    let size = super::settings::chooses("size", sizes, &app.size.to_string(), l, |s: &mut App, v: &str| {
+        s.size = v.parse().unwrap_or(100);
+        s.keep();
+    });
+    let spells = super::settings::switch("spells", "Check spelling", app.spells, l).on_press(|s: &mut App| {
+        s.spells = !s.spells;
+        s.keep();
+    });
+    let mut rows = vec![
+        setting("look", "Look", "", theme_row, l).mt(10.0),
+        setting("size", "Text size", "\u{2318}+ and \u{2318}\u{2212} change it anywhere", size, l),
+        setting("spells", "Check spelling", "As you write. A right click on a word offers others", spells, l),
+    ];
+    rows.push(part("Dictation", Vec::new(), dictation(app, l), l));
+    rows
+}
+
+/// The microphone in the prompt box, and who cleans what it hears.
+fn dictation(app: &App, l: &Look) -> Vec<El> {
+    let on = super::settings::switch("mic-on", "Dictate into the prompt", app.mic, l).on_press(|s: &mut App| {
+        s.mic = !s.mic;
+        s.voice = None;
+        s.keep();
+    });
+    let mut v =
+        vec![setting("dictate", "Dictate into the prompt", "Your words are heard on the computer wisp runs on, nowhere else", on, l)];
+    if app.mic {
+        let mut list = vec![(String::new(), "Nobody, as you said it".to_owned())];
+        for a in app.agents.iter().filter(|a| !a.out) {
+            for (id, name) in &a.models {
+                let v = if id.is_empty() { a.id.clone() } else { format!("{}:{id}", a.id) };
+                list.push((v, format!("{}, {name}", a.name)));
+            }
+        }
+        let who = super::settings::chooses("cleans", list, &app.cleans, l, |s: &mut App, v: &str| {
+            v.clone_into(&mut s.cleans);
+            s.keep();
+        });
+        v.push(setting("cleaner", "Cleaned up by", "Takes out the ums and fixes names, once you stop", who, l));
+    }
+    v
+}
+
+/// What this wisp is on and what's out, and which wisp this is.
+fn updates(app: &App, l: &Look) -> Vec<El> {
+    let u = app.got("update");
+    let (now, new) = (s(u, "current"), s(u, "latest"));
+    let (says, act) = match (s(u, "status"), u.get("available") == Some(&Value::Bool(true))) {
+        ("installing", _) => ("Installing".to_owned(), None),
+        (_, true) => (format!("Version {new} is out. This is {now}"), Some("Update")),
+        _ if now.is_empty() => ("One moment".to_owned(), None),
+        _ => (format!("Version {now}, the newest"), Some("Look again")),
+    };
+    let bad = s(u, "error");
+    let says = if bad.is_empty() { says } else { format!("{says}. {bad}") };
+    let update = act.map_or_else(
+        || text(""),
+        |name| {
+            button("update", name, false, l)
+                .on_press(move |s: &mut App| if name == "Update" { s.update() } else { s.act("update.check", json!({}), "", &["update"]) })
+        },
+    );
+    let lines = std::iter::once(setting("version", "wisp", &says, update, l))
+        .chain(super::settings::line_of(app, "update.updateChannel", l))
+        .collect();
+    let whose = super::hand(76.0).mb(26.0);
+    vec![
+        whose,
+        part("Updates", Vec::new(), lines, l),
+        part("The wisp this window shows", Vec::new(), vec![super::here::field(app, l)], l).mb(6.0),
+    ]
+}
+
+/// Something small and muted at the end of a line.
+#[must_use]
+pub fn note(words: &str, l: &Look) -> El {
+    text(words.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap()
+}

@@ -58,6 +58,7 @@ crates/
                         interceptors, points, services, capability sets, exec tier
   wisp-store/           rusqlite: migrations per owner, entities → change feed, mutations, blobs (BLAKE3,
                         zstd), FTS5, retention, the v1 importer framework
+  wisp-view/            what a Rust client reads: the task list, its sections, a transcript (wisp tui and apps/native)
   wisp-sync/            sans-IO sync server: hello/welcome, subs, outbox, coalescing, backpressure, window
   wisp-api/             axum edge: auth, Host/Origin rules, routes from the kernel.http point, SSE, /api/cmd,
                         static bundle, /_pack, previews, OpenAPI
@@ -82,6 +83,8 @@ apps/
   web/                  the one bundle's entry
   desktop/              Tauri shell, embeds the wisp core
   grid/                 wisp Grid in Rust
+  native/               the native app for the desktop, iPhone and Android (Rune, ADR-0226): its own cargo workspace,
+                        a sync client of any wisp; not in a release yet
 mobile/                 the phone apps (Capacitor, ADR-0065): android/ (Java, sshj), ios/ (Swift, Citadel), web/ (@wisp/mobile);
                         ship the bundle, their own frontend
 npm/                    the wisp-agents launcher and its binaries (versions of wisp-agents, ADR-0094)

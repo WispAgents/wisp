@@ -12,5 +12,8 @@
   <true/>
   <key>com.apple.security.cs.allow-dyld-environment-variables</key>
   <true/>
+  <!-- Dictate: the app opens the microphone itself, and the hardened runtime refuses it without this. -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
 </dict>
 </plist>

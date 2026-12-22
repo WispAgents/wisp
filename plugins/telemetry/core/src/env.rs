@@ -45,7 +45,9 @@ pub fn feedback_available(env: &Env) -> bool {
 
 /// Which shell wisp runs in, as v1 reported it.
 pub fn shell_of(env: &Env) -> &'static str {
-    if get(env, "WISP_DESKTOP") == Some("tauri") {
+    if get(env, "WISP_DESKTOP") == Some("native") {
+        "native"
+    } else if get(env, "WISP_DESKTOP") == Some("tauri") {
         "tauri"
     } else if get(env, "WISP_GRID_URL").is_some_and(|v| !v.is_empty()) {
         "grid"

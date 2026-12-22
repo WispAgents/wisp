@@ -13,6 +13,18 @@ test('rust-layers: plugins use other plugins through -api only; api ↛ core ↛
   ]);
 });
 
+test("rust-layers: wisp-view, what the frontends share, reads a plugin's api and nothing under it", async () => {
+  const root = writeTree(
+    new Map([
+      ['Cargo.toml', '[workspace]\nmembers = ["crates/*", "plugins/*/*"]\n'],
+      ['crates/wisp-view/Cargo.toml', '[package]\nname = "wisp-view"\n[dependencies]\nwisp-git-api = { path = "../../plugins/git/api" }\nwisp-git-core = { path = "../../plugins/git/core" }\n'],
+      ['plugins/git/api/Cargo.toml', '[package]\nname = "wisp-git-api"\n'],
+      ['plugins/git/core/Cargo.toml', '[package]\nname = "wisp-git-core"\n'],
+    ]),
+  );
+  assert.deepEqual(await run(rustLayers, root), ['crates/wisp-view/Cargo.toml:5 rust-layers']);
+});
+
 test('rust-sans-io: core crates take no IO dependency and call no fs, net, process or clock outside tests', async () => {
   assert.deepEqual(await run(rustSansIo, fixture('rust')), [
     'plugins/git/core/Cargo.toml:5 rust-sans-io', // tokio

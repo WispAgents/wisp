@@ -1,0 +1,72 @@
+# wisp as a native app (ADR-0226): one Rune app for the desktop, iPhone and Android, a sync client of any wisp like the
+# TUI. Its own workspace, as desktop/src-tauri is: Rune is a large, pinned git dependency the server's build never needs.
+[workspace]
+
+[package]
+name = "wisp-native"
+description = "wisp's native app for the desktop and phones, drawn with Rune"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+# pre-release: one pinned rev for every Rune line, bumped on purpose in its own PR
+rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767", default-features = false, features = ["code-editor", "markdown", "menu", "syntax"] }
+# the system's own notifications, from the same repository and rev
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
+serde_json = "1"
+# blocking HTTP on the app's own threads (the stream and the commands), so the app carries no async runtime of its own
+ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
+# schedules said in words
+wisp-automations-api = { path = "../../plugins/automations/api" }
+# git's changes as the wisp sends them, and the key a run of lines is known by
+wisp-devices-core = { path = "../../plugins/devices/core" }
+wisp-git-api = { path = "../../plugins/git/api" }
+wisp-git-core = { path = "../../plugins/git/core" }
+wisp-protocol = { path = "../../crates/wisp-protocol" }
+wisp-runtime-api = { path = "../../plugins/runtime/api" }
+wisp-stuff-api = { path = "../../plugins/stuff/api" }
+# what a token looks like: an app never reads one
+wisp-envmask = { path = "../../crates/wisp-envmask" }
+wisp-sync = { path = "../../crates/wisp-sync" }
+wisp-view = { path = "../../crates/wisp-view" }
+# a passkey nobody can guess (in the tree already, for TLS)
+getrandom = "0.4"
+# the Shell tab's screen: what a program's bytes leave on it
+vt100 = "0.18.1"
+
+# the Preview tab's page, in the system's own web view (the desktop app's: same crate, same version). On Linux it needs
+# GTK in the window's process, so there the page opens in the browser.
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))'.dependencies]
+wry = "0.57.1"
+
+# the microphone (Dictate). On Linux a program every desktop has (PipeWire's, PulseAudio's or ALSA's own) records instead,
+# so building needs no sound headers there.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+cpal = "0.18.2"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# the workspace's own rules (../../Cargo.toml): this one can't inherit them
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+must_use_candidate = "allow"
+similar_names = "allow"
+# a view reads its state, its look and its transaction as `s`, `l` and `tx`, as Rune's own docs do
+many_single_char_names = "allow"
+
+[profile.release]
+lto = "thin"
+strip = true

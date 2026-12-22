@@ -45,6 +45,11 @@
         "readOnly": true
       },
       {
+        "id": "git.picture",
+        "title": "A picture that changed, before and now",
+        "readOnly": true
+      },
+      {
         "id": "git.revert",
         "title": "Put a file or hunk back as the base had it"
       },

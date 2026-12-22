@@ -83,6 +83,7 @@ mod tests {
             setup: None,
             bin: None,
             browser: wisp_runtime_api::harness::browser::BrowserSupport::default(),
+            variants: Vec::new(),
         }
     }
 

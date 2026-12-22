@@ -1,0 +1,655 @@
+//! The screens. Each takes the state and returns what to draw; every number is the mock's.
+
+mod adding;
+pub mod agents;
+mod answers;
+pub mod ask;
+mod auto;
+mod autopick;
+pub mod autos;
+pub mod blocks;
+pub mod boxes;
+pub mod check;
+mod cloud;
+mod computers;
+mod connect;
+mod context;
+pub mod cover;
+pub mod crew;
+pub mod desk;
+mod device;
+pub mod ends;
+pub mod file;
+pub mod films;
+pub mod find;
+mod flip;
+pub mod here;
+pub(crate) mod hint;
+pub mod home;
+mod leaves;
+mod lens;
+pub mod lists;
+mod machine;
+mod member;
+mod memory;
+mod messages;
+pub mod notes;
+pub mod panel;
+pub mod parts;
+pub mod picker;
+pub mod pics;
+mod piece;
+mod plugins;
+pub mod preview;
+pub mod prompt;
+mod remarks;
+pub mod review;
+pub mod rich;
+mod rounds;
+pub mod runs;
+mod saved;
+pub mod seek;
+pub mod sender;
+mod settings;
+mod setup;
+mod share;
+pub mod shell;
+pub mod side;
+mod sides;
+mod spend;
+pub mod stuff;
+pub mod task;
+pub mod team;
+mod trace;
+pub mod trees;
+pub mod used;
+pub mod vault;
+pub mod versus;
+pub mod watch;
+mod ways;
+pub mod work;
+
+use rune::{Beat, Cx, Easing, El, Icon, Sequence, Spring, TextStyle, col, el, icon, row, text};
+use serde_json::Value;
+use wisp_view::model::{s, updated};
+
+use crate::icons;
+use crate::state::{App, Page, now_ms};
+use crate::theme::{self, Theme};
+
+/// Below this width it's a phone: one page at a time, the list in a drawer, finger-sized rows.
+pub const PHONE: f32 = 760.0;
+/// The reading column.
+pub const COLUMN: f32 = 696.0;
+
+/// What a screen needs besides the state.
+#[derive(Clone, Copy)]
+pub struct Look {
+    pub t: Theme,
+    pub phone: bool,
+    pub width: f32,
+    /// how wide what you read is
+    pub col: f32,
+    /// how much of it the sidebar takes: nothing when it's away, or on a phone
+    pub side: f32,
+    /// what the window's own buttons take of the bar, at its start and its end
+    pub lead: f32,
+    pub trail: f32,
+    pub height: f32,
+    pub top: f32,
+    pub bottom: f32,
+}
+
+impl Look {
+    /// What a page's bar leaves free at its start when the sidebar is away: the window's buttons and the one that
+    /// brings it back.
+    #[must_use]
+    pub fn inset(&self) -> f32 {
+        if self.phone || self.side > 0.0 { 0.0 } else { self.lead + 40.0 }
+    }
+
+    /// For a bar with something before it, which left that room already.
+    #[must_use]
+    pub fn led(&self) -> Self {
+        Self { side: self.side.max(1.0), ..*self }
+    }
+}
+
+/// The window's own top bar, which the page draws.
+pub const BAR: f32 = 52.0;
+
+pub use auto::ASKING;
+
+/// A box over the page with something of its own in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Card {
+    /// a small app or a video of an answer
+    Mini,
+    /// the code a phone scans
+    Phone,
+    /// the kinds of place a sandbox runs
+    Dest,
+    /// the other agents there are
+    Registry,
+    /// a grid's sign-in, waiting for its page
+    Grid,
+    /// the files of the task's folder
+    Files,
+    /// what a judge did
+    Check,
+    /// a doc of My Stuff, whole
+    Reader,
+    /// an app to be made
+    Make,
+    /// a task's links
+    Share,
+    /// what a task's first request held
+    Started,
+    /// what a task took
+    Used,
+    /// a member's face
+    Face,
+    /// a project to add
+    Adding,
+    /// what a setup file would change
+    Setup,
+    /// what settled tasks leave behind
+    Leaving,
+    /// 1Password's items
+    Vault,
+    /// a factory's rounds
+    Rounds,
+    /// what a name in a file is
+    Hint,
+}
+
+/// The page you are on.
+fn page(app: &App, l: &Look) -> El {
+    match &app.page {
+        p if !app.loaded && !matches!(p, Page::Settings(_)) => here::view(app, l),
+        Page::Home => home::view(app, l),
+        Page::New => home::new_task(app, l),
+        Page::Task(id) => task::view(app, id, l),
+        Page::Launch(id) => boxes::page(app, id, l),
+        Page::Crew => crew::view(app, l),
+        Page::Member(id) => crew::member(app, id, l),
+        Page::Scheduled => autos::view(app, l),
+        Page::Settings(p) => settings::view(app, *p, l),
+        Page::Versus(g) => versus::view(app, g, l),
+        Page::Trace(t, r) => trace::view(app, t, r, l),
+        Page::Later => lists::later(app, l),
+        Page::Settled => lists::settled(app, l),
+        Page::Repo(p) => saved::repo(app, p, l),
+        Page::Saved(p, id) => saved::report(app, p, id, l),
+        Page::Stuff => stuff::view(app, l),
+        Page::App(id) => stuff::app(app, id, l),
+    }
+}
+
+pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    app.read_clock();
+    // a row that left with the focus must not hand it to the prompt box: E, L and N would be typed instead
+    cx.no_focus_rescue();
+    // a hand over what can be pressed; text and fields bring their own beam
+    cx.press_cursor(rune::Cursor::Pointer);
+    cx.zoom(app.drawn_at());
+    let (width, height) = cx.window_size();
+    let phone = width < PHONE;
+    app.narrow.set(phone);
+    let [top, _, bottom, _] = cx.safe_area();
+    let t = app.worn[usize::from(app.dark.unwrap_or_else(|| cx.system_dark()))];
+    app.shown_dark(t.dark);
+    let side = if phone || app.side_shut() { 0.0 } else { side::wide(app) };
+    let own = cx.chrome_insets();
+    let (lead, trail) = if phone { (0.0, 0.0) } else { (own.leading.max(4.0) + 6.0, own.trailing) };
+    let look = Look {
+        t,
+        phone,
+        width,
+        col: app.reading(width - side),
+        side,
+        lead,
+        trail,
+        height,
+        top: if phone { top } else { top.max(28.0) },
+        bottom: bottom.max(cx.keyboard_inset()),
+    };
+    let page = page(app, &look);
+    let mut root = el()
+        .w_full()
+        .h_full()
+        .fill(t.bg)
+        // a page is there at once: by itself everything new would fade in over what it replaces
+        .instant_changes()
+        .on_spellcheck(app.spells, |s: &mut App, on, _| {
+            s.spells = on;
+            s.keep();
+        })
+        // a file dropped or pasted anywhere goes with the prompt that's open
+        .on_drop_files(|s: &mut App, paths: &[std::path::PathBuf], _: &mut rune::Tx| {
+            s.dropping = 0;
+            s.attach_paths(paths);
+        })
+        .on_drop_hover(|s: &mut App, over: bool, tx: &mut rune::Tx| {
+            s.dropping = if over { tx.drag_paths().map_or(1, <[_]>::len) } else { 0 }
+        })
+        .on_paste_content(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| {
+            s.pasted(c);
+        });
+    if look.side > 0.0 {
+        root = root.child(side::view(app, &look));
+    }
+    root = root.child(col().key("page").grow(1.0).min_w(0.0).h_full().child(page));
+    if !phone {
+        root = root.child(side::fold(&look));
+    }
+    if phone && app.drawer {
+        root = root.child(
+            el().key("veil")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(rune::Color::BLACK.alpha(0.45))
+                .on_press(|s: &mut App| s.drawer = false),
+        );
+        root = root.child(side::view(app, &look).absolute(0.0, 0.0));
+    }
+    root = root.children(crew::beside(app, &look));
+    root = root.children(flip::view(app, &look));
+    root = root.children(remarks::bar(app, &look));
+    if app.noting.is_some() {
+        root = root.child(scrim(App::drop_note));
+    }
+    root = root.children(remarks::writer(app, &look));
+    if let Some(p) = app.pop {
+        root = root.child(scrim(App::close_pop)).child(picker::view(app, p, &look));
+    } else if let Some(x) = &app.suggest {
+        root = root.child(picker::offered(x, &look));
+    }
+    if let Some(id) = &app.back {
+        let bar = phone || app.page != Page::Task(id.clone()) || !works(app, id);
+        root = root.child(scrim(|s: &mut App| s.back = None)).child(back_menu(id, bar, &look));
+    }
+    if app.find.is_some() {
+        root = root.child(find::view(app, &look));
+    }
+    if let Some(a) = &app.ask {
+        root = root.child(ask::view(app, a, &look));
+    }
+    root = root.children(card(app, &look));
+    if let Some(k) = &app.keys_of {
+        root = root.child(agents::keys(app, k, &look));
+    }
+    if let Some(w) = &app.login {
+        root = root.child(agents::login(app, w, &look));
+    }
+    if let Some(x) = &app.sheet {
+        root = root.child(desk::view(app, x, &look));
+    }
+    if let Some(k) = &app.zoom {
+        root = root.child(pics::whole(app, k, &look));
+    }
+    root.children(lens::offers(app, || cx.caret("editor"), &look)).children(said(app, &look)).children(system_menu(app, &look))
+}
+
+/// A menu on a system that draws none (Linux), as the system's own would be: the same items, keys and answers.
+fn system_menu(app: &App, l: &Look) -> Vec<El> {
+    let mut over = Vec::new();
+    if let Some(req) = &app.menu {
+        rune_kit::Menu::from_popup_menu("menu", req, |s: &mut App, picked, tx: &mut rune::Tx| {
+            s.menu = None;
+            tx.resolve_popup_menu(picked);
+        })
+        .build(&crate::kit(&l.t), &mut over);
+    }
+    over
+}
+
+/// What the app says over the page: where files held over the window would go, else what just happened.
+fn said(app: &App, l: &Look) -> Option<El> {
+    if app.dropping == 0 {
+        return (!app.toasts.is_empty()).then(|| toasts(&app.toasts, docked(app, l), app.pop.is_some(), l));
+    }
+    let what = if app.dropping == 1 { "it" } else { "them" };
+    let text =
+        if app.page == Page::Stuff { format!("Drop {what} to keep in My Stuff") } else { format!("Drop {what} to send with your message") };
+    let held = crate::toasts::Toast { n: 0, text, undo: None, until: std::time::Instant::now() };
+    Some(toasts(&[held], docked(app, l), false, l))
+}
+
+/// The card that's open over the page.
+fn card(app: &App, look: &Look) -> Option<El> {
+    Some(match app.card? {
+        Card::Mini => rich::mini(app, look),
+        Card::Phone => computers::phone(app, look),
+        Card::Dest => computers::providers(app, look),
+        Card::Registry => auto::registry(app, look),
+        Card::Grid => cloud::waiting(app, look),
+        Card::Check => check::view(app, look),
+        Card::Hint => hint::view(app, look),
+        Card::Rounds => rounds::view(app, look),
+        Card::Started => context::view(app, look),
+        Card::Used => used::view(app, look),
+        Card::Reader => stuff::reader(app, look),
+        Card::Face => member::make_over(app, look),
+        Card::Share => share::view(app, look),
+        Card::Make => stuff::make(app, look),
+        Card::Adding => adding::view(app, look),
+        Card::Setup => setup::plan(app, look),
+        Card::Leaving => leaves::view(app, look),
+        Card::Vault => vault::pick(app, look),
+        Card::Files => file::finder(app, look),
+    })
+}
+
+/// A right click on it offers what the task can do.
+#[must_use]
+pub fn with_menu(e: El, id: &str) -> El {
+    let id = id.to_owned();
+    e.on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.open_task_menu(&id, at, tx))
+}
+
+/// Catches the press that closes what's open over the page.
+pub fn scrim(close: impl Fn(&mut App) + 'static) -> El {
+    el().key("scrim")
+        .label("Close")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .cursor(rune::Cursor::Default)
+        .on_press(move |s: &mut App| close(s))
+}
+
+/// A small list over the page.
+#[must_use]
+pub fn menu(key: &str, w: f32, l: &Look) -> El {
+    col().key(key).role("menu").w(w).padding(6.0).radius(12.0).fill(l.t.bg).border(1.0, l.t.line).shadow(12.0, 36.0, l.t.shade)
+}
+
+/// When a task saved for later comes back.
+fn works(app: &App, id: &str) -> bool {
+    app.task(id).is_some_and(|t| s(t, "state") == "running")
+}
+
+fn back_menu(id: &str, bar: bool, l: &Look) -> El {
+    let mut m = menu("back-menu", 210.0, l).child(text("Bring it back").font(theme::SMALL_B).color(l.t.mut_).px(10.0).py(6.0));
+    for (i, (b, name)) in crate::clock::BACKS.iter().enumerate() {
+        let (id, b) = (id.to_owned(), *b);
+        m = m.child(prompt::option(&format!("back-{i}"), name, None, false, l).on_press(move |s: &mut App| s.park(&id, b)));
+    }
+    let own = id.to_owned();
+    m = m.child(prompt::option("back-at", "Another time…", None, false, l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
+        s.back = None;
+        s.park_at(&own, tx);
+    }));
+    if bar {
+        return m.anchored(format!("later-{id}"), rune::Side::Top, rune::Align::Start, 6.0);
+    }
+    // while it works its foot has no such button
+    m.anchored("more", rune::Side::Bottom, rune::Align::End, 6.0)
+}
+
+/// The open task's prompt box is on the screen, with what stands over it: that can be a line or six.
+fn docked(app: &App, l: &Look) -> bool {
+    let Page::Task(id) = &app.page else { return false };
+    app.task(id).is_some_and(|t| !crate::term::in_terminal(t))
+        && !(app.panel.tab.is_some() && (l.phone || panel::wide(app, l.width - l.side)))
+}
+
+/// Over the box on a phone's open task, the newest nearest to it. Everywhere else at the top, off what you read.
+fn toasts(all: &[crate::toasts::Toast], docked: bool, over: bool, l: &Look) -> El {
+    let over = over || !l.phone || !docked;
+    let mut each: Vec<El> = all.iter().map(|t| toast_view(t, l)).collect();
+    if over {
+        each.reverse();
+    }
+    let r = col().key("toasts").gap(8.0).items_center().children(each);
+    if !over {
+        return r.anchored("dock", rune::Side::Top, rune::Align::Center, 10.0);
+    }
+    let y = l.top + if l.phone { 6.0 } else { 5.0 };
+    let place = row().key("toast-place").absolute(l.side, y).w(l.width - l.side).h(240.0).justify_center().items_start();
+    place.child(r).animated_changes()
+}
+
+fn toast_view(toast: &crate::toasts::Toast, l: &Look) -> El {
+    let n = toast.n;
+    let mut r = row()
+        .key(format!("toast-{n}"))
+        .role("status")
+        .center_y()
+        .gap(18.0)
+        .px(16.0)
+        .py(11.0)
+        .min_h(42.0)
+        .radius(10.0)
+        .max_w((l.width - l.side - 32.0).min(l.col))
+        .fill(l.t.ink)
+        .shadow(6.0, 24.0, l.t.shade)
+        .child(text(toast.text.clone()).font(theme::ROW).color(l.t.bg).wrap().max_lines(4).shrink().min_w(0.0));
+    if toast.undo.is_some() {
+        r = r.child(text("Undo").key("undo").role("button").font(theme::ROW_B).color(l.t.bg).on_press(move |s: &mut App| s.undo_one(n)));
+    }
+    r.motion(Spring::new(0.25, 0.0))
+}
+
+#[must_use]
+pub fn ic(i: &'static Icon, size: f32, c: rune::Color) -> El {
+    icon(i, size).color(c)
+}
+
+/// A square button that is only an icon; `label` is what a screen reader says.
+#[must_use]
+pub fn icon_button(key: &str, i: &'static Icon, label: &str, l: &Look) -> El {
+    let side = if l.phone { 44.0 } else { 34.0 };
+    el().key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .size(side, side)
+        .center()
+        .radius(8.0)
+        .hover_fill(l.t.hov)
+        .child(ic(i, 17.0, l.t.mut_))
+}
+
+/// A worded button: quiet, or filled for the one thing to do.
+#[must_use]
+pub fn button(key: &str, label: &str, main: bool, l: &Look) -> El {
+    let fg = if main { l.t.on_main } else { l.t.ink };
+    pressable(key, label, main, l).child(text(label.to_owned()).font(theme::ROW_B).color(fg))
+}
+
+/// A button's shape, for one that holds more than its word.
+#[must_use]
+pub fn pressable(key: &str, label: &str, main: bool, l: &Look) -> El {
+    let bg = if main { l.t.main } else { l.t.up };
+    let b = row()
+        .key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .h(if l.phone { 44.0 } else { 34.0 })
+        .px(14.0)
+        .gap(9.0)
+        .center()
+        .radius(8.0)
+        .fill(bg);
+    if main { b } else { b.hover_fill(l.t.hov) }
+}
+
+#[must_use]
+pub fn key_hint(k: &str, l: &Look) -> El {
+    // for the eyes: read aloud, a letter after each name says nothing
+    text(k.to_owned()).font(theme::SMALL).color(l.t.mut_).a11y_hidden()
+}
+
+/// What a task's mark says, for who can't see it: the same choices as `dot`.
+#[must_use]
+pub fn stands(t: &Value) -> &'static str {
+    match s(t, "state") {
+        "running" | "starting" | "queued" => "working",
+        "waiting" | "asking" => "needs you",
+        "error" if home::halted_by_you(t) => "stopped",
+        "error" => "failed",
+        _ if wisp_view::sections::waiting(t) => "waiting",
+        "review" if s(t, "status") == "failed" => "failed",
+        "review" if home::stuck(t) => "needs you",
+        "review" if wisp_view::sections::truthy(t, "stopped") => "stopped",
+        "review" => "finished",
+        _ => "settled",
+    }
+}
+
+/// The lines it added and took away, as they're written beside it.
+#[must_use]
+pub fn lines_said(t: &Value) -> Option<String> {
+    let n = |k: &str| t.pointer(k).and_then(Value::as_i64).unwrap_or(0);
+    let some = |mark: &str, n: i64| (n > 0).then(|| format!("{mark}{n}"));
+    let all: Vec<String> = [some("+", n("/changed/plus")), some("\u{2212}", n("/changed/minus"))].into_iter().flatten().collect();
+    (!all.is_empty()).then(|| all.join(" "))
+}
+
+/// A task's line read aloud: its name, how it stands, when.
+#[must_use]
+pub fn aloud(t: &Value, title: &str) -> String {
+    format!("{title}, {}, {}", stands(t), ago(updated(t)))
+}
+
+/// The one mark a task has, a shape of its own for each as well as a colour: a full dot asks, a turning ring works, a tick
+/// finished, a cross failed, a square you stopped, a hollow ring waits by itself.
+#[must_use]
+pub fn dot(t: &Value, l: &Look) -> El {
+    match s(t, "state") {
+        "running" | "starting" | "queued" => ring(12.0, l),
+        "waiting" | "asking" => mark(l.t.ask),
+        "error" if home::halted_by_you(t) => halted(l),
+        "error" => sign(&icons::X, l.t.bad),
+        _ if wisp_view::sections::waiting(t) => el().size(12.0, 12.0).center().child(el().size(9.0, 9.0).radius(4.5).border(1.6, l.t.mut_)),
+        "review" if s(t, "status") == "failed" => sign(&icons::X, l.t.bad),
+        "review" if home::stuck(t) => mark(l.t.ask),
+        // you stopped it: nothing finished, and nothing asks
+        "review" if wisp_view::sections::truthy(t, "stopped") => halted(l),
+        "review" => sign(&icons::CHECK, l.t.fin),
+        _ => mark(l.t.line),
+    }
+}
+
+/// Something is going on: a ring with a gap, turning.
+#[must_use]
+pub fn ring(size: f32, l: &Look) -> El {
+    static TURN: [Beat; 2] = [Beat::new(0.0).easing(Easing::LINEAR), Beat::new(1.1).rotate(std::f32::consts::TAU).easing(Easing::LINEAR)];
+    el().size(size, size)
+        .child(ic(&icons::RING, size, l.t.run).key("ring").sequence(Sequence::new(&TURN).repeating().fps(24.0)).a11y_hidden())
+}
+
+/// wisp's handwritten w, `w` points wide.
+#[must_use]
+pub fn hand(w: f32) -> El {
+    el().size(w, (w * 380.0 / 664.0).round()).center().a11y_hidden().child(rune::icon(icons::mark(), w))
+}
+
+/// A state drawn as a small sign.
+fn sign(i: &'static Icon, c: rune::Color) -> El {
+    el().size(12.0, 12.0).center().child(ic(i, 13.0, c))
+}
+
+fn halted(l: &Look) -> El {
+    el().size(12.0, 12.0).center().child(el().size(8.0, 8.0).radius(1.5).fill(l.t.mut_))
+}
+
+#[must_use]
+pub fn mark(c: rune::Color) -> El {
+    el().size(12.0, 12.0).center().child(el().size(8.0, 8.0).radius(4.0).fill(c))
+}
+
+/// A box to type in that grows with its words up to `most`, then scrolls: a field alone would draw past its edge.
+pub fn tall(key: &str, most: f32, field: El) -> El {
+    col().key(key.to_owned()).w_full().max_h(most).shrink_by(0.0).scroll(rune::ScrollSpec::default()).child(field)
+}
+
+/// How long ago, as short as it gets: now, 4m, 3h, 2d.
+#[must_use]
+pub fn ago(at: i64) -> String {
+    let m = (now_ms() - at).max(0) / 60_000;
+    match m {
+        0 => "now".to_owned(),
+        1..60 => format!("{m}m"),
+        60..1440 => format!("{}h", m / 60),
+        _ => format!("{}d", m / 1440),
+    }
+}
+
+#[must_use]
+pub fn when(t: &Value, l: &Look) -> El {
+    text(ago(updated(t))).font(theme::SMALL.features("'tnum' 1")).color(l.t.mut_)
+}
+
+#[must_use]
+pub fn plus_minus(t: &Value, l: &Look) -> Option<El> {
+    let n = |k: &str| t.pointer(k).and_then(Value::as_i64).unwrap_or(0);
+    let (a, d) = (n("/changed/plus"), n("/changed/minus"));
+    (a + d > 0).then(|| counts(a, d, l))
+}
+
+/// Lines added and taken away; none of one is left out.
+pub fn counts(a: impl std::fmt::Display, d: impl std::fmt::Display, l: &Look) -> El {
+    let some = |mark: &str, n: String| (n != "0").then(|| format!("{mark}{n}"));
+    let (a, d) = (a.to_string(), d.to_string());
+    row()
+        .gap(6.0)
+        .shrink_by(0.0)
+        .children(some("+", a).map(|x| text(x).font(theme::CODE).color(l.t.fin).nowrap()))
+        .children(some("\u{2212}", d).map(|x| text(x).font(theme::CODE).color(l.t.bad).nowrap()))
+}
+
+/// A page's scrolling middle, its text in one reading column.
+#[must_use]
+pub fn column(key: &str, inner: El, l: &Look) -> El {
+    let pad = if l.phone { 18.0 } else { 24.0 };
+    // what goes on below fades out before the box under it
+    col().key(key).grow(1.0).min_h(0.0).w_full().scroll(rune::ScrollSpec::default()).clip_fade(0.0, 0.0, 0.0, 22.0).child(
+        row()
+            .w_full()
+            .justify_center()
+            .child(inner.w_full().max_w(COLUMN + pad * 2.0).px(pad).pt(if l.phone { 10.0 } else { 26.0 }).pb(40.0)),
+    )
+}
+
+/// The bar over a page: on phones the way to the list, then the title and its actions.
+#[must_use]
+pub fn header(title: Option<&str>, under: Option<String>, actions: Vec<El>, l: &Look) -> El {
+    let mut r = row()
+        .key("header")
+        .window_drag()
+        .w_full()
+        .center_y()
+        .gap(8.0)
+        .pl(if l.phone { 8.0 } else { l.inset().max(24.0) })
+        .pr(if l.phone { 8.0 } else { 24.0 + l.trail })
+        .pt(if l.phone { l.top } else { 0.0 })
+        .min_h(if l.phone { BAR + l.top } else { BAR });
+    if l.phone {
+        r = r.child(icon_button("nav", &icons::MENU, "Tasks", l).on_press(|s: &mut App| s.drawer = true));
+    }
+    r = r.child(text(title.unwrap_or_default().to_owned()).font(theme::HEAD).color(l.t.ink).shrink().truncate());
+    // the title is the last to give way
+    // a letter or two of it says nothing
+    #[allow(clippy::cast_precision_loss)] // letters in a line
+    let long = |x: &str, w: f32| x.chars().count() as f32 * w;
+    let left = l.width - l.side - 260.0 - long(title.unwrap_or_default(), 8.4);
+    if let Some(u) = under.filter(|u| !l.phone && left > long(u, 6.6).min(90.0)) {
+        r = r.child(text(u).font(theme::SMALL).color(l.t.mut_).pl(4.0).shrink_by(400.0).min_w(0.0).truncate());
+    }
+    r = r.child(el().grow(1.0));
+    r.children(actions)
+}
+
+/// The same, for an answer's words: they can be selected, to copy or to comment on.
+pub fn reads(key: &'static str, body: impl Into<String>, style: TextStyle, c: rune::Color) -> El {
+    words(key, body, style, c).selectable(true)
+}
+
+pub fn words(key: &'static str, body: impl Into<String>, style: TextStyle, c: rune::Color) -> El {
+    text(body.into()).key(key).font(style).color(c).wrap().w_full()
+}

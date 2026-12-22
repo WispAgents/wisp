@@ -1,0 +1,1938 @@
+//! What the app holds and what happens to it. Server data only changes when the wisp says so ([`App::poll`]); the one
+//! exception is a task you settle or save for later, which leaves at once and comes back if the wisp refuses.
+
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use rune::{TextEdit, Waker};
+use serde_json::{Value, json};
+use wisp_protocol::{Change, EntityOp};
+use wisp_runtime_api::feed::{Prefs, Row};
+use wisp_runtime_api::feed_reduce::Reducer;
+use wisp_runtime_api::feed_words::LiveText;
+use wisp_sync::client::State as Conn;
+use wisp_view::model::{Tasks, Transcript, s};
+use wisp_view::sections::{Section, project_of_row};
+
+use crate::beside::take_in;
+use crate::clock::{self, Back, back_at};
+use crate::compose::{Extra, File, Place, lower};
+use crate::far::Far;
+use crate::find::Find;
+use crate::link::{For, Link, News};
+use crate::panel::Panel;
+
+const NOTIFY: &str = "settings.notify";
+
+/// A setting's row says on.
+fn on(v: &Value) -> bool {
+    let v = v.get("value").unwrap_or(v);
+    *v == true || *v == "on"
+}
+
+/// How long a toast (and its Undo) stays.
+pub(crate) const TOAST: Duration = Duration::from_secs(6);
+
+/// The sidebar on a desktop: how wide, and whether it's put away.
+#[derive(Debug, Default)]
+pub struct Nav {
+    pub shut: bool,
+    /// as wide as it was dragged
+    pub w: Option<i64>,
+    /// shown while pointing at a page, which puts it away by itself
+    pub peek: bool,
+    /// the panel before pointing began
+    pub before: Option<(Option<crate::panel::Tab>, Option<f32>)>,
+    /// the crew member whose tasks alone are in the sidebar
+    pub only: Option<String>,
+    /// whose card is open beside their face, whose should be, and when that's settled
+    pub card: Option<String>,
+    pub want: Option<(Option<String>, std::time::Instant)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Page {
+    #[default]
+    Home,
+    New,
+    Task(String),
+    /// a task whose sandbox is still coming up
+    Launch(String),
+    Crew,
+    /// a crew member, by id
+    Member(String),
+    Scheduled,
+    /// the runs of one job, side by side
+    Versus(String),
+    /// a workflow's run from the inside: its task, and the run
+    Trace(String, String),
+    Later,
+    Settled,
+    /// what agents did in a project, as its repo keeps it, and one of those tasks
+    Repo(String),
+    Saved(String, String),
+    /// what you and your agents kept, and one of its apps
+    Stuff,
+    App(String),
+    Settings(crate::settings::Part),
+}
+
+/// Which small list is open over the prompt box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pop {
+    Agent,
+    Mode,
+    Project,
+    Place,
+    /// what can go with a prompt
+    Plus,
+    Team,
+    /// other agents on the same job, to pick the better
+    Also,
+    /// the same job twice, one thing changed
+    Ways,
+    /// other folders it may work in
+    Folders,
+    When,
+    Issue,
+    /// what it works until, and who says so
+    Goal,
+}
+
+#[derive(Debug, Clone)]
+pub struct Agent {
+    pub id: String,
+    pub name: String,
+    pub models: Vec<(String, String)>,
+    /// what each model is for, in the same order
+    pub hints: Vec<String>,
+    /// installed, but nobody is signed in
+    pub out: bool,
+    /// how hard it can think, least first
+    pub efforts: Vec<String>,
+    /// what a second run of the same job can change (`subagentModel`, `skills`)
+    pub varies: Vec<String>,
+}
+
+/// What the next prompt runs on. Empty: the wisp's own default.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Pick {
+    pub agent: String,
+    pub model: String,
+    pub mode: String,
+    pub effort: String,
+    pub project: String,
+    /// which of its accounts; empty: the saved one, or the next when that's at its limit
+    pub account: String,
+}
+
+/// One line of the sidebar's list.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Side {
+    Project(String),
+    Task(String),
+}
+
+/// How many tasks you left stay whole in memory.
+const KEPT: usize = 8;
+
+/// A turn as it's drawn, worked out once per change rather than once per frame.
+#[derive(Debug)]
+pub struct Turn {
+    pub id: String,
+    pub idx: i64,
+    pub prompt: String,
+    pub who: crate::sender::Who,
+    pub by: By,
+    pub status: String,
+    /// its steps as rows, worked out when it first comes on screen: opening a long task reads only what you see
+    feed: OnceCell<(Reducer, Vec<Row>)>,
+    /// the answer's own words, its `wisp` blocks taken out
+    pub answer: String,
+    pub blocks: Vec<Value>,
+    /// what it changed, file by file, where its agent said so
+    pub changes: Vec<Value>,
+    pub edits: OnceCell<Vec<crate::edits::Edited>>,
+    /// what its small apps kept, by block
+    pub apps: serde_json::Map<String, Value>,
+    /// pictures and files that went with the prompt
+    pub sent: Vec<Value>,
+    pub took: Option<i64>,
+    /// tokens read, from the cache too, and written
+    pub tokens: i64,
+    pub ends: crate::ends::Ends,
+    /// what its first request held, when that's kept
+    pub context: Value,
+}
+
+/// What a prompt ran on: shown under it while the pointer is on it.
+#[derive(Debug, Clone, Default)]
+pub struct By {
+    pub agent: String,
+    pub model: String,
+    pub at: i64,
+}
+
+#[allow(clippy::struct_excessive_bools)] // each is its own switch on the screen, never a state together
+pub struct App {
+    pub link: Link,
+    pub waker: Option<Waker>,
+    /// a trigger's form that waited for a connector's events: the connector, and the trigger it changes
+    /// Words came into the box by themselves: the caret goes there on the next look.
+    pub to_prompt: bool,
+    pub next_form: Option<(String, Option<(String, Value)>)>,
+    /// a task's prompt, to be kept as a saved one
+    pub next_recipe: Option<Value>,
+    /// the other computers, by their id here, and the ones that are awake
+    pub machines: Vec<Value>,
+    pub far: BTreeMap<String, Far>,
+    pub conn: Conn,
+    /// the first list came: before it, nothing is said about there being no tasks
+    pub loaded: bool,
+    /// the judge's run on screen: its task and its id
+    pub check: Option<(String, String)>,
+    /// the minute the words on screen were written in
+    pub minute: i64,
+    pub tasks: Tasks,
+    /// ids by section, in order (worked out when the list changes)
+    pub by: BTreeMap<Section, Vec<String>>,
+    pub side: Vec<Side>,
+    pub page: Page,
+    pub open: Option<Transcript>,
+    pub turns: Vec<Turn>,
+    /// a side discussion in the panel
+    pub beside: Option<crate::beside::Seat>,
+    /// the window has room for one page at a time
+    pub narrow: std::cell::Cell<bool>,
+    pub panel: Panel,
+    /// the open task's shell, and the app it runs
+    pub shell: Option<crate::term::Term>,
+    pub run: Option<crate::term::Term>,
+    pub room: Option<crate::term::Room>,
+    pub preview: crate::preview::Preview,
+    pub web: Option<crate::web::Web>,
+    pub stuff: crate::stuff::Shelf,
+    /// what an app to be made should do
+    pub stuff_ask: TextEdit,
+    /// the task whose links are on a card
+    pub sharing: Option<crate::share::Sharing>,
+    /// a link someone sent, in the new task's box
+    pub sent: Option<crate::share::Sent>,
+    /// what guests sent that was answered here, before the task says so
+    pub answered: BTreeSet<String>,
+    /// the app of My Stuff that runs in the window
+    pub pane: Option<crate::apps::Pane>,
+    /// what your plugins show in Settings, while it's open
+    pub pieces: Vec<crate::piece::Piece>,
+    /// the window is dark right now, whoever decided it
+    pub dark_now: std::cell::Cell<bool>,
+    /// which wisp this is, and how getting to it goes
+    pub here: crate::here::Here,
+    /// Settings has notifications on
+    pub notify: bool,
+    /// tasks to tell of, and when
+    pub due: BTreeMap<String, Instant>,
+    /// notes that were pressed: their tasks
+    pub clicked: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    pub badge: u32,
+    /// a command waiting for its task's shell to start
+    pub to_run: Option<(String, String)>,
+    /// pictures in the open task's answers, and the one shown whole
+    pub pics: crate::pics::Pics,
+    pub covers: crate::cover::Covers,
+    pub films: crate::films::Films,
+    /// the headings in the sidebar you closed
+    pub folded: BTreeSet<String>,
+    /// under each of those, how many tasks there are and whether one needs you
+    pub under: BTreeMap<String, (usize, bool)>,
+    pub zoom: Option<String>,
+    /// notes made on a page, by task, until they're sent
+    pub pins: BTreeMap<String, Vec<crate::pins::Pin>>,
+    /// the ones that went, still marked where they were made
+    pub marked: BTreeMap<String, Vec<crate::pins::Pin>>,
+    pub devices: crate::devices::Devices,
+    /// each task's helpers, by their lead's id
+    pub kids: BTreeMap<String, Vec<String>>,
+    /// the tasks open before this one, latest last: going back to one shows it at once, then its news
+    kept: Vec<(Transcript, Vec<Turn>)>,
+    pub agents: Vec<Agent>,
+    /// the check-ins that share a line, by the task that stands for them: how many, whether they show, and their key
+    /// the task this window was left on, until the first list says whether it's still there
+    pub back_to: Option<String>,
+    pub same: std::collections::HashMap<String, (usize, bool, (String, u64))>,
+    pub crew: Vec<Value>,
+    /// who hands work to whom, by member id
+    pub hands: Vec<(String, String)>,
+    /// the crew page shows that instead of the list
+    /// a member's page shows what they're about
+    pub about: bool,
+    /// a member being written or changed
+    /// the crew page's list, map or record
+    pub crew_tab: usize,
+    /// how far back the record looks, and whose is open
+    pub record_days: u32,
+    pub record_open: Option<String>,
+    /// the member whose face is on a card, and the face so far
+    pub making: Option<(String, String)>,
+    pub find_dir: crate::adding::Adding,
+    /// where the pointer last was over an answer, in the window
+    pub at: std::cell::Cell<[f32; 2]>,
+    pub lit: Option<crate::remarks::Picked>,
+    /// the turn whose first request is being looked at
+    pub started: Option<String>,
+    /// Auto said what it would run, so a pick of your own is one over it
+    pub auto_shown: bool,
+    pub noting: Option<crate::remarks::Noting>,
+    pub offers: BTreeMap<String, Vec<Value>>,
+    pub setup: crate::setup::Setup,
+    /// a task dragged over another: which, and whether it lands after it
+    pub over: Option<(String, bool)>,
+    /// what settled tasks leave, while it asks
+    pub leaving: Option<crate::leaves::Leaving>,
+    /// settled here, until the wisp has it too
+    pub(crate) settling: BTreeSet<String>,
+    /// files a member proposed that won't be kept: the offer, and which
+    pub untick: BTreeSet<(String, usize)>,
+    /// a file on its way out: its name and its words
+    pub to_save: Option<(String, String)>,
+    /// a file is about to be asked for
+    pub wants_file: bool,
+    pub plans: Vec<Value>,
+    pub settings: Vec<Value>,
+    /// each setting's row, as the wisp keeps it
+    pub conf: BTreeMap<String, Value>,
+    pub setting_q: TextEdit,
+    /// how many days back Usage looks
+    pub span: u32,
+    /// whose memory is shown
+    pub scope: String,
+    /// a long list shown whole
+    pub whole: bool,
+    /// what a project's saved tasks are looked through by
+    pub repo_q: TextEdit,
+    /// a list over the prompt box was open the last time it looked
+    pub popped: bool,
+    /// the computer a task's next message goes to, when that isn't the one it's on
+    pub moves: std::collections::HashMap<String, crate::compose::Place>,
+    /// whether messages to a working task wait their turn, for the ones where you said
+    pub queued: std::collections::HashMap<String, bool>,
+    /// long lists shown to their end, by what they're called
+    /// how many settled tasks are drawn
+    pub settled_to: usize,
+    pub longer: std::collections::BTreeSet<String>,
+    /// a box of its own over the page
+    pub card: Option<crate::ui::Card>,
+    /// the line of a list that shows more
+    pub shown: Option<String>,
+    /// the keys you gave actions, by action
+    pub keys: BTreeMap<String, String>,
+    /// the action whose next key press is its new key
+    pub taking: Option<String>,
+    /// tasks set going again a moment ago: their card has nothing left to press
+    pub trying: BTreeMap<String, (String, Instant)>,
+    /// the held run you skipped, and when that can't be undone any more
+    pub skipping: Option<(String, Instant)>,
+    /// a letter pressed outside any field, waiting to be a key or the start of a message
+    pub held: Option<crate::keys::Held>,
+    /// what's to have the keyboard, and what's to be on screen, once it's drawn
+    pub focus: Option<&'static str>,
+    pub glide: Option<(&'static str, f32)>,
+    /// its colours, light and dark, with what your trusted plugins make of them
+    pub worn: [crate::theme::Theme; 2],
+    pub reveal: Option<String>,
+    /// comments waiting to go with each task's next message
+    pub comments: BTreeMap<String, Vec<crate::review::Comment>>,
+    /// files changed and not saved, by the task they're in: there again when you come back
+    pub left: BTreeMap<String, crate::files::Opened>,
+    /// the findings you said no to, by task
+    pub gone: BTreeMap<String, BTreeSet<String>>,
+    /// lines of files with the words looked for, and the one picked
+    pub hits: Vec<Value>,
+    pub hit: usize,
+    /// a page to open in the browser
+    pub visit: Option<String>,
+    /// the task you were on before this page
+    pub before: Option<String>,
+    /// the tasks you were on, the newest first, and the list ⌃Tab steps through
+    pub visited: Vec<String>,
+    pub flip: Option<crate::flip::Flip>,
+    /// the settings being typed into
+    pub typing: BTreeMap<String, TextEdit>,
+    pub issues: Vec<Value>,
+    pub issues_say: String,
+    /// what would mend it: a connector or `gh` to sign in to
+    pub issue_fix: String,
+    /// github, linear or jira
+    pub issue_from: String,
+    /// whether Linear and Jira are connected
+    pub issue_more: [bool; 2],
+    pub find: Option<Find>,
+    pub ask: Option<crate::menus::Ask>,
+    /// a form over the page
+    pub sheet: Option<crate::desk::Sheet>,
+    /// the topics the page on screen listens to, and which of its reads each one makes old
+    pub follows: Vec<(String, String)>,
+    /// the rows of the topics it follows, by topic, kind and id
+    pub rows: BTreeMap<(String, String, String), Value>,
+    /// the computer it's for; empty: this one
+    pub login_on: String,
+    pub login: Option<crate::accounts::Login>,
+    /// an account being made: signed in to once it's there
+    pub adding: Option<crate::accounts::Login>,
+    /// the agent whose keys are shown
+    pub keys_of: Option<(String, String)>,
+    /// the name asked about in a file
+    pub hint: String,
+    /// what the file that's open means to its language
+    pub lens: crate::lens::Lens,
+    /// how many files are held over the window, about to be let go
+    pub dropping: usize,
+    /// what the pages asked the wisp for
+    pub reads: BTreeMap<String, crate::desk::Read>,
+    /// what an open task's next messages run on, once picked: its agent, model and effort
+    pub runs: BTreeMap<String, Pick>,
+    pub suggest: Option<crate::suggest::Suggest>,
+    /// each folder's files, for `@`
+    pub names: BTreeMap<String, Vec<String>>,
+    /// the names picked in each draft, with what they stand for
+    pub linked: BTreeMap<String, Vec<(String, String)>>,
+    /// the task whose way back is being picked (For later)
+    pub back: Option<String>,
+    pub pick: Pick,
+    /// an answer's small app or video, running over the task
+    pub mini: Option<crate::mini::Mini>,
+    /// what a step printed, whole or unmasked, once you asked for it: by its turn and its number
+    pub printed: BTreeMap<(String, u64), String>,
+    /// the blocks about a .env file you asked to read as they are: by their turn and place
+    pub bared: BTreeMap<(String, usize), Value>,
+    /// how a goal is checked when you don't say, as the wisp keeps it
+    pub judges: Value,
+    /// the last pick was read back
+    pub pick_kept: bool,
+    /// its project was set, by you or from your last task
+    pub picked: bool,
+    pub pop: Option<Pop>,
+    /// what's typed to find something in it
+    pub pop_q: TextEdit,
+    /// the agent whose models it shows
+    pub pop_agent: String,
+    /// its longer half is open
+    pub pop_more: bool,
+    /// one draft per place (a task's id, or "" for a new one): switching tasks keeps what you typed
+    pub drafts: BTreeMap<String, TextEdit>,
+    pub files: BTreeMap<String, Vec<File>>,
+    pub files_made: u64,
+    pub extra: Extra,
+    /// the tasks that need you, and the settled ones that come back, as they were last arranged
+    pub need: Vec<String>,
+    pub back_later: Vec<String>,
+    /// the other boxes', by whose they are
+    pub extras: BTreeMap<String, Extra>,
+    pub trace: crate::trace::Trace,
+    pub past: crate::launch::Past,
+    /// where the next task runs
+    pub place: Place,
+    pub opened: BTreeSet<(String, u64)>,
+    pub spot: crate::spot::Spot,
+    pub seek: Option<crate::seek::Seek>,
+    pub down: crate::outage::Down,
+    pub watch: Option<crate::watch::Watch>,
+    /// tasks that wait for a secret, and its name
+    pub wants: BTreeMap<String, Value>,
+    /// 1Password, open to pick a field
+    pub picking: Option<crate::vault::Picking>,
+    /// how often each task's agent had opened its page when you last looked
+    pub watch_seen: BTreeMap<String, i64>,
+    /// the prompt the pointer is on (or a finger tapped)
+    pub hover: Option<String>,
+    pub toasts: Vec<crate::toasts::Toast>,
+    pub toast_n: u64,
+    /// a field has the keyboard, so a letter is one of its words and not a key
+    pub typing_now: bool,
+    /// the task whose use is being looked at
+    pub used_of: String,
+    /// words waiting to go on the clipboard
+    pub clip: Option<String>,
+    /// phones: the list slides over the page
+    pub drawer: bool,
+    pub dark: Option<bool>,
+    /// the microphone is in the prompt box
+    pub mic: bool,
+    /// how large everything is drawn, in percent
+    pub size: i64,
+    /// words checked as you type
+    pub spells: bool,
+    /// who cleans what was said (`agent` or `agent:model`): empty, it stays as said
+    pub cleans: String,
+    /// a window of its own for one task: what it's like isn't remembered
+    pub solo: bool,
+    /// an update put a newer app here: this one goes, and opens that one when nobody else does
+    pub make_way: Option<bool>,
+    pub told: crate::bar::Asked,
+    /// a menu the system can't draw (Linux), drawn here
+    pub menu: Option<rune::PopupMenuRequest>,
+    /// Only one with a wisp behind it remembers anything: a test's or a bench's never writes over the real app's file.
+    pub keeps: bool,
+    /// when Home last asked what plans have left, and the ones put away with their reset
+    pub spared: (i64, Vec<(String, i64)>),
+    /// a dictation going on
+    pub voice: Option<crate::voice::Voice>,
+    pub nav: Nav,
+    /// the turns something came for since they were last read
+    dirty: Dirty,
+}
+
+#[derive(Debug, Default)]
+pub enum Dirty {
+    #[default]
+    No,
+    Turns(BTreeSet<String>),
+    All,
+}
+
+impl Dirty {
+    pub fn turn(&mut self, id: String) {
+        match self {
+            Self::No => *self = Self::Turns(BTreeSet::from([id])),
+            Self::Turns(t) => {
+                t.insert(id);
+            }
+            Self::All => {}
+        }
+    }
+}
+
+/// What a task put away for a while is given to say as it comes back.
+pub const SAVED: &str = "You saved this for now";
+
+/// What Undo does.
+#[derive(Clone)]
+pub enum Undo {
+    /// puts a task back as it was
+    Task(String, Value),
+    Do(std::rc::Rc<dyn Fn(&mut App)>),
+}
+
+#[must_use]
+pub fn now_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// The wisp this app talks to: `WISP_URL`, or this computer's own.
+/// The wisp to show: the one this was started with, the one last picked here, or this computer's.
+fn url(kept: &Value) -> String {
+    let set = std::env::var("WISP_URL").ok().filter(|u| !u.is_empty());
+    // `wisp --port 5000` opened this app: that one, whatever it showed last
+    let set = set.or_else(|| crate::own::asked_port().map(|_| crate::own::home()));
+    let set = set.or_else(|| Some(s(kept, "at").to_owned()).filter(|u| !u.is_empty()));
+    set.unwrap_or_else(crate::own::home).trim_end_matches('/').to_owned()
+}
+
+impl Turn {
+    pub fn edited(&self) -> &[crate::edits::Edited] {
+        self.edits.get_or_init(|| crate::edits::edited(&self.changes))
+    }
+}
+
+/// What tasks share that stand in one line: a member's check-ins, a workflow's and a factory's runs their title, the runs
+/// of one job their group.
+fn alike(t: &Value) -> Option<&str> {
+    let group = s(t, "groupId");
+    if !group.is_empty() {
+        return Some(group);
+    }
+    let ran =
+        t.get("factory").is_some_and(Value::is_object) || t.get("workflowRuns").and_then(Value::as_array).is_some_and(|r| !r.is_empty());
+    Some(s(t, "title")).filter(|x| !x.is_empty() && (ran || x.ends_with(" \u{b7} Check-in")))
+}
+
+impl App {
+    pub fn start() -> Self {
+        let kept = crate::here::kept();
+        let mut me = Self::at(&url(&kept));
+        me.dark = kept.get("dark").and_then(Value::as_bool);
+        let keys = kept.get("keys").and_then(Value::as_object).into_iter().flatten();
+        me.keys = keys.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect();
+        me.take_up(kept.get("middle").unwrap_or(&Value::Null));
+        me.past.prompts = kept.get("sent").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        let looks = |i: usize| kept.pointer(&format!("/lines/{i}")) == Some(&Value::Bool(true));
+        (me.stuff.lines, me.stuff.by_task) = (looks(0), looks(1));
+        me.mic = kept.get("mic") == Some(&Value::Bool(true));
+        me.size = kept.get("size").and_then(Value::as_i64).unwrap_or(100).clamp(80, 200);
+        me.spells = kept.get("spells") != Some(&Value::Bool(false));
+        (me.panel.look.sided, me.panel.look.quiet) = (looks(2), looks(3));
+        me.back_to = kept.get("open").and_then(Value::as_str).map(str::to_owned);
+        me.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
+        s(&kept, "cleans").clone_into(&mut me.cleans);
+        me.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        me.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
+        me.nav.w = kept.get("side").and_then(Value::as_i64);
+        me.folded = kept.get("folded").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        if let Some(id) = std::env::var(crate::here::ONE).ok().filter(|x| !x.is_empty()) {
+            (me.solo, me.nav.shut) = (true, true);
+            if let Ok(mut c) = me.clicked.lock() {
+                c.push(id);
+            }
+        }
+        me
+    }
+
+    #[must_use]
+    pub fn at(url: &str) -> Self {
+        let link = Link::open(url, &["list", "config"]);
+        let mut me = Self::with(link);
+        me.here = crate::here::Here::new(url);
+        me.keeps = true;
+        me
+    }
+
+    #[must_use]
+    #[allow(clippy::too_many_lines)] // a line for each thing it holds
+    pub fn with(link: Link) -> Self {
+        Self {
+            minute: 0,
+            check: None,
+            beside: None,
+            follows: Vec::new(),
+            rows: BTreeMap::new(),
+            login_on: String::new(),
+            login: None,
+            adding: None,
+            keys_of: None,
+            hint: String::new(),
+            lens: crate::lens::Lens::default(),
+            dropping: 0,
+            conf: BTreeMap::new(),
+            pop_q: TextEdit::new(""),
+            pop_agent: String::new(),
+            pop_more: false,
+            sheet: None,
+            reads: BTreeMap::new(),
+            narrow: std::cell::Cell::new(false),
+            link,
+            here: crate::here::Here::new(&crate::own::home()),
+            notify: false,
+            due: BTreeMap::new(),
+            clicked: std::sync::Arc::default(),
+            badge: 0,
+            waker: None,
+            to_prompt: false,
+            next_form: None,
+            next_recipe: None,
+            machines: Vec::new(),
+            far: BTreeMap::new(),
+            conn: Conn::Connecting,
+            loaded: false,
+            tasks: Tasks::default(),
+            by: BTreeMap::new(),
+            side: Vec::new(),
+            page: Page::Home,
+            open: None,
+            kept: Vec::new(),
+            turns: Vec::new(),
+            panel: Panel::default(),
+            shell: None,
+            run: None,
+            room: None,
+            preview: crate::preview::Preview::default(),
+            web: None,
+            stuff: crate::stuff::Shelf::default(),
+            stuff_ask: TextEdit::new(""),
+            sharing: None,
+            sent: None,
+            answered: BTreeSet::new(),
+            pane: None,
+            pieces: Vec::new(),
+            dark_now: std::cell::Cell::new(true),
+            pics: crate::pics::Pics::default(),
+            covers: crate::cover::Covers::default(),
+            films: crate::films::Films::default(),
+            folded: BTreeSet::new(),
+            under: BTreeMap::new(),
+            zoom: None,
+            to_run: None,
+            pins: BTreeMap::new(),
+            marked: BTreeMap::new(),
+            devices: crate::devices::Devices::default(),
+            kids: BTreeMap::new(),
+            agents: Vec::new(),
+            back_to: None,
+            same: std::collections::HashMap::new(),
+            crew: Vec::new(),
+            hands: Vec::new(),
+            about: false,
+            crew_tab: 0,
+            record_days: 30,
+            record_open: None,
+            making: None,
+            find_dir: crate::adding::Adding::default(),
+            at: std::cell::Cell::new([0.0, 0.0]),
+            lit: None,
+            started: None,
+            auto_shown: false,
+            noting: None,
+            offers: BTreeMap::new(),
+            setup: crate::setup::Setup::default(),
+            over: None,
+            leaving: None,
+            settling: BTreeSet::new(),
+            untick: BTreeSet::new(),
+            to_save: None,
+            wants_file: false,
+            plans: Vec::new(),
+            settings: Vec::new(),
+            setting_q: TextEdit::new(""),
+            span: 7,
+            scope: String::new(),
+            whole: false,
+            repo_q: TextEdit::new(""),
+            popped: false,
+            moves: std::collections::HashMap::new(),
+            queued: std::collections::HashMap::new(),
+            settled_to: crate::ui::lists::SETTLED,
+            longer: std::collections::BTreeSet::new(),
+            card: None,
+            shown: None,
+            keys: BTreeMap::new(),
+            taking: None,
+            held: None,
+            trying: BTreeMap::new(),
+            skipping: None,
+            focus: None,
+            glide: None,
+            worn: [crate::theme::Theme::of(false), crate::theme::Theme::of(true)],
+            reveal: None,
+            comments: BTreeMap::new(),
+            gone: BTreeMap::new(),
+            left: BTreeMap::new(),
+            hits: Vec::new(),
+            hit: 0,
+            visit: None,
+            before: None,
+            typing: BTreeMap::new(),
+            issues: Vec::new(),
+            issues_say: String::new(),
+            issue_fix: String::new(),
+            issue_from: "github".to_owned(),
+            issue_more: [false; 2],
+            find: None,
+            ask: None,
+            runs: BTreeMap::new(),
+            suggest: None,
+            names: BTreeMap::new(),
+            linked: BTreeMap::new(),
+            back: None,
+            pick: Pick::default(),
+            mini: None,
+            printed: BTreeMap::new(),
+            bared: BTreeMap::new(),
+            judges: Value::Null,
+            pick_kept: false,
+            picked: false,
+            pop: None,
+            drafts: BTreeMap::from([(String::new(), TextEdit::new(""))]),
+            files: BTreeMap::new(),
+            files_made: 0,
+            extra: Extra::default(),
+            need: Vec::new(),
+            back_later: Vec::new(),
+            extras: BTreeMap::new(),
+            visited: Vec::new(),
+            flip: None,
+            trace: crate::trace::Trace::default(),
+            past: crate::launch::Past::default(),
+            place: Place::Here,
+            opened: BTreeSet::new(),
+            spot: crate::spot::Spot::default(),
+            seek: None,
+            down: crate::outage::Down::default(),
+            watch: None,
+            wants: BTreeMap::new(),
+            picking: None,
+            watch_seen: BTreeMap::new(),
+            hover: None,
+            toasts: Vec::new(),
+            toast_n: 0,
+            typing_now: false,
+            used_of: String::new(),
+            clip: None,
+            drawer: false,
+            dark: None,
+            mic: false,
+            size: 100,
+            spells: true,
+            cleans: String::new(),
+            voice: None,
+            spared: (0, Vec::new()),
+            solo: false,
+            make_way: None,
+            told: crate::bar::Asked::default(),
+            menu: None,
+            keeps: false,
+            nav: Nav::default(),
+            dirty: Dirty::No,
+        }
+    }
+
+    pub fn list(&self, sec: Section) -> &[String] {
+        self.by.get(&sec).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn task(&self, id: &str) -> Option<&Value> {
+        self.tasks.rows.get(id)
+    }
+
+    /// The open task's id, or the member's, or "" anywhere else: whose draft the prompt box holds.
+    /// This page has a prompt box.
+    #[must_use]
+    pub fn writes_here(&self) -> bool {
+        matches!(self.page, Page::Home | Page::New | Page::Task(_) | Page::Member(_))
+    }
+
+    pub fn draft_key(&self) -> &str {
+        match &self.page {
+            Page::Task(id) | Page::Member(id) => id,
+            _ => "",
+        }
+    }
+
+    /// Another page. What goes with the words in a box (a goal, a time, folders) stays with that box.
+    pub fn turn_to(&mut self, page: Page) {
+        let was = self.draft_key().to_owned();
+        self.page = page;
+        if self.draft_key() != was {
+            let now = self.draft_key().to_owned();
+            let mine = self.extras.remove(&now).unwrap_or_default();
+            self.extras.insert(was, std::mem::replace(&mut self.extra, mine));
+        }
+    }
+
+    /// What a new task's command is for: the send being made, from the page it was sent from.
+    pub fn created(&self) -> For {
+        let n = self.past.n;
+        For::Created(n, self.past.sent.iter().find(|x| x.n == n).map_or_else(|| self.page.clone(), |x| x.page.clone()))
+    }
+
+    /// A task you began is there: it opens, unless you've gone on to something else by then.
+    pub fn came(&mut self, n: u64, from: &Page, id: &str) {
+        if id.is_empty() {
+            return;
+        }
+        let key = self.draft_key();
+        let writing =
+            n > 0 && (self.past.on_way.iter().any(|x| x.key == key) || self.drafts.get(key).is_some_and(|d| !d.text.trim().is_empty()));
+        if self.page == *from && !writing {
+            self.go(Page::Task(id.to_owned()));
+        } else {
+            self.say("Your task has started".to_owned());
+        }
+    }
+
+    /// Whether a name is being typed: `@` and maybe more, with nothing offered yet.
+    fn draft_ends_at(&self) -> bool {
+        self.drafts.get(self.draft_key()).and_then(|d| d.text.split_whitespace().next_back()).is_some_and(|w| w.starts_with('@'))
+    }
+
+    /// What the next message on this task runs on.
+    pub fn run_of(&self, id: &str) -> Pick {
+        if let Some(r) = self.runs.get(id) {
+            return r.clone();
+        }
+        let of = |k: &str| self.task(id).map_or_else(String::new, |t| s(t, k).to_owned());
+        Pick { agent: of("agent"), model: of("model"), mode: of("mode"), effort: of("effort"), ..Pick::default() }
+    }
+
+    /// Picks it: for the open task's next messages, or for the next new task.
+    pub fn run_on(&mut self, id: Option<&str>, agent: &str, model: &str, effort: &str) {
+        let effort = if self.agents.iter().any(|a| a.id == agent && a.efforts.iter().any(|e| e == effort)) { effort } else { "" };
+        let p = Pick { agent: agent.to_owned(), model: model.to_owned(), effort: effort.to_owned(), ..Pick::default() };
+        if let Some(id) = id {
+            self.runs.insert(id.to_owned(), p);
+        } else {
+            let account = if self.pick.agent == p.agent { std::mem::take(&mut self.pick.account) } else { String::new() };
+            self.pick = Pick { mode: self.pick.mode.clone(), project: self.pick.project.clone(), account, ..p };
+            self.pick_kept = true;
+            self.keep_pick();
+        }
+    }
+
+    /// What a file says a task runs on: for this one, so what you pick next time stays yours.
+    pub fn run_once(&mut self, agent: &str, model: &str, effort: &str) {
+        self.pick = Pick {
+            agent: agent.to_owned(),
+            model: model.to_owned(),
+            effort: effort.to_owned(),
+            mode: self.pick.mode.clone(),
+            project: self.pick.project.clone(),
+            ..Pick::default()
+        };
+        self.pick_kept = true;
+    }
+
+    pub fn draft(&mut self) -> Option<&mut TextEdit> {
+        let k = self.draft_key().to_owned();
+        Some(self.drafts.entry(k).or_insert_with(|| TextEdit::new("")))
+    }
+
+    pub fn go(&mut self, page: Page) {
+        if self.page == page {
+            self.drawer = false;
+            return;
+        }
+        if let Page::Task(id) = &self.page {
+            self.before = Some(id.clone());
+        }
+        if let Page::Task(id) = &page {
+            crate::flip::visit(&mut self.visited, id);
+        }
+        self.pieces.clear();
+        self.leave_beside();
+        self.unfollow();
+        let turns = std::mem::take(&mut self.turns);
+        if let Some(t) = self.open.take() {
+            self.put_by(t, turns);
+        }
+        self.dirty = Dirty::No;
+        self.end_design();
+        if let (Some(id), Some(f)) = (&self.before, self.panel.file.take().filter(crate::files::Opened::changed)) {
+            self.left.insert(id.clone(), f);
+        }
+        // the panel stays open where you left it, for the task you go to
+        self.panel = self.panel.next();
+        self.pics.clear();
+        self.films.clear();
+        self.covers.clear();
+        self.end_mini();
+        self.zoom = None;
+        self.to_run = None;
+        self.opened.clear();
+        self.spot.open(&page);
+        self.end_seek();
+        self.hover = None;
+        self.pop = None;
+        self.back = None;
+        self.find = None;
+        self.ask = None;
+        self.shut_sheet();
+        (self.card, self.keys_of, self.taking, self.shown, self.whole) = (None, None, None, None, false);
+        self.longer.clear();
+        self.suggest = None;
+        self.drawer = false;
+        if let Page::Member(id) = &page {
+            self.drafts.entry(id.clone()).or_insert_with(|| TextEdit::new(""));
+        }
+        match &page {
+            // it's in sight in the sidebar too, wherever you came to it from
+            Page::Task(id) => self.reveal = Some(format!("tasks/{id}")),
+            Page::Crew | Page::Member(_) => {
+                self.link.cmd("crew.list", json!({}), For::Crew);
+                self.link.cmd("crew.graph", json!({}), For::Hands);
+            }
+            Page::Scheduled => self.ask_autos(),
+            Page::Repo(p) => {
+                self.repo_q = TextEdit::new("");
+                self.read_repo(&p.clone());
+            }
+            Page::Saved(p, id) => {
+                let a = json!({ "repo": self.repo_of(p), "id": id });
+                self.read("report", "history.report", a);
+            }
+            Page::Settings(p) => self.open_part(*p),
+            Page::Stuff | Page::App(_) => self.open_stuff(),
+            _ => {}
+        }
+        if let Page::Task(id) = &page {
+            self.wake_for(id);
+            self.on(id).watch(format!("session:{id}"), true);
+            let (open, turns) = self.from_kept(id);
+            (self.open, self.turns) = (Some(open), turns);
+            self.panel.file = self.left.remove(id);
+            self.drafts.entry(id.clone()).or_insert_with(|| TextEdit::new(""));
+            if self.task(id).is_some_and(|t| t.get("unread").and_then(Value::as_bool) == Some(true)) {
+                self.on(id).cmd("runtime.markRead", json!({ "id": id, "unread": false }), For::Other);
+            }
+        }
+        self.turn_to(page);
+        self.past.versus.clear();
+        self.read_runs();
+        self.read_trace();
+        self.look_watch();
+        self.keep();
+    }
+
+    /// Stops hearing of a task and keeps it as it was.
+    pub fn put_by(&mut self, mut t: Transcript, turns: Vec<Turn>) {
+        let link = self.on(&t.task).clone();
+        link.watch(format!("session:{}", t.task), false);
+        if t.has_stubs() {
+            link.watch(format!("session:{}/all", t.task), false);
+        }
+        t.live = None;
+        self.kept.push((t, turns));
+        if self.kept.len() > KEPT {
+            self.kept.remove(0);
+        }
+    }
+
+    pub fn from_kept(&mut self, id: &str) -> (Transcript, Vec<Turn>) {
+        match self.kept.iter().position(|(t, _)| t.task == *id) {
+            Some(i) => self.kept.remove(i),
+            None => (Transcript::new(id), Vec::new()),
+        }
+    }
+
+    /// The turns are worked out again when a setting changes how they show.
+    pub fn redraws(&mut self, key: &str) {
+        if matches!(key, "settings.chatFeed" | "settings.chatThinking") {
+            self.dirty = Dirty::All;
+            self.kept.clear();
+            if let Some(b) = &mut self.beside {
+                b.dirty = Dirty::All;
+            }
+        }
+    }
+
+    /// Everything that came since the last frame. True: something to draw.
+    pub fn poll(&mut self) -> bool {
+        let news = self.link.take();
+        let far = self.poll_far();
+        let web = self.poll_web()
+            | self.poll_app()
+            | self.poll_pieces()
+            | self.poll_mini()
+            | self.poll_live()
+            | self.poll_watch()
+            | self.poll_device()
+            | self.look_launch();
+        self.stuff_due();
+        self.skip_due();
+        let carded = self.card_due();
+        self.lens_due();
+        // "12 min ago" is true for a minute
+        let minute = now_ms() / 60_000;
+        let old = std::mem::replace(&mut self.minute, minute) != minute;
+        if old {
+            self.link.wake_in(60);
+        }
+        if self.page == Page::Home {
+            self.look_spare();
+        }
+        let flip = self.flip_waited();
+        let late = self.past.gone_late(now_ms());
+        self.hear(news) || far || web || old || flip || late || carded
+    }
+
+    fn conn_is(&mut self, c: Conn) {
+        // asked each time it's back: what they say may have changed while it was away
+        if c == Conn::Live && self.conn != Conn::Live {
+            self.link.cmd("runtime.agents", json!({}), For::Agents);
+            self.link.cmd("settings.list", json!({}), For::Settings);
+            self.ask_declared("project");
+            self.follow(crate::boxes::TOPIC, "launches");
+            self.follow("plugin:wisp.telemetry:state", "ratings");
+            self.follow("machines", "computers");
+            self.follow("plugin:wisp.update:state", "update");
+            self.follow(crate::ui::ASKING, "pairs");
+            self.read("update", "update.view", json!({}));
+            self.link.cmd("crew.list", json!({}), For::Crew);
+            self.link.cmd("machines.list", json!({}), For::Machines);
+        }
+        if c != Conn::Live && self.conn == Conn::Live {
+            self.went_quiet();
+        }
+        self.conn = c;
+    }
+
+    pub fn hear(&mut self, news: Vec<News>) -> bool {
+        let drew = !news.is_empty();
+        let mut list = false;
+        for n in news {
+            match n {
+                News::Here(st) => self.here_is(st),
+                News::Serves(pid, new) => self.serves(pid, new),
+                News::State(c) => self.conn_is(c),
+                News::Snapshot(topic, rows) => match topic.as_str() {
+                    "list" => {
+                        self.tasks.fold(Some(rows), Vec::new());
+                        self.join_all();
+                        self.loaded = true;
+                        self.wants.clear();
+                        self.look_wants();
+                        list = true;
+                    }
+                    "config" => {
+                        self.tasks.fold_task_order(Some(&rows), &[]);
+                        self.conf = rows.iter().filter(|r| r.e == "setting").map(|r| (r.id.clone(), r.v.clone())).collect();
+                        self.notify = rows.iter().any(|r| r.e == "setting" && r.id == NOTIFY && on(&r.v));
+                        self.tasks.projects.fold_on(None, Some(rows), Vec::new());
+                        // the sidebar and answers name what's kept there
+                        self.read("stuff", "stuff.list", json!({}));
+                        self.read_worn();
+                        self.ask_account();
+                        self.look_wants();
+                        list = true;
+                    }
+                    t if self.follows.iter().any(|f| f.0 == t) => {
+                        self.rows.retain(|k, _| k.0 != t);
+                        self.rows.extend(rows.into_iter().map(|r| ((t.to_owned(), r.e, r.id), r.v)));
+                        self.moved(&[t.to_owned()]);
+                    }
+                    t => {
+                        let t = t.strip_prefix("session:").unwrap_or(t);
+                        let (id, all) = t.strip_suffix("/all").map_or((t, false), |x| (x, true));
+                        let link = self.on(id).clone();
+                        let seat = self.beside.as_mut().map(|b| (&mut b.t, &mut b.dirty));
+                        let main = self.open.as_mut().map(|o| (o, &mut self.dirty));
+                        if let Some((o, dirty)) = main.into_iter().chain(seat).find(|x| x.0.task == id) {
+                            o.snapshot(rows);
+                            // the first look is the latest turns; the older ones' answers and steps come right after,
+                            // once: from there the window's own news keeps them current
+                            if all || o.has_stubs() {
+                                link.watch(format!("session:{id}/all"), !all);
+                            }
+                            *dirty = Dirty::All;
+                        }
+                    }
+                },
+                News::Ops(ops) => list |= self.ops(ops),
+                News::Live(v) => {
+                    for o in self.open.iter_mut().chain(self.beside.as_mut().map(|b| &mut b.t)) {
+                        o.live = LiveText::frames(o.live.take(), &v, &o.task);
+                    }
+                }
+                News::Plugins => self.plugins_changed(),
+                News::Told(v) => self.told(&v),
+                News::Heard(n, h) => self.dictated(n, h),
+                News::Answer(why, r) => self.answered(why, r),
+                News::Term(key, said) => self.term_said(key, &said),
+                News::Bytes(key, r) => self.pic_came(&key, r),
+                News::Taken(then, r) => (then.0)(self, r),
+            }
+        }
+        if list {
+            self.arrange();
+            self.look_watch();
+            self.look_outage();
+            self.first_project();
+            self.tell_app();
+            if self.loaded {
+                self.back_on();
+            }
+            // a member's last job is in their own record, written as it ends
+            if matches!(self.page, Page::Crew | Page::Member(_)) {
+                self.link.cmd("crew.list", json!({}), For::Crew);
+            }
+        }
+        self.read_runs();
+        self.read_trace();
+        self.read_turns();
+        self.read_ends();
+        self.read_ways_out();
+        self.read_wants();
+        self.check_beside();
+        self.read_panel();
+        self.old_toasts() || drew
+    }
+
+    /// A new task starts in the project you were last in, until you pick another.
+    fn first_project(&mut self) {
+        if self.picked || !self.pick.project.is_empty() {
+            return;
+        }
+        let list = &self.tasks.projects.list;
+        let last =
+            self.tasks.rows.values().filter_map(|t| Some((wisp_view::model::updated(t), project_of_row(t, list)?))).max_by_key(|x| x.0);
+        if let Some((_, p)) = last {
+            self.pick.project = p.id.clone();
+            self.picked = true;
+        }
+    }
+
+    fn ops(&mut self, ops: Vec<EntityOp>) -> bool {
+        let (mut list, mut config, mut mine) = (Vec::new(), Vec::new(), Vec::new());
+        self.open_hears(&ops);
+        for op in ops {
+            match op.topic.as_str() {
+                "list" => list.push(op),
+                "config" => config.push(op),
+                _ => mine.push(op),
+            }
+        }
+        let mut moved = !config.is_empty();
+        if !list.is_empty() {
+            // a working task says something many times a second; the list is sorted again only when one changes place
+            let ids: BTreeSet<String> = list.iter().map(|o| o.id.clone()).collect();
+            let places = |t: &Tasks| ids.iter().map(|id| t.place(id)).collect::<Vec<_>>();
+            let before = places(&self.tasks);
+            let was = ids.iter().map(|id| (id.clone(), self.stood(id))).collect();
+            self.tasks.fold(None, list);
+            self.rewant(ids.iter());
+            self.heard(was);
+            moved |= before != places(&self.tasks);
+        }
+        if !config.is_empty() {
+            for op in config.iter().filter(|o| o.e == "setting" && o.id == NOTIFY) {
+                self.notify = matches!(&op.change, Change::Upsert { v } if on(v));
+            }
+            for op in config.iter().filter(|o| o.e == "setting") {
+                if let Change::Upsert { v } = &op.change {
+                    self.conf.insert(op.id.clone(), v.clone());
+                    self.redraws(&op.id);
+                }
+            }
+            self.tasks.fold_task_order(None, &config);
+            self.tasks.projects.fold_on(None, None, config);
+        }
+        if !self.follows.is_empty() && !mine.is_empty() {
+            let topics: Vec<String> = mine.iter().map(|o| o.topic.as_str().to_owned()).collect();
+            self.fold_rows(&mine);
+            self.moved(&topics);
+        }
+        moved
+    }
+
+    /// The tasks on screen take in what's theirs.
+    pub fn open_hears(&mut self, ops: &[EntityOp]) {
+        if let Some(o) = &mut self.open {
+            take_in(o, &mut self.dirty, ops);
+        }
+        if let Some(b) = &mut self.beside {
+            take_in(&mut b.t, &mut b.dirty, ops);
+        }
+    }
+
+    fn answered(&mut self, why: For, r: Result<Value, String>) {
+        if let For::Created(n, _) | For::Sent(n, ..) = &why {
+            let task = if let For::Sent(_, id, _) = &why { id.as_str() } else { "" };
+            self.past.answered(*n, task);
+        }
+        match (why, r) {
+            (For::Agents, Ok(v)) => {
+                self.agents = v
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|a| a.get("available").and_then(Value::as_bool) == Some(true))
+                    .map(|a| Agent {
+                        out: a.get("signedIn") == Some(&Value::Bool(false)),
+                        hints: a.get("models").and_then(Value::as_array).into_iter().flatten().map(|m| s(m, "hint").to_owned()).collect(),
+                        efforts: a
+                            .get("efforts")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|x| x.as_str().map(str::to_owned))
+                            .collect(),
+                        varies: a
+                            .get("variants")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|x| x.as_str().map(str::to_owned))
+                            .collect(),
+                        id: s(a, "id").to_owned(),
+                        name: s(a, "name").to_owned(),
+                        models: a
+                            .get("models")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .map(|m| (s(m, "id").to_owned(), s(m, "label").to_owned()))
+                            .collect(),
+                    })
+                    .collect();
+                if self.pick.agent.is_empty()
+                    && let Some(a) = self.agents.first()
+                {
+                    self.pick.agent.clone_from(&a.id);
+                }
+                self.last_pick();
+            }
+            (why @ (For::Files(_) | For::File(_) | For::Prs(_)), r) => self.panel_came(why, r),
+            (For::Then(f), r) => {
+                if let Some(f) = f.take() {
+                    f(self, r);
+                }
+            }
+            (For::Said(words), Ok(_)) if words.is_empty() => {}
+            (For::Said(words), Ok(_)) => self.say(words),
+            (For::Said(_), Err(e)) => self.say(e),
+            (For::Started(key), r) => self.term_started(key, r),
+            (For::Run(id), r) => self.run_info(&id, r),
+            (For::Forwarded(id), r) => self.forwarded(&id, r),
+            (For::Shot(id, n), r) => self.shot_up(&id, n, r),
+            (For::Found(q), Ok(v)) => self.found(&q, &v),
+            (For::Uploaded(key, n), r) => self.attached(&key, n, r),
+            (For::Created(n, from), Ok(v)) => {
+                self.past.took(n);
+                self.came(n, &from, v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")));
+            }
+            (For::Read(key), r) => self.read_came(&key, r),
+            (For::Did { cmd, said, again }, r) => self.did(&cmd, said, &again, r),
+            (For::Side, Ok(v)) => {
+                let id = v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")).to_owned();
+                self.open_beside(&id);
+            }
+            (For::Sent(n, ..), Ok(_)) => drop(self.past.took(n)),
+            (For::Sent(n, id, text), Err(e)) => {
+                if self.past.sent.iter().any(|x| x.n == n) {
+                    return self.sent_back(n, e);
+                }
+                let d = self.drafts.entry(id).or_insert_with(|| TextEdit::new(""));
+                if d.text.is_empty() {
+                    *d = TextEdit::new(text);
+                }
+                self.refused(e);
+            }
+            (For::Created(n, _), Err(e)) => self.sent_back(n, e),
+            (For::Moved(id, _), Ok(_)) => {
+                if self.settling.remove(&id) {
+                    self.look_left(&id);
+                }
+            }
+            (For::Moved(id, was), Err(e)) => {
+                self.settling.remove(&id);
+                self.tasks.rows.insert(id, *was);
+                self.arrange();
+                self.say(e);
+            }
+            (For::Side | For::Other, Err(e)) => self.refused(e),
+            (why, r) => self.page_came(why, r),
+        }
+    }
+
+    /// What the crew, the plans, the settings and the prompt's lists asked for.
+    fn page_came(&mut self, why: For, r: Result<Value, String>) {
+        match (why, r) {
+            (For::Crew, Ok(v)) => self.crew = v.as_array().cloned().unwrap_or_default(),
+            (For::Hands, Ok(v)) => {
+                self.hands = v
+                    .get("edges")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .map(|e| (s(e, "from").to_owned(), s(e, "to").to_owned()))
+                    .collect();
+            }
+            (For::Joined, Ok(v)) => {
+                self.link.cmd("crew.list", json!({}), For::Crew);
+                let id = s(&v, "id");
+                if !id.is_empty() {
+                    self.go(Page::Member(id.to_owned()));
+                }
+            }
+            (For::CrewMoved, Ok(_)) => self.link.cmd("crew.list", json!({}), For::Crew),
+            (For::Copied, Ok(v)) => {
+                let words =
+                    if s(&v, "text").is_empty() { serde_json::to_string_pretty(&v).unwrap_or_default() } else { s(&v, "text").to_owned() };
+                self.clip = Some(words);
+                self.say("Copied. Anyone with wisp can import it".to_owned());
+            }
+            (For::Resume, Ok(v)) => {
+                self.clip = Some(s(&v, "command").to_owned());
+                self.say("Copied. Run it in a terminal".to_owned());
+            }
+            (For::Names(k), Ok(v)) => {
+                let all = v.get("files").and_then(Value::as_array).into_iter().flatten();
+                self.names.insert(k, all.filter_map(|x| x.as_str().map(str::to_owned)).collect());
+                if self.suggest.is_some() || self.draft_ends_at() {
+                    self.suggest();
+                }
+            }
+            (For::Names(k), Err(_)) => drop(self.names.remove(&k)),
+            (For::Aside(id), Ok(v)) => {
+                if let Some(o) = self.open.as_mut().filter(|o| o.task == id) {
+                    o.asked.push(v);
+                }
+            }
+            (For::TakeOver(id), Ok(v)) if self.page == Page::Task(id.clone()) => self.run_here(s(&v, "command")),
+            (For::Aside(_) | For::Restored | For::TakeOver(_), Err(e)) => self.say(e),
+            (For::Restored, Ok(v)) => {
+                self.panel.seen = Value::Null;
+                self.read_panel();
+                let done = v.get("restored") == Some(&Value::Bool(true));
+                self.say(
+                    if done {
+                        "The files are as they were before it"
+                    } else {
+                        "Nothing to go back to: this message has no copy of the files"
+                    }
+                    .to_owned(),
+                );
+            }
+            (For::Again(id), Ok(v)) => self.again(&id, &v),
+            (For::Machines, Ok(v)) => self.machines_came(&v),
+            (For::Awake(_), Ok(_)) => self.link.cmd("machines.list", json!({}), For::Machines),
+            (For::Awake(id), Err(e)) => {
+                if self.place == Place::Far(id) {
+                    self.place = Place::Here;
+                }
+                self.say(e);
+            }
+            (For::Plans, Ok(v)) => {
+                if let Some(l) = v.as_array() {
+                    self.plans.clone_from(l);
+                } else {
+                    self.link.cmd("later.plans", json!({}), For::Plans);
+                }
+            }
+            (For::Settings, Ok(v)) => {
+                if let Some(l) = v.as_array() {
+                    self.settings.clone_from(l);
+                    for x in l.iter().filter(|x| !x.get("value").unwrap_or(&Value::Null).is_null()) {
+                        self.conf.insert(s(x, "key").to_owned(), json!({ "value": x["value"] }));
+                    }
+                    self.last_pick();
+                } else {
+                    self.link.cmd("settings.list", json!({}), For::Settings);
+                }
+            }
+            (For::Issues, r) => match r {
+                Ok(v) => {
+                    self.issues = v.get("issues").and_then(Value::as_array).cloned().unwrap_or_default();
+                    self.issue_more = ["linear", "jira"].map(|k| v.get(k) == Some(&Value::Bool(true)));
+                    s(&v, "fix").clone_into(&mut self.issue_fix);
+                    self.issues_say = if s(&v, "error").is_empty() { "No open issues".to_owned() } else { s(&v, "error").to_owned() };
+                }
+                Err(e) => self.issues_say = e,
+            },
+            (For::Joined | For::CrewMoved | For::Plans | For::Settings | For::Resume | For::Again(_) | For::Copied, Err(e)) => {
+                self.refused(e);
+            }
+            _ => {}
+        }
+    }
+
+    /// What was changed here before the wisp said no is read again as it is.
+    pub fn refused(&mut self, e: String) {
+        match self.page {
+            Page::Settings(_) => self.link.cmd("settings.list", json!({}), For::Settings),
+            Page::Crew | Page::Member(_) => self.link.cmd("crew.list", json!({}), For::Crew),
+            _ => {}
+        }
+        self.say(e);
+    }
+
+    /// A member's check-ins are one line, and so are the runs of one job: the one that asks, else the first. The others
+    /// follow it when it's opened.
+    fn one_line_each(&mut self, project: &str, ids: Vec<String>) -> Vec<String> {
+        let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for id in &ids {
+            if let Some(k) = self.task(id).and_then(alike) {
+                by.entry(k.to_owned()).or_default().push(id.clone());
+            }
+        }
+        by.retain(|_, x| x.len() > 1);
+        if by.is_empty() {
+            return ids;
+        }
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            let title = self.task(&id).and_then(alike).unwrap_or_default().to_owned();
+            // its line stands where the first of them was
+            if let Some(all) = by.get_mut(&title) {
+                if all.is_empty() {
+                    continue;
+                }
+                let mut all = std::mem::take(all);
+                if let Some(i) = all.iter().position(|x| self.need.contains(x)) {
+                    let asks = all.remove(i);
+                    all.insert(0, asks);
+                }
+                let key = (format!("same-{project}-{title}"), 0);
+                let open = self.opened.contains(&key);
+                self.same.insert(all[0].clone(), (all.len(), open, key));
+                out.extend(all.into_iter().take(if open { usize::MAX } else { 1 }));
+            } else {
+                out.push(id);
+            }
+        }
+        out
+    }
+
+    /// Shows or puts away the check-ins behind this line.
+    pub fn fold_same(&mut self, id: &str) {
+        let Some((_, _, key)) = self.same.get(id).cloned() else { return };
+        if !self.opened.remove(&key) {
+            self.opened.insert(key);
+        }
+        self.arrange();
+    }
+
+    /// The sections and the sidebar's lines: settled, archived and For later tasks have no line in it.
+    pub fn arrange(&mut self) {
+        // it went from somewhere else while you were being asked
+        if matches!(&self.ask, Some(crate::menus::Ask::Delete(id) | crate::menus::Ask::Rename(id, _)) if self.loaded && self.task(id).is_none())
+        {
+            self.ask = None;
+        }
+        self.order_projects();
+        let mut by: BTreeMap<Section, Vec<String>> = BTreeMap::new();
+        let mut projects: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut pinned: Vec<String> = Vec::new();
+        // someone who left the crew has no list
+        if self.nav.only.as_ref().is_some_and(|o| self.loaded && !self.crew.is_empty() && self.member(o).is_none()) {
+            self.nav.only = None;
+        }
+        for (sec, id, t) in self.tasks.ordered(None) {
+            // settled is out of sight, wherever it was settled and whether or not it's still pinned
+            let sec = if sec == Section::Pinned && s(t, "state") == "done" { Section::Done } else { sec };
+            by.entry(sec).or_default().push(id.clone());
+            if self.nav.only.as_ref().is_some_and(|o| crate::crew::of(t) != o) {
+                continue;
+            }
+            if sec == Section::Pinned {
+                pinned.push(id.clone());
+            } else if !matches!(sec, Section::Done | Section::Archived | Section::Later) {
+                projects.entry(self.project(t)).or_default().push(id.clone());
+            }
+        }
+        // where you put them leads; the rest sort themselves
+        let rank: std::collections::HashMap<&str, usize> = self.tasks.order.iter().enumerate().map(|(i, x)| (x.as_str(), i)).collect();
+        if !rank.is_empty() {
+            for ids in projects.values_mut().chain(std::iter::once(&mut pinned)) {
+                ids.sort_by_key(|id| rank.get(id.as_str()).copied().unwrap_or(usize::MAX));
+            }
+        }
+        let mut projects: Vec<(String, Vec<String>)> = projects.into_iter().collect();
+        let at: std::collections::HashMap<&str, usize> =
+            self.tasks.projects.list.iter().enumerate().map(|(i, p)| (p.id.as_str(), i)).collect();
+        // your own order, with what's in no project first
+        projects.sort_by_key(|(p, _)| at.get(p.as_str()).map_or((p != "No project", usize::MAX), |i| (true, *i)));
+        let pinned = (!pinned.is_empty()).then(|| ("Pinned".to_owned(), pinned));
+        self.by = by;
+        self.back_later = crate::ui::lists::settled_until(self);
+        self.need = crate::ui::home::in_need(self);
+        self.under.clear();
+        self.side.clear();
+        self.same.clear();
+        for (p, ids) in pinned.into_iter().chain(projects) {
+            let shut = self.folded.contains(&p);
+            if shut {
+                self.under.insert(p.clone(), (ids.len(), ids.iter().any(|id| self.need.contains(id))));
+            }
+            self.side.push(Side::Project(p.clone()));
+            if !shut {
+                let ids = self.one_line_each(&p, ids);
+                self.side.extend(ids.into_iter().map(Side::Task));
+            }
+        }
+        self.kids.clear();
+        for (id, t) in &self.tasks.rows {
+            if !s(t, "parentId").is_empty() {
+                self.kids.entry(s(t, "parentId").to_owned()).or_default().push(id.clone());
+            }
+        }
+        for ids in self.kids.values_mut() {
+            ids.sort_by_key(|id| self.tasks.rows.get(id).map_or(0, wisp_view::model::created));
+        }
+    }
+
+    /// A project's name, from its folder.
+    pub fn name_of_place(&self, path: &str) -> String {
+        let known = self.tasks.projects.list.iter().find(|p| p.path == path).map(|p| p.id.clone());
+        known.unwrap_or_else(|| path.trim_end_matches('/').rsplit('/').next().unwrap_or(path).to_owned())
+    }
+
+    pub fn project(&self, t: &Value) -> String {
+        if let Some(p) = project_of_row(t, &self.tasks.projects.list) {
+            return p.id.clone();
+        }
+        let named = s(t, "project");
+        if !named.is_empty() {
+            return named.to_owned();
+        }
+        if s(t, "cwd").contains("/scratch/01") {
+            return "No project".to_owned();
+        }
+        s(t, "cwd").trim_end_matches('/').rsplit('/').next().filter(|x| !x.is_empty()).unwrap_or("No project").to_owned()
+    }
+
+    /// Reads again only the turns something came for: a step of the last turn costs the same in a long task as in a new one.
+    fn read_turns(&mut self) {
+        if let Some(o) = &self.open {
+            reread(o, &mut self.turns, &mut self.dirty);
+        }
+        if let Some(b) = &mut self.beside {
+            reread(&b.t, &mut b.turns, &mut b.dirty);
+        }
+    }
+
+    /// A task leaves Home and the sidebar at once; the wisp hears about it after, and Undo puts it back.
+    fn leave(&mut self, id: &str, cmd: &str, args: Value, local: (&str, Value), said: &str) {
+        let Some(was) = self.tasks.rows.get(id).cloned() else { return };
+        if let Some(o) = self.tasks.rows.get_mut(id).and_then(Value::as_object_mut) {
+            o.insert(local.0.to_owned(), local.1);
+            // a pinned one would stay in sight
+            if o.remove("pinned") == Some(json!(true)) {
+                self.on(id).cmd("runtime.pin", json!({ "id": id, "pinned": false }), For::Other);
+            }
+        }
+        self.arrange();
+        let next = self.up_next();
+        self.on(id).cmd(cmd, args, For::Moved(id.to_owned(), Box::new(was.clone())));
+        self.toast(said, Some(Undo::Task(id.to_owned(), was)));
+        self.back = None;
+        if self.page == Page::Task(id.to_owned()) {
+            self.go(next);
+        }
+    }
+
+    /// Where you go when the open task goes: on to the one its foot names. With no room for that name, Home says what's next.
+    pub fn up_next(&self) -> Page {
+        let next = if self.narrow.get() { None } else { crate::ui::home::needs(self).first().map(|x| x.0.clone()) };
+        next.map_or(Page::Home, Page::Task)
+    }
+
+    pub fn settle(&mut self, id: &str) {
+        // the wisp would refuse it, by which time you'd be looking at another task
+        if self.task(id).is_some_and(|t| s(t, "state") == "running") {
+            return self.say("It is still working: stop it first".to_owned());
+        }
+        self.forget_return(id);
+        let name: String = self.task(id).map_or("", |t| s(t, "title")).chars().take(48).collect();
+        let said = if name.is_empty() { "Settled".to_owned() } else { format!("Settled “{name}”") };
+        self.settling.insert(id.to_owned());
+        self.leave(id, "runtime.setState", json!({ "id": id, "state": "done" }), ("state", json!("done")), &said);
+    }
+
+    /// Out of the way until then; its agent needing you brings it back sooner.
+    pub fn park(&mut self, id: &str, back: Back) {
+        let at = back_at(back, now_ms());
+        let mark = json!({ "at": now_ms() });
+        let said = at.map_or_else(|| "Saved for later".to_owned(), |at| format!("Back {}", lower(&clock::said(at, now_ms()))));
+        self.leave(id, "runtime.forLater", json!({ "id": id, "forLater": true }), ("forLater", mark), &said);
+        if let Some(at) = at {
+            let a = json!({ "sessionId": id, "at": at, "text": SAVED, "remind": true });
+            self.on(id).cmd("later.add", a, For::Other);
+        }
+    }
+
+    /// Asks for a time in your own words.
+    pub fn ask_time(&mut self, title: &str, go: &str, does: impl Fn(&mut Self, i64) + 'static, tx: &mut rune::Tx) {
+        use crate::desk::{Kind, Sheet, field};
+        let sheet = Sheet::new(title, go, move |a, v| match clock::read(s(&v, "at"), now_ms()) {
+            Some(at) => does(a, at),
+            None => a.sheet_says("Try “tomorrow at 9am”, “friday 8:30” or “in 2 hours”".to_owned()),
+        });
+        self.open_sheet(sheet.with(field("at", "When", Kind::Line).hint("tomorrow at 9am, friday 8:30, in 2 hours").must()), tx);
+    }
+
+    pub fn park_at(&mut self, id: &str, tx: &mut rune::Tx) {
+        let id = id.to_owned();
+        self.ask_time("Bring it back", "Save for later", move |a, at| a.park(&id, Back::At(at)), tx);
+    }
+
+    /// The reminder that would bring it back is dropped with it.
+    fn forget_return(&self, id: &str) {
+        for x in self.task(id).into_iter().flat_map(wisp_view::sections::later) {
+            if x.get("remind").and_then(Value::as_bool) == Some(true) {
+                self.on(id).cmd("later.cancel", json!({ "sessionId": id, "item": s(x, "id") }), For::Other);
+            }
+        }
+    }
+
+    /// Closes a heading of the sidebar over its tasks, or opens it: the next window has it so too.
+    pub fn fold_project(&mut self, p: &str) {
+        if !self.folded.remove(p) {
+            self.folded.insert(p.to_owned());
+        }
+        self.arrange();
+        self.keep();
+    }
+
+    /// Opens what's folded, or folds it.
+    pub fn toggle_open(&mut self, key: &(String, u64)) {
+        // what it shows opens under where you pressed
+        self.spot.still = true;
+        if !self.opened.remove(key) {
+            self.opened.insert(key.clone());
+        }
+    }
+
+    pub(crate) fn undo_leaving(&mut self, id: String, was: Value) {
+        if self.task(&id).is_some_and(|t| wisp_view::sections::truthy(t, "forLater")) {
+            self.forget_return(&id);
+            self.on(&id).cmd("runtime.forLater", json!({ "id": id, "forLater": false }), For::Other);
+        } else {
+            self.on(&id).cmd("runtime.setState", json!({ "id": id, "state": s(&was, "state") }), For::Other);
+        }
+        self.not_left(&id);
+        if wisp_view::sections::truthy(&was, "pinned") {
+            self.on(&id).cmd("runtime.pin", json!({ "id": id, "pinned": true }), For::Other);
+        }
+        self.tasks.rows.insert(id.clone(), was);
+        self.arrange();
+        self.go(Page::Task(id));
+    }
+
+    /// Whether the sidebar is out of the way.
+    pub fn side_shut(&self) -> bool {
+        if self.designing() { !self.nav.peek } else { self.nav.shut }
+    }
+
+    pub fn toggle_side(&mut self) {
+        if self.designing() {
+            self.nav.peek = !self.nav.peek;
+        } else {
+            self.nav.shut = !self.nav.shut;
+            self.keep();
+        }
+    }
+
+    /// Back into view from For later or Settled.
+    pub fn bring_back(&mut self, id: &str) {
+        let parked = self.list(Section::Later).iter().any(|x| x == id);
+        if parked {
+            self.forget_return(id);
+            self.on(id).cmd("runtime.forLater", json!({ "id": id, "forLater": false }), For::Other);
+        } else {
+            if self.task(id).is_some_and(|t| wisp_view::sections::truthy(t, "archived")) {
+                self.on(id).cmd("runtime.archive", json!({ "id": id, "archived": false }), For::Other);
+            }
+            self.forget_return(id);
+            self.not_left(id);
+            self.on(id).cmd("runtime.setState", json!({ "id": id, "state": "review" }), For::Other);
+        }
+        // it's back on Home before the wisp says so
+        if let Some(o) = self.tasks.rows.get_mut(id).and_then(Value::as_object_mut) {
+            if parked {
+                o.remove("forLater");
+            } else {
+                o.insert("state".to_owned(), json!("review"));
+                o.remove("archived");
+            }
+        }
+        self.arrange();
+        self.say(if parked { "Back on Home" } else { "Back in the list" }.to_owned());
+    }
+
+    /// Every finished task away at once.
+    pub fn settle_all(&mut self, ids: &[String]) {
+        for id in ids {
+            let Some(was) = self.tasks.rows.get(id).cloned() else { continue };
+            self.settling.insert(id.clone());
+            if let Some(o) = self.tasks.rows.get_mut(id).and_then(Value::as_object_mut) {
+                o.insert("state".to_owned(), json!("done"));
+            }
+            self.on(id).cmd("runtime.setState", json!({ "id": id, "state": "done" }), For::Moved(id.clone(), Box::new(was)));
+        }
+        self.arrange();
+        self.say(format!("Settled {} tasks. They're in Settled if you want one back", ids.len()));
+    }
+
+    pub fn answer(&self, id: &str, ask: Option<&str>, text: &str) {
+        let why = For::Sent(0, id.to_owned(), String::new());
+        match ask {
+            Some(ask) => self.on(id).cmd("runtime.answer", json!({ "id": id, "text": text, "askId": ask }), why),
+            None => self.on(id).cmd("runtime.followUp", json!({ "id": id, "text": text }), why),
+        }
+    }
+
+    /// Stops it, once you know what else that stops.
+    pub fn ask_stop(&mut self, id: &str) {
+        let live = self.kids.get(id).into_iter().flatten().filter(|k| self.task(k).is_some_and(|t| s(t, "state") == "running")).count();
+        let (title, note) = match live {
+            0 => return self.stop(id),
+            1 => ("Stop it and its helper?", "The one helping it stops too.".to_owned()),
+            n => ("Stop it and its helpers?", format!("The {n} helping it stop too.")),
+        };
+        let id = id.to_owned();
+        self.sure(title, &note, "Stop", move |s| s.stop(&id));
+    }
+
+    pub fn stop(&self, id: &str) {
+        self.on(id).cmd("runtime.stop", json!({ "id": id }), For::Other);
+    }
+
+    /// The names of an agent and its model as people write them.
+    pub fn named(&self, agent: &str, model: &str) -> (String, String) {
+        let a = self.agents.iter().find(|a| a.id == agent);
+        let name = a.map_or_else(|| if agent == "auto" { "Auto" } else { agent }.to_owned(), |a| a.name.clone());
+        let m = a.and_then(|a| a.models.iter().find(|m| m.0 == model && !m.0.is_empty())).map_or_else(|| model.to_owned(), |m| m.1.clone());
+        (name, m)
+    }
+}
+
+/// Reads a task's turns again: only the ones something came for.
+fn reread(o: &Transcript, turns: &mut Vec<Turn>, dirty: &mut Dirty) {
+    match std::mem::take(dirty) {
+        Dirty::No => {}
+        Dirty::All => {
+            let session = o.session();
+            *turns = o.turns().iter().map(|t| read_turn(&session, t)).collect();
+        }
+        Dirty::Turns(ids) => {
+            let session = o.session();
+            for id in ids {
+                let Some(t) = o.turn(&id) else { continue };
+                let turn = read_turn(&session, &t);
+                if let Some(at) = turns.iter().rposition(|x| x.id == id) {
+                    turns[at] = turn;
+                } else {
+                    let at = turns.partition_point(|x| x.idx <= turn.idx);
+                    turns.insert(at, turn);
+                }
+            }
+        }
+    }
+}
+
+fn read_turn(session: &Value, t: &Value) -> Turn {
+    let pick = |k: &str| if s(t, k).is_empty() { s(session, k).to_owned() } else { s(t, k).to_owned() };
+    let started = t.get("started_at").and_then(Value::as_i64).unwrap_or(0);
+    let (who, prompt) = crate::sender::of(t);
+    Turn {
+        id: s(t, "id").to_owned(),
+        idx: t.get("idx").and_then(Value::as_i64).unwrap_or(0),
+        prompt,
+        who,
+        by: By { agent: pick("agent"), model: pick("model"), at: started },
+        status: s(t, "status").to_owned(),
+        took: t.get("ended_at").and_then(Value::as_i64).map(|e| e - started).filter(|n| *n > 0 && started > 0),
+        tokens: ["/stats/inputTokens", "/stats/cacheTokens", "/stats/outputTokens"]
+            .iter()
+            .filter_map(|k| t.pointer(k).and_then(Value::as_i64))
+            .sum(),
+        answer: without_blocks(s(t, "answer")),
+        blocks: t.pointer("/presentation/blocks").and_then(Value::as_array).cloned().unwrap_or_default(),
+        changes: t.pointer("/ext/wisp.runtime/changes").and_then(Value::as_array).cloned().unwrap_or_default(),
+        edits: OnceCell::new(),
+        apps: t.pointer("/ext/wisp.apps").and_then(Value::as_object).cloned().unwrap_or_default(),
+        ends: crate::ends::ends(t),
+        context: t.pointer("/ext/wisp.runtime/context").cloned().unwrap_or_default(),
+        sent: t.get("attachments").and_then(Value::as_array).cloned().unwrap_or_default(),
+        feed: OnceCell::new(),
+    }
+}
+
+impl Turn {
+    pub fn feed(&self, o: &Transcript, prefs: &Prefs) -> &(Reducer, Vec<Row>) {
+        self.feed.get_or_init(|| o.turn(&self.id).map_or_else(|| (Reducer::default(), Vec::new()), |t| o.feed(&t, prefs)))
+    }
+}
+
+/// The answer's prose: its fenced `wisp` blocks are drawn as blocks, not as code.
+#[must_use]
+pub fn without_blocks(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut inside = false;
+    for line in text.split_inclusive('\n') {
+        let t = line.trim();
+        if inside {
+            inside = t != "```";
+        } else if t == "```wisp" {
+            inside = true;
+        } else {
+            out.push_str(line);
+        }
+    }
+    out.trim().to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+    use wisp_protocol::{Change, EntityOp, Row, Topic};
+    use wisp_runtime_api::feed::Prefs;
+
+    use super::{App, Page, without_blocks};
+    use crate::link::{Link, News};
+
+    fn row(e: &str, id: &str, v: Value) -> Row {
+        Row { e: e.to_owned(), id: id.to_owned(), v }
+    }
+
+    fn op(topic: &str, e: &str, id: &str, change: Change) -> EntityOp {
+        EntityOp { topic: Topic::parse(topic).unwrap(), e: e.to_owned(), id: id.to_owned(), change }
+    }
+
+    fn step(seq: u64, turn: &str) -> Value {
+        json!({ "id": seq, "seq": seq, "t": 1, "kind": "tool", "turn_id": turn, "body": { "kind": "tool", "tool": "run", "label": "Running tests", "callId": seq.to_string(), "detail": "cargo test" } })
+    }
+
+    fn turn(id: &str, idx: i64) -> Row {
+        row("turn", id, json!({ "id": id, "idx": idx, "status": "running", "prompt": id, "answer": "" }))
+    }
+
+    fn app(tasks: &[(&str, i64)]) -> App {
+        let mut a = App::with(Link::offline());
+        let rows = tasks
+            .iter()
+            .map(|(id, at)| row("session", id, json!({ "id": id, "state": "running", "created_at": at, "updated_at": at })))
+            .collect();
+        a.hear(vec![News::Snapshot("list".to_owned(), rows)]);
+        a
+    }
+
+    #[test]
+    fn a_step_reads_its_own_turn_and_leaves_the_others_as_they_were() {
+        let mut a = app(&[("t", 1)]);
+        a.go(Page::Task("t".to_owned()));
+        a.hear(vec![News::Snapshot("session:t".to_owned(), vec![turn("a", 0), turn("b", 1)])]);
+        let o = a.open.as_ref().unwrap();
+        assert!(a.turns.iter().all(|t| t.feed(o, &Prefs::default()).1.is_empty()));
+        a.hear(vec![News::Ops(vec![op("session:t", "event", "7", Change::Append { v: vec![step(7, "b")] })])]);
+        let o = a.open.as_ref().unwrap();
+        assert!(a.turns[0].feed.get().is_some(), "a was read before and nothing came for it");
+        assert!(a.turns[1].feed.get().is_none(), "b is read again when it's drawn");
+        assert!(!a.turns[1].feed(o, &Prefs::default()).1.is_empty(), "with its new step");
+    }
+
+    #[test]
+    fn a_new_turn_goes_where_its_number_says() {
+        let mut a = app(&[("t", 1)]);
+        a.go(Page::Task("t".to_owned()));
+        a.hear(vec![News::Snapshot("session:t".to_owned(), vec![turn("z", 0), turn("a", 1)])]);
+        a.hear(vec![News::Ops(vec![op("session:t", "turn", "m", Change::Upsert { v: turn("m", 2).v })])]);
+        assert_eq!(a.turns.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["z", "a", "m"]);
+    }
+
+    #[test]
+    fn going_back_to_a_task_shows_it_before_the_wisp_answers() {
+        let mut a = app(&[("t", 1), ("u", 2)]);
+        a.go(Page::Task("t".to_owned()));
+        a.hear(vec![News::Snapshot("session:t".to_owned(), vec![turn("a", 0)])]);
+        a.go(Page::Task("u".to_owned()));
+        assert!(a.turns.is_empty(), "u has nothing of t's");
+        a.go(Page::Task("t".to_owned()));
+        assert_eq!(a.turns.len(), 1);
+    }
+
+    #[test]
+    fn the_older_turns_a_window_leaves_out_stay_whole_once_they_came() {
+        let mut a = app(&[("t", 1)]);
+        let stub = row("turn", "a", json!({ "id": "a", "idx": 0, "status": "done", "prompt": "a", "body": { "stub": true } }));
+        let whole = row("turn", "a", json!({ "id": "a", "idx": 0, "status": "done", "prompt": "a", "answer": "Fixed." }));
+        a.go(Page::Task("t".to_owned()));
+        a.hear(vec![News::Snapshot("session:t".to_owned(), vec![stub.clone(), turn("b", 1)])]);
+        assert!(a.open.as_ref().unwrap().has_stubs());
+        a.hear(vec![News::Snapshot("session:t/all".to_owned(), vec![whole, turn("b", 1)])]);
+        assert_eq!(a.turns[0].answer, "Fixed.");
+        a.hear(vec![News::Snapshot("session:t".to_owned(), vec![stub, turn("b", 1)])]);
+        assert_eq!(a.turns[0].answer, "Fixed.", "a resync of the window keeps it");
+    }
+
+    #[test]
+    fn the_list_is_sorted_again_only_when_a_task_changes_place() {
+        let mut a = app(&[("t", 1), ("u", 2)]);
+        let patch = |path: &str, v: Value| {
+            op(
+                "list",
+                "session",
+                "t",
+                Change::Patch { ops: serde_json::from_value(json!([{ "op": "add", "path": path, "value": v }])).unwrap() },
+            )
+        };
+        assert!(!a.ops(vec![patch("/preview", json!("Reading a file"))]));
+        assert!(a.ops(vec![patch("/state", json!("done"))]));
+    }
+
+    #[test]
+    fn an_answers_wisp_block_is_not_shown_as_code() {
+        assert_eq!(without_blocks("Fixed.\n\n```wisp\n{\"blocks\":[]}\n```\nMore."), "Fixed.\n\nMore.");
+        assert_eq!(without_blocks("```js\n1\n```"), "```js\n1\n```", "other code stays");
+        assert_eq!(without_blocks("Writing\n```wisp\n{\"blo"), "Writing", "one still being written is hidden too");
+    }
+}

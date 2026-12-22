@@ -7,6 +7,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **The desktop app is a new one**, on macOS, Windows and Linux (ADR-0227). An installed wisp updates onto it, with
+  your tasks and settings where they were. It's drawn on the GPU with [Rune](https://github.com/anomalyco/rune), not in a webview: Home says what needs you,
+  a task reads as prose, and *Settle* and *For later* take a task off the list. With 5,000 tasks, a key you type is on
+  screen in under 2 ms and a 200-turn task opens in under 10 ms. The desktop app does what the browser does: review and
+  merge, preview and Design mode, the shell, notes, crew, triggers, workflows, factories, My Stuff and its apps, sharing,
+  dictation, other computers and sandboxes, and every setting. Videos play in their place in an answer, and many
+  helpers, failed steps or queued messages are one line until you open them. Over the box, a working task lets you
+  choose *Steer* or *Queue* for each message, and any task can go on, on another computer, with the files you add. A
+  task says how full its context is and what it used, helpers and models apart, and a link in an answer opens the task or
+  file it names. Several runs of one job stand side by side with what each changed, file by file. The app carries its own wisp, starts it, brings it back if it stops, and leaves it running when you quit
+  while an agent still works. A web page or a small app in an answer waits under a blurred look at itself: click it and
+  it runs right there. Point at a face in the sidebar for what they're on, or click it to see only their tasks.
+
+- **Search says why a task matched.** A task found by words inside its conversation comes with the line they're in, not
+  its latest answer.
+
 - **A new task gets its name while it starts.** The task's own agent writes a short title from your first message
   beside its first turn, the way *Regenerate title* does, instead of showing the message's first line until the first
   answer. A name you give it is never replaced. Settings → General → *Name new tasks as they start* turns it off.
@@ -17,6 +33,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A long report about refusals isn't taken for one.** A finished answer that quoted a usage-policy message got the
+  "turned this down" card in its place, with *Hand it to…* under it.
+
+- **A task a trigger or recipe started says so again.** Its mark in the sidebar had no data behind it since v2.
+
+- **A crew member can check every goal.** Making a goal's judges the ones for every goal was refused when one of
+  them was a crew member ("no agent named …"); a formula's `goals:` takes them too, by name. What they said is told
+  under their name, not their id.
+- **A renamed project keeps its tasks and its place.** Tasks in a worktree stayed under the old name, and the project
+  went to the end of the list.
+- **A workflow run without a name says what it is.** Its task was called "workflow (workflow)"; it's now its description,
+  or how many steps it has.
 - **Everyone waiting for the Android app gets its email.** If a request was cut off after the address joined the list, the
   grid never sent the Android link; its sweep now picks those up from the waitlist, as the iPhone's does. The waitlists
   also refuse addresses with two dots in a row, which can't receive mail.

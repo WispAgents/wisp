@@ -404,7 +404,20 @@ fn reads(s: &mut Setup, slot: &Slot) {
         async move {
             let r = rt(&slot)?;
             let hits = r.search(&a.q, a.limit.unwrap_or(30).clamp(1, 100)).await.map_err(WireError::from)?;
-            Ok(crate::env_row::search_out(&r, hits, on(&ctx) || call.caller().plugin.is_some()))
+            let mask = on(&ctx) || call.caller().plugin.is_some();
+            let mut hits = crate::env_row::search_out(&r, hits, mask);
+            for h in &mut hits {
+                let Some(t) = &h.turn_id else { continue };
+                let Ok(turn) = r.repo.turn(t.as_str()).await else { continue };
+                // masked as the turn leaves; one that can't be keeps the row's line
+                let known = if mask { r.env_known(h.id.as_str()).await.ok().map(|v| v.0) } else { None };
+                let Ok(turn) = (if mask { mask_turns(vec![turn], known.as_deref()) } else { Ok(vec![turn]) }) else { continue };
+                let said = turn.first().map(|t| [t.prompt.as_str(), t.text.as_deref().unwrap_or_default()]);
+                if let Some(line) = said.and_then(|x| wisp_runtime_core::step_find::around(&x, &a.q)) {
+                    h.snippet = line;
+                }
+            }
+            Ok(hits)
         }
     });
 }

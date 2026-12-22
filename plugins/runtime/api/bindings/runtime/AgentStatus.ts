@@ -16,4 +16,9 @@ bin?: string,
  * what it can do with a browser here (`runtime.browser`, ADR-0128): the picker's Browser row greys out what it
  * can't. Additive (2026-11-26).
  */
-browser: BrowserSupport, };
+browser: BrowserSupport, 
+/**
+ * what a second run of one job can change on it (Try it two ways, ADR-0056): `HarnessInfo::variants`, for a client
+ * that draws no plugin's UI. Additive (2026-12-22).
+ */
+variants?: Array<string>, };

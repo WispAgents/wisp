@@ -52,6 +52,10 @@ pub struct MoveStuckArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ids: Option<Vec<SessionId>>,
+    /// you said yes to going past Ask near the limit's line on `to`'s plan. Additive (2026-12-22).
+    #[serde(default, alias = "confirmLimit", skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub confirm_limit: bool,
 }
 
 /// One task left where it was, and why.
@@ -60,6 +64,10 @@ pub struct MoveStuckArgs {
 pub struct MoveSkipped {
     pub id: SessionId,
     pub why: String,
+    /// `to`'s plan is past Ask near the limit's line: `confirm_limit` moves it all the same. Additive (2026-12-22).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub held: bool,
 }
 
 /// What moved and what didn't.

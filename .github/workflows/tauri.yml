@@ -87,7 +87,7 @@ jobs:
           ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
           # the wisp binary finds the web build beside or above it: here, the checkout's apps/web/dist
           export WISP_WEB_DIR="$PWD/apps/web/dist"
-          cmd=(node qa/desktop-v2.mjs --app "desktop/src-tauri/target/debug/wisp$ext" --wisp "target/debug/wisp$ext")
+          cmd=(node qa/desktop-v2.mjs --tauri --app "desktop/src-tauri/target/debug/wisp$ext" --wisp "target/debug/wisp$ext")
           [ "$RUNNER_OS" = "macOS" ] && cmd+=(--qa)
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a dbus-run-session -- "${cmd[@]}"; else "${cmd[@]}"; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

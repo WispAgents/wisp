@@ -1,0 +1,434 @@
+//! wisp's native app (ADR-0226): the calm design drawn with Rune, on the desktop and on phones. It is a client like the
+//! TUI: every row comes from the sync stream, every change is a command.
+
+pub mod accounts;
+pub mod adding;
+pub mod apps;
+pub mod autos;
+pub mod ax;
+pub mod bar;
+pub mod beside;
+pub mod boxes;
+pub mod clock;
+pub mod compose;
+pub mod cover;
+pub mod crew;
+pub mod crossing;
+pub mod desk;
+pub mod devices;
+pub mod edits;
+pub mod ends;
+pub mod far;
+pub mod feed;
+pub mod files;
+pub mod films;
+pub mod find;
+pub mod flip;
+pub mod follow;
+pub mod formula;
+pub mod ghost;
+pub mod here;
+pub mod icons;
+pub mod keeps;
+pub mod keys;
+pub mod launch;
+pub mod leaves;
+pub mod lens;
+pub mod link;
+pub mod logos;
+pub mod member;
+pub mod menus;
+pub mod mic;
+pub mod mini;
+pub mod notice;
+pub mod order;
+pub mod outage;
+pub mod own;
+pub mod pairs;
+pub mod panel;
+pub mod pics;
+pub mod piece;
+pub mod pins;
+pub mod plain;
+pub mod portrait;
+pub mod preview;
+pub mod projects;
+pub mod reach;
+mod remake;
+mod remarks;
+pub mod review;
+pub mod saved;
+pub mod seek;
+pub mod sender;
+pub mod settings;
+pub mod setup;
+pub mod share;
+pub mod ship;
+pub mod spare;
+pub mod spirit;
+pub mod spot;
+pub mod state;
+pub mod stuff;
+pub mod suggest;
+pub mod team;
+pub mod term;
+pub mod theme;
+pub mod toasts;
+pub mod trace;
+pub mod ui;
+pub mod vault;
+pub mod versus;
+pub mod voice;
+pub mod wants;
+pub mod watch;
+pub mod web;
+pub mod worn;
+
+use rune::{AppSpec, Key, KeyEvent, Tx};
+use rune_kit::Kit;
+
+use state::{App, Page};
+
+/// The kit's own components (markdown, the spinner) in wisp's colours.
+#[must_use]
+pub fn kit(t: &theme::Theme) -> Kit {
+    let mut k = Kit::neutral(t.dark);
+    k.c.page = t.bg;
+    k.c.text_base = t.ink;
+    k.c.text_muted = t.mut_;
+    k.c.border_base = t.line;
+    // links follow a theme you trusted
+    k.c.text_accent = t.run;
+    // code sits on the same quiet surface as everything else that's set apart
+    (k.c.layer_01, k.c.border_muted) = (t.up, t.up);
+    k
+}
+
+/// How an answer reads: the page's own body size, headings a step above it.
+#[must_use]
+pub fn reading(t: &theme::Theme) -> rune_kit::markdown::MarkdownStyle {
+    let h = |size: f32, lh: f32| rune::TextStyle::new(size, 600.0).lh(lh).tracking(-0.2);
+    rune_kit::markdown::MarkdownStyle::from_kit(&kit(t))
+        .body_font(theme::BODY)
+        .heading_font(1, h(20.0, 27.0))
+        .heading_font(2, h(18.0, 25.0))
+        .heading_font(3, h(16.0, 24.0))
+        .heading_font(4, h(15.0, 23.0))
+        .code_block_font(theme::CODE)
+}
+
+/// The list under what you're typing takes the arrows, Tab and Enter.
+fn on_offer(s: &mut App, at: usize, e: &KeyEvent, tx: &mut Tx) -> bool {
+    match &e.key {
+        Key::Escape => s.suggest = None,
+        Key::Down => s.move_suggest(1),
+        Key::Up => s.move_suggest(-1),
+        Key::Enter | Key::Tab if !e.mods.shift => s.pick_suggest(at, tx),
+        _ => return false,
+    }
+    true
+}
+
+/// The keys of the two ways to find: over all your tasks (⌘K), and in the open one (⌘F).
+fn look_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> Option<bool> {
+    if e.is_command('k') {
+        if s.find.is_some() {
+            s.find = None;
+        } else {
+            s.open_find(tx);
+        }
+        return Some(true);
+    }
+    if s.find.is_some() {
+        match &e.key {
+            Key::Escape => s.find = None,
+            Key::Down => s.move_find(1, tx),
+            Key::Up => s.move_find(-1, tx),
+            Key::Enter => {
+                let at = s.find.as_ref().map_or(0, |f| f.at);
+                s.pick_find(at, tx);
+            }
+            _ => return Some(false),
+        }
+        return Some(true);
+    }
+    if e.is_command('f') && e.mods.shift && matches!(s.page, Page::Task(_)) {
+        if s.card != Some(ui::Card::Files) {
+            s.find_file(tx);
+        }
+        return Some(true);
+    }
+    if e.is_command('f') && matches!(s.page, Page::Task(_)) && s.panel.file.is_none() && s.card.is_none() {
+        s.open_seek(tx);
+        return Some(true);
+    }
+    if tx.focused() == Some("seek-in") {
+        match &e.key {
+            Key::Escape => {
+                s.end_seek();
+                tx.focus("prompt", false);
+            }
+            Key::Enter => s.seek_on(!e.mods.shift, tx),
+            Key::Up => s.seek_on(true, tx),
+            Key::Down => s.seek_on(false, tx),
+            _ => return Some(false),
+        }
+        return Some(true);
+    }
+    None
+}
+
+/// Single keys, only while nothing is being typed. Caught before the prompt box, which otherwise takes any letter.
+/// Whether Enter is the open sheet's: what had the keyboard under it doesn't, its own other controls do.
+fn enter_sends(s: &App, at: Option<&str>) -> bool {
+    let asks = s.sheet.as_ref().is_some_and(|x| x.fields.is_empty());
+    at.is_none_or(|k| k == "sheet-go" || asks && k != "sheet-no" && k != "sheet-also")
+}
+
+fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
+    // the same key takes you to the shell and back
+    if e.mods.ctrl && matches!(&e.key, Key::Text(t) if t == "`") {
+        if let Page::Task(id) = s.page.clone() {
+            if s.panel.tab == Some(panel::Tab::Shell) { s.show(None) } else { s.task_do(&id, "shell", tx) }
+        }
+        return true;
+    }
+    // a program has the keyboard: only the window's own ⌘ keys stay here
+    if tx.focused() == Some("screen") && !matches!(e.key, Key::Command(_)) {
+        return false;
+    }
+    let typing = tx.text_focused();
+    // letting go of Control would go there
+    if s.flip.is_some() && e.key == Key::Escape {
+        s.flip = None;
+        return true;
+    }
+    if let Some(done) = look_key(s, e, tx) {
+        return done;
+    }
+    if s.ask.is_some() {
+        match &e.key {
+            Key::Escape => s.ask = None,
+            Key::Enter if !typing => s.asked_yes(),
+            _ => return false,
+        }
+        return true;
+    }
+    if let Some(x) = &s.suggest {
+        let at = x.at;
+        return on_offer(s, at, e, tx);
+    }
+    if s.card == Some(ui::Card::Files) && s.sheet.is_none() {
+        return s.finder_key(e, tx);
+    }
+    // a box over the page has the keyboard: a letter isn't a shortcut under it
+    if s.sheet.is_some() || s.login.is_some() || s.keys_of.is_some() || s.card.is_some() {
+        match &e.key {
+            Key::Escape if s.sheet.is_some() => s.shut_sheet(),
+            Key::Escape if s.login.is_some() => s.end_login(),
+            Key::Escape if s.card == Some(ui::Card::Grid) => s.end_grid(),
+            Key::Escape if s.card == Some(ui::Card::Vault) => {
+                s.secret_back();
+            }
+            Key::Down if s.card == Some(ui::Card::Vault) => s.move_secret(1),
+            Key::Up if s.card == Some(ui::Card::Vault) => s.move_secret(-1),
+            Key::Enter if s.card == Some(ui::Card::Vault) => s.choose_secret(s.picking.as_ref().map_or(0, |p| p.at)),
+            Key::Escape => (s.keys_of, s.card, s.leaving, s.setup.plan) = (None, None, None, None),
+            Key::Down if s.card == Some(ui::Card::Adding) => s.move_adding(1),
+            Key::Up if s.card == Some(ui::Card::Adding) => s.move_adding(-1),
+            Key::Enter | Key::Tab if s.card == Some(ui::Card::Adding) => s.enter_adding(e.key == Key::Tab),
+            Key::Enter if s.sheet.is_some() && (e.mods.cmd || !typing && enter_sends(s, tx.focused())) => s.send_sheet(),
+            _ => return false,
+        }
+        return true;
+    }
+    // Settings asked for a new key
+    if let Some(id) = s.taking.clone() {
+        match &e.key {
+            Key::Escape => s.taking = None,
+            Key::Text(t) if !e.mods.cmd && !e.mods.ctrl && !t.trim().is_empty() => s.bind(&id, t),
+            _ => return false,
+        }
+        return true;
+    }
+    if e.key == Key::Tab && e.mods.shift && !e.mods.ctrl && tx.focused() == Some("prompt") {
+        s.next_mode();
+        return true;
+    }
+    if e.mods.ctrl && e.key == Key::Tab {
+        s.flip_key(e);
+        return true;
+    }
+    if let Some(by) = [('=', 1), ('+', 1), ('-', -1), ('0', 0)].iter().find(|k| e.is_command(k.0)).map(|k| k.1) {
+        s.larger(by);
+        return true;
+    }
+    if e.is_command('1') {
+        s.go(Page::Home);
+        return true;
+    }
+    if e.is_command('b') {
+        s.toggle_side();
+        return true;
+    }
+    if e.is_command(',') {
+        s.go(Page::Settings(settings::Part::General));
+        return true;
+    }
+    if e.is_command('p') {
+        s.open_projects(tx);
+        return true;
+    }
+    if e.is_command('n') || e.is_command('l') {
+        s.new_task(tx);
+        return true;
+    }
+    if s.zoom.is_some() && matches!(e.key, Key::Left | Key::Right) {
+        s.next_pic(if e.key == Key::Left { -1 } else { 1 });
+        return true;
+    }
+    loose_key(s, e, typing, tx)
+}
+
+/// A key with nothing of its own open to take it.
+fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
+    // a field undoes its own words
+    if e.is_command('z') && !e.mods.shift && !typing && s.toasts.iter().any(|t| t.undo.is_some()) {
+        s.undo();
+        return true;
+    }
+    match &e.key {
+        Key::Escape => {
+            // a list closed: you were writing
+            if s.pop.is_some() {
+                tx.focus("prompt", false);
+            }
+            escape(s)
+        }
+        Key::Up | Key::Down if e.mods.alt && !typing && matches!(s.page, Page::Task(_)) => {
+            if let Page::Task(id) = s.page.clone() {
+                s.shift(&id, e.key == Key::Down);
+            }
+            true
+        }
+        Key::Backspace | Key::Delete if !typing && matches!(s.page, Page::Task(_)) => {
+            if let Page::Task(id) = s.page.clone() {
+                s.task_do(&id, "delete", tx);
+            }
+            true
+        }
+        Key::Text(t) if !e.mods.cmd && !typing => s.loose_letter(t, tx),
+        _ => false,
+    }
+}
+
+/// What Escape puts away: the smallest thing open, then the page itself.
+fn escape(s: &mut App) -> bool {
+    match () {
+        () if s.zoom.is_some() => s.zoom = None,
+        () if s.pop.is_some() => s.close_pop(),
+        () if !s.lens.offers.is_empty() => s.no_offers(),
+        () if s.voice.is_some() => s.dictate(),
+        () if s.back.is_some() => s.back = None,
+        () if s.nav.card.is_some() => (s.nav.card, s.nav.want) = (None, None),
+        () if s.seek.is_some() => s.end_seek(),
+        () if s.past.hold.is_some() => s.past.hold = None,
+        () if s.designing() => s.end_design(),
+        () if s.panel.writing.is_some() => {
+            s.panel.writing = None;
+            s.relay();
+        }
+        () if s.panel.commit.is_some() => s.panel.commit = None,
+        () if s.panel.file.is_some() => s.close_file(),
+        () if s.panel.wide => s.panel.wide = false,
+        () if s.panel.tab.is_some() => s.show(None),
+        () if s.drawer => s.drawer = false,
+        () if s.leave_versus() => {}
+        () if s.page != Page::Home && !s.solo => s.go(Page::Home),
+        () => return false,
+    }
+    true
+}
+
+pub fn app() -> rune::App<App> {
+    bar::dress(rune::App::new(spec()))
+        .titlebar(rune::Titlebar::new(ui::BAR))
+        .on_key_capture(on_key)
+        .on_modifiers(flip::mods)
+        // however it ends: the menu, the Dock, the window's close where that quits, the computer shutting down
+        .on_quit(|s, _| {
+            s.let_go();
+            s.keep_now();
+        })
+        .on_ime(|s, i, tx| {
+            // dead keys and the input method, for the shell: a text field takes its own
+            let rune::Ime::Commit(t) = i else { return false };
+            let Some(key) = s.shell.as_ref().map(|t| t.key).filter(|_| tx.focused() == Some("screen")) else { return false };
+            s.type_in(key, t);
+            true
+        })
+}
+
+fn spec() -> AppSpec<App> {
+    AppSpec {
+        min_size: Some((360.0, 480.0)),
+        families: ("system-ui", "ui-monospace"),
+        setup: Some(|s, waker| {
+            s.link.waker(&waker);
+            s.waker = Some(waker.clone());
+            let waker2 = waker.clone();
+            let clicked = s.clicked.clone();
+            rune_notify::on_click(move |c| {
+                if let (Some((_, id)), Ok(mut list)) = (c.info.iter().find(|x| x.0 == "task"), clicked.lock()) {
+                    list.push(id.clone());
+                }
+                waker();
+            });
+            bar::heed(&s.told, &waker2);
+            s.look_here();
+        }),
+        poll: Some(|s, _, tx| {
+            if let Some(url) = s.visit.take() {
+                let _ = tx.open_url(&url);
+            }
+            // a list over the prompt box went: you go on writing
+            if s.pop.is_some() {
+                s.popped = true;
+            } else if std::mem::take(&mut s.popped) && s.focus.is_none() && s.card.is_none() && s.sheet.is_none() && s.writes_here() {
+                s.focus = Some("prompt");
+            }
+            if let Some(key) = s.focus.take() {
+                tx.focus_when_shown(key, false);
+            }
+            if let Some((key, y)) = s.glide.take() {
+                tx.scroll_to_instant(key, 0.0, y);
+            }
+            if let Some(key) = s.reveal.take() {
+                tx.scroll_into_view(key);
+            }
+            s.form_came(tx);
+            if let Some(words) = s.clip.take() {
+                tx.copy(words);
+            }
+            if let Some((name, words)) = s.to_save.take() {
+                s.save_words(name, words, tx);
+            }
+            if std::mem::take(&mut s.wants_file) {
+                s.took_file(tx);
+            }
+            s.app_here();
+            s.go_for_newer(tx);
+            bar::obey(s, tx);
+            let pressed = s.letter_due(tx);
+            let moved = s.film_beat();
+            let typing = tx.text_focused();
+            let moved = std::mem::replace(&mut s.typing_now, typing) != typing || moved;
+            let drew = s.poll() || pressed || moved;
+            // after the answers are in
+            let found = s.seek_late(tx);
+            s.post();
+            drew || found
+        }),
+        ..AppSpec::new("wisp", (1280.0, 820.0), App::start, ui::view)
+    }
+}

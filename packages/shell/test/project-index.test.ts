@@ -38,6 +38,11 @@ test('a_worktree_root_beats_the_folder_and_the_name_is_the_last_resort', () => {
   expect(projectOfRow({ summary: { cwd: '/w/web/src', project: 'api' } }, list)?.id).toBe('web');
   expect(projectOfRow({ summary: { cwd: '/nowhere', project: 'api' } }, list)?.id).toBe('api');
   expect(projectOfRow({ summary: { project: 'gone' } }, list)).toBeUndefined();
+  // renamed: its worktrees' rows still name the repo's folder
+  const row = { summary: { cwd: '/home/worktrees/web-01', project: 'web' } };
+  expect(projectOfRow(row, [p('shop', '/w/web'), p('api', '/w/api')])?.id).toBe('shop');
+  expect(projectOfRow(row, [p('shop', '/w/web'), p('web', '/w/site')])?.id).toBe('shop');
+  expect(projectOfRow(row, [p('a', '/x/web'), p('web', '/w/web')])?.id).toBe('web');
 });
 
 test('the_index_answers_as_the_old_lookup_did_on_many_folders', () => {

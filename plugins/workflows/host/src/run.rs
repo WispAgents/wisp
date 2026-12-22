@@ -984,8 +984,22 @@ fn check_pause(name: &str, spec: &WorkflowSpec, pause: &[String]) -> Result<()> 
     }
 }
 
+/// What a run's own task is called. One without a name says what it's for, not `workflow (workflow)`.
+fn run_title(name: &str, spec: &WorkflowSpec, again: Option<&str>) -> String {
+    let what = spec.description.trim();
+    let called = match (name, what) {
+        ("workflow", "") => format!("Workflow of {} step{}", spec.tasks.len(), if spec.tasks.len() == 1 { "" } else { "s" }),
+        ("workflow", d) => d.chars().take(80).collect(),
+        (n, _) => match again {
+            None => return format!("{n} (workflow)"),
+            Some(_) => n.to_owned(),
+        },
+    };
+    again.map_or(called.clone(), |words| format!("{called} ({words})"))
+}
+
 /// `workflows.run`, or a rerun (`seed`: the run made from an earlier one, its kept steps done, and a title's words
-/// for its task: `rerun of … from …`).
+/// for its task: `again from …`).
 pub(crate) async fn start_with(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs, seed: Option<(Run, String)>) -> Result<Started> {
     let store = ctx.service::<Store>()?;
     let (name, mut spec) = resolve(&store, &a).await?;
@@ -1025,7 +1039,7 @@ pub(crate) async fn start_with(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunAr
             let steps: Vec<String> = spec.tasks.keys().cloned().collect();
             let made = r::StartArgs {
                 prompt: format!("Run the workflow {name}: {}", steps.join(", ")),
-                title: Some(seed.as_ref().map_or_else(|| format!("{name} (workflow)"), |(_, words)| format!("{name} ({words})"))),
+                title: Some(run_title(&name, &spec, seed.as_ref().map(|(_, words)| words.as_str()))),
                 hold: true,
                 cwd: some(&project),
                 lineage: Lineage { triggered_by: a.triggered_by.clone(), ..Lineage::default() },
@@ -1282,6 +1296,17 @@ mod driven;
 mod tests {
     use super::*;
     use wisp_workflows_api::StepSpec;
+
+    #[test]
+    fn a_run_without_a_name_says_what_it_is_for() {
+        let mut w = WorkflowSpec { tasks: [("a".to_owned(), wisp_workflows_api::StepSpec::default())].into(), ..WorkflowSpec::default() };
+        assert_eq!(run_title("audit", &w, None), "audit (workflow)");
+        assert_eq!(run_title("audit", &w, Some("again from a")), "audit (again from a)");
+        assert_eq!(run_title("workflow", &w, None), "Workflow of 1 step");
+        w.description = "Fix the links".to_owned();
+        assert_eq!(run_title("workflow", &w, None), "Fix the links");
+        assert_eq!(run_title("workflow", &w, Some("again from a")), "Fix the links (again from a)");
+    }
 
     #[test]
     fn an_agents_steps_never_run_above_its_mode() {
