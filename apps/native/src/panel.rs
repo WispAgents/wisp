@@ -29,7 +29,7 @@ pub enum Tab {
 }
 
 /// Rows the first read brings: past them a file comes without its rows, read when it's opened.
-const ROWS: u32 = 2_000;
+pub const ROWS: u32 = 2_000;
 
 /// A run of changed lines: one thing to stage or put back.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -372,7 +372,7 @@ impl Panel {
 }
 
 /// The files of a `git.changes` answer.
-fn diffs(v: &Value) -> Vec<File> {
+pub fn diffs(v: &Value) -> Vec<File> {
     let one = |x: &Value| serde_json::from_value::<FileDiff>(x.clone()).ok().map(File::new);
     v.pointer("/body/files").and_then(Value::as_array).into_iter().flatten().filter_map(one).collect()
 }

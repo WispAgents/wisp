@@ -177,7 +177,56 @@ impl App {
         for (id, at) in ids {
             if self.past.versus.insert(id.clone(), at) != Some(at) {
                 self.read(&format!("run:{id}"), "runtime.turns", json!({ "id": id }));
+                self.read_run_changes(&id, None);
             }
+        }
+    }
+
+    /// What a run changed since it left its base; only this file of it, whole, when one is named.
+    fn read_run_changes(&mut self, id: &str, only: Option<String>) {
+        let me = id.to_owned();
+        self.then(id, "runtime.get", json!({ "id": id }), move |s, r| {
+            let tree = r.as_ref().ok().and_then(|v| v.pointer("/ext/wisp.worktrees")).cloned().unwrap_or_default();
+            let at = |k: &str| wisp_view::model::s(&tree, k).to_owned();
+            let (path, base) = (at("path"), at("baseRef"));
+            if path.is_empty() {
+                let why = "It worked in the project's own folder, so its changes can't be told apart".to_owned();
+                s.past.changed.insert(me, Err(why));
+                return;
+            }
+            let mut args = json!({ "path": path, "base": if base.is_empty() { "HEAD" } else { &base }, "inline": true });
+            match &only {
+                Some(p) => args["only"] = json!([p]),
+                None => args["rowsMax"] = json!(crate::panel::ROWS),
+            }
+            let id = me.clone();
+            s.then(&id, "git.changes", args, move |s, r| match (r, only) {
+                (Ok(v), None) => drop(s.past.changed.insert(me, Ok(crate::panel::diffs(&v)))),
+                (Ok(v), Some(_)) => {
+                    let Some(Ok(files)) = s.past.changed.get_mut(&me) else { return };
+                    for new in crate::panel::diffs(&v) {
+                        if let Some(f) = files.iter_mut().find(|f| f.d.path == new.d.path) {
+                            *f = new;
+                        }
+                    }
+                }
+                (Err(_), None) => drop(s.past.changed.insert(me, Err("Its copy of the project is gone".to_owned()))),
+                (Err(e), Some(_)) => s.say(e),
+            });
+        });
+    }
+
+    /// Opens a file in every run's column, or folds it.
+    pub fn open_side(&mut self, path: &str) {
+        let key = (format!("side:{path}"), 0);
+        self.toggle_open(&key);
+        if !self.opened.contains(&key) {
+            return;
+        }
+        let held = |f: &Result<Vec<crate::panel::File>, String>| f.as_ref().is_ok_and(|l| l.iter().any(|f| f.d.path == path && f.d.held));
+        let ids: Vec<String> = self.past.changed.iter().filter(|(_, f)| held(f)).map(|(id, _)| id.clone()).collect();
+        for id in ids {
+            self.read_run_changes(&id, Some(path.to_owned()));
         }
     }
 

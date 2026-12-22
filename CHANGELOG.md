@@ -16,7 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   helpers, failed steps or queued messages are one line until you open them. Over the box, a working task lets you
   choose *Steer* or *Queue* for each message, and any task can go on, on another computer, with the files you add. A
   task says how full its context is and what it used, helpers and models apart, and a link in an answer opens the task or
-  file it names. The app carries its own wisp, starts it, brings it back if it stops, and leaves it running when you quit
+  file it names. Several runs of one job stand side by side with what each changed, file by file. The app carries its own wisp, starts it, brings it back if it stops, and leaves it running when you quit
   while an agent still works.
 
 - **Search says why a task matched.** A task found by words inside its conversation comes with the line they're in, not

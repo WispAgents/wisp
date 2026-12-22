@@ -67,7 +67,7 @@ pub fn view(app: &App, group: &str, l: &Look) -> El {
         let one = column(app, t, turns[i], &nums[i], i, l);
         all = all.child(if stacked { one.w_full() } else { one.flex_basis(0.0).grow(1.0).min_w(0.0) });
     }
-    page(c.child(all.w_full().mt(28.0)))
+    page(c.child(all.w_full().mt(28.0)).children(super::sides::view(app, &runs, stacked, l)))
 }
 
 fn column(app: &App, t: &Value, turns: &[Value], r: &Run, i: usize, l: &Look) -> El {
@@ -101,7 +101,23 @@ fn column(app: &App, t: &Value, turns: &[Value], r: &Run, i: usize, l: &Look) ->
         .mt(14.0)
         .child(super::button("keep", "Keep this one", !r.live, l).on_press(move |s: &mut App| s.keep_run(&keep)))
         .child(super::button("open", "Open it", false, l).on_press(move |s: &mut App| s.go(Page::Task(open.clone()))));
-    col().key(format!("run-{id}")).child(head).child(under).child(numbers(r, l)).child(acts).child(says(app, &id, turns, r, l))
+    col()
+        .key(format!("run-{id}"))
+        .child(head)
+        .child(under)
+        .child(numbers(&left(app, &id, r), l))
+        .child(acts)
+        .child(says(app, &id, turns, r, l))
+}
+
+/// Its files as its folder has them, once they're read; until then what its answer said.
+fn left(app: &App, id: &str, r: &Run) -> Run {
+    let mut r = r.clone();
+    if let Some(Ok(files)) = app.past.changed.get(id) {
+        let sum = |f: fn(&crate::panel::File) -> u32| files.iter().map(|x| f(x) as usize).sum();
+        (r.files, r.add, r.del) = (files.len(), sum(|x| x.d.add), sum(|x| x.d.del));
+    }
+    r
 }
 
 fn numbers(r: &Run, l: &Look) -> El {

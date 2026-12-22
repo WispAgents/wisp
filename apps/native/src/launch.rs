@@ -84,6 +84,8 @@ pub struct Past {
     pub anyway: bool,
     /// when each run on the compare page last moved, as it was read
     pub versus: BTreeMap<String, i64>,
+    /// what each of those runs changed, or why that can't be said
+    pub changed: BTreeMap<String, Result<Vec<crate::panel::File>, String>>,
     /// the notes about other tasks on the same files, put away, by task and what they said
     pub passed: BTreeMap<String, String>,
     /// the project made ready while you write
