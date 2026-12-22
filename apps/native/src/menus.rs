@@ -372,6 +372,7 @@ impl App {
         }
         s(spec, "effort").clone_into(&mut self.pick.effort);
         self.write(&crate::suggest::decoded(s(spec, "prompt")));
+        self.to_prompt = true;
         // the spec has the words; the first turn has what went with them
         self.then(id, "runtime.turns", json!({ "id": id, "before": 1 }), |s, r| {
             let files = r.ok().and_then(|v| v.as_array()?.first()?.get("attachments")?.as_array().cloned()).unwrap_or_default();

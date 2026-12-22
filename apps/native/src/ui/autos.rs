@@ -329,6 +329,9 @@ impl App {
 
     /// Opens the form that waited for a connector's answer.
     pub fn form_came(&mut self, tx: &mut Tx) {
+        if std::mem::take(&mut self.to_prompt) {
+            tx.focus("prompt", false);
+        }
         if let Some(start) = self.next_recipe.take() {
             self.recipe_form(None, &start, tx);
         }
@@ -620,6 +623,7 @@ impl App {
             || "Make a wisp workflow and save it under a short name. What it should do: ".to_owned(),
             |n| format!("Change the wisp workflow “{n}”: "),
         ));
+        self.to_prompt = true;
     }
 
     fn flow_menu(&self, name: &str, tx: &mut Tx, at: impl Into<rune::PopupAnchor>) {

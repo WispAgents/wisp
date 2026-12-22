@@ -174,6 +174,8 @@ pub struct App {
     pub link: Link,
     pub waker: Option<Waker>,
     /// a trigger's form that waited for a connector's events: the connector, and the trigger it changes
+    /// Words came into the box by themselves: the caret goes there on the next look.
+    pub to_prompt: bool,
     pub next_form: Option<(String, Option<(String, Value)>)>,
     /// a task's prompt, to be kept as a saved one
     pub next_recipe: Option<Value>,
@@ -593,6 +595,7 @@ impl App {
             clicked: std::sync::Arc::default(),
             badge: 0,
             waker: None,
+            to_prompt: false,
             next_form: None,
             next_recipe: None,
             machines: Vec::new(),

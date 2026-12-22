@@ -73,3 +73,16 @@ The browser UI names 352 of wisp's commands. This app sends 325 of them by the s
 
 `tests/aloud.rs` draws every page, light and dark, at a desktop's and a phone's size, and runs Rune's WCAG 2.2 AA audit
 over it (names, roles, sizes, contrast). It has to find nothing.
+
+## Pressed through, end to end
+
+2026-12-22, on a scratch wisp with fake agents: each of these done with the app's own controls, then looked up on the
+server.
+
+- Recipes: make one with a blank, run it, change it, run it on a schedule, run now, off and on, would it have started,
+  delete; a task's prompt kept as one. Triggers: all ten kinds made and deleted.
+- Workflows: run with inputs, the steps as they go, how it went, stop, run again, change with an agent, keep a run or a
+  starter, delete. Factories: start one, approve the spec, on to the review, stop.
+- Tasks: start, one held before it starts, follow up, queue, rename, pin, fork, compact, notes, goal set and dropped,
+  for later, run again, side question, settle, bring back, delete.
+- Crew, My Stuff, connectors, secrets, memory, search, and all 66 switches in Settings (four ask for their token first).
