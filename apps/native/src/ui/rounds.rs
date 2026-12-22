@@ -57,7 +57,7 @@ pub fn view(app: &App, l: &Look) -> El {
         let n = r.get("round").and_then(Value::as_i64).unwrap_or(0);
         let lines = r.get("lines").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
         let lines = lines.enumerate().map(|(i, x)| {
-            let (what, why) = told(x);
+            let (what, why) = told(&app.plainly(x));
             let e = col().key(format!("l{i}")).w_full().gap(1.0).child(words("what", what, theme::ROW, l.t.ink));
             if why.is_empty() { e } else { e.child(words("why", why, theme::ROW, l.t.mut_).selectable(true)) }
         });

@@ -79,7 +79,7 @@ fn tools(app: &App, tab: Tab, room: f32, l: &Look) -> El {
         tools = tools.child(super::button("app-allow", "Allow\u{2026}", false, l).on_press(move |s: &mut App| s.ask_allow(&it, false)));
     }
     if tab == Tab::Review {
-        let find = icon_button("find-file", &icons::SEARCH, "Open a file", l).help("Open a file");
+        let find = icon_button("find-file", &icons::SEARCH, "Open a file", l).help("Open a file, or find and replace  \u{21e7}\u{2318}F");
         tools = tools.child(find.on_press(|s: &mut App, tx: &mut rune::Tx| s.find_file(tx)));
     }
     if matches!(tab, Tab::Review | Tab::Preview) && !l.phone && room >= BOTH {

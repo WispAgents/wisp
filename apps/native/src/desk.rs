@@ -439,6 +439,8 @@ impl App {
     /// Asks before something that can't be taken back.
     pub fn sure(&mut self, title: &str, note: &str, go: &str, does: impl Fn(&mut Self) + 'static) {
         self.sheet = Some(Sheet::new(title, go, move |s, _| does(s)).note(note).danger());
+        // or what had the keyboard under it keeps it
+        self.focus = Some("sheet-go");
     }
 
     pub fn send_sheet(&mut self) {

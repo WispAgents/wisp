@@ -60,7 +60,7 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
             .on_press(move |s: &mut App| s.open_writer(&a, &b))
     });
     let here = app.is_here(app.draft_key());
-    let edit = CodeEditor::new(&f.text)
+    let edit = super::lens::marked(CodeEditor::new(&f.text), app, f, l)
         .key("editor")
         .label(f.path.clone())
         .language_opt(rune_kit::syntax::lang_for_path(&f.path).map(str::to_owned))
@@ -70,23 +70,22 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
         .internal_scroll(true)
         .highlight_active_line(true)
         .on_edit_opt(|s: &mut App| s.panel.file.as_mut().map(|f| &mut f.text))
-        .on_key(|s: &mut App, e, _| {
-            if e.is_command('s') {
-                s.save_file();
-                return true;
-            }
-            false
-        })
+        .on_key(|s: &mut App, e, tx| s.editor_key(e, tx))
+        .on_change(|s: &mut App, _| s.file_typed())
         .field_menu(
             move |_: &mut App, _, m| {
                 let m = if here { m.separator().item(rune::PopupItem::new("editor", "Open in your editor")) } else { m };
                 m.separator()
                     .item(rune::PopupItem::new("go", "Go to where it's declared"))
+                    .item(rune::PopupItem::new("uses", "Where it's used"))
+                    .item(rune::PopupItem::new("rename", "Rename it\u{2026}"))
                     .item(rune::PopupItem::new("what", "What is it?"))
                     .item(rune::PopupItem::new("ask", "Ask about these lines"))
             },
             |s: &mut App, id, at, tx| match id {
                 "go" => s.go_to_name(at.hit_offset().unwrap_or(at.caret())),
+                "uses" => s.uses_of(at.hit_offset().unwrap_or(at.caret())),
+                "rename" => s.rename_name(at.hit_offset().unwrap_or(at.caret()), tx),
                 "what" => s.what_is(at.hit_offset().unwrap_or(at.caret())),
                 "ask" => s.ask_about_file(tx),
                 "editor" => s.edit_file_out(at.hit_offset().unwrap_or(at.caret()), tx),
@@ -101,17 +100,22 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
         .w_full()
         .child(head)
         .child(el().key("file-in").grow(1.0).min_h(0.0).w_full().clip_y().child(edit.w_full().h_full()))
+        .children(super::lens::wrong(app, f, l))
         .children(foot)
 }
 
+#[allow(clippy::cast_precision_loss)] // a few hundred rows
 /// The finder: a name or a few words, and what has them.
 pub fn finder(app: &App, l: &Look) -> El {
     let q = &app.pop_q;
     let hits = app.found_files();
     let mut c = col().key("files-found").w_full();
+    let uses = app.lens.uses.as_ref();
     if hits.is_empty() {
         let known = app.names.get(app.draft_key()).is_some_and(|n| !n.is_empty());
-        let say = if !known {
+        let say = if app.lens.swap.is_some() {
+            "Nothing has just these words"
+        } else if !known && uses.is_none() {
             "Reading its files"
         } else if q.text.trim().is_empty() {
             "This folder has no files yet"
@@ -149,12 +153,19 @@ pub fn finder(app: &App, l: &Look) -> El {
                 .single_line()
                 .key("files-q")
                 .label("Find a file")
-                .placeholder("A file's name, or words in it", l.t.mut_)
+                .placeholder(if uses.is_some() { "Narrow it down" } else { "A file's name, or words in it" }, l.t.mut_)
                 .color(l.t.ink)
                 .grow(1.0)
                 .on_edit(|s: &mut App| &mut s.pop_q)
                 .on_input_change(|s: &mut App, _: &mut rune::Tx| s.files_typed()),
         );
-    let list = col().key("files-list").w_full().h((l.height - 280.0).clamp(160.0, 440.0)).scroll(rune::ScrollSpec::default()).child(c);
-    card("Open a file", 580.0, col().w_full().gap(10.0).child(find).child(list), |s| s.card = None, l)
+    // as you type it keeps its height; the uses of a name are all there from the start
+    let mut tall = (l.height - 280.0).clamp(160.0, 440.0);
+    if uses.is_some() {
+        tall = tall.min(app.hits.len() as f32 * 34.0);
+    }
+    let list = col().key("files-list").w_full().h(tall).scroll(rune::ScrollSpec::default()).child(c);
+    let title = uses.map_or_else(|| "Open a file".to_owned(), |x| format!("Where {x} is used"));
+    let inner = col().w_full().gap(10.0).child(find).children(super::lens::swap(app, l)).child(list);
+    card(&title, 580.0, inner, |s| s.card = None, l)
 }

@@ -275,7 +275,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
                 .w_full()
                 .mt(20.0)
                 .gap(12.0)
-                .child(text(crate::plain::plain(&a.question).trim_end().to_owned()).font(theme::STRONG).color(l.t.ink).wrap().w_full())
+                .child(text(app.plainly(&a.question).trim_end().to_owned()).font(theme::STRONG).color(l.t.ink).wrap().w_full())
                 .child(answers(app, id, Some(&a.id), &a.options, l))
                 .children(app.task(id).and_then(|t| super::home::way_on(app, id, t, l))),
         );
@@ -435,7 +435,8 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
         }
         // the same question again (a check that came to nothing, tried once more) is told once
         let words = said(reducer, r, turn.took).map(|w| w.text).filter(|w| w.starts_with("Asked you"));
-        if words.is_some() && words == asked {
+        // and the one still open has its own place under the answer
+        if words.is_some() && words == asked || words.as_deref().is_some_and(|w| last && still_asks(o, w)) {
             continue;
         }
         asked = words.or(asked);
@@ -489,11 +490,18 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
 fn stopped(app: &App, id: &str, b: &Value, last: bool, l: &Look) -> El {
     let known = app.task(id).filter(|_| last).and_then(|t| super::home::halted(app, t));
     let title = known.unwrap_or_else(|| s(b, "title").to_owned());
-    let said = crate::plain::plain(s(b, "summary"));
+    let said = app.plainly(s(b, "summary"));
     let raw = said.contains("{\"");
     let (font, ink) = if raw { (theme::CODE, l.t.mut_) } else { (theme::BODY, l.t.ink) };
     let c = col().key("stopped").w_full().mt(16.0).gap(5.0).child(super::words("title", title, theme::HEAD, l.t.ink));
     if said.is_empty() { c } else { c.child(super::words("said", said, font, ink)) }
+}
+
+/// Whether a step's "Asked you: …" is the question that's open now.
+fn still_asks(o: &wisp_view::model::Transcript, words: &str) -> bool {
+    let of = |x: &str| x.split_whitespace().collect::<Vec<_>>().join(" ");
+    let Some(q) = words.strip_prefix("Asked you: ").map(|q| of(q.trim_end_matches('\u{2026}'))) else { return false };
+    !q.is_empty() && o.ask().is_some_and(|a| of(&a.question).starts_with(&q))
 }
 
 fn is_answer(turn: &Turn, reducer: &Reducer, r: &Row) -> bool {
@@ -684,7 +692,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
     }
     // files as they're named from the task's folder
     let dir = app.work().map_or_else(String::new, |w| w.0);
-    let said = if folded { worked(&w.text) } else { crate::plain::plain(&relative(&w.text, &dir)) };
+    let said = if folded { worked(&w.text) } else { app.plainly(&relative(&w.text, &dir)) };
     line = line.child(text(said).font(theme::ROW).color(tone).shrink().truncate());
     if let Some(n) = w.note.filter(|n| !n.is_empty()) {
         line = line.child(text(relative(&n, &dir)).font(theme::SMALL).color(l.t.mut_).shrink().truncate());

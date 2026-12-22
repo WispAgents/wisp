@@ -489,8 +489,31 @@ impl App {
 
     /// The task's held run, let go or skipped.
     pub fn release(&mut self, id: &str, action: &str) {
-        let said = if action == "skip" { "Skipped. Write to the task to run it again".to_owned() } else { String::new() };
-        self.on(id).cmd("runtime.held", json!({ "id": id, "action": action }), For::Said(said));
+        self.skip_now();
+        if action != "skip" {
+            self.on(id).cmd("runtime.held", json!({ "id": id, "action": action }), For::Said(String::new()));
+            return;
+        }
+        // its wisp can't take a skip back, so it hears of it when Undo has gone
+        self.tries(id);
+        self.skipping = Some((id.to_owned(), Instant::now() + crate::state::TOAST));
+        let me = id.to_owned();
+        self.undoable("Skipped. Write to the task to run it again", move |a| {
+            a.skipping = None;
+            a.trying.remove(&me);
+        });
+    }
+
+    fn skip_now(&mut self) {
+        if let Some((id, _)) = self.skipping.take() {
+            self.on(&id).cmd("runtime.held", json!({ "id": id, "action": "skip" }), For::Said(String::new()));
+        }
+    }
+
+    pub fn skip_due(&mut self) {
+        if self.skipping.as_ref().is_some_and(|x| x.1 <= Instant::now()) {
+            self.skip_now();
+        }
     }
 
     /// Signs its agent in; the wisp runs the turn again once that's done.

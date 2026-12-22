@@ -110,7 +110,7 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
     let mut c = col().key("goal-open").w_full().pl(27.0).pb(10.0);
     for (i, x) in list("checks").iter().enumerate() {
         let n = x.get("round").and_then(Value::as_i64).unwrap_or(0);
-        let one = line(format!("round-{i}"), round_mark(s(x, "verdict"), l), format!("Round {n}"), crate::plain::plain(s(x, "why")));
+        let one = line(format!("round-{i}"), round_mark(s(x, "verdict"), l), format!("Round {n}"), app.plainly(s(x, "why")));
         let votes = x.get("votes").and_then(Value::as_array).into_iter().flatten();
         let run = std::iter::once(x).chain(votes).map(|v| s(v, "run")).find(|r| !r.is_empty());
         c = c.child(match run {
@@ -131,7 +131,7 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
             format!("judge-{i}"),
             ic(logo.0, 16.0, logo.1),
             name,
-            vote.map_or_else(|| "judges it when a round ends".to_owned(), |v| crate::plain::plain(s(v, "why"))),
+            vote.map_or_else(|| "judges it when a round ends".to_owned(), |v| app.plainly(s(v, "why"))),
         );
         c = c.child(match run {
             Some(r) => reads(one, id, &r, l),

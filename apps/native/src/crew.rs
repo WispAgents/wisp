@@ -17,10 +17,28 @@ pub enum Doing {
     Paused,
 }
 
+/// The wisp names a member that reviews or checks by its id.
+fn by_name(x: &str, crew: &[Value]) -> String {
+    let mut out = x.to_owned();
+    for m in crew {
+        let (id, name) = (s(m, "id"), s(m, "name"));
+        if id.len() >= 8 && !name.is_empty() && out.contains(id) {
+            out = out.replace(id, name);
+        }
+    }
+    out
+}
+
 /// A member's page's form: everything you can change about them.
 impl App {
     pub fn member(&self, id: &str) -> Option<&Value> {
         self.crew.iter().find(|m| s(m, "id") == id)
+    }
+
+    /// What was said for a machine, said for a person, with the crew under their names.
+    #[must_use]
+    pub fn plainly(&self, x: &str) -> String {
+        by_name(&crate::plain::plain(x), &self.crew)
     }
 
     /// Their tasks that aren't put away, what asks you first.
@@ -189,7 +207,16 @@ pub fn map(edges: &[(String, String)]) -> Vec<(String, usize, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{cron_said, map};
+    use serde_json::json;
+
+    use super::{by_name, cron_said, map};
+
+    #[test]
+    fn a_member_is_said_by_name() {
+        let crew = [json!({ "id": "0bd4f9654d013a3a", "name": "Scout" }), json!({ "id": "", "name": "No one" })];
+        assert_eq!(by_name("0bd4f9654d013a3a gave no clear yes or no", &crew), "Scout gave no clear yes or no");
+        assert_eq!(by_name("nothing here", &crew), "nothing here");
+    }
 
     #[test]
     fn a_schedule_is_said_in_words() {

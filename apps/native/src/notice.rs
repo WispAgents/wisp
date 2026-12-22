@@ -67,7 +67,7 @@ impl App {
         let t = self.task(id)?;
         let who = self.member(crate::crew::of(t)).map_or_else(String::new, |m| format!("{}: ", s(m, "name")));
         let words = if asking(t) || s(t, "state") == "error" {
-            crate::ui::home::asks(t)
+            self.plainly(&crate::ui::home::asks(t))
         } else if wisp_view::sections::waiting(t) {
             crate::ui::home::waits(t)
         } else {

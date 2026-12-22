@@ -32,7 +32,7 @@ fn on(v: &Value) -> bool {
 }
 
 /// How long a toast (and its Undo) stays.
-const TOAST: Duration = Duration::from_secs(6);
+pub(crate) const TOAST: Duration = Duration::from_secs(6);
 
 /// The sidebar on a desktop: how wide, and whether it's put away.
 #[derive(Debug, Default)]
@@ -306,6 +306,8 @@ pub struct App {
     pub taking: Option<String>,
     /// tasks set going again a moment ago: their card has nothing left to press
     pub trying: BTreeMap<String, (String, Instant)>,
+    /// the held run you skipped, and when that can't be undone any more
+    pub skipping: Option<(String, Instant)>,
     /// a letter pressed outside any field, waiting to be a key or the start of a message
     pub held: Option<crate::keys::Held>,
     /// what's to have the keyboard, and what's to be on screen, once it's drawn
@@ -349,6 +351,8 @@ pub struct App {
     pub keys_of: Option<(String, String)>,
     /// the name asked about in a file
     pub hint: String,
+    /// what the file that's open means to its language
+    pub lens: crate::lens::Lens,
     /// how many files are held over the window, about to be let go
     pub dropping: usize,
     /// what the pages asked the wisp for
@@ -542,6 +546,7 @@ impl App {
             adding: None,
             keys_of: None,
             hint: String::new(),
+            lens: crate::lens::Lens::default(),
             dropping: 0,
             conf: BTreeMap::new(),
             pop_q: TextEdit::new(""),
@@ -627,6 +632,7 @@ impl App {
             taking: None,
             held: None,
             trying: BTreeMap::new(),
+            skipping: None,
             focus: None,
             glide: None,
             reveal: None,
@@ -919,6 +925,8 @@ impl App {
             | self.poll_device()
             | self.look_launch();
         self.stuff_due();
+        self.skip_due();
+        self.lens_due();
         // "12 min ago" is true for a minute
         let minute = now_ms() / 60_000;
         let old = std::mem::replace(&mut self.minute, minute) != minute;

@@ -31,6 +31,8 @@ pub struct Held {
 enum Then {
     /// to be seen whether another follows
     Waits,
+    /// the same, and what it's about to do is on the screen
+    Told,
     /// a message was begun: what comes before the box has the keyboard goes to it
     Writes,
     /// it did what it does, from this page: another right after it says it was a slow writer's first letter
@@ -116,9 +118,10 @@ pub const KNOWN: [Known; 23] = [
 ];
 
 /// The ones that are always the same.
-pub const FIXED: [(&str, &str); 17] = [
+pub const FIXED: [(&str, &str); 18] = [
     ("Search everything", "\u{2318}K"),
     ("Find in a task", "\u{2318}F"),
+    ("Find or replace in its files", "\u{21e7}\u{2318}F"),
     ("Start in another project", "\u{2318}P"),
     ("Settings", "\u{2318},"),
     ("Pick an answer it offers", "1 to 9"),
@@ -244,7 +247,10 @@ impl App {
                 self.begin(typed, tx);
                 return true;
             }
-            Some(h) if h.then == Then::Waits => {
+            Some(h) if matches!(h.then, Then::Waits | Then::Told) => {
+                if h.then == Then::Told {
+                    self.toast = None;
+                }
                 if letter && h.at.elapsed() < h.waits(&self.keys) {
                     self.begin(&format!("{}{typed}", h.key), tx);
                     return true;
@@ -273,18 +279,37 @@ impl App {
         if !letter || walks || !self.writes_here() {
             return self.press_key(typed, tx);
         }
-        let h = Held { key: typed.to_owned(), at: Instant::now(), then: Then::Waits };
-        self.link.wake_ms(h.waits(&self.keys).as_millis().try_into().unwrap_or(200) + 5);
-        self.held = Some(h);
+        self.held = Some(Held { key: typed.to_owned(), at: Instant::now(), then: Then::Waits });
+        self.link.wake_ms(SOON.as_millis().try_into().unwrap_or(80) + 5);
+        true
+    }
+
+    /// A press is answered within a tenth of a second, also when what it does waits out a second letter.
+    fn tell(&mut self) -> bool {
+        let Some(h) = self.held.as_ref().filter(|h| h.then == Then::Waits && h.at.elapsed() >= SOON) else { return false };
+        let left = h.waits(&self.keys).saturating_sub(h.at.elapsed());
+        let Some(name) = does(&self.keys, &h.key).map(|k| k.name) else { return false };
+        if left.is_zero() {
+            return false;
+        }
+        self.held.as_mut().into_iter().for_each(|h| h.then = Then::Told);
+        self.say(format!("{name}\u{2026}"));
+        self.link.wake_ms(left.as_millis().try_into().unwrap_or(200) + 5);
         true
     }
 
     /// The letter nothing followed: what it does, or the first of a message when it does nothing.
     pub fn letter_due(&mut self, tx: &mut Tx) -> bool {
-        if !self.held.as_ref().is_some_and(|h| h.then == Then::Waits && h.at.elapsed() >= h.waits(&self.keys)) {
+        if self.tell() {
+            return true;
+        }
+        if !self.held.as_ref().is_some_and(|h| matches!(h.then, Then::Waits | Then::Told) && h.at.elapsed() >= h.waits(&self.keys)) {
             return false;
         }
         let Some(h) = self.held.take() else { return false };
+        if h.then == Then::Told {
+            self.toast = None;
+        }
         let (from, tab) = (self.page.clone(), self.panel.tab);
         if self.press_key(&h.key, tx) {
             self.held = Some(Held { key: h.key, at: Instant::now(), then: Then::Did(from, tab) });

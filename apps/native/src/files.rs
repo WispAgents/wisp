@@ -74,6 +74,7 @@ impl App {
         self.pop_q = TextEdit::new("");
         self.hits.clear();
         self.hit = 0;
+        (self.lens.uses, self.lens.swap) = (None, None);
         self.card = Some(Card::Files);
         tx.focus_when_shown("files-q", false);
     }
@@ -81,6 +82,15 @@ impl App {
     /// What's found so far: names first, then lines of files.
     pub fn found_files(&self) -> Vec<(String, usize, String)> {
         let q = self.pop_q.text.trim();
+        let words = |h: &Value| (s(h, "path").to_owned(), usize::try_from(n(h, "line")).unwrap_or(0), s(h, "text").to_owned());
+        if self.lens.uses.is_some() {
+            let low = q.to_lowercase();
+            let fits = |h: &&Value| format!("{} {}", s(h, "path"), s(h, "text")).to_lowercase().contains(&low);
+            return self.hits.iter().filter(fits).map(words).collect();
+        }
+        if self.lens.swap.is_some() {
+            return self.hits.iter().filter(|h| !q.is_empty() && s(h, "text").contains(q)).map(words).collect();
+        }
         let Some(all) = self.names.get(self.draft_key()) else { return Vec::new() };
         let mut out: Vec<(String, usize, String)> = if q.is_empty() {
             let changed = self.panel.files.iter().flatten().map(|f| f.d.path.clone());
@@ -91,16 +101,17 @@ impl App {
         } else {
             crate::suggest::files(all, q).into_iter().take(40).map(|f| (f.to_owned(), 0, String::new())).collect()
         };
-        out.extend(
-            self.hits.iter().map(|h| (s(h, "path").to_owned(), usize::try_from(n(h, "line")).unwrap_or(0), s(h, "text").to_owned())),
-        );
+        out.extend(self.hits.iter().map(words));
         out
     }
 
     /// The files' words are looked through too, once there are a few letters to look for.
     pub fn files_typed(&mut self) {
-        self.hits.clear();
         self.hit = 0;
+        if self.lens.uses.is_some() {
+            return;
+        }
+        self.hits.clear();
         let q = self.pop_q.text.trim().to_owned();
         if q.chars().count() < 3 {
             return;
@@ -113,7 +124,25 @@ impl App {
         });
     }
 
-    pub fn move_hit(&mut self, by: isize) {
+    /// A key while the finder is open. True: it was the finder's.
+    pub fn finder_key(&mut self, e: &rune::KeyEvent, tx: &mut Tx) -> bool {
+        match &e.key {
+            rune::Key::Escape => {
+                self.card = None;
+                if self.panel.file.is_some() {
+                    tx.focus("editor", false);
+                }
+            }
+            rune::Key::Down => self.move_hit(1),
+            rune::Key::Up => self.move_hit(-1),
+            rune::Key::Enter if self.lens.swap.is_none() => self.pick_hit(self.hit),
+            rune::Key::Enter => self.swap_all(),
+            _ => return false,
+        }
+        true
+    }
+
+    fn move_hit(&mut self, by: isize) {
         let n = self.found_files().len().cast_signed();
         if n > 0 {
             self.hit = (self.hit.cast_signed() + by).rem_euclid(n).cast_unsigned();
@@ -174,6 +203,7 @@ impl App {
         f.text = TextEdit::new(&f.was).with_return_inserts_newline(true);
         let line = f.line;
         f.text.set_caret(start_of(&f.was, line));
+        self.file_typed();
         self.focus = Some("editor");
         if line > 0 {
             self.go_to_line(line);
@@ -196,9 +226,20 @@ impl App {
     }
 
     #[allow(clippy::cast_precision_loss)] // a line's place on the screen
-    fn go_to_line(&mut self, line: usize) {
+    pub(crate) fn go_to_line(&mut self, line: usize) {
         self.glide = Some(("editor", (line.saturating_sub(6) as f32) * 20.0));
         self.focus = Some("editor");
+    }
+
+    /// It changed on disk: read again, the caret on its line.
+    pub fn read_file_again(&mut self) {
+        let id = self.draft_key().to_owned();
+        let Some(f) = self.panel.file.as_mut().filter(|f| !f.changed() && !f.busy) else { return };
+        f.line = f.lines().0;
+        f.busy = true;
+        f.why.clear();
+        let path = f.path.clone();
+        self.then(&id.clone(), "worktrees.source", json!({ "id": id, "path": path }), move |s, r| s.file_read(&path, r));
     }
 
     pub fn save_file(&mut self) {
@@ -236,6 +277,17 @@ impl App {
         if name.is_empty() {
             return self.say("Put the caret on a name first".to_owned());
         }
+        // the language's own server knows; without one it's looked for as a word that's declared
+        self.ask_server("definition", at, move |s, v| {
+            let hits = v.get("hits").and_then(Value::as_array).cloned().unwrap_or_default();
+            if let Some(h) = hits.first() {
+                return s.edit_file(wisp_view::model::s(h, "path"), usize::try_from(n(h, "line")).unwrap_or(0));
+            }
+            s.go_to_word(name, here);
+        });
+    }
+
+    fn go_to_word(&mut self, name: String, here: String) {
         let id = self.draft_key().to_owned();
         self.then(&id.clone(), "worktrees.grep", json!({ "id": id, "def": name }), move |s, r| {
             let hits = r.ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();

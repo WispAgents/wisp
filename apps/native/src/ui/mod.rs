@@ -22,9 +22,10 @@ pub mod file;
 pub mod find;
 mod flip;
 pub mod here;
-mod hint;
+pub(crate) mod hint;
 pub mod home;
 mod leaves;
+mod lens;
 pub mod lists;
 mod machine;
 mod member;
@@ -281,7 +282,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if let Some(k) = &app.zoom {
         root = root.child(pics::whole(app, k, &look));
     }
-    root.children(said(app, &look))
+    root.children(lens::offers(app, cx.caret("editor"), &look)).children(said(app, &look))
 }
 
 /// What the app says over the page: where files held over the window would go, else what just happened.

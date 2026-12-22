@@ -28,6 +28,7 @@ pub mod keeps;
 pub mod keys;
 pub mod launch;
 pub mod leaves;
+pub mod lens;
 pub mod link;
 pub mod logos;
 pub mod member;
@@ -141,6 +142,12 @@ fn look_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> Option<bool> {
         }
         return Some(true);
     }
+    if e.is_command('f') && e.mods.shift && matches!(s.page, Page::Task(_)) {
+        if s.card != Some(ui::Card::Files) {
+            s.find_file(tx);
+        }
+        return Some(true);
+    }
     if e.is_command('f') && matches!(s.page, Page::Task(_)) && s.panel.file.is_none() && s.card.is_none() {
         s.open_seek(tx);
         return Some(true);
@@ -201,6 +208,9 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         let at = x.at;
         return on_offer(s, at, e, tx);
     }
+    if s.card == Some(ui::Card::Files) && s.sheet.is_none() {
+        return s.finder_key(e, tx);
+    }
     // a box over the page has the keyboard: a letter isn't a shortcut under it
     if s.sheet.is_some() || s.login.is_some() || s.keys_of.is_some() || s.card.is_some() {
         match &e.key {
@@ -217,9 +227,6 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Down if s.card == Some(ui::Card::Adding) => s.move_adding(1),
             Key::Up if s.card == Some(ui::Card::Adding) => s.move_adding(-1),
             Key::Enter | Key::Tab if s.card == Some(ui::Card::Adding) => s.enter_adding(e.key == Key::Tab),
-            Key::Down if s.card == Some(ui::Card::Files) => s.move_hit(1),
-            Key::Up if s.card == Some(ui::Card::Files) => s.move_hit(-1),
-            Key::Enter if s.card == Some(ui::Card::Files) => s.pick_hit(s.hit),
             Key::Enter if s.sheet.is_some() && (e.mods.cmd || !typing && enter_sends(s, tx.focused())) => s.send_sheet(),
             _ => return false,
         }

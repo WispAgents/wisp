@@ -120,7 +120,7 @@ fn limit(app: &App, id: &str, turn: &Turn, (until, waiting): (i64, bool), others
 /// A run that waits for a yes: what holds it, what it would run, and the ways on.
 pub fn holding(app: &App, id: &str, turn: &Turn, l: &Look) -> Option<El> {
     // settled as it stood: nothing waits for an answer any more
-    if app.task(id).is_some_and(|t| s(t, "state") == "done") {
+    if app.is_trying(id) || app.task(id).is_some_and(|t| s(t, "state") == "done") {
         return None;
     }
     let h = held(&turn.ends.held, &app.named(&turn.by.agent, "").0)?;

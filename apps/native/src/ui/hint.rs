@@ -12,7 +12,7 @@ use crate::theme;
 const READ: &str = "hint";
 
 /// Line and column of a place in a text, both from 1, the column as editors count it.
-fn place(text: &str, at: usize) -> (usize, usize) {
+pub fn place(text: &str, at: usize) -> (usize, usize) {
     let before = text.get(..at).unwrap_or(text);
     let line = before.rsplit('\n').next().unwrap_or_default();
     (before.matches('\n').count() + 1, line.encode_utf16().count() + 1)
