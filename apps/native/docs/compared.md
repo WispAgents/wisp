@@ -11,7 +11,10 @@ on a scratch wisp with fake agents, unless *Not tried* below says otherwise.
   Stuff), `/` commands and saved prompts, send later, from an issue, several agents on one job, dictation.
 - **Answers:** every block, small apps, steps down to a command's output, search in a task, comments on any words.
 - **Beside a task:** Review (changes, pull requests, checks, comments, findings, edit, stage, commit, ship, merge),
+  Changes one above the other or side by side, with or without changes in spaces, and pictures before beside now;
   Preview (pointing, sizes, phones, its own window), Shell, Notes, Watch, side discussions, your own apps.
+- **The editor:** completion, problems, go to where it's declared, uses, rename, what a name is, and find or replace across
+  files. Tried with a stand-in language server, not yet with a real one.
 - **Crew:** list, map, record, a member's own page, files, notebook, face, triggers, share, adopt.
 - **Scheduled:** triggers (each kind), saved prompts, workflows with a page for how a run went, factories.
 - **My Stuff**, its apps, sharing and publishing; Settings, all of them; accounts, connectors, computers, wisp Grid.
