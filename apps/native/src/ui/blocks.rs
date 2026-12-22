@@ -16,6 +16,12 @@ fn items(b: &Value) -> impl Iterator<Item = &Value> {
     b.get("items").and_then(Value::as_array).into_iter().flatten()
 }
 
+/// What choosing one of a question's options says.
+pub fn reply_of(o: &Value) -> &str {
+    let reply = s(o, "reply");
+    if reply.is_empty() { s(o, "label") } else { reply }
+}
+
 pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> El {
     let c = col().key(format!("block-{i}")).w_full().mt(18.0).gap(6.0);
     let titled = |c: El| {
@@ -70,7 +76,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
         "question" => {
             let mut r = row().key("options").w_full().gap(8.0).flex_wrap();
             for (n, o) in b.get("options").and_then(Value::as_array).into_iter().flatten().enumerate().filter(|_| last) {
-                let say = if s(o, "reply").is_empty() { s(o, "label") } else { s(o, "reply") }.to_owned();
+                let say = reply_of(o).to_owned();
                 let id = id.to_owned();
                 r = r.child(button(&format!("o{n}"), s(o, "label"), false, l).on_press(move |s: &mut App| s.answer(&id, None, &say)));
             }

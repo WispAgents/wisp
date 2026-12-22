@@ -32,6 +32,8 @@ const ON_NEW: [(&str, &str); 8] = [
     ("feedback", "Tell the people who make wisp"),
     ("bug", "Tell them something broke"),
 ];
+/// The ones that need nothing after them.
+const AT_ONCE: [&str; 2] = ["/compact", "/login"];
 /// The prompts you saved, as the automations page reads them.
 const RECIPES: &str = "recipes";
 /// How many it offers at once.
@@ -313,6 +315,11 @@ impl App {
             }
         }
         tx.focus("prompt", false);
+        // one that takes no words is done at once
+        if x.start == 0 && AT_ONCE.contains(&item.insert.trim()) && self.drafts.get(self.draft_key()).is_some_and(|d| d.text == item.insert)
+        {
+            self.slash(item.insert.trim(), tx);
+        }
     }
 
     /// A message that is a command, done. False: words to send.

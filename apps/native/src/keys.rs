@@ -151,8 +151,15 @@ impl App {
     fn nth_answer(&mut self, typed: &str) -> bool {
         let (Page::Task(id), Ok(n @ 1..=9)) = (self.page.clone(), typed.parse::<usize>()) else { return false };
         let ask = self.open_of(&id).and_then(wisp_view::model::Transcript::ask);
-        let Some((ask, say)) = ask.and_then(|a| Some((a.id.clone(), a.options.get(n - 1)?.clone()))) else { return false };
-        self.answer(&id, Some(&ask), &say);
+        if let Some((ask, say)) = ask.and_then(|a| Some((a.id.clone(), a.options.get(n - 1)?.clone()))) {
+            self.answer(&id, Some(&ask), &say);
+            return true;
+        }
+        // a question its last answer ends with
+        let last = self.turns.last().filter(|t| t.status == "done");
+        let asks = last.and_then(|t| t.blocks.iter().rev().find(|b| wisp_view::model::s(b, "type") == "question"));
+        let Some(o) = asks.and_then(|b| b.get("options")?.get(n - 1).cloned()) else { return false };
+        self.answer(&id, None, crate::ui::blocks::reply_of(&o));
         true
     }
 

@@ -74,13 +74,8 @@ impl App {
         self.machine_of(task).is_none() && ["//127.0.0.1", "//localhost", "//[::1]"].iter().any(|h| self.here.url.contains(h))
     }
 
-    /// Everything one task can do, in the same order wherever it's asked for.
-    pub fn task_menu(&self, id: &str) -> PopupMenu {
-        let Some(t) = self.task(id) else { return PopupMenu::new() };
-        let sec = Section::of(t);
-        let away = matches!(sec, Section::Done | Section::Archived | Section::Later);
-        let open = self.page == Page::Task(id.to_owned());
-        let working = matches!(s(t, "state"), "running" | "starting" | "queued");
+    /// Where a task can be opened.
+    fn places(&self, open: bool) -> PopupMenu {
         let mut m = PopupMenu::new();
         if !open {
             m = m.item(item("open", "Open"));
@@ -88,10 +83,17 @@ impl App {
                 m = m.item(item("beside", "Open beside this one"));
             }
         }
-        if !self.solo && !self.narrow.get() {
-            m = m.item(item("window", "Open in its own window"));
-        }
-        m = m.separator();
+        if self.solo || self.narrow.get() { m } else { m.item(item("window", "Open in its own window")) }
+    }
+
+    /// Everything one task can do, in the same order wherever it's asked for.
+    pub fn task_menu(&self, id: &str) -> PopupMenu {
+        let Some(t) = self.task(id) else { return PopupMenu::new() };
+        let sec = Section::of(t);
+        let away = matches!(sec, Section::Done | Section::Archived | Section::Later);
+        let open = self.page == Page::Task(id.to_owned());
+        let working = matches!(s(t, "state"), "running" | "starting" | "queued");
+        let mut m = self.places(open).separator();
         if working {
             m = m.item(item("stop", "Stop"));
         }
