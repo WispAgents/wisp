@@ -1,4 +1,4 @@
-//! Settings, Plugins: yours and what wisp is made of; and what wisp sends about itself.
+//! Settings, Plugins: yours and what wisp is made of; and, for Privacy, what wisp sends about itself.
 
 use rune::{El, col, row, text_input};
 use serde_json::{Value, json};
@@ -46,8 +46,8 @@ fn called(p: &Value) -> String {
 impl App {
     pub fn ask_plugins(&mut self) {
         self.read("plugins", "plugins.list", json!({}));
+        self.open_pieces();
         self.read("plugin-folder", "plugins.folder", json!({}));
-        self.follow("plugin:wisp.telemetry:state", "stats");
     }
 
     /// A task whose agent writes the plugin you described.
@@ -123,7 +123,16 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         .with(field("source", "Folder or address", Kind::Line).must().hint("~/code/my-plugin"));
         s.open_sheet(sheet, tx);
     });
-    let rows = if mine.is_empty() { vec![quiet("None yet.", l)] } else { mine.into_iter().map(|p| yours(p, l)).collect() };
+    let rows = if mine.is_empty() {
+        vec![quiet("None yet.", l)]
+    } else {
+        mine.into_iter()
+            .map(|p| {
+                let shows = app.pieces.iter().filter(|x| x.plugin == s(p, "id"));
+                yours(p, l).children(shows.map(|x| super::piece::view(app, x, l)))
+            })
+            .collect()
+    };
     let mut acts = vec![install];
     let at = s(app.got("plugin-folder"), "path").to_owned();
     if !at.is_empty() && app.is_local() {
@@ -133,7 +142,6 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         );
     }
     out.push(part("Yours", acts, rows, l));
-    out.push(sends(app, l));
     let off = built.iter().filter(|p| p.get("enabled") != Some(&Value::Bool(true))).count();
     let open = app.whole;
     let show = act("built", if open { "Hide them" } else { "Show them" }, l).mr(-9.0).on_press(|s: &mut App| s.whole = !s.whole);
@@ -199,7 +207,7 @@ fn yours(p: &Value, l: &Look) -> El {
     if why.is_empty() { c } else { c.child(words("why", why.to_owned(), theme::ROW, l.t.bad).selectable(true).pb(8.0)) }
 }
 
-fn sends(app: &App, l: &Look) -> El {
+pub fn sends(app: &App, l: &Look) -> El {
     let v = app.rows_of("telemetry.state").next().map_or(&Value::Null, |x| x.1);
     let on = v.get("setting") == Some(&Value::Bool(true));
     let blocked = v.get("blocked") == Some(&Value::Bool(true));

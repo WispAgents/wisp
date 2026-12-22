@@ -116,7 +116,7 @@ pub const KNOWN: [Known; 23] = [
 ];
 
 /// The ones that are always the same.
-pub const FIXED: [(&str, &str); 15] = [
+pub const FIXED: [(&str, &str); 17] = [
     ("Search everything", "\u{2318}K"),
     ("Find in a task", "\u{2318}F"),
     ("Start in another project", "\u{2318}P"),
@@ -127,6 +127,8 @@ pub const FIXED: [(&str, &str); 15] = [
     ("Home", "\u{2318}1"),
     ("New task, while you type too", "\u{2318}N"),
     ("The sidebar, while you type too", "\u{2318}B"),
+    ("Larger, smaller", "\u{2318}+ \u{2318}\u{2212}"),
+    ("The size it came with", "\u{2318}0"),
     ("The shell, there and back", "\u{2303}`"),
     ("The task you were on before", "\u{2303}\u{21e5}"),
     ("What you sent before", "\u{2191}"),
@@ -155,7 +157,33 @@ pub fn shown(key: &str) -> String {
     }
 }
 
+/// The sizes everything can be drawn at, in percent.
+pub const SIZES: [i64; 9] = [80, 90, 100, 110, 125, 140, 150, 175, 200];
+
+/// The size after this one, or before it; `0` is the one it came with.
+fn size_by(now: i64, by: i32) -> i64 {
+    match by {
+        0 => 100,
+        1.. => SIZES.into_iter().find(|x| *x > now).unwrap_or(200),
+        _ => SIZES.into_iter().rev().find(|x| *x < now).unwrap_or(80),
+    }
+}
+
 impl App {
+    /// Everything a size larger or smaller, words and all.
+    pub fn larger(&mut self, by: i32) {
+        self.size = size_by(self.size, by);
+        self.say(format!("Text size {}%", self.size));
+        self.keep();
+    }
+
+    /// The same, as what everything is multiplied by.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)] // 80 to 200
+    pub fn drawn_at(&self) -> f32 {
+        self.size as f32 / 100.0
+    }
+
     pub fn key(&self, d: Do) -> String {
         KNOWN.iter().find(|k| k.what == d).map_or_else(String::new, |k| match key_of(&self.keys, k) {
             "" => String::new(),
@@ -343,7 +371,12 @@ impl App {
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use super::{Do, KNOWN, does};
+    use super::{Do, KNOWN, does, size_by};
+
+    #[test]
+    fn a_size_goes_up_and_down_and_back() {
+        assert_eq!((size_by(100, 1), size_by(110, -1), size_by(200, 1), size_by(80, -1), size_by(175, 0)), (110, 100, 200, 80, 100));
+    }
 
     #[test]
     fn each_key_means_one_thing() {

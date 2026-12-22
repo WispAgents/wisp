@@ -116,6 +116,7 @@ fn mark(p: Part) -> &'static rune::Icon {
         Part::General => &icons::GEAR,
         Part::Answers => &icons::ANSWER,
         Part::Notifications => &icons::BELL,
+        Part::Privacy => &icons::LOCK,
         Part::Agents => &icons::SPARK,
         Part::Usage => &icons::GAUGE,
         Part::Memory => &icons::BULB,
@@ -132,6 +133,22 @@ fn mark(p: Part) -> &'static rune::Icon {
     }
 }
 
+/// What a part's own page has besides wisp's settings, for the search to find.
+const OWN: [(Part, &str, &str); 12] = [
+    (Part::General, "Look", "Light, dark, or as the system is"),
+    (Part::General, "Text size", "Larger or smaller words, zoom"),
+    (Part::General, "Check spelling", "As you write"),
+    (Part::General, "Dictate into the prompt", "The microphone, your voice"),
+    (Part::General, "Updates", "The version this is, and what's out"),
+    (Part::Privacy, "Anonymous usage", "Statistics and errors sent to the people who make wisp: telemetry"),
+    (Part::Agents, "Agents and accounts", "Signing in, keys, models, other agents"),
+    (Part::Usage, "Usage", "What tasks cost, prices, limits"),
+    (Part::Computers, "Computers", "Other computers, sandboxes, your phone"),
+    (Part::Plugins, "Plugins", "Yours, and what wisp is made of"),
+    (Part::Setup, "Setup file", "wisp.yml, export and apply"),
+    (Part::Keys, "Keys", "Keyboard shortcuts, yours to change"),
+];
+
 fn found(app: &App, q: &str, l: &Look) -> Vec<El> {
     let mut rows: Vec<(Part, El)> = Vec::new();
     for x in &app.settings {
@@ -139,6 +156,16 @@ fn found(app: &App, q: &str, l: &Look) -> Vec<El> {
         let all = format!("{name} {says} {}", name_of(p)).to_lowercase();
         if q.split(' ').all(|w| all.contains(w)) {
             rows.push((p, one(app, x, l)));
+        }
+    }
+    for (p, name, says) in OWN {
+        let all = format!("{name} {says} {}", name_of(p)).to_lowercase();
+        if q.split(' ').all(|w| all.contains(w)) {
+            let go = button(&format!("to-{name}"), "Show", false, l).on_press(move |s: &mut App| {
+                s.setting_q = rune::TextEdit::new("");
+                s.go(Page::Settings(p));
+            });
+            rows.push((p, setting(name, name, says, go, l)));
         }
     }
     rows.sort_by_key(|x| x.0 as u8);

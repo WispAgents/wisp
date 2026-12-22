@@ -8,6 +8,7 @@
 //! `trigger.rs`).
 
 pub mod engine;
+mod origin;
 mod plan;
 mod trigger;
 mod usage;
@@ -354,6 +355,8 @@ impl Plugin for AutomationsPlugin {
         // `GET /api/status`'s `nextWakeAt`: a grid box asleep wakes for its triggers' polls and schedules (ADR-0148)
         let wakes: Arc<dyn wisp_kernel::http::StatusPart> = Arc::new(Wakes(engine.clone()));
         s.contribute(&wisp_kernel::http::STATUS, wakes);
+        let row: Arc<dyn wisp_runtime_api::points::SummaryField> = Arc::new(origin::Row);
+        s.contribute(&wisp_runtime_api::points::SUMMARY, row);
         crate::trigger::register(s, &engine);
         crate::plan::on_started(s, &engine);
         let started = engine.clone();

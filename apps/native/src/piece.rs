@@ -1,0 +1,244 @@
+//! What a plugin of yours shows in Settings (ADR-0048): its code runs out of reach in a page that can load nothing, and
+//! only says what it would like drawn, by name. That's read here and drawn with the app's own controls. What it asks of
+//! wisp goes out as the plugin itself, held to what you let it do.
+
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value, json};
+use wisp_view::model::s;
+
+use crate::link::{For, Then};
+use crate::state::App;
+use crate::web::Web;
+
+const PAGE: &str = include_str!("../assets/piece.html");
+const ONLY: &str = "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; frame-src 'self' about: data: blob:";
+
+/// The controls it may name.
+const KIT: [&str; 12] =
+    ["Stack", "Inline", "Text", "Button", "Input", "Switch", "Select", "SettingsRow", "ListRow", "Callout", "Code", "Markdown"];
+/// The ones that hold others.
+const HOLD: [&str; 4] = ["Stack", "Inline", "Text", "Callout"];
+const NODES: usize = 2_000;
+const DEEP: usize = 32;
+const LONG: usize = 10_000;
+
+/// One thing to draw.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Node {
+    Words(String),
+    Part { kind: &'static str, has: Map<String, Value>, inside: Vec<Node>, on: String },
+}
+
+fn cut(t: &str) -> String {
+    t.chars().take(LONG).collect()
+}
+
+fn node(v: &Value, left: &mut usize, deep: usize) -> Option<Node> {
+    if *left == 0 || deep > DEEP {
+        return None;
+    }
+    *left -= 1;
+    match v {
+        Value::String(t) => return Some(Node::Words(cut(t))),
+        Value::Number(n) => return Some(Node::Words(n.to_string())),
+        _ => {}
+    }
+    let kind = KIT.into_iter().find(|k| *k == s(v, "c"))?;
+    let has = v.get("p").and_then(Value::as_object).cloned().unwrap_or_default();
+    // the one thing a row holds at its end is drawn as any other: read as its only child
+    let inside = if kind == "SettingsRow" {
+        has.get("control").and_then(|c| node(c, left, deep + 1)).into_iter().collect()
+    } else if HOLD.contains(&kind) {
+        v.get("k").and_then(Value::as_array).into_iter().flatten().filter_map(|k| node(k, left, deep + 1)).collect()
+    } else {
+        Vec::new()
+    };
+    let has = has.into_iter().filter(|(_, v)| !v.is_object()).map(|(k, v)| (k, v.as_str().map_or(v.clone(), |t| json!(cut(t))))).collect();
+    let on = s(v, "on");
+    let fine = on.len() <= 64 && on.chars().all(|c| c.is_ascii_alphanumeric() || "_.:-".contains(c));
+    Some(Node::Part { kind, has, inside, on: if fine { on.to_owned() } else { String::new() } })
+}
+
+/// What it sent, kept to what the app draws: the rest is dropped.
+#[must_use]
+pub fn clean(v: &Value) -> Option<Node> {
+    node(v, &mut { NODES }, 0)
+}
+
+impl Node {
+    /// The fields in it: the event each sends, and what it says it holds.
+    fn fields(&self, out: &mut Vec<(String, String)>) {
+        if let Self::Part { kind, has, inside, on } = self {
+            if *kind == "Input" && !on.is_empty() {
+                out.push((on.clone(), has.get("value").and_then(Value::as_str).unwrap_or_default().to_owned()));
+            }
+            for k in inside {
+                k.fields(out);
+            }
+        }
+    }
+}
+
+pub struct Piece {
+    pub plugin: String,
+    pub id: String,
+    pub title: String,
+    module: String,
+    pub web: Web,
+    pub tree: Option<Node>,
+    pub wrong: String,
+    /// what you typed in each of its fields, until it says something else is in it
+    sent: BTreeMap<String, Vec<String>>,
+}
+
+impl Piece {
+    fn new(v: &Value) -> Self {
+        Self {
+            plugin: s(v, "plugin").to_owned(),
+            id: s(v, "id").to_owned(),
+            title: s(v, "title").to_owned(),
+            module: s(v, "module").to_owned(),
+            web: Web::page(PAGE.to_owned(), ONLY.to_owned()),
+            tree: None,
+            wrong: String::new(),
+            sent: BTreeMap::new(),
+        }
+    }
+
+    fn post(&self, m: &Value) {
+        self.web.call(&format!("stage.post({m})"));
+    }
+
+    /// Where the words typed in one of its fields are.
+    #[must_use]
+    pub fn field(&self, on: &str) -> String {
+        format!("piece {} {on}", self.id)
+    }
+}
+
+impl App {
+    /// The panes of the plugins that are on, each run while Settings shows them.
+    pub fn open_pieces(&mut self) {
+        self.pieces.clear();
+        if !crate::web::CAN {
+            return;
+        }
+        let then = Then::new(|a: &mut Self, r| {
+            let Ok(v) = r else { return };
+            if a.page != crate::state::Page::Settings(crate::settings::Part::Plugins) {
+                return;
+            }
+            a.pieces = v.as_array().into_iter().flatten().filter(|u| s(u, "place") == "shell.settings").map(Piece::new).collect();
+        });
+        self.link.cmd("plugins.ui", json!({}), For::Then(then));
+    }
+
+    /// Something was done to what it drew.
+    pub fn piece_event(&mut self, id: &str, on: &str, value: Option<&Value>) {
+        let Some(p) = self.pieces.iter_mut().find(|p| p.id == id) else { return };
+        if let Some(Value::String(t)) = value {
+            let l = p.sent.entry(on.to_owned()).or_default();
+            l.push(t.clone());
+            let more = l.len().saturating_sub(200);
+            l.drain(..more);
+        }
+        p.post(&json!({ "t": "event", "on": on, "value": value }));
+    }
+
+    pub fn poll_pieces(&mut self) -> bool {
+        let mut drew = false;
+        for i in 0..self.pieces.len() {
+            let waker = self.waker.clone();
+            let p = &mut self.pieces[i];
+            if let Err(e) = p.web.fill(waker) {
+                drew |= p.wrong != e;
+                p.wrong = e;
+                continue;
+            }
+            for m in p.web.take() {
+                drew = true;
+                self.piece_said(i, &m);
+            }
+        }
+        drew
+    }
+
+    fn piece_said(&mut self, i: usize, m: &Value) {
+        let p = &mut self.pieces[i];
+        match s(m, "t") {
+            "ready" => p.post(&json!({ "t": "load", "code": p.module })),
+            "error" => p.wrong = cut(s(m, "message")),
+            "render" => {
+                p.tree = m.get("tree").and_then(clean);
+                let mut fields = Vec::new();
+                if let Some(t) = &p.tree {
+                    t.fields(&mut fields);
+                }
+                for (on, holds) in fields {
+                    let key = p.field(&on);
+                    // what you typed comes back a moment later: only words it made itself go in the field
+                    let yours = p.sent.get(&on).is_some_and(|l| l.contains(&holds));
+                    if !self.typing.contains_key(&key) || !yours && self.typing.get(&key).is_some_and(|e| e.text != holds) {
+                        p.sent.remove(&on);
+                        self.typing.insert(key, rune::TextEdit::new(holds));
+                    }
+                }
+            }
+            "call" => {
+                let (Some(n), cmd) = (m.get("id").cloned(), s(m, "cmd").to_owned()) else { return };
+                let (id, plugin) = (p.id.clone(), p.plugin.clone());
+                let then = Then::new(move |a: &mut Self, r| {
+                    let Some(p) = a.pieces.iter().find(|p| p.id == id) else { return };
+                    p.post(&match r {
+                        Ok(v) => json!({ "t": "result", "id": n, "ok": true, "value": v }),
+                        Err(e) => json!({ "t": "result", "id": n, "ok": false, "error": e }),
+                    });
+                });
+                self.link.cmd_as(&plugin, &cmd, m.get("args").cloned().unwrap_or_else(|| json!({})), For::Then(then));
+            }
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{Node, clean};
+
+    #[test]
+    fn only_controls_the_app_has_are_drawn() {
+        let t = clean(
+            &json!({ "c": "Stack", "k": ["Hi", 3, { "c": "Iframe" }, { "c": "Button", "p": { "label": "Go", "x": {} }, "on": "go" }, { "c": "Button", "on": "a b" }] }),
+        );
+        let Some(Node::Part { kind: "Stack", inside, .. }) = t else { panic!("no stack") };
+        assert_eq!(inside.len(), 4);
+        assert_eq!(inside[1], Node::Words("3".into()));
+        assert!(matches!(&inside[2], Node::Part { has, on, .. } if on == "go" && !has.contains_key("x")));
+        assert!(matches!(&inside[3], Node::Part { on, .. } if on.is_empty()));
+        assert_eq!(clean(&json!([1])), None);
+    }
+
+    #[test]
+    fn a_tree_without_end_is_cut() {
+        let mut deep = json!("in");
+        for _ in 0..60 {
+            deep = json!({ "c": "Stack", "k": [deep] });
+        }
+        assert!(!format!("{:?}", clean(&deep)).contains("Words"));
+        let many: Vec<_> = (0..5000).map(|i| json!(i)).collect();
+        assert!(matches!(clean(&json!({ "c": "Stack", "k": many })), Some(Node::Part { inside, .. }) if inside.len() < 2_000));
+    }
+
+    #[test]
+    fn a_rows_control_is_what_it_holds() {
+        let t = clean(
+            &json!({ "c": "SettingsRow", "p": { "title": "Accent", "control": { "c": "Input", "p": { "value": "blue" }, "on": "set" } } }),
+        );
+        let mut f = Vec::new();
+        t.unwrap().fields(&mut f);
+        assert_eq!(f, vec![("set".to_owned(), "blue".to_owned())]);
+    }
+}

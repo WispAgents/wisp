@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8"></head><body><script>
+// Holds what a plugin of yours draws with (ADR-0048): its module runs in a Worker inside a sandboxed frame that can load
+// nothing and reach nothing. It only sends what it would like drawn and what it asks wisp; the app checks both.
+const PRELUDE = `(() => {
+  let n = 0;
+  const waits = new Map(), handlers = new Map();
+  self.onmessage = (e) => {
+    const m = e.data || {};
+    if (m.t === 'result') {
+      const w = waits.get(m.id);
+      if (!w) return;
+      waits.delete(m.id);
+      if (m.ok) w[0](m.value); else w[1](new Error(String(m.error || 'refused')));
+    } else if (m.t === 'event') {
+      const h = handlers.get(m.on);
+      if (h) h(m.value);
+    }
+  };
+  const call = (cmd, args) => new Promise((ok, no) => { n += 1; waits.set(n, [ok, no]); postMessage({ t: 'call', id: n, cmd: String(cmd), args: args === undefined ? {} : args }); });
+  self.wisp = Object.freeze({
+    render: (tree) => postMessage({ t: 'render', tree }),
+    call,
+    on: (id, fn) => { handlers.set(String(id), fn); },
+  });
+})();
+`;
+const BOOT = `(() => {
+  let w;
+  const up = (m) => parent.postMessage(m, '*');
+  addEventListener('message', (e) => {
+    if (e.source !== parent) return;
+    const m = e.data || {};
+    if (m.t === 'load' && !w) {
+      w = new Worker(URL.createObjectURL(new Blob([${JSON.stringify(PRELUDE).replace(/</g, '\\u003c')}, '\\n', String(m.code)], { type: 'text/javascript' })));
+      w.onmessage = (ev) => up(ev.data);
+      w.onerror = (ev) => up({ t: 'error', message: String(ev.message || 'It failed') });
+    } else if (w) w.postMessage(m);
+  });
+  up({ t: 'ready' });
+})();`;
+const CSP = "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'none'; base-uri 'none'; form-action 'none'";
+const f = document.createElement('iframe');
+f.sandbox = 'allow-scripts';
+const say = (m) => window.ipc.postMessage(JSON.stringify(m));
+addEventListener('message', (e) => {
+  if (e.source !== f.contentWindow) return;
+  try { say(e.data); } catch { /* not something that can be written down */ }
+});
+f.srcdoc = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${CSP}"></head><body><script>${BOOT}<\/script></body></html>`;
+document.body.append(f);
+window.stage = { post: (m) => f.contentWindow.postMessage(m, '*') };
+</script></body></html>

@@ -47,6 +47,13 @@ const PAIRS: usize = 1 << 20;
 /// The lines that differ and a few around them.
 #[must_use]
 pub fn lines_of(before: &str, after: &str) -> Vec<(char, String)> {
+    let all = all_lines(before, after);
+    let near = |i: usize| all[i.saturating_sub(NEAR)..(i + NEAR + 1).min(all.len())].iter().any(|l| l.0 != ' ');
+    (0..all.len()).filter(|i| near(*i)).map(|i| (all[i].0, all[i].1.to_owned())).collect()
+}
+
+/// Every line of both, the ones far from a change too.
+pub(crate) fn all_lines<'a>(before: &'a str, after: &'a str) -> Vec<(char, &'a str)> {
     let (a, b): (Vec<&str>, Vec<&str>) = (before.lines().collect(), after.lines().collect());
     let head = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
     let tail = a[head..].iter().rev().zip(b[head..].iter().rev()).take_while(|(x, y)| x == y).count();
@@ -54,8 +61,7 @@ pub fn lines_of(before: &str, after: &str) -> Vec<(char, String)> {
     let mut all: Vec<(char, &str)> = a[..head].iter().map(|l| (' ', *l)).collect();
     middle(x, y, &mut all);
     all.extend(a[a.len() - tail..].iter().map(|l| (' ', *l)));
-    let near = |i: usize| all[i.saturating_sub(NEAR)..(i + NEAR + 1).min(all.len())].iter().any(|l| l.0 != ' ');
-    (0..all.len()).filter(|i| near(*i)).map(|i| (all[i].0, all[i].1.to_owned())).collect()
+    all
 }
 
 /// The longest run of lines both have stays; the rest went or came.

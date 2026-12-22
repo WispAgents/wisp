@@ -37,8 +37,10 @@ pub mod mini;
 pub mod notice;
 pub mod order;
 pub mod outage;
+pub mod pairs;
 pub mod panel;
 pub mod pics;
+pub mod piece;
 pub mod pins;
 pub mod plain;
 pub mod preview;
@@ -238,6 +240,10 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     }
     if e.mods.ctrl && e.key == Key::Tab {
         s.flip_key(e);
+        return true;
+    }
+    if let Some(by) = [('=', 1), ('+', 1), ('-', -1), ('0', 0)].iter().find(|k| e.is_command(k.0)).map(|k| k.1) {
+        s.larger(by);
         return true;
     }
     if e.is_command('1') {

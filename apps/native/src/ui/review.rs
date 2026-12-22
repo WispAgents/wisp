@@ -45,7 +45,14 @@ fn at_key(s: &App, i: usize) -> Cow<'_, str> {
         Some(At::Files) => "files".into(),
         Some(At::Head(f)) => format!("h:{}", path_of(s, f)).into(),
         Some(At::Hunk(f, h)) => format!("k{h}:{}", path_of(s, f)).into(),
-        Some(At::Row(f, r) | At::Rest(f, r)) => format!("r{r}:{}", path_of(s, f)).into(),
+        Some(At::Pair(f, a, b)) => format!(
+            "p{}-{}:{}",
+            a.map_or_else(String::new, |x| x.to_string()),
+            b.map_or_else(String::new, |x| x.to_string()),
+            path_of(s, f)
+        )
+        .into(),
+        Some(At::Row(f, r) | At::Rest(f, r) | At::Same(f, r)) => format!("r{r}:{}", path_of(s, f)).into(),
         Some(At::Say(f)) => format!("s:{}", path_of(s, f)).into(),
         Some(At::Note(k)) => format!("n{k}").into(),
         Some(At::Mine(k)) => format!("m{k}").into(),
@@ -63,7 +70,9 @@ fn one(app: &App, i: usize, l: &Look) -> El {
         At::Gap => el().h(10.0),
         At::Head(f) => files.get(f).map_or_else(el, |x| head(app, f, x, l)),
         At::Hunk(f, h) => files.get(f).map_or_else(el, |x| hunk_head(x, h, l)),
-        At::Row(f, r) => files.get(f).map_or_else(el, |x| code_row(x, r, l)),
+        At::Row(f, r) => files.get(f).map_or_else(el, |x| code_row(x, r, None, l)),
+        At::Same(f, r) => files.get(f).map_or_else(el, |x| code_row(x, r, Some(' '), l)),
+        At::Pair(f, a, b) => files.get(f).map_or_else(el, |x| pair_row(x, (a, b), app.panel.look.quiet, l)),
         At::Rest(f, r) => files
             .get(f)
             .and_then(|x| x.d.rows.get(r))
@@ -587,6 +596,28 @@ fn sums(add: u32, del: u32, l: &Look) -> [El; 1] {
     [super::counts(add, del, l)]
 }
 
+impl App {
+    /// How the changes are laid out.
+    fn look_menu(&mut self, tx: &mut rune::Tx) {
+        let m = PopupMenu::new()
+            .item(PopupItem::new("sided", "Side by side").checked(self.panel.look.sided))
+            .item(PopupItem::new("quiet", "Leave out changes in spaces").checked(self.panel.look.quiet));
+        tx.popup_menu(m, "diff-look", |s: &mut App, picked, _| {
+            match picked {
+                Some("sided") => s.panel.look.sided = !s.panel.look.sided,
+                Some("quiet") => s.panel.look.quiet = !s.panel.look.quiet,
+                _ => return,
+            }
+            // two columns of code need the page
+            if s.panel.look.sided && picked == Some("sided") && !s.narrow.get() {
+                s.panel.wide = true;
+            }
+            s.relay();
+            s.keep();
+        });
+    }
+}
+
 fn files_head(app: &App, files: &[File], l: &Look) -> El {
     let (add, del) = files.iter().fold((0, 0), |a, f| (a.0 + f.d.add, a.1 + f.d.del));
     let read = files.iter().filter(|f| app.panel.read(f)).count();
@@ -601,6 +632,7 @@ fn files_head(app: &App, files: &[File], l: &Look) -> El {
         .child(text(format!("{}{of}", count(i64::try_from(files.len()).unwrap_or(0), "file"))).font(theme::ROW).color(l.t.mut_))
         .children(sums(add, del, l))
         .child(el().grow(1.0))
+        .child(act("diff-look", "View", l).on_press(|s: &mut App, tx: &mut rune::Tx| s.look_menu(tx)))
         .child(act("fold-all", if shut { "Show all" } else { "Fold all" }, l).mr(-9.0).on_press(App::fold_all))
 }
 
@@ -736,12 +768,27 @@ pub fn code(path: &str, words: &str, l: &Look) -> El {
     e.font(theme::CODE).color(l.t.ink)
 }
 
-fn code_row(f: &File, r: usize, l: &Look) -> El {
+/// What went on one side, what came on the other.
+fn pair_row(f: &File, (a, b): (Option<usize>, Option<usize>), quiet: bool, l: &Look) -> El {
+    let of = |r: Option<usize>| r.and_then(|r| f.d.rows.get(r));
+    let same = a == b || quiet && matches!((of(a), of(b)), (Some(x), Some(y)) if crate::pairs::alike(x, y));
+    let half = |key: &str, r: Option<usize>| {
+        let h = row().key(key.to_owned()).grow(1.0).flex_basis(0.0).min_w(0.0);
+        match r {
+            Some(r) => h.child(code_row(f, r, same.then_some(' '), l)),
+            None => h.fill(l.t.up),
+        }
+    };
+    row().w_full().child(half("went", a)).child(el().w(1.0).fill(l.t.line)).child(half("came", b))
+}
+
+/// A line of code; `as_` is what it counts as, when that isn't what git says.
+fn code_row(f: &File, r: usize, as_: Option<char>, l: &Look) -> El {
     let Some(x) = f.d.rows.get(r) else { return el() };
     let words = x.text().replace('\t', "    ");
     let old = x.op == '-';
     let at = if old { x.a } else { x.b };
-    let mut e = diff_row(x.op, at, code(&f.d.path, &words, l), l).key(format!("r{r}"));
+    let mut e = diff_row(as_.unwrap_or(x.op), at, code(&f.d.path, &words, l), l).key(format!("r{r}"));
     let Some(num) = at.map(i64::from) else { return e };
     let (path, quote) = (f.d.path.clone(), x.text().to_owned());
     let (p2, q2) = (path.clone(), quote.clone());

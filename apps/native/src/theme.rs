@@ -49,7 +49,7 @@ impl Theme {
                 line: c("#e6e6e4"),
                 ink: c("#1b1b1b"),
                 mut_: c("#666666"),
-                ask: c("#b36a00"),
+                ask: c("#8f5400"),
                 run: c("#2f5bea"),
                 fin: c("#147a4e"),
                 bad: c("#bd3a2c"),

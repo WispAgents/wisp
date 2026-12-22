@@ -185,6 +185,7 @@ fn field(app: &App, hint: &str, l: &Look) -> Option<El> {
             el().w_full().children(rest).child(
                 text_input(d, theme::BODY)
                     .key("prompt")
+                    .spellcheck(app.spells)
                     .label(hint.clone())
                     .placeholder(hint, l.t.mut_)
                     .color(l.t.ink)
@@ -313,6 +314,7 @@ pub fn small(app: &App, id: &str, l: &Look) -> El {
                 160.0,
                 text_input(d, theme::BODY)
                     .key("side-prompt")
+                    .spellcheck(app.spells)
                     .label("Ask or say something")
                     .placeholder("Ask or say something", l.t.mut_)
                     .color(l.t.ink)

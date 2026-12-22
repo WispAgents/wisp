@@ -214,6 +214,8 @@ pub struct App {
     pub answered: BTreeSet<String>,
     /// the app of My Stuff that runs in the window
     pub pane: Option<crate::apps::Pane>,
+    /// what your plugins show in Settings, while it's open
+    pub pieces: Vec<crate::piece::Piece>,
     /// the window is dark right now, whoever decided it
     pub dark_now: std::cell::Cell<bool>,
     /// which wisp this is, and how getting to it goes
@@ -415,6 +417,10 @@ pub struct App {
     pub dark: Option<bool>,
     /// the microphone is in the prompt box
     pub mic: bool,
+    /// how large everything is drawn, in percent
+    pub size: i64,
+    /// words checked as you type
+    pub spells: bool,
     /// who cleans what was said (`agent` or `agent:model`): empty, it stays as said
     pub cleans: String,
     /// a window of its own for one task: what it's like isn't remembered
@@ -497,6 +503,10 @@ impl App {
         let looks = |i: usize| kept.pointer(&format!("/lines/{i}")) == Some(&Value::Bool(true));
         (me.stuff.lines, me.stuff.by_task) = (looks(0), looks(1));
         me.mic = kept.get("mic") == Some(&Value::Bool(true));
+        me.size = kept.get("size").and_then(Value::as_i64).unwrap_or(100).clamp(80, 200);
+        me.spells = kept.get("spells") != Some(&Value::Bool(false));
+        (me.panel.look.sided, me.panel.look.quiet) = (looks(2), looks(3));
+        me.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(&kept, "cleans").clone_into(&mut me.cleans);
         me.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         me.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
@@ -571,6 +581,7 @@ impl App {
             sent: None,
             answered: BTreeSet::new(),
             pane: None,
+            pieces: Vec::new(),
             dark_now: std::cell::Cell::new(true),
             pics: crate::pics::Pics::default(),
             zoom: None,
@@ -670,6 +681,8 @@ impl App {
             drawer: false,
             dark: None,
             mic: false,
+            size: 100,
+            spells: true,
             cleans: String::new(),
             voice: None,
             spared: (0, Vec::new()),
@@ -790,6 +803,7 @@ impl App {
         if let Page::Task(id) = &page {
             crate::flip::visit(&mut self.visited, id);
         }
+        self.pieces.clear();
         self.leave_beside();
         self.unfollow();
         let turns = std::mem::take(&mut self.turns);
@@ -897,7 +911,13 @@ impl App {
     pub fn poll(&mut self) -> bool {
         let news = self.link.take();
         let far = self.poll_far();
-        let web = self.poll_web() | self.poll_app() | self.poll_mini() | self.poll_watch() | self.poll_device() | self.look_launch();
+        let web = self.poll_web()
+            | self.poll_app()
+            | self.poll_pieces()
+            | self.poll_mini()
+            | self.poll_watch()
+            | self.poll_device()
+            | self.look_launch();
         self.stuff_due();
         // "12 min ago" is true for a minute
         let minute = now_ms() / 60_000;

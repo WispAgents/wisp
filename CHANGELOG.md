@@ -27,6 +27,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task a trigger or recipe started says so again.** Its mark in the sidebar had no data behind it since v2.
+
 - **A crew member can check every goal.** Making a goal's judges the ones for every goal was refused when one of
   them was a crew member ("no agent named …"); a formula's `goals:` takes them too, by name. What they said is told
   under their name, not their id.

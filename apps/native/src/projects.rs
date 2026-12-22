@@ -191,6 +191,7 @@ impl App {
     pub fn after(&mut self, cmd: &str, v: &Value) {
         match cmd {
             "grid-client.signin" => self.grid_began(v),
+            "plugins.setEnabled" | "plugins.install" | "plugins.uninstall" => self.open_pieces(),
             "connectors.signin" => self.visit = Some(s(v, "url").to_owned()).filter(|u| !u.is_empty()),
             "channels.extra" => {
                 self.clip = serde_json::to_string_pretty(v).ok();

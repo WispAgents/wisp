@@ -13,6 +13,7 @@ pub enum Part {
     General,
     Answers,
     Notifications,
+    Privacy,
     Agents,
     Usage,
     Memory,
@@ -30,7 +31,7 @@ pub enum Part {
 
 /// The parts as the list beside them has them, a group after a group.
 pub const PARTS: [&[(Part, &str)]; 5] = [
-    &[(Part::General, "General"), (Part::Answers, "Answers"), (Part::Notifications, "Notifications")],
+    &[(Part::General, "General"), (Part::Answers, "Answers"), (Part::Notifications, "Notifications"), (Part::Privacy, "Privacy")],
     &[(Part::Agents, "Agents"), (Part::Usage, "Usage and limits"), (Part::Memory, "Memory")],
     &[(Part::Tasks, "Tasks"), (Part::Pulls, "Pull requests"), (Part::Worktrees, "Worktrees")],
     &[(Part::Computers, "Computers"), (Part::Grid, "wisp Grid"), (Part::Connectors, "Connectors"), (Part::Messages, "Messages")],
@@ -71,7 +72,7 @@ const KNOWN: &[Known] = &[
     k("runtime.blocks", Part::Answers, "Rich answers", "Tables, charts, diffs and pages. Off: words only"),
     k("runtime.apps", Part::Answers, "Small apps in answers", "An agent may answer with something you can try"),
     k("runtime.contextPeek", Part::Answers, "What went in", "What a task's first request carried, before it answers"),
-    k("git.maskEnvFiles", Part::Answers, "Hide secrets", "Values from .env files show as dots, and never leave wisp"),
+    k("git.maskEnvFiles", Part::Privacy, "Hide secrets", "Values from .env files show as dots, and never leave wisp"),
     k("settings.notify", Part::Notifications, "Tell me on this computer", "When a task needs you or finishes"),
     k("budget.drainWatch", Part::Notifications, "A plan going faster than usual", "Tells your phone"),
     k("budget.windowNotice", Part::Notifications, "A usage window that changed", "Its length, or a reset that came early"),
@@ -154,7 +155,8 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Time", &["settings.timeFormat", "settings.timeZone"]),
     ("While it works", &["settings.chatFeed", "settings.chatThinking"]),
     ("How they read", &["settings.chatWidth", "settings.transcript", "runtime.blocks", "runtime.apps"]),
-    ("What an agent sees", &["runtime.contextPeek", "git.maskEnvFiles"]),
+    ("What an agent sees", &["runtime.contextPeek"]),
+    ("Your secrets", &["git.maskEnvFiles"]),
     ("On this computer", &["settings.notify"]),
     ("About your plans", &["budget.drainWatch", "budget.windowNotice", "budget.spareCard"]),
     ("About your agents", &["runtime.vendorDown"]),

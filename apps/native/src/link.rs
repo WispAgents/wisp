@@ -165,11 +165,28 @@ pub enum Bytes {
 
 enum In {
     Watch(String, bool),
-    Cmd(String, Value, For),
-    Upload { to: &'static str, name: String, mime: String, from: Bytes, why: For },
-    Fetch { path: String, key: String },
-    Take { path: String, then: Take },
-    Follow { path: String, key: u64, stop: Arc<AtomicBool> },
+    /// a command, what it takes, whose it is (empty: yours), and what it's for
+    Cmd(String, Value, String, For),
+    Upload {
+        to: &'static str,
+        name: String,
+        mime: String,
+        from: Bytes,
+        why: For,
+    },
+    Fetch {
+        path: String,
+        key: String,
+    },
+    Take {
+        path: String,
+        then: Take,
+    },
+    Follow {
+        path: String,
+        key: u64,
+        stop: Arc<AtomicBool>,
+    },
     Chunk(u64, Vec<u8>),
     Ended(u64),
     Close,
@@ -317,7 +334,12 @@ impl Link {
     }
 
     pub fn cmd(&self, cmd: &str, args: Value, why: For) {
-        let _ = self.tx.send(In::Cmd(cmd.to_owned(), args, why));
+        self.cmd_as("", cmd, args, why);
+    }
+
+    /// The same, asked by a plugin of yours: held to what it may do, never to what you may.
+    pub fn cmd_as(&self, plugin: &str, cmd: &str, args: Value, why: For) {
+        let _ = self.tx.send(In::Cmd(cmd.to_owned(), args, plugin.to_owned(), why));
     }
 }
 
@@ -382,7 +404,7 @@ impl Wire {
             match got {
                 Ok(In::Watch(topic, true)) => self.step(Input::Subscribe { topic, passive: false }),
                 Ok(In::Watch(topic, false)) => self.step(Input::Unsubscribe { topic, passive: false }),
-                Ok(In::Cmd(cmd, args, why)) => self.cmd(cmd, args, why),
+                Ok(In::Cmd(cmd, args, of, why)) => self.cmd(cmd, args, of, why),
                 Ok(In::Upload { to, name, mime, from, why }) => self.upload(to, name, mime, from, why),
                 Ok(In::Fetch { path, key }) => self.fetch(&path, move |r| News::Bytes(key, r)),
                 Ok(In::Take { path, then }) => self.fetch(&path, move |r| News::Taken(then, r)),
@@ -521,11 +543,14 @@ impl Wire {
         });
     }
 
-    fn cmd(&self, cmd: String, args: Value, why: For) {
+    fn cmd(&self, cmd: String, args: Value, of: String, why: For) {
         let (agent, out, url, client) = (self.agent.clone(), self.out.clone(), format!("{}/api/cmd", self.url), self.id.clone());
         std::thread::spawn(move || {
-            let r = agent
-                .post(&url)
+            let mut r = agent.post(&url);
+            if !of.is_empty() {
+                r = r.header("x-wisp-plugin", of);
+            }
+            let r = r
                 .header("idempotency-key", fresh_key())
                 .header("x-wisp-client", client)
                 .config()

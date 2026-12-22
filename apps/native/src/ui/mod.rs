@@ -35,6 +35,7 @@ pub mod panel;
 pub mod parts;
 pub mod picker;
 pub mod pics;
+mod piece;
 mod plugins;
 pub mod preview;
 pub mod prompt;
@@ -184,6 +185,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     cx.no_focus_rescue();
     // a hand over what can be pressed; text and fields bring their own beam
     cx.press_cursor(rune::Cursor::Pointer);
+    cx.zoom(app.drawn_at());
     let (width, height) = cx.window_size();
     let phone = width < PHONE;
     app.narrow.set(phone);
@@ -212,6 +214,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .fill(t.bg)
         // a page is there at once: by itself everything new would fade in over what it replaces
         .instant_changes()
+        .on_spellcheck(app.spells, |s: &mut App, on, _| {
+            s.spells = on;
+            s.keep();
+        })
         // a file dropped or pasted anywhere goes with the prompt that's open
         .on_drop_files(|s: &mut App, paths: &[std::path::PathBuf], _: &mut rune::Tx| {
             s.dropping = 0;
@@ -253,11 +259,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         root = root.child(picker::offered(x, &look));
     }
     if let Some(id) = &app.back {
-        root = root.child(scrim(|s: &mut App| s.back = None)).child(back_menu(
-            id,
-            phone || app.page != Page::Task(id.clone()) || !works(app, id),
-            &look,
-        ));
+        let bar = phone || app.page != Page::Task(id.clone()) || !works(app, id);
+        root = root.child(scrim(|s: &mut App| s.back = None)).child(back_menu(id, bar, &look));
     }
     if app.find.is_some() {
         root = root.child(find::view(app, &look));
@@ -441,20 +444,21 @@ pub fn key_hint(k: &str, l: &Look) -> El {
     text(k.to_owned()).font(theme::SMALL).color(l.t.mut_)
 }
 
-/// The one mark a task has: amber asks, a turning ring works, green finished, red failed, grey you stopped, hollow waits by itself.
+/// The one mark a task has, a shape of its own for each as well as a colour: a full dot asks, a turning ring works, a tick
+/// finished, a cross failed, a square you stopped, a hollow ring waits by itself.
 #[must_use]
 pub fn dot(t: &Value, l: &Look) -> El {
     match s(t, "state") {
         "running" | "starting" | "queued" => ring(12.0, l),
         "waiting" | "asking" => mark(l.t.ask),
-        "error" if home::halted_by_you(t) => mark(l.t.mut_),
-        "error" => mark(l.t.bad),
+        "error" if home::halted_by_you(t) => halted(l),
+        "error" => sign(&icons::X, l.t.bad),
         _ if wisp_view::sections::waiting(t) => el().size(12.0, 12.0).center().child(el().size(9.0, 9.0).radius(4.5).border(1.6, l.t.mut_)),
-        "review" if s(t, "status") == "failed" => mark(l.t.bad),
+        "review" if s(t, "status") == "failed" => sign(&icons::X, l.t.bad),
         "review" if home::stuck(t) => mark(l.t.ask),
         // you stopped it: nothing finished, and nothing asks
-        "review" if wisp_view::sections::truthy(t, "stopped") => mark(l.t.mut_),
-        "review" => mark(l.t.fin),
+        "review" if wisp_view::sections::truthy(t, "stopped") => halted(l),
+        "review" => sign(&icons::CHECK, l.t.fin),
         _ => mark(l.t.line),
     }
 }
@@ -464,6 +468,15 @@ pub fn dot(t: &Value, l: &Look) -> El {
 pub fn ring(size: f32, l: &Look) -> El {
     static TURN: [Beat; 2] = [Beat::new(0.0).easing(Easing::LINEAR), Beat::new(1.1).rotate(std::f32::consts::TAU).easing(Easing::LINEAR)];
     el().size(size, size).child(ic(&icons::RING, size, l.t.run).key("ring").sequence(Sequence::new(&TURN).repeating().fps(24.0)))
+}
+
+/// A state drawn as a small sign.
+fn sign(i: &'static Icon, c: rune::Color) -> El {
+    el().size(12.0, 12.0).center().child(ic(i, 13.0, c))
+}
+
+fn halted(l: &Look) -> El {
+    el().size(12.0, 12.0).center().child(el().size(8.0, 8.0).radius(1.5).fill(l.t.mut_))
 }
 
 #[must_use]

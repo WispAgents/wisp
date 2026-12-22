@@ -329,6 +329,19 @@ fn moves(app: &App, id: &str, title: &str, h: f32, r: El, l: &Look) -> El {
     r
 }
 
+/// What started it when you didn't: a trigger or a recipe, and which.
+#[must_use]
+pub fn began(t: &serde_json::Value) -> Option<(&'static Icon, String)> {
+    let o = t.pointer("/ext/wisp.automations/origin").or_else(|| t.get("origin"))?;
+    let (i, by) = match s(o, "kind") {
+        "trigger" => (&icons::AGAIN, "trigger"),
+        "recipe" => (&icons::BOLT, "recipe"),
+        _ => return None,
+    };
+    let name = s(o, "name");
+    Some((i, if name.is_empty() { format!("Started by a {by}") } else { format!("Started by the {by} {name}") }))
+}
+
 fn line(app: &App, i: usize, l: &Look) -> El {
     let h = if l.phone { 46.0 } else { TASK_H };
     match app.side.get(i) {
@@ -379,6 +392,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                         .flatten()
                         .map(|x| super::ic(x.0, 13.0, x.1)),
                 )
+                .children(began(t).map(|(i, says)| ic(i, 13.0, l.t.mut_).key("began").label(says.clone()).help(says)))
                 .child(when(t, l));
             if app.page == Page::Task(id.clone()) {
                 r = r.fill(l.t.hov);

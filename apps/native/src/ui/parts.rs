@@ -24,6 +24,7 @@ pub fn view(app: &App, p: Part, l: &Look) -> Vec<El> {
         Part::Connectors => super::connect::view(app, l),
         Part::Messages => super::messages::view(app, l),
         Part::Plugins => super::plugins::view(app, l),
+        Part::Privacy => vec![super::plugins::sends(app, l).mt(14.0)],
         Part::Setup => super::setup::view(app, l),
         Part::Keys => keys(app, l),
         Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls => Vec::new(),
@@ -102,6 +103,7 @@ impl App {
             Part::Connectors => self.ask_connectors(),
             Part::Messages => self.ask_messages(),
             Part::Plugins => self.ask_plugins(),
+            Part::Privacy => self.follow("plugin:wisp.telemetry:state", "stats"),
             Part::Setup => {
                 self.read("setup-kinds", "resources.kinds", json!({}));
                 self.read("setup", "resources.export", json!({}));
@@ -199,7 +201,20 @@ fn general(app: &App, l: &Look) -> Vec<El> {
         };
         s.keep();
     });
-    let mut rows = vec![setting("look", "Look", "", theme_row, l).mt(10.0)];
+    let sizes = crate::keys::SIZES.iter().map(|n| (n.to_string(), format!("{n}%"))).collect();
+    let size = super::settings::chooses("size", sizes, &app.size.to_string(), l, |s: &mut App, v: &str| {
+        s.size = v.parse().unwrap_or(100);
+        s.keep();
+    });
+    let spells = super::settings::switch("spells", "Check spelling", app.spells, l).on_press(|s: &mut App| {
+        s.spells = !s.spells;
+        s.keep();
+    });
+    let mut rows = vec![
+        setting("look", "Look", "", theme_row, l).mt(10.0),
+        setting("size", "Text size", "\u{2318}+ and \u{2318}\u{2212} change it anywhere", size, l),
+        setting("spells", "Check spelling", "As you write. A right click on a word offers others", spells, l),
+    ];
     rows.push(part("Dictation", Vec::new(), dictation(app, l), l));
     rows
 }

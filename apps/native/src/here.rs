@@ -302,6 +302,8 @@ impl App {
         new.here.ours = self.here.ours.clone();
         new.here.stage = Stage::Looking;
         new.dark = self.dark;
+        (new.size, new.spells) = (self.size, self.spells);
+        (new.panel.look.sided, new.panel.look.quiet) = (self.panel.look.sided, self.panel.look.quiet);
         new.drafts = std::mem::take(&mut self.drafts);
         new.files = std::mem::take(&mut self.files);
         new.files_made = self.files_made;
@@ -364,7 +366,7 @@ impl App {
         // an address given for one run isn't this window's own
         let at =
             if std::env::var_os("WISP_URL").is_some() { kept().get("at").cloned().unwrap_or(Value::Null) } else { json!(self.here.url) };
-        json!({ "at": at, "middle": self.middle(), "dark": self.dark, "spared": self.spared.1, "mic": self.mic, "cleans": self.cleans, "shut": self.nav.shut, "side": self.nav.w, "keys": self.keys, "lines": [self.stuff.lines, self.stuff.by_task], "sent": self.past.prompts })
+        json!({ "at": at, "middle": self.middle(), "dark": self.dark, "spared": self.spared.1, "mic": self.mic, "size": self.size, "spells": self.spells, "places": self.spot.places(), "cleans": self.cleans, "shut": self.nav.shut, "side": self.nav.w, "keys": self.keys, "lines": [self.stuff.lines, self.stuff.by_task, self.panel.look.sided, self.panel.look.quiet], "sent": self.past.prompts })
     }
 }
 

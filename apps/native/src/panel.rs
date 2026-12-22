@@ -62,6 +62,10 @@ pub enum At {
     Head(usize),
     Hunk(usize, usize),
     Row(usize, usize),
+    /// a line that went and the one that came, side by side; one that stayed is both
+    Pair(usize, Option<usize>, Option<usize>),
+    /// a line that came with only its spaces changed, when those don't count
+    Same(usize, usize),
     /// lines left out
     Rest(usize, usize),
     /// something said on a line, by its place in `said`
@@ -94,6 +98,15 @@ pub struct Writing {
     pub text: TextEdit,
 }
 
+/// How changes are laid out, the same for every task.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Columns {
+    /// what went and what came side by side
+    pub sided: bool,
+    /// a line whose spaces alone changed counts as the same
+    pub quiet: bool,
+}
+
 #[derive(Debug, Default)]
 pub struct Panel {
     pub tab: Option<Tab>,
@@ -103,6 +116,7 @@ pub struct Panel {
     pub w: Option<f32>,
     /// it takes the page
     pub wide: bool,
+    pub look: Columns,
     pub files: Option<Vec<File>>,
     /// why there are none: the folder is gone, or the wisp said no
     pub none: String,
@@ -220,7 +234,7 @@ impl Panel {
     /// The same tab at the same width, with nothing read yet.
     #[must_use]
     pub fn next(&self) -> Self {
-        Self { app: self.app.clone(), tab: self.tab, w: self.w, wide: self.wide, ..Self::default() }
+        Self { app: self.app.clone(), tab: self.tab, w: self.w, wide: self.wide, look: self.look, ..Self::default() }
     }
 
     /// Which files show their lines from the start: a few whole, or the first of many.
@@ -263,7 +277,12 @@ impl Panel {
                 }
             }
             let mut h = 0;
+            // the end of a change already laid out whole
+            let mut past = 0;
             for (r, row) in f.d.rows.iter().enumerate() {
+                if r < past {
+                    continue;
+                }
                 if row.op == '…' {
                     // before a run it's the run's own row that says how many lines are left out
                     if f.hunks.get(h).is_none_or(|x| x.from != r + 1) {
@@ -277,8 +296,23 @@ impl Panel {
                     }
                     h += 1;
                 }
-                at.push(At::Row(i, r));
-                here(line_of(row), &mut at);
+                if !self.look.sided && (!self.look.quiet || row.op == ' ') {
+                    at.push(At::Row(i, r));
+                    here(line_of(row), &mut at);
+                    continue;
+                }
+                if row.op == ' ' {
+                    at.push(At::Pair(i, Some(r), Some(r)));
+                    here(line_of(row), &mut at);
+                    continue;
+                }
+                past = (r..f.d.rows.len()).find(|x| !matches!(f.d.rows[*x].op, '-' | '+')).unwrap_or(f.d.rows.len());
+                for (x, y) in self.change(i, f, r..past) {
+                    at.push(x);
+                    for l in y.into_iter().flatten() {
+                        here(line_of(&f.d.rows[l]), &mut at);
+                    }
+                }
             }
             if !f.why().is_empty() || f.d.masked || self.bare.contains(&f.d.path) {
                 at.push(At::Say(i));
@@ -286,6 +320,26 @@ impl Panel {
             at.push(At::Gap);
         }
         self.at = at;
+    }
+
+    /// One change as it's drawn, each row with the lines it shows.
+    fn change(&self, i: usize, f: &File, of: std::ops::Range<usize>) -> Vec<(At, [Option<usize>; 2])> {
+        let (went, came): (Vec<usize>, Vec<usize>) = of.partition(|r| f.d.rows[*r].op == '-');
+        let all = crate::pairs::pairs(&f.d.rows, &went, &came, self.look.quiet);
+        if self.look.sided {
+            return all.into_iter().map(|(a, b, _)| (At::Pair(i, a, b), [a, b])).collect();
+        }
+        let mut out = Vec::new();
+        for part in all.chunk_by(|x, y| x.2 == y.2) {
+            if part[0].2 {
+                out.extend(part.iter().filter_map(|x| x.1).map(|r| (At::Same(i, r), [Some(r), None])));
+                continue;
+            }
+            let one = |r: usize| (At::Row(i, r), [Some(r), None]);
+            out.extend(part.iter().filter_map(|x| x.0).map(one));
+            out.extend(part.iter().filter_map(|x| x.1).map(one));
+        }
+        out
     }
 
     fn files_came(&mut self, files: Vec<File>) {

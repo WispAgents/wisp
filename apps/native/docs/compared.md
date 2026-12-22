@@ -15,6 +15,8 @@ on a scratch wisp with fake agents, unless *Not tried* below says otherwise.
 - **Crew:** list, map, record, a member's own page, files, notebook, face, triggers, share, adopt.
 - **Scheduled:** triggers (each kind), saved prompts, workflows with a page for how a run went, factories.
 - **My Stuff**, its apps, sharing and publishing; Settings, all of them; accounts, connectors, computers, wisp Grid.
+- A trigger's or recipe's mark on the tasks it started, your place in a task after a restart, text size, spelling, and the
+  switch that turns usage statistics off (Settings → Privacy).
 - Search, keys, notifications, light and dark, 420 px to full screen, a wisp on another address.
 
 ## Different on purpose
@@ -31,12 +33,7 @@ on a scratch wisp with fake agents, unless *Not tried* below says otherwise.
 
 | What | Why |
 |---|---|
-| A plugin's own UI (`plugins/*/ui`) | It's TypeScript for the browser; ADR-0226 leaves it open |
-| The switch that turns usage statistics off (F-upd-4) | Missed: to build |
-| The mark on a task a trigger or recipe started (F-task-13) | Missed: to build |
-| Your place in a task after a restart (F-task-17) | Kept in memory only: to build |
-| Text size (the browser's own zoom), spelling on a right click | Missed: to build |
-| Looking back now, by hand; deleting a grid account | Not found by a reviewer: to check, then build |
+| A plugin's own screens beyond its settings page (`plugins/*/ui`) | It's TypeScript for the browser; ADR-0226 leaves it open. A plugin's settings page is drawn here with the app's own controls |
 | Swipes, camera, share sheet, notifications on a phone | With the phone apps |
 
 ## Not tried
