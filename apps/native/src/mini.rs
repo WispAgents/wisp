@@ -43,8 +43,14 @@ fn tokens(dark: bool) -> &'static str {
 
 /// The page around an agent's HTML: wisp's colours, its state, then its own.
 fn page(html: &str, state: &Value, dark: bool) -> String {
+    framed(html, state, dark, BRIDGE)
+}
+
+/// The same with another script before the page's own.
+#[must_use]
+pub fn framed(html: &str, state: &Value, dark: bool, bridge: &str) -> String {
     let init = json!({ "state": state, "scheme": if dark { "dark" } else { "light" } }).to_string().replace('<', "\\u003c");
-    let bridge = BRIDGE.replacen("INIT", &init, 1);
+    let bridge = bridge.replacen("INIT", &init, 1);
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>:root{{{}}}</style><style>{BASE}</style><script>{bridge}</script></head><body>{html}</body></html>",
         tokens(dark)

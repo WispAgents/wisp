@@ -283,6 +283,11 @@ impl Transcript {
         Self { task: task.to_owned(), ..Self::default() }
     }
 
+    /// One of the task's own rows that isn't a turn or a step: `watch`, `watch_page`.
+    pub fn row(&self, e: &str, id: &str) -> Option<&Value> {
+        self.rows.get(&(e.to_owned(), id.to_owned()))
+    }
+
     /// A first look at one of the task's two topics: `session:<id>`, a window whose older turns are stubs
     /// (v1 #788), or `session:<id>/all`, every turn whole. A window keeps the whole turns (and their events)
     /// the other brought, so a resync of the window never empties the older turns.

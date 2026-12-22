@@ -129,11 +129,21 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         s.shell_room(Room { at, cell: (one, LINE) });
     });
     let Some(term) = app.shell.as_ref().filter(|t| t.task == id) else {
+        // settled: it stays closed until you want it
+        if app.task(id).is_some_and(|t| crate::term::in_terminal(t) && wisp_view::model::s(t, "state") == "done") {
+            let id = id.to_owned();
+            let open = button("again", "Open it again", false, l).on_press(move |s: &mut App| s.start_cli(&id));
+            let c = col().grow(1.0).w_full().center().gap(14.0);
+            let say = text("The agent's terminal is closed.").font(theme::ROW).color(l.t.mut_);
+            return screen(None, l).child(rule).child(c.absolute(0.0, 0.0).h_full().child(say).child(open));
+        }
         return screen(None, l).child(rule);
     };
     if term.ended {
         let id = id.to_owned();
-        let said = if term.wrong.is_empty() { "The shell has ended." } else { &term.wrong };
+        let cli = term.kind == Kind::Cli;
+        let ended = if cli { "The agent's terminal is closed." } else { "The shell has ended." };
+        let said = if term.wrong.is_empty() { ended } else { &term.wrong };
         return col()
             .key("shell")
             .grow(1.0)
@@ -149,10 +159,16 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
                     .gap(12.0)
                     .center_y()
                     .child(super::words("ended", said.to_owned(), theme::ROW, l.t.mut_).grow(1.0).min_w(0.0))
-                    .child(button("again", "Start again", false, l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
-                        s.start_shell(&id, true);
-                        tx.focus("screen", false);
-                    })),
+                    .child(button("again", if cli { "Open it again" } else { "Start again" }, false, l).on_press(
+                        move |s: &mut App, tx: &mut rune::Tx| {
+                            if cli {
+                                s.start_cli(&id);
+                            } else {
+                                s.start_shell(&id, true);
+                            }
+                            tx.focus("screen", false);
+                        },
+                    )),
             );
     }
     screen(Some(lines(term, cell, true, l)), l).child(rule)
@@ -191,7 +207,7 @@ fn screen(inside: Option<El>, l: &Look) -> El {
         .on_paste(|s: &mut App, t: &str, _: &mut rune::Tx| s.paste_in(t))
         .on_wheel(|s: &mut App, e: rune::WheelEvent, _: &mut rune::Tx| {
             let Some(r) = s.room else { return false };
-            let Some(t) = s.shell.as_mut().filter(|t| t.kind == Kind::Shell) else { return false };
+            let Some(t) = s.shell.as_mut().filter(|t| t.kind != Kind::Run) else { return false };
             let (key, send) = (t.key, t.scroll(&e, r.cell, (e.x - r.at[0], e.y - r.at[1])));
             s.type_in(key, &send);
             true

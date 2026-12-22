@@ -22,6 +22,8 @@ pub enum Tab {
     Side,
     /// what it keeps in mind, and how long the conversation has got
     Notes,
+    /// what its agent shows while it works
+    Watch,
     /// an app of My Stuff pinned beside every task
     App,
 }
@@ -390,8 +392,8 @@ impl App {
 
     /// Asks again when what it shows has moved since; called after every batch of news.
     pub fn read_panel(&mut self) {
-        let Some(tab) = self.panel.tab else { return };
         self.shell_here();
+        let Some(tab) = self.panel.tab else { return };
         let id = self.draft_key().to_owned();
         let Some(t) = self.task(&id) else { return };
         let get = |k: &str| t.get(k).cloned().unwrap_or(Value::Null);
@@ -404,7 +406,7 @@ impl App {
                     self.read_preview(&id);
                 }
             }
-            Tab::Shell | Tab::Side | Tab::Notes | Tab::App => {}
+            Tab::Shell | Tab::Side | Tab::Notes | Tab::Watch | Tab::App => {}
             Tab::Review => {
                 let ship = t.get("toShip").cloned().unwrap_or(Value::Null);
                 let files = json!(["c", get("changed"), get("state"), get("turnCount"), ship, self.panel.pr]);

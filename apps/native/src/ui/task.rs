@@ -65,12 +65,12 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .chain(super::preview::notes(app, l))
         .chain(super::share::asks(app, id, l))
         .collect();
-    let mid = col().grow(1.0).min_w(0.0).h_full().child(head).child(feed).children(latest(app, id, l)).child(prompt::view(
-        app,
-        Some(id),
-        over,
-        l,
-    ));
+    let mid = col().grow(1.0).min_w(0.0).h_full().child(head);
+    let mid = if crate::term::in_terminal(t) {
+        mid.child(super::shell::view(app, id, l))
+    } else {
+        mid.children(super::seek::view(app, l)).child(feed).children(latest(app, id, l)).child(prompt::view(app, Some(id), over, l))
+    };
     if l.phone || app.panel.tab.is_none() {
         return mid.w_full();
     }
@@ -430,6 +430,7 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let plain = crate::suggest::decoded(&turn.prompt);
     let (notes, words) = crate::review::comments_in(&plain).or_else(|| crate::preview::notes_in(&plain)).unwrap_or((Vec::new(), &plain));
     let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap().selectable(true).max_lines(14);
+    let said = crate::seek::plain(words, l.t.dark).into_iter().fold(said, El::text_highlight);
     let side = app.beside.as_ref().is_some_and(|b| b.t.task == id);
     let panel = if l.phone || side || app.panel.tab.is_none() { 0.0 } else { super::panel::width(app, l.width - l.side) };
     let most = (l.col * 0.84).min((l.width - l.side - panel - 48.0) * 0.9);
@@ -491,6 +492,7 @@ pub fn prose(key: &str, words: &str, streaming: bool, l: &Look) -> El {
             .scroll_wide(true)
             .wrap_anywhere(true)
             .style(crate::reading(l.t.dark))
+            .highlights(crate::seek::marks(words))
             .build(&crate::kit(l.t.dark))
             .w_full(),
     )
@@ -596,6 +598,50 @@ pub fn answers(_app: &App, id: &str, ask: Option<&str>, options: &[String], l: &
     r
 }
 
+/// A prompt as it's shown: without the notes that went with it.
+pub fn asked_words(turn: &Turn) -> String {
+    let plain = crate::suggest::decoded(&turn.prompt);
+    let notes = crate::review::comments_in(&plain).or_else(|| crate::preview::notes_in(&plain));
+    notes.map_or_else(|| plain.clone(), |n| n.1.to_owned())
+}
+
+/// The prose a turn shows from its steps, in order: its blocks carry the rest.
+pub fn told(app: &App, turn: &Turn) -> Vec<String> {
+    let Some(o) = &app.open else { return Vec::new() };
+    let (reducer, rows) = turn.feed(o, &app.feed_prefs());
+    let whole = turn.blocks.iter().any(|b| s(b, "type") == "markdown");
+    let mut out = Vec::new();
+    let mut any = false;
+    for r in rows.iter().filter(|r| matches!(r.kind, RowKind::Answer | RowKind::Prose)) {
+        any = true;
+        if !(whole && is_answer(turn, reducer, r)) {
+            out.extend(said(reducer, r, turn.took).map(|w| crate::state::without_blocks(&w.text)));
+        }
+    }
+    if !any && !whole && !turn.answer.is_empty() {
+        out.push(turn.answer.clone());
+    }
+    out
+}
+
+/// What has to be open for a step to be in sight.
+pub fn way_to(r: &Row, step: u64) -> Vec<u64> {
+    let inside: Vec<u64> = r.children.iter().flat_map(|x| way_to(x, step)).collect();
+    if inside.is_empty() && !r.items.contains(&step) && r.id != step {
+        return Vec::new();
+    }
+    let me = if folds(r) { r.id | FOLD } else { r.id };
+    [me, step].into_iter().chain(inside).collect()
+}
+
+/// The end of what a call printed, which is where it says how it went.
+pub fn end_of(out: &str) -> String {
+    const LONG: usize = 4000;
+    let o = out.trim_end();
+    let from = o.char_indices().rev().nth(LONG).map_or(0, |x| x.0);
+    if from > 0 { format!("…{}", &o[from..]) } else { o.to_owned() }
+}
+
 const FOLD: u64 = 1 << 63;
 
 /// One line for several steps.
@@ -625,9 +671,12 @@ fn secret(app: &App, id: &str, turn: &Turn, (i, b): (usize, &Value), last: bool,
 
 /// What a call ran and what came back, the end of it when it's long.
 fn ran(app: &App, turn: &Turn, i: &Item, l: &Look) -> El {
-    const LONG: usize = 4000;
     let mut c = col().key("ran").w_full().gap(6.0).mt(2.0).mb(8.0).px(14.0).py(10.0).radius(10.0).fill(l.t.up);
-    let mono = |t: String, tone| text(t).font(theme::CODE).color(tone).wrap_anywhere().w_full().selectable(true);
+    let mono = |t: String, tone| {
+        let marks = crate::seek::plain(&t, l.t.dark);
+        let e = text(t).font(theme::CODE).color(tone).wrap_anywhere().w_full().selectable(true);
+        marks.into_iter().fold(e, El::text_highlight)
+    };
     if let Some(d) = i.detail.as_ref().filter(|d| !d.is_empty()) {
         c = c.child(mono(d.clone(), l.t.ink));
     }
@@ -641,9 +690,9 @@ fn ran(app: &App, turn: &Turn, i: &Item, l: &Look) -> El {
             col().key("all").w_full().max_h(440.0).scroll(rune::ScrollSpec::default()).child(mono(all.trim_end().to_owned(), l.t.mut_));
         return c.child(all).child(row().child(less));
     }
-    let o = out.text.trim_end();
-    let from = o.char_indices().rev().nth(LONG).map_or(0, |x| x.0);
-    c = c.child(mono(if from > 0 { format!("…{}", &o[from..]) } else { o.to_owned() }, l.t.mut_));
+    let end = end_of(&out.text);
+    let cut = end != out.text.trim_end();
+    c = c.child(mono(end, l.t.mut_));
     let task = app.owner_of(turn);
     let mut acts = row().ml(-9.0);
     if out.env {
@@ -654,7 +703,7 @@ fn ran(app: &App, turn: &Turn, i: &Item, l: &Look) -> El {
         acts = acts.child(
             super::desk::act("whole", &format!("Show all {n} lines"), l).on_press(move |s: &mut App| s.read_whole(&task, &key, false)),
         );
-    } else if from > 0 {
+    } else if cut {
         let all = out.text.clone();
         acts = acts.child(super::desk::act("whole", "Show it all", l).on_press(move |s: &mut App| {
             s.printed.insert(key.clone(), all.clone());

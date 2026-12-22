@@ -80,8 +80,13 @@ pub fn view(app: &App, l: &Look) -> El {
             c = c.child(words("sub", sub.join(", "), theme::BODY, l.t.mut_).mt(4.0));
         }
     }
+    if let Some(o) = app.outage() {
+        c = c.children(outage(app, o, l));
+    }
     if !ask.is_empty() {
-        let cards = ask.iter().map(|(id, t)| card(app, id, t, l)).collect::<Vec<_>>();
+        // the ones stuck on an agent that isn't answering are in its card
+        let held: Vec<String> = app.outage().map(|o| app.stuck_on(o)).into_iter().flatten().map(|x| x.0).collect();
+        let cards = ask.iter().filter(|x| !held.contains(x.0)).map(|(id, t)| card(app, id, t, l)).collect::<Vec<_>>();
         c = c.child(col().key("asks").w_full().mt(26.0).gap(12.0).children(cards));
     }
     if !work.is_empty() {
@@ -115,6 +120,76 @@ pub fn view(app: &App, l: &Look) -> El {
         Vec::new(),
         l,
     ))
+}
+
+/// An agent whose maker isn't answering, and the tasks stuck on it: they go on elsewhere together, or stay.
+fn outage(app: &App, o: &Value, l: &Look) -> Option<El> {
+    let tasks = app.stuck_on(o);
+    if tasks.is_empty() {
+        return None;
+    }
+    let from = s(o, "agent").to_owned();
+    let name = app.named(&from, "").0;
+    let mins = ((now_ms() - o.get("since").and_then(Value::as_i64).unwrap_or(0)) / 60_000).max(1);
+    let why = match s(o, "class") {
+        "capacity" => format!("Its model has had no room for {mins} min. That's {name}'s side, not your plan."),
+        "auth" => format!("The account has been turned away for {mins} min: signed out, or suspended."),
+        _ => format!("Its servers have been failing for {mins} min. That's {name}'s side, not your plan."),
+    };
+    let go: Vec<String> = tasks.iter().filter(|t| !app.down.stay.contains(&t.0)).map(|t| t.0.clone()).collect();
+    let rows = tasks.iter().map(|(id, title)| {
+        let (on, id) = (!app.down.stay.contains(id), id.clone());
+        let mark = if on { ic(&icons::CHECK, 14.0, l.t.ink) } else { el().size(14.0, 14.0) };
+        row()
+            .key(format!("stay-{id}"))
+            .role("checkbox")
+            .checked(on)
+            .focusable(true)
+            .w_full()
+            .h(30.0)
+            .gap(10.0)
+            .center_y()
+            .child(mark)
+            .child(text(title.clone()).font(theme::ROW).color(if on { l.t.ink } else { l.t.mut_ }).truncate().grow(1.0).min_w(0.0))
+            .on_press(move |s: &mut App| {
+                if !s.down.stay.remove(&id) {
+                    s.down.stay.insert(id.clone());
+                }
+            })
+    });
+    let mut c = col().key("outage").w_full().mt(26.0).px(18.0).py(15.0).gap(12.0).radius(14.0).fill(l.t.up).child(
+        col()
+            .w_full()
+            .gap(5.0)
+            .child(words(
+                "title",
+                format!("{name} isn't answering on {}", crate::member::count(tasks.len(), "task")),
+                theme::STRONG,
+                l.t.ink,
+            ))
+            .child(words("why", why, theme::ROW, l.t.mut_)),
+    );
+    c = c.child(col().w_full().children(rows));
+    let mut acts = row().w_full().gap(8.0).flex_wrap();
+    if let Some(to) = app.way_out(&from) {
+        let (a, b, target, n) = (from.clone(), from.clone(), app.named(&to, "").0, go.len());
+        let say = if n == 1 { format!("Move it to {target}") } else { format!("Move {n} to {target}") };
+        let go_on = button("move-stuck", &say, true, l).opacity(if n == 0 || app.down.busy { 0.5 } else { 1.0 });
+        acts = acts
+            .child(go_on.on_press(move |s: &mut App| {
+                if !go.is_empty() && !s.down.busy {
+                    s.move_stuck(&a, &to, &go, false);
+                }
+            }))
+            .child(
+                button("move-else", "Another agent", false, l)
+                    .fill(l.t.hov)
+                    .on_press(move |s: &mut App, tx: &mut rune::Tx| s.way_out_menu(&b, "move-else", tx)),
+            );
+    } else {
+        c = c.child(words("none", "No other agent is set up here. Add one in Settings, under Agents.", theme::ROW, l.t.ink));
+    }
+    Some(c.child(acts.child(button("move-not", "Not now", false, l).fill(l.t.hov).on_press(move |s: &mut App| s.put_outage(&from)))))
 }
 
 /// What a waiting task waits for: its pull request or run, or the time its agent carries on.
@@ -256,6 +331,12 @@ fn halted(app: &App, t: &Value) -> Option<String> {
     let name = app.named(s(t, "agent"), "").0;
     if s(t, "status") == "held" {
         return crate::ends::held(t.get("held")?, &name).map(|h| h.title);
+    }
+    match s(t, "stuck") {
+        "capacity" => return Some(format!("{name}'s model has no room right now")),
+        "server" => return Some(format!("{name}'s servers didn't answer")),
+        "auth" => return Some(format!("{name} turned your account away")),
+        _ => {}
     }
     Some(match s(t, "halt") {
         "signedOut" => format!("{name} is signed out"),

@@ -341,6 +341,11 @@ pub struct App {
     pub place: Place,
     pub opened: BTreeSet<(String, u64)>,
     pub spot: crate::spot::Spot,
+    pub seek: Option<crate::seek::Seek>,
+    pub down: crate::outage::Down,
+    pub watch: Option<crate::watch::Watch>,
+    /// how often each task's agent had opened its page when you last looked
+    pub watch_seen: BTreeMap<String, i64>,
     /// the prompt the pointer is on (or a finger tapped)
     pub hover: Option<String>,
     pub toast: Option<Toast>,
@@ -545,6 +550,10 @@ impl App {
             place: Place::Here,
             opened: BTreeSet::new(),
             spot: crate::spot::Spot::default(),
+            seek: None,
+            down: crate::outage::Down::default(),
+            watch: None,
+            watch_seen: BTreeMap::new(),
             hover: None,
             toast: None,
             clip: None,
@@ -637,6 +646,7 @@ impl App {
         self.to_run = None;
         self.opened.clear();
         self.spot.open(&page);
+        self.end_seek();
         self.hover = None;
         self.pop = None;
         self.back = None;
@@ -672,6 +682,7 @@ impl App {
         self.page = page;
         self.past.versus.clear();
         self.read_runs();
+        self.look_watch();
         self.keep();
     }
 
@@ -711,7 +722,7 @@ impl App {
     pub fn poll(&mut self) -> bool {
         let news = self.link.take();
         let far = self.poll_far();
-        let web = self.poll_web() | self.poll_app() | self.poll_mini();
+        let web = self.poll_web() | self.poll_app() | self.poll_mini() | self.poll_watch();
         self.stuff_due();
         // "12 min ago" is true for a minute
         let minute = now_ms() / 60_000;
@@ -791,6 +802,8 @@ impl App {
         }
         if list {
             self.arrange();
+            self.look_watch();
+            self.look_outage();
             self.first_project();
             self.tell_app();
             // a member's last job is in their own record, written as it ends
@@ -801,6 +814,7 @@ impl App {
         self.read_runs();
         self.read_turns();
         self.read_ends();
+        self.read_ways_out();
         self.check_beside();
         self.read_panel();
         if self.toast.as_ref().is_some_and(|t| t.until <= Instant::now()) {

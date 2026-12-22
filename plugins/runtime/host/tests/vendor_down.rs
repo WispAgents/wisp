@@ -108,16 +108,22 @@ async fn move_all_hands_each_stuck_task_to_another_vendor_with_its_latest_turn_a
         agent: "fake".into(),
         to: RunPick { agent: Some("other".into()), model: Some("gpt-5-mini".into()), ..RunPick::default() },
         ids: None,
+        confirm_limit: false,
     };
     let e = r.rt.move_stuck(same).await.unwrap_err().to_string();
     assert!(e.contains("another vendor"), "{e}");
     // a harness whose vendor isn't known might be the same one
-    let unknown = MoveStuckArgs { agent: "fake".into(), to: RunPick { agent: Some("other".into()), ..RunPick::default() }, ids: None };
+    let unknown = MoveStuckArgs {
+        agent: "fake".into(),
+        to: RunPick { agent: Some("other".into()), ..RunPick::default() },
+        ids: None,
+        confirm_limit: false,
+    };
     assert!(r.rt.move_stuck(unknown).await.is_err());
     assert!(follow_ups().is_empty(), "never sent on a refusal");
     // Anthropic's model: every stuck task gets one follow-up there, with its latest turn
     let to = RunPick { agent: Some("other".into()), model: Some("claude-sonnet".into()), ..RunPick::default() };
-    let moved = r.rt.move_stuck(MoveStuckArgs { agent: "fake".into(), to, ids: None }).await.unwrap();
+    let moved = r.rt.move_stuck(MoveStuckArgs { agent: "fake".into(), to, ids: None, confirm_limit: false }).await.unwrap();
     let mut got: Vec<String> = moved.moved.iter().map(|x| x.0.clone()).collect();
     got.sort();
     let mut want = ids.clone();
@@ -136,7 +142,9 @@ async fn move_all_hands_each_stuck_task_to_another_vendor_with_its_latest_turn_a
     // a pick of them, and one that isn't stuck there: said, never sent
     let to = RunPick { agent: Some("other".into()), model: Some("claude-sonnet".into()), ..RunPick::default() };
     let pick = vec![wisp_runtime_api::SessionId(ids[0].clone()), wisp_runtime_api::SessionId("nope".into())];
-    let some = r.rt.move_stuck(MoveStuckArgs { agent: "fake".into(), to, ids: Some(pick) }).await.unwrap();
+    let some = r.rt.move_stuck(MoveStuckArgs { agent: "fake".into(), to, ids: Some(pick), confirm_limit: true }).await.unwrap();
     assert_eq!(some.moved.len(), 1);
+    let yes = |f: &serde_json::Value| f["confirm_limit"] == json!(true) || f["confirmLimit"] == json!(true);
+    assert_eq!(follow_ups().iter().filter(|f| yes(f)).count(), 1, "a yes past the limit's line goes with the move, only when said");
     assert_eq!((some.skipped[0].id.0.as_str(), some.skipped[0].why.as_str()), ("nope", "not stuck on Fake CLI"));
 }

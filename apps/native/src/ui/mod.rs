@@ -31,6 +31,7 @@ pub mod prompt;
 pub mod review;
 pub mod rich;
 mod runs;
+pub mod seek;
 pub mod settings;
 mod share;
 pub mod shell;
@@ -41,6 +42,7 @@ pub mod task;
 pub mod team;
 pub mod trees;
 pub mod versus;
+pub mod watch;
 mod ways;
 pub mod work;
 
@@ -282,21 +284,23 @@ fn toast_view(toast: &crate::state::Toast, l: &Look) -> El {
         .center_y()
         .gap(18.0)
         .px(16.0)
-        .h(42.0)
+        .py(11.0)
+        .min_h(42.0)
         .radius(10.0)
-        .max_w(l.width - 32.0)
+        .max_w((l.width - l.side - 32.0).min(l.col))
         .fill(l.t.ink)
         .shadow(6.0, 24.0, l.t.shade)
-        .child(text(toast.text.clone()).font(theme::ROW).color(l.t.bg).truncate());
+        .child(text(toast.text.clone()).font(theme::ROW).color(l.t.bg).wrap().max_lines(4).shrink().min_w(0.0));
     if toast.undo.is_some() {
         r = r.child(text("Undo").key("undo").role("button").font(theme::ROW_B).color(l.t.bg).on_press(App::undo));
     }
     row()
         .key("toast-place")
-        .absolute(l.side, l.height - 192.0 - l.bottom)
+        .absolute(l.side, l.height - 250.0 - l.bottom)
         .w(l.width - l.side)
-        .h(42.0)
+        .h(100.0)
         .justify_center()
+        .items_end()
         .child(r.motion(Spring::new(0.25, 0.0)))
         .animated_changes()
 }

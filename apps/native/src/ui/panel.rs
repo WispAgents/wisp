@@ -49,12 +49,19 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
     bar = bar.child(one("tab-review", "Review", Tab::Review));
     if !l.phone {
         bar = bar.child(one("tab-preview", "Preview", Tab::Preview));
-        bar = bar.child(one("tab-shell", "Shell", Tab::Shell).on_press(|s: &mut App, tx: &mut rune::Tx| {
-            s.show(Some(Tab::Shell));
-            tx.focus_when_shown("screen", false);
+        // its page is a terminal already
+        let own = app.task(id).is_some_and(crate::term::in_terminal);
+        bar = bar.children((!own).then(|| {
+            one("tab-shell", "Shell", Tab::Shell).on_press(|s: &mut App, tx: &mut rune::Tx| {
+                s.show(Some(Tab::Shell));
+                tx.focus_when_shown("screen", false);
+            })
         }));
     }
     bar = bar.child(one("tab-notes", "Notes", Tab::Notes));
+    if app.watched().is_some() && !l.phone {
+        bar = bar.child(one("tab-watch", "Watch", Tab::Watch));
+    }
     if app.beside.is_some() {
         bar = bar.child(one("tab-side", "Side", Tab::Side));
     }
@@ -103,6 +110,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
         Tab::Shell => super::shell::view(app, id, l),
         Tab::Side => super::task::beside(app, l),
         Tab::Notes => super::notes::view(app, id, l),
+        Tab::Watch => super::watch::view(app, l),
         Tab::App => app.pane.as_ref().map_or_else(el, |p| super::stuff::run(p, l).mx(1.0)),
     };
     let page = row().key("panel").w(w).h_full().shrink_by(0.0);

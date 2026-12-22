@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use rune::{Key, KeyEvent, WheelEvent};
 use serde_json::{Value, json};
 use vt100::{Callbacks, MouseProtocolEncoding, MouseProtocolMode, Parser, Screen};
+use wisp_view::model::s;
 
 use crate::link::{For, Said};
 use crate::panel::Tab;
@@ -22,12 +23,24 @@ const HEAD: usize = 64 * 1024;
 pub enum Kind {
     Shell,
     Run,
+    /// a task's agent in its own terminal: the task's page is its screen
+    Cli,
+}
+
+/// Its agent works in its own terminal: nothing of it is told in turns while it's open.
+#[must_use]
+pub fn in_terminal(t: &Value) -> bool {
+    t.get("tui").and_then(Value::as_bool) == Some(true)
 }
 
 impl Kind {
     #[must_use]
     pub fn id(self) -> &'static str {
-        if self == Self::Shell { "shell" } else { "run" }
+        match self {
+            Self::Shell => "shell",
+            Self::Run => "run",
+            Self::Cli => "takeover",
+        }
     }
 }
 
@@ -254,11 +267,22 @@ impl App {
     /// program starts at the size it's seen at.
     pub fn shell_here(&mut self) {
         let Page::Task(id) = &self.page else { return };
-        if self.panel.tab != Some(Tab::Shell) || self.shell.as_ref().is_some_and(|t| t.task == *id) {
+        let cli = self.task(id).is_some_and(in_terminal);
+        let over = cli && self.task(id).is_some_and(|t| s(t, "state") == "done");
+        if over || !cli && self.panel.tab != Some(Tab::Shell) || self.shell.as_ref().is_some_and(|t| t.task == *id) {
             return;
         }
         let id = id.clone();
-        self.start_shell(&id, false);
+        if cli { self.start_cli(&id) } else { self.start_shell(&id, false) }
+    }
+
+    /// The agent's own terminal: opened on the first prompt, or where its conversation was.
+    pub fn start_cli(&mut self, id: &str) {
+        let Some(r) = self.room.filter(Room::known) else { return };
+        let size = fits(r.at[2], r.at[3], r.cell);
+        let t = Term::new(Kind::Cli, id, size);
+        self.on(id).cmd("runtime.terminal", json!({ "id": id, "cols": size.0, "rows": size.1 }), For::Started(t.key));
+        self.shell = Some(t);
     }
 
     pub fn start_shell(&mut self, id: &str, restart: bool) {
@@ -308,7 +332,9 @@ impl App {
         match r {
             Ok(v) => {
                 t.started = true;
-                t.old = v.get("started").and_then(Value::as_bool) != Some(true);
+                // one opened a moment ago still asks what it's in; one that was open asked then
+                let new = v.get("startedAt").and_then(Value::as_i64).is_some_and(|at| crate::state::now_ms() - at < 5_000);
+                t.old = v.get("started").and_then(Value::as_bool) != Some(true) && !(t.kind == Kind::Cli && new);
                 let (task, kind, stop) = (t.task.clone(), t.kind.id(), t.stop.clone());
                 self.on(&task).follow(format!("/api/sessions/{task}/{kind}"), key, stop);
                 // its room may have changed while it started
@@ -372,7 +398,7 @@ impl App {
     fn tell_size(&self) {
         let Some(t) = self.shell.as_ref().filter(|t| t.started) else { return };
         let (cols, rows) = t.size();
-        self.on(&t.task).cmd("terminal.input", json!({ "kind": "shell", "id": t.task, "cols": cols, "rows": rows }), For::Quiet);
+        self.on(&t.task).cmd("terminal.input", json!({ "kind": t.kind.id(), "id": t.task, "cols": cols, "rows": rows }), For::Quiet);
     }
 }
 

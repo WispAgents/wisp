@@ -74,6 +74,9 @@ impl App {
             m = m.submenu("For later", later);
         }
         m = m.separator().item(keyed("rename", "Rename…", &self.key(crate::keys::Do::Rename).to_lowercase()));
+        if t.get("turnCount").and_then(Value::as_i64).unwrap_or(0) > 0 {
+            m = m.item(item("retitle", "Name it after its work"));
+        }
         if !away {
             m = m.item(item("pin", if truthy(t, "pinned") { "Unpin" } else { "Pin" }));
         }
@@ -94,6 +97,17 @@ impl App {
             .item(item("preview", "Preview"))
             .item(item("notes", "Notes"));
         m = m.separator().submenu("Show", show);
+        if !crate::term::in_terminal(t) {
+            m = m.item(keyed("find", "Find in it", "cmd+f"));
+        }
+        if s(t, "agent") == "claude" {
+            let now = if s(t, "lean").is_empty() { "follow" } else { s(t, "lean") };
+            let one = |id: &str, name: &str| item(format!("lean-{id}"), name).checked(now == id);
+            m = m.submenu(
+                "Lean runs",
+                PopupMenu::new().item(one("follow", "As Settings says")).item(one("on", "Always")).item(one("off", "Never")),
+            );
+        }
         let mut copy = PopupMenu::new().item(item("copy-title", "Title")).item(item("copy-link", "Link"));
         if !s(t, "branch").is_empty() {
             copy = copy.item(item("copy-branch", "Branch"));
@@ -147,6 +161,19 @@ impl App {
             "settle" => self.settle(id),
             "back" => self.bring_back(id),
             "rename" => self.ask_rename(id, tx),
+            "retitle" => {
+                self.say("Naming it".to_owned());
+                self.on(id).cmd("runtime.retitle", json!({ "id": id }), For::Quiet);
+            }
+            "find" => {
+                self.go(Page::Task(id.to_owned()));
+                self.open_seek(tx);
+            }
+            "lean-follow" | "lean-on" | "lean-off" => {
+                let to = what.trim_start_matches("lean-");
+                let a = if to == "follow" { json!({ "id": id }) } else { json!({ "id": id, "lean": to }) };
+                self.on(id).cmd("runtime.setLean", a, For::Said("From its next run on".to_owned()));
+            }
             "pin" => self.mark(id, "pinned", "runtime.pin"),
             "unread" => self.mark(id, "unread", "runtime.markRead"),
             "again" => self.on(id).cmd("runtime.spec", json!({ "id": id }), For::Again(id.to_owned())),
@@ -172,6 +199,10 @@ impl App {
             "share" => self.share(id, false),
             "adopt" => self.adopt(id, tx),
             "terminal" => {
+                // the terminal app Settings names, on this computer; the shell beside the task otherwise
+                if self.is_here(id) && !matches!(self.conf("terminal.terminal").as_str(), None | Some("" | "wisp")) {
+                    return self.on(id).cmd("runtime.terminal", json!({ "id": id, "app": true }), For::Said(String::new()));
+                }
                 self.go(Page::Task(id.to_owned()));
                 self.on(id).cmd("runtime.resumeCommand", json!({ "id": id }), For::TakeOver(id.to_owned()));
             }

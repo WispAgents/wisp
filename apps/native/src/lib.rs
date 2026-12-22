@@ -24,11 +24,13 @@ pub mod member;
 pub mod menus;
 pub mod mini;
 pub mod notice;
+pub mod outage;
 pub mod panel;
 pub mod pics;
 pub mod preview;
 pub mod projects;
 pub mod review;
+pub mod seek;
 pub mod settings;
 pub mod share;
 pub mod ship;
@@ -42,6 +44,7 @@ pub mod term;
 pub mod theme;
 pub mod ui;
 pub mod versus;
+pub mod watch;
 pub mod web;
 
 use rune::{AppSpec, Key, KeyEvent, Tx};
@@ -88,6 +91,49 @@ fn on_offer(s: &mut App, at: usize, e: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+/// The keys of the two ways to find: over all your tasks (⌘K), and in the open one (⌘F).
+fn look_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> Option<bool> {
+    if e.is_command('k') {
+        if s.find.is_some() {
+            s.find = None;
+        } else {
+            s.open_find(tx);
+        }
+        return Some(true);
+    }
+    if s.find.is_some() {
+        match &e.key {
+            Key::Escape => s.find = None,
+            Key::Down => s.move_find(1),
+            Key::Up => s.move_find(-1),
+            Key::Enter => {
+                let at = s.find.as_ref().map_or(0, |f| f.at);
+                s.pick_find(at, tx);
+            }
+            _ => return Some(false),
+        }
+        return Some(true);
+    }
+    if e.is_command('f') && matches!(s.page, Page::Task(_)) && s.panel.file.is_none() && s.card.is_none() {
+        s.open_seek(tx);
+        return Some(true);
+    }
+    if tx.focused() == Some("seek-in") {
+        match &e.key {
+            Key::Escape => {
+                s.end_seek();
+                tx.focus("prompt", false);
+            }
+            Key::Enter => s.seek_on(!e.mods.shift, tx),
+            Key::Up => s.seek_on(true, tx),
+            Key::Down => s.seek_on(false, tx),
+            _ => return Some(false),
+        }
+        return Some(true);
+    }
+    None
+}
+
 /// Single keys, only while nothing is being typed. Caught before the prompt box, which otherwise takes any letter.
 fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     // the same key takes you to the shell and back
@@ -102,26 +148,8 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let typing = tx.text_focused();
-    if e.is_command('k') {
-        if s.find.is_some() {
-            s.find = None;
-        } else {
-            s.open_find(tx);
-        }
-        return true;
-    }
-    if s.find.is_some() {
-        match &e.key {
-            Key::Escape => s.find = None,
-            Key::Down => s.move_find(1),
-            Key::Up => s.move_find(-1),
-            Key::Enter => {
-                let at = s.find.as_ref().map_or(0, |f| f.at);
-                s.pick_find(at, tx);
-            }
-            _ => return false,
-        }
-        return true;
+    if let Some(done) = look_key(s, e, tx) {
+        return done;
     }
     if s.ask.is_some() {
         match &e.key {
@@ -199,6 +227,7 @@ fn escape(s: &mut App) -> bool {
         () if s.zoom.is_some() => s.zoom = None,
         () if s.pop.is_some() => s.close_pop(),
         () if s.back.is_some() => s.back = None,
+        () if s.seek.is_some() => s.end_seek(),
         () if s.past.hold.is_some() => s.past.hold = None,
         () if s.designing() => s.end_design(),
         () if s.panel.writing.is_some() => {
@@ -274,8 +303,10 @@ fn spec() -> AppSpec<App> {
             }
             s.app_here();
             let drew = s.poll();
+            // after the answers are in
+            let found = s.seek_late(tx);
             s.post();
-            drew
+            drew || found
         }),
         ..AppSpec::new("wisp", (1280.0, 820.0), App::start, ui::view)
     }

@@ -25,6 +25,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
     match s(b, "type") {
         "markdown" => c.child(
             Markdown::new(s(b, "text").to_owned())
+                .highlights(crate::seek::marks(s(b, "text")))
                 .key(format!("block-md-{i}"))
                 .selectable(true)
                 .scroll_wide(true)
@@ -361,6 +362,7 @@ pub fn note(key: &'static str, body: &str, l: &Look) -> El {
 
 pub fn md(key: &'static str, body: &str, l: &Look) -> El {
     Markdown::new(body.to_owned())
+        .highlights(crate::seek::marks(body))
         .key(key)
         .selectable(true)
         .scroll_wide(true)
