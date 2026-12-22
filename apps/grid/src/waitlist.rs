@@ -23,10 +23,14 @@ pub struct Waiting {
     pub position: i64,
 }
 
-/// v1's `EMAIL`: `^[^@\s<>"']{1,64}@[^@\s<>"']+\.[^@\s<>"']{2,}$`, at most 254 characters.
+/// v1's `EMAIL`: `^[^@\s<>"']{1,64}@[^@\s<>"']+\.[^@\s<>"']{2,}$`, at most 254 characters. Never two
+/// dots in a row (v1 took them): no such address exists, bots type them and the mail provider refuses them.
 pub fn is_email(s: &str) -> bool {
     let ok = |c: char| !(c == '@' || c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\''));
     let Some((local, domain)) = s.split_once('@') else { return false };
+    if s.contains("..") {
+        return false;
+    }
     let n = local.chars().count();
     let chars: Vec<char> = domain.chars().collect();
     // a dot after at least one character, with two or more after it
@@ -130,7 +134,9 @@ mod tests {
         for ok in ["ada@x.dev", "a.b+c@sub.example.co", "ü@exämple.com"] {
             assert!(is_email(ok), "{ok}");
         }
-        for bad in ["", "ada", "ada@x", "ada@x.d", "@x.dev", "a da@x.dev", "<a>@x.dev", "a@b@x.dev", "ada@.dev"] {
+        for bad in
+            ["", "ada", "ada@x", "ada@x.d", "@x.dev", "a da@x.dev", "<a>@x.dev", "a@b@x.dev", "ada@.dev", "a..da@x.dev", "ada@x..dev"]
+        {
             assert!(!is_email(bad), "{bad}");
         }
         assert!(!is_email(&format!("{}@x.dev", "a".repeat(65))));

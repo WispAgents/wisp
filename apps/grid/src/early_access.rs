@@ -37,6 +37,14 @@ impl Phone {
             Self::Ios => "ios_access",
         }
     }
+
+    /// The waitlist's `platform` that asks for this phone (or `both`).
+    const fn platform(self) -> &'static str {
+        match self {
+            Self::Android => "android",
+            Self::Ios => "ios",
+        }
+    }
 }
 
 /// A `TestFlight` public link: `https://testflight.apple.com/join/<code>`.
@@ -333,20 +341,22 @@ impl EarlyAccess {
     }
 
     /// Takes every address still on its way one step on (oldest first, a few at a time): those the group refused, and
-    /// the added ones whose email didn't go or waited for the hour's cap. Ones that failed `MAX_ATTEMPTS` times stay. The
-    /// iPhone's first takes in the iPhone waitlist's addresses (ADR-0174), so they get the link too, within the cap.
+    /// the added ones whose email didn't go or waited for the hour's cap. Ones that failed `MAX_ATTEMPTS` times stay.
+    /// First it takes in this phone's waitlist addresses that have no row (ADR-0174), so they get the link too, within
+    /// the cap.
     pub async fn sweep(&self) -> usize {
-        // the iPhone: whoever joined its list before this grid gave early access (or while it was off) is owed the link
-        if self.phone == Phone::Ios
-            && let Err(e) = self.db.with(|c| {
-                c.execute(
-                    "INSERT OR IGNORE INTO ios_access (email, state, created_at)
-                     SELECT email, 'pending', created_at FROM app_waitlist WHERE kind = 'phone-app' AND platform IN ('ios', 'both')",
-                    [],
-                )
-            })
-        {
-            tracing::warn!("grid: iPhone early access: the waitlist wasn't read: {e}");
+        // whoever joined the list before this grid gave early access (or while it was off), or whose request was cut off
+        // between the list and here, is owed the link
+        if let Err(e) = self.db.with(|c| {
+            c.execute(
+                &self.sql(
+                    "INSERT OR IGNORE INTO {t} (email, state, created_at)
+                     SELECT email, 'pending', created_at FROM app_waitlist WHERE kind = 'phone-app' AND platform IN (?1, 'both')",
+                ),
+                [self.phone.platform()],
+            )
+        }) {
+            tracing::warn!("grid: {} early access: the waitlist wasn't read: {e}", self.phone.platform());
         }
         let mail = self.mailer.is_some();
         let due: Vec<String> = self
