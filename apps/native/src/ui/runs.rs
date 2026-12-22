@@ -124,7 +124,7 @@ fn plain(v: &Value) -> String {
 /// What a step is at: what it gave, why it failed, or what it waits on.
 fn step_says(x: &Value, all: &[&Value]) -> String {
     match s(x, "state") {
-        "failed" | "skipped" => crate::plain::plain(s(x, "why")),
+        "failed" | "skipped" => crate::settings::capital(&crate::plain::plain(s(x, "why"))),
         "done" => super::home::first_line(s(x, "said")),
         _ if !s(x, "held").is_empty() => format!("Waiting: {}", s(x, "held")),
         "running" => num(x, "attempts").filter(|n| *n > 1).map_or_else(String::new, |n| format!("Try {n}")),
@@ -404,8 +404,10 @@ fn one(on: &str, run: &str, x: &Value, all: &[&Value], l: &Look) -> El {
 }
 
 fn factory(app: &App, on: &str, f: &Value, l: &Look) -> El {
-    let live = matches!(s(f, "state"), "running" | "waiting");
-    let mut bits = vec![said(s(f, "state")).to_owned()];
+    // settled as it stood: nothing waits for you any more
+    let gone = app.task(on).is_some_and(|t| matches!(s(t, "state"), "done" | "archived")) && s(f, "state") == "waiting";
+    let live = matches!(s(f, "state"), "running" | "waiting") && !gone;
+    let mut bits = vec![if gone { "Settled" } else { said(s(f, "state")) }.to_owned()];
     if num(f, "round").unwrap_or(0) > 1 {
         let round = format!("ound {} of {}", num(f, "round").unwrap_or(0), num(f, "max").unwrap_or(0));
         // a phone has room for one of them, and what waits says so over the box
@@ -430,12 +432,16 @@ fn factory(app: &App, on: &str, f: &Value, l: &Look) -> El {
     let mut c = col().key("factory").mx(-10.0).mt(12.0).child(head("factory-top", name, &bits.join(", "), end, l));
     for x in list(f, "stations") {
         // what you stopped isn't what went wrong
-        let st = if s(x, "why") == "stopped" { "stopped" } else { s(x, "state") };
+        let st = match s(x, "state") {
+            _ if s(x, "why") == "stopped" => "stopped",
+            "asking" if gone => "waiting",
+            st => st,
+        };
         let says = match st {
             "stopped" => "You stopped it".to_owned(),
             // the question itself stands right under, with its answers
             "asking" => "Waits for your answer".to_owned(),
-            "failed" | "skipped" => crate::plain::plain(s(x, "why")),
+            "failed" | "skipped" => crate::settings::capital(&crate::plain::plain(s(x, "why"))),
             "running" | "waiting" => String::new(),
             _ => super::home::first_line(s(x, "output")),
         };
@@ -472,7 +478,7 @@ fn factory(app: &App, on: &str, f: &Value, l: &Look) -> El {
     }
     let why = s(f, "why");
     if !why.is_empty() && !live && !list(f, "stations").any(|x| !s(x, "why").is_empty() && why.contains(s(x, "why"))) {
-        c = c.child(text(crate::plain::plain(why)).font(theme::SMALL).color(l.t.mut_).wrap().px(10.0).pt(4.0));
+        c = c.child(text(crate::settings::capital(&crate::plain::plain(why))).font(theme::SMALL).color(l.t.mut_).wrap().px(10.0).pt(4.0));
     }
     c
 }

@@ -205,8 +205,9 @@ impl App {
     /// The tasks that fit: the one called that, then those that start with it, a task before its helpers, the last touched
     /// first.
     fn tasks_by(&self, room: usize, typed: &str, fits: impl Fn(&Value) -> bool) -> Vec<Hit> {
-        let rows = self.tasks.rows.iter().filter(|(_, t)| fits(t));
         let typed = typed.trim();
+        // a job's steps and helpers are under it until you look for one
+        let rows = self.tasks.rows.iter().filter(|(_, t)| (!typed.is_empty() || s(t, "parentId").is_empty()) && fits(t));
         let rank = |t: &Value| {
             let name = s(t, "title").to_lowercase();
             let near = if name == typed { 0 } else { 1 + u8::from(typed.is_empty() || !name.starts_with(typed)) };
@@ -214,10 +215,15 @@ impl App {
         };
         let mut found: Vec<(&String, &Value)> = rows.collect();
         found.sort_by_cached_key(|x| rank(x.1));
-        let one = |(id, t): (&String, &Value)| Hit {
-            to: To::Page(Page::Task(id.clone())),
-            title: crate::plain::step(s(t, "title")).unwrap_or_else(|| s(t, "title").to_owned()),
-            under: self.project(t),
+        let one = |(id, t): (&String, &Value)| {
+            // found by why it failed: that's what to show
+            let why = crate::ui::home::failure(self, t)
+                .filter(|x| typed.split_whitespace().any(|w| x.to_lowercase().contains(w) && !s(t, "title").to_lowercase().contains(w)));
+            Hit {
+                to: To::Page(Page::Task(id.clone())),
+                title: crate::plain::step(s(t, "title")).unwrap_or_else(|| s(t, "title").to_owned()),
+                under: why.unwrap_or_else(|| self.project(t)),
+            }
         };
         found.into_iter().take(room).map(one).collect()
     }
@@ -404,9 +410,13 @@ fn unlinked(x: &str) -> String {
     let mut rest = x;
     while let Some(i) = rest.find("](") {
         let Some(open) = rest[..i].rfind('[') else { break };
-        let Some(end) = rest[i..].find(')') else { break };
         out.push_str(&rest[..open]);
         out.push_str(&rest[open + 1..i]);
+        let Some(end) = rest[i..].find(')') else {
+            // cut off inside its address: nothing after it is words
+            let past = rest[i..].find(char::is_whitespace).map_or("", |n| &rest[i + n..]);
+            return out + past;
+        };
         rest = &rest[i + end + 1..];
     }
     out + rest
@@ -440,6 +450,7 @@ mod tests {
     fn a_link_in_what_was_found_is_its_words() {
         assert_eq!(super::unlinked("see [the plan](https://a.dev/x) and [b](c)."), "see the plan and b.");
         assert_eq!(super::unlinked("a](b [c"), "a](b [c");
+        assert_eq!(super::unlinked("from [the proxy header](htt\u{2026}"), "from the proxy header");
     }
 
     #[test]

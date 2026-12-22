@@ -381,21 +381,19 @@ fn docked(app: &App, l: &Look) -> bool {
         && !(app.panel.tab.is_some() && (l.phone || panel::wide(app, l.width - l.side)))
 }
 
-/// The newest is nearest the box on a phone. With room for it they stand in the empty middle of the top bar, over nothing.
+/// Over the box on a phone's open task, the newest nearest to it. Everywhere else at the top, off what you read.
 fn toasts(all: &[crate::toasts::Toast], docked: bool, over: bool, l: &Look) -> El {
-    let over = over || !l.phone;
+    let over = over || !l.phone || !docked;
     let mut each: Vec<El> = all.iter().map(|t| toast_view(t, l)).collect();
     if over {
         each.reverse();
     }
     let r = col().key("toasts").gap(8.0).items_center().children(each);
-    if docked && !over {
+    if !over {
         return r.anchored("dock", rune::Side::Top, rune::Align::Center, 10.0);
     }
-    // under an open box its buttons are where this would be: then it's up at the top
-    let (h, y) = if over { (240.0, l.top + if l.phone { 12.0 } else { 5.0 }) } else { (240.0, l.height - 390.0 - l.bottom) };
-    let place = row().key("toast-place").absolute(l.side, y).w(l.width - l.side).h(h).justify_center();
-    let place = if over { place.items_start() } else { place.items_end() };
+    let y = l.top + if l.phone { 6.0 } else { 5.0 };
+    let place = row().key("toast-place").absolute(l.side, y).w(l.width - l.side).h(240.0).justify_center().items_start();
     place.child(r).animated_changes()
 }
 

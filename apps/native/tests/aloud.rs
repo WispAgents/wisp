@@ -7,6 +7,7 @@
 use rune::{A11yAuditOptions, Env, Runtime};
 use serde_json::{Value, json};
 use wisp_native::link::{Link, News};
+use wisp_native::panel::Tab;
 use wisp_native::settings::PARTS;
 use wisp_native::state::{App, Page};
 use wisp_native::ui;
@@ -70,6 +71,28 @@ fn wrong(dark: bool, size: (f32, f32)) -> Vec<String> {
         let found = rt.a11y_audit_with(&A11yAuditOptions::new().with_contrast(true));
         out.extend(found.into_iter().map(|x| format!("{name}: {} {:?} {}: {}", x.role, x.key, x.rule, x.detail)));
     }
+    // what opens over a page
+    let mut over = |rt: &mut Runtime<App>, name: &str| {
+        for _ in 0..60 {
+            rt.frame(0.02);
+        }
+        let found = rt.a11y_audit_with(&A11yAuditOptions::new().with_contrast(true));
+        out.extend(found.into_iter().map(|x| format!("{name}: {} {:?} {}: {}", x.role, x.key, x.rule, x.detail)));
+    };
+    rt.update(App::open_find);
+    over(&mut rt, "Search");
+    rt.update(|s, tx| {
+        s.find = None;
+        s.go(Page::Crew);
+        s.new_member(&json!({ "agent": "claude" }), None, tx);
+    });
+    over(&mut rt, "A form");
+    rt.update(|s, _| {
+        s.sheet = None;
+        s.go(Page::Task(OPEN.to_owned()));
+        s.panel.tab = Some(Tab::Review);
+    });
+    over(&mut rt, "Review");
     out
 }
 

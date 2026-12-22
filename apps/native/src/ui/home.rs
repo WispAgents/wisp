@@ -502,7 +502,16 @@ pub fn halted(app: &App, t: &Value) -> Option<String> {
 /// The same, or what went wrong in its own words.
 pub fn failure(app: &App, t: &Value) -> Option<String> {
     let own = || matches!(s(t, "state"), "error" | "failed").then(|| first_line(s(t, "preview")).trim_end_matches('.').to_owned());
-    halted(app, t).or_else(own).filter(|x| !x.is_empty())
+    halted(app, t).or_else(|| step_failed(t)).or_else(own).filter(|x| !x.is_empty())
+}
+
+/// A failed workflow's reason is its step's, without what the step printed.
+fn step_failed(t: &Value) -> Option<String> {
+    let run = last_run(t).filter(|r| s(r, "state") == "failed")?;
+    let x = run.get("steps")?.as_array()?.iter().find(|x| s(x, "state") == "failed")?;
+    let why = ["error", "why"].into_iter().map(|k| s(x, k)).find(|w| !w.is_empty()).unwrap_or_default();
+    let why = why.split(" (it gave").next().unwrap_or_default();
+    Some([s(x, "title"), why].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(": "))
 }
 
 /// The crew member whose job this is.

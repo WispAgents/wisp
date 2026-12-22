@@ -199,6 +199,7 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         .center()
         .child(
             el().key("sheet-veil")
+                .label("Close")
                 .absolute(0.0, 0.0)
                 .w_full()
                 .h_full()
@@ -321,12 +322,12 @@ fn one(i: usize, f: &Field, l: &Look) -> El {
     t = if many {
         t.wrap().min_h(80.0)
     } else {
-        t.single_line().select_all_on_focus(true).on_submit(|s: &mut App, _: &mut rune::Tx| s.send_sheet())
+        t.single_line().py(2.0).select_all_on_focus(true).on_submit(|s: &mut App, _: &mut rune::Tx| s.send_sheet())
     };
     if f.kind == Kind::Secret {
         t = t.secure();
     }
-    c.child(el().w_full().px(12.0).py(9.0).radius(9.0).fill(l.t.up).child(if many {
+    c.child(el().w_full().px(12.0).py(if many { 9.0 } else { 7.0 }).radius(9.0).fill(l.t.up).child(if many {
         super::tall(&format!("box-{i}"), 260.0, t)
     } else {
         t

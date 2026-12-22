@@ -14,7 +14,7 @@ on a scratch wisp with fake agents, unless *Not tried* below says otherwise.
   Changes one above the other or side by side, with or without changes in spaces, and pictures before beside now;
   Preview (pointing, sizes, phones, its own window), Shell, Notes, Watch, side discussions, your own apps.
 - **The editor:** completion, problems, go to where it's declared, uses, rename, what a name is, and find or replace across
-  files. Tried with a stand-in language server, not yet with a real one.
+  files. Tried with a real TypeScript server; not yet with a Rust one.
 - **Crew:** list, map, record, a member's own page, files, notebook, face, triggers, share, adopt.
 - **Scheduled:** triggers (each kind), saved prompts, workflows with a page for how a run went, factories. A task's prompt can be kept as a recipe.
 - **My Stuff**, its apps, sharing and publishing; Settings, all of them; accounts, connectors, computers, wisp Grid.

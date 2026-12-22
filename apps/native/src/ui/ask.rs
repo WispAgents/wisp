@@ -57,6 +57,7 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
         .center()
         .child(
             el().key("ask-veil")
+                .label("Close")
                 .absolute(0.0, 0.0)
                 .w_full()
                 .h_full()

@@ -520,10 +520,16 @@ impl Turn {
     }
 }
 
-/// What tasks share that stand in one line: a member's check-ins their title, the runs of one job their group.
+/// What tasks share that stand in one line: a member's check-ins, a workflow's and a factory's runs their title, the runs
+/// of one job their group.
 fn alike(t: &Value) -> Option<&str> {
     let group = s(t, "groupId");
-    if group.is_empty() { Some(s(t, "title")).filter(|t| t.ends_with(" \u{b7} Check-in")) } else { Some(group) }
+    if !group.is_empty() {
+        return Some(group);
+    }
+    let ran =
+        t.get("factory").is_some_and(Value::is_object) || t.get("workflowRuns").and_then(Value::as_array).is_some_and(|r| !r.is_empty());
+    Some(s(t, "title")).filter(|x| !x.is_empty() && (ran || x.ends_with(" \u{b7} Check-in")))
 }
 
 impl App {

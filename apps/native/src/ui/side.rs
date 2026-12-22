@@ -464,7 +464,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                         .flatten()
                         .map(|x| super::ic(x.0, 13.0, x.1)),
                 )
-                .children(app.same.get(id).map(|(n, open, _)| others(id, !s(t, "groupId").is_empty(), *n, *open, l)))
+                .children(app.same.get(id).map(|(n, open, _)| others(id, !s(t, "title").ends_with("Check-in"), *n, *open, l)))
                 .children(began(t).map(|(i, says)| ic(i, 13.0, l.t.mut_).key("began").label(says.clone()).help(says)))
                 .child(when(t, l));
             // why it stopped, and who does it where: more than one line holds
