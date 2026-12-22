@@ -54,7 +54,9 @@ fn main() {
     if let Some(file) = env("FAKE_OP_RECORD")
         && let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file)
     {
-        let _ = writeln!(f, "{}", json!({ "argv": args, "token": token.is_some() }));
+        // in one write: two calls at once would otherwise mix their lines, and neither could be read
+        let line = format!("{}\n", json!({ "argv": args, "token": token.is_some() }));
+        let _ = f.write_all(line.as_bytes());
     }
     let words: Vec<&str> = args.iter().map(String::as_str).filter(|a| !a.starts_with("--")).collect();
     if args.first().map(String::as_str) == Some("--version") {
