@@ -16,7 +16,12 @@ const ON_TASK: [(&str, &str); 4] = [
     ("goal", "Keep going until this holds"),
     ("compact", "Shorten what the agent keeps in mind"),
 ];
-const ON_NEW: [(&str, &str); 2] = [("goal", "Keep going until this holds"), ("sandbox", "Work in a new sandbox")];
+const ON_NEW: [(&str, &str); 4] = [
+    ("goal", "Keep going until this holds"),
+    ("sandbox", "Work in a new sandbox"),
+    ("draft", "Keep it as a draft, to start when you like"),
+    ("after", "Start once another task is settled: @ picks it"),
+];
 /// How many it offers at once.
 const MOST: usize = 8;
 
@@ -125,6 +130,13 @@ pub fn decoded(text: &str) -> String {
 impl App {
     /// The box changed: what fits where the caret is.
     pub fn suggest(&mut self) {
+        // the first letter of an answer: whether the agent still has the conversation at hand
+        if !self.starts() && self.drafts.get(self.draft_key()).is_some_and(|d| d.text.chars().count() == 1) {
+            let id = self.draft_key().to_owned();
+            if self.open_of(&id).is_some_and(|o| o.running().is_none()) {
+                self.read(&format!("cold:{id}"), "runtime.cold", json!({ "id": id }));
+            }
+        }
         self.suggest = None;
         let key = self.draft_key().to_owned();
         let Some(d) = self.drafts.get(&key) else { return };

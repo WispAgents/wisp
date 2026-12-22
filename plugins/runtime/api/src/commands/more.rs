@@ -478,6 +478,10 @@ pub struct AgentStatus {
     /// can't. Additive (2026-11-26).
     #[serde(default)]
     pub browser: crate::harness::browser::BrowserSupport,
+    /// what a second run of one job can change on it (Try it two ways, ADR-0056): `HarnessInfo::variants`, for a client
+    /// that draws no plugin's UI. Additive (2026-12-22).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<String>,
 }
 
 /// Where a harness's detection stands on the `harnesses` topic (ADR-0066).

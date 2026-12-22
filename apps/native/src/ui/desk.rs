@@ -254,7 +254,11 @@ fn one(i: usize, f: &Field, l: &Look) -> El {
             )
             .children((!f.hint.is_empty()).then(|| words("hint", f.hint.clone(), theme::SMALL, l.t.mut_)));
     }
-    let c = col().key(format!("w-{}", f.id)).w_full().gap(6.0).child(text(f.name.clone()).font(theme::SMALL_B).color(l.t.mut_));
+    let c = col()
+        .key(format!("w-{}", f.id))
+        .w_full()
+        .gap(6.0)
+        .children((!f.name.is_empty()).then(|| text(f.name.clone()).font(theme::SMALL_B).color(l.t.mut_)));
     let many = matches!(f.kind, Kind::Area | Kind::List);
     let mut t = text_input(&f.text, theme::ROW)
         .key(key)

@@ -119,7 +119,15 @@ pub fn soon(app: &App) -> Vec<Soon> {
                 key: s(p, "id").to_owned(),
                 at: p.get("at").and_then(Value::as_i64),
                 title,
-                under: if s(p, "kind") == "reminder" { "A reminder" } else { "A new task" }.to_owned(),
+                under: if s(p, "kind") == "reminder" {
+                    "A reminder".to_owned()
+                } else if wisp_view::sections::truthy(p, "draft") {
+                    "A draft. It waits until you start it".to_owned()
+                } else if let Some(t) = p.pointer("/after/title").and_then(Value::as_str) {
+                    format!("Starts once “{t}” is settled")
+                } else {
+                    "A new task".to_owned()
+                },
                 to: None,
                 own: Some((String::new(), words.to_owned())),
             }
@@ -186,11 +194,13 @@ impl App {
         );
     }
 
-    fn soon_menu(key: &str, task: &str, words: &str, tx: &mut rune::Tx) {
+    fn soon_menu(key: &str, task: &str, words: &str, timed: bool, tx: &mut rune::Tx) {
         use rune::{PopupItem, PopupMenu};
-        let mut m = PopupMenu::new().item(PopupItem::new("when", "Another time…"));
+        let mut m = PopupMenu::new().item(PopupItem::new("when", if timed { "Another time…" } else { "Start it at a time…" }));
         if !words.is_empty() {
-            m = m.item(PopupItem::new("words", "Change what it says…")).item(PopupItem::new("now", "Send it now"));
+            m = m
+                .item(PopupItem::new("words", "Change what it says…"))
+                .item(PopupItem::new("now", if task.is_empty() { "Start it now" } else { "Send it now" }));
         }
         m = m.separator().item(PopupItem::new("stop", "Cancel it").destructive(true));
         let (key, task, words) = (key.to_owned(), task.to_owned(), words.to_owned());
@@ -244,10 +254,10 @@ pub fn soon_line(x: Soon, l: &Look) -> El {
         .child(words)
         .child(text(time).font(theme::ROW).color(l.t.mut_).shrink_by(0.0));
     if let Some((task, words)) = x.own {
-        let key = x.key;
+        let (key, timed) = (x.key, x.at.is_some());
         r = r.child(
             super::icon_button(&format!("soon-m-{key}"), &crate::icons::MORE, "More", l)
-                .on_press(move |_: &mut App, tx: &mut rune::Tx| App::soon_menu(&key, &task, &words, tx)),
+                .on_press(move |_: &mut App, tx: &mut rune::Tx| App::soon_menu(&key, &task, &words, timed, tx)),
         );
     } else {
         // the others' times line up with it

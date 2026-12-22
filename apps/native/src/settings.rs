@@ -275,7 +275,26 @@ impl App {
         }
         self.typing.remove(key);
         self.conf.insert(key.to_owned(), json!({ "value": value }));
+        self.redraws(key);
         self.link.cmd("settings.set", json!({ "key": key, "value": value }), For::Settings);
+    }
+
+    /// How answers show the work, as Settings has it.
+    #[must_use]
+    pub fn feed_prefs(&self) -> wisp_runtime_api::feed::Prefs {
+        use wisp_runtime_api::feed::{Density, Prefs};
+        let density = if self.conf_is("settings.chatFeed", "detailed") { Density::Detailed } else { Density::Quiet };
+        Prefs { density, thinking: *self.conf("settings.chatThinking") != Value::Bool(false), ..Prefs::default() }
+    }
+
+    /// How wide what you read may be, in the room there is.
+    #[must_use]
+    pub fn reading(&self, room: f32) -> f32 {
+        match self.conf("settings.chatWidth").as_str() {
+            Some("wide") => 960.0,
+            Some("full") => (room - 48.0).max(crate::ui::COLUMN),
+            _ => crate::ui::COLUMN,
+        }
     }
 
     /// Takes what was typed for a setting: a number stays a number.

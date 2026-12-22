@@ -57,6 +57,8 @@ pub enum Page {
     /// a crew member, by id
     Member(String),
     Scheduled,
+    /// the runs of one job, side by side
+    Versus(String),
     Later,
     Settled,
     Settings(crate::settings::Part),
@@ -72,6 +74,12 @@ pub enum Pop {
     /// what can go with a prompt
     Plus,
     Team,
+    /// other agents on the same job, to pick the better
+    Also,
+    /// the same job twice, one thing changed
+    Ways,
+    /// other folders it may work in
+    Folders,
     When,
     Issue,
     /// what it works until, and who says so
@@ -85,6 +93,8 @@ pub struct Agent {
     pub models: Vec<(String, String)>,
     /// how hard it can think, least first
     pub efforts: Vec<String>,
+    /// what a second run of the same job can change (`subagentModel`, `skills`)
+    pub varies: Vec<String>,
 }
 
 /// What the next prompt runs on. Empty: the wisp's own default.
@@ -277,6 +287,7 @@ pub struct App {
     pub files: BTreeMap<String, Vec<File>>,
     pub files_made: u64,
     pub extra: Extra,
+    pub past: crate::launch::Past,
     /// where the next task runs
     pub place: Place,
     pub opened: BTreeSet<(String, u64)>,
@@ -355,6 +366,7 @@ impl App {
         let keys = kept.get("keys").and_then(Value::as_object).into_iter().flatten();
         me.keys = keys.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect();
         me.take_up(kept.get("middle").unwrap_or(&Value::Null));
+        me.past.prompts = kept.get("sent").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         me.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
         me.nav.w = kept.get("side").and_then(Value::as_i64);
         me
@@ -457,6 +469,7 @@ impl App {
             files: BTreeMap::new(),
             files_made: 0,
             extra: Extra::default(),
+            past: crate::launch::Past::default(),
             place: Place::Here,
             opened: BTreeSet::new(),
             hover: None,
@@ -581,6 +594,8 @@ impl App {
             }
         }
         self.page = page;
+        self.past.versus.clear();
+        self.read_runs();
         self.keep();
     }
 
@@ -602,6 +617,17 @@ impl App {
         match self.kept.iter().position(|(t, _)| t.task == *id) {
             Some(i) => self.kept.remove(i),
             None => (Transcript::new(id), Vec::new()),
+        }
+    }
+
+    /// The turns are worked out again when a setting changes how they show.
+    pub fn redraws(&mut self, key: &str) {
+        if matches!(key, "settings.chatFeed" | "settings.chatThinking") {
+            self.dirty = Dirty::All;
+            self.kept.clear();
+            if let Some(b) = &mut self.beside {
+                b.dirty = Dirty::All;
+            }
         }
     }
 
@@ -685,6 +711,7 @@ impl App {
                 self.link.cmd("crew.list", json!({}), For::Crew);
             }
         }
+        self.read_runs();
         self.read_turns();
         self.check_beside();
         self.read_panel();
@@ -736,6 +763,7 @@ impl App {
             for op in config.iter().filter(|o| o.e == "setting") {
                 if let Change::Upsert { v } = &op.change {
                     self.conf.insert(op.id.clone(), v.clone());
+                    self.redraws(&op.id);
                 }
             }
             self.tasks.fold_task_order(None, &config);
@@ -768,6 +796,13 @@ impl App {
                     .map(|a| Agent {
                         efforts: a
                             .get("efforts")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|x| x.as_str().map(str::to_owned))
+                            .collect(),
+                        varies: a
+                            .get("variants")
                             .and_then(Value::as_array)
                             .into_iter()
                             .flatten()
@@ -806,6 +841,7 @@ impl App {
             (For::Found(q), Ok(v)) => self.found(&q, &v),
             (For::Uploaded(key, n), r) => self.attached(&key, n, r),
             (For::Created, Ok(v)) => {
+                self.past.sent = None;
                 let id =
                     if s(&v, "id").is_empty() { v.pointer("/session/id").and_then(Value::as_str).unwrap_or_default() } else { s(&v, "id") };
                 if !id.is_empty() {
@@ -818,19 +854,24 @@ impl App {
                 let id = v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")).to_owned();
                 self.open_beside(&id);
             }
+            (For::Sent(..), Ok(_)) => self.past.sent = None,
             (For::Sent(id, text), Err(e)) => {
+                if self.past.sent.as_ref().is_some_and(|x| x.key == id) {
+                    return self.sent_back(e);
+                }
                 let d = self.drafts.entry(id).or_insert_with(|| TextEdit::new(""));
                 if d.text.is_empty() {
                     *d = TextEdit::new(text);
                 }
-                self.say(e);
+                self.refused(e);
             }
+            (For::Created, Err(e)) => self.sent_back(e),
             (For::Moved(id, was), Err(e)) => {
                 self.tasks.rows.insert(id, *was);
                 self.arrange();
                 self.say(e);
             }
-            (For::Created | For::Side | For::Other, Err(e)) => self.refused(e),
+            (For::Side | For::Other, Err(e)) => self.refused(e),
             (why, r) => self.page_came(why, r),
         }
     }
@@ -936,7 +977,7 @@ impl App {
     }
 
     /// What was changed here before the wisp said no is read again as it is.
-    fn refused(&mut self, e: String) {
+    pub fn refused(&mut self, e: String) {
         match self.page {
             Page::Settings(_) => self.link.cmd("settings.list", json!({}), For::Settings),
             Page::Crew | Page::Member(_) => self.link.cmd("crew.list", json!({}), For::Crew),
@@ -1221,8 +1262,8 @@ fn read_turn(session: &Value, t: &Value) -> Turn {
 }
 
 impl Turn {
-    pub fn feed(&self, o: &Transcript) -> &(Reducer, Vec<Row>) {
-        self.feed.get_or_init(|| o.turn(&self.id).map_or_else(|| (Reducer::default(), Vec::new()), |t| o.feed(&t, &Prefs::default())))
+    pub fn feed(&self, o: &Transcript, prefs: &Prefs) -> &(Reducer, Vec<Row>) {
+        self.feed.get_or_init(|| o.turn(&self.id).map_or_else(|| (Reducer::default(), Vec::new()), |t| o.feed(&t, prefs)))
     }
 }
 
@@ -1248,6 +1289,7 @@ pub fn without_blocks(text: &str) -> String {
 mod tests {
     use serde_json::{Value, json};
     use wisp_protocol::{Change, EntityOp, Row, Topic};
+    use wisp_runtime_api::feed::Prefs;
 
     use super::{App, Page, without_blocks};
     use crate::link::{Link, News};
@@ -1284,12 +1326,12 @@ mod tests {
         a.go(Page::Task("t".to_owned()));
         a.hear(vec![News::Snapshot("session:t".to_owned(), vec![turn("a", 0), turn("b", 1)])]);
         let o = a.open.as_ref().unwrap();
-        assert!(a.turns.iter().all(|t| t.feed(o).1.is_empty()));
+        assert!(a.turns.iter().all(|t| t.feed(o, &Prefs::default()).1.is_empty()));
         a.hear(vec![News::Ops(vec![op("session:t", "event", "7", Change::Append { v: vec![step(7, "b")] })])]);
         let o = a.open.as_ref().unwrap();
         assert!(a.turns[0].feed.get().is_some(), "a was read before and nothing came for it");
         assert!(a.turns[1].feed.get().is_none(), "b is read again when it's drawn");
-        assert!(!a.turns[1].feed(o).1.is_empty(), "with its new step");
+        assert!(!a.turns[1].feed(o, &Prefs::default()).1.is_empty(), "with its new step");
     }
 
     #[test]

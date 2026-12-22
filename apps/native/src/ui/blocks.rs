@@ -194,7 +194,7 @@ pub fn changed(app: &App, turn: &Turn, l: &Look) -> El {
 /// How wide something in an answer may be: the column, or what a narrow window leaves of it.
 fn wide(l: &Look) -> f32 {
     let room = if l.phone { l.width - 36.0 } else { l.width - l.side - 48.0 };
-    room.min(super::COLUMN)
+    room.min(l.col)
 }
 
 /// What numbers and records an answer carries.

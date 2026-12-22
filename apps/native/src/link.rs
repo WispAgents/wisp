@@ -487,6 +487,9 @@ impl Wire {
                 Err(_) => Err("wisp isn't answering.".to_owned()),
                 Ok(mut res) => match res.body_mut().read_json::<Value>() {
                     Ok(v) if v.get("ok") == Some(&Value::Bool(true)) => Ok(v.get("result").cloned().unwrap_or(Value::Null)),
+                    Ok(v) if v.pointer("/error/reason").and_then(Value::as_str) == Some(crate::launch::HOLD) => {
+                        Err(crate::launch::HOLD.to_owned())
+                    }
                     Ok(v) => Err(v.pointer("/error/message").and_then(Value::as_str).unwrap_or("That didn't work.").to_owned()),
                     Err(_) => Err("wisp's answer couldn't be read.".to_owned()),
                 },

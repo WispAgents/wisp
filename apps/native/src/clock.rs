@@ -159,6 +159,51 @@ pub fn read(words: &str, now: i64) -> Option<i64> {
     (when > now).then_some(when)
 }
 
+/// The time a prompt begins with (or ends with, after "remind me"), what's left of it, and whether it's a reminder. Only
+/// a whole phrase counts: "make the cron run at 2pm" is just a prompt, and nothing waits on a guess.
+#[must_use]
+pub fn lead(text: &str, now: i64) -> Option<(i64, String, bool)> {
+    let tidy = |x: &str| x.trim_matches(|c: char| c.is_whitespace() || ",.:;-\u{2013}\u{2014}".contains(c)).to_owned();
+    let words: Vec<(usize, &str)> = text.split_whitespace().map(|w| (w.as_ptr() as usize - text.as_ptr() as usize, w)).collect();
+    let low = text.to_lowercase();
+    let remind = |t: &str| {
+        let l = t.to_lowercase();
+        let r = l.strip_prefix("remind me")?.trim_start();
+        let r = ["to ", "about ", "that ", "of "].iter().find_map(|x| r.strip_prefix(x)).unwrap_or(r);
+        t.get(t.len() - r.len()..).map(str::to_owned)
+    };
+    for n in (1..=words.len().min(7)).rev() {
+        let end = words[n - 1].0 + words[n - 1].1.len();
+        let Some(at) = phrase(tidy(&text[..end]).as_str(), now) else { continue };
+        let rest = tidy(&text[end..]);
+        let back = remind(&rest);
+        let is = back.is_some();
+        let rest = tidy(&back.unwrap_or(rest));
+        return (!rest.is_empty()).then_some((at, rest, is));
+    }
+    let body = remind(text.trim()).filter(|_| low.trim_start().starts_with("remind me"))?;
+    let starts: Vec<usize> = body.split_whitespace().map(|w| w.as_ptr() as usize - body.as_ptr() as usize).collect();
+    starts.into_iter().skip(1).find_map(|i| Some((phrase(&tidy(&body[i..]), now)?, tidy(&body[..i]), true)))
+}
+
+/// A whole phrase that says a time as people begin a sentence with one: "in 2 hours", "tomorrow at 9", "on Monday",
+/// "Monday at 9", "at 14:00".
+fn phrase(p: &str, now: i64) -> Option<i64> {
+    let l = p.to_lowercase();
+    let w: Vec<&str> = l.split_whitespace().collect();
+    let day = |x: &str| NAMES.iter().any(|n| n.eq_ignore_ascii_case(x));
+    let ok = match w[..] {
+        ["in", n, u] => unit(u).is_some() && (n.parse::<f64>().is_ok() || matches!(n, "a" | "an")),
+        ["in", "half", "an", "hour"] => return Some(now + 1_800_000),
+        ["in", x] => x.ends_with(char::is_alphabetic) && x.starts_with(|c: char| c.is_ascii_digit()),
+        ["at", _] | ["at", _, "am" | "pm"] | ["tomorrow" | "tonight"] | ["tomorrow" | "tonight", "at", ..] => true,
+        ["tomorrow", x] => x.starts_with(|c: char| c.is_ascii_digit()),
+        ["on", d] | ["on", d, ..] | [d, "at", ..] => day(d),
+        _ => false,
+    };
+    read(&l, now).filter(|_| ok && w.len() < 6)
+}
+
 /// Eight the next morning.
 #[must_use]
 pub fn morning(now: i64) -> i64 {

@@ -1,13 +1,11 @@
 //! The one prompt box, in the same place on every page: what to do, and under it which agent, project and mode.
 
 use rune::{El, Icon, col, el, row, text, text_input};
-use serde_json::json;
 use wisp_view::model::s;
 
-use super::{COLUMN, Look, ic, icon_button};
+use super::{Look, ic, icon_button};
 use crate::compose::Place;
 use crate::icons;
-use crate::link::For;
 use crate::state::{App, Page, Pop};
 use crate::theme;
 
@@ -24,6 +22,8 @@ pub fn mode_name(m: &str) -> &'static str {
 
 /// The box; `id` is the open task's, None for a new one.
 pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
+    // a new task's box is as wide as the page around it, whatever width answers have
+    let l = &if id.is_none() { Look { col: super::COLUMN, ..*l } } else { *l };
     let t = &l.t;
     let task = id.and_then(|id| app.task(id));
     let run = id.map_or_else(|| app.pick.clone(), |id| app.run_of(id));
@@ -38,7 +38,8 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
             _ => "What should get done?",
         },
         (_, true, _) => "Answer in your own words",
-        (_, _, true) => "Add something for when it finishes this",
+        (_, _, true) if app.conf_is("runtime.followUp", "queue") => "Add something for when it finishes this",
+        (_, _, true) => "Say something, it reads it now",
         _ => "Follow up",
     };
     let empty = empty(app);
@@ -100,11 +101,10 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         _ => go.on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
     });
     let mut dock = dock(l).children(over);
-    if let Some(o) = app.open.as_ref().filter(|_| id.is_some()) {
-        for (item, words, _) in o.queue() {
-            dock = dock.child(waiting(&item, &words, id.unwrap_or_default(), l));
-        }
+    if let Some(id) = id {
+        dock = dock.children(super::ways::queue(app, id, l)).children(super::ways::cold(app, id, l));
     }
+    dock = dock.children(super::ways::held(app, l));
     row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, l)))
 }
 
@@ -133,6 +133,13 @@ fn field(app: &App, hint: &str, l: &Look) -> Option<El> {
                 .on_edit_opt(|s: &mut App| s.draft())
                 .on_input_change(|s: &mut App, _: &mut rune::Tx| s.suggest())
                 .on_input_paste(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| s.pasted(c))
+                .on_input_key(|s: &mut App, e: &rune::KeyEvent, tx: &mut rune::Tx| match &e.key {
+                    _ if s.suggest.is_some() || (e.mods.cmd && e.key != rune::Key::Enter) || e.mods.alt || e.mods.ctrl => false,
+                    rune::Key::Enter => s.enter(e.mods.cmd, e.mods.shift, tx),
+                    rune::Key::Up if !e.mods.shift => s.recall(true),
+                    rune::Key::Down if !e.mods.shift => s.recall(false),
+                    _ => false,
+                })
                 .on_submit(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
         )
     })
@@ -152,7 +159,7 @@ fn send_button(stop: bool, empty: bool, l: &Look) -> El {
 }
 
 fn dock(l: &Look) -> El {
-    col().w_full().max_w(COLUMN + 48.0).px(if l.phone { 12.0 } else { 24.0 }).pb(if l.phone { 10.0 + l.bottom } else { 20.0 })
+    col().w_full().max_w(l.col + 48.0).px(if l.phone { 12.0 } else { 24.0 }).pb(if l.phone { 10.0 + l.bottom } else { 20.0 })
 }
 
 /// The box itself: what you type, what goes with it, and the bar.
@@ -328,16 +335,19 @@ fn with_it(app: &App, l: &Look) -> Vec<El> {
         v.push(part("goal", &icons::GOAL, "Until", what, App::drop_goal, l));
     }
     if !app.extra.team.is_empty() {
-        let mut r = row().gap(12.0).center_y();
-        for (a, m) in &app.extra.team {
-            let (agent, model) = app.named(a, m);
-            let logo = crate::logos::of(a, t).unwrap_or((&icons::CREW, t.mut_));
-            let name = if model.is_empty() || model == "Default" { agent } else { model };
-            r = r.child(
-                row().gap(6.0).center_y().child(ic(logo.0, 15.0, logo.1)).child(text(name).font(theme::ROW).color(t.mut_).truncate()),
-            );
-        }
-        v.push(part("team", &icons::HAND, "Can hand work to", r, |s| s.extra.team.clear(), l));
+        v.push(part("team", &icons::HAND, "Can hand work to", faces(app, &app.extra.team, l), |s| s.extra.team.clear(), l));
+    }
+    if !app.extra.also.is_empty() && app.starts() {
+        v.push(part("also", &icons::WIDE, "Also asks", faces(app, &app.extra.also, l), |s| s.extra.also.clear(), l));
+    }
+    if app.extra.way.differs() && app.starts() {
+        let what = text(app.extra.way.said()).font(theme::ROW).color(t.mut_).truncate();
+        v.push(part("way", &icons::AGAIN, "Runs twice, the second", what, |s| s.extra.way = crate::launch::Way::default(), l));
+    }
+    if !app.extra.dirs.is_empty() && app.starts() {
+        let names: Vec<&str> = app.extra.dirs.iter().map(|p| p.rsplit('/').next().unwrap_or(p)).collect();
+        let what = text(names.join(", ")).font(theme::ROW).color(t.mut_).truncate();
+        v.push(part("dirs", &icons::FOLDER, "Works in these too", what, |s| s.extra.dirs.clear(), l));
     }
     if let Some(at) = app.extra.when.and_then(|b| crate::clock::back_at(b, crate::state::now_ms())) {
         let said = crate::clock::said(at, crate::state::now_ms());
@@ -356,56 +366,25 @@ fn with_it(app: &App, l: &Look) -> Vec<El> {
     v
 }
 
+/// Agents by their marks and names, in one line.
+fn faces(app: &App, l: &[(String, String)], look: &Look) -> El {
+    let t = &look.t;
+    let mut r = row().gap(12.0).center_y();
+    for (a, m) in l {
+        let (agent, model) = app.named(a, m);
+        let logo = crate::logos::of(a, t).unwrap_or((&icons::CREW, t.mut_));
+        let name = if model.is_empty() || model == "Default" { agent } else { model };
+        r = r.child(row().gap(6.0).center_y().child(ic(logo.0, 15.0, logo.1)).child(text(name).font(theme::ROW).color(t.mut_).truncate()));
+    }
+    r
+}
+
 pub fn pick_files(tx: &mut rune::Tx) {
     tx.open_files(rune::FileDialogOptions::default(), |s: &mut App, r, _: &mut rune::Tx| {
         if let Ok(Some(paths)) = r {
             s.attach_paths(&paths);
         }
     });
-}
-
-/// A message sent while the agent works: it goes next, or now.
-fn waiting(item: &str, words: &str, id: &str, l: &Look) -> El {
-    let (args, task) = (json!({ "id": id, "itemId": item }), id.to_owned());
-    row()
-        .key(format!("next-{item}"))
-        .w_full()
-        .h(38.0)
-        .px(12.0)
-        .gap(10.0)
-        .center_y()
-        .child(text("Next").font(theme::SMALL_B).color(l.t.mut_))
-        .child({
-            let (gone, task, words) = (args.clone(), id.to_owned(), words.to_owned());
-            text(super::home::first_line(&words))
-                .key("change")
-                .role("button")
-                .help("Change it")
-                .font(theme::ROW)
-                .color(l.t.ink)
-                .grow(1.0)
-                .truncate()
-                // back in the box, to change and send again
-                .on_press(move |s: &mut App, tx: &mut rune::Tx| {
-                    s.on(&task).cmd("runtime.queue.cancel", gone.clone(), For::Other);
-                    s.write(&crate::suggest::decoded(&words));
-                    tx.focus("prompt", false);
-                })
-        })
-        .child({
-            let (gone, task) = (args.clone(), id.to_owned());
-            icon_button("drop", &icons::X, "Don't send it", l)
-                .on_press(move |s: &mut App| s.on(&task).cmd("runtime.queue.cancel", gone.clone(), For::Other))
-        })
-        .child(
-            text("Send now")
-                .key("now")
-                .role("button")
-                .focusable(true)
-                .font(theme::SMALL_B)
-                .color(l.t.ink)
-                .on_press(move |s: &mut App| s.on(&task).cmd("runtime.queue.sendNow", args.clone(), For::Other)),
-        )
 }
 
 fn picker(key: &'static str, i: (&'static Icon, rune::Color), label: String, named: bool, pop: Pop, l: &Look) -> El {

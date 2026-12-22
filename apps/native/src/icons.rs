@@ -48,5 +48,12 @@ line! {
     AGAIN = "M19 12a7 7 0 1 1-2.200-5.100M19 4v4h-4";
     LINES = "M5 7h14M5 12h9M5 17h11";
     OPEN = "M13 5h6v6M19 5l-9 9M11 5H5v14h14v-6";
+    STAR = "M12 4l2.500 5.200 5.700.700-4.200 3.900 1.100 5.700L12 16.700 6.900 19.500 8 13.800 3.800 9.900 9.500 9.200z";
     FOLDER = "M4 6h6l2 2h8v10H4z";
 }
+
+pub static STARRED: Icon = Icon {
+    name: "wisp-STARRED",
+    view: 24.0,
+    body: r#"<path d="M12 4l2.500 5.200 5.700.700-4.200 3.900 1.100 5.700L12 16.700 6.900 19.500 8 13.800 3.800 9.900 9.500 9.200z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="currentColor"/>"#,
+};

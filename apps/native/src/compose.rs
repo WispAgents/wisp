@@ -22,7 +22,7 @@ pub enum Place {
 }
 
 /// The parts of a prompt that aren't words. Emptied when it's sent.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Extra {
     pub goal: Option<TextEdit>,
     /// who checks it, as the wisp names them: a crew member's id, or `agent/model/effort`
@@ -31,6 +31,12 @@ pub struct Extra {
     pub vote: String,
     /// the agents it may hand work to: agent and model
     pub team: Vec<(String, String)>,
+    /// other agents on the same job, to pick the better
+    pub also: Vec<(String, String)>,
+    /// or a second run of it, with this changed
+    pub way: crate::launch::Way,
+    /// other folders it may work in
+    pub dirs: Vec<String>,
     /// work in the project's own folder, not a worktree
     pub in_place: bool,
     /// send it then, not now
@@ -140,7 +146,7 @@ impl App {
         (!job.is_empty()).then(|| (s(m, "id").to_owned(), job.to_owned()))
     }
 
-    fn team_rows(&self) -> Vec<Value> {
+    pub fn team_rows(&self) -> Vec<Value> {
         self.extra
             .team
             .iter()
@@ -175,6 +181,19 @@ impl App {
         let said = if self.starts() { Vec::new() } else { self.comments.get(&key).cloned().unwrap_or_default() };
         let text = with_comments(&said, &with_notes(&notes, app.split('/').next().unwrap_or_default(), &text));
         self.pop = None;
+        self.past.hold = None;
+        let typed = self.drafts.get(&key).map_or_else(String::new, |d| d.text.clone());
+        crate::launch::remember(&mut self.past.prompts, &typed);
+        self.past.at = None;
+        self.past.sent = Some(crate::launch::Sent {
+            key: key.clone(),
+            text: typed,
+            files: self.files.get(&key).cloned().unwrap_or_default(),
+            links: self.linked.get(&key).cloned().unwrap_or_default(),
+            extra: self.extra.clone(),
+            comments: said.clone(),
+            pins: notes.clone(),
+        });
         let sent = if self.starts() { self.send_new(&text, goal, &files) } else { self.send_on(&key, &text, goal, &files) };
         if sent {
             self.drafts.insert(key.clone(), TextEdit::new(""));
@@ -189,6 +208,9 @@ impl App {
                 self.aim();
             }
             self.extra = Extra::default();
+            self.keep();
+        } else {
+            self.past.sent = None;
         }
         tx.focus("prompt", false);
     }
@@ -238,11 +260,55 @@ impl App {
             self.say(format!("It starts {}", lower(&clock::said(at, now_ms()))));
             return true;
         }
+        if !self.extra.dirs.is_empty() {
+            a["dirs"] = json!(self.extra.dirs);
+        }
+        if self.past.anyway {
+            a["confirmLimit"] = json!(true);
+        }
+        if self.begins_later(text, &a) {
+            return true;
+        }
+        if !self.extra.also.is_empty() || self.extra.way.differs() {
+            self.send_several(&a);
+            return true;
+        }
         let far = if let Place::Far(id) = &self.place { Some(id.clone()) } else { None };
         self.there().cmd("runtime.create", a, For::Created);
         if let Some(id) = far {
             self.say(format!("Starting on {}", self.place_name(&id)));
         }
+        true
+    }
+
+    /// Words that say the task starts another time: kept as a draft, after a task, or at that time.
+    fn begins_later(&mut self, text: &str, a: &Value) -> bool {
+        use crate::launch::{Start, start_of};
+        let now = now_ms();
+        let with = |words: &str| {
+            let mut b = a.clone();
+            b["prompt"] = json!(words);
+            b
+        };
+        let (plan, say) = match start_of(text, now, !self.conf_is("settings.readTimes", "off")) {
+            Start::Now => return false,
+            Start::Draft(w) => (json!({ "kind": "task", "draft": true, "body": with(&w) }), "Kept as a draft in Scheduled".to_owned()),
+            Start::After(id, w) => {
+                let title = self.task(&id).map_or_else(String::new, |t| s(t, "title").to_owned());
+                (
+                    json!({ "kind": "task", "after": { "id": id, "title": title }, "body": with(&w) }),
+                    format!("It starts once “{title}” is settled"),
+                )
+            }
+            Start::At { at, words, remind: true } => {
+                (json!({ "kind": "reminder", "at": at, "text": words }), format!("You're reminded {}", lower(&clock::said(at, now))))
+            }
+            Start::At { at, words, .. } => {
+                (json!({ "kind": "task", "at": at, "body": with(&words) }), format!("It starts {}", lower(&clock::said(at, now))))
+            }
+        };
+        self.there().cmd("later.plan", plan, For::Plans);
+        self.say(say);
         true
     }
 
@@ -278,8 +344,22 @@ impl App {
             self.on(id).cmd("runtime.answer", json!({ "id": id, "text": text, "askId": ask.id }), back);
             return true;
         }
-        let queue = self.open_of(id).is_some_and(|o| o.running().is_some());
-        let mut a = json!({ "id": id, "text": text, "queue": queue });
+        // a message that begins with a time goes then
+        if !text.starts_with('@')
+            && !self.conf_is("settings.readTimes", "off")
+            && self.task(id).is_some_and(|t| s(t, "parentId").is_empty())
+            && let Some((at, words, remind)) = clock::lead(text, now_ms())
+        {
+            let a = json!({ "sessionId": id, "text": words, "at": at, "remind": remind, "attachments": files });
+            let when = lower(&clock::said(at, now_ms()));
+            self.on(id).cmd("later.add", a, For::Said(if remind { format!("You're reminded {when}") } else { format!("It goes {when}") }));
+            return true;
+        }
+        // whether it stops the work or waits for it is your setting's to say
+        let mut a = json!({ "id": id, "text": text });
+        if self.past.anyway {
+            a["confirmLimit"] = json!(true);
+        }
         if let Some(r) = self.runs.get(id) {
             a["run"] = json!({ "agent": r.agent, "model": r.model, "effort": r.effort });
         }

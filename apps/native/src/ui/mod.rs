@@ -32,6 +32,8 @@ pub mod side;
 mod spend;
 pub mod task;
 pub mod trees;
+pub mod versus;
+mod ways;
 pub mod work;
 
 use rune::{Beat, Cx, Easing, El, Icon, Sequence, Spring, TextStyle, col, el, icon, row, text};
@@ -53,6 +55,8 @@ pub struct Look {
     pub t: Theme,
     pub phone: bool,
     pub width: f32,
+    /// how wide what you read is
+    pub col: f32,
     /// how much of it the sidebar takes: nothing when it's away, or on a phone
     pub side: f32,
     /// what the window's own buttons take of the bar, at its start and its end
@@ -96,6 +100,23 @@ pub enum Card {
     Files,
 }
 
+/// The page you are on.
+fn page(app: &App, l: &Look) -> El {
+    match &app.page {
+        p if !app.loaded && !matches!(p, Page::Settings(_)) => here::view(app, l),
+        Page::Home => home::view(app, l),
+        Page::New => home::new_task(app, l),
+        Page::Task(id) => task::view(app, id, l),
+        Page::Crew => crew::view(app, l),
+        Page::Member(id) => crew::member(app, id, l),
+        Page::Scheduled => autos::view(app, l),
+        Page::Settings(p) => settings::view(app, *p, l),
+        Page::Versus(g) => versus::view(app, g, l),
+        Page::Later => lists::later(app, l),
+        Page::Settled => lists::settled(app, l),
+    }
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     app.read_clock();
     // a row that left with the focus must not hand it to the prompt box: E, L and N would be typed instead
@@ -114,6 +135,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         t,
         phone,
         width,
+        col: app.reading(width - side),
         side,
         lead,
         trail,
@@ -121,18 +143,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         top: if phone { top } else { top.max(28.0) },
         bottom: bottom.max(cx.keyboard_inset()),
     };
-    let page = match &app.page {
-        p if !app.loaded && !matches!(p, Page::Settings(_)) => here::view(app, &look),
-        Page::Home => home::view(app, &look),
-        Page::New => home::new_task(app, &look),
-        Page::Task(id) => task::view(app, id, &look),
-        Page::Crew => crew::view(app, &look),
-        Page::Member(id) => crew::member(app, id, &look),
-        Page::Scheduled => autos::view(app, &look),
-        Page::Settings(p) => settings::view(app, *p, &look),
-        Page::Later => lists::later(app, &look),
-        Page::Settled => lists::settled(app, &look),
-    };
+    let page = page(app, &look);
     let mut root = el()
         .w_full()
         .h_full()

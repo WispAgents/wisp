@@ -15,6 +15,7 @@ pub mod find;
 pub mod here;
 pub mod icons;
 pub mod keys;
+pub mod launch;
 pub mod link;
 pub mod logos;
 pub mod menus;
@@ -32,6 +33,7 @@ pub mod suggest;
 pub mod term;
 pub mod theme;
 pub mod ui;
+pub mod versus;
 pub mod web;
 
 use rune::{AppSpec, Key, KeyEvent, Tx};
@@ -62,6 +64,18 @@ pub fn reading(dark: bool) -> rune_kit::markdown::MarkdownStyle {
         .heading_font(3, h(16.0, 24.0))
         .heading_font(4, h(15.0, 23.0))
         .code_block_font(theme::CODE)
+}
+
+/// The list under what you're typing takes the arrows, Tab and Enter.
+fn on_offer(s: &mut App, at: usize, e: &KeyEvent, tx: &mut Tx) -> bool {
+    match &e.key {
+        Key::Escape => s.suggest = None,
+        Key::Down => s.move_suggest(1),
+        Key::Up => s.move_suggest(-1),
+        Key::Enter | Key::Tab if !e.mods.shift => s.pick_suggest(at, tx),
+        _ => return false,
+    }
+    true
 }
 
 /// Single keys, only while nothing is being typed. Caught before the prompt box, which otherwise takes any letter.
@@ -107,17 +121,9 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return true;
     }
-    // the list under what you're typing takes the arrows, Tab and Enter
     if let Some(x) = &s.suggest {
         let at = x.at;
-        match &e.key {
-            Key::Escape => s.suggest = None,
-            Key::Down => s.move_suggest(1),
-            Key::Up => s.move_suggest(-1),
-            Key::Enter | Key::Tab if !e.mods.shift => s.pick_suggest(at, tx),
-            _ => return false,
-        }
-        return true;
+        return on_offer(s, at, e, tx);
     }
     // a box over the page has the keyboard: a letter isn't a shortcut under it
     if s.sheet.is_some() || s.login.is_some() || s.keys_of.is_some() || s.card.is_some() {
@@ -143,6 +149,10 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return true;
     }
+    if e.key == Key::Tab && e.mods.shift && !e.mods.ctrl && tx.focused() == Some("prompt") {
+        s.next_mode();
+        return true;
+    }
     if e.mods.ctrl && e.key == Key::Tab {
         s.last_task();
         return true;
@@ -161,7 +171,13 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     match &e.key {
-        Key::Escape => escape(s),
+        Key::Escape => {
+            // a list closed: you were writing
+            if s.pop.is_some() {
+                tx.focus("prompt", false);
+            }
+            escape(s)
+        }
         Key::Text(t) if !e.mods.cmd && !typing => s.press_key(t, tx),
         _ => false,
     }
@@ -173,6 +189,7 @@ fn escape(s: &mut App) -> bool {
         () if s.zoom.is_some() => s.zoom = None,
         () if s.pop.is_some() => s.close_pop(),
         () if s.back.is_some() => s.back = None,
+        () if s.past.hold.is_some() => s.past.hold = None,
         () if s.designing() => s.end_design(),
         () if s.form.is_some() => s.form = None,
         () if s.panel.writing.is_some() => {

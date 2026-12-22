@@ -220,6 +220,13 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .hover_fill(l.t.hov)
                 .child(if super::home::to_merge(t).is_some() { super::mark(l.t.ask) } else { dot(t, l) })
                 .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
+                // runs of one job have one name: the agent tells them apart
+                .children(
+                    (!s(t, "groupId").is_empty())
+                        .then(|| crate::logos::of(s(t, "agent"), &l.t))
+                        .flatten()
+                        .map(|x| super::ic(x.0, 13.0, x.1)),
+                )
                 .child(when(t, l));
             if app.page == Page::Task(id.clone()) {
                 r = r.fill(l.t.hov);

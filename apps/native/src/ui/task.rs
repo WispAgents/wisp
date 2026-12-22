@@ -57,8 +57,13 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
             .child(icon_button("to-lead", &icons::BACK, "Back to the lead", l).on_press(move |s: &mut App| s.go(Page::Task(lead.clone()))))
             .child(head.shrink());
     }
-    let over: Vec<El> =
-        work::now(t, doing(app), l).into_iter().chain(work::ship_line(app, id, t, l)).chain(super::preview::notes(app, l)).collect();
+    let over: Vec<El> = work::now(t, doing(app), l)
+        .into_iter()
+        .chain(super::ways::same_job(app, t, l))
+        .chain(super::ways::overlaps(app, t, l))
+        .chain(work::ship_line(app, id, t, l))
+        .chain(super::preview::notes(app, l))
+        .collect();
     let mid = col().grow(1.0).min_w(0.0).h_full().child(head).child(feed).child(prompt::view(app, Some(id), over, l));
     if l.phone || app.panel.tab.is_none() {
         return mid.w_full();
@@ -73,7 +78,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
 fn feed(app: &App, id: &str, first: Option<El>, l: &Look) -> El {
     let pad = if l.phone { 18.0 } else { 24.0 };
     let (look, of) = (*l, id.to_owned());
-    let place = move |x: El| row().w_full().justify_center().child(x.w_full().max_w(COLUMN + pad * 2.0).px(pad));
+    let place = move |x: El| row().w_full().justify_center().child(x.w_full().max_w(look.col + pad * 2.0).px(pad));
     let key = if app.beside.as_ref().is_some_and(|b| b.t.task == id) { beside_key } else { turn_key };
     let turns = col().key("turns").w_full().growth(rune::GrowthSpec::default()).virtual_rows(
         app.turns_of(id).len() + 1,
@@ -119,7 +124,7 @@ pub fn beside(app: &App, l: &Look) -> El {
         );
     let w = super::panel::width(app, l.width - l.side);
     // inside the panel the room is the panel's
-    let look = Look { width: w + l.side, trail: 0.0, ..*l };
+    let look = Look { width: w + l.side, trail: 0.0, col: COLUMN, ..*l };
     let now = b.turns.last().filter(|_| b.t.running().is_some()).map(|_| {
         row().gap(9.0).center_y().px(4.0).child(super::ring(12.0, l)).child(text("Working on it").font(theme::ROW).color(l.t.mut_))
     });
@@ -275,7 +280,7 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
         .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.turn_menu(&task, &of, at, tx))
         .child(asked(app, id, turn, l));
     let Some(o) = app.open_of(id) else { return el() };
-    let (reducer, rows) = turn.feed(o);
+    let (reducer, rows) = turn.feed(o, &app.feed_prefs());
     let live = !matches!(turn.status.as_str(), "done" | "error" | "stopped" | "");
     // the feed carries the answer too, unless this turn came as a stub (its words only)
     let prose_in_rows = rows.iter().any(|r| matches!(r.kind, RowKind::Answer | RowKind::Prose));
@@ -331,7 +336,7 @@ fn note(i: usize, (on, words): &(String, String), l: &Look) -> El {
 
 /// 940 tokens, 38k tokens, 1.2M tokens.
 #[allow(clippy::cast_precision_loss)] // said to one place at most
-fn tokens(n: i64) -> String {
+pub fn tokens(n: i64) -> String {
     match n {
         0..1_000 => format!("{n} tokens"),
         1_000..1_000_000 => format!("{}k tokens", (n + 500) / 1_000),
@@ -357,7 +362,7 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap().selectable(true).max_lines(14);
     let side = app.beside.as_ref().is_some_and(|b| b.t.task == id);
     let panel = if l.phone || side || app.panel.tab.is_none() { 0.0 } else { super::panel::width(app, l.width - l.side) };
-    let most = (COLUMN * 0.84).min((l.width - l.side - panel - 48.0) * 0.9);
+    let most = (l.col * 0.84).min((l.width - l.side - panel - 48.0) * 0.9);
     col()
         .key("asked")
         .w_full()
@@ -559,7 +564,7 @@ fn ran(i: &Item, l: &Look) -> El {
 /// What the running turn does this moment and how many steps it took, for the line over the prompt box.
 fn doing(app: &App) -> Option<(String, String)> {
     let turn = app.turns.last()?;
-    let (reducer, rows) = turn.feed(app.open.as_ref()?);
+    let (reducer, rows) = turn.feed(app.open.as_ref()?, &app.feed_prefs());
     let w = said(reducer, rows.iter().rfind(|r| r.kind == RowKind::Now)?, turn.took)?;
     Some((w.text, w.note.unwrap_or_default().replace("action", "step")))
 }

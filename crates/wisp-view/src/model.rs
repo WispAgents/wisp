@@ -437,15 +437,27 @@ impl Transcript {
         out
     }
 
-    /// Follow-ups waiting while a turn runs: `(item id, text)`.
+    /// Follow-ups waiting while a turn runs, next first: `(item id, text, by)`. A server keeps each in a row of its own
+    /// (`queue_item`); a mock may still put them in the session's body.
     pub fn queue(&self) -> Vec<(String, String, String)> {
-        self.session()
-            .get("queue")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .map(|q| (s(q, "id").to_owned(), s(q, "text").to_owned(), s(q, "by").to_owned()))
-            .collect()
+        let one = |q: &Value| (s(q, "id").to_owned(), s(q, "text").to_owned(), s(q, "by").to_owned());
+        let mut rows: Vec<(i64, Value)> = self
+            .rows
+            .iter()
+            .filter(|((e, _), _)| e == "queue_item")
+            .map(|((_, id), v)| {
+                let mut m = merged(v);
+                if s(&m, "id").is_empty() {
+                    m["id"] = Value::from(id.as_str());
+                }
+                (m.get("pos").and_then(Value::as_i64).unwrap_or(0), m)
+            })
+            .collect();
+        if rows.is_empty() {
+            return self.session().get("queue").and_then(Value::as_array).into_iter().flatten().map(one).collect();
+        }
+        rows.sort_by_key(|r| r.0);
+        rows.iter().map(|r| one(&r.1)).collect()
     }
 
     /// A turn's feed (ADR-0221): its stored steps through the reducer, closed by its end, and the rows the projection
@@ -526,5 +538,19 @@ mod tests {
         assert!(!ask(&[]).is_approval(), "a free-text question");
         assert_eq!(ask(&["Allow", "Always", "Deny"]).option("deny"), Some("Deny"), "its own words");
         assert_eq!(ask(&["Allow", "Deny"]).option("always"), None);
+    }
+
+    #[test]
+    fn what_waits_is_read_from_its_own_rows_in_order() {
+        let mut t = Transcript::new("t1");
+        let row = |id: &str, pos: i64, text: &str| {
+            (
+                ("queue_item".to_owned(), id.to_owned()),
+                serde_json::json!({ "session_id": "t1", "pos": pos, "body": { "id": id, "text": text } }),
+            )
+        };
+        t.rows.extend([row("b", 1, "then this"), row("a", 0, "first")]);
+        let got: Vec<String> = t.queue().into_iter().map(|q| q.1).collect();
+        assert_eq!(got, ["first", "then this"]);
     }
 }

@@ -1,0 +1,362 @@
+//! The prompt's rarer lists: several agents on one job, one job done two ways, more folders; and the lines over the
+//! box: a send your plan's limit stopped, and what the agent gets next.
+
+use rune::{El, col, row, text};
+use serde_json::{Value, json};
+use wisp_view::model::s;
+
+use super::picker::{foot, head, lines, rule, with_icon};
+use super::prompt::option;
+use super::{Look, ic, icon_button, words};
+use crate::icons;
+use crate::link::For;
+use crate::state::App;
+use crate::theme;
+
+/// The agents that do the same job beside the one in the box.
+pub fn also(app: &App, l: &Look) -> El {
+    let mut rows = vec![head("On the same job, each in its own copy", l)];
+    for a in &app.agents {
+        let logo = crate::logos::of(&a.id, &l.t).unwrap_or((&icons::CREW, l.t.mut_));
+        for (m, name) in &a.models {
+            let (agent, model) = (a.id.clone(), m.clone());
+            // the one in the box is on it already
+            if app.pick.agent == agent && app.pick.model == model {
+                continue;
+            }
+            let on = app.extra.also.iter().any(|x| x.0 == agent && x.1 == model);
+            let label = if m.is_empty() { a.name.clone() } else { format!("{}, {name}", a.name) };
+            rows.push(
+                with_icon(logo, option(&format!("also-{agent}:{m}"), &label, None, on, l))
+                    .on_press(move |s: &mut App| s.also(&agent, &model)),
+            );
+        }
+    }
+    let done = words("also-says", "You compare what they did, and keep one.", theme::SMALL, l.t.mut_).px(16.0).py(10.0);
+    col().w_full().child(lines(rows)).child(rule(l)).child(done)
+}
+
+/// What the second of two runs changes.
+pub fn ways(app: &App, l: &Look) -> El {
+    let w = &app.extra.way;
+    let can = app.can_vary();
+    let can = |x: &str| can.iter().any(|c| c == x);
+    let mut c = col().w_full().padding(16.0).gap(12.0).child(text("Try it two ways").font(theme::HEAD).color(l.t.ink)).child(words(
+        "ways-say",
+        "It runs twice, side by side. The second run changes this:",
+        theme::ROW,
+        l.t.mut_,
+    ));
+    let line = |name: &str, r: El| {
+        row()
+            .w_full()
+            .min_h(34.0)
+            .gap(12.0)
+            .center_y()
+            .justify_between()
+            .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink))
+            .child(r)
+    };
+    if can("subagentModel") {
+        let now = match w.sub.as_deref() {
+            None => "same",
+            Some("") => "task",
+            Some(m) => m,
+        };
+        let r = super::settings::segments(
+            "way-sub",
+            &pairs(&[("same", "The same"), ("haiku", "Haiku"), ("sonnet", "Sonnet")]),
+            now,
+            l,
+            |s, v| {
+                s.extra.way.sub = (v != "same").then(|| v.to_owned());
+            },
+        );
+        c = c.child(line("Its helpers run on", r));
+    }
+    if can("skills") {
+        let now = if w.no_skills { "off" } else { "on" };
+        let r = super::settings::segments("way-skills", &pairs(&[("on", "On"), ("off", "Off")]), now, l, |s, v| {
+            s.extra.way.no_skills = v == "off";
+        });
+        c = c.child(line("Skills", r));
+    }
+    c.child(row().w_full().justify_end().child(super::button("ways-done", "Done", w.differs(), l).on_press(
+        |s: &mut App, tx: &mut rune::Tx| {
+            s.pop = None;
+            tx.focus("prompt", false);
+        },
+    )))
+}
+
+fn pairs(l: &[(&str, &str)]) -> Vec<(String, String)> {
+    l.iter().map(|(a, b)| ((*a).to_owned(), (*b).to_owned())).collect()
+}
+
+/// Folders besides the project's own.
+pub fn folders(app: &App, l: &Look) -> El {
+    let mut rows = vec![head("It may work in these too", l)];
+    for p in app.projects().list.iter().filter(|p| p.id != app.pick.project && !p.path.is_empty()) {
+        let path = p.path.clone();
+        let on = app.extra.dirs.contains(&path);
+        rows.push(
+            option(&format!("dir-{}", p.id), &p.id, Some(&crate::compose::tilde(&p.path)), on, l)
+                .on_press(move |s: &mut App| s.also_in(&path)),
+        );
+    }
+    col()
+        .w_full()
+        .child(lines(rows))
+        .child(rule(l))
+        .child(foot("dir-other", &icons::FOLDER, "Another folder…", l).on_press(|s: &mut App, tx: &mut rune::Tx| s.pick_folder(tx)))
+}
+
+/// The teams you kept, over the agents one by one.
+pub fn teams(app: &App, l: &Look) -> Vec<El> {
+    let kept: Vec<Value> = app.conf("runtime.teams").as_array().cloned().unwrap_or_default();
+    if kept.is_empty() {
+        return Vec::new();
+    }
+    let mut v = vec![head("Your teams", l)];
+    for (i, t) in kept.into_iter().enumerate() {
+        let n = t.get("members").and_then(Value::as_array).map_or(0, Vec::len);
+        let says = if n == 1 { "1 agent".to_owned() } else { format!("{n} agents") };
+        let name = s(&t, "name").to_owned();
+        v.push(with_icon((&icons::CREW, l.t.mut_), option(&format!("kept-{i}"), &name, Some(&says), false, l)).on_press(
+            move |s: &mut App| {
+                s.use_team(&t);
+                s.pop = None;
+            },
+        ));
+    }
+    v
+}
+
+/// A send your plan's limit stopped, over the words it was.
+pub fn held(app: &App, l: &Look) -> Option<El> {
+    let h = app.past.hold.as_ref().filter(|h| h.key == app.draft_key())?;
+    let act = |key: &str, name: String, main: bool| super::button(key, &name, main, l).h(30.0).shrink_by(0.0);
+    let mut acts = row().gap(6.0).center_y().shrink_by(0.0);
+    if let Some(at) = h.until {
+        let when = crate::compose::lower(&crate::clock::said(at, crate::state::now_ms()));
+        acts = acts
+            .child(act("hold-wait", format!("Wait until {when}"), false).on_press(|s: &mut App, tx: &mut rune::Tx| s.send_held(true, tx)));
+    }
+    let name = if app.starts() { "Start anyway" } else { "Send anyway" };
+    acts = acts.child(act("hold-go", name.to_owned(), true).on_press(|s: &mut App, tx: &mut rune::Tx| s.send_held(false, tx)));
+    let says = words("hold-say", h.say.clone(), theme::ROW, l.t.ink).grow(1.0).min_w(0.0);
+    let body =
+        if l.phone { col().w_full().gap(8.0).child(says).child(acts) } else { row().w_full().gap(14.0).center_y().child(says).child(acts) };
+    Some(body.key("hold").px(16.0).py(8.0))
+}
+
+/// What the agent gets once it's done with this: each message, in order.
+pub fn queue(app: &App, id: &str, l: &Look) -> Vec<El> {
+    let Some(o) = app.open.as_ref().filter(|o| o.task == id) else { return Vec::new() };
+    let list = o.queue();
+    if list.is_empty() {
+        return Vec::new();
+    }
+    let held = app.task(id).is_some_and(|t| wisp_view::sections::truthy(t, "queueHeld"));
+    let mut v = Vec::new();
+    if held {
+        let of = id.to_owned();
+        v.push(
+            row()
+                .key("queue-held")
+                .w_full()
+                .px(12.0)
+                .py(4.0)
+                .gap(12.0)
+                .center_y()
+                .child(text("You stopped it, so these wait for you").font(theme::ROW).color(l.t.mut_).grow(1.0).truncate())
+                .child(super::desk::act("queue-go", "Send them", l).on_press(move |s: &mut App| {
+                    s.on(&of).cmd("runtime.queue.edit", json!({ "id": of, "items": [], "held": false }), For::Other);
+                })),
+        );
+    }
+    for (i, (item, said, _)) in list.iter().enumerate() {
+        let mark = match (held, i) {
+            (true, _) => "Held",
+            (_, 0) => "Next",
+            _ => "Then",
+        };
+        v.push(waiting(item, said, mark, id, l));
+    }
+    v
+}
+
+fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
+    let open = {
+        let (id, item, said) = (id.to_owned(), item.to_owned(), said.to_owned());
+        move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.queue_menu(&id, &item, &said, at, tx)
+    };
+    let change = {
+        let (id, item, said) = (id.to_owned(), item.to_owned(), said.to_owned());
+        move |s: &mut App, tx: &mut rune::Tx| s.edit_queued(&id, &item, &said, tx)
+    };
+    let one = json!({ "id": id, "itemId": item });
+    let (now, of) = (one.clone(), id.to_owned());
+    let (gone, task) = (one, id.to_owned());
+    row()
+        .key(format!("next-{item}"))
+        .w_full()
+        .h(38.0)
+        .pl(12.0)
+        .pr(4.0)
+        .gap(10.0)
+        .center_y()
+        .radius(9.0)
+        .hover_fill(l.t.hov)
+        .hover_group()
+        .on_secondary_press(open)
+        .child(text(mark.to_owned()).font(theme::SMALL_B).color(l.t.mut_).w(34.0).shrink_by(0.0))
+        .child(
+            text(super::home::first_line(&crate::suggest::decoded(said)))
+                .key("change")
+                .role("button")
+                .help("Change it")
+                .font(theme::ROW)
+                .color(l.t.ink)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate()
+                .on_press(change),
+        )
+        .child(
+            super::desk::act("now", "Send now", l)
+                .on_press(move |s: &mut App| s.on(&of).cmd("runtime.queue.sendNow", now.clone(), For::Other)),
+        )
+        .child(
+            icon_button("drop", &icons::X, "Don't send it", l)
+                .size(28.0, 28.0)
+                .on_press(move |s: &mut App| s.on(&task).cmd("runtime.queue.cancel", gone.clone(), For::Other)),
+        )
+}
+
+/// Another task that changes the same files: which one, which files, and a way there.
+pub fn overlaps(app: &App, t: &Value, l: &Look) -> Option<El> {
+    let list = t.get("overlaps").and_then(Value::as_array).filter(|x| !x.is_empty())?;
+    let said =
+        |o: &Value| format!("{}{}{}", s(o, "id"), o.get("files").unwrap_or(&Value::Null), o.get("conflicts").unwrap_or(&Value::Null));
+    let all: String = list.iter().map(said).collect();
+    let id = s(t, "id").to_owned();
+    if app.past.passed.get(&id) == Some(&all) {
+        return None;
+    }
+    let o = &list[0];
+    let other = s(o, "id").to_owned();
+    let title = app.task(&other).map_or("Another task", |t| s(t, "title"));
+    let names = |k: &str| {
+        let l: Vec<&str> = o.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+        let short = |p: &str| p.rsplit('/').next().unwrap_or(p).to_owned();
+        match l.len() {
+            0 => String::new(),
+            1 | 2 => l.iter().map(|p| short(p)).collect::<Vec<_>>().join(" and "),
+            n => format!("{} and {} more files", short(l[0]), n - 1),
+        }
+    };
+    let clash = names("conflicts");
+    let what = if clash.is_empty() { format!("also changes {}", names("files")) } else { format!("conflicts with this in {clash}") };
+    let more = if list.len() > 1 { format!(", and {} more tasks do", list.len() - 1) } else { String::new() };
+    Some(
+        row()
+            .key("overlap")
+            .w_full()
+            .min_h(34.0)
+            .pl(16.0)
+            .pr(4.0)
+            .gap(10.0)
+            .center_y()
+            .child(ic(&icons::BRANCH, 15.0, if clash.is_empty() { l.t.mut_ } else { l.t.ask }))
+            .child(text(format!("“{title}” {what}{more}")).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+            .child(
+                super::desk::act("overlap-open", "Open it", l).on_press(move |s: &mut App| s.go(crate::state::Page::Task(other.clone()))),
+            )
+            .child(icon_button("overlap-off", &icons::X, "Hide until something changes", l).size(28.0, 28.0).on_press(
+                move |s: &mut App| {
+                    s.past.passed.insert(id.clone(), all.clone());
+                },
+            )),
+    )
+}
+
+/// The other runs of the same job, and the way to put them side by side.
+pub fn same_job(app: &App, t: &Value, l: &Look) -> Option<El> {
+    let group = s(t, "groupId").to_owned();
+    let others: Vec<&Value> = app.runs_of(&group).into_iter().filter(|x| s(x, "id") != s(t, "id")).collect();
+    let first = others.first()?;
+    let who = if others.len() == 1 {
+        let (agent, _) = app.named(s(first, "agent"), "");
+        if s(first, "agent") == s(t, "agent") { "Another run".to_owned() } else { agent }
+    } else {
+        format!("{} other agents", others.len())
+    };
+    let busy = others.iter().any(|x| s(x, "state") == "running");
+    let what = match (others.len() > 1, busy) {
+        (true, true) => "are on this job too",
+        (false, true) => "is on this job too",
+        _ => "did this job too",
+    };
+    Some(
+        row()
+            .key("same-job")
+            .w_full()
+            .min_h(34.0)
+            .pl(16.0)
+            .pr(8.0)
+            .gap(10.0)
+            .center_y()
+            .child(ic(&icons::WIDE, 15.0, l.t.mut_))
+            .child(text(format!("{who} {what}")).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+            .child(super::desk::act("compare", "Compare", l).on_press(move |s: &mut App| s.go(crate::state::Page::Versus(group.clone())))),
+    )
+}
+
+/// The words a cold reply would cost, once the agent's memory of the conversation has lapsed.
+pub fn cold(app: &App, id: &str, l: &Look) -> Option<El> {
+    let c = app.got(&format!("cold:{id}")).get("cache").filter(|c| c.is_object())?;
+    let gone =
+        c.get("cold") == Some(&Value::Bool(true)) || c.get("coldAt").and_then(Value::as_i64).is_some_and(|at| crate::state::now_ms() >= at);
+    if !gone || app.drafts.get(id).is_none_or(|d| d.text.trim().is_empty()) {
+        return None;
+    }
+    let of = id.to_owned();
+    let n = c.get("tokens").and_then(Value::as_u64).unwrap_or(0);
+    Some(
+        row()
+            .key("cold")
+            .w_full()
+            .min_h(34.0)
+            .px(16.0)
+            .gap(10.0)
+            .center_y()
+            .child(ic(&icons::CLOCK, 15.0, l.t.mut_))
+            .child(
+                text(format!("It's been a while: it reads the whole conversation again, about {}", about(n)))
+                    .font(theme::ROW)
+                    .color(l.t.mut_)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+            .child(super::desk::act("cold-shorten", "Shorten it first", l).on_press(move |s: &mut App| {
+                s.on(&of).cmd("runtime.compact", json!({ "id": of }), For::Said("Shortening what it keeps in mind".to_owned()));
+            })),
+    )
+}
+
+/// 483214 as "480k tokens".
+fn about(n: u64) -> String {
+    let n = (n + 5_000) / 10_000 * 10_000;
+    if n >= 1_000_000 { format!("{}.{}M tokens", n / 1_000_000, n % 1_000_000 / 100_000) } else { format!("{}k tokens", n / 1000) }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn tokens_are_said_roughly() {
+        assert_eq!(super::about(483_214), "480k tokens");
+        assert_eq!(super::about(1_240_000), "1.2M tokens");
+    }
+}
