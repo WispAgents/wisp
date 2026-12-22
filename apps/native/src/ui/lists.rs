@@ -79,7 +79,8 @@ pub fn later(app: &App, l: &Look) -> El {
 }
 
 pub fn settled(app: &App, l: &Look) -> El {
-    let ids = app.list(Section::Done);
+    // the archive's own come after, as they left sight long ago
+    let ids: Vec<&String> = app.list(Section::Done).iter().chain(app.list(Section::Archived)).collect();
     let rows: Vec<El> = ids
         .iter()
         .take(SETTLED)

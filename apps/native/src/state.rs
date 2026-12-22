@@ -958,6 +958,9 @@ impl App {
             self.forget_return(id);
             self.on(id).cmd("runtime.forLater", json!({ "id": id, "forLater": false }), For::Other);
         } else {
+            if self.task(id).is_some_and(|t| wisp_view::sections::truthy(t, "archived")) {
+                self.on(id).cmd("runtime.archive", json!({ "id": id, "archived": false }), For::Other);
+            }
             self.on(id).cmd("runtime.setState", json!({ "id": id, "state": "review" }), For::Other);
         }
         // it's back on Home before the wisp says so
@@ -966,6 +969,7 @@ impl App {
                 o.remove("forLater");
             } else {
                 o.insert("state".to_owned(), json!("review"));
+                o.remove("archived");
             }
         }
         self.arrange();
