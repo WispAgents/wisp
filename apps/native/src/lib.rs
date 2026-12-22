@@ -20,6 +20,7 @@ pub mod keys;
 pub mod launch;
 pub mod link;
 pub mod logos;
+pub mod member;
 pub mod menus;
 pub mod notice;
 pub mod panel;
@@ -28,6 +29,7 @@ pub mod preview;
 pub mod projects;
 pub mod review;
 pub mod settings;
+pub mod share;
 pub mod ship;
 pub mod spirit;
 pub mod state;
@@ -194,7 +196,6 @@ fn escape(s: &mut App) -> bool {
         () if s.back.is_some() => s.back = None,
         () if s.past.hold.is_some() => s.past.hold = None,
         () if s.designing() => s.end_design(),
-        () if s.form.is_some() => s.form = None,
         () if s.panel.writing.is_some() => {
             s.panel.writing = None;
             s.relay();
@@ -259,6 +260,12 @@ fn spec() -> AppSpec<App> {
             s.form_came(tx);
             if let Some(words) = s.clip.take() {
                 tx.copy(words);
+            }
+            if let Some((name, words)) = s.to_save.take() {
+                s.save_words(name, words, tx);
+            }
+            if std::mem::take(&mut s.wants_file) {
+                s.took_file(tx);
             }
             s.app_here();
             let drew = s.poll();

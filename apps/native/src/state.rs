@@ -18,7 +18,6 @@ use wisp_view::sections::{Section, project_of_row};
 use crate::beside::take_in;
 use crate::clock::{self, Back, back_at};
 use crate::compose::{Extra, File, Place, lower};
-use crate::crew::Form;
 use crate::far::Far;
 use crate::find::Find;
 use crate::link::{For, Link, News};
@@ -189,6 +188,12 @@ pub struct App {
     pub stuff: crate::stuff::Shelf,
     /// what an app to be made should do
     pub stuff_ask: TextEdit,
+    /// the task whose links are on a card
+    pub sharing: Option<crate::share::Sharing>,
+    /// a link someone sent, in the new task's box
+    pub sent: Option<crate::share::Sent>,
+    /// what guests sent that was answered here, before the task says so
+    pub answered: BTreeSet<String>,
     /// the app of My Stuff that runs in the window
     pub pane: Option<crate::apps::Pane>,
     /// the window is dark right now, whoever decided it
@@ -218,11 +223,22 @@ pub struct App {
     /// who hands work to whom, by member id
     pub hands: Vec<(String, String)>,
     /// the crew page shows that instead of the list
-    pub map: bool,
     /// a member's page shows what they're about
     pub about: bool,
     /// a member being written or changed
-    pub form: Option<Form>,
+    /// the crew page's list, map or record
+    pub crew_tab: usize,
+    /// how far back the record looks, and whose is open
+    pub record_days: u32,
+    pub record_open: Option<String>,
+    /// the member whose face is on a card, and the face so far
+    pub making: Option<(String, String)>,
+    /// files a member proposed that won't be kept: the offer, and which
+    pub untick: BTreeSet<(String, usize)>,
+    /// a file on its way out: its name and its words
+    pub to_save: Option<(String, String)>,
+    /// a file is about to be asked for
+    pub wants_file: bool,
     pub plans: Vec<Value>,
     pub settings: Vec<Value>,
     /// each setting's row, as the wisp keeps it
@@ -443,6 +459,9 @@ impl App {
             web: None,
             stuff: crate::stuff::Shelf::default(),
             stuff_ask: TextEdit::new(""),
+            sharing: None,
+            sent: None,
+            answered: BTreeSet::new(),
             pane: None,
             dark_now: std::cell::Cell::new(true),
             pics: crate::pics::Pics::default(),
@@ -453,9 +472,14 @@ impl App {
             agents: Vec::new(),
             crew: Vec::new(),
             hands: Vec::new(),
-            map: false,
             about: false,
-            form: None,
+            crew_tab: 0,
+            record_days: 30,
+            record_open: None,
+            making: None,
+            untick: BTreeSet::new(),
+            to_save: None,
+            wants_file: false,
             plans: Vec::new(),
             settings: Vec::new(),
             setting_q: TextEdit::new(""),
@@ -588,7 +612,6 @@ impl App {
         self.hover = None;
         self.pop = None;
         self.back = None;
-        self.form = None;
         self.find = None;
         self.ask = None;
         self.shut_sheet();
@@ -929,7 +952,6 @@ impl App {
                     .collect();
             }
             (For::Joined, Ok(v)) => {
-                self.form = None;
                 self.link.cmd("crew.list", json!({}), For::Crew);
                 let id = s(&v, "id");
                 if !id.is_empty() {
@@ -1026,6 +1048,8 @@ impl App {
     }
 
     pub fn say(&mut self, text: String) {
+        // a refusal by its code: what it means, in words
+        let text = if text == crate::launch::HOLD { "Its plan is past the limit you set, so nothing was sent".to_owned() } else { text };
         self.toast(text, None);
     }
 

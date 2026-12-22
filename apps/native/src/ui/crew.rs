@@ -1,16 +1,32 @@
 //! The crew: who needs you, what each one is at, who hands work to whom, and a member's own page.
 
-use rune::{El, col, el, row, text, text_input};
-use serde_json::{Value, json};
+use rune::{El, col, el, row, text};
+use serde_json::Value;
 use wisp_view::model::s;
 
 use super::home::{card, first_line, line};
 use super::{Look, ago, button, column, dot, header, ic, icon_button, prompt, words};
-use crate::crew::{Doing, Form, log_line, map, starts};
+use crate::crew::{Doing, log_line, map, starts};
 use crate::icons;
-use crate::link::For;
 use crate::state::{App, Page};
 use crate::theme;
+
+/// The face at the top of their page: press it to change it.
+fn big_face(m: &Value, l: &Look) -> El {
+    let id = s(m, "id").to_owned();
+    el().key("big-face")
+        .role("button")
+        .label(format!("Change {}'s face", s(m, "name")))
+        .focusable(true)
+        .help("Change their face")
+        .px(5.0)
+        .py(5.0)
+        .mx(-5.0)
+        .radius(16.0)
+        .hover_fill(l.t.up)
+        .child(face(m, 62.0))
+        .on_press(move |app: &mut App| app.open_face(&id))
+}
 
 #[must_use]
 pub fn face(m: &Value, size: f32) -> El {
@@ -40,14 +56,20 @@ fn sentence(app: &App) -> String {
 }
 
 pub fn view(app: &App, l: &Look) -> El {
-    let tab = |k: &'static str, name: &str, on: bool, to: bool| {
+    let tab = |k: &'static str, name: &str, to: usize| {
+        let on = app.crew_tab == to;
         text(name.to_owned())
             .key(k)
             .role("tab")
             .focusable(true)
             .font(if on { theme::ROW_B } else { theme::ROW })
             .color(if on { l.t.ink } else { l.t.mut_ })
-            .on_press(move |s: &mut App| s.map = to)
+            .on_press(move |s: &mut App| {
+                s.crew_tab = to;
+                if to == 2 {
+                    s.read_record();
+                }
+            })
     };
     let n = app.crew.len();
     let sub = match n {
@@ -57,20 +79,22 @@ pub fn view(app: &App, l: &Look) -> El {
     };
     let mut bar = row().w_full().h(36.0).mt(22.0).mb(8.0).gap(20.0).center_y();
     if n > 0 {
-        bar = bar.child(tab("crew-list", "List", !app.map, false)).child(tab("crew-map", "Who hands work to whom", app.map, true));
+        bar = bar
+            .child(tab("crew-list", "List", 0))
+            .child(tab("crew-map", if l.phone { "Map" } else { "Who hands work to whom" }, 1))
+            .child(tab("crew-record", "How they did", 2));
     }
     let bar = bar.child(el().grow(1.0)).child(button("crew-add", "Add a member", n == 0, l).on_press(|s: &mut App, tx: &mut rune::Tx| {
-        s.form = Some(Form::default());
-        tx.focus_when_shown("member-name", false);
+        s.add_member("crew-add", tx);
     }));
     let mut c = col()
         .w_full()
         .child(words("line", sentence(app), theme::TITLE, l.t.ink))
         .child(words("sub", sub, theme::BODY, l.t.mut_).mt(4.0))
         .child(bar);
-    if let Some(f) = &app.form {
-        c = c.child(form(app, f, l));
-    } else if app.map && n > 0 {
+    if app.crew_tab == 2 && n > 0 {
+        c = c.child(super::member::record(app, l));
+    } else if app.crew_tab == 1 && n > 0 {
         c = c.child(who_hands(app, l));
     } else {
         c = c.children(app.crew.iter().map(|m| member_line(app, m, l)));
@@ -171,15 +195,16 @@ fn role(m: &Value) -> String {
 
 /// Everyone in a hand-over as a box, an arrow to whoever they give work to.
 fn who_hands(app: &App, l: &Look) -> El {
-    const W: f32 = 176.0;
+    const W: f32 = 158.0;
     const H: f32 = 72.0;
-    const DX: f32 = 236.0;
+    const DX: f32 = 212.0;
     const DY: f32 = 106.0;
-    let at = map(&app.hands);
+    let hands = app.hand_overs();
+    let at = map(&hands);
     if at.is_empty() {
         return words(
             "nobody",
-            "Nobody hands work on yet. Let a member's schedule wait for another's job, and they show here.",
+            "Nobody hands work on yet. Add someone under Hand work to on a member's page, or start one when another reports.",
             theme::ROW,
             l.t.mut_,
         )
@@ -187,8 +212,11 @@ fn who_hands(app: &App, l: &Look) -> El {
     }
     let xy = |id: &str| at.iter().find(|x| x.0 == id).map_or((0.0, 0.0), |(_, c, r)| (cells(*c) * DX, cells(*r) * DY));
     let (cols, rows) = at.iter().fold((0, 0), |m, x| (m.0.max(x.1), m.1.max(x.2)));
-    let mut c = el().key("map").w(cells(cols).mul_add(DX, W)).h(cells(rows).mul_add(DY, H)).mt(14.0).shrink_by(0.0);
-    for (i, (a, b)) in app.hands.iter().enumerate() {
+    // a loop needs a place for its arrow: left of the first box, under the last
+    let turns = hands.iter().any(|(a, b)| xy(b).0 <= xy(a).0);
+    let (left, foot) = if turns { (DX - W, DY - H) } else { (0.0, 0.0) };
+    let mut c = el().key("map").w(cells(cols).mul_add(DX, W) + left).h(cells(rows).mul_add(DY, H) + foot).ml(left).mt(14.0).shrink_by(0.0);
+    for (i, (a, b)) in hands.iter().enumerate() {
         let ((ax, ay), (bx, by)) = (xy(a), xy(b));
         // out of a box's side, along the gap before the next, then into the other's side
         let (from, to, mid) = (ax + W + 8.0, bx - 8.0, bx - (DX - W) / 2.0);
@@ -196,6 +224,15 @@ fn who_hands(app: &App, l: &Look) -> El {
         let mut arrow = el().key(format!("arrow-{i}")).absolute(0.0, 0.0);
         if (y1 - y2).abs() < 1.0 && to > from {
             arrow = arrow.child(el().absolute(from, y1 - 0.8).w(to - from).h(1.6).fill(l.t.mut_));
+        } else if to <= from {
+            // back to someone before them: under both boxes
+            let (out, under) = (ax + W + (DX - W) / 2.0 - 6.0, y1.max(y2) + DY / 2.0);
+            arrow = arrow
+                .child(el().absolute(from, y1 + 8.0).w(out - from).h(1.6).fill(l.t.mut_))
+                .child(el().absolute(out - 0.8, y1 + 8.0).w(1.6).h(under - y1 - 8.0).fill(l.t.mut_))
+                .child(el().absolute(mid, under - 0.8).w(out - mid).h(1.6).fill(l.t.mut_))
+                .child(el().absolute(mid - 0.8, y2).w(1.6).h(under - y2).fill(l.t.mut_))
+                .child(el().absolute(mid, y2 - 0.8).w(to - mid).h(1.6).fill(l.t.mut_));
         } else {
             arrow = arrow
                 .child(el().absolute(from, y1 - 0.8).w((mid - from).max(0.0)).h(1.6).fill(l.t.mut_))
@@ -246,11 +283,10 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
     let acts = vec![
         button("about", "About", false, l).on_press(|s: &mut App| {
             s.about = !s.about;
-            s.form = None;
         }),
         button("pause", if paused(m) { "Resume" } else { "Pause" }, false, l).on_press(move |s: &mut App| s.pause_member(&i)),
     ];
-    let mut c = col().w_full().child(row().w_full().gap(18.0).center_y().child(face(m, 62.0)).child(
+    let mut c = col().w_full().child(row().w_full().gap(18.0).center_y().child(big_face(m, l)).child(
         col().grow(1.0).min_w(0.0).child(words("line", title, theme::TITLE, l.t.ink)).child(words(
             "sub",
             format!("Starts {}", crate::compose::lower(&starts(m))),
@@ -258,6 +294,7 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
             l.t.mut_,
         )),
     ));
+    c = c.children(super::member::offers(app, m, l));
     let jobs = app.jobs(id);
     let (asks, rest): (Vec<_>, Vec<_>) = jobs.into_iter().partition(|(_, t)| matches!(s(t, "state"), "waiting" | "asking" | "error"));
     if !asks.is_empty() {
@@ -321,147 +358,19 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
         )
         .child(column("member", c, l))
         .child(prompt::view(app, None, Vec::new(), l));
-    if !app.about && app.form.is_none() {
+    if !app.about {
         return mid.w_full();
     }
     if l.phone {
-        return about(app, m, l.width, l);
+        return super::member::about(app, m, l.width, l);
     }
-    row().w_full().h_full().child(mid).child(about(app, m, 380.0, l))
+    row().w_full().h_full().child(mid).child(super::member::about(app, m, 380.0, l))
 }
 
 fn log(m: &Value) -> Vec<&Value> {
     let mut v: Vec<&Value> = m.get("log").and_then(Value::as_array).into_iter().flatten().collect();
     v.sort_by_key(|x| std::cmp::Reverse(x.get("at").and_then(Value::as_i64)));
     v
-}
-
-fn about(app: &App, m: &Value, w: f32, l: &Look) -> El {
-    let id = s(m, "id").to_owned();
-    let bar = row()
-        .w_full()
-        .h(52.0)
-        .pl(20.0)
-        .pr(12.0)
-        .pt(10.0)
-        .center_y()
-        .child(text(format!("About {}", s(m, "name"))).font(theme::HEAD).color(l.t.ink).grow(1.0).truncate())
-        .child(icon_button("about-close", &icons::X, "Close", l).on_press(|s: &mut App| {
-            s.about = false;
-            s.form = None;
-        }));
-    let mut c = col().w_full().px(20.0).pb(28.0);
-    if let Some(f) = &app.form {
-        c = c.child(form(app, f, l));
-    } else {
-        let (agent, model) = app.named(s(m, "agent"), s(m, "model"));
-        let to: Vec<&str> = app.hands.iter().filter(|h| h.0 == id).filter_map(|h| app.member(&h.1)).map(|m| s(m, "name")).collect();
-        let place = if s(m, "machine").is_empty() { "this computer".to_owned() } else { app.place_name(s(m, "machine")) };
-        let dir = if s(m, "cwd").is_empty() { "no project".to_owned() } else { app.project(&json!({ "cwd": s(m, "cwd") })) };
-        let fact = |k: &str, v: String| {
-            row()
-                .w_full()
-                .gap(12.0)
-                .py(5.0)
-                .items_start()
-                .child(text(k.to_owned()).font(theme::ROW).color(l.t.mut_).w(108.0).shrink_by(0.0))
-                .child(text(v).font(theme::ROW).color(l.t.ink).wrap().grow(1.0).min_w(0.0))
-        };
-        c = c
-            .child(fact("Starts", starts(m)))
-            .child(fact("Runs on", if model.is_empty() { agent } else { format!("{agent}, {model}") }))
-            .child(fact("Works in", format!("{dir}, {place}")))
-            .child(fact("Hands work to", if to.is_empty() { "Nobody".to_owned() } else { to.join(", ") }))
-            .child(fact("Jobs so far", log(m).len().to_string()));
-        let head = |x: &str| text(x.to_owned()).font(theme::SMALL_B).color(l.t.mut_).mt(20.0).mb(5.0);
-        let para = |x: &str, none: &str| {
-            let (say, c) = if x.trim().is_empty() { (none, l.t.mut_) } else { (x.trim(), l.t.ink) };
-            text(say.to_owned()).font(theme::ROW).color(c).wrap().w_full().selectable(true)
-        };
-        c = c.child(head("Brief")).child(para(s(m, "brief"), "None yet"));
-        c = c.child(head("Notebook")).child(para(s(m, "notebook"), "Empty so far. They add to it as they work."));
-        c = c.child(head("Skills and instructions"));
-        let kit: Vec<&Value> = m.get("kit").and_then(Value::as_array).into_iter().flatten().collect();
-        if kit.is_empty() {
-            c = c.child(para("", "None yet"));
-        }
-        for k in kit {
-            c = c.child(para(s(k, "name"), ""));
-        }
-        let (form, share) = (m.clone(), id);
-        c = c.child(
-            row()
-                .mt(20.0)
-                .gap(8.0)
-                .child(button("member-edit", "Edit", false, l).on_press(move |s: &mut App| s.form = Some(Form::of(&form))))
-                .child(button("member-share", "Copy to share", false, l).on_press(move |s: &mut App| {
-                    s.link.cmd("crew.export", json!({ "ids": [share] }), For::Copied);
-                })),
-        );
-    }
-    row().key("about-panel").w(w).h_full().shrink_by(0.0).child(el().w(1.0).h_full().fill(l.t.line)).child(
-        col()
-            .grow(1.0)
-            .min_w(0.0)
-            .h_full()
-            .child(bar)
-            .child(col().key("about-in").grow(1.0).min_h(0.0).w_full().scroll(rune::ScrollSpec::default()).child(c)),
-    )
-}
-
-fn form(app: &App, f: &Form, l: &Look) -> El {
-    let field = |k: &'static str, name: &str, e: &rune::TextEdit, tall: bool, hint: &str, of: fn(&mut Form) -> &mut rune::TextEdit| {
-        let mut i = text_input(e, theme::ROW)
-            .key(k)
-            .label(name.to_owned())
-            .placeholder(hint.to_owned(), l.t.mut_)
-            .color(l.t.ink)
-            .w_full()
-            .on_edit_opt(move |s: &mut App| s.form.as_mut().map(of));
-        if tall {
-            i = super::tall(&format!("box-{k}"), 280.0, i.wrap().min_h(96.0));
-        } else {
-            i = i.on_submit(|s: &mut App, _: &mut rune::Tx| s.save_member());
-        }
-        col()
-            .w_full()
-            .gap(5.0)
-            .px(14.0)
-            .py(10.0)
-            .radius(10.0)
-            .fill(l.t.up)
-            .child(text(name.to_owned()).font(theme::SMALL).color(l.t.mut_))
-            .child(i)
-    };
-    let new = f.id.is_empty();
-    let mut c = col()
-        .key("member-form")
-        .w_full()
-        .mt(10.0)
-        .gap(10.0)
-        .child(field("member-name", "Name", &f.name, false, "Reviewer", |f| &mut f.name))
-        .child(field("member-role", "What they do", &f.role, false, "Reviews every pull request", |f| &mut f.role))
-        .child(field("member-brief", "Brief", &f.brief, true, "Look for bugs that reach users. Skip style.", |f| &mut f.brief))
-        .child(field("member-cron", "When they start by themselves, or empty", &f.cron, false, "every day at 9:00", |f| &mut f.cron));
-    if new {
-        let (a, m) = app.named(&app.pick.agent, &app.pick.model);
-        let on = if m.is_empty() { a } else { format!("{a}, {m}") };
-        c = c.child(words(
-            "on",
-            format!(
-                "They run on {on}, in {}: what the box below is set to.",
-                if app.pick.project.is_empty() { "no project" } else { &app.pick.project }
-            ),
-            theme::SMALL,
-            l.t.mut_,
-        ));
-    }
-    c.child(
-        row()
-            .gap(8.0)
-            .child(button("member-save", if new { "Add" } else { "Save" }, true, l).on_press(App::save_member))
-            .child(button("member-drop", "Cancel", false, l).on_press(|s: &mut App| s.form = None)),
-    )
 }
 
 /// A place on the map as a number to draw with: a crew is never so big this loses anything.

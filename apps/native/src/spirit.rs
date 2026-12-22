@@ -60,6 +60,37 @@ pub fn roll(seed: &str) -> String {
     format!("{shape}.{color}.{eyes}.{mouth}.{extra}")
 }
 
+/// What a face is made of, each with what it can be, in the code's order.
+#[must_use]
+pub fn parts() -> [(&'static str, Vec<&'static str>); 5] {
+    [
+        ("Body", SHAPES.iter().map(|x| x.0).collect()),
+        ("Colour", COLORS.iter().map(|x| x.0).collect()),
+        ("Eyes", EYES.to_vec()),
+        ("Mouth", MOUTHS.to_vec()),
+        ("Wears", EXTRAS.to_vec()),
+    ]
+}
+
+/// The code of the face shown: its own, or the one the name rolls.
+#[must_use]
+pub fn code(code: &str, name: &str) -> String {
+    if is_code(code) { code.to_owned() } else { roll(name) }
+}
+
+/// The code with its `i`th part changed.
+#[must_use]
+pub fn with(code: &str, i: usize, to: &str) -> String {
+    code.split('.').enumerate().map(|(n, w)| if n == i { to } else { w }).collect::<Vec<_>>().join(".")
+}
+
+/// A body colour as it's drawn.
+#[must_use]
+pub fn color(name: &str) -> rune::Color {
+    let hex = COLORS.iter().find(|x| x.0 == name).map_or("#8d7ce6", |x| x.1);
+    rune::Color::srgb(u32::from_str_radix(&hex[1..], 16).unwrap_or(0))
+}
+
 /// `shape.color.eyes.mouth.extra`, five words.
 fn is_code(s: &str) -> bool {
     let bits: Vec<&str> = s.split('.').collect();

@@ -63,6 +63,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .chain(super::ways::overlaps(app, t, l))
         .chain(work::ship_line(app, id, t, l))
         .chain(super::preview::notes(app, l))
+        .chain(super::share::asks(app, id, l))
         .collect();
     let mid = col().grow(1.0).min_w(0.0).h_full().child(head).child(feed).child(prompt::view(app, Some(id), over, l));
     if l.phone || app.panel.tab.is_none() {
@@ -170,6 +171,7 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
     if !l.phone && !gone && super::preview::has_page(t) {
         acts.insert(0, super::preview::design_button(app.designing(), l));
     }
+    acts.splice(0..0, super::share::watched(app, id, l));
     if !l.phone {
         let of = idv.clone();
         acts.push(

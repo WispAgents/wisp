@@ -167,6 +167,7 @@ impl App {
                 self.read(&format!("cold:{id}"), "runtime.cold", json!({ "id": id }));
             }
         }
+        self.look_for_link();
         self.suggest = None;
         let key = self.draft_key().to_owned();
         let Some(d) = self.drafts.get(&key) else { return };

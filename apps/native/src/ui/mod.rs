@@ -17,6 +17,7 @@ pub mod find;
 pub mod here;
 pub mod home;
 pub mod lists;
+mod member;
 mod memory;
 mod messages;
 pub mod notes;
@@ -30,6 +31,7 @@ pub mod prompt;
 pub mod review;
 pub mod runs;
 pub mod settings;
+mod share;
 pub mod shell;
 pub mod side;
 mod spend;
@@ -108,6 +110,10 @@ pub enum Card {
     Reader,
     /// an app to be made
     Make,
+    /// a task's links
+    Share,
+    /// a member's face
+    Face,
 }
 
 /// The page you are on.
@@ -207,6 +213,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Some(Card::Grid) => root = root.child(cloud::waiting(app, &look)),
         Some(Card::Check) => root = root.child(check::view(app, &look)),
         Some(Card::Reader) => root = root.child(stuff::reader(app, &look)),
+        Some(Card::Face) => root = root.child(member::make_over(app, &look)),
+        Some(Card::Share) => root = root.child(share::view(app, &look)),
         Some(Card::Make) => root = root.child(stuff::make(app, &look)),
         Some(Card::Files) => root = root.child(file::finder(app, &look)),
         None => {}

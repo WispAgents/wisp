@@ -218,7 +218,8 @@ fn tile(app: &App, it: &Value, w: f32, l: &Look) -> El {
     let title = s(it, "title");
     let h = (w * 0.64).round();
     let face = el().w(w).h(h).radius(10.0).clip_rounded(10.0).fill(l.t.up).child(picture(app, it, w, h, l));
-    let more = el().absolute(w - 40.0, 6.0).group_opacity(if l.phone { 1.0 } else { 0.0 }, 1.0).child(
+    let side = if l.phone { 44.0 } else { 34.0 };
+    let more = el().absolute(w - side - 6.0, 6.0).group_opacity(if l.phone { 1.0 } else { 0.0 }, 1.0).child(
         icon_button(&menu, &icons::MORE, &format!("More for {title}"), l)
             .fill(l.t.bg)
             .on_press(move |s: &mut App, tx: &mut rune::Tx| open_menu(s, &own, at.as_str(), tx)),

@@ -101,6 +101,9 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         _ => go.on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
     });
     let mut dock = dock(l).children(over);
+    if id.is_none() {
+        dock = dock.children(app.sent.as_ref().map(|x| super::share::sent(app, x, l)));
+    }
     if let Some(id) = id {
         dock = dock.children(super::ways::queue(app, id, l)).children(super::ways::cold(app, id, l));
     }

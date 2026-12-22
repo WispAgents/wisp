@@ -3783,6 +3783,7 @@ dependencies = [
 name = "wisp-native"
 version = "0.0.0"
 dependencies = [
+ "getrandom 0.4.4",
  "rune",
  "rune-kit",
  "rune-notify",

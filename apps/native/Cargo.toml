@@ -31,6 +31,8 @@ wisp-stuff-api = { path = "../../plugins/stuff/api" }
 wisp-envmask = { path = "../../crates/wisp-envmask" }
 wisp-sync = { path = "../../crates/wisp-sync" }
 wisp-view = { path = "../../crates/wisp-view" }
+# a passkey nobody can guess (in the tree already, for TLS)
+getrandom = "0.4"
 # the Shell tab's screen: what a program's bytes leave on it
 vt100 = "0.18.1"
 

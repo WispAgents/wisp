@@ -103,6 +103,12 @@ impl App {
         }
         copy = copy.item(item("copy-resume", "Command to go on in a terminal")).item(item("copy-id", "Task ID"));
         m = m.submenu("Copy", copy);
+        if self.can_share(id) {
+            m = m.item(item("share", "Share…"));
+        }
+        if self.can_adopt(id) {
+            m = m.item(item("adopt", "Add it to your crew…"));
+        }
         if !working {
             m = m.item(item("terminal", "Go on in a terminal"));
         }
@@ -163,6 +169,8 @@ impl App {
             "copy-folder" => self.copied(copy("cwd"), "the folder", tx),
             "copy-id" => self.copied(id.to_owned(), "the task's ID", tx),
             "copy-resume" => self.on(id).cmd("runtime.resumeCommand", json!({ "id": id }), For::Resume),
+            "share" => self.share(id, false),
+            "adopt" => self.adopt(id, tx),
             "terminal" => {
                 self.go(Page::Task(id.to_owned()));
                 self.on(id).cmd("runtime.resumeCommand", json!({ "id": id }), For::TakeOver(id.to_owned()));
@@ -394,10 +402,13 @@ impl App {
         let off = m.get("paused") == Some(&Value::Bool(true));
         let menu = PopupMenu::new()
             .item(item("job", "Give a job"))
+            .item(item("look", "Look around now"))
             .item(item("pause", if off { "Resume" } else { "Pause" }))
             .separator()
+            .item(item("about", "About them"))
             .item(item("edit", "Edit…"))
-            .item(item("share", "Copy to share"))
+            .item(item("face", "Change their face…"))
+            .item(item("share", "Share…"))
             .separator()
             .item(item("remove", "Remove…").destructive(true));
         let id = id.to_owned();
@@ -407,11 +418,14 @@ impl App {
                 tx.focus("prompt", false);
             }
             Some("pause") => s.pause_member(&id),
-            Some("edit") => {
+            Some("edit") => s.edit_member(&id, tx),
+            Some("face") => s.open_face(&id),
+            Some("about") => {
                 s.go(Page::Member(id.clone()));
-                s.form = s.member(&id).map(crate::crew::Form::of);
+                s.about = true;
             }
-            Some("share") => s.link.cmd("crew.export", json!({ "ids": [id] }), For::Copied),
+            Some("look") => s.check_in(&id),
+            Some("share") => s.give_away(std::slice::from_ref(&id), tx),
             Some("remove") => s.ask = Some(Ask::Remove(id.clone())),
             _ => {}
         });

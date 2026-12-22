@@ -49,7 +49,7 @@ impl App {
         hit.map_or_else(|| path.rsplit('/').next().unwrap_or_default().to_owned(), |p| p.id.clone())
     }
 
-    fn folders(&self, none: &str, now: &str) -> Pairs {
+    pub fn folders(&self, none: &str, now: &str) -> Pairs {
         let mut l = vec![(String::new(), none.to_owned())];
         l.extend(self.projects().list.iter().map(|p| (p.path.clone(), p.id.clone())));
         // one a file names by its name, or that has left the list, stays what it was

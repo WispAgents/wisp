@@ -5,6 +5,7 @@ use wisp_view::model::s;
 use wisp_view::sections::Section;
 
 use crate::link::For;
+use crate::member::all;
 use crate::state::App;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -17,24 +18,6 @@ pub enum Doing {
 }
 
 /// A member's page's form: everything you can change about them.
-#[derive(Debug, Default)]
-pub struct Form {
-    /// empty: a new member
-    pub id: String,
-    pub name: rune::TextEdit,
-    pub role: rune::TextEdit,
-    pub brief: rune::TextEdit,
-    pub cron: rune::TextEdit,
-}
-
-impl Form {
-    #[must_use]
-    pub fn of(m: &Value) -> Self {
-        let e = |k: &str| rune::TextEdit::new(s(m, k));
-        Self { id: s(m, "id").to_owned(), name: e("name"), role: e("role"), brief: e("brief"), cron: e("cron") }
-    }
-}
-
 impl App {
     pub fn member(&self, id: &str) -> Option<&Value> {
         self.crew.iter().find(|m| s(m, "id") == id)
@@ -69,7 +52,7 @@ impl App {
         let last = m.get("log").and_then(Value::as_array).and_then(|l| l.iter().max_by_key(|x| x.get("at").and_then(Value::as_i64)));
         let said = last.map_or_else(
             || "No jobs yet".to_owned(),
-            |x| format!("{}, {}", log_line(x), crate::ui::ago(x.get("at").and_then(Value::as_i64).unwrap_or(0))),
+            |x| format!("{}, {}", log_line(x).trim_end_matches('.'), crate::ui::ago(x.get("at").and_then(Value::as_i64).unwrap_or(0))),
         );
         (Doing::Free, None, said)
     }
@@ -80,28 +63,6 @@ impl App {
             m.insert("paused".to_owned(), json!(!on));
         }
         self.link.cmd("crew.update", json!({ "id": id, "paused": !on }), For::CrewMoved);
-    }
-
-    pub fn save_member(&mut self) {
-        let Some(f) = &self.form else { return };
-        let (name, id) = (f.name.text.trim().to_owned(), f.id.clone());
-        if name.is_empty() {
-            self.say("Give them a name first".to_owned());
-            return;
-        }
-        let mut b = json!({ "name": name, "role": f.role.text.trim(), "brief": f.brief.text.trim(), "cron": f.cron.text.trim() });
-        if id.is_empty() {
-            b["agent"] = json!(self.pick.agent);
-            b["model"] = json!(self.pick.model);
-            if let Some(p) = self.tasks.projects.list.iter().find(|p| p.id == self.pick.project) {
-                b["cwd"] = json!(p.path);
-            }
-            b["checkin"] = json!(false);
-            self.link.cmd("crew.create", b, For::Joined);
-        } else {
-            b["id"] = json!(id);
-            self.link.cmd("crew.update", b, For::Joined);
-        }
     }
 }
 
@@ -155,6 +116,23 @@ pub fn cron_said(c: &str) -> String {
     }
 }
 
+impl App {
+    /// Who gives work to whom: the hand-offs on each member's page, and those started by another's report.
+    #[must_use]
+    pub fn hand_overs(&self) -> Vec<(String, String)> {
+        let mut out = self.hands.clone();
+        for m in &self.crew {
+            for to in all(m, "team") {
+                let e = (s(m, "id").to_owned(), s(to, "crew").to_owned());
+                if self.member(&e.1).is_some() && !out.contains(&e) {
+                    out.push(e);
+                }
+            }
+        }
+        out
+    }
+}
+
 /// The map's columns: who gets work goes to the right of who gives it. Members in no hand-over are left out of it.
 #[must_use]
 pub fn map(edges: &[(String, String)]) -> Vec<(String, usize, usize)> {
@@ -168,12 +146,26 @@ pub fn map(edges: &[(String, String)]) -> Vec<(String, usize, usize)> {
     }
     let mut depth: Vec<usize> = vec![0; ids.len()];
     let at = |x: &String| ids.iter().position(|y| *y == x).unwrap_or(0);
-    // as many passes as there are members settle any chain; a loop stops there too
+    // the hand-over that closes a loop doesn't push anyone right
+    let mut on: Vec<(usize, usize)> = Vec::new();
+    for (a, b) in edges {
+        let (a, b) = (at(a), at(b));
+        let mut seen = vec![b];
+        let mut i = 0;
+        while i < seen.len() {
+            seen.extend(on.iter().filter(|e| e.0 == seen[i] && !seen.contains(&e.1)).map(|e| e.1).collect::<Vec<_>>());
+            i += 1;
+        }
+        if !seen.contains(&a) {
+            on.push((a, b));
+        }
+    }
+    // as many passes as there are members settle any chain
     for _ in 0..ids.len() {
-        for (a, b) in edges {
-            let want = depth[at(a)] + 1;
-            if depth[at(b)] < want && want < ids.len() {
-                depth[at(b)] = want;
+        for &(a, b) in &on {
+            let want = depth[a] + 1;
+            if depth[b] < want {
+                depth[b] = want;
             }
         }
     }
@@ -212,6 +204,10 @@ mod tests {
         let at = |id: &str| m.iter().find(|x| x.0 == id).map(|x| (x.1, x.2)).unwrap();
         assert_eq!([at("nightly"), at("reviewer"), at("fixer")], [(0, 0), (1, 0), (2, 0)]);
         assert_eq!([at("release"), at("docs")], [(0, 1), (1, 1)]);
-        assert_eq!(map(&[e("a", "b"), e("b", "a")]).len(), 2, "a loop is still drawn");
+        assert_eq!(
+            map(&[e("a", "b"), e("b", "a")]),
+            [("a".into(), 0, 0), ("b".into(), 1, 0)],
+            "a loop is still drawn, from its first giver"
+        );
     }
 }

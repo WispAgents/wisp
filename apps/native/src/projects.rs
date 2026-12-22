@@ -192,6 +192,7 @@ impl App {
             }
             _ => {}
         }
+        self.after_crew(cmd, v);
         if cmd == "accounts.login.start" {
             self.login_began();
         }
