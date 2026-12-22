@@ -1,0 +1,282 @@
+//! What goes with a prompt besides its words: files, a goal, helpers, a time, an issue, and the computer it runs on.
+
+use rune::{TextEdit, Tx};
+use serde_json::{Value, json};
+use wisp_view::model::{Transcript, s};
+
+use crate::clock::{self, Back};
+use crate::link::{Bytes, For, Link};
+use crate::state::{App, Page, now_ms};
+
+/// Where a new task runs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Place {
+    #[default]
+    Here,
+    /// another computer, by its id here
+    Far(String),
+    /// a sandbox made for it
+    Sandbox,
+}
+
+/// The parts of a prompt that aren't words. Emptied when it's sent.
+#[derive(Debug, Default)]
+pub struct Extra {
+    pub goal: Option<TextEdit>,
+    /// the agents it may hand work to: agent and model
+    pub team: Vec<(String, String)>,
+    /// work in the project's own folder, not a worktree
+    pub in_place: bool,
+    /// send it then, not now
+    pub when: Option<Back>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct File {
+    pub n: u64,
+    pub name: String,
+    /// None while it's on its way up
+    pub sent: Option<Value>,
+}
+
+/// A file's type from its name: agents read images as images.
+fn mime(name: &str) -> &'static str {
+    match name.rsplit('.').next().unwrap_or_default().to_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "json" => "application/json",
+        "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
+        "zip" => "application/zip",
+        "txt" | "md" | "log" | "csv" | "rs" | "ts" | "tsx" | "js" | "py" | "toml" | "yml" | "yaml" | "html" | "css" | "sh" => "text/plain",
+        _ => "application/octet-stream",
+    }
+}
+
+impl App {
+    /// The link a new prompt goes through: the picked computer's, or this wisp's own.
+    pub fn there(&self) -> &Link {
+        match &self.place {
+            Place::Far(id) => self.far.get(id).map_or(&self.link, |f| &f.link),
+            _ => &self.link,
+        }
+    }
+
+    /// Whether the prompt box starts a new task, rather than carrying one on.
+    pub fn starts(&self) -> bool {
+        !matches!(self.page, Page::Task(_))
+    }
+
+    pub fn attach_paths(&mut self, paths: &[std::path::PathBuf]) {
+        for p in paths.iter().filter(|p| p.is_file()) {
+            let name = p.file_name().map_or_else(|| "file".to_owned(), |n| n.to_string_lossy().into_owned());
+            self.attach(name, Bytes::File(p.clone()));
+        }
+    }
+
+    /// Files copied elsewhere, or a picture. False: only words, which the box takes itself.
+    pub fn pasted(&mut self, c: &rune::ClipboardContent) -> bool {
+        if !c.files().is_empty() {
+            self.attach_paths(c.files());
+        } else if let Some(png) = c.image() {
+            self.attach("Pasted picture.png".to_owned(), Bytes::Here(png.png().to_vec()));
+        } else {
+            return false;
+        }
+        true
+    }
+
+    pub fn attach(&mut self, name: String, from: Bytes) {
+        let key = self.draft_key().to_owned();
+        self.files_made += 1;
+        let n = self.files_made;
+        let ty = mime(&name).to_owned();
+        self.files.entry(key.clone()).or_default().push(File { n, name: name.clone(), sent: None });
+        let link = if self.starts() { self.there() } else { self.on(&key) };
+        link.upload(name, ty, from, For::Uploaded(key.clone(), n));
+    }
+
+    pub fn attached(&mut self, key: &str, n: u64, r: Result<Value, String>) {
+        let Some(list) = self.files.get_mut(key) else { return };
+        match r {
+            Ok(v) => {
+                if let Some(f) = list.iter_mut().find(|f| f.n == n) {
+                    f.sent = Some(json!({ "id": s(&v, "id"), "name": s(&v, "name"), "mime": s(&v, "mime"), "size": v.get("size") }));
+                }
+            }
+            Err(e) => {
+                list.retain(|f| f.n != n);
+                self.say(e);
+            }
+        }
+    }
+
+    pub fn detach(&mut self, n: u64) {
+        let key = self.draft_key().to_owned();
+        if let Some(l) = self.files.get_mut(&key) {
+            l.retain(|f| f.n != n);
+        }
+    }
+
+    /// A member named first ("@Docs fix the links"): the job is theirs.
+    fn for_member(&self, text: &str) -> Option<(String, String)> {
+        let rest = text.strip_prefix('@')?;
+        let m = self
+            .crew
+            .iter()
+            .filter(|m| rest.to_lowercase().starts_with(&s(m, "name").to_lowercase()) && !s(m, "name").is_empty())
+            .max_by_key(|m| s(m, "name").len())?;
+        let job = rest[s(m, "name").len()..].trim_start_matches([',', ':', ' ']).trim();
+        (!job.is_empty()).then(|| (s(m, "id").to_owned(), job.to_owned()))
+    }
+
+    fn team_rows(&self) -> Vec<Value> {
+        self.extra
+            .team
+            .iter()
+            .map(|(a, m)| {
+                let (agent, model) = self.named(a, m);
+                let name = if model.is_empty() { agent } else { model };
+                json!({ "name": name, "agent": a, "model": m, "effort": "", "use": "", "count": 1 })
+            })
+            .collect()
+    }
+
+    pub fn send(&mut self, tx: &mut Tx) {
+        let key = self.draft_key().to_owned();
+        let text = self.drafts.get(&key).map_or_else(String::new, |d| d.text.trim().to_owned());
+        let goal = self.extra.goal.as_ref().map(|g| g.text.trim().to_owned()).filter(|g| !g.is_empty());
+        let files = self.files.get(&key).cloned().unwrap_or_default();
+        if files.iter().any(|f| f.sent.is_none()) {
+            self.say("Still attaching your files".to_owned());
+            return;
+        }
+        if text.is_empty() && files.is_empty() && (self.starts() || goal.is_none()) {
+            return;
+        }
+        let files: Vec<Value> = files.into_iter().filter_map(|f| f.sent).collect();
+        self.pop = None;
+        let sent = if self.starts() { self.send_new(&text, goal, &files) } else { self.send_on(&key, &text, goal, &files) };
+        if sent {
+            self.drafts.insert(key.clone(), TextEdit::new(""));
+            self.files.remove(&key);
+            self.extra = Extra::default();
+        }
+        tx.focus("prompt", false);
+    }
+
+    /// A new task: here, on another computer, in a sandbox, for a crew member, or at a time.
+    fn send_new(&mut self, text: &str, goal: Option<String>, files: &[Value]) -> bool {
+        let member = match &self.page {
+            Page::Member(id) => Some((id.clone(), text.to_owned())),
+            _ => self.for_member(text),
+        };
+        if let Some((id, job)) = member {
+            self.link.cmd("crew.assign", json!({ "id": id, "prompt": job, "attachments": files }), For::Created);
+            return true;
+        }
+        let mut a = json!({ "prompt": text, "agent": self.pick.agent });
+        for (k, v) in [("model", &self.pick.model), ("mode", &self.pick.mode)] {
+            if !v.is_empty() {
+                a[k] = json!(v);
+            }
+        }
+        if let Some(p) = self.projects().list.iter().find(|p| p.id == self.pick.project).filter(|p| !p.path.is_empty()) {
+            a["cwd"] = json!(p.path);
+        }
+        if let Some(g) = goal {
+            a["goal"] = json!({ "text": g });
+        }
+        if self.place == Place::Sandbox {
+            if !files.is_empty() || !self.extra.team.is_empty() {
+                self.say("A sandbox can't take files or helpers from here yet".to_owned());
+                return false;
+            }
+            self.link.cmd("sandbox.launch", a, For::Created);
+            self.say("Starting a sandbox for it".to_owned());
+            return true;
+        }
+        if !files.is_empty() {
+            a["attachments"] = json!(files);
+        }
+        if !self.extra.team.is_empty() {
+            a["team"] = json!(self.team_rows());
+        }
+        if self.extra.in_place {
+            a["worktree"] = json!(false);
+        }
+        if let Some(at) = self.extra.when.and_then(|b| clock::back_at(b, now_ms())) {
+            self.there().cmd("later.plan", json!({ "kind": "task", "at": at, "body": a }), For::Plans);
+            self.say(format!("It starts {}", lower(&clock::said(at, now_ms()))));
+            return true;
+        }
+        let far = if let Place::Far(id) = &self.place { Some(id.clone()) } else { None };
+        self.there().cmd("runtime.create", a, For::Created);
+        if let Some(id) = far {
+            self.say(format!("Starting on {}", self.place_name(&id)));
+        }
+        true
+    }
+
+    /// A message on the open task: an answer to what it asks, a follow-up now or next, or one for later.
+    fn send_on(&mut self, id: &str, text: &str, goal: Option<String>, files: &[Value]) -> bool {
+        let words = text.is_empty() && files.is_empty();
+        if let Some(g) = goal {
+            self.on(id).cmd("goal.set", json!({ "id": id, "text": g, "kick": words }), For::Other);
+        }
+        if words {
+            return true;
+        }
+        if let Some(at) = self.extra.when.and_then(|b| clock::back_at(b, now_ms())) {
+            self.on(id).cmd(
+                "later.add",
+                json!({ "sessionId": id, "text": text, "at": at, "attachments": files }),
+                For::Said(format!("It goes {}", lower(&clock::said(at, now_ms())))),
+            );
+            return true;
+        }
+        let back = For::Sent(id.to_owned(), text.to_owned());
+        let ask = self.open.as_ref().and_then(Transcript::ask);
+        if let Some(ask) = ask.filter(|_| files.is_empty()) {
+            self.on(id).cmd("runtime.answer", json!({ "id": id, "text": text, "askId": ask.id }), back);
+            return true;
+        }
+        let queue = self.open.as_ref().is_some_and(|o| o.running().is_some());
+        let mut a = json!({ "id": id, "text": text, "queue": queue });
+        if !files.is_empty() {
+            a["attachments"] = json!(files);
+        }
+        if !self.extra.team.is_empty() {
+            a["team"] = json!(self.team_rows());
+        }
+        self.on(id).cmd("runtime.followUp", a, back);
+        true
+    }
+
+    /// An issue becomes the start of a prompt you can still change.
+    pub fn from_issue(&mut self, i: usize, tx: &mut Tx) {
+        let Some(x) = self.issues.get(i) else { return };
+        let words = format!("Fix {}: {}\n{}\n", s(x, "reference"), s(x, "title"), s(x, "url"));
+        if let Some(d) = self.draft() {
+            *d = TextEdit::new(if d.text.trim().is_empty() { words } else { format!("{}\n\n{words}", d.text.trim_end()) });
+        }
+        self.pop = None;
+        tx.focus("prompt", false);
+    }
+
+    pub fn read_issues(&mut self) {
+        self.issues.clear();
+        "Looking for issues".clone_into(&mut self.issues_say);
+        let p = self.projects().list.iter().find(|p| p.id == self.pick.project).map(|p| p.id.clone());
+        self.there().cmd("issues.list", json!({ "source": "github", "project": p, "q": "" }), For::Issues);
+    }
+}
+
+pub fn lower(x: &str) -> String {
+    let mut c = x.chars();
+    c.next().map_or_else(String::new, |f| f.to_lowercase().chain(c).collect())
+}

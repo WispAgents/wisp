@@ -1,10 +1,16 @@
 //! wisp's native app (ADR-0226): the calm design drawn with Rune, on the desktop and on phones. It is a client like the
 //! TUI: every row comes from the sync stream, every change is a command.
 
+pub mod clock;
+pub mod compose;
+pub mod crew;
+pub mod far;
+pub mod find;
 pub mod icons;
 pub mod link;
 pub mod logos;
 pub mod panel;
+pub mod spirit;
 pub mod state;
 pub mod theme;
 pub mod ui;
@@ -44,6 +50,27 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         Page::Task(id) => Some(id.clone()),
         _ => None,
     };
+    if e.is_command('k') {
+        if s.find.is_some() {
+            s.find = None;
+        } else {
+            s.open_find(tx);
+        }
+        return true;
+    }
+    if s.find.is_some() {
+        match &e.key {
+            Key::Escape => s.find = None,
+            Key::Down => s.move_find(1),
+            Key::Up => s.move_find(-1),
+            Key::Enter => {
+                let at = s.find.as_ref().map_or(0, |f| f.at);
+                s.pick_find(at, tx);
+            }
+            _ => return false,
+        }
+        return true;
+    }
     if e.is_command('n') {
         s.go(Page::New);
         tx.focus("prompt", false);
@@ -51,6 +78,8 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     }
     match &e.key {
         Key::Escape if s.pop.is_some() => s.pop = None,
+        Key::Escape if s.back.is_some() => s.back = None,
+        Key::Escape if s.form.is_some() => s.form = None,
         Key::Escape if s.panel.tab.is_some() => s.show(None),
         Key::Escape if s.drawer => s.drawer = false,
         Key::Escape if s.page != Page::Home => s.go(Page::Home),
@@ -60,7 +89,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
                 tx.focus("prompt", false);
             }
             ("e", Some(id)) => s.settle(&id),
-            ("l", Some(id)) => s.later(&id),
+            ("l", Some(id)) => s.back = if s.back.is_some() { None } else { Some(id) },
             ("]", Some(_)) => s.toggle_panel(),
             _ => return false,
         },
@@ -77,8 +106,16 @@ fn spec() -> AppSpec<App> {
     AppSpec {
         min_size: Some((360.0, 480.0)),
         families: ("system-ui", "ui-monospace"),
-        setup: Some(|s, waker| s.link.waker(&waker)),
-        poll: Some(|s, _, _| s.poll()),
+        setup: Some(|s, waker| {
+            s.link.waker(&waker);
+            s.waker = Some(waker);
+        }),
+        poll: Some(|s, _, tx| {
+            if let Some(words) = s.clip.take() {
+                tx.copy(words);
+            }
+            s.poll()
+        }),
         ..AppSpec::new("wisp", (1280.0, 820.0), App::start, ui::view)
     }
 }

@@ -73,137 +73,115 @@ fn transcript() -> Vec<Row> {
     rows
 }
 
-struct Budget {
-    name: &'static str,
-    ms: f64,
+/// The app under a stopwatch: what each thing took, against what it may take.
+struct Bench {
+    rt: Runtime<App>,
+    over: bool,
+}
+
+const TICK: f64 = 1.0 / 120.0;
+
+fn topic(t: &str) -> Topic {
+    Topic::parse(t).unwrap_or_else(|| std::process::exit(2))
+}
+
+fn op(topic: Topic, e: &str, id: String, change: Change) -> Vec<News> {
+    vec![News::Ops(vec![EntityOp { topic, e: e.to_owned(), id, change }])]
+}
+
+impl Bench {
+    fn say(&mut self, name: &str, budget: f64, mut took: Vec<f64>) {
+        took.sort_by(f64::total_cmp);
+        let at = |p: usize| took[(took.len() * p / 100).min(took.len() - 1)];
+        let bad = at(95) > budget;
+        self.over |= bad;
+        let over = if bad { "  OVER" } else { "" };
+        println!("{name:<44} p50 {:>7.2} ms  p95 {:>7.2} ms  budget {budget:>5.1} ms{over}", at(50), at(95));
+    }
+
+    /// How long `f` and the frame that shows it took.
+    fn time(&mut self, f: impl FnOnce(&mut Runtime<App>)) -> f64 {
+        let t = Instant::now();
+        f(&mut self.rt);
+        self.rt.frame(TICK);
+        t.elapsed().as_secs_f64() * 1000.0
+    }
+
+    /// The same for news that comes from the wisp.
+    fn hear(&mut self, news: Vec<News>) -> f64 {
+        self.time(|rt| {
+            rt.update(|s, _| {
+                s.hear(news);
+            });
+        })
+    }
+
+    fn home(&mut self) {
+        let list: Vec<Row> = (0..TASKS).map(|i| row("session", format!("t{i:05}"), task(i))).collect();
+        let t = self.time(|_| ());
+        self.say("first frame, nothing loaded", 40.0, vec![t]);
+        let t = self.hear(vec![News::Snapshot("list".to_owned(), list)]);
+        self.say("the list arrives: 5,000 tasks to a frame", 40.0, vec![t]);
+        let took = (0..200)
+            .map(|i| {
+                let ops =
+                    serde_json::from_value(json!([{ "op": "replace", "path": "/summary/live", "value": format!("Reading file {i}") }]));
+                self.hear(op(topic("list"), "session", format!("t{:05}", i % WORKING), Change::Patch { ops: ops.unwrap_or_default() }))
+            })
+            .collect();
+        self.say("a working task says something, on Home", 4.0, took);
+    }
+
+    fn task(&mut self) {
+        let rows = transcript();
+        let t = self.time(|rt| {
+            rt.update(|s, _| {
+                s.go(Page::Task(OPEN.to_owned()));
+                s.hear(vec![News::Snapshot(format!("session:{OPEN}"), rows)]);
+            });
+        });
+        self.say("opening a task: 200 turns, 4,000 steps", 30.0, vec![t]);
+        for _ in 0..30 {
+            self.rt.frame(TICK);
+        }
+        let took = (TURNS * 20..TURNS * 20 + 200)
+            .map(|seq| {
+                let v = vec![event(seq, TURNS - 1)];
+                self.hear(op(topic(&format!("session:{OPEN}")), "event", seq.to_string(), Change::Append { v }))
+            })
+            .collect();
+        self.say("a step arrives in the open task", 8.0, took);
+    }
+
+    fn hands(&mut self) {
+        self.rt.update(|_, tx| tx.focus("prompt", false));
+        self.rt.frame(TICK);
+        let took = (0..100)
+            .map(|i| {
+                let c = char::from(b'a' + u8::try_from(i % 26).unwrap_or(0)).to_string();
+                self.time(|rt| {
+                    rt.key(rune::KeyEvent { key: rune::Key::Text(c.as_str().into()), mods: rune::Mods::default() });
+                })
+            })
+            .collect();
+        self.say("a key typed, to its frame", 4.0, took);
+        let took = (0..60)
+            .map(|i| {
+                let to = format!("t{:05}", i % 2);
+                self.time(|rt| {
+                    rt.update(|s, _| s.go(Page::Task(to)));
+                })
+            })
+            .collect();
+        self.say("switching tasks, to its frame", 8.0, took);
+    }
 }
 
 fn main() -> ExitCode {
-    let mut over = false;
-    let mut say = |b: &Budget, mut took: Vec<f64>| {
-        took.sort_by(f64::total_cmp);
-        let at = |p: usize| took[(took.len() * p / 100).min(took.len() - 1)];
-        let bad = at(95) > b.ms;
-        over |= bad;
-        println!(
-            "{:<44} p50 {:>7.2} ms  p95 {:>7.2} ms  budget {:>5.1} ms{}",
-            b.name,
-            at(50),
-            at(95),
-            b.ms,
-            if bad { "  OVER" } else { "" }
-        );
-    };
-    let time = |f: &mut dyn FnMut()| {
-        let t = Instant::now();
-        f();
-        t.elapsed().as_secs_f64() * 1000.0
-    };
-    let tick = 1.0 / 120.0;
-    let list: Vec<Row> = (0..TASKS).map(|i| row("session", format!("t{i:05}"), task(i))).collect();
-    let mut rt = Runtime::new(App::with(Link::offline()), ui::view, (1280.0, 820.0), Env::new(true, 2.0));
-    say(
-        &Budget { name: "first frame, nothing loaded", ms: 40.0 },
-        vec![time(&mut || {
-            rt.frame(0.0);
-        })],
-    );
-
-    let mut news = Some(vec![News::Snapshot("list".to_owned(), list)]);
-    say(
-        &Budget { name: "the list arrives: 5,000 tasks to a frame", ms: 40.0 },
-        vec![time(&mut || {
-            rt.update(|s, _| {
-                s.hear(news.take().unwrap_or_default());
-            });
-            rt.frame(tick);
-        })],
-    );
-
-    let topic = |t: &str| Topic::parse(t).unwrap_or_else(|| std::process::exit(2));
-    let took = (0..200)
-        .map(|i| {
-            let id = format!("t{:05}", i % WORKING);
-            let op = EntityOp {
-                topic: topic("list"),
-                e: "session".to_owned(),
-                id,
-                change: Change::Patch {
-                    ops: serde_json::from_value(
-                        json!([{ "op": "replace", "path": "/summary/live", "value": format!("Reading file {i}") }]),
-                    )
-                    .unwrap_or_default(),
-                },
-            };
-            let mut op = Some(op);
-            time(&mut || {
-                rt.update(|s, _| {
-                    s.hear(vec![News::Ops(op.take().into_iter().collect())]);
-                });
-                rt.frame(tick);
-            })
-        })
-        .collect();
-    say(&Budget { name: "a working task says something, on Home", ms: 4.0 }, took);
-
-    let mut rows = Some(transcript());
-    say(
-        &Budget { name: "opening a task: 200 turns, 4,000 steps", ms: 30.0 },
-        vec![time(&mut || {
-            rt.update(|s, _| {
-                s.go(Page::Task(OPEN.to_owned()));
-                s.hear(vec![News::Snapshot(format!("session:{OPEN}"), rows.take().unwrap_or_default())]);
-            });
-            rt.frame(tick);
-        })],
-    );
-    for _ in 0..30 {
-        rt.frame(tick);
-    }
-
-    let mut seq = TURNS * 20;
-    let took = (0..200)
-        .map(|_| {
-            let op = EntityOp {
-                topic: topic(&format!("session:{OPEN}")),
-                e: "event".to_owned(),
-                id: seq.to_string(),
-                change: Change::Append { v: vec![event(seq, TURNS - 1)] },
-            };
-            seq += 1;
-            let mut op = Some(op);
-            time(&mut || {
-                rt.update(|s, _| {
-                    s.hear(vec![News::Ops(op.take().into_iter().collect())]);
-                });
-                rt.frame(tick);
-            })
-        })
-        .collect();
-    say(&Budget { name: "a step arrives in the open task", ms: 8.0 }, took);
-
-    rt.update(|_, tx| tx.focus("prompt", false));
-    rt.frame(tick);
-    let took = (0..100)
-        .map(|i| {
-            let c = char::from(b'a' + u8::try_from(i % 26).unwrap_or(0)).to_string();
-            time(&mut || {
-                rt.key(rune::KeyEvent { key: rune::Key::Text(c.as_str().into()), mods: rune::Mods::default() });
-                rt.frame(tick);
-            })
-        })
-        .collect();
-    say(&Budget { name: "a key typed, to its frame", ms: 4.0 }, took);
-
-    let took = (0..60)
-        .map(|i| {
-            let to = format!("t{:05}", i % 2);
-            time(&mut || {
-                rt.update(|s, _| s.go(Page::Task(to.clone())));
-                rt.frame(tick);
-            })
-        })
-        .collect();
-    say(&Budget { name: "switching tasks, to its frame", ms: 8.0 }, took);
-    if over { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+    let rt = Runtime::new(App::with(Link::offline()), ui::view, (1280.0, 820.0), Env::new(true, 2.0));
+    let mut b = Bench { rt, over: false };
+    b.home();
+    b.task();
+    b.hands();
+    if b.over { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }

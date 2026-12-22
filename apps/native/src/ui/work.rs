@@ -97,7 +97,7 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
     }
     let act = |k: &'static str, name: &str, cmd: &'static str| {
         let id = id.to_owned();
-        button(k, name, false, l).on_press(move |s: &mut App| s.link.cmd(cmd, json!({ "id": id }), For::Other))
+        button(k, name, false, l).on_press(move |s: &mut App| s.on(&id).cmd(cmd, json!({ "id": id }), For::Other))
     };
     let mut r = row().mt(8.0).gap(8.0);
     match s(g, "status") {
@@ -226,14 +226,42 @@ fn item(it: &Item, i: usize, l: &Look) -> El {
     row().key(format!("ship-{i}")).w_full().min_h(36.0).pl(12.0).pr(4.0).gap(10.0).center_y().child(name)
 }
 
-/// Settle and For later, under an answer that's in.
-pub fn away(id: &str, l: &Look) -> El {
+/// Settle and For later, under an answer that's in; then the next task that needs you, if any does.
+pub fn away(app: &App, id: &str, l: &Look) -> El {
     let (a, b) = (id.to_owned(), id.to_owned());
-    row()
+    let mut r = row()
         .key("away")
         .w_full()
+        .center_y()
         .mt(26.0)
         .gap(8.0)
         .child(button("settle", "Settle", false, l).child(key_hint("E", l)).on_press(move |s: &mut App| s.settle(&a)))
-        .child(button("later", "For later", false, l).child(key_hint("L", l)).on_press(move |s: &mut App| s.later(&b)))
+        .child(
+            button(&format!("later-{id}"), "For later", false, l)
+                .child(key_hint("L", l))
+                .on_press(move |s: &mut App| s.back = Some(b.clone())),
+        );
+    if let Some((next, t)) = super::home::needs(app).into_iter().find(|(x, _)| *x != id) {
+        let go = next.clone();
+        r = r.child(el().grow(1.0)).child(
+            row()
+                .key("next-one")
+                .role("button")
+                .label("The next task that needs you")
+                .focusable(true)
+                .max_w(300.0)
+                .min_w(0.0)
+                .h(34.0)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(8.0)
+                .hover_fill(l.t.hov)
+                .child(text("Next:").font(theme::ROW).color(l.t.mut_).shrink_by(0.0))
+                .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate())
+                .child(ic(&icons::CHEV, 13.0, l.t.mut_))
+                .on_press(move |s: &mut App| s.go(Page::Task(go.clone()))),
+        );
+    }
+    r
 }

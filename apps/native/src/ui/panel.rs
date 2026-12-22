@@ -177,32 +177,33 @@ fn ship(app: &App, id: &str, l: &Look) -> El {
                 .pb(24.0)
                 .gap(12.0)
                 .child(text(format!("{} into {}", d.branch, d.base)).font(theme::SMALL).color(l.t.mut_).truncate())
-                .child(field("pr-title", "Title", l).child(
-                    text_input(&d.title, theme::BODY)
-                        .key("pr-title-in")
-                        .label("Title")
-                        .color(l.t.ink)
-                        .w_full()
-                        .on_edit_opt(|s: &mut App| s.panel.draft.as_mut().map(|d| &mut d.title))
-                        .on_submit(|s: &mut App, _: &mut rune::Tx| s.open_pr()),
-                ))
-                .child(field("pr-body", "What it says", l).child(
-                    text_input(&d.body, theme::ROW)
-                        .key("pr-body-in")
-                        .label("What it says")
-                        .color(l.t.ink)
-                        .w_full()
-                        .wrap()
-                        .min_h(160.0)
-                        .max_h(420.0)
-                        .on_edit_opt(|s: &mut App| s.panel.draft.as_mut().map(|d| &mut d.body)),
-                ))
                 .child(
-                    row().child(
-                        button("pr-open", if app.panel.busy { "Opening" } else { "Open pull request" }, true, l)
-                            .on_press(App::open_pr),
+                    field("pr-title", "Title", l).child(
+                        text_input(&d.title, theme::BODY)
+                            .key("pr-title-in")
+                            .label("Title")
+                            .color(l.t.ink)
+                            .w_full()
+                            .on_edit_opt(|s: &mut App| s.panel.draft.as_mut().map(|d| &mut d.title))
+                            .on_submit(|s: &mut App, _: &mut rune::Tx| s.open_pr()),
                     ),
-                ),
+                )
+                .child(
+                    field("pr-body", "What it says", l).child(
+                        text_input(&d.body, theme::ROW)
+                            .key("pr-body-in")
+                            .label("What it says")
+                            .color(l.t.ink)
+                            .w_full()
+                            .wrap()
+                            .min_h(160.0)
+                            .max_h(420.0)
+                            .on_edit_opt(|s: &mut App| s.panel.draft.as_mut().map(|d| &mut d.body)),
+                    ),
+                )
+                .child(row().child(
+                    button("pr-open", if app.panel.busy { "Opening" } else { "Open pull request" }, true, l).on_press(App::open_pr),
+                )),
         );
     }
     if !some {
@@ -287,7 +288,12 @@ fn pull(p: &Value, l: &Look) -> El {
         list = list.child(check(i, &Item { number: 0, stand, words: s(c, "name").to_owned(), url: s(c, "url").to_owned() }, &time, l));
     }
     c = c.child(list);
-    let notes = p.get("threads").and_then(Value::as_array).into_iter().flatten().chain(p.get("notes").and_then(Value::as_array).into_iter().flatten());
+    let notes = p
+        .get("threads")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .chain(p.get("notes").and_then(Value::as_array).into_iter().flatten());
     for (i, x) in notes.take(20).enumerate() {
         let first = x.pointer("/comments/0").unwrap_or(x);
         let (who, body) = (s(first, "author"), s(first, "body"));

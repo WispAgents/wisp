@@ -31,6 +31,23 @@ pub enum For {
     Draft(String),
     /// a pull request on its way out
     Shipped(String),
+    /// what the wisp found for this question (⌘K)
+    Found(String),
+    /// a crew member was changed, or came
+    CrewMoved,
+    Joined,
+    /// who wakes whom
+    Hands,
+    Machines,
+    /// this machine is awake
+    Awake(String),
+    Plans,
+    /// words to put on the clipboard
+    Copied,
+    Settings,
+    Issues,
+    /// a file on its way up: the draft it belongs to and its number
+    Uploaded(String, u64),
     /// nothing to do but say so
     Said(String),
     Other,
@@ -46,9 +63,17 @@ pub enum News {
     Answer(For, Result<Value, String>),
 }
 
+/// Where a file's bytes are: read on the link's own thread, never the window's.
+#[derive(Debug, Clone)]
+pub enum Bytes {
+    File(std::path::PathBuf),
+    Here(Vec<u8>),
+}
+
 enum In {
     Watch(String, bool),
     Cmd(String, Value, For),
+    Upload { name: String, mime: String, from: Bytes, why: For },
     Chunk(u64, Vec<u8>),
     Ended(u64),
 }
@@ -130,6 +155,11 @@ impl Link {
         let _ = self.tx.send(In::Watch(topic, on));
     }
 
+    /// Sends a file's bytes up; a prompt then names it by the id that comes back.
+    pub fn upload(&self, name: String, mime: String, from: Bytes, why: For) {
+        let _ = self.tx.send(In::Upload { name, mime, from, why });
+    }
+
     pub fn cmd(&self, cmd: &str, args: Value, why: For) {
         let _ = self.tx.send(In::Cmd(cmd.to_owned(), args, why));
     }
@@ -197,6 +227,7 @@ impl Wire {
                 Ok(In::Watch(topic, true)) => self.step(Input::Subscribe { topic, passive: false }),
                 Ok(In::Watch(topic, false)) => self.step(Input::Unsubscribe { topic, passive: false }),
                 Ok(In::Cmd(cmd, args, why)) => self.cmd(cmd, args, why),
+                Ok(In::Upload { name, mime, from, why }) => self.upload(name, mime, from, why),
                 Ok(In::Chunk(n, bytes)) if n == self.stream => {
                     for e in self.parser.push(&bytes) {
                         if let Some((id, messages)) = decode_frame(&e) {
@@ -256,6 +287,43 @@ impl Wire {
                 }
             }
             let _ = tx.send(In::Ended(n));
+        });
+    }
+
+    fn upload(&self, name: String, mime: String, from: Bytes, why: For) {
+        let (agent, out, url) = (self.agent.clone(), self.out.clone(), format!("{}/api/uploads", self.url));
+        std::thread::spawn(move || {
+            let bytes = match from {
+                Bytes::Here(b) => Ok(b),
+                Bytes::File(p) => std::fs::read(&p).map_err(|_| format!("{name} couldn't be read.")),
+            };
+            let answer = bytes.and_then(|b| {
+                let r = agent
+                    .post(&url)
+                    .query("name", &name)
+                    .query("type", &mime)
+                    .header("content-type", "application/octet-stream")
+                    .config()
+                    .timeout_global(Some(Duration::from_secs(300)))
+                    .build()
+                    .send(&b[..]);
+                match r {
+                    Err(_) => Err("wisp isn't answering.".to_owned()),
+                    Ok(mut res) => {
+                        let ok = res.status().is_success();
+                        match res.body_mut().read_json::<Value>() {
+                            Ok(v) if ok => Ok(v),
+                            Ok(v) => Err(["/error/message", "/message", "/error"]
+                                .iter()
+                                .find_map(|k| v.pointer(k).and_then(Value::as_str))
+                                .unwrap_or("That file couldn't be attached.")
+                                .to_owned()),
+                            Err(_) => Err("That file couldn't be attached.".to_owned()),
+                        }
+                    }
+                }
+            });
+            put(&out, News::Answer(why, answer));
         });
     }
 

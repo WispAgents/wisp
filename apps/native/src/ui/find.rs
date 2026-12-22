@@ -1,0 +1,84 @@
+//! Search, over whatever page you're on.
+
+use rune::{El, col, el, row, text, text_input};
+
+use super::{Look, dot, ic};
+use crate::icons;
+use crate::state::{App, Page};
+use crate::theme;
+
+pub fn view(app: &App, l: &Look) -> El {
+    let Some(f) = &app.find else { return el() };
+    let w = (l.width - 32.0).min(620.0);
+    let mut c = col()
+        .key("find")
+        .role("dialog")
+        .label("Search")
+        .w(w)
+        .max_h(l.height * 0.7)
+        .radius(14.0)
+        .fill(l.t.bg)
+        .border(1.0, l.t.line)
+        .shadow(16.0, 60.0, l.t.shade)
+        .child(
+            row().w_full().h(54.0).px(18.0).gap(12.0).center_y().child(ic(&icons::SEARCH, 17.0, l.t.mut_)).child(
+                text_input(&f.q, theme::BODY)
+                    .key("find-in")
+                    .label("Search")
+                    .placeholder("Search tasks, the crew and pages", l.t.mut_)
+                    .color(l.t.ink)
+                    .grow(1.0)
+                    .on_edit_opt(|s: &mut App| s.find.as_mut().map(|f| &mut f.q))
+                    .on_input_change(|s: &mut App, _: &mut rune::Tx| s.typed()),
+            ),
+        );
+    let typed = !f.q.text.trim().is_empty();
+    if typed || !f.hits.is_empty() {
+        let mut list = col().key("hits").w_full().padding(6.0).scroll(rune::ScrollSpec::default());
+        if f.hits.is_empty() {
+            list = list.child(text("Nothing by those words").font(theme::ROW).color(l.t.mut_).px(12.0).py(10.0));
+        }
+        for (i, h) in f.hits.iter().enumerate() {
+            let mark = match &h.to {
+                Page::Task(id) => app.task(id).map_or_else(|| super::mark(l.t.line), |t| dot(t, l)),
+                Page::Member(id) => app.member(id).map_or_else(el, |m| super::crew::face(m, 18.0)),
+                Page::Settings => ic(&icons::GEAR, 15.0, l.t.mut_),
+                Page::Home => ic(&icons::HOME, 15.0, l.t.mut_),
+                Page::New => ic(&icons::EDIT, 15.0, l.t.mut_),
+                _ => ic(&icons::CHEV, 13.0, l.t.mut_),
+            };
+            let mut r = row()
+                .key(format!("hit-{i}"))
+                .role("button")
+                .label(h.title.clone())
+                .w_full()
+                .h(38.0)
+                .px(12.0)
+                .gap(12.0)
+                .center_y()
+                .radius(8.0)
+                .hover_fill(l.t.hov)
+                .child(el().size(18.0, 18.0).center().child(mark))
+                .child(text(h.title.clone()).font(theme::ROW).color(l.t.ink).max_w(w * 0.6).truncate())
+                .child(text(h.under.clone()).font(theme::SMALL).color(l.t.mut_).grow(1.0).truncate());
+            if i == f.at {
+                r = r.fill(l.t.hov);
+            }
+            list = list.child(r.on_press(move |s: &mut App, tx: &mut rune::Tx| s.pick_find(i, tx)));
+        }
+        c = c.child(el().w_full().h(1.0).fill(l.t.line)).child(list);
+    }
+    el().key("find-over")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .child(
+            el().key("find-veil")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(rune::Color::BLACK.alpha(0.3))
+                .on_press(|s: &mut App| s.find = None),
+        )
+        .child(row().absolute(0.0, (l.height * 0.14).max(l.top + 12.0)).w_full().justify_center().child(c))
+}

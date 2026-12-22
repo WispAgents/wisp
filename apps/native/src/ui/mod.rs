@@ -1,10 +1,13 @@
 //! The screens. Each takes the state and returns what to draw; every number is the mock's.
 
 pub mod blocks;
+pub mod crew;
+pub mod find;
 pub mod home;
 pub mod lists;
 pub mod panel;
 pub mod prompt;
+pub mod settings;
 pub mod side;
 pub mod task;
 pub mod work;
@@ -45,11 +48,22 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Page::Home => home::view(app, &look),
         Page::New => home::new_task(app, &look),
         Page::Task(id) => task::view(app, id, &look),
-        Page::Crew => lists::crew(app, &look),
+        Page::Crew => crew::view(app, &look),
+        Page::Member(id) => crew::member(app, id, &look),
+        Page::Scheduled => lists::scheduled(app, &look),
+        Page::Settings => settings::view(app, &look),
         Page::Later => lists::later(app, &look),
         Page::Settled => lists::settled(app, &look),
     };
-    let mut root = el().w_full().h_full().fill(t.bg);
+    let mut root = el()
+        .w_full()
+        .h_full()
+        .fill(t.bg)
+        // a file dropped or pasted anywhere goes with the prompt that's open
+        .on_drop_files(|s: &mut App, paths: &[std::path::PathBuf], _: &mut rune::Tx| s.attach_paths(paths))
+        .on_paste_content(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| {
+            s.pasted(c);
+        });
     if !phone {
         root = root.child(side::view(app, &look));
     }
@@ -65,10 +79,36 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         );
         root = root.child(side::view(app, &look).absolute(0.0, 0.0));
     }
+    if let Some(id) = &app.back {
+        root = root.child(scrim(|s: &mut App| s.back = None)).child(back_menu(id, &look));
+    }
+    if app.find.is_some() {
+        root = root.child(find::view(app, &look));
+    }
     if let Some(toast) = &app.toast {
         root = root.child(toast_view(toast, &look));
     }
     root
+}
+
+/// Catches the press that closes what's open over the page.
+pub fn scrim(close: impl Fn(&mut App) + 'static) -> El {
+    el().key("scrim").absolute(0.0, 0.0).w_full().h_full().on_press(move |s: &mut App| close(s))
+}
+
+/// A small list over the page.
+pub fn menu(key: &str, w: f32, l: &Look) -> El {
+    col().key(key).role("menu").w(w).padding(6.0).radius(12.0).fill(l.t.bg).border(1.0, l.t.line).shadow(12.0, 36.0, l.t.shade)
+}
+
+/// When a task saved for later comes back.
+fn back_menu(id: &str, l: &Look) -> El {
+    let mut m = menu("back-menu", 210.0, l).child(text("Bring it back").font(theme::SMALL_B).color(l.t.mut_).px(10.0).py(6.0));
+    for (i, (b, name)) in crate::clock::BACKS.iter().enumerate() {
+        let (id, b) = (id.to_owned(), *b);
+        m = m.child(prompt::option(&format!("back-{i}"), name, None, false, l).on_press(move |s: &mut App| s.park(&id, b)));
+    }
+    m.anchored(format!("later-{id}"), rune::Side::Top, rune::Align::Start, 6.0)
 }
 
 fn toast_view(toast: &crate::state::Toast, l: &Look) -> El {
@@ -153,7 +193,7 @@ pub fn ring(size: f32, l: &Look) -> El {
     el().size(size, size).child(ic(&icons::RING, size, l.t.run).key("ring").sequence(Sequence::new(&TURN).repeating().fps(24.0)))
 }
 
-fn mark(c: rune::Color) -> El {
+pub fn mark(c: rune::Color) -> El {
     el().size(12.0, 12.0).center().child(el().size(8.0, 8.0).radius(4.0).fill(c))
 }
 

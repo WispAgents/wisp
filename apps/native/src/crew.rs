@@ -1,0 +1,211 @@
+//! The crew: what each member is doing, in the words a person would use. Their jobs are ordinary tasks.
+
+use serde_json::{Value, json};
+use wisp_view::model::s;
+use wisp_view::sections::Section;
+
+use crate::link::For;
+use crate::state::App;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Doing {
+    Asks,
+    Works,
+    Done,
+    Free,
+    Paused,
+}
+
+/// A member's page's form: everything you can change about them.
+#[derive(Debug, Default)]
+pub struct Form {
+    /// empty: a new member
+    pub id: String,
+    pub name: rune::TextEdit,
+    pub role: rune::TextEdit,
+    pub brief: rune::TextEdit,
+    pub cron: rune::TextEdit,
+}
+
+impl Form {
+    pub fn of(m: &Value) -> Self {
+        let e = |k: &str| rune::TextEdit::new(s(m, k));
+        Self { id: s(m, "id").to_owned(), name: e("name"), role: e("role"), brief: e("brief"), cron: e("cron") }
+    }
+}
+
+impl App {
+    pub fn member(&self, id: &str) -> Option<&Value> {
+        self.crew.iter().find(|m| s(m, "id") == id)
+    }
+
+    /// Their tasks that aren't put away, what asks you first.
+    pub fn jobs(&self, id: &str) -> Vec<(&String, &Value)> {
+        let mut v: Vec<(&String, &Value)> = self
+            .tasks
+            .rows
+            .iter()
+            .filter(|(_, t)| of(t) == id)
+            .filter(|(_, t)| !matches!(Section::of(t), Section::Done | Section::Archived | Section::Later))
+            .collect();
+        v.sort_by_key(|(_, t)| (rank(t), std::cmp::Reverse(wisp_view::model::updated(t))));
+        v
+    }
+
+    /// What they're at, the task it's about, and it in a line.
+    pub fn doing<'a>(&'a self, m: &'a Value) -> (Doing, Option<&'a String>, String) {
+        if let Some((id, t)) = self.jobs(s(m, "id")).first() {
+            let line = |k: &str| crate::ui::home::first_line(s(t, k));
+            return match rank(t) {
+                Doing::Asks => (Doing::Asks, Some(id), crate::ui::home::asks(t)),
+                Doing::Works => (Doing::Works, Some(id), if line("live").is_empty() { "Starting".to_owned() } else { line("live") }),
+                d => (d, Some(id), if line("preview").is_empty() { s(t, "title").to_owned() } else { line("preview") }),
+            };
+        }
+        if m.get("paused") == Some(&Value::Bool(true)) {
+            return (Doing::Paused, None, "Paused".to_owned());
+        }
+        let last = m.get("log").and_then(Value::as_array).and_then(|l| l.iter().max_by_key(|x| x.get("at").and_then(Value::as_i64)));
+        let said = last.map_or_else(
+            || "No jobs yet".to_owned(),
+            |x| format!("{}, {}", log_line(x), crate::ui::ago(x.get("at").and_then(Value::as_i64).unwrap_or(0))),
+        );
+        (Doing::Free, None, said)
+    }
+
+    pub fn pause_member(&mut self, id: &str) {
+        let on = self.member(id).is_some_and(|m| m.get("paused") == Some(&Value::Bool(true)));
+        if let Some(m) = self.crew.iter_mut().find(|m| s(m, "id") == id).and_then(Value::as_object_mut) {
+            m.insert("paused".to_owned(), json!(!on));
+        }
+        self.link.cmd("crew.update", json!({ "id": id, "paused": !on }), For::CrewMoved);
+    }
+
+    pub fn save_member(&mut self) {
+        let Some(f) = &self.form else { return };
+        let (name, id) = (f.name.text.trim().to_owned(), f.id.clone());
+        if name.is_empty() {
+            self.say("Give them a name first".to_owned());
+            return;
+        }
+        let mut b = json!({ "name": name, "role": f.role.text.trim(), "brief": f.brief.text.trim(), "cron": f.cron.text.trim() });
+        if id.is_empty() {
+            b["agent"] = json!(self.pick.agent);
+            b["model"] = json!(self.pick.model);
+            if let Some(p) = self.tasks.projects.list.iter().find(|p| p.id == self.pick.project) {
+                b["cwd"] = json!(p.path);
+            }
+            b["checkin"] = json!(false);
+            self.link.cmd("crew.create", b, For::Joined);
+        } else {
+            b["id"] = json!(id);
+            self.link.cmd("crew.update", b, For::Joined);
+        }
+    }
+}
+
+/// The member whose job this is, or "".
+pub fn of(t: &Value) -> &str {
+    ["/ext/wisp.crew/id", "/crew/id"].iter().find_map(|k| t.pointer(k).and_then(Value::as_str)).unwrap_or_default()
+}
+
+fn rank(t: &Value) -> Doing {
+    match s(t, "state") {
+        "waiting" | "asking" | "error" => Doing::Asks,
+        "running" | "starting" | "queued" => Doing::Works,
+        _ => Doing::Done,
+    }
+}
+
+pub fn log_line(x: &Value) -> String {
+    let sum = crate::ui::home::first_line(s(x, "summary"));
+    if sum.is_empty() { s(x, "title").to_owned() } else { sum }
+}
+
+/// When their work starts, from their schedule and what wakes them.
+pub fn starts(m: &Value) -> String {
+    let cron = s(m, "cron");
+    if !cron.is_empty() {
+        return cron_said(cron);
+    }
+    let on: Vec<&str> = m.get("on").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+    if on.is_empty() { "Only when asked".to_owned() } else { format!("On {}", on.join(", ")) }
+}
+
+/// The usual schedules in words; any other as it's written.
+pub fn cron_said(c: &str) -> String {
+    const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    let p: Vec<&str> = c.split_whitespace().collect();
+    let num = |x: &str| x.parse::<u32>().ok();
+    let [m, h, dom, mon, dow] = p[..] else { return c.to_owned() };
+    match (num(m), num(h), dom, mon, dow) {
+        (Some(m), Some(h), "*", "*", "*") => format!("Every day at {h}:{m:02}"),
+        (Some(m), Some(h), "*", "*", "1-5") => format!("Every weekday at {h}:{m:02}"),
+        (Some(m), Some(h), "*", "*", d) if num(d).is_some_and(|d| d < 8) => {
+            format!("Every {} at {h}:{m:02}", DAYS[num(d).unwrap_or(0) as usize % 7])
+        }
+        (Some(0), None, "*", "*", "*") if h == "*" => "Every hour".to_owned(),
+        (None, None, "*", "*", "*") if h == "*" && m.starts_with("*/") => format!("Every {} minutes", &m[2..]),
+        _ => c.to_owned(),
+    }
+}
+
+/// The map's columns: who gets work goes to the right of who gives it. Members in no hand-over are left out of it.
+pub fn map(edges: &[(String, String)]) -> Vec<(String, usize, usize)> {
+    let mut ids: Vec<&String> = Vec::new();
+    for (a, b) in edges {
+        for x in [a, b] {
+            if !ids.contains(&x) {
+                ids.push(x);
+            }
+        }
+    }
+    let mut depth: Vec<usize> = vec![0; ids.len()];
+    let at = |x: &String| ids.iter().position(|y| *y == x).unwrap_or(0);
+    // as many passes as there are members settle any chain; a loop stops there too
+    for _ in 0..ids.len() {
+        for (a, b) in edges {
+            let want = depth[at(a)] + 1;
+            if depth[at(b)] < want && want < ids.len() {
+                depth[at(b)] = want;
+            }
+        }
+    }
+    // one chain a row: a member goes on its giver's row when that place is free
+    let mut out: Vec<(String, usize, usize)> = Vec::new();
+    let mut order: Vec<usize> = (0..ids.len()).collect();
+    order.sort_by_key(|i| depth[*i]);
+    for i in order {
+        let from = edges.iter().find(|(_, b)| b == ids[i]).and_then(|(a, _)| out.iter().find(|x| x.0 == *a)).map(|x| x.2);
+        let free = |r: usize| !out.iter().any(|x| x.1 == depth[i] && x.2 == r);
+        let start = from.unwrap_or(0);
+        let row = (start..=start + ids.len()).find(|r| free(*r)).unwrap_or(start);
+        out.push((ids[i].clone(), depth[i], row));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cron_said, map};
+
+    #[test]
+    fn a_schedule_is_said_in_words() {
+        assert_eq!(cron_said("0 2 * * *"), "Every day at 2:00");
+        assert_eq!(cron_said("0 9 * * 1"), "Every Monday at 9:00");
+        assert_eq!(cron_said("30 8 * * 1-5"), "Every weekday at 8:30");
+        assert_eq!(cron_said("*/30 * * * *"), "Every 30 minutes");
+        assert_eq!(cron_said("0 * * * *"), "Every hour");
+        assert_eq!(cron_said("5 4 1 * *"), "5 4 1 * *");
+    }
+
+    #[test]
+    fn the_map_reads_left_to_right_one_chain_a_row() {
+        let e = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+        let m = map(&[e("nightly", "reviewer"), e("reviewer", "fixer"), e("release", "docs")]);
+        let at = |id: &str| m.iter().find(|x| x.0 == id).map(|x| (x.1, x.2)).unwrap();
+        assert_eq!([at("nightly"), at("reviewer"), at("fixer")], [(0, 0), (1, 0), (2, 0)]);
+        assert_eq!([at("release"), at("docs")], [(0, 1), (1, 1)]);
+        assert_eq!(map(&[e("a", "b"), e("b", "a")]).len(), 2, "a loop is still drawn");
+    }
+}

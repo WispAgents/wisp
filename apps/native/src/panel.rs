@@ -188,12 +188,12 @@ impl App {
         match tab {
             Tab::Changes => {
                 let Some((path, base)) = self.work() else { return };
-                self.link.cmd("git.changes", json!({ "path": path, "base": base, "rowsMax": ROWS, "inline": true }), For::Files(id));
+                self.on(&id).cmd("git.changes", json!({ "path": path, "base": base, "rowsMax": ROWS, "inline": true }), For::Files(id));
             }
             Tab::Ship if ship_items(t).is_empty() => {
-                self.link.cmd("ship.view", json!({ "session": id }), For::Draft(id));
+                self.on(&id).cmd("ship.view", json!({ "session": id }), For::Draft(id));
             }
-            Tab::Ship => self.link.cmd("ship.details", json!({ "session": id }), For::Prs(id)),
+            Tab::Ship => self.on(&id).cmd("ship.details", json!({ "session": id }), For::Prs(id)),
         }
         self.panel.busy = true;
         self.panel.seen = now;
@@ -252,7 +252,7 @@ impl App {
             self.panel.open.insert(path.clone());
             if held && let Some((dir, base)) = self.work() {
                 let id = self.draft_key().to_owned();
-                self.link.cmd("git.changes", json!({ "path": dir, "base": base, "only": [path], "inline": true }), For::File(id));
+                self.on(&id).cmd("git.changes", json!({ "path": dir, "base": base, "only": [path], "inline": true }), For::File(id));
             }
         }
         self.panel.lay();
@@ -266,18 +266,18 @@ impl App {
             return;
         }
         self.panel.busy = true;
-        self.link.cmd("ship.ship", json!({ "session": id, "title": title, "body": d.body.text }), For::Shipped(id));
+        self.on(&id).cmd("ship.ship", json!({ "session": id, "title": title, "body": d.body.text }), For::Shipped(id));
     }
 
     pub fn merge(&mut self, id: &str) {
-        self.link.cmd("ship.merge", json!({ "session": id }), For::Said("Merged".to_owned()));
+        self.on(id).cmd("ship.merge", json!({ "session": id }), For::Said("Merged".to_owned()));
         self.say("Merging".to_owned());
     }
 
     /// Asks the task's agent to fix what stops its pull request.
     pub fn fix(&mut self, id: &str, number: i64, conflict: bool) {
         if conflict {
-            self.link.cmd("ship.fix_conflicts", json!({ "session": id }), For::Other);
+            self.on(id).cmd("ship.fix_conflicts", json!({ "session": id }), For::Other);
         } else {
             self.answer(id, None, &format!("Fix the failing checks on pull request #{number}, then push."));
         }
@@ -370,7 +370,10 @@ mod tests {
         let t = json!({ "pr": pr(1, "MERGED", 3, 0, 0), "prs": [{ "repo": "a", "pr": pr(1, "MERGED", 3, 0, 0) }, { "repo": "b", "pr": pr(2, "OPEN", 5, 0, 3) }],
             "runs": [{ "workflow": "Deploy", "status": "completed", "conclusion": "failure", "url": "r" }] });
         let got = ship_items(&t);
-        assert_eq!(got.iter().map(|i| i.words.as_str()).collect::<Vec<_>>(), ["Deploy failed", "Checks are running, 5 of 8 passed", "Merged"]);
+        assert_eq!(
+            got.iter().map(|i| i.words.as_str()).collect::<Vec<_>>(),
+            ["Deploy failed", "Checks are running, 5 of 8 passed", "Merged"]
+        );
     }
 
     #[test]

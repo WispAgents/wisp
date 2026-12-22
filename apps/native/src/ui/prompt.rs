@@ -5,6 +5,7 @@ use serde_json::json;
 use wisp_view::model::s;
 
 use super::{COLUMN, Look, ic, icon_button};
+use crate::compose::Place;
 use crate::icons;
 use crate::link::For;
 use crate::state::{App, Page, Pop};
@@ -30,25 +31,17 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let working = app.open.as_ref().is_some_and(|o| o.running().is_some());
     let asked = app.open.as_ref().is_some_and(|o| o.ask().is_some());
     let hint = match (id, asked, working) {
-        (None, ..) => "What should get done?",
+        (None, ..) => match &app.page {
+            Page::Crew => "Give the crew a job. @ picks who",
+            Page::Member(m) => return for_member(app, m, over, l),
+            _ => "What should get done?",
+        },
         (_, true, _) => "Answer in your own words",
         (_, _, true) => "Add something for when it finishes this",
         _ => "Follow up",
     };
-    let empty = app.drafts.get(app.draft_key()).is_none_or(|d| d.text.trim().is_empty());
-    let field = app.drafts.get(app.draft_key()).map(|d| {
-        text_input(d, theme::BODY)
-            .key("prompt")
-            .label(hint)
-            .placeholder(hint, t.mut_)
-            .color(t.ink)
-            .w_full()
-            .wrap()
-            .min_h(24.0)
-            .max_h(200.0)
-            .on_edit_opt(|s: &mut App| s.draft())
-            .on_submit(|s: &mut App, tx: &mut rune::Tx| s.send(tx))
-    });
+    let empty = empty(app);
+    let field = field(app, hint, l);
     let agent = if agent.is_empty() { "Agent".to_owned() } else { agent };
     let shown = if model.is_empty() || model == "Default" {
         agent
@@ -59,7 +52,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     };
     // three names don't fit a phone: the project keeps its own, the agent is its mark and the mode its shield
     let room = !l.phone || id.is_some();
-    let mut bar = row().key("bar").w_full().h(36.0).gap(4.0).center_y().child(picker(
+    let mut bar = row().key("bar").w_full().h(36.0).gap(4.0).center_y().child(plus(l)).child(picker(
         "pick-agent",
         crate::logos::of(&agent_id, t).unwrap_or((&icons::CREW, t.mut_)),
         shown,
@@ -70,20 +63,28 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     if id.is_none() {
         let p = if app.pick.project.is_empty() { "No project".to_owned() } else { app.pick.project.clone() };
         bar = bar.child(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l));
+        let (i, name) = match &app.place {
+            Place::Here => (&icons::PC, "This computer".to_owned()),
+            Place::Far(m) => (&icons::CLOUD, app.place_name(m)),
+            Place::Sandbox => (&icons::CLOUD, "A new sandbox".to_owned()),
+        };
+        bar = bar.child(picker("pick-place", (i, t.mut_), name, room, Pop::Place, l));
+    } else if let Some(m) = id.and_then(|id| app.machine_of(id)).filter(|_| !l.phone) {
+        // a task stays on the computer it started on
+        bar = bar.child(
+            row()
+                .h(32.0)
+                .px(8.0)
+                .gap(7.0)
+                .center_y()
+                .child(ic(&icons::CLOUD, 16.0, t.mut_))
+                .child(text(app.place_name(m)).font(theme::ROW).color(t.mut_)),
+        );
     }
     let mode = pick("mode", &app.pick.mode);
     bar = bar.child(picker("pick-mode", (&icons::SHIELD, t.mut_), mode_name(&mode).to_owned(), room, Pop::Mode, l)).child(el().grow(1.0));
     let stop = working && empty;
-    let go = el()
-        .key("send")
-        .role("button")
-        .label(if stop { "Stop" } else { "Send" })
-        .focusable(true)
-        .size(34.0, 34.0)
-        .radius(17.0)
-        .center()
-        .fill(if empty && !stop { t.line } else { t.ink })
-        .child(ic(if stop { &icons::STOP } else { &icons::UP }, 17.0, if empty && !stop { t.mut_ } else { t.bg }));
+    let go = send_button(stop, empty, l);
     bar = bar.child(match (stop, id) {
         (true, Some(id)) => {
             let id = id.to_owned();
@@ -91,7 +92,63 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         }
         _ => go.on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
     });
-    let mut inside = col()
+    let mut dock = dock(l).children(over);
+    if let Some(p) = app.pop {
+        dock = dock.child(list(app, id, p, l));
+    }
+    if let Some(o) = app.open.as_ref().filter(|_| id.is_some()) {
+        for (item, words, _) in o.queue() {
+            dock = dock.child(waiting(&item, &words, id.unwrap_or_default(), l));
+        }
+    }
+    row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, l)))
+}
+
+fn empty(app: &App) -> bool {
+    let k = app.draft_key();
+    app.drafts.get(k).is_none_or(|d| d.text.trim().is_empty())
+        && app.files.get(k).is_none_or(Vec::is_empty)
+        && (app.starts() || app.extra.goal.as_ref().is_none_or(|g| g.text.trim().is_empty()))
+}
+
+fn field(app: &App, hint: &str, l: &Look) -> Option<El> {
+    app.drafts.get(app.draft_key()).map(|d| {
+        text_input(d, theme::BODY)
+            .key("prompt")
+            .label(hint.to_owned())
+            .placeholder(hint.to_owned(), l.t.mut_)
+            .color(l.t.ink)
+            .w_full()
+            .wrap()
+            .min_h(24.0)
+            .max_h(200.0)
+            .on_edit_opt(|s: &mut App| s.draft())
+            .on_input_paste(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| s.pasted(c))
+            .on_submit(|s: &mut App, tx: &mut rune::Tx| s.send(tx))
+    })
+}
+
+fn send_button(stop: bool, empty: bool, l: &Look) -> El {
+    let t = &l.t;
+    el().key("send")
+        .role("button")
+        .label(if stop { "Stop" } else { "Send" })
+        .focusable(true)
+        .size(34.0, 34.0)
+        .radius(17.0)
+        .center()
+        .fill(if empty && !stop { t.line } else { t.ink })
+        .child(ic(if stop { &icons::STOP } else { &icons::UP }, 17.0, if empty && !stop { t.mut_ } else { t.bg }))
+}
+
+fn dock(l: &Look) -> El {
+    col().w_full().max_w(COLUMN + 48.0).px(if l.phone { 12.0 } else { 24.0 }).pb(if l.phone { 10.0 + l.bottom } else { 20.0 })
+}
+
+/// The box itself: what you type, what goes with it, and the bar.
+fn inside(app: &App, field: Option<El>, bar: El, l: &Look) -> El {
+    let t = &l.t;
+    col()
         .key("box")
         .w_full()
         .pt(12.0)
@@ -102,28 +159,144 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         .radius(16.0)
         .fill(t.up)
         .border(1.0, t.line)
-        .shadow(6.0, 24.0, t.shade);
-    if let Some(f) = field {
-        inside = inside.child(f);
-    }
-    inside = inside.child(bar);
-    let mut dock =
-        col().w_full().max_w(COLUMN + 48.0).px(if l.phone { 12.0 } else { 24.0 }).pb(if l.phone { 10.0 + l.bottom } else { 20.0 });
-    dock = dock.children(over);
-    if let Some(p) = app.pop {
-        dock = dock.child(list(app, id, p, l));
-    }
-    if let Some(o) = app.open.as_ref().filter(|_| id.is_some()) {
-        for (item, words, _) in o.queue() {
-            dock = dock.child(waiting(&item, &words, id.unwrap_or_default(), l));
+        .shadow(6.0, 24.0, t.shade)
+        .children(field)
+        .children(with_it(app, l))
+        .child(bar)
+}
+
+fn plus(l: &Look) -> El {
+    icon_button("plus", &icons::PLUS, "Add files, a goal, helpers", l)
+        .ml(-7.0)
+        .on_press(|s: &mut App| s.pop = if s.pop == Some(Pop::Plus) { None } else { Some(Pop::Plus) })
+}
+
+/// A member's box: the job is theirs, on the agent and in the project they always work with.
+fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
+    let Some(m) = app.member(id) else { return el() };
+    let hint = format!("Give {} a job", s(m, "name"));
+    let Some(field) = field(app, &hint, l) else { return el() };
+    let (agent, model) = app.named(s(m, "agent"), s(m, "model"));
+    let fixed = |i: (&'static Icon, rune::Color), w: String| {
+        row().h(32.0).px(8.0).gap(7.0).center_y().child(ic(i.0, 16.0, i.1)).child(text(w).font(theme::ROW).color(l.t.mut_).truncate())
+    };
+    let logo = crate::logos::of(s(m, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
+    let bar = row()
+        .key("bar")
+        .w_full()
+        .h(36.0)
+        .gap(4.0)
+        .center_y()
+        .child(icon_button("attach", &icons::CLIP, "Attach files", l).ml(-7.0).on_press(|_: &mut App, tx: &mut rune::Tx| pick_files(tx)))
+        .child(fixed(logo, if model.is_empty() { agent } else { format!("{agent}, {model}") }))
+        .child(fixed((&icons::SHIELD, l.t.mut_), mode_name(s(m, "mode")).to_owned()))
+        .child(el().grow(1.0))
+        .child(send_button(false, empty(app), l).on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)));
+    row().key("dock").w_full().justify_center().child(dock(l).children(over).child(inside(app, Some(field), bar, l)))
+}
+
+/// One thing that goes with the prompt, and its way out.
+fn part(key: &str, i: &'static Icon, name: &str, what: El, off: impl Fn(&mut App) + 'static, l: &Look) -> El {
+    row()
+        .key(format!("part-{key}"))
+        .w_full()
+        .min_h(28.0)
+        .gap(9.0)
+        .center_y()
+        .child(ic(i, 16.0, l.t.mut_))
+        .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink_by(0.0))
+        .child(what.grow(1.0).min_w(0.0))
+        .child(
+            icon_button(&format!("off-{key}"), &icons::X, &format!("Remove: {name}"), l)
+                .size(28.0, 28.0)
+                .on_press(move |s: &mut App| off(s)),
+        )
+}
+
+fn with_it(app: &App, l: &Look) -> Vec<El> {
+    let t = &l.t;
+    let mut v = Vec::new();
+    if let Some(files) = app.files.get(app.draft_key()).filter(|f| !f.is_empty()) {
+        let mut r = row().key("files").w_full().gap(6.0).flex_wrap();
+        for f in files {
+            let n = f.n;
+            let mark = if f.sent.is_some() { ic(&icons::CLIP, 14.0, t.mut_) } else { super::ring(12.0, l) };
+            r = r.child(
+                row()
+                    .key(format!("file-{n}"))
+                    .h(30.0)
+                    .pl(10.0)
+                    .pr(4.0)
+                    .gap(7.0)
+                    .center_y()
+                    .radius(8.0)
+                    .fill(t.hov)
+                    .child(mark)
+                    .child(text(f.name.clone()).font(theme::SMALL).color(t.ink).max_w(220.0).truncate())
+                    .child(
+                        el().key("off")
+                            .role("button")
+                            .label(format!("Remove {}", f.name))
+                            .focusable(true)
+                            .size(22.0, 22.0)
+                            .center()
+                            .child(ic(&icons::X, 12.0, t.mut_))
+                            .on_press(move |s: &mut App| s.detach(n)),
+                    ),
+            );
         }
+        v.push(r);
     }
-    row().key("dock").w_full().justify_center().child(dock.child(inside))
+    if let Some(g) = &app.extra.goal {
+        let input = text_input(g, theme::ROW)
+            .key("goal-in")
+            .label("The goal")
+            .placeholder("all tests pass and it works on a phone", t.mut_)
+            .color(t.ink)
+            .on_edit_opt(|s: &mut App| s.extra.goal.as_mut())
+            .on_submit(|s: &mut App, tx: &mut rune::Tx| s.send(tx));
+        v.push(part("goal", &icons::GOAL, "Until", input, |s| s.extra.goal = None, l));
+    }
+    if !app.extra.team.is_empty() {
+        let mut r = row().gap(12.0).center_y();
+        for (a, m) in &app.extra.team {
+            let (agent, model) = app.named(a, m);
+            let logo = crate::logos::of(a, t).unwrap_or((&icons::CREW, t.mut_));
+            let name = if model.is_empty() || model == "Default" { agent } else { model };
+            r = r.child(
+                row().gap(6.0).center_y().child(ic(logo.0, 15.0, logo.1)).child(text(name).font(theme::ROW).color(t.mut_).truncate()),
+            );
+        }
+        v.push(part("team", &icons::HAND, "Can hand work to", r, |s| s.extra.team.clear(), l));
+    }
+    if let Some(at) = app.extra.when.and_then(|b| crate::clock::back_at(b, crate::state::now_ms())) {
+        let said = crate::clock::said(at, crate::state::now_ms());
+        v.push(part(
+            "when",
+            &icons::CLOCK,
+            "Sends",
+            text(crate::compose::lower(&said)).font(theme::ROW).color(t.mut_),
+            |s| s.extra.when = None,
+            l,
+        ));
+    }
+    if app.extra.in_place && app.starts() {
+        v.push(part("tree", &icons::FOLDER, "In the project's own folder", el(), |s| s.extra.in_place = false, l));
+    }
+    v
+}
+
+pub fn pick_files(tx: &mut rune::Tx) {
+    tx.open_files(rune::FileDialogOptions::default(), |s: &mut App, r, _: &mut rune::Tx| {
+        if let Ok(Some(paths)) = r {
+            s.attach_paths(&paths);
+        }
+    });
 }
 
 /// A message sent while the agent works: it goes next, or now.
 fn waiting(item: &str, words: &str, id: &str, l: &Look) -> El {
-    let args = json!({ "id": id, "itemId": item });
+    let (args, task) = (json!({ "id": id, "itemId": item }), id.to_owned());
     row()
         .key(format!("next-{item}"))
         .w_full()
@@ -134,8 +307,9 @@ fn waiting(item: &str, words: &str, id: &str, l: &Look) -> El {
         .child(text("Next").font(theme::SMALL_B).color(l.t.mut_))
         .child(text(super::home::first_line(words)).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
         .child({
-            let gone = args.clone();
-            icon_button("drop", &icons::X, "Don't send it", l).on_press(move |s: &mut App| s.link.cmd("runtime.queue.cancel", gone.clone(), For::Other))
+            let (gone, task) = (args.clone(), id.to_owned());
+            icon_button("drop", &icons::X, "Don't send it", l)
+                .on_press(move |s: &mut App| s.on(&task).cmd("runtime.queue.cancel", gone.clone(), For::Other))
         })
         .child(
             text("Send now")
@@ -144,7 +318,7 @@ fn waiting(item: &str, words: &str, id: &str, l: &Look) -> El {
                 .focusable(true)
                 .font(theme::SMALL_B)
                 .color(l.t.ink)
-                .on_press(move |s: &mut App| s.link.cmd("runtime.queue.sendNow", args.clone(), For::Other)),
+                .on_press(move |s: &mut App| s.on(&task).cmd("runtime.queue.sendNow", args.clone(), For::Other)),
         )
 }
 
@@ -194,7 +368,7 @@ fn list(app: &App, id: Option<&str>, pop: Pop, l: &Look) -> El {
                     c = c.child(option(&format!("{}:{m}", a.id), name, None, picked, l).on_press(move |s: &mut App| {
                         s.pop = None;
                         if let Some(id) = &on {
-                            s.link.cmd("runtime.setAgent", json!({ "id": id, "agent": agent, "model": model }), For::Other);
+                            s.on(id).cmd("runtime.setAgent", json!({ "id": id, "agent": agent, "model": model }), For::Other);
                         } else {
                             s.pick.agent.clone_from(&agent);
                             s.pick.model.clone_from(&model);
@@ -210,7 +384,7 @@ fn list(app: &App, id: Option<&str>, pop: Pop, l: &Look) -> El {
                 c = c.child(option(m, name, Some(says), now == m, l).on_press(move |s: &mut App| {
                     s.pop = None;
                     if let Some(id) = &on {
-                        s.link.cmd("runtime.setMode", json!({ "id": id, "mode": m }), For::Other);
+                        s.on(id).cmd("runtime.setMode", json!({ "id": id, "mode": m }), For::Other);
                     } else {
                         m.clone_into(&mut s.pick.mode);
                     }
@@ -218,19 +392,164 @@ fn list(app: &App, id: Option<&str>, pop: Pop, l: &Look) -> El {
             }
         }
         Pop::Project => {
-            for p in app.tasks.projects.names() {
-                let name = p.clone();
-                c = c.child(option(&p, &p, None, app.pick.project == p, l).on_press(move |s: &mut App| {
+            for p in &app.projects().list {
+                let name = p.id.clone();
+                c = c.child(option(&p.id, &p.id, None, app.pick.project == p.id, l).on_press(move |s: &mut App| {
                     s.pop = None;
                     s.pick.project.clone_from(&name);
                 }));
             }
+            c = c.child(option("no-project", "No project", Some("In a folder of its own"), app.pick.project.is_empty(), l).on_press(
+                |s: &mut App| {
+                    s.pop = None;
+                    s.pick.project.clear();
+                },
+            ));
+        }
+        Pop::Place => c = places(app, c, l),
+        Pop::Plus => c = pluses(app, id, c, l),
+        Pop::Team => c = who_helps(app, c, l),
+        Pop::When => c = whens(app, c, l),
+        Pop::Issue => c = issues(app, c, l),
+    }
+    c
+}
+
+/// The agents a task may hand work to.
+fn who_helps(app: &App, mut c: El, l: &Look) -> El {
+    c = c.child(text("Who can help").font(theme::SMALL_B).color(l.t.mut_).px(10.0).py(6.0));
+    for a in &app.agents {
+        for (m, name) in &a.models {
+            let who = (a.id.clone(), m.clone());
+            let on = app.extra.team.contains(&who);
+            c = c.child(
+                option(&format!("team-{}:{m}", a.id), &format!("{}, {name}", a.name), None, on, l)
+                    .on_press(move |s: &mut App| if on { s.extra.team.retain(|x| *x != who) } else { s.extra.team.push(who.clone()) }),
+            );
         }
     }
     c
 }
 
-fn option(key: &str, name: &str, says: Option<&str>, picked: bool, l: &Look) -> El {
+/// When it goes.
+fn whens(app: &App, mut c: El, l: &Look) -> El {
+    c = c.child(text("Send it").font(theme::SMALL_B).color(l.t.mut_).px(10.0).py(6.0));
+    for (i, (b, name)) in crate::clock::BACKS.iter().take(3).enumerate() {
+        let b = *b;
+        let says = crate::clock::back_at(b, crate::state::now_ms()).map(|at| crate::clock::said(at, crate::state::now_ms()));
+        c = c.child(option(&format!("when-{i}"), name, says.as_deref(), app.extra.when == Some(b), l).on_press(move |s: &mut App| {
+            s.pop = None;
+            s.extra.when = Some(b);
+        }));
+    }
+    c
+}
+
+/// The project's open issues.
+fn issues(app: &App, mut c: El, l: &Look) -> El {
+    if app.issues.is_empty() {
+        c = c.child(text(app.issues_say.clone()).font(theme::ROW).color(l.t.mut_).wrap().w_full().px(10.0).py(8.0));
+    }
+    for (i, x) in app.issues.iter().enumerate().take(60) {
+        c = c.child(
+            option(&format!("issue-{i}"), s(x, "title"), Some(s(x, "reference")), false, l)
+                .on_press(move |s: &mut App, tx: &mut rune::Tx| s.from_issue(i, tx)),
+        );
+    }
+    c
+}
+
+/// Where a new task runs: here, one of your computers, or a sandbox.
+fn places(app: &App, c: El, l: &Look) -> El {
+    let busy = app.list(wisp_view::sections::Section::Working).len();
+    let says = match busy {
+        0 => "Free".to_owned(),
+        1 => "1 task working".to_owned(),
+        n => format!("{n} tasks working"),
+    };
+    let mut c = c.child(text("Where it runs").font(theme::SMALL_B).color(l.t.mut_).px(10.0).py(6.0)).child(
+        option("place-here", "This computer", Some(&says), app.place == Place::Here, l).on_press(|s: &mut App| s.pick_place(Place::Here)),
+    );
+    for m in &app.machines {
+        // a sandbox belongs to the task it was made for
+        if s(m, "kind") == "sandbox" {
+            continue;
+        }
+        let id = s(m, "id").to_owned();
+        let says = match s(m, "state") {
+            "online" => match m.get("working").and_then(serde_json::Value::as_i64).unwrap_or(0) {
+                0 => "Free".to_owned(),
+                1 => "1 task working".to_owned(),
+                n => format!("{n} tasks working"),
+            },
+            "asleep" => "Asleep, picking it wakes it".to_owned(),
+            "connecting" | "reconnecting" => "Connecting".to_owned(),
+            _ => "Not connected".to_owned(),
+        };
+        let place = Place::Far(id.clone());
+        c = c.child(
+            option(&format!("place-{id}"), s(m, "name"), Some(&says), app.place == place, l)
+                .on_press(move |s: &mut App| s.pick_place(place.clone())),
+        );
+    }
+    c.child(
+        option("place-sandbox", "A new sandbox", Some("Nothing it does touches your computers"), app.place == Place::Sandbox, l)
+            .on_press(|s: &mut App| s.pick_place(Place::Sandbox)),
+    )
+}
+
+/// What can go with a prompt.
+fn pluses(app: &App, id: Option<&str>, c: El, l: &Look) -> El {
+    let x = &app.extra;
+    let mut c = c
+        .child(with_icon(&icons::CLIP, option("add-files", "Attach files", Some("Or drop them on the window"), false, l), l).on_press(
+            |s: &mut App, tx: &mut rune::Tx| {
+                s.pop = None;
+                pick_files(tx);
+            },
+        ))
+        .child(
+            with_icon(&icons::GOAL, option("add-goal", "Set a goal", Some("Keeps going until it holds"), x.goal.is_some(), l), l).on_press(
+                |s: &mut App, tx: &mut rune::Tx| {
+                    s.pop = None;
+                    s.extra.goal = if s.extra.goal.is_some() { None } else { Some(rune::TextEdit::new("")) };
+                    tx.focus_when_shown("goal-in", false);
+                },
+            ),
+        )
+        .child(
+            with_icon(&icons::HAND, option("add-team", "Delegate", Some("Let it hand parts to other agents"), !x.team.is_empty(), l), l)
+                .on_press(|s: &mut App| s.pop = Some(Pop::Team)),
+        );
+    if id.is_none() {
+        c = c.child(
+            with_icon(&icons::BRANCH, option("add-tree", "Own worktree", Some("Your files stay as they are"), !x.in_place, l), l)
+                .on_press(|s: &mut App| s.extra.in_place = !s.extra.in_place),
+        );
+    }
+    c = c.child(
+        with_icon(&icons::CLOCK, option("add-when", "Send it later", Some("Pick a time"), x.when.is_some(), l), l)
+            .on_press(|s: &mut App| s.pop = Some(Pop::When)),
+    );
+    if id.is_none() {
+        c = c.child(
+            with_icon(&icons::LATER, option("add-issue", "From an issue", Some("One of this project's on GitHub"), false, l), l).on_press(
+                |s: &mut App| {
+                    s.pop = Some(Pop::Issue);
+                    s.read_issues();
+                },
+            ),
+        );
+    }
+    c
+}
+
+/// An option with its mark in front.
+fn with_icon(i: &'static Icon, r: El, l: &Look) -> El {
+    r.pl(38.0).child(ic(i, 16.0, l.t.mut_).absolute(12.0, 14.0))
+}
+
+pub fn option(key: &str, name: &str, says: Option<&str>, picked: bool, l: &Look) -> El {
     let mut w = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::ROW).color(l.t.ink).truncate());
     if let Some(x) = says {
         w = w.child(text(x.to_owned()).font(theme::SMALL).color(l.t.mut_).truncate());

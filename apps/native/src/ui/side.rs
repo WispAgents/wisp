@@ -35,7 +35,7 @@ fn place(key: &'static str, i: &'static Icon, label: &str, on: bool, tail: Optio
 }
 
 pub fn view(app: &App, l: &Look) -> El {
-    let need = asking(app);
+    let need = super::home::needs(app).len();
     let count = (need > 0).then(|| text(need.to_string()).font(theme::SMALL_B).color(l.t.ask));
     let later = app.list(Section::Later).len();
     let row_h = if l.phone { 46.0 } else { TASK_H };
@@ -48,8 +48,19 @@ pub fn view(app: &App, l: &Look) -> El {
                 tx.focus("prompt", false);
             },
         ))
+        .child(
+            place("go-find", &icons::SEARCH, "Search", app.find.is_some(), (!l.phone).then(|| key_hint("\u{2318}K", l)), l)
+                .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_find(tx)),
+        )
         .child(place("go-home", &icons::HOME, "Home", app.page == Page::Home, count, l).on_press(|s: &mut App| s.go(Page::Home)))
-        .child(place("go-crew", &icons::CREW, "Crew", app.page == Page::Crew, None, l).on_press(|s: &mut App| s.go(Page::Crew)));
+        .child(
+            place("go-crew", &icons::CREW, "Crew", matches!(app.page, Page::Crew | Page::Member(_)), faces(app), l)
+                .on_press(|s: &mut App| s.go(Page::Crew)),
+        )
+        .child(
+            place("go-scheduled", &icons::CLOCK, "Scheduled", app.page == Page::Scheduled, None, l)
+                .on_press(|s: &mut App| s.go(Page::Scheduled)),
+        );
     if later > 0 {
         top = top.child(
             place("go-later", &icons::LATER, "For later", app.page == Page::Later, Some(key_hint(&later.to_string(), l)), l)
@@ -83,6 +94,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .on_press(|s: &mut App| s.go(Page::Settled)),
         )
         .child(el().grow(1.0))
+        .child(icon_button("go-settings", &icons::GEAR, "Settings", l).on_press(|s: &mut App| s.go(Page::Settings)))
         .child(icon_button("theme", &icons::SUN, "Light or dark", l).on_press({
             let dark = l.t.dark;
             move |s: &mut App| s.dark = Some(!dark)
@@ -102,6 +114,13 @@ pub fn view(app: &App, l: &Look) -> El {
 
 /// How wide it is on a desktop.
 pub const WIDE: f32 = 272.0;
+
+/// The members at work or asking, three at most.
+fn faces(app: &App) -> Option<El> {
+    let busy = app.crew.iter().filter(|m| app.doing(m).0 < crate::crew::Doing::Free).take(3);
+    let all: Vec<El> = busy.map(|m| super::crew::face(m, 18.0)).collect();
+    (!all.is_empty()).then(|| row().gap(5.0).center_y().children(all))
+}
 
 fn side_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
     match s.side.get(i) {
@@ -131,7 +150,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .center_y()
                 .radius(8.0)
                 .hover_fill(l.t.hov)
-                .child(dot(t, l))
+                .child(if super::home::to_merge(t).is_some() { super::mark(l.t.ask) } else { dot(t, l) })
                 .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
                 .child(when(t, l));
             if app.page == Page::Task(id.clone()) {
@@ -141,9 +160,4 @@ fn line(app: &App, i: usize, l: &Look) -> El {
         }
         None => el().h(h),
     }
-}
-
-/// How many tasks stopped to ask you something or failed. A finished one is news, not a question.
-pub fn asking(app: &App) -> usize {
-    app.list(Section::NeedsYou).iter().filter(|id| app.task(id).is_some_and(|t| s(t, "state") != "review")).count()
 }
