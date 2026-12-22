@@ -13,11 +13,10 @@ use wisp_view::model::s;
 use wisp_view::sections::Section;
 
 use crate::link::{Link, News};
+use crate::own::{self, Me, Paths, Tries};
 use crate::review::Comment;
 use crate::state::{App, Page};
 
-/// The wisp on this computer.
-pub const HOME: &str = "http://127.0.0.1:4477";
 /// How long a wisp may take to come up: its first start migrates and imports.
 const COMING: Duration = Duration::from_secs(60);
 
@@ -50,7 +49,9 @@ pub struct Here {
     /// the process of the wisp an app like this one started: this run's, or an earlier one's that was left working
     pub pid: Option<u64>,
     /// when it was last started again
-    again: Vec<Instant>,
+    again: Tries,
+    /// this app, as it was when it opened
+    me: Me,
 }
 
 impl Here {
@@ -62,7 +63,8 @@ impl Here {
             at: TextEdit::new(short(url)),
             ours: Ours::default(),
             pid: None,
-            again: Vec::new(),
+            again: Tries::default(),
+            me: Me::default(),
         }
     }
 }
@@ -89,7 +91,7 @@ pub const ONE: &str = "WISP_NATIVE_TASK";
 /// Set for a window that opens on the task's preview.
 const SHOWS: &str = "WISP_NATIVE_PREVIEW";
 
-fn kept_in() -> Option<PathBuf> {
+pub(crate) fn kept_in() -> Option<PathBuf> {
     let of = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     if let Some(dir) = of("WISP_NATIVE_HOME") {
         return Some(dir.join("window.json"));
@@ -150,32 +152,26 @@ fn asks(agent: &ureq::Agent, url: &str) -> Result<Option<u64>, Option<String>> {
     }
 }
 
-/// The wisp that came with this app: next to it, or in the resources of a macOS bundle (its web build is beside it there,
-/// where the wisp looks for it).
-fn beside(exe: &std::path::Path) -> Option<PathBuf> {
-    let dir = exe.parent()?;
-    [dir.join("wisp"), dir.join("../Resources/app/wisp")].into_iter().find(|p| p.is_file())
-}
-
-/// `wisp serve`, with the PATH a terminal has: an app opened from the Dock has almost none, and the agents need it.
-fn command() -> Command {
+/// `wisp serve` on this computer: the program the app found, else the one a terminal finds.
+fn command(url: &str) -> Command {
     if let Some(c) = std::env::var_os("WISP_NATIVE_SERVE") {
         let mut sh = Command::new("/bin/sh");
         sh.arg("-c").arg(c);
         return sh;
     }
-    if cfg!(windows) {
-        let mut c = Command::new("cmd");
-        c.args(["/C", "wisp serve"]);
-        return c;
+    let found = own::program();
+    let mut c = Command::new(found.as_ref().map_or_else(|| "wisp".into(), |p| p.bin.clone()));
+    c.arg("serve");
+    if let Some(p) = &found {
+        c.envs(p.env.iter().map(|(k, v)| (k, v)));
+        // what it's started from may be a disk image or a folder that goes away: its own stays
+        if let Some(d) = p.bin.parent() {
+            c.current_dir(d);
+        }
     }
-    let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into());
-    let mut c = Command::new(shell);
-    // the one that came with this app, else the one you installed
-    match std::env::current_exe().ok().and_then(|p| beside(&p)) {
-        Some(p) => c.args(["-l", "-i", "-c", "exec \"$WISP_NATIVE_OWN\" serve"]).env("WISP_NATIVE_OWN", p),
-        None => c.args(["-l", "-i", "-c", "exec wisp serve"]),
-    };
+    if let Some(port) = url.rsplit(':').next() {
+        c.env("WISP_PORT", port);
+    }
     c
 }
 
@@ -184,17 +180,35 @@ fn log() -> Option<PathBuf> {
     kept_in().map(|p| p.with_file_name("serve.log"))
 }
 
-fn start(ours: &Ours) -> Result<(), String> {
+fn start(url: &str, ours: &Ours) -> Result<(), String> {
     let said = log().and_then(|p| {
         std::fs::create_dir_all(p.parent()?).ok()?;
         std::fs::File::create(p).ok()
     });
-    let child = command()
-        .stdin(Stdio::null())
+    let paths = Paths::ask(kept_in().map(|p| p.with_file_name("shell-path")));
+    let mut c = command(url);
+    c.env("WISP_DESKTOP", "native")
+        // told the PATH on its input when that comes late, and it lives on when the input closes
+        .env("WISP_STDIN_PATH", "1")
+        .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(said.map_or_else(Stdio::null, Stdio::from))
-        .spawn()
-        .map_err(|e| format!("wisp couldn't start: {e}"))?;
+        .stderr(said.map_or_else(Stdio::null, Stdio::from));
+    if let Some(p) = &paths.now {
+        c.env("PATH", p);
+    }
+    // a group of its own: Ctrl-C in the terminal that opened the app isn't for it
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut c, 0);
+    // no console window beside the app
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+    let mut child = c.spawn().map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => "wisp isn't installed on this computer yet.".to_owned(),
+        _ => format!("wisp couldn't start: {e}"),
+    })?;
+    if let Some(i) = child.stdin.take() {
+        paths.tell(i);
+    }
     *ours.lock().unwrap_or_else(PoisonError::into_inner) = Some(child);
     Ok(())
 }
@@ -228,7 +242,7 @@ fn look(url: &str, may: bool, ours: &Ours, tell: &dyn Fn(Stage), whose: &dyn Fn(
         Err(None) => {}
     }
     tell(Stage::Starting);
-    if let Err(e) = start(ours) {
+    if let Err(e) = start(url, ours) {
         return tell(Stage::Gone(e));
     }
     let since = Instant::now();
@@ -257,7 +271,7 @@ fn needed(t: &Value) -> bool {
 
 /// Whether the wisp at this address is this app's to start and to stop: only the one on this computer.
 fn own(url: &str) -> bool {
-    std::env::var_os("WISP_NATIVE_SERVE").is_some() || (url == HOME && std::env::var_os("WISP_URL").is_none())
+    std::env::var_os("WISP_NATIVE_SERVE").is_some() || (url == own::home() && std::env::var_os("WISP_URL").is_none())
 }
 
 /// Asks a wisp to finish: it stops its agents, then itself.
@@ -297,16 +311,42 @@ impl App {
 
     /// The line to the wisp went. One this app runs is started again if it doesn't come back by itself.
     pub fn went_quiet(&mut self) {
+        // an update took it down: this window is the old one, and the new one opens in its place
+        if own(&self.here.url) && self.newer_app() {
+            return;
+        }
         if self.here.pid.is_none() || !own(&self.here.url) || self.here.stage != Stage::Up {
             return;
         }
-        self.here.again.retain(|t| t.elapsed() < Duration::from_secs(600));
-        if self.here.again.len() >= TRIES {
+        if !self.here.again.once_more(TRIES) {
             self.here.pid = None;
             return self.say("wisp keeps stopping on this computer. Restart the app to try once more".to_owned());
         }
-        self.here.again.push(Instant::now());
         self.look_after(BACK);
+    }
+
+    /// Whether an update put a newer app here: this one then ends and the newer one opens. Windows' installer closes the
+    /// app and opens the new one itself, and so does the `wisp` npm brought: there it's enough to go, and not to start
+    /// the old wisp under their hands.
+    fn newer_app(&mut self) -> bool {
+        let new = self.here.me.replaced();
+        let taken = self.here.pid.is_some() && s(self.got("update"), "status") == "restarting" && (cfg!(windows) || !own::has_its_own());
+        if self.solo || !(new || taken) {
+            return false;
+        }
+        self.here.pid = None;
+        self.keep_now();
+        self.make_way = Some(new);
+        true
+    }
+
+    /// Ends this app for the newer one, on the next beat. `true`: it's this app's to open it.
+    pub fn go_for_newer(&mut self, tx: &mut rune::Tx) {
+        match self.make_way.take() {
+            Some(true) if !cfg!(windows) && !own::start_after_me() => tx.relaunch(),
+            Some(_) => tx.quit(),
+            None => {}
+        }
     }
 
     /// The app closes. The wisp it started goes with it only when there's nothing left for it to do: an agent that
@@ -329,6 +369,12 @@ impl App {
             self.connect(&url);
             self.here.stage = Stage::Up;
         }
+    }
+
+    /// A new task, ready to be written.
+    pub fn new_task(&mut self, tx: &mut rune::Tx) {
+        self.go(Page::New);
+        tx.focus("prompt", false);
     }
 
     /// This task in a window of its own: another run of this app, so each has its own place and size.
@@ -398,6 +444,9 @@ impl App {
             new.here.pid = self.here.pid;
             new.here.again = std::mem::take(&mut self.here.again);
         }
+        std::mem::swap(&mut new.here.me, &mut self.here.me);
+        new.told = self.told.clone();
+        new.menu = self.menu.take();
         new.here.stage = Stage::Looking;
         new.dark = self.dark;
         (new.size, new.spells) = (self.size, self.spells);
@@ -518,18 +567,6 @@ mod tests {
         };
         assert!(quit("done"));
         assert!(!quit("running"));
-    }
-
-    #[test]
-    fn the_wisp_in_the_bundle_is_the_one_it_starts() {
-        let app = std::env::temp_dir().join(format!("wisp-bundle-{}", std::process::id()));
-        let (exe, own) = (app.join("MacOS/wisp-native"), app.join("Resources/app/wisp"));
-        std::fs::create_dir_all(app.join("MacOS")).unwrap();
-        assert_eq!(super::beside(&exe), None);
-        std::fs::create_dir_all(own.parent().unwrap()).unwrap();
-        std::fs::write(&own, "").unwrap();
-        assert!(super::beside(&exe).is_some_and(|p| p.ends_with("Resources/app/wisp")));
-        std::fs::remove_dir_all(&app).unwrap();
     }
 
     #[test]

@@ -6,10 +6,12 @@ pub mod adding;
 pub mod apps;
 pub mod autos;
 pub mod ax;
+pub mod bar;
 pub mod beside;
 pub mod boxes;
 pub mod clock;
 pub mod compose;
+pub mod cover;
 pub mod crew;
 pub mod crossing;
 pub mod desk;
@@ -41,12 +43,14 @@ pub mod mini;
 pub mod notice;
 pub mod order;
 pub mod outage;
+pub mod own;
 pub mod pairs;
 pub mod panel;
 pub mod pics;
 pub mod piece;
 pub mod pins;
 pub mod plain;
+pub mod portrait;
 pub mod preview;
 pub mod projects;
 pub mod reach;
@@ -276,8 +280,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if e.is_command('n') || e.is_command('l') {
-        s.go(Page::New);
-        tx.focus("prompt", false);
+        s.new_task(tx);
         return true;
     }
     if s.zoom.is_some() && matches!(e.key, Key::Left | Key::Right) {
@@ -327,6 +330,7 @@ fn escape(s: &mut App) -> bool {
         () if !s.lens.offers.is_empty() => s.no_offers(),
         () if s.voice.is_some() => s.dictate(),
         () if s.back.is_some() => s.back = None,
+        () if s.nav.card.is_some() => (s.nav.card, s.nav.want) = (None, None),
         () if s.seek.is_some() => s.end_seek(),
         () if s.past.hold.is_some() => s.past.hold = None,
         () if s.designing() => s.end_design(),
@@ -347,14 +351,14 @@ fn escape(s: &mut App) -> bool {
 }
 
 pub fn app() -> rune::App<App> {
-    rune::App::new(spec())
+    bar::dress(rune::App::new(spec()))
         .titlebar(rune::Titlebar::new(ui::BAR))
         .on_key_capture(on_key)
         .on_modifiers(flip::mods)
-        .on_quit_request(|s, _| {
+        // however it ends: the menu, the Dock, the window's close where that quits, the computer shutting down
+        .on_quit(|s, _| {
             s.let_go();
             s.keep_now();
-            rune::QuitResponse::Quit
         })
         .on_ime(|s, i, tx| {
             // dead keys and the input method, for the shell: a text field takes its own
@@ -372,6 +376,7 @@ fn spec() -> AppSpec<App> {
         setup: Some(|s, waker| {
             s.link.waker(&waker);
             s.waker = Some(waker.clone());
+            let waker2 = waker.clone();
             let clicked = s.clicked.clone();
             rune_notify::on_click(move |c| {
                 if let (Some((_, id)), Ok(mut list)) = (c.info.iter().find(|x| x.0 == "task"), clicked.lock()) {
@@ -379,6 +384,7 @@ fn spec() -> AppSpec<App> {
                 }
                 waker();
             });
+            bar::heed(&s.told, &waker2);
             s.look_here();
         }),
         poll: Some(|s, _, tx| {
@@ -411,6 +417,8 @@ fn spec() -> AppSpec<App> {
                 s.took_file(tx);
             }
             s.app_here();
+            s.go_for_newer(tx);
+            bar::obey(s, tx);
             let pressed = s.letter_due(tx);
             let moved = s.film_beat();
             let typing = tx.text_focused();

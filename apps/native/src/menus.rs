@@ -611,6 +611,7 @@ impl App {
         let menu = PopupMenu::new()
             .item(item("job", "Give a job"))
             .item(item("look", "Look around now"))
+            .item(item("only", if self.nav.only.as_deref() == Some(id) { "Show everyone's tasks" } else { "Only their tasks in the list" }))
             .item(item("pause", if off { "Resume" } else { "Pause" }))
             .separator()
             .item(item("about", "About them"))
@@ -627,6 +628,7 @@ impl App {
                 s.go(Page::Member(id.clone()));
                 tx.focus("prompt", false);
             }
+            Some("only") => s.only_member(&id),
             Some("pause") => s.pause_member(&id),
             Some("edit") => s.edit_member(&id, tx),
             Some("face") => s.open_face(&id),

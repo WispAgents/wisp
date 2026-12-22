@@ -33,8 +33,8 @@ export function cargoVersion(cargoToml) {
 
 // The version Cargo.lock records for the `wisp` crate: a bump that skipped `cargo update --workspace`
 // fails every --locked build late, so the plan job checks it first.
-export function lockVersion(cargoLock) {
-  const m = /^\[\[package\]\]\nname = "wisp"\nversion = "([^"]*)"/m.exec(cargoLock.replace(/\r\n/g, '\n'));
+export function lockVersion(cargoLock, crate = 'wisp') {
+  const m = new RegExp(`^\\[\\[package\\]\\]\\nname = "${crate}"\\nversion = "([^"]*)"`, 'm').exec(cargoLock.replace(/\r\n/g, '\n'));
   return m ? m[1] : null;
 }
 
@@ -71,7 +71,7 @@ export function stampManifestVersion(json, version) {
 // Every problem with the versions, as sentences that say what to fix; [] when they agree.
 // tag: the git tag being released (v1.2.3), when the run is for one.
 // manifests: the built-in plugins' versions ({ file: version }), when checked.
-export function versionProblems({ cargo, lock, launcher, tag, manifests }) {
+export function versionProblems({ cargo, lock, launcher, tag, manifests, nativeLock }) {
   const problems = [];
   const npm = launcher?.version;
   if (!cargo) problems.push('Cargo.toml has no `version = "x.y.z"` under [workspace.package].');
@@ -82,6 +82,10 @@ export function versionProblems({ cargo, lock, launcher, tag, manifests }) {
   }
   if (cargo && lock !== undefined && lock !== cargo) {
     problems.push(`Cargo.lock has wisp ${lock ?? '(none)'} but Cargo.toml says ${cargo}: run \`cargo update --workspace\` and commit Cargo.lock.`);
+  }
+  // the desktop app (apps/native) is a workspace of its own, on the same crates
+  if (cargo && nativeLock !== undefined && nativeLock !== cargo) {
+    problems.push(`apps/native/Cargo.lock has wisp-protocol ${nativeLock ?? '(none)'} but Cargo.toml says ${cargo}: run \`cargo metadata --format-version 1 --manifest-path apps/native/Cargo.toml >/dev/null\` and commit it.`);
   }
   const behind = Object.entries(manifests ?? {}).filter(([, v]) => cargo && v !== cargo);
   if (behind.length) {
@@ -195,7 +199,7 @@ function main([cmd, ...args]) {
       const i = args.indexOf('--tag');
       const tag = i >= 0 ? args[i + 1] : undefined;
       const launcher = JSON.parse(read('npm/wisp-agents/package.json'));
-      const problems = versionProblems({ cargo: cargoVersion(read('Cargo.toml')), lock: lockVersion(read('Cargo.lock')), launcher, tag, manifests: manifestVersions() });
+      const problems = versionProblems({ cargo: cargoVersion(read('Cargo.toml')), lock: lockVersion(read('Cargo.lock')), nativeLock: lockVersion(read('apps/native/Cargo.lock'), 'wisp-protocol'), launcher, tag, manifests: manifestVersions() });
       if (problems.length) {
         for (const p of problems) process.stderr.write(`::error::${p}\n`);
         return 1;

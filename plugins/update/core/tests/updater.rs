@@ -551,6 +551,9 @@ fn the_appimage_relaunch_waits_for_the_old_shell() {
         linux.relaunch_command(true),
         "for i in $(seq 100); do kill -0 4242 2>/dev/null || break; sleep 0.1; done; '/home/u/wisp.AppImage' >/dev/null 2>&1"
     );
+    // the native app holds it the same (ADR-0227)
+    linux.env.desktop = Some("native".into());
+    assert!(linux.relaunch_command(true).contains("kill -0 4242"));
     let mut mac = app("darwin", "arm64", "/Applications/wisp.app/Contents/Resources/app/wisp", None);
     mac.swap = Some(Swap::Mac { open: "/Applications/wisp.app".into(), remove: "/Applications/wisp.app.old-1".into() });
     mac.env.desktop = Some("tauri".into());

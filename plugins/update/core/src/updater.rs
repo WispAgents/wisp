@@ -481,10 +481,11 @@ impl Updater {
     /// (wisp may have been started with --port), so the open tab finds it again. `desktop`: reopen the app;
     /// otherwise keep the browser tab.
     pub fn relaunch_command(&self, desktop: bool) -> String {
-        let tauri = self.env.desktop.as_deref() == Some("tauri");
+        // the desktop app, today's (ADR-0226) and the one before it
+        let app = matches!(self.env.desktop.as_deref(), Some("native" | "tauri"));
         if self.method() == Method::App {
-            // macOS and Linux: Tauri's shell holds the single-instance lock until it's gone, so the new app waits it out
-            let gone = if tauri { self.shell_gone() } else { String::new() };
+            // macOS and Linux: the app holds the single-instance lock until it's gone, so the new app waits it out
+            let gone = if app { self.shell_gone() } else { String::new() };
             // NSIS: /S installs silently over this copy, then /R starts the new one. cmd.exe takes no JSON escapes,
             // and a Windows path has no `"`; sh gets every path in single quotes.
             return match &self.swap {
@@ -496,7 +497,7 @@ impl Updater {
         }
         let args = self.wisp_args(desktop);
         // A shell started by bin/wisp.js holds the same lock: the new `wisp` would hand over to it and go.
-        let wait = if tauri && !self.platform.windows() { self.shell_gone() } else { String::new() };
+        let wait = if app && !self.platform.windows() { self.shell_gone() } else { String::new() };
         if self.method() == Method::Npx {
             return format!("{wait}npx -y {PKG}@{}{args}", self.tag);
         }
@@ -515,7 +516,7 @@ impl Updater {
         format!("{} --port {}", if desktop { "" } else { " --browser --no-open" }, self.port)
     }
 
-    /// Tauri's shell is this process's parent and outlives it by a moment, holding the single-instance
+    /// The app is this process's parent and outlives it by a moment, holding the single-instance
     /// lock: a new app opened meanwhile hands over to the old one and quits, and nothing comes back.
     fn shell_gone(&self) -> String {
         format!("for i in $(seq 100); do kill -0 {} 2>/dev/null || break; sleep 0.1; done; ", self.env.ppid)

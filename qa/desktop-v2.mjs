@@ -1,12 +1,15 @@
-// The v2 desktop app, on any OS (ADR-0013: the app ships the `wisp` binary Homebrew and npm ship): the Tauri shell
-// starts `wisp serve` (desktop/src-tauri/src/server.rs), the window loads v2's page from it, and the server never
-// outlives the shell, however the shell goes (WISP_EXIT_WITH_STDIN). Node built-ins only, so a bare runner runs it.
+// The v2 desktop app, on any OS (ADR-0013: the app ships the `wisp` binary Homebrew and npm ship): the native app
+// (apps/native, ADR-0227) starts `wisp serve`, one copy of it is open at a time, its server works on when the app is
+// killed and stops when you quit with nothing left to do, and an app put in its place takes over.
+// Node built-ins only, so a bare runner runs it.
 //
 //   node qa/desktop-v2.mjs --app <the shell binary> [--wisp <the wisp binary>]   # a build from this checkout
 //   node qa/desktop-v2.mjs --install dist/tauri/wisp-windows-x64-setup.exe        # Windows: the installer, then the app
 //   node qa/desktop-v2.mjs --install <new setup.exe> --over <an older setup.exe>  # Windows: an update over an install
 //   node qa/desktop-v2.mjs --zip dist/tauri/wisp-mac-arm64.zip                      # macOS: install.sh --app on it, then the app
-//   add --qa on a Mac when the shell was built with `--features qa` (src/qa.rs): what needs AppKit's events (DESK2-06..08)
+//   add --hidden to run it on a Mac you're using: no window shows (what needs one isn't checked)
+//   add --tauri for the app before it (desktop/src-tauri): its server never outlives it (WISP_EXIT_WITH_STDIN)
+//   add --tauri --qa on a Mac when the shell was built with `--features qa` (src/qa.rs): what needs AppKit's events (DESK2-06..08)
 //
 // Linux needs a display (xvfb-run). Each check prints PASS or FAIL; any FAIL exits 1. Writes qa/out/desktop-v2.md.
 import { execFileSync, spawn } from 'node:child_process';
@@ -93,9 +96,17 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wisp-desktop-qa-'));
 
 const qa = process.argv.includes('--qa') && process.platform === 'darwin';
 const QA_PORT = PORT + 1;
+const native = !process.argv.includes('--tauri');
+const hidden = native && process.argv.includes('--hidden');
+// the native app keeps its own things there, and does what its user would when a word shows up in `asks` (apps/native/src/bar.rs)
+const own = fs.mkdtempSync(path.join(os.tmpdir(), 'wisp-desktop-own-'));
+const asks = path.join(own, 'asks');
+const tell = (word) => (fs.writeFileSync(`${asks}.new`, word), fs.renameSync(`${asks}.new`, asks));
+const forNative = { WISP_NATIVE_HOME: own, WISP_NATIVE_QA_ASKS: asks, ...(hidden && { WISP_NATIVE_QA_HIDDEN: '1' }) };
 function launch(extra = {}) {
-  const env = { ...process.env, WISP_PORT: String(PORT), WISP_HOME: home, WISP_UPDATE_CHECK: '0', ...(wisp && { WISP_BIN: path.resolve(wisp) }), ...(qa && { WISP_QA_PORT: String(QA_PORT) }), ...extra };
-  for (const k of ['WISP_DESKTOP', 'CI']) delete env[k];
+  const env = { ...process.env, WISP_PORT: String(PORT), WISP_HOME: home, WISP_UPDATE_CHECK: '0', ...(wisp && { WISP_BIN: path.resolve(wisp) }), ...(qa && { WISP_QA_PORT: String(QA_PORT) }), ...(native && forNative), ...extra };
+  for (const k of ['WISP_DESKTOP', 'WISP_URL', 'WISP_NATIVE_TASK', 'CI']) delete env[k];
+  fs.rmSync(asks, { force: true });
   // --qa: a session of its own, as a Finder launch has (no terminal: src/shell_path.rs asks the login shell only then)
   const proc = spawn(app, [], { env, stdio: 'ignore', detached: qa });
   const exited = new Promise((r) => proc.once('exit', (c, s) => r(c ?? s)));
@@ -165,7 +176,8 @@ const closeWindow = (pid) => {
   }
 };
 // asks the shell to quit as a user does: its window's close on Windows, a TERM (the menu's Quit path) elsewhere
-const askQuit = (pid) => signal(pid, () => (win ? closeWindow(pid) : process.kill(pid, 'SIGTERM')));
+const askQuit = (pid) => (native && !win ? tell('quit') : askTauri(pid));
+const askTauri = (pid) => signal(pid, () => (win ? closeWindow(pid) : process.kill(pid, 'SIGTERM')));
 
 console.log(`\n  desktop v2 · ${process.platform} · port ${PORT}\n`);
 ok(!(await listening()), `port ${PORT} is taken: set QA_DESKTOP_PORT`);
@@ -299,20 +311,76 @@ if (qa) {
     await js(`(qaCtx.remove(), 1)`);
   });
 }
+if (native) {
+  await check('DESK2-09', 'opened again, the copy that is open answers and the new one ends', async () => {
+    const second = launch();
+    const code = await Promise.race([second.exited, sleep(15_000).then(() => 'still running')]);
+    if (code === 'still running') hardKill(second.proc.pid);
+    ok(code === 0, `the second copy: ${code}`);
+    ok(alive(run.proc.pid), 'the first copy went');
+    ok((await health())?.pid === server, 'the server changed');
+  });
+  // agents work on: the server is no part of the window (apps/native/src/here.rs)
+  await check('DESK2-04', 'killed hard, its server works on, and the next app finds it', async () => {
+    hardKill(run.proc.pid);
+    await run.exited;
+    await sleep(1500);
+    ok(alive(server) && (await health())?.pid === server, 'the server went with the app');
+    run = launch();
+    // it reads what there is to do before it can tell that nothing is
+    await sleep(5000);
+    ok(alive(run.proc.pid), 'the next app ended');
+    ok((await health())?.pid === server, 'the next app started another server');
+  });
+} else {
 await check('DESK2-04', 'killed hard, the shell takes the server with it (its stdin pipe)', async () => {
   hardKill(run.proc.pid);
   await run.exited;
   await until(async () => !alive(server) && !(await listening()), { timeout: 15_000, what: 'the server to stop' });
 });
-run = launch();
+  run = launch();
+}
 await check('DESK2-05', win ? 'the window closed, the app quits: the server stops and the port closes' : 'quit, it stops the server and the port closes', async () => {
   const h = await until(health, { timeout: 90_000, what: 'the second start' });
   server = h.pid;
+  if (native) await sleep(5000);
   askQuit(run.proc.pid);
   // which side failed, if it does: a shell that never quit (it never reached its exit path) or a server that outlived it
   const quit = await Promise.race([run.exited.then(() => true), sleep(15_000).then(() => false)]);
   await until(async () => !alive(server) && !(await listening()), { timeout: 15_000, what: quit ? 'the server to stop (the shell quit)' : 'the server to stop (the shell never quit)' });
 });
+// The update's last step (plugins/update: a new app renamed into this one's place, then its server ends): the old app
+// makes way for the new one, on the server the new one carries. Windows: the installer does it (--over).
+if (native && !win && !wisp) {
+  await check('DESK2-11', 'a newer app put in its place takes over once the server ends', async () => {
+    const image = process.env.APPIMAGE;
+    ok(!image, 'run the unpacked AppImage: APPIMAGE is set');
+    run = launch();
+    const h = await until(health, { timeout: 90_000, what: 'the start before the update' });
+    await sleep(3000);
+    // the bundle on a Mac, the program elsewhere
+    const at = process.platform === 'darwin' ? app.slice(0, app.indexOf('.app/') + 4) : fs.realpathSync(`/proc/${run.proc.pid}/exe`);
+    execFileSync(process.platform === 'darwin' ? 'ditto' : 'cp', [at, `${at}.new`]);
+    fs.renameSync(at, `${at}.old`);
+    fs.renameSync(`${at}.new`, at);
+    process.kill(h.pid, 'SIGTERM');
+    const gone = await Promise.race([run.exited.then(() => true), sleep(20_000).then(() => false)]);
+    ok(gone, 'the old app never made way');
+    const next = await until(async () => { const x = await health(); return x && x.pid !== h.pid && x; }, { timeout: 60_000, what: 'the new app’s server' });
+    server = next.pid;
+    fs.rmSync(`${at}.old`, { recursive: true, force: true });
+    if (process.platform !== 'darwin') return; // the new one is this one's child no more: ended below
+    // closed, a Mac app stays open and keeps its server; quit, both end. The new one was opened by macOS, as yours is
+    const open = () => execFileSync('pgrep', ['-f', app], { encoding: 'utf8' }).trim().split('\n').map(Number).filter((p) => p !== next.pid);
+    await sleep(3000);
+    const [mine] = open();
+    tell('close');
+    await sleep(2000);
+    ok(alive(mine) && alive(next.pid), 'closing the window ended the app or its server');
+    tell('quit');
+    await until(() => !alive(mine) && !alive(next.pid), { timeout: 15_000, what: 'the new app and its server to end' });
+  });
+}
 // nothing left behind for the next job on this runner
 for (const pid of [run.proc.pid, server]) if (pid && alive(pid)) hardKill(pid);
 

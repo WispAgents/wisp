@@ -78,6 +78,39 @@ impl App {
         (Doing::Free, None, said)
     }
 
+    /// The sidebar with only this member's tasks, and back.
+    pub fn only_member(&mut self, id: &str) {
+        self.nav.only = (self.nav.only.as_deref() != Some(id)).then(|| id.to_owned());
+        (self.nav.card, self.nav.want) = (None, None);
+        self.arrange();
+    }
+
+    /// The pointer came to a face or to its card, or left it: the way from one to the other isn't leaving.
+    pub fn point_at(&mut self, id: Option<&str>) {
+        let wait = if self.nav.card.is_some() && id.is_some() { 90 } else { 180 };
+        self.nav.want = Some((id.map(str::to_owned), std::time::Instant::now() + std::time::Duration::from_millis(wait)));
+        self.link.wake_ms(wait + 5);
+    }
+
+    pub fn card_due(&mut self) -> bool {
+        let Some((id, _)) = self.nav.want.take_if(|(_, at)| *at <= std::time::Instant::now()) else { return false };
+        let moved = self.nav.card != id;
+        self.nav.card = id;
+        moved
+    }
+
+    /// The faces on the sidebar's Crew line, `fit` of them: who's at work or waits for you first, then the others as they
+    /// stand. The one whose tasks alone are listed is always there, and picking them moves nobody.
+    pub fn faces(&self, fit: usize) -> Vec<(&Value, Doing)> {
+        let mut all: Vec<_> = self.crew.iter().map(|m| (m, self.doing(m).0)).collect();
+        all.sort_by_key(|x| x.1.min(Doing::Done));
+        if let Some(i) = all.iter().position(|x| self.nav.only.as_deref() == Some(s(x.0, "id"))).filter(|i| *i >= fit && fit > 0) {
+            all.swap(i, fit - 1);
+        }
+        all.truncate(fit);
+        all
+    }
+
     pub fn pause_member(&mut self, id: &str) {
         let on = self.member(id).is_some_and(|m| m.get("paused") == Some(&Value::Bool(true)));
         if let Some(m) = self.crew.iter_mut().find(|m| s(m, "id") == id).and_then(Value::as_object_mut) {
@@ -85,6 +118,12 @@ impl App {
         }
         self.link.cmd("crew.update", json!({ "id": id, "paused": !on }), For::CrewMoved);
     }
+}
+
+/// "Docs'" and "Scout's".
+#[must_use]
+pub fn whose(name: &str) -> String {
+    format!("{name}{}", if name.ends_with('s') { "'" } else { "'s" })
 }
 
 /// The member whose job this is, or "".
@@ -241,5 +280,32 @@ mod tests {
             [("a".into(), 0, 0), ("b".into(), 1, 0)],
             "a loop is still drawn, from its first giver"
         );
+    }
+
+    #[test]
+    fn a_face_leaves_only_their_tasks_in_the_list() {
+        use crate::state::{App, Side};
+        let mut a = App::with(crate::link::Link::offline());
+        a.crew = ["Ada", "Bo", "Cy"].iter().map(|n| json!({ "id": n.to_lowercase(), "name": n })).collect();
+        let job = |of: &str| json!({ "title": "A job", "state": "review", "cwd": "/w", "crew": { "id": of }, "updatedAt": 1 });
+        for (id, of) in [("t1", "ada"), ("t2", "bo"), ("t3", "")] {
+            a.tasks.rows.insert(id.to_owned(), job(of));
+        }
+        a.loaded = true;
+        a.arrange();
+        let listed = |a: &App| a.side.iter().filter(|x| matches!(x, Side::Task(_))).count();
+        assert_eq!(listed(&a), 3);
+        a.only_member("bo");
+        assert_eq!(listed(&a), 1);
+        // the one picked is there even where few fit, and the first stays where it was
+        a.only_member("cy");
+        assert_eq!(listed(&a), 0);
+        let shown: Vec<_> = a.faces(2).iter().map(|x| wisp_view::model::s(x.0, "id").to_owned()).collect();
+        assert_eq!(shown, ["ada", "cy"]);
+        // they leave the crew: everyone's tasks are back
+        a.crew.truncate(2);
+        a.arrange();
+        assert_eq!((listed(&a), a.nav.only.is_none()), (3, true));
+        assert_eq!([super::whose("Docs"), super::whose("Bo")], ["Docs'", "Bo's"]);
     }
 }

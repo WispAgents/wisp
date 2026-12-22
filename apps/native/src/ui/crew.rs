@@ -33,6 +33,77 @@ pub fn face(m: &Value, size: f32) -> El {
     rune::icon(crate::spirit::face(s(m, "avatar"), s(m, "name")), size)
 }
 
+/// Beside a face in the sidebar: who they are, what they're at, and their jobs, what asks you first.
+pub fn beside(app: &App, l: &Look) -> Option<El> {
+    let id = app.nav.card.as_deref().filter(|_| l.side > 0.0 && !l.phone)?;
+    let m = app.member(id)?;
+    let (over, go, only) = (id.to_owned(), id.to_owned(), id.to_owned());
+    let role = first_line(s(m, "role"));
+    let mut names = col().grow(1.0).min_w(0.0).child(text(s(m, "name").to_owned()).font(theme::STRONG).color(l.t.ink).truncate());
+    if !role.is_empty() {
+        names = names.child(text(role.clone()).font(theme::SMALL).color(l.t.mut_).truncate());
+    }
+    let head = row()
+        .key("card-open")
+        .role("button")
+        .label(format!("{} {role}", s(m, "name")).trim_end().to_owned())
+        .help("Open their page")
+        .focusable(true)
+        .w_full()
+        .px(10.0)
+        .py(8.0)
+        .gap(12.0)
+        .center_y()
+        .radius(8.0)
+        .hover_fill(l.t.hov)
+        .child(face(m, 34.0))
+        .child(names)
+        .on_press(move |s: &mut App| {
+            (s.nav.card, s.nav.want) = (None, None);
+            s.go(Page::Member(go.clone()));
+        });
+    let (doing, _, says) = app.doing(m);
+    let tone = if doing == Doing::Asks { l.t.ask } else { l.t.mut_ };
+    let jobs = app.jobs(id);
+    let mut c = super::menu("crew-card", 320.0, l).child(head);
+    if jobs.is_empty() {
+        c = c.child(text(says).font(theme::ROW).color(tone).px(10.0).pb(8.0).wrap().max_lines(3));
+    }
+    c = c.children(jobs.iter().take(6).map(|(id, t)| {
+        let to = (*id).clone();
+        row()
+            .key(format!("job-{id}"))
+            .role("button")
+            .label(super::aloud(t, s(t, "title")))
+            .focusable(true)
+            .w_full()
+            .h(34.0)
+            .px(10.0)
+            .gap(10.0)
+            .center_y()
+            .radius(8.0)
+            .hover_fill(l.t.hov)
+            .child(dot(t, l))
+            .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
+            .child(text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_).nowrap().shrink_by(0.0))
+            .on_press(move |s: &mut App| {
+                (s.nav.card, s.nav.want) = (None, None);
+                s.go(Page::Task(to.clone()));
+            })
+    }));
+    let on = app.nav.only.as_deref() == Some(id);
+    c = c.child(
+        super::prompt::option("card-only", if on { "Show everyone's tasks" } else { "Only their tasks in the list" }, None, false, l)
+            .on_press(move |s: &mut App| s.only_member(&only)),
+    );
+    Some(
+        c.hit()
+            .on_hover_change(move |s: &mut App, inside: bool, _: &mut rune::Tx| s.point_at(inside.then_some(over.as_str())))
+            .anchored("go-crew", rune::Side::Right, rune::Align::Start, 8.0)
+            .anchored_margin(12.0),
+    )
+}
+
 fn paused(m: &Value) -> bool {
     m.get("paused") == Some(&Value::Bool(true))
 }

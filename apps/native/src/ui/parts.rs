@@ -267,7 +267,12 @@ fn updates(app: &App, l: &Look) -> Vec<El> {
     let lines = std::iter::once(setting("version", "wisp", &says, update, l))
         .chain(super::settings::line_of(app, "update.updateChannel", l))
         .collect();
-    vec![part("Updates", Vec::new(), lines, l), part("The wisp this window shows", Vec::new(), vec![super::here::field(app, l)], l).mb(6.0)]
+    let whose = super::hand(76.0).mb(26.0);
+    vec![
+        whose,
+        part("Updates", Vec::new(), lines, l),
+        part("The wisp this window shows", Vec::new(), vec![super::here::field(app, l)], l).mb(6.0),
+    ]
 }
 
 /// Something small and muted at the end of a line.

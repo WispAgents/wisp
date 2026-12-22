@@ -3,11 +3,16 @@
 // and the shell alone for npm, wisp-shell-<mac|windows>-<arch>.tar.gz (packShell).
 // .github/workflows/tauri-package.yml runs it for every release (release.yml's desktop job).
 //
-//   node desktop/scripts/package.mjs [--target <triple>] [--out dist/tauri] [--features qa] [--skip-build]
+//   node desktop/scripts/package.mjs [--target <triple>] [--out dist/tauri] [--shell native|tauri] [--features qa] [--skip-build]
+//
+// The app is the native one (apps/native, ADR-0227). Tauri's bundler packs it, with the id, names, icons, folders and
+// installer hooks the app before it had: an update puts it in that one's place. `--shell tauri` packs the app before it
+// (desktop/src-tauri; `--features` is for that one), should a release have to go back.
 //
 // Needs Rust and the workspace's npm install (the web build). The app holds the `wisp` binary Homebrew and npm ship
-// (ADR-0013) with the web build beside it, nothing else: the shell runs `wisp serve` (src-tauri/src/server.rs).
-// WISP_BIN and WISP_WEB_DIR take a binary and a web build made elsewhere instead of building them here.
+// (ADR-0013) with the web build beside it, nothing else: it runs `wisp serve` (apps/native/src/here.rs).
+// WISP_BIN and WISP_WEB_DIR take a binary and a web build made elsewhere instead of building them here, WISP_NATIVE_BIN
+// the native app.
 // TAURI_CLI picks the CLI ("cargo tauri" here if you have it), MAC_SIGN_IDENTITY a
 // Developer ID (ad hoc otherwise: Apple silicon runs nothing unsigned). With a Developer ID, the app and the dmg
 // are also notarized and stapled, so a browser download opens without macOS's "can't verify" warning: that needs
@@ -25,6 +30,7 @@ import { DMG_LAYOUT, FINDER_CUSTOM_ICON_HEX, buildDmgDsStore } from './dmg-dssto
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHELL = path.join(ROOT, 'desktop/src-tauri');
+const NATIVE = path.join(ROOT, 'apps/native');
 const STAGE = path.join(SHELL, 'stage'); // gitignored
 export const CLI = '@tauri-apps/cli@2.12.4';
 export const ENTITLEMENTS = path.join(ROOT, 'desktop/entitlements.mac.plist');
@@ -51,6 +57,9 @@ export const artefacts = (triple) => {
 export const binName = (triple) => (isWindows(triple) ? 'wisp.exe' : 'wisp');
 export const appFiles = (triple) => [binName(triple), 'web'];
 
+// What the native app loads by name on Linux, so no tool finds it in the program: the keyboard, the screen, the GPU.
+export const LINUX_NEEDS = ['libxkbcommon0', 'libxkbcommon-x11-0', 'libwayland-client0', 'libvulkan1', 'mesa-vulkan-drivers'];
+
 // A separate config, never tauri.conf.json: tauri-build fails on resources that aren't there, and
 // cargo check, dev:tauri and qa/desktop-tauri.mjs have no stage/.
 // Windows has no resources folder of its own (resource_dir is the exe's): `app` there would land in
@@ -67,7 +76,7 @@ export function overlay(triple) {
       // %LOCALAPPDATA%, so the updater can replace it without admin rights.
       ...(mac || linux ? {} : { windows: { nsis: { installMode: 'currentUser', installerHooks: 'installer-hooks.nsh' } } }),
       // The menu entry and the package's section, as Electron's Linux builds had them.
-      ...(linux ? { shortDescription: 'Run coding agents in parallel, read the report.', linux: { deb: { section: 'devel' } } } : {}),
+      ...(linux ? { shortDescription: 'Run coding agents in parallel, read the report.', linux: { deb: { section: 'devel', depends: LINUX_NEEDS } } } : {}),
     },
   };
 }
@@ -95,13 +104,32 @@ export function stage(
   return dest;
 }
 
-function tauri(triple, config, features) {
+const shellTarget = () => process.env.CARGO_TARGET_DIR || path.join(SHELL, 'target');
+
+// The native app, built and put where Tauri's own build would have put its program: `tauri bundle` packs what's there.
+export function buildNative(triple) {
+  const target = process.env.CARGO_TARGET_DIR || path.join(NATIVE, 'target');
+  const exe = isWindows(triple) ? 'wisp-native.exe' : 'wisp-native';
+  if (!process.env.WISP_NATIVE_BIN) execFileSync('cargo', ['build', '--release', '--locked', '--bin', 'wisp-native', '--target', triple], { cwd: NATIVE, stdio: 'inherit' });
+  const from = process.env.WISP_NATIVE_BIN || path.join(target, triple, 'release', exe);
+  if (!fs.existsSync(from)) throw new Error(`no native app at ${from}`);
+  // the main program's name (tauri.conf.json productName): what `wisp desktop`, the installers and pinned icons start
+  const to = path.join(shellTarget(), triple, 'release', binName(triple));
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.rmSync(to, { force: true });
+  fs.copyFileSync(from, to);
+  fs.chmodSync(to, 0o755);
+  return to;
+}
+
+function tauri(triple, config, features, native) {
   const words = (process.env.TAURI_CLI || `npx --yes ${CLI}`).split(' ');
-  const args = [...words.slice(1), 'build', '--ci', '--target', triple, '--config', config, ...(features ? ['--features', features] : [])];
+  const what = native ? ['bundle'] : ['build'];
+  const args = [...words.slice(1), ...what, '--ci', '--target', triple, '--config', config, ...(features ? ['--features', features] : [])];
   execFileSync(words[0], args, { cwd: SHELL, stdio: 'inherit', shell: process.platform === 'win32' });
 }
 
-const bundleDir = (triple) => path.join(process.env.CARGO_TARGET_DIR || path.join(SHELL, 'target'), triple, 'release', 'bundle');
+const bundleDir = (triple) => path.join(shellTarget(), triple, 'release', 'bundle');
 const run = (cmd, ...args) => execFileSync(cmd, args, { stdio: 'inherit' });
 const captureOut = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8' });
 
@@ -380,7 +408,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     stage(triple);
     const config = path.join(STAGE, 'tauri.conf.json');
     fs.writeFileSync(config, JSON.stringify(overlay(triple), null, 2));
-    tauri(triple, config, arg('--features'));
+    const native = arg('--shell', 'native') !== 'tauri';
+    if (native) buildNative(triple);
+    tauri(triple, config, arg('--features'), native);
   }
   (isMac(triple) ? packMac : isLinux(triple) ? packLinux : packWindows)(triple, out);
   if (!isLinux(triple)) packShell(triple, out);

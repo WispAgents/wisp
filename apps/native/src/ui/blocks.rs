@@ -198,7 +198,7 @@ pub fn changed(app: &App, turn: &Turn, l: &Look) -> El {
 }
 
 /// How wide something in an answer may be: the column, or what a narrow window leaves of it.
-fn wide(l: &Look) -> f32 {
+pub fn wide(l: &Look) -> f32 {
     let room = if l.phone { l.width - 36.0 } else { l.width - l.side - 48.0 };
     room.min(l.col)
 }
@@ -228,7 +228,6 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
             let c = c.child(words("path", s(b, "path"), theme::CODE, l.t.mut_));
             if s(b, "text").is_empty() { c } else { c.child(md("doc", s(b, "text"), l)) }
         }
-        "preview" => preview(b, c, l),
         "task" => {
             let to = s(b, "id").to_owned();
             let name = app.task(&to).map_or("A task", |t| s(t, "title")).to_owned();
@@ -271,14 +270,6 @@ fn elsewhere(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
     open_row(c, say, "Opens in your browser", l, move |_, tx| drop(tx.open_url(&url)))
 }
 
-/// A small app its agent made: one press runs it, where you left it.
-pub fn small_app(id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> El {
-    let name = if s(b, "title").is_empty() { "A small app" } else { s(b, "title") };
-    let (task, of, own) = (id.to_owned(), turn.id.clone(), b.clone());
-    let c = col().key(format!("block-{i}")).w_full().mt(18.0);
-    open_row(c, name, "Made for this answer. It can't reach the network or your files", l, move |s, _| s.run_mini(&task, &of, i, &own))
-}
-
 fn open_row(c: El, name: &str, under: &str, l: &Look, go: impl Fn(&mut App, &mut rune::Tx) + 'static) -> El {
     let mut names = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate());
     if !under.is_empty() {
@@ -302,20 +293,6 @@ fn open_row(c: El, name: &str, under: &str, l: &Look, go: impl Fn(&mut App, &mut
             .child(ic(&icons::CHEV, 14.0, l.t.mut_))
             .on_press(move |s: &mut App, tx: &mut rune::Tx| go(s, tx)),
     )
-}
-
-/// A page the answer shows: this task's own opens beside it, any other in the browser.
-fn preview(b: &Value, c: El, l: &Look) -> El {
-    let url = s(b, "url").to_owned();
-    let under = if s(b, "caption").is_empty() { &url } else { s(b, "caption") }.to_owned();
-    // its title is above it already
-    let said = url.clone();
-    open_row(c, &said, if under == url { "" } else { &under }, l, move |s, tx| {
-        if s.show_page(&url) {
-            return;
-        }
-        drop(tx.open_url(&url));
-    })
 }
 
 fn num(v: &Value) -> Option<f64> {

@@ -87,7 +87,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .on_press(|s: &mut App| s.go(Page::Home)),
         )
         .child(
-            place("go-crew", &icons::CREW, "Crew", matches!(app.page, Page::Crew | Page::Member(_)), faces(app), l)
+            place("go-crew", &icons::CREW, "Crew", matches!(app.page, Page::Crew | Page::Member(_)), faces(app, l), l)
                 .on_press(|s: &mut App| s.go(Page::Crew)),
         )
         .child(
@@ -136,6 +136,7 @@ pub fn view(app: &App, l: &Look) -> El {
         .pb(10.0 + if l.phone { l.bottom } else { 0.0 })
         .child(top)
         .children(super::boxes::lines(app, row_h, l))
+        .children(only(app, row_h, l))
         .child(list)
         .children(lost(app, l))
         .children(newer(app, row_h, l))
@@ -239,11 +240,63 @@ fn grip(l: &Look) -> El {
     )
 }
 
-/// The members at work or asking, three at most.
-fn faces(app: &App) -> Option<El> {
-    let busy = app.crew.iter().map(|m| (m, app.doing(m))).filter(|(_, d)| d.0 < crate::crew::Doing::Free).take(3);
-    let all: Vec<El> = busy.map(|(m, d)| super::crew::face(m, 18.0).help(format!("{}: {}", s(m, "name"), d.2))).collect();
-    (!all.is_empty()).then(|| row().gap(5.0).center_y().children(all))
+/// The crew's faces: who's at work or asks first, as many as fit beside the word. Pointing at one says what they're at;
+/// a press leaves only their tasks in the list.
+fn faces(app: &App, l: &Look) -> Option<El> {
+    if app.crew.is_empty() {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a handful
+    let fit = if l.phone { 4 } else { (((l.side - 150.0) / 26.0) as usize).clamp(2, 6) };
+    let more = app.crew.len().saturating_sub(fit);
+    let one = |(m, d): &(&serde_json::Value, crate::crew::Doing)| {
+        let (id, over) = (s(m, "id").to_owned(), s(m, "id").to_owned());
+        let on = app.nav.only.as_deref() == Some(&id);
+        let quiet = *d >= crate::crew::Doing::Free && !on;
+        let f = el().key(format!("face-{id}")).size(24.0, 24.0).radius(7.0).center().child(super::crew::face(m, 18.0));
+        let f = if on { f.fill(l.t.line) } else { f.opacity(if quiet { 0.55 } else { 1.0 }) };
+        if l.phone {
+            return f;
+        }
+        f.role("button")
+            .label(if on { "Show everyone's tasks".to_owned() } else { format!("Show only {} tasks", crate::crew::whose(s(m, "name"))) })
+            .focusable(true)
+            .hover_fill(l.t.line)
+            .on_hover_change(move |s: &mut App, inside: bool, _: &mut rune::Tx| s.point_at(inside.then_some(over.as_str())))
+            .on_press(move |s: &mut App| s.only_member(&id))
+    };
+    let more = (more > 0).then(|| text(format!("+{more}")).font(theme::SMALL).color(l.t.mut_).nowrap().pl(3.0));
+    Some(row().gap(2.0).center_y().children(app.faces(fit).iter().map(one)).children(more))
+}
+
+/// Whose tasks the list is down to, and the way back to all of them.
+fn only(app: &App, row_h: f32, l: &Look) -> Option<El> {
+    let id = app.nav.only.as_deref()?;
+    let m = app.member(id)?;
+    let name = s(m, "name");
+    let bar = row()
+        .key("only")
+        .role("button")
+        .label(format!("Only {} tasks. Show everyone's", crate::crew::whose(name)))
+        .focusable(true)
+        .w_full()
+        .mt(10.0)
+        .h(row_h)
+        .px(10.0)
+        .gap(9.0)
+        .center_y()
+        .radius(8.0)
+        .fill(l.t.up)
+        .hover_fill(l.t.hov)
+        .child(super::crew::face(m, 18.0))
+        .child(text(format!("Only {} tasks", crate::crew::whose(name))).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
+        .child(ic(&icons::X, 13.0, l.t.mut_))
+        .on_press({
+            let id = id.to_owned();
+            move |s: &mut App| s.only_member(&id)
+        });
+    let none = app.side.is_empty().then(|| text(format!("No tasks for {name} yet")).font(theme::ROW).color(l.t.mut_).px(10.0).pt(12.0));
+    Some(col().w_full().shrink_by(0.0).child(bar).children(none))
 }
 
 fn side_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {

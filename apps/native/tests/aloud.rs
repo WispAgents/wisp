@@ -93,13 +93,33 @@ fn wrong(dark: bool, size: (f32, f32)) -> Vec<String> {
         s.panel.tab = Some(Tab::Review);
     });
     over(&mut rt, "Review");
+    // a page and a small app in an answer, each under its cover
+    rt.update(|s, _| {
+        s.panel.tab = None;
+        let mut said = talk();
+        said[1].v["presentation"] = json!({ "blocks": [
+            { "type": "preview", "url": "http://localhost:1/", "title": "The new list", "device": "mobile", "caption": "Scroll it" },
+            { "type": "app", "title": "Pick a colour", "html": "<h1>Pick</h1><button>Blue</button>" },
+        ] });
+        s.hear(vec![News::Snapshot(format!("session:{OPEN}"), said)]);
+    });
+    over(&mut rt, "Covers");
+    // whose task it is, beside their face
+    rt.update(|s, _| {
+        s.crew = vec![json!({ "id": "m1", "name": "Ada", "role": "Reviews what's ready", "agent": "claude" })];
+        s.nav.card = Some("m1".to_owned());
+        s.nav.only = Some("m1".to_owned());
+    });
+    over(&mut rt, "A member's card");
     out
 }
 
 #[test]
 fn every_page_can_be_heard_and_pressed() {
-    for (dark, size) in [(false, (1280.0, 820.0)), (true, (1280.0, 820.0)), (false, (390.0, 820.0)), (true, (390.0, 820.0))] {
-        let bad = wrong(dark, size);
+    let looks = [(false, (1280.0, 820.0)), (true, (1280.0, 820.0)), (false, (390.0, 820.0)), (true, (390.0, 820.0))];
+    let runs = looks.map(|(dark, size)| (dark, size, std::thread::spawn(move || wrong(dark, size))));
+    for (dark, size, run) in runs {
+        let bad = run.join().unwrap();
         assert!(bad.is_empty(), "dark {dark}, {size:?}:\n{}", bad.join("\n"));
     }
 }

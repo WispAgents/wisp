@@ -14,6 +14,7 @@ mod cloud;
 mod computers;
 mod connect;
 mod context;
+pub mod cover;
 pub mod crew;
 pub mod desk;
 mod device;
@@ -253,6 +254,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         );
         root = root.child(side::view(app, &look).absolute(0.0, 0.0));
     }
+    root = root.children(crew::beside(app, &look));
     root = root.children(flip::view(app, &look));
     root = root.children(remarks::bar(app, &look));
     if app.noting.is_some() {
@@ -287,7 +289,20 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if let Some(k) = &app.zoom {
         root = root.child(pics::whole(app, k, &look));
     }
-    root.children(lens::offers(app, || cx.caret("editor"), &look)).children(said(app, &look))
+    root.children(lens::offers(app, || cx.caret("editor"), &look)).children(said(app, &look)).children(system_menu(app, &look))
+}
+
+/// A menu on a system that draws none (Linux), as the system's own would be: the same items, keys and answers.
+fn system_menu(app: &App, l: &Look) -> Vec<El> {
+    let mut over = Vec::new();
+    if let Some(req) = &app.menu {
+        rune_kit::Menu::from_popup_menu("menu", req, |s: &mut App, picked, tx: &mut rune::Tx| {
+            s.menu = None;
+            tx.resolve_popup_menu(picked);
+        })
+        .build(&crate::kit(&l.t), &mut over);
+    }
+    over
 }
 
 /// What the app says over the page: where files held over the window would go, else what just happened.
@@ -526,6 +541,12 @@ pub fn ring(size: f32, l: &Look) -> El {
     static TURN: [Beat; 2] = [Beat::new(0.0).easing(Easing::LINEAR), Beat::new(1.1).rotate(std::f32::consts::TAU).easing(Easing::LINEAR)];
     el().size(size, size)
         .child(ic(&icons::RING, size, l.t.run).key("ring").sequence(Sequence::new(&TURN).repeating().fps(24.0)).a11y_hidden())
+}
+
+/// wisp's handwritten w, `w` points wide.
+#[must_use]
+pub fn hand(w: f32) -> El {
+    el().size(w, (w * 380.0 / 664.0).round()).center().a11y_hidden().child(rune::icon(icons::mark(), w))
 }
 
 /// A state drawn as a small sign.

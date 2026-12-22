@@ -21,6 +21,7 @@ pub fn view(app: &App, l: &Look) -> El {
         .w_full()
         .max_w(460.0)
         .px(24.0)
+        .child(super::hand(64.0).mb(18.0))
         .child(words("line", line, theme::TITLE, l.t.ink))
         .child(words("sub", sub, theme::BODY, l.t.mut_).mt(6.0));
     if let Stage::Gone(why) = &app.here.stage {

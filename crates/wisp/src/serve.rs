@@ -593,25 +593,35 @@ impl FromShell {
     }
 }
 
-/// With `WISP_EXIT_WITH_STDIN` set (the desktop app's child): done once stdin closes. Only the app holds the pipe,
-/// so when it quits, crashes or is killed -9 the server stops too and never outlives it (v1 desktop/entry.mjs).
-/// Lines on it until then are the app's (`FromShell`); a line that isn't one is skipped, never the end.
-async fn stdin_closed() {
-    if std::env::var_os("WISP_EXIT_WITH_STDIN").is_none() {
-        return std::future::pending().await;
-    }
-    let _ = tokio::task::spawn_blocking(|| {
-        use std::io::BufRead as _;
-        let mut stdin = std::io::stdin().lock();
-        let mut line = Vec::new();
-        while matches!(stdin.read_until(b'\n', &mut line), Ok(n) if n > 0) {
-            if let Some(said) = FromShell::parse(&line) {
-                said.apply();
-            }
-            line.clear();
+/// What the desktop app says on the stdin pipe, line by line (`FromShell`); a line that isn't one is skipped. Returns
+/// once the pipe closes.
+fn hear_the_app() {
+    use std::io::BufRead as _;
+    let mut stdin = std::io::stdin().lock();
+    let mut line = Vec::new();
+    while matches!(stdin.read_until(b'\n', &mut line), Ok(n) if n > 0) {
+        if let Some(said) = FromShell::parse(&line) {
+            said.apply();
         }
-    })
-    .await;
+        line.clear();
+    }
+}
+
+/// With `WISP_EXIT_WITH_STDIN` set (a child that mustn't outlive who started it): done once stdin closes. Only that
+/// one holds the pipe, so when it quits, crashes or is killed -9 the server stops too (v1 desktop/entry.mjs).
+/// With `WISP_STDIN_PATH` (the desktop app, apps/native): it's heard the same, and the server lives on after it, as
+/// agents work while no window is open.
+async fn stdin_closed() {
+    let set = |k: &str| std::env::var_os(k).is_some();
+    if set("WISP_EXIT_WITH_STDIN") {
+        let _ = tokio::task::spawn_blocking(hear_the_app).await;
+        return;
+    }
+    if set("WISP_STDIN_PATH") {
+        // its own thread: one the runtime waits for would hold the end up until the pipe closes
+        let _ = std::thread::Builder::new().name("wisp-app".to_owned()).spawn(hear_the_app);
+    }
+    std::future::pending().await
 }
 
 /// Until Ctrl-C, SIGTERM or (the desktop app's child) stdin closing, then a clean stop (server.json removed if it

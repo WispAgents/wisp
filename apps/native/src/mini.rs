@@ -18,19 +18,30 @@ const CLOSED: &str =
 
 const BASE: &str = "*,*::before,*::after{box-sizing:border-box}html,body{margin:0}body{font:14px/1.5 var(--sans);color:var(--ink);background:var(--surface);padding:16px;overflow-wrap:break-word}img,svg,video,canvas{max-width:100%}button,input,select,textarea{font:inherit;color:inherit}";
 
-const BRIDGE: &str = "(()=>{const post=(m)=>window.ipc&&window.ipc.postMessage(JSON.stringify(m));let {state:st,scheme:th}=INIT;window.wisp=Object.freeze({get state(){return st},get theme(){return th},save(s){st=s===undefined?null:JSON.parse(JSON.stringify(s));post({t:'save',state:st})},send(t){post({t:'send',text:String(t)})}});window.alert=window.confirm=window.prompt=()=>{};const fit=()=>document.documentElement.classList.toggle('narrow',innerWidth<520);addEventListener('DOMContentLoaded',fit);addEventListener('resize',fit)})()";
+const BRIDGE: &str = "(()=>{const post=(m)=>window.ipc&&window.ipc.postMessage(JSON.stringify(m));let {state:st,scheme:th}=INIT;window.wisp=Object.freeze({get state(){return st},get theme(){return th},save(s){st=s===undefined?null:JSON.parse(JSON.stringify(s));post({t:'save',state:st})},send(t){post({t:'send',text:String(t)})}});window.alert=window.confirm=window.prompt=()=>{};const fit=()=>document.documentElement.classList.toggle('narrow',innerWidth<520);const tall=()=>post({t:'tall',h:Math.ceil(document.body.getBoundingClientRect().height)});addEventListener('DOMContentLoaded',()=>{fit();tall();new ResizeObserver(tall).observe(document.body)});addEventListener('resize',fit)})()";
 
 pub struct Mini {
     pub task: String,
-    turn: String,
+    pub turn: String,
     /// the block it is, as the turn keeps its state (`app:3`); empty: a video
     pub key: String,
     pub title: String,
     html: String,
     pub web: Option<Web>,
+    /// it runs in its place in the answer; else in a card over the task
+    pub here: bool,
+    /// how tall its page says it is
+    pub tall: f32,
     /// words it offers to send
     pub offer: String,
     pub wrong: String,
+}
+
+/// A height a page says, held to what the conversation gives it.
+fn tall(h: f64) -> f32 {
+    #[allow(clippy::cast_possible_truncation)] // held well inside
+    let h = h.clamp(0.0, 1000.0) as f32;
+    h
 }
 
 fn tokens(dark: bool) -> &'static str {
@@ -72,6 +83,10 @@ fn film(url: &str) -> String {
 impl App {
     /// Runs the small app of an answer, where you left it.
     pub fn run_mini(&mut self, task: &str, turn: &str, i: usize, b: &Value) {
+        if !crate::web::CAN {
+            self.visit = Some(self.link.address(&format!("/#/s/{task}")));
+            return;
+        }
         let html = s(b, "html");
         let title = if s(b, "title").is_empty() { "A small app" } else { s(b, "title") }.to_owned();
         if html.trim().is_empty() || html.len() > HTML {
@@ -87,11 +102,22 @@ impl App {
             key,
             title,
             html: html.to_owned(),
+            here: true,
+            tall: b.get("height").and_then(Value::as_f64).map_or(0.0, tall),
             web: crate::web::CAN.then(|| Web::page(page(html, &state, self.dark_now.get()), CLOSED.to_owned())),
             offer: String::new(),
             wrong: String::new(),
         });
-        self.card = Some(crate::ui::Card::Mini);
+        self.covers.end();
+        self.reveal = Some("live".to_owned());
+    }
+
+    /// The same one, going on in a card with more room.
+    pub fn mini_larger(&mut self) {
+        if let Some(m) = &mut self.mini {
+            m.here = false;
+            self.card = Some(crate::ui::Card::Mini);
+        }
     }
 
     /// Plays a video an answer made.
@@ -109,6 +135,8 @@ impl App {
             key: String::new(),
             title: title.to_owned(),
             html: String::new(),
+            here: false,
+            tall: 0.0,
             web: Some(Web::page(film(&url), only)),
             offer: String::new(),
             wrong: String::new(),
@@ -117,7 +145,9 @@ impl App {
     }
 
     pub fn end_mini(&mut self) {
-        (self.card, self.mini) = (None, None);
+        if self.mini.take().is_some_and(|m| !m.here) {
+            self.card = None;
+        }
     }
 
     /// The app from its beginning, as its agent wrote it.
@@ -161,7 +191,7 @@ impl App {
 
     pub fn poll_mini(&mut self) -> bool {
         // closed by the key every card closes with
-        if self.mini.is_some() && self.card != Some(crate::ui::Card::Mini) {
+        if self.mini.as_ref().is_some_and(|m| !m.here) && self.card != Some(crate::ui::Card::Mini) {
             self.mini = None;
             return true;
         }
@@ -179,6 +209,11 @@ impl App {
                 "send" if !s(x, "text").trim().is_empty() => {
                     if let Some(m) = &mut self.mini {
                         m.offer = s(x, "text").chars().take(WORDS).collect();
+                    }
+                }
+                "tall" => {
+                    if let (Some(m), Some(h)) = (&mut self.mini, x.get("h").and_then(Value::as_f64)) {
+                        m.tall = tall(h);
                     }
                 }
                 _ => {}

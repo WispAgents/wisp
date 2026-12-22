@@ -40,21 +40,32 @@ other 28 were then added, each with a test or a picture. What's left is below, f
 
 ## Not here
 
+For the desktop, nothing that keeps today's app in its place. What was on this list:
+
+- **Installers and `curl install --app`**: the release's own downloads hold this app now, under the names, id and folders
+  of the one before it, so an installed wisp updates onto it (ADR-0227).
+- **A page or a small app inside an answer**: there, under a blurred look at itself; a click runs it in the answer.
+- **The crew's rail, its filter and the card on a face**: point at a face in the sidebar for the card, click it for only
+  their tasks in the list.
+- **The handwritten logo**: on the start page and above Updates.
+- **A plugin's own screens**: today's app shows a plugin's own page in one place, its settings, and so does this one, in a
+  web view.
+
+Still different:
+
 | What | Why |
 |---|---|
-| Installers and `curl install --app` (F-desk-2, F-desk-3) | They come with a release; `bundle.sh` makes the app for the computer it's built on |
-| A preview or a small app live inside an answer (F-page-6, F-page-31) | One press opens it beside the task: a web page per answer would cost the feed its speed |
-| The crew's rail of faces and its filter (F-crew-4), a card on a face (F-crew-5) | The design has one Crew line with the faces at work; pointing at one says what it does |
-| The handwritten logo in the window (F-look-4) | The design has none; it's the app's icon |
-| A plugin's own screens beyond its settings page (`plugins/*/ui`) | It's TypeScript for the browser; ADR-0226 leaves it open. A plugin's settings sit under it, drawn with the app's own controls, and a theme you trusted colours the app |
-| Swipes, camera, share sheet, notifications on a phone | With the phone apps |
+| Swipes, camera, share sheet, notifications on a phone | With the phone apps, which aren't out |
+| On Linux, a page in an answer, Preview and My Stuff's apps open in the browser | A web view there needs GTK in the window's process |
 
 ## Not tried
 
-Real microphone and speech engine, a real phone or simulator, signing in to a real account, a real GitHub merge.
-Pages drawn by a web view (Preview, My Stuff's apps, small apps) were tried in a real window at first; since then only what
-stands around them was seen, as pictures taken without a window can't show them. Opening an editor or a terminal, and the
-system's own dialog to choose a folder, put windows on the screen and were left out.
+Windows and Linux: the code is type checked and linted for both here, and the installers and the app run on both in CI
+(`tauri-package.yml`, `native.yml`), which hasn't run on it yet. Real microphone and speech engine, a real phone or
+simulator, signing in to a real account, a real GitHub merge, a download signed with the Developer ID.
+A page live in an answer loads in a real window, at the size it was made for (it said so itself); how it looks there
+nobody has seen yet, as pictures taken without a window can't show a web view. Opening an editor or a terminal, and the system's own dialog to choose a
+folder, put windows on the screen and were left out.
 
 ## Every command
 

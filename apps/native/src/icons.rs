@@ -92,3 +92,10 @@ pub static STARRED: Icon = Icon {
     view: 24.0,
     body: r#"<path d="M12 4l2.500 5.200 5.700.700-4.200 3.900 1.100 5.700L12 16.700 6.900 19.500 8 13.800 3.800 9.900 9.500 9.200z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="currentColor"/>"#,
 };
+
+/// wisp's own hand: the w with its orb, as it's drawn everywhere else (`apps/web/public/favicon.svg`, without its tile).
+#[must_use]
+pub fn mark() -> &'static Icon {
+    static MARK: std::sync::LazyLock<Icon> = std::sync::LazyLock::new(|| Icon::svg("wisp-mark", include_str!("../assets/mark.svg")));
+    &MARK
+}

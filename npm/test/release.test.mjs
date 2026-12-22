@@ -49,6 +49,9 @@ test('a_cargo_lock_behind_cargo_toml_says_to_run_cargo_update', () => {
   assert.match(p, /Cargo\.lock has wisp 2\.0\.0 but Cargo\.toml says 2\.1\.0: run `cargo update --workspace`/);
   assert.match(versionProblems({ cargo: '2.1.0', lock: null, launcher: launcher('2.1.0') })[0], /Cargo\.lock has wisp \(none\)/);
   assert.deepEqual(versionProblems({ cargo: '2.1.0', lock: '2.1.0', launcher: launcher('2.1.0') }), []);
+  // the desktop app's own lock (apps/native) follows the same bump
+  assert.equal(lockVersion('[[package]]\nname = "wisp-protocol"\nversion = "2.0.0"\n', 'wisp-protocol'), '2.0.0');
+  assert.match(versionProblems({ cargo: '2.1.0', lock: '2.1.0', nativeLock: '2.0.0', launcher: launcher('2.1.0') })[0], /apps\/native\/Cargo\.lock/);
 });
 
 test('versions_that_agree_have_no_problems', () => {

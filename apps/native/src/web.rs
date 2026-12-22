@@ -8,10 +8,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use rune::{NativeView, Waker};
 use serde_json::Value;
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
+use serde_json::json;
 
 use crate::feed::{Feed, Tap};
 
 /// Said by every page inside: how far it's scrolled, so a note's words sit beside what they're about.
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
 const SCROLLED: &str = "if (window.parent !== window) { const say = () => window.parent.postMessage({ wisp: 'scroll', x: scrollX, y: scrollY }, '*'); addEventListener('scroll', say, { passive: true, capture: true }); }";
 
 const STAGE: &str = include_str!("../assets/stage.html");
@@ -22,6 +25,8 @@ pub struct Web {
     /// the page around what's shown, and what it may load (none said for a task's page)
     stage: Cow<'static, str>,
     only: Option<String>,
+    /// a page of the web, shown as itself: no stage around it
+    site: Option<String>,
     said: Rc<RefCell<Vec<Value>>>,
     /// what its page gets at `/next`
     tap: Arc<Mutex<Option<Tap>>>,
@@ -46,6 +51,7 @@ impl Web {
             slot: NativeView::new(),
             stage: Cow::Borrowed(STAGE),
             only: None,
+            site: None,
             said: Rc::default(),
             tap: Arc::default(),
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
@@ -65,6 +71,32 @@ impl Web {
     #[must_use]
     pub fn page(html: String, only: String) -> Self {
         Self { stage: Cow::Owned(html), only: Some(only), ..Self::new() }
+    }
+
+    /// A page of the web, at its own address. It says `loaded` once it's there, and `out` for what it opens elsewhere.
+    #[must_use]
+    pub fn site(url: &str) -> Self {
+        Self { site: Some(url.to_owned()), ..Self::new() }
+    }
+
+    /// Whether its page is made.
+    #[must_use]
+    pub fn there(&self) -> bool {
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
+        let made = self.view.is_some();
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
+        let made = false;
+        made
+    }
+
+    /// How big its page is drawn: 0.5 fits one twice as wide as its place.
+    pub fn zoom(&self, k: f32) {
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
+        if let Some(v) = &self.view {
+            let _ = v.zoom(f64::from(k));
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
+        let _ = k;
     }
 
     /// A page that asks for a live stream at `/next`.
@@ -91,7 +123,37 @@ impl Web {
         let own = matches!(stage, Cow::Owned(_));
         let lock = self.only.clone();
         let tap = self.tap.clone();
-        let view = wry::WebViewBuilder::new()
+        let build = match &self.site {
+            Some(url) => {
+                let (here, out, wake, up) = (heard.clone(), heard.clone(), waker.clone(), waker.clone());
+                wry::WebViewBuilder::new()
+                    .with_url(url)
+                    .with_navigation_handler(|to| ["http://", "https://", "about:", "blob:", "data:"].iter().any(|s| to.starts_with(s)))
+                    .with_on_page_load_handler(move |e, _| {
+                        if matches!(e, wry::PageLoadEvent::Finished) {
+                            here.borrow_mut().push(json!({ "t": "loaded" }));
+                            if let Some(w) = &wake {
+                                w();
+                            }
+                        }
+                    })
+                    // a window of its own is the browser's to open
+                    .with_new_window_req_handler(move |to, _| {
+                        if to.starts_with("http") {
+                            out.borrow_mut().push(json!({ "t": "out", "url": to }));
+                            if let Some(w) = &up {
+                                w();
+                            }
+                        }
+                        wry::NewWindowResponse::Deny
+                    })
+            }
+            None => wry::WebViewBuilder::new()
+                .with_url("tauri://localhost/")
+                .with_navigation_handler(move |to| !own || to.starts_with("tauri://"))
+                .with_initialization_script_for_main_only(SCROLLED, false),
+        };
+        let view = build
             .with_asynchronous_custom_protocol("tauri".to_owned(), move |_, asked, answer| {
                 if asked.uri().path() == "/next" {
                     let tap = tap.lock().unwrap_or_else(PoisonError::into_inner).clone();
@@ -107,10 +169,8 @@ impl Web {
                 };
                 answer.respond(r.body(stage.as_bytes().to_vec()).unwrap_or_default());
             })
-            .with_navigation_handler(move |to| !own || to.starts_with("tauri://"))
             // it comes when the app is up, maybe while you type: it never takes the keyboard by itself
             .with_focused(false)
-            .with_initialization_script_for_main_only(SCROLLED, false)
             .with_ipc_handler(move |m| {
                 // the app being shown is someone's page: only the stage around it speaks to wisp
                 if m.uri().scheme_str() != Some("tauri") {
@@ -124,7 +184,6 @@ impl Web {
                 }
             })
             .with_accept_first_mouse(true)
-            .with_url("tauri://localhost/")
             .build_as_child(&self.slot)
             .map_err(|e| format!("The preview couldn't open here: {e}"))?;
         self.view = Some(view);

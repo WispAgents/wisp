@@ -1,7 +1,7 @@
 name: native
 
 # The native app (apps/native, ADR-0226) is a cargo workspace of its own, so the suite never builds it: here, when it
-# or what it reads changes, it's formatted, linted and its tests pass.
+# or what it reads changes, it's formatted, linted and its tests pass, on each system people download it for (ADR-0227).
 on:
   pull_request:
     paths: ['apps/native/**', 'crates/wisp-view/**', '.github/workflows/native.yml']
@@ -16,16 +16,24 @@ concurrency:
 
 jobs:
   native:
-    runs-on: macos-15
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     defaults:
       run:
+        shell: bash
         working-directory: apps/native
     env:
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The keyboard's and Wayland's headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev mesa-vulkan-drivers libvulkan1
       - run: rustup toolchain install
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -35,6 +43,10 @@ jobs:
             apps/native/target
           key: native-${{ runner.os }}-${{ hashFiles('apps/native/Cargo.lock') }}
           restore-keys: native-${{ runner.os }}-
-      - run: cargo fmt --check
+      - if: runner.os == 'macOS'
+        run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test -p wisp-native --lib --locked
+      # every page read aloud and pressed, without a window
+      - if: runner.os == 'macOS'
+        run: cargo test -p wisp-native --test aloud --locked

@@ -44,6 +44,11 @@ pub struct Nav {
     pub peek: bool,
     /// the panel before pointing began
     pub before: Option<(Option<crate::panel::Tab>, Option<f32>)>,
+    /// the crew member whose tasks alone are in the sidebar
+    pub only: Option<String>,
+    /// whose card is open beside their face, whose should be, and when that's settled
+    pub card: Option<String>,
+    pub want: Option<(Option<String>, std::time::Instant)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -235,6 +240,7 @@ pub struct App {
     pub to_run: Option<(String, String)>,
     /// pictures in the open task's answers, and the one shown whole
     pub pics: crate::pics::Pics,
+    pub covers: crate::cover::Covers,
     pub films: crate::films::Films,
     /// the headings in the sidebar you closed
     pub folded: BTreeSet<String>,
@@ -461,6 +467,11 @@ pub struct App {
     pub cleans: String,
     /// a window of its own for one task: what it's like isn't remembered
     pub solo: bool,
+    /// an update put a newer app here: this one goes, and opens that one when nobody else does
+    pub make_way: Option<bool>,
+    pub told: crate::bar::Asked,
+    /// a menu the system can't draw (Linux), drawn here
+    pub menu: Option<rune::PopupMenuRequest>,
     /// Only one with a wisp behind it remembers anything: a test's or a bench's never writes over the real app's file.
     pub keeps: bool,
     /// when Home last asked what plans have left, and the ones put away with their reset
@@ -512,8 +523,10 @@ pub fn now_ms() -> i64 {
 /// The wisp to show: the one this was started with, the one last picked here, or this computer's.
 fn url(kept: &Value) -> String {
     let set = std::env::var("WISP_URL").ok().filter(|u| !u.is_empty());
+    // `wisp --port 5000` opened this app: that one, whatever it showed last
+    let set = set.or_else(|| crate::own::asked_port().map(|_| crate::own::home()));
     let set = set.or_else(|| Some(s(kept, "at").to_owned()).filter(|u| !u.is_empty()));
-    set.unwrap_or_else(|| crate::here::HOME.to_owned()).trim_end_matches('/').to_owned()
+    set.unwrap_or_else(crate::own::home).trim_end_matches('/').to_owned()
 }
 
 impl Turn {
@@ -598,7 +611,7 @@ impl App {
             reads: BTreeMap::new(),
             narrow: std::cell::Cell::new(false),
             link,
-            here: crate::here::Here::new(crate::here::HOME),
+            here: crate::here::Here::new(&crate::own::home()),
             notify: false,
             due: BTreeMap::new(),
             clicked: std::sync::Arc::default(),
@@ -633,6 +646,7 @@ impl App {
             pieces: Vec::new(),
             dark_now: std::cell::Cell::new(true),
             pics: crate::pics::Pics::default(),
+            covers: crate::cover::Covers::default(),
             films: crate::films::Films::default(),
             folded: BTreeSet::new(),
             under: BTreeMap::new(),
@@ -752,6 +766,9 @@ impl App {
             voice: None,
             spared: (0, Vec::new()),
             solo: false,
+            make_way: None,
+            told: crate::bar::Asked::default(),
+            menu: None,
             keeps: false,
             nav: Nav::default(),
             dirty: Dirty::No,
@@ -885,6 +902,8 @@ impl App {
         self.panel = self.panel.next();
         self.pics.clear();
         self.films.clear();
+        self.covers.clear();
+        self.end_mini();
         self.zoom = None;
         self.to_run = None;
         self.opened.clear();
@@ -982,11 +1001,13 @@ impl App {
             | self.poll_app()
             | self.poll_pieces()
             | self.poll_mini()
+            | self.poll_live()
             | self.poll_watch()
             | self.poll_device()
             | self.look_launch();
         self.stuff_due();
         self.skip_due();
+        let carded = self.card_due();
         self.lens_due();
         // "12 min ago" is true for a minute
         let minute = now_ms() / 60_000;
@@ -999,7 +1020,7 @@ impl App {
         }
         let flip = self.flip_waited();
         let late = self.past.gone_late(now_ms());
-        self.hear(news) || far || web || old || flip || late
+        self.hear(news) || far || web || old || flip || late || carded
     }
 
     fn conn_is(&mut self, c: Conn) {
@@ -1450,10 +1471,17 @@ impl App {
         let mut by: BTreeMap<Section, Vec<String>> = BTreeMap::new();
         let mut projects: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut pinned: Vec<String> = Vec::new();
+        // someone who left the crew has no list
+        if self.nav.only.as_ref().is_some_and(|o| self.loaded && !self.crew.is_empty() && self.member(o).is_none()) {
+            self.nav.only = None;
+        }
         for (sec, id, t) in self.tasks.ordered(None) {
             // settled is out of sight, wherever it was settled and whether or not it's still pinned
             let sec = if sec == Section::Pinned && s(t, "state") == "done" { Section::Done } else { sec };
             by.entry(sec).or_default().push(id.clone());
+            if self.nav.only.as_ref().is_some_and(|o| crate::crew::of(t) != o) {
+                continue;
+            }
             if sec == Section::Pinned {
                 pinned.push(id.clone());
             } else if !matches!(sec, Section::Done | Section::Archived | Section::Later) {

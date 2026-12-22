@@ -7,8 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **A first look at wisp's native app**, for the desktop and phones, built from source (`apps/native`; no release has it
-  yet). It's drawn on the GPU with [Rune](https://github.com/anomalyco/rune), not in a webview: Home says what needs you,
+- **The desktop app is a new one**, on macOS, Windows and Linux (ADR-0227). An installed wisp updates onto it, with
+  your tasks and settings where they were. It's drawn on the GPU with [Rune](https://github.com/anomalyco/rune), not in a webview: Home says what needs you,
   a task reads as prose, and *Settle* and *For later* take a task off the list. With 5,000 tasks, a key you type is on
   screen in under 2 ms and a 200-turn task opens in under 10 ms. The desktop app does what the browser does: review and
   merge, preview and Design mode, the shell, notes, crew, triggers, workflows, factories, My Stuff and its apps, sharing,
@@ -17,7 +17,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   choose *Steer* or *Queue* for each message, and any task can go on, on another computer, with the files you add. A
   task says how full its context is and what it used, helpers and models apart, and a link in an answer opens the task or
   file it names. Several runs of one job stand side by side with what each changed, file by file. The app carries its own wisp, starts it, brings it back if it stops, and leaves it running when you quit
-  while an agent still works.
+  while an agent still works. A web page or a small app in an answer waits under a blurred look at itself: click it and
+  it runs right there. Point at a face in the sidebar for what they're on, or click it to see only their tasks.
 
 - **Search says why a task matched.** A task found by words inside its conversation comes with the line they're in, not
   its latest answer.
