@@ -27,6 +27,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Copilot no longer fills a cloud computer's disk.** Each new Copilot version unpacked another 330 MB into every box's
+  home and never removed the old ones; the box and sandbox images now hold one unpacked copy. The grid's daily agent
+  update also checks for free space first and keeps the current image when the disk is low.
 - **Changes no longer freezes the app on a big task.** Expand all mounted every diff at once (1.6 s stuck on 224 files),
   and the desktop app then took 1 to 10 s to draw each scroll step; now each diff mounts as it's scrolled near and
   files off screen aren't laid out, so scrolling 224 open files stays under 60 ms a frame.
