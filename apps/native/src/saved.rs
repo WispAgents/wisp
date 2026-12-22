@@ -136,7 +136,7 @@ impl App {
         if self.agents.iter().any(|x| x.id == s(t, "agent")) {
             a["agent"] = json!(s(t, "agent"));
         }
-        self.link.cmd("runtime.create", a, For::Created);
+        self.link.cmd("runtime.create", a, self.created());
     }
 
     /// Asks each project which tasks are behind what's typed, for the search.

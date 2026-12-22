@@ -319,7 +319,7 @@ impl App {
             return self.say("That isn't an address. Try 192.168.1.20:4477".to_owned());
         };
         self.connect(&url);
-        self.page = Page::Home;
+        self.turn_to(Page::Home);
         self.keep();
         self.look_here();
     }

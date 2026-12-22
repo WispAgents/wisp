@@ -413,6 +413,8 @@ impl App {
     /// Puts the form away unanswered.
     pub fn shut_sheet(&mut self) {
         let Some(sheet) = self.sheet.take() else { return };
+        // back to the words you were writing, as when a list closes
+        self.popped = true;
         if let Some(no) = &sheet.no {
             return no(self);
         }

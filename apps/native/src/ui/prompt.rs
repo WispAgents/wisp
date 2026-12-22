@@ -126,14 +126,15 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
 }
 
 /// What you sent, while the wisp takes its time to answer.
-fn on_way(app: &App, l: &Look) -> Option<El> {
-    let (_, _, said) =
-        app.past.on_way.as_ref().filter(|(k, at, _)| k == app.draft_key() && crate::state::now_ms() - at >= crate::launch::MOMENT)?;
-    let line = row().key("on-way").w_full().h(40.0).px(16.0).gap(10.0).center_y().child(super::ring(13.0, l));
-    Some(
-        line.child(text("Sending").font(theme::ROW_B).color(l.t.ink).shrink_by(0.0))
-            .child(text(said.clone()).font(theme::ROW).color(l.t.mut_).grow(1.0).min_w(0.0).truncate()),
-    )
+fn on_way(app: &App, l: &Look) -> Vec<El> {
+    let late = |x: &&crate::launch::OnWay| x.key == app.draft_key() && crate::state::now_ms() - x.at >= crate::launch::MOMENT;
+    app.past.on_way.iter().filter(late).enumerate().map(|(i, x)| going(i, &x.words, l)).collect()
+}
+
+fn going(i: usize, said: &str, l: &Look) -> El {
+    let line = row().key(format!("on-way-{i}")).w_full().h(40.0).px(16.0).gap(10.0).center_y().child(super::ring(13.0, l));
+    line.child(text("Sending").font(theme::ROW_B).color(l.t.ink).shrink_by(0.0))
+        .child(text(said.to_owned()).font(theme::ROW).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
 }
 
 /// A mark with no name beside it.

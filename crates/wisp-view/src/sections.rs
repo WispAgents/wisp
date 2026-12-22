@@ -417,7 +417,17 @@ pub fn project_of_row<'a>(t: &Value, projects: &'a [Project]) -> Option<&'a Proj
     let root = t.pointer("/ext/wisp.worktrees/root").and_then(Value::as_str).unwrap_or_default();
     project_of(root, projects)
         .or_else(|| project_of(s(t, "cwd"), projects))
-        .or_else(|| Some(s(t, "project")).filter(|n| !n.is_empty()).and_then(|n| projects.iter().find(|p| p.id == n)))
+        .or_else(|| Some(s(t, "project")).filter(|n| !n.is_empty()).and_then(|n| called(n, projects)))
+}
+
+/// The project a worktree's row names: by its repo's folder, which stays the same when the project is renamed. Two with
+/// that folder name, or none: the one with that name.
+fn called<'a>(folder: &str, projects: &'a [Project]) -> Option<&'a Project> {
+    let mut there = projects.iter().filter(|p| p.path.rsplit('/').next() == Some(folder));
+    match (there.next(), there.next()) {
+        (Some(p), None) => Some(p),
+        _ => projects.iter().find(|p| p.id == folder),
+    }
 }
 
 #[cfg(test)]
@@ -428,6 +438,17 @@ mod tests {
 
     use super::*;
     use crate::model::Tasks;
+
+    #[test]
+    fn a_worktrees_task_stays_with_its_project_when_that_is_renamed() {
+        let p = |id: &str, path: &str| Project::of(id, &json!({ "path": path }));
+        let row = json!({ "cwd": "/home/worktrees/web-01a2", "project": "web" });
+        let of = |l: &[Project]| project_of_row(&row, l).map(|p| p.id.clone());
+        assert_eq!(of(&[p("shop", "/w/web"), p("api", "/w/api")]).as_deref(), Some("shop"));
+        assert_eq!(of(&[p("shop", "/w/web"), p("web", "/w/site")]).as_deref(), Some("shop"), "its folder says it, not a name taken since");
+        assert_eq!(of(&[p("a", "/x/web"), p("web", "/w/web")]).as_deref(), Some("web"), "two such folders: the name");
+        assert_eq!(of(&[p("a", "/x/web"), p("b", "/w/web")]), None);
+    }
 
     /// The list topic's rows as the server sends them: hot columns at the top, `cwd` in `body`, the list's own
     /// fields in `summary`. The sidebar reads all three, and a patch to the summary moves a task between sections.

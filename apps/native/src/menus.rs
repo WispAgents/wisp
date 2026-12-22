@@ -236,7 +236,7 @@ impl App {
             "pin" => self.mark(id, "pinned", "runtime.pin"),
             "unread" => self.mark(id, "unread", "runtime.markRead"),
             "again" => self.on(id).cmd("runtime.spec", json!({ "id": id }), For::Again(id.to_owned())),
-            "fork" => self.on(id).cmd("runtime.fork", json!({ "id": id }), For::Created),
+            "fork" => self.on(id).cmd("runtime.fork", json!({ "id": id }), self.created()),
             "changes" | "shell" | "preview" | "notes" => {
                 self.go(Page::Task(id.to_owned()));
                 self.show(Some(match what {
@@ -471,7 +471,7 @@ impl App {
                     }
                 }
                 Some("restore") => s.ask = Some(Ask::Restore(id, turn)),
-                Some("fork") => s.on(&id).cmd("runtime.fork", json!({ "id": id, "turnId": turn }), For::Created),
+                Some("fork") => s.on(&id).cmd("runtime.fork", json!({ "id": id, "turnId": turn }), s.created()),
                 _ => {}
             }
         });

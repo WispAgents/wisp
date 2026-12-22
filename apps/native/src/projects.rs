@@ -115,6 +115,12 @@ impl App {
             if s.pick.project == was {
                 to.clone_into(&mut s.pick.project);
             }
+            // the order you dragged them into names them: the new name takes the old one's place
+            let order = s.conf(crate::order::PROJECTS).as_array().cloned().unwrap_or_default();
+            if order.iter().any(|x| x.as_str() == Some(was.as_str())) {
+                let next: Vec<Value> = order.into_iter().map(|x| if x.as_str() == Some(was.as_str()) { json!(to) } else { x }).collect();
+                s.set(crate::order::PROJECTS, &json!(next));
+            }
             s.act("resources.rename", json!({ "kind": "project", "from": was, "to": to }), "Renamed", &["res:"]);
         })
         .note("Its folder keeps its name. What names the project here follows.")

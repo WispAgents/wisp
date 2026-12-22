@@ -84,6 +84,16 @@ pub(crate) async fn pick_of(ctx: &Ctx, judge: &str, task: &str) -> rt::RunPick {
     rt::RunPick { agent: some(agent), model: some(model), effort: some(effort) }
 }
 
+/// What a judge is called in what people read: a crew member's name for their id, any other as it's written.
+pub(crate) async fn called(ctx: &Ctx, judge: &str) -> String {
+    let crew = ctx.run::<wisp_crew_api::commands::List>(&ctx.root_call(), wisp_crew_api::commands::NoArgs {}).await.unwrap_or_default();
+    name_in(crew.iter().map(|v| (v.member.id.as_str(), v.member.name.as_str())), judge)
+}
+
+fn name_in<'a>(crew: impl Iterator<Item = (&'a str, &'a str)>, judge: &str) -> String {
+    crew.filter(|(_, name)| !name.is_empty()).find(|(id, _)| *id == judge).map_or(judge, |(_, name)| name).to_owned()
+}
+
 /// The agent named `name` in a task's formula snapshot: `agents` as a list of `{name, …spec}` (the profile it resolved)
 /// or a map of name → spec (the formula's own section).
 pub(crate) fn formula_agent<'a>(formula: &'a serde_json::Value, name: &str) -> Option<&'a serde_json::Value> {
@@ -133,4 +143,17 @@ pub(crate) async fn quick(ctx: &Ctx, machine: Option<&str>, a: rt::QuickArgs) ->
         cost_usd: None,
         activity: Vec::new(),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::name_in;
+
+    #[test]
+    fn a_crew_member_who_checks_is_called_by_name() {
+        let crew = [("0bd4", "Fixer"), ("064a", "")];
+        assert_eq!(name_in(crew.into_iter(), "0bd4"), "Fixer");
+        assert_eq!(name_in(crew.into_iter(), "064a"), "064a");
+        assert_eq!(name_in(crew.into_iter(), "claude/opus/high"), "claude/opus/high");
+    }
 }

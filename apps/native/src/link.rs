@@ -19,12 +19,12 @@ use wisp_sync::sse::{SseParser, decode_frame};
 pub enum For {
     Agents,
     Crew,
-    /// a new task: open it
-    Created,
+    /// a new task: open it, if you're still where it was begun. The send's number (0: a button began it).
+    Created(u64, crate::state::Page),
     /// a side discussion: open it beside its task
     Side,
     /// a follow-up on this task, and the words to put back if it's refused
-    Sent(String, String),
+    Sent(u64, String, String),
     /// a task leaving or coming back: its state before, put back if it's refused
     Moved(String, Box<Value>),
     /// the panel's reads, for this task

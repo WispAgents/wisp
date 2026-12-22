@@ -70,10 +70,15 @@ pub struct Past {
     /// the prompts sent from here, the newest last, and the one ↑ has brought back
     pub prompts: Vec<String>,
     pub at: Option<usize>,
-    /// the last thing sent, until it's taken
-    pub sent: Option<Sent>,
-    /// the words the wisp hasn't answered yet: whose box they came from, and when
-    pub on_way: Option<(String, i64, String)>,
+    /// what was sent and isn't taken yet, the newest last
+    pub sent: Vec<Sent>,
+    /// the words the wisp hasn't answered yet, the newest last
+    pub on_way: Vec<OnWay>,
+    /// the number of the send being made (0: none is), and how many there were
+    pub n: u64,
+    pub made: u64,
+    /// how many of the ones on their way are shown
+    pub shown: usize,
     pub hold: Option<Hold>,
     /// this send goes past the line you set for a plan
     pub anyway: bool,
@@ -87,12 +92,52 @@ pub struct Past {
     pub views: BTreeMap<&'static str, String>,
 }
 
+impl Past {
+    /// Kept until it's taken. A few are enough: one that's planned for later is never answered here.
+    pub fn sends(&mut self, x: Sent) {
+        self.sent.push(x);
+        if self.sent.len() > 8 {
+            self.sent.remove(0);
+        }
+    }
+
+    pub fn took(&mut self, n: u64) -> Option<Sent> {
+        let i = self.sent.iter().position(|x| x.n == n)?;
+        Some(self.sent.remove(i))
+    }
+
+    /// Whether more of what you sent has taken longer than a moment since it was last asked: that's a line to show.
+    pub fn gone_late(&mut self, now: i64) -> bool {
+        let n = self.on_way.iter().filter(|x| now - x.at >= MOMENT).count();
+        std::mem::replace(&mut self.shown, n) != n
+    }
+
+    /// The wisp answered this send: its line goes. One without a number is known by its task.
+    pub fn answered(&mut self, n: u64, task: &str) {
+        if let Some(i) = self.on_way.iter().position(|x| x.n == n && (n > 0 || x.key == task)) {
+            self.on_way.remove(i);
+        }
+    }
+}
+
 /// How long the wisp may take before what you sent is shown on its way, in ms.
 pub const MOMENT: i64 = 200;
 
-/// What was sent last, to put back whole if it's refused.
+/// Words on their way: the send's number, whose box they came from, and when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OnWay {
+    pub n: u64,
+    pub key: String,
+    pub at: i64,
+    pub words: String,
+}
+
+/// What was sent, to put back whole if it's refused.
 #[derive(Debug, Clone)]
 pub struct Sent {
+    pub n: u64,
+    /// the page it was sent from
+    pub page: crate::state::Page,
     pub key: String,
     pub text: String,
     pub files: Vec<File>,
@@ -251,15 +296,15 @@ impl App {
     /// Starts one job on several agents, or twice with one thing changed. The first one opens.
     pub fn send_several(&mut self, a: &Value) {
         if self.extra.way.differs() {
-            self.there().cmd("runtime.trial", json!({ "task": a, "vary": self.extra.way.sent() }), first_of_runs());
+            self.there().cmd("runtime.trial", json!({ "task": a, "vary": self.extra.way.sent() }), first_of_runs(self.created()));
             self.say("Two runs of it, side by side".to_owned());
             return;
         }
         let group = format!("g-{:012x}", now_ms());
         let mut lead = a.clone();
         lead["ext"] = json!({ "wisp.runtime": { "group": group } });
-        self.off(s(a, "prompt"));
-        self.there().cmd("runtime.create", lead.clone(), For::Created);
+        self.off("", s(a, "prompt"));
+        self.there().cmd("runtime.create", lead.clone(), self.created());
         for (agent, model) in &self.extra.also {
             let mut b = lead.clone();
             b["agent"] = json!(agent);
@@ -276,8 +321,8 @@ impl App {
     }
 
     /// A send came back. Its words and what went with them are in the box again; a plan near its limit says so there.
-    pub fn sent_back(&mut self, why: String) {
-        let Some(x) = self.past.sent.take() else {
+    pub fn sent_back(&mut self, n: u64, why: String) {
+        let Some(x) = self.past.took(n) else {
             return self.refused(if why == HOLD { "Your plan is near its limit".to_owned() } else { why });
         };
         let untouched = self.drafts.get(&x.key).is_none_or(|d| d.text.trim().is_empty());
@@ -292,7 +337,11 @@ impl App {
             if !x.links.is_empty() {
                 self.linked.insert(x.key.clone(), x.links);
             }
-            self.extra = x.extra;
+            if x.key == self.draft_key() {
+                self.extra = x.extra;
+            } else {
+                self.extras.insert(x.key.clone(), x.extra);
+            }
             if !x.comments.is_empty() {
                 self.comments.insert(x.key.clone(), x.comments);
             }
@@ -471,15 +520,15 @@ impl App {
 }
 
 /// Opens the first of a trial's two runs.
-fn first_of_runs() -> For {
-    For::Then(Then::new(|a, r| match r {
+fn first_of_runs(why: For) -> For {
+    let For::Created(n, from) = why else { return why };
+    For::Then(Then::new(move |a: &mut App, r: Result<Value, String>| match r {
         Ok(v) => {
             let id = v.pointer("/runs/0/id").and_then(Value::as_str).unwrap_or_default().to_owned();
-            if !id.is_empty() {
-                a.go(crate::state::Page::Task(id));
-            }
+            a.past.took(n);
+            a.came(n, &from, &id);
         }
-        Err(e) => a.sent_back(e),
+        Err(e) => a.sent_back(n, e),
     }))
 }
 
@@ -489,6 +538,43 @@ mod tests {
     use serde_json::json;
 
     const NOW: i64 = 1_798_000_000_000;
+
+    fn on_way(p: &super::Past) -> Vec<&str> {
+        p.on_way.iter().map(|x| x.words.as_str()).collect()
+    }
+
+    #[test]
+    fn each_box_keeps_its_goal_and_each_send_its_line() {
+        use crate::state::Page;
+        let mut a = crate::state::App::with(crate::link::Link::offline());
+        a.turn_to(Page::New);
+        a.extra.goal = Some(rune::TextEdit::new("the build is green"));
+        a.turn_to(Page::Task("t".into()));
+        assert!(a.extra.goal.is_none(), "a task's box has none of it");
+        a.extra.dirs.push("/x".into());
+        a.turn_to(Page::Home);
+        assert!(a.extra.goal.is_some() && a.extra.dirs.is_empty(), "Home and New are one box");
+        for (n, words) in [(1, "one"), (2, "two")] {
+            a.past.n = n;
+            a.off("", words);
+        }
+        a.past.n = 0;
+        a.off("t", "three");
+        assert_eq!(on_way(&a.past), ["one", "two", "three"]);
+        a.past.answered(0, "u");
+        a.past.answered(2, "");
+        assert_eq!(on_way(&a.past), ["one", "three"]);
+        a.past.answered(0, "t");
+        assert_eq!(on_way(&a.past), ["one"]);
+        // the first came while the second's still going, or while you're elsewhere: you stay where you are
+        a.came(2, &Page::Home, "new");
+        assert_eq!(a.page, Page::Home);
+        a.past.answered(1, "");
+        a.came(1, &Page::New, "new");
+        assert_eq!(a.page, Page::Home);
+        a.came(1, &Page::Home, "new");
+        assert_eq!(a.page, Page::Task("new".into()));
+    }
 
     #[test]
     fn a_prompt_can_wait_for_you_for_a_task_or_for_a_time() {

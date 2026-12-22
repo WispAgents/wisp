@@ -14,6 +14,11 @@ pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El
     if !under.is_empty() {
         names = names.child(text(under.to_owned()).font(theme::ROW).color(l.t.mut_).wrap().max_lines(8).w_full());
     }
+    // a phone has no room for both: what you can press goes under what it says
+    let mut right: Vec<El> = right.into_iter().map(|x| x.shrink_by(0.0)).collect();
+    if stacks(right.len(), under, l) {
+        names = names.child(row().gap(8.0).mt(8.0).center_y().children(std::mem::take(&mut right)));
+    }
     row()
         .key(format!("line-{key}"))
         .px(12.0)
@@ -25,7 +30,18 @@ pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El
         .hover_fill(l.t.up)
         .children(mark)
         .child(names)
-        .children(right.into_iter().map(|x| x.shrink_by(0.0)))
+        .children(right)
+}
+
+/// Whether what you can press goes under the words, not beside them.
+#[must_use]
+pub fn stacks(n: usize, under: &str, l: &Look) -> bool {
+    l.phone && n > 1 && under.chars().count() > 32
+}
+
+/// [`act`] as the first of a line's: under the words it starts where they do.
+pub fn first_act(key: &str, name: &str, n: usize, under: &str, l: &Look) -> El {
+    act(key, name, l).ml(if stacks(n, under, l) { -9.0 } else { 0.0 })
 }
 
 /// A plain sentence where a list would be.
@@ -301,7 +317,11 @@ fn one(i: usize, f: &Field, l: &Look) -> El {
         .color(l.t.ink)
         .w_full()
         .on_edit_opt(move |s: &mut App| at(s, i).map(|f| &mut f.text));
-    t = if many { t.wrap().min_h(80.0) } else { t.single_line().on_submit(|s: &mut App, _: &mut rune::Tx| s.send_sheet()) };
+    t = if many {
+        t.wrap().min_h(80.0)
+    } else {
+        t.single_line().select_all_on_focus(true).on_submit(|s: &mut App, _: &mut rune::Tx| s.send_sheet())
+    };
     if f.kind == Kind::Secret {
         t = t.secure();
     }

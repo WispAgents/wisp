@@ -4,7 +4,7 @@ use rune::{El, col, el, row, text};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use super::desk::{act, line, part, quiet};
+use super::desk::{act, first_act, line, part, quiet};
 use super::parts::note;
 use super::settings::switch;
 use super::trees::many;
@@ -193,7 +193,8 @@ fn here(v: &Value, l: &Look) -> El {
     let mut right = Vec::new();
     if on && !url.is_empty() {
         right.push(
-            act("copy", "Copy its address", l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(url.clone(), "its address", tx)),
+            first_act("copy", "Copy its address", 2, &says, l)
+                .on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(url.clone(), "its address", tx)),
         );
     }
     right.push(switch("grid-here", "This computer on the grid", on, l).on_press(move |s: &mut App| {
@@ -232,7 +233,10 @@ fn shares(app: &App, l: &Look) -> El {
         let mut right = Vec::new();
         if on {
             let (a, b, me, title) = (s(x, "url").to_owned(), s(x, "url").to_owned(), id.clone(), s(x, "title").to_owned());
-            right.push(act("copy", "Copy link", l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(a.clone(), "the link", tx)));
+            right.push(
+                first_act("copy", "Copy link", 3, &says, l)
+                    .on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(a.clone(), "the link", tx)),
+            );
             right.push(act("open", "Open", l).on_press(move |s: &mut App| s.visit = Some(b.clone())));
             right.push(icon_button("stop", &icons::X, "Stop sharing", l).on_press(move |s: &mut App| {
                 let me = me.clone();

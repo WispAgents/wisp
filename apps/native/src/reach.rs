@@ -22,6 +22,7 @@ struct Going {
     place: Place,
     extra: crate::compose::Extra,
     anyway: bool,
+    n: u64,
 }
 
 /// A project's remote is good for this long once fetched.
@@ -130,15 +131,16 @@ impl App {
             place: self.place.clone(),
             extra: self.extra.clone(),
             anyway: self.past.anyway,
+            n: self.past.n,
         };
-        let here = path.to_owned();
+        let (here, n) = (path.to_owned(), self.past.n);
         let came = Then::new(move |me: &mut Self, r: Result<Value, String>| {
             let v = match r {
                 Ok(v) => v,
-                Err(e) => return me.sent_back(e),
+                Err(e) => return me.sent_back(n, e),
             };
             if s(&v, "origin").is_empty() {
-                return me.sent_back(format!("{name} has no address to clone it from, so {place} can't get it"));
+                return me.sent_back(n, format!("{name} has no address to clone it from, so {place} can't get it"));
             }
             me.check_out(&id, &name, &v, here, going);
         });
@@ -146,7 +148,7 @@ impl App {
     }
 
     fn check_out(&mut self, id: &str, name: &str, from: &Value, path: String, going: Going) {
-        let Some(f) = self.far.get(id) else { return self.sent_back("That computer isn't here any more".to_owned()) };
+        let Some(f) = self.far.get(id) else { return self.sent_back(going.n, "That computer isn't here any more".to_owned()) };
         let known: Vec<String> = f.tasks.projects.list.iter().map(|p| p.path.clone()).filter(|p| !p.is_empty()).collect();
         let args = json!({ "url": s(from, "origin"), "known": known });
         let root = if s(from, "root").is_empty() { path.clone() } else { s(from, "root").to_owned() };
@@ -154,7 +156,7 @@ impl App {
         let came = Then::new(move |me: &mut Self, r: Result<Value, String>| {
             let v = match r {
                 Ok(v) => v,
-                Err(e) => return me.sent_back(e),
+                Err(e) => return me.sent_back(going.n, e),
             };
             let dir = s(&v, "dir").to_owned();
             if !known.contains(&dir)
@@ -173,7 +175,9 @@ impl App {
         std::mem::swap(&mut self.place, &mut g.place);
         std::mem::swap(&mut self.extra, &mut g.extra);
         std::mem::swap(&mut self.past.anyway, &mut g.anyway);
+        std::mem::swap(&mut self.past.n, &mut g.n);
         self.go_new(&g.text, g.args, &g.files);
+        self.past.n = g.n;
         (self.place, self.extra, self.past.anyway) = (g.place, g.extra, g.anyway);
     }
 }

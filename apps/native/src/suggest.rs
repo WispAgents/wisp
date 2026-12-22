@@ -374,9 +374,11 @@ impl App {
             ("goal", _) => {
                 self.extra.goal = Some(rune::TextEdit::new(&words));
                 self.clear_box();
+                if words.is_empty() || self.starts() {
+                    self.ask_judges();
+                }
                 if words.is_empty() {
                     self.pop = Some(crate::state::Pop::Goal);
-                    self.ask_judges();
                     tx.focus_when_shown("goal-in", true);
                 }
                 if !self.starts() && !words.is_empty() {

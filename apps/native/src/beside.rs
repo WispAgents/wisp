@@ -98,6 +98,7 @@ impl App {
         let Some(id) = self.beside.as_ref().map(|b| b.t.task.clone()) else { return };
         let Some(text) = self.drafts.get(&id).map(|d| d.text.trim().to_owned()).filter(|t| !t.is_empty()) else { return };
         let extra = std::mem::take(&mut self.extra);
+        self.past.n = 0;
         self.send_on(&id, &text, None, &[]);
         self.extra = extra;
         self.drafts.insert(id, TextEdit::new(""));

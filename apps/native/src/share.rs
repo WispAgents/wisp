@@ -384,7 +384,7 @@ impl App {
         let Some(x) = self.sent.take() else { return };
         let bundle = x.got.as_ref().and_then(|g| g.get("content")).cloned().unwrap_or_default();
         self.write("");
-        self.link.cmd("share.import", json!({ "bundle": bundle }), For::Created);
+        self.link.cmd("share.import", json!({ "bundle": bundle }), self.created());
     }
 }
 

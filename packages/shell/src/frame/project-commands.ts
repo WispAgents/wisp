@@ -1,7 +1,10 @@
 // The writes on a project, as resource ops on wisp.runtime's `project` kind: the Projects sheet and a project's
 // right-click menu (Edit project…, Remove project; v1 #663) send the same ones. Each shows at once and rolls back with
 // a toast if refused.
-import { defineCommand, entityKey, type PeerId } from '@wisp/client';
+import { defineCommand, entityKey, homeSetting, type PeerId } from '@wisp/client';
+import type { ShellContext } from '../contract.ts';
+import { setSetting } from './commands.ts';
+import { PROJECT_ORDER } from './rows-view.ts';
 
 /** The colours a project can have (v1's c-<colour>), in the order the pickers show them. */
 export const PROJECT_COLORS = ['violet', 'teal', 'amber', 'rose', 'sky', 'lime', 'orange', 'indigo', 'slate'] as const;
@@ -37,6 +40,13 @@ export const renameProject = defineCommand<{ peer: string; from: string; to: str
   wire: (a) => ({ kind: 'project', from: a.from, to: a.to }),
   optimistic: (_b, a) => [{ e: 'project', id: entityKey(a.peer as PeerId, a.from), op: 'del' }, row(a.peer, a.to, a.spec)],
 });
+
+/** A renamed project keeps the place you dragged it to: the order names projects, so the new name takes the old one's. */
+export async function keepPlace(shell: ShellContext, peer: string, from: string, to: string): Promise<void> {
+  const order = homeSetting<string[]>(shell.client, PROJECT_ORDER)();
+  if (!Array.isArray(order) || !order.includes(from)) return;
+  await shell.client.commands.run(setSetting, { peer, key: PROJECT_ORDER, value: order.map((x) => (x === from ? to : x)) }).catch(() => undefined);
+}
 
 /** A project row's spec as the store has it (its body), to write back with one field changed. */
 export function specOf(rows: readonly unknown[], id: string): Record<string, unknown> {

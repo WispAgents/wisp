@@ -147,6 +147,7 @@ fn goes(id: &str, x: &Value, l: &Look) -> El {
     let at = x.get("at").and_then(Value::as_i64).map_or_else(String::new, |at| crate::clock::said(at, crate::state::now_ms()));
     let words = match s(x, "waitingOn") {
         "" if said == crate::ends::AFTER_LIMIT => "It carries on where the limit stopped it".to_owned(),
+        "" if x.get("remind") == Some(&Value::Bool(true)) && said == crate::state::SAVED => "Comes back to Home".to_owned(),
         "" => super::home::first_line(&crate::suggest::decoded(&said)),
         on => format!("Looks again at {on}"),
     };

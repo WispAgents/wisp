@@ -385,6 +385,8 @@ pub struct App {
     pub files: BTreeMap<String, Vec<File>>,
     pub files_made: u64,
     pub extra: Extra,
+    /// the other boxes', by whose they are
+    pub extras: BTreeMap<String, Extra>,
     pub trace: crate::trace::Trace,
     pub past: crate::launch::Past,
     /// where the next task runs
@@ -442,6 +444,9 @@ impl Dirty {
         }
     }
 }
+
+/// What a task put away for a while is given to say as it comes back.
+pub const SAVED: &str = "You saved this for now";
 
 /// What Undo does.
 #[derive(Clone)]
@@ -640,6 +645,7 @@ impl App {
             files: BTreeMap::new(),
             files_made: 0,
             extra: Extra::default(),
+            extras: BTreeMap::new(),
             visited: Vec::new(),
             flip: None,
             trace: crate::trace::Trace::default(),
@@ -687,6 +693,38 @@ impl App {
         match &self.page {
             Page::Task(id) | Page::Member(id) => id,
             _ => "",
+        }
+    }
+
+    /// Another page. What goes with the words in a box (a goal, a time, folders) stays with that box.
+    pub fn turn_to(&mut self, page: Page) {
+        let was = self.draft_key().to_owned();
+        self.page = page;
+        if self.draft_key() != was {
+            let now = self.draft_key().to_owned();
+            let mine = self.extras.remove(&now).unwrap_or_default();
+            self.extras.insert(was, std::mem::replace(&mut self.extra, mine));
+        }
+    }
+
+    /// What a new task's command is for: the send being made, from the page it was sent from.
+    pub fn created(&self) -> For {
+        let n = self.past.n;
+        For::Created(n, self.past.sent.iter().find(|x| x.n == n).map_or_else(|| self.page.clone(), |x| x.page.clone()))
+    }
+
+    /// A task you began is there: it opens, unless you've gone on to something else by then.
+    pub fn came(&mut self, n: u64, from: &Page, id: &str) {
+        if id.is_empty() {
+            return;
+        }
+        let key = self.draft_key();
+        let writing =
+            n > 0 && (self.past.on_way.iter().any(|x| x.key == key) || self.drafts.get(key).is_some_and(|d| !d.text.trim().is_empty()));
+        if self.page == *from && !writing {
+            self.go(Page::Task(id.to_owned()));
+        } else {
+            self.say("Your task has started".to_owned());
         }
     }
 
@@ -810,7 +848,7 @@ impl App {
                 self.on(id).cmd("runtime.markRead", json!({ "id": id, "unread": false }), For::Other);
             }
         }
-        self.page = page;
+        self.turn_to(page);
         self.past.versus.clear();
         self.read_runs();
         self.read_trace();
@@ -866,7 +904,8 @@ impl App {
             self.look_spare();
         }
         let flip = self.flip_waited();
-        self.hear(news) || far || web || old || flip
+        let late = self.past.gone_late(now_ms());
+        self.hear(news) || far || web || old || flip || late
     }
 
     pub fn hear(&mut self, news: Vec<News>) -> bool {
@@ -1041,8 +1080,9 @@ impl App {
     }
 
     fn answered(&mut self, why: For, r: Result<Value, String>) {
-        if matches!(why, For::Created | For::Sent(..)) {
-            self.past.on_way = None;
+        if let For::Created(n, _) | For::Sent(n, ..) = &why {
+            let task = if let For::Sent(_, id, _) = &why { id.as_str() } else { "" };
+            self.past.answered(*n, task);
         }
         match (why, r) {
             (For::Agents, Ok(v)) => {
@@ -1101,13 +1141,9 @@ impl App {
             (For::Shot(id, n), r) => self.shot_up(&id, n, r),
             (For::Found(q), Ok(v)) => self.found(&q, &v),
             (For::Uploaded(key, n), r) => self.attached(&key, n, r),
-            (For::Created, Ok(v)) => {
-                self.past.sent = None;
-                let id =
-                    if s(&v, "id").is_empty() { v.pointer("/session/id").and_then(Value::as_str).unwrap_or_default() } else { s(&v, "id") };
-                if !id.is_empty() {
-                    self.go(Page::Task(id.to_owned()));
-                }
+            (For::Created(n, from), Ok(v)) => {
+                self.past.took(n);
+                self.came(n, &from, v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")));
             }
             (For::Read(key), r) => self.read_came(&key, r),
             (For::Did { cmd, said, again }, r) => self.did(&cmd, said, &again, r),
@@ -1115,10 +1151,10 @@ impl App {
                 let id = v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")).to_owned();
                 self.open_beside(&id);
             }
-            (For::Sent(..), Ok(_)) => self.past.sent = None,
-            (For::Sent(id, text), Err(e)) => {
-                if self.past.sent.as_ref().is_some_and(|x| x.key == id) {
-                    return self.sent_back(e);
+            (For::Sent(n, ..), Ok(_)) => drop(self.past.took(n)),
+            (For::Sent(n, id, text), Err(e)) => {
+                if self.past.sent.iter().any(|x| x.n == n) {
+                    return self.sent_back(n, e);
                 }
                 let d = self.drafts.entry(id).or_insert_with(|| TextEdit::new(""));
                 if d.text.is_empty() {
@@ -1126,7 +1162,7 @@ impl App {
                 }
                 self.refused(e);
             }
-            (For::Created, Err(e)) => self.sent_back(e),
+            (For::Created(n, _), Err(e)) => self.sent_back(n, e),
             (For::Moved(id, _), Ok(_)) => {
                 if self.settling.remove(&id) {
                     self.look_left(&id);
@@ -1393,7 +1429,7 @@ impl App {
         let said = at.map_or_else(|| "Saved for later".to_owned(), |at| format!("Back {}", lower(&clock::said(at, now_ms()))));
         self.leave(id, "runtime.forLater", json!({ "id": id, "forLater": true }), ("forLater", mark), &said);
         if let Some(at) = at {
-            let a = json!({ "sessionId": id, "at": at, "text": "You saved this for now", "remind": true });
+            let a = json!({ "sessionId": id, "at": at, "text": SAVED, "remind": true });
             self.on(id).cmd("later.add", a, For::Other);
         }
     }
@@ -1508,7 +1544,7 @@ impl App {
     }
 
     pub fn answer(&self, id: &str, ask: Option<&str>, text: &str) {
-        let why = For::Sent(id.to_owned(), String::new());
+        let why = For::Sent(0, id.to_owned(), String::new());
         match ask {
             Some(ask) => self.on(id).cmd("runtime.answer", json!({ "id": id, "text": text, "askId": ask }), why),
             None => self.on(id).cmd("runtime.followUp", json!({ "id": id, "text": text }), why),

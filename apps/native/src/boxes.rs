@@ -97,15 +97,16 @@ impl App {
             json!({ "id": id, "title": title, "state": "preparing", "step": "make", "at": now_ms(), "args": { "destination": a["destination"] } }),
         );
         self.go(Page::Launch(id.clone()));
+        let n = self.past.n;
         let done = crate::link::Then::new(move |me: &mut Self, r: Result<Value, String>| {
             if let Err(e) = r {
                 me.rows.remove(&(TOPIC.to_owned(), "sandbox.launch".to_owned(), id.clone()));
                 if me.page == Page::Launch(id.clone()) {
                     me.go(Page::New);
                 }
-                me.sent_back(e);
+                me.sent_back(n, e);
             } else {
-                me.past.sent = None;
+                me.past.took(n);
             }
         });
         self.link.cmd("sandbox.start", a, crate::link::For::Then(done));

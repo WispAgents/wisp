@@ -487,9 +487,10 @@ impl App {
         all.into_iter().next()
     }
 
-    pub fn release(&mut self, id: &str, turn: &str, action: &str) {
-        let args = json!({ "id": id, "turnId": turn, "action": action });
-        self.on(id).cmd("runtime.release", args, For::Said(if action == "skip" { "Skipped".to_owned() } else { String::new() }));
+    /// The task's held run, let go or skipped.
+    pub fn release(&mut self, id: &str, action: &str) {
+        let said = if action == "skip" { "Skipped. Write to the task to run it again".to_owned() } else { String::new() };
+        self.on(id).cmd("runtime.held", json!({ "id": id, "action": action }), For::Said(said));
     }
 
     /// Signs its agent in; the wisp runs the turn again once that's done.

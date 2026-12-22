@@ -402,7 +402,7 @@ interface ProjectIndex {
   /** a normalized root → its project: the deepest-first winner when several share it */
   readonly byRoot: Map<string, ProjectView>;
   readonly seen: Map<string, ProjectView | undefined>;
-  /** an id or a name → the first project in the list that has it (a task's `project` fallback) */
+  /** a repo's folder name, then an id or a name → its project (a task's `project` fallback) */
   readonly byName: Map<string, ProjectView>;
 }
 
@@ -421,6 +421,13 @@ function projectIndex(projects: readonly ProjectView[]): ProjectIndex {
   for (const x of roots) if (!byRoot.has(x.r)) byRoot.set(x.r, x.p);
   const byName = new Map<string, ProjectView>();
   for (const p of projects) for (const n of [p.id, p.name]) if (!byName.has(n)) byName.set(n, p);
+  // the row names its repo's folder, which stays the same when the project is renamed; two with that folder: the name
+  const folders = new Map<string, ProjectView[]>();
+  for (const [r, p] of byRoot) {
+    const f = r.slice(r.lastIndexOf('/') + 1);
+    folders.set(f, [...(folders.get(f) ?? []), p]);
+  }
+  for (const [f, [p, more]] of folders) if (p && !more) byName.set(f, p);
   ix = { byRoot, seen: new Map(), byName };
   indexes.set(projects, ix);
   return ix;

@@ -6,7 +6,7 @@ import type { PluginClient } from '@wisp/client';
 import { ProjectEdit, useSignal } from '@wisp/ui';
 import { useShell } from '../context.tsx';
 import { projectList } from './rows-view.ts';
-import { PROJECT_COLORS, putProject, renameProject, specOf } from './project-commands.ts';
+import { PROJECT_COLORS, keepPlace, putProject, renameProject, specOf } from './project-commands.ts';
 import { PROJECT_EDIT, editPlan, pickAfter } from './project-menu.ts';
 import '../i18n/lazy.ts';
 
@@ -33,6 +33,7 @@ export default function ProjectEditDialog(props: { readonly client: PluginClient
     if (filter) filter.set(pickAfter(filter.value(), was.id, to));
     void shell.client.commands
       .run(renameProject, { peer, from: was.id, to, spec })
+      .then(() => keepPlace(shell, peer, was.id, to))
       .then(() => recolour(to))
       .catch(() => {
         if (filter) filter.set(pickAfter(filter.value(), to, was.id));

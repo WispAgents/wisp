@@ -63,7 +63,12 @@ pub fn view(app: &App, l: &Look) -> El {
             }
             "" => c.child(words("none", "wisp can't read this kind of file by its names yet.", theme::BODY, l.t.mut_)),
             name => c
-                .child(words("none", format!("{name} can tell, and it isn't on this computer yet."), theme::BODY, l.t.mut_))
+                .child(words(
+                    "none",
+                    format!("To say what it is, wisp needs the {name} language server. It isn't on this computer yet."),
+                    theme::BODY,
+                    l.t.mut_,
+                ))
                 .child(button("get", "Install it", true, l).self_start().on_press(move |s: &mut App| s.install_server(&lang))),
         }
     } else {

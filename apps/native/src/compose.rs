@@ -205,7 +205,11 @@ impl App {
         let typed = self.drafts.get(&key).map_or_else(String::new, |d| d.text.clone());
         crate::launch::remember(&mut self.past.prompts, &typed);
         self.past.at = None;
-        self.past.sent = Some(crate::launch::Sent {
+        self.past.made += 1;
+        self.past.n = self.past.made;
+        self.past.sends(crate::launch::Sent {
+            n: self.past.n,
+            page: self.page.clone(),
             key: key.clone(),
             text: typed,
             files: self.files.get(&key).cloned().unwrap_or_default(),
@@ -241,15 +245,18 @@ impl App {
             self.extra = Extra::default();
             self.keep();
         } else {
-            self.past.sent = None;
+            self.past.took(self.past.n);
         }
+        self.past.n = 0;
         tx.focus("prompt", false);
     }
 
     /// These words are on their way: they're shown once the wisp takes longer than a moment.
-    pub fn off(&mut self, words: &str) {
-        let said = crate::suggest::decoded(words).lines().next().unwrap_or_default().to_owned();
-        self.past.on_way = Some((self.draft_key().to_owned(), now_ms(), said));
+    pub fn off(&mut self, key: &str, words: &str) {
+        let words = crate::suggest::decoded(words).lines().next().unwrap_or_default().to_owned();
+        let n = self.past.n;
+        let key = self.past.sent.iter().find(|x| x.n == n).map_or_else(|| key.to_owned(), |x| x.key.clone());
+        self.past.on_way.push(crate::launch::OnWay { n, key, at: now_ms(), words });
         self.link.wake_ms(crate::launch::MOMENT.unsigned_abs() + 20);
     }
 
@@ -260,8 +267,8 @@ impl App {
             _ => self.for_member(&crate::suggest::decoded(text)),
         };
         if let Some((id, job)) = member {
-            self.off(text);
-            self.link.cmd("crew.assign", json!({ "id": id, "prompt": job, "attachments": files }), For::Created);
+            self.off(&id, text);
+            self.link.cmd("crew.assign", json!({ "id": id, "prompt": job, "attachments": files }), self.created());
             return true;
         }
         let mut a = json!({ "prompt": text, "agent": self.pick.agent });
@@ -337,8 +344,8 @@ impl App {
             return true;
         }
         let far = if let Place::Far(id) = &self.place { Some(id.clone()) } else { None };
-        self.off(text);
-        self.there().cmd("runtime.create", a, For::Created);
+        self.off("", text);
+        self.there().cmd("runtime.create", a, self.created());
         if let Some(id) = far {
             self.say(format!("Starting on {}", self.place_name(&id)));
         }
@@ -412,10 +419,10 @@ impl App {
             }
             return true;
         }
-        let back = For::Sent(id.to_owned(), text.to_owned());
-        self.off(text);
+        let back = For::Sent(self.past.n, id.to_owned(), text.to_owned());
         let ask = self.open_of(id).and_then(Transcript::ask);
         if let Some(ask) = ask.filter(|_| files.is_empty()) {
+            self.off(id, text);
             self.on(id).cmd("runtime.answer", json!({ "id": id, "text": text, "askId": ask.id }), back);
             return true;
         }
@@ -444,6 +451,7 @@ impl App {
         if let Some(t) = self.team_rows() {
             a["team"] = json!(t);
         }
+        self.off(id, text);
         self.on(id).cmd("runtime.followUp", a, back);
         true
     }
@@ -499,7 +507,7 @@ impl App {
         spec["vote"] = json!(if self.extra.vote.is_empty() { "majority" } else { &self.extra.vote });
         self.judges.clone_from(&spec);
         let a = json!({ "resources": [{ "kind": "goal", "name": "default", "spec": spec }], "trust": true });
-        self.link.cmd("resources.apply", a, For::Said("Every goal is checked by them".to_owned()));
+        self.link.cmd("resources.apply", a, For::Said("Your goals are checked like this from now on".to_owned()));
     }
 
     pub fn add_judge(&mut self, j: &str) {

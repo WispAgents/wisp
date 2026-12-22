@@ -11,7 +11,7 @@ use wisp_kernel::Ctx;
 use wisp_runtime_api::commands as rt;
 use wisp_runtime_api::model::{Session, TurnStatus};
 
-use crate::calls::{pick_of, put_if, quick, raw, raw_of, scheduled, spec_of, state_of, task_of, turns_of, warn_put};
+use crate::calls::{called, pick_of, put_if, quick, raw, raw_of, scheduled, spec_of, state_of, task_of, turns_of, warn_put};
 use crate::inflight::{Inflight, was_cancelled};
 use crate::{BY, Goal, goal_with, kinds, runs};
 
@@ -38,6 +38,8 @@ async fn one_judge(
     decided: &AtomicBool,
 ) -> (wisp_goal_core::Verdict, bool) {
     let pick = pick_of(ctx, judge, round.task.id.as_str()).await;
+    // a crew member is picked by id and spoken of by name
+    let judge = &called(ctx, judge).await;
     let at = now(ctx);
     let task = round.task.id.as_str();
     let check = runs::Check {

@@ -400,6 +400,9 @@ impl App {
         self.link.cmd("settings.list", json!({}), For::Settings);
         self.setting_q = rune::TextEdit::new("");
         self.ask_part(p);
+        // a phone has the parts in a row to push along: the one you're on is in sight
+        let name = PARTS.iter().flat_map(|g| g.iter()).find(|x| x.0 == p).map(|x| x.1);
+        self.reveal = name.map(|n| format!("part-{n}"));
     }
 }
 

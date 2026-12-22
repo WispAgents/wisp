@@ -19,10 +19,19 @@ pub fn step(title: &str) -> Option<String> {
     Some(format!("{of} · {}", each.join(", ")))
 }
 
+/// "claude: claude gave no verdict" names its reviewer twice: once is enough.
+fn once(x: &str) -> String {
+    let mut out = x.to_owned();
+    for who in ["the reviewer", "claude", "codex", "gemini", "opencode", "cursor", "grok"] {
+        out = out.replace(&format!("{who}: {who} "), &format!("{who} "));
+    }
+    out
+}
+
 /// The words as you'd read them.
 #[must_use]
 pub fn plain(x: &str) -> String {
-    const SWAPS: [(&str, &str); 7] = [
+    const SWAPS: [(&str, &str); 8] = [
         (" answered without a verdict (MET or NOT MET)", " gave no clear yes or no"),
         (" gave no verdict (its last line wasn't APPROVE or CHANGES: …)", " didn't say whether it approves"),
         (
@@ -32,9 +41,10 @@ pub fn plain(x: &str) -> String {
         ("skipped by the user", "You skipped it"),
         ("The goal can't be judged: ", "The goal couldn't be checked: "),
         ("The work isn't sent back for that. Fix the judge (or set the goal's judges), then check it again.", "The work stays as it is."),
-        ("What the reviewers said:\nthe reviewer: the reviewer", "the reviewer"),
+        ("What the reviewers said:\n", ""),
+        ("What the reviewers said: ", ""),
     ];
-    let mut out = SWAPS.iter().fold(x.to_owned(), |o, (from, to)| if o.contains(from) { o.replace(from, to) } else { o });
+    let mut out = SWAPS.iter().fold(once(x), |o, (from, to)| if o.contains(from) { o.replace(from, to) } else { o });
     if let Some((a, b)) = out.split_once("retry a step (wisp workflows edit ") {
         out = format!("{a}try a step again{}", b.split_once(')').map_or("", |x| x.1));
     }
@@ -147,6 +157,8 @@ mod tests {
         assert_eq!(plain(r#"No device "ios:FAKE": `list` gives the ids."#), "That phone isn't on this computer any more.");
         assert_eq!(plain("/opt/bin/claude: not found"), "Claude Code isn't on this computer.");
         assert_eq!(plain("its output needs areas, title (it gave {})"), "Its answer left out areas, title");
+        let asked = "The review gave no verdict after 3 rounds: What the reviewers said:\nclaude: claude gave no verdict (its last line wasn't APPROVE or CHANGES: …). Keep going?";
+        assert_eq!(plain(asked), "The review gave no verdict after 3 rounds: Claude Code didn't say whether it approves. Keep going?");
         for x in ["", "The server exited with code 1, so I fixed it.", "Fixed the API Error handling", "It works."] {
             assert_eq!(plain(x), x);
         }

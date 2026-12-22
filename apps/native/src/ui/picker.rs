@@ -896,7 +896,7 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
         who = who.child(votes(x, l));
     }
     if app.pop_more {
-        let mut list = col().key("judge-list").w_full().max_h(190.0).padding(4.0).radius(9.0).border(1.0, l.t.line).mt(6.0);
+        let mut list = col().key("judge-list").w_full().max_h(204.0).mx(-10.0).mt(2.0);
         list = list.scroll(rune::ScrollSpec::default());
         for m in &app.crew {
             let id = s(m, "id").to_owned();

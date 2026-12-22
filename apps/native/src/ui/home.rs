@@ -574,6 +574,13 @@ pub fn way_on(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
     } else if let Some(r) = last_run(t).filter(|r| s(r, "state") == "failed") {
         let run = s(r, "id").to_owned();
         vec![b("see", "See how it went", true).on_press(move |s: &mut App| s.go(Page::Trace(me.clone(), run.clone())))]
+    } else if let Some(h) =
+        t.get("held").and_then(|h| crate::ends::held(h, "")).filter(|h| s(t, "status") == "held" && h.items.is_empty() && !h.busy)
+    {
+        vec![
+            b("held-go", h.start, true).on_press(move |s: &mut App| s.release(&me, "start")),
+            b("held-skip", "Skip this run", false).on_press(move |s: &mut App| s.release(&to, "skip")),
+        ]
     } else if !stuck(t) || s(t, "status") == "held" || !s(t, "question").is_empty() {
         return None;
     } else if cut(t) {

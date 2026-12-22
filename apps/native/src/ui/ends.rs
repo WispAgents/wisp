@@ -141,9 +141,9 @@ pub fn holding(app: &App, id: &str, turn: &Turn, l: &Look) -> Option<El> {
         ));
     }
     let go = |key: &str, name: &str, what: &'static str, main: bool| {
-        let (of, me) = (id.to_owned(), turn.id.clone());
+        let of = id.to_owned();
         let b = button(key, name, main, l);
-        (if main { b } else { b.fill(l.t.line) }).on_press(move |s: &mut App| s.release(&of, &me, what))
+        (if main { b } else { b.fill(l.t.line) }).on_press(move |s: &mut App| s.release(&of, what))
     };
     let mut list = vec![go("held-go", h.start, "start", true)];
     if h.without {
