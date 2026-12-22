@@ -1,0 +1,410 @@
+//! What a right click offers, and what picking it does. The menus are the system's own.
+
+use rune::{PopupAnchor, PopupItem, PopupMenu, TextEdit, Tx};
+use serde_json::{Value, json};
+use wisp_view::model::s;
+use wisp_view::sections::{Section, truthy};
+
+use crate::clock::BACKS;
+use crate::link::For;
+use crate::panel::Tab;
+use crate::state::{App, Page};
+
+/// A small question over the page, asked before something is done.
+#[derive(Debug)]
+pub enum Ask {
+    Rename(String, Box<TextEdit>),
+    Delete(String),
+    /// a crew member leaving
+    Remove(String),
+    /// the keys there are: nothing to answer
+    Keys,
+}
+
+fn item(id: impl Into<String>, name: impl Into<String>) -> PopupItem {
+    PopupItem::new(id, name)
+}
+
+/// An item with the key that does the same without the menu.
+fn keyed(id: &str, name: &str, key: &str) -> PopupItem {
+    let i = item(id, name);
+    match key.parse() {
+        Ok(k) => i.key_equivalent(k),
+        Err(_) => i,
+    }
+}
+
+impl App {
+    /// Whether this task's files are on the computer this window is on.
+    pub fn is_here(&self, task: &str) -> bool {
+        self.machine_of(task).is_none() && ["//127.0.0.1", "//localhost", "//[::1]"].iter().any(|h| self.here.url.contains(h))
+    }
+
+    /// Everything one task can do, in the same order wherever it's asked for.
+    pub fn task_menu(&self, id: &str) -> PopupMenu {
+        let Some(t) = self.task(id) else { return PopupMenu::new() };
+        let sec = Section::of(t);
+        let away = matches!(sec, Section::Done | Section::Archived | Section::Later);
+        let open = self.page == Page::Task(id.to_owned());
+        let working = matches!(s(t, "state"), "running" | "starting" | "queued");
+        let mut m = PopupMenu::new();
+        if !open {
+            m = m.item(item("open", "Open")).separator();
+        }
+        if working {
+            m = m.item(item("stop", "Stop"));
+        }
+        if away {
+            m = m.item(item("back", if sec == Section::Later { "Bring back" } else { "Reopen" }));
+        } else {
+            let later = BACKS.iter().enumerate().fold(PopupMenu::new(), |m, (i, (_, name))| m.item(item(format!("later-{i}"), *name)));
+            if !working {
+                m = m.item(keyed("settle", "Settle", "e"));
+            }
+            m = m.submenu("For later", later);
+        }
+        m = m.separator().item(keyed("rename", "Rename…", "r"));
+        if !away {
+            m = m.item(item("pin", if truthy(t, "pinned") { "Unpin" } else { "Pin" }));
+        }
+        if !working && !open {
+            m = m.item(item("unread", if truthy(t, "unread") { "Mark as read" } else { "Mark as unread" }));
+        }
+        m = m.separator().item(item("again", "Run again…")).item(item("fork", "Fork"));
+        let now = s(t, "agent");
+        let others: Vec<_> = self.agents.iter().filter(|a| a.id != now).collect();
+        if !others.is_empty() && !working {
+            let list = others.iter().fold(PopupMenu::new(), |m, a| m.item(item(format!("agent-{}", a.id), &a.name)));
+            m = m.submenu("Continue with", list);
+        }
+        let show = PopupMenu::new().item(item("changes", "Changes")).item(item("shell", "Shell")).item(item("preview", "Preview"));
+        m = m.separator().submenu("Show", show);
+        let mut copy = PopupMenu::new().item(item("copy-title", "Title")).item(item("copy-link", "Link"));
+        if !s(t, "branch").is_empty() {
+            copy = copy.item(item("copy-branch", "Branch"));
+        }
+        if !s(t, "cwd").is_empty() {
+            copy = copy.item(item("copy-folder", "Folder"));
+        }
+        copy = copy.item(item("copy-resume", "Command to go on in a terminal")).item(item("copy-id", "Task ID"));
+        m = m.submenu("Copy", copy);
+        if self.is_here(id) && !s(t, "cwd").is_empty() {
+            m = m.item(item("folder", "Show its folder"));
+        }
+        m.item(item("browser", "Open in the browser")).separator().item(item("delete", "Delete…").destructive(true))
+    }
+
+    pub fn open_task_menu(&self, id: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
+        let of = id.to_owned();
+        tx.popup_menu(self.task_menu(id), at, move |s: &mut Self, picked, tx| {
+            if let Some(what) = picked {
+                s.task_do(&of, what, tx);
+            }
+        });
+    }
+
+    pub fn task_do(&mut self, id: &str, what: &str, tx: &mut Tx) {
+        let Some(t) = self.task(id) else { return };
+        let copy = |k: &str| s(t, k).to_owned();
+        if let Some(b) = what.strip_prefix("later-").and_then(|i| i.parse::<usize>().ok()).and_then(|i| BACKS.get(i)) {
+            return self.park(id, b.0);
+        }
+        if let Some(agent) = what.strip_prefix("agent-") {
+            return self.hand_to(id, agent);
+        }
+        match what {
+            "open" => self.go(Page::Task(id.to_owned())),
+            "stop" => self.stop(id),
+            "settle" => self.settle(id),
+            "back" => self.bring_back(id),
+            "rename" => self.ask_rename(id, tx),
+            "pin" => self.mark(id, "pinned", "runtime.pin"),
+            "unread" => self.mark(id, "unread", "runtime.markRead"),
+            "again" => self.on(id).cmd("runtime.spec", json!({ "id": id }), For::Again(id.to_owned())),
+            "fork" => self.on(id).cmd("runtime.fork", json!({ "id": id }), For::Created),
+            "changes" | "shell" | "preview" => {
+                self.go(Page::Task(id.to_owned()));
+                self.show(Some(match what {
+                    "changes" => Tab::Changes,
+                    "shell" => Tab::Shell,
+                    _ => Tab::Preview,
+                }));
+                if what == "shell" {
+                    tx.focus("screen", false);
+                }
+            }
+            "copy-title" => self.copied(copy("title"), "the title", tx),
+            "copy-link" => self.copied(self.address_of(id), "its link", tx),
+            "copy-branch" => self.copied(copy("branch"), "the branch", tx),
+            "copy-folder" => self.copied(copy("cwd"), "the folder", tx),
+            "copy-id" => self.copied(id.to_owned(), "the task's ID", tx),
+            "copy-resume" => self.on(id).cmd("runtime.resumeCommand", json!({ "id": id }), For::Resume),
+            "folder" => self.reveal(&copy("cwd"), tx),
+            "browser" => {
+                let _ = tx.open_url(&self.address_of(id));
+            }
+            "delete" => self.ask = Some(Ask::Delete(id.to_owned())),
+            _ => {}
+        }
+    }
+
+    /// The task's own page in a browser.
+    pub fn address_of(&self, id: &str) -> String {
+        format!("{}/#/s/{id}", self.here.url)
+    }
+
+    pub fn copied(&mut self, words: String, what: &str, tx: &mut Tx) {
+        tx.copy(words);
+        self.say(format!("Copied {what}"));
+    }
+
+    pub fn reveal(&mut self, path: &str, tx: &mut Tx) {
+        if !std::path::Path::new(path).exists() || tx.reveal_path(path).is_err() {
+            self.say("It isn't on this computer any more".to_owned());
+        }
+    }
+
+    /// Turns a mark on or off: here at once, then on the wisp.
+    fn mark(&mut self, id: &str, name: &str, cmd: &'static str) {
+        let Some(was) = self.task(id).cloned() else { return };
+        let now = !truthy(&was, name);
+        self.set_row(id, name, json!(now));
+        self.on(id).cmd(cmd, json!({ "id": id, name: now }), For::Moved(id.to_owned(), Box::new(was)));
+    }
+
+    fn set_row(&mut self, id: &str, name: &str, v: Value) {
+        if let Some(o) = self.tasks.rows.get_mut(id).and_then(Value::as_object_mut) {
+            o.insert(name.to_owned(), v);
+        }
+        self.arrange();
+    }
+
+    /// The next message goes to that agent, with what was said so far.
+    fn hand_to(&mut self, id: &str, agent: &str) {
+        let Some(was) = self.task(id).cloned() else { return };
+        self.set_row(id, "agent", json!(agent));
+        self.on(id).cmd("runtime.setAgent", json!({ "id": id, "agent": agent }), For::Moved(id.to_owned(), Box::new(was)));
+        let name = self.named(agent, "").0;
+        self.go(Page::Task(id.to_owned()));
+        self.say(format!("{name} takes your next message"));
+    }
+
+    /// A new prompt, written as this task's first one was.
+    pub fn again(&mut self, id: &str, spec: &Value) {
+        let far = self.machine_of(id).map(str::to_owned);
+        let project = self.task(id).map_or_else(String::new, |t| self.project(t));
+        self.go(Page::New);
+        self.place = far.map_or(crate::compose::Place::Here, crate::compose::Place::Far);
+        s(spec, "agent").clone_into(&mut self.pick.agent);
+        s(spec, "model").clone_into(&mut self.pick.model);
+        if !s(spec, "mode").is_empty() {
+            s(spec, "mode").clone_into(&mut self.pick.mode);
+        }
+        if self.projects().list.iter().any(|p| p.id == project) {
+            self.pick.project = project;
+        }
+        self.write(s(spec, "prompt"));
+    }
+
+    /// These words in the prompt box, the caret after them.
+    pub fn write(&mut self, words: &str) {
+        let words = words.to_owned();
+        if let Some(d) = self.draft() {
+            *d = TextEdit::new(words);
+        }
+    }
+
+    pub fn ask_rename(&mut self, id: &str, tx: &mut Tx) {
+        let Some(t) = self.task(id) else { return };
+        self.ask = Some(Ask::Rename(id.to_owned(), Box::new(TextEdit::new(s(t, "title")))));
+        tx.focus("ask-name", false);
+    }
+
+    /// Yes to what was asked.
+    pub fn asked_yes(&mut self) {
+        match self.ask.take() {
+            Some(Ask::Rename(id, e)) => {
+                let title = e.text.trim().to_owned();
+                let Some(was) = self.task(&id).cloned() else { return };
+                if title.is_empty() || title == s(&was, "title") {
+                    return;
+                }
+                self.set_row(&id, "title", json!(title));
+                self.on(&id).cmd("runtime.rename", json!({ "id": id, "title": title }), For::Moved(id.clone(), Box::new(was)));
+            }
+            Some(Ask::Delete(id)) => {
+                let Some(was) = self.task(&id).cloned() else { return };
+                self.on(&id).cmd("runtime.delete", json!({ "id": id }), For::Moved(id.clone(), Box::new(was)));
+                if self.page == Page::Task(id.clone()) {
+                    self.go(Page::Home);
+                }
+                self.tasks.rows.remove(&id);
+                self.arrange();
+                self.say("Deleted".to_owned());
+            }
+            Some(Ask::Remove(id)) => {
+                self.link.cmd("crew.remove", json!({ "id": id }), For::CrewMoved);
+                self.crew.retain(|m| s(m, "id") != id);
+                if self.page == Page::Member(id) {
+                    self.go(Page::Crew);
+                }
+            }
+            Some(Ask::Keys) | None => {}
+        }
+    }
+
+    /// One message and its answer.
+    pub fn turn_menu(&self, turn: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
+        let Some(t) = self.turns.iter().find(|t| t.id == turn) else { return };
+        let mut m = PopupMenu::new();
+        if !t.answer.is_empty() {
+            m = m.item(item("answer", "Copy answer"));
+        }
+        m = m
+            .item(item("prompt", "Copy your message"))
+            .separator()
+            .item(item("edit", "Write it again"))
+            .item(item("fork", "Fork from here"));
+        let turn = turn.to_owned();
+        tx.popup_menu(m, at, move |s: &mut Self, picked, tx| {
+            let Some(t) = s.turns.iter().find(|t| t.id == turn) else { return };
+            let (answer, prompt) = (crate::state::without_blocks(&t.answer), t.prompt.clone());
+            match picked {
+                Some("answer") => s.copied(answer, "the answer", tx),
+                Some("prompt") => s.copied(prompt, "your message", tx),
+                Some("edit") => {
+                    s.write(&prompt);
+                    tx.focus("prompt", false);
+                }
+                Some("fork") => {
+                    let id = s.draft_key().to_owned();
+                    s.on(&id).cmd("runtime.fork", json!({ "id": id, "turnId": turn }), For::Created);
+                }
+                _ => {}
+            }
+        });
+    }
+
+    /// A file of the open task: `path` as its agent wrote it.
+    pub fn file_menu(&self, path: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
+        let id = self.draft_key().to_owned();
+        let full = if path.starts_with('/') {
+            path.to_owned()
+        } else {
+            format!("{}/{path}", self.task(&id).map_or("", |t| s(t, "cwd")).trim_end_matches('/'))
+        };
+        let mut m = PopupMenu::new().item(item("changes", "Show its changes")).item(item("mention", "Name it in your message")).separator();
+        if self.is_here(&id) {
+            m = m.item(item("open", "Open")).item(item("reveal", "Show in its folder")).separator();
+        }
+        m = m.item(item("copy", "Copy path"));
+        let path = path.to_owned();
+        tx.popup_menu(m, at, move |s: &mut Self, picked, tx| match picked {
+            Some("changes") => s.show_file(&path),
+            Some("mention") => {
+                if let Some(d) = s.draft() {
+                    let gap = if d.text.is_empty() || d.text.ends_with(char::is_whitespace) { "" } else { " " };
+                    *d = TextEdit::new(format!("{}{gap}@{path} ", d.text));
+                }
+                tx.focus("prompt", false);
+            }
+            Some("open") if std::path::Path::new(&full).exists() => {
+                let _ = tx.open_path(&full);
+            }
+            Some("open" | "reveal") => s.reveal(&full, tx),
+            Some("copy") => s.copied(full, "the path", tx),
+            _ => {}
+        });
+    }
+
+    pub fn member_menu(&self, id: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
+        let Some(m) = self.member(id) else { return };
+        let off = m.get("paused") == Some(&Value::Bool(true));
+        let menu = PopupMenu::new()
+            .item(item("job", "Give a job"))
+            .item(item("pause", if off { "Resume" } else { "Pause" }))
+            .separator()
+            .item(item("edit", "Edit…"))
+            .item(item("share", "Copy to share"))
+            .separator()
+            .item(item("remove", "Remove…").destructive(true));
+        let id = id.to_owned();
+        tx.popup_menu(menu, at, move |s: &mut Self, picked, tx| match picked {
+            Some("job") => {
+                s.go(Page::Member(id.clone()));
+                tx.focus("prompt", false);
+            }
+            Some("pause") => s.pause_member(&id),
+            Some("edit") => {
+                s.go(Page::Member(id.clone()));
+                s.form = s.member(&id).map(crate::crew::Form::of);
+            }
+            Some("share") => s.link.cmd("crew.export", json!({ "ids": [id] }), For::Copied),
+            Some("remove") => s.ask = Some(Ask::Remove(id.clone())),
+            _ => {}
+        });
+    }
+
+    /// The task before or after the open one, in the sidebar's order.
+    pub fn step(&mut self, by: isize) {
+        let ids: Vec<&String> =
+            self.side.iter().filter_map(|x| if let crate::state::Side::Task(id) = x { Some(id) } else { None }).collect();
+        let at = ids.iter().position(|id| self.page == Page::Task((*id).clone()));
+        let to = match at {
+            Some(i) => i.checked_add_signed(by),
+            None if by > 0 => Some(0),
+            None => ids.len().checked_sub(1),
+        };
+        if let Some(id) = to.and_then(|i| ids.get(i)) {
+            self.go(Page::Task((*id).clone()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::App;
+    use crate::link::{Link, News};
+    use crate::state::{Page, Side};
+
+    fn app(rows: &[serde_json::Value]) -> App {
+        let mut a = App::with(Link::offline());
+        let rows = rows
+            .iter()
+            .map(|v| wisp_protocol::Row { e: "session".to_owned(), id: v["id"].as_str().unwrap().to_owned(), v: v.clone() })
+            .collect();
+        a.hear(vec![News::Snapshot("list".to_owned(), rows)]);
+        a
+    }
+
+    #[test]
+    fn a_menu_offers_only_what_the_task_can_do_now() {
+        let a = app(&[
+            json!({ "id": "r", "state": "running", "title": "r", "updated_at": 3 }),
+            json!({ "id": "f", "state": "review", "title": "f", "updated_at": 2 }),
+            json!({ "id": "d", "state": "done", "title": "d", "updated_at": 1 }),
+        ]);
+        let has = |id: &str, what: &str| a.task_menu(id).find(what).is_some();
+        assert!(has("r", "stop") && !has("r", "settle") && has("r", "later-0"));
+        assert!(has("f", "settle") && !has("f", "stop") && !has("f", "back"));
+        assert!(has("d", "back") && !has("d", "settle") && !has("d", "pin"));
+        assert_eq!(a.task_menu("gone").entries().len(), 0);
+    }
+
+    #[test]
+    fn a_pinned_task_leads_until_it_is_settled() {
+        let mut a = app(&[
+            json!({ "id": "a", "state": "review", "title": "a", "project": "web", "updated_at": 2 }),
+            json!({ "id": "b", "state": "review", "title": "b", "project": "web", "updated_at": 1, "pinned": true }),
+        ]);
+        assert!(matches!(&a.side[..2], [Side::Project(p), Side::Task(id)] if p == "Pinned" && id == "b"));
+        a.step(1);
+        assert_eq!(a.page, Page::Task("b".to_owned()));
+        a.step(1);
+        assert_eq!(a.page, Page::Task("a".to_owned()));
+        a.settle("b");
+        assert!(!a.side.iter().any(|x| matches!(x, Side::Task(id) if id == "b")));
+    }
+}

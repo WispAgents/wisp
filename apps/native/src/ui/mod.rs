@@ -1,5 +1,6 @@
 //! The screens. Each takes the state and returns what to draw; every number is the mock's.
 
+pub mod ask;
 pub mod blocks;
 pub mod crew;
 pub mod find;
@@ -35,19 +36,56 @@ pub struct Look {
     pub t: Theme,
     pub phone: bool,
     pub width: f32,
+    /// how much of it the sidebar takes: nothing when it's away, or on a phone
+    pub side: f32,
+    /// what the window's own buttons take of the bar, at its start and its end
+    pub lead: f32,
+    pub trail: f32,
     pub height: f32,
     pub top: f32,
     pub bottom: f32,
 }
 
+impl Look {
+    /// What a page's bar leaves free at its start when the sidebar is away: the window's buttons and the one that
+    /// brings it back.
+    pub fn inset(&self) -> f32 {
+        if self.phone || self.side > 0.0 { 0.0 } else { self.lead + 40.0 }
+    }
+
+    /// For a bar with something before it, which left that room already.
+    #[must_use]
+    pub fn led(&self) -> Self {
+        Self { side: self.side.max(1.0), ..*self }
+    }
+}
+
+/// The window's own top bar, which the page draws.
+pub const BAR: f32 = 52.0;
+
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     // a row that left with the focus must not hand it to the prompt box: E, L and N would be typed instead
     cx.no_focus_rescue();
+    // a hand over what can be pressed; text and fields bring their own beam
+    cx.press_cursor(rune::Cursor::Pointer);
     let (width, height) = cx.window_size();
     let phone = width < PHONE;
     let [top, _, bottom, _] = cx.safe_area();
     let t = Theme::of(app.dark.unwrap_or_else(|| cx.system_dark()));
-    let look = Look { t, phone, width, height, top: if phone { top } else { top.max(28.0) }, bottom: bottom.max(cx.keyboard_inset()) };
+    let side = if phone || app.side_shut() { 0.0 } else { side::wide(app) };
+    let own = cx.chrome_insets();
+    let (lead, trail) = if phone { (0.0, 0.0) } else { (own.leading.max(4.0) + 6.0, own.trailing) };
+    let look = Look {
+        t,
+        phone,
+        width,
+        side,
+        lead,
+        trail,
+        height,
+        top: if phone { top } else { top.max(28.0) },
+        bottom: bottom.max(cx.keyboard_inset()),
+    };
     let page = match &app.page {
         p if !app.loaded && *p != Page::Settings => here::view(app, &look),
         Page::Home => home::view(app, &look),
@@ -64,15 +102,20 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .w_full()
         .h_full()
         .fill(t.bg)
+        // a page is there at once: by itself everything new would fade in over what it replaces
+        .instant_changes()
         // a file dropped or pasted anywhere goes with the prompt that's open
         .on_drop_files(|s: &mut App, paths: &[std::path::PathBuf], _: &mut rune::Tx| s.attach_paths(paths))
         .on_paste_content(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| {
             s.pasted(c);
         });
-    if !phone {
+    if look.side > 0.0 {
         root = root.child(side::view(app, &look));
     }
     root = root.child(col().key("page").grow(1.0).min_w(0.0).h_full().child(page));
+    if !phone {
+        root = root.child(side::fold(&look));
+    }
     if phone && app.drawer {
         root = root.child(
             el().key("veil")
@@ -90,6 +133,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if app.find.is_some() {
         root = root.child(find::view(app, &look));
     }
+    if let Some(a) = &app.ask {
+        root = root.child(ask::view(app, a, &look));
+    }
     if let Some(k) = &app.zoom {
         root = root.child(pics::whole(app, k, &look));
     }
@@ -99,9 +145,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     root
 }
 
+/// A right click on it offers what the task can do.
+pub fn with_menu(e: El, id: &str) -> El {
+    let id = id.to_owned();
+    e.on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.open_task_menu(&id, at, tx))
+}
+
 /// Catches the press that closes what's open over the page.
 pub fn scrim(close: impl Fn(&mut App) + 'static) -> El {
-    el().key("scrim").absolute(0.0, 0.0).w_full().h_full().on_press(move |s: &mut App| close(s))
+    el().key("scrim").absolute(0.0, 0.0).w_full().h_full().cursor(rune::Cursor::Default).on_press(move |s: &mut App| close(s))
 }
 
 /// A small list over the page.
@@ -137,11 +189,12 @@ fn toast_view(toast: &crate::state::Toast, l: &Look) -> El {
     }
     row()
         .key("toast-place")
-        .absolute(0.0, l.height - 192.0 - l.bottom)
-        .w_full()
+        .absolute(l.side, l.height - 192.0 - l.bottom)
+        .w(l.width - l.side)
         .h(42.0)
         .justify_center()
         .child(r.motion(Spring::new(0.25, 0.0)))
+        .animated_changes()
 }
 
 pub fn ic(i: &'static Icon, size: f32, c: rune::Color) -> El {
@@ -260,9 +313,10 @@ pub fn header(title: Option<&str>, under: Option<String>, actions: Vec<El>, l: &
         .w_full()
         .center_y()
         .gap(8.0)
-        .px(if l.phone { 8.0 } else { 24.0 })
-        .pt(if l.phone { l.top } else { 10.0 })
-        .min_h(if l.phone { 52.0 + l.top } else { 52.0 });
+        .pl(if l.phone { 8.0 } else { l.inset().max(24.0) })
+        .pr(if l.phone { 8.0 } else { 24.0 + l.trail })
+        .pt(if l.phone { l.top } else { 0.0 })
+        .min_h(if l.phone { BAR + l.top } else { BAR });
     if l.phone {
         r = r.child(icon_button("nav", &icons::MENU, "Tasks", l).on_press(|s: &mut App| s.drawer = true));
     }

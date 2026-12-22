@@ -166,6 +166,10 @@ impl App {
     }
 
     pub fn show(&mut self, tab: Option<Tab>) {
+        if self.preview.pointing && tab != Some(Tab::Preview) {
+            self.nav.before = None;
+            self.end_design();
+        }
         self.panel.tab = tab;
         self.panel.seen = Value::Null;
         self.read_panel();

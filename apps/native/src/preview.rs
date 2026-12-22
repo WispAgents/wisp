@@ -285,7 +285,7 @@ impl App {
         let Some(t) = &self.run else { return };
         if t.ended {
             self.preview.port = None;
-            self.preview.pointing = false;
+            self.end_design();
             self.aim();
             let id = self.preview.task.clone();
             self.on(&id).cmd("terminal.run.info", json!({ "id": id }), For::Run(id));
@@ -394,9 +394,49 @@ impl App {
     }
 
     pub fn point(&mut self) {
-        self.preview.pointing = !self.preview.pointing;
+        if self.preview.pointing {
+            self.end_design();
+            return;
+        }
+        self.nav.before.get_or_insert((self.panel.tab, self.panel.w));
+        self.nav.peek = false;
+        self.preview.pointing = true;
         self.preview.words = false;
         self.aim();
+    }
+
+    /// Straight to pointing at the page, from the task's header.
+    pub fn design(&mut self) {
+        if self.designing() {
+            self.end_design();
+            return;
+        }
+        self.nav.before = Some((self.panel.tab, self.panel.w));
+        self.show(Some(crate::panel::Tab::Preview));
+        self.preview.pointing = false;
+        self.point();
+    }
+
+    /// Pointing at the page: it has the window, so the list on the left steps aside.
+    pub fn designing(&self) -> bool {
+        self.preview.pointing && self.panel.tab == Some(crate::panel::Tab::Preview)
+    }
+
+    /// Everything where it was before pointing began.
+    pub fn end_design(&mut self) {
+        let was = self.nav.before.take();
+        self.nav.peek = false;
+        if !self.preview.pointing {
+            return;
+        }
+        self.preview.pointing = false;
+        self.aim();
+        if let Some((tab, w)) = was {
+            self.panel.w = w;
+            if self.panel.tab != tab {
+                self.show(tab);
+            }
+        }
     }
 
     pub fn unpin(&mut self, n: u64) {
@@ -419,8 +459,7 @@ impl App {
                     self.preview.address = TextEdit::new(self.address());
                 }
                 "tool" if s(m, "tool").is_empty() => {
-                    self.preview.pointing = false;
-                    self.aim();
+                    self.end_design();
                 }
                 "note" => self.pin(m),
                 "shot" => self.shot(m.get("ref").and_then(Value::as_u64).unwrap_or(0), s(m, "shot")),

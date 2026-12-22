@@ -30,6 +30,7 @@ pub fn view(app: &App, key: &str, name: &str, wide: f32, l: &Look) -> El {
                 .size(w * k, h * k)
                 .clip_rounded(10.0)
                 .pixels(i.pixels())
+                .image_menu(rune::ImageMenu::new(i).file_name(name))
                 .on_press(move |s: &mut App| s.zoom = Some(zoom.clone()))
         }
         _ => base().w(wide).max_w(wide).h(wide * GUESS).fill(l.t.up).on_layout(move |s: &mut App, _: [f32; 4]| s.want_pic(&want)),
@@ -68,9 +69,13 @@ pub fn whole(app: &App, key: &str, _: &Look) -> El {
         .fill(rune::Color::BLACK.alpha(0.82))
         .on_press(|s: &mut App| s.zoom = None);
     match app.pics.get(key) {
-        Some(Pic::Here(i)) => {
-            c.child(col().w_full().h_full().padding(28.0).child(el().grow(1.0).w_full().pixels_fit(i.pixels(), SurfaceFit::Fit)))
-        }
+        Some(Pic::Here(i)) => c.child(
+            col()
+                .w_full()
+                .h_full()
+                .padding(28.0)
+                .child(el().grow(1.0).w_full().pixels_fit(i.pixels(), SurfaceFit::Fit).image_menu(rune::ImageMenu::new(i))),
+        ),
         _ => c.child(text("It isn't here").font(theme::ROW).color(rune::Color::WHITE)),
     }
 }

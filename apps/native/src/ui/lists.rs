@@ -27,7 +27,7 @@ pub fn page(key: &str, title: &str, sub: &str, rows: Vec<El>, l: &Look) -> El {
 /// A line with a way back at its end.
 fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l: &Look) -> El {
     let (go, b) = (id.to_owned(), id.to_owned());
-    let mut r = row()
+    let mut r = super::with_menu(row(), id)
         .key(format!("line-{id}"))
         .px(12.0)
         .py(9.0)

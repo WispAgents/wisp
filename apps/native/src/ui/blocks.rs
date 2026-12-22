@@ -152,6 +152,10 @@ fn file(n: usize, path: &str, change: &str, end: El, l: &Look) -> El {
     }
     r.child(text(path.to_owned()).font(theme::CODE).color(l.t.ink).truncate_head().shrink().min_w(60.0))
         .child(end)
+        .on_secondary_press({
+            let path = open.clone();
+            move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.file_menu(&path, at, tx)
+        })
         .on_press(move |s: &mut App| s.show_file(&open))
 }
 
@@ -189,7 +193,7 @@ pub fn changed(app: &App, turn: &Turn, l: &Look) -> El {
 
 /// How wide something in an answer may be: the column, or what a narrow window leaves of it.
 fn wide(l: &Look) -> f32 {
-    let room = if l.phone { l.width - 36.0 } else { l.width - super::side::WIDE - 48.0 };
+    let room = if l.phone { l.width - 36.0 } else { l.width - l.side - 48.0 };
     room.min(super::COLUMN)
 }
 
@@ -380,6 +384,10 @@ fn diff(app: &App, b: &Value, c: El, l: &Look) -> El {
         .center_y()
         .child(text(file.to_owned()).font(theme::CODE).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
         .child(super::counts(of('+'), of('-'), l))
+        .on_secondary_press({
+            let path = open.clone();
+            move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.file_menu(&path, at, tx)
+        })
         .on_press(move |s: &mut App| s.show_file(&open));
     let c = if s(b, "caption").is_empty() { c } else { c.child(words("caption", s(b, "caption"), theme::ROW, l.t.ink)) };
     if rows.is_empty() {

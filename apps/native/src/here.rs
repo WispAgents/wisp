@@ -240,7 +240,10 @@ impl App {
     /// Remembers this window's own things.
     pub fn keep(&self) {
         let Some(p) = kept_in() else { return };
-        let v = json!({ "at": self.here.url, "dark": self.dark });
+        // an address given for one run isn't this window's own
+        let at =
+            if std::env::var_os("WISP_URL").is_some() { kept().get("at").cloned().unwrap_or(Value::Null) } else { json!(self.here.url) };
+        let v = json!({ "at": at, "dark": self.dark, "shut": self.nav.shut, "side": self.nav.w });
         std::thread::spawn(move || {
             if let Some(d) = p.parent() {
                 let _ = std::fs::create_dir_all(d);

@@ -1,0 +1,125 @@
+//! The small questions over a page: a new name, a last word before something goes for good, and the keys there are.
+
+use rune::{El, col, el, row, text, text_input};
+use wisp_view::model::s;
+
+use super::{Look, button, words};
+use crate::menus::Ask;
+use crate::state::App;
+use crate::theme;
+
+/// Every key, by what it's for.
+const KEYS: [(&str, &[(&str, &str)]); 4] = [
+    (
+        "Anywhere",
+        &[
+            ("New task", "N"),
+            ("Search", "⌘K"),
+            ("Next task", "J"),
+            ("Task before", "K"),
+            ("Sidebar", "["),
+            ("Home", "H or ⌘1"),
+            ("These keys", "?"),
+        ],
+    ),
+    ("The open task", &[("Reply", "/"), ("Settle", "E"), ("For later", "L"), ("Rename", "R"), ("Everything else", "M")]),
+    ("Beside it", &[("Side panel", "]"), ("Changes", "D"), ("Preview", "V"), ("Shell", "⌃`")]),
+    ("While you write", &[("Send", "↩"), ("New line", "⇧↩"), ("Leave the box", "Esc")]),
+];
+
+pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
+    let title = |id: &str| app.task(id).map_or_else(String::new, |t| s(t, "title").to_owned());
+    let c = match ask {
+        Ask::Rename(_, e) => card("Rename", 420.0, l)
+            .child(
+                el().w_full().px(12.0).py(9.0).radius(8.0).fill(l.t.up).child(
+                    text_input(e, theme::BODY)
+                        .single_line()
+                        .select_all_on_focus(true)
+                        .key("ask-name")
+                        .label("The task's name")
+                        .color(l.t.ink)
+                        .w_full()
+                        .on_edit_opt(|s: &mut App| if let Some(Ask::Rename(_, e)) = &mut s.ask { Some(e) } else { None })
+                        .on_submit(|s: &mut App, _: &mut rune::Tx| s.asked_yes()),
+                ),
+            )
+            .child(answers("Rename", false, l)),
+        Ask::Delete(id) => card(&format!("Delete “{}”?", title(id)), 420.0, l)
+            .child(words(
+                "why",
+                "Its conversation and its worktree go for good. To only put it out of sight, settle it.",
+                theme::ROW,
+                l.t.mut_,
+            ))
+            .child(answers("Delete", true, l)),
+        Ask::Remove(id) => {
+            let name = app.member(id).map_or_else(String::new, |m| s(m, "name").to_owned());
+            card(&format!("Remove {name} from the crew?"), 420.0, l)
+                .child(words("why", "Their brief, hours and memory go for good. The tasks they did stay.", theme::ROW, l.t.mut_))
+                .child(answers("Remove", true, l))
+        }
+        Ask::Keys => {
+            let part = |(name, keys): &(&str, &[(&str, &str)])| {
+                col()
+                    .w(if l.phone { 280.0 } else { 236.0 })
+                    .gap(2.0)
+                    .child(text((*name).to_owned()).font(theme::SMALL_B).color(l.t.mut_).mb(4.0))
+                    .children(keys.iter().map(|(what, key)| {
+                        row()
+                            .h(28.0)
+                            .center_y()
+                            .child(text((*what).to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
+                            .child(text((*key).to_owned()).font(theme::ROW).color(l.t.mut_))
+                    }))
+            };
+            card("Keys", 540.0, l).child(row().w_full().flex_wrap().gap(20.0).children(KEYS.iter().map(part)))
+        }
+    };
+    el().key("ask-over")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .child(
+            el().key("ask-veil")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(rune::Color::BLACK.alpha(0.3))
+                .cursor(rune::Cursor::Default)
+                .on_press(|s: &mut App| s.ask = None),
+        )
+        .child(c.max_w(l.width - 32.0))
+}
+
+fn card(title: &str, w: f32, l: &Look) -> El {
+    col()
+        .key("ask")
+        .role("dialog")
+        .label(title.to_owned())
+        .w(w)
+        .padding(22.0)
+        .gap(14.0)
+        .radius(14.0)
+        .fill(l.t.bg)
+        .border(1.0, l.t.line)
+        .shadow(16.0, 60.0, l.t.shade)
+        // a press on the card isn't one on what's under it
+        .hit()
+        .child(text(title.to_owned()).font(theme::HEAD).color(l.t.ink).wrap().w_full())
+}
+
+fn answers(yes: &str, gone: bool, l: &Look) -> El {
+    let go = if gone {
+        super::pressable("ask-yes", yes, true, l).fill(l.t.bad).child(text(yes.to_owned()).font(theme::ROW_B).color(l.t.bg))
+    } else {
+        button("ask-yes", yes, true, l)
+    };
+    row()
+        .w_full()
+        .justify_end()
+        .gap(8.0)
+        .child(button("ask-no", "Cancel", false, l).on_press(|s: &mut App| s.ask = None))
+        .child(go.on_press(|s: &mut App| s.asked_yes()))
+}

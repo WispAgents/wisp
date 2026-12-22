@@ -45,6 +45,10 @@ pub enum For {
     Plans,
     /// words to put on the clipboard
     Copied,
+    /// the command that carries a task on in a terminal
+    Resume,
+    /// how a task began, to write it again
+    Again(String),
     Settings,
     Issues,
     /// a file on its way up: the draft it belongs to and its number

@@ -34,6 +34,18 @@ fn on(v: &Value) -> bool {
 /// How long a toast (and its Undo) stays.
 const TOAST: Duration = Duration::from_secs(6);
 
+/// The sidebar on a desktop: how wide, and whether it's put away.
+#[derive(Debug, Default)]
+pub struct Nav {
+    pub shut: bool,
+    /// as wide as it was dragged
+    pub w: Option<i64>,
+    /// shown while pointing at a page, which puts it away by itself
+    pub peek: bool,
+    /// the panel before pointing began
+    pub before: Option<(Option<crate::panel::Tab>, Option<f32>)>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Page {
     #[default]
@@ -180,6 +192,7 @@ pub struct App {
     pub issues: Vec<Value>,
     pub issues_say: String,
     pub find: Option<Find>,
+    pub ask: Option<crate::menus::Ask>,
     /// the task whose way back is being picked (For later)
     pub back: Option<String>,
     pub pick: Pick,
@@ -202,6 +215,7 @@ pub struct App {
     /// phones: the list slides over the page
     pub drawer: bool,
     pub dark: Option<bool>,
+    pub nav: Nav,
     /// the turns something came for since they were last read
     dirty: Dirty,
 }
@@ -257,6 +271,8 @@ impl App {
         let kept = crate::here::kept();
         let mut me = Self::at(&url(&kept));
         me.dark = kept.get("dark").and_then(Value::as_bool);
+        me.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
+        me.nav.w = kept.get("side").and_then(Value::as_i64);
         me
     }
 
@@ -311,6 +327,7 @@ impl App {
             issues: Vec::new(),
             issues_say: String::new(),
             find: None,
+            ask: None,
             back: None,
             pick: Pick::default(),
             picked: false,
@@ -326,6 +343,7 @@ impl App {
             clip: None,
             drawer: false,
             dark: None,
+            nav: Nav::default(),
             dirty: Dirty::No,
         }
     }
@@ -370,6 +388,7 @@ impl App {
             }
         }
         self.dirty = Dirty::No;
+        self.end_design();
         // the panel stays open where you left it, for the task you go to
         self.panel = Panel { tab: self.panel.tab, w: self.panel.w, ..Panel::default() };
         self.pics.clear();
@@ -381,6 +400,7 @@ impl App {
         self.back = None;
         self.form = None;
         self.find = None;
+        self.ask = None;
         self.drawer = false;
         if let Page::Member(id) = &page {
             self.drafts.entry(id.clone()).or_insert_with(|| TextEdit::new(""));
@@ -648,6 +668,11 @@ impl App {
                 self.clip = Some(words);
                 self.say("Copied. Anyone with wisp can import it".to_owned());
             }
+            (For::Resume, Ok(v)) => {
+                self.clip = Some(s(&v, "command").to_owned());
+                self.say("Copied. Run it in a terminal".to_owned());
+            }
+            (For::Again(id), Ok(v)) => self.again(&id, &v),
             (For::Machines, Ok(v)) => self.machines_came(&v),
             (For::Awake(_), Ok(_)) => self.link.cmd("machines.list", json!({}), For::Machines),
             (For::Awake(id), Err(e)) => {
@@ -677,7 +702,9 @@ impl App {
                 }
                 Err(e) => self.issues_say = e,
             },
-            (For::Joined | For::CrewMoved | For::Plans | For::Settings, Err(e)) => self.refused(e),
+            (For::Joined | For::CrewMoved | For::Plans | For::Settings | For::Resume | For::Again(_) | For::Copied, Err(e)) => {
+                self.refused(e);
+            }
             _ => {}
         }
     }
@@ -705,14 +732,21 @@ impl App {
     pub fn arrange(&mut self) {
         let mut by: BTreeMap<Section, Vec<String>> = BTreeMap::new();
         let mut projects: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut pinned: Vec<String> = Vec::new();
         for (sec, id, t) in self.tasks.ordered(None) {
             by.entry(sec).or_default().push(id.clone());
-            if !matches!(sec, Section::Done | Section::Archived | Section::Later) {
+            if sec == Section::Pinned {
+                pinned.push(id.clone());
+            } else if !matches!(sec, Section::Done | Section::Archived | Section::Later) {
                 projects.entry(self.project(t)).or_default().push(id.clone());
             }
         }
-        self.side =
-            projects.into_iter().flat_map(|(p, ids)| std::iter::once(Side::Project(p)).chain(ids.into_iter().map(Side::Task))).collect();
+        let pinned = (!pinned.is_empty()).then(|| ("Pinned".to_owned(), pinned));
+        self.side = pinned
+            .into_iter()
+            .chain(projects)
+            .flat_map(|(p, ids)| std::iter::once(Side::Project(p)).chain(ids.into_iter().map(Side::Task)))
+            .collect();
         self.by = by;
         self.kids.clear();
         for (id, t) in &self.tasks.rows {
@@ -767,6 +801,10 @@ impl App {
         let Some(was) = self.tasks.rows.get(id).cloned() else { return };
         if let Some(o) = self.tasks.rows.get_mut(id).and_then(Value::as_object_mut) {
             o.insert(local.0.to_owned(), local.1);
+            // a pinned one would stay in sight
+            if o.remove("pinned") == Some(json!(true)) {
+                self.on(id).cmd("runtime.pin", json!({ "id": id, "pinned": false }), For::Other);
+            }
         }
         self.arrange();
         self.on(id).cmd(cmd, args, For::Moved(id.to_owned(), Box::new(was.clone())));
@@ -813,6 +851,20 @@ impl App {
         self.tasks.rows.insert(id.clone(), was);
         self.arrange();
         self.go(Page::Task(id));
+    }
+
+    /// Whether the sidebar is out of the way.
+    pub fn side_shut(&self) -> bool {
+        if self.designing() { !self.nav.peek } else { self.nav.shut }
+    }
+
+    pub fn toggle_side(&mut self) {
+        if self.designing() {
+            self.nav.peek = !self.nav.peek;
+        } else {
+            self.nav.shut = !self.nav.shut;
+            self.keep();
+        }
     }
 
     /// Back into view from For later or Settled.

@@ -205,11 +205,7 @@ pub fn has_page(t: &Value) -> bool {
 }
 
 /// Straight to pointing at the page, from the task's header.
-pub fn design_button(l: &Look) -> El {
-    icon_button("design", &icons::PEN, "Design: point at the page", l).on_press(|s: &mut App| {
-        s.show(Some(crate::panel::Tab::Preview));
-        if !s.preview.pointing {
-            s.point();
-        }
-    })
+pub fn design_button(on: bool, l: &Look) -> El {
+    let b = icon_button("design", &icons::PEN, "Design: point at the page", l).help("Point at the page").on_press(App::design);
+    if on { b.fill(l.t.up) } else { b }
 }

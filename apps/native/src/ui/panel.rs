@@ -36,7 +36,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
             .color(if on { l.t.ink } else { l.t.mut_ })
             .on_press(move |s: &mut App| s.show(Some(t)))
     };
-    let mut bar = row().key("tabs").w_full().h(52.0).pl(20.0).pr(12.0).pt(if l.phone { 0.0 } else { 10.0 }).gap(18.0).center_y();
+    let mut bar = row().key("tabs").w_full().h(52.0).pl(20.0).pr(12.0 + l.trail).gap(18.0).center_y();
     bar = bar.child(one("tab-changes", "Changes", Tab::Changes));
     if app.task(id).is_some_and(|t| !ship_items(t).is_empty() || t.get("toShip").is_some_and(Value::is_object)) {
         bar = bar.child(one("tab-ship", "Pull request", Tab::Ship));
@@ -60,7 +60,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
             if d.phase == rune::Phase::Down {
                 d.data = w;
             }
-            s.panel.w = Some(d.data - (d.x - d.start_x));
+            s.panel.w = Some(d.data - d.dx);
         },
     );
     row()
@@ -126,6 +126,10 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .child(text(format!("+{}", x.add)).font(theme::CODE).color(l.t.fin))
                 .child(text(format!("\u{2212}{}", x.del)).font(theme::CODE).color(l.t.bad))
                 .on_press(move |s: &mut App| s.fold_file(f))
+                .on_secondary_press({
+                    let path = x.path.clone();
+                    move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.file_menu(&path, at, tx)
+                })
         }),
         At::Say(f) => files.get(f).map_or_else(el, |x| {
             let words = if x.held {

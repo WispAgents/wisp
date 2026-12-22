@@ -180,7 +180,7 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
             el().shrink_by(0.0).min_w(QUICK).child(seen.w_full().justify_end().group_opacity(1.0, 0.0)).child(quick(id, l))
         }
     };
-    r.child(end).on_press(move |s: &mut App| s.go(Page::Task(go.clone())))
+    super::with_menu(r, id).child(end).on_press(move |s: &mut App| s.go(Page::Task(go.clone())))
 }
 
 /// Which agent does it, on which model and computer.

@@ -38,6 +38,7 @@ fn place(key: &'static str, i: &'static Icon, label: &str, on: bool, tail: Optio
 pub fn view(app: &App, l: &Look) -> El {
     let need = super::home::needs(app).len();
     let count = (need > 0).then(|| text(need.to_string()).font(theme::SMALL_B).color(l.t.ask));
+    let home = row().gap(9.0).center_y().children(count).children((!l.phone).then(|| key_hint("H", l)));
     let later = app.list(Section::Later).len();
     let row_h = if l.phone { 46.0 } else { TASK_H };
     let mut top = col()
@@ -53,7 +54,7 @@ pub fn view(app: &App, l: &Look) -> El {
             place("go-find", &icons::SEARCH, "Search", app.find.is_some(), (!l.phone).then(|| key_hint("\u{2318}K", l)), l)
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_find(tx)),
         )
-        .child(place("go-home", &icons::HOME, "Home", app.page == Page::Home, count, l).on_press(|s: &mut App| s.go(Page::Home)))
+        .child(place("go-home", &icons::HOME, "Home", app.page == Page::Home, Some(home), l).on_press(|s: &mut App| s.go(Page::Home)))
         .child(
             place("go-crew", &icons::CREW, "Crew", matches!(app.page, Page::Crew | Page::Member(_)), faces(app), l)
                 .on_press(|s: &mut App| s.go(Page::Crew)),
@@ -122,20 +123,50 @@ pub fn view(app: &App, l: &Look) -> El {
         }));
     col()
         .key("side")
-        .w(if l.phone { (l.width * 0.86).min(330.0) } else { WIDE })
+        .w(if l.phone { (l.width * 0.86).min(330.0) } else { l.side })
         .h_full()
         .fill(l.t.side)
         .px(10.0)
-        .pt(l.top + 14.0)
+        .pt(if l.phone { l.top + 14.0 } else { super::BAR })
         .pb(10.0 + if l.phone { l.bottom } else { 0.0 })
         .child(top)
         .child(list)
         .children(lost)
         .child(foot)
+        .children((!l.phone).then(|| grip(l)))
 }
 
-/// How wide it is on a desktop.
-pub const WIDE: f32 = 272.0;
+/// How wide it is on a desktop, until it's dragged.
+const WIDE: i64 = 272;
+
+#[allow(clippy::cast_precision_loss)] // a width in points
+pub fn wide(app: &App) -> f32 {
+    app.nav.w.unwrap_or(WIDE).clamp(210, 440) as f32
+}
+
+/// Puts the sidebar away and brings it back, in the window's top bar.
+pub fn fold(l: &Look) -> El {
+    let x = if l.side > 0.0 { l.side - 44.0 } else { l.lead };
+    let name = if l.side > 0.0 { "Hide the sidebar" } else { "Show the sidebar" };
+    icon_button("fold", &icons::NAV, name, l).help(format!("{name} ([)")).absolute(x, (super::BAR - 34.0) / 2.0).on_press(App::toggle_side)
+}
+
+/// The sidebar's edge, to drag.
+fn grip(l: &Look) -> El {
+    el().key("side-grip").w(9.0).h_full().absolute(l.side - 5.0, 0.0).cursor(rune::Cursor::ResizeColumn).on_drag(
+        |s: &mut App, d: &mut rune::Drag, _: &mut rune::Tx| {
+            if d.phase == rune::Phase::Down {
+                d.data = wide(s);
+            }
+            #[allow(clippy::cast_possible_truncation)] // the window is far narrower than that
+            let w = (d.data + d.dx).round() as i64;
+            s.nav.w = Some(w.clamp(210, 440));
+            if d.phase == rune::Phase::Up {
+                s.keep();
+            }
+        },
+    )
+}
 
 /// The members at work or asking, three at most.
 fn faces(app: &App) -> Option<El> {
@@ -178,7 +209,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
             if app.page == Page::Task(id.clone()) {
                 r = r.fill(l.t.hov);
             }
-            r.on_press(move |s: &mut App| s.go(Page::Task(go.clone())))
+            super::with_menu(r, id).on_press(move |s: &mut App| s.go(Page::Task(go.clone())))
         }
         None => el().h(h),
     }

@@ -11,6 +11,7 @@ pub mod here;
 pub mod icons;
 pub mod link;
 pub mod logos;
+pub mod menus;
 pub mod notice;
 pub mod panel;
 pub mod pics;
@@ -52,6 +53,13 @@ pub fn reading(dark: bool) -> rune_kit::markdown::MarkdownStyle {
 
 /// Single keys, only while nothing is being typed. Caught before the prompt box, which otherwise takes any letter.
 fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
+    // the same key takes you to the shell and back
+    if e.mods.ctrl && matches!(&e.key, Key::Text(t) if t == "`") {
+        if let Page::Task(id) = s.page.clone() {
+            if s.panel.tab == Some(panel::Tab::Shell) { s.show(None) } else { s.task_do(&id, "shell", tx) }
+        }
+        return true;
+    }
     // a program has the keyboard: only the window's own ⌘ keys stay here
     if tx.focused() == Some("screen") && !matches!(e.key, Key::Command(_)) {
         return false;
@@ -82,6 +90,22 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return true;
     }
+    if s.ask.is_some() {
+        match &e.key {
+            Key::Escape => s.ask = None,
+            Key::Enter if !typing => s.asked_yes(),
+            _ => return false,
+        }
+        return true;
+    }
+    if e.is_command('1') {
+        s.go(Page::Home);
+        return true;
+    }
+    if e.is_command('b') {
+        s.toggle_side();
+        return true;
+    }
     if e.is_command('n') {
         s.go(Page::New);
         tx.focus("prompt", false);
@@ -91,6 +115,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Escape if s.zoom.is_some() => s.zoom = None,
         Key::Escape if s.pop.is_some() => s.pop = None,
         Key::Escape if s.back.is_some() => s.back = None,
+        Key::Escape if s.designing() => s.end_design(),
         Key::Escape if s.form.is_some() => s.form = None,
         Key::Escape if s.panel.tab.is_some() => s.show(None),
         Key::Escape if s.drawer => s.drawer = false,
@@ -100,9 +125,19 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
                 s.go(Page::New);
                 tx.focus("prompt", false);
             }
+            ("h", _) => s.go(Page::Home),
             ("e", Some(id)) => s.settle(&id),
             ("l", Some(id)) => s.back = if s.back.is_some() { None } else { Some(id) },
+            ("[", _) => s.toggle_side(),
             ("]", Some(_)) => s.toggle_panel(),
+            ("r", Some(id)) => s.ask_rename(&id, tx),
+            ("m", Some(id)) => s.open_task_menu(&id, "more", tx),
+            ("d", Some(id)) => s.task_do(&id, "changes", tx),
+            ("v", Some(id)) => s.task_do(&id, "preview", tx),
+            ("j", _) => s.step(1),
+            ("k", _) => s.step(-1),
+            ("/", _) => tx.focus("prompt", false),
+            ("?", _) => s.ask = Some(menus::Ask::Keys),
             _ => return false,
         },
         _ => return false,
@@ -111,7 +146,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub fn app() -> rune::App<App> {
-    rune::App::new(spec()).on_key_capture(on_key).on_ime(|s, i, tx| {
+    rune::App::new(spec()).titlebar(rune::Titlebar::new(ui::BAR)).on_key_capture(on_key).on_ime(|s, i, tx| {
         // dead keys and the input method, for the shell: a text field takes its own
         let rune::Ime::Commit(t) = i else { return false };
         let Some(key) = s.shell.as_ref().map(|t| t.key).filter(|_| tx.focused() == Some("screen")) else { return false };

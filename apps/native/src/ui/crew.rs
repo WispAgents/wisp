@@ -138,8 +138,10 @@ fn member_line(app: &App, m: &Value, l: &Look) -> El {
         .center_y()
         .children(mark)
         .child(text(first_line(&says)).font(theme::ROW).color(l.t.mut_).truncate());
+    let of = id.clone();
     row()
         .key(format!("m-{id}"))
+        .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.member_menu(&of, at, tx))
         .role("button")
         .label(s(m, "name").to_owned())
         .focusable(true)
@@ -310,9 +312,11 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
                 .w_full()
                 .center_y()
                 .child(
-                    icon_button("to-crew", &icons::BACK, "Back to the crew", l).ml(10.0).mt(10.0).on_press(|s: &mut App| s.go(Page::Crew)),
+                    icon_button("to-crew", &icons::BACK, "Back to the crew", l)
+                        .ml(10.0 + l.inset())
+                        .on_press(|s: &mut App| s.go(Page::Crew)),
                 )
-                .child(header(Some(name), Some(role(m)), acts, l).shrink()),
+                .child(header(Some(name), Some(role(m)), acts, &l.led()).shrink()),
         )
         .child(column("member", c, l))
         .child(prompt::view(app, None, Vec::new(), l));

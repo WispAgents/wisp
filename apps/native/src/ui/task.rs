@@ -63,19 +63,21 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .scroll(rune::ScrollSpec::stick_bottom())
         .children(work::goal(app, id, t, l).map(place))
         .child(turns);
-    let room = l.width - super::side::WIDE;
+    let room = l.width - l.side;
     let tight = tight(app, l);
-    let mut head = header(Some(s(t, "title")), (!tight).then_some(under), acts, l);
+    let mut head = header(
+        Some(s(t, "title")),
+        (!tight).then_some(under),
+        acts,
+        &Look { trail: if app.panel.tab.is_some() { 0.0 } else { l.trail }, ..if lead.is_empty() { *l } else { l.led() } },
+    );
+    head = super::with_menu(head, id);
     if !lead.is_empty() && !l.phone {
         head = row()
             .w_full()
-            .pl(10.0)
+            .pl(10.0 + l.inset())
             .center_y()
-            .child(
-                icon_button("to-lead", &icons::BACK, "Back to the lead", l)
-                    .mt(10.0)
-                    .on_press(move |s: &mut App| s.go(Page::Task(lead.clone()))),
-            )
+            .child(icon_button("to-lead", &icons::BACK, "Back to the lead", l).on_press(move |s: &mut App| s.go(Page::Task(lead.clone()))))
             .child(head.shrink());
     }
     let over: Vec<El> =
@@ -89,7 +91,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
 
 /// Beside a wide panel there's room for the title only, and for marks instead of names.
 pub fn tight(app: &App, l: &Look) -> bool {
-    let room = l.width - super::side::WIDE;
+    let room = l.width - l.side;
     !l.phone && app.panel.tab.is_some() && room - super::panel::width(app, room) < 480.0
 }
 
@@ -117,7 +119,15 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         acts.push(b.children(plus_minus(t, l)).child(ic(&icons::SIDE, 17.0, l.t.mut_)).on_press(App::toggle_panel));
     }
     if !l.phone && !gone && super::preview::has_page(t) {
-        acts.insert(0, super::preview::design_button(l));
+        acts.insert(0, super::preview::design_button(app.designing(), l));
+    }
+    if !l.phone {
+        let of = idv.clone();
+        acts.push(
+            icon_button("more", &icons::MORE, "More", l)
+                .help("What this task can do")
+                .on_press(move |s: &mut App, tx: &mut rune::Tx| s.open_task_menu(&of, "more", tx)),
+        );
     }
     if gone {
         acts.push(button("bring", "Bring back", false, l).on_press(move |s: &mut App| s.bring_back(&idv)));
@@ -171,7 +181,13 @@ fn turn_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
 }
 
 fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
-    let mut c = col().key(format!("turn-{}", turn.id)).w_full().mt(14.0).child(asked(app, turn, l));
+    let of = turn.id.clone();
+    let mut c = col()
+        .key(format!("turn-{}", turn.id))
+        .w_full()
+        .mt(14.0)
+        .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.turn_menu(&of, at, tx))
+        .child(asked(app, turn, l));
     let Some(o) = &app.open else { return el() };
     let (reducer, rows) = turn.feed(o);
     let live = !matches!(turn.status.as_str(), "done" | "error" | "stopped" | "");
@@ -223,7 +239,7 @@ fn note(i: usize, (on, words): &(String, String), l: &Look) -> El {
         .gap(10.0)
         .center_y()
         .child(super::preview::number(n.parse().unwrap_or(1), l))
-        .child(text(name.to_owned()).font(theme::STRONG).color(l.t.ink).max_w(200.0).truncate())
+        .child(text(name.to_owned()).font(theme::STRONG).color(l.t.ink).max_w(200.0).truncate().shrink())
         .child(text(words.clone()).font(theme::BODY).color(l.t.ink).truncate().shrink())
 }
 
@@ -239,19 +255,23 @@ fn asked(app: &App, turn: &Turn, l: &Look) -> El {
     by.retain(|x| !x.is_empty());
     let (notes, words) = crate::preview::notes_in(&turn.prompt).unwrap_or((Vec::new(), &turn.prompt));
     let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap().selectable(true).max_lines(14);
+    let panel = if l.phone || app.panel.tab.is_none() { 0.0 } else { super::panel::width(app, l.width - l.side) };
+    let most = (COLUMN * 0.84).min((l.width - l.side - panel - 48.0) * 0.9);
     col()
         .key("asked")
         .w_full()
         .items_end()
         .child(
             el().key("words")
-                .max_w(COLUMN * 0.84)
+                .max_w(most)
                 .px(16.0)
                 .py(10.0)
                 .radius(16.0)
                 .fill(l.t.up)
                 .child(
                     col()
+                        .min_w(0.0)
+                        .shrink()
                         .gap(6.0)
                         .children(notes.into_iter().enumerate().map(|(i, x)| note(i, &x, l)))
                         .children((!words.is_empty()).then_some(said)),
