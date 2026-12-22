@@ -122,7 +122,17 @@ fn keys(app: &App, l: &Look) -> El {
         |task: bool| -> Vec<El> { KNOWN.iter().filter(|k| k.task == task).map(|k| line(k.name, &shown(key_of(&app.keys, k)))).collect() };
     // the two sides are about as long
     let (fixed, writes) = FIXED.split_at(FIXED.len() - 7);
-    card("Keys", 620.0, l)
+    let (anywhere, open) = (part("Anywhere", of(false)), part("With a task open", of(true)));
+    let always = part("Always the same", fixed.iter().map(|(a, b)| line(a, b)).collect());
+    let writing = part("While you write", writes.iter().map(|(a, b)| line(a, b)).collect());
+    // in a wide window nothing is under the edge
+    let three = l.width >= 1000.0;
+    let sides = if three {
+        vec![col().child(anywhere), col().child(open), col().gap(18.0).child(always).child(writing)]
+    } else {
+        vec![col().gap(18.0).child(anywhere).child(always), col().gap(18.0).child(open).child(writing)]
+    };
+    card("Keys", if three { 910.0 } else { 620.0 }, l)
         .child(
             row()
                 .key("keys")
@@ -132,18 +142,8 @@ fn keys(app: &App, l: &Look) -> El {
                 .items_start()
                 .gap(26.0)
                 .scroll(rune::ScrollSpec::default())
-                .child(
-                    col()
-                        .gap(18.0)
-                        .child(part("Anywhere", of(false)))
-                        .child(part("Always the same", fixed.iter().map(|(a, b)| line(a, b)).collect())),
-                )
-                .child(
-                    col()
-                        .gap(18.0)
-                        .child(part("With a task open", of(true)))
-                        .child(part("While you write", writes.iter().map(|(a, b)| line(a, b)).collect())),
-                ),
+                .scroll_edge_fade(24.0)
+                .children(sides),
         )
         .child(row().w_full().child(super::desk::act("change", "Change them", l).ml(-9.0).on_press(|s: &mut App| {
             s.go(crate::state::Page::Settings(crate::settings::Part::Keys));

@@ -19,7 +19,10 @@ const BOTH: f32 = 720.0;
 /// It has the page to itself: only what's read there can, or there's no room for two.
 #[must_use]
 pub fn wide(app: &App, room: f32) -> bool {
-    app.panel.wide && matches!(app.panel.tab, Some(Tab::Review | Tab::Preview)) || app.panel.tab.is_some() && room < BOTH
+    // on a phone it always is
+    app.narrow.get() && app.panel.tab.is_some()
+        || app.panel.wide && matches!(app.panel.tab, Some(Tab::Review | Tab::Preview))
+        || app.panel.tab.is_some() && room < BOTH
 }
 
 pub fn width(app: &App, room: f32) -> f32 {

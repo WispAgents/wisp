@@ -114,11 +114,12 @@ impl Pin {
 
 /// The notes at the top of a message, then what was typed.
 #[must_use]
-pub fn with_notes(pins: &[Pin], app: &str, text: &str) -> String {
+pub fn with_notes(pins: &[Pin], app: &str, lead: &str, text: &str) -> String {
     if pins.is_empty() {
         return text.to_owned();
     }
-    let body: Vec<String> = pins.iter().map(Pin::said).collect();
+    let lead = Some(lead.to_owned()).filter(|x| !x.is_empty());
+    let body: Vec<String> = lead.into_iter().chain(pins.iter().map(Pin::said)).collect();
     let app = if app.is_empty() { String::new() } else { format!(" app=\"{}\"", app.replace('"', "'")) };
     let rest = if text.is_empty() { String::new() } else { format!("\n\n{text}") };
     format!("<design-notes{app}>\n{}\n</design-notes>{rest}", body.join("\n\n"))
@@ -270,7 +271,7 @@ mod tests {
     fn a_note_is_written_as_the_web_app_writes_it_and_read_back() {
         let on = json!({ "tag": "h1", "text": "One price", "page": "/pricing", "selector": "main h1", "html": "<h1>One price</h1>", "viewport": { "width": 800, "height": 600 } });
         let p = Pin { shot: Some(json!({})), ..pin(1, "Make it one line", on) };
-        let t = with_notes(&[p], "localhost:5173", "and the rest");
+        let t = with_notes(&[p], "localhost:5173", "", "and the rest");
         assert_eq!(
             t,
             "<design-notes app=\"localhost:5173\">\n1. On h1 \"One price\" at /pricing (selector: main h1), page 800×600, screenshot design-1.png:\nMake it one line\nHTML: <h1>One price</h1>\n</design-notes>\n\nand the rest"
@@ -288,6 +289,7 @@ mod tests {
                 pin(2, "Like this", json!({ "kind": "draw", "page": "/", "rect": r, "near": ".cta" })),
                 pin(3, "", json!({ "kind": "shot", "page": "/x", "rect": r })),
             ],
+            "",
             "",
             "",
         );

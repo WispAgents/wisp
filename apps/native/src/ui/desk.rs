@@ -132,23 +132,26 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
     for (i, f) in s.fields.iter().enumerate().filter(|(_, f)| s.asks(f)) {
         c = c.child(one(i, f, l));
     }
-    if let Some(says) = &s.says {
-        c = c.child(words("says", says(app, &s.typed()), theme::ROW, l.t.mut_));
-    }
+    // under what scrolls, so it's seen from any field
+    let says = s.says.as_ref().map(|f| f(app, &s.typed())).filter(|x| !x.is_empty());
+    let says = says.map(|x| el().w_full().px(22.0).pt(14.0).child(words("says", x, theme::ROW, l.t.mut_)));
     let go = if s.danger {
         super::pressable("sheet-go", &s.go, true, l).fill(l.t.bad).child(text(s.go.clone()).font(theme::ROW_B).color(l.t.bg))
     } else {
         button("sheet-go", if s.busy { "One moment" } else { &s.go }, true, l)
     };
+    let also = s.also.as_ref().filter(|_| !s.busy).map(|(name, does)| {
+        let does = does.clone();
+        act("sheet-also", name, l).ml(-9.0).on_press(move |s: &mut App| does(s))
+    });
+    // three buttons don't fit a phone: the third has a line of its own
+    let (own, also) = if l.phone { (also, None) } else { (None, also) };
     let foot = row()
         .w_full()
         .gap(8.0)
         .center_y()
-        .children(s.also.as_ref().filter(|_| !s.busy).map(|(name, does)| {
-            let does = does.clone();
-            act("sheet-also", name, l).ml(-9.0).on_press(move |s: &mut App| does(s))
-        }))
-        .child(if s.also.is_none() { wrong(s, l) } else { el() }.grow(1.0).min_w(0.0))
+        .children(also)
+        .child(el().grow(1.0))
         .children((!s.go.is_empty()).then(|| button("sheet-no", "Cancel", false, l).on_press(|s: &mut App| s.shut_sheet())))
         .child(if s.go.is_empty() {
             button("sheet-no", "Close", false, l).on_press(|s: &mut App| s.shut_sheet())
@@ -169,8 +172,9 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         .hit()
         .child(text(s.title.clone()).font(theme::HEAD).color(l.t.ink).wrap().w_full().px(22.0).pt(20.0).pb(12.0))
         .child(col().key("sheet-body").w_full().shrink().min_h(0.0).px(22.0).scroll(rune::ScrollSpec::default()).child(c))
-        // beside a third button there's no room for it
-        .children((s.also.is_some() && !s.bad.is_empty()).then(|| el().w_full().px(22.0).pt(14.0).child(wrong(s, l))))
+        .children(says)
+        .children((!s.bad.is_empty()).then(|| col().w_full().px(22.0).pt(14.0).child(wrong(s, l).w_full())))
+        .children(own.map(|b| row().w_full().px(22.0).pt(12.0).child(b)))
         .child(foot.px(22.0).pt(14.0).pb(20.0));
     el().key("sheet-over")
         .absolute(0.0, 0.0)

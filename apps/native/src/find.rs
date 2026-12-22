@@ -37,6 +37,8 @@ pub enum To {
     /// what you saved to run again: a prompt, a workflow, a factory
     Recipe(String),
     Flow(String),
+    /// what starts by itself
+    Trigger(String),
     Factory(String),
 }
 
@@ -160,11 +162,15 @@ impl App {
             hits.extend(people.map(|m| hit(To::Page(Page::Member(s(m, "id").to_owned())), s(m, "name"), s(m, "role"))));
         }
         let room = if words.is_empty() { SHOWN } else { 8 };
+        let saved = if words.is_empty() { Vec::new() } else { self.saved_by(&words) };
+        // the thing itself, before what it once ran
+        let (named, saved): (Vec<Hit>, Vec<Hit>) = saved.into_iter().partition(|h| h.title.to_lowercase().starts_with(typed.trim()));
+        hits.extend(named);
         hits.extend(self.tasks_by(room, &typed, |t| words.iter().all(|w| self.about(t, w))));
         if !words.is_empty() {
             hits.extend(self.done_by(&words));
-            hits.extend(self.saved_by(&words));
         }
+        hits.extend(saved);
         for h in f.made.iter().chain(&f.said) {
             if !words.is_empty() && !hits.iter().any(|x| x.to == h.to) {
                 hits.push(h.clone());
@@ -319,6 +325,10 @@ impl App {
             }
             To::Recipe(name) => self.run_recipe(&name, tx),
             To::Flow(name) => self.run_flow(&name, tx),
+            To::Trigger(name) => {
+                self.go(Page::Scheduled);
+                self.change_trigger(&name, tx);
+            }
             To::Factory(name) => self.run_factory(&name, tx),
             To::Does(what) => self.does(what, tx),
         }

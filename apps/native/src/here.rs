@@ -259,6 +259,23 @@ impl App {
         }
     }
 
+    /// A newer wisp, put in place of this one: asked first when it would stop tasks that work.
+    pub fn update(&mut self) {
+        let u = self.got("update");
+        let (new, running) =
+            (wisp_view::model::s(u, "latest").to_owned(), u.get("running").and_then(serde_json::Value::as_i64).unwrap_or(0));
+        let go = |s: &mut Self, force: bool| {
+            s.act("update.install", serde_json::json!({ "force": force }), "Updating wisp. It starts again by itself", &["update"]);
+        };
+        if running == 0 {
+            return go(self, false);
+        }
+        let stops = crate::review::count(running, "working task");
+        self.sure(&format!("Update wisp to {new}?"), &format!("It starts again, and {stops} will be stopped."), "Update", move |s| {
+            go(s, true);
+        });
+    }
+
     fn another_window(&mut self, id: &str, shows: &str) {
         let run = std::env::current_exe().and_then(|exe| {
             std::process::Command::new(exe)

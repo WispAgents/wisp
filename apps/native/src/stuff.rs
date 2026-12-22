@@ -477,6 +477,9 @@ impl App {
         if from.is_some() {
             m = m.item(item("task", "Open its task"));
         }
+        if app && self.may_design() {
+            m = m.item(item("design", "Edit it by pointing"));
+        }
         if app {
             m = self.app_menu(it, m.separator());
         }
@@ -573,6 +576,7 @@ impl App {
                     self.go(Page::Task(t.to_owned()));
                 }
             }
+            "design" => self.edit_app(id),
             "pin-home" => self.pin_app(id, "home", !is("home")),
             "pin-task" => self.pin_app(id, "task", !is("task")),
             "copy" if s(&it, "kind") == "link" => self.copied(s(&it, "url").to_owned(), "its address", tx),

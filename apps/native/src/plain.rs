@@ -96,7 +96,12 @@ fn api(x: &str) -> String {
         _ if s(e, "message").is_empty() => "Its servers answered with an error",
         _ => s(e, "message").trim_end_matches('.'),
     };
-    format!("{said} ({code}).{after}")
+    // the number helps only where the words don't say it all
+    if matches!(s(e, "type"), "overloaded_error" | "rate_limit_error") {
+        format!("{said}.{after}")
+    } else {
+        format!("{said} ({code}).{after}")
+    }
 }
 
 /// "claude exited with code 1", and nothing else.
@@ -128,7 +133,7 @@ mod tests {
     #[test]
     fn a_machines_words_are_said_for_a_person() {
         let full = r#"API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}"#;
-        assert_eq!(plain(full), "Its servers are full right now (529).");
+        assert_eq!(plain(full), "Its servers are full right now.");
         let said =
             r#"API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"The prompt is too long."}} Try less."#;
         assert_eq!(plain(said), "The prompt is too long (400). Try less.");

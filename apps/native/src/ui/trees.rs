@@ -217,6 +217,11 @@ fn leftover(x: &Value, l: &Look) -> El {
         Some(0) => "Holds nothing of its own".to_owned(),
         Some(n) => many(usize::try_from(n).unwrap_or(0), "uncommitted file", "uncommitted files"),
     };
+    // several copies of one project: the end of its folder's name tells them apart
+    let says = match name.rsplit_once('-') {
+        Some((_, n)) if title != name => format!("{}, {}", &n[n.len() - 6..], lower(&says)),
+        _ => says,
+    };
     let used = super::ago(x.get("usedAt").and_then(Value::as_i64).unwrap_or(0));
     let ask = name.clone();
     let shown = title.clone();

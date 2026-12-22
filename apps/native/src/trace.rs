@@ -143,11 +143,16 @@ impl App {
         let Page::Trace(task, run) = self.page.clone() else { return };
         let row = self.run_row(&task, &run);
         let name = row.map_or("", |r| s(r, "workflow")).to_owned();
+        let went_wrong = row.is_some_and(|r| !matches!(s(r, "state"), "done" | "running"));
         let t = self.task(&task);
         let prompt = [
-                format!("Look into the \"{name}\" workflow run {run}."),
-                format!("Read it with wisp's tools: workflows_why {run} first, then workflows_inspect and workflows_timeline where they help (the CLI: wisp workflows why {run})."),
-                "Tell me in plain words what went wrong and why, then propose the smallest change to the workflow (or to what it runs) that fixes it, as a diff.".to_owned(),
+                if went_wrong { format!("Look into what went wrong in {name}.") } else { format!("Look into how {name} went.") },
+                format!("It is the workflow run {run}: wisp's tools read it (workflows_why first; or `wisp workflows why {run}`)."),
+                if went_wrong {
+                    "Tell me in plain words what went wrong and why, then propose the smallest change to the workflow (or to what it runs) that fixes it, as a diff.".to_owned()
+                } else {
+                    "Tell me in plain words what each step gave and what took longest, then propose the smallest change that would make it faster or better, as a diff.".to_owned()
+                },
                 "Don't apply it or rerun anything until I say so.".to_owned(),
         ].join("\n");
         let mut a = json!({

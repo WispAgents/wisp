@@ -128,7 +128,11 @@ fn lists(app: &App, m: &Value, id: &str, l: &Look) -> Vec<El> {
         id,
         "Brief",
         Some(("brief-edit", "Edit", |s, id, tx| s.edit_member(id, tx))),
-        vec![say(s(m, "brief"), "None: they do what each job asks.", l)],
+        vec![if s(m, "brief").trim().is_empty() {
+            say("", "None: they do what each job asks.", l)
+        } else {
+            super::task::prose("brief", s(m, "brief").trim(), false, l)
+        }],
         l,
     );
     let mut starts_ = Vec::new();

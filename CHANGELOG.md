@@ -10,7 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A first look at wisp's native app**, for the desktop and phones, built from source (`apps/native`; no release has it
   yet). It's drawn on the GPU with [Rune](https://github.com/anomalyco/rune), not in a webview: Home says what needs you,
   a task reads as prose, and *Settle* and *For later* take a task off the list. With 5,000 tasks, a key you type is on
-  screen in under 2 ms and a 200-turn task opens in about 15 ms.
+  screen in under 2 ms and a 200-turn task opens in about 15 ms. The desktop app does what the browser does: review and
+  merge, preview and Design mode, the shell, notes, crew, triggers, workflows, factories, My Stuff and its apps, sharing,
+  dictation, other computers and sandboxes, and every setting.
+
+- **Search says why a task matched.** A task found by words inside its conversation comes with the line they're in, not
+  its latest answer.
 
 - **A new task gets its name while it starts.** The task's own agent writes a short title from your first message
   beside its first turn, the way *Regenerate title* does, instead of showing the message's first line until the first

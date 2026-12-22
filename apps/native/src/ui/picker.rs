@@ -58,7 +58,7 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         .border(1.0, l.t.line)
         .shadow(12.0, 36.0, l.t.shade)
         .hit()
-        .child(body);
+        .child(body.shrink().min_h(0.0));
     // over the box, not over what's written in it
     let words = app.drafts.get(app.draft_key()).map_or("", |d| d.text.as_str());
     let across = ((l.width - l.side).min(l.col) / 7.6).max(20.0);
@@ -282,7 +282,7 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
             .key("pop-agents")
             .w(if l.phone { 150.0 } else { 210.0 })
             .shrink_by(0.0)
-            .h(300.0)
+            .h_full()
             .padding(6.0)
             .gap(1.0)
             .scroll(rune::ScrollSpec::default());
@@ -306,7 +306,7 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
             let gone = if a.out { Some("Signed out".to_owned()) } else { used(app, &a.id).map(plan_used) };
             left = left.child(agent_row(&a.id, &a.name, gone, logo, app.pop_agent == a.id, now.agent == a.id, l));
         }
-        let mut right = col().key(format!("models-{}", app.pop_agent)).grow(1.0).min_w(0.0).h(300.0).padding(6.0).gap(1.0);
+        let mut right = col().key(format!("models-{}", app.pop_agent)).grow(1.0).min_w(0.0).h_full().padding(6.0).gap(1.0);
         right = right.scroll(rune::ScrollSpec::default());
         if app.pop_agent == AUTO {
             right = right.child(super::autopick::view(app, l));
@@ -321,7 +321,9 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
                 }
             }
         }
-        c = c.child(row().w_full().child(left).child(el().w(1.0).h(300.0).fill(l.t.line)).child(right));
+        // a low window takes its room from here
+        let both = row().w_full().h(300.0).shrink().min_h(0.0);
+        c = c.child(both.child(left).child(el().w(1.0).h_full().fill(l.t.line)).child(right));
     } else {
         let list = found(app, &q);
         let rows = if list.is_empty() {

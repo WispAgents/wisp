@@ -57,7 +57,7 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
 }
 
 /// When it comes back by itself.
-fn back(t: &Value) -> Option<i64> {
+pub fn back(t: &Value) -> Option<i64> {
     let all = due(t);
     let at = |x: &Value| x.get("at").and_then(Value::as_i64);
     // it's back when it carries on by itself too, if that's sooner
@@ -146,7 +146,12 @@ pub fn soon(app: &App) -> Vec<Soon> {
         })
         .collect();
     for (id, t) in &app.tasks.rows {
+        let first = back(t);
         for x in due(t) {
+            // it carries on before that, so it's back by then
+            if x.get("remind") == Some(&Value::Bool(true)) && x.get("at").and_then(Value::as_i64) != first {
+                continue;
+            }
             let back = x.get("remind") == Some(&Value::Bool(true));
             let words = first_line(s(x, "text"));
             all.push(Soon {

@@ -76,6 +76,8 @@ fn inside(app: &App, task: &str, run: &str, l: &Look) -> El {
         says.retain(|x| !x.starts_with("skipped: "));
     }
     says.extend(slow(time));
+    let says = says.iter().map(|x| x.replace("every step ended done", "every step went well"));
+    let says: Vec<String> = says.collect();
     let says = says.iter().map(|x| crate::settings::capital(&crate::plain::plain(&titled(x, &named))));
     let mut c = c.child(col().w_full().mt(8.0).gap(4.0).children(says.map(|x| text(x).font(theme::BODY).color(l.t.mut_).wrap().w_full())));
     let live = s(time, "state") == "running";
@@ -90,7 +92,15 @@ fn inside(app: &App, task: &str, run: &str, l: &Look) -> El {
     }
     let all = list(Some(steps), "steps");
     let whys = list(Some(why), "steps");
-    let mut rows = col().w_full().mt(26.0);
+    let mut rows = col().w_full().mt(26.0).child(
+        text("A thin line is waiting, a bar is working. The brightest ones made the run as long as it was.")
+            .key("legend")
+            .font(theme::SMALL)
+            .color(l.t.mut_)
+            .wrap()
+            .w_full()
+            .pb(8.0),
+    );
     for x in list(Some(time), "steps") {
         let id = s(x, "id");
         let of = |l: &[&Value]| l.iter().find(|y| s(y, "node") == id).map_or(Value::Null, |y| (*y).clone());
@@ -115,7 +125,8 @@ fn step(app: &App, (run, x, time): (&str, &Value, &Value), title: String, all: &
     };
     let ms = |k: &str| x.get(k).and_then(Value::as_i64).unwrap_or(0);
     let end = match state {
-        _ if ran => took((ms("waitMs") + ms("workMs")).max(1000)),
+        _ if ran && ms("waitMs") + ms("workMs") < 1000 => "Under 1s".to_owned(),
+        _ if ran => took(ms("waitMs") + ms("workMs")),
         "skipped" => "Skipped".to_owned(),
         _ => "Not yet".to_owned(),
     };
@@ -125,21 +136,18 @@ fn step(app: &App, (run, x, time): (&str, &Value, &Value), title: String, all: &
         track = track.child(part(wait).h(2.0).fill(l.t.mut_.alpha(0.35))).child(part(work).min_w(4.0).h_full().radius(3.0).fill(c));
     }
     let track = track.child(part(1.0 - at - wait - work));
-    let name = if l.phone { 110.0 } else { 190.0 };
-    let head = row()
-        .key("open")
-        .role("button")
-        .label(title.clone())
-        .focusable(true)
-        .w_full()
-        .h(40.0)
-        .gap(14.0)
-        .center_y()
-        .child(text(title).font(theme::ROW_B).color(l.t.ink).w(name).shrink_by(0.0).truncate())
-        .child(track)
-        .child(text(end).font(theme::SMALL).color(if state == "failed" { l.t.bad } else { l.t.mut_ }).w(64.0).shrink_by(0.0).truncate())
-        .child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
-        .on_press(move |s: &mut App| s.toggle_open(&fold));
+    let name = text(title.clone()).font(theme::ROW_B).color(l.t.ink).truncate();
+    let end = text(end).font(theme::SMALL).color(if state == "failed" { l.t.bad } else { l.t.mut_ }).w(64.0).shrink_by(0.0).truncate();
+    let chev = ic(&icons::CHEV, 12.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 });
+    let line = row().w_full().gap(14.0).center_y();
+    // on a phone the bar is under the name, which has the whole line
+    let line = if l.phone {
+        let top = line.child(name.grow(1.0).min_w(0.0)).child(end).child(chev);
+        col().w_full().gap(7.0).py(10.0).child(top).child(row().w_full().child(track))
+    } else {
+        line.h(40.0).child(name.w(190.0).shrink_by(0.0)).child(track).child(end).child(chev)
+    };
+    let head = line.key("open").role("button").label(title).focusable(true).on_press(move |s: &mut App| s.toggle_open(&fold));
     let box_ = col().key(format!("step-{id}")).mx(-10.0).px(10.0).radius(10.0).child(head);
     if open { box_.fill(l.t.up).child(facts(all, why, live, l)) } else { box_.hover_fill(l.t.up) }
 }

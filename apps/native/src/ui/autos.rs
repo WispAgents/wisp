@@ -65,7 +65,12 @@ impl App {
         let mut each = |key: &str, under: &str, to: &dyn Fn(String) -> To| {
             for x in rows(self, key) {
                 let id = x.as_str().unwrap_or_else(|| s(x, "name")).to_owned();
-                let title = if key == FACTORIES { factory_name(&id) } else { capital(&id.replace(['-', '_'], " ")) };
+                let title = match key {
+                    FACTORIES => factory_name(&id),
+                    // as Scheduled calls them
+                    RECIPES => title(x).to_owned(),
+                    _ => id.clone(),
+                };
                 if !id.is_empty() && crate::find::has(words, &format!("{title} {id}")) {
                     out.push(Hit { to: to(id), title, under: under.to_owned() });
                 }
@@ -74,7 +79,7 @@ impl App {
         each(RECIPES, "Run this saved prompt", &To::Recipe);
         each(FLOWS, "Run this workflow", &To::Flow);
         each(FACTORIES, "Start this factory", &To::Factory);
-        each(TRIGGERS, "What starts by itself", &|_| To::Page(Page::Scheduled));
+        each(TRIGGERS, "Starts by itself", &To::Trigger);
         out
     }
 
@@ -151,6 +156,14 @@ impl App {
         for f in self.does_fields(key, &was, new) {
             sheet = sheet.with(f);
         }
+        if key == "schedule" {
+            // said as it's typed: whether it's understood is known before Start
+            sheet = sheet.says(|_, v| match (s(v, "when"), wisp_automations_api::words::to_cron(s(v, "when"))) {
+                ("", _) => "Say when in your own words: every weekday at 9am, every 2 hours.".to_owned(),
+                (_, Some(c)) => format!("{}.", crate::autos::worded(&c)),
+                _ => "I don't know that one yet. Try “every Monday at 9am” or “every 2 hours”.".to_owned(),
+            });
+        }
         self.open_sheet(sheet, tx);
     }
 
@@ -159,12 +172,7 @@ impl App {
         let m = was.get("match").unwrap_or(&Value::Null);
         let mut out = match key {
             "schedule" => {
-                vec![
-                    field("when", "When", Kind::Line)
-                        .hint("every weekday at 9am, every 2 hours, every Monday at 8am")
-                        .must()
-                        .is(&crate::autos::worded(s(was, "cron"))),
-                ]
+                vec![field("when", "When", Kind::Line).hint("every Monday at 9am").must().is(&crate::autos::worded(s(was, "cron")))]
             }
             "ci" => vec![field("branch", "On the branch", Kind::Line).hint("Any branch").is(s(was, "branch"))],
             "issues" => vec![field("label", "The label", Kind::Line).hint("bug").must().is(s(was, "label"))],
@@ -298,7 +306,7 @@ impl App {
         self.trigger_form("mcp", old.as_ref().map(|o| (o.0.as_str(), &o.1)), &start, tx);
     }
 
-    fn change_trigger(&mut self, name: &str, tx: &mut Tx) {
+    pub fn change_trigger(&mut self, name: &str, tx: &mut Tx) {
         let Some(spec) = rows(self, TRIGGERS).find(|t| s(t, "name") == name).map(|t| t["spec"].clone()) else { return };
         match key_of(&spec) {
             Some("mcp") => {

@@ -124,8 +124,31 @@ pub fn view(app: &App, l: &Look) -> El {
         .children(super::boxes::lines(app, row_h, l))
         .child(list)
         .children(lost)
+        .children(newer(app, row_h, l))
         .child(foot(app, row_h, l))
         .children((!l.phone).then(|| grip(l)))
+}
+
+/// A newer wisp is out.
+fn newer(app: &App, row_h: f32, l: &Look) -> Option<El> {
+    let u = app.got("update");
+    let on = s(u, "status") != "idle" && !s(u, "status").is_empty();
+    if !on && u.get("available") != Some(&serde_json::Value::Bool(true)) {
+        return None;
+    }
+    let says = if on { "Updating wisp".to_owned() } else { format!("Update to {}", s(u, "latest")) };
+    let r = row().key("newer").w_full().mt(6.0).h(row_h).px(10.0).gap(9.0).center_y().radius(8.0);
+    Some(if on {
+        r.child(el().size(16.0, 16.0).center().child(super::ring(12.0, l))).child(text(says).font(theme::ROW).color(l.t.mut_).truncate())
+    } else {
+        r.role("button")
+            .label(says.clone())
+            .focusable(true)
+            .hover_fill(l.t.hov)
+            .child(ic(&icons::DOWN, 16.0, l.t.run))
+            .child(text(says).font(theme::ROW).color(l.t.ink).truncate())
+            .on_press(App::update)
+    })
 }
 
 /// What sits at the bottom: what's settled, the settings, light or dark.
@@ -218,19 +241,22 @@ struct Held(String);
 /// A project in hand.
 struct HeldProject(String);
 
+/// Going down the list it lands under the one it's let go on, going up over it.
+fn goes_below(s: &App, moved: &str, on: &str) -> bool {
+    let at = |x: &str| s.side.iter().position(|y| matches!(y, Side::Project(p) if p == x));
+    at(moved) < at(on)
+}
+
 /// A project's heading you can drag over another's: it lands above it going up, below it going down.
 fn moves_project(app: &App, id: &str, h: f32, r: El, l: &Look) -> El {
     let (me, name, on, over, to) = (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned());
     let (ink, bg, line, w) = (l.t.ink, l.t.up, l.t.line, l.side - 24.0);
-    let below = |s: &App, moved: &str, on: &str| {
-        let at = |x: &str| s.side.iter().position(|y| matches!(y, Side::Project(p) if p == x));
-        at(moved) < at(on)
-    };
     let mut r = r
         .draggable(move |_: &App| Some(rune::DragPayload::new(HeldProject(me.clone()))))
         .drag_preview(move |_: &App| {
+            // short, so where it lands shows beside it
             row()
-                .w(w)
+                .max_w(w * 0.6)
                 .h(28.0)
                 .px(10.0)
                 .center_y()
@@ -246,7 +272,7 @@ fn moves_project(app: &App, id: &str, h: f32, r: El, l: &Look) -> El {
         .on_payload_drop(move |s: &mut App, p: &rune::DragPayload, _: rune::PointerEvent, _: &mut rune::Tx| {
             s.over = None;
             if let Some(x) = p.downcast_ref::<HeldProject>() {
-                let after = below(s, &x.0, &to);
+                let after = goes_below(s, &x.0, &to);
                 s.land_project(&x.0, &to, after);
             }
         })
@@ -259,6 +285,9 @@ fn moves_project(app: &App, id: &str, h: f32, r: El, l: &Look) -> El {
 
 /// A row you can drag to another place in its list, with a line where it would land.
 fn moves(app: &App, id: &str, title: &str, h: f32, r: El, l: &Look) -> El {
+    // a project let go over another's tasks lands by that project
+    let of = app.task(id).map(|t| app.project(t)).filter(|p| app.projects().list.iter().any(|x| x.id == *p)).unwrap_or_default();
+    let (of2, of3) = (of.clone(), of.clone());
     let (me, on, over, to, look, title) = (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned(), *l, title.to_owned());
     let mut r = r
         .draggable(move |_: &App| Some(rune::DragPayload::new(Held(me.clone()))))
@@ -275,14 +304,21 @@ fn moves(app: &App, id: &str, title: &str, h: f32, r: El, l: &Look) -> El {
                 .shadow(4.0, 16.0, l.t.shade)
                 .child(text(title.clone()).font(theme::ROW).color(l.t.ink).truncate())
         })
-        .accepts_payload(move |s: &App, p: &rune::DragPayload| p.downcast_ref::<Held>().is_some_and(|x| s.may_land(&x.0, &on)))
+        .accepts_payload(move |s: &App, p: &rune::DragPayload| {
+            p.downcast_ref::<Held>().is_some_and(|x| s.may_land(&x.0, &on))
+                || p.downcast_ref::<HeldProject>().is_some_and(|x| !of.is_empty() && x.0 != of)
+        })
         .on_payload_hover(move |s: &mut App, p: &rune::PayloadHover, _: &mut rune::Tx| {
-            s.over = p.point().map(|at| (over.clone(), at.y > h / 2.0));
+            let whole = p.payload().downcast_ref::<HeldProject>().is_some();
+            s.over = p.point().map(|at| if whole { (format!("in-{of2}"), false) } else { (over.clone(), at.y > h / 2.0) });
         })
         .on_payload_drop(move |s: &mut App, p: &rune::DragPayload, at: rune::PointerEvent, _: &mut rune::Tx| {
             s.over = None;
             if let Some(x) = p.downcast_ref::<Held>() {
                 s.land(&x.0, &to, at.y > h / 2.0);
+            } else if let Some(x) = p.downcast_ref::<HeldProject>() {
+                let after = goes_below(s, &x.0, &of3);
+                s.land_project(&x.0, &of3, after);
             }
         })
         .on_payload_drag_end(|s: &mut App, _: rune::PayloadDragOutcome, _: &mut rune::Tx| s.over = None);

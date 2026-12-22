@@ -72,6 +72,8 @@ pub struct Sheet {
     pub also: Option<(String, Does)>,
     /// what the choices so far come to, under them
     pub says: Option<Says>,
+    /// what it held as it opened
+    pub was: Option<Value>,
     /// what to do when it's closed without an answer
     pub no: Option<Does>,
 }
@@ -148,6 +150,7 @@ impl Sheet {
             send: Rc::new(send),
             also: None,
             says: None,
+            was: None,
             no: None,
         }
     }
@@ -276,7 +279,7 @@ impl App {
         // the sandboxes that start are in the list on every page
         let (stay, go) = std::mem::take(&mut self.follows)
             .into_iter()
-            .partition(|f: &(String, String)| matches!(f.1.as_str(), "launches" | "computers" | "ratings"));
+            .partition(|f: &(String, String)| matches!(f.1.as_str(), "launches" | "computers" | "ratings" | "update"));
         self.follows = stay;
         let mut topics: Vec<String> = go.into_iter().map(|f| f.0).filter(|t| !self.follows.iter().any(|f| f.0 == *t)).collect();
         topics.sort();
@@ -409,12 +412,19 @@ impl App {
 
     /// Puts the form away unanswered.
     pub fn shut_sheet(&mut self) {
-        if let Some(no) = self.sheet.take().and_then(|s| s.no) {
-            no(self);
+        let Some(sheet) = self.sheet.take() else { return };
+        if let Some(no) = &sheet.no {
+            return no(self);
+        }
+        // what you wrote isn't lost to a stray Escape
+        if sheet.was.as_ref().is_some_and(|w| *w != sheet.typed()) && !sheet.busy {
+            let kept = std::cell::RefCell::new(Some(sheet));
+            self.undoable("Closed without saving", move |s| s.sheet = kept.take());
         }
     }
 
-    pub fn open_sheet(&mut self, s: Sheet, tx: &mut rune::Tx) {
+    pub fn open_sheet(&mut self, mut s: Sheet, tx: &mut rune::Tx) {
+        s.was = Some(s.typed());
         let first = s.fields.iter().find(|f| !matches!(f.kind, Kind::Switch | Kind::Pick(_))).map(|f| f.id.clone());
         self.sheet = Some(s);
         if let Some(id) = first {

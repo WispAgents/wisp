@@ -234,17 +234,18 @@ fn updates(app: &App, l: &Look) -> Vec<El> {
     let (now, new) = (s(u, "current"), s(u, "latest"));
     let (says, act) = match (s(u, "status"), u.get("available") == Some(&Value::Bool(true))) {
         ("installing", _) => ("Installing".to_owned(), None),
-        (_, true) => {
-            (format!("Version {new} is out. This is {now}"), Some(("Update", "update.install", "Updating wisp. It starts again by itself")))
-        }
+        (_, true) => (format!("Version {new} is out. This is {now}"), Some("Update")),
         _ if now.is_empty() => ("One moment".to_owned(), None),
-        _ => (format!("Version {now}, the newest"), Some(("Look again", "update.check", ""))),
+        _ => (format!("Version {now}, the newest"), Some("Look again")),
     };
     let bad = s(u, "error");
     let says = if bad.is_empty() { says } else { format!("{says}. {bad}") };
     let update = act.map_or_else(
         || text(""),
-        |(name, cmd, said)| button("update", name, false, l).on_press(move |s: &mut App| s.act(cmd, json!({}), said, &["update"])),
+        |name| {
+            button("update", name, false, l)
+                .on_press(move |s: &mut App| if name == "Update" { s.update() } else { s.act("update.check", json!({}), "", &["update"]) })
+        },
     );
     let lines = std::iter::once(setting("version", "wisp", &says, update, l))
         .chain(super::settings::line_of(app, "update.updateChannel", l))

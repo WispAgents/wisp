@@ -28,9 +28,20 @@ order, and a turn's feed (`plugins/runtime/api`).
    task's transcript. It draws nothing. `wisp tui` re-exports it, so nothing there changed.
    Like the binary, it may read plugins, through their api crates only (`tools/check`, `rust-layers`).
 5. **`ureq`** (rustls, json) is the app's HTTP: blocking calls on the app's own threads, so it carries no async runtime.
+   What else it carries, each pinned in `apps/native/Cargo.toml`: `rune-kit` (markdown, syntax, the code editor) and
+   `rune-notify` (notifications), from the same Rune commit; `wry` for the Preview's page and My Stuff's apps, which are
+   web pages (not on Linux, where it needs GTK: they open in the browser there); `vt100` for the Shell tab's screen;
+   `cpal` for the microphone (on Linux the system's own recorder); `getrandom` for a share's key. From wisp it reads the
+   api crates of the plugins it shows, their pure cores (`wisp-git-core`, `wisp-devices-core`) and `wisp-envmask`.
 6. **The words are the mock's**: Settle, For later, Bring back. A task you put away leaves Home and the sidebar at once,
    and comes back with a message if the wisp refuses.
 7. **It ships beside today's apps**, built from source only, until it covers them. No release carries it yet.
+
+## What it asked of the server
+
+Small and additive, so a released client is untouched: what a second run may change (`AgentStatus.variants`), why
+`runtime.moveStuck` left a task and how to say yes to it (`MoveSkipped.held`, `MoveStuckArgs.confirm_limit`), the words
+a search matched (`runtime.search`'s snippet), and a workflow's rerun titled by the step it starts from.
 
 ## Speed
 

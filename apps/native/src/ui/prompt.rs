@@ -57,9 +57,12 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let brief = if model.is_empty() || model == "Default" { agent.clone() } else { model.clone() };
     let named = if brief == agent { agent } else { format!("{agent}, {model}") };
     let whole = if run.effort.is_empty() { named.clone() } else { format!("{named}, {}", effort_name(&run.effort).to_lowercase()) };
-    let project = if id.is_some() { "" } else { app.pick.project.as_str() };
+    // a very long name gives way before the other three do
+    let cut =
+        |p: &str| if p.chars().count() > 30 { format!("{}…", p.chars().take(28).collect::<String>().trim_end()) } else { p.to_owned() };
+    let project = if id.is_some() { String::new() } else { cut(&app.pick.project) };
     let mode = task.map_or_else(|| app.pick.mode.clone(), |t| s(t, "mode").to_owned());
-    let others = [place.as_str(), mode_name(&mode), project];
+    let others = [place.as_str(), mode_name(&mode), project.as_str()];
     // no name is cut: with less room it's said in fewer words, then by its mark
     let has = box_room(app, id, l);
     let shown = if l.phone { brief } else { [whole, named].into_iter().find(|x| bar_needs(x, &others) <= has).unwrap_or(brief) };
@@ -79,7 +82,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         l,
     ));
     if id.is_none() {
-        let p = if app.pick.project.is_empty() { "No project".to_owned() } else { app.pick.project.clone() };
+        let p = if app.pick.project.is_empty() { "No project".to_owned() } else { project.clone() };
         bar = bar.child(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l));
         let i = if app.place == Place::Here { &icons::PC } else { &icons::CLOUD };
         bar = bar.child(picker("pick-place", (i, t.mut_), place, room && (l.phone || place_named), Pop::Place, l));

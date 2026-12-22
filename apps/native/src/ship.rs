@@ -135,6 +135,7 @@ impl App {
             let (me, seen) = (id.to_owned(), v.clone());
             f = f.also(&format!("Have {who} write it"), move |s| s.ship_write(&me, &seen));
         }
+        f.was = Some(f.typed());
         self.sheet = Some(f);
         self.focus = Some(if pr == 0 || dirty { "f-title" } else { "sheet-go" });
     }

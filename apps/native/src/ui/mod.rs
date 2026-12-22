@@ -239,7 +239,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         root = root.child(picker::offered(x, &look));
     }
     if let Some(id) = &app.back {
-        root = root.child(scrim(|s: &mut App| s.back = None)).child(back_menu(id, &look));
+        root = root.child(scrim(|s: &mut App| s.back = None)).child(back_menu(
+            id,
+            phone || app.page != Page::Task(id.clone()) || !works(app, id),
+            &look,
+        ));
     }
     if app.find.is_some() {
         root = root.child(find::view(app, &look));
@@ -307,7 +311,11 @@ pub fn menu(key: &str, w: f32, l: &Look) -> El {
 }
 
 /// When a task saved for later comes back.
-fn back_menu(id: &str, l: &Look) -> El {
+fn works(app: &App, id: &str) -> bool {
+    app.task(id).is_some_and(|t| s(t, "state") == "running")
+}
+
+fn back_menu(id: &str, bar: bool, l: &Look) -> El {
     let mut m = menu("back-menu", 210.0, l).child(text("Bring it back").font(theme::SMALL_B).color(l.t.mut_).px(10.0).py(6.0));
     for (i, (b, name)) in crate::clock::BACKS.iter().enumerate() {
         let (id, b) = (id.to_owned(), *b);
@@ -318,7 +326,11 @@ fn back_menu(id: &str, l: &Look) -> El {
         s.back = None;
         s.park_at(&own, tx);
     }));
-    m.anchored(format!("later-{id}"), rune::Side::Top, rune::Align::Start, 6.0)
+    if bar {
+        return m.anchored(format!("later-{id}"), rune::Side::Top, rune::Align::Start, 6.0);
+    }
+    // while it works its foot has no such button
+    m.anchored("more", rune::Side::Bottom, rune::Align::End, 6.0)
 }
 
 fn toast_view(toast: &crate::state::Toast, l: &Look) -> El {
@@ -500,7 +512,11 @@ pub fn header(title: Option<&str>, under: Option<String>, actions: Vec<El>, l: &
     }
     r = r.child(text(title.unwrap_or_default().to_owned()).font(theme::HEAD).color(l.t.ink).shrink().truncate());
     // the title is the last to give way
-    if let Some(u) = under.filter(|_| !l.phone) {
+    // a letter or two of it says nothing
+    #[allow(clippy::cast_precision_loss)] // letters in a line
+    let long = |x: &str, w: f32| x.chars().count() as f32 * w;
+    let left = l.width - l.side - 260.0 - long(title.unwrap_or_default(), 8.4);
+    if let Some(u) = under.filter(|u| !l.phone && left > long(u, 6.6).min(90.0)) {
         r = r.child(text(u).font(theme::SMALL).color(l.t.mut_).pl(4.0).shrink_by(400.0).min_w(0.0).truncate());
     }
     r = r.child(el().grow(1.0));

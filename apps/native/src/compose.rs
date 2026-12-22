@@ -197,8 +197,9 @@ impl App {
         let mut files: Vec<Value> = files.into_iter().filter_map(|f| f.sent).collect();
         files.extend(notes.iter().filter_map(|p| p.shot.clone()));
         let app = self.address();
+        let lead = crate::remake::lead(&self.task(&key).map_or(Value::Null, crate::preview::row_of));
         let said = if self.starts() { Vec::new() } else { self.comments.get(&key).cloned().unwrap_or_default() };
-        let text = with_comments(&said, &with_notes(&notes, app.split('/').next().unwrap_or_default(), &text));
+        let text = with_comments(&said, &with_notes(&notes, app.split('/').next().unwrap_or_default(), &lead, &text));
         self.pop = None;
         self.past.hold = None;
         let typed = self.drafts.get(&key).map_or_else(String::new, |d| d.text.clone());

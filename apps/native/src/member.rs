@@ -179,6 +179,17 @@ pub fn wakes(m: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// The longest name the wisp takes.
+const NAME: usize = 24;
+
+/// Said while it's typed, not once it's sent.
+fn name_fits(_: &App, v: &Value) -> String {
+    match s(v, "name").chars().count() {
+        n if n > NAME => format!("A name has up to {NAME} letters: this one has {n}."),
+        _ => String::new(),
+    }
+}
+
 impl App {
     /// A change to a member: theirs on screen at once, then on the wisp.
     pub fn change_member(&mut self, id: &str, body: Value) {
@@ -281,6 +292,7 @@ impl App {
             a.act("crew.update", b, "", &[]);
         });
         sheet.fields = self.fields_of(&m);
+        sheet = sheet.says(name_fits);
         self.open_sheet(sheet, tx);
     }
 
@@ -340,6 +352,7 @@ impl App {
             sheet = sheet.note(format!("They also start {}.", on.join(" and ")));
         }
         sheet.fields = self.fields_of(&m);
+        sheet = sheet.says(name_fits);
         self.open_sheet(sheet, tx);
     }
 

@@ -11,6 +11,8 @@ use crate::state::{App, Page};
 
 /// How long a letter waits for a second one.
 const SECOND: Duration = Duration::from_millis(170);
+/// What can be taken back: the screen answers a press within a tenth of a second.
+const SOON: Duration = Duration::from_millis(80);
 /// As long as a slow writer takes over one.
 const SLOW: Duration = Duration::from_millis(400);
 /// How long what's typed after them is still sent on to the box.
@@ -36,13 +38,13 @@ enum Then {
 }
 
 impl Held {
-    /// How long it waits. What can't be taken back waits out a slow writer; the rest answers sooner, and is taken back.
+    /// How long it waits. What leaves the window waits out a slow writer, a form a quick one; the rest answers at once
+    /// and is taken back.
     fn waits(&self, mine: &BTreeMap<String, String>) -> Duration {
         match does(mine, &self.key).map(|k| k.what) {
-            Some(Do::New | Do::Rename | Do::Menu | Do::Ship | Do::Pr | Do::Terminal | Do::Again | Do::Fork | Do::First | Do::Unmoved) => {
-                SLOW
-            }
-            _ => SECOND,
+            Some(Do::Pr | Do::Terminal | Do::First | Do::Unmoved) => SLOW,
+            Some(Do::Rename | Do::Menu | Do::Ship | Do::Again | Do::Fork) => SECOND,
+            _ => SOON,
         }
     }
 }
@@ -220,6 +222,10 @@ impl App {
                     return true;
                 }
                 self.press_key(&h.key, tx);
+                // what it opened has the keyboard now
+                if self.sheet.is_some() || self.ask.is_some() {
+                    return true;
+                }
             }
             Some(h) if letter && !walks && h.key != typed && h.at.elapsed() < SLOW => {
                 if let Then::Did(from, tab) = h.then {
@@ -229,6 +235,12 @@ impl App {
                 }
             }
             _ => {}
+        }
+        if matches!(does(&self.keys, typed).map(|k| k.what), Some(Do::New)) {
+            // its page is all for writing: what comes next is the message
+            self.press_key(typed, tx);
+            self.held = Some(Held { key: String::new(), at: Instant::now(), then: Then::Writes });
+            return true;
         }
         if !letter || walks || !self.writes_here() {
             return self.press_key(typed, tx);

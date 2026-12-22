@@ -1,35 +1,35 @@
 # The native desktop app, compared with the current one
 
-Read against `docs/v1-features.md`, 2026-12-22. "Works" was tried in the running app on a scratch wisp.
+Read against `docs/v1-features.md` and the browser UI's own commands, 2026-12-22. Each line was tried in the running app
+on a scratch wisp with fake agents, unless *Not tried* below says otherwise.
 
 ## Works in both
 
-- Tasks: start, follow up, answer, stop, rename, pin, unread, settle, for later (with a way back), delete, fork, run again,
-  continue with another agent, helpers, goal, undo, search, keys (press `?`), notifications.
-- Prompt: agent, model, thinking level, mode, project, computer, sandbox, files, `@` tasks, crew and files, `/btw`, `/side`,
-  `/goal`, `/compact`, send later, from an issue, queue (change, drop, send now).
-- Answers: every block it had in real tasks, steps down to a command and its output, pictures whole.
-- Beside a task: changes, pull request, preview with pointing, shell, undo one file or one message's changes.
-- Crew: list, who hands work to whom, add, edit, pause, remove, share.
-- Scheduled, settings, light and dark, a wisp on another address.
+- **Tasks:** start, follow up, queue (change, reorder, drop, send now), answer, stop, rename, pin, unread, settle, for
+  later, delete, fork, run again, hand on, compact, start fresh, helpers, side questions, goals and who checks them.
+- **The prompt:** agent, model, thinking, account, mode, project, computer, sandbox, files, `@` (tasks, crew, files, My
+  Stuff), `/` commands and saved prompts, send later, from an issue, several agents on one job, dictation.
+- **Answers:** every block, small apps, steps down to a command's output, search in a task, comments on any words.
+- **Beside a task:** Review (changes, pull requests, checks, comments, findings, edit, stage, commit, ship, merge),
+  Preview (pointing, sizes, phones, its own window), Shell, Notes, Watch, side discussions, your own apps.
+- **Crew:** list, map, record, a member's own page, files, notebook, face, triggers, share, adopt.
+- **Scheduled:** triggers (each kind), saved prompts, workflows with a page for how a run went, factories.
+- **My Stuff**, its apps, sharing and publishing; Settings, all of them; accounts, connectors, computers, wisp Grid.
+- Search, keys, notifications, light and dark, 420 px to full screen, a wisp on another address.
 
 ## Different on purpose
 
-- Settle takes the place of Done and Archive. The archive is still there for tasks that are in it.
+- *Settle* takes the place of Done and Archive. The archive is still there for tasks that are in it.
 - One sidebar with projects; the state is the mark on each task, and Home sorts by what needs you.
+- The crew's map arranges itself; it isn't dragged into place.
+- On Linux the Preview and My Stuff's apps open in the browser: a web view there needs GTK in the window's process.
 
-## Not here yet
+## Not here
 
-| What | Now |
+| What | Why |
 |---|---|
-| Automations: triggers, recipes, workflows | the browser |
-| My Stuff, apps and panes | links open in the browser |
-| Share a task | the browser |
-| Connectors, accounts and sign-in, plan limits | the browser |
-| Adding a computer | the browser |
-| Several judges for a goal, a judge's own page | one goal, its last verdict |
-| Edit a file, stage and commit | Ship it, or the shell |
-| Comment on part of an answer | on a changed line only |
-| The same task on several agents, Best of two | the browser |
-| A member's notebook, triggers and spirit editor | the browser |
-| Voice | not planned for the desktop |
+| A plugin's own UI (`plugins/*/ui`) | It's TypeScript for the browser; ADR-0226 leaves it open |
+
+## Not tried
+
+Real microphone and speech engine, a real phone or simulator, signing in to a real account, a real GitHub merge.

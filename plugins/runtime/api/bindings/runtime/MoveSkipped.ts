@@ -4,4 +4,8 @@ import type { SessionId } from "../SessionId";
 /**
  * One task left where it was, and why.
  */
-export type MoveSkipped = { id: SessionId, why: string, };
+export type MoveSkipped = { id: SessionId, why: string, 
+/**
+ * `to`'s plan is past Ask near the limit's line: `confirm_limit` moves it all the same. Additive (2026-12-22).
+ */
+held?: boolean, };

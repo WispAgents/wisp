@@ -878,6 +878,8 @@ impl App {
                         self.follow(crate::boxes::TOPIC, "launches");
                         self.follow("plugin:wisp.telemetry:state", "ratings");
                         self.follow("machines", "computers");
+                        self.follow("plugin:wisp.update:state", "update");
+                        self.read("update", "update.view", json!({}));
                         self.link.cmd("crew.list", json!({}), For::Crew);
                         self.link.cmd("machines.list", json!({}), For::Machines);
                     }
@@ -1355,6 +1357,10 @@ impl App {
     }
 
     pub fn settle(&mut self, id: &str) {
+        // the wisp would refuse it, by which time you'd be looking at another task
+        if self.task(id).is_some_and(|t| s(t, "state") == "running") {
+            return self.say("It is still working: stop it first".to_owned());
+        }
         self.forget_return(id);
         let name: String = self.task(id).map_or("", |t| s(t, "title")).chars().take(48).collect();
         let said = if name.is_empty() { "Settled".to_owned() } else { format!("Settled “{name}”") };

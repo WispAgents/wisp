@@ -118,12 +118,12 @@ pub fn screen(app: &App, l: &Look) -> El {
             }
         });
     }
-    let name = app.device_named(&x.id).map_or("It", |d| s(d, "name")).to_owned();
+    let name = app.device_named(&x.id).map_or("the phone", |d| s(d, "name")).to_owned();
     let c = col().key("device-wait").w_full().pt(4.0).gap(12.0);
     if x.phase == Phase::Failed {
         let id = x.id.clone();
         return c
-            .child(super::words("dev-bad", format!("{name} can't be shown."), theme::ROW_B, l.t.ink))
+            .child(super::words("dev-bad", format!("{} can't be shown.", crate::settings::capital(&name)), theme::ROW_B, l.t.ink))
             .child(super::words("dev-why", crate::plain::plain(&x.why), theme::ROW, l.t.mut_).selectable(true))
             .child(row().child(button("dev-again", "Try again", false, l).on_press(move |s: &mut App| s.open_device(&id))));
     }

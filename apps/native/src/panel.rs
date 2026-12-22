@@ -358,7 +358,8 @@ impl App {
         let t = self.task(self.draft_key()).unwrap_or(&NOTHING);
         let ship = t.get("toShip").unwrap_or(&NOTHING);
         let busy = s(t, "state") == "running";
-        let own = self.work().is_some() && self.panel.none.is_empty();
+        // a settled one is brought back first
+        let own = self.work().is_some() && self.panel.none.is_empty() && s(t, "state") != "done";
         let read = self.panel.files.as_ref().filter(|f| own && self.panel.of.is_empty() && f.iter().all(|x| !x.seen));
         Work {
             own,

@@ -157,8 +157,8 @@ fn member_line(app: &App, m: &Value, l: &Look) -> El {
         _ => task.and_then(|id| app.task(id)).filter(|t| s(t, "state") != "done").map(|t| dot(t, l)),
     };
     let now = row()
-        .w(if l.phone { 130.0 } else { 330.0 })
-        .shrink_by(0.0)
+        .w(if l.phone { l.width - 100.0 } else { 330.0 })
+        .shrink_by(if l.phone { 1.0 } else { 0.0 })
         .gap(9.0)
         .center_y()
         .children(mark)
@@ -183,9 +183,11 @@ fn member_line(app: &App, m: &Value, l: &Look) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .child(text(s(m, "name").to_owned()).font(theme::ROW_B).color(if off { l.t.mut_ } else { l.t.ink }).truncate())
-                .child(text(role(m)).font(theme::ROW).color(l.t.mut_).truncate()),
+                .child(text(role(m)).font(theme::ROW).color(l.t.mut_).truncate())
+                // a phone has no room for it beside them
+                .children(l.phone.then(|| now.clone())),
         )
-        .child(now)
+        .children((!l.phone).then_some(now))
         .on_press(move |s: &mut App| s.go(Page::Member(id.clone())))
 }
 

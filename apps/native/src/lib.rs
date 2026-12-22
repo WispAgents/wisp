@@ -44,7 +44,8 @@ pub mod plain;
 pub mod preview;
 pub mod projects;
 pub mod reach;
-pub mod remarks;
+mod remake;
+mod remarks;
 pub mod review;
 pub mod saved;
 pub mod seek;
@@ -178,6 +179,11 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let typing = tx.text_focused();
+    // letting go of Control would go there
+    if s.flip.is_some() && e.key == Key::Escape {
+        s.flip = None;
+        return true;
+    }
     if let Some(done) = look_key(s, e, tx) {
         return done;
     }

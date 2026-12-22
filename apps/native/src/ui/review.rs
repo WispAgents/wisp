@@ -214,7 +214,10 @@ fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
                 .child(again)
                 .child(more),
         )
-        .children((!error.is_empty()).then(|| words("pr-error", error.to_owned(), theme::SMALL, l.t.ask)))
+        // one that's merged or closed has nothing left to ask GitHub about
+        .children(
+            (!error.is_empty() && matches!(s(p, "state"), "" | "OPEN")).then(|| words("pr-error", error.to_owned(), theme::SMALL, l.t.ask)),
+        )
 }
 
 fn pr_menu(app: &App, tx: &mut rune::Tx) {

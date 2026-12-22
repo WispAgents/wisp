@@ -29,7 +29,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         ));
         return col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(super::column("task", c, l));
     };
-    let gone = matches!(Section::of(t), Section::Done | Section::Archived | Section::Later);
+    let gone = put_away(t);
     let acts = acts(app, id, t, gone, l);
     let lead = s(t, "parentId").to_owned();
     let under = if let Some(p) = app.task(&lead) {
@@ -187,6 +187,11 @@ pub fn beside(app: &App, l: &Look) -> El {
         .child(col().w_full().px(16.0).pb(16.0).gap(8.0).children(now).child(prompt::small(app, id, l)))
 }
 
+/// Out of the way, whatever still waits in it: settled with a time to come back at counts too.
+fn put_away(t: &Value) -> bool {
+    matches!(Section::of(t), Section::Done | Section::Archived | Section::Later) || s(t, "state") == "done"
+}
+
 /// Beside a wide panel there's room for the title only, and for marks instead of names.
 pub fn tight(app: &App, l: &Look) -> bool {
     let room = l.width - l.side;
@@ -288,9 +293,11 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
         c = c
             .child(row().key("go-on").mt(16.0).child(button("carry-on", "Carry on", true, l).on_press(move |s: &mut App| s.carry_on(&me))));
     }
-    let settles = app
-        .task(id)
-        .is_some_and(|t| !matches!(Section::of(t), Section::Done | Section::Archived | Section::Later) && s(t, "parentId").is_empty());
+    let settles = app.task(id).is_some_and(|t| !put_away(t) && s(t, "parentId").is_empty());
+    if let Some(at) = app.task(id).filter(|t| put_away(t)).and_then(super::lists::back) {
+        let when = crate::compose::lower(&crate::clock::said(at, crate::state::now_ms()));
+        c = c.child(super::words("comes-back", format!("Back {when}"), theme::ROW, l.t.mut_).mt(24.0));
+    }
     if ended && settles && !l.phone {
         c = c.child(work::away(app, id, l));
     }
@@ -340,7 +347,8 @@ fn aside(id: &str, x: &Value, l: &Look) -> El {
             row().gap(9.0).center_y().mt(8.0).child(super::ring(12.0, l)).child(text("Asking on the side").font(theme::ROW).color(l.t.mut_))
         }
         ("", e) => super::words("aside-failed", e, theme::ROW, l.t.bad).mt(6.0),
-        (a, _) => prose(&format!("aside-{me}"), a, false, l),
+        // the wisp marks a report's state with a sign and a word: here it's only the answer
+        (a, _) => prose(&format!("aside-{me}"), &a.replace("✅ **Done** — ", ""), false, l),
     };
     col()
         .key(format!("btw-{me}"))
@@ -538,7 +546,7 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     by.retain(|x| !x.is_empty());
     let plain = crate::suggest::decoded(&turn.prompt);
     let (notes, words) = crate::review::comments_in(&plain).or_else(|| crate::pins::notes_in(&plain)).unwrap_or((Vec::new(), &plain));
-    let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap().selectable(true);
+    let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap_anywhere().selectable(true);
     let said = crate::seek::plain(words, l.t.dark).into_iter().fold(said, El::text_highlight);
     let side = app.beside.as_ref().is_some_and(|b| b.t.task == id);
     let panel = if l.phone || side || app.panel.tab.is_none() { 0.0 } else { super::panel::width(app, l.width - l.side) };
