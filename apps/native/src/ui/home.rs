@@ -105,6 +105,7 @@ pub fn view(app: &App, l: &Look) -> El {
     if let Some(o) = app.outage() {
         c = c.children(outage(app, o, l));
     }
+    c = c.children(super::auto::asking(app, l));
     let spare = app.spare();
     if !spare.is_empty() {
         c = c.child(col().key("spare").w_full().mt(18.0).children(spare.iter().map(|x| spares(app, x, l))));
@@ -338,10 +339,15 @@ fn doing(app: &App, id: &str, t: &Value) -> String {
         say = format!("{}: {say}", s(m, "name"));
     }
     match app.kids.get(id).map_or(0, Vec::len) {
-        0 => say,
-        1 => format!("{say}, one helper"),
-        n => format!("{say}, {} helpers", number(n).to_lowercase()),
+        0 => {}
+        1 => say.push_str(", one helper"),
+        n => say = format!("{say}, {} helpers", number(n).to_lowercase()),
     }
+    // the wisp says so only of one that's heavy on this computer
+    if let Some(n) = t.pointer("/res/rss").and_then(Value::as_u64).filter(|n| *n > 0) {
+        say = format!("{say}, using {} of memory", crate::stuff::size(n));
+    }
+    say
 }
 
 #[must_use]

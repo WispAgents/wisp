@@ -73,6 +73,8 @@ pub struct Ends {
     pub held: Value,
     pub account: String,
     pub cli: Cli,
+    /// the agent and model the task ran on before, when this turn is on another, and whether that got only a summary
+    pub from: Option<(String, String, bool)>,
     /// what it read that came from the cache, 0 to 1
     pub cached: Option<f64>,
     /// the plan's windows it used, longest first: name and share
@@ -114,6 +116,10 @@ pub fn ends(t: &Value) -> Ends {
             catalog: s(cli, "catalog").to_owned(),
             models: cli.get("models").and_then(Value::as_object).map_or_else(Vec::new, |m| m.keys().cloned().collect()),
         },
+        from: run
+            .get("switch")
+            .filter(|x| !s(&x["from"], "agent").is_empty())
+            .map(|x| (s(&x["from"], "agent").to_owned(), s(&x["from"], "model").to_owned(), s(x, "context") == "summary")),
         cached: cached(st),
         plan: plan(t),
         over: over(run.pointer("/overage/kind").and_then(Value::as_str).unwrap_or_default()),
@@ -327,7 +333,16 @@ pub fn held(v: &Value, name: &str) -> Option<Held> {
     Some(match s(v, "kind") {
         "harness-changed" => Held {
             title: format!("{name} changed since it last ran"),
-            why: first("what", "line"),
+            // the same version with other bytes: the numbers of those say nothing to anyone
+            why: match first("what", "line") {
+                w if w.contains("(other bytes") => {
+                    format!(
+                        "The program at {} isn't the one that ran before, and no update explains it.",
+                        w.split(" (").next().unwrap_or(&w)
+                    )
+                }
+                w => w,
+            },
             start: "Trust it and start",
             ..Held::default()
         },

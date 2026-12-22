@@ -92,6 +92,14 @@ impl App {
         self.act("accounts.install", json!({ "agent": id }), &format!("{name} is installed"), &AGAIN);
     }
 
+    pub fn update_agents(&mut self, all: &[String]) {
+        self.say(format!("Updating {} agents", all.len()));
+        for id in all {
+            let name = self.named(id, "").0;
+            self.act("accounts.upgrade", json!({ "agent": id }), &format!("{name} is up to date"), &AGAIN);
+        }
+    }
+
     pub fn agent_menu(&mut self, id: &str, name: &str, at: &str, tx: &mut Tx) {
         let (me, name) = (id.to_owned(), name.to_owned());
         let several = self.got("accounts").as_array().is_some_and(|l| l.iter().any(|a| s(a, "agent") == id));

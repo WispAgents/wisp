@@ -33,6 +33,20 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     for a in mine.into_iter().filter(|a| !theirs(a)) {
         rows.push(agent(app, a, l));
     }
+    let old: Vec<String> = newer(app).map(|x| s(x, "agent").to_owned()).collect();
+    let ask = app.rows.iter().find(|(k, _)| k.1 == "accounts.place").is_some_and(|(_, v)| v.get("ask") == Some(&Value::Bool(true)));
+    if !rows.is_empty() {
+        rows.push(super::settings::setting(
+            "watch-ask",
+            "Ask before running a changed agent",
+            "When its program changed without an update, its next task waits until you trust it",
+            super::settings::switch("watch-ask", "Ask before running a changed agent", ask, l)
+                .on_press(move |s: &mut App| s.act("accounts.watch.ask", serde_json::json!({ "on": !ask }), "", &["accounts"])),
+            l,
+        ));
+    }
+    let all = (old.len() > 1)
+        .then(|| act("update-all", &format!("Update all {}", old.len()), l).on_press(move |s: &mut App| s.update_agents(&old)));
     let look = act("recheck", "Look again", l).mr(-9.0).on_press(|s: &mut App| {
         s.say("Looking".to_owned());
         s.act("accounts.recheck", Value::Null, "Looked again", &["accounts", "agents"]);
@@ -40,7 +54,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     if rows.is_empty() {
         rows.push(quiet("None yet. Install one below.", l));
     }
-    let mut out = vec![part("On this computer", vec![look], rows, l).mt(14.0)];
+    let mut out = vec![part("On this computer", all.into_iter().chain([look]).collect(), rows, l).mt(14.0)];
     if !rest.is_empty() {
         out.push(part("Not installed", Vec::new(), rest.into_iter().map(|a| missing(a, l)).collect(), l));
     }
@@ -77,6 +91,11 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     out
 }
 
+/// The agents with a newer version out.
+fn newer(app: &App) -> impl Iterator<Item = &Value> {
+    app.got("accounts").as_array().into_iter().flatten().filter(|x| !s(x, "latest").is_empty())
+}
+
 fn agent(app: &App, a: &Value, l: &Look) -> El {
     let (id, name) = (s(a, "id").to_owned(), s(a, "name").to_owned());
     let logo = crate::logos::of(&id, &l.t).unwrap_or((&icons::CREW, l.t.mut_));
@@ -98,6 +117,9 @@ fn agent(app: &App, a: &Value, l: &Look) -> El {
     let mut says: Vec<String> = Vec::new();
     if !s(a, "version").is_empty() {
         says.push(format!("Version {}", s(a, "version")));
+    }
+    if let Some(v) = set.map(|x| s(x, "latest")).filter(|v| !v.is_empty()) {
+        says.push(format!("{v} is out"));
     }
     if let [one] = accounts.as_slice() {
         says.push(who(one));

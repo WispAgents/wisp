@@ -82,10 +82,12 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
                 let m = if here { m.separator().item(rune::PopupItem::new("editor", "Open in your editor")) } else { m };
                 m.separator()
                     .item(rune::PopupItem::new("go", "Go to where it's declared"))
+                    .item(rune::PopupItem::new("what", "What is it?"))
                     .item(rune::PopupItem::new("ask", "Ask about these lines"))
             },
             |s: &mut App, id, at, tx| match id {
                 "go" => s.go_to_name(at.hit_offset().unwrap_or(at.caret())),
+                "what" => s.what_is(at.hit_offset().unwrap_or(at.caret())),
                 "ask" => s.ask_about_file(tx),
                 "editor" => s.edit_file_out(at.hit_offset().unwrap_or(at.caret()), tx),
                 _ => {}

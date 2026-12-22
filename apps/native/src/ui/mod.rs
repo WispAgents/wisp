@@ -22,6 +22,7 @@ pub mod file;
 pub mod find;
 mod flip;
 pub mod here;
+mod hint;
 pub mod home;
 mod leaves;
 pub mod lists;
@@ -40,6 +41,7 @@ pub mod prompt;
 mod remarks;
 pub mod review;
 pub mod rich;
+mod rounds;
 pub mod runs;
 mod saved;
 pub mod seek;
@@ -110,6 +112,8 @@ impl Look {
 /// The window's own top bar, which the page draws.
 pub const BAR: f32 = 52.0;
 
+pub use auto::ASKING;
+
 /// A box over the page with something of its own in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Card {
@@ -145,6 +149,10 @@ pub enum Card {
     Leaving,
     /// 1Password's items
     Vault,
+    /// a factory's rounds
+    Rounds,
+    /// what a name in a file is
+    Hint,
 }
 
 /// The page you are on.
@@ -279,6 +287,8 @@ fn card(app: &App, look: &Look) -> Option<El> {
         Card::Registry => auto::registry(app, look),
         Card::Grid => cloud::waiting(app, look),
         Card::Check => check::view(app, look),
+        Card::Hint => hint::view(app, look),
+        Card::Rounds => rounds::view(app, look),
         Card::Started => context::view(app, look),
         Card::Reader => stuff::reader(app, look),
         Card::Face => member::make_over(app, look),

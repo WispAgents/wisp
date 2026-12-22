@@ -17,13 +17,60 @@ const AUTO: [&str; 1] = ["auto"];
 const ACP: [&str; 3] = ["acp", "registry", "agents"];
 const STORE: &str = "https://chromewebstore.google.com/detail/wisp-for-chrome/pnminmohebafbidjhichmlomijbphckd";
 
+/// Browsers paired with the wisp, or asking to be.
+pub const ASKING: &str = "plugin:wisp.browser:pairs";
+/// How long a browser waits for its answer.
+const ASKS: i64 = 10 * 60_000;
+
+fn asks(p: &Value, now: i64) -> bool {
+    s(p, "state") == "pending" && now - p.get("created_at").or_else(|| p.get("createdAt")).and_then(Value::as_i64).unwrap_or(now) < ASKS
+}
+
+/// A browser that wants to start tasks, wherever you are when it asks.
+pub fn asking(app: &App, l: &Look) -> Vec<El> {
+    let now = crate::state::now_ms();
+    let mut out: Vec<El> = Vec::new();
+    for (_, p) in app.rows.iter().filter(|(k, v)| k.0 == ASKING && asks(v, now)) {
+        let (a, b) = (s(p, "id").to_owned(), s(p, "id").to_owned());
+        let name = if s(p, "name").is_empty() { "A browser" } else { s(p, "name") };
+        out.push(
+            col()
+                .key(format!("asks-{a}"))
+                .w_full()
+                .mt(26.0)
+                .px(18.0)
+                .py(15.0)
+                .gap(6.0)
+                .radius(14.0)
+                .fill(l.t.up)
+                .child(text(format!("{name} wants to start tasks here")).font(theme::STRONG).color(l.t.ink).wrap().w_full())
+                .child(words("code", format!("Allow it only if it shows the code {}", s(p, "code")), theme::ROW, l.t.mut_))
+                .child(
+                    row()
+                        .mt(6.0)
+                        .gap(8.0)
+                        .child(
+                            button("allow", "Allow", true, l)
+                                .on_press(move |s: &mut App| s.act("browser.allow", json!({ "id": a }), "It may start tasks", &["pairs"])),
+                        )
+                        .child(
+                            button("deny", "Don't", false, l)
+                                .fill(l.t.line)
+                                .on_press(move |s: &mut App| s.act("browser.deny", json!({ "id": b }), "", &["pairs"])),
+                        ),
+                ),
+        );
+    }
+    out
+}
+
 impl App {
     pub fn ask_auto(&mut self) {
         self.follow("plugin:wisp.router:view", "auto");
         self.read("auto", "router.view", json!({}));
         self.follow("plugin:wisp.acp:agents", "acp");
         self.read("acp", "acp.list", json!({}));
-        self.follow("plugin:wisp.browser:pairs", "pairs");
+        self.follow(ASKING, "pairs");
         self.read("pairs", "browser.pairs", json!({}));
     }
 
@@ -448,7 +495,10 @@ fn chrome(app: &App, l: &Look) -> El {
     let mut rows = Vec::new();
     for p in app.got("pairs").get("pairs").and_then(Value::as_array).into_iter().flatten() {
         let id = s(p, "id").to_owned();
-        let asks = matches!(s(p, "state"), "asking" | "waiting" | "pending");
+        let asks = asks(p, crate::state::now_ms());
+        if !asks && !matches!(s(p, "state"), "paired" | "allowed") {
+            continue;
+        }
         let used = p.get("last_used").or_else(|| p.get("lastUsed")).and_then(Value::as_i64).filter(|t| *t > 0);
         let says = if asks {
             format!("It wants to start tasks. Allow it only if Chrome shows {}", s(p, "code"))

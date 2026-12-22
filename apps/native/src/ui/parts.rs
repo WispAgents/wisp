@@ -95,6 +95,8 @@ impl App {
             Part::Worktrees => {
                 self.follow("plugin:wisp.worktrees:worktrees", "trees");
                 self.read("trees", "worktrees.viewLast", json!({}));
+                // looks at the disk again, for what came since: the last look stands until it's back
+                self.act("worktrees.view", json!({}), "", &["trees"]);
             }
             Part::Grid => self.ask_grid(),
             Part::Connectors => self.ask_connectors(),

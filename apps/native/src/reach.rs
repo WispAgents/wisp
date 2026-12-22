@@ -64,6 +64,9 @@ impl Warm {
 impl App {
     /// While a new task is written its project is fetched, so sending waits for no network.
     pub fn warm(&mut self) {
+        if let (true, Place::Sandbox(to)) = (self.starts(), self.place.clone()) {
+            return self.warm_box(&to);
+        }
         if !self.starts() || self.place != Place::Here || self.extra.in_place {
             return;
         }
@@ -78,6 +81,26 @@ impl App {
         if ahead {
             self.link.cmd("worktrees.warm", json!({ "path": path, "ahead": true, "mode": self.pick.mode }), For::Quiet);
         }
+    }
+
+    /// With a sandbox picked, one is made while you write, when Settings say so: sending then starts in seconds.
+    fn warm_box(&mut self, to: &str) {
+        if self.conf("sandbox.makeAhead").as_bool() != Some(true)
+            || self.drafts.get(self.draft_key()).is_none_or(|d| d.text.trim().is_empty())
+        {
+            return;
+        }
+        let path = self.projects().list.iter().find(|p| p.id == self.pick.project).map_or_else(String::new, |p| p.path.clone());
+        if !self.past.warm.on(&format!("box {to} {path}"), crate::state::now_ms()).0 {
+            return;
+        }
+        let mut args = json!({});
+        for (k, v) in [("cwd", path.as_str()), ("destination", to)] {
+            if !v.is_empty() {
+                args[k] = json!(v);
+            }
+        }
+        self.link.cmd("sandbox.warm", args, For::Quiet);
     }
 
     /// Your projects the picked computer doesn't have, and their folders here.

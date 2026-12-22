@@ -408,6 +408,7 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
             .on_selection_change(move |s: &mut App, x: &rune::SelectionChange, tx: &mut rune::Tx| s.picking(&me, x, tx));
     }
     let Some(o) = app.open_of(id) else { return el() };
+    c = c.children(ends::went_on(app, turn, l));
     let (reducer, rows) = turn.feed(o, &app.feed_prefs());
     let live = !matches!(turn.status.as_str(), "done" | "error" | "stopped" | "");
     // the feed carries the answer too, unless this turn came as a stub (its words only)
@@ -449,6 +450,7 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     if let Some(x) = app.open_of(id).and_then(|o| o.live.as_ref()).filter(|x| live && last && !x.thinking && !x.ended) {
         c = c.child(prose("live", &crate::state::without_blocks(&x.text), true, l));
     }
+    c = c.children(super::notes::after(o, &turn.id, l));
     c = c.children(ends::since(app, id, turn, l)).children(ends::holding(app, id, turn, l));
     if turn.status == "error" && !short && why.is_empty() {
         c = c.child(super::words("failed", "It stopped before it finished.", theme::ROW, l.t.bad).mt(10.0));

@@ -245,6 +245,16 @@ fn el_button(key: &str, i: &'static rune::Icon, tip: &str, on: bool, l: &Look) -
         .child(ic(i, 15.0, if on { l.t.ink } else { l.t.mut_ }))
 }
 
+/// The line under a prompt that took the task to another agent: who had it before, and what this one was given.
+pub fn went_on(app: &App, turn: &Turn, l: &Look) -> Option<El> {
+    let (agent, model, short) = turn.ends.from.as_ref()?;
+    let (was, m) = app.named(agent, model);
+    let now = app.named(&turn.by.agent, "").0;
+    let was = if m.is_empty() { was } else { format!("{was}, {m}") };
+    let got = if *short { "a summary of what came before" } else { "everything that came before" };
+    Some(words("went-on", format!("{now} took over from {was}, with {got}."), theme::SMALL, l.t.mut_).mt(10.0))
+}
+
 /// One quiet line before an answer: its agent isn't the one that gave the last.
 pub fn since(app: &App, id: &str, turn: &Turn, l: &Look) -> Option<El> {
     let turns = app.turns_of(id);

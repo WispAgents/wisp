@@ -167,6 +167,20 @@ fn listed(part: &str, words: &str) -> String {
 }
 
 /// What each shortening of the conversation kept of the notes, newest first.
+/// The line under a turn whose start was shortened: what was asked of it, and how much it still knew.
+pub fn after(o: &Transcript, turn: &str, l: &Look) -> Option<El> {
+    let a = o.of("threads_audit").filter_map(|r| r.get("body")).find(|b| s(b, "turn") == turn && s(b, "status") == "done")?;
+    let n = |k: &str| a.get(k).and_then(Value::as_i64).unwrap_or(0);
+    let lost: Vec<&str> = a.get("lost").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+    let says = if lost.is_empty() {
+        "The conversation was shortened, and it remembered everything.".to_owned()
+    } else {
+        format!("The conversation was shortened, and it remembered {} of {}.", n("kept"), n("total"))
+    };
+    let line = words("shortened", says, theme::SMALL, l.t.mut_).mt(8.0);
+    Some(if lost.is_empty() { line } else { line.help(format!("It forgot: {}", lost.join("; "))) })
+}
+
 fn kept(o: &Transcript, l: &Look) -> Option<El> {
     let mut list: Vec<&Value> = o.of("threads_audit").filter_map(|r| r.get("body")).collect();
     let at = |v: &Value| v.get("at").and_then(Value::as_i64).unwrap_or(0);

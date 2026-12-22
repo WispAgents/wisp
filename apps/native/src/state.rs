@@ -345,6 +345,8 @@ pub struct App {
     pub adding: Option<crate::accounts::Login>,
     /// the agent whose keys are shown
     pub keys_of: Option<(String, String)>,
+    /// the name asked about in a file
+    pub hint: String,
     /// what the pages asked the wisp for
     pub reads: BTreeMap<String, crate::desk::Read>,
     /// what an open task's next messages run on, once picked: its agent, model and effort
@@ -519,6 +521,7 @@ impl App {
             login: None,
             adding: None,
             keys_of: None,
+            hint: String::new(),
             conf: BTreeMap::new(),
             pop_q: TextEdit::new(""),
             pop_agent: String::new(),
@@ -879,6 +882,7 @@ impl App {
                         self.follow("plugin:wisp.telemetry:state", "ratings");
                         self.follow("machines", "computers");
                         self.follow("plugin:wisp.update:state", "update");
+                        self.follow(crate::ui::ASKING, "pairs");
                         self.read("update", "update.view", json!({}));
                         self.link.cmd("crew.list", json!({}), For::Crew);
                         self.link.cmd("machines.list", json!({}), For::Machines);

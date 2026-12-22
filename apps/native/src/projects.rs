@@ -59,6 +59,7 @@ impl App {
             .separator()
             .item(PopupItem::new("repo", "What agents did here"))
             .item(PopupItem::new("edit", "Edit\u{2026}"))
+            .item(PopupItem::new("rename", "Rename\u{2026}"))
             .item(PopupItem::new("editor", self.editor().map_or_else(|| "Copy its path".to_owned(), |n| format!("Open in {n}"))))
             .item(PopupItem::new("folder", "Show its folder"))
             .item(PopupItem::new("copy", "Copy its path"))
@@ -77,6 +78,7 @@ impl App {
                     }
                 }
                 Some("edit") => s.edit_project(&me, tx),
+                Some("rename") => s.rename_project(&me, tx),
                 Some("repo") => s.go(crate::state::Page::Repo(me)),
                 Some("folder") => s.reveal(&path, tx),
                 Some("editor") => s.edit_at(&path, 0, tx),
@@ -93,6 +95,31 @@ impl App {
                 _ => {}
             }
         });
+    }
+
+    /// Another name for a project; its folder keeps its own, and what names it here follows.
+    fn rename_project(&mut self, name: &str, tx: &mut Tx) {
+        let was = name.to_owned();
+        let sheet = Sheet::new(&format!("Rename {name}"), "Rename", move |s, v| {
+            let to = self::s(&v, "to").trim().to_owned();
+            if to == was {
+                s.sheet = None;
+                return;
+            }
+            if s.projects().list.iter().any(|p| p.id == to) {
+                if let Some(x) = &mut s.sheet {
+                    x.bad = format!("There's already a project called {to}.");
+                }
+                return;
+            }
+            if s.pick.project == was {
+                to.clone_into(&mut s.pick.project);
+            }
+            s.act("resources.rename", json!({ "kind": "project", "from": was, "to": to }), "Renamed", &["res:"]);
+        })
+        .note("Its folder keeps its name. What names the project here follows.")
+        .with(field("to", "Name", Kind::Line).is(name).must());
+        self.open_sheet(sheet, tx);
     }
 
     pub fn edit_project(&mut self, name: &str, tx: &mut Tx) {

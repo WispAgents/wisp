@@ -409,11 +409,19 @@ fn factory(on: &str, f: &Value, l: &Look) -> El {
     }
     let name = if s(f, "name") == "default" { "Factory" } else { s(f, "name") };
     let id = on.to_owned();
-    let end = live.then(|| {
-        act("factory-stop", "Stop", l)
-            .on_press(move |s: &mut App| s.on(&id).cmd("factory.stop", json!({ "id": id }), For::Said("Stopping".to_owned())))
-    });
-    let mut c = col().key("factory").mx(-10.0).mt(12.0).child(head("factory-top", name, &bits.join(", "), end.into_iter().collect(), l));
+    let why = id.clone();
+    let mut end = vec![act("factory-why", "What it did", l).on_press(move |s: &mut App| {
+        s.reads.insert(super::rounds::READ.to_owned(), crate::desk::Read::default());
+        s.then(&why, "factory.why", json!({ "id": why }), |s, r| s.read_came(super::rounds::READ, r));
+        s.card = Some(super::Card::Rounds);
+    })];
+    if live {
+        end.push(
+            act("factory-stop", "Stop", l)
+                .on_press(move |s: &mut App| s.on(&id).cmd("factory.stop", json!({ "id": id }), For::Said("Stopping".to_owned()))),
+        );
+    }
+    let mut c = col().key("factory").mx(-10.0).mt(12.0).child(head("factory-top", name, &bits.join(", "), end, l));
     for x in list(f, "stations") {
         // what you stopped isn't what went wrong
         let st = if s(x, "why") == "stopped" { "stopped" } else { s(x, "state") };
