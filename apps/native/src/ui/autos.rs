@@ -128,7 +128,7 @@ impl App {
                     field("when", "When", Kind::Line)
                         .hint("every weekday at 9am, every 2 hours, every Monday at 8am")
                         .must()
-                        .is(s(was, "cron")),
+                        .is(&crate::autos::worded(s(was, "cron"))),
                 ]
             }
             "ci" => vec![field("branch", "On the branch", Kind::Line).hint("Any branch").is(s(was, "branch"))],

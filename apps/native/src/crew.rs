@@ -111,6 +111,7 @@ pub fn cron_said(c: &str) -> String {
             format!("Every {} at {}", DAYS[num(d).unwrap_or(0) as usize % 7], clock(h, m))
         }
         (Some(0), None, "*", "*", "*") if h == "*" => "Every hour".to_owned(),
+        (Some(0), None, "*", "*", "*") if h.strip_prefix("*/").and_then(num).is_some() => format!("Every {} hours", &h[2..]),
         (None, None, "*", "*", "*") if h == "*" && m.starts_with("*/") => format!("Every {} minutes", &m[2..]),
         _ => c.to_owned(),
     }
@@ -194,6 +195,7 @@ mod tests {
         assert_eq!(cron_said("30 8 * * 1-5"), "Every weekday at 8:30");
         assert_eq!(cron_said("*/30 * * * *"), "Every 30 minutes");
         assert_eq!(cron_said("0 * * * *"), "Every hour");
+        assert_eq!(cron_said("0 */2 * * *"), "Every 2 hours");
         assert_eq!(cron_said("5 4 1 * *"), "5 4 1 * *");
     }
 

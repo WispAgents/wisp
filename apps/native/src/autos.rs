@@ -242,6 +242,13 @@ fn typed(v: &Value) -> Value {
     }
 }
 
+/// A schedule as you'd say it, when saying it back means the same; the cron itself otherwise.
+#[must_use]
+pub fn worded(cron: &str) -> String {
+    let said = crate::crew::cron_said(cron);
+    if to_cron(&said).as_deref() == Some(cron) { said } else { cron.to_owned() }
+}
+
 /// Everything the form writes; an edit keeps the rest as a file declared it.
 const OURS: [&str; 16] = [
     "on", "task", "prompt", "crew", "project", "mode", "agent", "model", "cron", "branch", "label", "every", "secret", "header", "match",
@@ -426,6 +433,15 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{KINDS, asks, filters_of, key_of, recipe_key, said, slug, spec_of};
+
+    #[test]
+    fn a_schedule_is_edited_in_words_that_mean_the_same() {
+        for x in ["30 8 * * 1-5", "0 9 * * 1", "0 2 * * *", "0 * * * *", "0 */2 * * *", "*/30 * * * *"] {
+            let w = super::worded(x);
+            assert!(!w.contains('*'), "{x} stayed {w}");
+        }
+        assert_eq!(super::worded("5 4 1 * *"), "5 4 1 * *");
+    }
 
     #[test]
     fn every_kind_is_read_back_as_itself() {
