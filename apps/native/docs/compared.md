@@ -64,8 +64,8 @@ Windows and Linux: the code is type checked and linted for both here, and the in
 (`tauri-package.yml`, `native.yml`), which hasn't run on it yet. Real microphone and speech engine, a real phone or
 simulator, signing in to a real account, a real GitHub merge, a download signed with the Developer ID.
 A page live in an answer loads in a real window, at the size it was made for (it said so itself); how it looks there
-nobody has seen yet, as pictures taken without a window can't show a web view. Opening an editor or a terminal, and the system's own dialog to choose a
-folder, put windows on the screen and were left out.
+nobody has seen yet, as pictures taken without a window can't show a web view. Opening an editor or a terminal, and the
+system's own dialog to choose a folder, put windows on the screen and were left out.
 
 ## Every command
 

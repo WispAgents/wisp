@@ -123,7 +123,7 @@ fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     Ok(Box::new(stream))
 }
 
-/// On Linux a program records: PipeWire's own, `PulseAudio`'s, then ALSA's.
+/// On Linux a program records: `PipeWire`'s own, `PulseAudio`'s, then ALSA's.
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     use std::io::Read;

@@ -20,6 +20,8 @@ const SCROLLED: &str = "if (window.parent !== window) { const say = () => window
 const STAGE: &str = include_str!("../assets/stage.html");
 const APP: &str = include_str!("../assets/app.html");
 
+// kept, not read, where a page opens in the browser instead (Linux)
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "ios")), allow(dead_code))]
 pub struct Web {
     pub slot: NativeView,
     /// the page around what's shown, and what it may load (none said for a task's page)

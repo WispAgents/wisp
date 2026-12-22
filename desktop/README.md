@@ -1,4 +1,11 @@
-# desktop: wisp's Tauri shell
+# desktop: how wisp's desktop app is packed
+
+**The app people download is the native one** (`apps/native`, ADR-0227). `scripts/package.mjs` builds it and packs it
+with Tauri's bundler, under the names, id (`dev.wisp.app`) and folders the Tauri app had, so an installed wisp updates
+onto it. `node desktop/scripts/package.mjs --shell tauri` packs the shell below instead: the way back, and what
+`npm run dev:desktop` still opens to work on the browser UI in a window.
+
+## The Tauri shell
 
 The window loads the page `wisp serve` serves; the server is the same `wisp` binary Homebrew and npm ship, run as a
 child (`src/server.rs`) or attached to when one already answers on the port (`WISP_PORT`, default 4477).
