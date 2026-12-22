@@ -17,6 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Everyone waiting for the Android app gets its email.** If a request was cut off after the address joined the list, the
+  grid never sent the Android link; its sweep now picks those up from the waitlist, as the iPhone's does. The waitlists
+  also refuse addresses with two dots in a row, which can't receive mail.
 - **Copilot no longer fills a cloud computer's disk.** Each new Copilot version unpacked another 330 MB into every box's
   home and never removed the old ones; the box and sandbox images now hold one unpacked copy. The grid's daily agent
   update also checks for free space first and keeps the current image when the disk is low.
