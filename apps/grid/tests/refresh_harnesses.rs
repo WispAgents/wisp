@@ -1,8 +1,8 @@
 //! deploy/refresh-harnesses.sh on a nearly full disk (2026-12-19: the daily image build took the last of it, and every
 //! box and grid.db failed to write). It frees what it can first, and builds only when there's room. Docker, df, du, curl
 //! and chown are fakes on PATH; each docker call is logged.
-#![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
