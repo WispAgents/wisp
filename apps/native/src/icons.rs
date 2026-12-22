@@ -45,5 +45,6 @@ line! {
     RING = "M12 2.5a9.5 9.5 0 1 1-9.5 9.5";
     AGAIN = "M19 12a7 7 0 1 1-2.200-5.100M19 4v4h-4";
     LINES = "M5 7h14M5 12h9M5 17h11";
+    OPEN = "M13 5h6v6M19 5l-9 9M11 5H5v14h14v-6";
     FOLDER = "M4 6h6l2 2h8v10H4z";
 }

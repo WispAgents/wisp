@@ -21,6 +21,8 @@ pub enum For {
     Crew,
     /// a new task: open it
     Created,
+    /// a side discussion: open it beside its task
+    Side,
     /// a follow-up on this task, and the words to put back if it's refused
     Sent(String, String),
     /// a task leaving or coming back: its state before, put back if it's refused
@@ -73,6 +75,14 @@ pub enum For {
     Quiet,
     /// nothing to do but say so
     Said(String),
+    /// something a page shows, by its key
+    Read(String),
+    /// something done: what to say, and what to ask again
+    Did {
+        cmd: String,
+        said: String,
+        again: Vec<String>,
+    },
     Other,
 }
 

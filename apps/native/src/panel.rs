@@ -15,6 +15,8 @@ pub enum Tab {
     Ship,
     Preview,
     Shell,
+    /// a side discussion
+    Side,
 }
 
 /// Rows the first read brings: past them a file comes without its rows, read when it's opened.
@@ -191,7 +193,7 @@ impl App {
             Tab::Changes => json!(["c", get("changed"), get("state"), get("turnCount")]),
             Tab::Ship => json!(["p", get("pr"), get("prs"), get("toShip")]),
             Tab::Preview => json!(["v", crate::preview::row_of(t)]),
-            Tab::Shell => return,
+            Tab::Shell | Tab::Side => return,
         };
         if self.panel.seen == now || self.panel.busy {
             return;
@@ -202,7 +204,7 @@ impl App {
                 self.panel.seen = now;
                 return self.read_preview(&id);
             }
-            Tab::Shell => return,
+            Tab::Shell | Tab::Side => return,
             Tab::Changes => {
                 let Some((path, base)) = self.work() else { return };
                 self.on(&id).cmd("git.changes", json!({ "path": path, "base": base, "rowsMax": ROWS, "inline": true }), For::Files(id));

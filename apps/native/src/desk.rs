@@ -1,0 +1,355 @@
+//! What every settings-like page shares: reads the wisp answers and that are asked again when something changed them,
+//! commands that say what they did, and one kind of form.
+
+use std::rc::Rc;
+
+use rune::TextEdit;
+use serde_json::{Map, Value, json};
+
+use crate::link::For;
+use crate::state::App;
+
+/// One thing a page asked for: what came last stays while it's asked again.
+#[derive(Debug, Clone, Default)]
+pub struct Read {
+    pub cmd: String,
+    pub args: Value,
+    pub v: Option<Value>,
+    /// why it has nothing to show
+    pub bad: String,
+    pub busy: bool,
+    again: bool,
+}
+
+/// How a field is filled in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kind {
+    Line,
+    /// several lines
+    Area,
+    /// shown as dots, never kept
+    Secret,
+    Number,
+    /// one of these: what it sends, and its name
+    Pick(Vec<(String, String)>),
+    Switch,
+    /// one per line, sent as a list
+    List,
+}
+
+#[derive(Debug, Clone)]
+pub struct Field {
+    /// where its value goes; `a.b` goes inside `a`
+    pub id: String,
+    pub name: String,
+    pub hint: String,
+    pub kind: Kind,
+    pub text: TextEdit,
+    pub on: bool,
+    pub must: bool,
+    /// shown only while another field is one of these
+    pub when: Option<(String, Vec<String>)>,
+}
+
+type Send = Rc<dyn Fn(&mut App, Value)>;
+
+/// A form over the page.
+#[derive(Clone)]
+pub struct Sheet {
+    pub title: String,
+    pub note: String,
+    pub fields: Vec<Field>,
+    pub go: String,
+    pub danger: bool,
+    pub busy: bool,
+    pub bad: String,
+    /// words to copy or read, under the note
+    pub code: String,
+    pub send: Send,
+}
+
+impl std::fmt::Debug for Sheet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sheet").field("title", &self.title).field("fields", &self.fields).finish_non_exhaustive()
+    }
+}
+
+pub fn field(id: &str, name: &str, kind: Kind) -> Field {
+    Field {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        hint: String::new(),
+        kind,
+        text: TextEdit::new(""),
+        on: false,
+        must: false,
+        when: None,
+    }
+}
+
+impl Field {
+    pub fn hint(mut self, h: &str) -> Self {
+        h.clone_into(&mut self.hint);
+        self
+    }
+    pub fn is(mut self, v: &str) -> Self {
+        self.text = TextEdit::new(v);
+        self
+    }
+    pub fn on(mut self, on: bool) -> Self {
+        self.on = on;
+        self
+    }
+    pub fn must(mut self) -> Self {
+        self.must = true;
+        self
+    }
+    pub fn when(mut self, id: &str, one_of: &[&str]) -> Self {
+        self.when = Some((id.to_owned(), one_of.iter().map(|x| (*x).to_owned()).collect()));
+        self
+    }
+}
+
+impl Sheet {
+    pub fn new(title: &str, go: &str, send: impl Fn(&mut App, Value) + 'static) -> Self {
+        Self {
+            title: title.to_owned(),
+            note: String::new(),
+            fields: Vec::new(),
+            go: go.to_owned(),
+            danger: false,
+            busy: false,
+            bad: String::new(),
+            code: String::new(),
+            send: Rc::new(send),
+        }
+    }
+    pub fn note(mut self, n: impl Into<String>) -> Self {
+        self.note = n.into();
+        self
+    }
+    pub fn code(mut self, n: impl Into<String>) -> Self {
+        self.code = n.into();
+        self
+    }
+    pub fn with(mut self, f: Field) -> Self {
+        self.fields.push(f);
+        self
+    }
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+
+    /// Whether this field is asked for, by what the others say.
+    pub fn asks(&self, f: &Field) -> bool {
+        f.when.as_ref().is_none_or(|(id, one_of)| {
+            self.fields.iter().find(|x| x.id == *id).is_some_and(|x| {
+                self.asks(x) && one_of.iter().any(|v| if x.kind == Kind::Switch { (v == "true") == x.on } else { *v == x.text.text })
+            })
+        })
+    }
+
+    /// What it says, as a command's arguments. An empty field isn't there; the error names one that has to be.
+    pub fn values(&self) -> Result<Value, String> {
+        let mut out = json!({});
+        for f in self.fields.iter().filter(|f| self.asks(f)) {
+            let t = f.text.text.trim();
+            let v = match &f.kind {
+                Kind::Switch => json!(f.on),
+                _ if t.is_empty() => {
+                    if f.must {
+                        return Err(format!("{} is missing", f.name));
+                    }
+                    continue;
+                }
+                Kind::Number => match (t.parse::<i64>(), t.parse::<f64>()) {
+                    (Ok(n), _) => json!(n),
+                    (_, Ok(n)) => json!(n),
+                    _ => return Err(format!("{} has to be a number", f.name)),
+                },
+                Kind::List => json!(t.lines().map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>()),
+                Kind::Secret | Kind::Line | Kind::Area | Kind::Pick(_) => json!(t),
+            };
+            put(&mut out, &f.id, v);
+        }
+        Ok(out)
+    }
+}
+
+/// Puts a value at `a.b`, making what's on the way.
+pub fn put(at: &mut Value, path: &str, v: Value) {
+    if !at.is_object() {
+        *at = Value::Object(Map::new());
+    }
+    let Some(o) = at.as_object_mut() else { return };
+    match path.split_once('.') {
+        None => {
+            o.insert(path.to_owned(), v);
+        }
+        Some((a, rest)) => put(o.entry(a.to_owned()).or_insert_with(|| json!({})), rest, v),
+    }
+}
+
+impl App {
+    /// Asks for something a page shows. What it was stays until the answer is in.
+    pub fn read(&mut self, key: &str, cmd: &str, args: Value) {
+        let r = self.reads.entry(key.to_owned()).or_default();
+        if r.args != args || r.cmd != cmd {
+            r.v = None;
+            r.bad.clear();
+        }
+        (r.cmd, r.args) = (cmd.to_owned(), args.clone());
+        if r.busy {
+            r.again = true;
+            return;
+        }
+        r.busy = true;
+        self.link.cmd(cmd, args, For::Read(key.to_owned()));
+    }
+
+    /// Asks again for everything whose key starts with one of these.
+    pub fn reread(&mut self, keys: &[String]) {
+        let all: Vec<(String, String, Value)> = self
+            .reads
+            .iter()
+            .filter(|(k, _)| keys.iter().any(|x| k.starts_with(x.as_str())))
+            .map(|(k, r)| (k.clone(), r.cmd.clone(), r.args.clone()))
+            .collect();
+        for (k, cmd, args) in all {
+            self.read(&k, &cmd, args);
+        }
+    }
+
+    pub fn got(&self, key: &str) -> &Value {
+        self.reads.get(key).and_then(|r| r.v.as_ref()).unwrap_or(&Value::Null)
+    }
+
+    /// What there is to say instead of its content: it's on its way, or why it can't come.
+    pub fn unread(&self, key: &str) -> Option<String> {
+        match self.reads.get(key) {
+            Some(r) if r.v.is_some() => None,
+            Some(r) if !r.bad.is_empty() => Some(r.bad.clone()),
+            _ => Some("One moment".to_owned()),
+        }
+    }
+
+    pub fn read_came(&mut self, key: &str, v: Result<Value, String>) {
+        let Some(r) = self.reads.get_mut(key) else { return };
+        r.busy = false;
+        match v {
+            Ok(v) => {
+                r.bad.clear();
+                r.v = Some(v);
+            }
+            Err(e) => r.bad = e,
+        }
+        if std::mem::take(&mut r.again) {
+            let (cmd, args) = (r.cmd.clone(), r.args.clone());
+            self.read(key, &cmd, args);
+        }
+    }
+
+    /// Does something: says so once it's done, asks again for what it changed, and closes the form it came from.
+    pub fn act(&mut self, cmd: &str, args: Value, said: &str, again: &[&str]) {
+        if let Some(s) = &mut self.sheet {
+            s.busy = true;
+            s.bad.clear();
+        }
+        self.link.cmd(
+            cmd,
+            args,
+            For::Did { cmd: cmd.to_owned(), said: said.to_owned(), again: again.iter().map(|x| (*x).to_owned()).collect() },
+        );
+    }
+
+    pub fn did(&mut self, cmd: &str, said: String, again: &[String], r: Result<Value, String>) {
+        match r {
+            Ok(v) => {
+                // the form that asked, not one opened since
+                if self.sheet.as_ref().is_some_and(|s| s.busy) {
+                    self.sheet = None;
+                }
+                self.after(cmd, &v);
+                if !said.is_empty() {
+                    self.say(said);
+                }
+                self.reread(again);
+            }
+            Err(e) => match self.sheet.as_mut().filter(|s| s.busy) {
+                Some(s) => {
+                    s.busy = false;
+                    s.bad = e;
+                }
+                None => self.say(e),
+            },
+        }
+    }
+
+    pub fn open_sheet(&mut self, s: Sheet, tx: &mut rune::Tx) {
+        let first = s.fields.iter().find(|f| !matches!(f.kind, Kind::Switch | Kind::Pick(_))).map(|f| f.id.clone());
+        self.sheet = Some(s);
+        if let Some(id) = first {
+            tx.focus_when_shown(format!("f-{id}"), true);
+        }
+    }
+
+    /// Asks before something that can't be taken back.
+    pub fn sure(&mut self, title: &str, note: &str, go: &str, does: impl Fn(&mut Self) + 'static) {
+        self.sheet = Some(Sheet::new(title, go, move |s, _| does(s)).note(note).danger());
+    }
+
+    pub fn send_sheet(&mut self) {
+        let Some(s) = &mut self.sheet else { return };
+        if s.busy {
+            return;
+        }
+        match s.values() {
+            Ok(v) => {
+                let send = s.send.clone();
+                send(self, v);
+                // one that asked the wisp waits for its answer; any other is over
+                if self.sheet.as_ref().is_some_and(|x| !x.busy && x.bad.is_empty() && Rc::ptr_eq(&x.send, &send)) {
+                    self.sheet = None;
+                }
+            }
+            Err(e) => s.bad = e,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{Kind, Sheet, field};
+
+    fn sheet() -> Sheet {
+        Sheet::new("t", "Go", |_, _| {})
+            .with(field("name", "Name", Kind::Line).must().is("ci"))
+            .with(field("on.kind", "When", Kind::Pick(vec![])).is("cron"))
+            .with(field("on.cron", "Schedule", Kind::Line).must().when("on.kind", &["cron"]).is("0 9 * * *"))
+            .with(field("on.url", "Address", Kind::Line).must().when("on.kind", &["web"]))
+            .with(field("max", "At most", Kind::Number).is("3"))
+            .with(field("users", "Who", Kind::List).is("a\n\n b "))
+            .with(field("quiet", "Quiet", Kind::Switch))
+    }
+
+    #[test]
+    fn a_form_says_only_what_it_asks() {
+        assert_eq!(
+            sheet().values(),
+            Ok(json!({ "name": "ci", "on": { "kind": "cron", "cron": "0 9 * * *" }, "max": 3, "users": ["a", "b"], "quiet": false }))
+        );
+    }
+
+    #[test]
+    fn a_form_names_what_is_missing_or_wrong() {
+        let mut s = sheet();
+        s.fields[1] = s.fields[1].clone().is("web");
+        assert_eq!(s.values(), Err("Address is missing".to_owned()));
+        s.fields[1] = s.fields[1].clone().is("cron");
+        s.fields[4] = s.fields[4].clone().is("many");
+        assert_eq!(s.values(), Err("At most has to be a number".to_owned()));
+    }
+}

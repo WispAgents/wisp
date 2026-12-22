@@ -1,9 +1,11 @@
 //! wisp's native app (ADR-0226): the calm design drawn with Rune, on the desktop and on phones. It is a client like the
 //! TUI: every row comes from the sync stream, every change is a command.
 
+pub mod beside;
 pub mod clock;
 pub mod compose;
 pub mod crew;
+pub mod desk;
 pub mod edits;
 pub mod far;
 pub mod find;
@@ -16,6 +18,8 @@ pub mod notice;
 pub mod panel;
 pub mod pics;
 pub mod preview;
+pub mod projects;
+pub mod settings;
 pub mod spirit;
 pub mod state;
 pub mod suggest;
@@ -125,8 +129,9 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     match &e.key {
+        Key::Escape if s.sheet.is_some() => s.sheet = None,
         Key::Escape if s.zoom.is_some() => s.zoom = None,
-        Key::Escape if s.pop.is_some() => s.pop = None,
+        Key::Escape if s.pop.is_some() => s.close_pop(),
         Key::Escape if s.back.is_some() => s.back = None,
         Key::Escape if s.designing() => s.end_design(),
         Key::Escape if s.form.is_some() => s.form = None,

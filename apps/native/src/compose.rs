@@ -24,6 +24,10 @@ pub enum Place {
 #[derive(Debug, Default)]
 pub struct Extra {
     pub goal: Option<TextEdit>,
+    /// who checks it, as the wisp names them: a crew member's id, or `agent/model/effort`
+    pub judges: Vec<String>,
+    /// how many of them have to agree
+    pub vote: String,
     /// the agents it may hand work to: agent and model
     pub team: Vec<(String, String)>,
     /// work in the project's own folder, not a worktree
@@ -203,7 +207,7 @@ impl App {
             a["cwd"] = json!(p.path);
         }
         if let Some(g) = goal {
-            a["goal"] = json!({ "text": g });
+            a["goal"] = self.goal_with(&g);
         }
         if self.place == Place::Sandbox {
             if !files.is_empty() || !self.extra.team.is_empty() {
@@ -237,10 +241,19 @@ impl App {
     }
 
     /// A message on the open task: an answer to what it asks, a follow-up now or next, or one for later.
-    fn send_on(&mut self, id: &str, text: &str, goal: Option<String>, files: &[Value]) -> bool {
+    pub fn send_on(&mut self, id: &str, text: &str, goal: Option<String>, files: &[Value]) -> bool {
         let words = text.is_empty() && files.is_empty();
         if let Some(g) = goal {
-            self.on(id).cmd("goal.set", json!({ "id": id, "text": g, "kick": words }), For::Other);
+            self.on(id).cmd(
+                "goal.set",
+                {
+                    let mut a = self.goal_with(&g);
+                    a["id"] = json!(id);
+                    a["kick"] = json!(words);
+                    a
+                },
+                For::Other,
+            );
         }
         if words {
             return true;
@@ -254,12 +267,12 @@ impl App {
             return true;
         }
         let back = For::Sent(id.to_owned(), text.to_owned());
-        let ask = self.open.as_ref().and_then(Transcript::ask);
+        let ask = self.open_of(id).and_then(Transcript::ask);
         if let Some(ask) = ask.filter(|_| files.is_empty()) {
             self.on(id).cmd("runtime.answer", json!({ "id": id, "text": text, "askId": ask.id }), back);
             return true;
         }
-        let queue = self.open.as_ref().is_some_and(|o| o.running().is_some());
+        let queue = self.open_of(id).is_some_and(|o| o.running().is_some());
         let mut a = json!({ "id": id, "text": text, "queue": queue });
         if let Some(r) = self.runs.get(id) {
             a["run"] = json!({ "agent": r.agent, "model": r.model, "effort": r.effort });
@@ -285,12 +298,60 @@ impl App {
         tx.focus("prompt", false);
     }
 
+    /// A goal as the wisp takes it: its words, and who checks it if that isn't the wisp itself.
+    fn goal_with(&self, g: &str) -> Value {
+        let mut a = json!({ "text": g });
+        if !self.extra.judges.is_empty() {
+            a["judges"] = json!(self.extra.judges);
+            a["vote"] = json!(if self.extra.vote.is_empty() { "majority" } else { &self.extra.vote });
+        }
+        a
+    }
+
+    pub fn add_judge(&mut self, j: &str) {
+        let list = &mut self.extra.judges;
+        if let Some(i) = list.iter().position(|x| x == j) {
+            list.remove(i);
+        } else {
+            list.push(j.to_owned());
+        }
+        self.pop_more = false;
+    }
+
+    /// The goal as it's written now: the open task takes it at once, a new one is sent with it.
+    pub fn set_goal(&mut self, id: Option<&str>, tx: &mut Tx) {
+        self.pop = None;
+        if let (Some(id), Some(g)) = (id, self.extra.goal.as_ref().map(|g| g.text.trim().to_owned()).filter(|g| !g.is_empty())) {
+            let mut a = self.goal_with(&g);
+            a["id"] = json!(id);
+            a["kick"] = json!(self.open_of(id).is_some_and(|o| o.running().is_none()));
+            self.on(id).cmd("goal.set", a, For::Said("It works until that holds".to_owned()));
+            self.drop_goal();
+        }
+        tx.focus("prompt", false);
+    }
+
     pub fn read_issues(&mut self) {
         self.issues.clear();
         "Looking for issues".clone_into(&mut self.issues_say);
         let p = self.projects().list.iter().find(|p| p.id == self.pick.project).map(|p| p.id.clone());
         self.there().cmd("issues.list", json!({ "source": "github", "project": p, "q": "" }), For::Issues);
     }
+}
+
+/// A path under your home, the short way.
+pub fn tilde(p: &str) -> String {
+    match std::env::var("HOME") {
+        Ok(h) if !h.is_empty() && p.starts_with(&h) => format!("~{}", &p[h.len()..]),
+        _ => p.to_owned(),
+    }
+}
+
+/// Words as a sentence: a capital, and a full stop.
+pub fn sentence(x: &str) -> String {
+    let mut c = x.trim().chars();
+    let s: String = c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect());
+    if s.is_empty() || s.ends_with(['.', '!', '?']) { s } else { format!("{s}.") }
 }
 
 pub fn lower(x: &str) -> String {

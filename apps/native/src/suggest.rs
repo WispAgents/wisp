@@ -12,7 +12,7 @@ use crate::state::{App, Page};
 /// The commands an open task's box knows, and what each is for.
 const ON_TASK: [(&str, &str); 4] = [
     ("btw", "Ask on the side, without stopping the work"),
-    ("side", "Talk it over in a task of its own"),
+    ("side", "Talk it over beside this task"),
     ("goal", "Keep going until this holds"),
     ("compact", "Shorten what the agent keeps in mind"),
 ];
@@ -254,7 +254,7 @@ impl App {
                 self.clear_box();
             }
             ("side", false) if !words.is_empty() => {
-                self.on(&id).cmd("runtime.create", json!({ "prompt": words, "parentId": id }), For::Created);
+                self.on(&id).cmd("runtime.create", json!({ "prompt": words, "parentId": id }), For::Side);
                 self.clear_box();
             }
             ("btw" | "side", false) => self.say("Say what you want to ask after it".to_owned()),

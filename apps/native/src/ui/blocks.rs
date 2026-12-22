@@ -368,7 +368,8 @@ fn diff(app: &App, b: &Value, c: El, l: &Look) -> El {
     let file = s(b, "file");
     let mut rows = lines_of(s(b, "before"), s(b, "after"));
     if rows.is_empty() {
-        let turn = app.turns.iter().rev().find(|t| t.blocks.iter().any(|x| x == b));
+        let turn =
+            app.turns.iter().rev().chain(app.beside.iter().flat_map(|b| b.turns.iter().rev())).find(|t| t.blocks.iter().any(|x| x == b));
         rows = turn.into_iter().flat_map(Turn::edited).find(|x| x.file.ends_with(file)).map_or_else(Vec::new, |x| x.rows.clone());
     }
     let open = file.to_owned();

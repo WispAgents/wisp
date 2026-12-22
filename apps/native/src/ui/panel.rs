@@ -48,12 +48,16 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
             tx.focus_when_shown("screen", false);
         }));
     }
+    if app.beside.is_some() {
+        bar = bar.child(one("tab-side", "Side", Tab::Side));
+    }
     bar = bar.child(el().grow(1.0)).child(icon_button("panel-close", &icons::X, "Close the panel", l).on_press(|s: &mut App| s.show(None)));
     let body = match tab {
         Tab::Changes => changes(app, l),
         Tab::Ship => ship(app, id, l),
         Tab::Preview => super::preview::view(app, l),
         Tab::Shell => super::shell::view(app, id, l),
+        Tab::Side => super::task::beside(app, l),
     };
     let grip = el().key("grip").w(9.0).h_full().absolute(-4.0, 0.0).cursor(Cursor::ResizeColumn).on_drag(
         move |s: &mut App, d: &mut rune::Drag, _: &mut rune::Tx| {

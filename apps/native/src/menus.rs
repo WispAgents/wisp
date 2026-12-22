@@ -53,7 +53,11 @@ impl App {
         let working = matches!(s(t, "state"), "running" | "starting" | "queued");
         let mut m = PopupMenu::new();
         if !open {
-            m = m.item(item("open", "Open")).separator();
+            m = m.item(item("open", "Open"));
+            if matches!(self.page, Page::Task(_)) && !self.narrow.get() {
+                m = m.item(item("beside", "Open beside this one"));
+            }
+            m = m.separator();
         }
         if working {
             m = m.item(item("stop", "Stop"));
@@ -121,6 +125,7 @@ impl App {
         }
         match what {
             "open" => self.go(Page::Task(id.to_owned())),
+            "beside" => self.open_beside(id),
             "stop" => self.stop(id),
             "settle" => self.settle(id),
             "back" => self.bring_back(id),
@@ -275,8 +280,8 @@ impl App {
     }
 
     /// One message and its answer.
-    pub fn turn_menu(&self, turn: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
-        let Some(t) = self.turns.iter().find(|t| t.id == turn) else { return };
+    pub fn turn_menu(&self, task: &str, turn: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
+        let Some(t) = self.turns_of(task).iter().find(|t| t.id == turn) else { return };
         let mut m = PopupMenu::new();
         if !t.answer.is_empty() {
             m = m.item(item("answer", "Copy answer"));
@@ -289,6 +294,7 @@ impl App {
             .separator()
             .item(item("restore", "Undo its changes…"));
         let turn = turn.to_owned();
+        let id = task.to_owned();
         tx.popup_menu(m, at, move |s: &mut Self, picked, tx| {
             let Some(t) = s.turns.iter().find(|t| t.id == turn) else { return };
             let (answer, prompt) = (crate::state::without_blocks(&t.answer), crate::suggest::decoded(&t.prompt));
@@ -296,14 +302,16 @@ impl App {
                 Some("answer") => s.copied(answer, "the answer", tx),
                 Some("prompt") => s.copied(prompt, "your message", tx),
                 Some("edit") => {
-                    s.write(&prompt);
-                    tx.focus("prompt", false);
+                    if s.draft_key() == id {
+                        s.write(&prompt);
+                        tx.focus("prompt", false);
+                    } else {
+                        s.drafts.insert(id, TextEdit::new(prompt));
+                        tx.focus("side-prompt", false);
+                    }
                 }
-                Some("restore") => s.ask = Some(Ask::Restore(s.draft_key().to_owned(), turn)),
-                Some("fork") => {
-                    let id = s.draft_key().to_owned();
-                    s.on(&id).cmd("runtime.fork", json!({ "id": id, "turnId": turn }), For::Created);
-                }
+                Some("restore") => s.ask = Some(Ask::Restore(id, turn)),
+                Some("fork") => s.on(&id).cmd("runtime.fork", json!({ "id": id, "turnId": turn }), For::Created),
                 _ => {}
             }
         });

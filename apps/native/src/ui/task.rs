@@ -39,31 +39,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     } else {
         format!("{} / {}", app.project(t), s(t, "branch"))
     };
-    let pad = if l.phone { 18.0 } else { 24.0 };
-    // one turn a row, built only while it's on screen; what follows the last turn is the last row
-    let look = *l;
-    let place = move |x: El| row().w_full().justify_center().child(x.w_full().max_w(COLUMN + pad * 2.0).px(pad));
-    let turns = col().key("turns").w_full().growth(rune::GrowthSpec::default()).virtual_rows(
-        app.turns.len() + 1,
-        TURN_H,
-        turn_key,
-        move |s: &App, i| {
-            let Some(turn) = s.turns.get(i) else {
-                let id = s.draft_key().to_owned();
-                return place(tail(s, &id, &look)).pb(36.0);
-            };
-            let task = s.draft_key().to_owned();
-            place(turn_view(s, &task, turn, i + 1 == s.turns.len(), &look))
-        },
-    );
-    let feed = col()
-        .key(format!("feed-{id}"))
-        .grow(1.0)
-        .min_h(0.0)
-        .w_full()
-        .scroll(rune::ScrollSpec::stick_bottom())
-        .children(work::goal(app, id, t, l).map(place))
-        .child(turns);
+    let feed = feed(app, id, work::goal(app, id, t, l), l);
     let room = l.width - l.side;
     let tight = tight(app, l);
     let mut head = header(
@@ -88,6 +64,70 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         return mid.w_full();
     }
     row().w_full().h_full().child(mid).child(super::panel::view(app, id, room, l))
+}
+
+/// The task's turns, one a row, built only while it's on screen; what follows the last turn is the last row.
+fn feed(app: &App, id: &str, first: Option<El>, l: &Look) -> El {
+    let pad = if l.phone { 18.0 } else { 24.0 };
+    let (look, of) = (*l, id.to_owned());
+    let place = move |x: El| row().w_full().justify_center().child(x.w_full().max_w(COLUMN + pad * 2.0).px(pad));
+    let key = if app.beside.as_ref().is_some_and(|b| b.t.task == id) { beside_key } else { turn_key };
+    let turns = col().key("turns").w_full().growth(rune::GrowthSpec::default()).virtual_rows(
+        app.turns_of(id).len() + 1,
+        TURN_H,
+        key,
+        move |s: &App, i| {
+            let turns = s.turns_of(&of);
+            match turns.get(i) {
+                Some(turn) => place(turn_view(s, &of, turn, i + 1 == turns.len(), &look)),
+                None => place(tail(s, &of, &look)).pb(36.0),
+            }
+        },
+    );
+    col()
+        .key(format!("feed-{id}"))
+        .grow(1.0)
+        .min_h(0.0)
+        .w_full()
+        .scroll(rune::ScrollSpec::stick_bottom())
+        .children(first.map(place))
+        .child(turns)
+}
+
+/// A side discussion in the panel: its turns, and a box to answer in.
+pub fn beside(app: &App, l: &Look) -> El {
+    let Some(b) = &app.beside else { return el() };
+    let id = b.t.task.as_str();
+    let Some(t) = app.task(id) else { return super::words("opening", "Opening", theme::ROW, l.t.mut_).px(20.0) };
+    let of = id.to_owned();
+    let head = super::with_menu(row(), id)
+        .key("beside-head")
+        .w_full()
+        .pl(20.0)
+        .pr(12.0)
+        .pb(6.0)
+        .gap(8.0)
+        .center_y()
+        .child(text(s(t, "title").to_owned()).font(theme::STRONG).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
+        .child(
+            icon_button("beside-page", &icons::OPEN, "Open as the page", l)
+                .help("Open as the page")
+                .on_press(move |s: &mut App| s.go(Page::Task(of.clone()))),
+        );
+    let w = super::panel::width(app, l.width - l.side);
+    // inside the panel the room is the panel's
+    let look = Look { width: w + l.side, trail: 0.0, ..*l };
+    let now = b.turns.last().filter(|_| b.t.running().is_some()).map(|_| {
+        row().gap(9.0).center_y().px(4.0).child(super::ring(12.0, l)).child(text("Working on it").font(theme::ROW).color(l.t.mut_))
+    });
+    col()
+        .key("beside")
+        .grow(1.0)
+        .min_h(0.0)
+        .w_full()
+        .child(head)
+        .child(feed(app, id, None, &look))
+        .child(col().w_full().px(16.0).pb(16.0).gap(8.0).children(now).child(prompt::small(app, id, l)))
 }
 
 /// Beside a wide panel there's room for the title only, and for marks instead of names.
@@ -149,12 +189,12 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
 /// What follows the last turn: who helps, what it asks, and what to do with it once it's done.
 fn tail(app: &App, id: &str, l: &Look) -> El {
     let mut c = col().w_full();
-    if app.turns.is_empty() {
+    if app.turns_of(id).is_empty() {
         c = c.child(super::words("opening", "Opening", theme::BODY, l.t.mut_));
     }
     c = c.children(work::helpers(app, id, l));
-    c = c.children(app.open.iter().flat_map(wisp_view::model::Transcript::btw).map(|x| aside(id, &x, l)));
-    if let Some(a) = app.open.as_ref().and_then(wisp_view::model::Transcript::ask) {
+    c = c.children(app.open_of(id).into_iter().flat_map(wisp_view::model::Transcript::btw).map(|x| aside(id, &x, l)));
+    if let Some(a) = app.open_of(id).and_then(wisp_view::model::Transcript::ask) {
         c = c.child(
             col()
                 .key("ask")
@@ -165,7 +205,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
                 .child(answers(app, id, Some(&a.id), &a.options, l)),
         );
     }
-    let ended = app.open.as_ref().is_some_and(|o| o.running().is_none());
+    let ended = app.open_of(id).is_some_and(|o| o.running().is_none());
     let settles = app
         .task(id)
         .is_some_and(|t| !matches!(Section::of(t), Section::Done | Section::Archived | Section::Later) && s(t, "parentId").is_empty());
@@ -216,15 +256,19 @@ fn turn_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
     s.turns.get(i).map_or_else(|| "tail".into(), |t| t.id.as_str().into())
 }
 
+fn beside_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
+    s.beside.as_ref().and_then(|b| b.turns.get(i)).map_or_else(|| "tail".into(), |t| t.id.as_str().into())
+}
+
 fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
-    let of = turn.id.clone();
+    let (of, task) = (turn.id.clone(), id.to_owned());
     let mut c = col()
         .key(format!("turn-{}", turn.id))
         .w_full()
         .mt(14.0)
-        .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.turn_menu(&of, at, tx))
-        .child(asked(app, turn, l));
-    let Some(o) = &app.open else { return el() };
+        .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.turn_menu(&task, &of, at, tx))
+        .child(asked(app, id, turn, l));
+    let Some(o) = app.open_of(id) else { return el() };
     let (reducer, rows) = turn.feed(o);
     let live = !matches!(turn.status.as_str(), "done" | "error" | "stopped" | "");
     // the feed carries the answer too, unless this turn came as a stub (its words only)
@@ -247,7 +291,7 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     if !live && !whole && !prose_in_rows && !turn.answer.is_empty() {
         c = c.child(prose(&format!("answer-{}", turn.id), &turn.answer, false, l));
     }
-    if let Some(x) = app.open.as_ref().and_then(|o| o.live.as_ref()).filter(|x| live && last && !x.thinking && !x.ended) {
+    if let Some(x) = app.open_of(id).and_then(|o| o.live.as_ref()).filter(|x| live && last && !x.thinking && !x.ended) {
         c = c.child(prose("live", &crate::state::without_blocks(&x.text), true, l));
     }
     if turn.status == "error" {
@@ -289,11 +333,11 @@ fn tokens(n: i64) -> String {
     }
 }
 
-fn asked(app: &App, turn: &Turn, l: &Look) -> El {
+fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let on = app.hover.as_deref() == Some(turn.id.as_str());
     let (a, b, d) = (turn.id.clone(), turn.id.clone(), turn.id.clone());
     let (agent, model) = app.named(&turn.by.agent, &turn.by.model);
-    let computer = app.where_is(app.draft_key());
+    let computer = app.where_is(id);
     let mut by = vec![agent];
     by.extend([model, computer].into_iter().filter(|x| !x.is_empty()));
     let time = if turn.by.at > 0 { crate::clock::said(turn.by.at, crate::state::now_ms()) } else { String::new() };
@@ -305,7 +349,8 @@ fn asked(app: &App, turn: &Turn, l: &Look) -> El {
     let plain = crate::suggest::decoded(&turn.prompt);
     let (notes, words) = crate::preview::notes_in(&plain).unwrap_or((Vec::new(), &plain));
     let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap().selectable(true).max_lines(14);
-    let panel = if l.phone || app.panel.tab.is_none() { 0.0 } else { super::panel::width(app, l.width - l.side) };
+    let side = app.beside.as_ref().is_some_and(|b| b.t.task == id);
+    let panel = if l.phone || side || app.panel.tab.is_none() { 0.0 } else { super::panel::width(app, l.width - l.side) };
     let most = (COLUMN * 0.84).min((l.width - l.side - panel - 48.0) * 0.9);
     col()
         .key("asked")

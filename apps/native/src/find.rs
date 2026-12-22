@@ -32,7 +32,7 @@ const PLACES: [(&str, Page); 7] = [
     ("Scheduled", Page::Scheduled),
     ("For later", Page::Later),
     ("Settled", Page::Settled),
-    ("Settings", Page::Settings),
+    ("Settings", Page::Settings(crate::settings::Part::General)),
 ];
 
 /// Every word typed is somewhere in it, whatever the case.
@@ -163,7 +163,7 @@ mod tests {
         assert_eq!(a.find.as_ref().unwrap().hits.len(), 2, "an answer to an older question is dropped");
         a.find.as_mut().unwrap().q = rune::TextEdit::new("sett");
         a.look_up();
-        assert!(a.find.as_ref().unwrap().hits.iter().any(|h| h.to == Page::Settings));
+        assert!(a.find.as_ref().unwrap().hits.iter().any(|h| matches!(h.to, Page::Settings(_))));
         assert!(has(&[], "anything"));
     }
 }

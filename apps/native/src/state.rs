@@ -15,6 +15,7 @@ use wisp_sync::client::State as Conn;
 use wisp_view::model::{Tasks, Transcript, s};
 use wisp_view::sections::{Section, project_of_row};
 
+use crate::beside::take_in;
 use crate::clock::{self, Back, back_at};
 use crate::compose::{Extra, File, Place, lower};
 use crate::crew::Form;
@@ -58,7 +59,7 @@ pub enum Page {
     Scheduled,
     Later,
     Settled,
-    Settings,
+    Settings(crate::settings::Part),
 }
 
 /// Which small list is open over the prompt box.
@@ -73,6 +74,8 @@ pub enum Pop {
     Team,
     When,
     Issue,
+    /// what it works until, and who says so
+    Goal,
 }
 
 #[derive(Debug, Clone)]
@@ -152,6 +155,10 @@ pub struct App {
     pub page: Page,
     pub open: Option<Transcript>,
     pub turns: Vec<Turn>,
+    /// a side discussion in the panel
+    pub beside: Option<crate::beside::Seat>,
+    /// the window has room for one page at a time
+    pub narrow: std::cell::Cell<bool>,
     pub panel: Panel,
     /// the open task's shell, and the app it runs
     pub shell: Option<crate::term::Term>,
@@ -191,6 +198,8 @@ pub struct App {
     pub form: Option<Form>,
     pub plans: Vec<Value>,
     pub settings: Vec<Value>,
+    /// each setting's row, as the wisp keeps it
+    pub conf: BTreeMap<String, Value>,
     pub setting_q: TextEdit,
     /// the settings being typed into
     pub typing: BTreeMap<String, TextEdit>,
@@ -198,6 +207,10 @@ pub struct App {
     pub issues_say: String,
     pub find: Option<Find>,
     pub ask: Option<crate::menus::Ask>,
+    /// a form over the page
+    pub sheet: Option<crate::desk::Sheet>,
+    /// what the pages asked the wisp for
+    pub reads: BTreeMap<String, crate::desk::Read>,
     /// what an open task's next messages run on, once picked: its agent, model and effort
     pub runs: BTreeMap<String, Pick>,
     pub suggest: Option<crate::suggest::Suggest>,
@@ -211,6 +224,12 @@ pub struct App {
     /// its project was set, by you or from your last task
     pub picked: bool,
     pub pop: Option<Pop>,
+    /// what's typed to find something in it
+    pub pop_q: TextEdit,
+    /// the agent whose models it shows
+    pub pop_agent: String,
+    /// its longer half is open
+    pub pop_more: bool,
     /// one draft per place (a task's id, or "" for a new one): switching tasks keeps what you typed
     pub drafts: BTreeMap<String, TextEdit>,
     pub files: BTreeMap<String, Vec<File>>,
@@ -233,7 +252,7 @@ pub struct App {
 }
 
 #[derive(Debug, Default)]
-enum Dirty {
+pub enum Dirty {
     #[default]
     No,
     Turns(BTreeSet<String>),
@@ -241,7 +260,7 @@ enum Dirty {
 }
 
 impl Dirty {
-    fn turn(&mut self, id: String) {
+    pub fn turn(&mut self, id: String) {
         match self {
             Self::No => *self = Self::Turns(BTreeSet::from([id])),
             Self::Turns(t) => {
@@ -297,6 +316,14 @@ impl App {
 
     pub fn with(link: Link) -> Self {
         Self {
+            beside: None,
+            conf: BTreeMap::new(),
+            pop_q: TextEdit::new(""),
+            pop_agent: String::new(),
+            pop_more: false,
+            sheet: None,
+            reads: BTreeMap::new(),
+            narrow: std::cell::Cell::new(false),
             link,
             here: crate::here::Here::new(crate::here::HOME),
             notify: false,
@@ -416,18 +443,10 @@ impl App {
             self.drawer = false;
             return;
         }
+        self.leave_beside();
         let turns = std::mem::take(&mut self.turns);
-        if let Some(mut t) = self.open.take() {
-            let link = self.on(&t.task).clone();
-            link.watch(format!("session:{}", t.task), false);
-            if t.has_stubs() {
-                link.watch(format!("session:{}/all", t.task), false);
-            }
-            t.live = None;
-            self.kept.push((t, turns));
-            if self.kept.len() > KEPT {
-                self.kept.remove(0);
-            }
+        if let Some(t) = self.open.take() {
+            self.put_by(t, turns);
         }
         self.dirty = Dirty::No;
         self.end_design();
@@ -443,6 +462,7 @@ impl App {
         self.form = None;
         self.find = None;
         self.ask = None;
+        self.sheet = None;
         self.suggest = None;
         self.drawer = false;
         if let Page::Member(id) = &page {
@@ -454,15 +474,12 @@ impl App {
                 self.link.cmd("crew.graph", json!({}), For::Hands);
             }
             Page::Scheduled => self.link.cmd("later.plans", json!({}), For::Plans),
-            Page::Settings => self.link.cmd("settings.list", json!({}), For::Settings),
+            Page::Settings(p) => self.open_part(*p),
             _ => {}
         }
         if let Page::Task(id) = &page {
             self.on(id).watch(format!("session:{id}"), true);
-            let (open, turns) = match self.kept.iter().position(|(t, _)| t.task == *id) {
-                Some(i) => self.kept.remove(i),
-                None => (Transcript::new(id), Vec::new()),
-            };
+            let (open, turns) = self.from_kept(id);
             (self.open, self.turns) = (Some(open), turns);
             self.drafts.entry(id.clone()).or_insert_with(|| TextEdit::new(""));
             if self.task(id).is_some_and(|t| t.get("unread").and_then(Value::as_bool) == Some(true)) {
@@ -470,6 +487,27 @@ impl App {
             }
         }
         self.page = page;
+    }
+
+    /// Stops hearing of a task and keeps it as it was.
+    pub fn put_by(&mut self, mut t: Transcript, turns: Vec<Turn>) {
+        let link = self.on(&t.task).clone();
+        link.watch(format!("session:{}", t.task), false);
+        if t.has_stubs() {
+            link.watch(format!("session:{}/all", t.task), false);
+        }
+        t.live = None;
+        self.kept.push((t, turns));
+        if self.kept.len() > KEPT {
+            self.kept.remove(0);
+        }
+    }
+
+    pub fn from_kept(&mut self, id: &str) -> (Transcript, Vec<Turn>) {
+        match self.kept.iter().position(|(t, _)| t.task == *id) {
+            Some(i) => self.kept.remove(i),
+            None => (Transcript::new(id), Vec::new()),
+        }
     }
 
     /// Everything that came since the last frame. True: something to draw.
@@ -490,6 +528,8 @@ impl App {
                     // asked each time it's back: what they say may have changed while it was away
                     if c == Conn::Live && self.conn != Conn::Live {
                         self.link.cmd("runtime.agents", json!({}), For::Agents);
+                        self.link.cmd("settings.list", json!({}), For::Settings);
+                        self.ask_declared("project");
                         self.link.cmd("crew.list", json!({}), For::Crew);
                         self.link.cmd("machines.list", json!({}), For::Machines);
                     }
@@ -504,6 +544,7 @@ impl App {
                     }
                     "config" => {
                         self.tasks.fold_task_order(Some(&rows), &[]);
+                        self.conf = rows.iter().filter(|r| r.e == "setting").map(|r| (r.id.clone(), r.v.clone())).collect();
                         self.notify = rows.iter().any(|r| r.e == "setting" && r.id == NOTIFY && on(&r.v));
                         self.tasks.projects.fold_on(None, Some(rows), Vec::new());
                         list = true;
@@ -512,20 +553,22 @@ impl App {
                         let t = t.strip_prefix("session:").unwrap_or(t);
                         let (id, all) = t.strip_suffix("/all").map_or((t, false), |x| (x, true));
                         let link = self.on(id).clone();
-                        if let Some(o) = self.open.as_mut().filter(|o| o.task == id) {
+                        let seat = self.beside.as_mut().map(|b| (&mut b.t, &mut b.dirty));
+                        let main = self.open.as_mut().map(|o| (o, &mut self.dirty));
+                        if let Some((o, dirty)) = main.into_iter().chain(seat).find(|x| x.0.task == id) {
                             o.snapshot(rows);
                             // the first look is the latest turns; the older ones' answers and steps come right after,
                             // once: from there the window's own news keeps them current
                             if all || o.has_stubs() {
                                 link.watch(format!("session:{id}/all"), !all);
                             }
-                            self.dirty = Dirty::All;
+                            *dirty = Dirty::All;
                         }
                     }
                 },
                 News::Ops(ops) => list |= self.ops(ops),
                 News::Live(v) => {
-                    if let Some(o) = self.open.as_mut() {
+                    for o in self.open.iter_mut().chain(self.beside.as_mut().map(|b| &mut b.t)) {
                         o.live = LiveText::frames(o.live.take(), &v, &o.task);
                     }
                 }
@@ -543,6 +586,7 @@ impl App {
             }
         }
         self.read_turns();
+        self.check_beside();
         self.read_panel();
         if self.toast.as_ref().is_some_and(|t| t.until <= Instant::now()) {
             self.toast = None;
@@ -589,24 +633,21 @@ impl App {
             for op in config.iter().filter(|o| o.e == "setting" && o.id == NOTIFY) {
                 self.notify = matches!(&op.change, Change::Upsert { v } if on(v));
             }
+            for op in config.iter().filter(|o| o.e == "setting") {
+                if let Change::Upsert { v } = &op.change {
+                    self.conf.insert(op.id.clone(), v.clone());
+                }
+            }
             self.tasks.fold_task_order(None, &config);
             self.tasks.projects.fold_on(None, None, config);
         }
-        if let Some(o) = self.open.as_mut().filter(|_| !mine.is_empty()) {
-            let topic = format!("session:{}", o.task);
-            let mine: Vec<EntityOp> = mine.into_iter().filter(|x| x.topic.as_str() == topic).collect();
-            for op in &mine {
-                match (op.e.as_str(), &op.change) {
-                    ("turn", Change::Del) => self.dirty = Dirty::All,
-                    ("turn", _) => self.dirty.turn(op.id.clone()),
-                    ("event", Change::Upsert { v }) => self.dirty.turn(s(v, "turn_id").to_owned()),
-                    ("event", Change::Append { v }) => v.iter().for_each(|x| self.dirty.turn(s(x, "turn_id").to_owned())),
-                    ("event", _) => self.dirty = Dirty::All,
-                    // the session's own row: its title, its queue. No turn is drawn from it
-                    _ => {}
-                }
+        if !mine.is_empty() {
+            if let Some(o) = &mut self.open {
+                take_in(o, &mut self.dirty, &mine);
             }
-            o.ops(mine);
+            if let Some(b) = &mut self.beside {
+                take_in(&mut b.t, &mut b.dirty, &mine);
+            }
         }
         moved
     }
@@ -673,6 +714,12 @@ impl App {
                     self.go(Page::Task(id.to_owned()));
                 }
             }
+            (For::Read(key), r) => self.read_came(&key, r),
+            (For::Did { cmd, said, again }, r) => self.did(&cmd, said, &again, r),
+            (For::Side, Ok(v)) => {
+                let id = v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")).to_owned();
+                self.open_beside(&id);
+            }
             (For::Sent(id, text), Err(e)) => {
                 let d = self.drafts.entry(id).or_insert_with(|| TextEdit::new(""));
                 if d.text.is_empty() {
@@ -685,7 +732,7 @@ impl App {
                 self.arrange();
                 self.say(e);
             }
-            (For::Created | For::Other, Err(e)) => self.refused(e),
+            (For::Created | For::Side | For::Other, Err(e)) => self.refused(e),
             (why, r) => self.page_came(why, r),
         }
     }
@@ -775,6 +822,9 @@ impl App {
             (For::Settings, Ok(v)) => {
                 if let Some(l) = v.as_array() {
                     self.settings.clone_from(l);
+                    for x in l.iter().filter(|x| !x.get("value").unwrap_or(&Value::Null).is_null()) {
+                        self.conf.insert(s(x, "key").to_owned(), json!({ "value": x["value"] }));
+                    }
                 } else {
                     self.link.cmd("settings.list", json!({}), For::Settings);
                 }
@@ -796,7 +846,7 @@ impl App {
     /// What was changed here before the wisp said no is read again as it is.
     fn refused(&mut self, e: String) {
         match self.page {
-            Page::Settings => self.link.cmd("settings.list", json!({}), For::Settings),
+            Page::Settings(_) => self.link.cmd("settings.list", json!({}), For::Settings),
             Page::Crew | Page::Member(_) => self.link.cmd("crew.list", json!({}), For::Crew),
             _ => {}
         }
@@ -856,27 +906,11 @@ impl App {
 
     /// Reads again only the turns something came for: a step of the last turn costs the same in a long task as in a new one.
     fn read_turns(&mut self) {
-        let dirty = std::mem::take(&mut self.dirty);
-        let Some(o) = &self.open else { return };
-        match dirty {
-            Dirty::No => {}
-            Dirty::All => {
-                let session = o.session();
-                self.turns = o.turns().iter().map(|t| read_turn(&session, t)).collect();
-            }
-            Dirty::Turns(ids) => {
-                let session = o.session();
-                for id in ids {
-                    let Some(t) = o.turn(&id) else { continue };
-                    let turn = read_turn(&session, &t);
-                    if let Some(at) = self.turns.iter().rposition(|x| x.id == id) {
-                        self.turns[at] = turn;
-                    } else {
-                        let at = self.turns.partition_point(|x| x.idx <= turn.idx);
-                        self.turns.insert(at, turn);
-                    }
-                }
-            }
+        if let Some(o) = &self.open {
+            reread(o, &mut self.turns, &mut self.dirty);
+        }
+        if let Some(b) = &mut self.beside {
+            reread(&b.t, &mut b.turns, &mut b.dirty);
         }
     }
 
@@ -1007,6 +1041,30 @@ impl App {
         let name = a.map_or_else(|| agent.to_owned(), |a| a.name.clone());
         let m = a.and_then(|a| a.models.iter().find(|m| m.0 == model && !m.0.is_empty())).map_or_else(|| model.to_owned(), |m| m.1.clone());
         (name, m)
+    }
+}
+
+/// Reads a task's turns again: only the ones something came for.
+fn reread(o: &Transcript, turns: &mut Vec<Turn>, dirty: &mut Dirty) {
+    match std::mem::take(dirty) {
+        Dirty::No => {}
+        Dirty::All => {
+            let session = o.session();
+            *turns = o.turns().iter().map(|t| read_turn(&session, t)).collect();
+        }
+        Dirty::Turns(ids) => {
+            let session = o.session();
+            for id in ids {
+                let Some(t) = o.turn(&id) else { continue };
+                let turn = read_turn(&session, &t);
+                if let Some(at) = turns.iter().rposition(|x| x.id == id) {
+                    turns[at] = turn;
+                } else {
+                    let at = turns.partition_point(|x| x.idx <= turn.idx);
+                    turns.insert(at, turn);
+                }
+            }
+        }
     }
 }
 

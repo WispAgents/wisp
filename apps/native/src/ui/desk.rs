@@ -1,0 +1,222 @@
+//! The form over a page, and the lines every settings-like page is made of.
+
+use rune::{El, col, el, row, text, text_input};
+
+use super::{Look, button, words};
+use crate::desk::{Field, Kind, Sheet};
+use crate::state::App;
+use crate::theme;
+
+/// A thing with a name, what's known about it, and what you can do with it at its end.
+pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El>, l: &Look) -> El {
+    let mut names = col().grow(1.0).min_w(0.0).child(text(title.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate());
+    if !under.is_empty() {
+        names = names.child(text(under.to_owned()).font(theme::ROW).color(l.t.mut_).wrap().max_lines(2).w_full());
+    }
+    row()
+        .key(format!("line-{key}"))
+        .w_full()
+        .px(12.0)
+        .mx(-12.0)
+        .py(10.0)
+        .gap(13.0)
+        .center_y()
+        .radius(10.0)
+        .hover_fill(l.t.up)
+        .children(mark)
+        .child(names)
+        .children(right.into_iter().map(|x| x.shrink_by(0.0)))
+}
+
+/// A plain sentence where a list would be.
+pub fn quiet(say: &str, l: &Look) -> El {
+    words("quiet", say, theme::ROW, l.t.mut_).py(10.0)
+}
+
+/// Something small to press at the end of a line.
+pub fn act(key: &str, name: &str, l: &Look) -> El {
+    text(name.to_owned())
+        .key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .font(theme::ROW)
+        .color(l.t.mut_)
+        .px(9.0)
+        .py(6.0)
+        .radius(8.0)
+        .hover_fill(l.t.hov)
+        .nowrap()
+}
+
+/// A section with something to press beside its name.
+pub fn part(title: &str, right: Vec<El>, rows: Vec<El>, l: &Look) -> El {
+    col()
+        .key(title.to_owned())
+        .w_full()
+        .mt(30.0)
+        .child(
+            row()
+                .w_full()
+                .min_h(32.0)
+                .gap(6.0)
+                .center_y()
+                .child(text(title.to_owned()).font(theme::SMALL_B).color(l.t.mut_).grow(1.0))
+                .children(right),
+        )
+        .children(rows)
+}
+
+/// How much of something is gone, as a bar.
+pub fn meter(part_gone: f32, l: &Look) -> El {
+    let p = part_gone.clamp(0.0, 1.0);
+    let c = if p >= 0.9 {
+        l.t.bad
+    } else if p >= 0.7 {
+        l.t.ask
+    } else {
+        l.t.run
+    };
+    el().w_full().h(6.0).radius(3.0).fill(l.t.line).child(el().w_frac(p).h(6.0).radius(3.0).fill(c))
+}
+
+pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
+    let mut c = col().key("sheet-in").w_full().gap(16.0);
+    if !s.note.is_empty() {
+        c = c.child(words("note", s.note.clone(), theme::ROW, l.t.mut_).selectable(true));
+    }
+    if !s.code.is_empty() {
+        c = c.child(
+            text(s.code.clone())
+                .key("code")
+                .font(theme::CODE)
+                .color(l.t.ink)
+                .wrap()
+                .w_full()
+                .selectable(true)
+                .px(12.0)
+                .py(9.0)
+                .radius(8.0)
+                .fill(l.t.up),
+        );
+    }
+    for (i, f) in s.fields.iter().enumerate().filter(|(_, f)| s.asks(f)) {
+        c = c.child(one(i, f, l));
+    }
+    let go = if s.danger {
+        super::pressable("sheet-go", &s.go, true, l).fill(l.t.bad).child(text(s.go.clone()).font(theme::ROW_B).color(l.t.bg))
+    } else {
+        button("sheet-go", if s.busy { "One moment" } else { &s.go }, true, l)
+    };
+    let foot = row()
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(text(s.bad.clone()).key("sheet-bad").font(theme::ROW).color(l.t.bad).wrap().grow(1.0).min_w(0.0).max_lines(4))
+        .children((!s.go.is_empty()).then(|| button("sheet-no", "Cancel", false, l).on_press(|s: &mut App| s.sheet = None)))
+        .child(if s.go.is_empty() {
+            button("sheet-no", "Close", false, l).on_press(|s: &mut App| s.sheet = None)
+        } else {
+            go.on_press(|s: &mut App| s.send_sheet())
+        });
+    let _ = app;
+    let card = col()
+        .key("sheet")
+        .role("dialog")
+        .label(s.title.clone())
+        .w(if s.fields.is_empty() { 440.0 } else { 520.0 })
+        .max_w(l.width - 32.0)
+        .max_h(l.height - 80.0)
+        .radius(14.0)
+        .fill(l.t.bg)
+        .border(1.0, l.t.line)
+        .shadow(16.0, 60.0, l.t.shade)
+        .hit()
+        .child(text(s.title.clone()).font(theme::HEAD).color(l.t.ink).wrap().w_full().px(22.0).pt(20.0).pb(12.0))
+        .child(col().key("sheet-body").w_full().shrink().min_h(0.0).px(22.0).scroll(rune::ScrollSpec::default()).child(c))
+        .child(foot.px(22.0).pt(14.0).pb(20.0));
+    el().key("sheet-over")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .child(
+            el().key("sheet-veil")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(rune::Color::BLACK.alpha(0.3))
+                .cursor(rune::Cursor::Default)
+                .on_press(|s: &mut App| {
+                    // words typed into a form aren't lost to a press beside it
+                    if s.sheet.as_ref().is_some_and(|x| x.fields.is_empty()) {
+                        s.sheet = None;
+                    }
+                }),
+        )
+        .child(card)
+}
+
+fn at(s: &mut App, i: usize) -> Option<&mut Field> {
+    s.sheet.as_mut().and_then(|x| x.fields.get_mut(i))
+}
+
+fn one(i: usize, f: &Field, l: &Look) -> El {
+    let key = format!("f-{}", f.id);
+    if f.kind == Kind::Switch {
+        return row()
+            .w_full()
+            .gap(20.0)
+            .center_y()
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .child(text(f.name.clone()).font(theme::ROW).color(l.t.ink))
+                    .children((!f.hint.is_empty()).then(|| words("hint", f.hint.clone(), theme::SMALL, l.t.mut_))),
+            )
+            .child(super::settings::switch(&key, &f.name, f.on, l).on_press(move |s: &mut App| {
+                if let Some(f) = at(s, i) {
+                    f.on = !f.on;
+                }
+            }));
+    }
+    let c = col().key(format!("w-{}", f.id)).w_full().gap(6.0).child(text(f.name.clone()).font(theme::SMALL_B).color(l.t.mut_));
+    if let Kind::Pick(list) = &f.kind {
+        let mut r = row().w_full().flex_wrap().gap(4.0);
+        for (v, name) in list {
+            let (on, v2) = (*v == f.text.text, v.clone());
+            r = r.child(
+                text(name.clone())
+                    .key(format!("{key}-{v}"))
+                    .role("radio")
+                    .focusable(true)
+                    .font(theme::SMALL_B)
+                    .color(if on { l.t.bg } else { l.t.mut_ })
+                    .px(10.0)
+                    .py(6.0)
+                    .radius(7.0)
+                    .fill(if on { l.t.ink } else { l.t.up })
+                    .nowrap()
+                    .on_press(move |s: &mut App| {
+                        if let Some(f) = at(s, i) {
+                            f.text = rune::TextEdit::new(&v2);
+                        }
+                    }),
+            );
+        }
+        return c.child(r).children((!f.hint.is_empty()).then(|| words("hint", f.hint.clone(), theme::SMALL, l.t.mut_)));
+    }
+    let many = matches!(f.kind, Kind::Area | Kind::List);
+    let mut t = text_input(&f.text, theme::ROW)
+        .key(key)
+        .label(f.name.clone())
+        .placeholder(f.hint.clone(), l.t.mut_)
+        .color(l.t.ink)
+        .w_full()
+        .on_edit_opt(move |s: &mut App| at(s, i).map(|f| &mut f.text));
+    t = if many { t.wrap().min_h(80.0).max_h(260.0) } else { t.single_line().on_submit(|s: &mut App, _: &mut rune::Tx| s.send_sheet()) };
+    if f.kind == Kind::Secret {
+        t = t.secure();
+    }
+    c.child(el().w_full().px(12.0).py(9.0).radius(9.0).fill(l.t.up).child(t))
+}

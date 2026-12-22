@@ -113,7 +113,10 @@ pub fn view(app: &App, l: &Look) -> El {
                 .on_press(|s: &mut App| s.go(Page::Settled)),
         )
         .child(el().grow(1.0))
-        .child(icon_button("go-settings", &icons::GEAR, "Settings", l).on_press(|s: &mut App| s.go(Page::Settings)))
+        .child(
+            icon_button("go-settings", &icons::GEAR, "Settings", l)
+                .on_press(|s: &mut App| s.go(Page::Settings(crate::settings::Part::General))),
+        )
         .child(icon_button("theme", &icons::SUN, "Light or dark", l).on_press({
             let dark = l.t.dark;
             move |s: &mut App| {

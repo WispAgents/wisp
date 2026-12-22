@@ -42,7 +42,7 @@ pub fn view(app: &App, l: &Look) -> El {
             let mark = match &h.to {
                 Page::Task(id) => app.task(id).map_or_else(|| super::mark(l.t.line), |t| dot(t, l)),
                 Page::Member(id) => app.member(id).map_or_else(el, |m| super::crew::face(m, 18.0)),
-                Page::Settings => ic(&icons::GEAR, 15.0, l.t.mut_),
+                Page::Settings(_) => ic(&icons::GEAR, 15.0, l.t.mut_),
                 Page::Home => ic(&icons::HOME, 15.0, l.t.mut_),
                 Page::New => ic(&icons::EDIT, 15.0, l.t.mut_),
                 _ => ic(&icons::CHEV, 13.0, l.t.mut_),

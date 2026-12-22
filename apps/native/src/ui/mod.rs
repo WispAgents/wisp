@@ -3,11 +3,14 @@
 pub mod ask;
 pub mod blocks;
 pub mod crew;
+pub mod desk;
 pub mod find;
 pub mod here;
 pub mod home;
 pub mod lists;
 pub mod panel;
+pub mod parts;
+pub mod picker;
 pub mod pics;
 pub mod preview;
 pub mod prompt;
@@ -70,6 +73,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     cx.press_cursor(rune::Cursor::Pointer);
     let (width, height) = cx.window_size();
     let phone = width < PHONE;
+    app.narrow.set(phone);
     let [top, _, bottom, _] = cx.safe_area();
     let t = Theme::of(app.dark.unwrap_or_else(|| cx.system_dark()));
     let side = if phone || app.side_shut() { 0.0 } else { side::wide(app) };
@@ -87,14 +91,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         bottom: bottom.max(cx.keyboard_inset()),
     };
     let page = match &app.page {
-        p if !app.loaded && *p != Page::Settings => here::view(app, &look),
+        p if !app.loaded && !matches!(p, Page::Settings(_)) => here::view(app, &look),
         Page::Home => home::view(app, &look),
         Page::New => home::new_task(app, &look),
         Page::Task(id) => task::view(app, id, &look),
         Page::Crew => crew::view(app, &look),
         Page::Member(id) => crew::member(app, id, &look),
         Page::Scheduled => lists::scheduled(app, &look),
-        Page::Settings => settings::view(app, &look),
+        Page::Settings(p) => settings::view(app, *p, &look),
         Page::Later => lists::later(app, &look),
         Page::Settled => lists::settled(app, &look),
     };
@@ -127,6 +131,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         );
         root = root.child(side::view(app, &look).absolute(0.0, 0.0));
     }
+    if let Some(p) = app.pop {
+        root = root.child(scrim(App::close_pop)).child(picker::view(app, p, &look));
+    } else if let Some(x) = &app.suggest {
+        root = root.child(picker::offered(x, &look));
+    }
     if let Some(id) = &app.back {
         root = root.child(scrim(|s: &mut App| s.back = None)).child(back_menu(id, &look));
     }
@@ -135,6 +144,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     if let Some(a) = &app.ask {
         root = root.child(ask::view(app, a, &look));
+    }
+    if let Some(x) = &app.sheet {
+        root = root.child(desk::view(app, x, &look));
     }
     if let Some(k) = &app.zoom {
         root = root.child(pics::whole(app, k, &look));
