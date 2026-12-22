@@ -59,7 +59,7 @@ impl App {
     /// Reads the plans for Home, when what's there is old.
     pub fn look_spare(&mut self) {
         let now = now_ms();
-        if self.spared.0 + OLD > now || self.agents.is_empty() || self.conf.get("budget.spareCard").is_some_and(|v| off(v)) {
+        if self.spared.0 + OLD > now || self.agents.is_empty() || self.conf.get("budget.spareCard").is_some_and(off) {
             return;
         }
         self.spared.0 = now;
@@ -71,7 +71,7 @@ impl App {
     /// The two that reset first, without the ones you put away and the agent you've picked already.
     #[must_use]
     pub fn spare(&self) -> Vec<Spare> {
-        if self.conf.get("budget.spareCard").is_some_and(|v| off(v)) {
+        if self.conf.get("budget.spareCard").is_some_and(off) {
             return Vec::new();
         }
         let now = now_ms();

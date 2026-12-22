@@ -45,6 +45,7 @@ pub mod remarks;
 pub mod review;
 pub mod saved;
 pub mod seek;
+pub mod sender;
 pub mod settings;
 pub mod setup;
 pub mod share;

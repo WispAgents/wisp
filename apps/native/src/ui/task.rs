@@ -337,13 +337,16 @@ fn beside_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
 }
 
 fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
+    if let Some(line) = super::sender::folded(app, id, turn, l) {
+        return line;
+    }
     let (of, task) = (turn.id.clone(), id.to_owned());
     let mut c = col()
         .key(format!("turn-{}", turn.id))
         .w_full()
         .mt(14.0)
         .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.turn_menu(&task, &of, None, at, tx))
-        .child(asked(app, id, turn, l));
+        .child(super::sender::view(app, id, turn, l).unwrap_or_else(|| asked(app, id, turn, l)));
     // words of the page's own task can be spoken about; the one beside has no place for comments to wait
     if app.draft_key() == id && !matches!(turn.status.as_str(), "running" | "queued") {
         let me = turn.id.clone();
@@ -470,6 +473,9 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let time = if turn.by.at > 0 { crate::clock::said(turn.by.at, crate::state::now_ms()) } else { String::new() };
     if turn.idx == 0 {
         by.extend(app.task(id).and_then(super::autopick::picked));
+    }
+    if let crate::sender::Who::By(way) = &turn.who {
+        by.push(way.clone());
     }
     by.push(time);
     by.retain(|x| !x.is_empty());

@@ -136,6 +136,7 @@ pub struct Turn {
     pub id: String,
     pub idx: i64,
     pub prompt: String,
+    pub who: crate::sender::Who,
     pub by: By,
     pub status: String,
     /// its steps as rows, worked out when it first comes on screen: opening a long task reads only what you see
@@ -1497,10 +1498,12 @@ fn reread(o: &Transcript, turns: &mut Vec<Turn>, dirty: &mut Dirty) {
 fn read_turn(session: &Value, t: &Value) -> Turn {
     let pick = |k: &str| if s(t, k).is_empty() { s(session, k).to_owned() } else { s(t, k).to_owned() };
     let started = t.get("started_at").and_then(Value::as_i64).unwrap_or(0);
+    let (who, prompt) = crate::sender::of(t);
     Turn {
         id: s(t, "id").to_owned(),
         idx: t.get("idx").and_then(Value::as_i64).unwrap_or(0),
-        prompt: s(t, "prompt").to_owned(),
+        prompt,
+        who,
         by: By { agent: pick("agent"), model: pick("model"), at: started },
         status: s(t, "status").to_owned(),
         took: t.get("ended_at").and_then(Value::as_i64).map(|e| e - started).filter(|n| *n > 0 && started > 0),
