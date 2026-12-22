@@ -30,6 +30,19 @@ RUN echo "harnesses as of ${HARNESSES_AT}" \
  && npm install -g @anthropic-ai/claude-code@latest @openai/codex@latest @github/copilot@latest && npm cache clean --force \
  && claude --version && codex --version && copilot --version
 
+# Copilot's npm package is one binary that unpacks itself (~330 MB a version) into ~/.cache/copilot/pkg on its first run,
+# whatever COPILOT_AUTO_UPDATE says, and never removes an old version. wisp's detection alone starts it, so every sandbox
+# would hold a second copy.
+# So unpack it here, once, and have this `copilot` run that copy (COPILOT_CLI_DIST_DIR). A wrapper, not an ENV:
+# a newer Copilot someone installs in their home keeps its own files.
+RUN COPILOT_PKG_CACHE_HOME=/opt/copilot copilot --version \
+ && ln -s /opt/copilot/pkg/*/* /opt/copilot/dist && test -r /opt/copilot/dist/index.js && chmod -R a+rX /opt/copilot \
+ && loader="$(readlink -f /usr/local/bin/copilot)" && rm /usr/local/bin/copilot \
+ && printf '#!/bin/sh\nCOPILOT_CLI_DIST_DIR=/opt/copilot/dist exec %s "$@"\n' "$loader" > /usr/local/bin/copilot \
+ && chmod 755 /usr/local/bin/copilot \
+ && mkdir /tmp/copilot-home && HOME=/tmp/copilot-home copilot --version \
+ && test ! -e /tmp/copilot-home/.cache/copilot/pkg && rm -rf /tmp/copilot-home
+
 ARG OPENCODE_VERSION=2.4.1
 RUN arch="$(dpkg --print-architecture | sed 's/amd64/x64/')" && f="opencode-linux-${arch}.tar.gz" && cd /tmp \
  && curl -fsSLO "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/${f}" \

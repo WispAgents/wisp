@@ -13,6 +13,22 @@ set -eu
 IMAGE=wisp-grid-user
 DEPLOY=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
+# What the last run couldn't prune: an image a box was still running then stays (6 GB, and its cache with it) until
+# someone prunes again, so do it before the build needs the room. The live image and the layers it shares are kept.
+docker image prune -f >/dev/null
+docker builder prune -f >/dev/null
+
+# A build needs ~10 GB beside the live image. On a nearly full disk it would take the last of it, and then every box and
+# grid.db fail to write (2026-12-18, 2026-12-19): keep the current image, fail the unit and say what fills the disk.
+NEED_GB=15
+FREE_GB=$(df -Pk "$DEPLOY" | awk 'NR==2 {print int($4 / 1048576)}')
+if [ "$FREE_GB" -lt "$NEED_GB" ]; then
+  echo "low disk: $FREE_GB GB free, a refresh needs $NEED_GB GB; boxes keep the current image. The biggest folders (MB):" >&2
+  du -xm --max-depth=2 /var/lib/wisp-grid-boxes /var/lib/containerd 2>/dev/null | sort -rn | head -12 >&2 || true
+  exit 1
+fi
+echo "$FREE_GB GB free"
+
 # the build context the Dockerfile expects (repo-relative COPY paths), from the deploy folder alone
 CTX=$(mktemp -d /tmp/wisp-harnesses.XXXXXX)
 HOME_DIR=$(mktemp -d /tmp/wisp-harnesses-home.XXXXXX)
@@ -22,6 +38,7 @@ cp -r "$DEPLOY" "$CTX/apps/grid/deploy"
 
 # the wisp the boxes run now: a harness refresh never changes it (a wisp release goes out through deploy.sh)
 WISP=$(docker run --rm --entrypoint wisp "$IMAGE" --version | awk '{print $NF}')
+[ -n "$WISP" ] || { echo "the live image's wisp didn't answer --version; boxes keep the current one" >&2; exit 1; }
 
 # the newest opencode release (vX.Y.Z, not a pre-release, nor a side project's tag like process-daemon-v0.6.0)
 OPENCODE=$(curl -fsSL "https://api.github.com/repos/anomalyco/opencode/releases?per_page=40" | python3 -c '
