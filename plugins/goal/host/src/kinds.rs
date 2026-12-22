@@ -158,7 +158,7 @@ impl ResourceKind for GoalKind {
 pub fn register(s: &mut Setup) -> (Defaults, Named) {
     let info = KindInfo::new("goal", "goals", "wisp.goal", schema_of::<GoalSpec>())
         .order(35)
-        .names(wisp_resources_api::Names::new("judges[]", "agent"));
+        .names(wisp_resources_api::Names::new("judges[]", "agent").or("crew"));
     let inner = Arc::new(StoredKind::new(info, s.ctx()));
     let d: Defaults = Arc::default();
     let named: Named = Arc::default();

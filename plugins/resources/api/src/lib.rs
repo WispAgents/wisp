@@ -149,7 +149,8 @@ pub struct KindInfo {
 /// `connectors[]` (each item), `members.*.agent` (each value's `agent`), `team[].crew`. Only strings are names: an inline
 /// object (`judges: [{ harness: codex }]`), a URL, a path, a `${…}` left unevaluated or one of `skip` (an event word
 /// beside trigger names) is never checked. `acyclic`: these names may not loop back to where they start (a crew member
-/// who delegates to one who delegates back). Additive (2026-11-20, ADR-0111).
+/// who delegates to one who delegates back). Additive (2026-11-20, ADR-0111). `or`: other kinds whose names do as well
+/// (a goal's judge is an agent or a crew member). Additive (2026-12-22).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Names {
     pub field: String,
@@ -158,12 +159,20 @@ pub struct Names {
     pub skip: Vec<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub acyclic: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub or: Vec<String>,
 }
 
 impl Names {
     #[must_use]
     pub fn new(field: &str, kind: &str) -> Self {
-        Self { field: field.into(), kind: kind.into(), skip: Vec::new(), acyclic: false }
+        Self { field: field.into(), kind: kind.into(), skip: Vec::new(), acyclic: false, or: Vec::new() }
+    }
+    /// Another kind whose names this field takes as well.
+    #[must_use]
+    pub fn or(mut self, kind: &str) -> Self {
+        self.or.push(kind.into());
+        self
     }
     /// Words in this field that aren't names (`finished` among a notification's trigger names).
     #[must_use]
@@ -390,6 +399,11 @@ pub trait ResourceKind: Send + Sync {
     /// `auto` as well as a declared agent, a machine field `this`. The plan takes them as declared. Additive
     /// (2026-11-20, ADR-0111).
     fn also_named<'a>(&'a self, _call: &'a Call) -> BoxFuture<'a, Vec<String>> {
+        Box::pin(async { Vec::new() })
+    }
+    /// What stands for one of this kind's resources without being its name or offered as one: a crew member's id, which the
+    /// apps send. Read where a field takes the kind besides its own ([`Names::or`]). Additive (2026-12-22).
+    fn known_by<'a>(&'a self, _call: &'a Call) -> BoxFuture<'a, Vec<String>> {
         Box::pin(async { Vec::new() })
     }
     /// The op in plain words, for the trust prompt ("lets Telegram chat 123 start tasks").

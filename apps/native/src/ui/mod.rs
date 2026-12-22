@@ -213,7 +213,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         // a page is there at once: by itself everything new would fade in over what it replaces
         .instant_changes()
         // a file dropped or pasted anywhere goes with the prompt that's open
-        .on_drop_files(|s: &mut App, paths: &[std::path::PathBuf], _: &mut rune::Tx| s.attach_paths(paths))
+        .on_drop_files(|s: &mut App, paths: &[std::path::PathBuf], _: &mut rune::Tx| {
+            s.dropping = 0;
+            s.attach_paths(paths);
+        })
+        .on_drop_hover(|s: &mut App, over: bool, tx: &mut rune::Tx| {
+            s.dropping = if over { tx.drag_paths().map_or(1, <[_]>::len) } else { 0 }
+        })
         .on_paste_content(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| {
             s.pasted(c);
         });
@@ -272,10 +278,18 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if let Some(k) = &app.zoom {
         root = root.child(pics::whole(app, k, &look));
     }
-    if let Some(toast) = &app.toast {
-        root = root.child(toast_view(toast, docked(app, &look), &look));
+    root.children(said(app, &look))
+}
+
+/// What the app says over the page: where files held over the window would go, else what just happened.
+fn said(app: &App, l: &Look) -> Option<El> {
+    if app.dropping == 0 {
+        return app.toast.as_ref().map(|t| toast_view(t, docked(app, l), app.pop.is_some(), l));
     }
-    root
+    let what = if app.dropping == 1 { "it" } else { "them" };
+    let text =
+        if app.page == Page::Stuff { format!("Drop {what} to keep in My Stuff") } else { format!("Drop {what} to send with your message") };
+    Some(toast_view(&crate::state::Toast { text, undo: None, until: std::time::Instant::now() }, docked(app, l), false, l))
 }
 
 /// The card that's open over the page.
@@ -350,7 +364,7 @@ fn docked(app: &App, l: &Look) -> bool {
         && !(app.panel.tab.is_some() && (l.phone || panel::wide(app, l.width - l.side)))
 }
 
-fn toast_view(toast: &crate::state::Toast, docked: bool, l: &Look) -> El {
+fn toast_view(toast: &crate::state::Toast, docked: bool, over: bool, l: &Look) -> El {
     let mut r = row()
         .key("toast")
         .role("status")
@@ -367,18 +381,14 @@ fn toast_view(toast: &crate::state::Toast, docked: bool, l: &Look) -> El {
     if toast.undo.is_some() {
         r = r.child(text("Undo").key("undo").role("button").font(theme::ROW_B).color(l.t.bg).on_press(App::undo));
     }
-    if docked {
+    if docked && !over {
         return r.motion(Spring::new(0.25, 0.0)).anchored("dock", rune::Side::Top, rune::Align::Center, 10.0);
     }
-    row()
-        .key("toast-place")
-        .absolute(l.side, l.height - 250.0 - l.bottom)
-        .w(l.width - l.side)
-        .h(100.0)
-        .justify_center()
-        .items_end()
-        .child(r.motion(Spring::new(0.25, 0.0)))
-        .animated_changes()
+    // under an open box its buttons are where this would be: then it's up at the top
+    let (y, up) = if over { (l.top + 12.0, true) } else { (l.height - 250.0 - l.bottom, false) };
+    let place = row().key("toast-place").absolute(l.side, y).w(l.width - l.side).h(100.0).justify_center();
+    let place = if up { place.items_start() } else { place.items_end() };
+    place.child(r.motion(Spring::new(0.25, 0.0))).animated_changes()
 }
 
 #[must_use]

@@ -145,6 +145,9 @@ async fn dangling(
         if (r.name != "default" && names.iter().any(|n| **n == r.name)) || more.contains(&r.name) {
             continue;
         }
+        if named_elsewhere(ks, call, &r, &names_after).await {
+            continue;
+        }
         let section = find(ks, &r.kind).map_or_else(|| r.kind.clone(), |k| k.info().section);
         let names: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
         let more: Vec<&str> = more.iter().map(String::as_str).collect();
@@ -154,6 +157,29 @@ async fn dangling(
         }
     }
     out
+}
+
+/// Whether what `r` names is one of the other kinds its field takes ([`wisp_resources_api::Names::or`]): a goal's judge
+/// that is a crew member, not an agent.
+async fn named_elsewhere(
+    ks: &[Arc<dyn ResourceKind>],
+    call: &Call,
+    r: &wisp_resources_api::Ref,
+    names_after: &std::collections::BTreeMap<String, Vec<String>>,
+) -> bool {
+    let fields = ks.iter().flat_map(|k| k.info().names);
+    let or: BTreeSet<String> = fields.filter(|n| n.kind == r.kind && n.field == r.field).flat_map(|n| n.or).collect();
+    for kind in &or {
+        let Some(k) = find(ks, kind) else { continue };
+        let named = match names_after.get(kind) {
+            Some(names) => names.contains(&r.name),
+            None => k.read(call).await.is_ok_and(|rs| rs.iter().any(|x| x.name == r.name)),
+        };
+        if named || k.known_by(call).await.contains(&r.name) {
+            return true;
+        }
+    }
+    false
 }
 
 /// What `info.names` finds in `r`'s spec, as references ([`wisp_resources_api::Names`], ADR-0111).
@@ -619,7 +645,8 @@ async fn rename_references(
     let mut n = 0;
     for k in ks {
         let info = k.info();
-        let fields: Vec<&wisp_resources_api::Names> = info.names.iter().filter(|x| x.kind == kind).collect();
+        let fields: Vec<&wisp_resources_api::Names> =
+            info.names.iter().filter(|x| x.kind == kind || x.or.iter().any(|o| o == kind)).collect();
         if fields.is_empty() {
             continue;
         }

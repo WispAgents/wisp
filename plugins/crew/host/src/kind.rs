@@ -24,7 +24,11 @@ impl CrewKind {
             .names(Names::new("wakes[].crew", "crew"))
             .names(Names::new("wakes[].agent", "agent"))
             .names(Names::new("wakes[].project", "project"));
-        Self(CrudKind::new::<CrewSpec>(info, ctx, "crew.list", "crew.create", "crew.update", "crew.remove"))
+        Self(CrudKind::new::<CrewSpec>(info, ctx, "crew.list", "crew.create", "crew.update", "crew.remove").also_named(
+            "crew.list",
+            "id",
+            &[],
+        ))
     }
 }
 
@@ -59,6 +63,10 @@ impl ResourceKind for CrewKind {
     }
     fn apply<'a>(&'a self, call: &'a Call, op: &'a Op) -> BoxFuture<'a, Result<()>> {
         self.0.apply(call, op)
+    }
+    /// A member's id: the apps name one by it, which a rename doesn't change.
+    fn known_by<'a>(&'a self, call: &'a Call) -> BoxFuture<'a, Vec<String>> {
+        ResourceKind::also_named(&self.0, call)
     }
     /// A schedule or a wake the crew would refuse is said by `wisp validate`, `diff` and `apply --dry-run`, not only
     /// half-way through an apply.

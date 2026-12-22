@@ -347,6 +347,8 @@ pub struct App {
     pub keys_of: Option<(String, String)>,
     /// the name asked about in a file
     pub hint: String,
+    /// how many files are held over the window, about to be let go
+    pub dropping: usize,
     /// what the pages asked the wisp for
     pub reads: BTreeMap<String, crate::desk::Read>,
     /// what an open task's next messages run on, once picked: its agent, model and effort
@@ -522,6 +524,7 @@ impl App {
             adding: None,
             keys_of: None,
             hint: String::new(),
+            dropping: 0,
             conf: BTreeMap::new(),
             pop_q: TextEdit::new(""),
             pop_agent: String::new(),
