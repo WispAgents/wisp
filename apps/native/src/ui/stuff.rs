@@ -262,7 +262,12 @@ fn picture(app: &App, it: &Value, w: f32, h: f32, l: &Look) -> El {
     };
     if let Some(key) = shot {
         match app.pics.get(&key) {
-            Some(Pic::Here(i)) if i.error().is_none() => return el().size(w, h).pixels_fit(i.pixels(), SurfaceFit::Fill),
+            Some(Pic::Here(i)) if i.error().is_none() => {
+                return el().size(w, h).child(el().size(w, h).pixels_fit(i.pixels(), SurfaceFit::Fill)).child(
+                    // a white picture has an edge on a white page
+                    el().absolute(0.0, 0.0).size(w, h).radius(10.0).border(1.0, l.t.line),
+                );
+            }
             Some(Pic::Here(_) | Pic::Gone(_)) => {}
             _ => {
                 return el().key("pic").size(w, h).on_visible(move |s: &mut App, on, _: &mut rune::Tx| {

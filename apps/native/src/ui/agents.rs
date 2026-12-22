@@ -139,14 +139,14 @@ fn agent(app: &App, a: &Value, l: &Look) -> El {
                 .center_y()
                 .child(
                     text(format!(
-                        "Its program changed {}, but not its version",
+                        "Its program changed {} without an update",
                         if when == "now" { "just now".to_owned() } else { format!("{when} ago") }
                     ))
                     .font(theme::ROW)
                     .color(l.t.ask)
                     .shrink()
                     .min_w(0.0)
-                    .truncate(),
+                    .wrap(),
                 )
                 .child(act(&format!("trust-{id}"), "I trust it", l).on_press(move |s: &mut App| {
                     s.act("accounts.watch.trust", serde_json::json!({ "agent": me }), "Trusted", &["accounts"]);

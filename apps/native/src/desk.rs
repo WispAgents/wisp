@@ -43,6 +43,8 @@ pub struct Field {
     pub id: String,
     pub name: String,
     pub hint: String,
+    /// said under it, whatever is typed
+    pub under: String,
     pub kind: Kind,
     pub text: TextEdit,
     pub on: bool,
@@ -89,6 +91,7 @@ pub fn field(id: &str, name: &str, kind: Kind) -> Field {
         id: id.to_owned(),
         name: name.to_owned(),
         hint: String::new(),
+        under: String::new(),
         kind,
         text: TextEdit::new(""),
         on: false,
@@ -98,6 +101,11 @@ pub fn field(id: &str, name: &str, kind: Kind) -> Field {
 }
 
 impl Field {
+    #[must_use]
+    pub fn under(mut self, h: &str) -> Self {
+        h.clone_into(&mut self.under);
+        self
+    }
     #[must_use]
     pub fn hint(mut self, h: &str) -> Self {
         h.clone_into(&mut self.hint);

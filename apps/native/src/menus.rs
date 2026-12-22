@@ -98,7 +98,7 @@ impl App {
             m = m.item(item("stop", "Stop"));
         }
         if away {
-            m = m.item(item("back", if sec == Section::Later { "Bring back" } else { "Reopen" }));
+            m = m.item(item("back", "Bring back"));
         } else {
             let later = BACKS
                 .iter()

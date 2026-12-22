@@ -64,6 +64,8 @@ impl Callbacks for Asked {
     }
 }
 
+const BUSY: &str = "Something is open in the shell. Close it first.";
+
 pub struct Term {
     pub kind: Kind,
     pub task: String,
@@ -302,7 +304,7 @@ impl App {
         let id = self.draft_key().to_owned();
         if let Some(t) = self.shell.as_ref().filter(|t| t.task == id && t.started && !t.ended) {
             if t.screen().alternate_screen() {
-                return self.say("Something is open in the shell. Close it first.".to_owned());
+                return self.say(BUSY.to_owned());
             }
             let key = t.key;
             self.show(Some(Tab::Shell));
@@ -339,10 +341,6 @@ impl App {
                 self.on(&task).follow(format!("/api/sessions/{task}/{kind}"), key, stop);
                 // its room may have changed while it started
                 self.tell_size();
-                if kind == "shell" && self.to_run.as_ref().is_some_and(|r| r.0 == task) {
-                    let cmd = self.to_run.take().map_or_else(String::new, |r| r.1);
-                    self.type_in(key, &format!("{cmd}\r"));
-                }
             }
             Err(e) => {
                 t.ended = true;
@@ -355,8 +353,19 @@ impl App {
         let Some(t) = self.by_key(key) else { return };
         let answer = t.take(said);
         let run = t.kind == Kind::Run;
+        // once the shell has drawn its prompt: before that it would show the words twice
+        let up = t.kind == Kind::Shell && !t.screen().contents().trim().is_empty();
+        let task = t.task.clone();
         if !answer.is_empty() {
             self.type_in(key, &answer);
+        }
+        if up && self.to_run.as_ref().is_some_and(|r| r.0 == task) {
+            let cmd = self.to_run.take().map_or_else(String::new, |r| r.1);
+            if self.by_key(key).is_some_and(|t| t.screen().alternate_screen()) {
+                self.say(BUSY.to_owned());
+            } else {
+                self.type_in(key, &format!("{cmd}\r"));
+            }
         }
         if run {
             self.run_said();

@@ -16,8 +16,22 @@ const NARROW: f32 = 300.0;
 pub fn view(app: &App, group: &str, l: &Look) -> El {
     let runs = app.runs_of(group);
     let pad = if l.phone { 18.0 } else { 32.0 };
+    let first = runs.first().map(|t| s(t, "id").to_owned());
     let page = |inner: El| {
-        col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(
+        let head = header(None, None, Vec::new(), &if first.is_some() { l.led() } else { *l });
+        let head = match first.clone().filter(|_| !l.phone) {
+            Some(id) => row()
+                .w_full()
+                .pl(10.0 + l.inset())
+                .center_y()
+                .child(
+                    super::icon_button("back", &icons::BACK, "Back to the task", l)
+                        .on_press(move |s: &mut App| s.go(Page::Task(id.clone()))),
+                )
+                .child(head.shrink()),
+            None => head,
+        };
+        col().w_full().h_full().child(head).child(
             col()
                 .key("versus")
                 .grow(1.0)

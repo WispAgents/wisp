@@ -356,6 +356,18 @@ impl App {
         self.on(id).cmd("runtime.queue.order", json!({ "id": id, "order": order }), For::Other);
     }
 
+    /// Dropped on another: before it, or after.
+    pub fn land_queued(&mut self, id: &str, item: &str, on: &str, after: bool) {
+        let Some(o) = self.open_of(id) else { return };
+        let was: Vec<String> = o.queue().into_iter().map(|q| q.0).collect();
+        let mut order: Vec<String> = was.iter().filter(|x| *x != item).cloned().collect();
+        let Some(at) = order.iter().position(|x| x == on) else { return };
+        order.insert(at + usize::from(after), item.to_owned());
+        if order != was {
+            self.on(id).cmd("runtime.queue.order", json!({ "id": id, "order": order }), For::Other);
+        }
+    }
+
     pub fn edit_queued(&mut self, id: &str, item: &str, words: &str, tx: &mut Tx) {
         use crate::desk::{Kind, Sheet, field};
         let (id, item) = (id.to_owned(), item.to_owned());

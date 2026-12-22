@@ -1,7 +1,7 @@
 //! The prompt's rarer lists: several agents on one job, one job done two ways, more folders; and the lines over the
 //! box: a send your plan's limit stopped, and what the agent gets next.
 
-use rune::{El, col, row, text};
+use rune::{El, col, el, row, text};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
@@ -164,9 +164,50 @@ pub fn queue(app: &App, id: &str, l: &Look) -> Vec<El> {
             (_, 0) => "Next",
             _ => "Then",
         };
-        v.push(waiting(item, said, mark, id, l));
+        let one = waiting(item, said, mark, id, l);
+        v.push(if list.len() > 1 { moves(app, id, item, said, one, l) } else { one });
     }
     v
+}
+
+/// One in hand, over the others.
+struct Held(String);
+
+/// Dragged over another, it goes there: a line shows where.
+fn moves(app: &App, id: &str, item: &str, said: &str, r: El, l: &Look) -> El {
+    const H: f32 = 38.0;
+    let (me, on, over, to) = (item.to_owned(), item.to_owned(), item.to_owned(), item.to_owned());
+    let (task, look, words) = (id.to_owned(), *l, super::home::first_line(&crate::suggest::decoded(said)));
+    let mut r = r
+        .draggable(move |_: &App| Some(rune::DragPayload::new(Held(me.clone()))))
+        .drag_preview(move |_: &App| {
+            row()
+                .h(34.0)
+                .max_w(280.0)
+                .px(12.0)
+                .center_y()
+                .radius(8.0)
+                .fill(look.t.bg)
+                .border(1.0, look.t.line)
+                .shadow(4.0, 16.0, look.t.shade)
+                .child(text(words.clone()).font(theme::ROW).color(look.t.ink).truncate())
+        })
+        .accepts_payload(move |_: &App, p: &rune::DragPayload| p.downcast_ref::<Held>().is_some_and(|x| x.0 != on))
+        .on_payload_hover(move |s: &mut App, p: &rune::PayloadHover, _: &mut rune::Tx| {
+            s.over = p.point().map(|at| (over.clone(), at.y > H / 2.0));
+        })
+        .on_payload_drop(move |s: &mut App, p: &rune::DragPayload, at: rune::PointerEvent, _: &mut rune::Tx| {
+            s.over = None;
+            if let Some(x) = p.downcast_ref::<Held>() {
+                s.land_queued(&task, &x.0, &to, at.y > H / 2.0);
+            }
+        })
+        .on_payload_drag_end(|s: &mut App, _: rune::PayloadDragOutcome, _: &mut rune::Tx| s.over = None);
+    if let Some((_, after)) = app.over.as_ref().filter(|x| x.0 == item) {
+        let y = if *after { H - 1.0 } else { -1.0 };
+        r = r.child(el().key("lands").absolute(12.0, y).w((l.col - 24.0).min(l.width - l.side - 60.0)).h(2.0).radius(1.0).fill(l.t.run));
+    }
+    r
 }
 
 fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
@@ -192,19 +233,20 @@ fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
         .radius(9.0)
         .hover_fill(l.t.hov)
         .hover_group()
+        // the whole line, so it can be picked up by its words too
+        .role("button")
+        .label("Change it")
+        .on_press(change)
         .on_secondary_press(open)
         .child(text(mark.to_owned()).font(theme::SMALL_B).color(l.t.mut_).w(34.0).shrink_by(0.0))
         .child(
             text(super::home::first_line(&crate::suggest::decoded(said)))
                 .key("change")
-                .role("button")
-                .help("Change it")
                 .font(theme::ROW)
                 .color(l.t.ink)
                 .grow(1.0)
                 .min_w(0.0)
-                .truncate()
-                .on_press(change),
+                .truncate(),
         )
         .child(
             super::desk::act("now", "Send now", l)

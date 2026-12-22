@@ -69,12 +69,14 @@ impl App {
         let on = if down { ids.get(at + 1) } else { at.checked_sub(1).and_then(|i| ids.get(i)) };
         if let Some(on) = on.cloned() {
             self.land(id, &on, down);
+            self.reveal = Some(format!("tasks/{id}"));
         }
     }
 
     pub fn lead(&mut self, id: &str) {
         if let Some(first) = self.beside_it(id).first().filter(|x| *x != id).cloned() {
             self.land(id, &first, false);
+            self.reveal = Some(format!("tasks/{id}"));
         }
     }
 
@@ -82,6 +84,7 @@ impl App {
     pub fn unmoved(&mut self, id: &str) {
         let order = self.tasks.order.iter().filter(|x| *x != id).cloned().collect();
         self.keep_order(order);
+        self.reveal = Some(format!("tasks/{id}"));
     }
 }
 

@@ -7,6 +7,7 @@ use wisp_view::model::s;
 use super::desk::{act, few, line, part, quiet};
 use super::parts::note;
 use super::{Look, button, icon_button};
+use crate::compose::lower;
 use crate::icons;
 use crate::state::{App, now_ms};
 
@@ -177,11 +178,23 @@ fn item(x: &Value, l: &Look) -> El {
             _ => {}
         });
     });
+    if l.phone {
+        return line(&to, None, title, &stands, vec![note(&big, l), more], l);
+    }
     line(&to, None, title, s(x, "branch"), vec![note(&stands, l).color(c), row().w(64.0).justify_end().child(note(&big, l)), more], l)
+}
+
+/// A folder's name without the number wisp gave it: "web-01a29b88..." was a copy of web.
+fn copy_of(name: &str) -> String {
+    match name.rsplit_once('-') {
+        Some((of, n)) if n.len() >= 16 && n.chars().all(|c| c.is_ascii_hexdigit()) => format!("A copy of {of}"),
+        _ => name.to_owned(),
+    }
 }
 
 fn leftover(x: &Value, l: &Look) -> El {
     let name = s(x, "name").to_owned();
+    let title = copy_of(&name);
     let only = x.get("only").and_then(Value::as_u64);
     let says = match only {
         None => "Can't tell what it holds".to_owned(),
@@ -190,28 +203,38 @@ fn leftover(x: &Value, l: &Look) -> El {
     };
     let used = super::ago(x.get("usedAt").and_then(Value::as_i64).unwrap_or(0));
     let ask = name.clone();
-    let off = icon_button("off", &icons::X, &format!("Remove {name}"), l).on_press(move |s: &mut App| {
+    let shown = title.clone();
+    let off = icon_button("off", &icons::X, &format!("Remove {title}"), l).on_press(move |s: &mut App| {
         let lost = match only {
             Some(0) => String::new(),
             Some(n) => format!(" Its {} go with it.", many(usize::try_from(n).unwrap_or(0), "uncommitted file", "uncommitted files")),
             None => " wisp can't read what's in it.".to_owned(),
         };
         let name = ask.clone();
-        s.sure(&format!("Remove {ask}?"), &format!("No task uses it, so nothing brings it back.{lost}"), "Remove", move |s| {
+        s.sure(&format!("Remove {}?", lower(&shown)), &format!("No task uses it, so nothing brings it back.{lost}"), "Remove", move |s| {
             s.act("worktrees.clean", json!({ "leftovers": [name], "force": only != Some(0) }), "Removing it", &AGAIN);
         });
     });
     let big = bytes(x, "size").map_or_default(size);
-    line(&name, None, &name, &format!("{says}, last used {used}"), vec![note(&big, l), off], l)
+    line(
+        &name,
+        None,
+        &title,
+        &format!("{says}, last used {}", if used == "now" { used } else { format!("{used} ago") }),
+        vec![note(&big, l), off],
+        l,
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{many, size};
+    use super::{copy_of, many, size};
 
     #[test]
     fn sizes_and_counts_read_as_people_say_them() {
         assert_eq!([size(243_650_560.0), size(9_400_000_000.0), size(512.0), size(1500.0)], ["244 MB", "9.4 GB", "512 B", "1.5 KB"]);
+        assert_eq!(copy_of("web-01a29b8898557254b0624f309817744e"), "A copy of web");
+        assert_eq!(copy_of("web-scout-check-in"), "web-scout-check-in");
         assert_eq!([many(1, "day", "days"), many(3, "day", "days")], ["1 day", "3 days"]);
     }
 }

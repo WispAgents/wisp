@@ -43,7 +43,10 @@ impl App {
             return match rank(t) {
                 Doing::Asks => (Doing::Asks, Some(id), crate::ui::home::asks(t)),
                 Doing::Works => (Doing::Works, Some(id), if line("live").is_empty() { "Starting".to_owned() } else { line("live") }),
-                d => (d, Some(id), if line("preview").is_empty() { s(t, "title").to_owned() } else { line("preview") }),
+                d => {
+                    let said = if line("preview").is_empty() { s(t, "title").to_owned() } else { line("preview") };
+                    (d, Some(id), format!("{}, {}", said.trim_end_matches('.'), crate::ui::ago(wisp_view::model::updated(t))))
+                }
             };
         }
         if m.get("paused") == Some(&Value::Bool(true)) {

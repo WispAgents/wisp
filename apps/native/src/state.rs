@@ -385,7 +385,7 @@ pub struct App {
     pub down: crate::outage::Down,
     pub watch: Option<crate::watch::Watch>,
     /// tasks that wait for a secret, and its name
-    pub wants: BTreeMap<String, String>,
+    pub wants: BTreeMap<String, Value>,
     /// 1Password, open to pick a field
     pub picking: Option<crate::vault::Picking>,
     /// how often each task's agent had opened its page when you last looked
@@ -1233,15 +1233,18 @@ impl App {
     pub fn say(&mut self, text: String) {
         // a refusal by its code: what it means, in words
         let text = if text == crate::launch::HOLD { "Its plan is past the limit you set, so nothing was sent".to_owned() } else { text };
-        self.toast(text, None);
+        self.toast(&text, None);
     }
 
     /// Says it, with an Undo that does this.
     pub fn undoable(&mut self, text: &str, back: impl Fn(&mut Self) + 'static) {
-        self.toast(text.to_owned(), Some(Undo::Do(std::rc::Rc::new(back))));
+        self.toast(text, Some(Undo::Do(std::rc::Rc::new(back))));
     }
 
-    fn toast(&mut self, text: String, undo: Option<Undo>) {
+    fn toast(&mut self, text: &str, undo: Option<Undo>) {
+        // a wisp's refusals begin in lower case
+        let mut c = text.chars();
+        let text = c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect());
         self.toast = Some(Toast { text, undo, until: Instant::now() + TOAST });
         self.link.wake_in(TOAST.as_secs());
     }
@@ -1330,7 +1333,7 @@ impl App {
         // on to the one its foot names; with no room for that name, Home says what's next
         let next = if self.narrow.get() { None } else { crate::ui::home::needs(self).first().map(|x| x.0.clone()) };
         self.on(id).cmd(cmd, args, For::Moved(id.to_owned(), Box::new(was.clone())));
-        self.toast(said.to_owned(), Some(Undo::Task(id.to_owned(), was)));
+        self.toast(said, Some(Undo::Task(id.to_owned(), was)));
         self.back = None;
         if self.page == Page::Task(id.to_owned()) {
             self.go(next.map_or(Page::Home, Page::Task));
@@ -1449,7 +1452,7 @@ impl App {
             }
         }
         self.arrange();
-        self.say(if parked { "Back on Home" } else { "Reopened" }.to_owned());
+        self.say(if parked { "Back on Home" } else { "Back in the list" }.to_owned());
     }
 
     /// Every finished task away at once.

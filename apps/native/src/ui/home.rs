@@ -82,7 +82,9 @@ pub fn view(app: &App, l: &Look) -> El {
     let (stop, done): (Vec<_>, Vec<_>) = done.into_iter().partition(|(_, t)| halted_by_you(t));
     let wait: Vec<_> = of(Section::Scheduled).into_iter().filter(|(_, t)| to_merge(t).is_none()).collect();
     let mut c = col().w_full();
-    if app.loaded {
+    if app.loaded && app.tasks.rows.is_empty() {
+        c = c.child(first(app, l));
+    } else if app.loaded {
         c = c.child(words("line", sentence(ask.len(), work.len()), theme::TITLE, l.t.ink));
         let sub: Vec<String> = [(work.len(), "working"), (wait.len(), "waiting"), (done.len(), "finished"), (stop.len(), "stopped")]
             .iter()
@@ -124,6 +126,57 @@ pub fn view(app: &App, l: &Look) -> El {
         Vec::new(),
         l,
     ))
+}
+
+/// Before the first task: what this is, and a few to begin with.
+fn first(app: &App, l: &Look) -> El {
+    let named = !app.pick.project.is_empty();
+    let starts: [(&str, &str); 3] = if named {
+        [
+            ("Explain this project", "Explain what this project does, how it's laid out and how to run it."),
+            ("Fix one bug", "Find one real bug in this project, fix it, and show me how you know it's fixed."),
+            ("Test what isn't", "Find the most important code here that has no test, and test it."),
+        ]
+    } else {
+        [
+            ("Make a small page", "Make a one-page website with a clock on it, and show it to me."),
+            ("Look something up", "Compare three ways to back up my photos, and say which you'd pick."),
+            ("Set up a project", "Start a new project for a small command-line tool, and ask me what it should do."),
+        ]
+    };
+    col()
+        .key("first")
+        .w_full()
+        .child(words("line", "What should get done?", theme::TITLE, l.t.ink))
+        .child(
+            words("sub", "Write it below. An agent works on it, and this page says when it needs you.", theme::BODY, l.t.mut_)
+                .mt(4.0)
+                .mb(18.0),
+        )
+        .children(starts.into_iter().enumerate().map(|(i, (name, words))| {
+            row()
+                .key(format!("start-{i}"))
+                .role("button")
+                .label(name)
+                .focusable(true)
+                .px(10.0)
+                .mx(-10.0)
+                .py(9.0)
+                .radius(10.0)
+                .hover_fill(l.t.up)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(text(name).font(theme::ROW_B).color(l.t.ink))
+                        .child(text(words).font(theme::ROW).color(l.t.mut_).wrap().w_full()),
+                )
+                .on_press(move |s: &mut App, tx: &mut rune::Tx| {
+                    s.write(words);
+                    tx.focus("prompt", false);
+                })
+        }))
 }
 
 /// What's over, the newest first, with a way to put all of it away.
@@ -417,6 +470,8 @@ pub fn halted(app: &App, t: &Value) -> Option<String> {
 pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let ready = to_merge(t);
     let said = ready.as_ref().map_or_else(|| halted(app, t).unwrap_or_else(|| asks(t)), |i| format!("#{} is ready to merge", i.number));
+    let secret = app.wants.get(id).filter(|_| ready.is_none());
+    let said = secret.map_or(said, |r| format!("{} asks for {}", app.named(s(t, "agent"), "").0, s(r, "name")));
     let go = id.to_owned();
     let mark = if ready.is_some() { super::mark(l.t.ask) } else { dot(t, l) };
     let head = col()
@@ -439,7 +494,22 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
         .on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
     let mut card = col().key(format!("ask-{id}")).w_full().px(18.0).py(15.0).gap(13.0).radius(14.0).fill(l.t.up).child(head);
     let ask = t.pointer("/ext/wisp.runtime/ask").filter(|a| !a.is_null());
-    if let Some(a) = ask {
+    if let Some(r) = secret {
+        let (yes, no, ask, r) = (id.to_owned(), id.to_owned(), s(r, "id").to_owned(), r.clone());
+        let why = s(&r, "reason").to_owned();
+        card = card.children((!why.is_empty()).then(|| words("why", why, theme::ROW, l.t.mut_).max_lines(3))).child(
+            row()
+                .gap(8.0)
+                .child(
+                    button(&format!("give-{id}"), "Answer", true, l)
+                        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.answer_secret(&yes, &r, tx)),
+                )
+                .child(button("refuse", "Don't", false, l).fill(l.t.line).on_press(move |s: &mut App| {
+                    s.refuse_secret(&no, &ask);
+                    s.wants(&no, None);
+                })),
+        );
+    } else if let Some(a) = ask {
         let options: Vec<String> = super::task::options_of(a);
         if !options.is_empty() {
             card = card.child(super::task::answers(app, id, Some(s(a, "id")), &options, l));
@@ -505,7 +575,6 @@ fn alike(app: &App, why: &str, list: &[(&String, &Value)], l: &Look) -> El {
             .role("button")
             .label(s(t, "title").to_owned())
             .focusable(true)
-            .w_full()
             .h(34.0)
             .px(10.0)
             .mx(-10.0)

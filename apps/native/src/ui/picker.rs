@@ -454,12 +454,16 @@ fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon
 
 /// How hard it thinks: the levels of the agent picked, one of them on.
 fn thinking(app: &App, id: Option<&str>, now: &crate::state::Pick, l: &Look) -> Option<El> {
-    let of = if app.pop_agent == now.agent { now.agent.as_str() } else { return None };
+    // looking at another one: a level picks that agent with it
+    let look = crate::state::Pick { agent: app.pop_agent.clone(), model: String::new(), effort: String::new(), ..now.clone() };
+    let picked = app.pop_agent == now.agent;
+    let now = if picked { now } else { &look };
+    let of = now.agent.as_str();
     let a = app.agents.iter().find(|a| a.id == of).filter(|a| !a.efforts.is_empty())?;
     let each = std::iter::once(String::new()).chain(a.efforts.iter().cloned()).map(|e| {
         let (id, now) = (id.map(str::to_owned), now.clone());
         let name = if e.is_empty() { "Default".to_owned() } else { effort_name(&e) };
-        one_of(format!("think-{e}"), name, now.effort == e, l)
+        one_of(format!("think-{e}"), name, picked && now.effort == e, l)
             .on_press(move |s: &mut App| s.run_on(id.as_deref(), &now.agent, &now.model, &e))
     });
     Some(choice("Thinking", "levels", each.collect(), l).key("thinking"))
@@ -715,7 +719,14 @@ fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
     let one =
         |i: &'static Icon, key: &str, name: &str, says: &str, on: bool| with_icon((i, l.t.mut_), option(key, name, Some(says), on, l));
     let mut rows = vec![
-        one(&icons::CLIP, "add-files", "Attach files", "Or drop them on the window", false).on_press(|s: &mut App, tx: &mut rune::Tx| {
+        one(
+            &icons::CLIP,
+            "add-files",
+            "Attach files",
+            if l.phone { "Pictures, or anything it should read" } else { "Or drop them on the window" },
+            false,
+        )
+        .on_press(|s: &mut App, tx: &mut rune::Tx| {
             s.pop = None;
             pick_files(tx);
         }),

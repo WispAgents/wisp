@@ -305,6 +305,7 @@ fn escape(s: &mut App) -> bool {
         () if s.panel.wide => s.panel.wide = false,
         () if s.panel.tab.is_some() => s.show(None),
         () if s.drawer => s.drawer = false,
+        () if s.leave_versus() => {}
         () if s.page != Page::Home && !s.solo => s.go(Page::Home),
         () => return false,
     }

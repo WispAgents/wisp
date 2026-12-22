@@ -11,6 +11,8 @@ use crate::state::{App, Page};
 
 /// How long a letter waits for a second one.
 const SECOND: Duration = Duration::from_millis(170);
+/// As long as a slow writer takes over one.
+const SLOW: Duration = Duration::from_millis(400);
 /// How long what's typed after them is still sent on to the box.
 const WRITES: Duration = Duration::from_millis(400);
 
@@ -19,8 +21,30 @@ const WRITES: Duration = Duration::from_millis(400);
 pub struct Held {
     key: String,
     at: Instant,
+    then: Then,
+}
+
+/// Where a loose letter is.
+#[derive(Debug, Clone, PartialEq)]
+enum Then {
+    /// to be seen whether another follows
+    Waits,
     /// a message was begun: what comes before the box has the keyboard goes to it
-    writes: bool,
+    Writes,
+    /// it did what it does, from this page: another right after it says it was a slow writer's first letter
+    Did(Page, Option<Tab>),
+}
+
+impl Held {
+    /// How long it waits. What can't be taken back waits out a slow writer; the rest answers sooner, and is taken back.
+    fn waits(&self, mine: &BTreeMap<String, String>) -> Duration {
+        match does(mine, &self.key).map(|k| k.what) {
+            Some(Do::New | Do::Rename | Do::Menu | Do::Ship | Do::Pr | Do::Terminal | Do::Again | Do::Fork | Do::First | Do::Unmoved) => {
+                SLOW
+            }
+            _ => SECOND,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,44 +206,72 @@ impl App {
     /// message, begun without pressing the box first, so a letter waits a moment to see whether another follows.
     pub fn loose_letter(&mut self, typed: &str, tx: &mut Tx) -> bool {
         let letter = typed.chars().all(char::is_alphabetic) && !typed.is_empty();
+        // the ones pressed again and again to walk the list answer at once
+        let walks = matches!(does(&self.keys, typed).map(|k| k.what), Some(Do::Up | Do::Down));
         match self.held.take() {
             // the box has the keyboard from the next frame on: what comes before that is the message's too
-            Some(h) if h.at.elapsed() < if h.writes { WRITES } else { SECOND } && (letter || h.writes) => {
-                let first = if h.writes { "" } else { h.key.as_str() };
-                self.begin(&format!("{first}{typed}"), tx);
+            Some(h) if h.then == Then::Writes && h.at.elapsed() < WRITES => {
+                self.begin(typed, tx);
                 return true;
             }
-            Some(h) if !h.writes => {
+            Some(h) if h.then == Then::Waits => {
+                if letter && h.at.elapsed() < h.waits(&self.keys) {
+                    self.begin(&format!("{}{typed}", h.key), tx);
+                    return true;
+                }
                 self.press_key(&h.key, tx);
+            }
+            Some(h) if letter && !walks && h.key != typed && h.at.elapsed() < SLOW => {
+                if let Then::Did(from, tab) = h.then {
+                    self.take_back(&h.key, from, tab);
+                    self.begin(&format!("{}{typed}", h.key), tx);
+                    return true;
+                }
             }
             _ => {}
         }
-        // the ones pressed again and again to walk the list answer at once
-        let walks = matches!(does(&self.keys, typed).map(|k| k.what), Some(Do::Up | Do::Down));
         if !letter || walks || !self.writes_here() {
             return self.press_key(typed, tx);
         }
-        self.held = Some(Held { key: typed.to_owned(), at: Instant::now(), writes: false });
-        self.link.wake_ms(SECOND.as_millis().try_into().unwrap_or(200) + 5);
+        let h = Held { key: typed.to_owned(), at: Instant::now(), then: Then::Waits };
+        self.link.wake_ms(h.waits(&self.keys).as_millis().try_into().unwrap_or(200) + 5);
+        self.held = Some(h);
         true
     }
 
     /// The letter nothing followed: what it does, or the first of a message when it does nothing.
     pub fn letter_due(&mut self, tx: &mut Tx) -> bool {
-        if !self.held.as_ref().is_some_and(|h| !h.writes && h.at.elapsed() >= SECOND) {
+        if !self.held.as_ref().is_some_and(|h| h.then == Then::Waits && h.at.elapsed() >= h.waits(&self.keys)) {
             return false;
         }
         let Some(h) = self.held.take() else { return false };
-        if !self.press_key(&h.key, tx) {
+        let (from, tab) = (self.page.clone(), self.panel.tab);
+        if self.press_key(&h.key, tx) {
+            self.held = Some(Held { key: h.key, at: Instant::now(), then: Then::Did(from, tab) });
+        } else {
             self.begin(&h.key, tx);
         }
         true
     }
 
+    /// It was a word's first letter: back to the page it was written on, its task as it was.
+    fn take_back(&mut self, key: &str, from: Page, tab: Option<Tab>) {
+        if does(&self.keys, key).is_some_and(|k| k.what == Do::Settle) {
+            self.undo();
+        }
+        self.back = None;
+        if self.page != from {
+            self.go(from);
+        }
+        if self.panel.tab != tab {
+            self.show(tab);
+        }
+    }
+
     fn begin(&mut self, words: &str, tx: &mut Tx) {
         let all = format!("{}{words}", self.draft().map_or("", |d| d.text.as_str()));
         self.write(&all);
-        self.held = Some(Held { key: String::new(), at: Instant::now(), writes: true });
+        self.held = Some(Held { key: String::new(), at: Instant::now(), then: Then::Writes });
         tx.focus("prompt", false);
     }
 

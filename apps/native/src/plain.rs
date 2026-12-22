@@ -7,6 +7,18 @@ use wisp_view::model::s;
 /// What a program ended by a signal says.
 pub const STOPPED: &str = "It was stopped.";
 
+/// A workflow step's title without its ids: "sweep · Try it · try[way=small]" is "sweep · Try it · small".
+#[must_use]
+pub fn step(title: &str) -> Option<String> {
+    let (of, id) = title.rsplit_once(" · ")?;
+    if !of.contains(" · ") || id.contains(char::is_whitespace) && !id.contains('[') {
+        return None;
+    }
+    let Some((_, with)) = id.split_once('[') else { return Some(of.to_owned()) };
+    let each: Vec<&str> = with.trim_end_matches(']').split(", ").map(|x| x.split_once('=').map_or(x, |x| x.1)).collect();
+    Some(format!("{of} · {}", each.join(", ")))
+}
+
 /// The words as you'd read them.
 #[must_use]
 pub fn plain(x: &str) -> String {
@@ -23,6 +35,16 @@ pub fn plain(x: &str) -> String {
         ("What the reviewers said:\nthe reviewer: the reviewer", "the reviewer"),
     ];
     let mut out = SWAPS.iter().fold(x.to_owned(), |o, (from, to)| if o.contains(from) { o.replace(from, to) } else { o });
+    if let Some((a, b)) = out.split_once("retry a step (wisp workflows edit ") {
+        out = format!("{a}try a step again{}", b.split_once(')').map_or("", |x| x.1));
+    }
+    if let Some((a, _)) = out.split_once("; workflows edit {") {
+        out = format!("{a}. Retry a step and it goes on from there");
+    }
+    if matches!(out.as_str(), "stopped" | "the run was stopped") {
+        return "You stopped it".to_owned();
+    }
+    out = out.replace("yes or no\nThe", "yes or no.\nThe");
     if let Some(i) = out.find("API Error: ") {
         out = format!("{}{}", &out[..i], api(&out[i + 11..]));
     }
@@ -64,7 +86,14 @@ fn ended(x: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::plain;
+    use super::{plain, step};
+
+    #[test]
+    fn a_steps_title_has_no_ids() {
+        assert_eq!(step("sweep · Try it · try[way=small]").as_deref(), Some("sweep · Try it · small"));
+        assert_eq!(step("check-links · Fix the links · fix").as_deref(), Some("check-links · Fix the links"));
+        assert_eq!(step("Scout · Check-in"), None);
+    }
 
     #[test]
     fn a_machines_words_are_said_for_a_person() {
@@ -75,6 +104,8 @@ mod tests {
         assert_eq!(plain(said), "The prompt is too long (400). Try less.");
         assert_eq!(plain("API Error: Connection refused"), "Connection refused");
         assert_eq!(plain("claude exited with SIGTERM"), "It was stopped.");
+        let run = "wisp stopped while this ran: retry a step (wisp workflows edit 01a2 --retry <step>) to pick it back up, or run it again";
+        assert_eq!(plain(run), "wisp stopped while this ran: try a step again to pick it back up, or run it again");
         assert_eq!(plain("codex exited with code 1"), "It ended without saying why (code 1).");
         assert_eq!(plain("claude answered without a verdict (MET or NOT MET)"), "claude gave no clear yes or no");
         assert_eq!(plain(r#"No device "ios:FAKE": `list` gives the ids."#), "That phone isn't on this computer any more.");

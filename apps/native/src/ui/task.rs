@@ -34,7 +34,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     let lead = s(t, "parentId").to_owned();
     let under = if let Some(p) = app.task(&lead) {
         format!("helping {}", s(p, "title"))
-    } else if s(t, "branch").is_empty() {
+    } else if s(t, "branch").is_empty() || s(t, "branch").starts_with("wisp/") {
         app.project(t)
     } else {
         format!("{} / {}", app.project(t), s(t, "branch"))
@@ -49,7 +49,25 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         &Look { trail: if app.panel.tab.is_some() { 0.0 } else { l.trail }, ..if lead.is_empty() { *l } else { l.led() } },
     );
     head = super::with_menu(head, id);
-    if !lead.is_empty() && !l.phone {
+    if !lead.is_empty() && l.phone {
+        let to = lead.clone();
+        let whose = app.task(&lead).map_or("another task", |p| s(p, "title")).to_owned();
+        head = col().w_full().child(head).child(
+            row()
+                .key("to-lead")
+                .role("button")
+                .label("Back to the lead")
+                .focusable(true)
+                .w_full()
+                .h(40.0)
+                .px(12.0)
+                .gap(8.0)
+                .center_y()
+                .child(super::ic(&icons::BACK, 16.0, l.t.mut_))
+                .child(text(format!("Helping {whose}")).font(theme::ROW).color(l.t.mut_).truncate().shrink().min_w(0.0))
+                .on_press(move |s: &mut App| s.go(Page::Task(to.clone()))),
+        );
+    } else if !lead.is_empty() {
         head = row()
             .w_full()
             .pl(10.0 + l.inset())
@@ -78,10 +96,10 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     } else {
         mid.children(super::seek::view(app, l)).child(feed).children(latest(app, id, l)).child(foot)
     };
-    if l.phone || app.panel.tab.is_none() {
+    if app.panel.tab.is_none() {
         return mid.w_full();
     }
-    if super::panel::wide(app, room) {
+    if l.phone || super::panel::wide(app, room) {
         return row().w_full().h_full().child(super::panel::view(app, id, room, l));
     }
     row().w_full().h_full().child(mid).child(super::panel::view(app, id, room, l))
@@ -100,7 +118,7 @@ fn latest(app: &App, id: &str, l: &Look) -> Option<El> {
         // out of the way of the words
         row().absolute(0.0, -52.0).w_full().px(12.0).justify_end().child(b)
     } else {
-        row().absolute(0.0, -46.0).w_full().justify_center().child(b)
+        row().absolute(0.0, -46.0).w_full().justify_center().child(row().w_full().max_w(l.col).justify_end().child(b))
     }))
 }
 
@@ -257,6 +275,18 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
         );
     }
     let ended = app.open_of(id).is_some_and(|o| o.running().is_none()) && !working;
+    let asks = app.open_of(id).and_then(wisp_view::model::Transcript::ask).is_some();
+    if ended
+        && !asks
+        && !app.is_trying(id)
+        && app.task(id).is_some_and(|t| {
+            wisp_view::sections::truthy(t, "stopped") && !wisp_view::sections::truthy(t, "queueHeld") && s(t, "state") == "review"
+        })
+    {
+        let me = id.to_owned();
+        c = c
+            .child(row().key("go-on").mt(16.0).child(button("carry-on", "Carry on", true, l).on_press(move |s: &mut App| s.carry_on(&me))));
+    }
     let settles = app
         .task(id)
         .is_some_and(|t| !matches!(Section::of(t), Section::Done | Section::Archived | Section::Later) && s(t, "parentId").is_empty());
@@ -384,6 +414,7 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     let whole = short || says_why || turn.blocks.iter().any(|b| s(b, "type") == "markdown");
     let told = turn.blocks.iter().any(|b| matches!(b.get("type").and_then(serde_json::Value::as_str), Some("files" | "tree" | "diff")));
     let lists = !told && !live && !turn.changes.is_empty();
+    let mut asked = None;
     for r in rows {
         // what it's doing now has one place: over the prompt box, in sight wherever you've scrolled to
         if r.kind == RowKind::Now || lists && r.kind == RowKind::Edits {
@@ -392,6 +423,12 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
         if whole && matches!(r.kind, RowKind::Answer | RowKind::Prose) && is_answer(turn, reducer, r) {
             continue;
         }
+        // the same question again (a check that came to nothing, tried once more) is told once
+        let words = said(reducer, r, turn.took).map(|w| w.text).filter(|w| w.starts_with("Asked you"));
+        if words.is_some() && words == asked {
+            continue;
+        }
+        asked = words.or(asked);
         c = c.child(row_view(app, turn, reducer, r, 0, l));
     }
     c = c.children(super::vault::answered(app, id, turn, l));
@@ -475,6 +512,13 @@ pub fn tokens(n: i64) -> String {
     }
 }
 
+/// About how many lines these words take in a box this wide.
+#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a guess at most
+fn long(words: &str, w: f32) -> usize {
+    let fits = (w / 7.4).max(10.0) as usize;
+    words.lines().map(|x| x.chars().count().div_ceil(fits).max(1)).sum()
+}
+
 fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let on = app.hover.as_deref() == Some(turn.id.as_str());
     let (a, b, d) = (turn.id.clone(), turn.id.clone(), turn.id.clone());
@@ -493,11 +537,24 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     by.retain(|x| !x.is_empty());
     let plain = crate::suggest::decoded(&turn.prompt);
     let (notes, words) = crate::review::comments_in(&plain).or_else(|| crate::pins::notes_in(&plain)).unwrap_or((Vec::new(), &plain));
-    let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap().selectable(true).max_lines(14);
+    let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap().selectable(true);
     let said = crate::seek::plain(words, l.t.dark).into_iter().fold(said, El::text_highlight);
     let side = app.beside.as_ref().is_some_and(|b| b.t.task == id);
     let panel = if l.phone || side || app.panel.tab.is_none() { 0.0 } else { super::panel::width(app, l.width - l.side) };
     let most = (l.col * 0.84).min((l.width - l.side - panel - 48.0) * 0.9);
+    // a very long one opens at a press, so what you asked never hides the answer
+    let long = (long(words, most - 32.0) > 18).then(|| format!("asked:{}", turn.id));
+    let whole = long.as_ref().is_none_or(|k| app.longer.contains(k));
+    let said = if whole { said } else { said.max_lines(14) };
+    let more = long.map(|k| {
+        super::desk::act("whole", if whole { "Show less" } else { "Show all of it" }, l).ml(-9.0).self_start().on_press(
+            move |s: &mut App| {
+                if !s.longer.remove(&k) {
+                    s.longer.insert(k.clone());
+                }
+            },
+        )
+    });
     col()
         .key("asked")
         .w_full()
@@ -515,7 +572,8 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
                         .shrink()
                         .gap(6.0)
                         .children(notes.into_iter().enumerate().map(|(i, x)| note(i, &x, l)))
-                        .children((!words.is_empty()).then_some(said)),
+                        .children((!words.is_empty()).then_some(said))
+                        .children(more),
                 )
                 .on_hover_change(move |s: &mut App, inside: bool, _: &mut rune::Tx| {
                     if inside {
@@ -540,11 +598,12 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
         .child(
             row()
                 .h(24.0)
-                .max_w(l.col)
+                .w_full()
+                .justify_end()
                 .center_y()
                 .px(6.0)
                 .opacity(if on { 1.0 } else { 0.0 })
-                .child(text(by.join(", ")).font(theme::SMALL).color(l.t.mut_).truncate())
+                .child(text(by.join(", ")).font(theme::SMALL).color(l.t.mut_).shrink().min_w(0.0).truncate())
                 .children(Some(super::context::line(&turn.context)).filter(|x| !x.is_empty()).map(|say| {
                     let of = turn.id.clone();
                     super::desk::act("started", &say, l).font(theme::SMALL).on_press(move |s: &mut App| {

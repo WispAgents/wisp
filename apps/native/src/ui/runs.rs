@@ -60,6 +60,7 @@ struct Step<'a> {
 }
 
 fn step(x: Step, l: &Look) -> El {
+    let asks = x.state == "asking";
     let waits = matches!(x.state, "waiting" | "skipped");
     let mut names =
         col().grow(1.0).min_w(0.0).child(text(x.name.clone()).font(theme::ROW_B).color(if waits { l.t.mut_ } else { l.t.ink }).truncate());
@@ -82,13 +83,21 @@ fn step(x: Step, l: &Look) -> El {
         .hover_fill(l.t.up)
         .hover_group()
         .child(open)
-        .children(x.acts.into_iter().map(|a| a.shrink_by(0.0).group_opacity(0.0, 1.0)))
+        .children(x.acts.into_iter().map(|a| {
+            let a = a.shrink_by(0.0);
+            if asks { a } else { a.group_opacity(0.0, 1.0) }
+        }))
         .child(text(x.end).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0).nowrap())
 }
 
 /// How long it took, or has been going; then what it cost.
 fn took(x: &Value) -> String {
-    let time = num(x, "startedAt").map(|a| duration(num(x, "endedAt").unwrap_or_else(now_ms) - a));
+    // one that never said when it ended has no length to tell
+    let end = num(x, "endedAt").or_else(|| (s(x, "state") == "running").then(now_ms));
+    let time = num(x, "startedAt").zip(end).map(|(a, e)| {
+        let ms = e - a;
+        if ms < 1000 { "under a second".to_owned() } else { duration(ms) }
+    });
     let cost = x.get("cost").and_then(Value::as_f64).filter(|c| *c >= 0.005).map(|c| format!("${c:.2}"));
     [time, cost].into_iter().flatten().collect::<Vec<_>>().join(", ")
 }
@@ -190,14 +199,27 @@ impl App {
     }
 }
 
+/// "try[way=fast]: done" as "try, fast: done".
+fn named(sum: &str) -> String {
+    let Some((step, rest)) = sum.split_once("]: ") else { return sum.to_owned() };
+    let Some((step, with)) = step.split_once('[') else { return sum.to_owned() };
+    let each: Vec<&str> = with.split(", ").map(|x| x.split_once('=').map_or(x, |x| x.1)).collect();
+    format!("{step}, {}: {rest}", each.join(", "))
+}
+
 fn why_says(v: &Value) -> String {
     let mut out: Vec<String> = Vec::new();
     for k in ["summary", "warnings"] {
-        out.extend(list(v, k).filter_map(Value::as_str).map(str::to_owned));
+        out.extend(list(v, k).filter_map(Value::as_str).map(crate::plain::plain));
     }
     for x in list(v, "steps") {
-        let why: Vec<&str> = list(x, "reasons").filter_map(Value::as_str).collect();
-        out.push(format!("{}{}", s(x, "summary"), if why.is_empty() { String::new() } else { format!(" ({})", why.join("; ")) }));
+        let sum = s(x, "summary");
+        // what its end already says, and how it was read, tell nobody anything
+        let why: Vec<&str> = list(x, "reasons")
+            .filter_map(Value::as_str)
+            .filter(|w| !sum.contains(w) && !w.starts_with("its output came from") && !w.ends_with(" allowed"))
+            .collect();
+        out.push(format!("{}{}", named(sum), if why.is_empty() { String::new() } else { format!(" ({})", why.join("; ")) }));
     }
     out.join("\n")
 }
@@ -304,7 +326,7 @@ fn flow(app: &App, on: &str, r: &Value, latest: bool, many: bool, l: &Look) -> E
         }
     }
     for n in list(r, "notes").filter_map(Value::as_str) {
-        c = c.child(text(n.to_owned()).font(theme::SMALL).color(l.t.mut_).wrap().px(10.0).pt(4.0));
+        c = c.child(text(crate::plain::plain(n)).font(theme::SMALL).color(l.t.mut_).wrap().px(10.0).pt(4.0));
     }
     c
 }
@@ -428,6 +450,11 @@ fn factory(on: &str, f: &Value, l: &Look) -> El {
             let t = (*t).to_owned();
             act(&format!("nth-{i}"), &format!("Try {}", i + 1), l).on_press(move |s: &mut App| s.go(Page::Task(t.clone())))
         });
+        // what it asks about, before you say yes to it
+        let read = tasks.last().filter(|_| st == "asking").map(|t| {
+            let t = (*t).to_owned();
+            act("station-read", "Read it", l).on_press(move |s: &mut App| s.go(Page::Task(t.clone())))
+        });
         c = c.child(step(
             Step {
                 key: format!("station-{}", s(x, "id")),
@@ -436,7 +463,7 @@ fn factory(on: &str, f: &Value, l: &Look) -> El {
                 says,
                 end: String::new(),
                 task: tasks.last().map(|t| (*t).to_owned()),
-                acts: more.collect(),
+                acts: more.chain(read).collect(),
             },
             l,
         ));

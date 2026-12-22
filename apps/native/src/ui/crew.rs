@@ -337,7 +337,8 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
                 .center_y()
                 .radius(10.0)
                 .hover_fill(l.t.up)
-                .child(text(log_line(x)).font(theme::ROW).color(l.t.mut_).grow(1.0).truncate())
+                .child(ic(&icons::CHECK, 13.0, l.t.mut_))
+                .child(text(format!("One it did, gone since: {}", log_line(x))).font(theme::ROW).color(l.t.mut_).grow(1.0).truncate())
                 .child(text(ago(x.get("at").and_then(Value::as_i64).unwrap_or(0))).font(theme::SMALL).color(l.t.mut_))
                 .on_press(move |s: &mut App| {
                     if !go.is_empty() {

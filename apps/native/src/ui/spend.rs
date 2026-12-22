@@ -192,7 +192,7 @@ fn window(w: &Value, l: &Look) -> El {
     let word = note(&when, l).color(if soon { l.t.ask } else { l.t.mut_ });
     let share = text(pct(used)).font(theme::ROW).color(l.t.ink).nowrap();
     let r = row().key(format!("w-{}", s(w, "id"))).w_full().gap(14.0).center_y();
-    if l.phone {
+    if l.width - l.side < 1000.0 {
         return col()
             .key(format!("w-{}", s(w, "id")))
             .w_full()
@@ -313,10 +313,12 @@ fn spent(app: &App, l: &Look) -> El {
         for x in &list {
             let name = if key == "projects" { s(x, "name").to_owned() } else { runner(app, x) };
             let mut says = vec![count(n(x, "turns"), "turn"), format!("{} tokens", short(n(x, "tokens")))];
-            if let Some(w) = x.get("worked").and_then(Value::as_f64) {
+            // what there is room for; the rest is in the numbers above
+            let roomy = l.width - l.side > 960.0;
+            if let Some(w) = x.get("worked").and_then(Value::as_f64).filter(|_| roomy) {
                 says.push(format!("{w:.0}% worked"));
             }
-            if let Some(m) = x.get("avgMs").and_then(Value::as_f64) {
+            if let Some(m) = x.get("avgMs").and_then(Value::as_f64).filter(|_| roomy) {
                 says.push(format!("{} each", took(m)));
             }
             let sum =

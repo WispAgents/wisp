@@ -275,7 +275,7 @@ impl App {
             .flatten()
             .map(|h| Hit {
                 to: To::Page(Page::Task(s(h, "id").to_owned())),
-                title: s(h, "title").to_owned(),
+                title: crate::plain::step(s(h, "title")).unwrap_or_else(|| s(h, "title").to_owned()),
                 under: around(s(h, "snippet"), q),
             })
             .collect();
@@ -375,6 +375,8 @@ impl App {
 fn around(x: &str, q: &str) -> String {
     let words: Vec<String> = q.to_lowercase().split_whitespace().map(str::to_owned).collect();
     let hit = |l: &str| words.iter().filter_map(|w| l.to_lowercase().find(w)).min();
+    // found in a block an answer holds: the words, not how they're written down
+    let x = if x.contains("\": ") { x.split('"').find(|p| hit(p).is_some()).unwrap_or(x) } else { x };
     let Some((line, at)) = x.lines().find_map(|l| Some((l, hit(l)?))) else { return crate::ui::home::first_line(x) };
     let said = |x: &str| crate::ui::home::first_line(x);
     let before = line.get(..at).map_or(0, |b| b.chars().count());

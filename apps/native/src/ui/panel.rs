@@ -102,7 +102,8 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
     };
     let wide = wide(app, room);
     let edge = if wide { 20.0 + l.inset() } else { 20.0 };
-    let mut bar = row().key("tabs").w_full().h(52.0).pl(edge).pr(12.0 + l.trail).gap(18.0).center_y();
+    let top = if l.phone { l.top } else { 0.0 };
+    let mut bar = row().key("tabs").w_full().h(52.0 + top).pt(top).pl(edge).pr(12.0 + l.trail).gap(18.0).center_y();
     bar = bar.child(one("tab-review", "Review", Tab::Review));
     if !l.phone {
         bar = bar.child(one("tab-preview", "Preview", Tab::Preview));

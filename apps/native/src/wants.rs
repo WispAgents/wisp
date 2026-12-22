@@ -42,19 +42,19 @@ impl App {
         let came = Then::new(move |me: &mut Self, r: Result<Value, String>| {
             let Ok(v) = r else { return };
             let wait = v.as_array().into_iter().flatten().find(|x| s(x, "state") == "waiting");
-            me.wants(&id, wait.map(|x| s(x, "name").to_owned()));
+            me.wants(&id, wait.cloned());
         });
         self.on(task).cmd("secrets.requests", json!({ "taskId": task }), For::Then(came));
     }
 
     /// It waits for this one now, or for none.
-    pub fn wants(&mut self, task: &str, name: Option<String>) {
-        if self.wants.get(task) == name.as_ref() {
+    pub fn wants(&mut self, task: &str, ask: Option<Value>) {
+        if self.wants.get(task).map(|x| s(x, "id")) == ask.as_ref().map(|x| s(x, "id")) {
             return;
         }
-        let new = name.is_some() && !self.wants.contains_key(task);
-        match name {
-            Some(n) => self.wants.insert(task.to_owned(), n),
+        let new = ask.is_some() && !self.wants.contains_key(task);
+        match ask {
+            Some(x) => self.wants.insert(task.to_owned(), x),
             None => self.wants.remove(task),
         };
         if let Some(t) = self.tasks.rows.get_mut(task) {
@@ -70,11 +70,16 @@ impl App {
     /// Rows that just came say what the wisp knows: the ones that wait for a secret are marked again.
     pub fn rewant<'a>(&mut self, ids: impl Iterator<Item = &'a String>) {
         for id in ids {
-            let Some(name) = self.wants.get(id) else { continue };
+            if let Some(t) = self.tasks.rows.get_mut(id).filter(|t| t.get("workflowStep").is_some_and(Value::is_object))
+                && let Some(x) = crate::plain::step(s(t, "title"))
+            {
+                t["title"] = json!(x);
+            }
+            let Some(name) = self.wants.get(id).map(|x| s(x, "name").to_owned()) else { continue };
             let Some(t) = self.tasks.rows.get_mut(id) else { continue };
             // it ended, or stopped, before you answered
             if matches!(s(t, "state"), "running" | "waiting") {
-                marked(t, name);
+                marked(t, &name);
             } else {
                 cleared(t);
                 self.wants.remove(id);
@@ -97,7 +102,7 @@ impl App {
     /// The open task says it first. Reads 1Password's state while one waits, so that answering can offer it.
     pub fn read_wants(&mut self) {
         let Some(id) = self.open.as_ref().map(|o| o.task.clone()) else { return };
-        let waits = self.asked_secrets(&id).into_iter().find(|r| s(r, "state") == "waiting").map(|r| s(&r, "name").to_owned());
+        let waits = self.asked_secrets(&id).into_iter().find(|r| s(r, "state") == "waiting");
         if waits.is_some() && !self.reads.contains_key("vaults") {
             self.read("vaults", "secrets.status", json!({}));
         }

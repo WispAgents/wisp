@@ -108,11 +108,19 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         out.push(part(title, Vec::new(), rows, l));
     }
     let hist: Vec<&Value> = v.get("history").and_then(Value::as_array).into_iter().flatten().collect();
-    let rows = if hist.is_empty() {
+    let (hist, missed): (Vec<&Value>, Vec<&Value>) = hist.into_iter().partition(|r| s(r, "status") != "failed");
+    let missed = (!missed.is_empty()).then(|| {
+        let n = crate::member::count(missed.len(), "task");
+        quiet(&format!("It couldn't look back at {n}: the agent that does it gave nothing it could read."), l)
+    });
+    let mut rows = if hist.is_empty() && missed.is_some() {
+        Vec::new()
+    } else if hist.is_empty() {
         vec![quiet("Nothing yet. It looks back after each task.", l)]
     } else {
         super::desk::few(app, "hist", hist.into_iter().map(|r| retro(r, l)).collect(), 6, l)
     };
+    rows.extend(missed);
     out.extend(super::settings::group_of(app, "Learning", l));
     out.push(part("Looked back at", Vec::new(), rows, l));
     out
@@ -232,7 +240,6 @@ fn add(app: &App, list: &List, hint: &'static str, l: &Look) -> El {
 fn retro(r: &Value, l: &Look) -> El {
     let n = |k: &str| r.get(k).and_then(Value::as_array).map_or(0, Vec::len);
     let says = match (s(r, "status"), n("added"), n("removed")) {
-        ("failed", ..) => "Couldn't read what it learned".to_owned(),
         (_, 0, 0) => "Nothing new".to_owned(),
         (_, a, 0) => format!("Learned {a}"),
         (_, 0, b) => format!("Forgot {b}"),

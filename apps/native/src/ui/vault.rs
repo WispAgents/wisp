@@ -25,20 +25,19 @@ pub fn asks(app: &App, id: &str, l: &Look) -> Vec<El> {
         let said = col().grow(1.0).min_w(0.0).gap(3.0).child(head).children(
             (!s(&r, "reason").is_empty()).then(|| text(s(&r, "reason").to_owned()).font(theme::SMALL).color(l.t.mut_).wrap().max_lines(3)),
         );
-        row()
-            .key(format!("secret-{me}"))
-            .w_full()
-            .pl(16.0)
-            .pr(8.0)
-            .py(9.0)
-            .mb(6.0)
+        let no = me.clone();
+        let acts = row()
             .gap(10.0)
-            .center_y()
-            .radius(12.0)
-            .fill(l.t.up)
-            .child(said)
-            .child(button("secret-no", "Don't", false, l).fill(l.t.hov).on_press(move |s: &mut App| s.refuse_secret(&task2, &me)))
-            .child(button("secret-yes", "Answer", true, l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.answer_secret(&task, &r2, tx)))
+            .shrink_by(0.0)
+            .child(button("secret-no", "Don't", false, l).fill(l.t.hov).on_press(move |s: &mut App| s.refuse_secret(&task2, &no)))
+            .child(button("secret-yes", "Answer", true, l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.answer_secret(&task, &r2, tx)));
+        // its name is what you say yes to: on a phone it has the line to itself
+        let c = if l.phone {
+            col().pt(12.0).pb(8.0).child(said.w_full()).child(acts.self_end())
+        } else {
+            row().center_y().py(9.0).child(said).child(acts)
+        };
+        c.key(format!("secret-{me}")).w_full().pl(16.0).pr(8.0).mb(6.0).gap(10.0).radius(12.0).fill(l.t.up)
     };
     app.asked_secrets(id).into_iter().filter(|r| s(r, "state") == "waiting").map(one).collect()
 }

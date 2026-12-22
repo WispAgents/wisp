@@ -255,7 +255,27 @@ fn line(app: &App, i: usize, l: &Look) -> El {
     let h = if l.phone { 46.0 } else { TASK_H };
     match app.side.get(i) {
         Some(Side::Project(p)) => {
-            row().h(h).px(10.0).pb(5.0).items_end().child(text(p.clone()).font(theme::SMALL_B).color(l.t.mut_).truncate())
+            let name = text(p.clone()).font(theme::SMALL_B).color(l.t.mut_).truncate();
+            if !app.projects().list.iter().any(|x| x.id == *p) {
+                return row().h(h).px(10.0).pb(5.0).items_end().child(name);
+            }
+            let (add, menu) = (p.clone(), p.clone());
+            row()
+                .key(format!("in-{p}"))
+                .w_full()
+                .h(h)
+                .pl(10.0)
+                .pr(4.0)
+                .items_end()
+                .hover_group()
+                .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.project_menu(&menu, at, tx))
+                .child(row().h(24.0).center_y().grow(1.0).min_w(0.0).child(name))
+                .child(
+                    super::icon_button("add", &crate::icons::PLUS, "New task in it", l)
+                        .size(24.0, 24.0)
+                        .group_opacity(0.0, 1.0)
+                        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.new_in(&add, tx)),
+                )
         }
         Some(Side::Task(id)) => {
             let Some(t) = app.task(id) else { return el().h(h) };

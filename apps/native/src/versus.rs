@@ -146,6 +146,17 @@ pub fn differs(task: &Value) -> Option<String> {
 }
 
 impl App {
+    /// From runs side by side back to the task you came from, when it's one of them.
+    pub fn leave_versus(&mut self) -> bool {
+        let Page::Versus(group) = self.page.clone() else { return false };
+        let runs = self.runs_of(&group);
+        let to = runs.iter().map(|t| s(t, "id")).find(|id| self.before.as_deref() == Some(id)).map(str::to_owned);
+        to.is_some_and(|id| {
+            self.go(Page::Task(id));
+            true
+        })
+    }
+
     /// The runs of one job, first started first; two ways in their own order.
     #[must_use]
     pub fn runs_of(&self, group: &str) -> Vec<&Value> {

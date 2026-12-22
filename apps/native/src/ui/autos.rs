@@ -18,6 +18,8 @@ const RECIPES: &str = "recipes";
 const FLOWS: &str = "flows";
 const FACTORIES: &str = "factories";
 const HOOKS: &str = "automations.webhookTriggers";
+/// the addresses made for triggers on the grid
+const CALLED: &str = "hooks";
 const TOPIC: &str = "plugin:wisp.automations:tasks";
 
 type Pairs = Vec<(String, String)>;
@@ -41,6 +43,8 @@ impl App {
         self.read("starters", "workflows.starters", json!({}));
         self.read(FACTORIES, "factory.names", json!({}));
         self.read("connectors", "connectors.list", json!({}));
+        self.read(CALLED, "grid-client.hooks", json!({}));
+        self.read("grid", "grid-client.status", json!({}));
         self.link.cmd("crew.list", json!({}), crate::link::For::Crew);
     }
 
@@ -85,30 +89,31 @@ impl App {
         let name = old.map(|o| o.0.to_owned());
         let k = kind_of(key);
         let keep = (name.clone(), old.map(|o| o.1.clone()));
-        let mut sheet = Sheet::new(k.name, if new { "Start watching" } else { "Save" }, move |a, v| {
-            let name = keep.0.clone().unwrap_or_else(|| slug(s(&v, "name")));
-            let bad = if name.is_empty() {
-                Err("Give it a name with letters in it".to_owned())
-            } else if keep.0.is_none() && rows(a, TRIGGERS).any(|t| s(t, "name") == name) {
-                Err(format!("There is a {name} already"))
-            } else {
-                spec_of(key, &v, keep.1.as_ref())
-            };
-            match bad {
-                Ok(spec) => a.act(
-                    "resources.apply",
-                    json!({ "resources": [{ "kind": "trigger", "name": name, "spec": spec }] }),
-                    if new { "It's on" } else { "Saved" },
-                    &[TRIGGERS],
-                ),
-                Err(e) => a.sheet_says(e),
-            }
-        });
-        if let Some(how) = how(key, &self.here.url) {
+        let mut sheet =
+            Sheet::new(k.name, if new { if key == "schedule" { "Start" } else { "Start watching" } } else { "Save" }, move |a, v| {
+                let name = keep.0.clone().unwrap_or_else(|| slug(s(&v, "name")));
+                let bad = if name.is_empty() {
+                    Err("Give it a name with letters in it".to_owned())
+                } else if keep.0.is_none() && rows(a, TRIGGERS).any(|t| s(t, "name") == name) {
+                    Err(format!("There is a {name} already"))
+                } else {
+                    spec_of(key, &v, keep.1.as_ref())
+                };
+                match bad {
+                    Ok(spec) => a.act(
+                        "resources.apply",
+                        json!({ "resources": [{ "kind": "trigger", "name": name, "spec": spec }] }),
+                        if new { "It's on" } else { "Saved" },
+                        &[TRIGGERS],
+                    ),
+                    Err(e) => a.sheet_says(e),
+                }
+            });
+        if let Some(how) = how(key, &self.here.url, self.on_grid()) {
             sheet = sheet.note(how);
         }
         if new {
-            sheet = sheet.with(field("name", "Name", Kind::Line).hint("weekly-tidy").must().is(s(&was, "name")));
+            sheet = sheet.with(field("name", "Name", Kind::Line).hint(name_like(key)).must().is(s(&was, "name")));
         }
         for f in self.starts_fields(key, &was, new) {
             sheet = sheet.with(f);
@@ -217,6 +222,7 @@ impl App {
         }
         let words = if new && s(was, "prompt").is_empty() { prompt_of(key) } else { s(was, "prompt") };
         let f = field("prompt", "Prompt", Kind::Area).hint("What should it do?").is(words);
+        let f = if words.contains('{') { f.under("What's in braces is filled in with what happened.") } else { f };
         out.push(if out.is_empty() { f } else { f.when("does", &[""]) });
         let mut who = vec![(String::new(), "A new task".to_owned())];
         who.extend(self.crew.iter().map(|m| (s(m, "id").to_owned(), s(m, "name").to_owned())));
@@ -317,9 +323,18 @@ impl App {
         m = m.item(PopupItem::new("test", "Would it have started?")).item(PopupItem::new("log", "What it did")).separator();
         if s(&t["spec"], "on") == "webhook" {
             m = m
-                .item(PopupItem::new("address", "Copy its web address"))
-                .item(PopupItem::new("grid", "Make an address on your grid"))
-                .separator();
+                .item(PopupItem::new("grid", "Make an address anything can reach").enabled(self.on_grid()))
+                .item(PopupItem::new("address", "Copy its address on this network"));
+            let mut stop = PopupMenu::new();
+            let made: Vec<&Value> = rows(self, CALLED).filter(|h| s(h, "trigger") == name).collect();
+            for h in &made {
+                let when = crate::clock::said(h.get("createdAt").and_then(Value::as_i64).unwrap_or(0), now_ms());
+                stop = stop.item(PopupItem::new(format!("h-{}", s(h, "id")), format!("The one ending in {}, made {when}", s(h, "hint"))));
+            }
+            if !made.is_empty() {
+                m = m.submenu("Stop an address", stop);
+            }
+            m = m.separator();
         }
         m = m
             .item(PopupItem::new("edit", "Edit").enabled(key_of(&t["spec"]).is_some()))
@@ -329,7 +344,7 @@ impl App {
             Some("fire") => a.fire(&name),
             Some("edit") => a.change_trigger(&name, tx),
             Some("address") => a.copied(format!("{}/api/triggers/{name}", a.here.url), "its web address", tx),
-            Some("grid") => a.act("grid-client.hooksCreate", json!({ "trigger": name }), "", &[]),
+            Some("grid") => a.act("grid-client.hooksCreate", json!({ "trigger": name }), "", &[CALLED]),
             Some("log") => a.look("What it did", "automations.trigger.log", json!({ "name": name }), log_says),
             Some("test") => a.look("Would it have started?", "automations.trigger.test", json!({ "name": name, "last": 5 }), test_says),
             Some("delete") => {
@@ -338,8 +353,19 @@ impl App {
                     a.act("resources.apply", json!({ "resources": [], "destroy": [format!("trigger.{gone}")] }), "Deleted", &[TRIGGERS]);
                 });
             }
-            _ => {}
+            Some(k) => {
+                let Some(id) = k.strip_prefix("h-").map(str::to_owned) else { return };
+                a.sure("Stop this address?", "What still calls it gets nothing. Others go on.", "Stop it", move |a| {
+                    a.act("grid-client.hooksRevoke", json!({ "id": id }), "Nothing answers there now", &[CALLED]);
+                });
+            }
+            None => {}
         });
+    }
+
+    /// This computer is on a grid, which can pass calls on to it.
+    fn on_grid(&self) -> bool {
+        self.got("grid").pointer("/computer/on") == Some(&json!(true))
     }
 
     fn fire(&mut self, name: &str) {
@@ -572,17 +598,39 @@ impl App {
 }
 
 /// How to set up the other side.
-fn how(key: &str, url: &str) -> Option<String> {
-    let at = format!("{url}/api/triggers/ and its name");
+fn how(key: &str, url: &str, grid: bool) -> Option<String> {
+    let at = "its web address";
+    let where_ = if grid {
+        "Its menu makes that address once it's saved.".to_owned()
+    } else {
+        format!(
+            "That's {url}/api/triggers/ and its name, for what's on this network. With wisp Grid on, its menu makes one anything can reach."
+        )
+    };
     Some(match key {
-        "webhook" => format!("Send JSON to {at}. {{{{body.ref}}}} in the prompt is that field of it, {{{{text}}}} is all of it."),
+        "webhook" => format!("Send JSON to {at}. {{{{body.ref}}}} in the prompt is that field of it, {{{{text}}}} is all of it. {where_}"),
         "slack" => "Mention your Slack app from one of these people. Slack is set up under Settings, Messages.".to_owned(),
-        "linear" => format!("In Linear, under Settings, API, Webhooks, add {at}, for Issues."),
-        "sentry" => format!("In Sentry, add an internal integration that sends issues to {at}."),
-        "pagerduty" => format!("In PagerDuty, add a webhook (v3) for incidents that sends to {at}."),
+        "linear" => format!("In Linear, under Settings, API, Webhooks, add {at}, for Issues. {where_}"),
+        "sentry" => format!("In Sentry, add an internal integration that sends issues to {at}. {where_}"),
+        "pagerduty" => format!("In PagerDuty, add a webhook (v3) for incidents that sends to {at}. {where_}"),
         "ci" | "issues" | "review" => "It asks GitHub as you, with the gh command on this computer.".to_owned(),
         _ => return None,
     })
+}
+
+/// A name such a one could have.
+fn name_like(key: &str) -> &'static str {
+    match key {
+        "schedule" => "weekly-tidy",
+        "ci" => "red-main",
+        "issues" | "linear" => "new-bugs",
+        "review" => "first-look",
+        "finished" | "done" => "after-each-task",
+        "slack" => "from-slack",
+        "sentry" => "errors",
+        "pagerduty" => "on-call",
+        _ => "deploys",
+    }
 }
 
 fn secret_hint(key: &str) -> &'static str {

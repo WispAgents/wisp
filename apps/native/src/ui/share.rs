@@ -40,6 +40,10 @@ fn sign_in(l: &Look) -> El {
 
 /// A line with its name on the left and what answers it on the right.
 fn line(name: &str, hint: &str, right: El, l: &Look) -> El {
+    // a phone has no room for the two beside each other; a switch always fits
+    if l.phone && hint.is_empty() {
+        return col().w_full().gap(8.0).child(text(name.to_owned()).font(theme::ROW).color(l.t.ink)).child(right.self_start());
+    }
     row()
         .w_full()
         .gap(16.0)

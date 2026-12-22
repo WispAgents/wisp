@@ -48,50 +48,7 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
                 .child(words("why", "Their brief, hours and memory go for good. The tasks they did stay.", theme::ROW, l.t.mut_))
                 .child(answers("Remove", true, l))
         }
-        Ask::Keys => {
-            use crate::keys::{FIXED, KNOWN, key_of, shown};
-            let line = |what: &str, key: &str| {
-                row()
-                    .key(what.to_owned())
-                    .w_full()
-                    .h(28.0)
-                    .gap(10.0)
-                    .center_y()
-                    .child(text(what.to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
-                    .child(text(key.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap())
-            };
-            let part = |name: &str, rows: Vec<El>| {
-                col()
-                    .key(name.to_owned())
-                    .w(if l.phone { l.width - 76.0 } else { 270.0 })
-                    .child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).mb(4.0))
-                    .children(rows)
-            };
-            let of = |task: bool| -> Vec<El> {
-                KNOWN.iter().filter(|k| k.task == task).map(|k| line(k.name, &shown(key_of(&app.keys, k)))).collect()
-            };
-            card("Keys", 620.0, l)
-                .child(
-                    row()
-                        .key("keys")
-                        .w_full()
-                        .max_h(l.height - 190.0)
-                        .flex_wrap()
-                        .items_start()
-                        .gap(26.0)
-                        .scroll(rune::ScrollSpec::default())
-                        .child(
-                            col()
-                                .gap(18.0)
-                                .child(part("Anywhere", of(false)))
-                                .child(part("Always the same", FIXED.iter().map(|(a, b)| line(a, b)).collect())),
-                        )
-                        .child(part("With a task open", of(true))),
-                )
-                .child(row().w_full().child(super::desk::act("change", "Change them", l).ml(-9.0).on_press(|s: &mut App| {
-                    s.go(crate::state::Page::Settings(crate::settings::Part::Keys));
-                })))
-        }
+        Ask::Keys => keys(app, l),
     };
     el().key("ask-over")
         .absolute(0.0, 0.0)
@@ -139,4 +96,56 @@ fn answers(yes: &str, gone: bool, l: &Look) -> El {
         .gap(8.0)
         .child(button("ask-no", "Cancel", false, l).on_press(|s: &mut App| s.ask = None))
         .child(go.on_press(|s: &mut App| s.asked_yes()))
+}
+
+/// Every key and what it does, in two columns.
+fn keys(app: &App, l: &Look) -> El {
+    use crate::keys::{FIXED, KNOWN, key_of, shown};
+    let line = |what: &str, key: &str| {
+        row()
+            .key(what.to_owned())
+            .w_full()
+            .h(28.0)
+            .gap(10.0)
+            .center_y()
+            .child(text(what.to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+            .child(text(key.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap())
+    };
+    let part = |name: &str, rows: Vec<El>| {
+        col()
+            .key(name.to_owned())
+            .w(if l.phone { l.width - 76.0 } else { 270.0 })
+            .child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).mb(4.0))
+            .children(rows)
+    };
+    let of =
+        |task: bool| -> Vec<El> { KNOWN.iter().filter(|k| k.task == task).map(|k| line(k.name, &shown(key_of(&app.keys, k)))).collect() };
+    // the two sides are about as long
+    let (fixed, writes) = FIXED.split_at(FIXED.len() - 7);
+    card("Keys", 620.0, l)
+        .child(
+            row()
+                .key("keys")
+                .w_full()
+                .max_h(l.height - 190.0)
+                .flex_wrap()
+                .items_start()
+                .gap(26.0)
+                .scroll(rune::ScrollSpec::default())
+                .child(
+                    col()
+                        .gap(18.0)
+                        .child(part("Anywhere", of(false)))
+                        .child(part("Always the same", fixed.iter().map(|(a, b)| line(a, b)).collect())),
+                )
+                .child(
+                    col()
+                        .gap(18.0)
+                        .child(part("With a task open", of(true)))
+                        .child(part("While you write", writes.iter().map(|(a, b)| line(a, b)).collect())),
+                ),
+        )
+        .child(row().w_full().child(super::desk::act("change", "Change them", l).ml(-9.0).on_press(|s: &mut App| {
+            s.go(crate::state::Page::Settings(crate::settings::Part::Keys));
+        })))
 }

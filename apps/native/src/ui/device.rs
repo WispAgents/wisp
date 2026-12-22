@@ -45,7 +45,7 @@ fn pick(app: &mut App, tx: &mut Tx) {
     let note = |t: &str| PopupItem::new("none", t.to_owned()).enabled(false);
     match &app.devices.list {
         None if app.devices.bad.is_empty() => m = m.item(note("Looking for phones…")),
-        None => m = m.item(note(&app.devices.bad)),
+        None => m = m.item(note(&crate::plain::plain(&app.devices.bad))),
         Some(v) => {
             let (on, off): (Vec<_>, Vec<_>) = list(v, "devices").iter().partition(|d| s(d, "power") != "shutdown");
             let one = |d: &serde_json::Value, off: bool| {
@@ -124,7 +124,7 @@ pub fn screen(app: &App, l: &Look) -> El {
         let id = x.id.clone();
         return c
             .child(super::words("dev-bad", format!("{name} can't be shown."), theme::ROW_B, l.t.ink))
-            .child(super::words("dev-why", x.why.clone(), theme::ROW, l.t.mut_).selectable(true))
+            .child(super::words("dev-why", crate::plain::plain(&x.why), theme::ROW, l.t.mut_).selectable(true))
             .child(row().child(button("dev-again", "Try again", false, l).on_press(move |s: &mut App| s.open_device(&id))));
     }
     let says = if x.phase == Phase::Booting { format!("Starting {name}. It takes up to a minute") } else { format!("Opening {name}") };

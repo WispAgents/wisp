@@ -59,7 +59,9 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
 /// When it comes back by itself.
 fn back(t: &Value) -> Option<i64> {
     let all = due(t);
-    all.iter().filter(|x| x.get("remind") == Some(&Value::Bool(true))).filter_map(|x| x.get("at").and_then(Value::as_i64)).min()
+    let at = |x: &Value| x.get("at").and_then(Value::as_i64);
+    // it's back when it carries on by itself too, if that's sooner
+    all.iter().any(|x| x.get("remind") == Some(&Value::Bool(true))).then(|| all.iter().filter_map(at).min()).flatten()
 }
 
 /// What's put away until a time, or until you want it: what was settled with a time to come back at waits here too, as it
@@ -90,13 +92,14 @@ pub fn later(app: &App, l: &Look) -> El {
 
 pub fn settled(app: &App, l: &Look) -> El {
     // the archive's own come after, as they left sight long ago
-    let ids: Vec<&String> = app.list(Section::Done).iter().chain(app.list(Section::Archived)).collect();
+    let mut ids: Vec<&String> = app.list(Section::Done).iter().chain(app.list(Section::Archived)).collect();
+    ids.sort_by_key(|id| std::cmp::Reverse(app.task(id).map_or(0, wisp_view::model::updated)));
     let rows: Vec<El> = ids
         .iter()
         .take(SETTLED)
         .filter_map(|id| {
             let t = app.task(id)?;
-            Some(put_away(id, s(t, "title"), &first_line(s(t, "preview")), "Reopen", Some(when(t, l)), l))
+            Some(put_away(id, s(t, "title"), &first_line(s(t, "preview")), "Bring back", Some(when(t, l)), l))
         })
         .collect();
     let mut sub = "Tasks move here when you settle them or their pull request merges. Search finds them too.".to_owned();
