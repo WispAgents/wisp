@@ -50,6 +50,7 @@ static ACP: Icon = Icon {
 pub fn of(agent: &str, t: &Theme) -> Option<(&'static Icon, rune::Color)> {
     let orange = rune::hex("#D97757").unwrap_or(t.ink);
     Some(match agent {
+        "auto" => (&crate::icons::AGAIN, t.mut_),
         "claude" => (&CLAUDE, orange),
         "codex" => (&CODEX, t.ink),
         "opencode" => (&OPENCODE, t.ink),

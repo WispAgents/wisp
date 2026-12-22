@@ -43,6 +43,8 @@ pub struct Extra {
     pub in_place: bool,
     /// send it then, not now
     pub when: Option<Back>,
+    /// a formula or a task file it starts from
+    pub file: Option<crate::formula::FromFile>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -106,6 +108,10 @@ impl App {
         }
         for p in paths.iter().filter(|p| p.is_file()) {
             let name = p.file_name().map_or_else(|| "file".to_owned(), |n| n.to_string_lossy().into_owned());
+            if self.starts() && (name.ends_with(".task.yml") || name.ends_with(".task.yaml")) {
+                self.formula_from(p);
+                continue;
+            }
             self.attach(name, Bytes::File(p.clone()));
         }
     }
@@ -170,6 +176,8 @@ impl App {
     }
 
     pub fn send(&mut self, tx: &mut Tx) {
+        // what's in the box goes: nothing more is typed in it
+        self.voice = None;
         let key = self.draft_key().to_owned();
         let text = self.drafts.get(&key).map_or_else(String::new, |d| d.text.trim().to_owned());
         let goal = self.extra.goal.as_ref().map(|g| g.text.trim().to_owned()).filter(|g| !g.is_empty());
@@ -278,6 +286,14 @@ impl App {
         if let Some(t) = self.team_rows() {
             a["team"] = json!(t);
         }
+        // the file's own fields, over the picks: that's what it was picked for
+        if let (Some(f), Some(o)) = (&self.extra.file, a.as_object_mut()) {
+            o.extend(f.adds.clone());
+        }
+        if let Some(x) = self.instead_of_auto() {
+            a["autoOverride"] = x;
+        }
+        self.auto_shown = false;
         if self.extra.in_place {
             a["worktree"] = json!(false);
         }

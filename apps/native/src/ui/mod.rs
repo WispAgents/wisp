@@ -5,6 +5,7 @@ pub mod agents;
 mod answers;
 pub mod ask;
 mod auto;
+mod autopick;
 pub mod autos;
 pub mod blocks;
 pub mod boxes;
@@ -12,6 +13,7 @@ pub mod check;
 mod cloud;
 mod computers;
 mod connect;
+mod context;
 pub mod crew;
 pub mod desk;
 mod device;
@@ -22,6 +24,7 @@ pub mod here;
 pub mod home;
 mod leaves;
 pub mod lists;
+mod machine;
 mod member;
 mod memory;
 mod messages;
@@ -127,6 +130,8 @@ pub enum Card {
     Make,
     /// a task's links
     Share,
+    /// what a task's first request held
+    Started,
     /// a member's face
     Face,
     /// a project to add
@@ -265,6 +270,7 @@ fn card(app: &App, look: &Look) -> Option<El> {
         Card::Registry => auto::registry(app, look),
         Card::Grid => cloud::waiting(app, look),
         Card::Check => check::view(app, look),
+        Card::Started => context::view(app, look),
         Card::Reader => stuff::reader(app, look),
         Card::Face => member::make_over(app, look),
         Card::Share => share::view(app, look),

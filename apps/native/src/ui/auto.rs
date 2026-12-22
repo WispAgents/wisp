@@ -27,7 +27,7 @@ impl App {
         self.read("pairs", "browser.pairs", json!({}));
     }
 
-    fn auto_set(&mut self, patch: Value) {
+    pub fn auto_set(&mut self, patch: Value) {
         self.act("router.set", patch, "", &AUTO);
     }
 

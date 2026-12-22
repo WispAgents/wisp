@@ -1,20 +1,19 @@
 //! Settings, Computers: how this one is doing, the others your tasks can run on, and your phone.
 
-use rune::{El, PopupItem, PopupMenu, col, el, row, text};
+use rune::{El, PopupItem, PopupMenu, col, el, row};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use super::desk::{act, line, meter, part, quiet};
+use super::desk::{act, line, part, quiet};
 use super::parts::note;
-use super::trees::{bytes, many, size};
+use super::trees::many;
 use super::{Look, button, ic, icon_button, words};
 use crate::desk::{Kind, Sheet, field};
 use crate::icons;
-use crate::state::{App, now_ms};
+use crate::state::App;
 use crate::theme;
 
 const LIST: [&str; 1] = ["machines"];
-const LOAD: [&str; 1] = ["load"];
 
 impl App {
     pub fn ask_computers(&mut self) {
@@ -79,7 +78,7 @@ impl App {
 }
 
 pub fn view(app: &App, l: &Look) -> Vec<El> {
-    let mut out = vec![this_one(app, l)];
+    let mut out = vec![super::machine::view(app, l)];
     let mut rows: Vec<El> = match app.unread("machines") {
         Some(say) => vec![quiet(&say, l)],
         None => {
@@ -113,199 +112,6 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     out.extend(super::boxes::gets(app, l));
     out.extend(super::settings::group_of(app, "How sandboxes run", l));
     out
-}
-
-/// A number with its name, over a bar of it.
-fn gauge(name: &str, says: &str, used: f32, l: &Look) -> El {
-    col()
-        .key(name.to_owned())
-        .grow(1.0)
-        .flex_basis(0.0)
-        .min_w(150.0)
-        .gap(7.0)
-        .child(
-            row().w_full().gap(8.0).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).nowrap().grow(1.0)).child(note(says, l)),
-        )
-        .child(meter(used, l))
-}
-
-#[expect(clippy::cast_possible_truncation, reason = "a part of one")]
-fn part_of(x: f64) -> f32 {
-    x as f32
-}
-
-fn this_one(app: &App, l: &Look) -> El {
-    let v = app.got("load");
-    let name = "This computer".to_owned();
-    if let Some(say) = app.unread("load") {
-        return part(&name, Vec::new(), vec![quiet(&say, l)], l).mt(14.0);
-    }
-    let at = |p: &str| v.pointer(p).and_then(Value::as_f64).unwrap_or(0.0);
-    let (free, total) = (at("/disk/free"), at("/disk/total").max(1.0));
-    let mem = 100.0 - at("/mem/freePct");
-    let paused = v.pointer("/guard/pausedUntil").and_then(Value::as_i64).unwrap_or(0);
-    let held = paused > now_ms();
-    let pause = if held {
-        act("pause", &format!("Automations paused until {}. Resume", crate::clock::clock(paused)), l).on_press(|s: &mut App| {
-            s.act("machine.automations.pause", json!({ "until": 0 }), "Automations go on", &LOAD);
-        })
-    } else {
-        act("pause", "Pause automations", l).on_press(|_: &mut App, tx: &mut rune::Tx| {
-            let m = PopupMenu::new().item(PopupItem::new("hour", "For an hour")).item(PopupItem::new("morning", "Until tomorrow at 8"));
-            tx.popup_menu(m, "pause", |s: &mut App, picked, _| {
-                let until = match picked {
-                    Some("hour") => now_ms() + 3_600_000,
-                    Some("morning") => crate::clock::morning(now_ms()),
-                    _ => return,
-                };
-                s.act("machine.automations.pause", json!({ "until": until }), "Automations wait", &LOAD);
-            });
-        })
-    };
-    let mut rows = vec![
-        row()
-            .key("gauges")
-            .w_full()
-            .flex_wrap()
-            .gap(26.0)
-            .py(10.0)
-            .child(gauge("Memory", &format!("{mem:.0}% of {}", size(at("/mem/total"))), part_of(mem / 100.0), l))
-            .child(gauge("Processor", &format!("{:.0}%", at("/cpu/pct").min(100.0)), part_of(at("/cpu/pct") / 100.0), l))
-            .child(gauge("Disk", &format!("{} free", size(free)), part_of(1.0 - free / total), l)),
-    ];
-    for t in v.get("tasks").and_then(Value::as_array).into_iter().flatten() {
-        let id = s(t, "id").to_owned();
-        let procs = t.get("procs").and_then(Value::as_u64).unwrap_or(0);
-        rows.push(
-            line(
-                &id.clone(),
-                None,
-                s(t, "title"),
-                &many(usize::try_from(procs).unwrap_or(0), "process", "processes"),
-                vec![
-                    note(&format!("{} memory", size(bytes(t, "rss").unwrap_or(0.0))), l),
-                    note(&format!("{:.0}% processor", bytes(t, "cpu").unwrap_or(0.0)), l),
-                ],
-                l,
-            )
-            .role("button")
-            .focusable(true)
-            .on_press(move |s: &mut App| s.go(crate::state::Page::Task(id.clone()))),
-        );
-    }
-    let left: Vec<&Value> = v.get("leftoverGroups").and_then(Value::as_array).into_iter().flatten().collect();
-    if !left.is_empty() {
-        let all: Vec<Value> = left.iter().flat_map(|g| g.get("pids").and_then(Value::as_array).cloned().unwrap_or_default()).collect();
-        rows.push(
-            row()
-                .key("left-head")
-                .w_full()
-                .mt(18.0)
-                .center_y()
-                .child(text("Still running after their task ended").font(theme::SMALL_B).color(l.t.mut_).grow(1.0))
-                .child(act("stop-all", "Stop all", l).mr(-9.0).on_press(move |s: &mut App| {
-                    let pids = all.clone();
-                    s.sure(
-                        &format!("Stop {}?", many(pids.len(), "process", "processes")),
-                        "Their tasks already ended. Unsaved work in them is lost.",
-                        "Stop",
-                        move |s| s.act("machine.stop", json!({ "pids": pids }), "Stopped", &LOAD),
-                    );
-                })),
-        );
-    }
-    rows.extend(left.into_iter().map(|g| group(app, g, l)));
-    let give: Vec<El> = v.get("reclaim").and_then(Value::as_array).into_iter().flatten().filter_map(|r| reclaim(r, l)).collect();
-    if !give.is_empty() {
-        rows.push(text("Space it can give back").font(theme::SMALL_B).color(l.t.mut_).mt(22.0).mb(2.0));
-        rows.extend(give);
-    }
-    part(&name, vec![pause.mr(-9.0)], rows, l).mt(14.0)
-}
-
-fn group(app: &App, g: &Value, l: &Look) -> El {
-    let count = g.get("count").and_then(Value::as_u64).unwrap_or(1);
-    let cmd = s(g, "command");
-    // the program's own name: its path and arguments are the line under it
-    let name = cmd.split(' ').next().unwrap_or(cmd).rsplit('/').next().unwrap_or(cmd);
-    let from = app.task(s(g, "task")).map_or("", |t| s(t, "title"));
-    let says = if from.is_empty() { cmd.to_owned() } else { format!("From {from}") };
-    let pids = g.get("pids").cloned().unwrap_or_default();
-    let title = if count > 1 { format!("{count} of {name}") } else { name.to_owned() };
-    line(
-        s(g, "id"),
-        None,
-        &title,
-        &says,
-        vec![
-            note(&super::ago(g.get("since").and_then(Value::as_i64).unwrap_or(0)), l),
-            note(&size(bytes(g, "rss").unwrap_or(0.0)), l),
-            button("stop", "Stop", false, l).on_press(move |s: &mut App| s.act("machine.stop", json!({ "pids": pids }), "Stopped", &LOAD)),
-        ],
-        l,
-    )
-}
-
-fn reclaim(r: &Value, l: &Look) -> Option<El> {
-    let n = usize::try_from(r.get("count").and_then(Value::as_u64).unwrap_or(0)).unwrap_or(0);
-    let big = bytes(r, "bytes").unwrap_or(0.0);
-    if n == 0 || big < 1.0 {
-        return None;
-    }
-    let ids = |k: &str| r.get(k).cloned().unwrap_or_else(|| json!([]));
-    let (cmd, args, name, under) = match s(r, "kind") {
-        "build" => (
-            "worktrees.clean",
-            json!({ "ids": ids("ids"), "leftovers": ids("leftovers"), "build": true }),
-            "What builds left in worktrees",
-            "Made again by the next build. Your files stay",
-        ),
-        "leftover" => {
-            ("worktrees.clean", json!({ "leftovers": ids("ids"), "force": true }), "Folders no task uses", "Nothing brings these back")
-        }
-        "harness" => (
-            "machine.harness.clean",
-            json!({ "ids": ids("ids") }),
-            "Crash dumps and old files of your agents",
-            "They don't read them again",
-        ),
-        "cache" => ("caches.clean", json!({ "ids": ids("ids") }), "Tool caches", "Your tools make them again"),
-        "merged" => (
-            "worktrees.clean",
-            json!({ "ids": ids("ids") }),
-            "Worktrees of merged pull requests",
-            "Branches stay, and a reply brings a folder back",
-        ),
-        _ => (
-            "worktrees.clean",
-            json!({ "ids": ids("ids") }),
-            "Worktrees of settled tasks",
-            "Branches stay, and a reply brings a folder back",
-        ),
-    };
-    let lost = s(r, "kind") == "leftover";
-    Some(line(
-        s(r, "kind"),
-        None,
-        name,
-        under,
-        vec![button("free", &format!("Free {}", size(big)), false, l).on_press(move |s: &mut App| {
-            let args = args.clone();
-            if lost {
-                s.sure(
-                    &format!("Remove {}?", many(n, "folder", "folders")),
-                    "No task uses them, so nothing brings them back, uncommitted work included.",
-                    "Remove",
-                    move |s| {
-                        s.act(cmd, args.clone(), "Removing them", &LOAD);
-                    },
-                );
-            } else {
-                s.act(cmd, args, "Freeing it", &LOAD);
-            }
-        })],
-        l,
-    ))
 }
 
 fn stand(m: &Value, l: &Look) -> (String, rune::Color) {

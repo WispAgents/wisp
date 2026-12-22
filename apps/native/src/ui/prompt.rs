@@ -8,6 +8,7 @@ use crate::compose::Place;
 use crate::icons;
 use crate::state::{App, Page, Pop};
 use crate::theme;
+use crate::voice::Phase;
 
 pub const MODES: [(&str, &str, &str); 3] = [
     ("plan", "Plan", "Reads and plans, changes nothing"),
@@ -94,6 +95,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     // on a desktop Stop is in the header: once is enough
     let stop = working && empty && l.phone;
     let go = send_button(stop, empty, l);
+    bar = bar.children(voice(app, l));
     bar = bar.child(match (stop, id) {
         (true, Some(id)) => {
             let id = id.to_owned();
@@ -122,30 +124,91 @@ fn empty(app: &App) -> bool {
 }
 
 fn field(app: &App, hint: &str, l: &Look) -> Option<El> {
+    let offer = app.offered_words();
     app.drafts.get(app.draft_key()).map(|d| {
+        // an empty box says it whole; past the caret goes what's left of it
+        let empty = d.text.is_empty();
+        let hint = offer.as_ref().filter(|_| empty).map_or_else(|| hint.to_owned(), |o| format!("{o}   Tab"));
+        let rest = offer.as_ref().filter(|_| !empty && d.focus == d.text.len()).map(|o| {
+            let left: String = o.chars().skip(d.text.chars().count()).collect();
+            row()
+                .key("offer")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .inert()
+                .child(text(d.text.clone()).font(theme::BODY).color(l.t.ink.alpha(0.0)).nowrap())
+                .child(text(left).font(theme::BODY).color(l.t.mut_).nowrap().truncate().shrink())
+        });
         super::tall(
             "prompt-box",
             200.0,
-            text_input(d, theme::BODY)
-                .key("prompt")
-                .label(hint.to_owned())
-                .placeholder(hint.to_owned(), l.t.mut_)
-                .color(l.t.ink)
-                .w_full()
-                .wrap()
-                .min_h(24.0)
-                .on_edit_opt(|s: &mut App| s.draft())
-                .on_input_change(|s: &mut App, _: &mut rune::Tx| s.suggest())
-                .on_input_paste(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| s.pasted(c))
-                .on_input_key(|s: &mut App, e: &rune::KeyEvent, tx: &mut rune::Tx| match &e.key {
-                    _ if s.suggest.is_some() || (e.mods.cmd && e.key != rune::Key::Enter) || e.mods.alt || e.mods.ctrl => false,
-                    rune::Key::Enter => s.enter(e.mods.cmd, e.mods.shift, tx),
-                    rune::Key::Up if !e.mods.shift => s.recall(true),
-                    rune::Key::Down if !e.mods.shift => s.recall(false),
-                    _ => false,
-                })
-                .on_submit(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
+            el().w_full().children(rest).child(
+                text_input(d, theme::BODY)
+                    .key("prompt")
+                    .label(hint.clone())
+                    .placeholder(hint, l.t.mut_)
+                    .color(l.t.ink)
+                    .w_full()
+                    .wrap()
+                    .min_h(24.0)
+                    .on_edit_opt(|s: &mut App| s.draft())
+                    .on_input_change(|s: &mut App, _: &mut rune::Tx| s.suggest())
+                    .on_input_paste(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| s.pasted(c))
+                    .on_input_key(|s: &mut App, e: &rune::KeyEvent, tx: &mut rune::Tx| match &e.key {
+                        _ if s.suggest.is_some() || (e.mods.cmd && e.key != rune::Key::Enter) || e.mods.alt || e.mods.ctrl => false,
+                        rune::Key::Enter => s.enter(e.mods.cmd, e.mods.shift, tx),
+                        rune::Key::Up if !e.mods.shift => s.recall(true),
+                        rune::Key::Down if !e.mods.shift => s.recall(false),
+                        rune::Key::Tab if !e.mods.shift => match s.offered_words() {
+                            Some(all) => {
+                                s.write(&all);
+                                true
+                            }
+                            None => false,
+                        },
+                        _ => false,
+                    })
+                    .on_submit(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
+            ),
         )
+    })
+}
+
+/// The microphone, and while it listens how long, how loud and its stop.
+fn voice(app: &App, l: &Look) -> Option<El> {
+    if !app.mic {
+        return None;
+    }
+    let t = &l.t;
+    let say = |w: String| text(w).font(theme::SMALL).color(t.mut_).nowrap();
+    let press = |i: &'static Icon, name: &str| icon_button("mic", i, name, l).on_press(App::dictate);
+    let r = row().key("voice").gap(8.0).center_y().shrink_by(0.0);
+    Some(match app.listening().map(|v| (&v.phase, v)) {
+        None => r.child(press(&icons::MIC, "Dictate")),
+        Some((Phase::Coming(p), _)) if *p > 0.0 => {
+            let part = (p * 100.0).round();
+            r.child(say(format!("Getting the voice, {part}%"))).child(press(&icons::X, "Don't dictate"))
+        }
+        Some((Phase::Coming(_), _)) => {
+            r.child(super::ring(12.0, l)).child(say("Starting".to_owned())).child(press(&icons::X, "Don't dictate"))
+        }
+        Some((Phase::Listening, v)) => {
+            let secs = v.since.elapsed().as_secs();
+            // the newest at the end: a quiet room is a row of dots
+            let quiet = std::iter::repeat_n(0.0, crate::voice::BARS - v.loud.len().min(crate::voice::BARS));
+            let bars = quiet
+                .chain(v.loud.iter().copied())
+                .map(|x| el().w(2.0).h(2.0 + 16.0 * x).radius(1.0).fill(if x < 0.08 { t.mut_.alpha(0.5) } else { t.ink }));
+            r.children((!l.phone).then(|| row().key("wave").h(20.0).gap(2.0).center_y().children(bars)))
+                .child(say(format!("{}:{:02}", secs / 60, secs % 60)))
+                .child(press(&icons::STOP, "Stop dictating"))
+        }
+        Some((Phase::Ending, _)) => r.child(super::ring(12.0, l)).child(press(&icons::X, "Keep it as it is")),
+        Some((Phase::Cleaning(by), _)) => r
+            .help(format!("{by} takes out the ums"))
+            .child(super::ring(12.0, l))
+            .child(say("Cleaning up".to_owned()))
+            .child(press(&icons::X, "Keep it as you said it")),
     })
 }
 
@@ -254,6 +317,7 @@ fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
         .child(fixed(logo, if model.is_empty() { agent } else { format!("{agent}, {model}") }))
         .child(fixed((&icons::SHIELD, l.t.mut_), mode_name(s(m, "mode")).to_owned()))
         .child(el().grow(1.0))
+        .children(voice(app, l))
         .child(send_button(false, empty(app), l).on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)));
     row().key("dock").w_full().justify_center().child(dock(l).children(over).child(inside(app, Some(field), bar, l)))
 }
@@ -276,40 +340,45 @@ fn part(key: &str, i: &'static Icon, name: &str, what: El, off: impl Fn(&mut App
         )
 }
 
+/// The files that go with it, each with its way out.
+fn files(app: &App, l: &Look) -> Option<El> {
+    let t = &l.t;
+    let files = app.files.get(app.draft_key()).filter(|f| !f.is_empty())?;
+    let mut r = row().key("files").w_full().gap(6.0).flex_wrap();
+    for f in files {
+        let n = f.n;
+        let mark = if f.sent.is_some() { ic(&icons::CLIP, 14.0, t.mut_) } else { super::ring(12.0, l) };
+        r = r.child(
+            row()
+                .key(format!("file-{n}"))
+                .h(30.0)
+                .pl(10.0)
+                .pr(4.0)
+                .gap(7.0)
+                .center_y()
+                .radius(8.0)
+                .fill(t.hov)
+                .child(mark)
+                .child(text(f.name.clone()).font(theme::SMALL).color(t.ink).max_w(220.0).truncate())
+                .child(
+                    el().key("off")
+                        .role("button")
+                        .label(format!("Remove {}", f.name))
+                        .focusable(true)
+                        .size(22.0, 22.0)
+                        .center()
+                        .child(ic(&icons::X, 12.0, t.mut_))
+                        .on_press(move |s: &mut App| s.detach(n)),
+                ),
+        );
+    }
+    Some(r)
+}
+
 fn with_it(app: &App, l: &Look) -> Vec<El> {
     let t = &l.t;
     let mut v = Vec::new();
-    if let Some(files) = app.files.get(app.draft_key()).filter(|f| !f.is_empty()) {
-        let mut r = row().key("files").w_full().gap(6.0).flex_wrap();
-        for f in files {
-            let n = f.n;
-            let mark = if f.sent.is_some() { ic(&icons::CLIP, 14.0, t.mut_) } else { super::ring(12.0, l) };
-            r = r.child(
-                row()
-                    .key(format!("file-{n}"))
-                    .h(30.0)
-                    .pl(10.0)
-                    .pr(4.0)
-                    .gap(7.0)
-                    .center_y()
-                    .radius(8.0)
-                    .fill(t.hov)
-                    .child(mark)
-                    .child(text(f.name.clone()).font(theme::SMALL).color(t.ink).max_w(220.0).truncate())
-                    .child(
-                        el().key("off")
-                            .role("button")
-                            .label(format!("Remove {}", f.name))
-                            .focusable(true)
-                            .size(22.0, 22.0)
-                            .center()
-                            .child(ic(&icons::X, 12.0, t.mut_))
-                            .on_press(move |s: &mut App| s.detach(n)),
-                    ),
-            );
-        }
-        v.push(r);
-    }
+    v.extend(files(app, l));
     if app.commented() {
         for (i, c) in app.comments.get(app.draft_key()).into_iter().flatten().enumerate() {
             let c2 = c.clone();
@@ -372,6 +441,10 @@ fn with_it(app: &App, l: &Look) -> Vec<El> {
             |s| s.extra.when = None,
             l,
         ));
+    }
+    if let Some(f) = app.extra.file.as_ref().filter(|_| app.starts()) {
+        let what = text("goes with it").font(theme::ROW).color(l.t.mut_);
+        v.push(part("formula", &icons::FILE, &f.name, what, |s| s.extra.file = None, l));
     }
     if app.extra.in_place && app.starts() {
         v.push(part("tree", &icons::FOLDER, "In the project's own folder", el(), |s| s.extra.in_place = false, l));

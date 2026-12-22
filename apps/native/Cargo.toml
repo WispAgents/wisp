@@ -42,6 +42,11 @@ vt100 = "0.18.1"
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))'.dependencies]
 wry = "0.57.1"
 
+# the microphone (Dictate). On Linux a program every desktop has (PipeWire's, PulseAudio's or ALSA's own) records instead,
+# so building needs no sound headers there.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+cpal = "0.18.2"
+
 [lints.rust]
 unsafe_code = "forbid"
 

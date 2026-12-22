@@ -154,6 +154,8 @@ pub struct Turn {
     /// tokens read, from the cache too, and written
     pub tokens: i64,
     pub ends: crate::ends::Ends,
+    /// what its first request held, when that's kept
+    pub context: Value,
 }
 
 /// What a prompt ran on: shown under it while the pointer is on it.
@@ -253,6 +255,10 @@ pub struct App {
     /// where the pointer last was over an answer, in the window
     pub at: std::cell::Cell<[f32; 2]>,
     pub lit: Option<crate::remarks::Picked>,
+    /// the turn whose first request is being looked at
+    pub started: Option<String>,
+    /// Auto said what it would run, so a pick of your own is one over it
+    pub auto_shown: bool,
     pub noting: Option<crate::remarks::Noting>,
     pub offers: BTreeMap<String, Vec<Value>>,
     pub setup: crate::setup::Setup,
@@ -387,6 +393,12 @@ pub struct App {
     /// phones: the list slides over the page
     pub drawer: bool,
     pub dark: Option<bool>,
+    /// the microphone is in the prompt box
+    pub mic: bool,
+    /// who cleans what was said (`agent` or `agent:model`): empty, it stays as said
+    pub cleans: String,
+    /// a dictation going on
+    pub voice: Option<crate::voice::Voice>,
     pub nav: Nav,
     /// the turns something came for since they were last read
     dirty: Dirty,
@@ -457,6 +469,8 @@ impl App {
         me.past.prompts = kept.get("sent").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         let looks = |i: usize| kept.pointer(&format!("/lines/{i}")) == Some(&Value::Bool(true));
         (me.stuff.lines, me.stuff.by_task) = (looks(0), looks(1));
+        me.mic = kept.get("mic") == Some(&Value::Bool(true));
+        s(&kept, "cleans").clone_into(&mut me.cleans);
         me.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
         me.nav.w = kept.get("side").and_then(Value::as_i64);
         me
@@ -540,6 +554,8 @@ impl App {
             find_dir: crate::adding::Adding::default(),
             at: std::cell::Cell::new([0.0, 0.0]),
             lit: None,
+            started: None,
+            auto_shown: false,
             noting: None,
             offers: BTreeMap::new(),
             setup: crate::setup::Setup::default(),
@@ -609,6 +625,9 @@ impl App {
             clip: None,
             drawer: false,
             dark: None,
+            mic: false,
+            cleans: String::new(),
+            voice: None,
             nav: Nav::default(),
             dirty: Dirty::No,
         }
@@ -662,6 +681,19 @@ impl App {
             self.pick_kept = true;
             self.keep_pick();
         }
+    }
+
+    /// What a file says a task runs on: for this one, so what you pick next time stays yours.
+    pub fn run_once(&mut self, agent: &str, model: &str, effort: &str) {
+        self.pick = Pick {
+            agent: agent.to_owned(),
+            model: model.to_owned(),
+            effort: effort.to_owned(),
+            mode: self.pick.mode.clone(),
+            project: self.pick.project.clone(),
+            ..Pick::default()
+        };
+        self.pick_kept = true;
     }
 
     pub fn draft(&mut self) -> Option<&mut TextEdit> {
@@ -867,6 +899,7 @@ impl App {
                     }
                 }
                 News::Told(v) => self.told(&v),
+                News::Heard(n, h) => self.dictated(n, h),
                 News::Answer(why, r) => self.answered(why, r),
                 News::Term(key, said) => self.term_said(key, &said),
                 News::Bytes(key, r) => self.pic_came(&key, r),
@@ -1412,7 +1445,7 @@ impl App {
     /// The names of an agent and its model as people write them.
     pub fn named(&self, agent: &str, model: &str) -> (String, String) {
         let a = self.agents.iter().find(|a| a.id == agent);
-        let name = a.map_or_else(|| agent.to_owned(), |a| a.name.clone());
+        let name = a.map_or_else(|| if agent == "auto" { "Auto" } else { agent }.to_owned(), |a| a.name.clone());
         let m = a.and_then(|a| a.models.iter().find(|m| m.0 == model && !m.0.is_empty())).map_or_else(|| model.to_owned(), |m| m.1.clone());
         (name, m)
     }
@@ -1462,6 +1495,7 @@ fn read_turn(session: &Value, t: &Value) -> Turn {
         edits: OnceCell::new(),
         apps: t.pointer("/ext/wisp.apps").and_then(Value::as_object).cloned().unwrap_or_default(),
         ends: crate::ends::ends(t),
+        context: t.pointer("/ext/wisp.runtime/context").cloned().unwrap_or_default(),
         sent: t.get("attachments").and_then(Value::as_array).cloned().unwrap_or_default(),
         feed: OnceCell::new(),
     }

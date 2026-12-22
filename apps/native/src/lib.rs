@@ -19,6 +19,8 @@ pub mod far;
 pub mod feed;
 pub mod files;
 pub mod find;
+pub mod formula;
+pub mod ghost;
 pub mod here;
 pub mod icons;
 pub mod keeps;
@@ -29,6 +31,7 @@ pub mod link;
 pub mod logos;
 pub mod member;
 pub mod menus;
+pub mod mic;
 pub mod mini;
 pub mod notice;
 pub mod order;
@@ -57,6 +60,7 @@ pub mod theme;
 pub mod ui;
 pub mod vault;
 pub mod versus;
+pub mod voice;
 pub mod wants;
 pub mod watch;
 pub mod web;
@@ -278,6 +282,7 @@ fn escape(s: &mut App) -> bool {
     match () {
         () if s.zoom.is_some() => s.zoom = None,
         () if s.pop.is_some() => s.close_pop(),
+        () if s.voice.is_some() => s.dictate(),
         () if s.back.is_some() => s.back = None,
         () if s.seek.is_some() => s.end_seek(),
         () if s.past.hold.is_some() => s.past.hold = None,

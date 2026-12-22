@@ -14,6 +14,7 @@
   <key>LSMinimumSystemVersion</key><string>13.3</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>wisp hears you only while you dictate, on the computer it runs on.</string>
   <!-- a preview shows pages of this computer, and of any http address its app loads -->
   <key>NSAppTransportSecurity</key>
   <dict>

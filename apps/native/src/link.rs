@@ -122,6 +122,8 @@ pub enum News {
     Ops(Vec<EntityOp>),
     /// the text an agent is writing now (never stored)
     Live(Value),
+    /// a dictation, by its number
+    Heard(u64, crate::voice::Heard),
     /// something the wisp says to every window
     Told(Value),
     Answer(For, Result<Value, String>),

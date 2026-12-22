@@ -522,7 +522,14 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
                 .center_y()
                 .px(6.0)
                 .opacity(if on { 1.0 } else { 0.0 })
-                .child(text(by.join(", ")).font(theme::SMALL).color(l.t.mut_).truncate()),
+                .child(text(by.join(", ")).font(theme::SMALL).color(l.t.mut_).truncate())
+                .children(Some(super::context::line(&turn.context)).filter(|x| !x.is_empty()).map(|say| {
+                    let of = turn.id.clone();
+                    super::desk::act("started", &say, l).font(theme::SMALL).on_press(move |s: &mut App| {
+                        s.started = Some(of.clone());
+                        s.card = Some(super::Card::Started);
+                    })
+                })),
         )
 }
 

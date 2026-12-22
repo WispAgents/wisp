@@ -197,7 +197,35 @@ fn general(app: &App, l: &Look) -> Vec<El> {
         };
         s.keep();
     });
-    vec![setting("look", "Look", "", theme_row, l).mt(10.0)]
+    let mut rows = vec![setting("look", "Look", "", theme_row, l).mt(10.0)];
+    rows.push(part("Dictation", Vec::new(), dictation(app, l), l));
+    rows
+}
+
+/// The microphone in the prompt box, and who cleans what it hears.
+fn dictation(app: &App, l: &Look) -> Vec<El> {
+    let on = super::settings::switch("mic-on", "Dictate into the prompt", app.mic, l).on_press(|s: &mut App| {
+        s.mic = !s.mic;
+        s.voice = None;
+        s.keep();
+    });
+    let mut v =
+        vec![setting("dictate", "Dictate into the prompt", "Your words are heard on the computer wisp runs on, nowhere else", on, l)];
+    if app.mic {
+        let mut list = vec![(String::new(), "Nobody, as you said it".to_owned())];
+        for a in app.agents.iter().filter(|a| !a.out) {
+            for (id, name) in &a.models {
+                let v = if id.is_empty() { a.id.clone() } else { format!("{}:{id}", a.id) };
+                list.push((v, format!("{}, {name}", a.name)));
+            }
+        }
+        let who = super::settings::chooses("cleans", list, &app.cleans, l, |s: &mut App, v: &str| {
+            v.clone_into(&mut s.cleans);
+            s.keep();
+        });
+        v.push(setting("cleaner", "Cleaned up by", "Takes out the ums and fixes names, once you stop", who, l));
+    }
+    v
 }
 
 /// What this wisp is on and what's out, and which wisp this is.

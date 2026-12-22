@@ -160,6 +160,7 @@ impl App {
                 self.read("limits", "budget.planWindows", json!({}));
                 self.read("accounts", "accounts.harnesses", Value::Null);
                 self.preview_auto();
+                self.ask_default();
             }
             Pop::Place => self.read("dests", "sandbox.dest.list", json!({})),
             Pop::Issue => self.read_issues(),
@@ -201,9 +202,27 @@ impl App {
         Some((s(g, "text").to_owned(), crate::compose::judges_in(g), s(g, "vote").to_owned()))
     }
 
-    fn preview_auto(&mut self) {
+    pub fn preview_auto(&mut self) {
         let words = self.drafts.get(self.draft_key()).map_or_else(String::new, |d| d.text.clone());
-        self.read("auto", "router.preview", json!({ "prompt": words }));
+        self.read("auto-pick", "router.preview", json!({ "prompt": words }));
+    }
+
+    /// Which model an agent runs when you leave it to its own settings: it reads them itself, for the folder the task
+    /// starts in.
+    fn ask_default(&mut self) {
+        let agent = self.pop_agent.clone();
+        if agent == AUTO || agent == RECENT || !self.agents.iter().any(|a| a.id == agent && !a.out) {
+            return;
+        }
+        let cwd = match on(self) {
+            Some(id) => self.task(id).map_or("", |t| s(t, "cwd")).to_owned(),
+            None => self.projects().list.iter().find(|p| p.id == self.pick.project).map_or_else(String::new, |p| p.path.clone()),
+        };
+        let mut args = json!({ "agent": agent });
+        if !cwd.is_empty() {
+            args["cwd"] = json!(cwd);
+        }
+        self.read(&format!("default-{agent}"), "runtime.defaultModel", args);
     }
 
     /// Enter in a search takes the first thing it found.
@@ -284,7 +303,7 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
         let mut right = col().key(format!("models-{}", app.pop_agent)).grow(1.0).min_w(0.0).h(300.0).padding(6.0).gap(1.0);
         right = right.scroll(rune::ScrollSpec::default());
         if app.pop_agent == AUTO {
-            right = right.child(auto(app, l));
+            right = right.child(super::autopick::view(app, l));
         } else if app.pop_agent == RECENT {
             right = right.children(recent(app, &now, l));
         } else if let Some(a) = app.agents.iter().find(|a| a.id == app.pop_agent) {
@@ -307,8 +326,11 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
         c = c.child(lines(rows).h(300.0));
     }
     let levels = thinking(app, id, &now, l);
-    if let Some(t) = levels {
-        c = c.child(rule(l)).child(t);
+    // its room is always there: a list that grew or shrank would move under the pointer
+    let none = if app.pop_agent == AUTO { "Auto decides how hard it thinks" } else { "" };
+    let none = || row().key("thinking").w_full().h(48.0).px(14.0).center_y().child(text(none).font(theme::SMALL).color(l.t.mut_));
+    if app.pop_agent != RECENT || levels.is_some() {
+        c = c.child(rule(l)).child(levels.unwrap_or_else(none));
     }
     if let Some(t) = whose(app, id, &now, l) {
         c = c.child(t.mt(-6.0));
@@ -363,8 +385,10 @@ fn agent_row(id: &str, name: &str, says: Option<String>, logo: (&'static Icon, r
         .children((picked && !l.phone).then(|| ic(&icons::CHECK, 14.0, l.t.fin)))
         .on_press(move |s: &mut App| {
             me.clone_into(&mut s.pop_agent);
+            s.ask_default();
             if me == AUTO {
                 AUTO.clone_into(&mut s.pick.agent);
+                s.auto_shown = true;
                 s.pick.model.clear();
                 s.pick.effort.clear();
                 s.pick_kept = true;
@@ -394,6 +418,8 @@ fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon
         .child(ic(if starred { &icons::STARRED } else { &icons::STAR }, 14.0, if starred { l.t.ink } else { l.t.mut_ }))
         .on_press(move |s: &mut App| s.star(&sa, &sm));
     let hint = a.models.iter().position(|x| x.0 == m.0).and_then(|i| a.hints.get(i)).cloned().unwrap_or_default();
+    let own = app.got(&format!("default-{}", a.id)).as_str().filter(|x| m.0.is_empty() && !x.is_empty());
+    let hint = own.map_or(hint, |x| format!("{x} now"));
     let hint = if l.phone || logo.is_some() { String::new() } else { hint };
     let named = if logo.is_some() { format!("{}, {}", a.name, m.1) } else { m.1.clone() };
     row()
@@ -419,20 +445,6 @@ fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon
             s.pop = None;
             tx.focus("prompt", false);
         })
-}
-
-/// What Auto would run for the words in the box, and why.
-fn auto(app: &App, l: &Look) -> El {
-    let c = col().w_full().px(10.0).py(8.0).gap(8.0);
-    let v = app.got("auto");
-    let pick = v.pointer("/pick/label").and_then(Value::as_str).unwrap_or_default();
-    let c = c.child(words("auto-says", "Reads what you ask and picks the agent, the model and how hard it thinks.", theme::ROW, l.t.mut_));
-    if pick.is_empty() {
-        return c;
-    }
-    let why = s(v, "why");
-    c.child(words("auto-now", format!("For this it would run {pick}."), theme::ROW_B, l.t.ink).mt(6.0))
-        .children((!why.is_empty()).then(|| words("auto-why", crate::compose::sentence(why), theme::ROW, l.t.mut_)))
 }
 
 /// How hard it thinks: the levels of the agent picked, one of them on.
@@ -708,6 +720,10 @@ fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
         rows.push(
             one(&icons::FOLDER, "add-dirs", "More folders", "An app and its API, in one task", !x.dirs.is_empty())
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Folders, tx)),
+        );
+        rows.push(
+            one(&icons::FILE, "add-formula", "A formula or task file", "A wisp.yml of its own, for this task", x.file.is_some())
+                .on_press(App::pick_formula),
         );
         rows.push(
             one(&icons::BRANCH, "add-tree", "Own worktree", "Your files stay as they are", !x.in_place)
