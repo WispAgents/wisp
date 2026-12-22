@@ -39,7 +39,7 @@ permissions:
 jobs:
   mac:
     runs-on: macos-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,7 +120,7 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 150 # two architectures, each a release build of the app and of wisp: 40 min apiece from cold
     defaults:
       run:
         shell: bash
