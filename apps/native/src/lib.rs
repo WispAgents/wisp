@@ -22,6 +22,7 @@ pub mod link;
 pub mod logos;
 pub mod member;
 pub mod menus;
+pub mod mini;
 pub mod notice;
 pub mod panel;
 pub mod pics;
@@ -32,6 +33,7 @@ pub mod settings;
 pub mod share;
 pub mod ship;
 pub mod spirit;
+pub mod spot;
 pub mod state;
 pub mod stuff;
 pub mod suggest;
@@ -56,6 +58,8 @@ pub fn kit(dark: bool) -> Kit {
     k.c.text_base = t.ink;
     k.c.text_muted = t.mut_;
     k.c.border_base = t.line;
+    // code sits on the same quiet surface as everything else that's set apart
+    (k.c.layer_01, k.c.border_muted) = (t.up, t.up);
     k
 }
 

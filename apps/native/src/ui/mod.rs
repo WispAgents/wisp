@@ -29,7 +29,8 @@ mod plugins;
 pub mod preview;
 pub mod prompt;
 pub mod review;
-pub mod runs;
+pub mod rich;
+mod runs;
 pub mod settings;
 mod share;
 pub mod shell;
@@ -95,6 +96,8 @@ pub const BAR: f32 = 52.0;
 /// A box over the page with something of its own in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Card {
+    /// a small app or a video of an answer
+    Mini,
     /// the code a phone scans
     Phone,
     /// the kinds of place a sandbox runs
@@ -208,6 +211,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         root = root.child(ask::view(app, a, &look));
     }
     match app.card {
+        Some(Card::Mini) => root = root.child(rich::mini(app, &look)),
         Some(Card::Phone) => root = root.child(computers::phone(app, &look)),
         Some(Card::Dest) => root = root.child(computers::providers(app, &look)),
         Some(Card::Registry) => root = root.child(auto::registry(app, &look)),

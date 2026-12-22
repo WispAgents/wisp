@@ -218,6 +218,9 @@ impl App {
             self.send_on(&key, &text, goal, &files)
         };
         if sent {
+            if matches!(&self.page, crate::state::Page::Task(id) if *id == key) {
+                self.latest(&key, tx);
+            }
             self.drafts.insert(key.clone(), TextEdit::new(""));
             self.files.remove(&key);
             self.linked.remove(&key);

@@ -78,6 +78,8 @@ pub struct Ends {
     /// the agents it ran inside itself
     pub inside: Option<String>,
     pub rated: Option<bool>,
+    /// what it wasn't let do, while that can still be allowed
+    pub blocked: Vec<Value>,
 }
 
 fn n(v: &Value, k: &str) -> f64 {
@@ -105,6 +107,7 @@ pub fn ends(t: &Value) -> Ends {
         cached: cached(st),
         plan: plan(t),
         over: over(run.pointer("/overage/kind").and_then(Value::as_str).unwrap_or_default()),
+        blocked: run.get("blocked").and_then(Value::as_array).cloned().unwrap_or_default(),
         inside: inside(st),
         rated: match t.pointer("/ext/wisp.telemetry/feedback/rating").and_then(Value::as_str) {
             Some("up") => Some(true),
@@ -394,6 +397,42 @@ pub fn quiet(last: i64, now: i64) -> Option<String> {
 }
 
 impl App {
+    /// The open task, or the side discussion beside it, a turn belongs to.
+    pub fn owner_of(&self, turn: &crate::state::Turn) -> String {
+        if let Some(b) = self.beside.as_ref().filter(|b| b.turns.iter().any(|t| t.id == turn.id)) {
+            return b.t.task.clone();
+        }
+        self.open.as_ref().map_or_else(String::new, |o| o.task.clone())
+    }
+
+    /// What a step printed, all of it, or with the values it hides.
+    pub fn read_whole(&mut self, task: &str, key: &(String, u64), bare: bool) {
+        let a = json!({ "id": task, "turnId": key.0, "step": key.1 });
+        let of = key.clone();
+        let done = Then::new(move |me: &mut Self, r: Result<Value, String>| match r {
+            Ok(v) => {
+                me.printed.insert(of, s(&v, "text").to_owned());
+            }
+            Err(e) => me.say(e),
+        });
+        self.on(task).cmd(if bare { "runtime.unmasked" } else { "runtime.fullOutput" }, a, For::Then(done));
+    }
+
+    /// Shows the values in one block of an answer about a .env file, or hides them again.
+    pub fn bare_block(&mut self, task: &str, turn: &str, i: usize) {
+        let of = (turn.to_owned(), i);
+        if self.bared.remove(&of).is_some() {
+            return;
+        }
+        let done = Then::new(move |me: &mut Self, r: Result<Value, String>| match r {
+            Ok(v) => {
+                me.bared.insert(of, v);
+            }
+            Err(e) => me.say(e),
+        });
+        self.on(task).cmd("runtime.unmasked", json!({ "id": task, "turnId": turn, "block": i }), For::Then(done));
+    }
+
     /// Reads what the cards of a task that stopped short need: what's left on the other plans.
     pub fn read_ends(&mut self) {
         let Some(t) = self.turns.last() else { return };

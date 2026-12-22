@@ -1,5 +1,5 @@
-//! An answer's rich blocks, drawn quietly in the conversation. A kind only the web app can show (a small app, a map)
-//! says what it is and opens there, so nothing in an answer goes missing silently.
+//! An answer's rich blocks, drawn quietly in the conversation. A kind it doesn't know says so and opens
+//! in the browser, so nothing in an answer goes missing silently.
 
 use rune::{El, col, el, row, text};
 use rune_kit::markdown::Markdown;
@@ -55,21 +55,16 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
             )
         }
         "checklist" | "steps" => titled(c).children(items(b).enumerate().map(|(n, x)| step(n, x, l))),
-        "tests" => {
-            let n = |k: &str| b.get(k).and_then(Value::as_i64).unwrap_or(0);
-            let (pass, fail) = (n("passed"), n("failed"));
-            let said = if fail > 0 { format!("{pass} passed, {fail} failed") } else { format!("{pass} passed") };
-            c.child(
-                row()
-                    .gap(10.0)
-                    .center_y()
-                    .child(ic(if fail > 0 { &icons::X } else { &icons::CHECK }, 15.0, if fail > 0 { l.t.bad } else { l.t.fin }))
-                    .child(text(said).font(theme::ROW).color(l.t.ink))
-                    .child(text(s(b, "command").to_owned()).font(theme::CODE).color(l.t.mut_).truncate()),
-            )
-        }
+        "tests" => super::rich::tests(b, c, l),
         "files" | "tree" => titled(c).children(items(b).enumerate().map(|(n, x)| {
-            file(n, s(x, "path"), s(x, "change"), text(s(x, "note").to_owned()).font(theme::SMALL).color(l.t.mut_).truncate(), l)
+            let dir = app.task(id).map_or("", |t| s(t, "cwd"));
+            file(
+                n,
+                inside(dir, s(x, "path")),
+                s(x, "change"),
+                text(s(x, "note").to_owned()).font(theme::SMALL).color(l.t.mut_).truncate(),
+                l,
+            )
         })),
         "question" => {
             let mut r = row().key("options").w_full().gap(8.0).flex_wrap();
@@ -170,9 +165,11 @@ fn inside<'a>(dir: &str, path: &'a str) -> &'a str {
 /// The files a turn changed, under its answer; past a few they're read in Changes.
 pub fn changed(app: &App, turn: &Turn, l: &Look) -> El {
     const FEW: usize = 5;
-    let dir = app.work().map_or_else(String::new, |w| w.0);
+    let root = app.work().map_or_else(String::new, |w| w.0);
+    let of = app.owner_of(turn);
+    let cwd = app.task(&of).map_or("", |t| s(t, "cwd"));
     let rows = turn.edited().iter().take(FEW).enumerate();
-    let rows = rows.map(|(n, x)| file(n, inside(&dir, &x.file), x.change, super::counts(x.count('+'), x.count('-'), l), l));
+    let rows = rows.map(|(n, x)| file(n, inside(&root, inside(cwd, &x.file)), x.change, super::counts(x.count('+'), x.count('-'), l), l));
     let c = col().key("changed").w_full().mt(14.0).children(rows);
     let left = turn.changes.len().saturating_sub(FEW);
     if left == 0 {
@@ -205,7 +202,7 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
         "stats" => c.child(row().key("stats").w_full().gap(28.0).flex_wrap().children(items(b).enumerate().map(|(n, x)| stat(n, x, l)))),
         "chart" => chart(b, c, l),
         "code" | "terminal" => c.child(code(b, l)),
-        "diff" => diff(app, b, c, l),
+        "diff" => diff(app, id, b, c, l),
         "commits" => c.children(items(b).enumerate().map(|(n, x)| commit(n, x, l))),
         "compare" => c.child(
             row()
@@ -216,9 +213,8 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
                 .children(["before", "after"].iter().map(|k| side(b.get(*k).unwrap_or(&Value::Null), k, l))),
         ),
         "flow" => flow(b, c, l),
-        "blocked" => c.children(items(b).enumerate().map(|(n, x)| {
-            words("blocked", format!("Refused: {} {}", s(x, "tool"), s(x, "detail")), theme::ROW, l.t.ink).key(format!("b{n}"))
-        })),
+        "map" => super::rich::places(b, c, l),
+        "graph" => super::rich::graph(b, c, l),
         "doc" => {
             let c = c.child(words("path", s(b, "path"), theme::CODE, l.t.mut_));
             if s(b, "text").is_empty() { c } else { c.child(md("doc", s(b, "text"), l)) }
@@ -230,26 +226,46 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
             open_row(c, &name, s(b, "note"), l, move |s, _| s.go(crate::state::Page::Task(to.clone())))
         }
         "video" => {
-            let url = app.on(id).address(&crate::pics::file_of(id, s(b, "path")));
-            let name = if s(b, "caption").is_empty() { "Play the video" } else { s(b, "caption") };
-            open_row(c, name, "Opens in your browser", l, move |_, tx| drop(tx.open_url(&url)))
+            let (task, path) = (id.to_owned(), s(b, "path").to_owned());
+            let named = if s(b, "source").is_empty() { &path } else { s(b, "source") };
+            let file = named.rsplit('/').next().unwrap_or("A video").to_owned();
+            let name = if s(b, "caption").is_empty() { file.clone() } else { s(b, "caption").to_owned() };
+            let under = if name == file { "Play it" } else { &file };
+            let title = name.clone();
+            open_row(c, &name, under, l, move |s, _| s.play(&task, &path, &title))
+        }
+        "stuff" => {
+            let of = s(b, "id").to_owned();
+            let it = app.thing(&of);
+            let name = it.map_or("No longer in My Stuff", |x| s(x, "title")).to_owned();
+            let under = if s(b, "note").is_empty() { it.map_or_else(String::new, crate::stuff::facts) } else { s(b, "note").to_owned() };
+            open_row(
+                c,
+                &name,
+                &under,
+                l,
+                move |s, _| {
+                    if s.thing(&of).is_some() { s.open_thing(&of) } else { s.go(crate::state::Page::Stuff) }
+                },
+            )
         }
         _ => elsewhere(app, id, b, c, l),
     }
 }
 
-/// Something only the web app can show yet (a small app, a map, a saved thing): one press opens the task there.
+/// A kind this app doesn't know: one press opens the task in the browser.
 fn elsewhere(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
-    let kind = match s(b, "type") {
-        "stuff" => "Something saved for you",
-        "app" => "A small app",
-        "map" => "A map",
-        "graph" => "A branch graph",
-        _ => "Something else",
-    };
-    let say = [s(b, "note"), s(b, "caption")].into_iter().find(|x| !x.is_empty()).unwrap_or(kind);
+    let say = [s(b, "note"), s(b, "caption")].into_iter().find(|x| !x.is_empty()).unwrap_or("Something this version can't show");
     let url = app.link.address(&format!("/#/s/{id}"));
     open_row(c, say, "Opens in your browser", l, move |_, tx| drop(tx.open_url(&url)))
+}
+
+/// A small app its agent made: one press runs it, where you left it.
+pub fn small_app(id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> El {
+    let name = if s(b, "title").is_empty() { "A small app" } else { s(b, "title") };
+    let (task, of, own) = (id.to_owned(), turn.id.clone(), b.clone());
+    let c = col().key(format!("block-{i}")).w_full().mt(18.0);
+    open_row(c, name, "Made for this answer. It can't reach the network or your files", l, move |s, _| s.run_mini(&task, &of, i, &own))
 }
 
 fn open_row(c: El, name: &str, under: &str, l: &Look, go: impl Fn(&mut App, &mut rune::Tx) + 'static) -> El {
@@ -364,14 +380,14 @@ fn code(b: &Value, l: &Look) -> El {
     };
     // longer than any fence inside it
     let fence = "`".repeat(body.split(|c| c != '`').map(str::len).max().unwrap_or(0).max(2) + 1);
-    md("code", &format!("{fence}{lang}\n{}\n{fence}", body.trim_end()), l)
+    md("code", &format!("{fence}{lang}\n{}\n{fence}", body.trim_end()), l).clip_rounded(12.0)
 }
 
 /// Rows of a diff shown in an answer; past them it's read in Review.
 const DIFF_ROWS: usize = 40;
 
-fn diff(app: &App, b: &Value, c: El, l: &Look) -> El {
-    let file = s(b, "file");
+fn diff(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
+    let file = inside(app.task(id).map_or("", |t| s(t, "cwd")), s(b, "file"));
     let mut rows = lines_of(s(b, "before"), s(b, "after"));
     if rows.is_empty() {
         let turn =
@@ -475,12 +491,14 @@ fn flow(b: &Value, c: El, l: &Look) -> El {
 fn step(n: usize, x: &Value, l: &Look) -> El {
     let done = x.get("done").and_then(Value::as_bool).unwrap_or(s(x, "status") == "done");
     let label = if s(x, "text").is_empty() { s(x, "title") } else { s(x, "text") };
-    let mark = if done { ic(&icons::CHECK, 15.0, l.t.fin) } else { el().size(9.0, 9.0).radius(4.5).border(1.5, l.t.mut_) };
-    row()
-        .key(format!("i{n}"))
-        .w_full()
-        .gap(10.0)
-        .items_start()
-        .child(el().size(18.0, 20.0).center().child(mark))
-        .child(words("t", label, theme::ROW, l.t.ink).grow(1.0).min_w(0.0))
+    let mark = match s(x, "status") {
+        "failed" => ic(&icons::X, 15.0, l.t.bad),
+        _ if done => ic(&icons::CHECK, 15.0, l.t.fin),
+        _ => el().size(9.0, 9.0).radius(4.5).border(1.5, l.t.mut_),
+    };
+    let mut said = col().grow(1.0).min_w(0.0).child(words("t", label, theme::ROW, l.t.ink));
+    if !s(x, "detail").is_empty() {
+        said = said.child(words("d", s(x, "detail"), theme::SMALL, l.t.mut_));
+    }
+    row().key(format!("i{n}")).w_full().gap(10.0).items_start().child(el().size(18.0, 20.0).center().child(mark)).child(said)
 }

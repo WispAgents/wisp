@@ -1,6 +1,7 @@
 //! The Preview tab's page: the system's own web view, in a place Rune keeps for it. The app draws everything around it;
 //! `assets/stage.html` holds the task's page and the words of a note.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -15,8 +16,8 @@ const APP: &str = include_str!("../assets/app.html");
 
 pub struct Web {
     pub slot: NativeView,
-    /// the page around what's shown, and the one address an app may load (none for a task's page)
-    stage: &'static str,
+    /// the page around what's shown, and what it may load (none said for a task's page)
+    stage: Cow<'static, str>,
     only: Option<String>,
     said: Rc<RefCell<Vec<Value>>>,
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
@@ -38,7 +39,7 @@ impl Web {
     pub fn new() -> Self {
         Self {
             slot: NativeView::new(),
-            stage: STAGE,
+            stage: Cow::Borrowed(STAGE),
             only: None,
             said: Rc::default(),
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
@@ -50,7 +51,14 @@ impl Web {
     #[must_use]
     pub fn app(url: &str) -> Self {
         let origin = url.split('/').take(3).collect::<Vec<_>>().join("/");
-        Self { stage: APP, only: Some(origin), ..Self::new() }
+        let only = format!("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src {origin}");
+        Self { stage: Cow::Borrowed(APP), only: Some(only), ..Self::new() }
+    }
+
+    /// A page of its own, kept to what `only` says it may load. It can't go anywhere else.
+    #[must_use]
+    pub fn page(html: String, only: String) -> Self {
+        Self { stage: Cow::Owned(html), only: Some(only), ..Self::new() }
     }
 
     /// Puts the page in its place, once; true when it did.
@@ -62,9 +70,9 @@ impl Web {
         let heard = self.said.clone();
         // the page's own script talks to a page of this computer or the desktop app's (`tauri://localhost`, ADR-0182):
         // the stage is served as that, so every wisp there is already answers it
-        let stage = self.stage;
-        let lock =
-            self.only.as_ref().map(|o| format!("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src {o}"));
+        let stage = self.stage.clone();
+        let own = matches!(stage, Cow::Owned(_));
+        let lock = self.only.clone();
         let view = wry::WebViewBuilder::new()
             .with_custom_protocol("tauri".to_owned(), move |_, _| {
                 let r = wry::http::Response::builder().header("content-type", "text/html; charset=utf-8");
@@ -72,8 +80,9 @@ impl Web {
                     Some(l) => r.header("content-security-policy", l.as_str()),
                     None => r,
                 };
-                r.body(std::borrow::Cow::Borrowed(stage.as_bytes())).unwrap_or_default()
+                r.body(Cow::Owned(stage.as_bytes().to_vec())).unwrap_or_default()
             })
+            .with_navigation_handler(move |to| !own || to.starts_with("tauri://"))
             // it comes when the app is up, maybe while you type: it never takes the keyboard by itself
             .with_focused(false)
             .with_initialization_script_for_main_only(SCROLLED, false)

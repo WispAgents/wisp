@@ -65,7 +65,12 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .chain(super::preview::notes(app, l))
         .chain(super::share::asks(app, id, l))
         .collect();
-    let mid = col().grow(1.0).min_w(0.0).h_full().child(head).child(feed).child(prompt::view(app, Some(id), over, l));
+    let mid = col().grow(1.0).min_w(0.0).h_full().child(head).child(feed).children(latest(app, id, l)).child(prompt::view(
+        app,
+        Some(id),
+        over,
+        l,
+    ));
     if l.phone || app.panel.tab.is_none() {
         return mid.w_full();
     }
@@ -73,6 +78,18 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         return row().w_full().h_full().child(super::panel::view(app, id, room, l));
     }
     row().w_full().h_full().child(mid).child(super::panel::view(app, id, room, l))
+}
+
+/// The way back to the end, over the prompt box while you're far from it.
+fn latest(app: &App, id: &str, l: &Look) -> Option<El> {
+    let id = app.spot.away.then(|| id.to_owned())?;
+    let b = icon_button("latest", &icons::DOWN, "To the latest", l)
+        .help("To the latest")
+        .fill(l.t.up)
+        .border(1.0, l.t.line)
+        .radius(20.0)
+        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.latest(&id, tx));
+    Some(el().key("latest-at").w_full().h(0.0).shrink_by(0.0).child(row().absolute(0.0, -46.0).w_full().justify_center().child(b)))
 }
 
 /// The task's turns, one a row, built only while it's on screen; what follows the last turn is the last row.
@@ -93,14 +110,14 @@ fn feed(app: &App, id: &str, first: Option<El>, l: &Look) -> El {
             }
         },
     );
-    col()
-        .key(format!("feed-{id}"))
-        .grow(1.0)
-        .min_h(0.0)
-        .w_full()
-        .scroll(rune::ScrollSpec::stick_bottom())
-        .children(first.map(place))
-        .child(turns)
+    let here = matches!(&app.page, Page::Task(p) if p == id);
+    let follow = rune::ScrollSpec { stick_bottom: !(here && app.spot.still) };
+    let mut all = col().key(crate::spot::feed(id)).grow(1.0).min_h(0.0).w_full().scroll(follow);
+    if here {
+        let of = id.to_owned();
+        all = all.on_scroll_offset_state(move |s: &mut App, at, tx| s.scrolled(&of, at, tx));
+    }
+    all.children(first.map(place)).child(turns)
 }
 
 /// A side discussion in the panel: its turns, and a box to answer in.
@@ -203,7 +220,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
     if app.turns_of(id).is_empty() && runs.is_empty() {
         c = c.child(super::words("opening", "Opening", theme::BODY, l.t.mut_));
     }
-    c = c.children(runs).children(work::helpers(app, id, l));
+    c = c.children(runs).children(work::helpers(app, id, l)).children(proposals(app, id, l));
     c = c.children(app.open_of(id).into_iter().flat_map(wisp_view::model::Transcript::btw).map(|x| aside(id, &x, l)));
     // an answered question can outlive its answer until the next one
     let working = app.task(id).is_some_and(|t| s(t, "state") == "running");
@@ -226,6 +243,41 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
         c = c.child(work::away(app, id, l));
     }
     c
+}
+
+/// Changes a side discussion wants made here: this task had the file open, so they wait for you.
+fn proposals(app: &App, id: &str, l: &Look) -> Vec<El> {
+    let list = app.task(id).and_then(|t| t.pointer("/ext/wisp.runtime/proposals")).and_then(Value::as_array).into_iter().flatten();
+    list.enumerate()
+        .map(|(n, p)| {
+            let b = json!({ "type": "diff", "file": s(p, "path"), "before": s(p, "before"), "after": s(p, "after") });
+            let (side, me) = (s(p, "side").to_owned(), s(p, "id").to_owned());
+            let rule = |cmd: &'static str| {
+                let (id, me) = (id.to_owned(), me.clone());
+                move |s: &mut App| s.on(&id).cmd(cmd, json!({ "id": id, "proposal": me }), For::Said(String::new()))
+            };
+            col()
+                .key(format!("wants-{me}"))
+                .w_full()
+                .mt(20.0)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .center_y()
+                        .child(text("A side discussion wants to change this").font(theme::STRONG).color(l.t.ink).grow(1.0).truncate())
+                        .child(super::desk::act("from", s(p, "sideTitle"), l).on_press(move |s: &mut App| s.go(Page::Task(side.clone())))),
+                )
+                .child(blocks::view(app, id, &b, n, false, l).mt(4.0))
+                .child(
+                    row()
+                        .gap(8.0)
+                        .mt(10.0)
+                        .child(button("take", "Change it", true, l).on_press(rule("runtime.proposal.apply")))
+                        .child(button("leave", "Don't", false, l).on_press(rule("runtime.proposal.discard"))),
+                )
+        })
+        .collect()
 }
 
 /// A question asked on the side, and what came back.
@@ -315,7 +367,18 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
         c = c.child(super::words("failed", "It stopped before it finished.", theme::ROW, l.t.bad).mt(10.0));
     }
     for (i, b) in turn.blocks.iter().enumerate().filter(|_| !short) {
-        c = c.child(blocks::view(app, id, b, i, last, l));
+        c = c.child(match s(b, "type") {
+            "app" => blocks::small_app(id, turn, b, i, l),
+            "blocked" => {
+                let own: Vec<Value> = b.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
+                super::rich::refused(id, turn, if own.is_empty() { &turn.ends.blocked } else { &own }, last, l)
+            }
+            _ if b.get("masked").and_then(Value::as_bool) == Some(true) => secret(app, id, turn, (i, b), last, l),
+            _ => blocks::view(app, id, b, i, last, l),
+        });
+    }
+    if !turn.ends.blocked.is_empty() && !short && !turn.blocks.iter().any(|b| s(b, "type") == "blocked") {
+        c = c.child(super::rich::refused(id, turn, &turn.ends.blocked, last, l));
     }
     if lists {
         c = c.child(blocks::changed(app, turn, l));
@@ -484,9 +547,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
             .expanded(open)
             .focusable(true)
             .on_press(move |s: &mut App| {
-                if !s.opened.remove(&k) {
-                    s.opened.insert(k.clone());
-                }
+                s.toggle_open(&k);
             });
     }
     let mut c = col().key(format!("row-{me}")).w_full().mt(if folded { 6.0 } else { 0.0 }).child(line);
@@ -500,7 +561,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
                 inner = inner.child(row_view(app, turn, reducer, &x, depth + 1, l));
             }
         }
-        inner = inner.children(call.map(|i| ran(i, l)));
+        inner = inner.children(call.map(|i| ran(app, turn, i, l)));
         for x in &r.children {
             inner = inner.child(row_view(app, turn, reducer, x, depth + 1, l));
         }
@@ -553,19 +614,55 @@ fn worked(feed: &str) -> String {
     t.replace(" actions", " steps").replace(" action", " step")
 }
 
+/// A block about a .env file: its values stay hidden until you ask.
+fn secret(app: &App, id: &str, turn: &Turn, (i, b): (usize, &Value), last: bool, l: &Look) -> El {
+    let open = app.bared.get(&(turn.id.clone(), i));
+    let (task, of) = (id.to_owned(), turn.id.clone());
+    let say = if open.is_some() { "Hide its values" } else { "Show its values" };
+    let bare = super::desk::act("bare", say, l).ml(-9.0).on_press(move |s: &mut App| s.bare_block(&task, &of, i));
+    col().key(format!("env-{i}")).w_full().gap(4.0).child(blocks::view(app, id, open.unwrap_or(b), i, last, l)).child(row().child(bare))
+}
+
 /// What a call ran and what came back, the end of it when it's long.
-fn ran(i: &Item, l: &Look) -> El {
+fn ran(app: &App, turn: &Turn, i: &Item, l: &Look) -> El {
     const LONG: usize = 4000;
     let mut c = col().key("ran").w_full().gap(6.0).mt(2.0).mb(8.0).px(14.0).py(10.0).radius(10.0).fill(l.t.up);
     let mono = |t: String, tone| text(t).font(theme::CODE).color(tone).wrap_anywhere().w_full().selectable(true);
     if let Some(d) = i.detail.as_ref().filter(|d| !d.is_empty()) {
         c = c.child(mono(d.clone(), l.t.ink));
     }
-    if let Some(o) = i.out.as_ref().map(|o| o.text.trim_end()).filter(|o| !o.is_empty()) {
-        let from = o.char_indices().rev().nth(LONG).map_or(0, |x| x.0);
-        c = c.child(mono(if from > 0 { format!("…{}", &o[from..]) } else { o.to_owned() }, l.t.mut_));
+    let Some(out) = i.out.as_ref().filter(|o| !o.text.trim().is_empty()) else { return c };
+    let key = (turn.id.clone(), out.seq);
+    if let Some(all) = app.printed.get(&key) {
+        let less = super::desk::act("less", "Show less", l).ml(-9.0).on_press(move |s: &mut App| {
+            s.printed.remove(&key);
+        });
+        let all =
+            col().key("all").w_full().max_h(440.0).scroll(rune::ScrollSpec::default()).child(mono(all.trim_end().to_owned(), l.t.mut_));
+        return c.child(all).child(row().child(less));
     }
-    c
+    let o = out.text.trim_end();
+    let from = o.char_indices().rev().nth(LONG).map_or(0, |x| x.0);
+    c = c.child(mono(if from > 0 { format!("…{}", &o[from..]) } else { o.to_owned() }, l.t.mut_));
+    let task = app.owner_of(turn);
+    let mut acts = row().ml(-9.0);
+    if out.env {
+        let (task, key) = (task, key);
+        acts = acts.child(super::desk::act("bare", "Show its values", l).on_press(move |s: &mut App| s.read_whole(&task, &key, true)));
+    } else if let Some(n) = out.full.as_ref().map(|f| f.lines) {
+        let (task, key) = (task, key);
+        acts = acts.child(
+            super::desk::act("whole", &format!("Show all {n} lines"), l).on_press(move |s: &mut App| s.read_whole(&task, &key, false)),
+        );
+    } else if from > 0 {
+        let all = out.text.clone();
+        acts = acts.child(super::desk::act("whole", "Show it all", l).on_press(move |s: &mut App| {
+            s.printed.insert(key.clone(), all.clone());
+        }));
+    } else {
+        return c;
+    }
+    c.child(acts)
 }
 
 /// What the running turn does this moment and how many steps it took, for the line over the prompt box.

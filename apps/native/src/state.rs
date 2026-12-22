@@ -141,6 +141,8 @@ pub struct Turn {
     /// what it changed, file by file, where its agent said so
     pub changes: Vec<Value>,
     pub edits: OnceCell<Vec<crate::edits::Edited>>,
+    /// what its small apps kept, by block
+    pub apps: serde_json::Map<String, Value>,
     /// pictures and files that went with the prompt
     pub sent: Vec<Value>,
     pub took: Option<i64>,
@@ -310,6 +312,12 @@ pub struct App {
     /// the task whose way back is being picked (For later)
     pub back: Option<String>,
     pub pick: Pick,
+    /// an answer's small app or video, running over the task
+    pub mini: Option<crate::mini::Mini>,
+    /// what a step printed, whole or unmasked, once you asked for it: by its turn and its number
+    pub printed: BTreeMap<(String, u64), String>,
+    /// the blocks about a .env file you asked to read as they are: by their turn and place
+    pub bared: BTreeMap<(String, usize), Value>,
     /// how a goal is checked when you don't say, as the wisp keeps it
     pub judges: Value,
     /// the last pick was read back
@@ -332,6 +340,7 @@ pub struct App {
     /// where the next task runs
     pub place: Place,
     pub opened: BTreeSet<(String, u64)>,
+    pub spot: crate::spot::Spot,
     /// the prompt the pointer is on (or a finger tapped)
     pub hover: Option<String>,
     pub toast: Option<Toast>,
@@ -521,6 +530,9 @@ impl App {
             linked: BTreeMap::new(),
             back: None,
             pick: Pick::default(),
+            mini: None,
+            printed: BTreeMap::new(),
+            bared: BTreeMap::new(),
             judges: Value::Null,
             pick_kept: false,
             picked: false,
@@ -532,6 +544,7 @@ impl App {
             past: crate::launch::Past::default(),
             place: Place::Here,
             opened: BTreeSet::new(),
+            spot: crate::spot::Spot::default(),
             hover: None,
             toast: None,
             clip: None,
@@ -623,6 +636,7 @@ impl App {
         self.zoom = None;
         self.to_run = None;
         self.opened.clear();
+        self.spot.open(&page);
         self.hover = None;
         self.pop = None;
         self.back = None;
@@ -697,7 +711,7 @@ impl App {
     pub fn poll(&mut self) -> bool {
         let news = self.link.take();
         let far = self.poll_far();
-        let web = self.poll_web() | self.poll_app();
+        let web = self.poll_web() | self.poll_app() | self.poll_mini();
         self.stuff_due();
         // "12 min ago" is true for a minute
         let minute = now_ms() / 60_000;
@@ -737,10 +751,8 @@ impl App {
                         self.conf = rows.iter().filter(|r| r.e == "setting").map(|r| (r.id.clone(), r.v.clone())).collect();
                         self.notify = rows.iter().any(|r| r.e == "setting" && r.id == NOTIFY && on(&r.v));
                         self.tasks.projects.fold_on(None, Some(rows), Vec::new());
-                        // the sidebar names the apps kept in it
-                        if self.has_pins() {
-                            self.read("stuff", "stuff.list", json!({}));
-                        }
+                        // the sidebar and answers name what's kept there
+                        self.read("stuff", "stuff.list", json!({}));
                         list = true;
                     }
                     t if self.follows.iter().any(|f| f.0 == t) => {
@@ -1203,6 +1215,8 @@ impl App {
 
     /// Opens what's folded, or folds it.
     pub fn toggle_open(&mut self, key: &(String, u64)) {
+        // what it shows opens under where you pressed
+        self.spot.still = true;
         if !self.opened.remove(key) {
             self.opened.insert(key.clone());
         }
@@ -1340,6 +1354,7 @@ fn read_turn(session: &Value, t: &Value) -> Turn {
         blocks: t.pointer("/presentation/blocks").and_then(Value::as_array).cloned().unwrap_or_default(),
         changes: t.pointer("/ext/wisp.runtime/changes").and_then(Value::as_array).cloned().unwrap_or_default(),
         edits: OnceCell::new(),
+        apps: t.pointer("/ext/wisp.apps").and_then(Value::as_object).cloned().unwrap_or_default(),
         ends: crate::ends::ends(t),
         sent: t.get("attachments").and_then(Value::as_array).cloned().unwrap_or_default(),
         feed: OnceCell::new(),

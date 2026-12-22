@@ -724,6 +724,30 @@ pub fn judge_name(app: &App, j: &str) -> String {
     name
 }
 
+/// How many of those who check have to agree.
+fn votes(x: &crate::compose::Extra, l: &Look) -> El {
+    let n = x.judges.len();
+    let now = if x.vote.is_empty() { "majority" } else { &x.vote };
+    let mut r = row().key("vote").gap(4.0).mt(4.0);
+    for (v, name) in [("majority", format!("{} of {n}", n / 2 + 1)), ("all", "All".to_owned()), ("any", "Any one".to_owned())] {
+        let on = now == v;
+        r = r.child(
+            text(name)
+                .key(format!("vote-{v}"))
+                .role("radio")
+                .focusable(true)
+                .font(theme::SMALL_B)
+                .color(if on { l.t.bg } else { l.t.mut_ })
+                .px(10.0)
+                .py(5.0)
+                .radius(7.0)
+                .fill(if on { l.t.ink } else { l.t.up })
+                .on_press(move |s: &mut App| v.clone_into(&mut s.extra.vote)),
+        );
+    }
+    row().w_full().gap(10.0).center_y().child(text("Enough to agree").font(theme::ROW).color(l.t.mut_)).child(r)
+}
+
 /// When it's done, who says so, and how many of them have to agree.
 fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
     let Some(g) = &app.extra.goal else { return el() };
@@ -778,26 +802,7 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
         );
     }
     if x.judges.len() > 1 {
-        let n = x.judges.len();
-        let now = if x.vote.is_empty() { "majority" } else { &x.vote };
-        let mut r = row().key("vote").gap(4.0).mt(4.0);
-        for (v, name) in [("majority", format!("{} of {n}", n / 2 + 1)), ("all", "All".to_owned()), ("any", "Any one".to_owned())] {
-            let on = now == v;
-            r = r.child(
-                text(name)
-                    .key(format!("vote-{v}"))
-                    .role("radio")
-                    .focusable(true)
-                    .font(theme::SMALL_B)
-                    .color(if on { l.t.bg } else { l.t.mut_ })
-                    .px(10.0)
-                    .py(5.0)
-                    .radius(7.0)
-                    .fill(if on { l.t.ink } else { l.t.up })
-                    .on_press(move |s: &mut App| v.clone_into(&mut s.extra.vote)),
-            );
-        }
-        who = who.child(row().w_full().gap(10.0).center_y().child(text("Enough to agree").font(theme::ROW).color(l.t.mut_)).child(r));
+        who = who.child(votes(x, l));
     }
     if app.pop_more {
         let mut list = col().key("judge-list").w_full().max_h(190.0).padding(4.0).radius(9.0).border(1.0, l.t.line).mt(6.0);

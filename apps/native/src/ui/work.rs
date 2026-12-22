@@ -62,9 +62,7 @@ pub fn goal(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
             .child(text(said).font(theme::ROW).color(if status == "met" { l.t.fin } else { l.t.mut_ }))
             .child(ic(&icons::CHEV, 13.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
             .on_press(move |s: &mut App| {
-                if !s.opened.remove(&key) {
-                    s.opened.insert(key.clone());
-                }
+                s.toggle_open(&key);
             }),
     );
     if open {
@@ -252,9 +250,7 @@ pub fn ship_line(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
         let words = if open { "Less".to_owned() } else { format!("{} more", items.len() - 1) };
         top = top.child(text(words).key("ship-more").role("button").focusable(true).font(theme::SMALL).color(l.t.mut_).px(6.0).on_press(
             move |s: &mut App| {
-                if !s.opened.remove(&key) {
-                    s.opened.insert(key.clone());
-                }
+                s.toggle_open(&key);
             },
         ));
     }
