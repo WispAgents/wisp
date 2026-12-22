@@ -51,7 +51,9 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         format!("{agent}, {model}")
     };
     // three names don't fit a phone: the project keeps its own, the agent is its mark and the mode its shield
-    let room = !l.phone || id.is_some();
+    // beside a wide panel the same: marks, not cut words
+    let beside = id.is_some() && super::task::tight(app, l);
+    let room = (!l.phone || id.is_some()) && !beside;
     let mut bar = row().key("bar").w_full().h(36.0).gap(4.0).center_y().child(plus(l)).child(picker(
         "pick-agent",
         crate::logos::of(&agent_id, t).unwrap_or((&icons::CREW, t.mut_)),
@@ -69,21 +71,24 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
             Place::Sandbox => (&icons::CLOUD, "A new sandbox".to_owned()),
         };
         bar = bar.child(picker("pick-place", (i, t.mut_), name, room, Pop::Place, l));
-    } else if let Some(m) = id.and_then(|id| app.machine_of(id)).filter(|_| !l.phone) {
-        // a task stays on the computer it started on
+    } else if let Some(id) = id.filter(|_| !l.phone) {
+        // a task stays on the computer it started on: said, not picked
+        let i = if app.machine_of(id).is_some() { &icons::CLOUD } else { &icons::PC };
         bar = bar.child(
             row()
                 .h(32.0)
                 .px(8.0)
                 .gap(7.0)
                 .center_y()
-                .child(ic(&icons::CLOUD, 16.0, t.mut_))
-                .child(text(app.place_name(m)).font(theme::ROW).color(t.mut_)),
+                .label(app.where_is(id))
+                .child(ic(i, if room { 16.0 } else { 19.0 }, t.mut_))
+                .children(room.then(|| text(app.where_is(id)).font(theme::ROW).color(t.mut_).nowrap())),
         );
     }
     let mode = pick("mode", &app.pick.mode);
     bar = bar.child(picker("pick-mode", (&icons::SHIELD, t.mut_), mode_name(&mode).to_owned(), room, Pop::Mode, l)).child(el().grow(1.0));
-    let stop = working && empty;
+    // on a desktop Stop is in the header: once is enough
+    let stop = working && empty && l.phone;
     let go = send_button(stop, empty, l);
     bar = bar.child(match (stop, id) {
         (true, Some(id)) => {

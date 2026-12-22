@@ -55,6 +55,8 @@ impl Web {
                     .body(std::borrow::Cow::Borrowed(STAGE.as_bytes()))
                     .unwrap_or_default()
             })
+            // it comes when the app is up, maybe while you type: it never takes the keyboard by itself
+            .with_focused(false)
             .with_initialization_script_for_main_only(SCROLLED, false)
             .with_ipc_handler(move |m| {
                 // the app being shown is someone's page: only the stage around it speaks to wisp

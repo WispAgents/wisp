@@ -1,11 +1,14 @@
 //! One task: what you asked, the steps while it works (folded once it ends), and the answer in prose.
 
+use std::collections::BTreeSet;
+
 use rune::{El, col, el, row, text};
 use rune_kit::markdown::Markdown;
 use serde_json::Value;
-use wisp_runtime_api::feed::{Row, RowKind};
+use wisp_runtime_api::feed::{Density, Item, Prefs, Row, RowKind};
+use wisp_runtime_api::feed_project::project;
 use wisp_runtime_api::feed_reduce::Reducer;
-use wisp_runtime_api::feed_words::{Mark, duration, said};
+use wisp_runtime_api::feed_words::{Mark, duration, opens, relative, said};
 use wisp_view::model::s;
 use wisp_view::sections::Section;
 
@@ -60,9 +63,8 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .scroll(rune::ScrollSpec::stick_bottom())
         .children(work::goal(app, id, t, l).map(place))
         .child(turns);
-    // beside a wide panel there's room for the title only
     let room = l.width - super::side::WIDE;
-    let tight = !l.phone && app.panel.tab.is_some() && room - super::panel::width(app, room) < 480.0;
+    let tight = tight(app, l);
     let mut head = header(Some(s(t, "title")), (!tight).then_some(under), acts, l);
     if !lead.is_empty() && !l.phone {
         head = row()
@@ -76,12 +78,19 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
             )
             .child(head.shrink());
     }
-    let over: Vec<El> = work::now(t, l).into_iter().chain(work::ship_line(app, id, t, l)).chain(super::preview::notes(app, l)).collect();
+    let over: Vec<El> =
+        work::now(t, doing(app), l).into_iter().chain(work::ship_line(app, id, t, l)).chain(super::preview::notes(app, l)).collect();
     let mid = col().grow(1.0).min_w(0.0).h_full().child(head).child(feed).child(prompt::view(app, Some(id), over, l));
     if l.phone || app.panel.tab.is_none() {
         return mid.w_full();
     }
     row().w_full().h_full().child(mid).child(super::panel::view(app, id, room, l))
+}
+
+/// Beside a wide panel there's room for the title only, and for marks instead of names.
+pub fn tight(app: &App, l: &Look) -> bool {
+    let room = l.width - super::side::WIDE;
+    !l.phone && app.panel.tab.is_some() && room - super::panel::width(app, room) < 480.0
 }
 
 /// What you can do with the task, at the end of its header.
@@ -171,7 +180,13 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     // the wisp gives a finished answer as blocks, its words among them as markdown and in their place: then the feed's
     // own copy of those words isn't drawn too
     let whole = turn.blocks.iter().any(|b| s(b, "type") == "markdown");
+    let told = turn.blocks.iter().any(|b| matches!(b.get("type").and_then(serde_json::Value::as_str), Some("files" | "tree" | "diff")));
+    let lists = !told && !live && !turn.changes.is_empty();
     for r in rows {
+        // what it's doing now has one place: over the prompt box, in sight wherever you've scrolled to
+        if r.kind == RowKind::Now || lists && r.kind == RowKind::Edits {
+            continue;
+        }
         if whole && matches!(r.kind, RowKind::Answer | RowKind::Prose) && is_answer(turn, reducer, r) {
             continue;
         }
@@ -183,26 +198,14 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     if let Some(x) = app.open.as_ref().and_then(|o| o.live.as_ref()).filter(|x| live && last && !x.thinking && !x.ended) {
         c = c.child(prose("live", &crate::state::without_blocks(&x.text), true, l));
     }
-    if live && rows.is_empty() {
-        c = c.child(
-            row()
-                .key("starting")
-                .mt(14.0)
-                .gap(11.0)
-                .center_y()
-                .child(super::ring(12.0, l))
-                .child(text("Reading your message").font(theme::ROW).color(l.t.mut_)),
-        );
-    }
     if turn.status == "error" {
         c = c.child(super::words("failed", "It stopped before it finished.", theme::ROW, l.t.bad).mt(10.0));
     }
-    let told = turn.blocks.iter().any(|b| matches!(b.get("type").and_then(serde_json::Value::as_str), Some("files" | "tree" | "diff")));
-    if !told && !turn.changes.is_empty() {
-        c = c.child(blocks::changed(app, turn, l));
-    }
     for (i, b) in turn.blocks.iter().enumerate() {
         c = c.child(blocks::view(app, id, b, i, last, l));
+    }
+    if lists {
+        c = c.child(blocks::changed(app, turn, l));
     }
     c
 }
@@ -290,6 +293,7 @@ fn prose(key: &str, words: &str, streaming: bool, l: &Look) -> El {
             .streaming(streaming)
             .selectable(true)
             .scroll_wide(true)
+            .wrap_anywhere(true)
             .style(crate::reading(l.t.dark))
             .build(&crate::kit(l.t.dark))
             .w_full(),
@@ -313,9 +317,13 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
         }
         _ => {}
     }
-    let open = app.opened.contains(&(turn.id.clone(), r.id));
+    // a fold has its first step's number: its own mark, so opening one never opens the other
+    let holds = holds(r);
+    let me = if folds(r) { r.id | FOLD } else { r.id };
+    let open = app.opened.contains(&(turn.id.clone(), me));
     let folded = r.kind == RowKind::Worked;
-    let more = !r.children.is_empty() || w.body.is_some();
+    let call = (r.kind == RowKind::Tool).then(|| reducer.get(r.id)).flatten().filter(|_| opens(reducer, r.id));
+    let more = !r.children.is_empty() || w.body.is_some() || call.is_some() || holds;
     let mark = match w.mark {
         Mark::Running => super::ring(12.0, l),
         Mark::Done => ic(&icons::CHECK, 14.0, l.t.mut_),
@@ -328,15 +336,19 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
     if !folded {
         line = line.child(el().size(16.0, 16.0).center().child(mark));
     }
-    line = line.child(text(w.text).font(theme::ROW).color(tone).shrink().truncate());
+    // files as they're named from the task's folder
+    let dir = app.work().map_or_else(String::new, |w| w.0);
+    let said = if folded { worked(&w.text) } else { relative(&w.text, &dir) };
+    line = line.child(text(said).font(theme::ROW).color(tone).shrink().truncate());
     if let Some(n) = w.note.filter(|n| !n.is_empty()) {
-        line = line.child(text(n).font(theme::SMALL).color(l.t.mut_).shrink().truncate());
+        line = line.child(text(relative(&n, &dir)).font(theme::SMALL).color(l.t.mut_).shrink().truncate());
     }
     if more {
-        let k = (turn.id.clone(), r.id);
+        let k = (turn.id.clone(), me);
         line = line
             .child(ic(&icons::CHEV, 13.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
             .role("button")
+            .expanded(open)
             .focusable(true)
             .on_press(move |s: &mut App| {
                 if !s.opened.remove(&k) {
@@ -344,9 +356,18 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
                 }
             });
     }
-    let mut c = col().key(format!("row-{}", r.id)).w_full().mt(if folded { 6.0 } else { 0.0 }).child(line);
+    let mut c = col().key(format!("row-{me}")).w_full().mt(if folded { 6.0 } else { 0.0 }).child(line);
     if open && depth < 4 {
         let mut inner = col().key("inner").w_full().pl(if folded { 0.0 } else { 26.0 });
+        if holds {
+            // every step by itself, as they came: reading them is why it was opened
+            let mine: BTreeSet<u64> = r.items.iter().copied().collect();
+            let every = Prefs { density: Density::Detailed, thinking: true, ..Prefs::default() };
+            for x in project(reducer.items().filter(|i| mine.contains(&i.id)), false, &every) {
+                inner = inner.child(row_view(app, turn, reducer, &x, depth + 1, l));
+            }
+        }
+        inner = inner.children(call.map(|i| ran(i, l)));
         for x in &r.children {
             inner = inner.child(row_view(app, turn, reducer, x, depth + 1, l));
         }
@@ -381,7 +402,59 @@ pub fn answers(_app: &App, id: &str, ask: Option<&str>, options: &[String], l: &
     r
 }
 
+const FOLD: u64 = 1 << 63;
+
+/// One line for several steps.
+fn folds(r: &Row) -> bool {
+    matches!(r.kind, RowKind::Worked | RowKind::Group | RowKind::Edits)
+}
+
+/// It opens to its steps: a line for one call opens to that call too.
+fn holds(r: &Row) -> bool {
+    folds(r) && !r.items.is_empty()
+}
+
+/// "Worked 8m · 4 actions" as the app says it: "Worked for 8m, 4 steps".
+fn worked(feed: &str) -> String {
+    let t = feed.replacen("Worked ", "Worked for ", 1).replace(" · ", ", ");
+    t.replace(" actions", " steps").replace(" action", " step")
+}
+
+/// What a call ran and what came back, the end of it when it's long.
+fn ran(i: &Item, l: &Look) -> El {
+    const LONG: usize = 4000;
+    let mut c = col().key("ran").w_full().gap(6.0).mt(2.0).mb(8.0).px(14.0).py(10.0).radius(10.0).fill(l.t.up);
+    let mono = |t: String, tone| text(t).font(theme::CODE).color(tone).wrap_anywhere().w_full().selectable(true);
+    if let Some(d) = i.detail.as_ref().filter(|d| !d.is_empty()) {
+        c = c.child(mono(d.clone(), l.t.ink));
+    }
+    if let Some(o) = i.out.as_ref().map(|o| o.text.trim_end()).filter(|o| !o.is_empty()) {
+        let from = o.char_indices().rev().nth(LONG).map_or(0, |x| x.0);
+        c = c.child(mono(if from > 0 { format!("…{}", &o[from..]) } else { o.to_owned() }, l.t.mut_));
+    }
+    c
+}
+
+/// What the running turn does this moment and how many steps it took, for the line over the prompt box.
+fn doing(app: &App) -> Option<(String, String)> {
+    let turn = app.turns.last()?;
+    let (reducer, rows) = turn.feed(app.open.as_ref()?);
+    let w = said(reducer, rows.iter().rfind(|r| r.kind == RowKind::Now)?, turn.took)?;
+    Some((w.text, w.note.unwrap_or_default().replace("action", "step")))
+}
+
 /// "Worked for 8m", for a turn whose steps aren't here yet.
 pub fn took(ms: i64) -> String {
     format!("Worked for {}", duration(ms))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::worked;
+
+    #[test]
+    fn a_folded_turn_says_how_long_and_how_many_steps() {
+        assert_eq!(worked("Worked 19m 9s · 14 actions"), "Worked for 19m 9s, 14 steps");
+        assert_eq!(worked("Stopped after 2m · 1 action · 1 failed"), "Stopped after 2m, 1 step, 1 failed");
+    }
 }

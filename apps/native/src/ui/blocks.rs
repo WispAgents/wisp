@@ -28,6 +28,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                 .key(format!("block-md-{i}"))
                 .selectable(true)
                 .scroll_wide(true)
+                .wrap_anywhere(true)
                 .style(crate::reading(l.t.dark))
                 .build(&crate::kit(l.t.dark))
                 .w_full(),
@@ -337,6 +338,7 @@ fn md(key: &'static str, body: &str, l: &Look) -> El {
         .key(key)
         .selectable(true)
         .scroll_wide(true)
+        .wrap_anywhere(true)
         .style(crate::reading(l.t.dark))
         .build(&crate::kit(l.t.dark))
         .w_full()

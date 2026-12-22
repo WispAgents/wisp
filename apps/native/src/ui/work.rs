@@ -148,11 +148,12 @@ pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
 }
 
 /// What it's doing right now, over the box, so it's there wherever you've scrolled to.
-pub fn now(t: &Value, l: &Look) -> Option<El> {
+pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
     if s(t, "state") != "running" {
         return None;
     }
-    let live = super::home::first_line(s(t, "live"));
+    let (words, steps) = doing.unwrap_or_else(|| (super::home::first_line(s(t, "live")), String::new()));
+    let words = if words.is_empty() { "Reading your message".to_owned() } else { words };
     Some(
         row()
             .key("now")
@@ -162,7 +163,8 @@ pub fn now(t: &Value, l: &Look) -> Option<El> {
             .gap(10.0)
             .center_y()
             .child(super::ring(12.0, l))
-            .child(text(if live.is_empty() { "Working".to_owned() } else { live }).font(theme::ROW).color(l.t.ink).grow(1.0).truncate()),
+            .child(text(words).font(theme::ROW).color(l.t.ink).shrink().min_w(0.0).truncate())
+            .child(text(steps).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0).nowrap()),
     )
 }
 
@@ -227,6 +229,11 @@ fn item(it: &Item, i: usize, l: &Look) -> El {
 }
 
 /// Settle and For later, under an answer that's in; then the next task that needs you, if any does.
+/// A quiet button with its icon.
+fn marked(key: &str, i: &'static rune::Icon, label: &str, l: &Look) -> El {
+    super::pressable(key, label, false, l).child(ic(i, 15.0, l.t.mut_)).child(text(label.to_owned()).font(theme::ROW_B).color(l.t.ink))
+}
+
 pub fn away(app: &App, id: &str, l: &Look) -> El {
     let (a, b) = (id.to_owned(), id.to_owned());
     let mut r = row()
@@ -235,13 +242,13 @@ pub fn away(app: &App, id: &str, l: &Look) -> El {
         .center_y()
         .mt(26.0)
         .gap(8.0)
-        .child(button("settle", "Settle", false, l).child(key_hint("E", l)).on_press(move |s: &mut App| s.settle(&a)))
+        .child(marked("settle", &icons::CHECK, "Settle", l).child(key_hint("E", l)).on_press(move |s: &mut App| s.settle(&a)))
         .child(
-            button(&format!("later-{id}"), "For later", false, l)
+            marked(&format!("later-{id}"), &icons::LATER, "For later", l)
                 .child(key_hint("L", l))
                 .on_press(move |s: &mut App| s.back = Some(b.clone())),
         );
-    if let Some((next, t)) = super::home::needs(app).into_iter().find(|(x, _)| *x != id) {
+    if let Some((next, t)) = super::home::needs(app).into_iter().find(|(x, _)| *x != id && !super::task::tight(app, l)) {
         let go = next.clone();
         r = r.child(el().grow(1.0)).child(
             row()

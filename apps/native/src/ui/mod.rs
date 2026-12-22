@@ -162,7 +162,13 @@ pub fn icon_button(key: &str, i: &'static Icon, label: &str, l: &Look) -> El {
 
 /// A worded button: quiet, or filled for the one thing to do.
 pub fn button(key: &str, label: &str, main: bool, l: &Look) -> El {
-    let (bg, fg) = if main { (l.t.ink, l.t.bg) } else { (l.t.up, l.t.ink) };
+    let fg = if main { l.t.bg } else { l.t.ink };
+    pressable(key, label, main, l).child(text(label.to_owned()).font(theme::ROW_B).color(fg))
+}
+
+/// A button's shape, for one that holds more than its word.
+pub fn pressable(key: &str, label: &str, main: bool, l: &Look) -> El {
+    let bg = if main { l.t.ink } else { l.t.up };
     let b = row()
         .key(key)
         .role("button")
@@ -174,8 +180,7 @@ pub fn button(key: &str, label: &str, main: bool, l: &Look) -> El {
         .center()
         .radius(8.0)
         .fill(bg);
-    let b = if main { b } else { b.hover_fill(l.t.hov) };
-    b.child(text(label.to_owned()).font(theme::ROW_B).color(fg))
+    if main { b } else { b.hover_fill(l.t.hov) }
 }
 
 pub fn key_hint(k: &str, l: &Look) -> El {

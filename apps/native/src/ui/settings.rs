@@ -93,6 +93,7 @@ pub fn view(app: &App, l: &Look) -> El {
     let mut rows = vec![
         el().key("setting-search").w_full().px(14.0).py(9.0).radius(10.0).fill(l.t.up).child(
             text_input(&app.setting_q, theme::ROW)
+                .single_line()
                 .key("setting-q")
                 .label("Search settings")
                 .placeholder("Search settings", l.t.mut_)
@@ -192,6 +193,7 @@ fn typed(app: &App, key: &str, name: &str, now: &Value, number: bool, l: &Look) 
         .child(
             el().w(180.0).px(12.0).py(6.0).radius(8.0).fill(l.t.up).child(
                 text_input(e, theme::ROW)
+                    .single_line()
                     .key(format!("in-{key}"))
                     .label(name.to_owned())
                     .color(l.t.ink)

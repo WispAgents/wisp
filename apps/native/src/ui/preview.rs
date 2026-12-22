@@ -41,7 +41,9 @@ fn size(key: &'static str, i: &'static Icon, name: &str, on: bool, to: (u64, u64
 fn bar(app: &App, l: &Look) -> El {
     let p = &app.preview;
     let phone = p.size.0 > 0 && p.size.0 < 600;
+    // one line whatever its length: it scrolls under the caret
     let address = text_input(&p.address, theme::CODE)
+        .single_line()
         .key("address")
         .label("Address")
         .color(l.t.ink)
@@ -49,7 +51,12 @@ fn bar(app: &App, l: &Look) -> El {
         .min_w(0.0)
         .on_edit(|s: &mut App| &mut s.preview.address)
         .on_submit(|s: &mut App, _: &mut rune::Tx| s.go_to());
-    let point = button("point", if p.pointing { "Pointing" } else { "Point" }, p.pointing, l);
+    let word = if p.pointing { "Pointing" } else { "Point" };
+    let ink = if p.pointing { l.t.bg } else { l.t.ink };
+    let point = super::pressable("point", word, p.pointing, l)
+        .shrink_by(0.0)
+        .child(super::ic(&icons::PEN, 15.0, ink))
+        .child(text(word).font(theme::ROW_B).color(ink).nowrap());
     let running = app.run.as_ref().is_some_and(|t| !t.ended);
     let mut r = row().key("page-bar").w_full().h(36.0).gap(4.0).center_y().child(address);
     r = r.child(icon_button("reload", &icons::AGAIN, "Load it again", l).on_press(|s: &mut App| s.reload_page()));
@@ -93,6 +100,7 @@ fn before(app: &App, l: &Look) -> El {
             .child(output(app, l));
     }
     let input = text_input(&p.cmd, theme::CODE)
+        .single_line()
         .key("run-cmd")
         .label("The command that runs the app")
         .placeholder("npm run dev", l.t.mut_)
