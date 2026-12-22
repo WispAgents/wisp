@@ -151,6 +151,12 @@ fn found<'a>(app: &'a App, q: &str) -> Vec<(&'a Agent, &'a (String, String))> {
 }
 
 impl App {
+    fn issues_from(&mut self, from: &str) {
+        from.clone_into(&mut self.issue_from);
+        self.pop_q = rune::TextEdit::new("");
+        self.read_issues();
+    }
+
     /// Opens one of the prompt's lists, or closes it.
     pub fn open_pop(&mut self, pop: Pop, tx: &mut rune::Tx) {
         if self.pop == Some(pop) {
@@ -168,7 +174,7 @@ impl App {
                     self.pop_agent = self.agents.first().map_or_else(String::new, |a| a.id.clone());
                 }
                 self.read("limits", "budget.planWindows", json!({}));
-                self.read("accounts", "accounts.harnesses", Value::Null);
+                self.ask_agents();
                 self.preview_auto();
                 self.ask_default();
             }
@@ -239,6 +245,13 @@ impl App {
     fn pick_first(&mut self, tx: &mut rune::Tx) {
         let q = self.pop_q.text.clone();
         match self.pop {
+            Some(Pop::Issue) => {
+                let first = shown_issues(self, q.trim()).next().map(|x| x.0);
+                match first {
+                    Some(i) => self.from_issue(i, tx),
+                    None => self.read_issues(),
+                }
+            }
             Some(Pop::Agent) => {
                 if let Some((a, m)) = found(self, &q).first().map(|(a, m)| (a.id.clone(), m.0.clone())) {
                     self.choose(&a, &m);
@@ -273,13 +286,22 @@ pub fn used(app: &App, agent: &str) -> Option<f64> {
     list.iter().filter(|w| s(w, "agent") == agent).filter_map(|w| w.get("used").and_then(Value::as_f64)).max_by(f64::total_cmp)
 }
 
+/// The agents wisp can run that aren't on this computer.
+fn missing(app: &App) -> Vec<&Value> {
+    let all = app.got("agents").as_array().into_iter().flatten();
+    all.filter(|a| a.get("available") != Some(&Value::Bool(true)) && a.get("signedIn") != Some(&Value::Bool(false)))
+        .filter(|a| !app.agents.iter().any(|x| x.id == s(a, "id")) && a.pointer("/setup/command").is_some())
+        .collect()
+}
+
 /// Agents beside their models; how hard it thinks under both.
 fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
     let now = id.map_or_else(|| app.pick.clone(), |id| app.run_of(id));
     let q = app.pop_q.text.trim().to_owned();
     let mut c = col().w_full().child(search(app, "Search agents and models", l)).child(rule(l));
     if app.agents.is_empty() {
-        let c = c.child(words("none", "No coding agent on this computer yet.", theme::ROW, l.t.mut_).px(16.0).py(14.0));
+        let get = missing(app).into_iter().map(|a| super::agents::to_get(a, l)).collect();
+        let c = c.child(words("none", "No coding agent on this computer yet.", theme::ROW, l.t.mut_).px(16.0).py(14.0)).child(lines(get));
         return c.child(rule(l)).child(manage(l));
     }
     if q.is_empty() {
@@ -311,10 +333,16 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
             let gone = if a.out { Some("Signed out".to_owned()) } else { used(app, &a.id).map(plan_used) };
             left = left.child(agent_row(&a.id, &a.name, gone, logo, app.pop_agent == a.id, now.agent == a.id, l));
         }
+        if !missing(app).is_empty() {
+            let logo = (&icons::PLUS, l.t.mut_);
+            left = left.child(agent_row(MISSING, "Get another", None, logo, app.pop_agent == MISSING, false, l));
+        }
         let mut right = col().key(format!("models-{}", app.pop_agent)).grow(1.0).min_w(0.0).h_full().padding(6.0).gap(1.0);
         right = right.scroll(rune::ScrollSpec::default());
         if app.pop_agent == AUTO {
             right = right.child(super::autopick::view(app, l));
+        } else if app.pop_agent == MISSING {
+            right = right.children(missing(app).into_iter().map(|a| super::agents::to_get(a, l)));
         } else if app.pop_agent == RECENT {
             right = right.children(recent(app, &now, l));
         } else if let Some(a) = app.agents.iter().find(|a| a.id == app.pop_agent) {
@@ -342,7 +370,7 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
     // its room is always there: a list that grew or shrank would move under the pointer
     let none = if app.pop_agent == AUTO { "Auto decides how hard it thinks" } else { "" };
     let none = || row().key("thinking").w_full().h(48.0).px(14.0).center_y().child(text(none).font(theme::SMALL).color(l.t.mut_));
-    if app.pop_agent != RECENT || levels.is_some() {
+    if !matches!(app.pop_agent.as_str(), RECENT | MISSING) || levels.is_some() {
         c = c.child(rule(l)).child(levels.unwrap_or_else(none));
     }
     if let Some(t) = whose(app, id, &now, l) {
@@ -355,6 +383,8 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
 pub const AUTO: &str = "auto";
 /// What you starred, and what you picked lately.
 const RECENT: &str = "recent";
+/// The agents that aren't on this computer yet.
+const MISSING: &str = "missing";
 
 fn recent(app: &App, now: &crate::state::Pick, l: &Look) -> Vec<El> {
     let of = |which: &str| -> Vec<El> {
@@ -658,17 +688,56 @@ fn whens(app: &App, l: &Look) -> El {
 
 /// The project's open issues.
 fn issues(app: &App, l: &Look) -> El {
-    let mut rows = vec![head("Open issues", l)];
-    if app.issues.is_empty() {
-        rows.push(words("issues-say", app.issues_say.clone(), theme::ROW, l.t.mut_).px(10.0).py(8.0));
+    let q = app.pop_q.text.trim();
+    let from = [("github", "GitHub", true), ("linear", "Linear", app.issue_more[0]), ("jira", "Jira", app.issue_more[1])];
+    let mut tabs = row().key("issue-from").w_full().px(8.0).pt(8.0).gap(4.0);
+    for (id, name, there) in from {
+        let on = app.issue_from == id;
+        tabs = tabs.child(
+            row()
+                .key(format!("from-{id}"))
+                .role("button")
+                .label(name)
+                .focusable(true)
+                .h(28.0)
+                .px(10.0)
+                .center_y()
+                .radius(7.0)
+                .fill(if on { l.t.hov } else { rune::Color::TRANSPARENT })
+                .hover_fill(l.t.hov)
+                .child(text(if there { name.to_owned() } else { format!("Connect {name}") }).font(theme::ROW).color(if on {
+                    l.t.ink
+                } else {
+                    l.t.mut_
+                }))
+                .on_press(
+                    move |s: &mut App| if there { s.issues_from(id) } else { s.go(Page::Settings(crate::settings::Part::Connectors)) },
+                ),
+        );
     }
-    for (i, x) in app.issues.iter().enumerate().take(60) {
+    let mut rows = Vec::new();
+    if !shown_issues(app, q).any(|_| true) {
+        let says = if app.issues.is_empty() { app.issues_say.clone() } else { "None of these. Enter looks further".to_owned() };
+        rows.push(words("issues-say", says, theme::ROW, l.t.mut_).px(10.0).py(8.0));
+        if matches!(app.issue_fix.as_str(), "linear" | "jira") {
+            rows.push(
+                foot("issue-fix", &icons::PLUG, "Open Connectors", l)
+                    .on_press(|s: &mut App| s.go(Page::Settings(crate::settings::Part::Connectors))),
+            );
+        }
+    }
+    for (i, x) in shown_issues(app, q).take(60) {
         rows.push(
-            option(&format!("issue-{i}"), s(x, "title"), Some(s(x, "reference")), false, l)
+            option(&format!("issue-{i}"), s(x, "title"), Some(s(x, "ref")), false, l)
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.from_issue(i, tx)),
         );
     }
-    lines(rows)
+    col().w_full().child(search(app, "Search issues", l)).child(rule(l)).child(tabs).child(lines(rows))
+}
+
+/// The issues with these words in their number or title, each with its place in the whole list.
+fn shown_issues<'a>(app: &'a App, q: &'a str) -> impl Iterator<Item = (usize, &'a Value)> {
+    app.issues.iter().enumerate().filter(move |(_, x)| has(q, &format!("{} {}", s(x, "ref"), s(x, "title"))))
 }
 
 /// Where an open task's next message goes.
@@ -810,7 +879,7 @@ fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
     );
     if id.is_none() {
         rows.push(
-            one(&icons::LATER, "add-issue", "From an issue", "One of this project's on GitHub", false)
+            one(&icons::LATER, "add-issue", "From an issue", "From GitHub, Linear or Jira", false)
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Issue, tx)),
         );
     }

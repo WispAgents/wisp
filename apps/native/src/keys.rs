@@ -187,6 +187,11 @@ impl App {
         self.size as f32 / 100.0
     }
 
+    /// The key as it's bound: `e`, or `R` for Shift and R.
+    pub fn raw_key(&self, d: Do) -> String {
+        KNOWN.iter().find(|k| k.what == d).map_or_else(String::new, |k| key_of(&self.keys, k).to_owned())
+    }
+
     pub fn key(&self, d: Do) -> String {
         KNOWN.iter().find(|k| k.what == d).map_or_else(String::new, |k| match key_of(&self.keys, k) {
             "" => String::new(),
@@ -249,7 +254,7 @@ impl App {
             }
             Some(h) if matches!(h.then, Then::Waits | Then::Told) => {
                 if h.then == Then::Told {
-                    self.toast = None;
+                    self.toasts.pop();
                 }
                 if letter && h.at.elapsed() < h.waits(&self.keys) {
                     self.begin(&format!("{}{typed}", h.key), tx);
@@ -308,7 +313,7 @@ impl App {
         }
         let Some(h) = self.held.take() else { return false };
         if h.then == Then::Told {
-            self.toast = None;
+            self.toasts.pop();
         }
         let (from, tab) = (self.page.clone(), self.panel.tab);
         if self.press_key(&h.key, tx) {

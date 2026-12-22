@@ -248,6 +248,8 @@ pub struct App {
     kept: Vec<(Transcript, Vec<Turn>)>,
     pub agents: Vec<Agent>,
     /// the check-ins that share a line, by the task that stands for them: how many, whether they show, and their key
+    /// the task this window was left on, until the first list says whether it's still there
+    pub back_to: Option<String>,
     pub same: std::collections::HashMap<String, (usize, bool, (String, u64))>,
     pub crew: Vec<Value>,
     /// who hands work to whom, by member id
@@ -306,6 +308,8 @@ pub struct App {
     /// whether messages to a working task wait their turn, for the ones where you said
     pub queued: std::collections::HashMap<String, bool>,
     /// long lists shown to their end, by what they're called
+    /// how many settled tasks are drawn
+    pub settled_to: usize,
     pub longer: std::collections::BTreeSet<String>,
     /// a box of its own over the page
     pub card: Option<crate::ui::Card>,
@@ -345,6 +349,12 @@ pub struct App {
     pub typing: BTreeMap<String, TextEdit>,
     pub issues: Vec<Value>,
     pub issues_say: String,
+    /// what would mend it: a connector or `gh` to sign in to
+    pub issue_fix: String,
+    /// github, linear or jira
+    pub issue_from: String,
+    /// whether Linear and Jira are connected
+    pub issue_more: [bool; 2],
     pub find: Option<Find>,
     pub ask: Option<crate::menus::Ask>,
     /// a form over the page
@@ -424,7 +434,10 @@ pub struct App {
     pub watch_seen: BTreeMap<String, i64>,
     /// the prompt the pointer is on (or a finger tapped)
     pub hover: Option<String>,
-    pub toast: Option<Toast>,
+    pub toasts: Vec<crate::toasts::Toast>,
+    pub toast_n: u64,
+    /// the task whose use is being looked at
+    pub used_of: String,
     /// words waiting to go on the clipboard
     pub clip: Option<String>,
     /// phones: the list slides over the page
@@ -480,13 +493,6 @@ pub enum Undo {
     Do(std::rc::Rc<dyn Fn(&mut App)>),
 }
 
-#[derive(Clone)]
-pub struct Toast {
-    pub text: String,
-    pub undo: Option<Undo>,
-    pub until: Instant,
-}
-
 #[must_use]
 pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
@@ -521,6 +527,7 @@ impl App {
         me.size = kept.get("size").and_then(Value::as_i64).unwrap_or(100).clamp(80, 200);
         me.spells = kept.get("spells") != Some(&Value::Bool(false));
         (me.panel.look.sided, me.panel.look.quiet) = (looks(2), looks(3));
+        me.back_to = kept.get("open").and_then(Value::as_str).map(str::to_owned);
         me.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(&kept, "cleans").clone_into(&mut me.cleans);
         me.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
@@ -611,6 +618,7 @@ impl App {
             devices: crate::devices::Devices::default(),
             kids: BTreeMap::new(),
             agents: Vec::new(),
+            back_to: None,
             same: std::collections::HashMap::new(),
             crew: Vec::new(),
             hands: Vec::new(),
@@ -643,6 +651,7 @@ impl App {
             popped: false,
             moves: std::collections::HashMap::new(),
             queued: std::collections::HashMap::new(),
+            settled_to: crate::ui::lists::SETTLED,
             longer: std::collections::BTreeSet::new(),
             card: None,
             shown: None,
@@ -664,6 +673,9 @@ impl App {
             typing: BTreeMap::new(),
             issues: Vec::new(),
             issues_say: String::new(),
+            issue_fix: String::new(),
+            issue_from: "github".to_owned(),
+            issue_more: [false; 2],
             find: None,
             ask: None,
             runs: BTreeMap::new(),
@@ -700,7 +712,9 @@ impl App {
             picking: None,
             watch_seen: BTreeMap::new(),
             hover: None,
-            toast: None,
+            toasts: Vec::new(),
+            toast_n: 0,
+            used_of: String::new(),
             clip: None,
             drawer: false,
             dark: None,
@@ -982,7 +996,7 @@ impl App {
     }
 
     pub fn hear(&mut self, news: Vec<News>) -> bool {
-        let mut drew = !news.is_empty();
+        let drew = !news.is_empty();
         let mut list = false;
         for n in news {
             match n {
@@ -1051,6 +1065,9 @@ impl App {
             self.look_outage();
             self.first_project();
             self.tell_app();
+            if self.loaded {
+                self.back_on();
+            }
             // a member's last job is in their own record, written as it ends
             if matches!(self.page, Page::Crew | Page::Member(_)) {
                 self.link.cmd("crew.list", json!({}), For::Crew);
@@ -1064,11 +1081,7 @@ impl App {
         self.read_wants();
         self.check_beside();
         self.read_panel();
-        if self.toast.as_ref().is_some_and(|t| t.until <= Instant::now()) {
-            self.toast = None;
-            drew = true;
-        }
-        drew
+        self.old_toasts() || drew
     }
 
     /// A new task starts in the project you were last in, until you pick another.
@@ -1327,6 +1340,8 @@ impl App {
             (For::Issues, r) => match r {
                 Ok(v) => {
                     self.issues = v.get("issues").and_then(Value::as_array).cloned().unwrap_or_default();
+                    self.issue_more = ["linear", "jira"].map(|k| v.get(k) == Some(&Value::Bool(true)));
+                    s(&v, "fix").clone_into(&mut self.issue_fix);
                     self.issues_say = if s(&v, "error").is_empty() { "No open issues".to_owned() } else { s(&v, "error").to_owned() };
                 }
                 Err(e) => self.issues_say = e,
@@ -1346,25 +1361,6 @@ impl App {
             _ => {}
         }
         self.say(e);
-    }
-
-    pub fn say(&mut self, text: String) {
-        // a refusal by its code: what it means, in words
-        let text = if text == crate::launch::HOLD { "Its plan is past the limit you set, so nothing was sent".to_owned() } else { text };
-        self.toast(&text, None);
-    }
-
-    /// Says it, with an Undo that does this.
-    pub fn undoable(&mut self, text: &str, back: impl Fn(&mut Self) + 'static) {
-        self.toast(text, Some(Undo::Do(std::rc::Rc::new(back))));
-    }
-
-    fn toast(&mut self, text: &str, undo: Option<Undo>) {
-        // a wisp's refusals begin in lower case
-        let mut c = text.chars();
-        let text = c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect());
-        self.toast = Some(Toast { text, undo, until: Instant::now() + TOAST });
-        self.link.wake_in(TOAST.as_secs());
     }
 
     /// A member's check-ins are one line: the one that asks, else the first. The others follow it when it's opened.
@@ -1515,14 +1511,19 @@ impl App {
             }
         }
         self.arrange();
-        // on to the one its foot names; with no room for that name, Home says what's next
-        let next = if self.narrow.get() { None } else { crate::ui::home::needs(self).first().map(|x| x.0.clone()) };
+        let next = self.up_next();
         self.on(id).cmd(cmd, args, For::Moved(id.to_owned(), Box::new(was.clone())));
         self.toast(said, Some(Undo::Task(id.to_owned(), was)));
         self.back = None;
         if self.page == Page::Task(id.to_owned()) {
-            self.go(next.map_or(Page::Home, Page::Task));
+            self.go(next);
         }
+    }
+
+    /// Where you go when the open task goes: on to the one its foot names. With no room for that name, Home says what's next.
+    pub fn up_next(&self) -> Page {
+        let next = if self.narrow.get() { None } else { crate::ui::home::needs(self).first().map(|x| x.0.clone()) };
+        next.map_or(Page::Home, Page::Task)
     }
 
     pub fn settle(&mut self, id: &str) {
@@ -1591,12 +1592,7 @@ impl App {
         }
     }
 
-    pub fn undo(&mut self) {
-        let (id, was) = match self.toast.take().and_then(|t| t.undo) {
-            Some(Undo::Task(id, was)) => (id, was),
-            Some(Undo::Do(f)) => return f(self),
-            None => return,
-        };
+    pub(crate) fn undo_leaving(&mut self, id: String, was: Value) {
         if self.task(&id).is_some_and(|t| wisp_view::sections::truthy(t, "forLater")) {
             self.forget_return(&id);
             self.on(&id).cmd("runtime.forLater", json!({ "id": id, "forLater": false }), For::Other);

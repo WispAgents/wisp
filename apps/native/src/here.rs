@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use rune::TextEdit;
 use serde_json::{Map, Value, json};
 use wisp_view::model::s;
+use wisp_view::sections::Section;
 
 use crate::link::{Link, News};
 use crate::review::Comment;
@@ -459,11 +460,28 @@ impl App {
         self.gone = of("gone").filter_map(|(k, g)| Some((k, serde_json::from_value(g).ok()?))).collect();
     }
 
+    /// The task you're on, for the next window to open at; until the first list came, the one this window is to open at.
+    fn was_on(&self) -> Option<&str> {
+        match &self.page {
+            Page::Task(id) => Some(id),
+            _ => self.back_to.as_deref(),
+        }
+    }
+
+    /// The window opens at the task you left it on, unless you've gone somewhere since or it's out of the way.
+    pub fn back_on(&mut self) {
+        let Some(id) = self.back_to.take() else { return };
+        let there = self.task(&id).is_some_and(|t| !matches!(Section::of(t), Section::Done | Section::Archived | Section::Later));
+        if self.page == Page::Home && there {
+            self.go(Page::Task(id));
+        }
+    }
+
     fn to_keep(&self) -> Value {
         // an address given for one run isn't this window's own
         let at =
             if std::env::var_os("WISP_URL").is_some() { kept().get("at").cloned().unwrap_or(Value::Null) } else { json!(self.here.url) };
-        json!({ "at": at, "middle": self.middle(), "dark": self.dark, "spared": self.spared.1, "mic": self.mic, "size": self.size, "spells": self.spells, "places": self.spot.places(), "cleans": self.cleans, "shut": self.nav.shut, "side": self.nav.w, "folded": self.folded, "keys": self.keys, "lines": [self.stuff.lines, self.stuff.by_task, self.panel.look.sided, self.panel.look.quiet], "sent": self.past.prompts, "serves": self.here.pid })
+        json!({ "at": at, "middle": self.middle(), "dark": self.dark, "spared": self.spared.1, "mic": self.mic, "size": self.size, "spells": self.spells, "places": self.spot.places(), "cleans": self.cleans, "shut": self.nav.shut, "side": self.nav.w, "folded": self.folded, "keys": self.keys, "lines": [self.stuff.lines, self.stuff.by_task, self.panel.look.sided, self.panel.look.quiet], "sent": self.past.prompts, "serves": self.here.pid, "open": self.was_on() })
     }
 }
 

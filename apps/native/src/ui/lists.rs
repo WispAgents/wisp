@@ -13,7 +13,7 @@ use crate::state::{App, Page, now_ms};
 use crate::theme;
 
 /// How many settled tasks one page holds.
-const SETTLED: usize = 200;
+pub const SETTLED: usize = 200;
 
 #[must_use]
 pub fn page(key: &str, title: &str, sub: &str, rows: Vec<El>, l: &Look) -> El {
@@ -99,17 +99,18 @@ pub fn settled(app: &App, l: &Look) -> El {
     // the archive's own come after, as they left sight long ago
     let mut ids: Vec<&String> = app.list(Section::Done).iter().chain(app.list(Section::Archived)).collect();
     ids.sort_by_key(|id| std::cmp::Reverse(app.task(id).map_or(0, wisp_view::model::updated)));
-    let rows: Vec<El> = ids
+    let mut rows: Vec<El> = ids
         .iter()
-        .take(SETTLED)
+        .take(app.settled_to)
         .filter_map(|id| {
             let t = app.task(id)?;
             Some(put_away(id, s(t, "title"), &first_line(s(t, "preview")), "Bring back", Some(when(t, l)), l))
         })
         .collect();
     let mut sub = "Tasks move here when you settle them or their pull request merges. Search finds them too.".to_owned();
-    if ids.len() > SETTLED {
-        sub = format!("The latest {SETTLED} of {}. {sub}", ids.len());
+    if ids.len() > app.settled_to {
+        sub = format!("The latest {} of {}. {sub}", app.settled_to, ids.len());
+        rows.push(super::desk::act("settled-more", "Show more", l).self_start().on_press(|s: &mut App| s.settled_to += SETTLED));
     }
     page("settled", "Settled", &sub, rows, l)
 }

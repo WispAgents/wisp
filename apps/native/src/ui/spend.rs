@@ -96,9 +96,15 @@ fn plan(app: &App, agent: &str, name: &str, v: &Value, l: &Look) -> El {
     for w in v.get("windows").and_then(Value::as_array).into_iter().flatten() {
         c = c.child(window(w, l));
     }
-    let tasks: Vec<&Value> = v.pointer("/where/tasks").and_then(Value::as_array).into_iter().flatten().take(3).collect();
+    let tasks: Vec<&Value> = v.pointer("/where/tasks").and_then(Value::as_array).into_iter().flatten().collect();
     if !tasks.is_empty() {
-        c = c.child(col().key("went").w_full().children(tasks.into_iter().map(|x| went(x, l))));
+        c = c.child(col().key("went").w_full().children(super::desk::few(
+            app,
+            &format!("went-{agent}-{account}"),
+            tasks.into_iter().map(|x| went(x, l)).collect(),
+            3,
+            l,
+        )));
     }
     for x in v.get("notices").and_then(Value::as_array).into_iter().flatten() {
         let (id, a, b) = (s(x, "window").to_owned(), agent.to_owned(), account.to_owned());

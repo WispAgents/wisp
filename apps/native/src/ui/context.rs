@@ -10,7 +10,7 @@ use super::{Look, words};
 use crate::state::App;
 use crate::theme;
 
-fn n(v: &Value, k: &str) -> i64 {
+pub fn n(v: &Value, k: &str) -> i64 {
     v.get(k).and_then(Value::as_f64).map_or(0, |x| {
         #[expect(clippy::cast_possible_truncation, reason = "tokens of one request")]
         let whole = x.round() as i64;

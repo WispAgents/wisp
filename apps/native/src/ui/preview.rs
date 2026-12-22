@@ -168,7 +168,10 @@ fn page_menu(s: &App, tx: &mut Tx) {
             format!("Clear {} that {} answered", crate::member::count(done, "note"), if done == 1 { "was" } else { "were" }),
         ));
     }
-    m = m.separator().item(PopupItem::new("stop", if running { "Stop the app" } else { "Stop showing it" }));
+    m = m
+        .separator()
+        .item(PopupItem::new("again", "Restart the app").enabled(running))
+        .item(PopupItem::new("stop", if running { "Stop the app" } else { "Stop showing it" }));
     tx.popup_menu(m, "page-more", |s: &mut App, picked, tx| match picked {
         Some("back") => s.page_back(false),
         Some("on") => s.page_back(true),
@@ -178,6 +181,7 @@ fn page_menu(s: &App, tx: &mut Tx) {
         Some("browser") => browser(s, tx),
         Some("other") => other_server(s, tx),
         Some("clear") => s.clear_done(),
+        Some("again") => s.run_app(true),
         Some("stop") => s.stop_app(),
         _ => {}
     });
@@ -314,6 +318,7 @@ fn before(app: &App, l: &Look) -> El {
                             .truncate()
                             .grow(1.0),
                     )
+                    .child(button("again-app", "Restart", false, l).on_press(|s: &mut App| s.run_app(true)))
                     .child(button("stop-app", "Stop", false, l).on_press(|s: &mut App| s.stop_app())),
             )
             .child(output(app, l));

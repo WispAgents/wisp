@@ -408,7 +408,7 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
 }
 
 /// Which agent does it, on which model and computer.
-fn by(app: &App, id: &str, t: &Value) -> String {
+pub fn by(app: &App, id: &str, t: &Value) -> String {
     let (agent, model) = app.named(s(t, "agent"), s(t, "model"));
     let mut all = vec![agent, model, app.where_is(id)];
     all.retain(|x| !x.is_empty());
@@ -494,6 +494,12 @@ pub fn halted(app: &App, t: &Value) -> Option<String> {
     })
 }
 
+/// The crew member whose job this is.
+fn whose<'a>(app: &'a App, t: &Value) -> Option<&'a Value> {
+    let id = t.pointer("/ext/wisp.crew/id").and_then(Value::as_str)?;
+    app.crew.iter().find(|m| s(m, "id") == id)
+}
+
 /// A task that needs you, big enough to read, with what you can say right there.
 pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let ready = to_merge(t);
@@ -521,6 +527,7 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(mark)
+                .children(whose(app, t).map(|m| super::crew::face(m, 16.0).help(s(m, "name").to_owned())))
                 .child(text(s(t, "title").to_owned()).font(theme::SMALL).color(l.t.mut_).grow(1.0).truncate())
                 .child(when(t, l)),
         )

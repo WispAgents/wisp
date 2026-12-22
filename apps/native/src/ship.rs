@@ -111,7 +111,18 @@ impl App {
         let (me, seen) = (id.to_owned(), v.clone());
         let mut f = Sheet::new("Ship it", &go, move |s, x| s.ship_now(&me, &seen, &x));
         let repos = v.get("repos").and_then(Value::as_array).filter(|r| r.len() > 1);
-        f = f.note(repos.map_or_else(|| route(v), |r| r.iter().map(route).collect::<Vec<_>>().join("\n")));
+        let mut note = repos.map_or_else(|| route(v), |r| r.iter().map(route).collect::<Vec<_>>().join("\n"));
+        let waiting = self.comments.get(id).map_or(0, Vec::len);
+        if waiting > 0 {
+            let _ = std::fmt::Write::write_fmt(
+                &mut note,
+                format_args!(
+                    "\nYou have {} you haven't sent. The agent doesn't know of it.",
+                    crate::review::count(i64::try_from(waiting).unwrap_or(0), "comment")
+                ),
+            );
+        }
+        f = f.note(note);
         let green = if had.is_null() { green(&t, set).to_owned() } else { s(had, "steward").to_owned() };
         if pr == 0 {
             f = f

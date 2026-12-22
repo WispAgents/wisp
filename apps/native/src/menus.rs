@@ -91,6 +91,20 @@ impl App {
         if self.solo || self.narrow.get() { m } else { m.item(item("window", "Open in its own window")) }
     }
 
+    /// The key, as a menu takes it: a capital is Shift and the letter.
+    fn key_of(&self, x: crate::keys::Do) -> String {
+        let k = self.raw_key(x);
+        if k.chars().count() == 1 && k.chars().all(char::is_uppercase) { format!("shift+{}", k.to_lowercase()) } else { k.to_lowercase() }
+    }
+
+    fn shows(&self) -> PopupMenu {
+        PopupMenu::new()
+            .item(keyed("changes", "Review", &self.key_of(crate::keys::Do::Changes)))
+            .item(item("shell", "Shell"))
+            .item(keyed("preview", "Preview", &self.key_of(crate::keys::Do::Preview)))
+            .item(item("notes", "Notes"))
+    }
+
     /// Everything one task can do, in the same order wherever it's asked for.
     pub fn task_menu(&self, id: &str) -> PopupMenu {
         let Some(t) = self.task(id) else { return PopupMenu::new() };
@@ -125,19 +139,25 @@ impl App {
         if !working && !open {
             m = m.item(item("unread", if truthy(t, "unread") { "Mark as read" } else { "Mark as unread" }));
         }
-        m = m.separator().item(item("again", "Run again…")).item(item("fork", "Fork"));
+        m = m.separator().item(keyed("again", "Run again…", &self.key_of(crate::keys::Do::Again))).item(keyed(
+            "fork",
+            "Fork",
+            &self.key_of(crate::keys::Do::Fork),
+        ));
+        // writing somewhere else: this one can be named there
+        if !open {
+            m = m.item(item("mention", "Name it in your message"));
+        }
         if !working && t.get("turnCount").and_then(Value::as_i64).unwrap_or(0) > 0 {
             m = m.item(item("compact", "Compact now"));
+        }
+        if t.get("usage").is_some() || t.get("context").is_some() {
+            m = m.item(item("used", "What it used"));
         }
         let now = s(t, "agent");
         if self.agents.iter().any(|a| a.id != now) && !working {
             m = m.item(item("hand", "Hand it on…"));
         }
-        let show = PopupMenu::new()
-            .item(item("changes", "Review"))
-            .item(item("shell", "Shell"))
-            .item(item("preview", "Preview"))
-            .item(item("notes", "Notes"));
         if !working && !s(t, "cwd").is_empty() {
             m = m.item(item(
                 "save",
@@ -148,7 +168,7 @@ impl App {
                 },
             ));
         }
-        m = m.separator().submenu("Show", show);
+        m = m.separator().submenu("Show", self.shows());
         if !crate::term::in_terminal(t) {
             m = m.item(keyed("find", "Find in it", "cmd+f"));
         }
@@ -178,7 +198,7 @@ impl App {
             m = m.item(item("adopt", "Add it to your crew…"));
         }
         if !working {
-            m = m.item(item("terminal", "Go on in a terminal"));
+            m = m.item(keyed("terminal", "Go on in a terminal", &self.key_of(crate::keys::Do::Terminal)));
         }
         if self.is_here(id) && !s(t, "cwd").is_empty() {
             if let Some(name) = self.editor() {
@@ -209,9 +229,8 @@ impl App {
         }
         match what {
             "open" => self.go(Page::Task(id.to_owned())),
-            "compact" => {
-                self.on(id).cmd("runtime.compact", json!({ "id": id }), For::Said("It's making its conversation shorter".to_owned()));
-            }
+            "compact" => self.compact(id),
+            "used" => self.show_used(id),
             "hand" => self.hand_on(id, None, None, tx),
             "beside" => self.open_beside(id),
             "window" => self.own_window(id),
@@ -249,6 +268,7 @@ impl App {
                     tx.focus("screen", false);
                 }
             }
+            "mention" => self.mention(id, tx),
             "copy-title" => self.copied(copy("title"), "the title", tx),
             "copy-link" => self.copied(self.address_of(id), "its link", tx),
             "copy-branch" => self.copied(copy("branch"), "the branch", tx),
@@ -348,7 +368,29 @@ impl App {
         if self.projects().list.iter().any(|p| p.id == project) {
             self.pick.project = project;
         }
+        s(spec, "effort").clone_into(&mut self.pick.effort);
         self.write(&crate::suggest::decoded(s(spec, "prompt")));
+        // the spec has the words; the first turn has what went with them
+        self.then(id, "runtime.turns", json!({ "id": id, "before": 1 }), |s, r| {
+            let files = r.ok().and_then(|v| v.as_array()?.first()?.get("attachments")?.as_array().cloned()).unwrap_or_default();
+            if s.page == Page::New && s.files.get("").is_none_or(Vec::is_empty) {
+                s.have(&files);
+            }
+        });
+    }
+
+    /// Names this task in what you're writing.
+    fn mention(&mut self, id: &str, tx: &mut Tx) {
+        let Some(name) = self.task(id).map(|t| s(t, "title").to_owned()) else { return };
+        let had = self.draft().map_or_else(String::new, |d| d.text.clone());
+        let gap = if had.is_empty() || had.ends_with(char::is_whitespace) { "" } else { " " };
+        self.write(&format!("{had}{gap}@{name} "));
+        let (key, link) = (self.draft_key().to_owned(), format!("wisp:{id}"));
+        let kept = self.linked.entry(key).or_default();
+        if !kept.iter().any(|x| x.1 == link) {
+            kept.push((name, link));
+        }
+        tx.focus("prompt", false);
     }
 
     /// These words in the prompt box, the caret after them.
@@ -382,11 +424,11 @@ impl App {
             Some(Ask::Delete(id)) => {
                 let Some(was) = self.task(&id).cloned() else { return };
                 self.on(&id).cmd("runtime.delete", json!({ "id": id }), For::Moved(id.clone(), Box::new(was)));
-                if self.page == Page::Task(id.clone()) {
-                    self.go(Page::Home);
-                }
                 self.tasks.rows.remove(&id);
                 self.arrange();
+                if self.page == Page::Task(id.clone()) {
+                    self.go(self.up_next());
+                }
                 self.say("Deleted".to_owned());
             }
             Some(Ask::Restore(id, turn)) => {

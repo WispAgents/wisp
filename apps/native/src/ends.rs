@@ -219,9 +219,14 @@ fn window(id: &str) -> String {
 }
 
 fn plan(t: &Value) -> Vec<(String, f64)> {
+    let all = t.pointer("/ext/wisp.budget/plan").and_then(Value::as_array).into_iter().flatten();
+    windows(all.map(|p| (s(p, "window"), n(p, "used"))))
+}
+
+/// The windows by name with what each lost, the longest first.
+pub fn windows<'a>(all: impl Iterator<Item = (&'a str, f64)>) -> Vec<(String, f64)> {
     let mut by: Vec<(&str, f64)> = Vec::new();
-    for p in t.pointer("/ext/wisp.budget/plan").and_then(Value::as_array).into_iter().flatten() {
-        let (id, used) = (s(p, "window"), n(p, "used"));
+    for (id, used) in all {
         if id.is_empty() || used <= 0.0 {
             continue;
         }

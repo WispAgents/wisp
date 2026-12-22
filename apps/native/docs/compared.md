@@ -32,10 +32,20 @@ on a scratch wisp with fake agents, unless *Not tried* below says otherwise.
 - What an agent forgot when its conversation was shortened is said under that answer, and whole in Notes.
 - On Linux the Preview and My Stuff's apps open in the browser: a web view there needs GTK in the window's process.
 
+## Every feature, counted
+
+`docs/v1-features.md` was read row by row against this app's code on 2026-12-22 (332 rows; read, not each one pressed).
+77 are the server's, another client's, or replaced on purpose. Of the 255 that belong here, 227 were here; 21 of the
+other 28 were then added, each with a test or a picture. What's left is below, first.
+
 ## Not here
 
 | What | Why |
 |---|---|
+| Installers and `curl install --app` (F-desk-2, F-desk-3) | They come with a release; `bundle.sh` makes the app for the computer it's built on |
+| A preview or a small app live inside an answer (F-page-6, F-page-31) | One press opens it beside the task: a web page per answer would cost the feed its speed |
+| The crew's rail of faces and its filter (F-crew-4), a card on a face (F-crew-5) | The design has one Crew line with the faces at work; pointing at one says what it does |
+| The handwritten logo in the window (F-look-4) | The design has none; it's the app's icon |
 | A plugin's own screens beyond its settings page (`plugins/*/ui`) | It's TypeScript for the browser; ADR-0226 leaves it open. A plugin's settings page is drawn here with the app's own controls |
 | Swipes, camera, share sheet, notifications on a phone | With the phone apps |
 

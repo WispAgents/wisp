@@ -391,7 +391,7 @@ impl App {
                 self.write(&words);
             }
             ("compact", false) => {
-                self.on(&id).cmd("runtime.compact", json!({ "id": id }), For::Said("Shortening what it keeps in mind".to_owned()));
+                self.compact(&id);
                 self.clear_box();
             }
             ("btw", false) if !words.is_empty() => {

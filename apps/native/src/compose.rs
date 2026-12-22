@@ -117,7 +117,24 @@ impl App {
                 self.formula_from(p);
                 continue;
             }
+            // someone's crew member is for the crew, not for an agent to read
+            if name.ends_with(".crew.json")
+                && let Ok(words) = std::fs::read_to_string(p)
+            {
+                self.look_in(&words, "");
+                continue;
+            }
             self.attach(name, Bytes::File(p.clone()));
+        }
+    }
+
+    /// Files the wisp has already, beside what you write.
+    pub fn have(&mut self, files: &[Value]) {
+        let key = self.draft_key().to_owned();
+        for f in files {
+            self.files_made += 1;
+            let one = File { n: self.files_made, name: s(f, "name").to_owned(), sent: Some(f.clone()) };
+            self.files.entry(key.clone()).or_default().push(one);
         }
     }
 
@@ -470,7 +487,7 @@ impl App {
     /// An issue becomes the start of a prompt you can still change.
     pub fn from_issue(&mut self, i: usize, tx: &mut Tx) {
         let Some(x) = self.issues.get(i) else { return };
-        let words = format!("Fix {}: {}\n{}\n", s(x, "reference"), s(x, "title"), s(x, "url"));
+        let words = format!("Fix {}: {}\n{}\n", s(x, "ref"), s(x, "title"), s(x, "url"));
         if let Some(d) = self.draft() {
             *d = TextEdit::new(if d.text.trim().is_empty() { words } else { format!("{}\n\n{words}", d.text.trim_end()) });
         }
@@ -557,7 +574,7 @@ impl App {
         self.issues.clear();
         "Looking for issues".clone_into(&mut self.issues_say);
         let p = self.projects().list.iter().find(|p| p.id == self.pick.project).map(|p| p.id.clone());
-        self.there().cmd("issues.list", json!({ "source": "github", "project": p, "q": "" }), For::Issues);
+        self.there().cmd("issues.list", json!({ "source": self.issue_from, "project": p, "q": self.pop_q.text.trim() }), For::Issues);
     }
 }
 

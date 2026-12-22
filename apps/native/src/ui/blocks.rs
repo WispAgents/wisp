@@ -37,6 +37,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                 .scroll_wide(true)
                 .wrap_anywhere(true)
                 .style(crate::reading(l.t.dark))
+                .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
                 .build(&crate::kit(l.t.dark))
                 .w_full(),
         ),
@@ -366,7 +367,14 @@ fn chart(b: &Value, c: El, l: &Look) -> El {
 /// What somebody said beside the work: the size of the panel's own words.
 pub fn note(key: &'static str, body: &str, l: &Look) -> El {
     let style = crate::reading(l.t.dark).body_font(theme::ROW);
-    Markdown::new(body.to_owned()).key(key).selectable(true).wrap_anywhere(true).style(style).build(&crate::kit(l.t.dark)).w_full()
+    Markdown::new(body.to_owned())
+        .key(key)
+        .selectable(true)
+        .wrap_anywhere(true)
+        .style(style)
+        .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
+        .build(&crate::kit(l.t.dark))
+        .w_full()
 }
 
 pub fn md(key: &'static str, body: &str, l: &Look) -> El {
@@ -377,6 +385,7 @@ pub fn md(key: &'static str, body: &str, l: &Look) -> El {
         .scroll_wide(true)
         .wrap_anywhere(true)
         .style(crate::reading(l.t.dark))
+        .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
         .build(&crate::kit(l.t.dark))
         .w_full()
 }

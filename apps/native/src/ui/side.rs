@@ -235,8 +235,8 @@ fn grip(l: &Look) -> El {
 
 /// The members at work or asking, three at most.
 fn faces(app: &App) -> Option<El> {
-    let busy = app.crew.iter().filter(|m| app.doing(m).0 < crate::crew::Doing::Free).take(3);
-    let all: Vec<El> = busy.map(|m| super::crew::face(m, 18.0)).collect();
+    let busy = app.crew.iter().map(|m| (m, app.doing(m))).filter(|(_, d)| d.0 < crate::crew::Doing::Free).take(3);
+    let all: Vec<El> = busy.map(|(m, d)| super::crew::face(m, 18.0).help(format!("{}: {}", s(m, "name"), d.2))).collect();
     (!all.is_empty()).then(|| row().gap(5.0).center_y().children(all))
 }
 
@@ -452,6 +452,9 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .children(app.same.get(id).map(|(n, open, _)| others(id, *n, *open, l)))
                 .children(began(t).map(|(i, says)| ic(i, 13.0, l.t.mut_).key("began").label(says.clone()).help(says)))
                 .child(when(t, l));
+            // why it stopped, and who does it where: more than one line holds
+            let says = [super::home::halted(app, t).unwrap_or_default(), super::home::by(app, id, t)];
+            r = r.help(says.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". "));
             if app.page == Page::Task(id.clone()) {
                 r = r.fill(l.t.hov);
             }

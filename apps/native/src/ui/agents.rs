@@ -204,19 +204,40 @@ fn account(agent: &str, i: usize, x: &Value, l: &Look) -> El {
     row().w_full().pl(35.0).child(line(&format!("{agent}-{i}"), None, s(x, "label"), &says, right, l).grow(1.0).min_w(0.0))
 }
 
-fn missing(a: &Value, l: &Look) -> El {
+/// How to get an agent that isn't here: wisp installs it, or you run its maker's command.
+fn get(a: &Value, l: &Look) -> Option<El> {
     let (id, name) = (s(a, "id").to_owned(), s(a, "name").to_owned());
-    let logo = crate::logos::of(&id, &l.t).unwrap_or((&icons::CREW, l.t.mut_));
-    let get = |k: &str| a.pointer(&format!("/setup/{k}")).and_then(Value::as_str).unwrap_or_default().to_owned();
-    let (tip, command, url) = (get("tip"), get("command"), get("url"));
-    let mut right = Vec::new();
+    let command = a.pointer("/setup/command").and_then(Value::as_str).unwrap_or_default().to_owned();
     if id == "opencode" || command.starts_with("npm ") {
-        right.push(button(&format!("get-{id}"), "Install", false, l).on_press(move |s: &mut App| s.install_agent(&id, &name)));
-    } else if !command.is_empty() {
-        right.push(button(&format!("get-{id}"), "Copy command", false, l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
-            s.copied(command.clone(), "the command. Run it in a terminal, then Look again", tx);
-        }));
+        return Some(button(&format!("get-{id}"), "Install", false, l).on_press(move |s: &mut App| s.install_agent(&id, &name)));
     }
+    (!command.is_empty()).then(|| {
+        button(&format!("get-{id}"), "Copy command", false, l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
+            s.copied(command.clone(), "the command. Run it in a terminal, then Look again", tx);
+        })
+    })
+}
+
+/// One in the prompt's list.
+pub fn to_get(a: &Value, l: &Look) -> El {
+    let logo = crate::logos::of(s(a, "id"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
+    row()
+        .key(s(a, "id").to_owned())
+        .w_full()
+        .min_h(44.0)
+        .px(10.0)
+        .gap(10.0)
+        .center_y()
+        .child(ic(logo.0, 18.0, logo.1))
+        .child(text(s(a, "name").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+        .children(get(a, l))
+}
+
+fn missing(a: &Value, l: &Look) -> El {
+    let logo = crate::logos::of(s(a, "id"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
+    let said = |k: &str| a.pointer(&format!("/setup/{k}")).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let (tip, url) = (said("tip"), said("url"));
+    let mut right: Vec<El> = get(a, l).into_iter().collect();
     if !url.is_empty() {
         right.push(act("about", "About", l).on_press(move |_: &mut App, tx: &mut rune::Tx| {
             let _ = tx.open_url(&url);

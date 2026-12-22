@@ -1,0 +1,78 @@
+//! Where a link in an answer goes: a task opens here, a file of the task's folder opens in Review, the rest is for the
+//! browser.
+
+use rune::Tx;
+use wisp_view::model::s;
+
+use crate::state::{App, Page};
+
+#[derive(Debug, PartialEq, Eq)]
+enum Goes {
+    Task(String),
+    File(String, usize),
+    Web(String),
+    Nowhere,
+}
+
+fn goes(url: &str, cwd: &str, known: impl Fn(&str) -> bool) -> Goes {
+    if let Some((_, id)) = url.split_once("/#/s/") {
+        let id = id.split(['?', '/']).next().unwrap_or_default();
+        if known(id) {
+            return Goes::Task(id.to_owned());
+        }
+    }
+    let path = url.strip_prefix("file://").unwrap_or(url);
+    if path.contains("://") || path.starts_with("mailto:") {
+        return Goes::Web(url.to_owned());
+    }
+    // `src/a.rs:12`, `src/a.rs:12:3`, `src/a.rs#L12`
+    let (path, line) = path.split_once("#L").or_else(|| path.split_once(':')).unwrap_or((path, ""));
+    let line = line.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0);
+    let path = match path.strip_prefix(cwd).filter(|p| !cwd.is_empty() && p.starts_with('/')) {
+        Some(p) => p.trim_start_matches('/'),
+        None => path.trim_start_matches("./"),
+    };
+    // a heading of its own words, or a file that isn't the task's
+    if path.is_empty() || path.starts_with(['#', '/', '~']) || path.starts_with("../") {
+        return Goes::Nowhere;
+    }
+    Goes::File(path.to_owned(), line)
+}
+
+impl App {
+    pub fn follow_url(&mut self, url: &str, tx: &mut Tx) {
+        let cwd = self.task(self.draft_key()).map_or("", |t| s(t, "cwd")).to_owned();
+        match goes(url, &cwd, |id| self.task(id).is_some()) {
+            Goes::Task(id) => self.go(Page::Task(id)),
+            Goes::File(path, line) => self.edit_file(&path, line),
+            Goes::Web(url) => {
+                if tx.open_url(&url).is_err() {
+                    self.say("That link can't be opened".to_owned());
+                }
+            }
+            Goes::Nowhere if url.starts_with('#') => {}
+            Goes::Nowhere => self.say("That file is outside this task's folder".to_owned()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Goes, goes};
+
+    #[test]
+    fn each_link_goes_where_it_belongs() {
+        let at = |u: &str| goes(u, "/w/app", |id| id == "abc");
+        let file = |p: &str, n| Goes::File(p.to_owned(), n);
+        assert_eq!(at("http://127.0.0.1:4477/#/s/abc"), Goes::Task("abc".to_owned()));
+        assert_eq!(at("http://127.0.0.1:4477/#/s/nope"), Goes::Web("http://127.0.0.1:4477/#/s/nope".to_owned()));
+        assert_eq!(at("https://a.dev/x#L3"), Goes::Web("https://a.dev/x#L3".to_owned()));
+        assert_eq!(at("src/a.rs:12"), file("src/a.rs", 12));
+        assert_eq!(at("./src/a.rs#L7"), file("src/a.rs", 7));
+        assert_eq!(at("/w/app/src/a.rs:12:3"), file("src/a.rs", 12));
+        assert_eq!(at("file:///w/app/b.md"), file("b.md", 0));
+        assert_eq!(at("/w/apple/b.md"), Goes::Nowhere);
+        assert_eq!(at("../x.md"), Goes::Nowhere);
+        assert_eq!(at("#why"), Goes::Nowhere);
+    }
+}

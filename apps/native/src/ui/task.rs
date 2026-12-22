@@ -86,6 +86,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .chain(super::ways::same_job(app, t, l))
         .chain(super::ways::overlaps(app, t, l))
         .chain(work::ship_line(app, id, t, l))
+        .chain(super::used::nearly(app, id, t, l))
         .chain(super::preview::notes(app, l))
         .chain(super::share::asks(app, id, l))
         .chain(super::vault::asks(app, id, l))
@@ -670,6 +671,7 @@ pub fn prose(key: &str, words: &str, streaming: bool, l: &Look) -> El {
             .wrap_anywhere(true)
             .style(crate::reading(l.t.dark))
             .highlights(crate::seek::marks(words))
+            .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
             .build(&crate::kit(l.t.dark))
             .w_full(),
     )

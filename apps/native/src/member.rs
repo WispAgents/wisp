@@ -67,8 +67,15 @@ pub const READY: [(&str, &str, &str, &str, &str, &str); 6] = [
 ];
 
 /// What else can start them, and how it's said.
-pub const EVENTS: [(&str, &str); 3] =
-    [("task.finished", "When a task finishes"), ("task.done", "When you settle a task"), ("ci.failed", "When CI fails")];
+pub const EVENTS: [(&str, &str); 7] = [
+    ("task.finished", "When a task finishes"),
+    ("task.failed", "When a task fails"),
+    ("task.done", "When you settle a task"),
+    ("pr.created", "When a task opens a pull request"),
+    ("pr.review_requested", "When a review is asked of you"),
+    ("issue.opened", "When an issue is opened"),
+    ("ci.failed", "When CI fails"),
+];
 
 pub(crate) fn all<'a>(m: &'a Value, k: &str) -> &'a [Value] {
     m.get(k).and_then(Value::as_array).map_or(&[], Vec::as_slice)
@@ -776,7 +783,7 @@ impl App {
         });
     }
 
-    fn look_in(&mut self, from: &str, password: &str) {
+    pub(crate) fn look_in(&mut self, from: &str, password: &str) {
         let from = from.trim().to_owned();
         let mut a = if is_link(&from) { json!({ "url": from }) } else { json!({ "text": from }) };
         if !password.is_empty() {
@@ -945,7 +952,8 @@ mod tests {
         assert_eq!(wakes(&json!({ "on": ["ci"], "wakes": [] })), [json!({ "on": "ci.failed" })]);
         assert_eq!(wake_said(&json!({ "on": "ci.failed" })), "When CI fails");
         assert_eq!(wake_said(&json!({ "on": "crew.reported", "match": { "member": "docs" } })), "After docs reports");
-        assert_eq!(wake_said(&json!({ "on": "pr.review_requested" })), "pr review requested");
+        assert_eq!(wake_said(&json!({ "on": "pr.review_requested" })), "When a review is asked of you");
+        assert_eq!(wake_said(&json!({ "on": "grid.went_away" })), "grid went away");
     }
 
     #[test]

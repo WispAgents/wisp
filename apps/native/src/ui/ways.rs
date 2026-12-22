@@ -422,7 +422,7 @@ pub fn cold(app: &App, id: &str, l: &Look) -> Option<El> {
                     .truncate(),
             )
             .child(super::desk::act("cold-shorten", "Shorten it first", l).on_press(move |s: &mut App| {
-                s.on(&of).cmd("runtime.compact", json!({ "id": of }), For::Said("Shortening what it keeps in mind".to_owned()));
+                s.compact(&of);
             })),
     )
 }

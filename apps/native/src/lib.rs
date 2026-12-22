@@ -22,6 +22,7 @@ pub mod files;
 pub mod films;
 pub mod find;
 pub mod flip;
+pub mod follow;
 pub mod formula;
 pub mod ghost;
 pub mod here;
@@ -68,6 +69,7 @@ pub mod suggest;
 pub mod team;
 pub mod term;
 pub mod theme;
+pub mod toasts;
 pub mod trace;
 pub mod ui;
 pub mod vault;
@@ -286,7 +288,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
 /// A key with nothing of its own open to take it.
 fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
     // a field undoes its own words
-    if e.is_command('z') && !e.mods.shift && !typing && s.toast.as_ref().is_some_and(|t| t.undo.is_some()) {
+    if e.is_command('z') && !e.mods.shift && !typing && s.toasts.iter().any(|t| t.undo.is_some()) {
         s.undo();
         return true;
     }

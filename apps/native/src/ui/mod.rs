@@ -60,6 +60,7 @@ pub mod task;
 pub mod team;
 mod trace;
 pub mod trees;
+pub mod used;
 pub mod vault;
 pub mod versus;
 pub mod watch;
@@ -142,6 +143,8 @@ pub enum Card {
     Share,
     /// what a task's first request held
     Started,
+    /// what a task took
+    Used,
     /// a member's face
     Face,
     /// a project to add
@@ -289,12 +292,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 /// What the app says over the page: where files held over the window would go, else what just happened.
 fn said(app: &App, l: &Look) -> Option<El> {
     if app.dropping == 0 {
-        return app.toast.as_ref().map(|t| toast_view(t, docked(app, l), app.pop.is_some(), l));
+        return (!app.toasts.is_empty()).then(|| toasts(&app.toasts, docked(app, l), app.pop.is_some(), l));
     }
     let what = if app.dropping == 1 { "it" } else { "them" };
     let text =
         if app.page == Page::Stuff { format!("Drop {what} to keep in My Stuff") } else { format!("Drop {what} to send with your message") };
-    Some(toast_view(&crate::state::Toast { text, undo: None, until: std::time::Instant::now() }, docked(app, l), false, l))
+    let held = crate::toasts::Toast { n: 0, text, undo: None, until: std::time::Instant::now() };
+    Some(toasts(&[held], docked(app, l), false, l))
 }
 
 /// The card that's open over the page.
@@ -309,6 +313,7 @@ fn card(app: &App, look: &Look) -> Option<El> {
         Card::Hint => hint::view(app, look),
         Card::Rounds => rounds::view(app, look),
         Card::Started => context::view(app, look),
+        Card::Used => used::view(app, look),
         Card::Reader => stuff::reader(app, look),
         Card::Face => member::make_over(app, look),
         Card::Share => share::view(app, look),
@@ -369,9 +374,27 @@ fn docked(app: &App, l: &Look) -> bool {
         && !(app.panel.tab.is_some() && (l.phone || panel::wide(app, l.width - l.side)))
 }
 
-fn toast_view(toast: &crate::state::Toast, docked: bool, over: bool, l: &Look) -> El {
+/// The newest is nearest the box, or on top when they're up there.
+fn toasts(all: &[crate::toasts::Toast], docked: bool, over: bool, l: &Look) -> El {
+    let mut each: Vec<El> = all.iter().map(|t| toast_view(t, l)).collect();
+    if over {
+        each.reverse();
+    }
+    let r = col().key("toasts").gap(8.0).items_center().children(each);
+    if docked && !over {
+        return r.anchored("dock", rune::Side::Top, rune::Align::Center, 10.0);
+    }
+    // under an open box its buttons are where this would be: then it's up at the top
+    let (h, y) = if over { (100.0, l.top + 12.0) } else { (240.0, l.height - 390.0 - l.bottom) };
+    let place = row().key("toast-place").absolute(l.side, y).w(l.width - l.side).h(h).justify_center();
+    let place = if over { place.items_start() } else { place.items_end() };
+    place.child(r).animated_changes()
+}
+
+fn toast_view(toast: &crate::toasts::Toast, l: &Look) -> El {
+    let n = toast.n;
     let mut r = row()
-        .key("toast")
+        .key(format!("toast-{n}"))
         .role("status")
         .center_y()
         .gap(18.0)
@@ -384,16 +407,9 @@ fn toast_view(toast: &crate::state::Toast, docked: bool, over: bool, l: &Look) -
         .shadow(6.0, 24.0, l.t.shade)
         .child(text(toast.text.clone()).font(theme::ROW).color(l.t.bg).wrap().max_lines(4).shrink().min_w(0.0));
     if toast.undo.is_some() {
-        r = r.child(text("Undo").key("undo").role("button").font(theme::ROW_B).color(l.t.bg).on_press(App::undo));
+        r = r.child(text("Undo").key("undo").role("button").font(theme::ROW_B).color(l.t.bg).on_press(move |s: &mut App| s.undo_one(n)));
     }
-    if docked && !over {
-        return r.motion(Spring::new(0.25, 0.0)).anchored("dock", rune::Side::Top, rune::Align::Center, 10.0);
-    }
-    // under an open box its buttons are where this would be: then it's up at the top
-    let (y, up) = if over { (l.top + 12.0, true) } else { (l.height - 250.0 - l.bottom, false) };
-    let place = row().key("toast-place").absolute(l.side, y).w(l.width - l.side).h(100.0).justify_center();
-    let place = if up { place.items_start() } else { place.items_end() };
-    place.child(r.motion(Spring::new(0.25, 0.0))).animated_changes()
+    r.motion(Spring::new(0.25, 0.0))
 }
 
 #[must_use]
