@@ -142,6 +142,8 @@ pub struct By {
 pub struct App {
     pub link: Link,
     pub waker: Option<Waker>,
+    /// a trigger's form that waited for a connector's events: the connector, and the trigger it changes
+    pub next_form: Option<(String, Option<(String, Value)>)>,
     /// the other computers, by their id here, and the ones that are awake
     pub machines: Vec<Value>,
     pub far: BTreeMap<String, Far>,
@@ -389,6 +391,7 @@ impl App {
             clicked: std::sync::Arc::default(),
             badge: 0,
             waker: None,
+            next_form: None,
             machines: Vec::new(),
             far: BTreeMap::new(),
             conn: Conn::Connecting,
@@ -563,7 +566,7 @@ impl App {
                 self.link.cmd("crew.list", json!({}), For::Crew);
                 self.link.cmd("crew.graph", json!({}), For::Hands);
             }
-            Page::Scheduled => self.link.cmd("later.plans", json!({}), For::Plans),
+            Page::Scheduled => self.ask_autos(),
             Page::Settings(p) => self.open_part(*p),
             _ => {}
         }
@@ -793,6 +796,7 @@ impl App {
                     f(self, r);
                 }
             }
+            (For::Said(words), Ok(_)) if words.is_empty() => {}
             (For::Said(words), Ok(_)) => self.say(words),
             (For::Said(_), Err(e)) => self.say(e),
             (For::Started(key), r) => self.term_started(key, r),
@@ -1051,12 +1055,34 @@ impl App {
         }
     }
 
+    /// Asks for a time in your own words.
+    pub fn ask_time(&mut self, title: &str, go: &str, does: impl Fn(&mut Self, i64) + 'static, tx: &mut rune::Tx) {
+        use crate::desk::{Kind, Sheet, field};
+        let sheet = Sheet::new(title, go, move |a, v| match clock::read(s(&v, "at"), now_ms()) {
+            Some(at) => does(a, at),
+            None => a.sheet_says("Try “tomorrow at 9am”, “friday 8:30” or “in 2 hours”".to_owned()),
+        });
+        self.open_sheet(sheet.with(field("at", "When", Kind::Line).hint("tomorrow at 9am, friday 8:30, in 2 hours").must()), tx);
+    }
+
+    pub fn park_at(&mut self, id: &str, tx: &mut rune::Tx) {
+        let id = id.to_owned();
+        self.ask_time("Bring it back", "Save for later", move |a, at| a.park(&id, Back::At(at)), tx);
+    }
+
     /// The reminder that would bring it back is dropped with it.
     fn forget_return(&self, id: &str) {
         for x in self.task(id).into_iter().flat_map(wisp_view::sections::later) {
             if x.get("remind").and_then(Value::as_bool) == Some(true) {
                 self.on(id).cmd("later.cancel", json!({ "sessionId": id, "item": s(x, "id") }), For::Other);
             }
+        }
+    }
+
+    /// Opens what's folded, or folds it.
+    pub fn toggle_open(&mut self, key: &(String, u64)) {
+        if !self.opened.remove(key) {
+            self.opened.insert(key.clone());
         }
     }
 

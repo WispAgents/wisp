@@ -3727,6 +3727,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "wisp-automations-api"
+version = "1.0.0-alpha.45"
+dependencies = [
+ "regex",
+ "schemars",
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "wisp-kernel",
+ "wisp-threads-api",
+]
+
+[[package]]
 name = "wisp-envmask"
 version = "1.0.0-alpha.45"
 dependencies = [
@@ -3776,6 +3789,7 @@ dependencies = [
  "serde_json",
  "ureq",
  "vt100",
+ "wisp-automations-api",
  "wisp-git-api",
  "wisp-git-core",
  "wisp-protocol",
@@ -3815,6 +3829,17 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "wisp-protocol",
+]
+
+[[package]]
+name = "wisp-threads-api"
+version = "1.0.0-alpha.45"
+dependencies = [
+ "schemars",
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "wisp-kernel",
 ]
 
 [[package]]

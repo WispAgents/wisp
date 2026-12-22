@@ -192,12 +192,15 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
 /// What follows the last turn: who helps, what it asks, and what to do with it once it's done.
 fn tail(app: &App, id: &str, l: &Look) -> El {
     let mut c = col().w_full();
-    if app.turns_of(id).is_empty() {
+    let runs = app.task(id).map_or_default(|t| super::runs::view(app, id, t, l));
+    if app.turns_of(id).is_empty() && runs.is_empty() {
         c = c.child(super::words("opening", "Opening", theme::BODY, l.t.mut_));
     }
-    c = c.children(work::helpers(app, id, l));
+    c = c.children(runs).children(work::helpers(app, id, l));
     c = c.children(app.open_of(id).into_iter().flat_map(wisp_view::model::Transcript::btw).map(|x| aside(id, &x, l)));
-    if let Some(a) = app.open_of(id).and_then(wisp_view::model::Transcript::ask) {
+    // an answered question can outlive its answer until the next one
+    let working = app.task(id).is_some_and(|t| s(t, "state") == "running");
+    if let Some(a) = app.open_of(id).and_then(wisp_view::model::Transcript::ask).filter(|_| !working) {
         c = c.child(
             col()
                 .key("ask")
@@ -208,7 +211,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
                 .child(answers(app, id, Some(&a.id), &a.options, l)),
         );
     }
-    let ended = app.open_of(id).is_some_and(|o| o.running().is_none());
+    let ended = app.open_of(id).is_some_and(|o| o.running().is_none()) && !working;
     let settles = app
         .task(id)
         .is_some_and(|t| !matches!(Section::of(t), Section::Done | Section::Archived | Section::Later) && s(t, "parentId").is_empty());

@@ -113,7 +113,8 @@ pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
     let kids = app.kids.get(id)?;
     let mut c = col().key("helpers").w_full().mt(12.0);
     for k in kids {
-        let Some(t) = app.task(k) else { continue };
+        // a run shows its own steps
+        let Some(t) = app.task(k).filter(|t| !super::runs::is_step(t)) else { continue };
         let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
         let live = s(t, "state") == "running";
         let says = super::home::first_line(if live && !s(t, "live").is_empty() { s(t, "live") } else { s(t, "preview") });
@@ -150,7 +151,8 @@ pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
 /// What it's doing right now, over the box, so it's there wherever you've scrolled to.
 #[must_use]
 pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
-    if s(t, "state") != "running" {
+    // a run's own steps say what goes on
+    if s(t, "state") != "running" || super::runs::stands_alone(t) {
         return None;
     }
     let (words, steps) = doing.unwrap_or_else(|| (super::home::first_line(s(t, "live")), String::new()));

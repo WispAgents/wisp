@@ -63,7 +63,11 @@ impl App {
         if away {
             m = m.item(item("back", if sec == Section::Later { "Bring back" } else { "Reopen" }));
         } else {
-            let later = BACKS.iter().enumerate().fold(PopupMenu::new(), |m, (i, (_, name))| m.item(item(format!("later-{i}"), *name)));
+            let later = BACKS
+                .iter()
+                .enumerate()
+                .fold(PopupMenu::new(), |m, (i, (_, name))| m.item(item(format!("later-{i}"), *name)))
+                .item(item("later-at", "Another time…"));
             if !working {
                 m = m.item(keyed("settle", "Settle", &self.key(crate::keys::Do::Settle).to_lowercase()));
             }
@@ -115,6 +119,9 @@ impl App {
     pub fn task_do(&mut self, id: &str, what: &str, tx: &mut Tx) {
         let Some(t) = self.task(id) else { return };
         let copy = |k: &str| s(t, k).to_owned();
+        if what == "later-at" {
+            return self.park_at(id, tx);
+        }
         if let Some(b) = what.strip_prefix("later-").and_then(|i| i.parse::<usize>().ok()).and_then(|i| BACKS.get(i)) {
             return self.park(id, b.0);
         }

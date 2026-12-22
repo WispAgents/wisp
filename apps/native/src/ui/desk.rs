@@ -200,6 +200,9 @@ pub fn card(title: &str, w: f32, inner: El, close: impl Fn(&mut App) + 'static, 
         )
 }
 
+/// How many letters of choices stand side by side; more go in a menu.
+const ONE_LINE: usize = 46;
+
 fn at(s: &mut App, i: usize) -> Option<&mut Field> {
     s.sheet.as_mut().and_then(|x| x.fields.get_mut(i))
 }
@@ -224,32 +227,34 @@ fn one(i: usize, f: &Field, l: &Look) -> El {
                 }
             }));
     }
-    let c = col().key(format!("w-{}", f.id)).w_full().gap(6.0).child(text(f.name.clone()).font(theme::SMALL_B).color(l.t.mut_));
     if let Kind::Pick(list) = &f.kind {
-        let mut r = row().w_full().flex_wrap().gap(4.0);
-        for (v, name) in list {
-            let (on, v2) = (*v == f.text.text, v.clone());
-            r = r.child(
-                text(name.clone())
-                    .key(format!("{key}-{v}"))
-                    .role("radio")
-                    .focusable(true)
-                    .font(theme::SMALL_B)
-                    .color(if on { l.t.bg } else { l.t.mut_ })
-                    .px(10.0)
-                    .py(6.0)
-                    .radius(7.0)
-                    .fill(if on { l.t.ink } else { l.t.up })
-                    .nowrap()
-                    .on_press(move |s: &mut App| {
-                        if let Some(f) = at(s, i) {
-                            f.text = rune::TextEdit::new(&v2);
-                        }
-                    }),
-            );
-        }
-        return c.child(r).children((!f.hint.is_empty()).then(|| words("hint", f.hint.clone(), theme::SMALL, l.t.mut_)));
+        // its name and what it is on one line; more choices than fit beside it are a menu
+        let set = move |s: &mut App, v: &str| {
+            if let Some(f) = at(s, i) {
+                f.text = rune::TextEdit::new(v);
+            }
+        };
+        let room = if l.phone { ONE_LINE / 2 } else { ONE_LINE };
+        let pick = if list.iter().map(|x| x.1.chars().count() + 4).sum::<usize>() > room {
+            super::settings::chooses(&key, list.clone(), &f.text.text, l, set)
+        } else {
+            super::settings::segments(&key, list, &f.text.text, l, set)
+        };
+        return col()
+            .key(format!("w-{}", f.id))
+            .w_full()
+            .gap(6.0)
+            .child(
+                row()
+                    .w_full()
+                    .gap(16.0)
+                    .center_y()
+                    .child(text(f.name.clone()).font(theme::ROW).color(l.t.ink).grow(1.0).shrink_by(0.0).nowrap())
+                    .child(pick),
+            )
+            .children((!f.hint.is_empty()).then(|| words("hint", f.hint.clone(), theme::SMALL, l.t.mut_)));
     }
+    let c = col().key(format!("w-{}", f.id)).w_full().gap(6.0).child(text(f.name.clone()).font(theme::SMALL_B).color(l.t.mut_));
     let many = matches!(f.kind, Kind::Area | Kind::List);
     let mut t = text_input(&f.text, theme::ROW)
         .key(key)

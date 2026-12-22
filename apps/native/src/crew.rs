@@ -141,12 +141,13 @@ pub fn cron_said(c: &str) -> String {
     const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     let p: Vec<&str> = c.split_whitespace().collect();
     let num = |x: &str| x.parse::<u32>().ok();
+    let clock = crate::clock::hour;
     let [m, h, dom, mon, dow] = p[..] else { return c.to_owned() };
     match (num(m), num(h), dom, mon, dow) {
-        (Some(m), Some(h), "*", "*", "*") => format!("Every day at {h}:{m:02}"),
-        (Some(m), Some(h), "*", "*", "1-5") => format!("Every weekday at {h}:{m:02}"),
+        (Some(m), Some(h), "*", "*", "*") => format!("Every day at {}", clock(h, m)),
+        (Some(m), Some(h), "*", "*", "1-5") => format!("Every weekday at {}", clock(h, m)),
         (Some(m), Some(h), "*", "*", d) if num(d).is_some_and(|d| d < 8) => {
-            format!("Every {} at {h}:{m:02}", DAYS[num(d).unwrap_or(0) as usize % 7])
+            format!("Every {} at {}", DAYS[num(d).unwrap_or(0) as usize % 7], clock(h, m))
         }
         (Some(0), None, "*", "*", "*") if h == "*" => "Every hour".to_owned(),
         (None, None, "*", "*", "*") if h == "*" && m.starts_with("*/") => format!("Every {} minutes", &m[2..]),

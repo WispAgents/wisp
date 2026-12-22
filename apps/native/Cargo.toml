@@ -19,6 +19,8 @@ rune-notify = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c
 serde_json = "1"
 # blocking HTTP on the app's own threads (the stream and the commands), so the app carries no async runtime of its own
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
+# schedules said in words
+wisp-automations-api = { path = "../../plugins/automations/api" }
 # git's changes as the wisp sends them, and the key a run of lines is known by
 wisp-git-api = { path = "../../plugins/git/api" }
 wisp-git-core = { path = "../../plugins/git/core" }

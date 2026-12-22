@@ -2,6 +2,7 @@
 //! TUI: every row comes from the sync stream, every change is a command.
 
 pub mod accounts;
+pub mod autos;
 pub mod beside;
 pub mod clock;
 pub mod compose;
@@ -235,6 +236,7 @@ fn spec() -> AppSpec<App> {
             if let Some(key) = s.reveal.take() {
                 tx.scroll_into_view(key);
             }
+            s.form_came(tx);
             if let Some(words) = s.clip.take() {
                 tx.copy(words);
             }

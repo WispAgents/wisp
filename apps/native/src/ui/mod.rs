@@ -3,6 +3,7 @@
 pub mod agents;
 pub mod ask;
 mod auto;
+pub mod autos;
 pub mod blocks;
 mod cloud;
 mod computers;
@@ -24,6 +25,7 @@ mod plugins;
 pub mod preview;
 pub mod prompt;
 pub mod review;
+pub mod runs;
 pub mod settings;
 pub mod shell;
 pub mod side;
@@ -95,6 +97,7 @@ pub enum Card {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    app.read_clock();
     // a row that left with the focus must not hand it to the prompt box: E, L and N would be typed instead
     cx.no_focus_rescue();
     // a hand over what can be pressed; text and fields bring their own beam
@@ -125,7 +128,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Page::Task(id) => task::view(app, id, &look),
         Page::Crew => crew::view(app, &look),
         Page::Member(id) => crew::member(app, id, &look),
-        Page::Scheduled => lists::scheduled(app, &look),
+        Page::Scheduled => autos::view(app, &look),
         Page::Settings(p) => settings::view(app, *p, &look),
         Page::Later => lists::later(app, &look),
         Page::Settled => lists::settled(app, &look),
@@ -224,6 +227,11 @@ fn back_menu(id: &str, l: &Look) -> El {
         let (id, b) = (id.to_owned(), *b);
         m = m.child(prompt::option(&format!("back-{i}"), name, None, false, l).on_press(move |s: &mut App| s.park(&id, b)));
     }
+    let own = id.to_owned();
+    m = m.child(prompt::option("back-at", "Another time…", None, false, l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
+        s.back = None;
+        s.park_at(&own, tx);
+    }));
     m.anchored(format!("later-{id}"), rune::Side::Top, rune::Align::Start, 6.0)
 }
 
@@ -328,13 +336,13 @@ pub fn mark(c: rune::Color) -> El {
     el().size(12.0, 12.0).center().child(el().size(8.0, 8.0).radius(4.0).fill(c))
 }
 
-/// How long ago, as short as it gets: now, 4m, 3h, 2d.
-#[must_use]
 /// A box to type in that grows with its words up to `most`, then scrolls: a field alone would draw past its edge.
 pub fn tall(key: &str, most: f32, field: El) -> El {
     col().key(key.to_owned()).w_full().max_h(most).shrink_by(0.0).scroll(rune::ScrollSpec::default()).child(field)
 }
 
+/// How long ago, as short as it gets: now, 4m, 3h, 2d.
+#[must_use]
 pub fn ago(at: i64) -> String {
     let m = (now_ms() - at).max(0) / 60_000;
     match m {

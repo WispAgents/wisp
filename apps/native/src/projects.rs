@@ -183,6 +183,13 @@ impl App {
                 let words = bad.map_or_else(|| "Sent. Look at your phone".to_owned(), |x| format!("It didn't go out: {}", s(x, "error")));
                 self.say(words);
             }
+            "automations.task.run" | "workflows.run" | "runtime.create" if !s(v, "id").is_empty() => {
+                self.go(crate::state::Page::Task(s(v, "id").to_owned()));
+            }
+            "grid-client.hooksCreate" => {
+                self.clip = Some(s(v, "url").to_owned());
+                self.say("Copied. It isn't shown again".to_owned());
+            }
             _ => {}
         }
         if cmd == "accounts.login.start" {

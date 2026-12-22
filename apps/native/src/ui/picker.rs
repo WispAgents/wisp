@@ -500,6 +500,12 @@ fn whens(app: &App, l: &Look) -> El {
             s.extra.when = Some(b);
         }));
     }
+    rows.push(option("when-at", "Another time…", None, matches!(app.extra.when, Some(crate::clock::Back::At(_))), l).on_press(
+        |s: &mut App, tx: &mut rune::Tx| {
+            s.pop = None;
+            s.ask_time("Send it", "Set the time", |a, at| a.extra.when = Some(crate::clock::Back::At(at)), tx);
+        },
+    ));
     lines(rows)
 }
 

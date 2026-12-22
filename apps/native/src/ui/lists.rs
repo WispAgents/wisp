@@ -98,17 +98,17 @@ pub fn settled(app: &App, l: &Look) -> El {
 }
 
 /// One thing that will start by itself.
-struct Soon {
+pub struct Soon {
     key: String,
-    at: Option<i64>,
+    pub at: Option<i64>,
     title: String,
     under: String,
     to: Option<Page>,
-    /// what stops it: a command and its arguments
-    stop: Option<(&'static str, Value, String)>,
+    /// what can be done to it: the task it's on ("" for a plan of its own) and its words
+    own: Option<(String, String)>,
 }
 
-fn soon(app: &App) -> Vec<Soon> {
+pub fn soon(app: &App) -> Vec<Soon> {
     let mut all: Vec<Soon> = app
         .plans
         .iter()
@@ -121,17 +121,16 @@ fn soon(app: &App) -> Vec<Soon> {
                 title,
                 under: if s(p, "kind") == "reminder" { "A reminder" } else { "A new task" }.to_owned(),
                 to: None,
-                stop: Some(("later.cancelPlan", json!({ "id": s(p, "id") }), String::new())),
+                own: Some((String::new(), words.to_owned())),
             }
         })
         .collect();
     for (id, t) in &app.tasks.rows {
         for x in due(t) {
-            let item = s(x, "id").to_owned();
             let back = x.get("remind") == Some(&Value::Bool(true));
             let words = first_line(s(x, "text"));
             all.push(Soon {
-                key: item.clone(),
+                key: s(x, "id").to_owned(),
                 at: x.get("at").and_then(Value::as_i64),
                 title: s(t, "title").to_owned(),
                 under: if back {
@@ -142,7 +141,7 @@ fn soon(app: &App) -> Vec<Soon> {
                     words
                 },
                 to: Some(Page::Task(id.clone())),
-                stop: Some(("later.cancel", json!({ "sessionId": id, "item": item }), id.clone())),
+                own: Some((id.clone(), if back { String::new() } else { s(x, "text").to_owned() })),
             });
         }
     }
@@ -155,25 +154,74 @@ fn soon(app: &App) -> Vec<Soon> {
             title: s(m, "name").to_owned(),
             under: if off { format!("{every}, paused") } else { every },
             to: Some(Page::Member(s(m, "id").to_owned())),
-            stop: None,
+            own: None,
         });
     }
     all.sort_by_key(|x| (x.at.is_none(), x.at));
     all
 }
 
-pub fn scheduled(app: &App, l: &Look) -> El {
-    let all = soon(app);
-    let title = match all.iter().filter(|x| x.at.is_some()).count() {
-        0 => "Nothing is scheduled".to_owned(),
-        1 => "One thing starts by itself".to_owned(),
-        n => format!("{} things start by themselves", super::home::number(n)),
-    };
-    let rows = all.into_iter().map(|x| soon_line(x, l)).collect();
-    page("scheduled", &title, "Prompts you sent for later, tasks that carry on, and the crew's own hours.", rows, l)
+impl App {
+    /// Changes one thing that's coming up. The list is read again: a refusal leaves it as it was.
+    fn soon_edit(&self, key: &str, task: &str, change: &Value) {
+        let (mut args, cmd) = if task.is_empty() {
+            (json!({ "id": key }), "later.editPlan")
+        } else {
+            (json!({ "sessionId": task, "item": key }), "later.edit")
+        };
+        for (k, v) in change.as_object().into_iter().flatten() {
+            // a plan of its own holds a prompt, a task's holds the words it's sent
+            args[if k == "text" && task.is_empty() { "prompt" } else { k.as_str() }] = v.clone();
+        }
+        self.on(task).cmd(
+            cmd,
+            args,
+            For::Then(crate::link::Then::new(|a: &mut App, r| {
+                match r {
+                    Ok(_) => a.say("Changed".to_owned()),
+                    Err(e) => a.say(e),
+                }
+                a.link.cmd("later.plans", json!({}), For::Plans);
+            })),
+        );
+    }
+
+    fn soon_menu(key: &str, task: &str, words: &str, tx: &mut rune::Tx) {
+        use rune::{PopupItem, PopupMenu};
+        let mut m = PopupMenu::new().item(PopupItem::new("when", "Another time…"));
+        if !words.is_empty() {
+            m = m.item(PopupItem::new("words", "Change what it says…")).item(PopupItem::new("now", "Send it now"));
+        }
+        m = m.separator().item(PopupItem::new("stop", "Cancel it").destructive(true));
+        let (key, task, words) = (key.to_owned(), task.to_owned(), words.to_owned());
+        let at = format!("soon-m-{key}");
+        tx.popup_menu(m, at.as_str(), move |a: &mut Self, picked, tx| {
+            let (k, t) = (key.clone(), task.clone());
+            match picked {
+                Some("when") => a.ask_time("Another time", "Save", move |a, at| a.soon_edit(&k, &t, &json!({ "at": at })), tx),
+                Some("words") => {
+                    use crate::desk::{Kind, Sheet, field};
+                    let sheet = Sheet::new("What it says", "Save", move |a, v| a.soon_edit(&k, &t, &v))
+                        .with(field("text", "Prompt", Kind::Area).must().is(&words));
+                    a.open_sheet(sheet, tx);
+                }
+                Some("now") => a.soon_edit(&k, &t, &json!({ "now": true })),
+                Some("stop") => {
+                    let (cmd, args) = if t.is_empty() {
+                        ("later.cancelPlan", json!({ "id": k }))
+                    } else {
+                        ("later.cancel", json!({ "sessionId": t, "item": k }))
+                    };
+                    a.on(&t).cmd(cmd, args, For::Said("Cancelled".to_owned()));
+                    a.plans.retain(|p| s(p, "id") != k);
+                }
+                _ => {}
+            }
+        });
+    }
 }
 
-fn soon_line(x: Soon, l: &Look) -> El {
+pub fn soon_line(x: Soon, l: &Look) -> El {
     let mut words = col()
         .key("open")
         .grow(1.0)
@@ -195,15 +243,15 @@ fn soon_line(x: Soon, l: &Look) -> El {
         .hover_fill(l.t.up)
         .child(words)
         .child(text(time).font(theme::ROW).color(l.t.mut_).shrink_by(0.0));
-    if let Some((cmd, args, task)) = x.stop {
+    if let Some((task, words)) = x.own {
         let key = x.key;
-        r = r.child(button(&format!("stop-{key}"), "Cancel", false, l).on_press(move |s: &mut App| {
-            let link = if task.is_empty() { s.link.clone() } else { s.on(&task).clone() };
-            link.cmd(cmd, args.clone(), For::Said("Cancelled".to_owned()));
-            s.plans.retain(|p| wisp_view::model::s(p, "id") != key);
-        }));
+        r = r.child(
+            super::icon_button(&format!("soon-m-{key}"), &crate::icons::MORE, "More", l)
+                .on_press(move |_: &mut App, tx: &mut rune::Tx| App::soon_menu(&key, &task, &words, tx)),
+        );
     } else {
-        r = r.child(el().w(1.0));
+        // the others' times line up with it
+        r = r.child(el().w(34.0));
     }
     r
 }
