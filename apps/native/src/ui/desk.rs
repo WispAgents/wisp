@@ -106,6 +106,9 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
     for (i, f) in s.fields.iter().enumerate().filter(|(_, f)| s.asks(f)) {
         c = c.child(one(i, f, l));
     }
+    if let Some(says) = &s.says {
+        c = c.child(words("says", says(app, &s.typed()), theme::ROW, l.t.mut_));
+    }
     let go = if s.danger {
         super::pressable("sheet-go", &s.go, true, l).fill(l.t.bad).child(text(s.go.clone()).font(theme::ROW_B).color(l.t.bg))
     } else {
@@ -126,7 +129,6 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         } else {
             go.on_press(|s: &mut App| s.send_sheet())
         });
-    let _ = app;
     let card = col()
         .key("sheet")
         .role("dialog")

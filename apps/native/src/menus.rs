@@ -81,13 +81,18 @@ impl App {
             m = m.item(item("unread", if truthy(t, "unread") { "Mark as read" } else { "Mark as unread" }));
         }
         m = m.separator().item(item("again", "Run again…")).item(item("fork", "Fork"));
-        let now = s(t, "agent");
-        let others: Vec<_> = self.agents.iter().filter(|a| a.id != now).collect();
-        if !others.is_empty() && !working {
-            let list = others.iter().fold(PopupMenu::new(), |m, a| m.item(item(format!("agent-{}", a.id), &a.name)));
-            m = m.submenu("Continue with", list);
+        if !working && t.get("turnCount").and_then(Value::as_i64).unwrap_or(0) > 0 {
+            m = m.item(item("compact", "Compact now"));
         }
-        let show = PopupMenu::new().item(item("changes", "Review")).item(item("shell", "Shell")).item(item("preview", "Preview"));
+        let now = s(t, "agent");
+        if self.agents.iter().any(|a| a.id != now) && !working {
+            m = m.item(item("hand", "Hand it on…"));
+        }
+        let show = PopupMenu::new()
+            .item(item("changes", "Review"))
+            .item(item("shell", "Shell"))
+            .item(item("preview", "Preview"))
+            .item(item("notes", "Notes"));
         m = m.separator().submenu("Show", show);
         let mut copy = PopupMenu::new().item(item("copy-title", "Title")).item(item("copy-link", "Link"));
         if !s(t, "branch").is_empty() {
@@ -125,11 +130,12 @@ impl App {
         if let Some(b) = what.strip_prefix("later-").and_then(|i| i.parse::<usize>().ok()).and_then(|i| BACKS.get(i)) {
             return self.park(id, b.0);
         }
-        if let Some(agent) = what.strip_prefix("agent-") {
-            return self.hand_to(id, agent);
-        }
         match what {
             "open" => self.go(Page::Task(id.to_owned())),
+            "compact" => {
+                self.on(id).cmd("runtime.compact", json!({ "id": id }), For::Said("It's making its conversation shorter".to_owned()));
+            }
+            "hand" => self.hand_on(id, None, None, tx),
             "beside" => self.open_beside(id),
             "stop" => self.stop(id),
             "settle" => self.settle(id),
@@ -139,11 +145,12 @@ impl App {
             "unread" => self.mark(id, "unread", "runtime.markRead"),
             "again" => self.on(id).cmd("runtime.spec", json!({ "id": id }), For::Again(id.to_owned())),
             "fork" => self.on(id).cmd("runtime.fork", json!({ "id": id }), For::Created),
-            "changes" | "shell" | "preview" => {
+            "changes" | "shell" | "preview" | "notes" => {
                 self.go(Page::Task(id.to_owned()));
                 self.show(Some(match what {
                     "changes" => Tab::Review,
                     "shell" => Tab::Shell,
+                    "notes" => Tab::Notes,
                     _ => Tab::Preview,
                 }));
                 if what == "shell" {
@@ -198,16 +205,6 @@ impl App {
             o.insert(name.to_owned(), v);
         }
         self.arrange();
-    }
-
-    /// The next message goes to that agent, with what was said so far.
-    fn hand_to(&mut self, id: &str, agent: &str) {
-        let Some(was) = self.task(id).cloned() else { return };
-        self.set_row(id, "agent", json!(agent));
-        self.on(id).cmd("runtime.setAgent", json!({ "id": id, "agent": agent }), For::Moved(id.to_owned(), Box::new(was)));
-        let name = self.named(agent, "").0;
-        self.go(Page::Task(id.to_owned()));
-        self.say(format!("{name} takes your next message"));
     }
 
     /// A new prompt, written as this task's first one was.

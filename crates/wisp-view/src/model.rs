@@ -337,6 +337,11 @@ impl Transcript {
         }
     }
 
+    /// The rows of one kind on the task's topic, as they came: what a plugin keeps beside the conversation.
+    pub fn of<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a Value> {
+        self.rows.iter().filter(move |((e, _), _)| e == kind).map(|(_, v)| v)
+    }
+
     /// The task's Notes, `(section, text)` (wisp.threads' `threads_notes` rows on the task's topic, ADR-0079).
     pub fn thread_notes(&self) -> Vec<(String, String)> {
         self.rows

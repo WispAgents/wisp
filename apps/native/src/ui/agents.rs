@@ -221,7 +221,7 @@ fn step(n: usize, what: &str, c: El, l: &Look) -> El {
 
 /// The sign-in of one agent, in two steps: its page, then the code.
 pub fn login(app: &App, who: &crate::accounts::Login, l: &Look) -> El {
-    let name = s(app.agent_here(&who.0), "name");
+    let name = app.named(&who.0, "").0;
     let v = app.got("login");
     let (url, code) = (s(v, "url").to_owned(), s(v, "code").to_owned());
     let state = s(v, "state");

@@ -9,6 +9,7 @@ pub mod compose;
 pub mod crew;
 pub mod desk;
 pub mod edits;
+pub mod ends;
 pub mod far;
 pub mod files;
 pub mod find;

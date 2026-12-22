@@ -5,14 +5,14 @@ use std::collections::BTreeSet;
 use rune::{El, col, el, row, text};
 use rune_kit::markdown::Markdown;
 use serde_json::{Value, json};
-use wisp_runtime_api::feed::{Density, Item, Prefs, Row, RowKind};
+use wisp_runtime_api::feed::{Density, Item, ItemKind, ItemStatus, Prefs, Row, RowKind};
 use wisp_runtime_api::feed_project::project;
 use wisp_runtime_api::feed_reduce::Reducer;
 use wisp_runtime_api::feed_words::{Mark, duration, opens, relative, said};
 use wisp_view::model::s;
 use wisp_view::sections::Section;
 
-use super::{COLUMN, Look, blocks, button, header, ic, icon_button, plus_minus, prompt, work};
+use super::{COLUMN, Look, blocks, button, ends, header, ic, icon_button, plus_minus, prompt, work};
 use crate::icons;
 use crate::link::For;
 use crate::panel::can_ship;
@@ -286,7 +286,10 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     let prose_in_rows = rows.iter().any(|r| matches!(r.kind, RowKind::Answer | RowKind::Prose));
     // the wisp gives a finished answer as blocks, its words among them as markdown and in their place: then the feed's
     // own copy of those words isn't drawn too
-    let whole = turn.blocks.iter().any(|b| s(b, "type") == "markdown");
+    let halt = ends::halt(app, id, turn, last, l);
+    // its card says why it stopped: the same words as an answer would say it twice
+    let short = halt.is_some();
+    let whole = short || turn.blocks.iter().any(|b| s(b, "type") == "markdown");
     let told = turn.blocks.iter().any(|b| matches!(b.get("type").and_then(serde_json::Value::as_str), Some("files" | "tree" | "diff")));
     let lists = !told && !live && !turn.changes.is_empty();
     for r in rows {
@@ -305,14 +308,19 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     if let Some(x) = app.open_of(id).and_then(|o| o.live.as_ref()).filter(|x| live && last && !x.thinking && !x.ended) {
         c = c.child(prose("live", &crate::state::without_blocks(&x.text), true, l));
     }
-    if turn.status == "error" {
+    c = c.children(ends::since(app, id, turn, l)).children(ends::holding(app, id, turn, l));
+    if turn.status == "error" && !short {
         c = c.child(super::words("failed", "It stopped before it finished.", theme::ROW, l.t.bad).mt(10.0));
     }
-    for (i, b) in turn.blocks.iter().enumerate() {
+    for (i, b) in turn.blocks.iter().enumerate().filter(|_| !short) {
         c = c.child(blocks::view(app, id, b, i, last, l));
     }
     if lists {
         c = c.child(blocks::changed(app, turn, l));
+    }
+    c = c.children(halt);
+    if matches!(turn.status.as_str(), "done" | "error" | "stopped") {
+        c = c.hover_group().child(ends::foot(app, id, turn, l));
     }
     c
 }
@@ -353,9 +361,6 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     by.extend([model, computer].into_iter().filter(|x| !x.is_empty()));
     let time = if turn.by.at > 0 { crate::clock::said(turn.by.at, crate::state::now_ms()) } else { String::new() };
     by.push(time);
-    if turn.tokens > 0 {
-        by.push(tokens(turn.tokens));
-    }
     by.retain(|x| !x.is_empty());
     let plain = crate::suggest::decoded(&turn.prompt);
     let (notes, words) = crate::review::comments_in(&plain).or_else(|| crate::preview::notes_in(&plain)).unwrap_or((Vec::new(), &plain));
@@ -412,7 +417,7 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
         )
 }
 
-fn prose(key: &str, words: &str, streaming: bool, l: &Look) -> El {
+pub fn prose(key: &str, words: &str, streaming: bool, l: &Look) -> El {
     el().key(key.to_owned()).w_full().mt(8.0).child(
         Markdown::new(words.to_owned())
             .key(format!("md-{key}"))
@@ -566,7 +571,14 @@ fn doing(app: &App) -> Option<(String, String)> {
     let turn = app.turns.last()?;
     let (reducer, rows) = turn.feed(app.open.as_ref()?, &app.feed_prefs());
     let w = said(reducer, rows.iter().rfind(|r| r.kind == RowKind::Now)?, turn.took)?;
-    Some((w.text, w.note.unwrap_or_default().replace("action", "step")))
+    let steps = w.note.unwrap_or_default().replace("action", "step");
+    // an agent inside it can work for as long as it likes: that isn't silence
+    let busy = |i: &Item| i.kind == ItemKind::Subagent && matches!(i.status, ItemStatus::Running | ItemStatus::Streaming);
+    let last = reducer.items().map(|i| i.t.max(i.end.unwrap_or(0))).max().unwrap_or(0).max(turn.by.at);
+    match crate::ends::quiet(last, crate::state::now_ms()).filter(|_| !reducer.items().any(busy)) {
+        Some(q) => Some((w.text, if steps.is_empty() { q } else { format!("{steps}, {}", q.to_lowercase()) })),
+        None => Some((w.text, steps)),
+    }
 }
 
 /// "Worked for 8m", for a turn whose steps aren't here yet.

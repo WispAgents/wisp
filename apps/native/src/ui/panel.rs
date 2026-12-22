@@ -52,6 +52,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
             tx.focus_when_shown("screen", false);
         }));
     }
+    bar = bar.child(one("tab-notes", "Notes", Tab::Notes));
     if app.beside.is_some() {
         bar = bar.child(one("tab-side", "Side", Tab::Side));
     }
@@ -74,6 +75,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
         Tab::Preview => super::preview::view(app, l),
         Tab::Shell => super::shell::view(app, id, l),
         Tab::Side => super::task::beside(app, l),
+        Tab::Notes => super::notes::view(app, id, l),
     };
     let page = row().key("panel").w(w).h_full().shrink_by(0.0);
     let inner = col().grow(1.0).min_w(0.0).h_full().child(bar).child(body);

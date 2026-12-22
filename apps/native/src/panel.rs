@@ -20,6 +20,8 @@ pub enum Tab {
     Shell,
     /// a side discussion
     Side,
+    /// what it keeps in mind, and how long the conversation has got
+    Notes,
 }
 
 /// Rows the first read brings: past them a file comes without its rows, read when it's opened.
@@ -398,7 +400,7 @@ impl App {
                     self.read_preview(&id);
                 }
             }
-            Tab::Shell | Tab::Side => {}
+            Tab::Shell | Tab::Side | Tab::Notes => {}
             Tab::Review => {
                 let ship = t.get("toShip").cloned().unwrap_or(Value::Null);
                 let files = json!(["c", get("changed"), get("state"), get("turnCount"), ship, self.panel.pr]);

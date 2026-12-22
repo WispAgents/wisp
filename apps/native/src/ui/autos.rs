@@ -566,6 +566,7 @@ impl App {
     pub fn sheet_says(&mut self, why: String) {
         if let Some(s) = &mut self.sheet {
             s.bad = why;
+            s.busy = false;
         }
     }
 }

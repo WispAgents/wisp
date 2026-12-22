@@ -136,8 +136,9 @@ pub struct Turn {
     /// pictures and files that went with the prompt
     pub sent: Vec<Value>,
     pub took: Option<i64>,
-    /// tokens read and written
+    /// tokens read, from the cache too, and written
     pub tokens: i64,
+    pub ends: crate::ends::Ends,
 }
 
 /// What a prompt ran on: shown under it while the pointer is on it.
@@ -160,6 +161,10 @@ pub struct App {
     pub conn: Conn,
     /// the first list came: before it, nothing is said about there being no tasks
     pub loaded: bool,
+    /// the judge's run on screen: its task and its id
+    pub check: Option<(String, String)>,
+    /// the minute the words on screen were written in
+    pub minute: i64,
     pub tasks: Tasks,
     /// ids by section, in order (worked out when the list changes)
     pub by: BTreeMap<Section, Vec<String>>,
@@ -383,6 +388,8 @@ impl App {
     #[must_use]
     pub fn with(link: Link) -> Self {
         Self {
+            minute: 0,
+            check: None,
             beside: None,
             follows: Vec::new(),
             rows: BTreeMap::new(),
@@ -636,7 +643,13 @@ impl App {
         let news = self.link.take();
         let far = self.poll_far();
         let web = self.poll_web();
-        self.hear(news) || far || web
+        // "12 min ago" is true for a minute
+        let minute = now_ms() / 60_000;
+        let old = std::mem::replace(&mut self.minute, minute) != minute;
+        if old {
+            self.link.wake_in(60);
+        }
+        self.hear(news) || far || web || old
     }
 
     pub fn hear(&mut self, news: Vec<News>) -> bool {
@@ -713,6 +726,7 @@ impl App {
         }
         self.read_runs();
         self.read_turns();
+        self.read_ends();
         self.check_beside();
         self.read_panel();
         if self.toast.as_ref().is_some_and(|t| t.until <= Instant::now()) {
@@ -1251,11 +1265,15 @@ fn read_turn(session: &Value, t: &Value) -> Turn {
         by: By { agent: pick("agent"), model: pick("model"), at: started },
         status: s(t, "status").to_owned(),
         took: t.get("ended_at").and_then(Value::as_i64).map(|e| e - started).filter(|n| *n > 0 && started > 0),
-        tokens: ["/stats/inputTokens", "/stats/outputTokens"].iter().filter_map(|k| t.pointer(k).and_then(Value::as_i64)).sum(),
+        tokens: ["/stats/inputTokens", "/stats/cacheTokens", "/stats/outputTokens"]
+            .iter()
+            .filter_map(|k| t.pointer(k).and_then(Value::as_i64))
+            .sum(),
         answer: without_blocks(s(t, "answer")),
         blocks: t.pointer("/presentation/blocks").and_then(Value::as_array).cloned().unwrap_or_default(),
         changes: t.pointer("/ext/wisp.runtime/changes").and_then(Value::as_array).cloned().unwrap_or_default(),
         edits: OnceCell::new(),
+        ends: crate::ends::ends(t),
         sent: t.get("attachments").and_then(Value::as_array).cloned().unwrap_or_default(),
         feed: OnceCell::new(),
     }

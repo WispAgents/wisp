@@ -28,11 +28,20 @@ pub fn goal(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
     let round = g.get("round").and_then(Value::as_i64).unwrap_or(0);
     let said = match status {
         "met" => "It holds".to_owned(),
+        "paused" if g.get("held").is_some_and(|h| !h.is_null() && *h != Value::Bool(false)) => "Waiting for your plan".to_owned(),
         "paused" => "Paused".to_owned(),
-        "stalled" | "failed" => "Gave up".to_owned(),
+        "impossible" => "It can't be done".to_owned(),
+        "handed" => "Another run carries it on".to_owned(),
+        // rounds or a plan that ran out, or a check that gave no verdict
+        "out" => "It stopped trying".to_owned(),
         "checking" => "Checking".to_owned(),
         _ if round > 0 => format!("Round {round}"),
         _ => String::new(),
+    };
+    let said = match far(g).filter(|_| status != "met") {
+        Some(p) if said.is_empty() => format!("{p}%"),
+        Some(p) => format!("{said}, {p}%"),
+        None => said,
     };
     let key = ("goal".to_owned(), 0);
     let open = app.opened.contains(&key);
@@ -64,6 +73,29 @@ pub fn goal(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
     Some(c)
 }
 
+/// How far along the last check said it is.
+fn far(g: &Value) -> Option<i64> {
+    let told = g.pointer("/last/progress").or_else(|| g.get("progress")).and_then(Value::as_i64);
+    told.or_else(|| g.get("checks")?.as_array()?.iter().rev().find_map(|c| c.get("progress").and_then(Value::as_i64)))
+}
+
+/// A line that opens what its judge did.
+fn reads(line: El, id: &str, run: &str, l: &Look) -> El {
+    let to = (id.to_owned(), run.to_owned());
+    line.role("button").focusable(true).radius(8.0).hover_fill(l.t.hov).help("What it did").on_press(move |s: &mut App| {
+        s.check = Some(to.clone());
+        s.card = Some(super::Card::Check);
+    })
+}
+
+/// The run of this judge in this round, while it's at it.
+fn judging(app: &App, id: &str, round: i64, i: usize) -> Option<String> {
+    let o = app.open_of(id)?;
+    let mut all: Vec<&Value> = o.of("goal_run").filter(|r| r.get("round").and_then(Value::as_i64) == Some(round)).collect();
+    all.sort_by_key(|r| s(r, "id"));
+    all.get(i).map(|r| s(r, "id").to_owned())
+}
+
 fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
     let line = |k: String, mark: El, head: String, rest: String| {
         row()
@@ -80,20 +112,33 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
     let mut c = col().key("goal-open").w_full().pl(27.0).pb(10.0);
     for (i, x) in list("checks").iter().enumerate() {
         let n = x.get("round").and_then(Value::as_i64).unwrap_or(0);
-        c = c.child(line(format!("round-{i}"), round_mark(s(x, "verdict"), l), format!("Round {n}"), s(x, "why").to_owned()));
+        let one = line(format!("round-{i}"), round_mark(s(x, "verdict"), l), format!("Round {n}"), s(x, "why").to_owned());
+        let votes = x.get("votes").and_then(Value::as_array).into_iter().flatten();
+        let run = std::iter::once(x).chain(votes).map(|v| s(v, "run")).find(|r| !r.is_empty());
+        c = c.child(match run {
+            Some(r) => reads(one, id, r, l),
+            None => one,
+        });
     }
+    let round = g.get("round").and_then(Value::as_i64).unwrap_or(0);
     let votes = g.pointer("/last/votes").and_then(Value::as_array).cloned().unwrap_or_default();
     for (i, j) in list("judges").iter().enumerate() {
         let (agent, model) = app.named(s(j, "agent"), s(j, "model"));
         let name = if s(j, "crew").is_empty() { if model.is_empty() { agent } else { model } } else { s(j, "name").to_owned() };
         let vote = votes.get(i);
         let logo = crate::logos::of(s(j, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
-        c = c.child(line(
+        // the check under way, else the last one
+        let run = vote.map(|v| s(v, "run")).filter(|r| !r.is_empty()).map(str::to_owned).or_else(|| judging(app, id, round, i));
+        let one = line(
             format!("judge-{i}"),
             ic(logo.0, 16.0, logo.1),
             name,
             vote.map_or_else(|| "judges it when a round ends".to_owned(), |v| s(v, "why").to_owned()),
-        ));
+        );
+        c = c.child(match run {
+            Some(r) => reads(one, id, &r, l),
+            None => one,
+        });
     }
     let act = |k: &'static str, name: &str, cmd: &'static str| {
         let id = id.to_owned();
@@ -101,10 +146,17 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
     };
     let mut r = row().mt(8.0).gap(8.0);
     match s(g, "status") {
-        "met" => {}
-        "paused" | "stalled" | "failed" => r = r.child(act("goal-on", "Carry on", "goal.resume")),
-        _ => r = r.child(act("goal-pause", "Pause", "goal.pause")),
+        "met" | "handed" => {}
+        "paused" | "out" | "impossible" => r = r.child(act("goal-on", "Carry on", "goal.resume")),
+        _ => {
+            if s(g, "status") != "checking" && app.open_of(id).is_some_and(|o| o.running().is_none()) {
+                r = r.child(act("goal-check", "Check it now", "goal.check"));
+            }
+            r = r.child(act("goal-pause", "Pause", "goal.pause"));
+        }
     }
+    let was = g.clone();
+    r = r.child(button("goal-edit", "Change it", false, l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.edit_goal(&was, tx)));
     c.child(r.child(act("goal-drop", "Drop the goal", "goal.drop")))
 }
 

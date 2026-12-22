@@ -5,11 +5,13 @@ pub mod ask;
 mod auto;
 pub mod autos;
 pub mod blocks;
+pub mod check;
 mod cloud;
 mod computers;
 mod connect;
 pub mod crew;
 pub mod desk;
+pub mod ends;
 pub mod file;
 pub mod find;
 pub mod here;
@@ -17,6 +19,7 @@ pub mod home;
 pub mod lists;
 mod memory;
 mod messages;
+pub mod notes;
 pub mod panel;
 pub mod parts;
 pub mod picker;
@@ -98,6 +101,8 @@ pub enum Card {
     Grid,
     /// the files of the task's folder
     Files,
+    /// what a judge did
+    Check,
 }
 
 /// The page you are on.
@@ -192,6 +197,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Some(Card::Dest) => root = root.child(computers::providers(app, &look)),
         Some(Card::Registry) => root = root.child(auto::registry(app, &look)),
         Some(Card::Grid) => root = root.child(cloud::waiting(app, &look)),
+        Some(Card::Check) => root = root.child(check::view(app, &look)),
         Some(Card::Files) => root = root.child(file::finder(app, &look)),
         None => {}
     }
@@ -330,6 +336,8 @@ pub fn dot(t: &Value, l: &Look) -> El {
         "waiting" | "asking" => mark(l.t.ask),
         "error" => mark(l.t.bad),
         _ if wisp_view::sections::waiting(t) => el().size(12.0, 12.0).center().child(el().size(9.0, 9.0).radius(4.5).border(1.6, l.t.mut_)),
+        "review" if s(t, "status") == "failed" => mark(l.t.bad),
+        "review" if home::stuck(t) => mark(l.t.ask),
         "review" => mark(l.t.fin),
         _ => mark(l.t.line),
     }

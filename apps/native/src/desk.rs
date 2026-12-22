@@ -68,9 +68,12 @@ pub struct Sheet {
     pub send: Send,
     /// something else it can do, beside its buttons
     pub also: Option<(String, Does)>,
+    /// what the choices so far come to, under them
+    pub says: Option<Says>,
 }
 
 type Does = Rc<dyn Fn(&mut App)>;
+type Says = Rc<dyn Fn(&App, &Value) -> String>;
 
 impl std::fmt::Debug for Sheet {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -134,6 +137,7 @@ impl Sheet {
             code: String::new(),
             send: Rc::new(send),
             also: None,
+            says: None,
         }
     }
     #[must_use]
@@ -154,6 +158,11 @@ impl Sheet {
     #[must_use]
     pub fn also(mut self, name: &str, does: impl Fn(&mut App) + 'static) -> Self {
         self.also = Some((name.to_owned(), Rc::new(does)));
+        self
+    }
+    #[must_use]
+    pub fn says(mut self, f: impl Fn(&App, &Value) -> String + 'static) -> Self {
+        self.says = Some(Rc::new(f));
         self
     }
     /// What's typed so far, whatever's missing.

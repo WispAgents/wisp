@@ -29,7 +29,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let run = id.map_or_else(|| app.pick.clone(), |id| app.run_of(id));
     let agent_id = run.agent.clone();
     let (agent, model) = app.named(&agent_id, &run.model);
-    let working = app.open.as_ref().is_some_and(|o| o.running().is_some());
+    let working = app.open.as_ref().and_then(wisp_view::model::Transcript::running).is_some_and(|t| s(&t, "status") != "held");
     let asked = app.open.as_ref().is_some_and(|o| o.ask().is_some());
     let hint = match (id, asked, working) {
         (None, ..) => match &app.page {

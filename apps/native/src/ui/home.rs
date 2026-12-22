@@ -46,9 +46,15 @@ pub fn to_merge(t: &Value) -> Option<Item> {
 pub fn needs(app: &App) -> Vec<(&String, &Value)> {
     let of = |sec: Section| app.list(sec).iter().filter_map(|id| Some((id, app.task(id)?)));
     of(Section::NeedsYou)
-        .filter(|(_, t)| s(t, "state") != "review" || to_merge(t).is_some())
+        .filter(|(_, t)| s(t, "state") != "review" || stuck(t) || to_merge(t).is_some())
         .chain(of(Section::Scheduled).filter(|(_, t)| to_merge(t).is_some()))
         .collect()
+}
+
+/// It ended without doing what was asked: signed out, at a limit, turned down, blocked or failed.
+#[must_use]
+pub fn stuck(t: &Value) -> bool {
+    !matches!(s(t, "state"), "running" | "done") && matches!(s(t, "status"), "blocked" | "failed" | "held")
 }
 
 pub fn view(app: &App, l: &Look) -> El {
@@ -58,7 +64,8 @@ pub fn view(app: &App, l: &Look) -> El {
     // pinned tasks are in the list whatever their state; here each stands with its like
     let (busy, still): (Vec<_>, Vec<_>) = of(Section::Pinned).into_iter().partition(|(_, t)| s(t, "state") == "running");
     work.extend(busy);
-    let mut done: Vec<_> = of(Section::NeedsYou).into_iter().filter(|(_, t)| s(t, "state") == "review" && to_merge(t).is_none()).collect();
+    let mut done: Vec<_> =
+        of(Section::NeedsYou).into_iter().filter(|(_, t)| s(t, "state") == "review" && !stuck(t) && to_merge(t).is_none()).collect();
     done.extend(still);
     let wait: Vec<_> = of(Section::Scheduled).into_iter().filter(|(_, t)| to_merge(t).is_none()).collect();
     let mut c = col().w_full();
@@ -244,10 +251,24 @@ pub fn asks(t: &Value) -> String {
     if why.is_empty() && s(t, "state") == "error" { "It stopped with an error.".to_owned() } else { why }
 }
 
+/// What stopped it, when that's its agent's doing and not a question.
+fn halted(app: &App, t: &Value) -> Option<String> {
+    let name = app.named(s(t, "agent"), "").0;
+    if s(t, "status") == "held" {
+        return crate::ends::held(t.get("held")?, &name).map(|h| h.title);
+    }
+    Some(match s(t, "halt") {
+        "signedOut" => format!("{name} is signed out"),
+        "limit" => format!("{name} is at its usage limit"),
+        "refused" => format!("{name} turned this down"),
+        _ => return None,
+    })
+}
+
 /// A task that needs you, big enough to read, with what you can say right there.
 pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let ready = to_merge(t);
-    let said = ready.as_ref().map_or_else(|| asks(t), |i| format!("#{} is ready to merge", i.number));
+    let said = ready.as_ref().map_or_else(|| halted(app, t).unwrap_or_else(|| asks(t)), |i| format!("#{} is ready to merge", i.number));
     let go = id.to_owned();
     let mark = if ready.is_some() { super::mark(l.t.ask) } else { dot(t, l) };
     let head = col()
@@ -304,7 +325,7 @@ pub fn new_task(app: &App, l: &Look) -> El {
 
 #[cfg(test)]
 mod tests {
-    use super::{first_line, sentence, to_merge, waits};
+    use super::{first_line, sentence, stuck, to_merge, waits};
 
     #[test]
     fn home_says_it_in_a_sentence() {
@@ -324,6 +345,13 @@ mod tests {
         let busy = t("review", serde_json::json!({ "pass": 1, "fail": 0, "pending": 2 }));
         assert!(to_merge(&busy).is_none());
         assert!(waits(&busy).starts_with("#7: "), "{}", waits(&busy));
+    }
+
+    #[test]
+    fn a_task_that_stopped_short_needs_you_until_it_goes_on() {
+        let t = |state: &str, status: &str| serde_json::json!({ "state": state, "status": status });
+        assert!(stuck(&t("review", "blocked")) && stuck(&t("review", "failed")));
+        assert!(!stuck(&t("review", "done")) && !stuck(&t("running", "blocked")) && !stuck(&t("done", "failed")));
     }
 
     #[test]

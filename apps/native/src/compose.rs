@@ -404,6 +404,21 @@ impl App {
         self.pop_more = false;
     }
 
+    /// The goal it has, in the box where one is written.
+    pub fn edit_goal(&mut self, g: &Value, tx: &mut Tx) {
+        self.extra.goal = Some(TextEdit::new(s(g, "text")));
+        let named = |j: &Value| {
+            if !s(j, "crew").is_empty() {
+                return s(j, "crew").to_owned();
+            }
+            [s(j, "agent"), s(j, "model"), s(j, "effort")].join("/").trim_end_matches('/').to_owned()
+        };
+        self.extra.judges = g.get("judges").and_then(Value::as_array).into_iter().flatten().map(named).collect();
+        s(g, "vote").clone_into(&mut self.extra.vote);
+        self.pop = Some(crate::state::Pop::Goal);
+        tx.focus_when_shown("goal-in", true);
+    }
+
     /// The goal as it's written now: the open task takes it at once, a new one is sent with it.
     pub fn set_goal(&mut self, id: Option<&str>, tx: &mut Tx) {
         self.pop = None;
