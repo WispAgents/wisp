@@ -155,7 +155,7 @@ impl App {
             hits.extend(people.map(|m| hit(To::Page(Page::Member(s(m, "id").to_owned())), s(m, "name"), s(m, "role"))));
         }
         let room = if words.is_empty() { SHOWN } else { 8 };
-        hits.extend(self.tasks_by(room, |t| words.iter().all(|w| self.about(t, w))));
+        hits.extend(self.tasks_by(room, &typed, |t| words.iter().all(|w| self.about(t, w))));
         if !words.is_empty() {
             hits.extend(self.done_by(&words));
         }
@@ -166,7 +166,7 @@ impl App {
         }
         // a few letters of its name find a task when nothing else does
         if hits.is_empty() {
-            hits = self.tasks_by(room, |t| scattered(&typed, s(t, "title")));
+            hits = self.tasks_by(room, &typed, |t| scattered(&typed, s(t, "title")));
         }
         hits.truncate(MOST);
         if let Some(f) = &mut self.find {
@@ -183,12 +183,19 @@ impl App {
         }
     }
 
-    /// The tasks that fit, the last touched first.
-    fn tasks_by(&self, room: usize, fits: impl Fn(&Value) -> bool) -> Vec<Hit> {
+    /// The tasks that fit: the one called that, then those that start with it, a task before its helpers, the last touched
+    /// first.
+    fn tasks_by(&self, room: usize, typed: &str, fits: impl Fn(&Value) -> bool) -> Vec<Hit> {
         let rows = self.tasks.rows.iter().filter(|(_, t)| fits(t));
-        let mut found: Vec<(i64, &String, &Value)> = rows.map(|(id, t)| (wisp_view::model::updated(t), id, t)).collect();
-        found.sort_by_key(|x| std::cmp::Reverse(x.0));
-        let one = |(_, id, t): (i64, &String, &Value)| Hit {
+        let typed = typed.trim();
+        let rank = |t: &Value| {
+            let name = s(t, "title").to_lowercase();
+            let near = if name == typed { 0 } else { 1 + u8::from(typed.is_empty() || !name.starts_with(typed)) };
+            (near, !typed.is_empty() && !s(t, "parentId").is_empty(), std::cmp::Reverse(wisp_view::model::updated(t)))
+        };
+        let mut found: Vec<(&String, &Value)> = rows.collect();
+        found.sort_by_cached_key(|x| rank(x.1));
+        let one = |(id, t): (&String, &Value)| Hit {
             to: To::Page(Page::Task(id.clone())),
             title: s(t, "title").to_owned(),
             under: self.project(t),
@@ -269,7 +276,7 @@ impl App {
             .map(|h| Hit {
                 to: To::Page(Page::Task(s(h, "id").to_owned())),
                 title: s(h, "title").to_owned(),
-                under: crate::ui::home::first_line(s(h, "snippet")),
+                under: around(s(h, "snippet"), q),
             })
             .collect();
         self.look_up();
@@ -362,6 +369,20 @@ impl App {
             _ => {}
         }
     }
+}
+
+/// The words that were found, near the start of the line that says why a task is in the list.
+fn around(x: &str, q: &str) -> String {
+    let words: Vec<String> = q.to_lowercase().split_whitespace().map(str::to_owned).collect();
+    let hit = |l: &str| words.iter().filter_map(|w| l.to_lowercase().find(w)).min();
+    let Some((line, at)) = x.lines().find_map(|l| Some((l, hit(l)?))) else { return crate::ui::home::first_line(x) };
+    let said = |x: &str| crate::ui::home::first_line(x);
+    let before = line.get(..at).map_or(0, |b| b.chars().count());
+    if before < 40 {
+        return said(line);
+    }
+    let from: String = line.chars().skip(before - 24).collect();
+    format!("…{}", from.split_once(' ').map_or(from.as_str(), |x| x.1))
 }
 
 #[cfg(test)]

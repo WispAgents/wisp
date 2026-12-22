@@ -81,7 +81,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     if l.phone || app.panel.tab.is_none() {
         return mid.w_full();
     }
-    if super::panel::wide(app) {
+    if super::panel::wide(app, room) {
         return row().w_full().h_full().child(super::panel::view(app, id, room, l));
     }
     row().w_full().h_full().child(mid).child(super::panel::view(app, id, room, l))
@@ -96,7 +96,12 @@ fn latest(app: &App, id: &str, l: &Look) -> Option<El> {
         .border(1.0, l.t.line)
         .radius(20.0)
         .on_press(move |s: &mut App, tx: &mut rune::Tx| s.latest(&id, tx));
-    Some(el().key("latest-at").w_full().h(0.0).shrink_by(0.0).child(row().absolute(0.0, -46.0).w_full().justify_center().child(b)))
+    Some(el().key("latest-at").w_full().h(0.0).shrink_by(0.0).child(if l.phone {
+        // out of the way of the words
+        row().absolute(0.0, -52.0).w_full().px(12.0).justify_end().child(b)
+    } else {
+        row().absolute(0.0, -46.0).w_full().justify_center().child(b)
+    }))
 }
 
 /// The task's turns, one a row, built only while it's on screen; what follows the last turn is the last row.
@@ -197,14 +202,12 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         acts.insert(0, super::preview::design_button(app.designing(), l));
     }
     acts.splice(0..0, super::share::watched(app, id, l));
-    if !l.phone {
-        let of = idv.clone();
-        acts.push(
-            icon_button("more", &icons::MORE, "More", l)
-                .help("What this task can do")
-                .on_press(move |s: &mut App, tx: &mut rune::Tx| s.open_task_menu(&of, "more", tx)),
-        );
-    }
+    let of = idv.clone();
+    acts.push(
+        icon_button("more", &icons::MORE, "More", l)
+            .help("What this task can do")
+            .on_press(move |s: &mut App, tx: &mut rune::Tx| s.open_task_menu(&of, "more", tx)),
+    );
     if gone {
         acts.push(button("bring", "Bring back", false, l).on_press(move |s: &mut App| s.bring_back(&idv)));
     } else if l.phone {
@@ -248,8 +251,9 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
                 .w_full()
                 .mt(20.0)
                 .gap(12.0)
-                .child(text(a.question).font(theme::STRONG).color(l.t.ink).wrap().w_full())
-                .child(answers(app, id, Some(&a.id), &a.options, l)),
+                .child(text(crate::plain::plain(&a.question).trim_end().to_owned()).font(theme::STRONG).color(l.t.ink).wrap().w_full())
+                .child(answers(app, id, Some(&a.id), &a.options, l))
+                .children(app.task(id).and_then(|t| super::home::way_on(app, id, t, l))),
         );
     }
     let ended = app.open_of(id).is_some_and(|o| o.running().is_none()) && !working;
@@ -391,7 +395,9 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
         c = c.child(row_view(app, turn, reducer, r, 0, l));
     }
     c = c.children(super::vault::answered(app, id, turn, l));
-    if !live && !whole && !prose_in_rows && !turn.answer.is_empty() {
+    // a program you stopped has only its own end to tell, and that's said under it
+    let only_ended = turn.status == "stopped" && crate::plain::plain(&turn.answer) == crate::plain::STOPPED;
+    if !live && !whole && !prose_in_rows && !turn.answer.is_empty() && !only_ended {
         c = c.child(prose(&format!("answer-{}", turn.id), &turn.answer, false, l));
     }
     if let Some(x) = app.open_of(id).and_then(|o| o.live.as_ref()).filter(|x| live && last && !x.thinking && !x.ended) {
@@ -435,11 +441,11 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
 fn stopped(app: &App, id: &str, b: &Value, last: bool, l: &Look) -> El {
     let known = app.task(id).filter(|_| last).and_then(|t| super::home::halted(app, t));
     let title = known.unwrap_or_else(|| s(b, "title").to_owned());
-    let said = s(b, "summary");
+    let said = crate::plain::plain(s(b, "summary"));
     let raw = said.contains("{\"");
     let (font, ink) = if raw { (theme::CODE, l.t.mut_) } else { (theme::BODY, l.t.ink) };
     let c = col().key("stopped").w_full().mt(16.0).gap(5.0).child(super::words("title", title, theme::HEAD, l.t.ink));
-    if said.is_empty() { c } else { c.child(super::words("said", said.to_owned(), font, ink)) }
+    if said.is_empty() { c } else { c.child(super::words("said", said, font, ink)) }
 }
 
 fn is_answer(turn: &Turn, reducer: &Reducer, r: &Row) -> bool {
@@ -567,11 +573,17 @@ pub fn prose(key: &str, words: &str, streaming: bool, l: &Look) -> El {
 fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &Look) -> El {
     let Some(w) = said(reducer, r, turn.took) else { return el().key(format!("none-{}", r.id)) };
     match w.mark {
+        Mark::Prose if turn.status == "stopped" && crate::plain::plain(&w.text) == crate::plain::STOPPED => {
+            return el().key(format!("p-{}", r.id));
+        }
         Mark::Prose => return prose(&format!("p-{}-{}", turn.id, r.id), &crate::state::without_blocks(&w.text), false, l),
+        // a question the next one took the place of was answered by nobody
+        Mark::Reply if w.text.starts_with("Replaced by a newer question") => return el().key(format!("r-{}", r.id)),
         Mark::Reply => {
             return el()
                 .key(format!("r-{}", r.id))
                 .self_end()
+                .max_w(l.col * 0.84)
                 .mt(8.0)
                 .px(16.0)
                 .py(10.0)
@@ -602,7 +614,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
     }
     // files as they're named from the task's folder
     let dir = app.work().map_or_else(String::new, |w| w.0);
-    let said = if folded { worked(&w.text) } else { relative(&w.text, &dir) };
+    let said = if folded { worked(&w.text) } else { crate::plain::plain(&relative(&w.text, &dir)) };
     line = line.child(text(said).font(theme::ROW).color(tone).shrink().truncate());
     if let Some(n) = w.note.filter(|n| !n.is_empty()) {
         line = line.child(text(relative(&n, &dir)).font(theme::SMALL).color(l.t.mut_).shrink().truncate());

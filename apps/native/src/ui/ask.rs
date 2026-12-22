@@ -63,14 +63,14 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
             let part = |name: &str, rows: Vec<El>| {
                 col()
                     .key(name.to_owned())
-                    .w(if l.phone { 280.0 } else { 252.0 })
+                    .w(if l.phone { l.width - 76.0 } else { 270.0 })
                     .child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).mb(4.0))
                     .children(rows)
             };
             let of = |task: bool| -> Vec<El> {
                 KNOWN.iter().filter(|k| k.task == task).map(|k| line(k.name, &shown(key_of(&app.keys, k)))).collect()
             };
-            card("Keys", 580.0, l)
+            card("Keys", 620.0, l)
                 .child(
                     row()
                         .key("keys")

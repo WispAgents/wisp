@@ -39,6 +39,7 @@ pub mod outage;
 pub mod panel;
 pub mod pics;
 pub mod pins;
+pub mod plain;
 pub mod preview;
 pub mod projects;
 pub mod remarks;
@@ -280,7 +281,7 @@ fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
             }
             true
         }
-        Key::Text(t) if !e.mods.cmd && !typing => s.press_key(t, tx),
+        Key::Text(t) if !e.mods.cmd && !typing => s.loose_letter(t, tx),
         _ => false,
     }
 }
@@ -373,7 +374,8 @@ fn spec() -> AppSpec<App> {
                 s.took_file(tx);
             }
             s.app_here();
-            let drew = s.poll();
+            let pressed = s.letter_due(tx);
+            let drew = s.poll() || pressed;
             // after the answers are in
             let found = s.seek_late(tx);
             s.post();

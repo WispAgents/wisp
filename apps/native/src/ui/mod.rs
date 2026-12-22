@@ -395,7 +395,7 @@ pub fn key_hint(k: &str, l: &Look) -> El {
     text(k.to_owned()).font(theme::SMALL).color(l.t.mut_)
 }
 
-/// The one mark a task has: amber asks, a turning ring works, green finished, red failed, hollow waits by itself.
+/// The one mark a task has: amber asks, a turning ring works, green finished, red failed, grey you stopped, hollow waits by itself.
 #[must_use]
 pub fn dot(t: &Value, l: &Look) -> El {
     match s(t, "state") {
@@ -405,6 +405,8 @@ pub fn dot(t: &Value, l: &Look) -> El {
         _ if wisp_view::sections::waiting(t) => el().size(12.0, 12.0).center().child(el().size(9.0, 9.0).radius(4.5).border(1.6, l.t.mut_)),
         "review" if s(t, "status") == "failed" => mark(l.t.bad),
         "review" if home::stuck(t) => mark(l.t.ask),
+        // you stopped it: nothing finished, and nothing asks
+        "review" if wisp_view::sections::truthy(t, "stopped") => mark(l.t.mut_),
         "review" => mark(l.t.fin),
         _ => mark(l.t.line),
     }
@@ -451,20 +453,23 @@ pub fn plus_minus(t: &Value, l: &Look) -> Option<El> {
     (a + d > 0).then(|| counts(a, d, l))
 }
 
-/// Lines added and taken away.
+/// Lines added and taken away; none of one is left out.
 pub fn counts(a: impl std::fmt::Display, d: impl std::fmt::Display, l: &Look) -> El {
+    let some = |mark: &str, n: String| (n != "0").then(|| format!("{mark}{n}"));
+    let (a, d) = (a.to_string(), d.to_string());
     row()
         .gap(6.0)
         .shrink_by(0.0)
-        .child(text(format!("+{a}")).font(theme::CODE).color(l.t.fin).nowrap())
-        .child(text(format!("\u{2212}{d}")).font(theme::CODE).color(l.t.bad).nowrap())
+        .children(some("+", a).map(|x| text(x).font(theme::CODE).color(l.t.fin).nowrap()))
+        .children(some("\u{2212}", d).map(|x| text(x).font(theme::CODE).color(l.t.bad).nowrap()))
 }
 
 /// A page's scrolling middle, its text in one reading column.
 #[must_use]
 pub fn column(key: &str, inner: El, l: &Look) -> El {
     let pad = if l.phone { 18.0 } else { 24.0 };
-    col().key(key).grow(1.0).min_h(0.0).w_full().scroll(rune::ScrollSpec::default()).child(
+    // what goes on below fades out before the box under it
+    col().key(key).grow(1.0).min_h(0.0).w_full().scroll(rune::ScrollSpec::default()).clip_fade(0.0, 0.0, 0.0, 22.0).child(
         row()
             .w_full()
             .justify_center()

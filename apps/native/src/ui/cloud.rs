@@ -220,13 +220,15 @@ fn shares(app: &App, l: &Look) -> El {
         };
         let who = match x.pointer("/access/kind").and_then(Value::as_str) {
             Some("password") => "with a password".to_owned(),
-            Some("people") => many(x.pointer("/access/people").and_then(Value::as_array).map_or(0, Vec::len), "person", "people"),
-            Some("team" | "teams") => "your team".to_owned(),
-            _ => "anyone with the link".to_owned(),
+            Some("people") => {
+                format!("for {}", many(x.pointer("/access/people").and_then(Value::as_array).map_or(0, Vec::len), "person", "people"))
+            }
+            Some("team" | "teams") => "for your team".to_owned(),
+            _ => "for anyone with the link".to_owned(),
         };
         let n = usize::try_from(x.get("views").and_then(Value::as_u64).unwrap_or(0)).unwrap_or(0);
         let on = live(x);
-        let says = if on { format!("{kind} for {who}, {}", many(n, "view", "views")) } else { format!("{kind}. Its link no longer opens") };
+        let says = if on { format!("{kind}, {who}, {}", many(n, "view", "views")) } else { format!("{kind}. Its link no longer opens") };
         let mut right = Vec::new();
         if on {
             let (a, b, me, title) = (s(x, "url").to_owned(), s(x, "url").to_owned(), id.clone(), s(x, "title").to_owned());

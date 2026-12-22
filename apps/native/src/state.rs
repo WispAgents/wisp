@@ -300,6 +300,10 @@ pub struct App {
     pub keys: BTreeMap<String, String>,
     /// the action whose next key press is its new key
     pub taking: Option<String>,
+    /// tasks set going again a moment ago: their card has nothing left to press
+    pub trying: BTreeMap<String, (String, Instant)>,
+    /// a letter pressed outside any field, waiting to be a key or the start of a message
+    pub held: Option<crate::keys::Held>,
     /// what's to have the keyboard, and what's to be on screen, once it's drawn
     pub focus: Option<&'static str>,
     pub glide: Option<(&'static str, f32)>,
@@ -590,6 +594,8 @@ impl App {
             shown: None,
             keys: BTreeMap::new(),
             taking: None,
+            held: None,
+            trying: BTreeMap::new(),
             focus: None,
             glide: None,
             reveal: None,
@@ -763,6 +769,8 @@ impl App {
             self.drafts.entry(id.clone()).or_insert_with(|| TextEdit::new(""));
         }
         match &page {
+            // it's in sight in the sidebar too, wherever you came to it from
+            Page::Task(id) => self.reveal = Some(format!("tasks/{id}")),
             Page::Crew | Page::Member(_) => {
                 self.link.cmd("crew.list", json!({}), For::Crew);
                 self.link.cmd("crew.graph", json!({}), For::Hands);
@@ -1244,6 +1252,8 @@ impl App {
         let mut projects: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut pinned: Vec<String> = Vec::new();
         for (sec, id, t) in self.tasks.ordered(None) {
+            // settled is out of sight, wherever it was settled and whether or not it's still pinned
+            let sec = if sec == Section::Pinned && s(t, "state") == "done" { Section::Done } else { sec };
             by.entry(sec).or_default().push(id.clone());
             if sec == Section::Pinned {
                 pinned.push(id.clone());
@@ -1317,17 +1327,22 @@ impl App {
             }
         }
         self.arrange();
+        // on to the one its foot names; with no room for that name, Home says what's next
+        let next = if self.narrow.get() { None } else { crate::ui::home::needs(self).first().map(|x| x.0.clone()) };
         self.on(id).cmd(cmd, args, For::Moved(id.to_owned(), Box::new(was.clone())));
         self.toast(said.to_owned(), Some(Undo::Task(id.to_owned(), was)));
         self.back = None;
         if self.page == Page::Task(id.to_owned()) {
-            self.go(Page::Home);
+            self.go(next.map_or(Page::Home, Page::Task));
         }
     }
 
     pub fn settle(&mut self, id: &str) {
+        self.forget_return(id);
+        let name: String = self.task(id).map_or("", |t| s(t, "title")).chars().take(48).collect();
+        let said = if name.is_empty() { "Settled".to_owned() } else { format!("Settled “{name}”") };
         self.settling.insert(id.to_owned());
-        self.leave(id, "runtime.setState", json!({ "id": id, "state": "done" }), ("state", json!("done")), "Settled");
+        self.leave(id, "runtime.setState", json!({ "id": id, "state": "done" }), ("state", json!("done")), &said);
     }
 
     /// Out of the way until then; its agent needing you brings it back sooner.
@@ -1388,6 +1403,9 @@ impl App {
             self.on(&id).cmd("runtime.setState", json!({ "id": id, "state": s(&was, "state") }), For::Other);
         }
         self.not_left(&id);
+        if wisp_view::sections::truthy(&was, "pinned") {
+            self.on(&id).cmd("runtime.pin", json!({ "id": id, "pinned": true }), For::Other);
+        }
         self.tasks.rows.insert(id.clone(), was);
         self.arrange();
         self.go(Page::Task(id));
@@ -1417,6 +1435,7 @@ impl App {
             if self.task(id).is_some_and(|t| wisp_view::sections::truthy(t, "archived")) {
                 self.on(id).cmd("runtime.archive", json!({ "id": id, "archived": false }), For::Other);
             }
+            self.forget_return(id);
             self.not_left(id);
             self.on(id).cmd("runtime.setState", json!({ "id": id, "state": "review" }), For::Other);
         }

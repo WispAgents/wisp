@@ -36,6 +36,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         (None, ..) => match &app.page {
             Page::Crew => "Give the crew a job. @ picks who",
             Page::Member(m) => return for_member(app, m, over, l),
+            Page::New => "Say it in your own words",
             _ => "What should get done?",
         },
         (_, true, _) => "Answer in your own words",
@@ -46,17 +47,28 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let empty = empty(app);
     let field = field(app, hint, l);
     let agent = if agent.is_empty() { "Agent".to_owned() } else { agent };
-    let shown = if model.is_empty() || model == "Default" {
-        agent
-    } else if l.phone {
-        model
-    } else {
-        format!("{agent}, {model}")
+    let place = match (id, &app.place) {
+        (Some(id), _) => app.where_is(id),
+        (_, Place::Here) => "This computer".to_owned(),
+        (_, Place::Far(m)) => app.place_name(m),
+        (_, Place::Sandbox(to)) if to.is_empty() => "A new sandbox".to_owned(),
+        (_, Place::Sandbox(to)) => format!("Sandbox on {to}"),
     };
-    let shown = if run.effort.is_empty() || l.phone { shown } else { format!("{shown}, {}", effort_name(&run.effort).to_lowercase()) };
+    let brief = if model.is_empty() || model == "Default" { agent.clone() } else { model.clone() };
+    let named = if brief == agent { agent } else { format!("{agent}, {model}") };
+    let whole = if run.effort.is_empty() { named.clone() } else { format!("{named}, {}", effort_name(&run.effort).to_lowercase()) };
+    let project = if id.is_some() { "" } else { app.pick.project.as_str() };
+    let mode = task.map_or_else(|| app.pick.mode.clone(), |t| s(t, "mode").to_owned());
+    let others = [place.as_str(), mode_name(&mode), project];
+    // no name is cut: with less room it's said in fewer words, then by its mark
+    let has = box_room(app, id, l);
+    let shown = if l.phone { brief } else { [whole, named].into_iter().find(|x| bar_needs(x, &others) <= has).unwrap_or(brief) };
+    // where it runs changes least, so its name goes first, then the mode's, then the agent's
+    let marks = |n: usize| bar_needs(&shown, &others[n..]) + if n == 0 { 0.0 } else { MARK * if n == 1 { 1.0 } else { 2.0 } };
+    let (place_named, mode_named, fits) = if l.phone { (false, false, true) } else { (marks(0) <= has, marks(1) <= has, marks(2) <= has) };
     // three names don't fit a phone: the project keeps its own, the agent is its mark and the mode its shield
     // beside a wide panel the same: marks, not cut words
-    let beside = id.is_some() && super::task::tight(app, l);
+    let beside = !l.phone && !fits;
     let room = (!l.phone || id.is_some()) && !beside;
     let mut bar = row().key("bar").w_full().h(36.0).gap(4.0).center_y().child(plus(l)).child(picker(
         "pick-agent",
@@ -69,13 +81,8 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     if id.is_none() {
         let p = if app.pick.project.is_empty() { "No project".to_owned() } else { app.pick.project.clone() };
         bar = bar.child(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l));
-        let (i, name) = match &app.place {
-            Place::Here => (&icons::PC, "This computer".to_owned()),
-            Place::Far(m) => (&icons::CLOUD, app.place_name(m)),
-            Place::Sandbox(to) if to.is_empty() => (&icons::CLOUD, "A new sandbox".to_owned()),
-            Place::Sandbox(to) => (&icons::CLOUD, format!("Sandbox on {to}")),
-        };
-        bar = bar.child(picker("pick-place", (i, t.mut_), name, room, Pop::Place, l));
+        let i = if app.place == Place::Here { &icons::PC } else { &icons::CLOUD };
+        bar = bar.child(picker("pick-place", (i, t.mut_), place, room && (l.phone || place_named), Pop::Place, l));
     } else if let Some(id) = id.filter(|_| !l.phone) {
         // a task stays on the computer it started on: said, not picked
         let i = if app.machine_of(id).is_some() { &icons::CLOUD } else { &icons::PC };
@@ -86,12 +93,13 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
                 .gap(7.0)
                 .center_y()
                 .label(app.where_is(id))
-                .child(ic(i, if room { 16.0 } else { 19.0 }, t.mut_))
-                .children(room.then(|| text(app.where_is(id)).font(theme::ROW).color(t.mut_).nowrap())),
+                .child(ic(i, if place_named { 16.0 } else { 19.0 }, t.mut_))
+                .children(place_named.then(|| text(place).font(theme::ROW).color(t.mut_).nowrap())),
         );
     }
-    let mode = task.map_or_else(|| app.pick.mode.clone(), |t| s(t, "mode").to_owned());
-    bar = bar.child(picker("pick-mode", (&icons::SHIELD, t.mut_), mode_name(&mode).to_owned(), room, Pop::Mode, l)).child(el().grow(1.0));
+    bar = bar
+        .child(picker("pick-mode", (&icons::SHIELD, t.mut_), mode_name(&mode).to_owned(), room && (l.phone || mode_named), Pop::Mode, l))
+        .child(el().grow(1.0));
     // on a desktop Stop is in the header: once is enough
     let stop = working && empty && l.phone;
     let go = send_button(stop, empty, l);
@@ -112,6 +120,23 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     }
     dock = dock.children(super::ways::held(app, l));
     row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, l)))
+}
+
+/// A mark with no name beside it.
+const MARK: f32 = 48.0;
+
+/// The width the line under the words has.
+fn box_room(app: &App, id: Option<&str>, l: &Look) -> f32 {
+    let page = l.width - l.side;
+    let panel = if id.is_some() && !l.phone && app.panel.tab.is_some() { super::panel::width(app, page) } else { 0.0 };
+    (page - panel).min(l.col + 48.0) - 48.0 - 28.0
+}
+
+/// What the line needs with these names in it: each its mark and its letters, then the plus, the microphone and Send.
+#[allow(clippy::cast_precision_loss)] // a line of words
+fn bar_needs(agent: &str, others: &[&str]) -> f32 {
+    let one = |x: &&str| if x.is_empty() { 0.0 } else { x.chars().count() as f32 * 7.2 + 42.0 };
+    std::iter::once(&agent).chain(others).map(one).sum::<f32>() + 120.0
 }
 
 fn empty(app: &App) -> bool {

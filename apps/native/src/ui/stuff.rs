@@ -219,13 +219,20 @@ fn tile(app: &App, it: &Value, w: f32, l: &Look) -> El {
     let h = (w * 0.64).round();
     let face = el().w(w).h(h).radius(10.0).clip_rounded(10.0).fill(l.t.up).child(picture(app, it, w, h, l));
     let side = if l.phone { 44.0 } else { 34.0 };
-    let more = el().absolute(w - side - 6.0, 6.0).group_opacity(if l.phone { 1.0 } else { 0.0 }, 1.0).child(
-        icon_button(&menu, &icons::MORE, &format!("More for {title}"), l)
-            .fill(l.t.bg)
-            .on_press(move |s: &mut App, tx: &mut rune::Tx| open_menu(s, &own, at.as_str(), tx)),
-    );
+    // on a phone it's always there, so it stands beside the name and not over the picture
+    let at_y = if l.phone { h + 1.0 } else { 6.0 };
+    let over = if l.phone { rune::Color::TRANSPARENT } else { l.t.bg };
+    let more = el()
+        .absolute(if l.phone { w - side + 8.0 } else { w - side - 6.0 }, at_y)
+        .group_opacity(if l.phone { 1.0 } else { 0.0 }, 1.0)
+        .child(
+            icon_button(&menu, &icons::MORE, &format!("More for {title}"), l)
+                .fill(over)
+                .on_press(move |s: &mut App, tx: &mut rune::Tx| open_menu(s, &own, at.as_str(), tx)),
+        );
     let name = row()
         .w_full()
+        .pr(if l.phone { side - 8.0 } else { 0.0 })
         .gap(7.0)
         .center_y()
         .mt(9.0)

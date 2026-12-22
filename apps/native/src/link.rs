@@ -280,9 +280,13 @@ impl Link {
 
     /// Another frame after `secs` even if nothing comes (a toast that has to go).
     pub fn wake_in(&self, secs: u64) {
+        self.wake_ms(secs * 1000);
+    }
+
+    pub fn wake_ms(&self, ms: u64) {
         let out = self.out.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_secs(secs));
+            std::thread::sleep(Duration::from_millis(ms));
             let w = out.lock().unwrap_or_else(PoisonError::into_inner).waker.clone();
             if let Some(w) = w {
                 w();

@@ -499,6 +499,20 @@ impl App {
         Some(m.separator().item(PopupItem::new("remove", "Remove").destructive(true)))
     }
 
+    /// The apps kept beside every task, when the panel has no room for a tab each.
+    pub fn app_tabs(&mut self, tx: &mut Tx) {
+        let now = if self.panel.tab == Some(crate::panel::Tab::App) { self.panel.app.clone() } else { String::new() };
+        let m = self.pinned("task").iter().fold(PopupMenu::new(), |m, it| {
+            m.item(PopupItem::new(s(it, "id").to_owned(), s(it, "title").to_owned()).checked(s(it, "id") == now))
+        });
+        tx.popup_menu(m, "tab-apps", |a: &mut Self, picked, _| {
+            if let Some(id) = picked {
+                id.clone_into(&mut a.panel.app);
+                a.show(Some(crate::panel::Tab::App));
+            }
+        });
+    }
+
     /// What only an app can do: its places, its link, its data.
     fn app_menu(&self, it: &Value, mut m: PopupMenu) -> PopupMenu {
         let item = |k: &str, n: String| PopupItem::new(k.to_owned(), n);

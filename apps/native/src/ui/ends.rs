@@ -8,6 +8,7 @@ use crate::ends::{Asks, Halt, held, moved, pct, takers};
 use crate::icons;
 use crate::state::{App, Turn, now_ms};
 use crate::theme;
+use wisp_view::model::s;
 
 fn card(key: &str, title: &str, why: &str, l: &Look) -> El {
     let c = col()
@@ -18,7 +19,7 @@ fn card(key: &str, title: &str, why: &str, l: &Look) -> El {
         .py(14.0)
         .gap(6.0)
         .radius(12.0)
-        .border(1.0, l.t.line)
+        .fill(l.t.up)
         .child(text(title.to_owned()).font(theme::STRONG).color(l.t.ink).wrap().w_full());
     if why.is_empty() { c } else { c.child(words("why", why, theme::ROW, l.t.mut_).selectable(true)) }
 }
@@ -114,6 +115,10 @@ fn limit(app: &App, id: &str, turn: &Turn, (until, waiting): (i64, bool), others
 
 /// A run that waits for a yes: what holds it, what it would run, and the ways on.
 pub fn holding(app: &App, id: &str, turn: &Turn, l: &Look) -> Option<El> {
+    // settled as it stood: nothing waits for an answer any more
+    if app.task(id).is_some_and(|t| s(t, "state") == "done") {
+        return None;
+    }
     let h = held(&turn.ends.held, &app.named(&turn.by.agent, "").0)?;
     let mut c = card("held", &h.title, &h.why, l);
     if !h.items.is_empty() {
@@ -133,7 +138,8 @@ pub fn holding(app: &App, id: &str, turn: &Turn, l: &Look) -> Option<El> {
     }
     let go = |key: &str, name: &str, what: &'static str, main: bool| {
         let (of, me) = (id.to_owned(), turn.id.clone());
-        button(key, name, main, l).on_press(move |s: &mut App| s.release(&of, &me, what))
+        let b = button(key, name, main, l);
+        (if main { b } else { b.fill(l.t.line) }).on_press(move |s: &mut App| s.release(&of, &me, what))
     };
     let mut list = vec![go("held-go", h.start, "start", true)];
     if h.without {
@@ -160,19 +166,12 @@ fn program(app: &App, id: &str, i: usize, a: &Asks, l: &Look) -> El {
         }
         top = top.child(f);
     }
-    col().key(format!("ask-{i}")).w_full().gap(4.0).child(top).child(
-        text(a.command.clone())
-            .key("command")
-            .font(theme::CODE)
-            .color(l.t.ink)
-            .wrap()
-            .w_full()
-            .selectable(true)
-            .px(10.0)
-            .py(7.0)
-            .radius(8.0)
-            .fill(l.t.up),
-    )
+    col()
+        .key(format!("ask-{i}"))
+        .w_full()
+        .gap(4.0)
+        .child(top)
+        .child(text(a.command.clone()).key("command").font(theme::CODE).color(l.t.ink).wrap().w_full().selectable(true))
 }
 
 /// Under a finished answer, there while the pointer is on the turn: copy it, say how it was, and what it cost. Money

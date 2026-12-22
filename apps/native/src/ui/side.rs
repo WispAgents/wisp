@@ -3,7 +3,6 @@
 use rune::{El, Icon, col, el, row, text};
 use wisp_sync::client::State as Conn;
 use wisp_view::model::s;
-use wisp_view::sections::Section;
 
 use super::{Look, dot, ic, icon_button, key_hint, when};
 use crate::icons;
@@ -39,7 +38,7 @@ pub fn view(app: &App, l: &Look) -> El {
     let need = super::home::needs(app).len();
     let count = (need > 0).then(|| text(need.to_string()).font(theme::SMALL_B).color(l.t.ask));
     let home = row().gap(9.0).center_y().children(count).children((!l.phone).then(|| key_hint(&app.key(crate::keys::Do::Home), l)));
-    let later = app.list(Section::Later).len();
+    let later = super::lists::for_later(app).len();
     let row_h = if l.phone { 46.0 } else { TASK_H };
     let mut top = col()
         .key("places")
@@ -62,7 +61,10 @@ pub fn view(app: &App, l: &Look) -> El {
             place("go-find", &icons::SEARCH, "Search", app.find.is_some(), (!l.phone).then(|| key_hint("\u{2318}K", l)), l)
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_find(tx)),
         )
-        .child(place("go-home", &icons::HOME, "Home", app.page == Page::Home, Some(home), l).on_press(|s: &mut App| s.go(Page::Home)))
+        .child(
+            place("go-home", &icons::HOME, "Home", app.page == Page::Home && app.find.is_none(), Some(home), l)
+                .on_press(|s: &mut App| s.go(Page::Home)),
+        )
         .child(
             place("go-crew", &icons::CREW, "Crew", matches!(app.page, Page::Crew | Page::Member(_)), faces(app), l)
                 .on_press(|s: &mut App| s.go(Page::Crew)),
@@ -122,12 +124,12 @@ pub fn view(app: &App, l: &Look) -> El {
         .children(super::boxes::lines(app, row_h, l))
         .child(list)
         .children(lost)
-        .child(foot(row_h, l))
+        .child(foot(app, row_h, l))
         .children((!l.phone).then(|| grip(l)))
 }
 
 /// What sits at the bottom: what's settled, the settings, light or dark.
-fn foot(row_h: f32, l: &Look) -> El {
+fn foot(app: &App, row_h: f32, l: &Look) -> El {
     row()
         .w_full()
         .center_y()
@@ -151,6 +153,7 @@ fn foot(row_h: f32, l: &Look) -> El {
         .child(el().grow(1.0))
         .child(
             icon_button("go-settings", &icons::GEAR, "Settings", l)
+                .fill(if matches!(app.page, Page::Settings(_)) { l.t.hov } else { rune::Color::TRANSPARENT })
                 .on_press(|s: &mut App| s.go(Page::Settings(crate::settings::Part::General))),
         )
         .child(icon_button("theme", &icons::SUN, "Light or dark", l).on_press({

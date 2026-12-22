@@ -54,7 +54,18 @@ pub fn needs(app: &App) -> Vec<(&String, &Value)> {
 /// It ended without doing what was asked: signed out, at a limit, turned down, blocked or failed.
 #[must_use]
 pub fn stuck(t: &Value) -> bool {
-    !matches!(s(t, "state"), "running" | "done") && matches!(s(t, "status"), "blocked" | "failed" | "held")
+    !matches!(s(t, "state"), "running" | "done") && (matches!(s(t, "status"), "blocked" | "failed" | "held") || cut(t))
+}
+
+/// Cut off with its wisp, not by you: it only needs a word to go on.
+#[must_use]
+pub fn cut(t: &Value) -> bool {
+    wisp_view::sections::truthy(t, "stopped") && s(t, "preview").starts_with("wisp restarted")
+}
+
+/// The finished ones you stopped yourself.
+fn halted_by_you(t: &Value) -> bool {
+    wisp_view::sections::truthy(t, "stopped")
 }
 
 pub fn view(app: &App, l: &Look) -> El {
@@ -64,14 +75,16 @@ pub fn view(app: &App, l: &Look) -> El {
     // pinned tasks are in the list whatever their state; here each stands with its like
     let (busy, still): (Vec<_>, Vec<_>) = of(Section::Pinned).into_iter().partition(|(_, t)| s(t, "state") == "running");
     work.extend(busy);
-    let mut done: Vec<_> =
+    let mut done: Vec<(&String, &Value)> =
         of(Section::NeedsYou).into_iter().filter(|(_, t)| s(t, "state") == "review" && !stuck(t) && to_merge(t).is_none()).collect();
-    done.extend(still);
+    done.extend(still.into_iter().filter(|(_, t)| !stuck(t)));
+    done.sort_by_key(|(_, t)| std::cmp::Reverse(wisp_view::model::updated(t)));
+    let (stop, done): (Vec<_>, Vec<_>) = done.into_iter().partition(|(_, t)| halted_by_you(t));
     let wait: Vec<_> = of(Section::Scheduled).into_iter().filter(|(_, t)| to_merge(t).is_none()).collect();
     let mut c = col().w_full();
     if app.loaded {
         c = c.child(words("line", sentence(ask.len(), work.len()), theme::TITLE, l.t.ink));
-        let sub: Vec<String> = [(work.len(), "working"), (wait.len(), "waiting"), (done.len(), "finished")]
+        let sub: Vec<String> = [(work.len(), "working"), (wait.len(), "waiting"), (done.len(), "finished"), (stop.len(), "stopped")]
             .iter()
             .filter(|x| x.0 > 0)
             .map(|(n, w)| format!("{n} {w}"))
@@ -90,8 +103,8 @@ pub fn view(app: &App, l: &Look) -> El {
     if !ask.is_empty() {
         // the ones stuck on an agent that isn't answering are in its card
         let held: Vec<String> = app.outage().map(|o| app.stuck_on(o)).into_iter().flatten().map(|x| x.0).collect();
-        let cards = ask.iter().filter(|x| !held.contains(x.0)).map(|(id, t)| card(app, id, t, l)).collect::<Vec<_>>();
-        c = c.child(col().key("asks").w_full().mt(26.0).gap(12.0).children(cards));
+        let ask: Vec<_> = ask.into_iter().filter(|x| !held.contains(x.0)).collect();
+        c = c.child(col().key("asks").w_full().mt(26.0).gap(12.0).children(cards(app, &ask, l)));
     }
     if !work.is_empty() {
         c = c.child(section("Working", work.iter().map(|(id, t)| line(app, id, t, s(t, "title"), &doing(app, id, t), l)).collect(), l));
@@ -100,23 +113,10 @@ pub fn view(app: &App, l: &Look) -> El {
         c = c.child(section("Waiting", wait.iter().map(|(id, t)| line(app, id, t, s(t, "title"), &waits(t), l)).collect(), l));
     }
     if !done.is_empty() {
-        let rows = done.iter().take(FINISHED).map(|(id, t)| line(app, id, t, s(t, "title"), &first_line(s(t, "preview")), l)).collect();
-        let ids: Vec<String> = done.iter().map(|(id, _)| (*id).clone()).collect();
-        let more = done.len().saturating_sub(FINISHED);
-        let mut sec = section("Finished", rows, l);
-        if more > 0 {
-            sec = sec.child(text(format!("{more} more in the list on the left")).font(theme::SMALL).color(l.t.mut_).mt(6.0));
-        }
-        let all = text("Settle all")
-            .key("settle-all")
-            .role("button")
-            .focusable(true)
-            .font(theme::SMALL_B)
-            .color(l.t.mut_)
-            .hover_group()
-            .group_color(l.t.ink)
-            .on_press(move |s: &mut App| s.settle_all(&ids));
-        c = c.child(sec.child(row().key("all").absolute(0.0, 0.0).w_full().justify_end().child(all)));
+        c = c.child(over(app, "Finished", &done, l));
+    }
+    if !stop.is_empty() {
+        c = c.child(over(app, "Stopped", &stop, l));
     }
     col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column("home", c, l)).child(prompt::view(
         app,
@@ -124,6 +124,41 @@ pub fn view(app: &App, l: &Look) -> El {
         Vec::new(),
         l,
     ))
+}
+
+/// What's over, the newest first, with a way to put all of it away.
+fn over(app: &App, name: &'static str, list: &[(&String, &Value)], l: &Look) -> El {
+    let most = if app.opened.contains(&(name.to_owned(), 0)) { usize::MAX } else { FINISHED };
+    let rows = list
+        .iter()
+        .take(most)
+        .map(|(id, t)| line(app, id, t, s(t, "title"), &if name == "Stopped" { String::new() } else { first_line(s(t, "preview")) }, l))
+        .collect();
+    let ids: Vec<String> = list.iter().map(|(id, _)| (*id).clone()).collect();
+    let more = list.len().saturating_sub(most);
+    let mut sec = section(name, rows, l);
+    if more > 0 {
+        let fold = (name.to_owned(), 0);
+        sec = sec.child(
+            quiet(&format!("more-{name}"), &format!("{more} more"), l)
+                .self_start()
+                .mt(6.0)
+                .on_press(move |s: &mut App| s.toggle_open(&fold)),
+        );
+    }
+    let all = quiet(&format!("settle-all-{name}"), "Settle all", l).on_press(move |s: &mut App| s.settle_all(&ids));
+    sec.child(row().key("all").absolute(0.0, 0.0).w_full().justify_end().child(all))
+}
+
+fn quiet(key: &str, name: &str, l: &Look) -> El {
+    text(name.to_owned())
+        .key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .font(theme::SMALL_B)
+        .color(l.t.mut_)
+        .hover_group()
+        .group_color(l.t.ink)
 }
 
 /// A plan that resets soon with much of it left: a line, a way to use it, a way to put it away.
@@ -251,7 +286,8 @@ fn doing(app: &App, id: &str, t: &Value) -> String {
 
 #[must_use]
 pub fn first_line(x: &str) -> String {
-    x.lines()
+    crate::plain::plain(x)
+        .lines()
         .map(|l| l.trim_start_matches(['#', '>', '*', '-', ' ']).trim())
         .find(|l| !l.is_empty())
         .unwrap_or_default()
@@ -348,7 +384,7 @@ fn quick(id: &str, l: &Look) -> El {
 pub fn asks(t: &Value) -> String {
     let q = t.pointer("/ext/wisp.runtime/ask/question").and_then(Value::as_str).unwrap_or_else(|| s(t, "question"));
     if !q.is_empty() {
-        return q.to_owned();
+        return crate::plain::plain(q).trim_end().to_owned();
     }
     let why = first_line(s(t, "preview"));
     if why.is_empty() && s(t, "state") == "error" { "It stopped with an error.".to_owned() } else { why }
@@ -365,6 +401,9 @@ pub fn halted(app: &App, t: &Value) -> Option<String> {
         "server" => return Some(format!("{name}'s servers didn't answer")),
         "auth" => return Some(format!("{name} turned your account away")),
         _ => {}
+    }
+    if cut(t) {
+        return Some("It was cut off when wisp restarted".to_owned());
     }
     Some(match s(t, "halt") {
         "signedOut" => format!("{name} is signed out"),
@@ -416,14 +455,116 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
             ),
         );
     }
-    card
+    card.children(way_on(app, id, t, l))
+}
+
+/// What gets a task going again that asks nothing: the goal's check once more, or its last message.
+pub fn way_on(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
+    let b = |key: &str, name: &str, main: bool| {
+        let b = button(&format!("{key}-{id}"), name, main, l);
+        if main { b } else { b.fill(l.t.line) }
+    };
+    let me = id.to_owned();
+    let to = me.clone();
+    let acts = if unchecked(t) {
+        let g = t.get("goal").cloned().unwrap_or_default();
+        vec![
+            b("recheck", "Check it again", true).on_press(move |s: &mut App| s.recheck(&me)),
+            b("judges", "Change who checks", false).on_press(move |s: &mut App, tx: &mut rune::Tx| {
+                s.go(Page::Task(to.clone()));
+                s.edit_goal(&g, tx);
+            }),
+        ]
+    } else if !stuck(t) || s(t, "status") == "held" || !s(t, "question").is_empty() {
+        return None;
+    } else if cut(t) {
+        vec![b("on", "Carry on", true).on_press(move |s: &mut App| s.carry_on(&me))]
+    } else if s(t, "halt") == "signedOut" {
+        let agent = s(t, "agent").to_owned();
+        vec![b("in", "Sign in", true).on_press(move |s: &mut App| s.sign_in(&agent, ""))]
+    } else if matches!(s(t, "halt"), "limit" | "refused") {
+        return None;
+    } else {
+        vec![b("again", "Try again", true).on_press(move |s: &mut App| s.try_again(std::slice::from_ref(&me)))]
+    };
+    (!app.is_trying(id)).then(|| row().gap(8.0).flex_wrap().children(acts))
+}
+
+/// Its goal's check came to nothing, which is the check's fault and not the work's.
+#[must_use]
+pub fn unchecked(t: &Value) -> bool {
+    s(t, "question").starts_with("The goal can't be judged") && t.pointer("/goal/status").and_then(Value::as_str) == Some("out")
+}
+
+/// The ones an agent's same trouble stopped, as one card: its title is the trouble.
+fn alike(app: &App, why: &str, list: &[(&String, &Value)], l: &Look) -> El {
+    let rows = list.iter().map(|(id, t)| {
+        let go = (*id).clone();
+        let r = row()
+            .key(format!("like-{id}"))
+            .role("button")
+            .label(s(t, "title").to_owned())
+            .focusable(true)
+            .w_full()
+            .h(34.0)
+            .px(10.0)
+            .mx(-10.0)
+            .gap(10.0)
+            .center_y()
+            .radius(8.0)
+            .hover_fill(l.t.hov)
+            .child(dot(t, l))
+            .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+            .child(when(t, l))
+            .on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
+        super::with_menu(r, id)
+    });
+    let ids: Vec<String> = list.iter().map(|x| x.0.clone()).filter(|id| !app.is_trying(id)).collect();
+    let mut c = col().key(format!("alike-{why}")).w_full().px(18.0).py(15.0).gap(12.0).radius(14.0).fill(l.t.up);
+    c = c.child(words("title", format!("{why} on {}", crate::member::count(list.len(), "task")), theme::STRONG, l.t.ink));
+    c = c.child(col().w_full().children(rows));
+    if ids.is_empty() {
+        return c;
+    }
+    let cut = list.iter().all(|x| cut(x.1));
+    c.child(row().child(button("all-again", if cut { "Carry on with them" } else { "Try them again" }, true, l).on_press(
+        move |s: &mut App| {
+            if cut {
+                for id in &ids {
+                    s.carry_on(id);
+                }
+            } else {
+                s.try_again(&ids);
+            }
+        },
+    )))
+}
+
+/// The cards, in order, with those one trouble stopped together where the first of them stood.
+fn cards(app: &App, ask: &[(&String, &Value)], l: &Look) -> Vec<El> {
+    let why = |t: &Value| if s(t, "question").is_empty() && to_merge(t).is_none() { halted(app, t) } else { None };
+    let mut out = Vec::new();
+    let mut told: Vec<String> = Vec::new();
+    for (id, t) in ask {
+        let Some(w) = why(t) else {
+            out.push(card(app, id, t, l));
+            continue;
+        };
+        if told.contains(&w) {
+            continue;
+        }
+        let same: Vec<(&String, &Value)> = ask.iter().filter(|x| why(x.1).as_ref() == Some(&w)).copied().collect();
+        out.push(if same.len() > 1 { alike(app, &w, &same, l) } else { card(app, id, t, l) });
+        told.push(w);
+    }
+    out
 }
 
 pub fn new_task(app: &App, l: &Look) -> El {
     let c = col()
         .w_full()
         .child(words("line", "What should get done?", theme::TITLE, l.t.ink))
-        .child(words("sub", "Say it in your own words. You can leave; it carries on.", theme::BODY, l.t.mut_).mt(4.0));
+        .child(words("sub", "You can leave while it works. It carries on by itself.", theme::BODY, l.t.mut_).mt(4.0));
     col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column("new", c, l)).child(prompt::view(
         app,
         None,

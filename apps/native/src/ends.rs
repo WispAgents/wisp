@@ -1,6 +1,8 @@
 //! What there is to say around an answer besides its words: why a turn stopped short and what can be done about it, what
 //! holds one that hasn't started, what it cost, and how you rated it.
 
+use std::time::{Duration, Instant};
+
 use rune::Tx;
 use serde_json::{Value, json};
 use wisp_view::model::s;
@@ -12,6 +14,8 @@ use crate::state::{Agent, App, now_ms};
 /// Nothing out of a running turn for this long is worth saying: a command may take ten minutes by itself.
 const QUIET: i64 = 12 * 60_000;
 const AFTER_LIMIT: &str = "Carry on from where the last run stopped at the usage limit.";
+/// How long a card waits for the wisp to say what came of a press before it offers the press again.
+const TRIES: Duration = Duration::from_secs(20);
 const GO_ON: &str = "Carry on with this task from where it is.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,6 +88,12 @@ pub struct Ends {
 
 fn n(v: &Value, k: &str) -> f64 {
     v.get(k).and_then(Value::as_f64).filter(|x| *x > 0.0).unwrap_or(0.0)
+}
+
+/// What a press on its card changes.
+fn stands(t: &Value) -> String {
+    let goal = |k: &str| t.get("goal").and_then(|g| g.get(k)).map_or_default(Value::to_string);
+    format!("{} {} {}{}", s(t, "state"), wisp_view::model::updated(t), goal("status"), goal("last"))
 }
 
 fn yes(v: Option<&Value>) -> bool {
@@ -474,6 +484,57 @@ impl App {
         self.on(id).cmd("runtime.signIn", json!({ "id": id, "turnId": turn }), For::Quiet);
         let account = if account == "default" { String::new() } else { account };
         self.sign_in(&agent, &account);
+    }
+
+    /// Goes on from where its wisp left it.
+    pub fn carry_on(&mut self, id: &str) {
+        self.set_going(id, "runtime.followUp", json!({ "id": id, "text": GO_ON }));
+    }
+
+    /// Its goal is looked at again.
+    pub fn recheck(&mut self, id: &str) {
+        self.set_going(id, "goal.check", json!({ "id": id }));
+    }
+
+    /// Runs a task's command; its card says so at once, and has its buttons back when that's refused or it comes to rest.
+    fn set_going(&mut self, id: &str, cmd: &str, args: Value) {
+        self.tries(id);
+        let me = id.to_owned();
+        self.then(id, cmd, args, move |a, r| {
+            if let Err(e) = r {
+                a.trying.remove(&me);
+                a.say(e);
+            }
+        });
+    }
+
+    /// Set going a moment ago, and nothing about it has changed since.
+    #[must_use]
+    pub fn is_trying(&self, id: &str) -> bool {
+        self.trying.get(id).is_some_and(|(was, at)| at.elapsed() < TRIES && self.task(id).is_some_and(|t| stands(t) == *was))
+    }
+
+    fn tries(&mut self, id: &str) {
+        let was = self.task(id).map_or_default(stands);
+        self.trying.insert(id.to_owned(), (was, Instant::now()));
+        self.link.wake_in(TRIES.as_secs() + 1);
+    }
+
+    /// Each one's last message once more, on the same agent.
+    pub fn try_again(&mut self, ids: &[String]) {
+        for id in ids {
+            self.tries(id);
+            let me = id.clone();
+            self.then(id, "runtime.turns", json!({ "id": id }), move |a, r| {
+                let last = r.ok().and_then(|v| Some(s(v.as_array()?.last()?, "id").to_owned())).filter(|t| !t.is_empty());
+                if let Some(turn) = last {
+                    a.set_going(&me, "runtime.rerun", json!({ "id": me, "turnId": turn }));
+                } else {
+                    a.trying.remove(&me);
+                    a.say("Its last message couldn't be read. Open the task to send it again".to_owned());
+                }
+            });
+        }
     }
 
     /// The same prompt once more, on another of your accounts when one is named.

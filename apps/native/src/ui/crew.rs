@@ -212,10 +212,10 @@ fn who_hands(app: &App, l: &Look) -> El {
     }
     let xy = |id: &str| at.iter().find(|x| x.0 == id).map_or((0.0, 0.0), |(_, c, r)| (cells(*c) * DX, cells(*r) * DY));
     let (cols, rows) = at.iter().fold((0, 0), |m, x| (m.0.max(x.1), m.1.max(x.2)));
-    // a loop needs a place for its arrow: left of the first box, under the last
+    // the way back runs under the boxes
     let turns = hands.iter().any(|(a, b)| xy(b).0 <= xy(a).0);
-    let (left, foot) = if turns { (DX - W, DY - H) } else { (0.0, 0.0) };
-    let mut c = el().key("map").w(cells(cols).mul_add(DX, W) + left).h(cells(rows).mul_add(DY, H) + foot).ml(left).mt(14.0).shrink_by(0.0);
+    let foot = if turns { DY - H } else { 0.0 };
+    let mut c = el().key("map").w(cells(cols).mul_add(DX, W)).h(cells(rows).mul_add(DY, H) + foot).mt(14.0).shrink_by(0.0);
     for (i, (a, b)) in hands.iter().enumerate() {
         let ((ax, ay), (bx, by)) = (xy(a), xy(b));
         // out of a box's side, along the gap before the next, then into the other's side
@@ -225,14 +225,18 @@ fn who_hands(app: &App, l: &Look) -> El {
         if (y1 - y2).abs() < 1.0 && to > from {
             arrow = arrow.child(el().absolute(from, y1 - 0.8).w(to - from).h(1.6).fill(l.t.mut_));
         } else if to <= from {
-            // back to someone before them: under both boxes
-            let (out, under) = (ax + W + (DX - W) / 2.0 - 6.0, y1.max(y2) + DY / 2.0);
-            arrow = arrow
-                .child(el().absolute(from, y1 + 8.0).w(out - from).h(1.6).fill(l.t.mut_))
-                .child(el().absolute(out - 0.8, y1 + 8.0).w(1.6).h(under - y1 - 8.0).fill(l.t.mut_))
-                .child(el().absolute(mid, under - 0.8).w(out - mid).h(1.6).fill(l.t.mut_))
-                .child(el().absolute(mid - 0.8, y2).w(1.6).h(under - y2).fill(l.t.mut_))
-                .child(el().absolute(mid, y2 - 0.8).w(to - mid).h(1.6).fill(l.t.mut_));
+            // back to someone before them: out of the foot of one, into the foot of the other
+            let (out, back) = (ax + W / 2.0 + 14.0, bx + W / 2.0 - 14.0);
+            let (low, end) = (ay + H + 6.0, by + H + 8.0);
+            let under = (ay.max(by) + H + (DY - H) / 2.0).max(end + 6.0);
+            c = c.child(
+                arrow
+                    .child(el().absolute(out - 0.8, low).w(1.6).h(under - low).fill(l.t.mut_))
+                    .child(el().absolute(back.min(out) - 0.8, under - 0.8).w((out - back).abs() + 1.6).h(1.6).fill(l.t.mut_))
+                    .child(el().absolute(back - 0.8, end).w(1.6).h(under - end).fill(l.t.mut_))
+                    .child(ic(&icons::CHEV, 13.0, l.t.mut_).rotate(-std::f32::consts::FRAC_PI_2).absolute(back - 6.5, end - 4.0)),
+            );
+            continue;
         } else {
             arrow = arrow
                 .child(el().absolute(from, y1 - 0.8).w((mid - from).max(0.0)).h(1.6).fill(l.t.mut_))
@@ -263,7 +267,14 @@ fn who_hands(app: &App, l: &Look) -> El {
                 .on_press(move |s: &mut App| s.go(Page::Member(go.clone()))),
         );
     }
-    el().w_full().scroll_x().child(c)
+    let rest: Vec<&str> = app.crew.iter().filter(|m| !at.iter().any(|x| x.0 == s(m, "id"))).map(|m| s(m, "name")).collect();
+    let says = match rest.as_slice() {
+        [] => None,
+        [one] => Some(format!("{one} works alone")),
+        [head @ .., last] => Some(format!("{} and {last} work alone", head.join(", "))),
+    };
+    let alone = says.map(|x| words("alone", x, theme::ROW, l.t.mut_).mt(18.0));
+    col().w_full().child(el().w_full().scroll_x().child(c)).children(alone)
 }
 
 pub fn member(app: &App, id: &str, l: &Look) -> El {
@@ -300,45 +311,41 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
     if !asks.is_empty() {
         c = c.child(col().w_full().mt(24.0).gap(12.0).children(asks.iter().map(|(id, t)| card(app, id, t, l)).collect::<Vec<_>>()));
     }
-    if !rest.is_empty() {
-        let rows: Vec<El> = rest
-            .iter()
-            .map(|(id, t)| {
-                let under = first_line(if s(t, "state") == "running" { s(t, "live") } else { s(t, "preview") });
-                line(app, id, t, s(t, "title"), &under, l)
-            })
-            .collect();
-        c = c.child(super::home::section("Now", rows, l));
+    let (now, mut over): (Vec<_>, Vec<_>) = rest.into_iter().partition(|(_, t)| s(t, "state") == "running");
+    over.sort_by_key(|(_, t)| std::cmp::Reverse(wisp_view::model::updated(t)));
+    let lines = |list: &[(&String, &Value)]| -> Vec<El> {
+        let under = |t: &Value| first_line(if s(t, "state") == "running" { s(t, "live") } else { s(t, "preview") });
+        list.iter().map(|(id, t)| line(app, id, t, s(t, "title"), &under(t), l)).collect()
+    };
+    if !now.is_empty() {
+        c = c.child(super::home::section("Now", lines(&now), l));
     }
-    let before: Vec<&Value> = log(m);
-    if !before.is_empty() {
-        let rows = before
-            .iter()
-            .take(20)
-            .enumerate()
-            .map(|(i, x)| {
-                let go = s(x, "sessionId").to_owned();
-                row()
-                    .key(format!("before-{i}"))
-                    .role("button")
-                    .label(log_line(x))
-                    .focusable(true)
-                    .h(40.0)
-                    .px(12.0)
-                    .mx(-12.0)
-                    .gap(12.0)
-                    .center_y()
-                    .radius(10.0)
-                    .hover_fill(l.t.up)
-                    .child(text(log_line(x)).font(theme::ROW).color(l.t.mut_).grow(1.0).truncate())
-                    .child(text(ago(x.get("at").and_then(Value::as_i64).unwrap_or(0))).font(theme::SMALL).color(l.t.mut_))
-                    .on_press(move |s: &mut App| {
-                        if !go.is_empty() {
-                            s.go(Page::Task(go.clone()));
-                        }
-                    })
-            })
-            .collect();
+    // each run once: as its task while that's still here, as the log's line after
+    let before: Vec<&Value> = log(m).into_iter().filter(|x| !over.iter().chain(&now).any(|(id, _)| *id == s(x, "sessionId"))).collect();
+    if !before.is_empty() || !over.is_empty() {
+        let older = before.iter().take(20).enumerate().map(|(i, x)| {
+            let go = s(x, "sessionId").to_owned();
+            row()
+                .key(format!("before-{i}"))
+                .role("button")
+                .label(log_line(x))
+                .focusable(true)
+                .h(40.0)
+                .px(12.0)
+                .mx(-12.0)
+                .gap(12.0)
+                .center_y()
+                .radius(10.0)
+                .hover_fill(l.t.up)
+                .child(text(log_line(x)).font(theme::ROW).color(l.t.mut_).grow(1.0).truncate())
+                .child(text(ago(x.get("at").and_then(Value::as_i64).unwrap_or(0))).font(theme::SMALL).color(l.t.mut_))
+                .on_press(move |s: &mut App| {
+                    if !go.is_empty() {
+                        s.go(Page::Task(go.clone()));
+                    }
+                })
+        });
+        let rows = lines(&over).into_iter().chain(older).collect();
         c = c.child(super::home::section("Before", rows, l));
     }
     let mid = col()
@@ -361,8 +368,10 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
     if !app.about {
         return mid.w_full();
     }
-    if l.phone {
-        return super::member::about(app, m, l.width, l);
+    let room = l.width - l.side;
+    // beside it the page needs room for its own words and the box
+    if l.phone || room < 380.0 + 460.0 {
+        return super::member::about(app, m, room, l);
     }
     row().w_full().h_full().child(mid).child(super::member::about(app, m, 380.0, l))
 }

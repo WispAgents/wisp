@@ -105,7 +105,12 @@ const KNOWN: &[Known] = &[
     k("runtime.followUpJoins", Part::Tasks, "Read messages between steps", "It takes yours in and carries on, where the agent can"),
     k("runtime.taskMessages", Part::Tasks, "Tasks may message each other", "What they say waits in the other's queue"),
     k("runtime.backgroundWait", Part::Tasks, "Wait for background commands", "Minutes, before they're stopped"),
-    k("runtime.retentionDays", Part::Tasks, "Archive settled tasks after", "Days. 0 keeps them"),
+    k(
+        "runtime.retentionDays",
+        Part::Tasks,
+        "Move old settled tasks to the end after",
+        "Days. They stay in Settled; 0 leaves them where they are",
+    ),
     k("terminal.terminalSessions", Part::Tasks, "Open tasks in the agent's own terminal", ""),
     k("termctx.enabled", Part::Tasks, "What happened in your terminal", "wisp in a terminal may bring it along"),
     k("threads.compactAudit", Part::Tasks, "Check what it remembers", "After a long conversation was shortened"),

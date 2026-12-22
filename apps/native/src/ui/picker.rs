@@ -59,7 +59,12 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         .shadow(12.0, 36.0, l.t.shade)
         .hit()
         .child(body);
-    menu.anchored_fit(key, Side::Top, Align::Start, 6.0).anchored_margin(12.0)
+    // over the box, not over what's written in it
+    let words = app.drafts.get(app.draft_key()).map_or("", |d| d.text.as_str());
+    let across = ((l.width - l.side).min(l.col) / 7.6).max(20.0);
+    #[allow(clippy::cast_precision_loss)] // letters in a box
+    let lines: f32 = words.lines().map(|x| (x.chars().count() as f32 / across).ceil().max(1.0)).sum::<f32>().max(1.0);
+    menu.anchored_fit(key, Side::Top, Align::Start, 24.0 + (lines * 24.0).min(200.0)).anchored_margin(12.0)
 }
 
 /// What `@` and `/` offer, over the box they're typed in.
@@ -288,7 +293,7 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
             left = left.child(agent_row(
                 AUTO,
                 "Auto",
-                Some("Picks for each task".to_owned()),
+                Some("Picks for you".to_owned()),
                 (&icons::AGAIN, l.t.mut_),
                 open,
                 now.agent == AUTO,
@@ -462,8 +467,14 @@ fn thinking(app: &App, id: Option<&str>, now: &crate::state::Pick, l: &Look) -> 
 
 /// A row of choices, one of them on.
 fn choice(name: &str, key: &'static str, each: Vec<El>, l: &Look) -> El {
-    let r = row().key(key).padding(2.0).radius(9.0).fill(l.t.up).shrink().flex_wrap().children(each);
     let name = text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).shrink_by(0.0);
+    if l.phone {
+        // a line of its own: the choices stay on one
+        let r =
+            row().key(key).w_full().padding(2.0).radius(9.0).fill(l.t.up).justify_between().children(each.into_iter().map(|e| e.px(6.0)));
+        return col().w_full().px(14.0).py(9.0).gap(7.0).child(name).child(r);
+    }
+    let r = row().key(key).padding(2.0).radius(9.0).fill(l.t.up).shrink().flex_wrap().children(each);
     row().w_full().px(14.0).py(9.0).gap(12.0).center_y().justify_between().child(name).child(r)
 }
 
@@ -515,7 +526,8 @@ fn signed_out(a: &crate::state::Agent, l: &Look) -> El {
 }
 
 fn plan_used(u: f64) -> String {
-    if u >= 100.0 { "At its limit".to_owned() } else { format!("{u:.0}% of its plan used") }
+    // a share of it, 0 to 1
+    if u >= 0.995 { "At its limit".to_owned() } else { format!("{:.0}% used", u * 100.0) }
 }
 
 fn manage(l: &Look) -> El {

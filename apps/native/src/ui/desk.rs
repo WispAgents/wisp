@@ -12,7 +12,7 @@ use crate::theme;
 pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El>, l: &Look) -> El {
     let mut names = col().grow(1.0).min_w(0.0).child(text(title.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate());
     if !under.is_empty() {
-        names = names.child(text(under.to_owned()).font(theme::ROW).color(l.t.mut_).wrap().max_lines(2).w_full());
+        names = names.child(text(under.to_owned()).font(theme::ROW).color(l.t.mut_).wrap().max_lines(4).w_full());
     }
     row()
         .key(format!("line-{key}"))

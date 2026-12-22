@@ -195,7 +195,7 @@ impl App {
             return true;
         }
         if let Some(why) = x.feed.as_ref().and_then(Feed::over) {
-            self.device_ended(why);
+            self.device_ended(&why);
             return true;
         }
         let said = x.web.as_ref().map_or_else(Vec::new, Web::take);
@@ -311,13 +311,13 @@ impl App {
     }
 
     /// It ended by itself: again a few times, then why.
-    fn device_ended(&mut self, why: String) {
+    fn device_ended(&mut self, why: &str) {
         let Some(x) = &mut self.devices.live else { return };
         x.tries += 1;
         if x.tries <= 3 {
             self.pour_device();
         } else {
-            x.why = if why.is_empty() { "The screen stopped coming.".to_owned() } else { why };
+            x.why = if why.is_empty() { "The screen stopped coming.".to_owned() } else { crate::plain::plain(why) };
             (x.phase, x.feed) = (Phase::Failed, None);
         }
     }
@@ -348,7 +348,7 @@ impl App {
             "stage" => self.aim_device(),
             "size" => x.size = (n("w"), n("h")),
             "drawn" => x.tries = 0,
-            "again" => self.device_ended(s(m, "why").to_owned()),
+            "again" => self.device_ended(s(m, "why")),
             "cannot" => (x.phase, x.why) = (Phase::Failed, "This system can't show an Android screen.".to_owned()),
             "tool" => self.end_design(),
             "touch" => self.device_does(json!({ "kind": "touch", "phase": s(m, "phase"), "x": n("x"), "y": n("y") })),

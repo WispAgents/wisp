@@ -21,7 +21,7 @@ pub fn view(app: &App, part: Part, l: &Look) -> El {
     let pad = if l.phone { 18.0 } else { 32.0 };
     let page =
         col().key(format!("part-{title}")).grow(1.0).min_w(0.0).h_full().scroll(rune::ScrollSpec::default()).child(
-            row().w_full().justify_center().child(inner.w_full().max_w(720.0).px(pad).pt(if l.phone { 10.0 } else { 2.0 }).pb(48.0)),
+            row().w_full().justify_center().child(inner.w_full().max_w(720.0).px(pad).pt(if l.phone { 10.0 } else { 26.0 }).pb(48.0)),
         );
     let bar = header(None, None, Vec::new(), l);
     if l.phone {
@@ -54,7 +54,7 @@ fn chooser(part: Part, l: &Look) -> El {
 
 fn index(app: &App, part: Part, l: &Look) -> El {
     let searching = !app.setting_q.text.trim().is_empty();
-    let mut c = col().key("index").w(208.0).shrink_by(0.0).h_full().pl(20.0).pr(8.0).pb(20.0).scroll(rune::ScrollSpec::default());
+    let mut c = col().key("index").w(208.0).shrink_by(0.0).h_full().pl(20.0).pr(8.0).pt(26.0).pb(20.0).scroll(rune::ScrollSpec::default());
     c = c.child(
         row()
             .key("setting-search")

@@ -1,12 +1,27 @@
 //! The single keys and what each does. Yours to change in Settings; a key means one thing.
 
 use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
 use rune::Tx;
 
 use crate::menus::Ask;
 use crate::panel::Tab;
 use crate::state::{App, Page};
+
+/// How long a letter waits for a second one.
+const SECOND: Duration = Duration::from_millis(170);
+/// How long what's typed after them is still sent on to the box.
+const WRITES: Duration = Duration::from_millis(400);
+
+/// A letter pressed outside any field.
+#[derive(Debug)]
+pub struct Held {
+    key: String,
+    at: Instant,
+    /// a message was begun: what comes before the box has the keyboard goes to it
+    writes: bool,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Do {
@@ -81,11 +96,11 @@ pub const FIXED: [(&str, &str); 15] = [
     ("Start in another project", "\u{2318}P"),
     ("Settings", "\u{2318},"),
     ("Pick an answer it offers", "1 to 9"),
-    ("Move a task up or down its list", "\u{2325}\u{2191} \u{2325}\u{2193}"),
+    ("Move a task up or down", "\u{2325}\u{2191} \u{2325}\u{2193}"),
     ("Delete a task", "\u{232b}"),
     ("Home", "\u{2318}1"),
     ("New task, while you type too", "\u{2318}N"),
-    ("Show or hide the sidebar, while you type too", "\u{2318}B"),
+    ("The sidebar, while you type too", "\u{2318}B"),
     ("The shell, there and back", "\u{2303}`"),
     ("The task you were on before", "\u{2303}\u{21e5}"),
     ("What you sent before", "\u{2191}"),
@@ -161,6 +176,51 @@ impl App {
         let Some(o) = asks.and_then(|b| b.get("options")?.get(n - 1).cloned()) else { return false };
         self.answer(&id, None, crate::ui::blocks::reply_of(&o));
         true
+    }
+
+    /// A key with no field to go to, where there's a box to write in. One letter is what it does; two in a row are a
+    /// message, begun without pressing the box first, so a letter waits a moment to see whether another follows.
+    pub fn loose_letter(&mut self, typed: &str, tx: &mut Tx) -> bool {
+        let letter = typed.chars().all(char::is_alphabetic) && !typed.is_empty();
+        match self.held.take() {
+            // the box has the keyboard from the next frame on: what comes before that is the message's too
+            Some(h) if h.at.elapsed() < if h.writes { WRITES } else { SECOND } && (letter || h.writes) => {
+                let first = if h.writes { "" } else { h.key.as_str() };
+                self.begin(&format!("{first}{typed}"), tx);
+                return true;
+            }
+            Some(h) if !h.writes => {
+                self.press_key(&h.key, tx);
+            }
+            _ => {}
+        }
+        // the ones pressed again and again to walk the list answer at once
+        let walks = matches!(does(&self.keys, typed).map(|k| k.what), Some(Do::Up | Do::Down));
+        if !letter || walks || !self.writes_here() {
+            return self.press_key(typed, tx);
+        }
+        self.held = Some(Held { key: typed.to_owned(), at: Instant::now(), writes: false });
+        self.link.wake_ms(SECOND.as_millis().try_into().unwrap_or(200) + 5);
+        true
+    }
+
+    /// The letter nothing followed: what it does, or the first of a message when it does nothing.
+    pub fn letter_due(&mut self, tx: &mut Tx) -> bool {
+        if !self.held.as_ref().is_some_and(|h| !h.writes && h.at.elapsed() >= SECOND) {
+            return false;
+        }
+        let Some(h) = self.held.take() else { return false };
+        if !self.press_key(&h.key, tx) {
+            self.begin(&h.key, tx);
+        }
+        true
+    }
+
+    fn begin(&mut self, words: &str, tx: &mut Tx) {
+        let all = format!("{}{words}", self.draft().map_or("", |d| d.text.as_str()));
+        self.write(&all);
+        self.held = Some(Held { key: String::new(), at: Instant::now(), writes: true });
+        tx.focus("prompt", false);
     }
 
     /// Runs what a key means. False: nothing here.

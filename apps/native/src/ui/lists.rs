@@ -56,17 +56,26 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
     r
 }
 
-pub fn later(app: &App, l: &Look) -> El {
+/// When it comes back by itself.
+fn back(t: &Value) -> Option<i64> {
+    let all = due(t);
+    all.iter().filter(|x| x.get("remind") == Some(&Value::Bool(true))).filter_map(|x| x.get("at").and_then(Value::as_i64)).min()
+}
+
+/// What's put away until a time, or until you want it: what was settled with a time to come back at waits here too, as it
+/// does under Scheduled.
+pub fn for_later(app: &App) -> Vec<&String> {
     let ids = app.list(Section::Later);
-    let rows: Vec<El> = ids
-        .iter()
+    let also = app.tasks.rows.iter().filter(|(id, t)| !ids.contains(id) && s(t, "state") == "done" && back(t).is_some()).map(|x| x.0);
+    ids.iter().chain(also).collect()
+}
+
+pub fn later(app: &App, l: &Look) -> El {
+    let rows: Vec<El> = for_later(app)
+        .into_iter()
         .filter_map(|id| {
             let t = app.task(id)?;
-            let back = due(t)
-                .iter()
-                .filter(|x| x.get("remind") == Some(&Value::Bool(true)))
-                .filter_map(|x| x.get("at").and_then(Value::as_i64))
-                .min();
+            let back = back(t);
             let under = back.map_or_else(|| "Until you bring it back".to_owned(), |at| said(at, now_ms()));
             Some(put_away(id, s(t, "title"), &under, "Bring back", None, l))
         })

@@ -114,7 +114,7 @@ fn plain(v: &Value) -> String {
 /// What a step is at: what it gave, why it failed, or what it waits on.
 fn step_says(x: &Value, all: &[&Value]) -> String {
     match s(x, "state") {
-        "failed" | "skipped" => s(x, "why").to_owned(),
+        "failed" | "skipped" => crate::plain::plain(s(x, "why")),
         "done" => super::home::first_line(s(x, "said")),
         _ if !s(x, "held").is_empty() => format!("Waiting: {}", s(x, "held")),
         "running" => num(x, "attempts").filter(|n| *n > 1).map_or_else(String::new, |n| format!("Try {n}")),
@@ -411,7 +411,7 @@ fn factory(on: &str, f: &Value, l: &Look) -> El {
         let says = match st {
             // the question itself stands right under, with its answers
             "asking" => "Waits for your answer".to_owned(),
-            "failed" | "skipped" => s(x, "why").to_owned(),
+            "failed" | "skipped" => crate::plain::plain(s(x, "why")),
             "running" | "waiting" => String::new(),
             _ => super::home::first_line(s(x, "output")),
         };
@@ -443,7 +443,7 @@ fn factory(on: &str, f: &Value, l: &Look) -> El {
     }
     let why = s(f, "why");
     if !why.is_empty() && !live && !list(f, "stations").any(|x| !s(x, "why").is_empty() && why.contains(s(x, "why"))) {
-        c = c.child(text(why.to_owned()).font(theme::SMALL).color(l.t.mut_).wrap().px(10.0).pt(4.0));
+        c = c.child(text(crate::plain::plain(why)).font(theme::SMALL).color(l.t.mut_).wrap().px(10.0).pt(4.0));
     }
     c
 }

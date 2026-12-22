@@ -580,11 +580,8 @@ fn run_menu(app: &App, u: &Value, at: &str, tx: &mut rune::Tx) {
 
 // ---- the files ----------------------------------------------------------------------------------------------------------
 
-fn sums(add: u32, del: u32, l: &Look) -> [El; 2] {
-    [
-        text(format!("+{add}")).font(theme::CODE).color(l.t.fin).nowrap(),
-        text(format!("\u{2212}{del}")).font(theme::CODE).color(l.t.bad).nowrap(),
-    ]
+fn sums(add: u32, del: u32, l: &Look) -> [El; 1] {
+    [super::counts(add, del, l)]
 }
 
 fn files_head(app: &App, files: &[File], l: &Look) -> El {
@@ -630,7 +627,7 @@ fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
         .center_y()
         .child(text(name.to_owned()).font(theme::ROW_B).color(ink).truncate().shrink())
         .children(
-            (!dir.is_empty()).then(|| text(dir.to_owned()).font(theme::SMALL).color(l.t.mut_).truncate_head().shrink_by(4.0).min_w(0.0)),
+            (!dir.is_empty()).then(|| text(dir.to_owned()).font(theme::SMALL).color(l.t.mut_).truncate_head().shrink_by(400.0).min_w(0.0)),
         )
         .children((!also.is_empty()).then(|| text(also.join(", ")).font(theme::SMALL).color(l.t.mut_).nowrap()));
     let tick = el()
@@ -656,7 +653,6 @@ fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
         .children(
             (found > 0).then(|| text(count(i64::try_from(found).unwrap_or(0), "finding")).font(theme::SMALL_B).color(l.t.bad).nowrap()),
         )
-        .children((d.add + d.del > 0).then(|| sums(d.add, d.del, l)).into_iter().flatten())
         .child(
             el().key("read")
                 .role("checkbox")
@@ -675,6 +671,8 @@ fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
                 .group_opacity(0.0, 1.0)
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.file_menu(&path, at.as_str(), tx)),
         )
+        // last, so they line up with the panel's edge and with each other
+        .children((d.add + d.del > 0).then(|| sums(d.add, d.del, l)).into_iter().flatten())
         .on_press(move |s: &mut App| s.fold_file(i))
         .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.file_menu(&path2, at, tx))
 }
