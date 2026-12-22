@@ -549,7 +549,13 @@ fn modes(app: &App, id: Option<&str>, l: &Look) -> El {
             s.set_mode(on.as_deref(), m);
         })
     });
-    lines(rows.collect())
+    let mut rows: Vec<El> = rows.collect();
+    // a task a chat started asks before it acts, until you say more
+    if let Some(cap) = id.and_then(|id| app.task(id)).map(|t| s(t, "capped")).filter(|c| !c.is_empty()) {
+        let says = format!("A message from a chat started this, so it stays at {} until you pick more here", super::prompt::mode_name(cap));
+        rows.push(text(says).key("capped").font(theme::SMALL).color(l.t.mut_).wrap().w_full().px(10.0).py(8.0));
+    }
+    lines(rows)
 }
 
 fn projects(app: &App, l: &Look) -> El {

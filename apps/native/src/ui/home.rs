@@ -83,6 +83,10 @@ pub fn view(app: &App, l: &Look) -> El {
     if let Some(o) = app.outage() {
         c = c.children(outage(app, o, l));
     }
+    let spare = app.spare();
+    if !spare.is_empty() {
+        c = c.child(col().key("spare").w_full().mt(18.0).children(spare.iter().map(|x| spares(app, x, l))));
+    }
     if !ask.is_empty() {
         // the ones stuck on an agent that isn't answering are in its card
         let held: Vec<String> = app.outage().map(|o| app.stuck_on(o)).into_iter().flatten().map(|x| x.0).collect();
@@ -120,6 +124,30 @@ pub fn view(app: &App, l: &Look) -> El {
         Vec::new(),
         l,
     ))
+}
+
+/// A plan that resets soon with much of it left: a line, a way to use it, a way to put it away.
+fn spares(app: &App, x: &crate::spare::Spare, l: &Look) -> El {
+    let name = app.named(&x.agent, "").0;
+    let whose = if x.account.is_empty() { name.clone() } else { format!("{name} ({})", x.account) };
+    let when = super::spend::at(x.resets);
+    let says = format!("{:.0}% of {whose}'s {} limit is unused, and it resets {when}", x.left * 100.0, x.label);
+    let logo = crate::logos::of(&x.agent, &l.t).unwrap_or((&icons::CREW, l.t.mut_));
+    let (go, no) = (x.clone(), x.clone());
+    row()
+        .key(format!("spare-{}", x.key))
+        .w_full()
+        .min_h(36.0)
+        .gap(10.0)
+        .center_y()
+        .child(ic(logo.0, 16.0, logo.1))
+        .child(text(says).font(theme::ROW).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
+        .child(super::desk::act("use", &format!("Use {name}"), l).on_press(move |s: &mut App| s.use_spare(&go)))
+        .child(
+            super::icon_button("hide", &icons::X, "Hide until it resets", l)
+                .size(28.0, 28.0)
+                .on_press(move |s: &mut App| s.hide_spare(&no)),
+        )
 }
 
 /// An agent whose maker isn't answering, and the tasks stuck on it: they go on elsewhere together, or stay.

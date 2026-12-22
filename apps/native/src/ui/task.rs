@@ -208,7 +208,7 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         );
         acts.push(icon_button("settle", &icons::CHECK, "Settle", l).on_press(move |s: &mut App| s.settle(&idv)));
     } else if working {
-        acts.push(button("stop", "Stop", false, l).on_press(move |s: &mut App| s.stop(&idv)));
+        acts.push(button("stop", "Stop", false, l).on_press(move |s: &mut App| s.ask_stop(&idv)));
     } else if can_ship(t) {
         acts.push(button("ship-it", "Ship it", true, l).on_press(App::ship_sheet));
     }
@@ -468,6 +468,9 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let mut by = vec![agent];
     by.extend([model, computer].into_iter().filter(|x| !x.is_empty()));
     let time = if turn.by.at > 0 { crate::clock::said(turn.by.at, crate::state::now_ms()) } else { String::new() };
+    if turn.idx == 0 {
+        by.extend(app.task(id).and_then(super::autopick::picked));
+    }
     by.push(time);
     by.retain(|x| !x.is_empty());
     let plain = crate::suggest::decoded(&turn.prompt);
@@ -519,6 +522,7 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
         .child(
             row()
                 .h(24.0)
+                .max_w(l.col)
                 .center_y()
                 .px(6.0)
                 .opacity(if on { 1.0 } else { 0.0 })

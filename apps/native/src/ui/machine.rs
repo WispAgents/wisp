@@ -169,7 +169,7 @@ fn using(app: &App, v: &Value, l: &Look) -> Vec<El> {
                 });
             }
         });
-        let right = vec![a, b, more, button("stop", "Stop", false, l).on_press(move |s: &mut App| s.stop(&stop))];
+        let right = vec![a, b, more, button("stop", "Stop", false, l).on_press(move |s: &mut App| s.ask_stop(&stop))];
         out.push(
             line(&id.clone(), None, s(&t, "title"), &many(usize::try_from(procs).unwrap_or(0), "process", "processes"), right, l)
                 .role("button")

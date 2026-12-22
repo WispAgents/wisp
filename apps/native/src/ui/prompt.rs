@@ -99,7 +99,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     bar = bar.child(match (stop, id) {
         (true, Some(id)) => {
             let id = id.to_owned();
-            go.on_press(move |s: &mut App| s.stop(&id))
+            go.on_press(move |s: &mut App| s.ask_stop(&id))
         }
         _ => go.on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
     });
@@ -288,7 +288,9 @@ pub fn small(app: &App, id: &str, l: &Look) -> El {
             .grow(1.0)
             .min_w(0.0),
         )
-        .child(send_button(stop, !ready, l).key("side-send").on_press(move |s: &mut App| if stop { s.stop(&me) } else { s.send_beside() }))
+        .child(
+            send_button(stop, !ready, l).key("side-send").on_press(move |s: &mut App| if stop { s.ask_stop(&me) } else { s.send_beside() }),
+        )
 }
 
 fn plus(l: &Look) -> El {

@@ -397,6 +397,8 @@ pub struct App {
     pub mic: bool,
     /// who cleans what was said (`agent` or `agent:model`): empty, it stays as said
     pub cleans: String,
+    /// when Home last asked what plans have left, and the ones put away with their reset
+    pub spared: (i64, Vec<(String, i64)>),
     /// a dictation going on
     pub voice: Option<crate::voice::Voice>,
     pub nav: Nav,
@@ -471,6 +473,7 @@ impl App {
         (me.stuff.lines, me.stuff.by_task) = (looks(0), looks(1));
         me.mic = kept.get("mic") == Some(&Value::Bool(true));
         s(&kept, "cleans").clone_into(&mut me.cleans);
+        me.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         me.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
         me.nav.w = kept.get("side").and_then(Value::as_i64);
         me
@@ -628,6 +631,7 @@ impl App {
             mic: false,
             cleans: String::new(),
             voice: None,
+            spared: (0, Vec::new()),
             nav: Nav::default(),
             dirty: Dirty::No,
         }
@@ -827,6 +831,9 @@ impl App {
         let old = std::mem::replace(&mut self.minute, minute) != minute;
         if old {
             self.link.wake_in(60);
+        }
+        if self.page == Page::Home {
+            self.look_spare();
         }
         self.hear(news) || far || web || old
     }
@@ -1436,6 +1443,18 @@ impl App {
             Some(ask) => self.on(id).cmd("runtime.answer", json!({ "id": id, "text": text, "askId": ask }), why),
             None => self.on(id).cmd("runtime.followUp", json!({ "id": id, "text": text }), why),
         }
+    }
+
+    /// Stops it, once you know what else that stops.
+    pub fn ask_stop(&mut self, id: &str) {
+        let live = self.kids.get(id).into_iter().flatten().filter(|k| self.task(k).is_some_and(|t| s(t, "state") == "running")).count();
+        let (title, note) = match live {
+            0 => return self.stop(id),
+            1 => ("Stop it and its helper?", "The one helping it stops too.".to_owned()),
+            n => ("Stop it and its helpers?", format!("The {n} helping it stop too.")),
+        };
+        let id = id.to_owned();
+        self.sure(title, &note, "Stop", move |s| s.stop(&id));
     }
 
     pub fn stop(&self, id: &str) {

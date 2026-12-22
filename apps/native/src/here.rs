@@ -298,7 +298,7 @@ impl App {
         // an address given for one run isn't this window's own
         let at =
             if std::env::var_os("WISP_URL").is_some() { kept().get("at").cloned().unwrap_or(Value::Null) } else { json!(self.here.url) };
-        json!({ "at": at, "middle": self.middle(), "dark": self.dark, "mic": self.mic, "cleans": self.cleans, "shut": self.nav.shut, "side": self.nav.w, "keys": self.keys, "lines": [self.stuff.lines, self.stuff.by_task], "sent": self.past.prompts })
+        json!({ "at": at, "middle": self.middle(), "dark": self.dark, "spared": self.spared.1, "mic": self.mic, "cleans": self.cleans, "shut": self.nav.shut, "side": self.nav.w, "keys": self.keys, "lines": [self.stuff.lines, self.stuff.by_task], "sent": self.past.prompts })
     }
 }
 

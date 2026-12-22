@@ -205,7 +205,7 @@ impl App {
             "hand" => self.hand_on(id, None, None, tx),
             "beside" => self.open_beside(id),
             "save" => self.save_in_repo(id),
-            "stop" => self.stop(id),
+            "stop" => self.ask_stop(id),
             "settle" => self.settle(id),
             "back" => self.bring_back(id),
             "rename" => self.ask_rename(id, tx),

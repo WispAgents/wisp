@@ -63,7 +63,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
 }
 
 /// "resets Tomorrow at 9:00" reads as a sentence.
-fn at(ms: i64) -> String {
+pub fn at(ms: i64) -> String {
     let w = crate::clock::said(ms, now_ms());
     let mut c = w.chars();
     c.next().map_or_else(String::new, |f| {

@@ -41,6 +41,20 @@ fn reason(v: &Value) -> String {
     crate::compose::sentence(&parts.join(", ")).trim_end_matches('.').to_owned()
 }
 
+/// How Auto came to it, for the task's first message: none when somebody else picked, or you moved it since.
+pub fn picked(t: &Value) -> Option<String> {
+    let r = t.pointer("/ext/wisp.router/route").filter(|r| r.is_object() && r.get("switched") != Some(&Value::Bool(true)))?;
+    let why = reason(r);
+    let why = match why.as_str() {
+        "" if r.get("trying") == Some(&Value::Bool(true)) => "to try it".to_owned(),
+        "" if n(r, "chance") > 0.0 => format!("{:.0}% likely to work", n(r, "chance") * 100.0),
+        "" => return Some("picked by Auto".to_owned()),
+        // "your usual pick (66 of yours)": the count is in Auto's own list
+        w => crate::compose::lower(w.split(" (").next().unwrap_or(w)),
+    };
+    Some(format!("picked by Auto ({why})"))
+}
+
 /// The others it weighed: the one worth a try first, then up to four.
 fn others(v: &Value) -> Vec<(&Value, bool)> {
     let key = v.pointer("/pick/key").and_then(Value::as_str).unwrap_or_default();
