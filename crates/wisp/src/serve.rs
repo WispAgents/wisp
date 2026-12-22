@@ -621,7 +621,7 @@ async fn stdin_closed() {
         // its own thread: one the runtime waits for would hold the end up until the pipe closes
         let _ = std::thread::Builder::new().name("wisp-app".to_owned()).spawn(hear_the_app);
     }
-    std::future::pending().await
+    std::future::pending::<()>().await;
 }
 
 /// Until Ctrl-C, SIGTERM or (the desktop app's child) stdin closing, then a clean stop (server.json removed if it
