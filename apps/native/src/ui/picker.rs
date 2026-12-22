@@ -622,7 +622,9 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
         .gap(12.0)
         .child(text("Work until").font(theme::HEAD).color(l.t.ink))
         .child(
-            el().w_full().px(12.0).py(9.0).radius(9.0).fill(l.t.up).child(
+            el().w_full().px(12.0).py(9.0).radius(9.0).fill(l.t.up).child(super::tall(
+                "goal-box",
+                160.0,
                 text_input(g, theme::ROW)
                     .key("goal-in")
                     .label("Work until")
@@ -631,9 +633,8 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
                     .w_full()
                     .wrap()
                     .min_h(60.0)
-                    .max_h(160.0)
                     .on_edit_opt(|s: &mut App| s.extra.goal.as_mut()),
-            ),
+            )),
         )
         .child(words(
             "goal-says",

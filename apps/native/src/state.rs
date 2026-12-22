@@ -215,6 +215,19 @@ pub struct App {
     pub keys: BTreeMap<String, String>,
     /// the action whose next key press is its new key
     pub taking: Option<String>,
+    /// what's to have the keyboard, and what's to be on screen, once it's drawn
+    pub focus: Option<&'static str>,
+    pub glide: Option<(&'static str, f32)>,
+    pub reveal: Option<String>,
+    /// comments waiting to go with each task's next message
+    pub comments: BTreeMap<String, Vec<crate::review::Comment>>,
+    /// files changed and not saved, by the task they're in: there again when you come back
+    pub left: BTreeMap<String, crate::files::Opened>,
+    /// the findings you said no to, by task
+    pub gone: BTreeMap<String, BTreeSet<String>>,
+    /// lines of files with the words looked for, and the one picked
+    pub hits: Vec<Value>,
+    pub hit: usize,
     /// a page to open in the browser
     pub visit: Option<String>,
     /// the task you were on before this page
@@ -339,6 +352,7 @@ impl App {
         me.dark = kept.get("dark").and_then(Value::as_bool);
         let keys = kept.get("keys").and_then(Value::as_object).into_iter().flatten();
         me.keys = keys.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect();
+        me.take_up(kept.get("middle").unwrap_or(&Value::Null));
         me.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
         me.nav.w = kept.get("side").and_then(Value::as_i64);
         me
@@ -413,6 +427,14 @@ impl App {
             shown: None,
             keys: BTreeMap::new(),
             taking: None,
+            focus: None,
+            glide: None,
+            reveal: None,
+            comments: BTreeMap::new(),
+            gone: BTreeMap::new(),
+            left: BTreeMap::new(),
+            hits: Vec::new(),
+            hit: 0,
             visit: None,
             before: None,
             typing: BTreeMap::new(),
@@ -514,8 +536,11 @@ impl App {
         }
         self.dirty = Dirty::No;
         self.end_design();
+        if let (Some(id), Some(f)) = (&self.before, self.panel.file.take().filter(crate::files::Opened::changed)) {
+            self.left.insert(id.clone(), f);
+        }
         // the panel stays open where you left it, for the task you go to
-        self.panel = Panel { tab: self.panel.tab, w: self.panel.w, ..Panel::default() };
+        self.panel = self.panel.next();
         self.pics.clear();
         self.zoom = None;
         self.to_run = None;
@@ -546,12 +571,14 @@ impl App {
             self.on(id).watch(format!("session:{id}"), true);
             let (open, turns) = self.from_kept(id);
             (self.open, self.turns) = (Some(open), turns);
+            self.panel.file = self.left.remove(id);
             self.drafts.entry(id.clone()).or_insert_with(|| TextEdit::new(""));
             if self.task(id).is_some_and(|t| t.get("unread").and_then(Value::as_bool) == Some(true)) {
                 self.on(id).cmd("runtime.markRead", json!({ "id": id, "unread": false }), For::Other);
             }
         }
         self.page = page;
+        self.keep();
     }
 
     /// Stops hearing of a task and keeps it as it was.
@@ -760,18 +787,10 @@ impl App {
                     self.pick.agent.clone_from(&a.id);
                 }
             }
-            (why @ (For::Files(_) | For::File(_) | For::Prs(_) | For::Draft(_)), r) => self.panel_came(why, r),
-            (For::Shipped(id), r) => {
-                self.panel.busy = false;
-                match r {
-                    Ok(_) => {
-                        self.say("Pull request opened".to_owned());
-                        if self.draft_key() == id {
-                            self.panel.draft = None;
-                            self.panel.seen = Value::Null;
-                        }
-                    }
-                    Err(e) => self.say(e),
+            (why @ (For::Files(_) | For::File(_) | For::Prs(_)), r) => self.panel_came(why, r),
+            (For::Then(f), r) => {
+                if let Some(f) = f.take() {
+                    f(self, r);
                 }
             }
             (For::Said(words), Ok(_)) => self.say(words),
@@ -857,12 +876,8 @@ impl App {
                     o.asked.push(v);
                 }
             }
-            (For::Reverted, Ok(_)) => {
-                self.panel.seen = Value::Null;
-                self.read_panel();
-            }
             (For::TakeOver(id), Ok(v)) if self.page == Page::Task(id.clone()) => self.run_here(s(&v, "command")),
-            (For::Aside(_) | For::Restored | For::Reverted | For::TakeOver(_), Err(e)) => self.say(e),
+            (For::Aside(_) | For::Restored | For::TakeOver(_), Err(e)) => self.say(e),
             (For::Restored, Ok(v)) => {
                 self.panel.seen = Value::Null;
                 self.read_panel();
@@ -985,7 +1000,7 @@ impl App {
         if !named.is_empty() {
             return named.to_owned();
         }
-        if s(t, "cwd").contains("/.wisp/scratch/") {
+        if s(t, "cwd").contains("/scratch/01") {
             return "No project".to_owned();
         }
         s(t, "cwd").trim_end_matches('/').rsplit('/').next().filter(|x| !x.is_empty()).unwrap_or("No project").to_owned()

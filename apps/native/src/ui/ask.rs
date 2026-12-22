@@ -34,9 +34,6 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
                 l.t.mut_,
             ))
             .child(answers("Delete", true, l)),
-        Ask::Revert(path) => card("Undo its changes?", 420.0, l)
-            .child(words("why", format!("{path} goes back to how it was before this task."), theme::ROW, l.t.mut_))
-            .child(answers("Undo them", true, l)),
         Ask::Restore(..) => card("Undo its changes?", 420.0, l)
             .child(words(
                 "why",

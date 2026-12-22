@@ -4,14 +4,16 @@
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use rune::TextEdit;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use wisp_view::model::s;
 
 use crate::link::{Link, News};
+use crate::review::Comment;
 use crate::state::{App, Page};
 
 /// The wisp on this computer.
@@ -78,6 +80,27 @@ fn kept_in() -> Option<PathBuf> {
         of("XDG_CONFIG_HOME").or_else(|| Some(of("HOME")?.join(".config")))?
     };
     Some(base.join("dev.wisp.native/window.json"))
+}
+
+/// Which of the things to remember came last: a slow write never goes over a newer one.
+static KEPT: AtomicU64 = AtomicU64::new(1);
+static WRITTEN: Mutex<u64> = Mutex::new(0);
+
+fn put(v: &Value, at: u64) {
+    let Some(p) = kept_in() else { return };
+    let mut last = WRITTEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if at < *last {
+        return;
+    }
+    *last = at;
+    if let Some(d) = p.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    // whole or not at all: a window that dies while it writes keeps what it had
+    let new = p.with_extension("new");
+    if std::fs::write(&new, v.to_string()).is_ok() {
+        let _ = std::fs::rename(new, p);
+    }
 }
 
 /// What this window remembered: its address and its light or dark.
@@ -243,17 +266,39 @@ impl App {
 
     /// Remembers this window's own things.
     pub fn keep(&self) {
-        let Some(p) = kept_in() else { return };
+        let (v, at) = (self.to_keep(), KEPT.fetch_add(1, Relaxed));
+        std::thread::spawn(move || put(&v, at));
+    }
+
+    /// The same before the window goes, when nothing after it may run.
+    pub fn keep_now(&self) {
+        put(&self.to_keep(), KEPT.fetch_add(1, Relaxed));
+    }
+
+    /// What you were in the middle of: words not sent, comments not sent, findings you said no to.
+    fn middle(&self) -> Value {
+        let words = |d: &rune::TextEdit| Some(d.text.clone()).filter(|t| !t.trim().is_empty());
+        let drafts: Map<String, Value> = self.drafts.iter().filter_map(|(k, d)| Some((k.clone(), json!(words(d)?)))).collect();
+        let list = |c: &Vec<Comment>| c.iter().map(Comment::kept).collect::<Vec<_>>();
+        let said: Map<String, Value> = self.comments.iter().filter(|x| !x.1.is_empty()).map(|(k, c)| (k.clone(), json!(list(c)))).collect();
+        let gone: Map<String, Value> = self.gone.iter().filter(|x| !x.1.is_empty()).map(|(k, g)| (k.clone(), json!(g))).collect();
+        json!({ "drafts": drafts, "said": said, "gone": gone })
+    }
+
+    /// Back in the middle of it, when a window opens.
+    pub fn take_up(&mut self, v: &Value) {
+        let of = |k: &str| v.get(k).and_then(Value::as_object).cloned().into_iter().flatten();
+        self.drafts.extend(of("drafts").filter_map(|(k, t)| Some((k, rune::TextEdit::new(t.as_str()?)))));
+        let list = |c: &Value| c.as_array().into_iter().flatten().map(Comment::from_kept).collect();
+        self.comments = of("said").map(|(k, c)| (k, list(&c))).collect();
+        self.gone = of("gone").filter_map(|(k, g)| Some((k, serde_json::from_value(g).ok()?))).collect();
+    }
+
+    fn to_keep(&self) -> Value {
         // an address given for one run isn't this window's own
         let at =
             if std::env::var_os("WISP_URL").is_some() { kept().get("at").cloned().unwrap_or(Value::Null) } else { json!(self.here.url) };
-        let v = json!({ "at": at, "dark": self.dark, "shut": self.nav.shut, "side": self.nav.w, "keys": self.keys });
-        std::thread::spawn(move || {
-            if let Some(d) = p.parent() {
-                let _ = std::fs::create_dir_all(d);
-            }
-            let _ = std::fs::write(p, v.to_string());
-        });
+        json!({ "at": at, "middle": self.middle(), "dark": self.dark, "shut": self.nav.shut, "side": self.nav.w, "keys": self.keys })
     }
 }
 

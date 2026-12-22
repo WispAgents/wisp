@@ -52,7 +52,7 @@ pub const KNOWN: [Known; 14] = [
     k(Do::Rename, "rename", "Rename", "r", true),
     k(Do::Menu, "menu", "Everything it can do", "m", true),
     k(Do::Panel, "panel", "Show or hide the panel", "]", true),
-    k(Do::Changes, "changes", "Changes", "d", true),
+    k(Do::Changes, "changes", "Review", "d", true),
     k(Do::Preview, "preview", "Preview", "v", true),
 ];
 
@@ -130,7 +130,7 @@ impl App {
             (Do::Menu, Some(id)) => self.open_task_menu(&id, "more", tx),
             (Do::Panel, Some(_)) => self.toggle_panel(),
             (Do::Changes, Some(id)) => {
-                if self.panel.tab == Some(Tab::Changes) {
+                if self.panel.tab == Some(Tab::Review) {
                     self.show(None);
                 } else {
                     self.task_do(&id, "changes", tx);

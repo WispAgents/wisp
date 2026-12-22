@@ -15,7 +15,7 @@ use wisp_view::sections::Section;
 use super::{COLUMN, Look, blocks, button, header, ic, icon_button, plus_minus, prompt, work};
 use crate::icons;
 use crate::link::For;
-use crate::panel::{Tab, can_ship};
+use crate::panel::can_ship;
 use crate::state::{App, Page, Turn};
 use crate::theme;
 
@@ -62,6 +62,9 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     let mid = col().grow(1.0).min_w(0.0).h_full().child(head).child(feed).child(prompt::view(app, Some(id), over, l));
     if l.phone || app.panel.tab.is_none() {
         return mid.w_full();
+    }
+    if super::panel::wide(app) {
+        return row().w_full().h_full().child(super::panel::view(app, id, room, l));
     }
     row().w_full().h_full().child(mid).child(super::panel::view(app, id, room, l))
 }
@@ -181,7 +184,7 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
     } else if working {
         acts.push(button("stop", "Stop", false, l).on_press(move |s: &mut App| s.stop(&idv)));
     } else if can_ship(t) {
-        acts.push(button("ship-it", "Ship it", true, l).on_press(|s: &mut App| s.show(Some(Tab::Ship))));
+        acts.push(button("ship-it", "Ship it", true, l).on_press(App::ship_sheet));
     }
     acts
 }
@@ -347,7 +350,7 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     }
     by.retain(|x| !x.is_empty());
     let plain = crate::suggest::decoded(&turn.prompt);
-    let (notes, words) = crate::preview::notes_in(&plain).unwrap_or((Vec::new(), &plain));
+    let (notes, words) = crate::review::comments_in(&plain).or_else(|| crate::preview::notes_in(&plain)).unwrap_or((Vec::new(), &plain));
     let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap().selectable(true).max_lines(14);
     let side = app.beside.as_ref().is_some_and(|b| b.t.task == id);
     let panel = if l.phone || side || app.panel.tab.is_none() { 0.0 } else { super::panel::width(app, l.width - l.side) };

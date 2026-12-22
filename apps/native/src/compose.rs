@@ -7,6 +7,7 @@ use wisp_view::model::{Transcript, s};
 use crate::clock::{self, Back};
 use crate::link::{Bytes, For, Link};
 use crate::preview::with_notes;
+use crate::review::with_comments;
 use crate::state::{App, Page, now_ms};
 
 /// Where a new task runs.
@@ -161,7 +162,7 @@ impl App {
             return;
         }
         let notes = if self.starts() { Vec::new() } else { self.notes().to_vec() };
-        if text.is_empty() && files.is_empty() && notes.is_empty() && (self.starts() || goal.is_none()) {
+        if text.is_empty() && files.is_empty() && notes.is_empty() && !self.commented() && (self.starts() || goal.is_none()) {
             return;
         }
         if files.is_empty() && notes.is_empty() && self.slash(&text) {
@@ -171,13 +172,18 @@ impl App {
         let mut files: Vec<Value> = files.into_iter().filter_map(|f| f.sent).collect();
         files.extend(notes.iter().filter_map(|p| p.shot.clone()));
         let app = self.address();
-        let text = with_notes(&notes, app.split('/').next().unwrap_or_default(), &text);
+        let said = if self.starts() { Vec::new() } else { self.comments.get(&key).cloned().unwrap_or_default() };
+        let text = with_comments(&said, &with_notes(&notes, app.split('/').next().unwrap_or_default(), &text));
         self.pop = None;
         let sent = if self.starts() { self.send_new(&text, goal, &files) } else { self.send_on(&key, &text, goal, &files) };
         if sent {
             self.drafts.insert(key.clone(), TextEdit::new(""));
             self.files.remove(&key);
             self.linked.remove(&key);
+            if !said.is_empty() {
+                self.comments.remove(&key);
+                self.relay();
+            }
             if self.pins.remove(&key).is_some() {
                 self.preview.pointing = false;
                 self.aim();

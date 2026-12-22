@@ -419,7 +419,7 @@ fn form(app: &App, f: &Form, l: &Look) -> El {
             .w_full()
             .on_edit_opt(move |s: &mut App| s.form.as_mut().map(of));
         if tall {
-            i = i.wrap().min_h(96.0).max_h(280.0);
+            i = super::tall(&format!("box-{k}"), 280.0, i.wrap().min_h(96.0));
         } else {
             i = i.on_submit(|s: &mut App, _: &mut rune::Tx| s.save_member());
         }

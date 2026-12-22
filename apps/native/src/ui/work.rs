@@ -171,6 +171,10 @@ pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
 
 /// The pull requests and runs in one line: the one most worth knowing, and what moves it on.
 pub fn ship_line(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
+    // Review says it whole, right beside
+    if !l.phone && app.panel.tab == Some(crate::panel::Tab::Review) {
+        return None;
+    }
     let items = ship_items(t);
     let first = items.first()?;
     let key = ("ship".to_owned(), 0);
@@ -225,7 +229,7 @@ fn item(it: &Item, i: usize, l: &Look) -> El {
     }
     let name = name
         .child(text(it.words.clone()).font(theme::ROW).color(if calm { l.t.mut_ } else { l.t.ink }).truncate())
-        .on_press(|s: &mut App| s.show(Some(Tab::Ship)));
+        .on_press(|s: &mut App| s.show(Some(Tab::Review)));
     row().key(format!("ship-{i}")).w_full().min_h(36.0).pl(12.0).pr(4.0).gap(10.0).center_y().child(name)
 }
 

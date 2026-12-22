@@ -50,7 +50,7 @@ fn typed(before: &str) -> Option<(char, usize, &str)> {
 }
 
 /// The files whose name or path holds `q`: names that start with it first, the shortest first.
-fn files<'a>(all: &'a [String], q: &str) -> Vec<&'a str> {
+pub fn files<'a>(all: &'a [String], q: &str) -> Vec<&'a str> {
     let q = q.to_lowercase();
     let mut got: Vec<(u8, &str)> = all
         .iter()

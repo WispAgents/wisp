@@ -141,7 +141,7 @@ fn file(n: usize, path: &str, change: &str, end: El, l: &Look) -> El {
     let mut r = row()
         .key(format!("f{n}"))
         .role("button")
-        .label(format!("Show {path} in Changes"))
+        .label(format!("Show {path} in Review"))
         .focusable(true)
         .w_full()
         .h(if l.phone { 40.0 } else { 28.0 })
@@ -187,7 +187,7 @@ pub fn changed(app: &App, turn: &Turn, l: &Look) -> El {
             .h(28.0)
             .center_y()
             .child(text(format!("{left} more")).font(theme::ROW).color(l.t.mut_))
-            .on_press(|s: &mut App| s.show(Some(crate::panel::Tab::Changes))),
+            .on_press(|s: &mut App| s.show(Some(crate::panel::Tab::Review))),
     )
 }
 
@@ -337,7 +337,13 @@ fn chart(b: &Value, c: El, l: &Look) -> El {
     }))
 }
 
-fn md(key: &'static str, body: &str, l: &Look) -> El {
+/// What somebody said beside the work: the size of the panel's own words.
+pub fn note(key: &'static str, body: &str, l: &Look) -> El {
+    let style = crate::reading(l.t.dark).body_font(theme::ROW);
+    Markdown::new(body.to_owned()).key(key).selectable(true).wrap_anywhere(true).style(style).build(&crate::kit(l.t.dark)).w_full()
+}
+
+pub fn md(key: &'static str, body: &str, l: &Look) -> El {
     Markdown::new(body.to_owned())
         .key(key)
         .selectable(true)
@@ -361,7 +367,7 @@ fn code(b: &Value, l: &Look) -> El {
     md("code", &format!("{fence}{lang}\n{}\n{fence}", body.trim_end()), l)
 }
 
-/// Rows of a diff shown in an answer; past them it's read in Changes.
+/// Rows of a diff shown in an answer; past them it's read in Review.
 const DIFF_ROWS: usize = 40;
 
 fn diff(app: &App, b: &Value, c: El, l: &Look) -> El {
@@ -395,12 +401,11 @@ fn diff(app: &App, b: &Value, c: El, l: &Look) -> El {
         return c.child(head);
     }
     let left = rows.len().saturating_sub(DIFF_ROWS);
-    let body =
-        col().key("diff").w_full().py(8.0).radius(12.0).fill(l.t.up).clip_rounded(12.0).children(
-            rows.into_iter().take(DIFF_ROWS).enumerate().map(|(n, (op, t))| super::panel::diff_line(op, &t, l).key(format!("d{n}"))),
-        );
+    let body = col().key("diff").w_full().py(8.0).radius(12.0).fill(l.t.up).clip_rounded(12.0).children(
+        rows.into_iter().take(DIFF_ROWS).enumerate().map(|(n, (op, t))| super::review::plain_row(op, file, &t, l).key(format!("d{n}"))),
+    );
     let c = c.child(head).child(body);
-    if left == 0 { c } else { c.child(words("left", format!("{left} more lines in Changes"), theme::SMALL, l.t.mut_)) }
+    if left == 0 { c } else { c.child(words("left", format!("{left} more lines in Review"), theme::SMALL, l.t.mut_)) }
 }
 
 fn commit(n: usize, x: &Value, l: &Look) -> El {

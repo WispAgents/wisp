@@ -113,24 +113,28 @@ fn empty(app: &App) -> bool {
     app.drafts.get(k).is_none_or(|d| d.text.trim().is_empty())
         && app.files.get(k).is_none_or(Vec::is_empty)
         && (app.starts() || app.notes().is_empty())
+        && !app.commented()
         && (app.starts() || app.extra.goal.as_ref().is_none_or(|g| g.text.trim().is_empty()))
 }
 
 fn field(app: &App, hint: &str, l: &Look) -> Option<El> {
     app.drafts.get(app.draft_key()).map(|d| {
-        text_input(d, theme::BODY)
-            .key("prompt")
-            .label(hint.to_owned())
-            .placeholder(hint.to_owned(), l.t.mut_)
-            .color(l.t.ink)
-            .w_full()
-            .wrap()
-            .min_h(24.0)
-            .max_h(200.0)
-            .on_edit_opt(|s: &mut App| s.draft())
-            .on_input_change(|s: &mut App, _: &mut rune::Tx| s.suggest())
-            .on_input_paste(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| s.pasted(c))
-            .on_submit(|s: &mut App, tx: &mut rune::Tx| s.send(tx))
+        super::tall(
+            "prompt-box",
+            200.0,
+            text_input(d, theme::BODY)
+                .key("prompt")
+                .label(hint.to_owned())
+                .placeholder(hint.to_owned(), l.t.mut_)
+                .color(l.t.ink)
+                .w_full()
+                .wrap()
+                .min_h(24.0)
+                .on_edit_opt(|s: &mut App| s.draft())
+                .on_input_change(|s: &mut App, _: &mut rune::Tx| s.suggest())
+                .on_input_paste(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| s.pasted(c))
+                .on_submit(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
+        )
     })
 }
 
@@ -190,19 +194,25 @@ pub fn small(app: &App, id: &str, l: &Look) -> El {
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .child(
-            text_input(d, theme::BODY)
-                .key("side-prompt")
-                .label("Ask or say something")
-                .placeholder("Ask or say something", l.t.mut_)
-                .color(l.t.ink)
-                .grow(1.0)
-                .min_w(0.0)
-                .wrap()
-                .min_h(24.0)
-                .max_h(160.0)
-                .py(4.0)
-                .on_edit_opt(move |s: &mut App| s.drafts.get_mut(&of))
-                .on_submit(|s: &mut App, _: &mut rune::Tx| s.send_beside()),
+            super::tall(
+                "side-in",
+                160.0,
+                text_input(d, theme::BODY)
+                    .key("side-prompt")
+                    .label("Ask or say something")
+                    .placeholder("Ask or say something", l.t.mut_)
+                    .color(l.t.ink)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .wrap()
+                    .min_h(24.0)
+                    .py(4.0)
+                    .on_edit_opt(move |s: &mut App| s.drafts.get_mut(&of))
+                    .on_submit(|s: &mut App, _: &mut rune::Tx| s.send_beside()),
+            )
+            .shrink_by(1.0)
+            .grow(1.0)
+            .min_w(0.0),
         )
         .child(send_button(stop, !ready, l).key("side-send").on_press(move |s: &mut App| if stop { s.stop(&me) } else { s.send_beside() }))
 }
@@ -288,6 +298,21 @@ fn with_it(app: &App, l: &Look) -> Vec<El> {
             );
         }
         v.push(r);
+    }
+    if app.commented() {
+        for (i, c) in app.comments.get(app.draft_key()).into_iter().flatten().enumerate() {
+            let c2 = c.clone();
+            let what = text(super::home::first_line(&c.note))
+                .key("say")
+                .role("button")
+                .focusable(true)
+                .help("Change it")
+                .font(theme::ROW)
+                .color(t.ink)
+                .truncate()
+                .on_press(move |s: &mut App, tx: &mut rune::Tx| s.back_to_comment(&c2, tx));
+            v.push(part(&format!("said-{i}"), &icons::PEN, &c.name(), what, move |s| s.drop_comment(i), l));
+        }
     }
     if let Some(g) = app.extra.goal.as_ref().filter(|g| !g.text.trim().is_empty()) {
         let judges = app.extra.judges.len();

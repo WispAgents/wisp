@@ -66,7 +66,11 @@ pub struct Sheet {
     /// words to copy or read, under the note
     pub code: String,
     pub send: Send,
+    /// something else it can do, beside its buttons
+    pub also: Option<(String, Does)>,
 }
+
+type Does = Rc<dyn Fn(&mut App)>;
 
 impl std::fmt::Debug for Sheet {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -129,6 +133,7 @@ impl Sheet {
             bad: String::new(),
             code: String::new(),
             send: Rc::new(send),
+            also: None,
         }
     }
     #[must_use]
@@ -145,6 +150,16 @@ impl Sheet {
     pub fn with(mut self, f: Field) -> Self {
         self.fields.push(f);
         self
+    }
+    #[must_use]
+    pub fn also(mut self, name: &str, does: impl Fn(&mut App) + 'static) -> Self {
+        self.also = Some((name.to_owned(), Rc::new(does)));
+        self
+    }
+    /// What's typed so far, whatever's missing.
+    #[must_use]
+    pub fn typed(&self) -> Value {
+        self.fields.iter().map(|f| (f.id.clone(), if f.kind == Kind::Switch { json!(f.on) } else { json!(f.text.text) })).collect()
     }
     #[must_use]
     pub fn danger(mut self) -> Self {

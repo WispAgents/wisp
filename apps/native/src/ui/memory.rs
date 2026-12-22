@@ -121,10 +121,11 @@ fn input(app: &App, key: &str, hint: &str, l: &Look, done: impl Fn(&mut App) + C
     let none = rune::TextEdit::new("");
     let e = app.typing.get(key).unwrap_or(&none);
     let k = key.to_owned();
-    el().grow(1.0).min_w(0.0).px(12.0).py(8.0).radius(8.0).fill(l.t.up).child(
+    el().grow(1.0).min_w(0.0).px(12.0).py(8.0).radius(8.0).fill(l.t.up).child(super::tall(
+        &format!("box-{key}"),
+        160.0,
         text_input(e, theme::ROW)
             .wrap()
-            .max_h(160.0)
             .key(format!("in-{key}"))
             .label(hint.to_owned())
             .placeholder(hint.to_owned(), l.t.mut_)
@@ -132,7 +133,7 @@ fn input(app: &App, key: &str, hint: &str, l: &Look, done: impl Fn(&mut App) + C
             .w_full()
             .on_edit(move |s: &mut App| s.typing.entry(k.clone()).or_insert_with(|| rune::TextEdit::new("")))
             .on_submit(move |s: &mut App, _: &mut rune::Tx| done(s)),
-    )
+    ))
 }
 
 fn one(app: &App, list: &List, i: usize, x: &str, l: &Look) -> El {

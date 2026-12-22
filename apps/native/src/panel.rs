@@ -1,18 +1,21 @@
-//! The panel beside a task: what changed in its files, and its pull requests and runs. Closed until asked for; read when
-//! it opens, and again when the task's files or its pull request move.
+//! The panel beside a task. Its first page is Review (ADR-0225): the pull request, what stands between it and its
+//! merge, and the files with what was said about their lines. Closed until asked for; read when it opens, and again when
+//! the task's files or its pull requests move.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use rune::TextEdit;
 use serde_json::{Value, json};
+use wisp_git_api::{FileDiff, Row};
 use wisp_view::model::s;
 
 use crate::link::For;
+use crate::review::{self, Comment, Facts, Step, Tone, Work, list, n, yes};
 use crate::state::App;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
-    Changes,
-    Ship,
+    Review,
     Preview,
     Shell,
     /// a side discussion
@@ -22,33 +25,67 @@ pub enum Tab {
 /// Rows the first read brings: past them a file comes without its rows, read when it's opened.
 const ROWS: u32 = 2_000;
 
-#[derive(Debug, Clone, Default)]
+/// A run of changed lines: one thing to stage or put back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hunk {
+    /// its rows in the file's own list
+    pub from: usize,
+    pub to: usize,
+    pub key: String,
+    /// where its change is
+    pub line: u32,
+    pub staged: bool,
+    pub unstaged: bool,
+}
+
+#[derive(Debug, Clone)]
 pub struct File {
-    pub path: String,
-    pub add: i64,
-    pub del: i64,
-    /// why there's nothing to show under it: a binary, a file with its secrets masked
-    pub note: &'static str,
-    /// its rows weren't sent yet
-    pub held: bool,
-    pub more: i64,
-    pub rows: Vec<Line>,
+    pub d: FileDiff,
+    pub hunks: Vec<Hunk>,
+    /// the edits wisp saw, not git's: nothing to stage or put back
+    pub seen: bool,
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct Line {
-    /// `+`, `-`, ` `, or `…` for unchanged lines left out
-    pub op: char,
-    pub text: String,
-}
-
-/// One row of the list as it's drawn: every row has its own height, so a list of any length scrolls the same.
+/// One row of the page as it's drawn; a list of any length only draws what's on screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum At {
+    /// the pull request and what's left
+    Top,
+    /// how many files, and what can be done to all of them
+    Files,
     Head(usize),
+    Hunk(usize, usize),
     Row(usize, usize),
+    /// lines left out
+    Rest(usize, usize),
+    /// something said on a line, by its place in `said`
+    Note(usize),
+    /// a comment of yours, by its place among those waiting
+    Mine(usize),
+    Write,
     Say(usize),
     Gap,
+}
+
+/// What a reviewer said on a file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Said {
+    pub file: String,
+    pub line: i64,
+    /// who, and what they said; nobody when `by` says it
+    pub words: Vec<(String, String)>,
+    pub by: String,
+    /// the finding itself, which can be fixed or dismissed
+    pub finding: Value,
+}
+
+#[derive(Debug)]
+pub struct Writing {
+    pub file: String,
+    /// it's on a line that went, by its old number
+    pub line: (bool, i64),
+    pub quote: String,
+    pub text: TextEdit,
 }
 
 #[derive(Debug, Default)]
@@ -56,115 +93,274 @@ pub struct Panel {
     pub tab: Option<Tab>,
     /// its width once dragged
     pub w: Option<f32>,
+    /// it takes the page
+    pub wide: bool,
     pub files: Option<Vec<File>>,
-    /// why there are none: the folder isn't a repo, or the wisp said no
+    /// why there are none: the folder is gone, or the wisp said no
     pub none: String,
+    /// the files that show their lines
     pub open: BTreeSet<String>,
     pub at: Vec<At>,
+    pub said: Vec<Said>,
+    /// the files you've read, as they were then
+    pub viewed: BTreeMap<String, u64>,
+    /// files with secrets, shown as they are
+    pub bare: BTreeSet<String>,
+    pub writing: Option<Writing>,
+    /// the pull requests in full, once GitHub answers; until then the task's row says what it knows
     pub prs: Option<Vec<Value>>,
-    /// a pull request not opened yet: its title and words, as wisp wrote them
-    pub draft: Option<Draft>,
-    /// what the files were like when last read (the row's counts and state): different means read again
+    pub pr: usize,
+    /// the lines that show more
+    pub more: BTreeSet<String>,
+    /// what's being asked now, by the line's id
+    pub asking: String,
+    /// a commit message being written
+    pub commit: Option<TextEdit>,
+    /// what each was like when last read: different means read again
     pub seen: Value,
-    pub busy: bool,
+    seen_prs: Value,
+    noted: Value,
+    busy: bool,
+    /// a file being read or changed, over the changes
+    pub file: Option<crate::files::Opened>,
+    /// the pull request whose files are on the page, when they aren't the folder's
+    of: String,
     /// the file an answer pointed at: it opens, first in the list, once the files are read
     pub want: String,
 }
 
-#[derive(Debug)]
-pub struct Draft {
-    pub title: rune::TextEdit,
-    pub body: rune::TextEdit,
-    pub branch: String,
-    pub base: String,
+fn hunks(d: &FileDiff) -> Vec<Hunk> {
+    let mut out: Vec<Hunk> = Vec::new();
+    let mut from = None;
+    let mut end = |from: usize, to: usize| {
+        let rows = &d.rows[from..to];
+        let at = rows.iter().find(|r| r.op != ' ').or_else(|| rows.first());
+        let st = d.hunk_stage.as_ref().and_then(|h| h.get(out.len()).copied());
+        out.push(Hunk {
+            from,
+            to,
+            key: wisp_git_core::hunks::hunk_key(rows),
+            line: at.and_then(|r| if r.op == '-' { r.a } else { r.b }).unwrap_or(1),
+            staged: st.map_or(d.staged == Some(true), |h| h.staged),
+            unstaged: st.map_or(d.unstaged == Some(true), |h| h.unstaged),
+        });
+    };
+    for (i, r) in d.rows.iter().enumerate() {
+        if r.op == '…' {
+            if let Some(f) = from.take() {
+                end(f, i);
+            }
+        } else if from.is_none() {
+            from = Some(i);
+        }
+    }
+    if let Some(f) = from {
+        end(f, d.rows.len());
+    }
+    out
 }
 
-fn n(v: &Value, k: &str) -> i64 {
-    v.get(k).and_then(Value::as_i64).unwrap_or(0)
-}
+impl File {
+    #[must_use]
+    pub fn new(d: FileDiff) -> Self {
+        Self { hunks: hunks(&d), d, seen: false }
+    }
 
-fn yes(v: &Value, k: &str) -> bool {
-    v.get(k).and_then(Value::as_bool) == Some(true)
-}
+    /// Different once its changes are: a file you read stays read until then.
+    #[must_use]
+    pub fn mark(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        (self.d.add, self.d.del, self.d.held).hash(&mut h);
+        self.hunks.iter().for_each(|x| x.key.hash(&mut h));
+        h.finish()
+    }
 
-fn file(v: &Value) -> File {
-    let rows = v.get("rows").and_then(Value::as_array).into_iter().flatten();
-    File {
-        path: s(v, "path").to_owned(),
-        add: n(v, "add"),
-        del: n(v, "del"),
-        note: if yes(v, "binary") {
-            "Not text"
-        } else if yes(v, "masked") {
-            "Secrets hidden"
+    /// Changes git hasn't committed.
+    #[must_use]
+    pub fn dirty(&self) -> bool {
+        self.d.staged == Some(true) || self.d.unstaged == Some(true)
+    }
+
+    /// Why there's nothing to show under it.
+    #[must_use]
+    pub fn why(&self) -> String {
+        if self.d.binary {
+            "Not text".to_owned()
+        } else if self.d.held {
+            "Reading it".to_owned()
+        } else if self.d.more > 0 {
+            format!("{} more lines, too many to show here", self.d.more)
+        } else if self.d.rows.is_empty() {
+            "Nothing in it changed, only its name or its rights".to_owned()
         } else {
-            ""
-        },
-        held: yes(v, "held"),
-        more: n(v, "more"),
-        rows: rows
-            .map(|r| {
-                let op = s(r, "op").chars().next().unwrap_or(' ');
-                let text = if op == '…' { format!("{} lines the same", n(r, "count")) } else { s(r, "text").replace('\t', "    ") };
-                Line { op, text }
-            })
-            .collect(),
+            String::new()
+        }
+    }
+}
+
+/// The line a row is, as comments name it: old lines by their old number.
+fn line_of(r: &Row) -> Option<(bool, i64)> {
+    match r.op {
+        '-' => r.a.map(|n| (true, i64::from(n))),
+        '…' => None,
+        _ => r.b.map(|n| (false, i64::from(n))),
     }
 }
 
 impl Panel {
-    /// The list again, after files came or one was folded.
-    fn lay(&mut self) {
-        self.at.clear();
-        for (i, f) in self.files.iter().flatten().enumerate() {
-            self.at.push(At::Head(i));
-            if !self.open.contains(&f.path) {
-                continue;
-            }
-            self.at.extend((0..f.rows.len()).map(|r| At::Row(i, r)));
-            if f.held || f.more > 0 || (f.rows.is_empty() && !f.note.is_empty()) {
-                self.at.push(At::Say(i));
-            }
-            self.at.push(At::Gap);
-        }
+    /// The same tab at the same width, with nothing read yet.
+    #[must_use]
+    pub fn next(&self) -> Self {
+        Self { tab: self.tab, w: self.w, wide: self.wide, ..Self::default() }
     }
 
-    fn files_came(&mut self, v: &Value) {
-        let Some(all) = v.pointer("/body/files").and_then(Value::as_array) else {
-            self.none = if v.is_null() { "This folder isn't a git repository.".to_owned() } else { String::new() };
-            self.files = Some(Vec::new());
-            self.lay();
-            return;
-        };
+    /// Which files show their lines from the start: a few whole, or the first of many.
+    fn first_open(&mut self) {
+        let files = self.files.iter().flatten();
+        let fits = |f: &&File| !f.d.binary && !f.d.held && !f.d.generated && f.d.rows.len() <= 300;
+        let noted: BTreeSet<&str> = self.said.iter().map(|x| x.file.as_str()).collect();
+        let all: Vec<&File> = files.collect();
+        let some = if all.len() <= 3 { 3 } else { 1 };
+        let mut open: BTreeSet<String> = all.iter().copied().filter(fits).take(some).map(|f| f.d.path.clone()).collect();
+        open.extend(all.iter().filter(|f| noted.contains(f.d.path.as_str())).map(|f| f.d.path.clone()));
+        self.open = open;
+    }
+
+    /// The page's rows again, after files came, one was folded or something was said.
+    fn lay(&mut self, mine: &[Comment]) {
+        let mut at = vec![At::Top];
+        if self.files.as_ref().is_some_and(|f| !f.is_empty()) {
+            at.push(At::Files);
+        }
+        for (i, f) in self.files.iter().flatten().enumerate() {
+            at.push(At::Head(i));
+            if !self.open.contains(&f.d.path) {
+                continue;
+            }
+            let here = |l: Option<(bool, i64)>, at: &mut Vec<At>| {
+                let same = |file: &str| file == f.d.path;
+                let on = |x: (bool, i64)| Some(x) == l;
+                at.extend(self.said.iter().enumerate().filter(|(_, x)| same(&x.file) && on((false, x.line))).map(|(k, _)| At::Note(k)));
+                at.extend(mine.iter().enumerate().filter(|(_, x)| same(&x.on) && x.line.is_some_and(on)).map(|(k, _)| At::Mine(k)));
+                if self.writing.as_ref().is_some_and(|w| same(&w.file) && on(w.line)) {
+                    at.push(At::Write);
+                }
+            };
+            // what's said on a line this diff doesn't show stands over it
+            let shown: BTreeSet<(bool, i64)> = f.d.rows.iter().filter_map(line_of).collect();
+            for (k, x) in self.said.iter().enumerate() {
+                if x.file == f.d.path && !shown.contains(&(false, x.line)) {
+                    at.push(At::Note(k));
+                }
+            }
+            let mut h = 0;
+            for (r, row) in f.d.rows.iter().enumerate() {
+                if row.op == '…' {
+                    // before a run it's the run's own row that says how many lines are left out
+                    if f.hunks.get(h).is_none_or(|x| x.from != r + 1) {
+                        at.push(At::Rest(i, r));
+                    }
+                    continue;
+                }
+                if f.hunks.get(h).is_some_and(|x| x.from == r) {
+                    if r > 0 || f.hunks.len() > 1 {
+                        at.push(At::Hunk(i, h));
+                    }
+                    h += 1;
+                }
+                at.push(At::Row(i, r));
+                here(line_of(row), &mut at);
+            }
+            if !f.why().is_empty() || f.d.masked || self.bare.contains(&f.d.path) {
+                at.push(At::Say(i));
+            }
+            at.push(At::Gap);
+        }
+        self.at = at;
+    }
+
+    fn files_came(&mut self, files: Vec<File>) {
         let first = self.files.is_none();
         self.none.clear();
-        let files: Vec<File> = all.iter().map(file).collect();
-        if first {
-            // a small change shows whole; a big one is a list of files to open
-            self.open = files.iter().filter(|f| !f.held && files.len() <= 12).map(|f| f.path.clone()).collect();
-        }
         self.files = Some(files);
-        self.lay();
+        if first {
+            self.first_open();
+        }
     }
 
     fn file_came(&mut self, v: &Value) {
-        let Some(one) = v.pointer("/body/files/0").map(file) else { return };
-        if let Some(f) = self.files.iter_mut().flatten().find(|f| f.path == one.path) {
-            *f = File { held: false, ..one };
+        let Some(one) = diffs(v).into_iter().next() else { return };
+        if let Some(f) = self.files.iter_mut().flatten().find(|f| f.d.path == one.d.path) {
+            *f = File { d: FileDiff { held: false, ..one.d }, ..one };
         }
-        self.lay();
+    }
+
+    #[must_use]
+    pub fn read(&self, f: &File) -> bool {
+        self.viewed.get(&f.d.path) == Some(&f.mark())
     }
 }
 
+/// The files of a `git.changes` answer.
+fn diffs(v: &Value) -> Vec<File> {
+    let one = |x: &Value| serde_json::from_value::<FileDiff>(x.clone()).ok().map(File::new);
+    v.pointer("/body/files").and_then(Value::as_array).into_iter().flatten().filter_map(one).collect()
+}
+
+static NONE_GONE: BTreeSet<String> = BTreeSet::new();
+static NOTHING: Value = Value::Null;
+
 impl App {
-    /// The open task's folder, and the ref its work left from.
+    /// The open task's own worktree, and the ref its work left from. A task that works in the project's folder has none:
+    /// what git says there is everybody's.
     pub fn work(&self) -> Option<(String, String)> {
-        let o = self.open.as_ref()?;
-        let session = o.session();
-        let tree = session.pointer("/ext/wisp.worktrees");
-        let of = |k: &str| tree.map(|t| s(t, k)).filter(|x| !x.is_empty()).map(str::to_owned);
-        let cwd = of("path").or_else(|| Some(s(&session, "cwd").to_owned())).filter(|c| !c.is_empty())?;
-        Some((cwd, of("baseRef").unwrap_or_else(|| "HEAD".to_owned())))
+        let session = self.open.as_ref()?.session();
+        let tree = session.pointer("/ext/wisp.worktrees")?;
+        let path = Some(s(tree, "path")).filter(|x| !x.is_empty())?;
+        let base = if s(tree, "baseRef").is_empty() { "HEAD" } else { s(tree, "baseRef") };
+        Some((path.to_owned(), base.to_owned()))
+    }
+
+    /// The pull request on the page: as GitHub has it, else as the task's row does.
+    pub fn pull(&self) -> Option<&Value> {
+        let row = self.task(self.draft_key()).and_then(|t| t.get("pr")).filter(|p| n(p, "number") > 0);
+        self.panel.prs.as_ref().and_then(|p| p.get(self.panel.pr).or_else(|| p.first())).or(row)
+    }
+
+    /// Who reviewed it, by name.
+    pub fn reviewer(&self) -> String {
+        let id = self.task(self.draft_key()).and_then(|t| t.pointer("/review/by/agent")).and_then(Value::as_str).unwrap_or_default();
+        if id.is_empty() { "Another agent".to_owned() } else { self.named(id, "").0 }
+    }
+
+    pub fn facts<'a>(&'a self, by: &'a str) -> Facts<'a> {
+        let tests = self.turns.iter().rev().flat_map(|t| t.blocks.iter().rev()).find(|b| s(b, "type") == "tests");
+        Facts {
+            task: self.task(self.draft_key()).unwrap_or(&NOTHING),
+            pr: self.pull(),
+            by,
+            gone: self.gone.get(self.draft_key()).unwrap_or(&NONE_GONE),
+            tests: tests.map(|b| (n(b, "passed"), n(b, "failed"))),
+        }
+    }
+
+    /// The task's work as the page's foot weighs it.
+    pub fn standing(&self) -> Work {
+        let t = self.task(self.draft_key()).unwrap_or(&NOTHING);
+        let ship = t.get("toShip").unwrap_or(&NOTHING);
+        let busy = s(t, "state") == "running";
+        let own = self.work().is_some() && self.panel.none.is_empty();
+        let read = self.panel.files.as_ref().filter(|f| own && self.panel.of.is_empty() && f.iter().all(|x| !x.seen));
+        Work {
+            own,
+            dirty: read.map_or_else(|| n(ship, "dirty"), |f| i64::try_from(f.iter().filter(|x| x.dirty()).count()).unwrap_or(0)),
+            ahead: n(ship, "ahead"),
+            unpushed: n(ship, "unpushed"),
+            busy,
+            asks: !busy && s(t, "agent") != "wisp",
+            single: self.panel.prs.as_ref().is_none_or(|p| p.len() < 2),
+        }
     }
 
     pub fn show(&mut self, tab: Option<Tab>) {
@@ -173,13 +369,17 @@ impl App {
             self.end_design();
         }
         self.panel.tab = tab;
+        if tab.is_none() {
+            self.panel.wide = false;
+        }
         self.panel.seen = Value::Null;
+        self.panel.seen_prs = Value::Null;
         self.read_panel();
     }
 
     /// The button in the header, and `]`: open where there's something to see, or put it away.
     pub fn toggle_panel(&mut self) {
-        self.show(if self.panel.tab.is_some() { None } else { Some(Tab::Changes) });
+        self.show(if self.panel.tab.is_some() { None } else { Some(Tab::Review) });
     }
 
     /// Asks again when what it shows has moved since; called after every batch of news.
@@ -189,89 +389,202 @@ impl App {
         let id = self.draft_key().to_owned();
         let Some(t) = self.task(&id) else { return };
         let get = |k: &str| t.get(k).cloned().unwrap_or(Value::Null);
-        let now = match tab {
-            Tab::Changes => json!(["c", get("changed"), get("state"), get("turnCount")]),
-            Tab::Ship => json!(["p", get("pr"), get("prs"), get("toShip")]),
-            Tab::Preview => json!(["v", crate::preview::row_of(t)]),
-            Tab::Shell | Tab::Side => return,
-        };
-        if self.panel.seen == now || self.panel.busy {
-            return;
-        }
         match tab {
             // its page and its app are asked about each time the row says something new, never waited for
             Tab::Preview => {
-                self.panel.seen = now;
-                return self.read_preview(&id);
+                let now = json!(["v", crate::preview::row_of(t)]);
+                if self.panel.seen != now {
+                    self.panel.seen = now;
+                    self.read_preview(&id);
+                }
             }
-            Tab::Shell | Tab::Side => return,
-            Tab::Changes => {
-                let Some((path, base)) = self.work() else { return };
-                self.on(&id).cmd("git.changes", json!({ "path": path, "base": base, "rowsMax": ROWS, "inline": true }), For::Files(id));
+            Tab::Shell | Tab::Side => {}
+            Tab::Review => {
+                let ship = t.get("toShip").cloned().unwrap_or(Value::Null);
+                let files = json!(["c", get("changed"), get("state"), get("turnCount"), ship, self.panel.pr]);
+                let prs = json!(["p", get("pr"), get("prs")]);
+                let noted = json!([get("review"), get("risk")]);
+                let any = ship_items(t).iter().any(|i| i.number > 0);
+                if self.panel.seen_prs != prs {
+                    self.panel.seen_prs = prs;
+                    if any {
+                        self.on(&id).cmd("ship.details", json!({ "session": id }), For::Prs(id.clone()));
+                    }
+                }
+                if self.panel.seen != files && !self.panel.busy {
+                    self.read_files(&id, files);
+                }
+                if self.panel.noted != noted {
+                    self.panel.noted = noted;
+                    self.relay();
+                }
             }
-            Tab::Ship if ship_items(t).is_empty() => {
-                self.on(&id).cmd("ship.view", json!({ "session": id }), For::Draft(id));
-            }
-            Tab::Ship => self.on(&id).cmd("ship.details", json!({ "session": id }), For::Prs(id)),
+        }
+    }
+
+    fn read_files(&mut self, id: &str, now: Value) {
+        // another of its pull requests: its files are GitHub's, the folder's are its first one's
+        let of = if self.panel.pr > 0 { self.pull().map_or_default(|p| s(p, "url").to_owned()) } else { String::new() };
+        if of != self.panel.of {
+            self.panel.files = None;
+            of.clone_into(&mut self.panel.of);
+        }
+        if !of.is_empty() {
+            self.on(id).cmd("ship.pr_diff", json!({ "session": id, "url": of }), For::Files(id.to_owned()));
+        } else if let Some((path, base)) = self.work() {
+            let bare: Vec<&String> = self.panel.bare.iter().collect();
+            let args = json!({ "path": path, "base": base, "rowsMax": ROWS, "inline": true, "reveal": bare });
+            self.on(id).cmd("git.changes", args, For::Files(id.to_owned()));
+        } else if self.open.as_ref().is_some_and(|o| !o.session().is_null()) {
+            let files = self.seen_files();
+            self.panel.seen = now;
+            self.panel.files_came(files);
+            self.want_file();
+            return self.relay();
+        } else {
+            return;
         }
         self.panel.busy = true;
         self.panel.seen = now;
     }
 
+    /// Without a worktree of its own: the edits wisp saw its agent make, file by file.
+    fn seen_files(&self) -> Vec<File> {
+        let mut out: Vec<File> = Vec::new();
+        let cwd = self.task(self.draft_key()).map_or("", |t| s(t, "cwd"));
+        for e in self.turns.iter().flat_map(crate::state::Turn::edited) {
+            let path = e.file.strip_prefix(cwd).filter(|_| !cwd.is_empty()).map_or(e.file.as_str(), |p| p.trim_start_matches('/'));
+            let status = match e.change {
+                "added" => 'A',
+                "deleted" => 'D',
+                _ => 'M',
+            };
+            let i = out.iter().position(|f| f.d.path == path).unwrap_or_else(|| {
+                out.push(File { seen: true, ..File::new(FileDiff::new(path, status)) });
+                out.len() - 1
+            });
+            let d = &mut out[i].d;
+            if !d.rows.is_empty() && !e.rows.is_empty() {
+                d.rows.push(Row::gap(0));
+            }
+            d.rows.extend(e.rows.iter().map(|(op, t)| Row { op: *op, text: Some(t.clone()), a: None, b: None, count: None }));
+            d.add += u32::try_from(e.count('+')).unwrap_or(0);
+            d.del += u32::try_from(e.count('-')).unwrap_or(0);
+        }
+        for f in &mut out {
+            f.hunks = hunks(&f.d);
+        }
+        out
+    }
+
+    /// What was said on its lines, worked out again, and the page's rows with it.
+    pub fn relay(&mut self) {
+        let by = self.reviewer();
+        let f = self.facts(&by);
+        let own = self.panel.of.is_empty();
+        let mut said: Vec<Said> = Vec::new();
+        for x in f.findings().into_iter().filter(|x| own && !s(x, "file").is_empty()) {
+            let whose = if yes(x, "unasked") { format!("{by}, not asked for") } else { by.clone() };
+            said.push(Said {
+                file: s(x, "file").to_owned(),
+                line: n(x, "line"),
+                words: vec![(String::new(), s(x, "text").to_owned())],
+                by: whose,
+                finding: x.clone(),
+            });
+        }
+        for t in f.pr.map_or_default(|p| review::talk(p).live) {
+            said.push(Said {
+                file: s(t, "path").to_owned(),
+                line: n(t, "line"),
+                words: list(t, "notes").map(|x| (s(x, "author").to_owned(), review::gist(s(x, "body")))).collect(),
+                by: String::new(),
+                finding: Value::Null,
+            });
+        }
+        if said != self.panel.said {
+            // a file somebody said something on opens the first time they do
+            for x in &said {
+                if !self.panel.said.iter().any(|o| o.file == x.file) {
+                    self.panel.open.insert(x.file.clone());
+                }
+            }
+            self.panel.said = said;
+        }
+        let none = Vec::new();
+        let mine = self.comments.get(self.draft_key()).unwrap_or(&none).clone();
+        self.panel.lay(&mine);
+    }
+
     pub fn panel_came(&mut self, why: For, r: Result<Value, String>) {
         let now = self.draft_key().to_owned();
         match why {
-            For::Files(id) | For::Prs(id) | For::Draft(id) if id != now => {}
-            For::Files(_) => {
+            For::Files(id) | For::Prs(id) if id != now => {}
+            For::Files(id) => {
                 self.panel.busy = false;
                 match r {
-                    Ok(v) => {
-                        self.panel.files_came(&v);
+                    // a pull request's own diff comes as git writes it
+                    Ok(Value::String(t)) => {
+                        let files = wisp_git_core::diff::parse_diff(&t).into_iter().map(|d| File { seen: true, ..File::new(d) });
+                        self.panel.files_came(files.collect());
                         self.want_file();
                     }
+                    Ok(v) if v.is_null() => {
+                        let files = self.seen_files();
+                        self.panel.files_came(files);
+                    }
+                    Ok(v) => {
+                        self.panel.files_came(diffs(&v));
+                        self.want_file();
+                    }
+                    // the folder went once the work was in: GitHub still has what it changed
                     Err(e) => {
-                        self.panel.files = Some(Vec::new());
-                        self.panel.none = e;
-                        self.panel.lay();
+                        if let Some(url) = self.pull().map(|p| s(p, "url").to_owned()).filter(|u| *u != self.panel.of && !u.is_empty()) {
+                            url.clone_into(&mut self.panel.of);
+                            self.on(&id).cmd("ship.pr_diff", json!({ "session": id, "url": url }), For::Files(id.clone()));
+                            self.panel.busy = true;
+                        } else {
+                            let files = self.seen_files();
+                            self.panel.none = if e.contains("no such folder") {
+                                "Its folder was cleaned up. Each answer still shows what it changed.".to_owned()
+                            } else {
+                                e
+                            };
+                            self.panel.files = Some(files);
+                        }
                     }
                 }
+                self.relay();
             }
             For::File(id) => {
                 if let (true, Ok(v)) = (id == now, r) {
                     self.panel.file_came(&v);
+                    self.relay();
                 }
             }
             For::Prs(_) => {
-                self.panel.busy = false;
-                match r {
-                    Ok(v) => self.panel.prs = v.as_array().cloned(),
-                    Err(e) => self.panel.none = e,
-                }
-            }
-            For::Draft(_) => {
-                self.panel.busy = false;
-                match r {
-                    Ok(v) if self.panel.draft.is_none() => {
-                        self.panel.draft = Some(Draft {
-                            title: rune::TextEdit::new(s(&v, "title")),
-                            body: rune::TextEdit::new(s(&v, "body")),
-                            branch: s(&v, "branch").to_owned(),
-                            base: s(&v, "base").to_owned(),
-                        });
-                    }
-                    Err(e) => self.panel.none = e,
-                    Ok(_) => {}
+                // GitHub out of reach: what the row knows stays on the page
+                if let Ok(v) = r {
+                    self.panel.prs = v.as_array().cloned();
+                    self.relay();
                 }
             }
             _ => {}
         }
     }
 
-    /// A file an answer names, opened in Changes.
+    /// Reads the files again, in place.
+    pub fn files_again(&mut self) {
+        self.panel.seen = Value::Null;
+        self.read_panel();
+    }
+
+    /// A file an answer names, opened in Review.
     pub fn show_file(&mut self, path: &str) {
         path.clone_into(&mut self.panel.want);
-        self.show(Some(Tab::Changes));
+        self.show(Some(Tab::Review));
         self.want_file();
+        self.relay();
     }
 
     fn want_file(&mut self) {
@@ -283,16 +596,16 @@ impl App {
             self.panel.want = want;
             return;
         };
-        let Some(i) =
-            files.iter().position(|f| f.path == want || f.path.ends_with(&format!("/{want}")) || want.ends_with(&format!("/{}", f.path)))
-        else {
-            self.panel.lay();
+        let same = |f: &File| {
+            let p = &f.d.path;
+            *p == want || p.ends_with(&format!("/{want}")) || want.ends_with(&format!("/{p}"))
+        };
+        let Some(i) = files.iter().position(same) else {
             return self.say("That file has no changes any more".to_owned());
         };
         let f = files.remove(i);
-        let shut = !self.panel.open.contains(&f.path);
+        let shut = !self.panel.open.contains(&f.d.path);
         files.insert(0, f);
-        self.panel.lay();
         if shut {
             self.fold_file(0);
         }
@@ -300,31 +613,403 @@ impl App {
 
     pub fn fold_file(&mut self, i: usize) {
         let Some(f) = self.panel.files.iter().flatten().nth(i) else { return };
-        let (path, held) = (f.path.clone(), f.held);
+        let (path, held, from) = (f.d.path.clone(), f.d.held, f.d.from.clone());
         if !self.panel.open.remove(&path) {
             self.panel.open.insert(path.clone());
             if held && let Some((dir, base)) = self.work() {
                 let id = self.draft_key().to_owned();
-                self.on(&id).cmd("git.changes", json!({ "path": dir, "base": base, "only": [path], "inline": true }), For::File(id));
+                let only: Vec<String> = std::iter::once(path).chain(from).collect();
+                self.on(&id).cmd("git.changes", json!({ "path": dir, "base": base, "only": only, "inline": true }), For::File(id));
             }
         }
-        self.panel.lay();
+        self.relay();
     }
 
-    pub fn open_pr(&mut self) {
-        let id = self.draft_key().to_owned();
-        let Some(d) = &self.panel.draft else { return };
-        let title = d.title.text.trim().to_owned();
-        if title.is_empty() || self.panel.busy {
-            return;
+    /// Every file open, or every one folded.
+    pub fn fold_all(&mut self) {
+        let can = |f: &File| !f.d.binary && !f.d.held && !f.d.generated;
+        let all: BTreeSet<String> = self.panel.files.iter().flatten().filter(|f| can(f)).map(|f| f.d.path.clone()).collect();
+        self.panel.open = if all.is_subset(&self.panel.open) { BTreeSet::new() } else { all };
+        self.relay();
+    }
+
+    /// Read: it folds until its changes do.
+    pub fn view_file(&mut self, i: usize) {
+        let Some(f) = self.panel.files.iter().flatten().nth(i) else { return };
+        let (path, mark, was) = (f.d.path.clone(), f.mark(), self.panel.read(f));
+        if was {
+            self.panel.viewed.remove(&path);
+            self.panel.open.insert(path);
+        } else {
+            self.panel.open.remove(&path);
+            self.panel.viewed.insert(path, mark);
         }
-        self.panel.busy = true;
-        self.on(&id).cmd("ship.ship", json!({ "session": id, "title": title, "body": d.body.text }), For::Shipped(id));
+        self.relay();
     }
 
+    /// Shows a file's secrets as they are, or hides them again.
+    pub fn bare_file(&mut self, path: &str) {
+        if !self.panel.bare.remove(path) {
+            self.panel.bare.insert(path.to_owned());
+        }
+        self.files_again();
+    }
+
+    pub fn stage_file(&mut self, path: &str, hunk: Option<usize>, back: bool) {
+        let Some((dir, base)) = self.work() else { return };
+        let mut args = json!({ "dir": dir, "base": base, "path": path, "unstage": back });
+        // it says so at once; git's own read comes after
+        if let Some(f) = self.panel.files.iter_mut().flatten().find(|f| f.d.path == path) {
+            for (i, h) in f.hunks.iter_mut().enumerate().filter(|(i, _)| hunk.is_none_or(|x| x == *i)) {
+                (h.staged, h.unstaged) = (!back, back);
+                if hunk == Some(i) {
+                    args["hunk"] = json!(i);
+                    args["key"] = json!(h.key);
+                }
+            }
+            f.d.staged = Some(if f.hunks.is_empty() { !back } else { f.hunks.iter().any(|h| h.staged) });
+            f.d.unstaged = Some(if f.hunks.is_empty() { back } else { f.hunks.iter().any(|h| h.unstaged) });
+        }
+        let id = self.draft_key().to_owned();
+        self.then(&id, "git.stage", args, |s, r| {
+            if let Err(e) = r {
+                s.say(e);
+            }
+            s.files_again();
+        });
+    }
+
+    /// Puts a file, or one run of its lines, back as it was before the task; Undo brings the work back.
+    pub fn revert(&mut self, path: &str, hunk: Option<usize>) {
+        let id = self.draft_key().to_owned();
+        let Some(f) = self.panel.files.iter().flatten().find(|f| f.d.path == path) else { return };
+        let key = hunk.and_then(|h| f.hunks.get(h)).map(|h| h.key.clone());
+        let (gone, from, path) = (f.d.status == 'D', f.d.from.clone().filter(|_| hunk.is_none()), path.to_owned());
+        if gone {
+            return self.revert_now(&id, path, hunk.zip(key), from, Some(Value::Null));
+        }
+        // read first, so Undo is exact; a file that can't be read as text has none
+        self.then(&id.clone(), "worktrees.source", json!({ "id": id, "path": path }), move |s, r| {
+            let before = r.ok().and_then(|v| v.get("text").cloned());
+            s.revert_now(&id, path, hunk.zip(key), from, before);
+        });
+    }
+
+    fn revert_now(&mut self, id: &str, path: String, hunk: Option<(usize, String)>, from: Option<String>, before: Option<Value>) {
+        let Some((dir, base)) = self.work() else { return };
+        let mut args = json!({ "dir": dir, "base": base, "path": path });
+        if let Some((i, key)) = hunk {
+            args["hunk"] = json!(i);
+            args["key"] = json!(key);
+        }
+        let me = id.to_owned();
+        self.then(id, "git.revert", args, move |s, r| {
+            s.files_again();
+            let v = match r {
+                Ok(v) => v,
+                Err(e) => return s.say(e),
+            };
+            let Some(before) = before else { return s.say("Put back".to_owned()) };
+            let hash = v.get("hash").cloned().unwrap_or(Value::Null);
+            s.undoable("Put back", move |s| {
+                let mut a = json!({ "dir": dir, "base": base, "path": path, "restore": before });
+                if !hash.is_null() {
+                    a["hash"] = hash.clone();
+                }
+                let again = |s: &mut Self, r: Result<Value, String>| {
+                    if let Err(e) = r {
+                        s.say(e);
+                    }
+                    s.files_again();
+                };
+                s.then(&me, "git.revert", a, again);
+                // a rename: the old name came back with the revert, and goes again
+                if let Some(old) = &from {
+                    s.then(&me, "git.revert", json!({ "dir": dir, "base": base, "path": old, "restore": Value::Null }), again);
+                }
+            });
+        });
+    }
+
+    /// Commits what's staged, or everything when nothing is.
+    pub fn commit(&mut self) {
+        let Some((dir, _)) = self.work() else { return };
+        let Some(m) = self.panel.commit.take() else { return };
+        let id = self.draft_key().to_owned();
+        let title = self.task(&id).map_or("", |t| s(t, "title"));
+        let words = if m.text.trim().is_empty() { title } else { m.text.trim() };
+        let all = !self.panel.files.iter().flatten().any(|f| f.d.staged == Some(true));
+        let args = json!({ "dir": dir, "message": words, "all": all });
+        "commit".clone_into(&mut self.panel.asking);
+        self.then(&id, "git.commit", args, move |s, r| {
+            s.panel.asking.clear();
+            match r {
+                Ok(v) => s.say(format!("Committed {}", wisp_view::model::s(&v, "sha"))),
+                Err(e) => {
+                    s.panel.commit = Some(m);
+                    s.say(e);
+                }
+            }
+            s.files_again();
+        });
+    }
+
+    // ---- comments ------------------------------------------------------------------------------------------------------
+
+    /// Starts writing on a line, or opens what you already said there.
+    pub fn write_on(&mut self, file: &str, line: (bool, i64), quote: &str, tx: &mut rune::Tx) {
+        let had = self.comments.get(self.draft_key()).into_iter().flatten().find(|c| c.on == file && c.line == Some(line));
+        let text = TextEdit::new(had.map_or("", |c| c.note.as_str()));
+        self.panel.writing = Some(Writing { file: file.to_owned(), line, quote: quote.to_owned(), text });
+        self.relay();
+        tx.focus_when_shown("comment", false);
+    }
+
+    pub fn keep_comment(&mut self) {
+        let Some(w) = self.panel.writing.take() else { return };
+        let note = w.text.text.trim().to_owned();
+        if !note.is_empty() {
+            let one = Comment { on: w.file, line: Some(w.line), quote: w.quote, note };
+            let list = self.comments.entry(self.draft_key().to_owned()).or_default();
+            match list.iter_mut().find(|c| c.on == one.on && c.line == one.line) {
+                Some(c) => *c = one,
+                None => list.push(one),
+            }
+            self.keep();
+        }
+        self.relay();
+    }
+
+    /// There's something you said on a line, waiting to go with your next message.
+    pub fn commented(&self) -> bool {
+        !self.starts() && self.comments.get(self.draft_key()).is_some_and(|c| !c.is_empty())
+    }
+
+    /// One that waits, opened where it was written.
+    pub fn back_to_comment(&mut self, c: &Comment, tx: &mut rune::Tx) {
+        let Some(line) = c.line else { return };
+        if self.panel.tab != Some(Tab::Review) {
+            self.show(Some(Tab::Review));
+        }
+        self.panel.file = None;
+        self.panel.open.insert(c.on.clone());
+        self.write_on(&c.on, line, &c.quote, tx);
+    }
+
+    pub fn drop_comment(&mut self, i: usize) {
+        let key = self.draft_key().to_owned();
+        let Some(l) = self.comments.get_mut(&key).filter(|l| i < l.len()) else { return };
+        let was = l.remove(i);
+        self.keep();
+        self.relay();
+        self.undoable("Comment removed", move |s| {
+            let l = s.comments.entry(key.clone()).or_default();
+            l.insert(i.min(l.len()), was.clone());
+            s.relay();
+        });
+    }
+
+    /// A finding you don't agree with: it goes, and a later review saying the same stays quiet.
+    pub fn dismiss(&mut self, f: &Value) {
+        let (id, key) = (self.draft_key().to_owned(), review::finding_key(f));
+        self.gone.entry(id.clone()).or_default().insert(key.clone());
+        self.keep();
+        self.relay();
+        self.undoable("Dismissed", move |s| {
+            if let Some(g) = s.gone.get_mut(&id) {
+                g.remove(&key);
+            }
+            s.keep();
+            s.relay();
+        });
+    }
+
+    // ---- asking the agent: always the reply box, never sent, so you look first ------------------------------------------
+
+    pub fn to_reply(&mut self, words: &str, tx: &mut rune::Tx) {
+        let was = self.draft().map_or_else(String::new, |d| d.text.trim_end().to_owned());
+        self.write(&if was.is_empty() { words.to_owned() } else { format!("{was}\n\n{words}") });
+        if self.narrow.get() {
+            self.show(None);
+        }
+        self.panel.wide = false;
+        tx.focus_when_shown("prompt", false);
+    }
+
+    /// A line's own button.
+    pub fn line_do(&mut self, l: &review::Line, tx: &mut rune::Tx) {
+        let id = self.draft_key().to_owned();
+        let by = self.reviewer();
+        let Some(p) = self.pull().cloned() else { return };
+        let number = n(&p, "number");
+        match l.act {
+            Some(review::Act::Check) => {
+                l.id.clone_into(&mut self.panel.asking);
+                let check = l.check.clone();
+                self.logs(&id, vec![s(&check, "url").to_owned()], move |s, logs| {
+                    s.filled(&review::check_text(&check, number, logs.first().map_or("", String::as_str)));
+                });
+            }
+            Some(review::Act::Findings) => {
+                let words = review::findings_text(&by, number, &self.facts(&by).findings());
+                self.to_reply(&words, tx);
+            }
+            Some(review::Act::Changes) => self.to_reply(&review::changes_text(&p), tx),
+            Some(review::Act::Conflict) => {
+                l.id.clone_into(&mut self.panel.asking);
+                self.then(&id.clone(), "ship.fix_conflicts", json!({ "session": id }), |s, r| s.asked_it(r, "Asked it to resolve them"));
+            }
+            Some(review::Act::Review) => {
+                l.id.clone_into(&mut self.panel.asking);
+                self.then(&id.clone(), "review.maybe", json!({ "id": id, "force": true }), |s, r| s.asked_it(r, ""));
+            }
+            None => {}
+        }
+    }
+
+    /// One finding, on its own.
+    pub fn fix_finding(&mut self, f: &Value, tx: &mut rune::Tx) {
+        let by = self.reviewer();
+        let words = review::findings_text(&by, self.pull().map_or(0, |p| n(p, "number")), &[f]);
+        self.to_reply(&words, tx);
+    }
+
+    fn asked_it(&mut self, r: Result<Value, String>, done: &str) {
+        self.panel.asking.clear();
+        match r {
+            Err(e) => self.say(e),
+            Ok(v) if !s(&v, "why").is_empty() => self.say(s(&v, "why").to_owned()),
+            Ok(_) if !done.is_empty() => self.say(done.to_owned()),
+            Ok(_) => {}
+        }
+    }
+
+    /// The words a check's log took a while to bring: in the box, unless you moved on to another task.
+    fn filled(&mut self, words: &str) {
+        self.panel.asking.clear();
+        let was = self.draft().map_or_else(String::new, |d| d.text.trim_end().to_owned());
+        self.write(&if was.is_empty() { words.to_owned() } else { format!("{was}\n\n{words}") });
+        self.panel.wide = false;
+        self.focus = Some("prompt");
+        if self.narrow.get() {
+            self.show(None);
+        }
+    }
+
+    /// The ends of these checks' logs, in order, one after the other.
+    fn logs(&mut self, id: &str, mut urls: Vec<String>, done: impl FnOnce(&mut Self, Vec<String>) + Send + 'static) {
+        type Done = Box<dyn FnOnce(&mut App, Vec<String>) + Send>;
+        fn step(s: &mut App, id: String, mut left: Vec<String>, mut got: Vec<String>, done: Done) {
+            let Some(url) = left.pop() else {
+                if s.draft_key() == id {
+                    done(s, got);
+                }
+                return;
+            };
+            s.then(&id.clone(), "ship.check_log", json!({ "session": id, "url": url }), move |s, r| {
+                got.push(r.ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default());
+                step(s, id, left, got, done);
+            });
+        }
+        urls.reverse();
+        step(self, id.to_owned(), urls, Vec::new(), Box::new(done));
+    }
+
+    /// What the foot offers.
+    pub fn next_step(&mut self, x: Step, tx: &mut rune::Tx) {
+        let id = self.draft_key().to_owned();
+        match x {
+            Step::Commit => {
+                self.panel.commit = Some(TextEdit::new(""));
+                tx.focus_when_shown("commit", false);
+            }
+            Step::Open | Step::Push => self.ship_sheet(tx),
+            Step::Merge => self.merge(&id),
+            Step::FixAll => {
+                let by = self.reviewer();
+                let f = self.facts(&by);
+                let urls = f.pr.map_or_default(|p| review::failing(p).iter().map(|c| s(c, "url").to_owned()).collect());
+                "all".clone_into(&mut self.panel.asking);
+                self.logs(&id, urls, |s, logs| {
+                    let by = s.reviewer();
+                    let words = review::all_text(&s.facts(&by), &logs);
+                    s.filled(&words);
+                });
+            }
+        }
+    }
+
+    pub fn pick_pr(&mut self, i: usize) {
+        self.panel.pr = i;
+        self.panel.files = None;
+        self.panel.more.clear();
+        self.relay();
+        self.read_panel();
+    }
+
+    /// Asks GitHub now.
+    pub fn check_now(&mut self) {
+        let id = self.draft_key().to_owned();
+        "now".clone_into(&mut self.panel.asking);
+        self.then(&id.clone(), "ship.refresh", json!({ "session": id }), |s, r| {
+            s.asked_it(r, "");
+            s.panel.seen_prs = Value::Null;
+            s.read_panel();
+        });
+    }
+
+    /// Asks, then merges: what's wrong with it is said first, and a branch whose rules hold it back is asked about again.
     pub fn merge(&mut self, id: &str) {
-        self.on(id).cmd("ship.merge", json!({ "session": id }), For::Said("Merged".to_owned()));
+        let Some(t) = self.task(id) else { return };
+        let p = t.get("pr").cloned().unwrap_or(Value::Null);
+        let (wait, fail) = (p.get("checks").map_or(0, |c| n(c, "pending")), p.get("checks").map_or(0, |c| n(c, "fail")));
+        let mut why = Vec::new();
+        if fail > 0 {
+            why.push(format!("{} failing.", review::count(fail, "check")));
+        }
+        if wait > 0 {
+            why.push(format!("{} still running.", review::count(wait, "check")));
+        }
+        if s(&p, "review") == "REVIEW_REQUIRED" {
+            why.push("Nobody has reviewed it yet.".to_owned());
+        }
+        let waiting = self.comments.get(id).map_or(0, Vec::len);
+        if waiting > 0 {
+            why.push(format!("You have {} you haven't sent.", review::count(i64::try_from(waiting).unwrap_or(0), "comment")));
+        }
+        let admin = !why.is_empty();
+        why.push(format!("It goes into {} as one commit, and its worktree is removed unless there's work left in it.", review::base(&p)));
+        let me = id.to_owned();
+        let go = if admin { "Merge anyway" } else { "Merge" };
+        self.sure(&format!("Merge #{}?", n(&p, "number")), &why.join(" "), go, move |s| s.merge_now(&me, admin));
+        if let Some(sheet) = self.sheet.as_mut() {
+            sheet.danger = admin;
+        }
+    }
+
+    fn merge_now(&mut self, id: &str, admin: bool) {
         self.say("Merging".to_owned());
+        let me = id.to_owned();
+        self.then(id, "ship.merge", json!({ "session": id, "admin": admin }), move |s, r| match r {
+            Ok(v) => {
+                let kept: Vec<&str> = list(&v, "kept").filter_map(Value::as_str).collect();
+                s.say(if kept.is_empty() { "Merged".to_owned() } else { format!("Merged. {}", kept.join(" ")) });
+                s.panel.seen_prs = Value::Null;
+                s.files_again();
+            }
+            Err(e) if !admin && e.contains("rules") => {
+                let me = me.clone();
+                s.sure(
+                    "Its branch has rules",
+                    &format!("{e} You can merge past them if you're allowed to."),
+                    "Merge past them",
+                    move |s| {
+                        s.merge_now(&me, true);
+                    },
+                );
+            }
+            Err(e) => s.say(e),
+        });
     }
 
     /// Asks the task's agent to fix what stops its pull request.
@@ -334,6 +1019,24 @@ impl App {
         } else {
             self.answer(id, None, &format!("Fix the failing checks on pull request #{number}, then push."));
         }
+    }
+}
+
+impl App {
+    /// Runs a command, then this with its answer.
+    pub fn then(&mut self, id: &str, cmd: &str, args: Value, f: impl FnOnce(&mut Self, Result<Value, String>) + Send + 'static) {
+        self.on(id).cmd(cmd, args, For::Then(crate::link::Then::new(f)));
+    }
+}
+
+/// The colour of a line's mark.
+#[must_use]
+pub fn tone(t: Tone) -> Stand {
+    match t {
+        Tone::Bad => Stand::Failed,
+        Tone::Warn => Stand::Conflict,
+        Tone::Wait => Stand::Open,
+        Tone::Good => Stand::Ready,
     }
 }
 
@@ -415,7 +1118,8 @@ pub fn can_ship(t: &Value) -> bool {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{At, Panel, Stand, can_ship, ship_items};
+    use super::{At, File, Panel, Said, Stand, can_ship, diffs, ship_items};
+    use crate::review::Comment;
 
     fn pr(n: i64, state: &str, pass: i64, fail: i64, pending: i64) -> Value {
         json!({ "number": n, "state": state, "url": format!("u{n}"), "base": "main", "checks": { "pass": pass, "fail": fail, "pending": pending } })
@@ -455,18 +1159,70 @@ mod tests {
         assert!(can_ship(&json!({ "toShip": { "ahead": 1 }, "pr": pr(1, "MERGED", 1, 0, 0) })), "work after a merge can go out too");
     }
 
+    fn git(path: &str, held: bool) -> Value {
+        let rows = json!([{ "op": " ", "text": "a", "a": 1, "b": 1 }, { "op": "-", "text": "b", "a": 2 }, { "op": "+", "text": "\tx", "b": 2 },
+            { "op": "…", "count": 9 }, { "op": "+", "text": "z", "b": 12 }]);
+        json!({ "path": path, "status": "M", "add": 2, "del": 1, "binary": false, "more": 0, "held": held, "staged": true, "unstaged": true,
+            "hunkStage": [{ "staged": true, "unstaged": false }, { "staged": false, "unstaged": true }], "rows": if held { json!([]) } else { rows } })
+    }
+
+    fn read(files: &[Value]) -> Vec<File> {
+        diffs(&json!({ "body": { "kind": "inline", "files": files } }))
+    }
+
     #[test]
-    fn a_file_shows_its_rows_once_open_and_says_what_it_holds_back() {
+    fn a_file_shows_its_runs_of_lines_and_what_was_said_under_the_line_it_is_about() {
         let mut p = Panel::default();
-        let f = |path: &str, held: bool| json!({ "path": path, "add": 1, "del": 0, "held": held, "rows": if held { json!([]) } else { json!([{ "op": "+", "text": "\tx" }, { "op": "…", "count": 9 }]) } });
-        p.files_came(&json!({ "body": { "kind": "inline", "files": [f("a", false), f("b", true)] } }));
-        assert_eq!(p.at, [At::Head(0), At::Row(0, 0), At::Row(0, 1), At::Gap, At::Head(1)]);
-        let rows = &p.files.as_ref().unwrap()[0].rows;
-        assert_eq!((rows[0].text.as_str(), rows[1].text.as_str()), ("    x", "9 lines the same"));
+        p.files_came(read(&[git("a", false), git("b", true)]));
+        let said = |line: i64| Said { file: "a".into(), line, words: Vec::new(), by: String::new(), finding: Value::Null };
+        p.said = vec![said(2), said(99)];
+        p.lay(&[Comment { on: "a".into(), line: Some((true, 2)), quote: String::new(), note: "why".into() }]);
+        assert_eq!(
+            p.at,
+            [
+                At::Top,
+                At::Files,
+                At::Head(0),
+                At::Note(1),
+                At::Hunk(0, 0),
+                At::Row(0, 0),
+                At::Row(0, 1),
+                At::Mine(0),
+                At::Row(0, 2),
+                At::Note(0),
+                At::Hunk(0, 1),
+                At::Row(0, 4),
+                At::Gap,
+                At::Head(1)
+            ]
+        );
+        let h = &p.files.as_ref().unwrap()[0].hunks;
+        assert_eq!((h[0].line, h[0].staged, h[0].unstaged), (2, true, false));
+        assert_eq!((h[1].line, h[1].staged, h[1].unstaged), (12, false, true));
         p.open.insert("b".to_owned());
-        p.file_came(&json!({ "body": { "files": [f("b", false)] } }));
-        assert_eq!(p.at.len(), 8, "b's rows came");
-        p.files_came(&Value::Null);
-        assert_eq!(p.none, "This folder isn't a git repository.");
+        p.file_came(&json!({ "body": { "files": [git("b", false)] } }));
+        assert!(!p.files.as_ref().unwrap()[1].d.held, "b's lines came");
+    }
+
+    #[test]
+    fn a_file_you_read_stays_read_until_it_changes() {
+        let mut p = Panel::default();
+        p.files_came(read(&[git("a", false)]));
+        let f = p.files.as_ref().unwrap()[0].clone();
+        p.viewed.insert("a".to_owned(), f.mark());
+        assert!(p.read(&f));
+        let mut x = git("a", false);
+        x["rows"][1]["text"] = json!("changed since");
+        assert!(!p.read(&read(&[x])[0]));
+    }
+
+    #[test]
+    fn many_files_open_one_and_a_few_open_whole() {
+        let mut p = Panel::default();
+        p.files_came(read(&[git("a", false), git("b", false)]));
+        assert_eq!(p.open.len(), 2);
+        let mut p = Panel::default();
+        p.files_came(read(&["a", "b", "c", "d", "e"].map(|x| git(x, false))));
+        assert_eq!(p.open.len(), 1);
     }
 }

@@ -31,9 +31,6 @@ pub enum For {
     Files(String),
     File(String),
     Prs(String),
-    Draft(String),
-    /// a pull request on its way out
-    Shipped(String),
     /// what the wisp found for this question (⌘K)
     Found(String),
     /// a crew member was changed, or came
@@ -51,7 +48,6 @@ pub enum For {
     Resume,
     /// a folder put back to before a message
     Restored,
-    Reverted,
     /// a task carried on in its own terminal here
     TakeOver(String),
     /// an answer on the side, and the files `@` can name
@@ -83,7 +79,38 @@ pub enum For {
         said: String,
         again: Vec<String>,
     },
+    /// what to do with it, said where it was asked
+    Then(Then),
     Other,
+}
+
+type Does = Box<dyn FnOnce(&mut crate::state::App, Result<Value, String>) + Send>;
+
+/// Something to do once, with an answer.
+#[derive(Clone)]
+pub struct Then(Arc<Mutex<Option<Does>>>);
+
+impl Then {
+    pub fn new(f: impl FnOnce(&mut crate::state::App, Result<Value, String>) + Send + 'static) -> Self {
+        Self(Arc::new(Mutex::new(Some(Box::new(f)))))
+    }
+
+    #[must_use]
+    pub fn take(&self) -> Option<Does> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+}
+
+impl std::fmt::Debug for Then {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Then")
+    }
+}
+
+impl PartialEq for Then {
+    fn eq(&self, o: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &o.0)
+    }
 }
 
 #[derive(Debug)]

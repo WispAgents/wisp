@@ -115,6 +115,10 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         .w_full()
         .gap(8.0)
         .center_y()
+        .children(s.also.as_ref().filter(|_| !s.busy && s.bad.is_empty()).map(|(name, does)| {
+            let does = does.clone();
+            act("sheet-also", name, l).ml(-9.0).on_press(move |s: &mut App| does(s))
+        }))
         .child(text(s.bad.clone()).key("sheet-bad").font(theme::ROW).color(l.t.bad).wrap().grow(1.0).min_w(0.0).max_lines(4))
         .children((!s.go.is_empty()).then(|| button("sheet-no", "Cancel", false, l).on_press(|s: &mut App| s.sheet = None)))
         .child(if s.go.is_empty() {
@@ -254,9 +258,13 @@ fn one(i: usize, f: &Field, l: &Look) -> El {
         .color(l.t.ink)
         .w_full()
         .on_edit_opt(move |s: &mut App| at(s, i).map(|f| &mut f.text));
-    t = if many { t.wrap().min_h(80.0).max_h(260.0) } else { t.single_line().on_submit(|s: &mut App, _: &mut rune::Tx| s.send_sheet()) };
+    t = if many { t.wrap().min_h(80.0) } else { t.single_line().on_submit(|s: &mut App, _: &mut rune::Tx| s.send_sheet()) };
     if f.kind == Kind::Secret {
         t = t.secure();
     }
-    c.child(el().w_full().px(12.0).py(9.0).radius(9.0).fill(l.t.up).child(t))
+    c.child(el().w_full().px(12.0).py(9.0).radius(9.0).fill(l.t.up).child(if many {
+        super::tall(&format!("box-{i}"), 260.0, t)
+    } else {
+        t
+    }))
 }

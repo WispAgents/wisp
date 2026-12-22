@@ -281,7 +281,7 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
             row().gap(8.0).child(button(&format!("merge-{id}"), "Merge", true, l).on_press(move |s: &mut App| s.merge(&a))).child(
                 button("look", "Look first", false, l).fill(l.t.line).on_press(move |s: &mut App| {
                     s.go(Page::Task(b.clone()));
-                    s.show(Some(Tab::Ship));
+                    s.show(Some(Tab::Review));
                 }),
             ),
         );

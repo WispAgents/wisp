@@ -88,11 +88,12 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         .gap(10.0)
         .radius(12.0)
         .fill(l.t.up)
-        .child(
+        .child(super::tall(
+            "cast-box",
+            160.0,
             text_input(e, theme::BODY)
                 .wrap()
                 .min_h(46.0)
-                .max_h(160.0)
                 .key("cast-in")
                 .label("What should wisp do?")
                 .placeholder("What should wisp do that it doesn't? An agent writes it as a plugin", l.t.mut_)
@@ -100,7 +101,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
                 .w_full()
                 .on_edit(|s: &mut App| s.typing.entry("cast".to_owned()).or_insert_with(|| rune::TextEdit::new("")))
                 .on_submit(|s: &mut App, _: &mut rune::Tx| s.cast()),
-        )
+        ))
         .child(row().w_full().justify_end().child(button("cast-go", "Write it", some, l).on_press(App::cast)));
     let mut out = vec![ask];
     if !some {

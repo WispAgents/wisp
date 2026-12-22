@@ -17,8 +17,6 @@ pub enum Ask {
     Delete(String),
     /// the files as they were before a message: its task and its turn
     Restore(String, String),
-    /// a file as it was before the task: its path
-    Revert(String),
     /// a crew member leaving
     Remove(String),
     /// the keys there are: nothing to answer
@@ -85,7 +83,7 @@ impl App {
             let list = others.iter().fold(PopupMenu::new(), |m, a| m.item(item(format!("agent-{}", a.id), &a.name)));
             m = m.submenu("Continue with", list);
         }
-        let show = PopupMenu::new().item(item("changes", "Changes")).item(item("shell", "Shell")).item(item("preview", "Preview"));
+        let show = PopupMenu::new().item(item("changes", "Review")).item(item("shell", "Shell")).item(item("preview", "Preview"));
         m = m.separator().submenu("Show", show);
         let mut copy = PopupMenu::new().item(item("copy-title", "Title")).item(item("copy-link", "Link"));
         if !s(t, "branch").is_empty() {
@@ -137,7 +135,7 @@ impl App {
             "changes" | "shell" | "preview" => {
                 self.go(Page::Task(id.to_owned()));
                 self.show(Some(match what {
-                    "changes" => Tab::Changes,
+                    "changes" => Tab::Review,
                     "shell" => Tab::Shell,
                     _ => Tab::Preview,
                 }));
@@ -263,11 +261,6 @@ impl App {
             Some(Ask::Restore(id, turn)) => {
                 self.on(&id).cmd("git.restoreTurn", json!({ "id": id, "turn": turn }), For::Restored);
             }
-            Some(Ask::Revert(path)) => {
-                let Some((dir, base)) = self.work() else { return };
-                let id = self.draft_key().to_owned();
-                self.on(&id).cmd("git.revert", json!({ "dir": dir, "base": base, "path": path }), For::Reverted);
-            }
             Some(Ask::Remove(id)) => {
                 self.link.cmd("crew.remove", json!({ "id": id }), For::CrewMoved);
                 self.crew.retain(|m| s(m, "id") != id);
@@ -325,18 +318,42 @@ impl App {
         } else {
             format!("{}/{path}", self.task(&id).map_or("", |t| s(t, "cwd")).trim_end_matches('/'))
         };
-        let mut m = PopupMenu::new().item(item("changes", "Show its changes")).item(item("mention", "Name it in your message")).separator();
+        let on = self.panel.files.iter().flatten().find(|f| f.d.path == path).filter(|_| self.panel.tab == Some(Tab::Review));
+        let mut m = PopupMenu::new();
+        if on.is_none() {
+            m = m.item(item("changes", "Show its changes"));
+        }
+        m = m.item(item("edit", "Read or edit it here")).item(item("mention", "Name it in your message")).separator();
         if self.is_here(&id) {
             m = m.item(item("open", "Open")).item(item("reveal", "Show in its folder")).separator();
         }
         m = m.item(item("copy", "Copy path"));
-        if self.panel.tab == Some(Tab::Changes) {
-            m = m.separator().item(item("revert", "Undo its changes…").destructive(true));
+        if let Some(f) = on.filter(|f| !f.seen) {
+            m = m.separator();
+            if f.d.unstaged == Some(true) {
+                m = m.item(item("stage", "Stage"));
+            }
+            if f.d.staged == Some(true) {
+                m = m.item(item("unstage", "Unstage"));
+            }
+            if f.d.masked || self.panel.bare.contains(path) {
+                m = m.item(item("bare", if f.d.masked { "Show its values" } else { "Hide its values" }));
+            }
+            let back = match f.d.status {
+                'A' => "Delete the file",
+                'D' => "Bring it back",
+                _ => "Put it back as it was",
+            };
+            m = m.item(item("revert", back).destructive(f.d.status != 'D'));
         }
         let path = path.to_owned();
         tx.popup_menu(m, at, move |s: &mut Self, picked, tx| match picked {
             Some("changes") => s.show_file(&path),
-            Some("revert") => s.ask = Some(Ask::Revert(path)),
+            Some("edit") => s.edit_file(&path, 0),
+            Some("stage") => s.stage_file(&path, None, false),
+            Some("unstage") => s.stage_file(&path, None, true),
+            Some("bare") => s.bare_file(&path),
+            Some("revert") => s.revert(&path, None),
             Some("mention") => {
                 if let Some(d) = s.draft() {
                     let gap = if d.text.is_empty() || d.text.ends_with(char::is_whitespace) { "" } else { " " };
@@ -353,18 +370,17 @@ impl App {
         });
     }
 
-    /// A changed line: what you'd say about it goes in your message.
-    pub fn line_menu(&self, path: &str, line: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
-        let m = PopupMenu::new().item(item("say", "Write about this line")).item(item("copy", "Copy line"));
-        let (path, line) = (path.to_owned(), line.trim().to_owned());
+    /// A changed line.
+    pub fn line_menu(&self, path: &str, line: (bool, i64), quote: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
+        let mut m = PopupMenu::new().item(item("say", "Comment on this line")).item(item("copy", "Copy line"));
+        if !line.0 {
+            m = m.item(item("edit", "Edit here"));
+        }
+        let (path, quote) = (path.to_owned(), quote.to_owned());
         tx.popup_menu(m, at, move |s: &mut Self, picked, tx| match picked {
-            Some("say") => {
-                let was = s.draft().map_or_else(String::new, |d| d.text.trim_end().to_owned());
-                let gap = if was.is_empty() { "" } else { "\n\n" };
-                s.write(&format!("{was}{gap}{path}: `{line}`\n"));
-                tx.focus("prompt", false);
-            }
-            Some("copy") => s.copied(line, "the line", tx),
+            Some("say") => s.write_on(&path, line, &quote, tx),
+            Some("copy") => s.copied(quote, "the line", tx),
+            Some("edit") => s.edit_file(&path, usize::try_from(line.1).unwrap_or(0)),
             _ => {}
         });
     }

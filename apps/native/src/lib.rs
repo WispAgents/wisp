@@ -9,6 +9,7 @@ pub mod crew;
 pub mod desk;
 pub mod edits;
 pub mod far;
+pub mod files;
 pub mod find;
 pub mod here;
 pub mod icons;
@@ -21,7 +22,9 @@ pub mod panel;
 pub mod pics;
 pub mod preview;
 pub mod projects;
+pub mod review;
 pub mod settings;
+pub mod ship;
 pub mod spirit;
 pub mod state;
 pub mod suggest;
@@ -122,6 +125,9 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Escape if s.login.is_some() => s.end_login(),
             Key::Escape if s.card == Some(ui::Card::Grid) => s.end_grid(),
             Key::Escape => (s.keys_of, s.card) = (None, None),
+            Key::Down if s.card == Some(ui::Card::Files) => s.move_hit(1),
+            Key::Up if s.card == Some(ui::Card::Files) => s.move_hit(-1),
+            Key::Enter if s.card == Some(ui::Card::Files) => s.pick_hit(s.hit),
             Key::Enter if !typing && s.sheet.is_some() && tx.focused().is_none() => s.send_sheet(),
             _ => return false,
         }
@@ -154,28 +160,50 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     match &e.key {
-        Key::Escape if s.zoom.is_some() => s.zoom = None,
-        Key::Escape if s.pop.is_some() => s.close_pop(),
-        Key::Escape if s.back.is_some() => s.back = None,
-        Key::Escape if s.designing() => s.end_design(),
-        Key::Escape if s.form.is_some() => s.form = None,
-        Key::Escape if s.panel.tab.is_some() => s.show(None),
-        Key::Escape if s.drawer => s.drawer = false,
-        Key::Escape if s.page != Page::Home => s.go(Page::Home),
-        Key::Text(t) if !e.mods.cmd && !typing => return s.press_key(t, tx),
-        _ => return false,
+        Key::Escape => escape(s),
+        Key::Text(t) if !e.mods.cmd && !typing => s.press_key(t, tx),
+        _ => false,
+    }
+}
+
+/// What Escape puts away: the smallest thing open, then the page itself.
+fn escape(s: &mut App) -> bool {
+    match () {
+        () if s.zoom.is_some() => s.zoom = None,
+        () if s.pop.is_some() => s.close_pop(),
+        () if s.back.is_some() => s.back = None,
+        () if s.designing() => s.end_design(),
+        () if s.form.is_some() => s.form = None,
+        () if s.panel.writing.is_some() => {
+            s.panel.writing = None;
+            s.relay();
+        }
+        () if s.panel.commit.is_some() => s.panel.commit = None,
+        () if s.panel.file.is_some() => s.close_file(),
+        () if s.panel.wide => s.panel.wide = false,
+        () if s.panel.tab.is_some() => s.show(None),
+        () if s.drawer => s.drawer = false,
+        () if s.page != Page::Home => s.go(Page::Home),
+        () => return false,
     }
     true
 }
 
 pub fn app() -> rune::App<App> {
-    rune::App::new(spec()).titlebar(rune::Titlebar::new(ui::BAR)).on_key_capture(on_key).on_ime(|s, i, tx| {
-        // dead keys and the input method, for the shell: a text field takes its own
-        let rune::Ime::Commit(t) = i else { return false };
-        let Some(key) = s.shell.as_ref().map(|t| t.key).filter(|_| tx.focused() == Some("screen")) else { return false };
-        s.type_in(key, t);
-        true
-    })
+    rune::App::new(spec())
+        .titlebar(rune::Titlebar::new(ui::BAR))
+        .on_key_capture(on_key)
+        .on_quit_request(|s, _| {
+            s.keep_now();
+            rune::QuitResponse::Quit
+        })
+        .on_ime(|s, i, tx| {
+            // dead keys and the input method, for the shell: a text field takes its own
+            let rune::Ime::Commit(t) = i else { return false };
+            let Some(key) = s.shell.as_ref().map(|t| t.key).filter(|_| tx.focused() == Some("screen")) else { return false };
+            s.type_in(key, t);
+            true
+        })
 }
 
 fn spec() -> AppSpec<App> {
@@ -197,6 +225,15 @@ fn spec() -> AppSpec<App> {
         poll: Some(|s, _, tx| {
             if let Some(url) = s.visit.take() {
                 let _ = tx.open_url(&url);
+            }
+            if let Some(key) = s.focus.take() {
+                tx.focus_when_shown(key, false);
+            }
+            if let Some((key, y)) = s.glide.take() {
+                tx.scroll_to_instant(key, 0.0, y);
+            }
+            if let Some(key) = s.reveal.take() {
+                tx.scroll_into_view(key);
             }
             if let Some(words) = s.clip.take() {
                 tx.copy(words);

@@ -9,6 +9,7 @@ mod computers;
 mod connect;
 pub mod crew;
 pub mod desk;
+pub mod file;
 pub mod find;
 pub mod here;
 pub mod home;
@@ -22,6 +23,7 @@ pub mod pics;
 mod plugins;
 pub mod preview;
 pub mod prompt;
+pub mod review;
 pub mod settings;
 pub mod shell;
 pub mod side;
@@ -88,6 +90,8 @@ pub enum Card {
     Registry,
     /// a grid's sign-in, waiting for its page
     Grid,
+    /// the files of the task's folder
+    Files,
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -174,6 +178,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Some(Card::Dest) => root = root.child(computers::providers(app, &look)),
         Some(Card::Registry) => root = root.child(auto::registry(app, &look)),
         Some(Card::Grid) => root = root.child(cloud::waiting(app, &look)),
+        Some(Card::Files) => root = root.child(file::finder(app, &look)),
         None => {}
     }
     if let Some(k) = &app.keys_of {
@@ -325,6 +330,11 @@ pub fn mark(c: rune::Color) -> El {
 
 /// How long ago, as short as it gets: now, 4m, 3h, 2d.
 #[must_use]
+/// A box to type in that grows with its words up to `most`, then scrolls: a field alone would draw past its edge.
+pub fn tall(key: &str, most: f32, field: El) -> El {
+    col().key(key.to_owned()).w_full().max_h(most).shrink_by(0.0).scroll(rune::ScrollSpec::default()).child(field)
+}
+
 pub fn ago(at: i64) -> String {
     let m = (now_ms() - at).max(0) / 60_000;
     match m {
