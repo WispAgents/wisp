@@ -78,9 +78,13 @@ impl App {
 
     /// Posts what's due; on the window's own thread, once a frame that had news.
     pub fn post(&mut self) {
-        if let Some(id) = self.clicked.lock().ok().and_then(|mut c| c.pop()) {
+        if let Some(id) = self.clicked.lock().ok().filter(|_| self.loaded).and_then(|mut c| c.pop()) {
             rune_notify::bring_to_front();
             self.go(Page::Task(id));
+        }
+        // the main window says what's new, once
+        if self.solo {
+            return self.due.clear();
         }
         let count = if self.notify { u32::try_from(crate::ui::home::needs(self).len()).unwrap_or(0) } else { 0 };
         if count != self.badge {

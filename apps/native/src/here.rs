@@ -67,6 +67,9 @@ pub fn address(typed: &str) -> Option<String> {
     (ok && matches!(scheme, "http" | "https")).then(|| format!("{scheme}://{host}"))
 }
 
+/// Names the one task a window is for.
+pub const ONE: &str = "WISP_NATIVE_TASK";
+
 fn kept_in() -> Option<PathBuf> {
     let of = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     if let Some(dir) = of("WISP_NATIVE_HOME") {
@@ -232,6 +235,18 @@ impl App {
         }
     }
 
+    /// This task in a window of its own: another run of this app, so each has its own place and size.
+    pub fn own_window(&mut self, id: &str) {
+        let run = std::env::current_exe().and_then(|exe| {
+            std::process::Command::new(exe).env("WISP_URL", &self.here.url).env(ONE, id).stdin(std::process::Stdio::null()).spawn()
+        });
+        match run {
+            // waited for, so nothing of it is left once it's closed
+            Ok(mut c) => drop(std::thread::spawn(move || c.wait())),
+            Err(_) => self.say("The window couldn't open".to_owned()),
+        }
+    }
+
     /// Shows the wisp at `url` in this window. What was typed here and what this app started stay.
     pub fn connect(&mut self, url: &str) {
         self.link.close();
@@ -266,12 +281,18 @@ impl App {
 
     /// Remembers this window's own things.
     pub fn keep(&self) {
+        if self.solo {
+            return;
+        }
         let (v, at) = (self.to_keep(), KEPT.fetch_add(1, Relaxed));
         std::thread::spawn(move || put(&v, at));
     }
 
     /// The same before the window goes, when nothing after it may run.
     pub fn keep_now(&self) {
+        if self.solo {
+            return;
+        }
         put(&self.to_keep(), KEPT.fetch_add(1, Relaxed));
     }
 

@@ -87,8 +87,11 @@ impl App {
             if matches!(self.page, Page::Task(_)) && !self.narrow.get() {
                 m = m.item(item("beside", "Open beside this one"));
             }
-            m = m.separator();
         }
+        if !self.solo && !self.narrow.get() {
+            m = m.item(item("window", "Open in its own window"));
+        }
+        m = m.separator();
         if working {
             m = m.item(item("stop", "Stop"));
         }
@@ -204,6 +207,7 @@ impl App {
             }
             "hand" => self.hand_on(id, None, None, tx),
             "beside" => self.open_beside(id),
+            "window" => self.own_window(id),
             "save" => self.save_in_repo(id),
             "stop" => self.ask_stop(id),
             "settle" => self.settle(id),

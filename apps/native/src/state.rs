@@ -398,6 +398,8 @@ pub struct App {
     pub mic: bool,
     /// who cleans what was said (`agent` or `agent:model`): empty, it stays as said
     pub cleans: String,
+    /// a window of its own for one task: what it's like isn't remembered
+    pub solo: bool,
     /// when Home last asked what plans have left, and the ones put away with their reset
     pub spared: (i64, Vec<(String, i64)>),
     /// a dictation going on
@@ -477,6 +479,12 @@ impl App {
         me.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         me.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
         me.nav.w = kept.get("side").and_then(Value::as_i64);
+        if let Some(id) = std::env::var(crate::here::ONE).ok().filter(|x| !x.is_empty()) {
+            (me.solo, me.nav.shut) = (true, true);
+            if let Ok(mut c) = me.clicked.lock() {
+                c.push(id);
+            }
+        }
         me
     }
 
@@ -633,6 +641,7 @@ impl App {
             cleans: String::new(),
             voice: None,
             spared: (0, Vec::new()),
+            solo: false,
             nav: Nav::default(),
             dirty: Dirty::No,
         }
