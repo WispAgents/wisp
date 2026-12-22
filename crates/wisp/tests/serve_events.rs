@@ -281,12 +281,20 @@ async fn mcp_events_webhook_from_wisp_to_itself_fires_a_trigger() {
         task(&api, &dir, "fix the add bug").await;
         let fired = api.cmd("events.tail", json!({ "type": "trigger.fired" })).await;
         if fired.as_array().is_some_and(|l| l.iter().any(|e| e["data"]["trigger"] == "hooked" && e["data"]["on"] == "mcp.event")) {
-            // by webhook: wisp's server holds the subscription to wisp's own route, and has delivered to it
-            let hooks = api.cmd("events.webhooks", json!({})).await;
-            let h = hooks
-                .as_array()
-                .and_then(|l| l.iter().find(|h| h["name"] == "task.finished").cloned())
-                .unwrap_or_else(|| panic!("{hooks}"));
+            // by webhook: wisp's server holds the subscription to wisp's own route, and has delivered to it. The trigger
+            // fires while the delivery is still being answered, and the delivery is stamped once it has been
+            let sent = Instant::now();
+            let (hooks, h) = loop {
+                let hooks = api.cmd("events.webhooks", json!({})).await;
+                let h = hooks
+                    .as_array()
+                    .and_then(|l| l.iter().find(|h| h["name"] == "task.finished").cloned())
+                    .unwrap_or_else(|| panic!("{hooks}"));
+                if h["lastDeliveryAt"].is_string() || sent.elapsed() > Duration::from_secs(10) {
+                    break (hooks, h);
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            };
             assert!(h["url"].as_str().is_some_and(|u| u.starts_with(&format!("http://127.0.0.1:{port}/api/connectors/events/"))), "{h}");
             assert!(h["lastDeliveryAt"].is_string() && h["active"] == true && h["lastError"].is_null(), "{h}");
             assert!(!hooks.to_string().contains("whsec_"), "secrets stay out");
