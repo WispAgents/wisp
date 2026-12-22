@@ -22,6 +22,9 @@ on a scratch wisp with fake agents, unless *Not tried* below says otherwise.
 - *Settle* takes the place of Done and Archive. The archive is still there for tasks that are in it.
 - One sidebar with projects; the state is the mark on each task, and Home sorts by what needs you.
 - The crew's map arranges itself; it isn't dragged into place.
+- No Ledger mode: there is one view of a task, and Settings has how much of the steps it shows.
+- A task waiting for its agent's limit to pass stands under Waiting, not under what needs you.
+- What an agent forgot when its conversation was shortened is said under that answer, and whole in Notes.
 - On Linux the Preview and My Stuff's apps open in the browser: a web view there needs GTK in the window's process.
 
 ## Not here
@@ -33,3 +36,6 @@ on a scratch wisp with fake agents, unless *Not tried* below says otherwise.
 ## Not tried
 
 Real microphone and speech engine, a real phone or simulator, signing in to a real account, a real GitHub merge.
+Pages drawn by a web view (Preview, My Stuff's apps, small apps) were tried in a real window at first; since then only what
+stands around them was seen, as pictures taken without a window can't show them. Opening an editor or a terminal, and the
+system's own dialog to choose a folder, put windows on the screen and were left out.

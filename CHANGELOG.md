@@ -27,6 +27,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A crew member can check every goal.** Making a goal's judges the ones for every goal was refused when one of
+  them was a crew member ("no agent named …"); a formula's `goals:` takes them too, by name.
+- **A workflow run without a name says what it is.** Its task was called "workflow (workflow)"; it's now its description,
+  or how many steps it has.
 - **Copilot no longer fills a cloud computer's disk.** Each new Copilot version unpacked another 330 MB into every box's
   home and never removed the old ones; the box and sandbox images now hold one unpacked copy. The grid's daily agent
   update also checks for free space first and keeps the current image when the disk is low.
