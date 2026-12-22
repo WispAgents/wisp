@@ -159,7 +159,7 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
 }
 
 /// This many helpers stand as rows; more are one line until you open it, so they never push the conversation away.
-const ROWS: usize = 2;
+const ROWS: usize = 1;
 /// The fold of a task's helpers among what's open on its page.
 const HELPERS: u64 = u64::MAX;
 
@@ -169,7 +169,7 @@ pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
     // a run shows its own steps
     let kids: Vec<(&String, &Value)> =
         app.kids.get(id)?.iter().filter_map(|k| Some((k, app.task(k)?))).filter(|(_, t)| !super::runs::is_step(t)).collect();
-    let c = col().key("helpers").w_full().mt(12.0);
+    let c = col().key("helpers").w_full();
     if kids.len() <= ROWS {
         return (!kids.is_empty()).then(|| c.children(kids.iter().map(|(k, t)| helper(k, t, l)).collect::<Vec<_>>()));
     }

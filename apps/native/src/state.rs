@@ -299,6 +299,10 @@ pub struct App {
     pub repo_q: TextEdit,
     /// a list over the prompt box was open the last time it looked
     pub popped: bool,
+    /// the computer a task's next message goes to, when that isn't the one it's on
+    pub moves: std::collections::HashMap<String, crate::compose::Place>,
+    /// whether messages to a working task wait their turn, for the ones where you said
+    pub queued: std::collections::HashMap<String, bool>,
     /// long lists shown to their end, by what they're called
     pub longer: std::collections::BTreeSet<String>,
     /// a box of its own over the page
@@ -634,6 +638,8 @@ impl App {
             whole: false,
             repo_q: TextEdit::new(""),
             popped: false,
+            moves: std::collections::HashMap::new(),
+            queued: std::collections::HashMap::new(),
             longer: std::collections::BTreeSet::new(),
             card: None,
             shown: None,
@@ -951,29 +957,35 @@ impl App {
         self.hear(news) || far || web || old || flip || late
     }
 
+    fn conn_is(&mut self, c: Conn) {
+        // asked each time it's back: what they say may have changed while it was away
+        if c == Conn::Live && self.conn != Conn::Live {
+            self.link.cmd("runtime.agents", json!({}), For::Agents);
+            self.link.cmd("settings.list", json!({}), For::Settings);
+            self.ask_declared("project");
+            self.follow(crate::boxes::TOPIC, "launches");
+            self.follow("plugin:wisp.telemetry:state", "ratings");
+            self.follow("machines", "computers");
+            self.follow("plugin:wisp.update:state", "update");
+            self.follow(crate::ui::ASKING, "pairs");
+            self.read("update", "update.view", json!({}));
+            self.link.cmd("crew.list", json!({}), For::Crew);
+            self.link.cmd("machines.list", json!({}), For::Machines);
+        }
+        if c != Conn::Live && self.conn == Conn::Live {
+            self.went_quiet();
+        }
+        self.conn = c;
+    }
+
     pub fn hear(&mut self, news: Vec<News>) -> bool {
         let mut drew = !news.is_empty();
         let mut list = false;
         for n in news {
             match n {
                 News::Here(st) => self.here_is(st),
-                News::State(c) => {
-                    // asked each time it's back: what they say may have changed while it was away
-                    if c == Conn::Live && self.conn != Conn::Live {
-                        self.link.cmd("runtime.agents", json!({}), For::Agents);
-                        self.link.cmd("settings.list", json!({}), For::Settings);
-                        self.ask_declared("project");
-                        self.follow(crate::boxes::TOPIC, "launches");
-                        self.follow("plugin:wisp.telemetry:state", "ratings");
-                        self.follow("machines", "computers");
-                        self.follow("plugin:wisp.update:state", "update");
-                        self.follow(crate::ui::ASKING, "pairs");
-                        self.read("update", "update.view", json!({}));
-                        self.link.cmd("crew.list", json!({}), For::Crew);
-                        self.link.cmd("machines.list", json!({}), For::Machines);
-                    }
-                    self.conn = c;
-                }
+                News::Serves(pid, new) => self.serves(pid, new),
+                News::State(c) => self.conn_is(c),
                 News::Snapshot(topic, rows) => match topic.as_str() {
                     "list" => {
                         self.tasks.fold(Some(rows), Vec::new());

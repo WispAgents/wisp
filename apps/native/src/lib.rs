@@ -11,6 +11,7 @@ pub mod boxes;
 pub mod clock;
 pub mod compose;
 pub mod crew;
+pub mod crossing;
 pub mod desk;
 pub mod devices;
 pub mod edits;
@@ -341,6 +342,7 @@ pub fn app() -> rune::App<App> {
         .on_key_capture(on_key)
         .on_modifiers(flip::mods)
         .on_quit_request(|s, _| {
+            s.let_go();
             s.keep_now();
             rune::QuitResponse::Quit
         })

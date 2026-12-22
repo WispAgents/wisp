@@ -76,8 +76,10 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
             .child(icon_button("to-lead", &icons::BACK, "Back to the lead", l).on_press(move |s: &mut App| s.go(Page::Task(lead.clone()))))
             .child(head.shrink());
     }
-    let over: Vec<El> = work::now(t, doing(app), l)
+    // the feed says it handed work over; how those stand is over the box, in sight wherever you've scrolled to
+    let over: Vec<El> = work::helpers(app, id, l)
         .into_iter()
+        .chain(work::now(t, doing(app), l))
         .chain(super::ways::same_job(app, t, l))
         .chain(super::ways::overlaps(app, t, l))
         .chain(work::ship_line(app, id, t, l))
@@ -264,7 +266,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
             None => super::words("opening", "Opening", theme::BODY, l.t.mut_),
         });
     }
-    c = c.children(super::saved::offer(app, id, l)).children(runs).children(work::helpers(app, id, l)).children(proposals(app, id, l));
+    c = c.children(super::saved::offer(app, id, l)).children(runs).children(proposals(app, id, l));
     c = c.children(app.open_of(id).into_iter().flat_map(wisp_view::model::Transcript::btw).map(|x| aside(id, &x, l)));
     // an answered question can outlive its answer until the next one
     let working = app.task(id).is_some_and(|t| s(t, "state") == "running");
@@ -467,6 +469,8 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     for (i, b) in turn.blocks.iter().enumerate().filter(|(_, b)| !short && !again(b)) {
         let drawn = match s(b, "type") {
             "app" => blocks::small_app(id, turn, b, i, l),
+            // you steered it: that it left off what it was doing is what you asked for
+            "hero" if turn.status == "stopped" && steered(b) => continue,
             "hero" if turn.status == "error" => stopped(app, id, b, last, l),
             "blocked" => {
                 let own: Vec<Value> = b.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -502,6 +506,11 @@ fn stopped(app: &App, id: &str, b: &Value, last: bool, l: &Look) -> El {
     let (font, ink) = if raw { (theme::CODE, l.t.mut_) } else { (theme::BODY, l.t.ink) };
     let c = col().key("stopped").w_full().mt(16.0).gap(5.0).child(super::words("title", title, theme::HEAD, l.t.ink));
     if said.is_empty() { c } else { c.child(super::words("said", said, font, ink)) }
+}
+
+/// The words a wisp puts on a turn that ended because you wrote to it.
+fn steered(b: &Value) -> bool {
+    s(b, "title") == "Interrupted" && s(b, "summary").starts_with("You sent a follow-up")
 }
 
 /// Whether a step's "Asked you: …" is the question that's open now.
@@ -570,6 +579,9 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     by.retain(|x| !x.is_empty());
     let plain = crate::suggest::decoded(&turn.prompt);
     let (notes, words) = crate::review::comments_in(&plain).or_else(|| crate::pins::notes_in(&plain)).unwrap_or((Vec::new(), &plain));
+    let from = crate::crossing::went_on_from(words);
+    let words = from.map_or(words, |x| x.0);
+    let from = from.map(|x| super::words("from", format!("Goes on from \"{}\", with what was said there", x.1), theme::SMALL, l.t.mut_));
     let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap_anywhere().selectable(true);
     let said = crate::seek::plain(words, l.t.dark).into_iter().fold(said, El::text_highlight);
     let most = bubble(app, id, l);
@@ -604,7 +616,8 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
                         .gap(6.0)
                         .children(notes.into_iter().enumerate().map(|(i, x)| note(i, &x, l)))
                         .children((!words.is_empty()).then_some(said))
-                        .children(more),
+                        .children(more)
+                        .children(from),
                 )
                 .on_hover_change(move |s: &mut App, inside: bool, _: &mut rune::Tx| {
                     if inside {

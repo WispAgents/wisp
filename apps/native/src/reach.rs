@@ -9,20 +9,20 @@ use crate::link::{For, Then};
 use crate::state::App;
 
 /// `dir` under `root` here, as it's called under `there`.
-fn moved(dir: &str, root: &str, there: &str) -> String {
+pub(crate) fn moved(dir: &str, root: &str, there: &str) -> String {
     let rest: Vec<&str> = dir.strip_prefix(root).unwrap_or_default().split(['/', '\\']).filter(|x| !x.is_empty()).collect();
     if rest.is_empty() { there.to_owned() } else { format!("{}/{}", there.trim_end_matches(['/', '\\']), rest.join("/")) }
 }
 
 /// A send on its way: its words, what it starts with, and the files that go along.
-struct Going {
-    text: String,
-    args: Value,
-    files: Vec<Value>,
-    place: Place,
-    extra: crate::compose::Extra,
-    anyway: bool,
-    n: u64,
+pub(crate) struct Going {
+    pub text: String,
+    pub args: Value,
+    pub files: Vec<Value>,
+    pub place: Place,
+    pub extra: crate::compose::Extra,
+    pub anyway: bool,
+    pub n: u64,
 }
 
 /// A project's remote is good for this long once fetched.
@@ -170,7 +170,7 @@ impl App {
     }
 
     /// The send as it was when you pressed it, in the folder that computer has now.
-    fn go_there(&mut self, cwd: &str, mut g: Going) {
+    pub(crate) fn go_there(&mut self, cwd: &str, mut g: Going) {
         g.args["cwd"] = json!(cwd);
         std::mem::swap(&mut self.place, &mut g.place);
         std::mem::swap(&mut self.extra, &mut g.extra);

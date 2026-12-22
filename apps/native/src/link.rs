@@ -117,6 +117,8 @@ impl PartialEq for Then {
 pub enum News {
     /// where the way to this wisp stands
     Here(crate::here::Stage),
+    /// the process that answers, and whether this app just started it
+    Serves(u64, bool),
     State(State),
     Snapshot(String, Vec<Row>),
     Ops(Vec<EntityOp>),

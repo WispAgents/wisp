@@ -40,7 +40,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
             _ => "What should get done?",
         },
         (_, true, _) => "Answer in your own words",
-        (_, _, true) if app.conf_is("runtime.followUp", "queue") => "Add something for when it finishes this",
+        (Some(id), _, true) if app.queues(id) => "Add something for when it finishes this",
         (_, _, true) => "Say something, it reads it now",
         _ => "Follow up",
     };
@@ -93,10 +93,14 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
                 l,
             )))
         }
-        Some(id) if app.machine_of(id).is_some() => {
-            Some(at.pl(16.0).gap(7.0).child(ic(&icons::CLOUD, 16.0, t.mut_)).child(text(place).font(theme::ROW).color(t.mut_).truncate()))
+        Some(id) => {
+            let to = app.goes_on(id);
+            let i = if to == Place::Here { &icons::PC } else { &icons::CLOUD };
+            let name = if app.crosses(id) { format!("Continues on {}", said_inside(&app.name_of(&to))) } else { place };
+            let c = at.child(picker("pick-place", (i, t.mut_), name, true, Pop::Place, l)).child(el().grow(1.0));
+            // while it works: into what it's doing now, or after it
+            Some(if working && !asked && !app.crosses(id) { c.child(steers(app, id, l)) } else { c })
         }
-        Some(_) => None,
     };
     // on a desktop Stop is in the header: once is enough
     let stop = working && empty && l.phone;
@@ -245,6 +249,45 @@ fn voice(app: &App, l: &Look) -> Option<El> {
             .child(say("Cleaning up".to_owned()))
             .child(press(&icons::X, "Keep it as you said it")),
     })
+}
+
+/// A computer's name inside a sentence.
+fn said_inside(name: &str) -> String {
+    if name == "This computer" { "this computer".to_owned() } else { name.to_owned() }
+}
+
+/// What a message does to a task that's working: two words, the one that holds is the darker.
+fn steers(app: &App, id: &str, l: &Look) -> El {
+    let queue = app.queues(id);
+    let one = |key: &'static str, name: &'static str, help: &'static str, q: bool| {
+        let (on, id) = (queue == q, id.to_owned());
+        row()
+            .key(key)
+            .role("radio")
+            .label(name)
+            .help(help)
+            .checked(on)
+            .focusable(true)
+            .h(if l.phone { 40.0 } else { 28.0 })
+            .px(9.0)
+            .center_y()
+            .radius(8.0)
+            .fill(if on { l.t.hov } else { rune::Color::TRANSPARENT })
+            .hover_fill(l.t.hov)
+            .child(text(name).font(if on { theme::ROW_B } else { theme::ROW }).color(if on { l.t.ink } else { l.t.mut_ }).nowrap())
+            .on_press(move |s: &mut App, tx: &mut rune::Tx| {
+                s.queued.insert(id.clone(), q);
+                tx.focus("prompt", false);
+            })
+    };
+    row()
+        .key("steers")
+        .role("radiogroup")
+        .label("What your message does while it works")
+        .shrink_by(0.0)
+        .gap(2.0)
+        .child(one("steer", "Steer", "It takes this in now, and goes on from there", false))
+        .child(one("queue", "Queue", "It reads this once it has finished what it's doing", true))
 }
 
 fn send_button(stop: bool, empty: bool, l: &Look) -> El {

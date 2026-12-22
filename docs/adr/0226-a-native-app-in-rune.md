@@ -37,6 +37,14 @@ order, and a turn's feed (`plugins/runtime/api`).
    and comes back with a message if the wisp refuses.
 7. **It ships beside today's apps**, built from source only, until it covers them. No release carries it yet.
 
+8. **The app starts a wisp when none answers**: the one beside it, else the one you installed. It remembers that this
+   wisp is its own (`serves` in `window.json`), brings it back when it stops (three times in ten minutes at most), and
+   on quit ends it only when no task works, asks or is scheduled and no crew member has a schedule. A wisp it didn't
+   start is never stopped.
+9. **A task goes on, on another computer, as a new task there**: that computer's own checkout of the same repository,
+   your message, and what was said so far. `machines.carry` isn't used, since a carried folder has no remote to open a
+   pull request on. Only pushed work comes along, and the agent there is told so.
+
 ## What it asked of the server
 
 Small and additive, so a released client is untouched: what a second run may change (`AgentStatus.variants`), why

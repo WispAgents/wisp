@@ -144,6 +144,8 @@ pub struct Sent {
     pub links: Vec<(String, String)>,
     pub extra: Extra,
     pub comments: Vec<crate::review::Comment>,
+    /// the computer it was to go to, when that isn't the task's own
+    pub to: Option<crate::compose::Place>,
     pub pins: Vec<crate::pins::Pin>,
 }
 
@@ -325,6 +327,9 @@ impl App {
         let Some(x) = self.past.took(n) else {
             return self.refused(if why == HOLD { "Your plan is near its limit".to_owned() } else { why });
         };
+        if let Some(p) = x.to.clone() {
+            self.moves.insert(x.key.clone(), p);
+        }
         let untouched = self.drafts.get(&x.key).is_none_or(|d| d.text.trim().is_empty());
         if untouched {
             let end = x.text.len();

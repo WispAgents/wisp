@@ -39,7 +39,7 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         Pop::Agent => agents(app, id, l),
         Pop::Mode => modes(app, id, l),
         Pop::Project => projects(app, l),
-        Pop::Place => places(app, l),
+        Pop::Place => id.map_or_else(|| places(app, l), |id| goes_on(app, id, l)),
         Pop::Plus => pluses(app, id, l),
         Pop::Team => super::team::view(app, l),
         Pop::Also => super::ways::also(app, l),
@@ -669,6 +669,31 @@ fn issues(app: &App, l: &Look) -> El {
         );
     }
     lines(rows)
+}
+
+/// Where an open task's next message goes.
+fn goes_on(app: &App, id: &str, l: &Look) -> El {
+    let (now, on) = (app.place_of(id), app.goes_on(id));
+    let mut rows = vec![head("Continue on", l)];
+    let far =
+        app.machines.iter().filter(|m| !crate::boxes::is_box(m)).map(|m| (Place::Far(s(m, "id").to_owned()), s(m, "state") == "online"));
+    for (i, (p, up)) in std::iter::once((Place::Here, true)).chain(far).enumerate() {
+        let says = match (p == now, up) {
+            (true, _) => "It's here now",
+            (_, true) => "From what's pushed, told what was said here",
+            _ => "Not connected, picking it tries again",
+        };
+        let (me, to) = (id.to_owned(), p.clone());
+        let icon = if p == Place::Here { &icons::PC } else { &icons::CLOUD };
+        rows.push(
+            with_icon((icon, l.t.mut_), option(&format!("goes-{i}"), &app.name_of(&p), Some(says), on == p, l))
+                .on_press(move |s: &mut App| s.move_to(&me, to.clone())),
+        );
+    }
+    col().w_full().child(lines(rows)).child(rule(l)).child(
+        foot("add-computer", &icons::PLUS, "Add a computer", l)
+            .on_press(|s: &mut App| s.go(Page::Settings(crate::settings::Part::Computers))),
+    )
 }
 
 /// Where a new task runs: here, one of your computers, or a sandbox.

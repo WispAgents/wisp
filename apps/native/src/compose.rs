@@ -97,6 +97,11 @@ impl App {
         }
     }
 
+    /// Whether a message sent while it works waits its turn, rather than steering it.
+    pub fn queues(&self, id: &str) -> bool {
+        self.queued.get(id).copied().unwrap_or_else(|| self.conf_is("runtime.followUp", "queue"))
+    }
+
     /// Whether the prompt box starts a new task, rather than carrying one on.
     pub fn starts(&self) -> bool {
         !matches!(self.page, Page::Task(_))
@@ -216,6 +221,7 @@ impl App {
             links: self.linked.get(&key).cloned().unwrap_or_default(),
             extra: self.extra.clone(),
             comments: said.clone(),
+            to: self.moves.get(&key).cloned(),
             pins: notes.clone(),
         });
         let new = !self.starts()
@@ -228,7 +234,8 @@ impl App {
         } else if self.starts() {
             self.send_new(&text, goal, &files)
         } else {
-            self.send_on(&key, &text, goal, &files)
+            // picked for another computer: it goes on there
+            if self.crosses(&key) { self.cross(&key, &text, &files) } else { self.send_on(&key, &text, goal, &files) }
         };
         if sent {
             if matches!(&self.page, crate::state::Page::Task(id) if *id == key) {
@@ -256,6 +263,10 @@ impl App {
         let words = crate::suggest::decoded(words).lines().next().unwrap_or_default().to_owned();
         let n = self.past.n;
         let key = self.past.sent.iter().find(|x| x.n == n).map_or_else(|| key.to_owned(), |x| x.key.clone());
+        // one send is one line, also when it takes a few steps to get there
+        if n > 0 && self.past.on_way.iter().any(|x| x.n == n) {
+            return;
+        }
         self.past.on_way.push(crate::launch::OnWay { n, key, at: now_ms(), words });
         self.link.wake_ms(crate::launch::MOMENT.unsigned_abs() + 20);
     }
@@ -437,8 +448,8 @@ impl App {
             self.on(id).cmd("later.add", a, For::Said(if remind { format!("You're reminded {when}") } else { format!("It goes {when}") }));
             return true;
         }
-        // whether it stops the work or waits for it is your setting's to say
-        let mut a = json!({ "id": id, "text": text });
+        // your pick for this task, else the setting's
+        let mut a = json!({ "id": id, "text": text, "queue": self.queues(id) });
         if self.past.anyway {
             a["confirmLimit"] = json!(true);
         }

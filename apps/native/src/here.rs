@@ -1,9 +1,8 @@
 //! Which wisp this window shows, and getting to it: the one on this computer is started when it isn't running, as the
 //! desktop app does; one on another computer is reached at its address. What this window remembers is kept beside.
 
-use std::io::Read;
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -32,9 +31,14 @@ pub enum Stage {
     Gone(String),
 }
 
-/// The wisp this app started. Its end of the pipe closes with this process, however that ends, and the wisp stops then
-/// (`WISP_EXIT_WITH_STDIN`).
-type Ours = Arc<Mutex<Option<(Child, Option<ChildStdin>)>>>;
+/// The wisp this app started. It isn't tied to this process: a window that closes or crashes mustn't take the agents
+/// with it. What stops it is `let_go`, when nothing is left to do.
+type Ours = Arc<Mutex<Option<Child>>>;
+
+/// How long a wisp that went quiet has to come back by itself (an update starts it again) before it's started anew.
+const BACK: Duration = Duration::from_secs(5);
+/// Started again this often in ten minutes, it's broken: that's said, not tried forever.
+const TRIES: usize = 3;
 
 pub struct Here {
     pub url: String,
@@ -42,12 +46,23 @@ pub struct Here {
     /// the address being typed
     pub at: TextEdit,
     ours: Ours,
+    /// the process of the wisp an app like this one started: this run's, or an earlier one's that was left working
+    pub pid: Option<u64>,
+    /// when it was last started again
+    again: Vec<Instant>,
 }
 
 impl Here {
     #[must_use]
     pub fn new(url: &str) -> Self {
-        Self { url: url.to_owned(), stage: Stage::Looking, at: TextEdit::new(short(url)), ours: Ours::default() }
+        Self {
+            url: url.to_owned(),
+            stage: Stage::Looking,
+            at: TextEdit::new(short(url)),
+            ours: Ours::default(),
+            pid: None,
+            again: Vec::new(),
+        }
     }
 }
 
@@ -116,7 +131,7 @@ pub fn kept() -> Value {
 }
 
 /// Asks a wisp whether it's there: `Ok` when it is, else why not.
-fn asks(agent: &ureq::Agent, url: &str) -> Result<(), Option<String>> {
+fn asks(agent: &ureq::Agent, url: &str) -> Result<Option<u64>, Option<String>> {
     let got = agent.get(format!("{url}/api/health")).call().map_err(|_| None)?;
     match got.status().as_u16() {
         401 | 403 => {
@@ -124,7 +139,11 @@ fn asks(agent: &ureq::Agent, url: &str) -> Result<(), Option<String>> {
         }
         200 => {
             let v: Value = got.into_body().read_json().unwrap_or(Value::Null);
-            if s(&v, "name") == "wisp" { Ok(()) } else { Err(Some("What answers there isn't a wisp.".to_owned())) }
+            if s(&v, "name") == "wisp" {
+                Ok(v.get("pid").and_then(Value::as_u64))
+            } else {
+                Err(Some("What answers there isn't a wisp.".to_owned()))
+            }
         }
         _ => Err(Some("What answers there isn't a wisp.".to_owned())),
     }
@@ -144,43 +163,59 @@ fn command() -> Command {
     }
     let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into());
     let mut c = Command::new(shell);
-    c.args(["-l", "-i", "-c", "exec wisp serve"]);
+    // the one that came with this app, else the one you installed
+    let own = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("wisp"))).filter(|p| p.is_file());
+    match own {
+        Some(p) => c.args(["-l", "-i", "-c", "exec \"$WISP_NATIVE_OWN\" serve"]).env("WISP_NATIVE_OWN", p),
+        None => c.args(["-l", "-i", "-c", "exec wisp serve"]),
+    };
     c
 }
 
+/// What the wisp this app started last says: in a file, as it may outlive the app that would read a pipe.
+fn log() -> Option<PathBuf> {
+    kept_in().map(|p| p.with_file_name("serve.log"))
+}
+
 fn start(ours: &Ours) -> Result<(), String> {
-    let mut child = command()
-        .env("WISP_EXIT_WITH_STDIN", "1")
-        .stdin(Stdio::piped())
+    let said = log().and_then(|p| {
+        std::fs::create_dir_all(p.parent()?).ok()?;
+        std::fs::File::create(p).ok()
+    });
+    let child = command()
+        .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::piped())
+        .stderr(said.map_or_else(Stdio::null, Stdio::from))
         .spawn()
         .map_err(|e| format!("wisp couldn't start: {e}"))?;
-    let pipe = child.stdin.take();
-    *ours.lock().unwrap_or_else(PoisonError::into_inner) = Some((child, pipe));
+    *ours.lock().unwrap_or_else(PoisonError::into_inner) = Some(child);
     Ok(())
 }
 
 /// Why the wisp this app started ended, or None while it runs.
-fn ended(ours: &Ours, said: &Mutex<String>) -> Option<String> {
+fn ended(ours: &Ours) -> Option<String> {
     let mut o = ours.lock().unwrap_or_else(PoisonError::into_inner);
-    let (child, _) = o.as_mut()?;
-    let code = child.try_wait().ok().flatten()?.code();
+    let code = o.as_mut()?.try_wait().ok().flatten()?.code();
     *o = None;
     if code == Some(127) {
         return Some("wisp isn't installed on this computer yet.".to_owned());
     }
-    let said = said.lock().unwrap_or_else(PoisonError::into_inner);
+    let said = log().and_then(|p| std::fs::read(p).ok()).map_or_else(String::new, |b| String::from_utf8_lossy(&b).into_owned());
     let last = said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("It said nothing.").trim();
     Some(format!("wisp stopped as it started. {last}"))
 }
 
 /// Finds the wisp at `url`, starting the one on this computer when `may`.
-fn look(url: &str, may: bool, ours: &Ours, tell: &dyn Fn(Stage)) {
+fn look(url: &str, may: bool, ours: &Ours, tell: &dyn Fn(Stage), whose: &dyn Fn(u64, bool)) {
     let agent: ureq::Agent =
         ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(4))).build().into();
     match asks(&agent, url) {
-        Ok(()) => return tell(Stage::Up),
+        Ok(pid) => {
+            if let Some(p) = pid {
+                whose(p, false);
+            }
+            return tell(Stage::Up);
+        }
         Err(Some(why)) => return tell(Stage::Gone(why)),
         Err(None) if !may => return tell(Stage::Gone(format!("Nothing answers at {}.", short(url)))),
         Err(None) => {}
@@ -189,29 +224,15 @@ fn look(url: &str, may: bool, ours: &Ours, tell: &dyn Fn(Stage)) {
     if let Err(e) = start(ours) {
         return tell(Stage::Gone(e));
     }
-    let said = Arc::new(Mutex::new(String::new()));
-    let err = ours.lock().unwrap_or_else(PoisonError::into_inner).as_mut().and_then(|c| c.0.stderr.take());
-    if let Some(mut err) = err {
-        // read for as long as it runs, or its pipe fills and it stops; only the end is kept
-        let said = said.clone();
-        std::thread::spawn(move || {
-            let mut b = [0_u8; 4096];
-            while let Ok(n @ 1..) = err.read(&mut b) {
-                let mut s = said.lock().unwrap_or_else(PoisonError::into_inner);
-                s.push_str(&String::from_utf8_lossy(&b[..n]));
-                if s.len() > 16_384 {
-                    let from = (s.len() - 4096..s.len()).find(|i| s.is_char_boundary(*i)).unwrap_or(0);
-                    s.drain(..from);
-                }
-            }
-        });
-    }
     let since = Instant::now();
     while since.elapsed() < COMING {
-        if asks(&agent, url).is_ok() {
+        if let Ok(pid) = asks(&agent, url) {
+            if let Some(p) = pid {
+                whose(p, true);
+            }
             return tell(Stage::Up);
         }
-        if let Some(why) = ended(ours, &said) {
+        if let Some(why) = ended(ours) {
             return tell(Stage::Gone(why));
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -219,13 +240,77 @@ fn look(url: &str, may: bool, ours: &Ours, tell: &dyn Fn(Stage)) {
     tell(Stage::Gone("wisp is taking too long to start.".to_owned()));
 }
 
+/// Whether a task of this computer still needs its wisp.
+fn needed(t: &Value) -> bool {
+    let far = !s(t, crate::far::FROM).is_empty();
+    let sec = wisp_view::sections::Section::of(t);
+    !far && (matches!(s(t, "state"), "running" | "starting" | "queued" | "waiting" | "asking")
+        || matches!(sec, wisp_view::sections::Section::Working | wisp_view::sections::Section::Scheduled))
+}
+
+/// Whether the wisp at this address is this app's to start and to stop: only the one on this computer.
+fn own(url: &str) -> bool {
+    std::env::var_os("WISP_NATIVE_SERVE").is_some() || (url == HOME && std::env::var_os("WISP_URL").is_none())
+}
+
+/// Asks a wisp to finish: it stops its agents, then itself.
+fn finish(pid: u64) {
+    if cfg!(windows) {
+        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    } else {
+        let _ = Command::new("/bin/kill").args(["-TERM", &pid.to_string()]).stderr(Stdio::null()).status();
+    }
+}
+
 impl App {
     /// Looks for its wisp without holding the window up.
     pub fn look_here(&mut self) {
         self.here.stage = Stage::Looking;
+        self.look_after(Duration::ZERO);
+    }
+
+    fn look_after(&self, wait: Duration) {
         let (url, ours, link) = (self.here.url.clone(), self.here.ours.clone(), self.link.clone());
-        let may = std::env::var_os("WISP_NATIVE_SERVE").is_some() || (url == HOME && std::env::var_os("WISP_URL").is_none());
-        std::thread::spawn(move || look(&url, may, &ours, &|st| link.tell(News::Here(st))));
+        let may = own(&url);
+        std::thread::spawn(move || {
+            std::thread::sleep(wait);
+            look(&url, may, &ours, &|st| link.tell(News::Here(st)), &|pid, new| link.tell(News::Serves(pid, new)));
+        });
+    }
+
+    /// The wisp that answers is this process. One this app started is remembered, so the next run knows it for its own.
+    pub fn serves(&mut self, pid: u64, new: bool) {
+        if !own(&self.here.url) {
+            return;
+        }
+        let mine = new || kept().get("serves").and_then(Value::as_u64) == Some(pid);
+        self.here.pid = mine.then_some(pid);
+        self.keep();
+    }
+
+    /// The line to the wisp went. One this app runs is started again if it doesn't come back by itself.
+    pub fn went_quiet(&mut self) {
+        if self.here.pid.is_none() || !own(&self.here.url) || self.here.stage != Stage::Up {
+            return;
+        }
+        self.here.again.retain(|t| t.elapsed() < Duration::from_secs(600));
+        if self.here.again.len() >= TRIES {
+            self.here.pid = None;
+            return self.say("wisp keeps stopping on this computer. Restart the app to try once more".to_owned());
+        }
+        self.here.again.push(Instant::now());
+        self.look_after(BACK);
+    }
+
+    /// The app closes. The wisp it started goes with it only when there's nothing left for it to do: an agent that
+    /// works, a question that's open, or a task that's due keeps it up, and the next window finds it there.
+    pub fn let_go(&mut self) {
+        let Some(pid) = self.here.pid.filter(|_| !self.solo) else { return };
+        // a crew member with a schedule or something to listen to works while nobody looks
+        let on_call = |m: &Value| !s(m, "cron").is_empty() || m.get("on").and_then(Value::as_array).is_some_and(|x| !x.is_empty());
+        if self.loaded && !self.tasks.rows.values().any(needed) && !self.crew.iter().any(on_call) {
+            finish(pid);
+        }
     }
 
     pub fn here_is(&mut self, st: Stage) {
@@ -235,6 +320,7 @@ impl App {
         if late {
             let url = self.here.url.clone();
             self.connect(&url);
+            self.here.stage = Stage::Up;
         }
     }
 
@@ -300,6 +386,11 @@ impl App {
         }
         let mut new = Self::at(url);
         new.here.ours = self.here.ours.clone();
+        // the same wisp, reached again: still this app's own
+        if url == self.here.url {
+            new.here.pid = self.here.pid;
+            new.here.again = std::mem::take(&mut self.here.again);
+        }
         new.here.stage = Stage::Looking;
         new.dark = self.dark;
         (new.size, new.spells) = (self.size, self.spells);
@@ -366,7 +457,7 @@ impl App {
         // an address given for one run isn't this window's own
         let at =
             if std::env::var_os("WISP_URL").is_some() { kept().get("at").cloned().unwrap_or(Value::Null) } else { json!(self.here.url) };
-        json!({ "at": at, "middle": self.middle(), "dark": self.dark, "spared": self.spared.1, "mic": self.mic, "size": self.size, "spells": self.spells, "places": self.spot.places(), "cleans": self.cleans, "shut": self.nav.shut, "side": self.nav.w, "folded": self.folded, "keys": self.keys, "lines": [self.stuff.lines, self.stuff.by_task, self.panel.look.sided, self.panel.look.quiet], "sent": self.past.prompts })
+        json!({ "at": at, "middle": self.middle(), "dark": self.dark, "spared": self.spared.1, "mic": self.mic, "size": self.size, "spells": self.spells, "places": self.spot.places(), "cleans": self.cleans, "shut": self.nav.shut, "side": self.nav.w, "folded": self.folded, "keys": self.keys, "lines": [self.stuff.lines, self.stuff.by_task, self.panel.look.sided, self.panel.look.quiet], "sent": self.past.prompts, "serves": self.here.pid })
     }
 }
 
@@ -379,6 +470,35 @@ impl Link {
 
 #[cfg(test)]
 mod tests {
+    /// Quitting ends an idle wisp this app started, and leaves one that works.
+    #[cfg(unix)]
+    #[test]
+    fn quitting_stops_its_wisp_only_when_nothing_works() {
+        let quit = |state: &str| {
+            let mut c = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+            let mut a = crate::state::App::at("http://127.0.0.1:9");
+            a.here.pid = Some(u64::from(c.id()));
+            a.loaded = true;
+            a.tasks.rows.insert("t".to_owned(), serde_json::json!({ "id": "t", "state": state }));
+            a.let_go();
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let gone = c.try_wait().unwrap().is_some();
+            let _ = c.kill();
+            let _ = c.wait();
+            gone
+        };
+        assert!(quit("done"));
+        assert!(!quit("running"));
+    }
+
+    #[test]
+    fn a_wisp_stays_up_for_work_and_not_for_what_is_done() {
+        let of = |v: serde_json::Value| super::needed(&v);
+        assert!(of(serde_json::json!({ "state": "running" })) && of(serde_json::json!({ "state": "waiting" })));
+        assert!(!of(serde_json::json!({ "state": "done" })) && !of(serde_json::json!({ "state": "review" })));
+        assert!(!of(serde_json::json!({ "state": "running", crate::far::FROM: "studio" })), "that's another computer's");
+    }
+
     use super::address;
 
     #[test]

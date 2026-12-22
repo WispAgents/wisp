@@ -11,7 +11,7 @@ use crate::link::{For, Link, News, Then};
 use crate::state::App;
 
 /// The key a row from another computer carries: that computer's id here.
-const FROM: &str = "fromComputer";
+pub(crate) const FROM: &str = "fromComputer";
 
 pub struct Far {
     pub link: Link,
@@ -115,15 +115,20 @@ impl App {
         self.link.cmd("machines.connect", json!({ "id": id }), For::Awake(id.clone()));
     }
 
-    /// Picks where the next task runs, waking that computer if it sleeps.
-    pub fn pick_place(&mut self, p: Place) {
-        self.pop = None;
-        if let Place::Far(id) = &p
+    /// A picked computer that sleeps is woken.
+    pub fn wake_place(&mut self, p: &Place) {
+        if let Place::Far(id) = p
             && self.machines.iter().any(|m| s(m, "id") == id && s(m, "state") != "online")
         {
             self.link.cmd("machines.connect", json!({ "id": id }), For::Awake(id.clone()));
             self.say(format!("Waking {}", self.place_name(id)));
         }
+    }
+
+    /// Picks where the next task runs, waking that computer if it sleeps.
+    pub fn pick_place(&mut self, p: Place) {
+        self.pop = None;
+        self.wake_place(&p);
         self.place = p;
         // the project you had stays, set up there on send if that computer hasn't it
         let has = self.projects().list.iter().any(|p| p.id == self.pick.project);
