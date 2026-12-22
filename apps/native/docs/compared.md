@@ -32,6 +32,12 @@ on a scratch wisp with fake agents, unless *Not tried* below says otherwise.
 | What | Why |
 |---|---|
 | A plugin's own UI (`plugins/*/ui`) | It's TypeScript for the browser; ADR-0226 leaves it open |
+| The switch that turns usage statistics off (F-upd-4) | Missed: to build |
+| The mark on a task a trigger or recipe started (F-task-13) | Missed: to build |
+| Your place in a task after a restart (F-task-17) | Kept in memory only: to build |
+| Text size (the browser's own zoom), spelling on a right click | Missed: to build |
+| Looking back now, by hand; deleting a grid account | Not found by a reviewer: to check, then build |
+| Swipes, camera, share sheet, notifications on a phone | With the phone apps |
 
 ## Not tried
 

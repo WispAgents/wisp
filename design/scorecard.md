@@ -157,6 +157,95 @@ at 1000px with the panel open, Save shown only when there's something to save, c
 | An iPhone app | Claude Code, Codex | Missing: the browser at your grid address | **A new product** (the tunnel is sshj, Java) |
 | Language intelligence (types, references, rename) | Cursor | Missing: *Open files in* your editor | **A new product: an IDE** |
 
+## The native app against six rivals, 2026-12-22
+
+One independent reviewer scored wisp's native app (`apps/native`, not the browser app) and its rivals on this grid and
+the 14 jobs, from pictures of the app, its source, and the rivals' docs that day. S seen, M measured, D from docs, J judged.
+**wisp is second: 121.5 against T3 Code's 125, level with Orca.** The top four are closer together than the error, so the
+order isn't firm. The rivals weren't run, and wisp's app only ran with fake agents.
+
+### Craft
+
+| Row | wisp native | Cursor 3 | Codex | Claude Code | opencode | Orca | T3 Code |
+|---|---|---|---|---|---|---|---|
+| 1 Primary text whole | **3.5** S | 3 J | 3 J | 3 J | **3.5** J | **3.5** J | **3.5** J |
+| 2 Nothing said twice | 3.5 S | 3.5 J | **4** J | 3.5 J | **4** J | 3 J | 3.5 J |
+| 3 Labels never cut to fragments | **4.5** S | 4 J | 4 J | 4 J | 4 J | 3.5 J | 4 J |
+| 4 Task state from the list | 3.5 S | 4 D | 4 D | 4 D | 3.5 J | **4.5** D | 4 D |
+| 5 One place says what needs you | **4.5** S | 3.5 D | 4 D | 3.5 D | 3 J | 4 D | 3.5 D |
+| 6 Actions feel instant | 4 D | 3.5 J | 3.5 J | 3.5 J | **4.5** J | 3.5 J | 4 J |
+| 7 Nothing jumps | **4** J | 3.5 J | **4** J | 3.5 J | **4** J | 3.5 J | **4** J |
+| 8 Loading never looks empty | **4** J | 3.5 J | **4** J | 3.5 J | **4** J | 3.5 J | **4** J |
+| 9 Calm | **4.5** M | 3.5 J | **4.5** J | 4 J | **4.5** J | 2.5 J | 4 J |
+| 10 One kit | **4.5** M | 3.5 J | 4 J | 4 J | 4 J | 3 J | 4 J |
+| 11 Same action, same name | **4** S | 3.5 J | 3.5 J | 3.5 J | **4** J | 3.5 J | **4** J |
+| 12 Keyboard for every core flow | 4 D | **4.5** D | **4.5** D | 4 D | 4 D | **4.5** D | **4.5** D |
+| 13 Accessibility | 3 M | 3.5 J | 3.5 J | 3.5 J | **4** D | 3.5 D | **4** D |
+| 14 Phones first-class (390 px) | 2.5 S | 4 D | 4 D | 4 D | 4 D | 3.5 D | **4.5** D |
+| 15 Light and dark | 4 M | **4.5** J | **4.5** J | 4 J | **4.5** J | 4 J | **4.5** J |
+| 16 Many tasks, compare runs | **4.5** S | 4 D | 3 D | 3.5 D | 3 J | 4 D | 3.5 D |
+| **Total /80** | **62.5** | **59.5** | **62** | **59** | **62.5** | **57.5** | **63.5** |
+
+### Jobs
+
+| Row | wisp native | Cursor 3 | Codex | Claude Code | opencode | Orca | T3 Code |
+|---|---|---|---|---|---|---|---|
+| 1 Start a task | **4.5** S | **4.5** D | **4.5** D | **4.5** D | 4 D | **4.5** D | **4.5** D |
+| 2 Run in parallel, isolated | 4.5 S | **5** D | 4.5 D | 4.5 D | 3.5 D | **5** D | 4.5 D |
+| 3 Watch progress | **4.5** S | 4 D | **4.5** D | **4.5** D | 4 D | **4.5** D | 4 D |
+| 4 Answer, approve | **4.5** S | 4 D | **4.5** D | 4 D | 4 D | 4 D | 4 D |
+| 5 Review changes | 4 S | 4.5 D | 4.5 D | 4.5 D | 3.5 D | **5** D | 4.5 D |
+| 6 Edit code | 3 D | **5** D | 3 D | 3 D | 2 J | 4.5 D | 3.5 D |
+| 7 Ship | 4 S | 4.5 D | 3.5 D | 4.5 D | 2 J | 4.5 D | **5** D |
+| 8 Recover, rerun | **4.5** S | 4 D | 3.5 D | **4.5** D | 4 D | **4.5** D | 4 D |
+| 9 Many harnesses and models | 4.5 D | 3.5 D | 1.5 D | 1.5 D | 4 D | **5** D | 4.5 D |
+| 10 Schedule, background | 4.5 S | **5** D | 4.5 D | 4.5 D | 3 D | 4.5 D | 4.5 D |
+| 11 Phone, remote | 3 S | 4.5 D | 4.5 D | 4.5 D | 4 D | 4 D | **5** D |
+| 12 Find past work | 4.5 S | 4.5 D | 4 D | 3 J | 3 J | **5** D | 4.5 D |
+| 13 Crew, delegation | **4.5** S | **4.5** D | 4 D | 4 D | 3 D | **4.5** D | 4 D |
+| 14 Cost and limits | 4.5 S | 3.5 D | 4 D | 4 D | 3.5 D | 4.5 D | **5** D |
+| **Total /70** | **59** | **61** | **55** | **55.5** | **47.5** | **64** | **61.5** |
+
+### Overall
+
+| Rank | Product | Craft /80 | Jobs /70 | Total /150 | Plausible range | Every cell at its end |
+|---|---|---|---|---|---|---|
+| 1 | T3 Code | 63.5 | 61.5 | **125** | 115 to 134 | 105 to 143 |
+| 2 | wisp native | 62.5 | 59 | **121.5** | 111 to 128.5 | 100.5 to 135.5 |
+| 2 | Orca | 57.5 | 64 | **121.5** | 111.5 to 130.5 | 101.5 to 139.5 |
+| 4 | Cursor 3 | 59.5 | 61 | **120.5** | 110.2 to 129.8 | 100 to 139 |
+| 5 | Codex | 62 | 55 | **117** | 106.8 to 126.8 | 96.5 to 136.5 |
+| 6 | Claude Code | 59 | 55.5 | **114.5** | 104 to 125 | 93.5 to 135.5 |
+| 7 | opencode | 62.5 | 47.5 | **110** | 98.5 to 120.8 | 87 to 131.5 |
+
+Band per cell: measured 0, seen and docs 0.5, judged 1, held inside 1 to 5. wisp's jobs get another 0.5 on the low side: the app is unreleased and was only used with fake agents. The plausible range is half the distance to the case where every cell errs the same way. That half is my choice, not a statistic.
+
+### Where the native app is behind
+
+| Row | wisp | Best | Behind | What it takes to be first |
+|---|---|---|---|---|
+| Craft 14 Phones first-class (390 px) | 2.5 | 4.5 (T3 Code) | 2 | Ship this app on iPhone and Android with push, swipe, share sheet and camera. Passing at 390 in a narrow window only gets it to 3. |
+| Jobs 6 Edit code | 3 | 5 (Cursor 3) | 2 | Completion, go to definition, errors in the margin, find and replace across files. That ties T3 or Orca, not Cursor. Not worth chasing to 5: a good Open in your editor is cheaper. |
+| Jobs 11 Phone, remote | 3 | 5 (T3 Code) | 2 | As craft row 14, plus push with the answer buttons in the notification. |
+| Craft 4 Task state from the list | 3.5 | 4.5 (Orca) | 1 | Give each state its own shape (question mark, check, cross, bar); make a task that asks "Keep going?" amber; bring back the recipe and trigger marks. |
+| Craft 13 Accessibility | 3 | 4 (opencode, T3 Code) | 1 | Darken light amber to 4.5 or better (about #8f5400); follow the system's reduced motion; text size with Cmd+plus and minus; one recorded VoiceOver pass per main flow. |
+| Jobs 5 Review changes | 4 | 5 (Orca) | 1 | Side-by-side diff with a switch, image diffs, ignore whitespace, a conflict view. All four: Orca has them. |
+| Jobs 7 Ship | 4 | 5 (T3 Code) | 1 | Prove merge, checks and conflict fixing against real GitHub from this app; wake the agent on review comments; hosts beyond GitHub. |
+| Craft 2 Nothing said twice | 3.5 | 4 (Codex, opencode) | 0.5 | Show the goal result once; put the member's name where the id is; say the Home count once, with what it counts. |
+| Craft 6 Actions feel instant | 4 | 4.5 (opencode) | 0.5 | Remove the 170 and 400 ms waits (act on the first key, or show the pending chord at once); Undo on Skip this run; publish the speed table from CI. |
+| Craft 12 Keyboard for every core flow | 4 | 4.5 (Cursor 3, Codex, Orca, T3 Code) | 0.5 | Rebindable keys, and no waits on single letters. |
+| Craft 15 Light and dark | 4 | 4.5 (Cursor 3, Codex, opencode, T3 Code) | 0.5 | The same amber fix; theme choice beyond two would only tie. |
+| Jobs 2 Run in parallel, isolated | 4.5 | 5 (Cursor 3, Orca) | 0.5 | Move a running task between this computer, another and the grid in one step, and show it working on a real second machine. |
+| Jobs 9 Many harnesses and models | 4.5 | 5 (Orca) | 0.5 | More agents set up in advance (Orca has about 30), or a run-any-CLI entry that needs no ACP. |
+| Jobs 10 Schedule, background | 4.5 | 5 (Cursor 3) | 0.5 | Runs that go on with the computer off, set up from this app in one step, tried with real GitHub, Slack and Linear events. |
+| Jobs 12 Find past work | 4.5 | 5 (Orca) | 0.5 | One search over every computer and every agent's own history, with the hit shown in its place and Resume beside it. |
+| Jobs 14 Cost and limits | 4.5 | 5 (T3 Code) | 0.5 | History from 24 hours to 90 days, custom prices, cost per provider and model, warnings before the limit. |
+
+Alone in first: Craft 3 Labels never cut to fragments; Craft 5 One place says what needs you; Craft 10 One kit; Craft 16 Many tasks, compare runs.
+
+Tied first: Craft 1 Primary text whole; Craft 7 Nothing jumps; Craft 8 Loading never looks empty; Craft 9 Calm; Craft 11 Same action, same name; Jobs 1 Start a task; Jobs 3 Watch progress; Jobs 4 Answer, approve; Jobs 8 Recover, rerun; Jobs 13 Crew, delegation.
+
+
 ## Where wisp stands, November 2026 (rounds 6 and 7)
 
 Round 5 measured 2 views per size. The judges asked for every page, every state of it, every modal,
