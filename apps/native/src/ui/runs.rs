@@ -214,7 +214,7 @@ pub fn run_name(run: &Value) -> &str {
 pub fn view(app: &App, id: &str, t: &Value, l: &Look) -> Vec<El> {
     let mut out = Vec::new();
     if let Some(f) = t.get("factory").filter(|f| f.is_object()) {
-        out.push(factory(id, f, l));
+        out.push(factory(app, id, f, l));
     }
     let runs: Vec<&Value> = list(t, "workflowRuns").collect();
     let n = runs.len();
@@ -401,7 +401,7 @@ fn one(on: &str, run: &str, x: &Value, all: &[&Value], l: &Look) -> El {
     )
 }
 
-fn factory(on: &str, f: &Value, l: &Look) -> El {
+fn factory(app: &App, on: &str, f: &Value, l: &Look) -> El {
     let live = matches!(s(f, "state"), "running" | "waiting");
     let mut bits = vec![said(s(f, "state")).to_owned()];
     if num(f, "round").unwrap_or(0) > 1 {
@@ -417,7 +417,9 @@ fn factory(on: &str, f: &Value, l: &Look) -> El {
         s.then(&why, "factory.why", json!({ "id": why }), |s, r| s.read_came(super::rounds::READ, r));
         s.card = Some(super::Card::Rounds);
     })];
-    if live {
+    // what it asks can be answered with it
+    let asked = app.open_of(on).and_then(wisp_view::model::Transcript::ask).is_some_and(|a| a.options.iter().any(|x| x == "Stop"));
+    if live && !(asked && s(f, "state") == "waiting") {
         end.push(
             act("factory-stop", "Stop", l)
                 .on_press(move |s: &mut App| s.on(&id).cmd("factory.stop", json!({ "id": id }), For::Said("Stopping".to_owned()))),

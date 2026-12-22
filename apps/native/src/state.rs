@@ -436,6 +436,8 @@ pub struct App {
     pub hover: Option<String>,
     pub toasts: Vec<crate::toasts::Toast>,
     pub toast_n: u64,
+    /// a field has the keyboard, so a letter is one of its words and not a key
+    pub typing_now: bool,
     /// the task whose use is being looked at
     pub used_of: String,
     /// words waiting to go on the clipboard
@@ -510,6 +512,12 @@ impl Turn {
     pub fn edited(&self) -> &[crate::edits::Edited] {
         self.edits.get_or_init(|| crate::edits::edited(&self.changes))
     }
+}
+
+/// What tasks share that stand in one line: a member's check-ins their title, the runs of one job their group.
+fn alike(t: &Value) -> Option<&str> {
+    let group = s(t, "groupId");
+    if group.is_empty() { Some(s(t, "title")).filter(|t| t.ends_with(" \u{b7} Check-in")) } else { Some(group) }
 }
 
 impl App {
@@ -714,6 +722,7 @@ impl App {
             hover: None,
             toasts: Vec::new(),
             toast_n: 0,
+            typing_now: false,
             used_of: String::new(),
             clip: None,
             drawer: false,
@@ -1363,12 +1372,13 @@ impl App {
         self.say(e);
     }
 
-    /// A member's check-ins are one line: the one that asks, else the first. The others follow it when it's opened.
+    /// A member's check-ins are one line, and so are the runs of one job: the one that asks, else the first. The others
+    /// follow it when it's opened.
     fn one_line_each(&mut self, project: &str, ids: Vec<String>) -> Vec<String> {
         let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for id in &ids {
-            if let Some(t) = self.task(id).map(|t| s(t, "title")).filter(|t| t.ends_with(" \u{b7} Check-in")) {
-                by.entry(t.to_owned()).or_default().push(id.clone());
+            if let Some(k) = self.task(id).and_then(alike) {
+                by.entry(k.to_owned()).or_default().push(id.clone());
             }
         }
         by.retain(|_, x| x.len() > 1);
@@ -1377,7 +1387,7 @@ impl App {
         }
         let mut out = Vec::with_capacity(ids.len());
         for id in ids {
-            let title = self.task(&id).map_or("", |t| s(t, "title")).to_owned();
+            let title = self.task(&id).and_then(alike).unwrap_or_default().to_owned();
             // its line stands where the first of them was
             if let Some(all) = by.get_mut(&title) {
                 if all.is_empty() {

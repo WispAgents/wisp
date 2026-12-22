@@ -411,6 +411,8 @@ fn spec() -> AppSpec<App> {
             s.app_here();
             let pressed = s.letter_due(tx);
             let moved = s.film_beat();
+            let typing = tx.text_focused();
+            let moved = std::mem::replace(&mut s.typing_now, typing) != typing || moved;
             let drew = s.poll() || pressed || moved;
             // after the answers are in
             let found = s.seek_late(tx);

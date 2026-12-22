@@ -1210,7 +1210,7 @@ pub fn can_ship(t: &Value) -> Option<String> {
         (_, "OPEN") => some("dirty") || some("unpushed"),
         _ => some("dirty") || some("ahead"),
     };
-    has.then(|| if s(pr, "state") == "OPEN" && !also { format!("Push to #{}", n(pr, "number")) } else { "Ship it".to_owned() })
+    has.then(|| if s(pr, "state") == "OPEN" && !also { format!("Push to #{}", n(pr, "number")) } else { "Open pull request".to_owned() })
 }
 
 #[cfg(test)]
@@ -1254,14 +1254,18 @@ mod tests {
     fn ship_it_is_offered_for_new_work_only() {
         let can = |t: Value| can_ship(&t).unwrap_or_default();
         assert_eq!(can(json!({})), "", "no branch of its own");
-        assert_eq!(can(json!({ "branch": "b" })), "Ship it", "not looked at yet");
+        assert_eq!(can(json!({ "branch": "b" })), "Open pull request", "not looked at yet");
         assert_eq!(can(json!({ "branch": "b", "state": "running" })), "");
-        assert_eq!(can(json!({ "branch": "b", "toShip": { "ahead": 1, "dirty": 0 } })), "Ship it");
+        assert_eq!(can(json!({ "branch": "b", "toShip": { "ahead": 1, "dirty": 0 } })), "Open pull request");
         assert_eq!(can(json!({ "branch": "b", "toShip": { "ahead": 0, "dirty": 0 } })), "");
         assert_eq!(can(json!({ "branch": "b", "toShip": { "ahead": 1 }, "pr": pr(1, "OPEN", 1, 0, 0) })), "", "it's all in there");
         assert_eq!(can(json!({ "branch": "b", "toShip": { "dirty": 1 }, "pr": pr(1, "OPEN", 1, 0, 0) })), "Push to #1");
         assert_eq!(can(json!({ "branch": "b", "toShip": { "ahead": 1 }, "pr": pr(1, "MERGED", 1, 0, 0) })), "", "merged");
-        assert_eq!(can(json!({ "branch": "b", "toShip": { "unpushed": 1 }, "pr": pr(1, "MERGED", 1, 0, 0) })), "Ship it", "work since");
+        assert_eq!(
+            can(json!({ "branch": "b", "toShip": { "unpushed": 1 }, "pr": pr(1, "MERGED", 1, 0, 0) })),
+            "Open pull request",
+            "work since"
+        );
         assert_eq!(can(json!({ "branch": "b", "toShip": { "repos": 2 }, "pr": pr(1, "OPEN", 1, 0, 0) })), "Push to #1");
     }
 

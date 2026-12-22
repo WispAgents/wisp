@@ -356,8 +356,11 @@ pub fn began(t: &serde_json::Value) -> Option<(&'static Icon, String)> {
 }
 
 /// How many check-ins stand behind this line, to press.
-fn others(id: &str, n: usize, open: bool, l: &Look) -> El {
-    let (id, says) = (id.to_owned(), if open { "Show one line".to_owned() } else { format!("Show all {n} check-ins") });
+fn others(id: &str, runs: bool, n: usize, open: bool, l: &Look) -> El {
+    let (id, says) = (
+        id.to_owned(),
+        if open { "Show one line".to_owned() } else { format!("Show all {n} {}", if runs { "runs" } else { "check-ins" }) },
+    );
     row()
         .key("same")
         .role("button")
@@ -444,16 +447,16 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
                 // runs of one job have one name: the agent tells them apart
                 .children(
-                    (!s(t, "groupId").is_empty())
+                    (!s(t, "groupId").is_empty() && app.same.get(id).is_none_or(|x| x.1))
                         .then(|| crate::logos::of(s(t, "agent"), &l.t))
                         .flatten()
                         .map(|x| super::ic(x.0, 13.0, x.1)),
                 )
-                .children(app.same.get(id).map(|(n, open, _)| others(id, *n, *open, l)))
+                .children(app.same.get(id).map(|(n, open, _)| others(id, !s(t, "groupId").is_empty(), *n, *open, l)))
                 .children(began(t).map(|(i, says)| ic(i, 13.0, l.t.mut_).key("began").label(says.clone()).help(says)))
                 .child(when(t, l));
             // why it stopped, and who does it where: more than one line holds
-            let says = [super::home::halted(app, t).unwrap_or_default(), super::home::by(app, id, t)];
+            let says = [super::home::failure(app, t).unwrap_or_default(), super::home::by(app, id, t)];
             r = r.help(says.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". "));
             if app.page == Page::Task(id.clone()) {
                 r = r.fill(l.t.hov);

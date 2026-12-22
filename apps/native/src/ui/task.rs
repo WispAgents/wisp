@@ -226,7 +226,9 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         if on {
             b = b.fill(l.t.up);
         }
-        acts.push(b.children(plus_minus(t, l)).child(ic(&icons::SIDE, 17.0, l.t.mut_)).on_press(App::toggle_panel));
+        // Review says it itself, right beside
+        let reviews = app.panel.tab == Some(crate::panel::Tab::Review);
+        acts.push(b.children(plus_minus(t, l).filter(|_| !reviews)).child(ic(&icons::SIDE, 17.0, l.t.mut_)).on_press(App::toggle_panel));
     }
     if !l.phone && !gone && super::preview::has_page(t) {
         acts.insert(0, super::preview::design_button(app.designing(), l));
@@ -275,7 +277,9 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
     c = c.children(app.open_of(id).into_iter().flat_map(wisp_view::model::Transcript::btw).map(|x| aside(id, &x, l)));
     // an answered question can outlive its answer until the next one
     let working = app.task(id).is_some_and(|t| s(t, "state") == "running");
-    if let Some(a) = app.open_of(id).and_then(wisp_view::model::Transcript::ask).filter(|_| !working) {
+    // nor is a task you settled waiting for you
+    let gone = app.task(id).is_some_and(put_away);
+    if let Some(a) = app.open_of(id).and_then(wisp_view::model::Transcript::ask).filter(|_| !working && !gone) {
         c = c.child(
             col()
                 .key("ask")

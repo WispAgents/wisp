@@ -106,7 +106,7 @@ pub const KNOWN: [Known; 23] = [
     k(Do::Panel, "panel", "Show or hide the panel", "]", true),
     k(Do::Changes, "changes", "Review", "d", true),
     k(Do::Preview, "preview", "Preview", "v", true),
-    k(Do::Ship, "ship", "Ship it", "s", true),
+    k(Do::Ship, "ship", "Open or push its pull request", "s", true),
     k(Do::Pr, "pr", "Open its pull request", "p", true),
     k(Do::Terminal, "terminal", "Take it over in a terminal", "t", true),
     k(Do::Again, "again", "Run it again", "R", true),

@@ -68,7 +68,7 @@ impl App {
     /// Opens at once; what would ship fills it in place.
     pub fn ship_sheet(&mut self, tx: &mut rune::Tx) {
         let id = self.draft_key().to_owned();
-        let mut wait = Sheet::new("Ship it", "Ship it", |_, _| {}).note("Reading what would go out");
+        let mut wait = Sheet::new("Pull request", "Open it", |_, _| {}).note("Reading what would go out");
         wait.busy = true;
         self.open_sheet(wait, tx);
         self.then(&id.clone(), "ship.view", json!({ "session": id }), move |s, r| {
@@ -109,7 +109,7 @@ impl App {
             (p, false) => format!("Push to #{p}"),
         };
         let (me, seen) = (id.to_owned(), v.clone());
-        let mut f = Sheet::new("Ship it", &go, move |s, x| s.ship_now(&me, &seen, &x));
+        let mut f = Sheet::new("Pull request", &go, move |s, x| s.ship_now(&me, &seen, &x));
         let repos = v.get("repos").and_then(Value::as_array).filter(|r| r.len() > 1);
         let mut note = repos.map_or_else(|| route(v), |r| r.iter().map(route).collect::<Vec<_>>().join("\n"));
         let waiting = self.comments.get(id).map_or(0, Vec::len);

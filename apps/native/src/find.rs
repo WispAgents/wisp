@@ -195,10 +195,11 @@ impl App {
 
     /// `#topic` is what it's about; any other word is in its title or names its project.
     fn about(&self, t: &Value, w: &str) -> bool {
-        match w.strip_prefix('#') {
-            Some(tag) => crate::member::all(t, "tags").iter().filter_map(Value::as_str).any(|x| x.to_lowercase().starts_with(tag)),
-            None => s(t, "title").to_lowercase().contains(w) || (w.len() > 2 && self.project(t).to_lowercase().contains(w)),
+        if let Some(tag) = w.strip_prefix('#') {
+            return crate::member::all(t, "tags").iter().filter_map(Value::as_str).any(|x| x.to_lowercase().starts_with(tag));
         }
+        let within = |x: &str| x.to_lowercase().contains(w);
+        within(s(t, "title")) || w.len() > 2 && (within(&self.project(t)) || crate::ui::home::failure(self, t).is_some_and(|x| within(&x)))
     }
 
     /// The tasks that fit: the one called that, then those that start with it, a task before its helpers, the last touched
@@ -397,7 +398,22 @@ impl App {
 }
 
 /// The words that were found, near the start of the line that says why a task is in the list.
+/// `[words](address)` as its words.
+fn unlinked(x: &str) -> String {
+    let mut out = String::with_capacity(x.len());
+    let mut rest = x;
+    while let Some(i) = rest.find("](") {
+        let Some(open) = rest[..i].rfind('[') else { break };
+        let Some(end) = rest[i..].find(')') else { break };
+        out.push_str(&rest[..open]);
+        out.push_str(&rest[open + 1..i]);
+        rest = &rest[i + end + 1..];
+    }
+    out + rest
+}
+
 fn around(x: &str, q: &str) -> String {
+    let x = &unlinked(x);
     let words: Vec<String> = q.to_lowercase().split_whitespace().map(str::to_owned).collect();
     let hit = |l: &str| words.iter().filter_map(|w| l.to_lowercase().find(w)).min();
     // found in a block an answer holds: the words, not how they're written down
@@ -419,6 +435,12 @@ mod tests {
     use crate::state::{App, Page};
     use serde_json::json;
     use wisp_protocol::Row;
+
+    #[test]
+    fn a_link_in_what_was_found_is_its_words() {
+        assert_eq!(super::unlinked("see [the plan](https://a.dev/x) and [b](c)."), "see the plan and b.");
+        assert_eq!(super::unlinked("a](b [c"), "a](b [c");
+    }
 
     #[test]
     fn it_finds_places_and_tasks_by_any_of_their_words() {

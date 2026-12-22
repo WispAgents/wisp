@@ -494,6 +494,12 @@ pub fn halted(app: &App, t: &Value) -> Option<String> {
     })
 }
 
+/// The same, or what went wrong in its own words.
+pub fn failure(app: &App, t: &Value) -> Option<String> {
+    let own = || matches!(s(t, "state"), "error" | "failed").then(|| first_line(s(t, "preview")).trim_end_matches('.').to_owned());
+    halted(app, t).or_else(own).filter(|x| !x.is_empty())
+}
+
 /// The crew member whose job this is.
 fn whose<'a>(app: &'a App, t: &Value) -> Option<&'a Value> {
     let id = t.pointer("/ext/wisp.crew/id").and_then(Value::as_str)?;

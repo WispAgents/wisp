@@ -31,9 +31,9 @@ impl App {
         // a wisp's refusals begin in lower case
         let mut c = text.chars();
         let text = c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect());
-        // the same words twice are one, unless each can be taken back
+        // only what can be taken back is worth keeping in sight: of the rest, the last said
         if undo.is_none() {
-            self.toasts.retain(|t| t.undo.is_some() || t.text != text);
+            self.toasts.retain(|t| t.undo.is_some());
         }
         self.toast_n += 1;
         self.toasts.push(Toast { n: self.toast_n, text, undo, until: Instant::now() + TOAST });
