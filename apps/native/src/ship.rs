@@ -145,6 +145,7 @@ impl App {
         f.busy = true;
         let (me, v) = (id.to_owned(), v.clone());
         let had = f.typed();
+        let who = self.named(s(self.task(id).unwrap_or(&Value::Null), "agent"), "").0;
         self.then(id, "ship.write", json!({ "session": id }), move |s, r| {
             if !s.sheet.as_ref().is_some_and(|x| x.busy) {
                 return;
@@ -159,6 +160,7 @@ impl App {
                     }
                     String::new()
                 }
+                Err(e) if e.contains("didn't write") => format!("{who} didn't write it this time. Try again, or write it yourself."),
                 Err(e) => e,
             };
             s.ship_form(&me, &v, &had, &bad);

@@ -1000,7 +1000,7 @@ impl App {
         let me = id.to_owned();
         self.then(id, "ship.merge", json!({ "session": id, "admin": admin }), move |s, r| match r {
             Ok(v) => {
-                let kept: Vec<&str> = list(&v, "kept").filter_map(Value::as_str).collect();
+                let kept: Vec<String> = list(&v, "kept").filter_map(Value::as_str).map(kept).collect();
                 s.say(if kept.is_empty() { "Merged".to_owned() } else { format!("Merged. {}", kept.join(" ")) });
                 s.panel.seen_prs = Value::Null;
                 s.files_again();
@@ -1034,6 +1034,14 @@ impl App {
     /// Runs a command, then this with its answer.
     pub fn then(&mut self, id: &str, cmd: &str, args: Value, f: impl FnOnce(&mut Self, Result<Value, String>) + Send + 'static) {
         self.on(id).cmd(cmd, args, For::Then(crate::link::Then::new(f)));
+    }
+}
+
+/// Why its worktree stayed, without the path nobody reads.
+fn kept(x: &str) -> String {
+    match x.strip_prefix("The worktree ").and_then(|r| r.split_once(" was kept")) {
+        Some((_, why)) => format!("Its worktree was kept{why}"),
+        None => x.to_owned(),
     }
 }
 
@@ -1117,9 +1125,24 @@ pub fn ship_items(t: &Value) -> Vec<Item> {
 
 /// There's work here to open a pull request with, and none yet.
 #[must_use]
-pub fn can_ship(t: &Value) -> bool {
-    let left = t.get("toShip").map_or(0, |x| n(x, "ahead") + n(x, "dirty"));
-    left > 0 && !ship_items(t).iter().any(|i| i.number > 0 && i.stand < Stand::Ran)
+pub fn can_ship(t: &Value) -> Option<String> {
+    let also = list(t, "also").any(|a| !s(a, "branch").is_empty());
+    let busy = matches!(s(t, "state"), "running" | "waiting") || t.get("shipping").is_some_and(|x| !x.is_null());
+    if busy || s(t, "agent") == "wisp" || s(t, "branch").is_empty() && !also {
+        return None;
+    }
+    let (left, pr) = (t.get("toShip").filter(|x| !x.is_null()), t.get("pr").unwrap_or(&NOTHING));
+    let some = |k: &str| left.is_some_and(|x| n(x, k) > 0);
+    let has = match (left.and_then(|x| x.get("repos")).and_then(Value::as_i64), s(pr, "state")) {
+        (Some(repos), _) => repos > 0,
+        // after a merge, only the work since; onto one that's open, only what it doesn't have
+        (_, "MERGED") => some("dirty") || some("unpushed"),
+        // not looked at yet: it might
+        _ if left.is_none() => true,
+        (_, "OPEN") => some("dirty") || some("unpushed"),
+        _ => some("dirty") || some("ahead"),
+    };
+    has.then(|| if s(pr, "state") == "OPEN" && !also { format!("Push to #{}", n(pr, "number")) } else { "Ship it".to_owned() })
 }
 
 #[cfg(test)]
@@ -1161,10 +1184,17 @@ mod tests {
 
     #[test]
     fn ship_it_is_offered_for_new_work_only() {
-        assert!(!can_ship(&json!({})));
-        assert!(can_ship(&json!({ "toShip": { "ahead": 1, "dirty": 0 } })));
-        assert!(!can_ship(&json!({ "toShip": { "ahead": 1 }, "pr": pr(1, "OPEN", 1, 0, 0) })));
-        assert!(can_ship(&json!({ "toShip": { "ahead": 1 }, "pr": pr(1, "MERGED", 1, 0, 0) })), "work after a merge can go out too");
+        let can = |t: Value| can_ship(&t).unwrap_or_default();
+        assert_eq!(can(json!({})), "", "no branch of its own");
+        assert_eq!(can(json!({ "branch": "b" })), "Ship it", "not looked at yet");
+        assert_eq!(can(json!({ "branch": "b", "state": "running" })), "");
+        assert_eq!(can(json!({ "branch": "b", "toShip": { "ahead": 1, "dirty": 0 } })), "Ship it");
+        assert_eq!(can(json!({ "branch": "b", "toShip": { "ahead": 0, "dirty": 0 } })), "");
+        assert_eq!(can(json!({ "branch": "b", "toShip": { "ahead": 1 }, "pr": pr(1, "OPEN", 1, 0, 0) })), "", "it's all in there");
+        assert_eq!(can(json!({ "branch": "b", "toShip": { "dirty": 1 }, "pr": pr(1, "OPEN", 1, 0, 0) })), "Push to #1");
+        assert_eq!(can(json!({ "branch": "b", "toShip": { "ahead": 1 }, "pr": pr(1, "MERGED", 1, 0, 0) })), "", "merged");
+        assert_eq!(can(json!({ "branch": "b", "toShip": { "unpushed": 1 }, "pr": pr(1, "MERGED", 1, 0, 0) })), "Ship it", "work since");
+        assert_eq!(can(json!({ "branch": "b", "toShip": { "repos": 2 }, "pr": pr(1, "OPEN", 1, 0, 0) })), "Push to #1");
     }
 
     fn git(path: &str, held: bool) -> Value {

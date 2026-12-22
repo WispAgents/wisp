@@ -213,6 +213,12 @@ impl App {
         self.find_page();
     }
 
+    /// Opens on this page, not the one the agent went to last.
+    pub fn start_at(&mut self, path: String) {
+        let row = self.task(self.draft_key()).map_or(Value::Null, row_of);
+        (self.preview.go, self.preview.want) = (count(&row, "go"), path);
+    }
+
     /// The agent's own moves: the page it went to, the size it asked for, a reload.
     fn follow_row(&mut self, id: &str) {
         let row = self.task(id).map_or(Value::Null, row_of);
@@ -498,6 +504,8 @@ impl App {
         let mut on = m.clone();
         let shot = on.as_object_mut().and_then(|o| o.remove("shot")).and_then(|v| v.as_str().map(str::to_owned));
         let n = self.next_note(&key);
+        // it's in your message now, so that shows
+        self.panel.wide = false;
         self.pins.entry(key.clone()).or_default().push(Pin { n, words: s(m, "note").to_owned(), on, shot: None, sent: None });
         if let Some(d) = shot {
             self.picture(&key, n, &d);

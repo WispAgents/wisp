@@ -289,12 +289,12 @@ fn item(it: &Item, i: usize, l: &Look) -> El {
     row().key(format!("ship-{i}")).w_full().min_h(36.0).pl(12.0).pr(4.0).gap(10.0).center_y().child(name)
 }
 
-/// Settle and For later, under an answer that's in; then the next task that needs you, if any does.
 /// A quiet button with its icon.
 fn marked(key: &str, i: &'static rune::Icon, label: &str, l: &Look) -> El {
     super::pressable(key, label, false, l).child(ic(i, 15.0, l.t.mut_)).child(text(label.to_owned()).font(theme::ROW_B).color(l.t.ink))
 }
 
+/// Settle and For later, under an answer that's in; then the next task that needs you, if any does.
 pub fn away(app: &App, id: &str, l: &Look) -> El {
     let (a, b) = (id.to_owned(), id.to_owned());
     let mut r = row()

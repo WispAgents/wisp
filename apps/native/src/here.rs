@@ -70,6 +70,9 @@ pub fn address(typed: &str) -> Option<String> {
 /// Names the one task a window is for.
 pub const ONE: &str = "WISP_NATIVE_TASK";
 
+/// Set for a window that opens on the task's preview.
+const SHOWS: &str = "WISP_NATIVE_PREVIEW";
+
 fn kept_in() -> Option<PathBuf> {
     let of = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     if let Some(dir) = of("WISP_NATIVE_HOME") {
@@ -237,8 +240,33 @@ impl App {
 
     /// This task in a window of its own: another run of this app, so each has its own place and size.
     pub fn own_window(&mut self, id: &str) {
+        self.another_window(id, "");
+    }
+
+    /// The preview you're looking at, in a window of its own beside this one.
+    pub fn preview_window(&mut self) {
+        let id = self.preview.task.clone();
+        let path = if self.preview.path.is_empty() { "/".to_owned() } else { self.preview.path.clone() };
+        self.show(None);
+        self.another_window(&id, &path);
+    }
+
+    /// In a window that opened on a preview: once its task is up, the page it was on.
+    pub fn open_shown(&mut self) {
+        if let Some(path) = self.solo.then(|| std::env::var(SHOWS).ok()).flatten().filter(|p| !p.is_empty()) {
+            self.show(Some(crate::panel::Tab::Preview));
+            self.start_at(path);
+        }
+    }
+
+    fn another_window(&mut self, id: &str, shows: &str) {
         let run = std::env::current_exe().and_then(|exe| {
-            std::process::Command::new(exe).env("WISP_URL", &self.here.url).env(ONE, id).stdin(std::process::Stdio::null()).spawn()
+            std::process::Command::new(exe)
+                .env("WISP_URL", &self.here.url)
+                .env(ONE, id)
+                .env(SHOWS, shows)
+                .stdin(std::process::Stdio::null())
+                .spawn()
         });
         match run {
             // waited for, so nothing of it is left once it's closed

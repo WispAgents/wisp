@@ -158,7 +158,10 @@ fn page_menu(s: &App, tx: &mut Tx) {
     if running {
         m = m.item(PopupItem::new("words", "What the app says"));
     }
-    m = m.item(PopupItem::new("browser", "Open in the browser")).item(PopupItem::new("other", "Show another server…"));
+    m = m
+        .item(PopupItem::new("window", "Open in its own window"))
+        .item(PopupItem::new("browser", "Open in the browser"))
+        .item(PopupItem::new("other", "Show another server…"));
     if done > 0 {
         m = m.separator().item(PopupItem::new(
             "clear",
@@ -171,6 +174,7 @@ fn page_menu(s: &App, tx: &mut Tx) {
         Some("on") => s.page_back(true),
         Some("log") => (s.preview.look, s.preview.errors) = (Looks::Log, false),
         Some("words") => s.preview.look = Looks::Words,
+        Some("window") => s.preview_window(),
         Some("browser") => browser(s, tx),
         Some("other") => other_server(s, tx),
         Some("clear") => s.clear_done(),

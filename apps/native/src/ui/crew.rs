@@ -154,7 +154,7 @@ fn member_line(app: &App, m: &Value, l: &Look) -> El {
     let off = d == Doing::Paused;
     let mark = match d {
         Doing::Free | Doing::Paused => None,
-        _ => task.and_then(|id| app.task(id)).map(|t| dot(t, l)),
+        _ => task.and_then(|id| app.task(id)).filter(|t| s(t, "state") != "done").map(|t| dot(t, l)),
     };
     let now = row()
         .w(if l.phone { 130.0 } else { 330.0 })

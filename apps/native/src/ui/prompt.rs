@@ -422,8 +422,11 @@ fn with_it(app: &App, l: &Look) -> Vec<El> {
         }
     }
     if let Some(g) = app.extra.goal.as_ref().filter(|g| !g.text.trim().is_empty()) {
-        let judges = app.extra.judges.len();
-        let who = if judges > 0 { format!(", checked by {judges}") } else { String::new() };
+        let who = match &app.extra.judges[..] {
+            [] => String::new(),
+            [one] => format!(", checked by {}", super::picker::judge_name(app, one)),
+            more => format!(", checked by {}", more.len()),
+        };
         let what = text(format!("{}{who}", g.text.trim()))
             .key("goal-edit")
             .role("button")

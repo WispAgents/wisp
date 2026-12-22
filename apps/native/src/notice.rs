@@ -81,6 +81,7 @@ impl App {
         if let Some(id) = self.clicked.lock().ok().filter(|_| self.loaded).and_then(|mut c| c.pop()) {
             rune_notify::bring_to_front();
             self.go(Page::Task(id));
+            self.open_shown();
         }
         // the main window says what's new, once
         if self.solo {

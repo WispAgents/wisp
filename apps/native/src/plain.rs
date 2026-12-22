@@ -48,13 +48,37 @@ pub fn plain(x: &str) -> String {
     if let Some(i) = out.find("API Error: ") {
         out = format!("{}{}", &out[..i], api(&out[i + 11..]));
     }
+    if out == "a task it needs failed" {
+        return "Skipped: a step before it failed".to_owned();
+    }
+    // the answer it gave instead is in the step's own task
+    if let Some((what, _)) = out.strip_prefix("its output needs ").and_then(|x| x.split_once(" (it gave ")) {
+        return format!("Its answer left out {what}");
+    }
     if out.starts_with("No device \"") {
         return "That phone isn't on this computer any more.".to_owned();
     }
     if let Some(name) = out.trim().strip_suffix(": not found").filter(|p| p.starts_with('/') && !p.contains(char::is_whitespace)) {
-        return format!("{} isn't on this computer.", name.rsplit('/').next().unwrap_or(name));
+        return named(format!("{} isn't on this computer.", name.rsplit('/').next().unwrap_or(name)));
     }
-    ended(&out).unwrap_or(out)
+    named(ended(&out).unwrap_or(out))
+}
+
+/// `claude isn't in the sandbox`: an agent by its name, where a sentence starts with it.
+fn named(x: String) -> String {
+    const AGENTS: [(&str, &str); 7] = [
+        ("claude ", "Claude Code "),
+        ("codex ", "Codex "),
+        ("cursor ", "Cursor "),
+        ("opencode ", "OpenCode "),
+        ("grok ", "Grok "),
+        ("copilot ", "Copilot "),
+        ("antigravity ", "Antigravity "),
+    ];
+    AGENTS.iter().fold(x, |x, (id, name)| {
+        let x = x.strip_prefix(id).map(|rest| format!("{name}{rest}")).unwrap_or(x);
+        if x.contains(id) { [": ", "\n", ". "].iter().fold(x, |x, at| x.replace(&format!("{at}{id}"), &format!("{at}{name}"))) } else { x }
+    })
 }
 
 /// `529 {"type":"error","error":{"type":"overloaded_error"}}`: what it means, its code, and what follows it.
@@ -113,9 +137,11 @@ mod tests {
         let run = "wisp stopped while this ran: retry a step (wisp workflows edit 01a2 --retry <step>) to pick it back up, or run it again";
         assert_eq!(plain(run), "wisp stopped while this ran: try a step again to pick it back up, or run it again");
         assert_eq!(plain("codex exited with code 1"), "It ended without saying why (code 1).");
-        assert_eq!(plain("claude answered without a verdict (MET or NOT MET)"), "claude gave no clear yes or no");
+        assert_eq!(plain("claude answered without a verdict (MET or NOT MET)"), "Claude Code gave no clear yes or no");
+        assert_eq!(plain("The goal can't be judged: codex isn't here"), "The goal couldn't be checked: Codex isn't here");
         assert_eq!(plain(r#"No device "ios:FAKE": `list` gives the ids."#), "That phone isn't on this computer any more.");
-        assert_eq!(plain("/opt/bin/claude: not found"), "claude isn't on this computer.");
+        assert_eq!(plain("/opt/bin/claude: not found"), "Claude Code isn't on this computer.");
+        assert_eq!(plain("its output needs areas, title (it gave {})"), "Its answer left out areas, title");
         for x in ["", "The server exited with code 1, so I fixed it.", "Fixed the API Error handling", "It works."] {
             assert_eq!(plain(x), x);
         }

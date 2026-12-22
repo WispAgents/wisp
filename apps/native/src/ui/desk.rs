@@ -105,6 +105,10 @@ pub fn meter(part_gone: f32, l: &Look) -> El {
     el().w_full().h(6.0).radius(3.0).fill(l.t.line).child(el().w_frac(p).h(6.0).radius(3.0).fill(c))
 }
 
+fn wrong(s: &Sheet, l: &Look) -> El {
+    text(s.bad.clone()).key("sheet-bad").font(theme::ROW).color(l.t.bad).wrap().max_lines(4)
+}
+
 pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
     let mut c = col().key("sheet-in").w_full().gap(16.0);
     if !s.note.is_empty() {
@@ -140,11 +144,11 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         .w_full()
         .gap(8.0)
         .center_y()
-        .children(s.also.as_ref().filter(|_| !s.busy && s.bad.is_empty()).map(|(name, does)| {
+        .children(s.also.as_ref().filter(|_| !s.busy).map(|(name, does)| {
             let does = does.clone();
             act("sheet-also", name, l).ml(-9.0).on_press(move |s: &mut App| does(s))
         }))
-        .child(text(s.bad.clone()).key("sheet-bad").font(theme::ROW).color(l.t.bad).wrap().grow(1.0).min_w(0.0).max_lines(4))
+        .child(if s.also.is_none() { wrong(s, l) } else { el() }.grow(1.0).min_w(0.0))
         .children((!s.go.is_empty()).then(|| button("sheet-no", "Cancel", false, l).on_press(|s: &mut App| s.shut_sheet())))
         .child(if s.go.is_empty() {
             button("sheet-no", "Close", false, l).on_press(|s: &mut App| s.shut_sheet())
@@ -165,6 +169,8 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         .hit()
         .child(text(s.title.clone()).font(theme::HEAD).color(l.t.ink).wrap().w_full().px(22.0).pt(20.0).pb(12.0))
         .child(col().key("sheet-body").w_full().shrink().min_h(0.0).px(22.0).scroll(rune::ScrollSpec::default()).child(c))
+        // beside a third button there's no room for it
+        .children((s.also.is_some() && !s.bad.is_empty()).then(|| el().w_full().px(22.0).pt(14.0).child(wrong(s, l))))
         .child(foot.px(22.0).pt(14.0).pb(20.0));
     el().key("sheet-over")
         .absolute(0.0, 0.0)

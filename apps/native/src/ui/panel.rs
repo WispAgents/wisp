@@ -19,7 +19,7 @@ const BOTH: f32 = 720.0;
 /// It has the page to itself: only what's read there can, or there's no room for two.
 #[must_use]
 pub fn wide(app: &App, room: f32) -> bool {
-    app.panel.wide && app.panel.tab == Some(Tab::Review) || app.panel.tab.is_some() && room < BOTH
+    app.panel.wide && matches!(app.panel.tab, Some(Tab::Review | Tab::Preview)) || app.panel.tab.is_some() && room < BOTH
 }
 
 pub fn width(app: &App, room: f32) -> f32 {
@@ -78,11 +78,11 @@ fn tools(app: &App, tab: Tab, room: f32, l: &Look) -> El {
     if tab == Tab::Review {
         let find = icon_button("find-file", &icons::SEARCH, "Open a file", l).help("Open a file");
         tools = tools.child(find.on_press(|s: &mut App, tx: &mut rune::Tx| s.find_file(tx)));
-        if !l.phone && room >= BOTH {
-            let says = if wide { "Back beside the conversation" } else { "Use the whole page" };
-            let i = if wide { &icons::SHRINK } else { &icons::GROW };
-            tools = tools.child(icon_button("panel-wide", i, says, l).help(says).on_press(|s: &mut App| s.panel.wide = !s.panel.wide));
-        }
+    }
+    if matches!(tab, Tab::Review | Tab::Preview) && !l.phone && room >= BOTH {
+        let says = if wide { "Back beside the conversation" } else { "Use the whole page" };
+        let i = if wide { &icons::SHRINK } else { &icons::GROW };
+        tools = tools.child(icon_button("panel-wide", i, says, l).help(says).on_press(|s: &mut App| s.panel.wide = !s.panel.wide));
     }
     tools.child(icon_button("panel-close", &icons::X, "Close the panel", l).on_press(|s: &mut App| s.show(None)))
 }

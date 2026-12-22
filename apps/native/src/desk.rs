@@ -436,6 +436,8 @@ impl App {
         }
         match s.values() {
             Ok(v) => {
+                // what was wrong with the last try is over
+                s.bad.clear();
                 let send = s.send.clone();
                 send(self, v);
                 // one that asked the wisp waits for its answer; any other is over

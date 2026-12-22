@@ -163,10 +163,11 @@ fn file(n: usize, path: &str, change: &str, end: El, l: &Look) -> El {
 
 /// A file's path within its task's folder: some agents name files whole, and through a link (`/private/tmp`).
 fn inside<'a>(dir: &str, path: &'a str) -> &'a str {
-    if dir.is_empty() {
-        return path;
+    if let Some(i) = path.find(dir).filter(|_| !dir.is_empty()) {
+        return path[i + dir.len()..].trim_start_matches('/');
     }
-    path.find(dir).map_or(path, |i| path[i + dir.len()..].trim_start_matches('/'))
+    // a fork carries the words of the task it came from, which worked in a copy of its own
+    path.split_once("/worktrees/").and_then(|(_, x)| x.split_once('/')).map_or(path, |x| x.1)
 }
 
 /// The files a turn changed, under its answer; past a few they're read in Changes.
@@ -509,4 +510,17 @@ fn step(n: usize, x: &Value, l: &Look) -> El {
         said = said.child(words("d", s(x, "detail"), theme::SMALL, l.t.mut_));
     }
     row().key(format!("i{n}")).w_full().gap(10.0).items_start().child(el().size(18.0, 20.0).center().child(mark)).child(said)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inside;
+
+    #[test]
+    fn a_file_is_named_from_its_folder_a_forks_too() {
+        assert_eq!(inside("/tmp/w/web-1", "/private/tmp/w/web-1/src/a.ts"), "src/a.ts");
+        assert_eq!(inside("/h/worktrees/web-2", "/h/worktrees/web-1/src/a.ts"), "src/a.ts");
+        assert_eq!(inside("/h/web", "/etc/hosts"), "/etc/hosts");
+        assert_eq!(inside("", "a.ts"), "a.ts");
+    }
 }

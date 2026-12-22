@@ -314,7 +314,7 @@ impl App {
         tasks.sort_by_key(|(_, t)| std::cmp::Reverse(wisp_view::model::updated(t)));
         let left = MOST - out.len().min(MOST);
         out.extend(tasks.into_iter().take(left).map(|(id, t)| Item {
-            label: s(t, "title").to_owned(),
+            label: crate::plain::step(s(t, "title")).unwrap_or_else(|| s(t, "title").to_owned()),
             detail: "Task".to_owned(),
             insert: format!("@{} ", s(t, "title")),
             link: format!("wisp:{id}"),
@@ -349,6 +349,14 @@ impl App {
             }
         }
         tx.focus("prompt", false);
+        // a goal: one you gave a name, or the words asked for where who checks it is asked too
+        if x.start == 0 && self.drafts.get(self.draft_key()).is_some_and(|d| d.text == "/goal ") {
+            self.suggest();
+            if self.suggest.is_none() {
+                self.slash("/goal", tx);
+            }
+            return;
+        }
         // one that takes no words is done at once
         if x.start == 0 && AT_ONCE.contains(&item.insert.trim()) && self.drafts.get(self.draft_key()).is_some_and(|d| d.text == item.insert)
         {

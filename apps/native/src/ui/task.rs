@@ -44,7 +44,8 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     let tight = tight(app, l);
     let mut head = header(
         Some(s(t, "title")),
-        (!tight).then_some(under),
+        // beside the panel there's room for the title only
+        (!tight && (app.panel.tab.is_none() || !lead.is_empty())).then_some(under),
         acts,
         &Look { trail: if app.panel.tab.is_some() { 0.0 } else { l.trail }, ..if lead.is_empty() { *l } else { l.led() } },
     );
@@ -236,8 +237,8 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         acts.push(icon_button("settle", &icons::CHECK, "Settle", l).on_press(move |s: &mut App| s.settle(&idv)));
     } else if working {
         acts.push(button("stop", "Stop", false, l).on_press(move |s: &mut App| s.ask_stop(&idv)));
-    } else if can_ship(t) {
-        acts.push(button("ship-it", "Ship it", true, l).on_press(App::ship_sheet));
+    } else if let Some(name) = can_ship(t) {
+        acts.push(button("ship-it", &name, true, l).on_press(App::ship_sheet));
     }
     acts
 }
