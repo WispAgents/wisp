@@ -61,6 +61,9 @@ pub enum Page {
     Versus(String),
     Later,
     Settled,
+    /// what you and your agents kept, and one of its apps
+    Stuff,
+    App(String),
     Settings(crate::settings::Part),
 }
 
@@ -183,6 +186,13 @@ pub struct App {
     pub room: Option<crate::term::Room>,
     pub preview: crate::preview::Preview,
     pub web: Option<crate::web::Web>,
+    pub stuff: crate::stuff::Shelf,
+    /// what an app to be made should do
+    pub stuff_ask: TextEdit,
+    /// the app of My Stuff that runs in the window
+    pub pane: Option<crate::apps::Pane>,
+    /// the window is dark right now, whoever decided it
+    pub dark_now: std::cell::Cell<bool>,
     /// which wisp this is, and how getting to it goes
     pub here: crate::here::Here,
     /// Settings has notifications on
@@ -372,6 +382,8 @@ impl App {
         me.keys = keys.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect();
         me.take_up(kept.get("middle").unwrap_or(&Value::Null));
         me.past.prompts = kept.get("sent").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        let looks = |i: usize| kept.pointer(&format!("/lines/{i}")) == Some(&Value::Bool(true));
+        (me.stuff.lines, me.stuff.by_task) = (looks(0), looks(1));
         me.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
         me.nav.w = kept.get("side").and_then(Value::as_i64);
         me
@@ -386,6 +398,7 @@ impl App {
     }
 
     #[must_use]
+    #[allow(clippy::too_many_lines)] // a line for each thing it holds
     pub fn with(link: Link) -> Self {
         Self {
             minute: 0,
@@ -428,6 +441,10 @@ impl App {
             room: None,
             preview: crate::preview::Preview::default(),
             web: None,
+            stuff: crate::stuff::Shelf::default(),
+            stuff_ask: TextEdit::new(""),
+            pane: None,
+            dark_now: std::cell::Cell::new(true),
             pics: crate::pics::Pics::default(),
             zoom: None,
             to_run: None,
@@ -574,7 +591,7 @@ impl App {
         self.form = None;
         self.find = None;
         self.ask = None;
-        self.sheet = None;
+        self.shut_sheet();
         (self.card, self.keys_of, self.taking, self.shown, self.whole) = (None, None, None, None, false);
         self.suggest = None;
         self.drawer = false;
@@ -588,6 +605,7 @@ impl App {
             }
             Page::Scheduled => self.ask_autos(),
             Page::Settings(p) => self.open_part(*p),
+            Page::Stuff | Page::App(_) => self.open_stuff(),
             _ => {}
         }
         if let Page::Task(id) = &page {
@@ -642,7 +660,8 @@ impl App {
     pub fn poll(&mut self) -> bool {
         let news = self.link.take();
         let far = self.poll_far();
-        let web = self.poll_web();
+        let web = self.poll_web() | self.poll_app();
+        self.stuff_due();
         // "12 min ago" is true for a minute
         let minute = now_ms() / 60_000;
         let old = std::mem::replace(&mut self.minute, minute) != minute;
@@ -681,6 +700,10 @@ impl App {
                         self.conf = rows.iter().filter(|r| r.e == "setting").map(|r| (r.id.clone(), r.v.clone())).collect();
                         self.notify = rows.iter().any(|r| r.e == "setting" && r.id == NOTIFY && on(&r.v));
                         self.tasks.projects.fold_on(None, Some(rows), Vec::new());
+                        // the sidebar names the apps kept in it
+                        if self.has_pins() {
+                            self.read("stuff", "stuff.list", json!({}));
+                        }
                         list = true;
                     }
                     t if self.follows.iter().any(|f| f.0 == t) => {
@@ -714,11 +737,13 @@ impl App {
                 News::Answer(why, r) => self.answered(why, r),
                 News::Term(key, said) => self.term_said(key, &said),
                 News::Bytes(key, r) => self.pic_came(&key, r),
+                News::Taken(then, r) => (then.0)(self, r),
             }
         }
         if list {
             self.arrange();
             self.first_project();
+            self.tell_app();
             // a member's last job is in their own record, written as it ends
             if matches!(self.page, Page::Crew | Page::Member(_)) {
                 self.link.cmd("crew.list", json!({}), For::Crew);

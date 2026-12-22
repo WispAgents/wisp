@@ -61,7 +61,7 @@ impl App {
     }
 
     /// A note to the people who make wisp.
-    pub fn feedback(&mut self, tx: &mut rune::Tx) {
+    pub fn feedback(&mut self, bug: bool, tx: &mut rune::Tx) {
         let about = match &self.page {
             crate::state::Page::Task(id) => Some(id.clone()),
             _ => None,
@@ -78,7 +78,7 @@ impl App {
             s.act("telemetry.feedback", a, "Sent. Thank you", &[]);
         })
         .note("It goes to the people who make wisp.")
-        .with(field("kind", "What it is", Kind::Pick(kinds)).is("idea"))
+        .with(field("kind", "What it is", Kind::Pick(kinds)).is(if bug { "bug" } else { "idea" }))
         .with(field("text", "What happened, or what you wish it did", Kind::Area).must());
         if matches!(self.page, crate::state::Page::Task(_)) {
             sheet = sheet.with(field("with", "Say which task it's about", Kind::Switch).hint("Its id only, never what's in it"));

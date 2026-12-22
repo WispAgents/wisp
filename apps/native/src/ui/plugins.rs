@@ -52,9 +52,12 @@ impl App {
     /// A task whose agent writes the plugin you described.
     fn cast(&mut self) {
         let ask = self.typing.remove("cast").map_or_default(|e| e.text.trim().to_owned());
-        if ask.is_empty() {
-            return;
+        if !ask.is_empty() {
+            self.cast_plugin(&ask);
         }
+    }
+
+    pub fn cast_plugin(&mut self, ask: &str) {
         let prompt = [
             &format!("Make a wisp plugin that does this: {ask}"),
             "",
@@ -207,7 +210,7 @@ fn sends(app: &App, l: &Look) -> El {
             "tell",
             "Tell us",
             "A bug, or something you wish wisp did",
-            button("feedback", "Write to us", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.feedback(tx)),
+            button("feedback", "Write to us", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.feedback(false, tx)),
             l,
         ));
     }

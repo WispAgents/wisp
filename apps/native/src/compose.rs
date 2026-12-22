@@ -52,7 +52,7 @@ pub struct File {
 }
 
 /// A file's type from its name: agents read images as images.
-fn mime(name: &str) -> &'static str {
+pub fn mime(name: &str) -> &'static str {
     match name.rsplit('.').next().unwrap_or_default().to_lowercase().as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -84,6 +84,9 @@ impl App {
     }
 
     pub fn attach_paths(&mut self, paths: &[std::path::PathBuf]) {
+        if self.page == crate::state::Page::Stuff {
+            return self.keep_files(paths);
+        }
         for p in paths.iter().filter(|p| p.is_file()) {
             let name = p.file_name().map_or_else(|| "file".to_owned(), |n| n.to_string_lossy().into_owned());
             self.attach(name, Bytes::File(p.clone()));
@@ -103,6 +106,9 @@ impl App {
     }
 
     pub fn attach(&mut self, name: String, from: Bytes) {
+        if self.page == crate::state::Page::Stuff {
+            return self.keep_bytes(name, from);
+        }
         let key = self.draft_key().to_owned();
         self.files_made += 1;
         let n = self.files_made;
@@ -171,7 +177,7 @@ impl App {
         if text.is_empty() && files.is_empty() && notes.is_empty() && !self.commented() && (self.starts() || goal.is_none()) {
             return;
         }
-        if files.is_empty() && notes.is_empty() && self.slash(&text) {
+        if files.is_empty() && notes.is_empty() && self.slash(&text, tx) {
             return;
         }
         let text = self.linked.get(&key).map_or_else(|| text.clone(), |n| crate::suggest::encoded(&text, n));
@@ -194,7 +200,18 @@ impl App {
             comments: said.clone(),
             pins: notes.clone(),
         });
-        let sent = if self.starts() { self.send_new(&text, goal, &files) } else { self.send_on(&key, &text, goal, &files) };
+        let new = !self.starts()
+            && matches!(crate::launch::start_of(&text, now_ms(), false), crate::launch::Start::Draft(_) | crate::launch::Start::After(..));
+        let sent = if new {
+            // begun from a task's box: where that task works, with its agent
+            let p = self.run_of(&key);
+            let a = json!({ "agent": p.agent, "model": p.model, "mode": p.mode, "cwd": self.task(&key).map_or("", |t| s(t, "cwd")), "attachments": files });
+            self.begins_later(&text, &a)
+        } else if self.starts() {
+            self.send_new(&text, goal, &files)
+        } else {
+            self.send_on(&key, &text, goal, &files)
+        };
         if sent {
             self.drafts.insert(key.clone(), TextEdit::new(""));
             self.files.remove(&key);
@@ -268,6 +285,9 @@ impl App {
         }
         if self.begins_later(text, &a) {
             return true;
+        }
+        if let Some(words) = text.strip_prefix("/terminal").filter(|r| r.starts_with(char::is_whitespace) && !r.trim().is_empty()) {
+            (a["prompt"], a["terminal"]) = (json!(words.trim()), json!(true));
         }
         if !self.extra.also.is_empty() || self.extra.way.differs() {
             self.send_several(&a);

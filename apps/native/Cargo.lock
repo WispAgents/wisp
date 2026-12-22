@@ -3790,10 +3790,12 @@ dependencies = [
  "ureq",
  "vt100",
  "wisp-automations-api",
+ "wisp-envmask",
  "wisp-git-api",
  "wisp-git-core",
  "wisp-protocol",
  "wisp-runtime-api",
+ "wisp-stuff-api",
  "wisp-sync",
  "wisp-view",
  "wry",
@@ -3814,6 +3816,16 @@ name = "wisp-runtime-api"
 version = "1.0.0-alpha.45"
 dependencies = [
  "schemars",
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "wisp-kernel",
+]
+
+[[package]]
+name = "wisp-stuff-api"
+version = "1.0.0-alpha.45"
+dependencies = [
  "serde",
  "serde_json",
  "ts-rs",

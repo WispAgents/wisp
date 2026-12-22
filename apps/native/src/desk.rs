@@ -70,6 +70,8 @@ pub struct Sheet {
     pub also: Option<(String, Does)>,
     /// what the choices so far come to, under them
     pub says: Option<Says>,
+    /// what to do when it's closed without an answer
+    pub no: Option<Does>,
 }
 
 type Does = Rc<dyn Fn(&mut App)>;
@@ -138,6 +140,7 @@ impl Sheet {
             send: Rc::new(send),
             also: None,
             says: None,
+            no: None,
         }
     }
     #[must_use]
@@ -163,6 +166,11 @@ impl Sheet {
     #[must_use]
     pub fn says(mut self, f: impl Fn(&App, &Value) -> String + 'static) -> Self {
         self.says = Some(Rc::new(f));
+        self
+    }
+    #[must_use]
+    pub fn or_else(mut self, does: impl Fn(&mut App) + 'static) -> Self {
+        self.no = Some(Rc::new(does));
         self
     }
     /// What's typed so far, whatever's missing.
@@ -374,6 +382,13 @@ impl App {
                 }
                 None => self.say(e),
             },
+        }
+    }
+
+    /// Puts the form away unanswered.
+    pub fn shut_sheet(&mut self) {
+        if let Some(no) = self.sheet.take().and_then(|s| s.no) {
+            no(self);
         }
     }
 

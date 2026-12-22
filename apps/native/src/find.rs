@@ -25,12 +25,13 @@ pub struct Hit {
     pub under: String,
 }
 
-const PLACES: [(&str, Page); 7] = [
+const PLACES: [(&str, Page); 8] = [
     ("New task", Page::New),
     ("Home", Page::Home),
     ("Crew", Page::Crew),
     ("Scheduled", Page::Scheduled),
     ("For later", Page::Later),
+    ("My Stuff", Page::Stuff),
     ("Settled", Page::Settled),
     ("Settings", Page::Settings(crate::settings::Part::General)),
 ];

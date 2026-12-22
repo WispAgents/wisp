@@ -123,9 +123,9 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
             act("sheet-also", name, l).ml(-9.0).on_press(move |s: &mut App| does(s))
         }))
         .child(text(s.bad.clone()).key("sheet-bad").font(theme::ROW).color(l.t.bad).wrap().grow(1.0).min_w(0.0).max_lines(4))
-        .children((!s.go.is_empty()).then(|| button("sheet-no", "Cancel", false, l).on_press(|s: &mut App| s.sheet = None)))
+        .children((!s.go.is_empty()).then(|| button("sheet-no", "Cancel", false, l).on_press(|s: &mut App| s.shut_sheet())))
         .child(if s.go.is_empty() {
-            button("sheet-no", "Close", false, l).on_press(|s: &mut App| s.sheet = None)
+            button("sheet-no", "Close", false, l).on_press(|s: &mut App| s.shut_sheet())
         } else {
             go.on_press(|s: &mut App| s.send_sheet())
         });
@@ -159,7 +159,7 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
                 .on_press(|s: &mut App| {
                     // words typed into a form aren't lost to a press beside it
                     if s.sheet.as_ref().is_some_and(|x| x.fields.is_empty()) {
-                        s.sheet = None;
+                        s.shut_sheet();
                     }
                 }),
         )

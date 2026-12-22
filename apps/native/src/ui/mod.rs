@@ -33,6 +33,7 @@ pub mod settings;
 pub mod shell;
 pub mod side;
 mod spend;
+pub mod stuff;
 pub mod task;
 pub mod trees;
 pub mod versus;
@@ -103,6 +104,10 @@ pub enum Card {
     Files,
     /// what a judge did
     Check,
+    /// a doc of My Stuff, whole
+    Reader,
+    /// an app to be made
+    Make,
 }
 
 /// The page you are on.
@@ -119,6 +124,8 @@ fn page(app: &App, l: &Look) -> El {
         Page::Versus(g) => versus::view(app, g, l),
         Page::Later => lists::later(app, l),
         Page::Settled => lists::settled(app, l),
+        Page::Stuff => stuff::view(app, l),
+        Page::App(id) => stuff::app(app, id, l),
     }
 }
 
@@ -133,6 +140,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     app.narrow.set(phone);
     let [top, _, bottom, _] = cx.safe_area();
     let t = Theme::of(app.dark.unwrap_or_else(|| cx.system_dark()));
+    app.dark_now.set(t.dark);
     let side = if phone || app.side_shut() { 0.0 } else { side::wide(app) };
     let own = cx.chrome_insets();
     let (lead, trail) = if phone { (0.0, 0.0) } else { (own.leading.max(4.0) + 6.0, own.trailing) };
@@ -198,6 +206,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Some(Card::Registry) => root = root.child(auto::registry(app, &look)),
         Some(Card::Grid) => root = root.child(cloud::waiting(app, &look)),
         Some(Card::Check) => root = root.child(check::view(app, &look)),
+        Some(Card::Reader) => root = root.child(stuff::reader(app, &look)),
+        Some(Card::Make) => root = root.child(stuff::make(app, &look)),
         Some(Card::Files) => root = root.child(file::finder(app, &look)),
         None => {}
     }

@@ -2,6 +2,7 @@
 //! TUI: every row comes from the sync stream, every change is a command.
 
 pub mod accounts;
+pub mod apps;
 pub mod autos;
 pub mod beside;
 pub mod clock;
@@ -30,6 +31,7 @@ pub mod settings;
 pub mod ship;
 pub mod spirit;
 pub mod state;
+pub mod stuff;
 pub mod suggest;
 pub mod term;
 pub mod theme;
@@ -129,7 +131,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     // a box over the page has the keyboard: a letter isn't a shortcut under it
     if s.sheet.is_some() || s.login.is_some() || s.keys_of.is_some() || s.card.is_some() {
         match &e.key {
-            Key::Escape if s.sheet.is_some() => s.sheet = None,
+            Key::Escape if s.sheet.is_some() => s.shut_sheet(),
             Key::Escape if s.login.is_some() => s.end_login(),
             Key::Escape if s.card == Some(ui::Card::Grid) => s.end_grid(),
             Key::Escape => (s.keys_of, s.card) = (None, None),
@@ -258,6 +260,7 @@ fn spec() -> AppSpec<App> {
             if let Some(words) = s.clip.take() {
                 tx.copy(words);
             }
+            s.app_here();
             let drew = s.poll();
             s.post();
             drew

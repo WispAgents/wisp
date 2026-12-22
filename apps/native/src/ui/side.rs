@@ -12,9 +12,9 @@ use crate::theme;
 
 const TASK_H: f32 = 34.0;
 
-fn place(key: &'static str, i: &'static Icon, label: &str, on: bool, tail: Option<El>, l: &Look) -> El {
+fn place(key: &str, i: &'static Icon, label: &str, on: bool, tail: Option<El>, l: &Look) -> El {
     let mut r = row()
-        .key(key)
+        .key(key.to_owned())
         .role("button")
         .label(label)
         .focusable(true)
@@ -71,6 +71,16 @@ pub fn view(app: &App, l: &Look) -> El {
             place("go-scheduled", &icons::CLOCK, "Scheduled", app.page == Page::Scheduled, None, l)
                 .on_press(|s: &mut App| s.go(Page::Scheduled)),
         );
+    top =
+        top.child(place("go-stuff", &icons::STUFF, "My Stuff", app.page == Page::Stuff, None, l).on_press(|s: &mut App| s.go(Page::Stuff)));
+    for it in app.pinned("home") {
+        let id = s(it, "id").to_owned();
+        let on = app.page == Page::App(id.clone());
+        top = top.child(
+            place(&format!("go-app-{id}"), &icons::APP, s(it, "title"), on, None, l)
+                .on_press(move |s: &mut App| s.go(Page::App(id.clone()))),
+        );
+    }
     if later > 0 {
         top = top.child(
             place("go-later", &icons::LATER, "For later", app.page == Page::Later, Some(key_hint(&later.to_string(), l)), l)

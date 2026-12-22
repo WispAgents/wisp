@@ -127,6 +127,19 @@ pub enum News {
     Term(u64, Said),
     /// a file's bytes, for the picture with this key
     Bytes(String, Result<Vec<u8>, String>),
+    /// a file's bytes, and what to do with them
+    Taken(Take, Result<Vec<u8>, String>),
+}
+
+type Takes = Box<dyn FnOnce(&mut crate::state::App, Result<Vec<u8>, String>) + Send>;
+
+/// Something to do once, with a file.
+pub struct Take(pub Takes);
+
+impl std::fmt::Debug for Take {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Take")
+    }
 }
 
 /// One thing a program's stream says.
@@ -149,8 +162,9 @@ pub enum Bytes {
 enum In {
     Watch(String, bool),
     Cmd(String, Value, For),
-    Upload { name: String, mime: String, from: Bytes, why: For },
+    Upload { to: &'static str, name: String, mime: String, from: Bytes, why: For },
     Fetch { path: String, key: String },
+    Take { path: String, then: Take },
     Follow { path: String, key: u64, stop: Arc<AtomicBool> },
     Chunk(u64, Vec<u8>),
     Ended(u64),
@@ -266,7 +280,16 @@ impl Link {
 
     /// Sends a file's bytes up; a prompt then names it by the id that comes back.
     pub fn upload(&self, name: String, mime: String, from: Bytes, why: For) {
-        let _ = self.tx.send(In::Upload { name, mime, from, why });
+        self.upload_to("/api/uploads", name, mime, from, why);
+    }
+
+    pub fn upload_to(&self, to: &'static str, name: String, mime: String, from: Bytes, why: For) {
+        let _ = self.tx.send(In::Upload { to, name, mime, from, why });
+    }
+
+    /// Reads a file the wisp serves, for something to be done with it here.
+    pub fn bytes(&self, path: String, then: impl FnOnce(&mut crate::state::App, Result<Vec<u8>, String>) + Send + 'static) {
+        let _ = self.tx.send(In::Take { path, then: Take(Box::new(then)) });
     }
 
     pub fn cmd(&self, cmd: &str, args: Value, why: For) {
@@ -336,8 +359,9 @@ impl Wire {
                 Ok(In::Watch(topic, true)) => self.step(Input::Subscribe { topic, passive: false }),
                 Ok(In::Watch(topic, false)) => self.step(Input::Unsubscribe { topic, passive: false }),
                 Ok(In::Cmd(cmd, args, why)) => self.cmd(cmd, args, why),
-                Ok(In::Upload { name, mime, from, why }) => self.upload(name, mime, from, why),
-                Ok(In::Fetch { path, key }) => self.fetch(&path, key),
+                Ok(In::Upload { to, name, mime, from, why }) => self.upload(to, name, mime, from, why),
+                Ok(In::Fetch { path, key }) => self.fetch(&path, move |r| News::Bytes(key, r)),
+                Ok(In::Take { path, then }) => self.fetch(&path, move |r| News::Taken(then, r)),
                 Ok(In::Follow { path, key, stop }) => self.follow(&path, key, stop),
                 Ok(In::Chunk(n, bytes)) if n == self.stream => {
                     for e in self.parser.push(&bytes) {
@@ -401,18 +425,18 @@ impl Wire {
         });
     }
 
-    fn fetch(&self, path: &str, key: String) {
+    fn fetch(&self, path: &str, news: impl FnOnce(Result<Vec<u8>, String>) -> News + Send + 'static) {
         let (agent, out) = (self.agent.clone(), self.out.clone());
         let url = if path.starts_with("http") { path.to_owned() } else { format!("{}{path}", self.url) };
         std::thread::spawn(move || {
             let got = agent.get(&url).config().timeout_global(Some(Duration::from_secs(60))).build().call();
             let got = match got {
                 Ok(res) if res.status().is_success() => {
-                    res.into_body().with_config().limit(64 << 20).read_to_vec().map_err(|_| "That picture is too big to show.".to_owned())
+                    res.into_body().with_config().limit(64 << 20).read_to_vec().map_err(|_| "That file is too big to show here.".to_owned())
                 }
-                _ => Err("That picture isn't there any more.".to_owned()),
+                _ => Err("That file isn't there any more.".to_owned()),
             };
-            put(&out, News::Bytes(key, got));
+            put(&out, news(got));
         });
     }
 
@@ -435,8 +459,8 @@ impl Wire {
         });
     }
 
-    fn upload(&self, name: String, mime: String, from: Bytes, why: For) {
-        let (agent, out, url) = (self.agent.clone(), self.out.clone(), format!("{}/api/uploads", self.url));
+    fn upload(&self, to: &str, name: String, mime: String, from: Bytes, why: For) {
+        let (agent, out, url) = (self.agent.clone(), self.out.clone(), format!("{}{to}", self.url));
         std::thread::spawn(move || {
             let bytes = match from {
                 Bytes::Here(b) => Ok(b),

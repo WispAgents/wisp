@@ -22,6 +22,8 @@ pub enum Tab {
     Side,
     /// what it keeps in mind, and how long the conversation has got
     Notes,
+    /// an app of My Stuff pinned beside every task
+    App,
 }
 
 /// Rows the first read brings: past them a file comes without its rows, read when it's opened.
@@ -93,6 +95,8 @@ pub struct Writing {
 #[derive(Debug, Default)]
 pub struct Panel {
     pub tab: Option<Tab>,
+    /// the pinned app its tab shows
+    pub app: String,
     /// its width once dragged
     pub w: Option<f32>,
     /// it takes the page
@@ -214,7 +218,7 @@ impl Panel {
     /// The same tab at the same width, with nothing read yet.
     #[must_use]
     pub fn next(&self) -> Self {
-        Self { tab: self.tab, w: self.w, wide: self.wide, ..Self::default() }
+        Self { app: self.app.clone(), tab: self.tab, w: self.w, wide: self.wide, ..Self::default() }
     }
 
     /// Which files show their lines from the start: a few whole, or the first of many.
@@ -400,7 +404,7 @@ impl App {
                     self.read_preview(&id);
                 }
             }
-            Tab::Shell | Tab::Side | Tab::Notes => {}
+            Tab::Shell | Tab::Side | Tab::Notes | Tab::App => {}
             Tab::Review => {
                 let ship = t.get("toShip").cloned().unwrap_or(Value::Null);
                 let files = json!(["c", get("changed"), get("state"), get("turnCount"), ship, self.panel.pr]);

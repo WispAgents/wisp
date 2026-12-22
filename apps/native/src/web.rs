@@ -11,9 +11,13 @@ use serde_json::Value;
 const SCROLLED: &str = "if (window.parent !== window) { const say = () => window.parent.postMessage({ wisp: 'scroll', x: scrollX, y: scrollY }, '*'); addEventListener('scroll', say, { passive: true, capture: true }); }";
 
 const STAGE: &str = include_str!("../assets/stage.html");
+const APP: &str = include_str!("../assets/app.html");
 
 pub struct Web {
     pub slot: NativeView,
+    /// the page around what's shown, and the one address an app may load (none for a task's page)
+    stage: &'static str,
+    only: Option<String>,
     said: Rc<RefCell<Vec<Value>>>,
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     view: Option<wry::WebView>,
@@ -34,10 +38,19 @@ impl Web {
     pub fn new() -> Self {
         Self {
             slot: NativeView::new(),
+            stage: STAGE,
+            only: None,
             said: Rc::default(),
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
             view: None,
         }
+    }
+
+    /// A place for an app of My Stuff, served at `url`: nothing else can be loaded in it.
+    #[must_use]
+    pub fn app(url: &str) -> Self {
+        let origin = url.split('/').take(3).collect::<Vec<_>>().join("/");
+        Self { stage: APP, only: Some(origin), ..Self::new() }
     }
 
     /// Puts the page in its place, once; true when it did.
@@ -49,12 +62,17 @@ impl Web {
         let heard = self.said.clone();
         // the page's own script talks to a page of this computer or the desktop app's (`tauri://localhost`, ADR-0182):
         // the stage is served as that, so every wisp there is already answers it
+        let stage = self.stage;
+        let lock =
+            self.only.as_ref().map(|o| format!("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src {o}"));
         let view = wry::WebViewBuilder::new()
-            .with_custom_protocol("tauri".to_owned(), |_, _| {
-                wry::http::Response::builder()
-                    .header("content-type", "text/html; charset=utf-8")
-                    .body(std::borrow::Cow::Borrowed(STAGE.as_bytes()))
-                    .unwrap_or_default()
+            .with_custom_protocol("tauri".to_owned(), move |_, _| {
+                let r = wry::http::Response::builder().header("content-type", "text/html; charset=utf-8");
+                let r = match &lock {
+                    Some(l) => r.header("content-security-policy", l.as_str()),
+                    None => r,
+                };
+                r.body(std::borrow::Cow::Borrowed(stage.as_bytes())).unwrap_or_default()
             })
             // it comes when the app is up, maybe while you type: it never takes the keyboard by itself
             .with_focused(false)

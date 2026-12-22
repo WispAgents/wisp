@@ -2,6 +2,8 @@
 
 use rune::{Cursor, El, col, el, row, text};
 
+use wisp_view::model::s;
+
 use super::{Look, ic, icon_button};
 use crate::icons;
 use crate::panel::{Stand, Tab};
@@ -56,8 +58,33 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
     if app.beside.is_some() {
         bar = bar.child(one("tab-side", "Side", Tab::Side));
     }
+    if !l.phone {
+        for it in app.pinned("task") {
+            let (id, name) = (s(it, "id").to_owned(), s(it, "title"));
+            let on = tab == Tab::App && app.panel.app == id;
+            bar = bar.child(
+                text(name.to_owned())
+                    .key(format!("tab-app-{id}"))
+                    .role("tab")
+                    .font(if on { theme::ROW_B } else { theme::ROW })
+                    .color(if on { l.t.ink } else { l.t.mut_ })
+                    .truncate()
+                    .max_w(140.0)
+                    .on_press(move |s: &mut App| {
+                        s.panel.app.clone_from(&id);
+                        s.show(Some(Tab::App));
+                    }),
+            );
+        }
+    }
     bar = bar.child(el().grow(1.0));
     let mut tools = row().gap(4.0).center_y();
+    if tab == Tab::App
+        && let Some(it) = app.thing(&app.panel.app).filter(|x| super::stuff::waits(x))
+    {
+        let it = it.clone();
+        tools = tools.child(super::button("app-allow", "Allow\u{2026}", false, l).on_press(move |s: &mut App| s.ask_allow(&it, false)));
+    }
     if tab == Tab::Review {
         let find = icon_button("find-file", &icons::SEARCH, "Open a file", l).help("Open a file");
         tools = tools.child(find.on_press(|s: &mut App, tx: &mut rune::Tx| s.find_file(tx)));
@@ -76,6 +103,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
         Tab::Shell => super::shell::view(app, id, l),
         Tab::Side => super::task::beside(app, l),
         Tab::Notes => super::notes::view(app, id, l),
+        Tab::App => app.pane.as_ref().map_or_else(el, |p| super::stuff::run(p, l).mx(1.0)),
     };
     let page = row().key("panel").w(w).h_full().shrink_by(0.0);
     let inner = col().grow(1.0).min_w(0.0).h_full().child(bar).child(body);

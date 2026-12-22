@@ -60,7 +60,7 @@ impl App {
     }
 
     /// The project the next prompt goes to, as its folder.
-    fn this_folder(&self) -> String {
+    pub fn this_folder(&self) -> String {
         self.projects().list.iter().find(|p| p.id == self.pick.project).map_or_default(|p| p.path.clone())
     }
 

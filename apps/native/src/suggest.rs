@@ -10,18 +10,30 @@ use crate::link::For;
 use crate::state::{App, Page};
 
 /// The commands an open task's box knows, and what each is for.
-const ON_TASK: [(&str, &str); 4] = [
+const ON_TASK: [(&str, &str); 10] = [
     ("btw", "Ask on the side, without stopping the work"),
     ("side", "Talk it over beside this task"),
     ("goal", "Keep going until this holds"),
     ("compact", "Shorten what the agent keeps in mind"),
+    ("draft", "Keep it as a draft of a new task"),
+    ("after", "Start a new task once another is settled: @ picks it"),
+    ("login", "Sign in to this task's agent"),
+    ("plugin", "Have an agent write a plugin that does this"),
+    ("feedback", "Tell the people who make wisp"),
+    ("bug", "Tell them something broke"),
 ];
-const ON_NEW: [(&str, &str); 4] = [
+const ON_NEW: [(&str, &str); 8] = [
     ("goal", "Keep going until this holds"),
     ("sandbox", "Work in a new sandbox"),
     ("draft", "Keep it as a draft, to start when you like"),
     ("after", "Start once another task is settled: @ picks it"),
+    ("terminal", "Work in the agent's own terminal"),
+    ("plugin", "Have an agent write a plugin that does this"),
+    ("feedback", "Tell the people who make wisp"),
+    ("bug", "Tell them something broke"),
 ];
+/// The prompts you saved, as the automations page reads them.
+const RECIPES: &str = "recipes";
 /// How many it offers at once.
 const MOST: usize = 8;
 
@@ -52,6 +64,24 @@ fn typed(before: &str) -> Option<(char, usize, &str)> {
     let q = &before[start + 1..];
     let opens = start == 0 || before[..start].ends_with(char::is_whitespace);
     (opens && !q.contains(char::is_whitespace)).then_some(('@', start, q))
+}
+
+/// The words for each of `n` blanks: `"two words"` is one, and the last takes all that's left.
+fn split(text: &str, n: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = text.trim();
+    while !rest.is_empty() && out.len() < n {
+        if out.len() + 1 == n {
+            let whole = rest.strip_prefix('"').and_then(|x| x.strip_suffix('"')).filter(|x| !x.contains('"'));
+            out.push(whole.unwrap_or(rest).to_owned());
+            break;
+        }
+        let quoted = rest.strip_prefix('"').and_then(|x| x.split_once('"'));
+        let (w, after) = quoted.unwrap_or_else(|| rest.split_once(char::is_whitespace).unwrap_or((rest, "")));
+        out.push(w.to_owned());
+        rest = after.trim_start();
+    }
+    out
 }
 
 /// The files whose name or path holds `q`: names that start with it first, the shortest first.
@@ -149,8 +179,20 @@ impl App {
         }
     }
 
-    fn commands(&self, q: &str) -> Vec<Item> {
+    /// The commands, then the prompts you saved, by their names.
+    fn commands(&mut self, q: &str) -> Vec<Item> {
+        if q.is_empty() || !self.reads.contains_key(RECIPES) {
+            self.read(RECIPES, "automations.tasks", json!({}));
+        }
         let list: &[(&str, &str)] = if self.starts() { &ON_NEW } else { &ON_TASK };
+        let low = q.to_lowercase();
+        let own = self.got(RECIPES).as_array().into_iter().flatten().filter(|r| s(r, "name").to_lowercase().starts_with(&low));
+        let own = own.map(|r| Item {
+            label: format!("/{}", s(r, "name")),
+            detail: crate::ui::home::first_line(s(r, "prompt")).clone(),
+            insert: format!("/{} ", s(r, "name")),
+            link: String::new(),
+        });
         list.iter()
             .filter(|(name, _)| name.starts_with(&q.to_lowercase()))
             .map(|(name, says)| Item {
@@ -159,6 +201,7 @@ impl App {
                 insert: format!("/{name} "),
                 link: String::new(),
             })
+            .chain(own)
             .collect()
     }
 
@@ -177,6 +220,19 @@ impl App {
                 link: format!("crew:{}", s(m, "id")),
             })
             .collect();
+        if !self.reads.contains_key("stuff") {
+            self.read("stuff", "stuff.list", json!({}));
+        }
+        let kept = self.kept_things().filter(|x| !low.is_empty() && crate::stuff::matches(x, &low)).take(3);
+        let kept: Vec<Item> = kept
+            .map(|x| Item {
+                label: s(x, "title").to_owned(),
+                detail: format!("My Stuff, {}", crate::ui::stuff::kind_name(s(x, "kind")).to_lowercase()),
+                insert: format!("@{} ", crate::stuff::linkable(s(x, "title"))),
+                link: format!("stuff:{}", s(x, "id")),
+            })
+            .collect();
+        out.extend(kept);
         let root = match &self.page {
             Page::Task(id) => (id.clone(), json!({ "id": id })),
             Page::Member(_) => return out,
@@ -187,7 +243,7 @@ impl App {
         };
         if root.0 != "project:" {
             if let Some(all) = self.names.get(&root.0) {
-                out.extend(files(all, q).into_iter().take(MOST - 3 - out.len().min(3)).map(|f| {
+                out.extend(files(all, q).into_iter().take((MOST - 2).saturating_sub(out.len())).map(|f| {
                     let (dir, name) = f.rsplit_once('/').unwrap_or(("", f));
                     Item { label: name.to_owned(), detail: dir.to_owned(), insert: format!("@{f} "), link: String::new() }
                 }));
@@ -240,7 +296,7 @@ impl App {
     }
 
     /// A message that is a command, done. False: words to send.
-    pub fn slash(&mut self, text: &str) -> bool {
+    pub fn slash(&mut self, text: &str, tx: &mut Tx) -> bool {
         let Some(rest) = text.strip_prefix('/') else { return false };
         let (name, words) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
         let words = words.trim().to_owned();
@@ -270,9 +326,64 @@ impl App {
                 self.on(&id).cmd("runtime.create", json!({ "prompt": words, "parentId": id }), For::Side);
                 self.clear_box();
             }
+            ("login", false) if words.is_empty() => {
+                let p = self.run_of(&id);
+                self.sign_in(&p.agent, "");
+                self.clear_box();
+            }
+            ("feedback" | "bug", _) => {
+                self.clear_box();
+                if words.is_empty() {
+                    self.feedback(name == "bug", tx);
+                } else {
+                    let mut a = json!({ "text": words, "source": "command" });
+                    if name == "bug" {
+                        a["kind"] = json!("bug");
+                    }
+                    if !id.is_empty() {
+                        a["sessionId"] = json!(id);
+                    }
+                    self.act("telemetry.feedback", a, "Sent. Thank you", &[]);
+                }
+            }
+            ("plugin", _) => {
+                self.clear_box();
+                if words.is_empty() { self.go(Page::Settings(crate::settings::Part::Plugins)) } else { self.cast_plugin(&words) }
+            }
             ("btw" | "side", false) => self.say("Say what you want to ask after it".to_owned()),
-            _ => return false,
+            _ => return self.recipe_said(name, &words, tx),
         }
+        true
+    }
+
+    /// A saved prompt by its name: run at once when the words fill its blanks, asked for when they don't.
+    fn recipe_said(&mut self, name: &str, words: &str, tx: &mut Tx) -> bool {
+        let Some(r) = self.got(RECIPES).as_array().and_then(|l| l.iter().find(|r| s(r, "name").eq_ignore_ascii_case(name))) else {
+            return false;
+        };
+        let (own, blanks) = (s(r, "name").to_owned(), crate::autos::asks(s(r, "prompt")).len());
+        let given = split(words, blanks);
+        self.clear_box();
+        if given.len() < blanks {
+            self.run_recipe(&own, tx);
+            // what was typed fills the first ones
+            if let Some(x) = &mut self.sheet {
+                for (f, w) in x.fields.iter_mut().zip(given) {
+                    f.text = rune::TextEdit::new(w);
+                }
+            }
+            return true;
+        }
+        let mut a = json!({ "name": own, "words": given });
+        if self.starts() {
+            let p = self.this_folder();
+            if !p.is_empty() {
+                a["over"] = json!({ "project": p });
+            }
+        } else {
+            a["over"] = json!({ "parentId": self.draft_key(), "project": null });
+        }
+        self.act("automations.task.run", a, "", &[]);
         true
     }
 
@@ -283,7 +394,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{decoded, encoded, files, typed};
+    use super::{decoded, encoded, files, split, typed};
 
     #[test]
     fn a_mark_opens_the_list_only_where_a_word_starts() {
@@ -302,6 +413,15 @@ mod tests {
         assert_eq!(sent, "see @[Auth bug](wisp:2), then @[Auth](wisp:1). not @Authentic or a@Auth");
         assert_eq!(decoded(&sent), "see @Auth bug, then @Auth. not @Authentic or a@Auth");
         assert_eq!(decoded("@[x](http://a) @[y"), "@[x](http://a) @[y");
+    }
+
+    #[test]
+    fn words_fill_blanks_in_order() {
+        assert_eq!(split("2.4.0 main branch", 2), ["2.4.0", "main branch"]);
+        assert_eq!(split("\"two words\" b", 2), ["two words", "b"]);
+        assert_eq!(split("\"the page is blank\"", 1), ["the page is blank"]);
+        assert_eq!(split("one", 2), ["one"]);
+        assert_eq!(split("extra", 0), [] as [std::string::String; 0]);
     }
 
     #[test]

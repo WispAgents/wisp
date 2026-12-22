@@ -262,6 +262,23 @@ pub fn said(at: i64, now: i64) -> String {
     }
 }
 
+/// The heading something from then goes under: today, this week, or its month.
+#[must_use]
+pub fn group(at: i64, now: i64) -> String {
+    const MONTHS: [&str; 12] =
+        ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    let (t, n) = (LocalTime::at(at), LocalTime::at(now));
+    match day(&n, now) - day(&t, at) {
+        ..=0 => "Today".to_owned(),
+        1 => "Yesterday".to_owned(),
+        2..7 => "This week".to_owned(),
+        _ => {
+            let m = usize::try_from(t.month).unwrap_or(1).clamp(1, 12);
+            if t.year == n.year { MONTHS[m - 1].to_owned() } else { format!("{} {}", MONTHS[m - 1], t.year) }
+        }
+    }
+}
+
 /// The clock time alone: when you sent something.
 #[must_use]
 pub fn clock(at: i64) -> String {
