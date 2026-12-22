@@ -166,33 +166,48 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
         .center_y()
         .radius(10.0)
         .hover_fill(l.t.up)
-        .child(dot(t, l))
+        .child(dot(t, l).help(by(app, id, t)))
         .child(words);
     if !l.phone {
-        r = r.children(plus_minus(t, l)).child(who(app, id, t, l));
+        r = r.children(plus_minus(t, l));
     }
-    let time = when(t, l);
-    let end = if l.phone || s(t, "state") == "running" {
+    // the same columns on every line, whatever it can do: the agent's mark, then the time
+    let time = row().min_w(30.0).justify_end().shrink_by(0.0).child(when(t, l));
+    let end = if l.phone {
         time
     } else {
-        row().center_y().justify_end().w(64.0).child(time.group_opacity(1.0, 0.0)).child(quick(id, l))
+        let seen = row().h(30.0).center_y().gap(12.0).child(who(app, id, t, l)).child(time);
+        if s(t, "state") == "running" {
+            seen
+        } else {
+            el().shrink_by(0.0).min_w(QUICK).child(seen.w_full().justify_end().group_opacity(1.0, 0.0)).child(quick(id, l))
+        }
     };
     r.child(end).on_press(move |s: &mut App| s.go(Page::Task(go.clone())))
+}
+
+/// Which agent does it, on which model and computer.
+fn by(app: &App, id: &str, t: &Value) -> String {
+    let (agent, model) = app.named(s(t, "agent"), s(t, "model"));
+    let mut all = vec![agent, model, app.where_is(id)];
+    all.retain(|x| !x.is_empty());
+    all.join(", ")
 }
 
 /// The agent's mark, and the computer when it isn't this one.
 fn who(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
-    let (agent, model) = app.named(s(t, "agent"), s(t, "model"));
-    let place = app.where_is(id);
-    let mut r = row().gap(7.0).center_y().help(format!("{agent}, {model}, on {place}"));
+    let mut r = row().gap(7.0).center_y().help(by(app, id, t));
     if app.machine_of(id).is_some() {
-        r = r.child(ic(&icons::CLOUD, 15.0, l.t.mut_)).child(text(place).font(theme::SMALL).color(l.t.mut_));
+        r = r.child(ic(&icons::CLOUD, 15.0, l.t.mut_)).child(text(app.where_is(id)).font(theme::SMALL).color(l.t.mut_));
     }
     r.child(ic(logo.0, 16.0, logo.1))
 }
 
-/// For later and Settle, where the time was.
+/// Two buttons side by side.
+const QUICK: f32 = 60.0;
+
+/// For later and Settle, where the agent and the time were.
 fn quick(id: &str, l: &Look) -> El {
     let (a, b) = (id.to_owned(), id.to_owned());
     let one = |k: String, i: &'static rune::Icon, name: &str| {
@@ -209,7 +224,9 @@ fn quick(id: &str, l: &Look) -> El {
     };
     row()
         .key("quick")
-        .absolute(0.0, -5.0)
+        .absolute(0.0, 0.0)
+        .w_full()
+        .justify_end()
         .group_opacity(0.0, 1.0)
         .child(one(format!("later-{id}"), &icons::LATER, "For later").on_press(move |s: &mut App| s.back = Some(a.clone())))
         .child(one(format!("settle-{id}"), &icons::CHECK, "Settle").on_press(move |s: &mut App| s.settle(&b)))
