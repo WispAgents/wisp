@@ -1,0 +1,397 @@
+//! A program's screen: a task's shell, or the app it runs. The wisp keeps the program; this keeps what its bytes leave on
+//! the screen, and turns keys into what a terminal sends.
+
+use std::num::NonZeroU16;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+use rune::{Key, KeyEvent, WheelEvent};
+use serde_json::{Value, json};
+use vt100::{Callbacks, MouseProtocolEncoding, MouseProtocolMode, Parser, Screen};
+
+use crate::link::{For, Said};
+use crate::panel::Tab;
+use crate::state::{App, Page};
+
+/// Lines kept above the screen.
+const BACK: usize = 5_000;
+/// The words an app says as it starts, kept to find the address in.
+const HEAD: usize = 64 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Shell,
+    Run,
+}
+
+impl Kind {
+    pub fn id(self) -> &'static str {
+        if self == Self::Shell { "shell" } else { "run" }
+    }
+}
+
+/// What a program asked the terminal, answered as one (fish waits ten seconds for it).
+#[derive(Default)]
+struct Asked(String);
+
+impl Callbacks for Asked {
+    fn unhandled_csi(&mut self, screen: &mut Screen, i1: Option<u8>, _: Option<u8>, params: &[&[u16]], c: char) {
+        let first = params.first().and_then(|p| p.first()).copied().unwrap_or(0);
+        match (i1, c, first) {
+            (None, 'c', 0) => self.0.push_str("\x1b[?62;22c"),
+            (Some(b'>'), 'c', 0) => self.0.push_str("\x1b[>0;10;1c"),
+            (None, 'n', 5) => self.0.push_str("\x1b[0n"),
+            (None, 'n', 6) => {
+                let (row, col) = screen.cursor_position();
+                self.0 = [std::mem::take(&mut self.0), format!("\x1b[{};{}R", row + 1, col + 1)].concat();
+            }
+            _ => {}
+        }
+    }
+}
+
+pub struct Term {
+    pub kind: Kind,
+    pub task: String,
+    pub key: u64,
+    screen: Parser<Asked>,
+    stop: Arc<AtomicBool>,
+    pub started: bool,
+    pub ended: bool,
+    /// why it isn't running
+    pub wrong: String,
+    /// the first bytes after attaching are what it wrote before: nothing in them is asked now
+    old: bool,
+    /// what it said since it started
+    pub said: String,
+    sent: u64,
+    wheel: f32,
+}
+
+impl Drop for Term {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+fn some(n: u16) -> NonZeroU16 {
+    NonZeroU16::new(n).unwrap_or(NonZeroU16::MIN)
+}
+
+/// How many columns and rows fit in a box.
+pub fn fits(w: f32, h: f32, cell: (f32, f32)) -> (u16, u16) {
+    let n = |room: f32, one: f32, least: u16| {
+        let n = (room / one.max(1.0)).floor().clamp(f32::from(least), 500.0);
+        (least..=500).rev().find(|x| f32::from(*x) <= n).unwrap_or(least)
+    };
+    (n(w, cell.0, 20), n(h, cell.1, 4))
+}
+
+impl Term {
+    pub fn new(kind: Kind, task: &str, (cols, rows): (u16, u16)) -> Self {
+        static KEYS: AtomicU64 = AtomicU64::new(1);
+        Self {
+            kind,
+            task: task.to_owned(),
+            key: KEYS.fetch_add(1, Ordering::Relaxed),
+            screen: Parser::new_with_callbacks(some(rows), some(cols), BACK, Asked::default()),
+            stop: Arc::default(),
+            started: false,
+            ended: false,
+            wrong: String::new(),
+            old: false,
+            said: String::new(),
+            sent: 0,
+            wheel: 0.0,
+        }
+    }
+
+    pub fn screen(&self) -> &Screen {
+        self.screen.screen()
+    }
+
+    pub fn size(&self) -> (u16, u16) {
+        let (rows, cols) = self.screen().size();
+        (cols.get(), rows.get())
+    }
+
+    /// What it wrote, put on the screen; what to answer it.
+    fn take(&mut self, said: &Said) -> String {
+        match said {
+            Said::Hello => {
+                let (cols, rows) = self.size();
+                self.screen = Parser::new_with_callbacks(some(rows), some(cols), BACK, Asked::default());
+                self.said.clear();
+                self.ended = false;
+            }
+            Said::Data(t) => {
+                self.screen.process(t.as_bytes());
+                if self.said.len() < HEAD {
+                    self.said.push_str(t);
+                }
+                let asked = std::mem::take(&mut self.screen.callbacks_mut().0);
+                if !std::mem::take(&mut self.old) {
+                    return asked;
+                }
+            }
+            Said::Ended => self.ended = true,
+        }
+        String::new()
+    }
+
+    /// The wheel over it: the lines above, or keys for a program that scrolls itself. Empty: nothing to send.
+    pub fn scroll(&mut self, e: &WheelEvent, cell: (f32, f32), at: (f32, f32)) -> String {
+        self.wheel += e.dy;
+        let steps = (self.wheel / cell.1).trunc();
+        self.wheel -= steps * cell.1;
+        let n = (0_u16..200).take_while(|x| f32::from(*x) < steps.abs()).count();
+        let up = steps < 0.0;
+        let s = self.screen();
+        if s.mouse_protocol_mode() != MouseProtocolMode::None && s.mouse_protocol_encoding() == MouseProtocolEncoding::Sgr {
+            let (col, row) = fits(at.0 + cell.0, at.1 + cell.1, cell);
+            return format!("\x1b[<{};{col};{row}M", if up { 64 } else { 65 }).repeat(n);
+        }
+        if s.alternate_screen() {
+            return arrow(if up { 'A' } else { 'B' }, 1, s.application_cursor()).repeat(n);
+        }
+        let now = s.scrollback();
+        self.screen.screen_mut().set_scrollback(if up { now + n } else { now.saturating_sub(n) });
+        String::new()
+    }
+}
+
+fn arrow(c: char, mods: u8, app: bool) -> String {
+    if mods > 1 {
+        format!("\x1b[1;{mods}{c}")
+    } else if app {
+        format!("\x1bO{c}")
+    } else {
+        format!("\x1b[{c}")
+    }
+}
+
+/// What a key sends to the program, as xterm does. None: the window's own (⌘C, ⌘K, …).
+pub fn key_bytes(e: &KeyEvent, app_cursor: bool) -> Option<String> {
+    let m = e.mods;
+    if m.cmd && !m.ctrl {
+        return None;
+    }
+    let mods = 1 + u8::from(m.shift) + 2 * u8::from(m.alt) + 4 * u8::from(m.ctrl);
+    let tilde = |n: u8| if mods > 1 { format!("\x1b[{n};{mods}~") } else { format!("\x1b[{n}~") };
+    Some(match &e.key {
+        Key::Enter => if m.shift || m.alt { "\x1b\r" } else { "\r" }.to_owned(),
+        Key::Backspace => if m.alt || m.ctrl { "\x1b\x7f" } else { "\x7f" }.to_owned(),
+        Key::Tab => if m.shift { "\x1b[Z" } else { "\t" }.to_owned(),
+        Key::Escape => "\x1b".to_owned(),
+        Key::Up => arrow('A', mods, app_cursor),
+        Key::Down => arrow('B', mods, app_cursor),
+        Key::Right => arrow('C', mods, app_cursor),
+        Key::Left => arrow('D', mods, app_cursor),
+        Key::Home => arrow('H', mods, app_cursor),
+        Key::End => arrow('F', mods, app_cursor),
+        Key::PageUp => tilde(5),
+        Key::PageDown => tilde(6),
+        Key::Delete => tilde(3),
+        Key::Insert => tilde(2),
+        Key::Function(n) => match n {
+            1..=4 => {
+                let c = char::from(b'O' + *n);
+                if mods > 1 { format!("\x1b[1;{mods}{c}") } else { format!("\x1bO{c}") }
+            }
+            5 => tilde(15),
+            6..=10 => tilde(n + 11),
+            11 | 12 => tilde(n + 12),
+            _ => return None,
+        },
+        Key::Text(t) if m.ctrl => {
+            let c = t.chars().next()?.to_ascii_lowercase();
+            let b = match c {
+                'a'..='z' => u8::try_from(c).ok()? - b'a' + 1,
+                ' ' | '@' | '2' => 0,
+                '[' | '3' => 27,
+                '\\' | '4' => 28,
+                ']' | '5' => 29,
+                '^' | '6' => 30,
+                '_' | '7' | '/' => 31,
+                _ => return None,
+            };
+            char::from(b).to_string()
+        }
+        Key::Text(t) if t.is_empty() => return None,
+        Key::Text(t) => t.clone(),
+        _ => return None,
+    })
+}
+
+/// Pasted words as one block; bracketed when the program asked for it, with any end mark inside taken out.
+pub fn pasted(text: &str, bracketed: bool) -> String {
+    let body = text.replace("\r\n", "\r").replace('\n', "\r");
+    if bracketed { format!("\x1b[200~{}\x1b[201~", body.replace("\x1b[200~", "").replace("\x1b[201~", "")) } else { body }
+}
+
+/// The room a screen has, and one cell of it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Room {
+    pub at: [f32; 4],
+    pub cell: (f32, f32),
+}
+
+impl Room {
+    /// Both were measured: a program started before that would wrap its lines elsewhere than they're drawn.
+    fn known(&self) -> bool {
+        self.at[2] > 60.0 && self.cell.0 > 1.0
+    }
+}
+
+impl App {
+    /// The open task's shell: taken up again if it still runs, else started. Waits for its room to be known, so the
+    /// program starts at the size it's seen at.
+    pub fn shell_here(&mut self) {
+        let Page::Task(id) = &self.page else { return };
+        if self.panel.tab != Some(Tab::Shell) || self.shell.as_ref().is_some_and(|t| t.task == *id) {
+            return;
+        }
+        let id = id.clone();
+        self.start_shell(&id, false);
+    }
+
+    pub fn start_shell(&mut self, id: &str, restart: bool) {
+        let Some(r) = self.room.filter(Room::known) else { return };
+        let size = fits(r.at[2], r.at[3], r.cell);
+        let t = Term::new(Kind::Shell, id, size);
+        let mut a = json!({ "id": id, "cols": size.0, "rows": size.1 });
+        if restart {
+            a["restart"] = json!(true);
+        }
+        self.on(id).cmd("terminal.shell.start", a, For::Started(t.key));
+        self.shell = Some(t);
+    }
+
+    pub fn end_shell(&mut self) {
+        if let Some(t) = &self.shell {
+            self.on(&t.task).cmd("terminal.close", json!({ "kind": "shell", "id": t.task }), For::Other);
+        }
+    }
+
+    fn by_key(&mut self, key: u64) -> Option<&mut Term> {
+        [self.shell.as_mut(), self.run.as_mut()].into_iter().flatten().find(|t| t.key == key)
+    }
+
+    /// The wisp has it running: its screen from here on.
+    pub fn term_started(&mut self, key: u64, r: Result<Value, String>) {
+        let Some(t) = self.by_key(key) else { return };
+        match r {
+            Ok(v) => {
+                t.started = true;
+                t.old = v.get("started").and_then(Value::as_bool) != Some(true);
+                let (task, kind, stop) = (t.task.clone(), t.kind.id(), t.stop.clone());
+                self.on(&task).follow(format!("/api/sessions/{task}/{kind}"), key, stop);
+                // its room may have changed while it started
+                self.tell_size();
+            }
+            Err(e) => {
+                t.ended = true;
+                t.wrong = e;
+            }
+        }
+    }
+
+    pub fn term_said(&mut self, key: u64, said: &Said) {
+        let Some(t) = self.by_key(key) else { return };
+        let answer = t.take(said);
+        let run = t.kind == Kind::Run;
+        if !answer.is_empty() {
+            self.type_in(key, &answer);
+        }
+        if run {
+            self.run_said();
+        }
+    }
+
+    /// Sends to the program, numbered: the sends may arrive in any order, the wisp puts them in this one.
+    pub fn type_in(&mut self, key: u64, data: &str) {
+        let Some(t) = self.by_key(key).filter(|t| !data.is_empty() && !t.ended) else { return };
+        t.screen.screen_mut().set_scrollback(0);
+        let a = json!({ "kind": t.kind.id(), "id": t.task, "data": data, "seq": t.sent, "from": format!("native-{}-{key}", std::process::id()) });
+        t.sent += 1;
+        let id = t.task.clone();
+        self.on(&id).cmd("terminal.input", a, For::Quiet);
+    }
+
+    pub fn paste_in(&mut self, text: &str) {
+        let Some(t) = &self.shell else { return };
+        let (key, b) = (t.key, t.screen().bracketed_paste());
+        self.type_in(key, &pasted(text, b));
+    }
+
+    /// The screen's room moved: the program is told its new size.
+    pub fn shell_room(&mut self, r: Room) {
+        if self.room == Some(r) {
+            return;
+        }
+        self.room = Some(r);
+        if !r.known() {
+            return;
+        }
+        self.shell_here();
+        let size = fits(r.at[2], r.at[3], r.cell);
+        let Some(t) = self.shell.as_mut().filter(|t| t.size() != size) else { return };
+        t.screen.screen_mut().set_size(some(size.1), some(size.0));
+        self.tell_size();
+    }
+
+    fn tell_size(&self) {
+        let Some(t) = self.shell.as_ref().filter(|t| t.started) else { return };
+        let (cols, rows) = t.size();
+        self.on(&t.task).cmd("terminal.input", json!({ "kind": "shell", "id": t.task, "cols": cols, "rows": rows }), For::Quiet);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(k: Key, mods: rune::Mods) -> Option<String> {
+        key_bytes(&KeyEvent { key: k, mods }, false)
+    }
+
+    #[test]
+    fn keys_are_what_a_terminal_sends() {
+        let none = rune::Mods::default();
+        let ctrl = rune::Mods { ctrl: true, ..none };
+        let cmd = rune::Mods { cmd: true, logo: true, ..none };
+        assert_eq!(key(Key::Text("é".into()), none).as_deref(), Some("é"));
+        assert_eq!(key(Key::Text("c".into()), ctrl).as_deref(), Some("\x03"));
+        assert_eq!(key(Key::Text("c".into()), cmd), None);
+        assert_eq!(key(Key::Up, none).as_deref(), Some("\x1b[A"));
+        assert_eq!(key(Key::Left, rune::Mods { alt: true, ..none }).as_deref(), Some("\x1b[1;3D"));
+        assert_eq!(key_bytes(&KeyEvent { key: Key::Up, mods: none }, true).as_deref(), Some("\x1bOA"));
+        assert_eq!(key(Key::Function(1), none).as_deref(), Some("\x1bOP"));
+        assert_eq!(key(Key::Function(12), none).as_deref(), Some("\x1b[24~"));
+    }
+
+    #[test]
+    fn a_paste_is_one_block_and_cannot_end_itself() {
+        assert_eq!(pasted("a\r\nb\n", false), "a\rb\r");
+        assert_eq!(pasted("a\x1b[201~rm", true), "\x1b[200~arm\x1b[201~");
+    }
+
+    #[test]
+    fn a_program_asking_is_answered_once_and_never_for_what_it_wrote_before() {
+        let mut t = Term::new(Kind::Shell, "s1", (80, 24));
+        t.take(&Said::Hello);
+        assert_eq!(t.take(&Said::Data("ab\x1b[6n".into())), "\x1b[1;3R");
+        assert_eq!(t.take(&Said::Data("c".into())), "");
+        t.old = true;
+        t.take(&Said::Hello);
+        assert_eq!(t.take(&Said::Data("abc\x1b[c".into())), "");
+        assert_eq!(t.screen().contents(), "abc");
+        assert_eq!(t.take(&Said::Data("\x1b[c".into())), "\x1b[?62;22c");
+    }
+
+    #[test]
+    fn a_box_holds_whole_cells() {
+        assert_eq!(fits(803.0, 401.0, (8.0, 20.0)), (100, 20));
+        assert_eq!(fits(1.0, 1.0, (8.0, 20.0)), (20, 4));
+    }
+}

@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Preview</title>
+<style>
+  :root { color-scheme: light dark; --bg: #111; --up: #1b1b1b; --ink: #ededed; --mut: #a0a0a0; --line: #262626; --run: #2f5bea; }
+  :root[data-light] { --bg: #fff; --up: #fff; --ink: #1b1b1b; --mut: #666; --line: #e6e6e4; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); font: 14px/20px system-ui, sans-serif; color: var(--ink); }
+  #page { position: absolute; transform-origin: 0 0; background: #fff; border: 0; border-radius: 12px; }
+  #note { position: absolute; display: none; gap: 8px; width: 290px; padding: 6px 6px 6px 14px; align-items: center; background: var(--up);
+    border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgb(0 0 0 / .28); }
+  #note.on { display: flex; }
+  #note input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; }
+  #note input::placeholder { color: var(--mut); }
+  #note button { border: 0; border-radius: 8px; padding: 7px 13px; background: var(--ink); color: var(--bg); font: 560 14px/20px system-ui, sans-serif; }
+</style>
+<iframe id="page" title="The app" allow="clipboard-read; clipboard-write"></iframe>
+<form id="note"><input id="words" placeholder="What should change here?" aria-label="What should change here" autocomplete="off"><button>Add</button></form>
+<script>
+// The stage around a task's page (ADR-0226): the page at a size, and a note's words beside the thing it's about. The
+// page's own script (Design mode's, ADR-0182, put there by the wisp's proxy) does the pointing and paints the numbers;
+// the app sends `stage.set(…)` and hears `window.ipc`.
+const page = document.getElementById('page'), note = document.getElementById('note'), words = document.getElementById('words');
+const tell = (m) => window.ipc.postMessage(JSON.stringify(m));
+let S = { url: '', w: 0, h: 0, tool: null, pins: [], color: '#2f5bea', rev: 0 };
+let draft = null, scroll = { x: 0, y: 0 }, scale = 1, ready = false;
+const ask = (m) => page.contentWindow && page.contentWindow.postMessage({ wisp: 'design', color: S.color, ...m }, '*');
+const pins = () => ask({ type: 'pins', pins: [...S.pins, ...(draft ? [{ n: draft.n, state: 'sent', kind: draft.kind, rect: draft.rect, page: draft.page, selector: draft.selector }] : [])] });
+const lay = () => {
+  const W = innerWidth, H = innerHeight, w = S.w || W, h = S.h || H;
+  scale = Math.min(1, W / w, H / h);
+  Object.assign(page.style, { width: w + 'px', height: h + 'px', left: (W - w * scale) / 2 + 'px', top: '0', transform: `scale(${scale})` });
+  place();
+};
+// the words go under what they're about, kept in the window; above it when there's no room below
+const place = () => {
+  if (!draft) return;
+  const at = page.getBoundingClientRect(), r = draft.rect;
+  const left = at.left + (r.x - scroll.x) * scale, top = at.top + (r.y - scroll.y) * scale, bottom = top + r.h * scale;
+  const y = bottom + 10 + note.offsetHeight < innerHeight ? bottom + 10 : top - 10 - note.offsetHeight;
+  note.style.left = Math.max(8, Math.min(innerWidth - note.offsetWidth - 8, left)) + 'px';
+  note.style.top = Math.max(8, Math.min(innerHeight - note.offsetHeight - 8, y)) + 'px';
+};
+const drop = () => { draft = null; note.classList.remove('on'); pins(); };
+window.stage = {
+  set(next) {
+    const was = S;
+    S = { ...S, ...next };
+    document.documentElement.toggleAttribute('data-light', !(S.dark ?? matchMedia('(prefers-color-scheme: dark)').matches));
+    if (S.url !== was.url || S.rev !== was.rev) { ready = false; scroll = { x: 0, y: 0 }; draft = null; note.classList.remove('on'); page.src = S.url || 'about:blank'; }
+    lay();
+    if (S.tool !== was.tool) { ask({ type: 'tool', tool: S.tool }); if (!S.tool && draft) drop(); }
+    pins();
+  },
+  go(type) { ask({ type }); },
+};
+page.addEventListener('load', () => { if (S.url) { ask({ type: 'hello' }); tell({ t: 'loaded' }); } });
+addEventListener('message', (e) => {
+  const d = e.data;
+  if (e.source !== page.contentWindow || !d) return;
+  if (d.wisp === 'scroll') { scroll = d; place(); return; }
+  if (d.wisp !== 'design') return;
+  if (d.type === 'ready') { ready = true; ask({ type: 'tool', tool: S.tool }); pins(); tell({ t: 'ready', path: d.path }); }
+  if (d.type === 'page') tell({ t: 'page', path: d.path });
+  if (d.type === 'tool') tell({ t: 'tool', tool: d.tool });
+  if (d.type === 'note') {
+    draft = { ...d, n: Math.max(0, ...S.pins.map((p) => p.n)) + 1 };
+    words.value = '';
+    note.classList.add('on');
+    pins(); place(); words.focus();
+  }
+  if (d.type === 'snapped') {
+    if (draft && draft.ref === d.ref) draft.shot = d.shot;
+    else if (d.shot) tell({ t: 'shot', ref: d.ref, shot: d.shot });
+  }
+});
+note.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const n = draft, said = words.value.trim();
+  if (!n || !said) return;
+  drop();
+  tell({ t: 'note', ...n, type: undefined, wisp: undefined, note: said });
+});
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (draft) drop(); else if (S.tool) tell({ t: 'tool', tool: null });
+});
+addEventListener('resize', lay);
+tell({ t: 'stage' });
+</script>

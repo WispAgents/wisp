@@ -35,36 +35,19 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     } else {
         format!("{} / {}", app.project(t), s(t, "branch"))
     };
-    let mut c = col().w_full();
-    if app.turns.is_empty() {
-        c = c.child(super::words("opening", "Opening", theme::BODY, l.t.mut_));
-    }
-    c = c.children(work::helpers(app, id, l));
-    if let Some(a) = app.open.as_ref().and_then(wisp_view::model::Transcript::ask) {
-        c = c.child(
-            col()
-                .key("ask")
-                .w_full()
-                .mt(20.0)
-                .gap(12.0)
-                .child(text(a.question).font(theme::STRONG).color(l.t.ink).wrap().w_full())
-                .child(answers(app, id, Some(&a.id), &a.options, l)),
-        );
-    }
-    let ended = app.open.as_ref().is_some_and(|o| o.running().is_none());
-    if ended && !gone && lead.is_empty() && !l.phone {
-        c = c.child(work::away(app, id, l));
-    }
     let pad = if l.phone { 18.0 } else { 24.0 };
     // one turn a row, built only while it's on screen; what follows the last turn is the last row
     let look = *l;
     let place = move |x: El| row().w_full().justify_center().child(x.w_full().max_w(COLUMN + pad * 2.0).px(pad));
     let turns = col().key("turns").w_full().growth(rune::GrowthSpec::default()).virtual_rows(
-        app.turns.len(),
+        app.turns.len() + 1,
         TURN_H,
         turn_key,
         move |s: &App, i| {
-            let Some(turn) = s.turns.get(i) else { return el() };
+            let Some(turn) = s.turns.get(i) else {
+                let id = s.draft_key().to_owned();
+                return place(tail(s, &id, &look)).pb(36.0);
+            };
             let task = s.draft_key().to_owned();
             place(turn_view(s, &task, turn, i + 1 == s.turns.len(), &look))
         },
@@ -76,9 +59,11 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .w_full()
         .scroll(rune::ScrollSpec::stick_bottom())
         .children(work::goal(app, id, t, l).map(place))
-        .child(turns)
-        .child(row().w_full().justify_center().child(c.max_w(COLUMN + pad * 2.0).px(pad).pb(36.0)));
-    let mut head = header(Some(s(t, "title")), Some(under), acts, l);
+        .child(turns);
+    // beside a wide panel there's room for the title only
+    let room = l.width - super::side::WIDE;
+    let tight = !l.phone && app.panel.tab.is_some() && room - super::panel::width(app, room) < 480.0;
+    let mut head = header(Some(s(t, "title")), (!tight).then_some(under), acts, l);
     if !lead.is_empty() && !l.phone {
         head = row()
             .w_full()
@@ -91,12 +76,12 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
             )
             .child(head.shrink());
     }
-    let over: Vec<El> = work::now(t, l).into_iter().chain(work::ship_line(app, id, t, l)).collect();
+    let over: Vec<El> = work::now(t, l).into_iter().chain(work::ship_line(app, id, t, l)).chain(super::preview::notes(app, l)).collect();
     let mid = col().grow(1.0).min_w(0.0).h_full().child(head).child(feed).child(prompt::view(app, Some(id), over, l));
     if l.phone || app.panel.tab.is_none() {
         return mid.w_full();
     }
-    row().w_full().h_full().child(mid).child(super::panel::view(app, id, l.width - super::side::WIDE, l))
+    row().w_full().h_full().child(mid).child(super::panel::view(app, id, room, l))
 }
 
 /// What you can do with the task, at the end of its header.
@@ -122,6 +107,9 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         }
         acts.push(b.children(plus_minus(t, l)).child(ic(&icons::SIDE, 17.0, l.t.mut_)).on_press(App::toggle_panel));
     }
+    if !l.phone && !gone && super::preview::has_page(t) {
+        acts.insert(0, super::preview::design_button(l));
+    }
     if gone {
         acts.push(button("bring", "Bring back", false, l).on_press(move |s: &mut App| s.bring_back(&idv)));
     } else if l.phone {
@@ -138,11 +126,39 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
     acts
 }
 
+/// What follows the last turn: who helps, what it asks, and what to do with it once it's done.
+fn tail(app: &App, id: &str, l: &Look) -> El {
+    let mut c = col().w_full();
+    if app.turns.is_empty() {
+        c = c.child(super::words("opening", "Opening", theme::BODY, l.t.mut_));
+    }
+    c = c.children(work::helpers(app, id, l));
+    if let Some(a) = app.open.as_ref().and_then(wisp_view::model::Transcript::ask) {
+        c = c.child(
+            col()
+                .key("ask")
+                .w_full()
+                .mt(20.0)
+                .gap(12.0)
+                .child(text(a.question).font(theme::STRONG).color(l.t.ink).wrap().w_full())
+                .child(answers(app, id, Some(&a.id), &a.options, l)),
+        );
+    }
+    let ended = app.open.as_ref().is_some_and(|o| o.running().is_none());
+    let settles = app
+        .task(id)
+        .is_some_and(|t| !matches!(Section::of(t), Section::Done | Section::Archived | Section::Later) && s(t, "parentId").is_empty());
+    if ended && settles && !l.phone {
+        c = c.child(work::away(app, id, l));
+    }
+    c
+}
+
 /// A turn's height until it has been laid out once.
 const TURN_H: f32 = 260.0;
 
 fn turn_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
-    s.turns.get(i).map_or_else(|| format!("gone-{i}").into(), |t| t.id.as_str().into())
+    s.turns.get(i).map_or_else(|| "tail".into(), |t| t.id.as_str().into())
 }
 
 fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
@@ -192,6 +208,18 @@ fn is_answer(turn: &Turn, reducer: &Reducer, r: &Row) -> bool {
 }
 
 /// Your words, and what they ran on: that line is there only while the pointer (or a finger) is on them.
+/// A note made on a page, in the message it went with.
+fn note(i: usize, (on, words): &(String, String), l: &Look) -> El {
+    let (n, name) = on.split_once(' ').unwrap_or(("1", on));
+    row()
+        .key(format!("note-{i}"))
+        .gap(10.0)
+        .center_y()
+        .child(super::preview::number(n.parse().unwrap_or(1), l))
+        .child(text(name.to_owned()).font(theme::STRONG).color(l.t.ink).max_w(200.0).truncate())
+        .child(text(words.clone()).font(theme::BODY).color(l.t.ink).truncate().shrink())
+}
+
 fn asked(app: &App, turn: &Turn, l: &Look) -> El {
     let on = app.hover.as_deref() == Some(turn.id.as_str());
     let (a, b, d) = (turn.id.clone(), turn.id.clone(), turn.id.clone());
@@ -202,7 +230,8 @@ fn asked(app: &App, turn: &Turn, l: &Look) -> El {
     let time = if turn.by.at > 0 { crate::clock::said(turn.by.at, crate::state::now_ms()) } else { String::new() };
     by.push(time);
     by.retain(|x| !x.is_empty());
-    let said = text(turn.prompt.clone()).font(theme::BODY).color(l.t.ink).wrap().selectable(true).max_lines(14);
+    let (notes, words) = crate::preview::notes_in(&turn.prompt).unwrap_or((Vec::new(), &turn.prompt));
+    let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap().selectable(true).max_lines(14);
     col()
         .key("asked")
         .w_full()
@@ -214,7 +243,12 @@ fn asked(app: &App, turn: &Turn, l: &Look) -> El {
                 .py(10.0)
                 .radius(16.0)
                 .fill(l.t.up)
-                .child(said)
+                .child(
+                    col()
+                        .gap(6.0)
+                        .children(notes.into_iter().enumerate().map(|(i, x)| note(i, &x, l)))
+                        .children((!words.is_empty()).then_some(said)),
+                )
                 .on_hover_change(move |s: &mut App, inside: bool, _: &mut rune::Tx| {
                     if inside {
                         s.hover = Some(a.clone());

@@ -123,6 +123,14 @@ pub struct App {
     pub open: Option<Transcript>,
     pub turns: Vec<Turn>,
     pub panel: Panel,
+    /// the open task's shell, and the app it runs
+    pub shell: Option<crate::term::Term>,
+    pub run: Option<crate::term::Term>,
+    pub room: Option<crate::term::Room>,
+    pub preview: crate::preview::Preview,
+    pub web: Option<crate::web::Web>,
+    /// notes made on a page, by task, until they're sent
+    pub pins: BTreeMap<String, Vec<crate::preview::Pin>>,
     /// each task's helpers, by their lead's id
     pub kids: BTreeMap<String, Vec<String>>,
     /// the tasks open before this one, latest last: going back to one shows it at once, then its news
@@ -233,6 +241,12 @@ impl App {
             kept: Vec::new(),
             turns: Vec::new(),
             panel: Panel::default(),
+            shell: None,
+            run: None,
+            room: None,
+            preview: crate::preview::Preview::default(),
+            web: None,
+            pins: BTreeMap::new(),
             kids: BTreeMap::new(),
             agents: Vec::new(),
             crew: Vec::new(),
@@ -346,7 +360,8 @@ impl App {
     pub fn poll(&mut self) -> bool {
         let news = self.link.take();
         let far = self.poll_far();
-        self.hear(news) || far
+        let web = self.poll_web();
+        self.hear(news) || far || web
     }
 
     pub fn hear(&mut self, news: Vec<News>) -> bool {
@@ -389,6 +404,7 @@ impl App {
                     }
                 }
                 News::Answer(why, r) => self.answered(why, r),
+                News::Term(key, said) => self.term_said(key, &said),
             }
         }
         if list {
@@ -505,6 +521,10 @@ impl App {
             }
             (For::Said(words), Ok(_)) => self.say(words),
             (For::Said(_), Err(e)) => self.say(e),
+            (For::Started(key), r) => self.term_started(key, r),
+            (For::Run(id), r) => self.run_info(&id, r),
+            (For::Forwarded(id), r) => self.forwarded(&id, r),
+            (For::Shot(id, n), r) => self.shot_up(&id, n, r),
             (For::Found(q), Ok(v)) => self.found(&q, &v),
             (For::Uploaded(key, n), r) => self.attached(&key, n, r),
             (For::Created, Ok(v)) => {

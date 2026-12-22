@@ -250,6 +250,7 @@ pub fn away(app: &App, id: &str, l: &Look) -> El {
                 .label("The next task that needs you")
                 .focusable(true)
                 .max_w(300.0)
+                .shrink()
                 .min_w(0.0)
                 .h(34.0)
                 .px(10.0)
@@ -258,7 +259,7 @@ pub fn away(app: &App, id: &str, l: &Look) -> El {
                 .radius(8.0)
                 .hover_fill(l.t.hov)
                 .child(text("Next:").font(theme::ROW).color(l.t.mut_).shrink_by(0.0))
-                .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate())
+                .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).shrink().min_w(0.0).truncate())
                 .child(ic(&icons::CHEV, 13.0, l.t.mut_))
                 .on_press(move |s: &mut App| s.go(Page::Task(go.clone()))),
         );

@@ -6,6 +6,7 @@ use wisp_view::model::{Transcript, s};
 
 use crate::clock::{self, Back};
 use crate::link::{Bytes, For, Link};
+use crate::preview::with_notes;
 use crate::state::{App, Page, now_ms};
 
 /// Where a new task runs.
@@ -155,15 +156,23 @@ impl App {
             self.say("Still attaching your files".to_owned());
             return;
         }
-        if text.is_empty() && files.is_empty() && (self.starts() || goal.is_none()) {
+        let notes = if self.starts() { Vec::new() } else { self.notes().to_vec() };
+        if text.is_empty() && files.is_empty() && notes.is_empty() && (self.starts() || goal.is_none()) {
             return;
         }
-        let files: Vec<Value> = files.into_iter().filter_map(|f| f.sent).collect();
+        let mut files: Vec<Value> = files.into_iter().filter_map(|f| f.sent).collect();
+        files.extend(notes.iter().filter_map(|p| p.shot.clone()));
+        let app = self.address();
+        let text = with_notes(&notes, app.split('/').next().unwrap_or_default(), &text);
         self.pop = None;
         let sent = if self.starts() { self.send_new(&text, goal, &files) } else { self.send_on(&key, &text, goal, &files) };
         if sent {
             self.drafts.insert(key.clone(), TextEdit::new(""));
             self.files.remove(&key);
+            if self.pins.remove(&key).is_some() {
+                self.preview.pointing = false;
+                self.aim();
+            }
             self.extra = Extra::default();
         }
         tx.focus("prompt", false);

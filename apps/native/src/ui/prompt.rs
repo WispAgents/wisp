@@ -108,6 +108,7 @@ fn empty(app: &App) -> bool {
     let k = app.draft_key();
     app.drafts.get(k).is_none_or(|d| d.text.trim().is_empty())
         && app.files.get(k).is_none_or(Vec::is_empty)
+        && (app.starts() || app.notes().is_empty())
         && (app.starts() || app.extra.goal.as_ref().is_none_or(|g| g.text.trim().is_empty()))
 }
 

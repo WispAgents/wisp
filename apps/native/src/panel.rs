@@ -13,6 +13,8 @@ use crate::state::App;
 pub enum Tab {
     Changes,
     Ship,
+    Preview,
+    Shell,
 }
 
 /// Rows the first read brings: past them a file comes without its rows, read when it's opened.
@@ -175,17 +177,26 @@ impl App {
     /// Asks again when what it shows has moved since; called after every batch of news.
     pub fn read_panel(&mut self) {
         let Some(tab) = self.panel.tab else { return };
+        self.shell_here();
         let id = self.draft_key().to_owned();
         let Some(t) = self.task(&id) else { return };
         let get = |k: &str| t.get(k).cloned().unwrap_or(Value::Null);
         let now = match tab {
             Tab::Changes => json!(["c", get("changed"), get("state"), get("turnCount")]),
             Tab::Ship => json!(["p", get("pr"), get("prs"), get("toShip")]),
+            Tab::Preview => json!(["v", crate::preview::row_of(t)]),
+            Tab::Shell => return,
         };
         if self.panel.seen == now || self.panel.busy {
             return;
         }
         match tab {
+            // its page and its app are asked about each time the row says something new, never waited for
+            Tab::Preview => {
+                self.panel.seen = now;
+                return self.read_preview(&id);
+            }
+            Tab::Shell => return,
             Tab::Changes => {
                 let Some((path, base)) = self.work() else { return };
                 self.on(&id).cmd("git.changes", json!({ "path": path, "base": base, "rowsMax": ROWS, "inline": true }), For::Files(id));

@@ -10,10 +10,13 @@ pub mod icons;
 pub mod link;
 pub mod logos;
 pub mod panel;
+pub mod preview;
 pub mod spirit;
 pub mod state;
+pub mod term;
 pub mod theme;
 pub mod ui;
+pub mod web;
 
 use rune::{AppSpec, Key, KeyEvent, Tx};
 use rune_kit::Kit;
@@ -45,6 +48,10 @@ pub fn reading(dark: bool) -> rune_kit::markdown::MarkdownStyle {
 
 /// Single keys, only while nothing is being typed. Caught before the prompt box, which otherwise takes any letter.
 fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
+    // a program has the keyboard: only the window's own ⌘ keys stay here
+    if tx.focused() == Some("screen") && !matches!(e.key, Key::Command(_)) {
+        return false;
+    }
     let typing = tx.text_focused();
     let open = match &s.page {
         Page::Task(id) => Some(id.clone()),
@@ -99,7 +106,13 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub fn app() -> rune::App<App> {
-    rune::App::new(spec()).on_key_capture(on_key)
+    rune::App::new(spec()).on_key_capture(on_key).on_ime(|s, i, tx| {
+        // dead keys and the input method, for the shell: a text field takes its own
+        let rune::Ime::Commit(t) = i else { return false };
+        let Some(key) = s.shell.as_ref().map(|t| t.key).filter(|_| tx.focused() == Some("screen")) else { return false };
+        s.type_in(key, t);
+        true
+    })
 }
 
 fn spec() -> AppSpec<App> {

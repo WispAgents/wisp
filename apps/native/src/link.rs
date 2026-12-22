@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::io::Read;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -48,6 +49,16 @@ pub enum For {
     Issues,
     /// a file on its way up: the draft it belongs to and its number
     Uploaded(String, u64),
+    /// a shell or a running app, started: the screen it's for, by its key
+    Started(u64),
+    /// where this task's app runs, and the page it shows
+    Run(String),
+    /// the port here that reaches the page on the computer it runs on
+    Forwarded(String),
+    /// a note's picture: its task and its number
+    Shot(String, u64),
+    /// a key on its way to a program: nothing to do either way
+    Quiet,
     /// nothing to do but say so
     Said(String),
     Other,
@@ -61,6 +72,18 @@ pub enum News {
     /// the text an agent is writing now (never stored)
     Live(Value),
     Answer(For, Result<Value, String>),
+    /// what a shell or a running app wrote, for the screen with this key
+    Term(u64, Said),
+}
+
+/// One thing a program's stream says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Said {
+    /// attached: everything it wrote comes again after this
+    Hello,
+    Data(String),
+    /// it ended, or isn't there
+    Ended,
 }
 
 /// Where a file's bytes are: read on the link's own thread, never the window's.
@@ -74,6 +97,7 @@ enum In {
     Watch(String, bool),
     Cmd(String, Value, For),
     Upload { name: String, mime: String, from: Bytes, why: For },
+    Follow { path: String, key: u64, stop: Arc<AtomicBool> },
     Chunk(u64, Vec<u8>),
     Ended(u64),
 }
@@ -102,7 +126,7 @@ fn put(out: &Mutex<Out>, news: News) {
 
 /// A key no other command has: the time and a counter (a command is run once per key, so a resend is safe).
 fn fresh_key() -> String {
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::AtomicU64;
     static N: AtomicU64 = AtomicU64::new(0);
     let t = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     format!("native-{t:x}-{:x}-{:x}", std::process::id(), N.fetch_add(1, Ordering::Relaxed))
@@ -133,6 +157,12 @@ impl Link {
         if waiting {
             w();
         }
+    }
+
+    /// Follows what a program writes (`/api/sessions/<id>/shell`) until it ends or `stop` is set; a dropped connection is
+    /// taken up again, and the program's whole screen comes again with it.
+    pub fn follow(&self, path: String, key: u64, stop: Arc<AtomicBool>) {
+        let _ = self.tx.send(In::Follow { path, key, stop });
     }
 
     /// Another frame after `secs` even if nothing comes (a toast that has to go).
@@ -228,6 +258,7 @@ impl Wire {
                 Ok(In::Watch(topic, false)) => self.step(Input::Unsubscribe { topic, passive: false }),
                 Ok(In::Cmd(cmd, args, why)) => self.cmd(cmd, args, why),
                 Ok(In::Upload { name, mime, from, why }) => self.upload(name, mime, from, why),
+                Ok(In::Follow { path, key, stop }) => self.follow(&path, key, stop),
                 Ok(In::Chunk(n, bytes)) if n == self.stream => {
                     for e in self.parser.push(&bytes) {
                         if let Some((id, messages)) = decode_frame(&e) {
@@ -290,6 +321,25 @@ impl Wire {
         });
     }
 
+    fn follow(&self, path: &str, key: u64, stop: Arc<AtomicBool>) {
+        let (agent, out, url) = (self.agent.clone(), self.out.clone(), format!("{}{path}", self.url));
+        std::thread::spawn(move || {
+            let mut wait = Duration::from_millis(250);
+            while !stop.load(Ordering::Relaxed) {
+                if let Ok(res) = agent.get(&url).header("accept", "text/event-stream").call()
+                    && res.status().is_success()
+                {
+                    wait = Duration::from_millis(250);
+                    if program(res.into_body().into_reader(), key, &stop, &out) {
+                        return;
+                    }
+                }
+                std::thread::sleep(wait);
+                wait = (wait * 2).min(Duration::from_secs(5));
+            }
+        });
+    }
+
     fn upload(&self, name: String, mime: String, from: Bytes, why: For) {
         let (agent, out, url) = (self.agent.clone(), self.out.clone(), format!("{}/api/uploads", self.url));
         std::thread::spawn(move || {
@@ -349,4 +399,34 @@ impl Wire {
             put(&out, News::Answer(why, answer));
         });
     }
+}
+
+/// Reads a program's stream to the window. True: it has ended, or nobody looks at it any more.
+fn program(mut from: impl Read, key: u64, stop: &AtomicBool, out: &Mutex<Out>) -> bool {
+    let mut parser = SseParser::new();
+    let mut buf = vec![0_u8; 64 * 1024];
+    while let Ok(len) = from.read(&mut buf) {
+        if stop.load(Ordering::Relaxed) {
+            return true;
+        }
+        if len == 0 {
+            return false;
+        }
+        for e in parser.push(&buf[..len]) {
+            match e.event.as_str() {
+                "hello" => put(out, News::Term(key, Said::Hello)),
+                "data" => {
+                    if let Ok(t) = serde_json::from_str::<String>(&e.data) {
+                        put(out, News::Term(key, Said::Data(t)));
+                    }
+                }
+                "exit" | "gone" => {
+                    put(out, News::Term(key, Said::Ended));
+                    return true;
+                }
+                _ => {}
+            }
+        }
+    }
+    false
 }

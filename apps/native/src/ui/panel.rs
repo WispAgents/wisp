@@ -17,7 +17,10 @@ const LEAST: f32 = 340.0;
 
 pub fn width(app: &App, room: f32) -> f32 {
     let most = (room - 360.0).max(LEAST);
-    app.panel.w.unwrap_or((room * 0.46).min(680.0)).clamp(LEAST, most)
+    app.panel
+        .w
+        .unwrap_or(if app.panel.tab == Some(Tab::Preview) { (room * 0.58).min(1100.0) } else { (room * 0.46).min(680.0) })
+        .clamp(LEAST, most)
 }
 
 pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
@@ -38,10 +41,19 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
     if app.task(id).is_some_and(|t| !ship_items(t).is_empty() || t.get("toShip").is_some_and(Value::is_object)) {
         bar = bar.child(one("tab-ship", "Pull request", Tab::Ship));
     }
+    if !l.phone {
+        bar = bar.child(one("tab-preview", "Preview", Tab::Preview));
+        bar = bar.child(one("tab-shell", "Shell", Tab::Shell).on_press(|s: &mut App, tx: &mut rune::Tx| {
+            s.show(Some(Tab::Shell));
+            tx.focus_when_shown("screen", false);
+        }));
+    }
     bar = bar.child(el().grow(1.0)).child(icon_button("panel-close", &icons::X, "Close the panel", l).on_press(|s: &mut App| s.show(None)));
     let body = match tab {
         Tab::Changes => changes(app, l),
         Tab::Ship => ship(app, id, l),
+        Tab::Preview => super::preview::view(app, l),
+        Tab::Shell => super::shell::view(app, id, l),
     };
     let grip = el().key("grip").w(9.0).h_full().absolute(-4.0, 0.0).cursor(Cursor::ResizeColumn).on_drag(
         move |s: &mut App, d: &mut rune::Drag, _: &mut rune::Tx| {

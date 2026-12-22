@@ -21,6 +21,13 @@ wisp-protocol = { path = "../../crates/wisp-protocol" }
 wisp-runtime-api = { path = "../../plugins/runtime/api" }
 wisp-sync = { path = "../../crates/wisp-sync" }
 wisp-view = { path = "../../crates/wisp-view" }
+# the Shell tab's screen: what a program's bytes leave on it
+vt100 = "0.18.1"
+
+# the Preview tab's page, in the system's own web view (the desktop app's: same crate, same version). On Linux it needs
+# GTK in the window's process, so there the page opens in the browser.
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))'.dependencies]
+wry = "0.57.1"
 
 [lints.rust]
 unsafe_code = "forbid"
