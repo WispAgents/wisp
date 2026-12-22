@@ -30,6 +30,7 @@ impl Default for Web {
 
 impl Web {
     /// A place for the page. The page itself comes once the place is in the window ([`Self::fill`]).
+    #[must_use]
     pub fn new() -> Self {
         Self {
             slot: NativeView::new(),
@@ -84,6 +85,7 @@ impl Web {
     }
 
     /// Everything the stage said since the last frame.
+    #[must_use]
     pub fn take(&self) -> Vec<Value> {
         std::mem::take(&mut *self.said.borrow_mut())
     }

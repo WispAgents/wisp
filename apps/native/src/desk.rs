@@ -74,6 +74,7 @@ impl std::fmt::Debug for Sheet {
     }
 }
 
+#[must_use]
 pub fn field(id: &str, name: &str, kind: Kind) -> Field {
     Field {
         id: id.to_owned(),
@@ -88,22 +89,27 @@ pub fn field(id: &str, name: &str, kind: Kind) -> Field {
 }
 
 impl Field {
+    #[must_use]
     pub fn hint(mut self, h: &str) -> Self {
         h.clone_into(&mut self.hint);
         self
     }
+    #[must_use]
     pub fn is(mut self, v: &str) -> Self {
         self.text = TextEdit::new(v);
         self
     }
+    #[must_use]
     pub fn on(mut self, on: bool) -> Self {
         self.on = on;
         self
     }
+    #[must_use]
     pub fn must(mut self) -> Self {
         self.must = true;
         self
     }
+    #[must_use]
     pub fn when(mut self, id: &str, one_of: &[&str]) -> Self {
         self.when = Some((id.to_owned(), one_of.iter().map(|x| (*x).to_owned()).collect()));
         self
@@ -111,6 +117,7 @@ impl Field {
 }
 
 impl Sheet {
+    #[must_use]
     pub fn new(title: &str, go: &str, send: impl Fn(&mut App, Value) + 'static) -> Self {
         Self {
             title: title.to_owned(),
@@ -124,18 +131,22 @@ impl Sheet {
             send: Rc::new(send),
         }
     }
+    #[must_use]
     pub fn note(mut self, n: impl Into<String>) -> Self {
         self.note = n.into();
         self
     }
+    #[must_use]
     pub fn code(mut self, n: impl Into<String>) -> Self {
         self.code = n.into();
         self
     }
+    #[must_use]
     pub fn with(mut self, f: Field) -> Self {
         self.fields.push(f);
         self
     }
+    #[must_use]
     pub fn danger(mut self) -> Self {
         self.danger = true;
         self
@@ -206,6 +217,62 @@ impl App {
         }
         r.busy = true;
         self.link.cmd(cmd, args, For::Read(key.to_owned()));
+    }
+
+    /// While this page is on screen, news on a topic makes these reads old.
+    pub fn follow(&mut self, topic: &str, key: &str) {
+        let f = (topic.to_owned(), key.to_owned());
+        if self.follows.contains(&f) {
+            return;
+        }
+        if !self.follows.iter().any(|x| x.0 == topic) {
+            self.link.watch(topic.to_owned(), true);
+        }
+        self.follows.push(f);
+    }
+
+    pub fn unfollow(&mut self) {
+        let mut topics: Vec<String> = std::mem::take(&mut self.follows).into_iter().map(|f| f.0).collect();
+        topics.sort();
+        topics.dedup();
+        self.rows.clear();
+        for t in topics {
+            self.link.watch(t, false);
+        }
+    }
+
+    /// What changed in the rows of the topics it follows.
+    pub fn fold_rows(&mut self, ops: &[wisp_protocol::EntityOp]) {
+        use wisp_protocol::Change;
+        for o in ops.iter().filter(|o| self.follows.iter().any(|f| f.0 == o.topic.as_str())) {
+            let k = (o.topic.as_str().to_owned(), o.e.clone(), o.id.clone());
+            match &o.change {
+                Change::Upsert { v } => {
+                    self.rows.insert(k, v.clone());
+                }
+                Change::Del => {
+                    self.rows.remove(&k);
+                }
+                Change::Patch { ops } => {
+                    if let Some(v) = self.rows.get_mut(&k) {
+                        let _ = wisp_protocol::apply_patch(v, ops);
+                    }
+                }
+                Change::Append { .. } => {}
+            }
+        }
+    }
+
+    /// The rows of one kind, on a topic this page follows.
+    pub fn rows_of<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = (&'a str, &'a Value)> {
+        self.rows.iter().filter(move |(k, _)| k.1 == kind).map(|(k, v)| (k.2.as_str(), v))
+    }
+
+    pub fn moved(&mut self, topics: &[String]) {
+        let mut keys: Vec<String> = self.follows.iter().filter(|f| topics.contains(&f.0)).map(|f| f.1.clone()).collect();
+        keys.sort();
+        keys.dedup();
+        self.reread(&keys);
     }
 
     /// Asks again for everything whose key starts with one of these.

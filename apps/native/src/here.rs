@@ -43,17 +43,20 @@ pub struct Here {
 }
 
 impl Here {
+    #[must_use]
     pub fn new(url: &str) -> Self {
         Self { url: url.to_owned(), stage: Stage::Looking, at: TextEdit::new(short(url)), ours: Ours::default() }
     }
 }
 
 /// An address without what every one of them starts with.
+#[must_use]
 pub fn short(url: &str) -> &str {
     url.trim_start_matches("http://")
 }
 
 /// What was typed, as an address: `http` when it says nothing, and only a computer and its port.
+#[must_use]
 pub fn address(typed: &str) -> Option<String> {
     let t = typed.trim();
     let (scheme, rest) = t.split_once("://").unwrap_or(("http", t));
@@ -78,6 +81,7 @@ fn kept_in() -> Option<PathBuf> {
 }
 
 /// What this window remembered: its address and its light or dark.
+#[must_use]
 pub fn kept() -> Value {
     kept_in().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)
 }
@@ -243,7 +247,7 @@ impl App {
         // an address given for one run isn't this window's own
         let at =
             if std::env::var_os("WISP_URL").is_some() { kept().get("at").cloned().unwrap_or(Value::Null) } else { json!(self.here.url) };
-        let v = json!({ "at": at, "dark": self.dark, "shut": self.nav.shut, "side": self.nav.w });
+        let v = json!({ "at": at, "dark": self.dark, "shut": self.nav.shut, "side": self.nav.w, "keys": self.keys });
         std::thread::spawn(move || {
             if let Some(d) = p.parent() {
                 let _ = std::fs::create_dir_all(d);

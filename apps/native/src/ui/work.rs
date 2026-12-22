@@ -148,6 +148,7 @@ pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
 }
 
 /// What it's doing right now, over the box, so it's there wherever you've scrolled to.
+#[must_use]
 pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
     if s(t, "state") != "running" {
         return None;
@@ -242,10 +243,14 @@ pub fn away(app: &App, id: &str, l: &Look) -> El {
         .center_y()
         .mt(26.0)
         .gap(8.0)
-        .child(marked("settle", &icons::CHECK, "Settle", l).child(key_hint("E", l)).on_press(move |s: &mut App| s.settle(&a)))
+        .child(
+            marked("settle", &icons::CHECK, "Settle", l)
+                .child(key_hint(&app.key(crate::keys::Do::Settle), l))
+                .on_press(move |s: &mut App| s.settle(&a)),
+        )
         .child(
             marked(&format!("later-{id}"), &icons::LATER, "For later", l)
-                .child(key_hint("L", l))
+                .child(key_hint(&app.key(crate::keys::Do::Later), l))
                 .on_press(move |s: &mut App| s.back = Some(b.clone())),
         );
     if let Some((next, t)) = super::home::needs(app).into_iter().find(|(x, _)| *x != id && !super::task::tight(app, l)) {

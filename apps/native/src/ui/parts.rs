@@ -1,12 +1,13 @@
 //! The parts of Settings that are more than switches: the things they look after, over their options.
 
-use rune::{El, text};
+use rune::{El, row, text};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
 use super::desk::part;
 use super::settings::{segments, setting};
 use super::{Look, button};
+use crate::desk::{Kind, Sheet, field};
 use crate::settings::Part;
 use crate::state::App;
 use crate::theme;
@@ -14,16 +15,123 @@ use crate::theme;
 pub fn view(app: &App, p: Part, l: &Look) -> Vec<El> {
     match p {
         Part::General => general(app, l),
-        _ => Vec::new(),
+        Part::Agents => super::agents::view(app, l),
+        Part::Usage => super::spend::view(app, l),
+        Part::Memory => super::memory::view(app, l),
+        Part::Worktrees => super::trees::view(app, l),
+        Part::Computers => super::computers::view(app, l),
+        Part::Grid => super::cloud::view(app, l),
+        Part::Connectors => super::connect::view(app, l),
+        Part::Messages => super::messages::view(app, l),
+        Part::Plugins => super::plugins::view(app, l),
+        Part::Keys => keys(app, l),
+        Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls => Vec::new(),
     }
 }
 
 impl App {
     pub fn ask_part(&mut self, p: Part) {
-        if p == Part::General {
-            self.read("update", "update.view", json!({}));
+        match p {
+            Part::General => {
+                self.follow("plugin:wisp.update:state", "update");
+                self.read("update", "update.view", json!({}));
+            }
+            Part::Agents => {
+                self.follow("plugin:wisp.accounts:harnesses", "accounts");
+                self.follow("plugin:wisp.runtime:harnesses", "agents");
+                self.ask_agents();
+                self.ask_auto();
+            }
+            Part::Usage => self.ask_spend(),
+            Part::Computers => self.ask_computers(),
+            Part::Memory => {
+                self.follow("plugin:wisp.learn:view", "learn");
+                self.read("learn", "learn.view", json!({}));
+            }
+            Part::Worktrees => {
+                self.follow("plugin:wisp.worktrees:worktrees", "trees");
+                self.read("trees", "worktrees.viewLast", json!({}));
+            }
+            Part::Grid => self.ask_grid(),
+            Part::Connectors => self.ask_connectors(),
+            Part::Messages => self.ask_messages(),
+            Part::Plugins => self.ask_plugins(),
+            Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls | Part::Keys => {}
         }
     }
+
+    /// A note to the people who make wisp.
+    pub fn feedback(&mut self, tx: &mut rune::Tx) {
+        let about = match &self.page {
+            crate::state::Page::Task(id) => Some(id.clone()),
+            _ => None,
+        };
+        let kinds = [("idea", "An idea"), ("bug", "A bug")].map(|(a, b)| (a.to_owned(), b.to_owned())).to_vec();
+        let mut sheet = Sheet::new("Tell us", "Send", move |s, v| {
+            let mut a = json!({ "text": v["text"], "source": "dialog" });
+            if self::s(&v, "kind") == "bug" {
+                a["kind"] = json!("bug");
+            }
+            if let Some(id) = about.as_ref().filter(|_| v["with"] == true) {
+                a["sessionId"] = json!(id);
+            }
+            s.act("telemetry.feedback", a, "Sent. Thank you", &[]);
+        })
+        .note("It goes to the people who make wisp.")
+        .with(field("kind", "What it is", Kind::Pick(kinds)).is("idea"))
+        .with(field("text", "What happened, or what you wish it did", Kind::Area).must());
+        if matches!(self.page, crate::state::Page::Task(_)) {
+            sheet = sheet.with(field("with", "Say which task it's about", Kind::Switch).hint("Its id only, never what's in it"));
+        }
+        self.open_sheet(sheet, tx);
+    }
+}
+
+/// Every key, and pressing a new one for it.
+fn keys(app: &App, l: &Look) -> Vec<El> {
+    use crate::keys::{FIXED, KNOWN, key_of, shown};
+    let one = |k: &'static crate::keys::Known| {
+        let taking = app.taking.as_deref() == Some(k.id);
+        let now = key_of(&app.keys, k);
+        let cap = row()
+            .key(format!("key-{}", k.id))
+            .role("button")
+            .label(format!("Change the key of {}", k.name))
+            .focusable(true)
+            .min_w(38.0)
+            .h(30.0)
+            .px(11.0)
+            .center()
+            .radius(8.0)
+            .fill(if taking { l.t.ink } else { l.t.up })
+            .child(
+                text(if taking { "Press a key".to_owned() } else { shown(now) })
+                    .font(theme::SMALL_B)
+                    .color(if taking { l.t.bg } else { l.t.ink })
+                    .nowrap(),
+            )
+            .on_press(|s: &mut App| s.taking = if s.taking.as_deref() == Some(k.id) { None } else { Some(k.id.to_owned()) });
+        let cap = if taking { cap } else { cap.hover_fill(l.t.hov) };
+        let mut right = row().gap(6.0).center_y();
+        if now != k.key {
+            right = right.child(super::desk::act("back", "Undo", l).on_press(|s: &mut App| s.bind(k.id, k.key)));
+        }
+        setting(k.id, k.name, "", right.child(cap), l).min_h(44.0).py(5.0)
+    };
+    let fixed = FIXED.iter().map(|(name, key)| {
+        row()
+            .key((*name).to_owned())
+            .w_full()
+            .h(36.0)
+            .center_y()
+            .child(text(*name).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
+            .child(note(key, l))
+    });
+    vec![
+        part("Anywhere", Vec::new(), KNOWN.iter().filter(|k| !k.task).map(one).collect(), l).mt(14.0),
+        part("With a task open", Vec::new(), KNOWN.iter().filter(|k| k.task).map(one).collect(), l),
+        part("Always the same", Vec::new(), fixed.collect(), l),
+    ]
 }
 
 fn general(app: &App, l: &Look) -> Vec<El> {
@@ -65,6 +173,7 @@ fn general(app: &App, l: &Look) -> Vec<El> {
 }
 
 /// Something small and muted at the end of a line.
+#[must_use]
 pub fn note(words: &str, l: &Look) -> El {
     text(words.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap()
 }

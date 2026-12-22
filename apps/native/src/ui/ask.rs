@@ -8,25 +8,6 @@ use crate::menus::Ask;
 use crate::state::App;
 use crate::theme;
 
-/// Every key, by what it's for.
-const KEYS: [(&str, &[(&str, &str)]); 4] = [
-    (
-        "Anywhere",
-        &[
-            ("New task", "N"),
-            ("Search", "⌘K"),
-            ("Next task", "J"),
-            ("Task before", "K"),
-            ("Sidebar", "["),
-            ("Home", "H or ⌘1"),
-            ("These keys", "?"),
-        ],
-    ),
-    ("The open task", &[("Reply", "/"), ("Settle", "E"), ("For later", "L"), ("Rename", "R"), ("Everything else", "M")]),
-    ("Beside it", &[("Side panel", "]"), ("Changes", "D"), ("Preview", "V"), ("Shell", "⌃`")]),
-    ("While you write", &[("Send", "↩"), ("New line", "⇧↩"), ("Leave the box", "Esc")]),
-];
-
 pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
     let title = |id: &str| app.task(id).map_or_else(String::new, |t| s(t, "title").to_owned());
     let c = match ask {
@@ -71,20 +52,40 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
                 .child(answers("Remove", true, l))
         }
         Ask::Keys => {
-            let part = |(name, keys): &(&str, &[(&str, &str)])| {
-                col()
-                    .w(if l.phone { 280.0 } else { 236.0 })
-                    .gap(2.0)
-                    .child(text((*name).to_owned()).font(theme::SMALL_B).color(l.t.mut_).mb(4.0))
-                    .children(keys.iter().map(|(what, key)| {
-                        row()
-                            .h(28.0)
-                            .center_y()
-                            .child(text((*what).to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
-                            .child(text((*key).to_owned()).font(theme::ROW).color(l.t.mut_))
-                    }))
+            use crate::keys::{FIXED, KNOWN, key_of, shown};
+            let line = |what: &str, key: &str| {
+                row()
+                    .key(what.to_owned())
+                    .w_full()
+                    .h(28.0)
+                    .gap(10.0)
+                    .center_y()
+                    .child(text(what.to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+                    .child(text(key.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap())
             };
-            card("Keys", 540.0, l).child(row().w_full().flex_wrap().gap(20.0).children(KEYS.iter().map(part)))
+            let part = |name: &str, rows: Vec<El>| {
+                col()
+                    .key(name.to_owned())
+                    .w(if l.phone { 280.0 } else { 240.0 })
+                    .child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).mb(4.0))
+                    .children(rows)
+            };
+            let of = |task: bool| -> Vec<El> {
+                KNOWN.iter().filter(|k| k.task == task).map(|k| line(k.name, &shown(key_of(&app.keys, k)))).collect()
+            };
+            card("Keys", 580.0, l)
+                .child(
+                    row()
+                        .w_full()
+                        .flex_wrap()
+                        .gap(26.0)
+                        .child(part("Anywhere", of(false)))
+                        .child(part("With a task open", of(true)))
+                        .child(part("Always the same", FIXED.iter().map(|(a, b)| line(a, b)).collect())),
+                )
+                .child(row().w_full().child(super::desk::act("change", "Change them", l).ml(-9.0).on_press(|s: &mut App| {
+                    s.go(crate::state::Page::Settings(crate::settings::Part::Keys));
+                })))
         }
     };
     el().key("ask-over")

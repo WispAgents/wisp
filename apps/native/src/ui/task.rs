@@ -559,6 +559,7 @@ fn doing(app: &App) -> Option<(String, String)> {
 }
 
 /// "Worked for 8m", for a turn whose steps aren't here yet.
+#[must_use]
 pub fn took(ms: i64) -> String {
     format!("Worked for {}", duration(ms))
 }

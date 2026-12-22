@@ -67,11 +67,11 @@ impl App {
         } else {
             let later = BACKS.iter().enumerate().fold(PopupMenu::new(), |m, (i, (_, name))| m.item(item(format!("later-{i}"), *name)));
             if !working {
-                m = m.item(keyed("settle", "Settle", "e"));
+                m = m.item(keyed("settle", "Settle", &self.key(crate::keys::Do::Settle).to_lowercase()));
             }
             m = m.submenu("For later", later);
         }
-        m = m.separator().item(keyed("rename", "Rename…", "r"));
+        m = m.separator().item(keyed("rename", "Rename…", &self.key(crate::keys::Do::Rename).to_lowercase()));
         if !away {
             m = m.item(item("pin", if truthy(t, "pinned") { "Unpin" } else { "Pin" }));
         }

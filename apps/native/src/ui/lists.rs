@@ -15,6 +15,7 @@ use crate::theme;
 /// How many settled tasks one page holds.
 const SETTLED: usize = 200;
 
+#[must_use]
 pub fn page(key: &str, title: &str, sub: &str, rows: Vec<El>, l: &Look) -> El {
     let c = col()
         .w_full()

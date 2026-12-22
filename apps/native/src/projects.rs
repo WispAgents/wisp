@@ -12,6 +12,7 @@ use crate::state::App;
 pub const COLORS: [&str; 9] = ["violet", "teal", "amber", "rose", "sky", "lime", "orange", "indigo", "slate"];
 
 /// An address to clone, not a folder: `https://…`, `git@…`, or `owner/name`.
+#[must_use]
 pub fn is_repo(x: &str) -> bool {
     let short = |x: &str| x.split('/').count() == 2 && !x.starts_with(['.', '~', '/']) && !x.contains(char::is_whitespace);
     x.starts_with("https://") || x.starts_with("http://") || x.starts_with("git@") || x.starts_with("ssh://") || short(x)
@@ -159,6 +160,40 @@ impl App {
 
     /// What a command that made something leads to.
     pub fn after(&mut self, cmd: &str, v: &Value) {
+        match cmd {
+            "grid-client.signin" => self.grid_began(v),
+            "connectors.signin" => self.visit = Some(s(v, "url").to_owned()).filter(|u| !u.is_empty()),
+            "channels.extra" => {
+                self.clip = serde_json::to_string_pretty(v).ok();
+                self.say("Copied. Paste it as JSON".to_owned());
+            }
+            "grid-client.keysCreate" => {
+                let key = s(v, "key").to_owned();
+                self.sheet = Some(
+                    crate::desk::Sheet::new(&format!("{} is ready", s(v, "name")), "Copy it", |s, _| {
+                        s.clip = s.sheet.as_ref().map(|x| x.code.clone());
+                        s.say("Copied".to_owned());
+                    })
+                    .note("Copy it now. It isn't shown again.")
+                    .code(key),
+                );
+            }
+            "channels.test" => {
+                let bad = v.as_array().into_iter().flatten().chain(std::iter::once(v)).find(|x| s(x, "outcome") == "failed");
+                let words = bad.map_or_else(|| "Sent. Look at your phone".to_owned(), |x| format!("It didn't go out: {}", s(x, "error")));
+                self.say(words);
+            }
+            _ => {}
+        }
+        if cmd == "accounts.login.start" {
+            self.login_began();
+        }
+        if let (true, Some((a, c))) = (cmd == "accounts.add", self.adding.take()) {
+            self.sign_in(&a, &c);
+        }
+        if matches!(cmd, "accounts.install" | "accounts.upgrade" | "accounts.recheck") {
+            self.link.cmd("runtime.agents", json!({}), For::Agents);
+        }
         if matches!(cmd, "runtime.projectAdd" | "git.clone") {
             let name = s(v, "name");
             if !name.is_empty() {

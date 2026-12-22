@@ -52,6 +52,7 @@ pub struct Pin {
 
 impl Pin {
     /// What it's on, in a few words: the thing's own words, else its tag.
+    #[must_use]
     pub fn name(&self) -> String {
         let t = s(&self.on, "text").trim();
         let t: String = if t.is_empty() { s(&self.on, "tag").to_owned() } else { t.chars().take(40).collect() };
@@ -95,6 +96,7 @@ pub fn with_notes(pins: &[Pin], app: &str, text: &str) -> String {
 }
 
 /// A sent message's notes, each as what it's on and what was asked, and the words that went with them.
+#[must_use]
 pub fn notes_in(prompt: &str) -> Option<(Vec<(String, String)>, &str)> {
     let (_, x) = prompt.strip_prefix("<design-notes")?.split_once(">\n")?;
     let (body, rest) = x.split_once("\n</design-notes>")?;
@@ -110,6 +112,7 @@ pub fn notes_in(prompt: &str) -> Option<(Vec<(String, String)>, &str)> {
 }
 
 /// Where the app says it listens: the first address of this computer in what it wrote.
+#[must_use]
 pub fn address_in(said: &str) -> Option<(u16, String)> {
     let mut plain = String::with_capacity(said.len());
     let mut it = said.chars();
@@ -167,6 +170,7 @@ impl Preview {
 }
 
 /// What the row says about the task's app and its page: when it changes, the tab asks again.
+#[must_use]
 pub fn row_of(t: &Value) -> Value {
     Preview::slot(t).cloned().unwrap_or(Value::Null)
 }

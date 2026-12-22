@@ -201,6 +201,24 @@ pub struct App {
     /// each setting's row, as the wisp keeps it
     pub conf: BTreeMap<String, Value>,
     pub setting_q: TextEdit,
+    /// how many days back Usage looks
+    pub span: u32,
+    /// whose memory is shown
+    pub scope: String,
+    /// a long list shown whole
+    pub whole: bool,
+    /// a box of its own over the page
+    pub card: Option<crate::ui::Card>,
+    /// the line of a list that shows more
+    pub shown: Option<String>,
+    /// the keys you gave actions, by action
+    pub keys: BTreeMap<String, String>,
+    /// the action whose next key press is its new key
+    pub taking: Option<String>,
+    /// a page to open in the browser
+    pub visit: Option<String>,
+    /// the task you were on before this page
+    pub before: Option<String>,
     /// the settings being typed into
     pub typing: BTreeMap<String, TextEdit>,
     pub issues: Vec<Value>,
@@ -209,6 +227,15 @@ pub struct App {
     pub ask: Option<crate::menus::Ask>,
     /// a form over the page
     pub sheet: Option<crate::desk::Sheet>,
+    /// the topics the page on screen listens to, and which of its reads each one makes old
+    pub follows: Vec<(String, String)>,
+    /// the rows of the topics it follows, by topic, kind and id
+    pub rows: BTreeMap<(String, String, String), Value>,
+    pub login: Option<crate::accounts::Login>,
+    /// an account being made: signed in to once it's there
+    pub adding: Option<crate::accounts::Login>,
+    /// the agent whose keys are shown
+    pub keys_of: Option<(String, String)>,
     /// what the pages asked the wisp for
     pub reads: BTreeMap<String, crate::desk::Read>,
     /// what an open task's next messages run on, once picked: its agent, model and effort
@@ -271,14 +298,22 @@ impl Dirty {
     }
 }
 
-#[derive(Debug, Clone)]
+/// What Undo does.
+#[derive(Clone)]
+pub enum Undo {
+    /// puts a task back as it was
+    Task(String, Value),
+    Do(std::rc::Rc<dyn Fn(&mut App)>),
+}
+
+#[derive(Clone)]
 pub struct Toast {
     pub text: String,
-    /// the task it can put back, and its state
-    pub undo: Option<(String, Value)>,
+    pub undo: Option<Undo>,
     pub until: Instant,
 }
 
+#[must_use]
 pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
@@ -302,11 +337,14 @@ impl App {
         let kept = crate::here::kept();
         let mut me = Self::at(&url(&kept));
         me.dark = kept.get("dark").and_then(Value::as_bool);
+        let keys = kept.get("keys").and_then(Value::as_object).into_iter().flatten();
+        me.keys = keys.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect();
         me.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
         me.nav.w = kept.get("side").and_then(Value::as_i64);
         me
     }
 
+    #[must_use]
     pub fn at(url: &str) -> Self {
         let link = Link::open(url, &["list", "config"]);
         let mut me = Self::with(link);
@@ -314,9 +352,15 @@ impl App {
         me
     }
 
+    #[must_use]
     pub fn with(link: Link) -> Self {
         Self {
             beside: None,
+            follows: Vec::new(),
+            rows: BTreeMap::new(),
+            login: None,
+            adding: None,
+            keys_of: None,
             conf: BTreeMap::new(),
             pop_q: TextEdit::new(""),
             pop_agent: String::new(),
@@ -362,6 +406,15 @@ impl App {
             plans: Vec::new(),
             settings: Vec::new(),
             setting_q: TextEdit::new(""),
+            span: 7,
+            scope: String::new(),
+            whole: false,
+            card: None,
+            shown: None,
+            keys: BTreeMap::new(),
+            taking: None,
+            visit: None,
+            before: None,
             typing: BTreeMap::new(),
             issues: Vec::new(),
             issues_say: String::new(),
@@ -438,12 +491,23 @@ impl App {
         Some(self.drafts.entry(k).or_insert_with(|| TextEdit::new("")))
     }
 
+    /// Back to the task before this one, and there again.
+    pub fn last_task(&mut self) {
+        if let Some(id) = self.before.clone().filter(|id| self.task(id).is_some()) {
+            self.go(Page::Task(id));
+        }
+    }
+
     pub fn go(&mut self, page: Page) {
         if self.page == page {
             self.drawer = false;
             return;
         }
+        if let Page::Task(id) = &self.page {
+            self.before = Some(id.clone());
+        }
         self.leave_beside();
+        self.unfollow();
         let turns = std::mem::take(&mut self.turns);
         if let Some(t) = self.open.take() {
             self.put_by(t, turns);
@@ -463,6 +527,7 @@ impl App {
         self.find = None;
         self.ask = None;
         self.sheet = None;
+        (self.card, self.keys_of, self.taking, self.shown, self.whole) = (None, None, None, None, false);
         self.suggest = None;
         self.drawer = false;
         if let Page::Member(id) = &page {
@@ -548,6 +613,11 @@ impl App {
                         self.notify = rows.iter().any(|r| r.e == "setting" && r.id == NOTIFY && on(&r.v));
                         self.tasks.projects.fold_on(None, Some(rows), Vec::new());
                         list = true;
+                    }
+                    t if self.follows.iter().any(|f| f.0 == t) => {
+                        self.rows.retain(|k, _| k.0 != t);
+                        self.rows.extend(rows.into_iter().map(|r| ((t.to_owned(), r.e, r.id), r.v)));
+                        self.moved(&[t.to_owned()]);
                     }
                     t => {
                         let t = t.strip_prefix("session:").unwrap_or(t);
@@ -640,6 +710,11 @@ impl App {
             }
             self.tasks.fold_task_order(None, &config);
             self.tasks.projects.fold_on(None, None, config);
+        }
+        if !self.follows.is_empty() && !mine.is_empty() {
+            let topics: Vec<String> = mine.iter().map(|o| o.topic.as_str().to_owned()).collect();
+            self.fold_rows(&mine);
+            self.moved(&topics);
         }
         if !mine.is_empty() {
             if let Some(o) = &mut self.open {
@@ -776,9 +851,7 @@ impl App {
                     self.suggest();
                 }
             }
-            (For::Names(k), Err(_)) => {
-                self.names.remove(&k);
-            }
+            (For::Names(k), Err(_)) => drop(self.names.remove(&k)),
             (For::Aside(id), Ok(v)) => {
                 if let Some(o) = self.open.as_mut().filter(|o| o.task == id) {
                     o.asked.push(v);
@@ -857,7 +930,12 @@ impl App {
         self.toast(text, None);
     }
 
-    fn toast(&mut self, text: String, undo: Option<(String, Value)>) {
+    /// Says it, with an Undo that does this.
+    pub fn undoable(&mut self, text: &str, back: impl Fn(&mut Self) + 'static) {
+        self.toast(text.to_owned(), Some(Undo::Do(std::rc::Rc::new(back))));
+    }
+
+    fn toast(&mut self, text: String, undo: Option<Undo>) {
         self.toast = Some(Toast { text, undo, until: Instant::now() + TOAST });
         self.link.wake_in(TOAST.as_secs());
     }
@@ -893,6 +971,12 @@ impl App {
         }
     }
 
+    /// A project's name, from its folder.
+    pub fn name_of_place(&self, path: &str) -> String {
+        let known = self.tasks.projects.list.iter().find(|p| p.path == path).map(|p| p.id.clone());
+        known.unwrap_or_else(|| path.trim_end_matches('/').rsplit('/').next().unwrap_or(path).to_owned())
+    }
+
     pub fn project(&self, t: &Value) -> String {
         if let Some(p) = project_of_row(t, &self.tasks.projects.list) {
             return p.id.clone();
@@ -900,6 +984,9 @@ impl App {
         let named = s(t, "project");
         if !named.is_empty() {
             return named.to_owned();
+        }
+        if s(t, "cwd").contains("/.wisp/scratch/") {
+            return "No project".to_owned();
         }
         s(t, "cwd").trim_end_matches('/').rsplit('/').next().filter(|x| !x.is_empty()).unwrap_or("No project").to_owned()
     }
@@ -926,7 +1013,7 @@ impl App {
         }
         self.arrange();
         self.on(id).cmd(cmd, args, For::Moved(id.to_owned(), Box::new(was.clone())));
-        self.toast(said.to_owned(), Some((id.to_owned(), was)));
+        self.toast(said.to_owned(), Some(Undo::Task(id.to_owned(), was)));
         self.back = None;
         if self.page == Page::Task(id.to_owned()) {
             self.go(Page::Home);
@@ -959,7 +1046,11 @@ impl App {
     }
 
     pub fn undo(&mut self) {
-        let Some((id, was)) = self.toast.take().and_then(|t| t.undo) else { return };
+        let (id, was) = match self.toast.take().and_then(|t| t.undo) {
+            Some(Undo::Task(id, was)) => (id, was),
+            Some(Undo::Do(f)) => return f(self),
+            None => return,
+        };
         if self.task(&id).is_some_and(|t| wisp_view::sections::truthy(t, "forLater")) {
             self.forget_return(&id);
             self.on(&id).cmd("runtime.forLater", json!({ "id": id, "forLater": false }), For::Other);
@@ -1095,6 +1186,7 @@ impl Turn {
 }
 
 /// The answer's prose: its fenced `wisp` blocks are drawn as blocks, not as code.
+#[must_use]
 pub fn without_blocks(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut inside = false;

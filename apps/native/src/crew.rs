@@ -28,6 +28,7 @@ pub struct Form {
 }
 
 impl Form {
+    #[must_use]
     pub fn of(m: &Value) -> Self {
         let e = |k: &str| rune::TextEdit::new(s(m, k));
         Self { id: s(m, "id").to_owned(), name: e("name"), role: e("role"), brief: e("brief"), cron: e("cron") }
@@ -105,6 +106,7 @@ impl App {
 }
 
 /// The member whose job this is, or "".
+#[must_use]
 pub fn of(t: &Value) -> &str {
     ["/ext/wisp.crew/id", "/crew/id"].iter().find_map(|k| t.pointer(k).and_then(Value::as_str)).unwrap_or_default()
 }
@@ -117,6 +119,7 @@ fn rank(t: &Value) -> Doing {
     }
 }
 
+#[must_use]
 pub fn log_line(x: &Value) -> String {
     let sum = crate::ui::home::first_line(s(x, "summary"));
     if sum.is_empty() { s(x, "title").to_owned() } else { sum }
@@ -133,6 +136,7 @@ pub fn starts(m: &Value) -> String {
 }
 
 /// The usual schedules in words; any other as it's written.
+#[must_use]
 pub fn cron_said(c: &str) -> String {
     const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     let p: Vec<&str> = c.split_whitespace().collect();
@@ -151,6 +155,7 @@ pub fn cron_said(c: &str) -> String {
 }
 
 /// The map's columns: who gets work goes to the right of who gives it. Members in no hand-over are left out of it.
+#[must_use]
 pub fn map(edges: &[(String, String)]) -> Vec<(String, usize, usize)> {
     let mut ids: Vec<&String> = Vec::new();
     for (a, b) in edges {

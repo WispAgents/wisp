@@ -99,6 +99,7 @@ pub fn encoded(text: &str, names: &[(String, String)]) -> String {
 }
 
 /// Sent text as it was typed: each `@[Title](scheme:id)` is `@Title` again.
+#[must_use]
 pub fn decoded(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;

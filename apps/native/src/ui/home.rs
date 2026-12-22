@@ -16,12 +16,14 @@ use crate::theme;
 /// How many finished tasks Home lists: the newest. The sidebar has them all.
 const FINISHED: usize = 12;
 
+#[must_use]
 pub fn number(n: usize) -> String {
     const W: [&str; 10] = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
     W.get(n).map_or_else(|| n.to_string(), |w| (*w).to_owned())
 }
 
 /// The sentence at the top.
+#[must_use]
 pub fn sentence(asking: usize, working: usize) -> String {
     match (asking, working) {
         (1, _) => "One task needs you".to_owned(),
@@ -32,6 +34,7 @@ pub fn sentence(asking: usize, working: usize) -> String {
 }
 
 /// Finished, with a pull request nothing stands in the way of: it waits for you, as a question does.
+#[must_use]
 pub fn to_merge(t: &Value) -> Option<Item> {
     if s(t, "state") != "review" {
         return None;
@@ -108,6 +111,7 @@ pub fn view(app: &App, l: &Look) -> El {
 }
 
 /// What a waiting task waits for: its pull request or run, or the time its agent carries on.
+#[must_use]
 pub fn waits(t: &Value) -> String {
     if let Some(i) = ship_items(t).first() {
         return if i.number > 0 { format!("#{}: {}", i.number, i.words) } else { i.words.clone() };
@@ -116,6 +120,7 @@ pub fn waits(t: &Value) -> String {
     next.map_or_else(|| first_line(s(t, "preview")), |at| format!("Carries on {}", lower(&said(at, now_ms()))))
 }
 
+#[must_use]
 pub fn section(title: &str, rows: Vec<El>, l: &Look) -> El {
     col().key(title.to_owned()).w_full().mt(30.0).child(text(title.to_owned()).font(theme::SMALL_B).color(l.t.mut_).mb(4.0)).children(rows)
 }
@@ -134,6 +139,7 @@ fn doing(app: &App, id: &str, t: &Value) -> String {
     }
 }
 
+#[must_use]
 pub fn first_line(x: &str) -> String {
     x.lines()
         .map(|l| l.trim_start_matches(['#', '>', '*', '-', ' ']).trim())

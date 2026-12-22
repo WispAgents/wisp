@@ -38,18 +38,26 @@ fn place(key: &'static str, i: &'static Icon, label: &str, on: bool, tail: Optio
 pub fn view(app: &App, l: &Look) -> El {
     let need = super::home::needs(app).len();
     let count = (need > 0).then(|| text(need.to_string()).font(theme::SMALL_B).color(l.t.ask));
-    let home = row().gap(9.0).center_y().children(count).children((!l.phone).then(|| key_hint("H", l)));
+    let home = row().gap(9.0).center_y().children(count).children((!l.phone).then(|| key_hint(&app.key(crate::keys::Do::Home), l)));
     let later = app.list(Section::Later).len();
     let row_h = if l.phone { 46.0 } else { TASK_H };
     let mut top = col()
         .key("places")
         .w_full()
-        .child(place("go-new", &icons::EDIT, "New task", app.page == Page::New, (!l.phone).then(|| key_hint("N", l)), l).on_press(
-            |s: &mut App, tx: &mut rune::Tx| {
+        .child(
+            place(
+                "go-new",
+                &icons::EDIT,
+                "New task",
+                app.page == Page::New,
+                (!l.phone).then(|| key_hint(&app.key(crate::keys::Do::New), l)),
+                l,
+            )
+            .on_press(|s: &mut App, tx: &mut rune::Tx| {
                 s.go(Page::New);
                 tx.focus("prompt", false);
-            },
-        ))
+            }),
+        )
         .child(
             place("go-find", &icons::SEARCH, "Search", app.find.is_some(), (!l.phone).then(|| key_hint("\u{2318}K", l)), l)
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_find(tx)),
@@ -92,7 +100,24 @@ pub fn view(app: &App, l: &Look) -> El {
             .child(super::ring(12.0, l))
             .child(text(say).font(theme::SMALL).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
     });
-    let foot = row()
+    col()
+        .key("side")
+        .w(if l.phone { (l.width * 0.86).min(330.0) } else { l.side })
+        .h_full()
+        .fill(l.t.side)
+        .px(10.0)
+        .pt(if l.phone { l.top + 14.0 } else { super::BAR })
+        .pb(10.0 + if l.phone { l.bottom } else { 0.0 })
+        .child(top)
+        .child(list)
+        .children(lost)
+        .child(foot(row_h, l))
+        .children((!l.phone).then(|| grip(l)))
+}
+
+/// What sits at the bottom: what's settled, the settings, light or dark.
+fn foot(row_h: f32, l: &Look) -> El {
+    row()
         .w_full()
         .center_y()
         .pt(8.0)
@@ -123,20 +148,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 s.dark = Some(!dark);
                 s.keep();
             }
-        }));
-    col()
-        .key("side")
-        .w(if l.phone { (l.width * 0.86).min(330.0) } else { l.side })
-        .h_full()
-        .fill(l.t.side)
-        .px(10.0)
-        .pt(if l.phone { l.top + 14.0 } else { super::BAR })
-        .pb(10.0 + if l.phone { l.bottom } else { 0.0 })
-        .child(top)
-        .child(list)
-        .children(lost)
-        .child(foot)
-        .children((!l.phone).then(|| grip(l)))
+        }))
 }
 
 /// How wide it is on a desktop, until it's dragged.

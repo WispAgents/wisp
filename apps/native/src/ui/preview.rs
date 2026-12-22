@@ -193,6 +193,7 @@ pub fn notes(app: &App, l: &Look) -> Vec<El> {
     v
 }
 
+#[must_use]
 pub fn number(n: u64, l: &Look) -> El {
     let blue = rune::hex("#2f5bea").unwrap_or(l.t.run);
     el().size(18.0, 18.0).radius(9.0).center().fill(blue).child(text(n.to_string()).font(theme::SMALL_B).color(rune::Color::WHITE))

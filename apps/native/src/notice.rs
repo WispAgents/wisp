@@ -19,12 +19,14 @@ pub enum Edge {
     Ended,
 }
 
+#[must_use]
 pub fn asking(t: &Value) -> bool {
     matches!(s(t, "state"), "waiting" | "asking")
 }
 
 /// The change worth telling: a question that appeared, or a run that ended by itself. A helper's says nothing: its lead
 /// is the task you follow.
+#[must_use]
 pub fn edge(was: (bool, bool), t: &Value) -> Option<Edge> {
     let (ran, asked) = was;
     if truthy(t, "archived") || truthy(t, "parentId") || truthy(t, "factoryStation") {

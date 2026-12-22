@@ -31,9 +31,8 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         Pop::Mode => ("pick-mode", 320.0),
         Pop::Project => ("pick-project", 340.0),
         Pop::Place => ("pick-place", 360.0),
-        Pop::Goal => ("plus", 460.0),
         Pop::Team => ("plus", 380.0),
-        Pop::Issue => ("plus", 460.0),
+        Pop::Goal | Pop::Issue => ("plus", 460.0),
         Pop::Plus | Pop::When => ("plus", 330.0),
     };
     let body = match pop {
@@ -61,6 +60,7 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
 }
 
 /// What `@` and `/` offer, over the box they're typed in.
+#[must_use]
 pub fn offered(x: &crate::suggest::Suggest, l: &Look) -> El {
     let mut c = col()
         .key("offered")
@@ -154,7 +154,7 @@ impl App {
                 if self.pop_agent.is_empty() {
                     self.pop_agent = self.agents.first().map_or_else(String::new, |a| a.id.clone());
                 }
-                self.read("limits", "budget.view", json!({ "agent": "" }));
+                self.read("limits", "budget.planWindows", json!({}));
                 self.preview_auto();
             }
             Pop::Issue => self.read_issues(),
@@ -230,11 +230,8 @@ impl App {
 
 /// The part of its plan an agent has used, the fullest window of the account it runs on.
 pub fn used(app: &App, agent: &str) -> Option<f64> {
-    let views = app.got("limits").as_array()?;
-    let mine = views.iter().filter(|v| s(v, "agent") == agent);
-    mine.flat_map(|v| v.get("windows").and_then(Value::as_array).into_iter().flatten())
-        .filter_map(|w| w.get("used").and_then(Value::as_f64))
-        .max_by(f64::total_cmp)
+    let list = app.got("limits").as_array()?;
+    list.iter().filter(|w| s(w, "agent") == agent).filter_map(|w| w.get("used").and_then(Value::as_f64)).max_by(f64::total_cmp)
 }
 
 /// Agents beside their models; how hard it thinks under both.
@@ -324,7 +321,7 @@ fn agent_row(id: &str, name: &str, says: Option<String>, logo: (&'static Icon, r
         .on_press(move |s: &mut App| {
             me.clone_into(&mut s.pop_agent);
             if me == AUTO {
-                s.pick.agent = AUTO.to_owned();
+                AUTO.clone_into(&mut s.pick.agent);
                 s.pick.model.clear();
                 s.pick.effort.clear();
             }
@@ -714,8 +711,12 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
         who = who.child(super::desk::act("judge-more", "Add someone to check", l).ml(-9.0).on_press(|s: &mut App| s.pop_more = true));
     }
     c = c.child(who);
+    c.child(goal_foot(app, id, l))
+}
+
+fn goal_foot(app: &App, id: Option<&str>, l: &Look) -> El {
     let had = id.and_then(|id| app.task(id)).is_some_and(|t| t.get("goal").is_some_and(Value::is_object));
-    let ready = !g.text.trim().is_empty();
+    let ready = app.extra.goal.as_ref().is_some_and(|g| !g.text.trim().is_empty());
     let of = id.map(str::to_owned);
     let mut foot = row().w_full().gap(8.0).mt(4.0).justify_end();
     if had || id.is_none() {
@@ -734,7 +735,7 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
             s.set_goal(of.as_deref(), tx);
         }
     }));
-    c.child(foot)
+    foot
 }
 
 /// An option with its mark in front.

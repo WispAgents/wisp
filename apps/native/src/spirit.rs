@@ -43,6 +43,7 @@ fn hash(s: &str) -> u32 {
 }
 
 /// The code a name rolls.
+#[must_use]
 pub fn roll(seed: &str) -> String {
     let mut h = hash(seed);
     let mut pick = |list: &[&'static str]| -> (&'static str, u32) {
@@ -163,6 +164,7 @@ thread_local! {
 
 /// The face for a code, or for the name when there is none. Made once per code and kept: a crew has a handful, and
 /// Rune's icons live as long as the app.
+#[must_use]
 pub fn face(code: &str, name: &str) -> &'static Icon {
     let code = if is_code(code) { code.to_owned() } else { roll(name) };
     MADE.with(|m| {

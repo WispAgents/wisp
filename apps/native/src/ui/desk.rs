@@ -8,6 +8,7 @@ use crate::state::App;
 use crate::theme;
 
 /// A thing with a name, what's known about it, and what you can do with it at its end.
+#[must_use]
 pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El>, l: &Look) -> El {
     let mut names = col().grow(1.0).min_w(0.0).child(text(title.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate());
     if !under.is_empty() {
@@ -15,7 +16,6 @@ pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El
     }
     row()
         .key(format!("line-{key}"))
-        .w_full()
         .px(12.0)
         .mx(-12.0)
         .py(10.0)
@@ -29,11 +29,13 @@ pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El
 }
 
 /// A plain sentence where a list would be.
+#[must_use]
 pub fn quiet(say: &str, l: &Look) -> El {
     words("quiet", say, theme::ROW, l.t.mut_).py(10.0)
 }
 
 /// Something small to press at the end of a line.
+#[must_use]
 pub fn act(key: &str, name: &str, l: &Look) -> El {
     text(name.to_owned())
         .key(key.to_owned())
@@ -49,6 +51,7 @@ pub fn act(key: &str, name: &str, l: &Look) -> El {
 }
 
 /// A section with something to press beside its name.
+#[must_use]
 pub fn part(title: &str, right: Vec<El>, rows: Vec<El>, l: &Look) -> El {
     col()
         .key(title.to_owned())
@@ -67,6 +70,7 @@ pub fn part(title: &str, right: Vec<El>, rows: Vec<El>, l: &Look) -> El {
 }
 
 /// How much of something is gone, as a bar.
+#[must_use]
 pub fn meter(part_gone: f32, l: &Look) -> El {
     let p = part_gone.clamp(0.0, 1.0);
     let c = if p >= 0.9 {
@@ -154,6 +158,42 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
                 }),
         )
         .child(card)
+}
+
+/// A box over the page with something of its own in it.
+pub fn card(title: &str, w: f32, inner: El, close: impl Fn(&mut App) + 'static, l: &Look) -> El {
+    el().key("card-over")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .child(
+            el().key("card-veil")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(rune::Color::BLACK.alpha(0.3))
+                .cursor(rune::Cursor::Default)
+                .on_press(move |s: &mut App| close(s)),
+        )
+        .child(
+            col()
+                .key("card")
+                .role("dialog")
+                .label(title.to_owned())
+                .w(w)
+                .max_w(l.width - 32.0)
+                .max_h(l.height - 80.0)
+                .radius(14.0)
+                .fill(l.t.bg)
+                .border(1.0, l.t.line)
+                .shadow(16.0, 60.0, l.t.shade)
+                .hit()
+                .child(text(title.to_owned()).font(theme::HEAD).color(l.t.ink).wrap().w_full().px(22.0).pt(20.0).pb(14.0))
+                .child(
+                    col().key("card-body").w_full().shrink().min_h(0.0).px(22.0).pb(20.0).scroll(rune::ScrollSpec::default()).child(inner),
+                ),
+        )
 }
 
 fn at(s: &mut App, i: usize) -> Option<&mut Field> {

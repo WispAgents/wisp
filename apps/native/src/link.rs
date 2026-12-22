@@ -163,6 +163,7 @@ fn fresh_key() -> String {
 
 impl Link {
     /// Connects to the wisp at `url` and follows `topics`.
+    #[must_use]
     pub fn open(url: &str, topics: &[&str]) -> Self {
         let (tx, rx) = channel();
         let out = Arc::new(Mutex::new(Out::default()));
@@ -174,6 +175,7 @@ impl Link {
     }
 
     /// A link to nowhere: tests and the speed check hand the app its news themselves.
+    #[must_use]
     pub fn offline() -> Self {
         let (tx, _) = channel();
         Self { at: "".into(), tx, out: Arc::default() }
@@ -199,6 +201,7 @@ impl Link {
     }
 
     /// The whole address of something this wisp serves, for the browser.
+    #[must_use]
     pub fn address(&self, path: &str) -> String {
         if path.starts_with("http") { path.to_owned() } else { format!("{}{path}", self.at) }
     }

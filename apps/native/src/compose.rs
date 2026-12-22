@@ -340,6 +340,7 @@ impl App {
 }
 
 /// A path under your home, the short way.
+#[must_use]
 pub fn tilde(p: &str) -> String {
     match std::env::var("HOME") {
         Ok(h) if !h.is_empty() && p.starts_with(&h) => format!("~{}", &p[h.len()..]),

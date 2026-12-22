@@ -20,6 +20,7 @@ pub struct Theme {
 }
 
 impl Theme {
+    #[must_use]
     pub fn of(dark: bool) -> Self {
         let c = |s: &str| hex(s).unwrap_or(Color::BLACK);
         if dark {

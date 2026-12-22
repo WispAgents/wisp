@@ -25,6 +25,7 @@ pub enum Kind {
 }
 
 impl Kind {
+    #[must_use]
     pub fn id(self) -> &'static str {
         if self == Self::Shell { "shell" } else { "run" }
     }
@@ -79,6 +80,7 @@ fn some(n: u16) -> NonZeroU16 {
 }
 
 /// How many columns and rows fit in a box.
+#[must_use]
 pub fn fits(w: f32, h: f32, cell: (f32, f32)) -> (u16, u16) {
     let n = |room: f32, one: f32, least: u16| {
         let n = (room / one.max(1.0)).floor().clamp(f32::from(least), 500.0);
@@ -106,10 +108,12 @@ impl Term {
         }
     }
 
+    #[must_use]
     pub fn screen(&self) -> &Screen {
         self.screen.screen()
     }
 
+    #[must_use]
     pub fn size(&self) -> (u16, u16) {
         let (rows, cols) = self.screen().size();
         (cols.get(), rows.get())
@@ -171,6 +175,7 @@ fn arrow(c: char, mods: u8, app: bool) -> String {
 }
 
 /// What a key sends to the program, as xterm does. None: the window's own (⌘C, ⌘K, …).
+#[must_use]
 pub fn key_bytes(e: &KeyEvent, app_cursor: bool) -> Option<String> {
     let m = e.mods;
     if m.cmd && !m.ctrl {
@@ -224,6 +229,7 @@ pub fn key_bytes(e: &KeyEvent, app_cursor: bool) -> Option<String> {
 }
 
 /// Pasted words as one block; bracketed when the program asked for it, with any end mark inside taken out.
+#[must_use]
 pub fn pasted(text: &str, bracketed: bool) -> String {
     let body = text.replace("\r\n", "\r").replace('\n', "\r");
     if bracketed { format!("\x1b[200~{}\x1b[201~", body.replace("\x1b[200~", "").replace("\x1b[201~", "")) } else { body }

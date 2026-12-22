@@ -36,6 +36,7 @@ pub const PARTS: [&[(Part, &str)]; 5] = [
     &[(Part::Plugins, "Plugins"), (Part::Keys, "Keys")],
 ];
 
+#[must_use]
 pub fn name_of(p: Part) -> &'static str {
     PARTS.iter().flat_map(|g| g.iter()).find(|x| x.0 == p).map_or("Settings", |x| x.1)
 }
@@ -153,6 +154,7 @@ const HIDDEN: [&str; 13] = [
 ];
 
 /// What a choice is said as.
+#[must_use]
 pub fn choice(key: &str, v: &str) -> String {
     let words = match (key, v) {
         ("settings.sendShortcut", "enter") => "Return",
@@ -198,6 +200,7 @@ pub fn choice(key: &str, v: &str) -> String {
 }
 
 /// What it is until someone changes it, for one whose row says nothing.
+#[must_use]
 pub fn unset(key: &str) -> &'static str {
     match key {
         "worktrees.cleanup" => "7",
@@ -208,11 +211,16 @@ pub fn unset(key: &str) -> &'static str {
 }
 
 pub fn capital(x: &str) -> String {
+    // a link keeps its case
+    if x.contains("://") && x.find("://") < x.find(' ').or(Some(usize::MAX)) {
+        return x.to_owned();
+    }
     let mut c = x.chars();
     c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
 }
 
 /// "Name: what it does" as its two halves, without the notes wisp's own developers keep in brackets.
+#[must_use]
 pub fn halves(title: &str) -> (String, String) {
     let mut t = title.to_owned();
     let mut from = 0;
@@ -246,6 +254,7 @@ pub fn about(x: &Value) -> Option<(Part, String, String)> {
 }
 
 /// Where a setting stands in its part.
+#[must_use]
 pub fn place(key: &str) -> usize {
     KNOWN.iter().position(|k| k.key == key).unwrap_or(usize::MAX)
 }

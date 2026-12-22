@@ -1,23 +1,33 @@
 //! The screens. Each takes the state and returns what to draw; every number is the mock's.
 
+pub mod agents;
 pub mod ask;
+mod auto;
 pub mod blocks;
+mod cloud;
+mod computers;
+mod connect;
 pub mod crew;
 pub mod desk;
 pub mod find;
 pub mod here;
 pub mod home;
 pub mod lists;
+mod memory;
+mod messages;
 pub mod panel;
 pub mod parts;
 pub mod picker;
 pub mod pics;
+mod plugins;
 pub mod preview;
 pub mod prompt;
 pub mod settings;
 pub mod shell;
 pub mod side;
+mod spend;
 pub mod task;
+pub mod trees;
 pub mod work;
 
 use rune::{Beat, Cx, Easing, El, Icon, Sequence, Spring, TextStyle, col, el, icon, row, text};
@@ -52,6 +62,7 @@ pub struct Look {
 impl Look {
     /// What a page's bar leaves free at its start when the sidebar is away: the window's buttons and the one that
     /// brings it back.
+    #[must_use]
     pub fn inset(&self) -> f32 {
         if self.phone || self.side > 0.0 { 0.0 } else { self.lead + 40.0 }
     }
@@ -65,6 +76,19 @@ impl Look {
 
 /// The window's own top bar, which the page draws.
 pub const BAR: f32 = 52.0;
+
+/// A box over the page with something of its own in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Card {
+    /// the code a phone scans
+    Phone,
+    /// the kinds of place a sandbox runs
+    Dest,
+    /// the other agents there are
+    Registry,
+    /// a grid's sign-in, waiting for its page
+    Grid,
+}
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     // a row that left with the focus must not hand it to the prompt box: E, L and N would be typed instead
@@ -145,6 +169,19 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if let Some(a) = &app.ask {
         root = root.child(ask::view(app, a, &look));
     }
+    match app.card {
+        Some(Card::Phone) => root = root.child(computers::phone(app, &look)),
+        Some(Card::Dest) => root = root.child(computers::providers(app, &look)),
+        Some(Card::Registry) => root = root.child(auto::registry(app, &look)),
+        Some(Card::Grid) => root = root.child(cloud::waiting(app, &look)),
+        None => {}
+    }
+    if let Some(k) = &app.keys_of {
+        root = root.child(agents::keys(app, k, &look));
+    }
+    if let Some(w) = &app.login {
+        root = root.child(agents::login(app, w, &look));
+    }
     if let Some(x) = &app.sheet {
         root = root.child(desk::view(app, x, &look));
     }
@@ -158,6 +195,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 }
 
 /// A right click on it offers what the task can do.
+#[must_use]
 pub fn with_menu(e: El, id: &str) -> El {
     let id = id.to_owned();
     e.on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.open_task_menu(&id, at, tx))
@@ -169,6 +207,7 @@ pub fn scrim(close: impl Fn(&mut App) + 'static) -> El {
 }
 
 /// A small list over the page.
+#[must_use]
 pub fn menu(key: &str, w: f32, l: &Look) -> El {
     col().key(key).role("menu").w(w).padding(6.0).radius(12.0).fill(l.t.bg).border(1.0, l.t.line).shadow(12.0, 36.0, l.t.shade)
 }
@@ -209,11 +248,13 @@ fn toast_view(toast: &crate::state::Toast, l: &Look) -> El {
         .animated_changes()
 }
 
+#[must_use]
 pub fn ic(i: &'static Icon, size: f32, c: rune::Color) -> El {
     icon(i, size).color(c)
 }
 
 /// A square button that is only an icon; `label` is what a screen reader says.
+#[must_use]
 pub fn icon_button(key: &str, i: &'static Icon, label: &str, l: &Look) -> El {
     let side = if l.phone { 44.0 } else { 34.0 };
     el().key(key)
@@ -228,12 +269,14 @@ pub fn icon_button(key: &str, i: &'static Icon, label: &str, l: &Look) -> El {
 }
 
 /// A worded button: quiet, or filled for the one thing to do.
+#[must_use]
 pub fn button(key: &str, label: &str, main: bool, l: &Look) -> El {
     let fg = if main { l.t.bg } else { l.t.ink };
     pressable(key, label, main, l).child(text(label.to_owned()).font(theme::ROW_B).color(fg))
 }
 
 /// A button's shape, for one that holds more than its word.
+#[must_use]
 pub fn pressable(key: &str, label: &str, main: bool, l: &Look) -> El {
     let bg = if main { l.t.ink } else { l.t.up };
     let b = row()
@@ -250,11 +293,13 @@ pub fn pressable(key: &str, label: &str, main: bool, l: &Look) -> El {
     if main { b } else { b.hover_fill(l.t.hov) }
 }
 
+#[must_use]
 pub fn key_hint(k: &str, l: &Look) -> El {
     text(k.to_owned()).font(theme::SMALL).color(l.t.mut_)
 }
 
 /// The one mark a task has: amber asks, a turning ring works, green finished, red failed, hollow waits by itself.
+#[must_use]
 pub fn dot(t: &Value, l: &Look) -> El {
     match s(t, "state") {
         "running" | "starting" | "queued" => ring(12.0, l),
@@ -267,16 +312,19 @@ pub fn dot(t: &Value, l: &Look) -> El {
 }
 
 /// Something is going on: a ring with a gap, turning.
+#[must_use]
 pub fn ring(size: f32, l: &Look) -> El {
     static TURN: [Beat; 2] = [Beat::new(0.0).easing(Easing::LINEAR), Beat::new(1.1).rotate(std::f32::consts::TAU).easing(Easing::LINEAR)];
     el().size(size, size).child(ic(&icons::RING, size, l.t.run).key("ring").sequence(Sequence::new(&TURN).repeating().fps(24.0)))
 }
 
+#[must_use]
 pub fn mark(c: rune::Color) -> El {
     el().size(12.0, 12.0).center().child(el().size(8.0, 8.0).radius(4.0).fill(c))
 }
 
 /// How long ago, as short as it gets: now, 4m, 3h, 2d.
+#[must_use]
 pub fn ago(at: i64) -> String {
     let m = (now_ms() - at).max(0) / 60_000;
     match m {
@@ -287,10 +335,12 @@ pub fn ago(at: i64) -> String {
     }
 }
 
+#[must_use]
 pub fn when(t: &Value, l: &Look) -> El {
     text(ago(updated(t))).font(theme::SMALL.features("'tnum' 1")).color(l.t.mut_)
 }
 
+#[must_use]
 pub fn plus_minus(t: &Value, l: &Look) -> Option<El> {
     let n = |k: &str| t.pointer(k).and_then(Value::as_i64).unwrap_or(0);
     let (a, d) = (n("/changed/plus"), n("/changed/minus"));
@@ -307,6 +357,7 @@ pub fn counts(a: impl std::fmt::Display, d: impl std::fmt::Display, l: &Look) ->
 }
 
 /// A page's scrolling middle, its text in one reading column.
+#[must_use]
 pub fn column(key: &str, inner: El, l: &Look) -> El {
     let pad = if l.phone { 18.0 } else { 24.0 };
     col().key(key).grow(1.0).min_h(0.0).w_full().scroll(rune::ScrollSpec::default()).child(
@@ -318,6 +369,7 @@ pub fn column(key: &str, inner: El, l: &Look) -> El {
 }
 
 /// The bar over a page: on phones the way to the list, then the title and its actions.
+#[must_use]
 pub fn header(title: Option<&str>, under: Option<String>, actions: Vec<El>, l: &Look) -> El {
     let mut r = row()
         .key("header")

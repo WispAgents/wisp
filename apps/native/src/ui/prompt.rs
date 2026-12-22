@@ -17,6 +17,7 @@ pub const MODES: [(&str, &str, &str); 3] = [
     ("auto", "Full auto", "Works without asking"),
 ];
 
+#[must_use]
 pub fn mode_name(m: &str) -> &'static str {
     MODES.iter().find(|x| x.0 == m).map_or("Full auto", |x| x.1)
 }
@@ -411,6 +412,7 @@ pub fn effort_name(e: &str) -> String {
     }
 }
 
+#[must_use]
 pub fn option(key: &str, name: &str, says: Option<&str>, picked: bool, l: &Look) -> El {
     let mut w = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::ROW).color(l.t.ink).truncate());
     if let Some(x) = says {
@@ -436,6 +438,7 @@ pub fn option(key: &str, name: &str, says: Option<&str>, picked: bool, l: &Look)
 }
 
 /// The page header's way out of a task.
+#[must_use]
 pub fn back(l: &Look) -> El {
     icon_button("back", &icons::BACK, "Back to Home", l).on_press(|s: &mut App| s.go(Page::Home))
 }

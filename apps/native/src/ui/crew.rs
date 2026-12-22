@@ -12,6 +12,7 @@ use crate::link::For;
 use crate::state::{App, Page};
 use crate::theme;
 
+#[must_use]
 pub fn face(m: &Value, size: f32) -> El {
     rune::icon(crate::spirit::face(s(m, "avatar"), s(m, "name")), size)
 }

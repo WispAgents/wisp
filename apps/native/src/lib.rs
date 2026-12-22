@@ -1,6 +1,7 @@
 //! wisp's native app (ADR-0226): the calm design drawn with Rune, on the desktop and on phones. It is a client like the
 //! TUI: every row comes from the sync stream, every change is a command.
 
+pub mod accounts;
 pub mod beside;
 pub mod clock;
 pub mod compose;
@@ -11,6 +12,7 @@ pub mod far;
 pub mod find;
 pub mod here;
 pub mod icons;
+pub mod keys;
 pub mod link;
 pub mod logos;
 pub mod menus;
@@ -34,6 +36,7 @@ use rune_kit::Kit;
 use state::{App, Page};
 
 /// The kit's own components (markdown, the spinner) in wisp's colours.
+#[must_use]
 pub fn kit(dark: bool) -> Kit {
     let t = theme::Theme::of(dark);
     let mut k = Kit::neutral(dark);
@@ -45,6 +48,7 @@ pub fn kit(dark: bool) -> Kit {
 }
 
 /// How an answer reads: the page's own body size, headings a step above it.
+#[must_use]
 pub fn reading(dark: bool) -> rune_kit::markdown::MarkdownStyle {
     let h = |size: f32, lh: f32| rune::TextStyle::new(size, 600.0).lh(lh).tracking(-0.2);
     rune_kit::markdown::MarkdownStyle::from_kit(&kit(dark))
@@ -70,10 +74,6 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let typing = tx.text_focused();
-    let open = match &s.page {
-        Page::Task(id) => Some(id.clone()),
-        _ => None,
-    };
     if e.is_command('k') {
         if s.find.is_some() {
             s.find = None;
@@ -115,6 +115,31 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return true;
     }
+    // a box over the page has the keyboard: a letter isn't a shortcut under it
+    if s.sheet.is_some() || s.login.is_some() || s.keys_of.is_some() || s.card.is_some() {
+        match &e.key {
+            Key::Escape if s.sheet.is_some() => s.sheet = None,
+            Key::Escape if s.login.is_some() => s.end_login(),
+            Key::Escape if s.card == Some(ui::Card::Grid) => s.end_grid(),
+            Key::Escape => (s.keys_of, s.card) = (None, None),
+            Key::Enter if !typing && s.sheet.is_some() && tx.focused().is_none() => s.send_sheet(),
+            _ => return false,
+        }
+        return true;
+    }
+    // Settings asked for a new key
+    if let Some(id) = s.taking.clone() {
+        match &e.key {
+            Key::Escape => s.taking = None,
+            Key::Text(t) if !e.mods.cmd && !e.mods.ctrl && !t.trim().is_empty() => s.bind(&id, t),
+            _ => return false,
+        }
+        return true;
+    }
+    if e.mods.ctrl && e.key == Key::Tab {
+        s.last_task();
+        return true;
+    }
     if e.is_command('1') {
         s.go(Page::Home);
         return true;
@@ -129,7 +154,6 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     match &e.key {
-        Key::Escape if s.sheet.is_some() => s.sheet = None,
         Key::Escape if s.zoom.is_some() => s.zoom = None,
         Key::Escape if s.pop.is_some() => s.close_pop(),
         Key::Escape if s.back.is_some() => s.back = None,
@@ -138,26 +162,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Escape if s.panel.tab.is_some() => s.show(None),
         Key::Escape if s.drawer => s.drawer = false,
         Key::Escape if s.page != Page::Home => s.go(Page::Home),
-        Key::Text(t) if !e.mods.cmd && !typing => match (t.as_str(), open) {
-            ("n", _) => {
-                s.go(Page::New);
-                tx.focus("prompt", false);
-            }
-            ("h", _) => s.go(Page::Home),
-            ("e", Some(id)) => s.settle(&id),
-            ("l", Some(id)) => s.back = if s.back.is_some() { None } else { Some(id) },
-            ("[", _) => s.toggle_side(),
-            ("]", Some(_)) => s.toggle_panel(),
-            ("r", Some(id)) => s.ask_rename(&id, tx),
-            ("m", Some(id)) => s.open_task_menu(&id, "more", tx),
-            ("d", Some(id)) => s.task_do(&id, "changes", tx),
-            ("v", Some(id)) => s.task_do(&id, "preview", tx),
-            ("j", _) => s.step(1),
-            ("k", _) => s.step(-1),
-            ("/", _) => tx.focus("prompt", false),
-            ("?", _) => s.ask = Some(menus::Ask::Keys),
-            _ => return false,
-        },
+        Key::Text(t) if !e.mods.cmd && !typing => return s.press_key(t, tx),
         _ => return false,
     }
     true
@@ -190,6 +195,9 @@ fn spec() -> AppSpec<App> {
             s.look_here();
         }),
         poll: Some(|s, _, tx| {
+            if let Some(url) = s.visit.take() {
+                let _ = tx.open_url(&url);
+            }
             if let Some(words) = s.clip.take() {
                 tx.copy(words);
             }

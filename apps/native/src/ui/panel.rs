@@ -154,6 +154,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
 }
 
 /// One line of a diff, here and in an answer.
+#[must_use]
 pub fn diff_line(op: char, words: &str, l: &Look) -> El {
     let (bg, fg) = match op {
         '+' => (Some(l.t.fin.alpha(0.13)), l.t.ink),
@@ -169,6 +170,7 @@ pub fn diff_line(op: char, words: &str, l: &Look) -> El {
         .child(text(words.to_owned()).font(theme::CODE).color(fg).grow(1.0).nowrap().clip_x().selectable(true))
 }
 
+#[must_use]
 pub fn stand_mark(st: Stand, l: &Look) -> El {
     match st {
         Stand::Conflict | Stand::Failed => ic(&icons::X, 15.0, l.t.bad),

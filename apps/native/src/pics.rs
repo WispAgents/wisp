@@ -22,6 +22,7 @@ pub enum Pic {
 }
 
 impl Pics {
+    #[must_use]
     pub fn get(&self, key: &str) -> Option<&Pic> {
         self.by.get(key)
     }
@@ -48,6 +49,7 @@ fn encoded(s: &str) -> String {
 }
 
 /// Where a file an answer names is read from: the task's own computer, or the web when it's a link.
+#[must_use]
 pub fn file_of(task: &str, path: &str) -> String {
     if path.starts_with("http://") || path.starts_with("https://") {
         path.to_owned()

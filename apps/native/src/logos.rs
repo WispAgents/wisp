@@ -46,6 +46,7 @@ static ACP: Icon = Icon {
 };
 
 /// An agent's logo and its colour; one wisp doesn't know gets none.
+#[must_use]
 pub fn of(agent: &str, t: &Theme) -> Option<(&'static Icon, rune::Color)> {
     let orange = rune::hex("#D97757").unwrap_or(t.ink);
     Some(match agent {

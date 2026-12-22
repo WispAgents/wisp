@@ -153,6 +153,7 @@ fn one_part(app: &App, part: Part, l: &Look) -> Vec<El> {
 }
 
 /// A name, what it does under it, and what changes it at the end.
+#[must_use]
 pub fn setting(key: &str, name: &str, says: &str, control: El, l: &Look) -> El {
     let mut words = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::ROW).color(l.t.ink).wrap().w_full());
     if !says.is_empty() {
@@ -307,6 +308,7 @@ fn typed(app: &App, key: &str, name: &str, now: &Value, number: bool, l: &Look) 
         .child(button(&format!("save-{key}"), "Save", true, l).on_press(move |s: &mut App| s.set_typed(&c, number)))
 }
 
+#[must_use]
 pub fn switch(key: &str, name: &str, on: bool, l: &Look) -> El {
     row()
         .key(key.to_owned())

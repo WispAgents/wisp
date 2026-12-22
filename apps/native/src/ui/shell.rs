@@ -98,6 +98,7 @@ fn line(s: &Screen, r: u16, cols: u16, t: &Theme) -> (String, Vec<Span>) {
 }
 
 /// The lines of a program's screen; `cell` is known once the first frame was measured.
+#[must_use]
 pub fn lines(term: &Term, cell: Option<(f32, f32)>, typing: bool, l: &Look) -> El {
     let s = term.screen();
     let (cols, rows) = term.size();

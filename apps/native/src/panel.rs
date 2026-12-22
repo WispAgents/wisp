@@ -359,6 +359,7 @@ pub struct Item {
     pub url: String,
 }
 
+#[must_use]
 pub fn pr_item(p: &Value) -> Item {
     let c = |k: &str| p.pointer("/checks").map_or(0, |c| n(c, k));
     let (pass, fail, wait) = (c("pass"), c("fail"), c("pending"));
@@ -376,6 +377,7 @@ pub fn pr_item(p: &Value) -> Item {
     Item { number: n(p, "number"), stand, words, url: s(p, "url").to_owned() }
 }
 
+#[must_use]
 pub fn run_item(u: &Value) -> Item {
     let name = if s(u, "workflow").is_empty() { "Run" } else { s(u, "workflow").rsplit('/').next().unwrap_or("Run") };
     let (stand, words) = match (s(u, "status"), s(u, "conclusion")) {
@@ -403,6 +405,7 @@ pub fn ship_items(t: &Value) -> Vec<Item> {
 }
 
 /// There's work here to open a pull request with, and none yet.
+#[must_use]
 pub fn can_ship(t: &Value) -> bool {
     let left = t.get("toShip").map_or(0, |x| n(x, "ahead") + n(x, "dirty"));
     left > 0 && !ship_items(t).iter().any(|i| i.number > 0 && i.stand < Stand::Ran)

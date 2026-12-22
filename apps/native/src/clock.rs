@@ -37,6 +37,7 @@ fn at_hour(day: i64, hour: i64, now: &LocalTime) -> i64 {
 }
 
 /// The moment a choice means, from `now`. Tonight past seven means in two hours.
+#[must_use]
 pub fn back_at(b: Back, now: i64) -> Option<i64> {
     let t = LocalTime::at(now);
     let today = day(&t, now);
@@ -54,7 +55,15 @@ pub fn back_at(b: Back, now: i64) -> Option<i64> {
     }
 }
 
+/// Eight the next morning.
+#[must_use]
+pub fn morning(now: i64) -> i64 {
+    let t = LocalTime::at(now);
+    at_hour(day(&t, now) + 1, 8, &t)
+}
+
 /// "Today at 19:00", "Tomorrow at 9:00", "Monday at 9:00", "12/3 at 9:00".
+#[must_use]
 pub fn said(at: i64, now: i64) -> String {
     let (t, n) = (LocalTime::at(at), LocalTime::at(now));
     let d = day(&t, at);
@@ -69,6 +78,7 @@ pub fn said(at: i64, now: i64) -> String {
 }
 
 /// The clock time alone: when you sent something.
+#[must_use]
 pub fn clock(at: i64) -> String {
     let t = LocalTime::at(at);
     format!("{}:{:02}", t.hour, t.minute)

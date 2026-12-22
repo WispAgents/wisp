@@ -13,11 +13,13 @@ pub struct Edited {
 }
 
 impl Edited {
+    #[must_use]
     pub fn count(&self, op: char) -> usize {
         self.rows.iter().filter(|r| r.0 == op).count()
     }
 }
 
+#[must_use]
 pub fn edited(changes: &[Value]) -> Vec<Edited> {
     let one = |x: &Value| Edited {
         file: s(x, "file").to_owned(),
@@ -43,6 +45,7 @@ const NEAR: usize = 2;
 const PAIRS: usize = 1 << 20;
 
 /// The lines that differ and a few around them.
+#[must_use]
 pub fn lines_of(before: &str, after: &str) -> Vec<(char, String)> {
     let (a, b): (Vec<&str>, Vec<&str>) = (before.lines().collect(), after.lines().collect());
     let head = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
