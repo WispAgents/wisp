@@ -78,7 +78,10 @@ fn sieve(app: &App, w: f32, l: &Look) -> El {
         text(name.to_owned())
             .key(format!("kind-{id}"))
             .role("tab")
+            .checked(on)
             .focusable(true)
+            .px(5.0)
+            .mx(-5.0)
             .py(8.0)
             .font(if on { theme::ROW_B } else { theme::ROW })
             .color(if on { l.t.ink } else { l.t.mut_ })
@@ -96,6 +99,7 @@ fn sieve(app: &App, w: f32, l: &Look) -> El {
         text_input(&f.q, theme::ROW)
             .single_line()
             .key("stuff-q")
+            .py(2.0)
             .label("Search My Stuff")
             .placeholder("Search", l.t.mut_)
             .color(l.t.ink)
@@ -217,7 +221,7 @@ fn tile(app: &App, it: &Value, w: f32, l: &Look) -> El {
     let at = menu.clone();
     let title = s(it, "title");
     let h = (w * 0.64).round();
-    let face = el().w(w).h(h).radius(10.0).clip_rounded(10.0).fill(l.t.up).child(picture(app, it, w, h, l));
+    let face = el().w(w).h(h).radius(10.0).clip_rounded(10.0).fill(l.t.up).child(picture(app, it, w, h, l)).a11y_hidden();
     let side = if l.phone { 44.0 } else { 34.0 };
     // on a phone it's always there, so it stands beside the name and not over the picture
     let at_y = if l.phone { h + 1.0 } else { 6.0 };
@@ -242,7 +246,7 @@ fn tile(app: &App, it: &Value, w: f32, l: &Look) -> El {
     let open = col()
         .key(format!("thing-{id}"))
         .role("button")
-        .label(title.to_owned())
+        .label(format!("{title}, {}", under(app, it)))
         .focusable(true)
         .w(w)
         .child(face)
@@ -337,7 +341,7 @@ fn line(app: &App, it: &Value, l: &Look) -> El {
             col()
                 .key(format!("thing-{id}"))
                 .role("button")
-                .label(title.clone())
+                .label(format!("{title}, {}", under(app, it)))
                 .focusable(true)
                 .grow(1.0)
                 .min_w(0.0)

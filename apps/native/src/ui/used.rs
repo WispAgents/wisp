@@ -63,6 +63,7 @@ pub fn nearly(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
                     .key("full-what")
                     .role("button")
                     .focusable(true)
+                    .py(7.0)
                     .font(theme::ROW)
                     .color(l.t.ink)
                     .grow(1.0)

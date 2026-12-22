@@ -61,7 +61,11 @@ pub fn view(app: &App, l: &Look) -> El {
         text(name.to_owned())
             .key(k)
             .role("tab")
+            .checked(on)
             .focusable(true)
+            .px(4.0)
+            .mx(-4.0)
+            .py(8.0)
             .font(if on { theme::ROW_B } else { theme::ROW })
             .color(if on { l.t.ink } else { l.t.mut_ })
             .on_press(move |s: &mut App| {
@@ -164,11 +168,13 @@ fn member_line(app: &App, m: &Value, l: &Look) -> El {
         .children(mark)
         .child(text(first_line(&says)).font(theme::ROW).color(l.t.mut_).truncate());
     let of = id.clone();
+    let heard = [s(m, "name").to_owned(), role(m), first_line(&says)];
+    let heard = heard.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". ");
     row()
         .key(format!("m-{id}"))
         .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.member_menu(&of, at, tx))
         .role("button")
-        .label(s(m, "name").to_owned())
+        .label(heard)
         .focusable(true)
         .px(12.0)
         .py(10.0)

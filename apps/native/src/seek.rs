@@ -80,7 +80,7 @@ pub fn plain(src: &str, dark: bool) -> Vec<TextHighlight> {
     let found = WORDS.with_borrow(|w| if w.is_empty() { Vec::new() } else { ranges(src, w) });
     let mark = |(n, r)| {
         let name = named(src, n);
-        crate::kit(dark).find_highlight(r, on(&name)).key(name)
+        crate::kit(&crate::theme::Theme::of(dark)).find_highlight(r, on(&name)).key(name)
     };
     found.into_iter().enumerate().map(mark).collect()
 }

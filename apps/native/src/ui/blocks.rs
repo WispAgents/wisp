@@ -36,9 +36,9 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                 .selectable(true)
                 .scroll_wide(true)
                 .wrap_anywhere(true)
-                .style(crate::reading(l.t.dark))
+                .style(crate::reading(&l.t))
                 .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
-                .build(&crate::kit(l.t.dark))
+                .build(&crate::kit(&l.t))
                 .w_full(),
         ),
         "hero" => {
@@ -366,14 +366,14 @@ fn chart(b: &Value, c: El, l: &Look) -> El {
 
 /// What somebody said beside the work: the size of the panel's own words.
 pub fn note(key: &'static str, body: &str, l: &Look) -> El {
-    let style = crate::reading(l.t.dark).body_font(theme::ROW);
+    let style = crate::reading(&l.t).body_font(theme::ROW);
     Markdown::new(body.to_owned())
         .key(key)
         .selectable(true)
         .wrap_anywhere(true)
         .style(style)
         .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
-        .build(&crate::kit(l.t.dark))
+        .build(&crate::kit(&l.t))
         .w_full()
 }
 
@@ -384,9 +384,9 @@ pub fn md(key: &'static str, body: &str, l: &Look) -> El {
         .selectable(true)
         .scroll_wide(true)
         .wrap_anywhere(true)
-        .style(crate::reading(l.t.dark))
+        .style(crate::reading(&l.t))
         .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
-        .build(&crate::kit(l.t.dark))
+        .build(&crate::kit(&l.t))
         .w_full()
 }
 

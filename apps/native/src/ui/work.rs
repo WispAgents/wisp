@@ -420,7 +420,7 @@ pub fn away(app: &App, id: &str, l: &Look) -> El {
             row()
                 .key("next-one")
                 .role("button")
-                .label("The next task that needs you")
+                .label(format!("Next: {}", s(t, "title")))
                 .focusable(true)
                 .max_w(300.0)
                 .shrink()

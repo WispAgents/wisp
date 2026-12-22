@@ -129,7 +129,11 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         mine.into_iter()
             .map(|p| {
                 let shows = app.pieces.iter().filter(|x| x.plugin == s(p, "id"));
-                yours(p, l).children(shows.map(|x| super::piece::view(app, x, l)))
+                let own = app.settings.iter().filter(|x| s(x, "owner") == s(p, "id")).map(|x| s(x, "key"));
+                let own: Vec<El> = own.filter_map(|k| super::settings::line_of(app, k, l)).collect();
+                yours(p, l)
+                    .children((!own.is_empty()).then(|| col().key("own").w_full().pb(8.0).children(own)))
+                    .children(shows.map(|x| super::piece::view(app, x, l)))
             })
             .collect()
     };

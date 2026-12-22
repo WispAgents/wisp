@@ -78,6 +78,7 @@ pub mod voice;
 pub mod wants;
 pub mod watch;
 pub mod web;
+pub mod worn;
 
 use rune::{AppSpec, Key, KeyEvent, Tx};
 use rune_kit::Kit;
@@ -86,13 +87,14 @@ use state::{App, Page};
 
 /// The kit's own components (markdown, the spinner) in wisp's colours.
 #[must_use]
-pub fn kit(dark: bool) -> Kit {
-    let t = theme::Theme::of(dark);
-    let mut k = Kit::neutral(dark);
+pub fn kit(t: &theme::Theme) -> Kit {
+    let mut k = Kit::neutral(t.dark);
     k.c.page = t.bg;
     k.c.text_base = t.ink;
     k.c.text_muted = t.mut_;
     k.c.border_base = t.line;
+    // links follow a theme you trusted
+    k.c.text_accent = t.run;
     // code sits on the same quiet surface as everything else that's set apart
     (k.c.layer_01, k.c.border_muted) = (t.up, t.up);
     k
@@ -100,9 +102,9 @@ pub fn kit(dark: bool) -> Kit {
 
 /// How an answer reads: the page's own body size, headings a step above it.
 #[must_use]
-pub fn reading(dark: bool) -> rune_kit::markdown::MarkdownStyle {
+pub fn reading(t: &theme::Theme) -> rune_kit::markdown::MarkdownStyle {
     let h = |size: f32, lh: f32| rune::TextStyle::new(size, 600.0).lh(lh).tracking(-0.2);
-    rune_kit::markdown::MarkdownStyle::from_kit(&kit(dark))
+    rune_kit::markdown::MarkdownStyle::from_kit(&kit(t))
         .body_font(theme::BODY)
         .heading_font(1, h(20.0, 27.0))
         .heading_font(2, h(18.0, 25.0))

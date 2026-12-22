@@ -148,7 +148,7 @@ fn keys(app: &App, l: &Look) -> Vec<El> {
         let cap = row()
             .key(format!("key-{}", k.id))
             .role("button")
-            .label(format!("Change the key of {}", k.name))
+            .label(format!("{}, {}. Change the key", k.name, if taking { "Press a key".to_owned() } else { shown(now) }))
             .focusable(true)
             .min_w(38.0)
             .h(30.0)

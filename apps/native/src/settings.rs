@@ -210,7 +210,7 @@ pub fn needs(key: &str) -> Option<(&'static str, &'static str)> {
 pub fn group(key: &str) -> (usize, &'static str, usize) {
     GROUPS.iter().enumerate().find_map(|(i, (name, keys))| keys.iter().position(|k| *k == key).map(|at| (i, *name, at))).unwrap_or((
         usize::MAX,
-        if BESIDE.contains(&key) { "Beside its own" } else { "More" },
+        if key.starts_with("user.") || BESIDE.contains(&key) { "Beside its own" } else { "More" },
         place(key),
     ))
 }

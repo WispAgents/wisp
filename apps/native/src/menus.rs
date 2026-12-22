@@ -154,6 +154,7 @@ impl App {
         if t.get("usage").is_some() || t.get("context").is_some() {
             m = m.item(item("used", "What it used"));
         }
+        m = m.item(item("recipe", "Save its prompt…"));
         let now = s(t, "agent");
         if self.agents.iter().any(|a| a.id != now) && !working {
             m = m.item(item("hand", "Hand it on…"));
@@ -254,6 +255,7 @@ impl App {
             }
             "pin" => self.mark(id, "pinned", "runtime.pin"),
             "unread" => self.mark(id, "unread", "runtime.markRead"),
+            "recipe" => self.keep_prompt(id),
             "again" => self.on(id).cmd("runtime.spec", json!({ "id": id }), For::Again(id.to_owned())),
             "fork" => self.on(id).cmd("runtime.fork", json!({ "id": id }), self.created()),
             "changes" | "shell" | "preview" | "notes" => {

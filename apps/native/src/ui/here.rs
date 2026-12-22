@@ -56,6 +56,7 @@ pub fn field(app: &App, l: &Look) -> El {
                     .single_line()
                     .select_all_on_focus(true)
                     .key("wisp-at")
+                    .py(2.0)
                     .label("The wisp's address")
                     .placeholder("192.168.1.20:4477", l.t.mut_)
                     .color(l.t.ink)

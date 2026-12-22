@@ -41,7 +41,7 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
             col()
                 .key("open")
                 .role("button")
-                .label(title.to_owned())
+                .label(format!("{title}. {under}"))
                 .focusable(true)
                 .grow(1.0)
                 .min_w(0.0)
@@ -255,14 +255,15 @@ impl App {
 }
 
 pub fn soon_line(x: Soon, l: &Look) -> El {
+    let heard = format!("{}. {}", x.title, x.under);
     let mut words = col()
         .key("open")
         .grow(1.0)
         .min_w(0.0)
-        .child(text(x.title.clone()).font(theme::ROW_B).color(l.t.ink).truncate())
+        .child(text(x.title).font(theme::ROW_B).color(l.t.ink).truncate())
         .child(text(x.under).font(theme::ROW).color(l.t.mut_).truncate());
     if let Some(to) = x.to {
-        words = words.role("button").label(x.title).focusable(true).on_press(move |s: &mut App| s.go(to.clone()));
+        words = words.role("button").label(heard).focusable(true).on_press(move |s: &mut App| s.go(to.clone()));
     }
     let time = x.at.map_or_else(String::new, |at| said(at, now_ms()));
     let mut r = row()

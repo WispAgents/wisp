@@ -215,7 +215,7 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         let mut b = row()
             .key("panel-open")
             .role("button")
-            .label("Side panel")
+            .label(super::lines_said(t).map_or_else(|| "Side panel".to_owned(), |n| format!("Side panel, {n}")))
             .focusable(true)
             .h(34.0)
             .px(9.0)
@@ -673,10 +673,10 @@ pub fn prose(key: &str, words: &str, streaming: bool, l: &Look) -> El {
             .selectable(true)
             .scroll_wide(true)
             .wrap_anywhere(true)
-            .style(crate::reading(l.t.dark))
+            .style(crate::reading(&l.t))
             .highlights(crate::seek::marks(words))
             .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
-            .build(&crate::kit(l.t.dark))
+            .build(&crate::kit(&l.t))
             .w_full(),
     )
 }

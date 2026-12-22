@@ -62,7 +62,7 @@ fn file(app: &App, path: &str, lists: &[Option<&Vec<File>>], stacked: bool, l: &
     let mut head = row()
         .key("head")
         .role("button")
-        .label(path.to_owned())
+        .label(aloud(path, name, &of, alike))
         .expanded(open)
         .focusable(true)
         .min_h(if l.phone { 44.0 } else { 36.0 })
@@ -102,6 +102,24 @@ fn file(app: &App, path: &str, lists: &[Option<&Vec<File>>], stacked: bool, l: &
         c = c.child(if stacked { col().gap(10.0) } else { row().gap(12.0).items_start() }.w_full().mt(4.0).mb(14.0).children(cols));
     }
     c
+}
+
+/// The line read aloud: the file, then what each of them did to it.
+fn aloud(path: &str, name: &str, of: &[Option<&File>], alike: bool) -> String {
+    if alike {
+        return format!("{name}, {path}. The same in each");
+    }
+    let each = of.iter().enumerate().map(|(i, f)| {
+        let who = crate::versus::letter(i);
+        match f {
+            Some(f) => {
+                let some = |mark: &str, n: String| if n == "0" { String::new() } else { format!(" {mark}{n}") };
+                format!("{who}{}{}", some("+", f.d.add.to_string()), some("\u{2212}", f.d.del.to_string()))
+            }
+            None => format!("{who} left it"),
+        }
+    });
+    format!("{name}, {path}. {}", each.collect::<Vec<_>>().join(", "))
 }
 
 fn rows(f: &File, l: &Look) -> Vec<El> {

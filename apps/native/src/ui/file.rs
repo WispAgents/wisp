@@ -92,7 +92,7 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
                 _ => {}
             },
         )
-        .build(&crate::kit(l.t.dark));
+        .build(&crate::kit(&l.t));
     col()
         .key("file")
         .grow(1.0)

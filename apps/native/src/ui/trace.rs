@@ -105,12 +105,12 @@ fn inside(app: &App, task: &str, run: &str, l: &Look) -> El {
         let id = s(x, "id");
         let of = |l: &[&Value]| l.iter().find(|y| s(y, "node") == id).map_or(Value::Null, |y| (*y).clone());
         let name = named.iter().find(|n| n.0 == id).map_or_else(|| node(id), |n| n.1.clone());
-        rows = rows.child(step(app, (run, x, time), name, &of(&all), &of(&whys), live, l));
+        rows = rows.child(step(app, (run, x, time), &name, &of(&all), &of(&whys), live, l));
     }
     c.child(rows)
 }
 
-fn step(app: &App, (run, x, time): (&str, &Value, &Value), title: String, all: &Value, why: &Value, live: bool, l: &Look) -> El {
+fn step(app: &App, (run, x, time): (&str, &Value, &Value), title: &str, all: &Value, why: &Value, live: bool, l: &Look) -> El {
     let id = s(x, "id");
     let fold = (format!("trace-{run}-{id}"), 0);
     let open = app.opened.contains(&fold);
@@ -136,7 +136,8 @@ fn step(app: &App, (run, x, time): (&str, &Value, &Value), title: String, all: &
         track = track.child(part(wait).h(2.0).fill(l.t.mut_.alpha(0.35))).child(part(work).min_w(4.0).h_full().radius(3.0).fill(c));
     }
     let track = track.child(part(1.0 - at - wait - work));
-    let name = text(title.clone()).font(theme::ROW_B).color(l.t.ink).truncate();
+    let name = text(title.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate();
+    let heard = format!("{title}, {end}");
     let end = text(end).font(theme::SMALL).color(if state == "failed" { l.t.bad } else { l.t.mut_ }).w(64.0).shrink_by(0.0).truncate();
     let chev = ic(&icons::CHEV, 12.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 });
     let line = row().w_full().gap(14.0).center_y();
@@ -147,7 +148,8 @@ fn step(app: &App, (run, x, time): (&str, &Value, &Value), title: String, all: &
     } else {
         line.h(40.0).child(name.w(190.0).shrink_by(0.0)).child(track).child(end).child(chev)
     };
-    let head = line.key("open").role("button").label(title).focusable(true).on_press(move |s: &mut App| s.toggle_open(&fold));
+    let head =
+        line.key("open").role("button").label(heard).expanded(open).focusable(true).on_press(move |s: &mut App| s.toggle_open(&fold));
     let box_ = col().key(format!("step-{id}")).mx(-10.0).px(10.0).radius(10.0).child(head);
     if open { box_.fill(l.t.up).child(facts(all, why, live, l)) } else { box_.hover_fill(l.t.up) }
 }

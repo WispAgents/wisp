@@ -141,7 +141,7 @@ pub fn view(app: &App, l: &Look) -> El {
             row()
                 .key(format!("or-{}", s(x, "key")))
                 .role("menuitem")
-                .label(format!("Run {}", name(x)))
+                .label(format!("Run {}, {odds}", name(x)))
                 .focusable(true)
                 .w_full()
                 .min_h(if l.phone { 44.0 } else { 32.0 })

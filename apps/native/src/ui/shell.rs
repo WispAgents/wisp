@@ -181,7 +181,7 @@ fn screen(inside: Option<El>, l: &Look) -> El {
         s.shell_room(Room { at: r, cell });
     });
     el().key("screen")
-        .role("textbox")
+        .role("terminal")
         .label("Shell")
         .focusable(true)
         .focus_ring(0.0, 0.0, l.t.bg)

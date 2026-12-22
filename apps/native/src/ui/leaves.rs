@@ -42,6 +42,7 @@ pub fn view(app: &App, l: &Look) -> El {
             row()
                 .key("left-always")
                 .role("checkbox")
+                .checked(x.always)
                 .label("Always do this")
                 .focusable(true)
                 .gap(9.0)
@@ -78,10 +79,13 @@ pub fn tick(on: bool, l: &Look) -> El {
 
 fn one_of(i: usize, y: &Left, l: &Look) -> El {
     let tone = if y.ticked && y.holds() { l.t.bad } else { l.t.mut_ };
+    let size = y.size.filter(|b| *b > 0.0).map_or_else(String::new, |b| format!(", {}", super::trees::size(b)));
+    let heard = format!("{}. {}{size}", y.name, y.says());
     let mut line = row()
         .key(format!("left-{i}"))
         .role("checkbox")
-        .label(y.name.clone())
+        .checked(y.ticked)
+        .label(heard)
         .focusable(true)
         .w_full()
         .gap(11.0)

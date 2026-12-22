@@ -34,6 +34,26 @@ fn place(key: &str, i: &'static Icon, label: &str, on: bool, tail: Option<El>, l
     }
 }
 
+/// What's here is what it last said: worth knowing before you act on it.
+fn lost(app: &App, l: &Look) -> Option<El> {
+    let lost = match app.conn {
+        Conn::Live => None,
+        Conn::Incompatible => Some("This app and its wisp are too far apart. Update both."),
+        _ => Some("Reconnecting"),
+    };
+    lost.filter(|_| app.loaded).map(|say| {
+        row()
+            .key("lost")
+            .role("status")
+            .px(10.0)
+            .py(6.0)
+            .gap(9.0)
+            .center_y()
+            .child(super::ring(12.0, l))
+            .child(text(say).font(theme::SMALL).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
+    })
+}
+
 pub fn view(app: &App, l: &Look) -> El {
     let need = super::home::needs(app).len();
     let count = (need > 0).then(|| text(need.to_string()).font(theme::SMALL_B).color(l.t.ask));
@@ -63,6 +83,7 @@ pub fn view(app: &App, l: &Look) -> El {
         )
         .child(
             place("go-home", &icons::HOME, "Home", app.page == Page::Home && app.find.is_none(), Some(home), l)
+                .label(if need > 0 { format!("Home, {need} for you") } else { "Home".to_owned() })
                 .on_press(|s: &mut App| s.go(Page::Home)),
         )
         .child(
@@ -84,8 +105,10 @@ pub fn view(app: &App, l: &Look) -> El {
         );
     }
     if later > 0 {
+        let many = text(later.to_string()).font(theme::SMALL).color(l.t.mut_);
         top = top.child(
-            place("go-later", &icons::LATER, "For later", app.page == Page::Later, Some(key_hint(&later.to_string(), l)), l)
+            place("go-later", &icons::LATER, "For later", app.page == Page::Later, Some(many), l)
+                .label(format!("For later, {later}"))
                 .on_press(|s: &mut App| s.go(Page::Later)),
         );
     }
@@ -103,23 +126,6 @@ pub fn view(app: &App, l: &Look) -> El {
             })
             .virtual_sticky_headers(app.side.iter().enumerate().filter(|x| matches!(x.1, Side::Project(_))).map(|x| x.0)),
     );
-    // what's here is what it last said: worth knowing before you act on it
-    let lost = match app.conn {
-        Conn::Live => None,
-        Conn::Incompatible => Some("This app and its wisp are too far apart. Update both."),
-        _ => Some("Reconnecting"),
-    };
-    let lost = lost.filter(|_| app.loaded).map(|say| {
-        row()
-            .key("lost")
-            .role("status")
-            .px(10.0)
-            .py(6.0)
-            .gap(9.0)
-            .center_y()
-            .child(super::ring(12.0, l))
-            .child(text(say).font(theme::SMALL).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
-    });
     col()
         .key("side")
         .w(if l.phone { (l.width * 0.86).min(330.0) } else { l.side })
@@ -131,7 +137,7 @@ pub fn view(app: &App, l: &Look) -> El {
         .child(top)
         .children(super::boxes::lines(app, row_h, l))
         .child(list)
-        .children(lost)
+        .children(lost(app, l))
         .children(newer(app, row_h, l))
         .child(foot(app, row_h, l))
         .children((!l.phone).then(|| grip(l)))
@@ -359,7 +365,7 @@ pub fn began(t: &serde_json::Value) -> Option<(&'static Icon, String)> {
 fn others(id: &str, runs: bool, n: usize, open: bool, l: &Look) -> El {
     let (id, says) = (
         id.to_owned(),
-        if open { "Show one line".to_owned() } else { format!("Show all {n} {}", if runs { "runs" } else { "check-ins" }) },
+        if open { format!("Show one line for all {n}") } else { format!("Show all {n} {}", if runs { "runs" } else { "check-ins" }) },
     );
     row()
         .key("same")
@@ -434,7 +440,13 @@ fn line(app: &App, i: usize, l: &Look) -> El {
             let go = id.clone();
             let mut r = row()
                 .role("button")
-                .label(s(t, "title").to_owned())
+                .label(match app.same.get(id) {
+                    Some((n, ..)) => format!("{}, {n} of them", super::aloud(t, s(t, "title"))),
+                    None => match began(t) {
+                        Some((_, says)) => format!("{}. {says}", super::aloud(t, s(t, "title"))),
+                        None => super::aloud(t, s(t, "title")),
+                    },
+                })
                 .focusable(true)
                 .w_full()
                 .h(h)

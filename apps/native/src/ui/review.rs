@@ -114,6 +114,7 @@ fn top(app: &App, l: &Look) -> El {
                 row()
                     .key(format!("pr-{i}"))
                     .role("tab")
+                    .checked(on)
                     .label(format!("{repo} #{}", n(p, "number")))
                     .focusable(true)
                     .h(28.0)
@@ -758,7 +759,7 @@ fn hunk_head(f: &File, i: usize, l: &Look) -> El {
 
 /// How code reads in both looks: the page's own ink, with colour kept quiet.
 fn syntax(l: &Look) -> SyntaxTheme {
-    SyntaxTheme::from_kit(&crate::kit(l.t.dark))
+    SyntaxTheme::from_kit(&crate::kit(&l.t))
 }
 
 /// The words of a line of code in their colours.

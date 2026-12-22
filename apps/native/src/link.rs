@@ -126,6 +126,8 @@ pub enum News {
     Live(Value),
     /// a dictation, by its number
     Heard(u64, crate::voice::Heard),
+    /// a plugin was switched, trusted, put in or taken out
+    Plugins,
     /// something the wisp says to every window
     Told(Value),
     Answer(For, Result<Value, String>),
@@ -439,6 +441,7 @@ impl Wire {
                 Output::Snapshot { topic, rows, .. } => put(&self.out, News::Snapshot(topic, rows)),
                 Output::EntityOps { ops, .. } => put(&self.out, News::Ops(ops)),
                 Output::Notice(n) if n.kind == "live" => put(&self.out, News::Live(n.data)),
+                Output::Notice(n) if n.kind == "plugins.changed" => put(&self.out, News::Plugins),
                 Output::Notice(n) if n.kind == "toast" => put(&self.out, News::Told(n.data)),
                 Output::State { state, .. } => put(&self.out, News::State(state)),
                 Output::Retry { at } => {

@@ -34,6 +34,18 @@ fn rows<'a>(app: &'a App, key: &str) -> impl Iterator<Item = &'a Value> + use<'a
     app.got(key).as_array().into_iter().flatten()
 }
 
+/// What a saved prompt asks for each time, in its first words and in what it says after.
+pub fn blanks(r: &Value) -> Vec<String> {
+    let steps = r.get("steps").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+    let mut out: Vec<String> = Vec::new();
+    for p in std::iter::once(s(r, "prompt")).chain(steps).flat_map(asks) {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
 impl App {
     pub fn ask_autos(&mut self) {
         self.link.cmd("later.plans", json!({}), crate::link::For::Plans);
@@ -113,6 +125,12 @@ impl App {
             m.extend(a.models.iter().filter(|x| !x.0.is_empty()).cloned());
             let now = if s(was, "agent") == a.id { s(was, "model") } else { "" };
             out.push(field(&format!("m.{}", a.id), "Model", Kind::Pick(m)).is(now).when("agent", &[&a.id]));
+        }
+        for a in self.agents.iter().filter(|a| a.efforts.len() > 1) {
+            let mut e = vec![(String::new(), "Its usual effort".to_owned())];
+            e.extend(a.efforts.iter().filter(|x| !x.is_empty()).map(|x| (x.clone(), super::prompt::effort_name(x))));
+            let now = if s(was, "agent") == a.id { s(was, "effort") } else { "" };
+            out.push(field(&format!("e.{}", a.id), "Effort", Kind::Pick(e)).is(now).when("agent", &[&a.id]));
         }
         out
     }
@@ -249,9 +267,7 @@ impl App {
         let mut out = Vec::new();
         let mut saved = vec![(String::new(), "A prompt".to_owned())];
         // one that asks for blanks has nobody there to fill them in
-        saved.extend(
-            rows(self, RECIPES).filter(|r| asks(s(r, "prompt")).is_empty()).map(|r| (s(r, "name").to_owned(), title(r).to_owned())),
-        );
+        saved.extend(rows(self, RECIPES).filter(|r| blanks(r).is_empty()).map(|r| (s(r, "name").to_owned(), title(r).to_owned())));
         if !saved.iter().any(|x| x.0 == s(was, "task")) {
             saved.push((s(was, "task").to_owned(), s(was, "task").to_owned()));
         }
@@ -299,8 +315,23 @@ impl App {
         });
     }
 
+    /// What this task was asked and ran on, as a prompt to use again: the form opens filled.
+    pub fn keep_prompt(&mut self, id: &str) {
+        let title = self.task(id).map_or("", |t| s(t, "title")).to_owned();
+        self.then(id, "runtime.spec", json!({ "id": id }), move |a, r| match r {
+            Ok(mut v) => {
+                (v["title"], v["project"]) = (json!(title), v["cwd"].clone());
+                a.next_recipe = Some(v);
+            }
+            Err(e) => a.say(e),
+        });
+    }
+
     /// Opens the form that waited for a connector's answer.
     pub fn form_came(&mut self, tx: &mut Tx) {
+        if let Some(start) = self.next_recipe.take() {
+            self.recipe_form(None, &start, tx);
+        }
         let Some((from, old)) = self.next_form.take() else { return };
         let start = json!({ "match": { "connector": from } });
         self.trigger_form("mcp", old.as_ref().map(|o| (o.0.as_str(), &o.1)), &start, tx);
@@ -471,6 +502,10 @@ impl App {
             if let Some(m) = v.pointer(&format!("/m/{}", s(&v, "agent"))) {
                 out["model"] = m.clone();
             }
+            let effort = crate::autos::effort_of(&v, s(&base, "effort"));
+            if !effort.is_empty() {
+                out["effort"] = json!(effort);
+            }
             // a new name is a new prompt: the old one goes once this one is in
             if let Some(b) = before.as_ref().filter(|b| **b != key) {
                 a.link.cmd("automations.task.remove", json!({ "name": b }), crate::link::For::Other);
@@ -505,7 +540,7 @@ impl App {
             a.act("automations.task.run", args, "", &[]);
         })
         .note(s(&r, "prompt"));
-        for p in asks(s(&r, "prompt")) {
+        for p in blanks(&r) {
             sheet = sheet.with(field(&format!("p.{p}"), &p, Kind::Line).must());
         }
         if s(&r, "project").is_empty() {
@@ -516,7 +551,7 @@ impl App {
     }
 
     fn recipe_menu(&self, name: &str, tx: &mut Tx, at: impl Into<rune::PopupAnchor>) {
-        let blanks = rows(self, RECIPES).find(|r| s(r, "name") == name).is_some_and(|r| !asks(s(r, "prompt")).is_empty());
+        let blanks = rows(self, RECIPES).find(|r| s(r, "name") == name).is_some_and(|r| !blanks(r).is_empty());
         let m = PopupMenu::new()
             .item(PopupItem::new("run", "Run"))
             .item(PopupItem::new("when", "Run it on a schedule").enabled(!blanks))
@@ -854,7 +889,7 @@ fn trigger(app: &App, t: &Value, l: &Look) -> El {
     end.push(icon_button(&key, &icons::MORE, "More", l).on_press(move |s: &mut App, tx: &mut Tx| s.trigger_menu(&b, tx, anchor.as_str())));
     end.push(super::settings::switch(&format!("on-{name}"), &name, on, l).on_press(move |s: &mut App| s.flip(&c, !on)));
     let mark = bad.then(|| el().w(12.0).child(super::mark(l.t.ask)));
-    line(&format!("t-{name}"), mark, &name, &under, end, l).group_opacity_if(!on)
+    line(&format!("t-{name}"), mark, &name, &under, end, l)
 }
 
 fn recipes(app: &App, l: &Look) -> Vec<El> {
@@ -910,15 +945,4 @@ fn factory(f: &Value, l: &Look) -> El {
 fn lower(x: &str) -> String {
     let mut c = x.chars();
     c.next().map_or_default(|f| f.to_lowercase().collect::<String>() + c.as_str())
-}
-
-/// A line that's off reads as one.
-trait Dim {
-    fn group_opacity_if(self, off: bool) -> Self;
-}
-
-impl Dim for El {
-    fn group_opacity_if(self, off: bool) -> Self {
-        if off { self.opacity(0.62) } else { self }
-    }
 }

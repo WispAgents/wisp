@@ -222,6 +222,8 @@ fn quiet(key: &str, name: &str, l: &Look) -> El {
         .key(key.to_owned())
         .role("button")
         .focusable(true)
+        .py(4.0)
+        .my(-4.0)
         .font(theme::SMALL_B)
         .color(l.t.mut_)
         .hover_group()
@@ -374,10 +376,13 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
     if !under.is_empty() {
         words = words.child(text(under.to_owned()).font(theme::ROW).color(l.t.mut_).truncate());
     }
+    let lines = super::lines_said(t).filter(|_| !l.phone).unwrap_or_default();
+    let heard = [super::aloud(t, title), under.to_owned(), lines];
+    let heard = heard.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". ");
     let mut r = row()
         .key(format!("line-{id}"))
         .role("button")
-        .label(title.to_owned())
+        .label(heard)
         .focusable(true)
         .hover_group()
         .px(12.0)
@@ -519,10 +524,12 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let said = secret.map_or(said, |r| format!("{} asks for {}", app.named(s(t, "agent"), "").0, s(r, "name")));
     let go = id.to_owned();
     let mark = if ready.is_some() { super::mark(l.t.ask) } else { dot(t, l) };
+    let who = whose(app, t).map_or(String::new(), |m| format!(" {}.", s(m, "name")));
+    let heard = format!("{said}{who} {}", super::aloud(t, s(t, "title")));
     let head = col()
         .key("open")
         .role("button")
-        .label(said.clone())
+        .label(heard)
         .focusable(true)
         .w_full()
         .gap(5.0)
@@ -629,7 +636,7 @@ fn alike(app: &App, why: &str, list: &[(&String, &Value)], l: &Look) -> El {
         let r = row()
             .key(format!("like-{id}"))
             .role("button")
-            .label(s(t, "title").to_owned())
+            .label(super::aloud(t, s(t, "title")))
             .focusable(true)
             .h(34.0)
             .px(10.0)

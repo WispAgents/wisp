@@ -223,6 +223,7 @@ pub fn card(title: &str, w: f32, inner: El, close: impl Fn(&mut App) + 'static, 
         .center()
         .child(
             el().key("card-veil")
+                .label("Close")
                 .absolute(0.0, 0.0)
                 .w_full()
                 .h_full()

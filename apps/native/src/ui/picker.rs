@@ -89,7 +89,7 @@ pub fn offered(x: &crate::suggest::Suggest, l: &Look) -> El {
         let mut r = row()
             .key(format!("offer-{i}"))
             .role("menuitem")
-            .label(it.label.clone())
+            .label(format!("{} {}", it.label, it.detail))
             .w_full()
             .h(32.0)
             .px(10.0)
@@ -122,6 +122,7 @@ fn search(app: &App, hint: &str, l: &Look) -> El {
         text_input(&app.pop_q, theme::ROW)
             .single_line()
             .key("pop-q")
+            .py(2.0)
             .label(hint.to_owned())
             .placeholder(hint.to_owned(), l.t.mut_)
             .color(l.t.ink)
@@ -409,11 +410,12 @@ fn recent(app: &App, now: &crate::state::Pick, l: &Look) -> Vec<El> {
 fn agent_row(id: &str, name: &str, says: Option<String>, logo: (&'static Icon, rune::Color), open: bool, picked: bool, l: &Look) -> El {
     let me = id.to_owned();
     let mut names = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate());
+    let heard = says.as_ref().map_or_else(|| name.to_owned(), |x| format!("{name}, {x}"));
     names = names.children(says.map(|x| text(x).font(theme::SMALL).color(l.t.mut_).truncate()));
     let mut r = row()
         .key(format!("agent-{id}"))
         .role("menuitem")
-        .label(name.to_owned())
+        .label(heard)
         .focusable(true)
         .w_full()
         .min_h(38.0)
@@ -468,7 +470,7 @@ fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon
     row()
         .key(format!("{}:{}", a.id, m.0))
         .role("menuitemradio")
-        .label(named.clone())
+        .label(if hint.is_empty() { named.clone() } else { format!("{named}. {hint}") })
         .focusable(true)
         .w_full()
         .min_h(if l.phone { 44.0 } else { 34.0 })
@@ -521,7 +523,7 @@ fn choice(name: &str, key: &'static str, each: Vec<El>, l: &Look) -> El {
 }
 
 fn one_of(key: String, name: String, on: bool, l: &Look) -> El {
-    let b = el().key(key).role("radio").focusable(true).px(9.0).h(26.0).center().radius(7.0);
+    let b = el().key(key).role("radio").checked(on).focusable(true).px(9.0).h(26.0).center().radius(7.0);
     let b = b.child(text(name).font(theme::SMALL_B).color(if on { l.t.ink } else { l.t.mut_ }).nowrap());
     if on { b.fill(l.t.bg) } else { b }
 }
@@ -920,6 +922,7 @@ fn votes(x: &crate::compose::Extra, l: &Look) -> El {
             text(name)
                 .key(format!("vote-{v}"))
                 .role("radio")
+                .checked(on)
                 .focusable(true)
                 .font(theme::SMALL_B)
                 .color(if on { l.t.bg } else { l.t.mut_ })

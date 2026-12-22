@@ -292,6 +292,7 @@ fn steers(app: &App, id: &str, l: &Look) -> El {
 
 fn send_button(stop: bool, empty: bool, l: &Look) -> El {
     let t = &l.t;
+    let own = t.send.unwrap_or((t.main, t.on_main));
     el().key("send")
         .role("button")
         .label(if stop { "Stop" } else { "Send" })
@@ -299,8 +300,8 @@ fn send_button(stop: bool, empty: bool, l: &Look) -> El {
         .size(34.0, 34.0)
         .radius(17.0)
         .center()
-        .fill(if empty && !stop { t.line } else { t.ink })
-        .child(ic(if stop { &icons::STOP } else { &icons::UP }, 17.0, if empty && !stop { t.mut_ } else { t.bg }))
+        .fill(if empty && !stop { t.line } else { own.0 })
+        .child(ic(if stop { &icons::STOP } else { &icons::UP }, 17.0, if empty && !stop { t.mut_ } else { own.1 }))
 }
 
 pub fn dock(l: &Look) -> El {
@@ -600,7 +601,7 @@ pub fn option(key: &str, name: &str, says: Option<&str>, picked: bool, l: &Look)
     let mut r = row()
         .key(key.to_owned())
         .role("menuitem")
-        .label(name.to_owned())
+        .label(says.map_or_else(|| name.to_owned(), |x| format!("{name}. {x}")))
         .focusable(true)
         .w_full()
         .px(10.0)

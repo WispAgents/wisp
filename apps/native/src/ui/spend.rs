@@ -206,10 +206,11 @@ fn compare(app: &App, agent: &str, name: &str, l: &Look) -> Option<El> {
 /// One task and how much of the window it took.
 fn went(x: &Value, l: &Look) -> El {
     let (id, title) = (s(x, "id").to_owned(), s(x, "title").to_owned());
+    let used = format!("{} of it", pct(x.get("used").and_then(Value::as_f64).unwrap_or(0.0)));
     row()
         .key(id.clone())
         .role("button")
-        .label(title.clone())
+        .label(format!("{title}, {used}"))
         .focusable(true)
         .h(30.0)
         .px(8.0)
@@ -219,7 +220,7 @@ fn went(x: &Value, l: &Look) -> El {
         .radius(7.0)
         .hover_fill(l.t.up)
         .child(text(title).font(theme::ROW).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
-        .child(note(&format!("{} of it", pct(x.get("used").and_then(Value::as_f64).unwrap_or(0.0))), l))
+        .child(note(&used, l))
         .on_press(move |s: &mut App| s.go(crate::state::Page::Task(id.clone())))
 }
 

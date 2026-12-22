@@ -64,13 +64,14 @@ fn step(x: Step, l: &Look) -> El {
     let waits = matches!(x.state, "waiting" | "skipped");
     let mut names =
         col().grow(1.0).min_w(0.0).child(text(x.name.clone()).font(theme::ROW_B).color(if waits { l.t.mut_ } else { l.t.ink }).truncate());
+    let heard = format!("{}, {}. {}", x.name, x.state, x.says);
     if !x.says.is_empty() {
         let c = if x.state == "failed" { l.t.bad } else { l.t.mut_ };
         names = names.child(text(x.says).font(theme::SMALL).color(c).wrap().max_lines(2).w_full());
     }
     let mut open = row().key("open").grow(1.0).min_w(0.0).gap(11.0).items_start().child(state(x.state, l)).child(names);
     if let Some(t) = x.task {
-        open = open.role("button").label(x.name).focusable(true).on_press(move |s: &mut App| s.go(Page::Task(t.clone())));
+        open = open.role("button").label(heard).focusable(true).on_press(move |s: &mut App| s.go(Page::Task(t.clone())));
     }
     row()
         .key(x.key)
@@ -361,7 +362,8 @@ fn fan_line(on: &str, run: &str, fold: &(String, u64), runs: &[&Value], open: bo
             row()
                 .key("open")
                 .role("button")
-                .label(name.to_owned())
+                .label(format!("{name}, {mark}, {}", bits.join(", ")))
+                .expanded(open)
                 .focusable(true)
                 .grow(1.0)
                 .min_w(0.0)

@@ -25,6 +25,7 @@ pub fn view(app: &App, l: &Look) -> El {
             row().w_full().h(54.0).px(18.0).gap(12.0).center_y().child(ic(&icons::SEARCH, 17.0, l.t.mut_)).child(
                 text_input(&f.q, theme::BODY)
                     .key("find-in")
+                    .py(1.0)
                     .label("Search")
                     .placeholder(if f.projects { "Start in which project?" } else { "Search, or say what to do" }, l.t.mut_)
                     .color(l.t.ink)
@@ -64,7 +65,7 @@ pub fn view(app: &App, l: &Look) -> El {
             let mut r = row()
                 .key(format!("hit-{i}"))
                 .role("button")
-                .label(h.title.clone())
+                .label(if h.under.is_empty() { h.title.clone() } else { format!("{}, {}", h.title, h.under) })
                 .w_full()
                 .h(38.0)
                 .px(12.0)
@@ -88,6 +89,7 @@ pub fn view(app: &App, l: &Look) -> El {
         .h_full()
         .child(
             el().key("find-veil")
+                .label("Close the search")
                 .absolute(0.0, 0.0)
                 .w_full()
                 .h_full()

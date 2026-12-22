@@ -437,7 +437,7 @@ impl App {
         let Some(r) = self.got(RECIPES).as_array().and_then(|l| l.iter().find(|r| s(r, "name").eq_ignore_ascii_case(name))) else {
             return false;
         };
-        let (own, blanks) = (s(r, "name").to_owned(), crate::autos::asks(s(r, "prompt")).len());
+        let (own, blanks) = (s(r, "name").to_owned(), crate::ui::autos::blanks(r).len());
         let given = split(words, blanks);
         self.clear_box();
         if given.len() < blanks {

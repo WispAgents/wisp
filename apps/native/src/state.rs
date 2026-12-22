@@ -175,6 +175,8 @@ pub struct App {
     pub waker: Option<Waker>,
     /// a trigger's form that waited for a connector's events: the connector, and the trigger it changes
     pub next_form: Option<(String, Option<(String, Value)>)>,
+    /// a task's prompt, to be kept as a saved one
+    pub next_recipe: Option<Value>,
     /// the other computers, by their id here, and the ones that are awake
     pub machines: Vec<Value>,
     pub far: BTreeMap<String, Far>,
@@ -328,6 +330,8 @@ pub struct App {
     /// what's to have the keyboard, and what's to be on screen, once it's drawn
     pub focus: Option<&'static str>,
     pub glide: Option<(&'static str, f32)>,
+    /// its colours, light and dark, with what your trusted plugins make of them
+    pub worn: [crate::theme::Theme; 2],
     pub reveal: Option<String>,
     /// comments waiting to go with each task's next message
     pub comments: BTreeMap<String, Vec<crate::review::Comment>>,
@@ -590,6 +594,7 @@ impl App {
             badge: 0,
             waker: None,
             next_form: None,
+            next_recipe: None,
             machines: Vec::new(),
             far: BTreeMap::new(),
             conn: Conn::Connecting,
@@ -670,6 +675,7 @@ impl App {
             skipping: None,
             focus: None,
             glide: None,
+            worn: [crate::theme::Theme::of(false), crate::theme::Theme::of(true)],
             reveal: None,
             comments: BTreeMap::new(),
             gone: BTreeMap::new(),
@@ -1028,6 +1034,7 @@ impl App {
                         self.tasks.projects.fold_on(None, Some(rows), Vec::new());
                         // the sidebar and answers name what's kept there
                         self.read("stuff", "stuff.list", json!({}));
+                        self.read_worn();
                         self.ask_account();
                         self.look_wants();
                         list = true;
@@ -1060,6 +1067,7 @@ impl App {
                         o.live = LiveText::frames(o.live.take(), &v, &o.task);
                     }
                 }
+                News::Plugins => self.plugins_changed(),
                 News::Told(v) => self.told(&v),
                 News::Heard(n, h) => self.dictated(n, h),
                 News::Answer(why, r) => self.answered(why, r),

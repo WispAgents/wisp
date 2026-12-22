@@ -17,6 +17,11 @@ pub struct Theme {
     pub fin: Color,
     pub bad: Color,
     pub shade: Color,
+    /// the one thing to do, and the words on it
+    pub main: Color,
+    pub on_main: Color,
+    /// the send button's own, when a theme gives it one
+    pub send: Option<(Color, Color)>,
 }
 
 impl Theme {
@@ -38,6 +43,9 @@ impl Theme {
                 fin: c("#5fc99a"),
                 bad: c("#f08a80"),
                 shade: Color::BLACK.alpha(0.4),
+                main: c("#ededed"),
+                on_main: c("#111111"),
+                send: None,
             }
         } else {
             Self {
@@ -54,6 +62,9 @@ impl Theme {
                 fin: c("#147a4e"),
                 bad: c("#bd3a2c"),
                 shade: Color::BLACK.alpha(0.08),
+                main: c("#1b1b1b"),
+                on_main: c("#ffffff"),
+                send: None,
             }
         }
     }

@@ -196,7 +196,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let phone = width < PHONE;
     app.narrow.set(phone);
     let [top, _, bottom, _] = cx.safe_area();
-    let t = Theme::of(app.dark.unwrap_or_else(|| cx.system_dark()));
+    let t = app.worn[usize::from(app.dark.unwrap_or_else(|| cx.system_dark()))];
     app.shown_dark(t.dark);
     let side = if phone || app.side_shut() { 0.0 } else { side::wide(app) };
     let own = cx.chrome_insets();
@@ -336,7 +336,13 @@ pub fn with_menu(e: El, id: &str) -> El {
 
 /// Catches the press that closes what's open over the page.
 pub fn scrim(close: impl Fn(&mut App) + 'static) -> El {
-    el().key("scrim").absolute(0.0, 0.0).w_full().h_full().cursor(rune::Cursor::Default).on_press(move |s: &mut App| close(s))
+    el().key("scrim")
+        .label("Close")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .cursor(rune::Cursor::Default)
+        .on_press(move |s: &mut App| close(s))
 }
 
 /// A small list over the page.
@@ -437,14 +443,14 @@ pub fn icon_button(key: &str, i: &'static Icon, label: &str, l: &Look) -> El {
 /// A worded button: quiet, or filled for the one thing to do.
 #[must_use]
 pub fn button(key: &str, label: &str, main: bool, l: &Look) -> El {
-    let fg = if main { l.t.bg } else { l.t.ink };
+    let fg = if main { l.t.on_main } else { l.t.ink };
     pressable(key, label, main, l).child(text(label.to_owned()).font(theme::ROW_B).color(fg))
 }
 
 /// A button's shape, for one that holds more than its word.
 #[must_use]
 pub fn pressable(key: &str, label: &str, main: bool, l: &Look) -> El {
-    let bg = if main { l.t.ink } else { l.t.up };
+    let bg = if main { l.t.main } else { l.t.up };
     let b = row()
         .key(key)
         .role("button")
@@ -461,7 +467,40 @@ pub fn pressable(key: &str, label: &str, main: bool, l: &Look) -> El {
 
 #[must_use]
 pub fn key_hint(k: &str, l: &Look) -> El {
-    text(k.to_owned()).font(theme::SMALL).color(l.t.mut_)
+    // for the eyes: read aloud, a letter after each name says nothing
+    text(k.to_owned()).font(theme::SMALL).color(l.t.mut_).a11y_hidden()
+}
+
+/// What a task's mark says, for who can't see it: the same choices as `dot`.
+#[must_use]
+pub fn stands(t: &Value) -> &'static str {
+    match s(t, "state") {
+        "running" | "starting" | "queued" => "working",
+        "waiting" | "asking" => "needs you",
+        "error" if home::halted_by_you(t) => "stopped",
+        "error" => "failed",
+        _ if wisp_view::sections::waiting(t) => "waiting",
+        "review" if s(t, "status") == "failed" => "failed",
+        "review" if home::stuck(t) => "needs you",
+        "review" if wisp_view::sections::truthy(t, "stopped") => "stopped",
+        "review" => "finished",
+        _ => "settled",
+    }
+}
+
+/// The lines it added and took away, as they're written beside it.
+#[must_use]
+pub fn lines_said(t: &Value) -> Option<String> {
+    let n = |k: &str| t.pointer(k).and_then(Value::as_i64).unwrap_or(0);
+    let some = |mark: &str, n: i64| (n > 0).then(|| format!("{mark}{n}"));
+    let all: Vec<String> = [some("+", n("/changed/plus")), some("\u{2212}", n("/changed/minus"))].into_iter().flatten().collect();
+    (!all.is_empty()).then(|| all.join(" "))
+}
+
+/// A task's line read aloud: its name, how it stands, when.
+#[must_use]
+pub fn aloud(t: &Value, title: &str) -> String {
+    format!("{title}, {}, {}", stands(t), ago(updated(t)))
 }
 
 /// The one mark a task has, a shape of its own for each as well as a colour: a full dot asks, a turning ring works, a tick
@@ -487,7 +526,8 @@ pub fn dot(t: &Value, l: &Look) -> El {
 #[must_use]
 pub fn ring(size: f32, l: &Look) -> El {
     static TURN: [Beat; 2] = [Beat::new(0.0).easing(Easing::LINEAR), Beat::new(1.1).rotate(std::f32::consts::TAU).easing(Easing::LINEAR)];
-    el().size(size, size).child(ic(&icons::RING, size, l.t.run).key("ring").sequence(Sequence::new(&TURN).repeating().fps(24.0)))
+    el().size(size, size)
+        .child(ic(&icons::RING, size, l.t.run).key("ring").sequence(Sequence::new(&TURN).repeating().fps(24.0)).a11y_hidden())
 }
 
 /// A state drawn as a small sign.

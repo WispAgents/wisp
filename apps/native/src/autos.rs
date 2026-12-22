@@ -109,6 +109,14 @@ pub fn prompt_of(key: &str) -> &'static str {
     }
 }
 
+/// How hard it thinks: the one picked for its agent. With no agent named there's nothing to pick from, and what was
+/// set before stays.
+#[must_use]
+pub fn effort_of(v: &Value, was: &str) -> String {
+    let agent = s(v, "agent");
+    if agent.is_empty() { was.to_owned() } else { v.pointer(&format!("/e/{agent}")).and_then(Value::as_str).unwrap_or_default().to_owned() }
+}
+
 /// A name the wisp can keep: small letters and digits joined by dashes.
 #[must_use]
 pub fn slug(x: &str) -> String {
@@ -250,9 +258,9 @@ pub fn worded(cron: &str) -> String {
 }
 
 /// Everything the form writes; an edit keeps the rest as a file declared it.
-const OURS: [&str; 16] = [
+const OURS: [&str; 17] = [
     "on", "task", "prompt", "crew", "project", "mode", "agent", "model", "cron", "branch", "label", "every", "secret", "header", "match",
-    "users",
+    "users", "effort",
 ];
 
 /// The declaration a filled form becomes, over the one it edits.
@@ -283,6 +291,7 @@ pub fn spec_of(key: &str, v: &Value, old: Option<&Value>) -> Result<Value, Strin
         set("mode", json!(s(v, "mode")));
         set("agent", json!(s(v, "agent")));
         set("model", json!(v.pointer(&format!("/m/{}", s(v, "agent"))).and_then(Value::as_str).unwrap_or_default()));
+        set("effort", json!(effort_of(v, was("effort"))));
     } else {
         set("crew", json!(s(v, "crew")));
     }
@@ -451,6 +460,17 @@ mod tests {
             assert_eq!(key_of(&spec), Some(k.key), "{spec}");
             assert!(!said(&spec, "web", "").contains("On "), "{}", k.key);
         }
+    }
+
+    #[test]
+    fn how_hard_it_thinks_is_kept_with_its_agent() {
+        let old = json!({ "on": "schedule", "cron": "0 9 * * 1", "prompt": "go", "effort": "high" });
+        let of = |v: Value| spec_of("schedule", &v, Some(&old)).unwrap()["effort"].clone();
+        // no agent named: there was nothing to pick from
+        assert_eq!(of(json!({ "prompt": "go", "when": "every monday at 9am" })), "high");
+        assert_eq!(of(json!({ "prompt": "go", "when": "every monday at 9am", "agent": "codex", "e": { "codex": "low" } })), "low");
+        // another agent's usual one
+        assert_eq!(of(json!({ "prompt": "go", "when": "every monday at 9am", "agent": "codex" })), Value::Null);
     }
 
     #[test]

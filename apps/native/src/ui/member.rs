@@ -302,6 +302,7 @@ pub fn make_over(app: &App, l: &Look) -> El {
             let mut tile = el()
                 .key(format!("face-{i}-{v}"))
                 .role("radio")
+                .checked(v == on)
                 .label(v)
                 .focusable(true)
                 .size(42.0, 42.0)
@@ -401,10 +402,13 @@ fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
     #[allow(clippy::cast_precision_loss)]
     let part = if whole > 0 { num(x, "tokens") as f32 / whole as f32 } else { 0.0 };
     let key = id.clone();
+    let spent = cost.map_or_else(|| took.clone(), |c| format!("{took}, {c}"));
+    let heard = format!("{}. {}. {spent}", s(m, "name"), say.join(", "));
     let head = row()
         .key(format!("record-{id}"))
         .role("button")
-        .label(s(m, "name").to_owned())
+        .label(heard)
+        .expanded(open)
         .focusable(true)
         .w_full()
         .px(12.0)
@@ -422,19 +426,9 @@ fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
                 .child(text(s(m, "name").to_owned()).font(theme::ROW_B).color(l.t.ink))
                 .child(text(say.join(", ")).font(theme::ROW).color(l.t.mut_).truncate()),
         )
-        .child(
-            col()
-                .items_end()
-                .gap(5.0)
-                .child(text(cost.map_or_else(|| took.clone(), |c| format!("{took}, {c}"))).font(theme::ROW).color(l.t.mut_).nowrap())
-                .child(
-                    el().w(120.0)
-                        .h(4.0)
-                        .radius(2.0)
-                        .fill(l.t.line)
-                        .child(el().w_frac(part.clamp(0.02, 1.0)).h(4.0).radius(2.0).fill(l.t.mut_)),
-                ),
-        )
+        .child(col().items_end().gap(5.0).child(text(spent).font(theme::ROW).color(l.t.mut_).nowrap()).child(
+            el().w(120.0).h(4.0).radius(2.0).fill(l.t.line).child(el().w_frac(part.clamp(0.02, 1.0)).h(4.0).radius(2.0).fill(l.t.mut_)),
+        ))
         .child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
         .on_press(move |s: &mut App| s.record_open = if s.record_open.as_deref() == Some(key.as_str()) { None } else { Some(key.clone()) });
     let mut c = col().key(format!("did-{id}")).w_full().child(head);
