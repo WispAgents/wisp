@@ -248,10 +248,9 @@ fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
-        .child(
-            super::desk::act("now", "Send now", l)
-                .on_press(move |s: &mut App| s.on(&of).cmd("runtime.queue.sendNow", now.clone(), For::Other)),
-        )
+        .child(super::desk::act("now", "Send now", l).on_press(move |s: &mut App| {
+            s.on(&of).cmd("runtime.queue.sendNow", now.clone(), For::Said("It stops what it's doing and reads this".to_owned()));
+        }))
         .child(
             icon_button("drop", &icons::X, "Don't send it", l)
                 .size(28.0, 28.0)

@@ -405,7 +405,7 @@ fn files(app: &App, l: &Look) -> Option<El> {
     Some(r)
 }
 
-fn with_it(app: &App, l: &Look) -> Vec<El> {
+pub fn with_it(app: &App, l: &Look) -> Vec<El> {
     let t = &l.t;
     let mut v = Vec::new();
     v.extend(files(app, l));

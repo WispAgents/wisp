@@ -72,7 +72,7 @@ pub fn plan(app: &App, l: &Look) -> El {
             col().key(id.to_owned()).w_full().gap(4.0).child(text(title.to_owned()).font(theme::ROW_B).color(ink).wrap().w_full()).children(
                 list.iter()
                     .enumerate()
-                    .map(|(i, x)| words("w", x.clone(), theme::SMALL, l.t.mut_).key(format!("{id}-{i}")))
+                    .map(|(i, x)| words("w", crate::settings::capital(x), theme::SMALL, l.t.mut_).key(format!("{id}-{i}")))
                     .collect::<Vec<_>>(),
             )
         })
@@ -122,7 +122,7 @@ fn one(p: &Planned, o: &Value, l: &Look) -> El {
             .child(text(called(s(o, "kind")).0.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap()),
     );
     for (i, x) in changes(o).into_iter().take(6).enumerate() {
-        said = said.child(words("c", x, theme::SMALL, l.t.mut_).key(format!("c{i}")));
+        said = said.child(words("c", crate::settings::capital(&x), theme::SMALL, l.t.mut_).key(format!("c{i}")));
     }
     let of = k.clone();
     row()

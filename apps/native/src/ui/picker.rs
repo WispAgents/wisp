@@ -64,7 +64,12 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
     let across = ((l.width - l.side).min(l.col) / 7.6).max(20.0);
     #[allow(clippy::cast_precision_loss)] // letters in a box
     let lines: f32 = words.lines().map(|x| (x.chars().count() as f32 / across).ceil().max(1.0)).sum::<f32>().max(1.0);
-    menu.anchored_fit(key, Side::Top, Align::Start, 24.0 + (lines * 24.0).min(200.0)).anchored_margin(12.0)
+    // the plus stands at the box's own edge, so what it opens can sit right on the box
+    if key == "plus" {
+        return menu.anchored_fit("box", Side::Top, Align::Start, 6.0).anchored_margin(12.0);
+    }
+    let goes_along = if super::prompt::with_it(app, l).into_iter().next().is_some() { 40.0 } else { 0.0 };
+    menu.anchored_fit(key, Side::Top, Align::Start, 24.0 + goes_along + (lines * 24.0).min(200.0)).anchored_margin(12.0)
 }
 
 /// What `@` and `/` offer, over the box they're typed in.

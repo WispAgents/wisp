@@ -401,7 +401,7 @@ impl App {
         tx.popup_menu(menu, at, move |a: &mut Self, got: Option<&str>, tx: &mut Tx| {
             let one = json!({ "id": id, "itemId": item });
             match got {
-                Some("now") => a.on(&id).cmd("runtime.queue.sendNow", one, For::Other),
+                Some("now") => a.on(&id).cmd("runtime.queue.sendNow", one, For::Said("It stops what it's doing and reads this".to_owned())),
                 Some("edit") => a.edit_queued(&id, &item, &words, tx),
                 Some("up") => a.move_queued(&id, &item, -1),
                 Some("down") => a.move_queued(&id, &item, 1),

@@ -265,7 +265,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         root = root.child(pics::whole(app, k, &look));
     }
     if let Some(toast) = &app.toast {
-        root = root.child(toast_view(toast, &look));
+        root = root.child(toast_view(toast, docked(app, &look), &look));
     }
     root
 }
@@ -333,7 +333,14 @@ fn back_menu(id: &str, bar: bool, l: &Look) -> El {
     m.anchored("more", rune::Side::Bottom, rune::Align::End, 6.0)
 }
 
-fn toast_view(toast: &crate::state::Toast, l: &Look) -> El {
+/// The open task's prompt box is on the screen, with what stands over it: that can be a line or six.
+fn docked(app: &App, l: &Look) -> bool {
+    let Page::Task(id) = &app.page else { return false };
+    app.task(id).is_some_and(|t| !crate::term::in_terminal(t))
+        && !(app.panel.tab.is_some() && (l.phone || panel::wide(app, l.width - l.side)))
+}
+
+fn toast_view(toast: &crate::state::Toast, docked: bool, l: &Look) -> El {
     let mut r = row()
         .key("toast")
         .role("status")
@@ -349,6 +356,9 @@ fn toast_view(toast: &crate::state::Toast, l: &Look) -> El {
         .child(text(toast.text.clone()).font(theme::ROW).color(l.t.bg).wrap().max_lines(4).shrink().min_w(0.0));
     if toast.undo.is_some() {
         r = r.child(text("Undo").key("undo").role("button").font(theme::ROW_B).color(l.t.bg).on_press(App::undo));
+    }
+    if docked {
+        return r.motion(Spring::new(0.25, 0.0)).anchored("dock", rune::Side::Top, rune::Align::Center, 10.0);
     }
     row()
         .key("toast-place")

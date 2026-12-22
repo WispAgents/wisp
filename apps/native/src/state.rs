@@ -1261,6 +1261,11 @@ impl App {
 
     /// The sections and the sidebar's lines: settled, archived and For later tasks have no line in it.
     pub fn arrange(&mut self) {
+        // it went from somewhere else while you were being asked
+        if matches!(&self.ask, Some(crate::menus::Ask::Delete(id) | crate::menus::Ask::Rename(id, _)) if self.loaded && self.task(id).is_none())
+        {
+            self.ask = None;
+        }
         self.order_projects();
         let mut by: BTreeMap<Section, Vec<String>> = BTreeMap::new();
         let mut projects: BTreeMap<String, Vec<String>> = BTreeMap::new();

@@ -401,8 +401,10 @@ fn factory(on: &str, f: &Value, l: &Look) -> El {
     });
     let mut c = col().key("factory").mx(-10.0).mt(12.0).child(head("factory-top", name, &bits.join(", "), end.into_iter().collect(), l));
     for x in list(f, "stations") {
-        let st = s(x, "state");
+        // what you stopped isn't what went wrong
+        let st = if s(x, "why") == "stopped" { "stopped" } else { s(x, "state") };
         let says = match st {
+            "stopped" => "You stopped it".to_owned(),
             // the question itself stands right under, with its answers
             "asking" => "Waits for your answer".to_owned(),
             "failed" | "skipped" => crate::plain::plain(s(x, "why")),

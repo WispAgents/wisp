@@ -750,10 +750,15 @@ impl App {
         let all = !self.panel.files.iter().flatten().any(|f| f.d.staged == Some(true));
         let args = json!({ "dir": dir, "message": words, "all": all });
         "commit".clone_into(&mut self.panel.asking);
+        let of = id.clone();
         self.then(&id, "git.commit", args, move |s, r| {
             s.panel.asking.clear();
             match r {
-                Ok(v) => s.say(format!("Committed {}", wisp_view::model::s(&v, "sha"))),
+                Ok(v) => {
+                    s.say(format!("Committed {}", wisp_view::model::s(&v, "sha")));
+                    // what's left to ship is counted again, so the next step is there
+                    s.on(&of).cmd("ship.recheck", json!({ "session": of }), For::Quiet);
+                }
                 Err(e) => {
                     s.panel.commit = Some(m);
                     s.say(e);
