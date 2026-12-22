@@ -17,7 +17,9 @@ mod write;
 
 use std::sync::Arc;
 
-use wisp_git_api::commands::{Checkout, Clone as CloneCmd, Commit, GetChanges, GetOrigin, GetStatus, GetTools, GithubRepos, Revert, Stage};
+use wisp_git_api::commands::{
+    Checkout, Clone as CloneCmd, Commit, GetChanges, GetOrigin, GetPicture, GetStatus, GetTools, GithubRepos, Revert, Stage,
+};
 use wisp_git_api::{Blobs, GitServiceV1};
 use wisp_kernel::{Manifest, Plugin, Result, Setup, WireError};
 use wisp_proc::Proc;
@@ -85,6 +87,11 @@ impl Plugin for GitPlugin {
             // v1 `defaults.maskEnvFiles`: on unless switched off, whatever the caller asked
             a.mask = a.mask && mask_env(ctx.setting(MASK_ENV).as_ref());
             async move { commands::changes(&sv, a).await.map_err(w) }
+        });
+        let sv = svc.clone();
+        s.command::<GetPicture, _, _>(move |_ctx, _call, a| {
+            let sv = sv.clone();
+            async move { commands::picture(&sv, a).await.map_err(w) }
         });
         let sv = svc.clone();
         s.command::<Revert, _, _>(move |_ctx, _call, a| {

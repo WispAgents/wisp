@@ -5019,6 +5019,7 @@ dependencies = [
 name = "wisp-git"
 version = "1.0.0-alpha.45"
 dependencies = [
+ "base64 0.22.1",
  "serde",
  "serde_json",
  "sha2",

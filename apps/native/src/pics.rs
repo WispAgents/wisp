@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use rune::image::{Image, ImageCache};
+use serde_json::{Value, json};
 
 use crate::state::App;
 
@@ -59,7 +60,46 @@ pub fn file_of(task: &str, path: &str) -> String {
     }
 }
 
+/// What a changed picture is kept under, as it was and as it is.
+#[must_use]
+pub fn changed(path: &str) -> [String; 2] {
+    [format!("was:{path}"), format!("now:{path}")]
+}
+
 impl App {
+    /// A changed picture came on screen in Review.
+    pub fn want_changed(&mut self, path: &str) {
+        let [was, now] = changed(path);
+        if self.pics.by.contains_key(&now) {
+            return;
+        }
+        self.pics.by.insert(was, Pic::Coming);
+        self.pics.by.insert(now, Pic::Coming);
+        self.read_changed(path);
+    }
+
+    fn read_changed(&mut self, path: &str) {
+        let Some((dir, base)) = self.work() else { return };
+        let (id, path) = (self.draft_key().to_owned(), path.to_owned());
+        self.then(&id, "git.picture", json!({ "dir": dir, "base": base, "path": path }), move |s, r| {
+            for (key, side) in changed(&path).iter().zip(["was", "now"]) {
+                let pic = match &r {
+                    Ok(v) => v.get(side).and_then(Value::as_str).and_then(crate::pins::from_base64).ok_or_else(String::new),
+                    Err(e) => Err(e.clone()),
+                };
+                s.pic_came(key, pic);
+            }
+        });
+    }
+
+    /// The files were read again: the ones shown may be others by now. What's there stays until they come.
+    pub fn pics_again(&mut self) {
+        let shown: Vec<String> = self.pics.by.keys().filter_map(|k| k.strip_prefix("now:")).map(str::to_owned).collect();
+        for path in shown {
+            self.read_changed(&path);
+        }
+    }
+
     /// A picture came on screen: it's asked for once.
     pub fn want_pic(&mut self, key: &str) {
         if self.pics.by.contains_key(key) {

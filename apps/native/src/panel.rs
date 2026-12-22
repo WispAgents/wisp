@@ -146,7 +146,7 @@ pub struct Panel {
     /// a file being read or changed, over the changes
     pub file: Option<crate::files::Opened>,
     /// the pull request whose files are on the page, when they aren't the folder's
-    of: String,
+    pub of: String,
     /// the file an answer pointed at: it opens, first in the list, once the files are read
     pub want: String,
 }
@@ -205,6 +205,13 @@ impl File {
     }
 
     /// Why there's nothing to show under it.
+    /// One to look at, before and now.
+    #[must_use]
+    pub fn is_pic(&self) -> bool {
+        let ext = self.d.path.rsplit('.').next().unwrap_or_default().to_lowercase();
+        self.d.binary && matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp")
+    }
+
     #[must_use]
     pub fn why(&self) -> String {
         if self.d.binary {
@@ -240,7 +247,7 @@ impl Panel {
     /// Which files show their lines from the start: a few whole, or the first of many.
     fn first_open(&mut self) {
         let files = self.files.iter().flatten();
-        let fits = |f: &&File| !f.d.binary && !f.d.held && !f.d.generated && f.d.rows.len() <= 300;
+        let fits = |f: &&File| (!f.d.binary || f.is_pic()) && !f.d.held && !f.d.generated && f.d.rows.len() <= 300;
         let noted: BTreeSet<&str> = self.said.iter().map(|x| x.file.as_str()).collect();
         let all: Vec<&File> = files.collect();
         let some = if all.len() <= 3 { 3 } else { 1 };
@@ -599,6 +606,7 @@ impl App {
                     Ok(v) => {
                         self.panel.files_came(diffs(&v));
                         self.want_file();
+                        self.pics_again();
                     }
                     // the folder went once the work was in: GitHub still has what it changed
                     Err(e) => {

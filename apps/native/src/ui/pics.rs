@@ -37,6 +37,49 @@ pub fn view(app: &App, key: &str, name: &str, wide: f32, l: &Look) -> El {
     }
 }
 
+/// A picture that changed: as it was, and as it is, the same room for both.
+pub fn changed(app: &App, path: &str, room: f32, l: &Look) -> El {
+    let keys = crate::pics::changed(path);
+    let got = |i: usize| app.pics.get(&keys[i]);
+    let none = |i: usize| matches!(got(i), Some(Pic::Gone(e)) if e.is_empty());
+    let which: &[(usize, &str)] = match (none(0), none(1)) {
+        (true, true) => return text("This picture can't be shown here").font(theme::SMALL).color(l.t.mut_),
+        (true, false) => &[(1, "New")],
+        (false, true) => &[(0, "Removed")],
+        _ => &[(0, "Before"), (1, "Now")],
+    };
+    let each = (room - 12.0) / 2.0;
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let mut c = row().key("changed").w_full().gap(12.0);
+    for (i, what) in which {
+        let size = match got(*i) {
+            Some(Pic::Here(p)) => p.intrinsic_size().map_or_else(String::new, |[w, h]| format!("{w:.0} \u{d7} {h:.0}")),
+            _ => String::new(),
+        };
+        let mut pic = view(app, &keys[*i], &format!("{name}, {}", what.to_lowercase()), each - 24.0, l);
+        if got(*i).is_none() {
+            let p = path.to_owned();
+            pic = el().w(each - 24.0).h(120.0).on_layout(move |s: &mut App, _: [f32; 4]| s.want_changed(&p));
+        } else if matches!(got(*i), Some(Pic::Coming)) {
+            pic = el().w(each - 24.0).h(120.0);
+        }
+        c = c.child(
+            col()
+                .key(format!("side-{i}"))
+                .w(each)
+                .gap(8.0)
+                .child(
+                    row()
+                        .gap(8.0)
+                        .child(text(*what).font(theme::SMALL_B).color(l.t.ink))
+                        .child(text(size).font(theme::SMALL).color(l.t.mut_)),
+                )
+                .child(el().w_full().radius(8.0).fill(l.t.up).padding(12.0).center().child(pic)),
+        );
+    }
+    c
+}
+
 /// A block of an answer with what you can do to it: its menu, and over its corner while the pointer is on it, to keep
 /// it and to copy a picture.
 pub fn held(app: &App, id: &str, turn: &str, drawn: El, part: Part, l: &Look) -> El {

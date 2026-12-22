@@ -6,8 +6,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use base64::Engine as _;
 use sha2::{Digest, Sha256};
-use wisp_git_api::commands::{ChangesArgs, CommitArgs, Committed, Done, RevertArgs, Reverted, StageArgs};
+use wisp_git_api::commands::{ChangesArgs, CommitArgs, Committed, Done, Picture, PictureArgs, RevertArgs, Reverted, StageArgs};
 use wisp_git_api::{ApplyRequest, Changes, CommitRequest, StageRequest};
 use wisp_git_core::mask::mask_file;
 use wisp_git_core::ops::{
@@ -184,6 +185,31 @@ pub async fn revert(svc: &Arc<GitServiceImpl>, a: RevertArgs) -> Result<Reverted
     }
     me.notify("status");
     Ok(Reverted { ok: true, hash: hash_at(&file).await })
+}
+
+/// The most a picture is sent at: past it Changes says it changed, and no more.
+const PICTURE_MAX: usize = 8 * 1024 * 1024;
+
+/// Whether these bytes are a picture every client can draw. Nothing else is sent: this isn't a way to read files.
+fn is_picture(b: &[u8]) -> bool {
+    b.starts_with(b"\x89PNG\r\n\x1a\n")
+        || b.starts_with(&[0xff, 0xd8, 0xff])
+        || b.starts_with(b"GIF8")
+        || (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP"))
+}
+
+/// A changed picture, before and now.
+pub async fn picture(svc: &Arc<GitServiceImpl>, a: PictureArgs) -> Result<Picture> {
+    let (repo, _g) = handle(svc, &a.dir).await?;
+    let me = &repo.inner;
+    let (at, f) = file_of(me, &a.base, &a.path).await?;
+    let file = target(&me.dir, &a.path).await?;
+    // one that moved was at its old path
+    let old = f.and_then(|f| f.from).unwrap_or_else(|| a.path.clone());
+    let sent = |b: Vec<u8>| (b.len() <= PICTURE_MAX && is_picture(&b)).then(|| base64::engine::general_purpose::STANDARD.encode(b));
+    let small = tokio::fs::metadata(&file).await.is_ok_and(|m| m.is_file() && m.len() <= PICTURE_MAX as u64);
+    let now = if small { tokio::fs::read(&file).await.ok() } else { None };
+    Ok(Picture { was: me.show(&at, &old).await?.and_then(sent), now: now.and_then(sent) })
 }
 
 pub async fn stage(svc: &Arc<GitServiceImpl>, a: StageArgs) -> Result<Done> {

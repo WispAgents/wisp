@@ -79,6 +79,11 @@ fn one(app: &App, i: usize, l: &Look) -> El {
             .map_or_else(el, |x| row().h(26.0).pl(SIDE + NUM_W + 18.0).center_y().child(text(same(x)).font(theme::SMALL).color(l.t.mut_))),
         At::Say(f) => files.get(f).map_or_else(el, |x| {
             let r = row().min_h(30.0).pl(SIDE + 22.0).pr(12.0).gap(6.0).center_y();
+            if x.is_pic() && app.panel.of.is_empty() {
+                let whole = if l.phone { l.width } else { super::panel::width(app, l.width - l.side) };
+                let room = whole - SIDE * 2.0 - 14.0;
+                return row().w_full().pl(SIDE + 14.0).pr(SIDE).py(8.0).child(super::pics::changed(app, &x.d.path, room, l));
+            }
             let bare = app.panel.bare.contains(&x.d.path);
             if !x.d.masked && !bare {
                 return r.child(text(x.why()).font(theme::SMALL).color(l.t.mut_).wrap());

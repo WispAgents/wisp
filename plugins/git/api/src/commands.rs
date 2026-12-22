@@ -140,6 +140,24 @@ pub struct Done {
     pub ok: bool,
 }
 
+/// A picture that changed, as the base had it and as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PictureArgs {
+    /// the folder (a worktree)
+    pub dir: String,
+    pub base: String,
+    /// the file, relative to `dir`
+    pub path: String,
+}
+
+/// Its bytes in base64. `null`: it wasn't there (a new one, or one that's gone), it's no picture, or it's past 8 MB.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Picture {
+    pub was: Option<String>,
+    pub now: Option<String>,
+}
+
 macro_rules! command {
     ($name:ident, $id:literal, $perm:literal, $ro:literal, $args:ty, $out:ty $(; $typed:ident)?) => {
         #[derive(Debug)]
@@ -161,6 +179,7 @@ macro_rules! command {
 
 command!(GetStatus, "git.status", "git:status", true, PathArgs, Status; typed);
 command!(GetChanges, "git.changes", "git:diff", true, ChangesArgs, Option<Changes>; typed);
+command!(GetPicture, "git.picture", "git:diff", true, PictureArgs, Picture; typed);
 command!(Revert, "git.revert", "git:revert", false, RevertArgs, Reverted; typed);
 command!(Stage, "git.stage", "git:stage", false, StageArgs, Done; typed);
 command!(Commit, "git.commit", "git:commit", false, CommitArgs, Committed; typed);
