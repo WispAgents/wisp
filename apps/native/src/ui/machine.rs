@@ -70,7 +70,10 @@ pub fn day_of(v: &Value, now: i64, n: usize) -> Option<Day> {
         says.push(format!("At least {low:.0}% of the memory stayed free"));
     }
     says.push(if cpu >= 100.0 { "the processor was full at times".to_owned() } else { format!("the processor's busiest was {cpu:.0}%") });
-    says.push(format!("up to {} ran at once", many(usize::try_from(runs).unwrap_or(0), "task", "tasks")));
+    says.push(match usize::try_from(runs).unwrap_or(0) {
+        0 => "no task ran".to_owned(),
+        n => format!("up to {} ran at once", many(n, "task", "tasks")),
+    });
     says.push(match waited / 60_000 {
         0 => "automations never waited".to_owned(),
         m @ 1..60 => format!("automations waited {m} min"),

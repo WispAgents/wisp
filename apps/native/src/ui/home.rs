@@ -619,7 +619,10 @@ fn alike(app: &App, why: &str, list: &[(&String, &Value)], l: &Look) -> El {
     });
     let ids: Vec<String> = list.iter().map(|x| x.0.clone()).filter(|id| !app.is_trying(id)).collect();
     let mut c = col().key(format!("alike-{why}")).w_full().px(18.0).py(15.0).gap(12.0).radius(14.0).fill(l.t.up);
-    c = c.child(words("title", format!("{why} on {}", crate::member::count(list.len(), "task")), theme::STRONG, l.t.ink));
+    let n = crate::member::count(list.len(), "task");
+    let title =
+        if list.first().is_some_and(|x| cut(x.1)) { format!("{n} were cut off when wisp restarted") } else { format!("{why} on {n}") };
+    c = c.child(words("title", title, theme::STRONG, l.t.ink));
     c = c.child(col().w_full().children(rows));
     if ids.is_empty() {
         return c;
