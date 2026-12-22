@@ -63,10 +63,13 @@ pub fn wrong(app: &App, f: &Opened, l: &Look) -> Option<El> {
 
 /// The list at the caret, over the page.
 #[allow(clippy::cast_precision_loss)] // eight rows
-pub fn offers(app: &App, caret: Option<[f32; 4]>, l: &Look) -> Option<El> {
+pub fn offers(app: &App, caret: impl FnOnce() -> Option<[f32; 4]>, l: &Look) -> Option<El> {
     let x = &app.lens;
-    let [left, top, _, tall] =
-        caret.filter(|_| !x.offers.is_empty() && app.panel.file.is_some() && app.card.is_none() && app.sheet.is_none())?;
+    if x.offers.is_empty() || app.panel.file.is_none() || app.card.is_some() || app.sheet.is_some() {
+        return None;
+    }
+    // asked last: a frame that reads where something is gets laid out twice
+    let [left, top, _, tall] = caret()?;
     let shown = x.offers.len().min(SHOWN);
     // the one picked stays in sight
     let from = x.at.saturating_sub(SHOWN - 1);

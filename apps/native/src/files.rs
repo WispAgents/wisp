@@ -227,7 +227,7 @@ impl App {
 
     #[allow(clippy::cast_precision_loss)] // a line's place on the screen
     pub(crate) fn go_to_line(&mut self, line: usize) {
-        self.glide = Some(("editor", (line.saturating_sub(6) as f32) * 20.0));
+        self.glide = Some(("file-in", (line.saturating_sub(6) as f32) * 20.0));
         self.focus = Some("editor");
     }
 

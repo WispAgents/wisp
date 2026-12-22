@@ -99,7 +99,10 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
         .min_h(0.0)
         .w_full()
         .child(head)
-        .child(el().key("file-in").grow(1.0).min_h(0.0).w_full().clip_y().child(edit.w_full().h_full()))
+        .child(
+            // the editor is as tall as its lines: this is what scrolls, and follows the caret
+            col().key("file-in").grow(1.0).min_h(0.0).w_full().scroll(rune::ScrollSpec::default()).child(edit.w_full()),
+        )
         .children(super::lens::wrong(app, f, l))
         .children(foot)
 }

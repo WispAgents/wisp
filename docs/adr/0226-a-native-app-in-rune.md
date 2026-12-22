@@ -56,7 +56,7 @@ p95 is over its budget. It measures everything up to the GPU: the news folded in
 | A working task says something, on Home | 0.9 ms | 4 ms |
 | Opening a task of 200 turns and 4,000 steps | 6.4 ms (46 before turns were read as they show) | 30 ms |
 | A step arrives in the open task | 2.4 ms | 8 ms |
-| A key typed, to its frame | 1.8 ms | 4 ms |
+| A key typed, to its frame | 1.6 to 2.5 ms over five runs | 4 ms |
 | Switching tasks, to its frame | 4.5 ms | 8 ms |
 
 A 120 Hz screen gives a frame 8.3 ms, so nothing that happens again and again may take longer than that. The budgets
@@ -69,6 +69,8 @@ What keeps it there:
   when a task's section, order or project changed, not on every word a working task says.
 - **Only what's on screen is built.** Task lists and turns are virtual rows; a turn's steps are read when it first shows.
 - **Going back is instant.** The last 8 tasks you left stay in memory; one shows at once and its news follows.
+- **A frame is laid out once.** Asking where something is on screen (the code editor's caret) costs a second pass, so it's
+  asked only when something will be drawn there. Asked on every frame, it took a typed key from 1.5 ms to 2.6.
 - **An idle app does nothing.** It draws when the wisp says something or you do. The working ring turns at 24 frames a
   second, not at the display's rate.
 
