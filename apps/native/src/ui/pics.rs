@@ -2,7 +2,8 @@
 
 use rune::{El, SurfaceFit, col, el, row, text};
 
-use super::Look;
+use super::{Look, icon_button, icons};
+use crate::keeps::Part;
 use crate::pics::Pic;
 use crate::state::App;
 use crate::theme;
@@ -30,10 +31,38 @@ pub fn view(app: &App, key: &str, name: &str, wide: f32, l: &Look) -> El {
                 .size(w * k, h * k)
                 .clip_rounded(10.0)
                 .pixels(i.pixels())
-                .image_menu(rune::ImageMenu::new(i).file_name(name))
                 .on_press(move |s: &mut App| s.zoom = Some(zoom.clone()))
         }
         _ => base().w(wide).max_w(wide).h(wide * GUESS).fill(l.t.up).on_layout(move |s: &mut App, _: [f32; 4]| s.want_pic(&want)),
+    }
+}
+
+/// A block of an answer with what you can do to it: its menu, and over its corner while the pointer is on it, to keep
+/// it and to copy a picture.
+pub fn held(app: &App, id: &str, turn: &str, drawn: El, part: Part, l: &Look) -> El {
+    let mut on = row().key("held").gap(2.0).padding(2.0).radius(9.0).fill(l.t.bg).border(1.0, l.t.line);
+    let mut any = false;
+    if let Some(k) = part.keep.clone() {
+        any = true;
+        let (kept, tip) = if app.kept_as(&k).is_some() { (true, "In My Stuff. Press to take it out") } else { (false, "Keep in My Stuff") };
+        let i = if kept { &icons::CHECK } else { &icons::STUFF };
+        on = on.child(icon_button("keep", i, tip, l).size(28.0, 28.0).on_press(move |s: &mut App| s.keep_or_not(&k)));
+    }
+    if let Some(p) = part.pic.clone().filter(|p| matches!(app.pics.get(p), Some(Pic::Here(_)))) {
+        let b = icon_button("pic-copy", &icons::COPY, "Copy the picture", l).size(28.0, 28.0);
+        on = on.child(b.on_press(move |s: &mut App, tx: &mut rune::Tx| s.copy_pic(&p, tx)));
+    }
+    let (task, of) = (id.to_owned(), turn.to_owned());
+    let drawn = drawn.on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| {
+        s.turn_menu(&task, &of, Some(Part { at: [at.x, at.y], ..part.clone() }), at, tx);
+    });
+    if any && !l.phone {
+        {
+            let corner = row().key("corner").absolute(0.0, 0.0).w_full().px(8.0).py(8.0).justify_end();
+            drawn.hover_group().child(corner.child(on.group_opacity(0.0, 1.0)))
+        }
+    } else {
+        drawn
     }
 }
 
@@ -69,13 +98,18 @@ pub fn whole(app: &App, key: &str, _: &Look) -> El {
         .fill(rune::Color::BLACK.alpha(0.82))
         .on_press(|s: &mut App| s.zoom = None);
     match app.pics.get(key) {
-        Some(Pic::Here(i)) => c.child(
-            col()
-                .w_full()
-                .h_full()
-                .padding(28.0)
-                .child(el().grow(1.0).w_full().pixels_fit(i.pixels(), SurfaceFit::Fit).image_menu(rune::ImageMenu::new(i))),
-        ),
+        Some(Pic::Here(i)) => c
+            .children(app.zoomed().map(|(at, n)| {
+                let say = format!("{} of {n}", at + 1);
+                text(say).key("place").font(theme::ROW).color(rune::Color::WHITE).absolute(24.0, 40.0)
+            }))
+            .child(
+                col()
+                    .w_full()
+                    .h_full()
+                    .padding(28.0)
+                    .child(el().grow(1.0).w_full().pixels_fit(i.pixels(), SurfaceFit::Fit).image_menu(rune::ImageMenu::new(i))),
+            ),
         _ => c.child(text("It isn't here").font(theme::ROW).color(rune::Color::WHITE)),
     }
 }

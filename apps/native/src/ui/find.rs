@@ -26,7 +26,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 text_input(&f.q, theme::BODY)
                     .key("find-in")
                     .label("Search")
-                    .placeholder("Search, or say what to do", l.t.mut_)
+                    .placeholder(if f.projects { "Start in which project?" } else { "Search, or say what to do" }, l.t.mut_)
                     .color(l.t.ink)
                     .grow(1.0)
                     .on_edit_opt(|s: &mut App| s.find.as_mut().map(|f| &mut f.q))

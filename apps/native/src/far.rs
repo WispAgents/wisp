@@ -30,7 +30,10 @@ impl App {
     }
 
     pub fn place_name(&self, id: &str) -> String {
-        self.machines.iter().find(|m| s(m, "id") == id).map_or_else(|| "another computer".to_owned(), |m| s(m, "name").to_owned())
+        self.machines.iter().find(|m| s(m, "id") == id).map_or_else(
+            || "another computer".to_owned(),
+            |m| if crate::boxes::is_box(m) { "Sandbox".to_owned() } else { s(m, "name").to_owned() },
+        )
     }
 
     /// Where a task runs, as it's said.

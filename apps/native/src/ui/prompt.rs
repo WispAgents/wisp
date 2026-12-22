@@ -267,7 +267,7 @@ fn part(key: &str, i: &'static Icon, name: &str, what: El, off: impl Fn(&mut App
         .gap(9.0)
         .center_y()
         .child(ic(i, 16.0, l.t.mut_))
-        .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink_by(0.0))
+        .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink_by(0.0).max_w(if l.phone { 120.0 } else { 260.0 }).truncate())
         .child(what.grow(1.0).min_w(0.0))
         .child(
             icon_button(&format!("off-{key}"), &icons::X, &format!("Remove: {name}"), l)

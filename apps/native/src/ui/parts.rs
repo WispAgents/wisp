@@ -24,6 +24,7 @@ pub fn view(app: &App, p: Part, l: &Look) -> Vec<El> {
         Part::Connectors => super::connect::view(app, l),
         Part::Messages => super::messages::view(app, l),
         Part::Plugins => super::plugins::view(app, l),
+        Part::Setup => super::setup::view(app, l),
         Part::Keys => keys(app, l),
         Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls => Vec::new(),
     }
@@ -99,6 +100,10 @@ impl App {
             Part::Connectors => self.ask_connectors(),
             Part::Messages => self.ask_messages(),
             Part::Plugins => self.ask_plugins(),
+            Part::Setup => {
+                self.read("setup-kinds", "resources.kinds", json!({}));
+                self.read("setup", "resources.export", json!({}));
+            }
             Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls | Part::Keys => {}
         }
     }

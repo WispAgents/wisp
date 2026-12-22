@@ -268,7 +268,7 @@ impl App {
         // the sandboxes that start are in the list on every page
         let (stay, go) = std::mem::take(&mut self.follows)
             .into_iter()
-            .partition(|f: &(String, String)| matches!(f.1.as_str(), "launches" | "computers"));
+            .partition(|f: &(String, String)| matches!(f.1.as_str(), "launches" | "computers" | "ratings"));
         self.follows = stay;
         let mut topics: Vec<String> = go.into_iter().map(|f| f.0).filter(|t| !self.follows.iter().any(|f| f.0 == *t)).collect();
         topics.sort();

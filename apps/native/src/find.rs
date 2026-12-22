@@ -15,6 +15,8 @@ pub struct Find {
     pub q: TextEdit,
     pub at: usize,
     pub hits: Vec<Hit>,
+    /// only projects, to start in one
+    pub projects: bool,
     /// what the wisp found in the tasks' words, for the last question it was asked
     said: Vec<Hit>,
     /// the tasks behind the file, pull request or commit that's typed
@@ -53,7 +55,7 @@ const PLACES: [(&str, Page); 8] = [
 ];
 
 /// What can be done from anywhere: its name, what does it, and other words people look for it by.
-const DOES: [(&str, &str, &str); 9] = [
+const DOES: [(&str, &str, &str); 14] = [
     ("Light", "light", "theme look appearance white day"),
     ("Dark", "dark", "theme look appearance black night"),
     ("Light or dark, as the system", "system", "theme look appearance auto"),
@@ -63,6 +65,11 @@ const DOES: [(&str, &str, &str); 9] = [
     ("Add someone to the crew", "member", "new agent teammate"),
     ("Keep something", "stuff", "add my stuff file link picture"),
     ("Make a small app", "app", "add my stuff build"),
+    ("Start from an issue", "issue", "github linear ticket"),
+    ("Share the crew, or take one in", "crew-file", "import export team link"),
+    ("All the keys", "keys", "shortcuts hotkeys keyboard help"),
+    ("Tell us what went wrong", "tell", "feedback bug report broken crash idea"),
+    ("Copy details for a report", "details", "diagnostics debug version log state"),
 ];
 
 /// The open task's own, by the ids of its menu.
@@ -106,11 +113,40 @@ impl App {
         tx.focus_when_shown("find-in", true);
     }
 
+    /// Your projects, the last used first: the one you pick is where the next task starts.
+    pub fn open_projects(&mut self, tx: &mut Tx) {
+        self.open_find(tx);
+        if let Some(f) = &mut self.find {
+            f.projects = true;
+        }
+        self.look_up();
+    }
+
+    fn find_project(&self, words: &[String]) -> Vec<Hit> {
+        let used = |id: &str| self.tasks.rows.values().filter(|t| self.project(t) == id).map(wisp_view::model::updated).max().unwrap_or(0);
+        let mut all: Vec<(i64, Hit)> = self
+            .projects()
+            .list
+            .iter()
+            .filter(|p| has(words, &p.id))
+            .map(|p| (used(&p.id), Hit { to: To::Project(p.id.clone()), title: p.id.clone(), under: p.path.clone() }))
+            .collect();
+        all.sort_by_key(|x| std::cmp::Reverse(x.0));
+        all.into_iter().map(|x| x.1).collect()
+    }
+
     /// The list for what's typed now: pages and people, tasks, what can be done, then what was said in older tasks.
     pub fn look_up(&mut self) {
         let Some(f) = &self.find else { return };
         let typed = f.q.text.to_lowercase();
         let words: Vec<String> = typed.split_whitespace().map(str::to_owned).collect();
+        if f.projects {
+            let hits = self.find_project(&words);
+            if let Some(f) = &mut self.find {
+                (f.at, f.hits) = (f.at.min(hits.len().saturating_sub(1)), hits);
+            }
+            return;
+        }
         let mut hits: Vec<Hit> = Vec::new();
         let hit = |to: To, title: &str, under: &str| Hit { to, title: title.to_owned(), under: under.to_owned() };
         if !words.is_empty() {
@@ -203,6 +239,9 @@ impl App {
         f.said.clear();
         f.made.clear();
         let q = f.q.text.trim().to_owned();
+        if f.projects {
+            return self.look_up();
+        }
         if q.len() > 1 {
             self.link.cmd("runtime.search", json!({ "q": q }), For::Found(q.clone()));
         }
@@ -269,6 +308,24 @@ impl App {
         }
     }
 
+    /// What a report needs to be looked into: nothing of what you work on.
+    fn details(&self, version: &str) -> String {
+        let n = |f: &dyn Fn(&Value) -> bool| self.tasks.rows.values().filter(|t| f(t)).count();
+        let agents: Vec<&str> = self.agents.iter().map(|a| a.id.as_str()).collect();
+        format!(
+            "App {} on {} {}\nwisp {}, {:?}\n{} tasks, {} working\n{} other computers\nAgents: {}",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            version,
+            self.conn,
+            n(&|_| true),
+            n(&|t| s(t, "state") == "running"),
+            self.machines.len(),
+            agents.join(", "),
+        )
+    }
+
     fn does(&mut self, what: &str, tx: &mut Tx) {
         match what {
             "light" | "dark" | "system" => {
@@ -282,6 +339,21 @@ impl App {
             "stuff" => {
                 self.go(Page::Stuff);
                 self.add_stuff(tx);
+            }
+            "issue" => {
+                self.go(Page::New);
+                self.open_pop(crate::state::Pop::Issue, tx);
+            }
+            "crew-file" => self.go(Page::Crew),
+            "keys" => self.ask = Some(crate::menus::Ask::Keys),
+            "tell" => self.feedback(true, tx),
+            "details" => {
+                let done = crate::link::Then::new(|me: &mut Self, r: Result<Value, String>| {
+                    let version = r.map_or_else(|_| "unknown".to_owned(), |v| s(&v, "current").to_owned());
+                    me.clip = Some(me.details(&version));
+                    me.say("Copied the details".to_owned());
+                });
+                self.link.cmd("update.view", json!({}), For::Then(done));
             }
             "app" => {
                 self.go(Page::Stuff);

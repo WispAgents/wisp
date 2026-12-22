@@ -24,6 +24,7 @@ pub enum Part {
     Connectors,
     Messages,
     Plugins,
+    Setup,
     Keys,
 }
 
@@ -33,7 +34,7 @@ pub const PARTS: [&[(Part, &str)]; 5] = [
     &[(Part::Agents, "Agents"), (Part::Usage, "Usage and limits"), (Part::Memory, "Memory")],
     &[(Part::Tasks, "Tasks"), (Part::Pulls, "Pull requests"), (Part::Worktrees, "Worktrees")],
     &[(Part::Computers, "Computers"), (Part::Grid, "wisp Grid"), (Part::Connectors, "Connectors"), (Part::Messages, "Messages")],
-    &[(Part::Plugins, "Plugins"), (Part::Keys, "Keys")],
+    &[(Part::Plugins, "Plugins"), (Part::Setup, "Setup file"), (Part::Keys, "Keys")],
 ];
 
 #[must_use]
@@ -278,6 +279,9 @@ pub fn unset(key: &str) -> &'static str {
         "worktrees.cleanup" => "7",
         "settings.chatFeed" => "quiet",
         "machine.maxRuns" => "auto",
+        "machine.memoryFloor" => "15",
+        "machine.cpuCeiling" => "200",
+        "machine.batteryHold" => "20",
         _ => "",
     }
 }
@@ -323,6 +327,12 @@ pub fn about(x: &Value) -> Option<(Part, String, String)> {
     }
     let (name, says) = halves(x.pointer("/decl/title").and_then(Value::as_str).unwrap_or_default());
     Some((Part::Plugins, name, says))
+}
+
+/// What a setting is called, by its key.
+#[must_use]
+pub fn title_of(key: &str) -> String {
+    KNOWN.iter().find(|k| k.key == key).map_or_else(|| key.to_owned(), |k| k.name.to_owned())
 }
 
 /// Where a setting stands in its part.

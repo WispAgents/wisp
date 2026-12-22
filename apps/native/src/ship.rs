@@ -86,7 +86,11 @@ impl App {
                 },
                 Err(e) => {
                     s.sheet = None;
-                    s.say(e);
+                    s.say(if e.contains("worktree sessions") {
+                        "It works in your own folder, so it has no branch of its own to ship".to_owned()
+                    } else {
+                        e
+                    });
                 }
             }
         });

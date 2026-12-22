@@ -24,6 +24,15 @@ pub enum Do {
     Panel,
     Changes,
     Preview,
+    Ship,
+    Pr,
+    Terminal,
+    Again,
+    Fork,
+    Top,
+    Fold,
+    First,
+    Unmoved,
 }
 
 pub struct Known {
@@ -39,7 +48,7 @@ const fn k(what: Do, id: &'static str, name: &'static str, key: &'static str, ta
     Known { what, id, name, key, task }
 }
 
-pub const KNOWN: [Known; 14] = [
+pub const KNOWN: [Known; 23] = [
     k(Do::New, "new", "New task", "n", false),
     k(Do::Home, "home", "Home", "h", false),
     k(Do::Down, "down", "Next task", "j", false),
@@ -54,11 +63,26 @@ pub const KNOWN: [Known; 14] = [
     k(Do::Panel, "panel", "Show or hide the panel", "]", true),
     k(Do::Changes, "changes", "Review", "d", true),
     k(Do::Preview, "preview", "Preview", "v", true),
+    k(Do::Ship, "ship", "Ship it", "s", true),
+    k(Do::Pr, "pr", "Open its pull request", "p", true),
+    k(Do::Terminal, "terminal", "Take it over in a terminal", "t", true),
+    k(Do::Again, "again", "Run it again", "R", true),
+    k(Do::Fork, "fork", "Fork", "F", true),
+    k(Do::Top, "top", "To the start of the conversation", "u", true),
+    k(Do::First, "first", "First in its list", "T", true),
+    k(Do::Unmoved, "unmoved", "Back to its own place in the list", "U", true),
+    k(Do::Fold, "fold", "Fold what's open in it", "c", true),
 ];
 
 /// The ones that are always the same.
-pub const FIXED: [(&str, &str); 9] = [
+pub const FIXED: [(&str, &str); 15] = [
     ("Search everything", "\u{2318}K"),
+    ("Find in a task", "\u{2318}F"),
+    ("Start in another project", "\u{2318}P"),
+    ("Settings", "\u{2318},"),
+    ("Pick an answer it offers", "1 to 9"),
+    ("Move a task up or down its list", "\u{2325}\u{2191} \u{2325}\u{2193}"),
+    ("Delete a task", "\u{232b}"),
     ("Home", "\u{2318}1"),
     ("New task, while you type too", "\u{2318}N"),
     ("Show or hide the sidebar, while you type too", "\u{2318}B"),
@@ -83,12 +107,19 @@ pub fn does(yours: &BTreeMap<String, String>, typed: &str) -> Option<&'static Kn
 /// As it's shown on a key.
 #[must_use]
 pub fn shown(key: &str) -> String {
-    if key.is_empty() { "None".to_owned() } else { key.to_uppercase() }
+    match key {
+        "" => "None".to_owned(),
+        k if k.chars().any(char::is_uppercase) => format!("\u{21e7}{k}"),
+        k => k.to_uppercase(),
+    }
 }
 
 impl App {
     pub fn key(&self, d: Do) -> String {
-        KNOWN.iter().find(|k| k.what == d).map_or_else(String::new, |k| key_of(&self.keys, k).to_uppercase())
+        KNOWN.iter().find(|k| k.what == d).map_or_else(String::new, |k| match key_of(&self.keys, k) {
+            "" => String::new(),
+            x => shown(x),
+        })
     }
 
     /// Gives an action this key. Another one that had it is left with none, and says so.
@@ -106,9 +137,28 @@ impl App {
         self.keep();
     }
 
+    fn open_pr(&mut self, id: &str, tx: &mut Tx) {
+        let all = self.task(id).map_or_default(crate::panel::ship_items);
+        match all.iter().find(|i| i.number > 0 && !i.url.is_empty()) {
+            Some(i) => {
+                let _ = tx.open_url(&i.url);
+            }
+            None => self.say("It has no pull request yet".to_owned()),
+        }
+    }
+
+    /// 1 to 9: that answer, while a task offers some.
+    fn nth_answer(&mut self, typed: &str) -> bool {
+        let (Page::Task(id), Ok(n @ 1..=9)) = (self.page.clone(), typed.parse::<usize>()) else { return false };
+        let ask = self.open_of(&id).and_then(wisp_view::model::Transcript::ask);
+        let Some((ask, say)) = ask.and_then(|a| Some((a.id.clone(), a.options.get(n - 1)?.clone()))) else { return false };
+        self.answer(&id, Some(&ask), &say);
+        true
+    }
+
     /// Runs what a key means. False: nothing here.
     pub fn press_key(&mut self, typed: &str, tx: &mut Tx) -> bool {
-        let Some(k) = does(&self.keys, typed) else { return false };
+        let Some(k) = does(&self.keys, typed) else { return self.nth_answer(typed) };
         let open = match &self.page {
             Page::Task(id) => Some(id.clone()),
             _ => None,
@@ -137,6 +187,21 @@ impl App {
                 }
             }
             (Do::Preview, Some(id)) => self.task_do(&id, "preview", tx),
+            (Do::Terminal, Some(id)) => self.task_do(&id, "terminal", tx),
+            (Do::Again, Some(id)) => self.task_do(&id, "again", tx),
+            (Do::Fork, Some(id)) => self.task_do(&id, "fork", tx),
+            (Do::Ship, Some(id)) => {
+                self.task_do(&id, "changes", tx);
+                self.ship_sheet(tx);
+            }
+            (Do::Pr, Some(id)) => self.open_pr(&id, tx),
+            (Do::First, Some(id)) => self.lead(&id),
+            (Do::Unmoved, Some(id)) => self.unmoved(&id),
+            (Do::Top, Some(id)) => {
+                self.spot.still = true;
+                tx.scroll_to_instant(crate::spot::feed(&id), 0.0, 0.0);
+            }
+            (Do::Fold, Some(_)) => self.opened.clear(),
             _ => return false,
         }
         true

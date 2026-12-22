@@ -62,6 +62,13 @@ fn editor_url(id: &str, path: &str, line: usize) -> Option<String> {
 }
 
 impl App {
+    /// Whether the next task's place is the computer this window is on.
+    #[must_use]
+    pub fn is_here_now(&self) -> bool {
+        !matches!(self.place, crate::compose::Place::Far(_))
+            && ["//127.0.0.1", "//localhost", "//[::1]"].iter().any(|h| self.here.url.contains(h))
+    }
+
     /// Whether this task's files are on the computer this window is on.
     pub fn is_here(&self, task: &str) -> bool {
         self.machine_of(task).is_none() && ["//127.0.0.1", "//localhost", "//[::1]"].iter().any(|h| self.here.url.contains(h))
@@ -383,9 +390,24 @@ impl App {
     }
 
     /// One message and its answer.
-    pub fn turn_menu(&self, task: &str, turn: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
+    pub fn turn_menu(&self, task: &str, turn: &str, block: Option<crate::keeps::Part>, at: impl Into<PopupAnchor>, tx: &mut Tx) {
         let Some(t) = self.turns_of(task).iter().find(|t| t.id == turn) else { return };
         let mut m = PopupMenu::new();
+        if let Some(b) = &block {
+            if self.draft_key() == task {
+                m = m.item(item("remark", format!("Comment on {}\u{2026}", b.name)));
+            }
+            if let Some(k) = &b.keep {
+                m = m.item(item("keep", if self.kept_as(k).is_some() { "Take out of My Stuff" } else { "Keep in My Stuff" }));
+            }
+            if b.pic.is_some() {
+                m = m.item(item("pic", "Copy the picture"));
+            }
+            if b.path.is_some() && self.is_here(task) {
+                m = m.item(item("folder", "Show in its folder"));
+            }
+            m = m.separator();
+        }
         if !t.answer.is_empty() {
             m = m.item(item("answer", "Copy answer"));
         }
@@ -399,7 +421,7 @@ impl App {
         let turn = turn.to_owned();
         let id = task.to_owned();
         tx.popup_menu(m, at, move |s: &mut Self, picked, tx| {
-            let Some(t) = s.turns.iter().find(|t| t.id == turn) else { return };
+            let Some(t) = s.turns_of(&id).iter().find(|t| t.id == turn) else { return };
             let (answer, prompt) = (crate::state::without_blocks(&t.answer), crate::suggest::decoded(&t.prompt));
             match picked {
                 Some("answer") => s.copied(answer, "the answer", tx),
@@ -411,6 +433,27 @@ impl App {
                     } else {
                         s.drafts.insert(id, TextEdit::new(prompt));
                         tx.focus("side-prompt", false);
+                    }
+                }
+                Some("remark") => {
+                    if let Some(b) = &block {
+                        s.note_block(&turn, &b.name, b.at, tx);
+                    }
+                }
+                Some("keep") => {
+                    if let Some(k) = block.as_ref().and_then(|b| b.keep.as_ref()) {
+                        s.keep_or_not(k);
+                    }
+                }
+                Some("pic") => {
+                    if let Some(k) = block.as_ref().and_then(|b| b.pic.as_deref()) {
+                        s.copy_pic(k, tx);
+                    }
+                }
+                Some("folder") => {
+                    if let Some(p) = block.as_ref().and_then(|b| b.path.as_deref()) {
+                        let full = s.whole_path(p);
+                        s.reveal(&full, tx);
                     }
                 }
                 Some("restore") => s.ask = Some(Ask::Restore(id, turn)),

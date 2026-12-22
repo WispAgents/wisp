@@ -1,6 +1,8 @@
 //! The screens. Each takes the state and returns what to draw; every number is the mock's.
 
+mod adding;
 pub mod agents;
+mod answers;
 pub mod ask;
 mod auto;
 pub mod autos;
@@ -18,6 +20,7 @@ pub mod file;
 pub mod find;
 pub mod here;
 pub mod home;
+mod leaves;
 pub mod lists;
 mod member;
 mod memory;
@@ -30,12 +33,14 @@ pub mod pics;
 mod plugins;
 pub mod preview;
 pub mod prompt;
+mod remarks;
 pub mod review;
 pub mod rich;
 mod runs;
 mod saved;
 pub mod seek;
 pub mod settings;
+mod setup;
 mod share;
 pub mod shell;
 pub mod side;
@@ -124,6 +129,12 @@ pub enum Card {
     Share,
     /// a member's face
     Face,
+    /// a project to add
+    Adding,
+    /// what a setup file would change
+    Setup,
+    /// what settled tasks leave behind
+    Leaving,
     /// 1Password's items
     Vault,
 }
@@ -207,6 +218,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         );
         root = root.child(side::view(app, &look).absolute(0.0, 0.0));
     }
+    root = root.children(remarks::bar(app, &look));
+    if app.noting.is_some() {
+        root = root.child(scrim(App::drop_note));
+    }
+    root = root.children(remarks::writer(app, &look));
     if let Some(p) = app.pop {
         root = root.child(scrim(App::close_pop)).child(picker::view(app, p, &look));
     } else if let Some(x) = &app.suggest {
@@ -221,21 +237,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if let Some(a) = &app.ask {
         root = root.child(ask::view(app, a, &look));
     }
-    match app.card {
-        Some(Card::Mini) => root = root.child(rich::mini(app, &look)),
-        Some(Card::Phone) => root = root.child(computers::phone(app, &look)),
-        Some(Card::Dest) => root = root.child(computers::providers(app, &look)),
-        Some(Card::Registry) => root = root.child(auto::registry(app, &look)),
-        Some(Card::Grid) => root = root.child(cloud::waiting(app, &look)),
-        Some(Card::Check) => root = root.child(check::view(app, &look)),
-        Some(Card::Reader) => root = root.child(stuff::reader(app, &look)),
-        Some(Card::Face) => root = root.child(member::make_over(app, &look)),
-        Some(Card::Share) => root = root.child(share::view(app, &look)),
-        Some(Card::Make) => root = root.child(stuff::make(app, &look)),
-        Some(Card::Vault) => root = root.child(vault::pick(app, &look)),
-        Some(Card::Files) => root = root.child(file::finder(app, &look)),
-        None => {}
-    }
+    root = root.children(card(app, &look));
     if let Some(k) = &app.keys_of {
         root = root.child(agents::keys(app, k, &look));
     }
@@ -252,6 +254,27 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         root = root.child(toast_view(toast, &look));
     }
     root
+}
+
+/// The card that's open over the page.
+fn card(app: &App, look: &Look) -> Option<El> {
+    Some(match app.card? {
+        Card::Mini => rich::mini(app, look),
+        Card::Phone => computers::phone(app, look),
+        Card::Dest => computers::providers(app, look),
+        Card::Registry => auto::registry(app, look),
+        Card::Grid => cloud::waiting(app, look),
+        Card::Check => check::view(app, look),
+        Card::Reader => stuff::reader(app, look),
+        Card::Face => member::make_over(app, look),
+        Card::Share => share::view(app, look),
+        Card::Make => stuff::make(app, look),
+        Card::Adding => adding::view(app, look),
+        Card::Setup => setup::plan(app, look),
+        Card::Leaving => leaves::view(app, look),
+        Card::Vault => vault::pick(app, look),
+        Card::Files => file::finder(app, look),
+    })
 }
 
 /// A right click on it offers what the task can do.
@@ -465,6 +488,11 @@ pub fn header(title: Option<&str>, under: Option<String>, actions: Vec<El>, l: &
     }
     r = r.child(el().grow(1.0));
     r.children(actions)
+}
+
+/// The same, for an answer's words: they can be selected, to copy or to comment on.
+pub fn reads(key: &'static str, body: impl Into<String>, style: TextStyle, c: rune::Color) -> El {
+    words(key, body, style, c).selectable(true)
 }
 
 pub fn words(key: &'static str, body: impl Into<String>, style: TextStyle, c: rune::Color) -> El {

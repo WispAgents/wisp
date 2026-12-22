@@ -209,6 +209,45 @@ fn side_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
     }
 }
 
+/// A task in hand, over the list.
+struct Held(String);
+
+/// A row you can drag to another place in its list, with a line where it would land.
+fn moves(app: &App, id: &str, title: &str, h: f32, r: El, l: &Look) -> El {
+    let (me, on, over, to, look, title) = (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned(), *l, title.to_owned());
+    let mut r = r
+        .draggable(move |_: &App| Some(rune::DragPayload::new(Held(me.clone()))))
+        .drag_preview(move |_: &App| {
+            let l = &look;
+            row()
+                .h(34.0)
+                .max_w(240.0)
+                .px(12.0)
+                .center_y()
+                .radius(8.0)
+                .fill(l.t.bg)
+                .border(1.0, l.t.line)
+                .shadow(4.0, 16.0, l.t.shade)
+                .child(text(title.clone()).font(theme::ROW).color(l.t.ink).truncate())
+        })
+        .accepts_payload(move |s: &App, p: &rune::DragPayload| p.downcast_ref::<Held>().is_some_and(|x| s.may_land(&x.0, &on)))
+        .on_payload_hover(move |s: &mut App, p: &rune::PayloadHover, _: &mut rune::Tx| {
+            s.over = p.point().map(|at| (over.clone(), at.y > h / 2.0));
+        })
+        .on_payload_drop(move |s: &mut App, p: &rune::DragPayload, at: rune::PointerEvent, _: &mut rune::Tx| {
+            s.over = None;
+            if let Some(x) = p.downcast_ref::<Held>() {
+                s.land(&x.0, &to, at.y > h / 2.0);
+            }
+        })
+        .on_payload_drag_end(|s: &mut App, _: rune::PayloadDragOutcome, _: &mut rune::Tx| s.over = None);
+    if let Some((_, after)) = app.over.as_ref().filter(|x| x.0 == id) {
+        let y = if *after { h - 1.0 } else { -1.0 };
+        r = r.child(el().key("lands").absolute(10.0, y).w(l.side - 36.0).h(2.0).radius(1.0).fill(l.t.run));
+    }
+    r
+}
+
 fn line(app: &App, i: usize, l: &Look) -> El {
     let h = if l.phone { 46.0 } else { TASK_H };
     match app.side.get(i) {
@@ -242,7 +281,8 @@ fn line(app: &App, i: usize, l: &Look) -> El {
             if app.page == Page::Task(id.clone()) {
                 r = r.fill(l.t.hov);
             }
-            super::with_menu(r, id).on_press(move |s: &mut App| s.go(Page::Task(go.clone())))
+            let r = super::with_menu(r, id).on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
+            if l.phone { r } else { moves(app, id, s(t, "title"), h, r, l) }
         }
         None => el().h(h),
     }

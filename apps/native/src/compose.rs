@@ -367,6 +367,16 @@ impl App {
             );
             return true;
         }
+        // a member named first is who it's for: their answer comes under the message, and the agent isn't stopped
+        if files.is_empty()
+            && self.machine_of(id).is_none()
+            && let Some((who, words)) = crate::suggest::asked_of(text).or_else(|| self.for_member(text).map(|(m, words)| (vec![m], words)))
+        {
+            for m in who {
+                self.link.cmd("crew.ask", json!({ "sessionId": id, "id": m, "text": words }), For::Said(String::new()));
+            }
+            return true;
+        }
         let back = For::Sent(id.to_owned(), text.to_owned());
         let ask = self.open_of(id).and_then(Transcript::ask);
         if let Some(ask) = ask.filter(|_| files.is_empty()) {

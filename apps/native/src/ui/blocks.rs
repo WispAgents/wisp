@@ -6,7 +6,7 @@ use rune_kit::markdown::Markdown;
 use serde_json::Value;
 use wisp_view::model::s;
 
-use super::{Look, button, ic, words};
+use super::{Look, button, ic, reads as words};
 use crate::edits::lines_of;
 use crate::icons;
 use crate::state::{App, Turn};

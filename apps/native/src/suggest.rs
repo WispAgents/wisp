@@ -133,6 +133,25 @@ pub fn encoded(text: &str, names: &[(String, String)]) -> String {
     out + rest
 }
 
+/// The members a message begins with, and the words for them. None: it's for the task's own agent.
+#[must_use]
+pub fn asked_of(text: &str) -> Option<(Vec<String>, String)> {
+    let mut ids: Vec<String> = Vec::new();
+    let mut rest = text.trim_start();
+    while let Some((name, after)) = rest.strip_prefix("@[").and_then(|x| x.split_once("](")) {
+        let Some((id, more)) = after.strip_prefix("crew:").and_then(|x| x.split_once(')')) else { break };
+        if name.contains(['\n', ']']) || id.is_empty() || id.contains(char::is_whitespace) {
+            break;
+        }
+        if !ids.iter().any(|x| x == id) {
+            ids.push(id.to_owned());
+        }
+        rest = more.trim_start_matches(|c: char| c.is_whitespace() || c == ',' || c == ':');
+    }
+    let words = rest.trim();
+    (!ids.is_empty() && !words.is_empty()).then(|| (ids, words.to_owned()))
+}
+
 /// Sent text as it was typed: each `@[Title](scheme:id)` is `@Title` again.
 #[must_use]
 pub fn decoded(text: &str) -> String {
@@ -395,7 +414,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{decoded, encoded, files, split, typed};
+    use super::{asked_of, decoded, encoded, files, split, typed};
 
     #[test]
     fn a_mark_opens_the_list_only_where_a_word_starts() {
@@ -403,6 +422,10 @@ mod tests {
         assert_eq!(typed("/goal it holds"), None);
         assert_eq!(typed("fix @ma"), Some(('@', 4, "ma")));
         assert_eq!(typed("@"), Some(('@', 0, "")));
+        let two = asked_of("@[Ada](crew:a1), @[Bo](crew:b2) check this with @[Cy](crew:c3)");
+        assert_eq!(two, Some((vec!["a1".into(), "b2".into()], "check this with @[Cy](crew:c3)".into())));
+        assert_eq!(asked_of("@[Ada](crew:a1)"), None);
+        assert_eq!(asked_of("@[A task](wisp:x) go"), None);
         assert_eq!(typed("me@home"), None);
         assert_eq!(typed("fix @math.js now"), None);
     }

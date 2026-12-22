@@ -586,6 +586,8 @@ pub struct Comment {
     pub on: String,
     /// `None`: it's on an answer
     pub line: Option<(bool, i64)>,
+    /// what part of the answer: "Answer", or a block's title
+    pub label: String,
     pub quote: String,
     pub note: String,
 }
@@ -593,14 +595,14 @@ pub struct Comment {
 impl Comment {
     #[must_use]
     pub fn kept(&self) -> Value {
-        json!({ "on": self.on, "old": self.line.map(|l| l.0), "line": self.line.map(|l| l.1), "quote": self.quote, "note": self.note })
+        json!({ "on": self.on, "old": self.line.map(|l| l.0), "line": self.line.map(|l| l.1), "label": self.label, "quote": self.quote, "note": self.note })
     }
 
     #[must_use]
     pub fn from_kept(v: &Value) -> Self {
         let line = v.get("line").and_then(Value::as_i64).map(|n| (yes(v, "old"), n));
         let of = |k: &str| s(v, k).to_owned();
-        Self { on: of("on"), line, quote: of("quote"), note: of("note") }
+        Self { on: of("on"), line, label: of("label"), quote: of("quote"), note: of("note") }
     }
 
     #[must_use]
@@ -609,6 +611,7 @@ impl Comment {
             Some((old, n)) => {
                 format!("{}:{n}{}", self.on.rsplit('/').next().unwrap_or(&self.on), if old { ", removed" } else { "" })
             }
+            None if self.quote.is_empty() => self.label.clone(),
             None => self.quote.split_whitespace().collect::<Vec<_>>().join(" "),
         }
     }
@@ -620,10 +623,11 @@ impl Comment {
         let head = match self.line {
             Some((true, n)) => format!("{}. On \"{}\", removed line {n} (numbered as before the change):", i + 1, clean(&self.on)),
             Some((false, n)) => format!("{}. On \"{}\", line {n}:", i + 1, clean(&self.on)),
-            None if self.on.is_empty() => format!("{}. On \"Answer\", where it says:", i + 1),
             None => {
                 let of: String = clean(&self.on).chars().take(47).collect();
-                format!("{}. On \"Answer\" in your answer to \"{of}\", where it says:", i + 1)
+                let of = if of.is_empty() { of } else { format!(" in your answer to \"{of}\"") };
+                let says = if self.quote.is_empty() { "" } else { ", where it says" };
+                format!("{}. On \"{}\"{of}{says}:", i + 1, clean(&self.label))
             }
         };
         [head, quote, self.note.trim().to_owned()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("\n")
@@ -781,11 +785,12 @@ mod tests {
             Comment {
                 on: "server/auth.js".into(),
                 line: Some((false, 40)),
+                label: String::new(),
                 quote: "const ttl = 60".into(),
                 note: "Make this a setting.".into(),
             },
-            Comment { on: "a.js".into(), line: Some((true, 2)), quote: String::new(), note: "Keep it".into() },
-            Comment { on: "Why?".into(), line: None, quote: "it is slow".into(), note: "How slow?".into() },
+            Comment { on: "a.js".into(), line: Some((true, 2)), label: String::new(), quote: String::new(), note: "Keep it".into() },
+            Comment { on: "Why?".into(), line: None, label: "Answer".into(), quote: "it is slow".into(), note: "How slow?".into() },
         ];
         let sent = with_comments(&c, "Also run the tests. ");
         assert_eq!(

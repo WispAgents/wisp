@@ -168,7 +168,7 @@ pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
         let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
         let live = s(t, "state") == "running";
         let says = super::home::first_line(if live && !s(t, "live").is_empty() { s(t, "live") } else { s(t, "preview") });
-        let go = k.clone();
+        let (go, next, menu) = (k.clone(), k.clone(), k.clone());
         c = c.child(
             row()
                 .key(format!("helper-{k}"))
@@ -192,6 +192,12 @@ pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
                         .child(text(says).font(theme::SMALL).color(l.t.mut_).truncate()),
                 )
                 .child(text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_))
+                .children((!l.phone).then(|| {
+                    let b = super::icon_button("beside", &icons::SIDE, "Open it beside this one", l).size(28.0, 28.0);
+                    b.group_opacity(0.0, 1.0).on_press(move |s: &mut App| s.open_beside(&next))
+                }))
+                .hover_group()
+                .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.open_task_menu(&menu, at, tx))
                 .on_press(move |s: &mut App| s.go(Page::Task(go.clone()))),
         );
     }

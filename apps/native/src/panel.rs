@@ -777,7 +777,7 @@ impl App {
         let Some(w) = self.panel.writing.take() else { return };
         let note = w.text.text.trim().to_owned();
         if !note.is_empty() {
-            let one = Comment { on: w.file, line: Some(w.line), quote: w.quote, note };
+            let one = Comment { on: w.file, line: Some(w.line), label: String::new(), quote: w.quote, note };
             let list = self.comments.entry(self.draft_key().to_owned()).or_default();
             match list.iter_mut().find(|c| c.on == one.on && c.line == one.line) {
                 Some(c) => *c = one,
@@ -795,7 +795,7 @@ impl App {
 
     /// One that waits, opened where it was written.
     pub fn back_to_comment(&mut self, c: &Comment, tx: &mut rune::Tx) {
-        let Some(line) = c.line else { return };
+        let Some(line) = c.line else { return self.note_again(c, tx) };
         if self.panel.tab != Some(Tab::Review) {
             self.show(Some(Tab::Review));
         }
@@ -1184,7 +1184,7 @@ mod tests {
         p.files_came(read(&[git("a", false), git("b", true)]));
         let said = |line: i64| Said { file: "a".into(), line, words: Vec::new(), by: String::new(), finding: Value::Null };
         p.said = vec![said(2), said(99)];
-        p.lay(&[Comment { on: "a".into(), line: Some((true, 2)), quote: String::new(), note: "why".into() }]);
+        p.lay(&[Comment { on: "a".into(), line: Some((true, 2)), label: String::new(), quote: String::new(), note: "why".into() }]);
         assert_eq!(
             p.at,
             [

@@ -2,6 +2,7 @@
 //! TUI: every row comes from the sync stream, every change is a command.
 
 pub mod accounts;
+pub mod adding;
 pub mod apps;
 pub mod autos;
 pub mod ax;
@@ -20,24 +21,29 @@ pub mod files;
 pub mod find;
 pub mod here;
 pub mod icons;
+pub mod keeps;
 pub mod keys;
 pub mod launch;
+pub mod leaves;
 pub mod link;
 pub mod logos;
 pub mod member;
 pub mod menus;
 pub mod mini;
 pub mod notice;
+pub mod order;
 pub mod outage;
 pub mod panel;
 pub mod pics;
 pub mod pins;
 pub mod preview;
 pub mod projects;
+pub mod remarks;
 pub mod review;
 pub mod saved;
 pub mod seek;
 pub mod settings;
+pub mod setup;
 pub mod share;
 pub mod ship;
 pub mod spirit;
@@ -183,11 +189,14 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Down if s.card == Some(ui::Card::Vault) => s.move_secret(1),
             Key::Up if s.card == Some(ui::Card::Vault) => s.move_secret(-1),
             Key::Enter if s.card == Some(ui::Card::Vault) => s.choose_secret(s.picking.as_ref().map_or(0, |p| p.at)),
-            Key::Escape => (s.keys_of, s.card) = (None, None),
+            Key::Escape => (s.keys_of, s.card, s.leaving, s.setup.plan) = (None, None, None, None),
+            Key::Down if s.card == Some(ui::Card::Adding) => s.move_adding(1),
+            Key::Up if s.card == Some(ui::Card::Adding) => s.move_adding(-1),
+            Key::Enter | Key::Tab if s.card == Some(ui::Card::Adding) => s.enter_adding(e.key == Key::Tab),
             Key::Down if s.card == Some(ui::Card::Files) => s.move_hit(1),
             Key::Up if s.card == Some(ui::Card::Files) => s.move_hit(-1),
             Key::Enter if s.card == Some(ui::Card::Files) => s.pick_hit(s.hit),
-            Key::Enter if !typing && s.sheet.is_some() && tx.focused().is_none() => s.send_sheet(),
+            Key::Enter if s.sheet.is_some() && (e.mods.cmd || !typing && tx.focused().is_none()) => s.send_sheet(),
             _ => return false,
         }
         return true;
@@ -217,11 +226,28 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         s.toggle_side();
         return true;
     }
-    if e.is_command('n') {
+    if e.is_command(',') {
+        s.go(Page::Settings(settings::Part::General));
+        return true;
+    }
+    if e.is_command('p') {
+        s.open_projects(tx);
+        return true;
+    }
+    if e.is_command('n') || e.is_command('l') {
         s.go(Page::New);
         tx.focus("prompt", false);
         return true;
     }
+    if s.zoom.is_some() && matches!(e.key, Key::Left | Key::Right) {
+        s.next_pic(if e.key == Key::Left { -1 } else { 1 });
+        return true;
+    }
+    loose_key(s, e, typing, tx)
+}
+
+/// A key with nothing of its own open to take it.
+fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
     match &e.key {
         Key::Escape => {
             // a list closed: you were writing
@@ -229,6 +255,18 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
                 tx.focus("prompt", false);
             }
             escape(s)
+        }
+        Key::Up | Key::Down if e.mods.alt && !typing && matches!(s.page, Page::Task(_)) => {
+            if let Page::Task(id) = s.page.clone() {
+                s.shift(&id, e.key == Key::Down);
+            }
+            true
+        }
+        Key::Backspace | Key::Delete if !typing && matches!(s.page, Page::Task(_)) => {
+            if let Page::Task(id) = s.page.clone() {
+                s.task_do(&id, "delete", tx);
+            }
+            true
         }
         Key::Text(t) if !e.mods.cmd && !typing => s.press_key(t, tx),
         _ => false,

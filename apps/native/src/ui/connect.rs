@@ -224,6 +224,14 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     out
 }
 
+/// A connector's error, without what only its library would say.
+fn why(e: &str) -> String {
+    if e.contains("error sending request") {
+        return "Nothing answers at that address.".to_owned();
+    }
+    e.strip_prefix("Http").map_or_else(|| e.to_owned(), |x| format!("http{x}"))
+}
+
 fn connector(c: &Value, l: &Look) -> El {
     let (id, name) = (s(c, "id").to_owned(), s(c, "name").to_owned());
     let on = c.get("enabled") == Some(&Value::Bool(true));
@@ -236,6 +244,7 @@ fn connector(c: &Value, l: &Look) -> El {
         Some(t) if t.get("ok") == Some(&Value::Bool(true)) => {
             (many(usize::try_from(t.get("count").and_then(Value::as_u64).unwrap_or(0)).unwrap_or(0), "tool", "tools"), l.t.fin)
         }
+        Some(_) if s(c, "transport") == "remote" => ("Can't be reached".to_owned(), l.t.bad),
         Some(_) => ("Didn't start".to_owned(), l.t.bad),
         None => ("Not checked yet".to_owned(), l.t.mut_),
     };
@@ -260,7 +269,7 @@ fn connector(c: &Value, l: &Look) -> El {
     );
     let mut out = col().key(format!("of-{id}")).w_full().child(line(&id, None, &name, &says, right, l));
     if let Some(e) = t.filter(|_| on && !auth).map(|t| s(t, "error")).filter(|e| !e.is_empty()) {
-        out = out.child(super::words("why", e.to_owned(), crate::theme::ROW, l.t.bad).selectable(true).max_lines(4).pb(8.0));
+        out = out.child(super::words("why", why(e), crate::theme::ROW, l.t.bad).selectable(true).max_lines(4).pb(8.0));
     }
     let cant: Vec<&str> = c.get("cantReach").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
     if !cant.is_empty() {
@@ -300,7 +309,13 @@ fn secrets(app: &App, l: &Look) -> El {
     let add = button("add-secret", "Keep one", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.secret_form("", tx));
     let mut rows = Vec::new();
     // a connector's or an agent's own keys are looked after where it is
-    for x in app.got("secrets").as_array().into_iter().flatten().filter(|x| !s(x, "name").contains(':')) {
+    for x in app
+        .got("secrets")
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|x| !s(x, "name").contains(':') && !s(x, "name").starts_with("machines."))
+    {
         let name = s(x, "name").to_owned();
         let (a, b, says) =
             (name.clone(), name.clone(), if s(x, "kind") == "reference" { "From 1Password" } else { "Its value is never shown" });
@@ -343,7 +358,29 @@ fn secrets(app: &App, l: &Look) -> El {
                 let _ = tx.open_url(&url);
             }));
         }
-        rows.push(line(s(p, "id"), Some(ic(&icons::SHIELD, 20.0, l.t.mut_)), s(p, "label"), s(p, "message"), right, l));
+        let (id, has) = (s(p, "id").to_owned(), p.get("hasToken") == Some(&Value::Bool(true)));
+        if has {
+            right.push(act("untoken", "Forget its token", l).on_press(move |s: &mut App| {
+                s.act("secrets.token", json!({ "provider": id }), "Forgotten", &SECRETS);
+            }));
+        } else {
+            right.push(act("token", "Use a token", l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
+                let id = id.clone();
+                let sheet = Sheet::new("Connect with a token", "Save", move |s, v| {
+                    s.act("secrets.token", json!({ "provider": id, "token": self::s(&v, "token") }), "Saved", &SECRETS);
+                });
+                let sheet = sheet.note(
+                    "A 1Password service account, for a computer without the 1Password app. The token stays in a file only you can read.",
+                );
+                s.open_sheet(sheet.with(field("token", "Its token", Kind::Secret).hint("ops_\u{2026}").must()), tx);
+            }));
+        }
+        let says = match (s(p, "message"), s(p, "account")) {
+            ("", "") if has => "With a token",
+            ("", a) => a,
+            (m, _) => m,
+        };
+        rows.push(line(s(p, "id"), Some(ic(&icons::SHIELD, 20.0, l.t.mut_)), s(p, "label"), says, right, l));
     }
     rows.extend(super::settings::line_of(app, "secrets.enabled", l));
     part("Secrets", vec![add], rows, l)

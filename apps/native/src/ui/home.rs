@@ -327,7 +327,7 @@ pub fn asks(t: &Value) -> String {
 }
 
 /// What stopped it, when that's its agent's doing and not a question.
-fn halted(app: &App, t: &Value) -> Option<String> {
+pub fn halted(app: &App, t: &Value) -> Option<String> {
     let name = app.named(s(t, "agent"), "").0;
     if s(t, "status") == "held" {
         return crate::ends::held(t.get("held")?, &name).map(|h| h.title);

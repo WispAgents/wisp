@@ -7,7 +7,7 @@ use rune::{El, col, el, row, text};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use super::{Look, button, ic, icon_button, words};
+use super::{Look, button, ic, icon_button, reads as words};
 use crate::icons;
 use crate::link::For;
 use crate::state::{App, Turn};

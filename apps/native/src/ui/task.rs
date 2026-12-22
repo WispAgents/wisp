@@ -342,8 +342,19 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
         .key(format!("turn-{}", turn.id))
         .w_full()
         .mt(14.0)
-        .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.turn_menu(&task, &of, at, tx))
+        .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.turn_menu(&task, &of, None, at, tx))
         .child(asked(app, id, turn, l));
+    // words of the page's own task can be spoken about; the one beside has no place for comments to wait
+    if app.draft_key() == id && !matches!(turn.status.as_str(), "running" | "queued") {
+        let me = turn.id.clone();
+        c = c
+            .selection_group(true)
+            .on_pointer_move_local(|s: &mut App, p: rune::PointerEvent, tx: &mut rune::Tx| {
+                s.at.set([p.window_x, p.window_y]);
+                tx.live_only();
+            })
+            .on_selection_change(move |s: &mut App, x: &rune::SelectionChange, tx: &mut rune::Tx| s.picking(&me, x, tx));
+    }
     let Some(o) = app.open_of(id) else { return el() };
     let (reducer, rows) = turn.feed(o, &app.feed_prefs());
     let live = !matches!(turn.status.as_str(), "done" | "error" | "stopped" | "");
@@ -383,14 +394,19 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     }
     let again = |b: &Value| !why.is_empty() && s(b, "type") == "terminal" && s(b, "output").trim() == why;
     for (i, b) in turn.blocks.iter().enumerate().filter(|(_, b)| !short && !again(b)) {
-        c = c.child(match s(b, "type") {
+        let drawn = match s(b, "type") {
             "app" => blocks::small_app(id, turn, b, i, l),
+            "hero" if turn.status == "error" => stopped(app, id, b, last, l),
             "blocked" => {
                 let own: Vec<Value> = b.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
                 super::rich::refused(id, turn, if own.is_empty() { &turn.ends.blocked } else { &own }, last, l)
             }
             _ if b.get("masked").and_then(Value::as_bool) == Some(true) => secret(app, id, turn, (i, b), last, l),
             _ => blocks::view(app, id, b, i, last, l),
+        };
+        c = c.child(match app.part_of(id, &turn.id, b, [0.0, 0.0]) {
+            Some(part) => super::pics::held(app, id, &turn.id, drawn, part, l),
+            None => drawn,
         });
     }
     if !turn.ends.blocked.is_empty() && !short && !turn.blocks.iter().any(|b| s(b, "type") == "blocked") {
@@ -403,7 +419,18 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     if matches!(turn.status.as_str(), "done" | "error" | "stopped") {
         c = c.hover_group().child(ends::foot(app, id, turn, l));
     }
-    c
+    c.children(super::answers::under(app, id, &turn.id, l))
+}
+
+/// Why a run failed: in words when it's known, then what the agent itself said.
+fn stopped(app: &App, id: &str, b: &Value, last: bool, l: &Look) -> El {
+    let known = app.task(id).filter(|_| last).and_then(|t| super::home::halted(app, t));
+    let title = known.unwrap_or_else(|| s(b, "title").to_owned());
+    let said = s(b, "summary");
+    let raw = said.contains("{\"");
+    let (font, ink) = if raw { (theme::CODE, l.t.mut_) } else { (theme::BODY, l.t.ink) };
+    let c = col().key("stopped").w_full().mt(16.0).gap(5.0).child(super::words("title", title, theme::HEAD, l.t.ink));
+    if said.is_empty() { c } else { c.child(super::words("said", said.to_owned(), font, ink)) }
 }
 
 fn is_answer(turn: &Turn, reducer: &Reducer, r: &Row) -> bool {
@@ -673,7 +700,12 @@ fn holds(r: &Row) -> bool {
 /// "Worked 8m · 4 actions" as the app says it: "Worked for 8m, 4 steps".
 fn worked(feed: &str) -> String {
     let t = feed.replacen("Worked ", "Worked for ", 1).replace(" · ", ", ");
-    t.replace(" actions", " steps").replace(" action", " step")
+    let t = t.replace(" actions", " steps").replace(" action", " step");
+    // to a person, less than a second is less than a second
+    match t.strip_prefix("Worked for ").and_then(|x| x.split_once("ms")) {
+        Some((n, rest)) if n.bytes().all(|b| b.is_ascii_digit()) => format!("Worked for under a second{rest}"),
+        _ => t,
+    }
 }
 
 /// A block about a .env file: its values stay hidden until you ask.
@@ -748,7 +780,7 @@ fn doing(app: &App) -> Option<(String, String)> {
 /// "Worked for 8m", for a turn whose steps aren't here yet.
 #[must_use]
 pub fn took(ms: i64) -> String {
-    format!("Worked for {}", duration(ms))
+    worked(&format!("Worked {}", duration(ms)))
 }
 
 #[cfg(test)]
@@ -758,6 +790,7 @@ mod tests {
     #[test]
     fn a_folded_turn_says_how_long_and_how_many_steps() {
         assert_eq!(worked("Worked 19m 9s · 14 actions"), "Worked for 19m 9s, 14 steps");
+        assert_eq!(worked("Worked 391ms · 1 action"), "Worked for under a second, 1 step");
         assert_eq!(worked("Stopped after 2m · 1 action · 1 failed"), "Stopped after 2m, 1 step, 1 failed");
     }
 }

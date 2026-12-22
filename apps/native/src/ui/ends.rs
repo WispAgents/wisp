@@ -190,7 +190,11 @@ pub fn foot(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(words.clone(), "the answer", tx)),
         );
     }
-    for (key, i, tip, good) in [("good", &icons::GOOD, "A good answer", true), ("poor", &icons::POOR, "Not a good answer", false)] {
+    // off where the wisp was started with feedback off
+    let rates = app.rows_of("telemetry.state").all(|(_, v)| v.get("feedback").and_then(serde_json::Value::as_bool) != Some(false));
+    for (key, i, tip, good) in
+        [("good", &icons::GOOD, "A good answer", true), ("poor", &icons::POOR, "Not a good answer", false)].into_iter().filter(|_| rates)
+    {
         let (of, me) = (id.to_owned(), turn.id.clone());
         acts = acts
             .child(small(key, i, tip, e.rated == Some(good)).on_press(move |s: &mut App, tx: &mut rune::Tx| s.rate(&of, &me, good, tx)));
@@ -220,7 +224,6 @@ pub fn foot(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
                 .group_opacity(rest, 1.0),
         );
     }
-    let _ = app;
     r
 }
 

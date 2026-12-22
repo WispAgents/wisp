@@ -43,25 +43,6 @@ impl App {
         self.act("resources.apply", json!({ "resources": [], "destroy": [format!("{kind}.{name}")] }), said, &keys);
     }
 
-    pub fn new_project(&mut self, tx: &mut Tx) {
-        let sheet = Sheet::new("Add a project", "Add", |s, v| {
-            let at = self::s(&v, "path").to_owned();
-            if is_repo(&at) {
-                s.act("git.clone", json!({ "url": at }), "", &["res:project"]);
-            } else {
-                s.act("runtime.projectAdd", json!({ "path": at }), "", &["res:project"]);
-            }
-        })
-        .note("A folder on this computer, or a repo to clone.")
-        .with(field("path", "Folder or repo", Kind::Line).hint("~/code/shop, or github.com/acme/shop").must());
-        self.open_sheet(sheet, tx);
-    }
-
-    /// The folder picker of the system, into the form.
-    pub fn picked_folder(&mut self, path: &str) {
-        self.act("runtime.projectAdd", json!({ "path": path }), "", &["res:project"]);
-    }
-
     /// A new task in this project.
     pub fn new_in(&mut self, name: &str, tx: &mut Tx) {
         self.go(crate::state::Page::New);

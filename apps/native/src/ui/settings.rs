@@ -127,6 +127,7 @@ fn mark(p: Part) -> &'static rune::Icon {
         Part::Connectors => &icons::PLUG,
         Part::Messages => &icons::MAIL,
         Part::Plugins => &icons::PIECE,
+        Part::Setup => &icons::FILE,
         Part::Keys => &icons::KEYS,
     }
 }

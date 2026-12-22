@@ -249,6 +249,19 @@ pub struct App {
     pub record_open: Option<String>,
     /// the member whose face is on a card, and the face so far
     pub making: Option<(String, String)>,
+    pub find_dir: crate::adding::Adding,
+    /// where the pointer last was over an answer, in the window
+    pub at: std::cell::Cell<[f32; 2]>,
+    pub lit: Option<crate::remarks::Picked>,
+    pub noting: Option<crate::remarks::Noting>,
+    pub offers: BTreeMap<String, Vec<Value>>,
+    pub setup: crate::setup::Setup,
+    /// a task dragged over another: which, and whether it lands after it
+    pub over: Option<(String, bool)>,
+    /// what settled tasks leave, while it asks
+    pub leaving: Option<crate::leaves::Leaving>,
+    /// settled here, until the wisp has it too
+    pub(crate) settling: BTreeSet<String>,
     /// files a member proposed that won't be kept: the offer, and which
     pub untick: BTreeSet<(String, usize)>,
     /// a file on its way out: its name and its words
@@ -524,6 +537,15 @@ impl App {
             record_days: 30,
             record_open: None,
             making: None,
+            find_dir: crate::adding::Adding::default(),
+            at: std::cell::Cell::new([0.0, 0.0]),
+            lit: None,
+            noting: None,
+            offers: BTreeMap::new(),
+            setup: crate::setup::Setup::default(),
+            over: None,
+            leaving: None,
+            settling: BTreeSet::new(),
             untick: BTreeSet::new(),
             to_save: None,
             wants_file: false,
@@ -790,6 +812,7 @@ impl App {
                         self.link.cmd("settings.list", json!({}), For::Settings);
                         self.ask_declared("project");
                         self.follow(crate::boxes::TOPIC, "launches");
+                        self.follow("plugin:wisp.telemetry:state", "ratings");
                         self.follow("machines", "computers");
                         self.link.cmd("crew.list", json!({}), For::Crew);
                         self.link.cmd("machines.list", json!({}), For::Machines);
@@ -1023,7 +1046,13 @@ impl App {
                 self.refused(e);
             }
             (For::Created, Err(e)) => self.sent_back(e),
+            (For::Moved(id, _), Ok(_)) => {
+                if self.settling.remove(&id) {
+                    self.look_left(&id);
+                }
+            }
             (For::Moved(id, was), Err(e)) => {
+                self.settling.remove(&id);
                 self.tasks.rows.insert(id, *was);
                 self.arrange();
                 self.say(e);
@@ -1172,6 +1201,13 @@ impl App {
                 projects.entry(self.project(t)).or_default().push(id.clone());
             }
         }
+        // where you put them leads; the rest sort themselves
+        let rank: std::collections::HashMap<&str, usize> = self.tasks.order.iter().enumerate().map(|(i, x)| (x.as_str(), i)).collect();
+        if !rank.is_empty() {
+            for ids in projects.values_mut().chain(std::iter::once(&mut pinned)) {
+                ids.sort_by_key(|id| rank.get(id.as_str()).copied().unwrap_or(usize::MAX));
+            }
+        }
         let pinned = (!pinned.is_empty()).then(|| ("Pinned".to_owned(), pinned));
         self.side = pinned
             .into_iter()
@@ -1240,6 +1276,7 @@ impl App {
     }
 
     pub fn settle(&mut self, id: &str) {
+        self.settling.insert(id.to_owned());
         self.leave(id, "runtime.setState", json!({ "id": id, "state": "done" }), ("state", json!("done")), "Settled");
     }
 
@@ -1300,6 +1337,7 @@ impl App {
         } else {
             self.on(&id).cmd("runtime.setState", json!({ "id": id, "state": s(&was, "state") }), For::Other);
         }
+        self.not_left(&id);
         self.tasks.rows.insert(id.clone(), was);
         self.arrange();
         self.go(Page::Task(id));
@@ -1329,6 +1367,7 @@ impl App {
             if self.task(id).is_some_and(|t| wisp_view::sections::truthy(t, "archived")) {
                 self.on(id).cmd("runtime.archive", json!({ "id": id, "archived": false }), For::Other);
             }
+            self.not_left(id);
             self.on(id).cmd("runtime.setState", json!({ "id": id, "state": "review" }), For::Other);
         }
         // it's back on Home before the wisp says so
@@ -1348,6 +1387,7 @@ impl App {
     pub fn settle_all(&mut self, ids: &[String]) {
         for id in ids {
             let Some(was) = self.tasks.rows.get(id).cloned() else { continue };
+            self.settling.insert(id.clone());
             if let Some(o) = self.tasks.rows.get_mut(id).and_then(Value::as_object_mut) {
                 o.insert("state".to_owned(), json!("done"));
             }

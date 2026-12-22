@@ -63,7 +63,7 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
             let part = |name: &str, rows: Vec<El>| {
                 col()
                     .key(name.to_owned())
-                    .w(if l.phone { 280.0 } else { 240.0 })
+                    .w(if l.phone { 280.0 } else { 252.0 })
                     .child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).mb(4.0))
                     .children(rows)
             };
@@ -73,12 +73,20 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
             card("Keys", 580.0, l)
                 .child(
                     row()
+                        .key("keys")
                         .w_full()
+                        .max_h(l.height - 190.0)
                         .flex_wrap()
+                        .items_start()
                         .gap(26.0)
-                        .child(part("Anywhere", of(false)))
-                        .child(part("With a task open", of(true)))
-                        .child(part("Always the same", FIXED.iter().map(|(a, b)| line(a, b)).collect())),
+                        .scroll(rune::ScrollSpec::default())
+                        .child(
+                            col()
+                                .gap(18.0)
+                                .child(part("Anywhere", of(false)))
+                                .child(part("Always the same", FIXED.iter().map(|(a, b)| line(a, b)).collect())),
+                        )
+                        .child(part("With a task open", of(true))),
                 )
                 .child(row().w_full().child(super::desk::act("change", "Change them", l).ml(-9.0).on_press(|s: &mut App| {
                     s.go(crate::state::Page::Settings(crate::settings::Part::Keys));

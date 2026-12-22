@@ -52,6 +52,9 @@ impl App {
         }
         let left = at.max[1] - at.offset[1];
         let by_hand = matches!(at.source, ScrollSource::Direct | ScrollSource::Momentum | ScrollSource::EdgeReturn);
+        if by_hand {
+            self.lit = None;
+        }
         let away = left > at.viewport[1] * 0.5;
         if left <= NEAR {
             self.spot.kept.remove(id);
