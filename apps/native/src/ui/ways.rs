@@ -132,7 +132,11 @@ pub fn held(app: &App, l: &Look) -> Option<El> {
 /// What the agent gets once it's done with this: each message, in order.
 pub fn queue(app: &App, id: &str, l: &Look) -> Vec<El> {
     let Some(o) = app.open.as_ref().filter(|o| o.task == id) else { return Vec::new() };
-    let list = o.queue();
+    let mut list = o.queue();
+    // before its first turn, the first is what it starts with
+    if !list.is_empty() && o.turns().is_empty() {
+        list.remove(0);
+    }
     if list.is_empty() {
         return Vec::new();
     }

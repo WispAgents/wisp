@@ -155,6 +155,12 @@ fn look_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> Option<bool> {
 }
 
 /// Single keys, only while nothing is being typed. Caught before the prompt box, which otherwise takes any letter.
+/// Whether Enter is the open sheet's: what had the keyboard under it doesn't, its own other controls do.
+fn enter_sends(s: &App, at: Option<&str>) -> bool {
+    let asks = s.sheet.as_ref().is_some_and(|x| x.fields.is_empty());
+    at.is_none_or(|k| k == "sheet-go" || asks && k != "sheet-no" && k != "sheet-also")
+}
+
 fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     // the same key takes you to the shell and back
     if e.mods.ctrl && matches!(&e.key, Key::Text(t) if t == "`") {
@@ -202,7 +208,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Down if s.card == Some(ui::Card::Files) => s.move_hit(1),
             Key::Up if s.card == Some(ui::Card::Files) => s.move_hit(-1),
             Key::Enter if s.card == Some(ui::Card::Files) => s.pick_hit(s.hit),
-            Key::Enter if s.sheet.is_some() && (e.mods.cmd || !typing && tx.focused().is_none()) => s.send_sheet(),
+            Key::Enter if s.sheet.is_some() && (e.mods.cmd || !typing && enter_sends(s, tx.focused())) => s.send_sheet(),
             _ => return false,
         }
         return true;

@@ -225,7 +225,7 @@ fn send_button(stop: bool, empty: bool, l: &Look) -> El {
         .child(ic(if stop { &icons::STOP } else { &icons::UP }, 17.0, if empty && !stop { t.mut_ } else { t.bg }))
 }
 
-fn dock(l: &Look) -> El {
+pub fn dock(l: &Look) -> El {
     col().w_full().max_w(l.col + 48.0).px(if l.phone { 12.0 } else { 24.0 }).pb(if l.phone { 10.0 + l.bottom } else { 20.0 })
 }
 

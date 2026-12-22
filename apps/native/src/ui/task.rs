@@ -67,10 +67,16 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .chain(super::vault::asks(app, id, l))
         .collect();
     let mid = col().grow(1.0).min_w(0.0).h_full().child(head);
+    // a run's own task has no agent to write to: the wisp would refuse it
+    let foot = if super::runs::only(t) {
+        row().key("dock").w_full().justify_center().child(prompt::dock(l).children(over))
+    } else {
+        prompt::view(app, Some(id), over, l)
+    };
     let mid = if crate::term::in_terminal(t) {
         mid.child(super::shell::view(app, id, l))
     } else {
-        mid.children(super::seek::view(app, l)).child(feed).children(latest(app, id, l)).child(prompt::view(app, Some(id), over, l))
+        mid.children(super::seek::view(app, l)).child(feed).children(latest(app, id, l)).child(foot)
     };
     if l.phone || app.panel.tab.is_none() {
         return mid.w_full();

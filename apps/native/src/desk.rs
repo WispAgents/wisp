@@ -408,6 +408,8 @@ impl App {
         self.sheet = Some(s);
         if let Some(id) = first {
             tx.focus_when_shown(format!("f-{id}"), true);
+        } else {
+            tx.focus_when_shown("sheet-go", false);
         }
     }
 

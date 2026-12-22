@@ -227,6 +227,12 @@ fn said(state: &str) -> &'static str {
     }
 }
 
+/// Whether a task is only its workflow's run: its steps' agents work, it has none of its own to write to.
+pub fn only(t: &Value) -> bool {
+    let of = t.pointer("/ext/wisp.workflows/runs").or_else(|| t.pointer("/plugins/wisp.workflows/runs"));
+    of.and_then(Value::as_array).into_iter().flatten().any(|r| s(r, "id") == s(t, "id") && r.get("held") == Some(&Value::Bool(true)))
+}
+
 fn head(key: &str, name: &str, line: &str, end: Vec<El>, l: &Look) -> El {
     row()
         .key(key.to_owned())
