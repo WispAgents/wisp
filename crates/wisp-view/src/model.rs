@@ -288,6 +288,11 @@ impl Transcript {
         self.rows.get(&(e.to_owned(), id.to_owned()))
     }
 
+    /// Every row of a kind the task's topic carries, as they come: `secrets_request`.
+    pub fn rows_of<'a>(&'a self, e: &'a str) -> impl Iterator<Item = &'a Value> + 'a {
+        self.rows.iter().filter(move |((k, _), _)| k == e).map(|(_, v)| v)
+    }
+
     /// A first look at one of the task's two topics: `session:<id>`, a window whose older turns are stubs
     /// (v1 #788), or `session:<id>/all`, every turn whole. A window keeps the whole turns (and their events)
     /// the other brought, so a resync of the window never empties the older turns.

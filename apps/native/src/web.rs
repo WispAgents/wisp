@@ -4,9 +4,12 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use rune::{NativeView, Waker};
 use serde_json::Value;
+
+use crate::feed::{Feed, Tap};
 
 /// Said by every page inside: how far it's scrolled, so a note's words sit beside what they're about.
 const SCROLLED: &str = "if (window.parent !== window) { const say = () => window.parent.postMessage({ wisp: 'scroll', x: scrollX, y: scrollY }, '*'); addEventListener('scroll', say, { passive: true, capture: true }); }";
@@ -20,6 +23,8 @@ pub struct Web {
     stage: Cow<'static, str>,
     only: Option<String>,
     said: Rc<RefCell<Vec<Value>>>,
+    /// what its page gets at `/next`
+    tap: Arc<Mutex<Option<Tap>>>,
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     view: Option<wry::WebView>,
 }
@@ -42,6 +47,7 @@ impl Web {
             stage: Cow::Borrowed(STAGE),
             only: None,
             said: Rc::default(),
+            tap: Arc::default(),
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
             view: None,
         }
@@ -61,6 +67,17 @@ impl Web {
         Self { stage: Cow::Owned(html), only: Some(only), ..Self::new() }
     }
 
+    /// A page that asks for a live stream at `/next`.
+    #[must_use]
+    pub fn fed(self, f: &Feed) -> Self {
+        self.feed(f);
+        self
+    }
+
+    pub fn feed(&self, f: &Feed) {
+        *self.tap.lock().unwrap_or_else(PoisonError::into_inner) = Some(f.tap());
+    }
+
     /// Puts the page in its place, once; true when it did.
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     pub fn fill(&mut self, waker: Option<Waker>) -> Result<bool, String> {
@@ -73,14 +90,22 @@ impl Web {
         let stage = self.stage.clone();
         let own = matches!(stage, Cow::Owned(_));
         let lock = self.only.clone();
+        let tap = self.tap.clone();
         let view = wry::WebViewBuilder::new()
-            .with_custom_protocol("tauri".to_owned(), move |_, _| {
+            .with_asynchronous_custom_protocol("tauri".to_owned(), move |_, asked, answer| {
+                if asked.uri().path() == "/next" {
+                    let tap = tap.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                    if let Some(tap) = tap {
+                        tap.next(Box::new(move |b| answer.respond(wry::http::Response::new(b))));
+                        return;
+                    }
+                }
                 let r = wry::http::Response::builder().header("content-type", "text/html; charset=utf-8");
                 let r = match &lock {
                     Some(l) => r.header("content-security-policy", l.as_str()),
                     None => r,
                 };
-                r.body(Cow::Owned(stage.as_bytes().to_vec())).unwrap_or_default()
+                answer.respond(r.body(stage.as_bytes().to_vec()).unwrap_or_default());
             })
             .with_navigation_handler(move |to| !own || to.starts_with("tauri://"))
             // it comes when the app is up, maybe while you type: it never takes the keyboard by itself

@@ -90,7 +90,7 @@ pub struct Sent {
     pub links: Vec<(String, String)>,
     pub extra: Extra,
     pub comments: Vec<crate::review::Comment>,
-    pub pins: Vec<crate::preview::Pin>,
+    pub pins: Vec<crate::pins::Pin>,
 }
 
 /// What Send does with a new task's words.
@@ -287,7 +287,7 @@ impl App {
                 self.comments.insert(x.key.clone(), x.comments);
             }
             if !x.pins.is_empty() {
-                self.pins.insert(x.key.clone(), x.pins);
+                self.notes_back(&x.key, x.pins);
             }
         }
         if why != HOLD {

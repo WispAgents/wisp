@@ -94,6 +94,12 @@ const KNOWN: &[Known] = &[
     k("budget.liveLimits", Part::Usage, "Check Codex and Antigravity while waiting", "Every 10 minutes. It spends nothing"),
     k("budget.silentStop", Part::Usage, "Stop a silent run after", ""),
     k("learn.enabled", Part::Memory, "Learn from your tasks", "What you prefer and what went wrong, for the tasks after"),
+    k(
+        "runtime.nameTasks",
+        Part::Tasks,
+        "Name a new task as it starts",
+        "A short run on its own agent writes the title. Off, the first answer names it",
+    ),
     k("runtime.followUp", Part::Tasks, "A message while it works", ""),
     k("runtime.followUpJoins", Part::Tasks, "Read messages between steps", "It takes yours in and carries on, where the agent can"),
     k("runtime.taskMessages", Part::Tasks, "Tasks may message each other", "What they say waits in the other's queue"),

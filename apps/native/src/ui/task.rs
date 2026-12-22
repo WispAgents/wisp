@@ -64,6 +64,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .chain(work::ship_line(app, id, t, l))
         .chain(super::preview::notes(app, l))
         .chain(super::share::asks(app, id, l))
+        .chain(super::vault::asks(app, id, l))
         .collect();
     let mid = col().grow(1.0).min_w(0.0).h_full().child(head);
     let mid = if crate::term::in_terminal(t) {
@@ -164,7 +165,8 @@ pub fn tight(app: &App, l: &Look) -> bool {
 
 /// What you can do with the task, at the end of its header.
 fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
-    let working = s(t, "state") == "running";
+    // one that waits for a secret runs all the same
+    let working = s(t, "state") == "running" || app.wants.contains_key(id);
     let idv = id.to_owned();
     let mut acts: Vec<El> = Vec::new();
     if !l.phone {
@@ -356,6 +358,7 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
         }
         c = c.child(row_view(app, turn, reducer, r, 0, l));
     }
+    c = c.children(super::vault::answered(app, id, turn, l));
     if !live && !whole && !prose_in_rows && !turn.answer.is_empty() {
         c = c.child(prose(&format!("answer-{}", turn.id), &turn.answer, false, l));
     }
@@ -428,7 +431,7 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     by.push(time);
     by.retain(|x| !x.is_empty());
     let plain = crate::suggest::decoded(&turn.prompt);
-    let (notes, words) = crate::review::comments_in(&plain).or_else(|| crate::preview::notes_in(&plain)).unwrap_or((Vec::new(), &plain));
+    let (notes, words) = crate::review::comments_in(&plain).or_else(|| crate::pins::notes_in(&plain)).unwrap_or((Vec::new(), &plain));
     let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap().selectable(true).max_lines(14);
     let said = crate::seek::plain(words, l.t.dark).into_iter().fold(said, El::text_highlight);
     let side = app.beside.as_ref().is_some_and(|b| b.t.task == id);
@@ -601,7 +604,7 @@ pub fn answers(_app: &App, id: &str, ask: Option<&str>, options: &[String], l: &
 /// A prompt as it's shown: without the notes that went with it.
 pub fn asked_words(turn: &Turn) -> String {
     let plain = crate::suggest::decoded(&turn.prompt);
-    let notes = crate::review::comments_in(&plain).or_else(|| crate::preview::notes_in(&plain));
+    let notes = crate::review::comments_in(&plain).or_else(|| crate::pins::notes_in(&plain));
     notes.map_or_else(|| plain.clone(), |n| n.1.to_owned())
 }
 

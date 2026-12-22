@@ -5,14 +5,57 @@ use rune::TextEdit;
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use crate::link::{Bytes, For};
+use crate::link::For;
 use crate::panel::Tab;
+use crate::pins::Pin;
 use crate::state::{App, Page};
 use crate::term::{Kind, Term};
 use crate::web::Web;
 
 /// A phone's page, in its own pixels.
 pub const PHONE: (u64, u64) = (390, 844);
+
+/// What a press on the page marks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tool {
+    #[default]
+    Point,
+    Area,
+    Draw,
+}
+
+impl Tool {
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Point => "pin",
+            Self::Area => "area",
+            Self::Draw => "draw",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Looks {
+    #[default]
+    Page,
+    Log,
+    Words,
+}
+
+/// Something the page logged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    pub level: String,
+    pub text: String,
+}
+
+impl Line {
+    #[must_use]
+    pub fn bad(&self) -> bool {
+        matches!(self.level.as_str(), "error" | "net")
+    }
+}
 
 #[derive(Default)]
 pub struct Preview {
@@ -31,84 +74,18 @@ pub struct Preview {
     /// 0 by 0: as big as the tab
     pub size: (u64, u64),
     pub pointing: bool,
-    /// the app's words instead of its page
-    pub words: bool,
+    pub tool: Tool,
+    /// what's in its place: the page, what the page logged, what the app said
+    pub look: Looks,
+    pub log: Vec<Line>,
+    /// only what went wrong
+    pub errors: bool,
+    /// the pages inside know it's dark
+    told: bool,
     rev: u64,
     /// the row's own counts when last followed: its page, its reloads
     go: u64,
     reload: u64,
-}
-
-/// A note on something of the page.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Pin {
-    pub n: u64,
-    pub words: String,
-    /// what the page said it's about
-    pub on: Value,
-    /// its picture, once it's up
-    pub shot: Option<Value>,
-}
-
-impl Pin {
-    /// What it's on, in a few words: the thing's own words, else its tag.
-    #[must_use]
-    pub fn name(&self) -> String {
-        let t = s(&self.on, "text").trim();
-        let t: String = if t.is_empty() { s(&self.on, "tag").to_owned() } else { t.chars().take(40).collect() };
-        if t.is_empty() { "The page".to_owned() } else { t }
-    }
-
-    /// The note in the agent's words, as the web app writes it (`plugins/design/ui/src/model.ts` `item`).
-    fn said(&self) -> String {
-        let g = |k: &str| s(&self.on, k);
-        let at = if matches!(g("page"), "" | "/") { String::new() } else { format!(" at {}", g("page")) };
-        let tag = if g("tag").is_empty() { "an element" } else { g("tag") };
-        let text: String = g("text").chars().take(80).collect();
-        let text = if text.is_empty() { text } else { format!(" \"{text}\"") };
-        let sel = if g("selector").is_empty() { String::new() } else { format!(" (selector: {})", g("selector")) };
-        let n = |p: &str| self.on.pointer(p).and_then(Value::as_f64).unwrap_or(0.0);
-        let (w, h) = (n("/viewport/width"), n("/viewport/height"));
-        let vp = if w > 0.0 && h > 0.0 { format!(", page {w:.0}×{h:.0}") } else { String::new() };
-        let pic = if self.shot.is_some() { format!(", screenshot design-{}.png", self.n) } else { String::new() };
-        let mut out = format!("{}. On {tag}{text}{at}{sel}{vp}{pic}:\n{}", self.n, self.words);
-        for (k, name, most) in [("html", "HTML", 1200), ("styles", "Styles", 600)] {
-            if !g(k).is_empty() {
-                out.push('\n');
-                out.push_str(name);
-                out.push_str(": ");
-                out.extend(g(k).chars().take(most));
-            }
-        }
-        out
-    }
-}
-
-/// The notes at the top of a message, then what was typed.
-pub fn with_notes(pins: &[Pin], app: &str, text: &str) -> String {
-    if pins.is_empty() {
-        return text.to_owned();
-    }
-    let body: Vec<String> = pins.iter().map(Pin::said).collect();
-    let app = if app.is_empty() { String::new() } else { format!(" app=\"{}\"", app.replace('"', "'")) };
-    let rest = if text.is_empty() { String::new() } else { format!("\n\n{text}") };
-    format!("<design-notes{app}>\n{}\n</design-notes>{rest}", body.join("\n\n"))
-}
-
-/// A sent message's notes, each as what it's on and what was asked, and the words that went with them.
-#[must_use]
-pub fn notes_in(prompt: &str) -> Option<(Vec<(String, String)>, &str)> {
-    let (_, x) = prompt.strip_prefix("<design-notes")?.split_once(">\n")?;
-    let (body, rest) = x.split_once("\n</design-notes>")?;
-    let mut out = Vec::new();
-    for note in body.split("\n\n") {
-        let mut lines = note.lines();
-        let head = lines.next().unwrap_or_default();
-        let Some((n, on)) = head.split_once(". On ").filter(|(n, _)| n.chars().all(|c| c.is_ascii_digit())) else { continue };
-        let name = on.split('"').nth(1).filter(|t| !t.is_empty()).unwrap_or_else(|| on.split([' ', ':']).next().unwrap_or(on));
-        out.push((format!("{n} {name}"), lines.next().unwrap_or_default().to_owned()));
-    }
-    Some((out, rest.trim_start()))
 }
 
 /// Where the app says it listens: the first address of this computer in what it wrote.
@@ -201,6 +178,9 @@ impl App {
             self.preview = Preview { task: id.to_owned(), ..Preview::default() };
             self.run = None;
             self.aim();
+            if self.can_devices(id) && self.devices.list.is_none() {
+                self.read_devices();
+            }
         }
         self.on(id).cmd("terminal.run.info", json!({ "id": id }), For::Run(id.to_owned()));
     }
@@ -356,6 +336,15 @@ impl App {
         true
     }
 
+    /// The window is drawn dark or light; the pages inside are told on the next turn.
+    pub fn shown_dark(&self, dark: bool) {
+        if self.dark_now.replace(dark) != dark
+            && let Some(w) = &self.waker
+        {
+            w();
+        }
+    }
+
     pub fn reload_page(&mut self) {
         self.stage("stage.go('reload')");
     }
@@ -376,25 +365,23 @@ impl App {
             self.preview.address = TextEdit::new(self.address());
         }
         let p = &self.preview;
-        let pins: Vec<Value> = self.notes().iter().map(|x| json!({ "n": x.n, "state": "sent", "kind": "element", "rect": x.on["rect"], "page": x.on["page"], "selector": x.on["selector"] })).collect();
+        let pins = self.marks(&p.task, "");
         let to = json!({
             "url": self.page_url(),
             "rev": p.rev, "w": p.size.0, "h": p.size.1,
-            "tool": p.pointing.then_some("pin"),
-            "dark": self.dark,
+            "tool": p.pointing.then_some(p.tool.id()),
+            "dark": self.dark_now.get(),
             "pins": pins,
         });
         self.stage(&format!("window.stage && stage.set({to})"));
+        // a phone in its place is pointed at the same way
+        self.aim_device();
     }
 
     /// Where the page loads from here; empty while there's none.
     pub fn page_url(&self) -> String {
         let want = if self.preview.want.is_empty() { "/" } else { &self.preview.want };
         self.preview.port.map_or_else(String::new, |n| format!("http://localhost:{n}{want}"))
-    }
-
-    pub fn notes(&self) -> &[Pin] {
-        self.pins.get(self.draft_key()).map_or(&[], Vec::as_slice)
     }
 
     pub fn point(&mut self) {
@@ -405,7 +392,7 @@ impl App {
         self.nav.before.get_or_insert((self.panel.tab, self.panel.w));
         self.nav.peek = false;
         self.preview.pointing = true;
-        self.preview.words = false;
+        self.preview.look = Looks::Page;
         self.aim();
     }
 
@@ -443,17 +430,13 @@ impl App {
         }
     }
 
-    pub fn unpin(&mut self, n: u64) {
-        let key = self.draft_key().to_owned();
-        if let Some(p) = self.pins.get_mut(&key) {
-            p.retain(|x| x.n != n);
-        }
-        self.aim();
-    }
-
     /// What the stage said: where the page is, and the notes made on it.
     pub fn poll_web(&mut self) -> bool {
         self.fill_web();
+        if self.preview.told != self.dark_now.get() {
+            self.preview.told = self.dark_now.get();
+            self.aim();
+        }
         let said = self.web.as_ref().map_or_else(Vec::new, Web::take);
         for m in &said {
             match s(m, "t") {
@@ -466,6 +449,7 @@ impl App {
                     self.end_design();
                 }
                 "note" => self.pin(m),
+                "log" => self.logged(m),
                 "shot" => self.shot(m.get("ref").and_then(Value::as_u64).unwrap_or(0), s(m, "shot")),
                 _ => {}
             }
@@ -482,27 +466,52 @@ impl App {
         }
     }
 
+    /// A press of Shot: the page as it is, and what to change on it.
+    pub fn whole_page(&mut self) {
+        if self.device_on() {
+            self.device_shot();
+        } else {
+            self.stage("stage.go('shot')");
+        }
+    }
+
+    pub fn page_back(&self, on: bool) {
+        self.stage(if on { "stage.go('forward')" } else { "stage.go('back')" });
+    }
+
+    /// The page's own log, with the address people know instead of the proxy's.
+    fn logged(&mut self, m: &Value) {
+        let (from, to) = (self.preview.port.map_or_else(String::new, |p| format!("localhost:{p}")), self.address());
+        let to = to.split('/').next().unwrap_or_default().to_owned();
+        for x in crate::member::all(m, "lines") {
+            let level = if s(x, "level") == "load" { "page" } else { s(x, "level") };
+            let text: String = s(x, "text").chars().take(2000).collect();
+            let text = if from.is_empty() || to.is_empty() { text } else { text.replace(&from, &to) };
+            self.preview.log.push(Line { level: level.to_owned(), text });
+        }
+        let much = self.preview.log.len().saturating_sub(500);
+        self.preview.log.drain(..much);
+    }
+
     fn pin(&mut self, m: &Value) {
         let key = self.preview.task.clone();
         let mut on = m.clone();
         let shot = on.as_object_mut().and_then(|o| o.remove("shot")).and_then(|v| v.as_str().map(str::to_owned));
-        let list = self.pins.entry(key).or_default();
-        let n = list.iter().map(|p| p.n).max().unwrap_or(0) + 1;
-        list.push(Pin { n, words: s(m, "note").to_owned(), on, shot: None });
+        let n = self.next_note(&key);
+        self.pins.entry(key.clone()).or_default().push(Pin { n, words: s(m, "note").to_owned(), on, shot: None, sent: None });
         if let Some(d) = shot {
-            self.shot(m.get("ref").and_then(Value::as_u64).unwrap_or(0), &d);
+            self.picture(&key, n, &d);
         }
         self.aim();
     }
 
-    /// A note's picture goes up at once, so the message that carries it doesn't wait.
+    /// The page's picture of what a note is about came after it.
     fn shot(&self, at: u64, data: &str) {
         let task = &self.preview.task;
-        let Some(p) = self.pins.get(task).into_iter().flatten().find(|p| p.on.get("ref").and_then(Value::as_u64) == Some(at)) else {
-            return;
-        };
-        let Some(bytes) = data.strip_prefix("data:image/png;base64,").and_then(from_base64) else { return };
-        self.on(task).upload(format!("design-{}.png", p.n), "image/png".to_owned(), Bytes::Here(bytes), For::Shot(task.clone(), p.n));
+        let of = |p: &&Pin| p.on.get("ref").and_then(Value::as_u64) == Some(at);
+        if let Some(p) = self.pins.get(task).into_iter().flatten().find(of) {
+            self.picture(task, p.n, data);
+        }
     }
 
     pub fn shot_up(&mut self, task: &str, n: u64, r: Result<Value, String>) {
@@ -518,28 +527,6 @@ impl App {
     }
 }
 
-fn from_base64(t: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(t.len() / 4 * 3);
-    let (mut acc, mut bits) = (0_u32, 0_u32);
-    for b in t.bytes().filter(|b| *b != b'=') {
-        let v = match b {
-            b'A'..=b'Z' => b - b'A',
-            b'a'..=b'z' => b - b'a' + 26,
-            b'0'..=b'9' => b - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        };
-        acc = (acc << 6) | u32::from(v);
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push(u8::try_from((acc >> bits) & 0xff).ok()?);
-        }
-    }
-    Some(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -552,24 +539,5 @@ mod tests {
         assert_eq!(typed("pricing?a=1"), Some((None, "/pricing?a=1".into())));
         assert_eq!(typed("localhost:8080/x"), Some((Some(8080), "/x".into())));
         assert_eq!(typed("https://example.com"), None);
-    }
-
-    #[test]
-    fn a_note_is_written_as_the_web_app_writes_it_and_read_back() {
-        let on = json!({ "tag": "h1", "text": "One price", "page": "/pricing", "selector": "main h1", "html": "<h1>One price</h1>", "viewport": { "width": 800, "height": 600 } });
-        let p = Pin { n: 1, words: "Make it one line".into(), on, shot: Some(json!({})) };
-        let t = with_notes(&[p], "localhost:5173", "and the rest");
-        assert_eq!(
-            t,
-            "<design-notes app=\"localhost:5173\">\n1. On h1 \"One price\" at /pricing (selector: main h1), page 800×600, screenshot design-1.png:\nMake it one line\nHTML: <h1>One price</h1>\n</design-notes>\n\nand the rest"
-        );
-        assert_eq!(notes_in(&t), Some((vec![("1 One price".into(), "Make it one line".into())], "and the rest")));
-        assert_eq!(notes_in("plain words"), None);
-    }
-
-    #[test]
-    fn a_picture_is_read_from_its_text() {
-        assert_eq!(from_base64("d2lzcA==").as_deref(), Some(&b"wisp"[..]));
-        assert_eq!(from_base64("not*this"), None);
     }
 }

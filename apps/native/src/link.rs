@@ -122,6 +122,8 @@ pub enum News {
     Ops(Vec<EntityOp>),
     /// the text an agent is writing now (never stored)
     Live(Value),
+    /// something the wisp says to every window
+    Told(Value),
     Answer(For, Result<Value, String>),
     /// what a shell or a running app wrote, for the screen with this key
     Term(u64, Said),
@@ -245,6 +247,12 @@ impl Link {
     #[must_use]
     pub fn address(&self, path: &str) -> String {
         if path.starts_with("http") { path.to_owned() } else { format!("{}{path}", self.at) }
+    }
+
+    /// Where this wisp is, for something that reads from it by itself.
+    #[must_use]
+    pub fn at(&self) -> Arc<str> {
+        self.at.clone()
     }
 
     /// Reads a file the wisp serves: a picture in an answer, one sent with a message.
@@ -391,6 +399,7 @@ impl Wire {
                 Output::Snapshot { topic, rows, .. } => put(&self.out, News::Snapshot(topic, rows)),
                 Output::EntityOps { ops, .. } => put(&self.out, News::Ops(ops)),
                 Output::Notice(n) if n.kind == "live" => put(&self.out, News::Live(n.data)),
+                Output::Notice(n) if n.kind == "toast" => put(&self.out, News::Told(n.data)),
                 Output::State { state, .. } => put(&self.out, News::State(state)),
                 Output::Retry { at } => {
                     self.retry = Some(self.start + Duration::from_millis(u64::try_from(at).unwrap_or(0)));

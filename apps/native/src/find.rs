@@ -8,6 +8,7 @@ use crate::link::For;
 use crate::state::{App, Page};
 
 const SHOWN: usize = 14;
+const MOST: usize = 40;
 
 #[derive(Debug, Default)]
 pub struct Find {
@@ -18,9 +19,22 @@ pub struct Find {
     said: Vec<Hit>,
 }
 
+/// Where a line takes you, or what it does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum To {
+    Page(Page),
+    /// something about the open task, as its menu says it
+    Task(&'static str),
+    Does(&'static str),
+    /// a new task in this project
+    Project(String),
+    /// something of My Stuff
+    Thing(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hit {
-    pub to: Page,
+    pub to: To,
     pub title: String,
     pub under: String,
 }
@@ -35,6 +49,45 @@ const PLACES: [(&str, Page); 8] = [
     ("Settled", Page::Settled),
     ("Settings", Page::Settings(crate::settings::Part::General)),
 ];
+
+/// What can be done from anywhere: its name, what does it, and other words people look for it by.
+const DOES: [(&str, &str, &str); 9] = [
+    ("Light", "light", "theme look appearance white day"),
+    ("Dark", "dark", "theme look appearance black night"),
+    ("Light or dark, as the system", "system", "theme look appearance auto"),
+    ("Show or hide the list", "side", "sidebar left collapse expand toggle"),
+    ("Show or hide the panel", "panel", "right review shell preview notes toggle"),
+    ("Add a project", "project", "new folder repo repository directory"),
+    ("Add someone to the crew", "member", "new agent teammate"),
+    ("Keep something", "stuff", "add my stuff file link picture"),
+    ("Make a small app", "app", "add my stuff build"),
+];
+
+/// The open task's own, by the ids of its menu.
+const TASK: [(&str, &str, &str); 16] = [
+    ("Settle", "settle", "done finish close archive"),
+    ("Bring it back", "back", "reopen unsettle"),
+    ("Stop", "stop", "cancel interrupt"),
+    ("Rename", "rename", "title name"),
+    ("Pin or unpin", "pin", "top keep"),
+    ("Mark unread", "unread", "later"),
+    ("Find in it", "find", "search words"),
+    ("Review its changes", "changes", "diff files code pull request ship"),
+    ("Shell", "shell", "terminal command line"),
+    ("Preview", "preview", "app page design browser phone simulator"),
+    ("Notes", "notes", "goal todo plan summary"),
+    ("Run it again", "again", "retry repeat"),
+    ("Fork", "fork", "copy branch duplicate"),
+    ("Hand it on", "hand", "another agent switch continue"),
+    ("Make its conversation shorter", "compact", "compact context tokens"),
+    ("Copy its link", "copy-link", "share url address"),
+];
+
+/// Every letter typed, in order, somewhere in it: `fxsy` finds "Fix the sync".
+fn scattered(q: &str, title: &str) -> bool {
+    let mut at = title.chars().flat_map(char::to_lowercase);
+    q.len() > 1 && q.chars().filter(|c| !c.is_whitespace()).all(|c| at.any(|t| t == c))
+}
 
 /// Every word typed is somewhere in it, whatever the case.
 fn has(words: &[String], title: &str) -> bool {
@@ -51,42 +104,92 @@ impl App {
         tx.focus_when_shown("find-in", true);
     }
 
-    /// The list for what's typed now.
+    /// The list for what's typed now: pages and people, tasks, what can be done, then what was said in older tasks.
     pub fn look_up(&mut self) {
         let Some(f) = &self.find else { return };
-        let words: Vec<String> = f.q.text.to_lowercase().split_whitespace().map(str::to_owned).collect();
-        let mut hits: Vec<Hit> = PLACES
-            .iter()
-            .filter(|(n, _)| words.is_empty() || has(&words, n))
-            .map(|(n, p)| Hit { to: p.clone(), title: (*n).to_owned(), under: String::new() })
-            .collect();
-        if words.is_empty() {
-            hits.clear();
+        let typed = f.q.text.to_lowercase();
+        let words: Vec<String> = typed.split_whitespace().map(str::to_owned).collect();
+        let mut hits: Vec<Hit> = Vec::new();
+        let hit = |to: To, title: &str, under: &str| Hit { to, title: title.to_owned(), under: under.to_owned() };
+        if !words.is_empty() {
+            hits.extend(PLACES.iter().filter(|(n, _)| has(&words, n)).map(|(n, p)| hit(To::Page(p.clone()), n, "")));
+            let people = self.crew.iter().filter(|m| has(&words, s(m, "name")));
+            hits.extend(people.map(|m| hit(To::Page(Page::Member(s(m, "id").to_owned())), s(m, "name"), s(m, "role"))));
         }
-        for m in self.crew.iter().filter(|m| !words.is_empty() && has(&words, s(m, "name"))) {
-            hits.push(Hit { to: Page::Member(s(m, "id").to_owned()), title: s(m, "name").to_owned(), under: s(m, "role").to_owned() });
-        }
-        let mut tasks: Vec<(i64, &String, &Value)> = self
-            .tasks
-            .rows
-            .iter()
-            .filter(|(_, t)| has(&words, s(t, "title")))
-            .map(|(id, t)| (wisp_view::model::updated(t), id, t))
-            .collect();
-        tasks.sort_by_key(|x| std::cmp::Reverse(x.0));
-        for (_, id, t) in tasks.into_iter().take(SHOWN) {
-            hits.push(Hit { to: Page::Task(id.clone()), title: s(t, "title").to_owned(), under: self.project(t) });
+        let room = if words.is_empty() { SHOWN } else { 8 };
+        hits.extend(self.tasks_by(room, |t| words.iter().all(|w| self.about(t, w))));
+        if !words.is_empty() {
+            hits.extend(self.done_by(&words));
         }
         for h in &f.said {
             if !words.is_empty() && !hits.iter().any(|x| x.to == h.to) {
                 hits.push(h.clone());
             }
         }
-        hits.truncate(SHOWN);
+        // a few letters of its name find a task when nothing else does
+        if hits.is_empty() {
+            hits = self.tasks_by(room, |t| scattered(&typed, s(t, "title")));
+        }
+        hits.truncate(MOST);
         if let Some(f) = &mut self.find {
             f.at = f.at.min(hits.len().saturating_sub(1));
             f.hits = hits;
         }
+    }
+
+    /// `#topic` is what it's about; any other word is in its title or names its project.
+    fn about(&self, t: &Value, w: &str) -> bool {
+        match w.strip_prefix('#') {
+            Some(tag) => crate::member::all(t, "tags").iter().filter_map(Value::as_str).any(|x| x.to_lowercase().starts_with(tag)),
+            None => s(t, "title").to_lowercase().contains(w) || (w.len() > 2 && self.project(t).to_lowercase().contains(w)),
+        }
+    }
+
+    /// The tasks that fit, the last touched first.
+    fn tasks_by(&self, room: usize, fits: impl Fn(&Value) -> bool) -> Vec<Hit> {
+        let rows = self.tasks.rows.iter().filter(|(_, t)| fits(t));
+        let mut found: Vec<(i64, &String, &Value)> = rows.map(|(id, t)| (wisp_view::model::updated(t), id, t)).collect();
+        found.sort_by_key(|x| std::cmp::Reverse(x.0));
+        let one = |(_, id, t): (i64, &String, &Value)| Hit {
+            to: To::Page(Page::Task(id.clone())),
+            title: s(t, "title").to_owned(),
+            under: self.project(t),
+        };
+        found.into_iter().take(room).map(one).collect()
+    }
+
+    /// What can be done by those words: with the open task, in a project, in Settings, with what's kept, anywhere.
+    fn done_by(&self, words: &[String]) -> Vec<Hit> {
+        let hit = |to: To, title: &str, under: &str| Hit { to, title: title.to_owned(), under: under.to_owned() };
+        let by = |name: &str, more: &str| has(words, &format!("{name} {more}"));
+        let mut out = Vec::new();
+        if let Page::Task(id) = &self.page
+            && let Some(t) = self.task(id)
+        {
+            let works = matches!(s(t, "state"), "running" | "waiting");
+            let gone = matches!(s(t, "state"), "done" | "archived");
+            let can = |what: &str| match what {
+                "stop" => works,
+                "settle" => !gone && !works,
+                "back" => gone,
+                "again" | "fork" | "hand" | "compact" => !works,
+                _ => true,
+            };
+            out.extend(TASK.iter().filter(|x| can(x.1) && by(x.0, x.2)).map(|x| hit(To::Task(x.1), x.0, "This task")));
+        }
+        out.extend(
+            self.projects()
+                .list
+                .iter()
+                .filter(|p| by(&p.id, "project"))
+                .map(|p| hit(To::Project(p.id.clone()), &p.id, "New task in this project")),
+        );
+        out.extend(DOES.iter().filter(|x| by(x.0, x.2)).map(|x| hit(To::Does(x.1), x.0, "")));
+        let parts = crate::settings::PARTS.iter().flat_map(|g| g.iter());
+        out.extend(parts.filter(|(_, n)| by(n, "settings")).map(|(p, n)| hit(To::Page(Page::Settings(*p)), n, "Settings")));
+        let kept = self.things().into_iter().filter(|x| by(s(x, "title"), "")).take(5);
+        out.extend(kept.map(|x| hit(To::Thing(s(x, "id").to_owned()), s(x, "title"), "My Stuff")));
+        out
     }
 
     /// The words changed: this computer's own list at once, and the wisp's search of what was said in tasks.
@@ -108,7 +211,7 @@ impl App {
             .into_iter()
             .flatten()
             .map(|h| Hit {
-                to: Page::Task(s(h, "id").to_owned()),
+                to: To::Page(Page::Task(s(h, "id").to_owned())),
                 title: s(h, "title").to_owned(),
                 under: crate::ui::home::first_line(s(h, "snippet")),
             })
@@ -116,27 +219,65 @@ impl App {
         self.look_up();
     }
 
-    pub fn move_find(&mut self, by: isize) {
+    pub fn move_find(&mut self, by: isize, tx: &mut Tx) {
         if let Some(f) = self.find.as_mut().filter(|f| !f.hits.is_empty()) {
             let n = f.hits.len().cast_signed();
             f.at = (f.at.cast_signed() + by).rem_euclid(n).cast_unsigned();
+            tx.scroll_into_view(format!("hit-{}", f.at));
         }
     }
 
     pub fn pick_find(&mut self, i: usize, tx: &mut Tx) {
         let Some(to) = self.find.as_ref().and_then(|f| f.hits.get(i)).map(|h| h.to.clone()) else { return };
         self.find = None;
-        let new = to == Page::New;
-        self.go(to);
-        if new {
-            tx.focus("prompt", false);
+        match to {
+            To::Page(p) => {
+                let new = p == Page::New;
+                self.go(p);
+                if new {
+                    tx.focus("prompt", false);
+                }
+            }
+            To::Task(what) => {
+                if let Page::Task(id) = self.page.clone() {
+                    self.task_do(&id, what, tx);
+                }
+            }
+            To::Project(name) => self.new_in(&name, tx),
+            To::Thing(id) => {
+                self.go(Page::Stuff);
+                self.open_thing(&id);
+            }
+            To::Does(what) => self.does(what, tx),
+        }
+    }
+
+    fn does(&mut self, what: &str, tx: &mut Tx) {
+        match what {
+            "light" | "dark" | "system" => {
+                self.dark = (what != "system").then_some(what == "dark");
+                self.keep();
+            }
+            "side" => self.toggle_side(),
+            "panel" if matches!(self.page, Page::Task(_)) => self.toggle_panel(),
+            "project" => self.new_project(tx),
+            "member" => self.new_member(&Value::Null, None, tx),
+            "stuff" => {
+                self.go(Page::Stuff);
+                self.add_stuff(tx);
+            }
+            "app" => {
+                self.go(Page::Stuff);
+                self.make_app(tx);
+            }
+            _ => {}
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Find, has};
+    use super::{Find, To, has, scattered};
     use crate::link::{Link, News};
     use crate::state::{App, Page};
     use serde_json::json;
@@ -157,14 +298,23 @@ mod tests {
         a.find = Some(Find { q: rune::TextEdit::new("TEST fix"), ..Find::default() });
         a.look_up();
         let f = a.find.as_ref().unwrap();
-        assert_eq!(f.hits.iter().map(|h| &h.to).collect::<Vec<_>>(), [&Page::Task("t".into())], "a settled one too");
+        assert_eq!(f.hits.iter().map(|h| &h.to).collect::<Vec<_>>(), [&To::Page(Page::Task("t".into()))], "a settled one too");
         a.found("TEST fix", &json!([{ "id": "z", "title": "Older", "snippet": "the fix for that test" }, { "id": "t", "title": "Fix" }]));
         assert_eq!(a.find.as_ref().unwrap().hits.len(), 2, "one the wisp found too, and none twice");
         a.found("something else", &json!([{ "id": "y", "title": "Late" }]));
         assert_eq!(a.find.as_ref().unwrap().hits.len(), 2, "an answer to an older question is dropped");
         a.find.as_mut().unwrap().q = rune::TextEdit::new("sett");
         a.look_up();
-        assert!(a.find.as_ref().unwrap().hits.iter().any(|h| matches!(h.to, Page::Settings(_))));
+        assert!(a.find.as_ref().unwrap().hits.iter().any(|h| matches!(h.to, To::Page(Page::Settings(_)))));
         assert!(has(&[], "anything"));
+        assert!(scattered("flsy", "Fix the flaky sync test") && !scattered("zq", "Fix the flaky sync test"));
+        // the open task's own, and only what it can do now
+        a.page = Page::Task("u".into());
+        a.find = Some(Find { q: rune::TextEdit::new("finish"), ..Find::default() });
+        a.look_up();
+        assert_eq!(a.find.as_ref().unwrap().hits.iter().map(|h| &h.to).collect::<Vec<_>>(), [&To::Task("settle")]);
+        a.find.as_mut().unwrap().q = rune::TextEdit::new("theme");
+        a.look_up();
+        assert_eq!(a.find.as_ref().unwrap().hits.len(), 3);
     }
 }

@@ -6,7 +6,7 @@ use wisp_view::model::{Transcript, s};
 
 use crate::clock::{self, Back};
 use crate::link::{Bytes, For, Link, Then};
-use crate::preview::with_notes;
+use crate::pins::with_notes;
 use crate::review::with_comments;
 use crate::state::{App, Page, now_ms};
 
@@ -228,10 +228,7 @@ impl App {
                 self.comments.remove(&key);
                 self.relay();
             }
-            if self.pins.remove(&key).is_some() {
-                self.preview.pointing = false;
-                self.aim();
-            }
+            self.notes_went(&key);
             self.extra = Extra::default();
             self.keep();
         } else {

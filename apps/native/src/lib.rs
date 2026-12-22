@@ -4,14 +4,17 @@
 pub mod accounts;
 pub mod apps;
 pub mod autos;
+pub mod ax;
 pub mod beside;
 pub mod clock;
 pub mod compose;
 pub mod crew;
 pub mod desk;
+pub mod devices;
 pub mod edits;
 pub mod ends;
 pub mod far;
+pub mod feed;
 pub mod files;
 pub mod find;
 pub mod here;
@@ -27,6 +30,7 @@ pub mod notice;
 pub mod outage;
 pub mod panel;
 pub mod pics;
+pub mod pins;
 pub mod preview;
 pub mod projects;
 pub mod review;
@@ -43,7 +47,9 @@ pub mod team;
 pub mod term;
 pub mod theme;
 pub mod ui;
+pub mod vault;
 pub mod versus;
+pub mod wants;
 pub mod watch;
 pub mod web;
 
@@ -104,8 +110,8 @@ fn look_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> Option<bool> {
     if s.find.is_some() {
         match &e.key {
             Key::Escape => s.find = None,
-            Key::Down => s.move_find(1),
-            Key::Up => s.move_find(-1),
+            Key::Down => s.move_find(1, tx),
+            Key::Up => s.move_find(-1, tx),
             Key::Enter => {
                 let at = s.find.as_ref().map_or(0, |f| f.at);
                 s.pick_find(at, tx);
@@ -169,6 +175,12 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Escape if s.sheet.is_some() => s.shut_sheet(),
             Key::Escape if s.login.is_some() => s.end_login(),
             Key::Escape if s.card == Some(ui::Card::Grid) => s.end_grid(),
+            Key::Escape if s.card == Some(ui::Card::Vault) => {
+                s.secret_back();
+            }
+            Key::Down if s.card == Some(ui::Card::Vault) => s.move_secret(1),
+            Key::Up if s.card == Some(ui::Card::Vault) => s.move_secret(-1),
+            Key::Enter if s.card == Some(ui::Card::Vault) => s.choose_secret(s.picking.as_ref().map_or(0, |p| p.at)),
             Key::Escape => (s.keys_of, s.card) = (None, None),
             Key::Down if s.card == Some(ui::Card::Files) => s.move_hit(1),
             Key::Up if s.card == Some(ui::Card::Files) => s.move_hit(-1),

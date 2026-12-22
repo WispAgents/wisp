@@ -37,8 +37,9 @@ const place = () => {
   if (!draft) return;
   const at = page.getBoundingClientRect(), r = draft.rect;
   const left = at.left + (r.x - scroll.x) * scale, top = at.top + (r.y - scroll.y) * scale, bottom = top + r.h * scale;
-  const y = bottom + 10 + note.offsetHeight < innerHeight ? bottom + 10 : top - 10 - note.offsetHeight;
-  note.style.left = Math.max(8, Math.min(innerWidth - note.offsetWidth - 8, left)) + 'px';
+  // a shot is of all of it: its words sit at the foot
+  const y = draft.kind === 'shot' ? innerHeight - note.offsetHeight - 16 : bottom + 10 + note.offsetHeight < innerHeight ? bottom + 10 : top - 10 - note.offsetHeight;
+  note.style.left = Math.max(8, Math.min(innerWidth - note.offsetWidth - 8, draft.kind === 'shot' ? (innerWidth - note.offsetWidth) / 2 : left)) + 'px';
   note.style.top = Math.max(8, Math.min(innerHeight - note.offsetHeight - 8, y)) + 'px';
 };
 const drop = () => { draft = null; note.classList.remove('on'); pins(); };
@@ -62,10 +63,12 @@ addEventListener('message', (e) => {
   if (d.wisp !== 'design') return;
   if (d.type === 'ready') { ready = true; ask({ type: 'tool', tool: S.tool }); pins(); tell({ t: 'ready', path: d.path }); }
   if (d.type === 'page') tell({ t: 'page', path: d.path });
+  if (d.type === 'console') tell({ t: 'log', lines: d.lines });
   if (d.type === 'tool') tell({ t: 'tool', tool: d.tool });
   if (d.type === 'note') {
     draft = { ...d, n: Math.max(0, ...S.pins.map((p) => p.n)) + 1 };
     words.value = '';
+    words.placeholder = d.kind === 'shot' ? 'What about this page?' : 'What should change here?';
     note.classList.add('on');
     pins(); place(); words.focus();
   }
@@ -77,7 +80,7 @@ addEventListener('message', (e) => {
 note.addEventListener('submit', (e) => {
   e.preventDefault();
   const n = draft, said = words.value.trim();
-  if (!n || !said) return;
+  if (!n || (!said && n.kind !== 'shot')) return;
   drop();
   tell({ t: 'note', ...n, type: undefined, wisp: undefined, note: said });
 });

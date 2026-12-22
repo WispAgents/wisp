@@ -221,7 +221,10 @@ pub struct App {
     pub pics: crate::pics::Pics,
     pub zoom: Option<String>,
     /// notes made on a page, by task, until they're sent
-    pub pins: BTreeMap<String, Vec<crate::preview::Pin>>,
+    pub pins: BTreeMap<String, Vec<crate::pins::Pin>>,
+    /// the ones that went, still marked where they were made
+    pub marked: BTreeMap<String, Vec<crate::pins::Pin>>,
+    pub devices: crate::devices::Devices,
     /// each task's helpers, by their lead's id
     pub kids: BTreeMap<String, Vec<String>>,
     /// the tasks open before this one, latest last: going back to one shows it at once, then its news
@@ -344,6 +347,10 @@ pub struct App {
     pub seek: Option<crate::seek::Seek>,
     pub down: crate::outage::Down,
     pub watch: Option<crate::watch::Watch>,
+    /// tasks that wait for a secret, and its name
+    pub wants: BTreeMap<String, String>,
+    /// 1Password, open to pick a field
+    pub picking: Option<crate::vault::Picking>,
     /// how often each task's agent had opened its page when you last looked
     pub watch_seen: BTreeMap<String, i64>,
     /// the prompt the pointer is on (or a finger tapped)
@@ -492,6 +499,8 @@ impl App {
             zoom: None,
             to_run: None,
             pins: BTreeMap::new(),
+            marked: BTreeMap::new(),
+            devices: crate::devices::Devices::default(),
             kids: BTreeMap::new(),
             agents: Vec::new(),
             crew: Vec::new(),
@@ -553,6 +562,8 @@ impl App {
             seek: None,
             down: crate::outage::Down::default(),
             watch: None,
+            wants: BTreeMap::new(),
+            picking: None,
             watch_seen: BTreeMap::new(),
             hover: None,
             toast: None,
@@ -722,7 +733,7 @@ impl App {
     pub fn poll(&mut self) -> bool {
         let news = self.link.take();
         let far = self.poll_far();
-        let web = self.poll_web() | self.poll_app() | self.poll_mini() | self.poll_watch();
+        let web = self.poll_web() | self.poll_app() | self.poll_mini() | self.poll_watch() | self.poll_device();
         self.stuff_due();
         // "12 min ago" is true for a minute
         let minute = now_ms() / 60_000;
@@ -755,6 +766,8 @@ impl App {
                         self.tasks.fold(Some(rows), Vec::new());
                         self.join_all();
                         self.loaded = true;
+                        self.wants.clear();
+                        self.look_wants();
                         list = true;
                     }
                     "config" => {
@@ -764,6 +777,7 @@ impl App {
                         self.tasks.projects.fold_on(None, Some(rows), Vec::new());
                         // the sidebar and answers name what's kept there
                         self.read("stuff", "stuff.list", json!({}));
+                        self.look_wants();
                         list = true;
                     }
                     t if self.follows.iter().any(|f| f.0 == t) => {
@@ -794,6 +808,7 @@ impl App {
                         o.live = LiveText::frames(o.live.take(), &v, &o.task);
                     }
                 }
+                News::Told(v) => self.told(&v),
                 News::Answer(why, r) => self.answered(why, r),
                 News::Term(key, said) => self.term_said(key, &said),
                 News::Bytes(key, r) => self.pic_came(&key, r),
@@ -815,6 +830,7 @@ impl App {
         self.read_turns();
         self.read_ends();
         self.read_ways_out();
+        self.read_wants();
         self.check_beside();
         self.read_panel();
         if self.toast.as_ref().is_some_and(|t| t.until <= Instant::now()) {
@@ -855,6 +871,7 @@ impl App {
             let before = places(&self.tasks);
             let was = ids.iter().map(|id| (id.clone(), self.stood(id))).collect();
             self.tasks.fold(None, list);
+            self.rewant(ids.iter());
             self.heard(was);
             moved |= before != places(&self.tasks);
         }

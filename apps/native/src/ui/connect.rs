@@ -150,8 +150,10 @@ impl App {
 
     fn secret_form(&mut self, name: &str, tx: &mut rune::Tx) {
         let sheet = Sheet::new(if name.is_empty() { "Keep a secret" } else { "Change a secret" }, "Save", |s, v| {
-            if self::s(&v, "how") == "vault" {
-                s.act("secrets.setRef", json!({ "name": v["name"], "ref": v["ref"] }), "Saved", &SECRETS);
+            if self::s(&v, "how") == "vault" && self::s(&v, "ref").is_empty() {
+                s.pick_secret(crate::vault::To::Keep(self::s(&v, "name").to_owned()));
+            } else if self::s(&v, "how") == "vault" {
+                s.act("secrets.setRef", json!({ "name": v["name"], "reference": v["ref"] }), "Saved", &SECRETS);
             } else {
                 s.act("secrets.set", json!({ "name": v["name"], "value": v["value"] }), "Saved", &SECRETS);
             }
@@ -167,7 +169,7 @@ impl App {
             .is("typed"),
         )
         .with(field("value", "Value", Kind::Secret).must().when("how", &["typed"]))
-        .with(field("ref", "Where it is", Kind::Line).hint("op://vault/item/field").must().when("how", &["vault"]));
+        .with(field("ref", "Where it is", Kind::Line).hint("Leave it empty to pick it, or op://vault/item/field").when("how", &["vault"]));
         self.open_sheet(sheet, tx);
     }
 }
@@ -300,7 +302,8 @@ fn secrets(app: &App, l: &Look) -> El {
     // a connector's or an agent's own keys are looked after where it is
     for x in app.got("secrets").as_array().into_iter().flatten().filter(|x| !s(x, "name").contains(':')) {
         let name = s(x, "name").to_owned();
-        let (a, b, says) = (name.clone(), name.clone(), if s(x, "kind") == "ref" { "From 1Password" } else { "Its value is never shown" });
+        let (a, b, says) =
+            (name.clone(), name.clone(), if s(x, "kind") == "reference" { "From 1Password" } else { "Its value is never shown" });
         let copy = format!("${{secret:{name}}}");
         rows.push(line(
             &name,
@@ -329,6 +332,8 @@ fn secrets(app: &App, l: &Look) -> El {
             "ok" | "ready" => ("Ready", l.t.fin),
             "locked" => ("Locked", l.t.ask),
             "missing" => ("Not installed", l.t.mut_),
+            "waiting" => ("Waiting for you in its app", l.t.ask),
+            "failing" => ("Not answering", l.t.bad),
             _ => ("Not signed in", l.t.ask),
         };
         let mut right = vec![row().gap(7.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(c)).child(note(word, l))];

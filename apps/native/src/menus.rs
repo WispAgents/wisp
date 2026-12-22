@@ -101,7 +101,9 @@ impl App {
             m = m.item(keyed("find", "Find in it", "cmd+f"));
         }
         if s(t, "agent") == "claude" {
-            let now = if s(t, "lean").is_empty() { "follow" } else { s(t, "lean") };
+            // the list's row doesn't carry it: the open task's own does
+            let own = self.open_of(id).map_or_default(|o| s(&o.session(), "lean").to_owned());
+            let now = if own.is_empty() { "follow" } else { &own };
             let one = |id: &str, name: &str| item(format!("lean-{id}"), name).checked(now == id);
             m = m.submenu(
                 "Lean runs",

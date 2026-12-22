@@ -3,6 +3,7 @@
 use rune::{El, col, el, row, text, text_input};
 
 use super::{Look, dot, ic};
+use crate::find::To;
 use crate::icons;
 use crate::state::{App, Page};
 use crate::theme;
@@ -25,7 +26,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 text_input(&f.q, theme::BODY)
                     .key("find-in")
                     .label("Search")
-                    .placeholder("Search tasks, the crew and pages", l.t.mut_)
+                    .placeholder("Search, or say what to do", l.t.mut_)
                     .color(l.t.ink)
                     .grow(1.0)
                     .on_edit_opt(|s: &mut App| s.find.as_mut().map(|f| &mut f.q))
@@ -34,17 +35,23 @@ pub fn view(app: &App, l: &Look) -> El {
         );
     let typed = !f.q.text.trim().is_empty();
     if typed || !f.hits.is_empty() {
-        let mut list = col().key("hits").w_full().padding(6.0).scroll(rune::ScrollSpec::default());
+        let mut list = col().key("hits").w_full().min_h(0.0).shrink().padding(6.0).scroll(rune::ScrollSpec::default());
         if f.hits.is_empty() {
             list = list.child(text("Nothing by those words").font(theme::ROW).color(l.t.mut_).px(12.0).py(10.0));
         }
         for (i, h) in f.hits.iter().enumerate() {
             let mark = match &h.to {
-                Page::Task(id) => app.task(id).map_or_else(|| super::mark(l.t.line), |t| dot(t, l)),
-                Page::Member(id) => app.member(id).map_or_else(el, |m| super::crew::face(m, 18.0)),
-                Page::Settings(_) => ic(&icons::GEAR, 15.0, l.t.mut_),
-                Page::Home => ic(&icons::HOME, 15.0, l.t.mut_),
-                Page::New => ic(&icons::EDIT, 15.0, l.t.mut_),
+                To::Page(Page::Task(id)) => app.task(id).map_or_else(|| super::mark(l.t.line), |t| dot(t, l)),
+                To::Page(Page::Member(id)) => app.member(id).map_or_else(el, |m| super::crew::face(m, 18.0)),
+                To::Page(Page::Settings(_)) => ic(&icons::GEAR, 15.0, l.t.mut_),
+                To::Page(Page::Home) => ic(&icons::HOME, 15.0, l.t.mut_),
+                To::Page(Page::New) => ic(&icons::EDIT, 15.0, l.t.mut_),
+                To::Page(Page::Crew) => ic(&icons::CREW, 15.0, l.t.mut_),
+                To::Page(Page::Scheduled) => ic(&icons::CLOCK, 15.0, l.t.mut_),
+                To::Page(Page::Later) => ic(&icons::LATER, 15.0, l.t.mut_),
+                To::Page(Page::Settled) => ic(&icons::CHECK, 15.0, l.t.mut_),
+                To::Page(Page::Stuff) | To::Thing(_) => ic(&icons::STUFF, 15.0, l.t.mut_),
+                To::Project(_) => ic(&icons::FOLDER, 15.0, l.t.mut_),
                 _ => ic(&icons::CHEV, 13.0, l.t.mut_),
             };
             let mut r = row()

@@ -11,6 +11,7 @@ mod computers;
 mod connect;
 pub mod crew;
 pub mod desk;
+mod device;
 pub mod ends;
 pub mod file;
 pub mod find;
@@ -41,6 +42,7 @@ pub mod stuff;
 pub mod task;
 pub mod team;
 pub mod trees;
+pub mod vault;
 pub mod versus;
 pub mod watch;
 mod ways;
@@ -120,6 +122,8 @@ pub enum Card {
     Share,
     /// a member's face
     Face,
+    /// 1Password's items
+    Vault,
 }
 
 /// The page you are on.
@@ -152,7 +156,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     app.narrow.set(phone);
     let [top, _, bottom, _] = cx.safe_area();
     let t = Theme::of(app.dark.unwrap_or_else(|| cx.system_dark()));
-    app.dark_now.set(t.dark);
+    app.shown_dark(t.dark);
     let side = if phone || app.side_shut() { 0.0 } else { side::wide(app) };
     let own = cx.chrome_insets();
     let (lead, trail) = if phone { (0.0, 0.0) } else { (own.leading.max(4.0) + 6.0, own.trailing) };
@@ -223,6 +227,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Some(Card::Face) => root = root.child(member::make_over(app, &look)),
         Some(Card::Share) => root = root.child(share::view(app, &look)),
         Some(Card::Make) => root = root.child(stuff::make(app, &look)),
+        Some(Card::Vault) => root = root.child(vault::pick(app, &look)),
         Some(Card::Files) => root = root.child(file::finder(app, &look)),
         None => {}
     }

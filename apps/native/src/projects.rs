@@ -62,6 +62,14 @@ impl App {
         self.act("runtime.projectAdd", json!({ "path": path }), "", &["res:project"]);
     }
 
+    /// A new task in this project.
+    pub fn new_in(&mut self, name: &str, tx: &mut Tx) {
+        self.go(crate::state::Page::New);
+        name.clone_into(&mut self.pick.project);
+        self.picked = true;
+        tx.focus("prompt", false);
+    }
+
     pub fn project_menu(&mut self, name: &str, at: PointerPress, tx: &mut Tx) {
         self.pop = None;
         let me = name.to_owned();
@@ -76,12 +84,7 @@ impl App {
         tx.popup_menu(m, at, move |s: &mut Self, picked, tx| {
             let path = s.projects().list.iter().find(|p| p.id == me).map_or_else(String::new, |p| p.path.clone());
             match picked {
-                Some("new") => {
-                    s.go(crate::state::Page::New);
-                    s.pick.project.clone_from(&me);
-                    s.picked = true;
-                    tx.focus("prompt", false);
-                }
+                Some("new") => s.new_in(&me, tx),
                 Some("edit") => s.edit_project(&me, tx),
                 Some("folder") => s.reveal(&path, tx),
                 Some("copy") => s.copied(path, "its path", tx),
