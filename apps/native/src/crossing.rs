@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use wisp_view::model::s;
 
 use crate::compose::{Extra, Place};
-use crate::link::{For, Link, Then};
+use crate::link::{Bytes, For, Link, Then};
 use crate::reach::{Going, moved};
 use crate::state::App;
 
@@ -54,10 +54,6 @@ impl App {
 
     /// Sends these words to the picked computer. False: they stay in the box, and why is said.
     pub fn cross(&mut self, id: &str, text: &str, files: &[Value]) -> bool {
-        if !files.is_empty() {
-            self.say("Files can't go to another computer with it yet. Add them once it's there".to_owned());
-            return false;
-        }
         let (to, Some(t)) = (self.goes_on(id), self.task(id).cloned()) else { return false };
         let (name, place) = (self.project(&t), self.name_of(&to));
         let path = s(&t, "cwd").to_owned();
@@ -76,7 +72,7 @@ impl App {
         let going = Going {
             text: words,
             args,
-            files: Vec::new(),
+            files: files.to_vec(),
             place: to.clone(),
             extra: Extra::default(),
             anyway: self.past.anyway,
@@ -118,14 +114,37 @@ impl App {
             if !known.contains(&dir) {
                 then.cmd("runtime.projectAdd", json!({ "path": dir, "name": name }), For::Other);
             }
-            // two agents on one job would undo each other
-            if a.task(&id).is_some_and(|t| matches!(s(t, "state"), "running" | "starting" | "queued")) {
-                a.stop(&id);
-            }
-            a.moves.remove(&id);
-            a.go_there(&moved(&path, &root, &dir), going);
+            let from = a.on(&id).clone();
+            a.files_along(from, then, id, moved(&path, &root, &dir), 0, going);
         });
         link.cmd("git.checkout", args, For::Then(came));
+    }
+
+    /// The files you added are kept by the computer the task was on: each is sent over, then the task begins.
+    fn files_along(&mut self, from: Link, to: Link, id: String, cwd: String, at: usize, mut going: Going) {
+        let Some(f) = going.files.get(at).cloned() else {
+            // two agents on one job would undo each other
+            if self.task(&id).is_some_and(|t| matches!(s(t, "state"), "running" | "starting" | "queued")) {
+                self.stop(&id);
+            }
+            self.moves.remove(&id);
+            return self.go_there(&cwd, going);
+        };
+        let (name, mime) = (s(&f, "name").to_owned(), s(&f, "mime").to_owned());
+        from.clone().bytes(format!("/api/uploads/{}", s(&f, "id")), move |a: &mut Self, r| {
+            let Ok(bytes) = r else {
+                return a.sent_back(going.n, format!("{name} couldn't be read, so nothing was sent"));
+            };
+            let link = to.clone();
+            let kept = Then::new(move |a: &mut Self, r: Result<Value, String>| match r {
+                Ok(v) => {
+                    going.files[at] = json!({ "id": s(&v, "id"), "name": s(&v, "name"), "mime": s(&v, "mime"), "size": v.get("size") });
+                    a.files_along(from, to, id, cwd, at + 1, going);
+                }
+                Err(e) => a.sent_back(going.n, e),
+            });
+            link.upload(name, mime, Bytes::Here(bytes), For::Then(kept));
+        });
     }
 
     /// What the agent there has to know: it has seen none of this.

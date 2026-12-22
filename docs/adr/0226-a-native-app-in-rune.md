@@ -43,7 +43,9 @@ order, and a turn's feed (`plugins/runtime/api`).
    start is never stopped.
 9. **A task goes on, on another computer, as a new task there**: that computer's own checkout of the same repository,
    your message, and what was said so far. `machines.carry` isn't used, since a carried folder has no remote to open a
-   pull request on. Only pushed work comes along, and the agent there is told so.
+   pull request on. Only pushed work comes along, and the agent there is told so. Files you add are sent over first.
+10. **The macOS bundle holds the wisp it runs** and its web pages (`Resources/app`), as today's desktop app does
+    (`bundle.sh`), so nothing else has to be installed.
 
 ## What it asked of the server
 

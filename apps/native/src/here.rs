@@ -149,6 +149,13 @@ fn asks(agent: &ureq::Agent, url: &str) -> Result<Option<u64>, Option<String>> {
     }
 }
 
+/// The wisp that came with this app: next to it, or in the resources of a macOS bundle (its web build is beside it there,
+/// where the wisp looks for it).
+fn beside(exe: &std::path::Path) -> Option<PathBuf> {
+    let dir = exe.parent()?;
+    [dir.join("wisp"), dir.join("../Resources/app/wisp")].into_iter().find(|p| p.is_file())
+}
+
 /// `wisp serve`, with the PATH a terminal has: an app opened from the Dock has almost none, and the agents need it.
 fn command() -> Command {
     if let Some(c) = std::env::var_os("WISP_NATIVE_SERVE") {
@@ -164,8 +171,7 @@ fn command() -> Command {
     let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into());
     let mut c = Command::new(shell);
     // the one that came with this app, else the one you installed
-    let own = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("wisp"))).filter(|p| p.is_file());
-    match own {
+    match std::env::current_exe().ok().and_then(|p| beside(&p)) {
         Some(p) => c.args(["-l", "-i", "-c", "exec \"$WISP_NATIVE_OWN\" serve"]).env("WISP_NATIVE_OWN", p),
         None => c.args(["-l", "-i", "-c", "exec wisp serve"]),
     };
@@ -489,6 +495,18 @@ mod tests {
         };
         assert!(quit("done"));
         assert!(!quit("running"));
+    }
+
+    #[test]
+    fn the_wisp_in_the_bundle_is_the_one_it_starts() {
+        let app = std::env::temp_dir().join(format!("wisp-bundle-{}", std::process::id()));
+        let (exe, own) = (app.join("MacOS/wisp-native"), app.join("Resources/app/wisp"));
+        std::fs::create_dir_all(app.join("MacOS")).unwrap();
+        assert_eq!(super::beside(&exe), None);
+        std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+        std::fs::write(&own, "").unwrap();
+        assert!(super::beside(&exe).is_some_and(|p| p.ends_with("Resources/app/wisp")));
+        std::fs::remove_dir_all(&app).unwrap();
     }
 
     #[test]

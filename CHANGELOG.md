@@ -14,7 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   merge, preview and Design mode, the shell, notes, crew, triggers, workflows, factories, My Stuff and its apps, sharing,
   dictation, other computers and sandboxes, and every setting. Videos play in their place in an answer, and many
   helpers, failed steps or queued messages are one line until you open them. Over the box, a working task lets you
-  choose *Steer* or *Queue* for each message, and any task can go on, on another computer. The app starts your wisp,
+  choose *Steer* or *Queue* for each message, and any task can go on, on another computer, with the files you add. The app carries its own wisp, starts it,
   brings it back if it stops, and leaves it running when you quit while an agent still works.
 
 - **Search says why a task matched.** A task found by words inside its conversation comes with the line they're in, not
