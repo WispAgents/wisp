@@ -69,9 +69,6 @@ pub fn view(app: &App, l: &Look) -> El {
         if !sub.is_empty() {
             c = c.child(words("sub", sub.join(", "), theme::BODY, l.t.mut_).mt(4.0));
         }
-    } else {
-        c = c.child(words("line", "Connecting to wisp", theme::TITLE, l.t.ink));
-        c = c.child(words("sub", crate::state::url(), theme::BODY, l.t.mut_).mt(4.0));
     }
     if !ask.is_empty() {
         let cards = ask.iter().map(|(id, t)| card(app, id, t, l)).collect::<Vec<_>>();
@@ -218,7 +215,6 @@ fn quick(id: &str, l: &Look) -> El {
             .size(30.0, 30.0)
             .center()
             .radius(7.0)
-            .hover_alone()
             .hover_fill(l.t.hov)
             .child(ic(i, 16.0, l.t.mut_))
     };

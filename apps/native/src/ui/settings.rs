@@ -91,6 +91,7 @@ pub fn view(app: &App, l: &Look) -> El {
     }
     groups.sort_by_key(|g| (std::cmp::Reverse(g.1.len()), g.0.clone()));
     let mut rows = vec![
+        super::home::section("The wisp this window shows", vec![super::here::field(app, l)], l).mt(0.0).mb(24.0),
         el().key("setting-search").w_full().px(14.0).py(9.0).radius(10.0).fill(l.t.up).child(
             text_input(&app.setting_q, theme::ROW)
                 .single_line()
@@ -108,7 +109,7 @@ pub fn view(app: &App, l: &Look) -> El {
     if groups.is_empty() && !app.settings.is_empty() {
         rows.push(text("No setting by those words").font(theme::ROW).color(l.t.mut_).mt(20.0));
     }
-    page("settings", "Settings", &format!("For the wisp at {}", crate::state::url().replace("http://", "")), rows, l)
+    page("settings", "Settings", &format!("For the wisp at {}", crate::here::short(&app.here.url)), rows, l)
 }
 
 fn one(app: &App, x: &Value, l: &Look) -> El {

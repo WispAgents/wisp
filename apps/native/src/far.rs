@@ -59,7 +59,7 @@ impl App {
             if self.far.contains_key(&id) {
                 continue;
             }
-            let link = Link::open(&format!("{}/api/peer/{id}", crate::state::url()), &["list", "config"]);
+            let link = Link::open(&format!("{}/api/peer/{id}", self.here.url), &["list", "config"]);
             if let Some(w) = &self.waker {
                 link.waker(w);
             }

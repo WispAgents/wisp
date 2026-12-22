@@ -23,6 +23,14 @@ use crate::find::Find;
 use crate::link::{For, Link, News};
 use crate::panel::Panel;
 
+const NOTIFY: &str = "settings.notify";
+
+/// A setting's row says on.
+fn on(v: &Value) -> bool {
+    let v = v.get("value").unwrap_or(v);
+    *v == true || *v == "on"
+}
+
 /// How long a toast (and its Undo) stays.
 const TOAST: Duration = Duration::from_secs(6);
 
@@ -134,6 +142,15 @@ pub struct App {
     pub room: Option<crate::term::Room>,
     pub preview: crate::preview::Preview,
     pub web: Option<crate::web::Web>,
+    /// which wisp this is, and how getting to it goes
+    pub here: crate::here::Here,
+    /// Settings has notifications on
+    pub notify: bool,
+    /// tasks to tell of, and when
+    pub due: BTreeMap<String, Instant>,
+    /// notes that were pressed: their tasks
+    pub clicked: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    pub badge: u32,
     /// a command waiting for its task's shell to start
     pub to_run: Option<(String, String)>,
     /// pictures in the open task's answers, and the one shown whole
@@ -222,8 +239,11 @@ pub fn now_ms() -> i64 {
 }
 
 /// The wisp this app talks to: `WISP_URL`, or this computer's own.
-pub fn url() -> String {
-    std::env::var("WISP_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| "http://127.0.0.1:4477".to_owned())
+/// The wisp to show: the one this was started with, the one last picked here, or this computer's.
+fn url(kept: &Value) -> String {
+    let set = std::env::var("WISP_URL").ok().filter(|u| !u.is_empty());
+    let set = set.or_else(|| Some(s(kept, "at").to_owned()).filter(|u| !u.is_empty()));
+    set.unwrap_or_else(|| crate::here::HOME.to_owned()).trim_end_matches('/').to_owned()
 }
 
 impl Turn {
@@ -234,16 +254,27 @@ impl Turn {
 
 impl App {
     pub fn start() -> Self {
-        let link = Link::open(&url(), &["list", "config"]);
-        link.cmd("runtime.agents", json!({}), For::Agents);
-        link.cmd("crew.list", json!({}), For::Crew);
-        link.cmd("machines.list", json!({}), For::Machines);
-        Self::with(link)
+        let kept = crate::here::kept();
+        let mut me = Self::at(&url(&kept));
+        me.dark = kept.get("dark").and_then(Value::as_bool);
+        me
+    }
+
+    pub fn at(url: &str) -> Self {
+        let link = Link::open(url, &["list", "config"]);
+        let mut me = Self::with(link);
+        me.here = crate::here::Here::new(url);
+        me
     }
 
     pub fn with(link: Link) -> Self {
         Self {
             link,
+            here: crate::here::Here::new(crate::here::HOME),
+            notify: false,
+            due: BTreeMap::new(),
+            clicked: std::sync::Arc::default(),
+            badge: 0,
             waker: None,
             machines: Vec::new(),
             far: BTreeMap::new(),
@@ -391,7 +422,16 @@ impl App {
         let mut list = false;
         for n in news {
             match n {
-                News::State(c) => self.conn = c,
+                News::Here(st) => self.here_is(st),
+                News::State(c) => {
+                    // asked each time it's back: what they say may have changed while it was away
+                    if c == Conn::Live && self.conn != Conn::Live {
+                        self.link.cmd("runtime.agents", json!({}), For::Agents);
+                        self.link.cmd("crew.list", json!({}), For::Crew);
+                        self.link.cmd("machines.list", json!({}), For::Machines);
+                    }
+                    self.conn = c;
+                }
                 News::Snapshot(topic, rows) => match topic.as_str() {
                     "list" => {
                         self.tasks.fold(Some(rows), Vec::new());
@@ -401,6 +441,7 @@ impl App {
                     }
                     "config" => {
                         self.tasks.fold_task_order(Some(&rows), &[]);
+                        self.notify = rows.iter().any(|r| r.e == "setting" && r.id == NOTIFY && on(&r.v));
                         self.tasks.projects.fold_on(None, Some(rows), Vec::new());
                         list = true;
                     }
@@ -476,10 +517,15 @@ impl App {
             let ids: BTreeSet<String> = list.iter().map(|o| o.id.clone()).collect();
             let places = |t: &Tasks| ids.iter().map(|id| t.place(id)).collect::<Vec<_>>();
             let before = places(&self.tasks);
+            let was = ids.iter().map(|id| (id.clone(), self.stood(id))).collect();
             self.tasks.fold(None, list);
+            self.heard(was);
             moved |= before != places(&self.tasks);
         }
         if !config.is_empty() {
+            for op in config.iter().filter(|o| o.e == "setting" && o.id == NOTIFY) {
+                self.notify = matches!(&op.change, Change::Upsert { v } if on(v));
+            }
             self.tasks.fold_task_order(None, &config);
             self.tasks.projects.fold_on(None, None, config);
         }

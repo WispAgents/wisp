@@ -153,6 +153,11 @@ impl Section {
     }
 }
 
+/// It waits by itself, for a time, a run or a pull request: nothing for you to do yet, wherever the row sits.
+pub fn waiting(t: &Value) -> bool {
+    scheduled(t) || shipped(t) && !ship_needs_you(t)
+}
+
 /// Saved for later: out of Needs you, Scheduled and Done meanwhile (sections.ts `isForLater`).
 fn for_later(t: &Value) -> bool {
     truthy(t, "forLater")

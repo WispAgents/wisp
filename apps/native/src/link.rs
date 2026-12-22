@@ -66,6 +66,8 @@ pub enum For {
 
 #[derive(Debug)]
 pub enum News {
+    /// where the way to this wisp stands
+    Here(crate::here::Stage),
     State(State),
     Snapshot(String, Vec<Row>),
     Ops(Vec<EntityOp>),
@@ -103,6 +105,7 @@ enum In {
     Follow { path: String, key: u64, stop: Arc<AtomicBool> },
     Chunk(u64, Vec<u8>),
     Ended(u64),
+    Close,
 }
 
 #[derive(Default)]
@@ -162,6 +165,15 @@ impl Link {
         if waiting {
             w();
         }
+    }
+
+    pub(crate) fn put(&self, n: News) {
+        put(&self.out, n);
+    }
+
+    /// Leaves this wisp: its stream ends and nothing more comes from it.
+    pub fn close(&self) {
+        let _ = self.tx.send(In::Close);
     }
 
     /// The whole address of something this wisp serves, for the browser.
@@ -283,12 +295,12 @@ impl Wire {
                     }
                 }
                 Ok(In::Ended(n)) if n == self.stream => self.step(Input::Lost),
+                Ok(In::Close) | Err(RecvTimeoutError::Disconnected) => return,
                 Ok(_) => {}
                 Err(RecvTimeoutError::Timeout) => {
                     self.retry = None;
                     self.step(Input::Open);
                 }
-                Err(RecvTimeoutError::Disconnected) => return,
             }
         }
     }

@@ -3,6 +3,7 @@
 pub mod blocks;
 pub mod crew;
 pub mod find;
+pub mod here;
 pub mod home;
 pub mod lists;
 pub mod panel;
@@ -48,6 +49,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let t = Theme::of(app.dark.unwrap_or_else(|| cx.system_dark()));
     let look = Look { t, phone, width, height, top: if phone { top } else { top.max(28.0) }, bottom: bottom.max(cx.keyboard_inset()) };
     let page = match &app.page {
+        p if !app.loaded && *p != Page::Settings => here::view(app, &look),
         Page::Home => home::view(app, &look),
         Page::New => home::new_task(app, &look),
         Page::Task(id) => task::view(app, id, &look),
@@ -187,12 +189,13 @@ pub fn key_hint(k: &str, l: &Look) -> El {
     text(k.to_owned()).font(theme::SMALL).color(l.t.mut_)
 }
 
-/// The one mark a task has: amber asks, a turning ring works, green finished, red failed.
+/// The one mark a task has: amber asks, a turning ring works, green finished, red failed, hollow waits by itself.
 pub fn dot(t: &Value, l: &Look) -> El {
     match s(t, "state") {
         "running" | "starting" | "queued" => ring(12.0, l),
         "waiting" | "asking" => mark(l.t.ask),
         "error" => mark(l.t.bad),
+        _ if wisp_view::sections::waiting(t) => el().size(12.0, 12.0).center().child(el().size(9.0, 9.0).radius(4.5).border(1.6, l.t.mut_)),
         "review" => mark(l.t.fin),
         _ => mark(l.t.line),
     }

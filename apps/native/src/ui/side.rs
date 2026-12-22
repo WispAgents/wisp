@@ -1,6 +1,7 @@
 //! The one sidebar: where to go, then every task you still have, by project, one line each.
 
 use rune::{El, Icon, col, el, row, text};
+use wisp_sync::client::State as Conn;
 use wisp_view::model::s;
 use wisp_view::sections::Section;
 
@@ -73,6 +74,23 @@ pub fn view(app: &App, l: &Look) -> El {
             move |s: &App, i| line(s, i, &l)
         }),
     );
+    // what's here is what it last said: worth knowing before you act on it
+    let lost = match app.conn {
+        Conn::Live => None,
+        Conn::Incompatible => Some("This app and its wisp are too far apart. Update both."),
+        _ => Some("Reconnecting"),
+    };
+    let lost = lost.filter(|_| app.loaded).map(|say| {
+        row()
+            .key("lost")
+            .role("status")
+            .px(10.0)
+            .py(6.0)
+            .gap(9.0)
+            .center_y()
+            .child(super::ring(12.0, l))
+            .child(text(say).font(theme::SMALL).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
+    });
     let foot = row()
         .w_full()
         .center_y()
@@ -97,7 +115,10 @@ pub fn view(app: &App, l: &Look) -> El {
         .child(icon_button("go-settings", &icons::GEAR, "Settings", l).on_press(|s: &mut App| s.go(Page::Settings)))
         .child(icon_button("theme", &icons::SUN, "Light or dark", l).on_press({
             let dark = l.t.dark;
-            move |s: &mut App| s.dark = Some(!dark)
+            move |s: &mut App| {
+                s.dark = Some(!dark);
+                s.keep();
+            }
         }));
     col()
         .key("side")
@@ -109,6 +130,7 @@ pub fn view(app: &App, l: &Look) -> El {
         .pb(10.0 + if l.phone { l.bottom } else { 0.0 })
         .child(top)
         .child(list)
+        .children(lost)
         .child(foot)
 }
 

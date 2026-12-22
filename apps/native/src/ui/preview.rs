@@ -44,6 +44,7 @@ fn bar(app: &App, l: &Look) -> El {
     // one line whatever its length: it scrolls under the caret
     let address = text_input(&p.address, theme::CODE)
         .single_line()
+        .select_all_on_focus(true)
         .key("address")
         .label("Address")
         .color(l.t.ink)

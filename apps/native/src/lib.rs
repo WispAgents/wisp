@@ -7,9 +7,11 @@ pub mod crew;
 pub mod edits;
 pub mod far;
 pub mod find;
+pub mod here;
 pub mod icons;
 pub mod link;
 pub mod logos;
+pub mod notice;
 pub mod panel;
 pub mod pics;
 pub mod preview;
@@ -124,13 +126,23 @@ fn spec() -> AppSpec<App> {
         families: ("system-ui", "ui-monospace"),
         setup: Some(|s, waker| {
             s.link.waker(&waker);
-            s.waker = Some(waker);
+            s.waker = Some(waker.clone());
+            let clicked = s.clicked.clone();
+            rune_notify::on_click(move |c| {
+                if let (Some((_, id)), Ok(mut list)) = (c.info.iter().find(|x| x.0 == "task"), clicked.lock()) {
+                    list.push(id.clone());
+                }
+                waker();
+            });
+            s.look_here();
         }),
         poll: Some(|s, _, tx| {
             if let Some(words) = s.clip.take() {
                 tx.copy(words);
             }
-            s.poll()
+            let drew = s.poll();
+            s.post();
+            drew
         }),
         ..AppSpec::new("wisp", (1280.0, 820.0), App::start, ui::view)
     }
