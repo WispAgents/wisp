@@ -111,27 +111,6 @@ pub fn folders(app: &App, l: &Look) -> El {
         .child(foot("dir-other", &icons::FOLDER, "Another folder…", l).on_press(|s: &mut App, tx: &mut rune::Tx| s.pick_folder(tx)))
 }
 
-/// The teams you kept, over the agents one by one.
-pub fn teams(app: &App, l: &Look) -> Vec<El> {
-    let kept: Vec<Value> = app.conf("runtime.teams").as_array().cloned().unwrap_or_default();
-    if kept.is_empty() {
-        return Vec::new();
-    }
-    let mut v = vec![head("Your teams", l)];
-    for (i, t) in kept.into_iter().enumerate() {
-        let n = t.get("members").and_then(Value::as_array).map_or(0, Vec::len);
-        let says = if n == 1 { "1 agent".to_owned() } else { format!("{n} agents") };
-        let name = s(&t, "name").to_owned();
-        v.push(with_icon((&icons::CREW, l.t.mut_), option(&format!("kept-{i}"), &name, Some(&says), false, l)).on_press(
-            move |s: &mut App| {
-                s.use_team(&t);
-                s.pop = None;
-            },
-        ));
-    }
-    v
-}
-
 /// A send your plan's limit stopped, over the words it was.
 pub fn held(app: &App, l: &Look) -> Option<El> {
     let h = app.past.hold.as_ref().filter(|h| h.key == app.draft_key())?;

@@ -337,8 +337,17 @@ fn with_it(app: &App, l: &Look) -> Vec<El> {
             .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Goal, tx));
         v.push(part("goal", &icons::GOAL, "Until", what, App::drop_goal, l));
     }
-    if !app.extra.team.is_empty() {
-        v.push(part("team", &icons::HAND, "Can hand work to", faces(app, &app.extra.team, l), |s| s.extra.team.clear(), l));
+    let team = if app.starts() || app.extra.team.is_some() { app.team() } else { Vec::new() };
+    if !team.is_empty() {
+        let mut r = row().key("team-edit").role("button").label("Change who helps").focusable(true).gap(12.0).center_y();
+        for h in &team {
+            let name = super::team::title(app, h);
+            let name = if h.count > 1 { format!("{name} ×{}", h.count) } else { name };
+            let name = text(name).font(theme::ROW).color(t.mut_).truncate();
+            r = r.child(row().gap(6.0).center_y().child(super::team::mark(app, h, l)).child(name));
+        }
+        let r = r.on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Team, tx));
+        v.push(part("team", &icons::HAND, "Can hand work to", r, |s| s.extra.team = Some(Vec::new()), l));
     }
     if !app.extra.also.is_empty() && app.starts() {
         v.push(part("also", &icons::WIDE, "Also asks", faces(app, &app.extra.also, l), |s| s.extra.also.clear(), l));

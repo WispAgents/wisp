@@ -37,6 +37,7 @@ pub mod side;
 mod spend;
 pub mod stuff;
 pub mod task;
+pub mod team;
 pub mod trees;
 pub mod versus;
 mod ways;

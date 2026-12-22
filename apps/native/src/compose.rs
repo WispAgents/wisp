@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use wisp_view::model::{Transcript, s};
 
 use crate::clock::{self, Back};
-use crate::link::{Bytes, For, Link};
+use crate::link::{Bytes, For, Link, Then};
 use crate::preview::with_notes;
 use crate::review::with_comments;
 use crate::state::{App, Page, now_ms};
@@ -29,8 +29,10 @@ pub struct Extra {
     pub judges: Vec<String>,
     /// how many of them have to agree
     pub vote: String,
-    /// the agents it may hand work to: agent and model
-    pub team: Vec<(String, String)>,
+    /// the list of who checks was on screen: none of them means none, not the usual ones
+    pub judged: bool,
+    /// who it may hand work to, once you changed it
+    pub team: Option<Vec<crate::team::Helper>>,
     /// other agents on the same job, to pick the better
     pub also: Vec<(String, String)>,
     /// or a second run of it, with this changed
@@ -67,6 +69,21 @@ pub fn mime(name: &str) -> &'static str {
         "txt" | "md" | "log" | "csv" | "rs" | "ts" | "tsx" | "js" | "py" | "toml" | "yml" | "yaml" | "html" | "css" | "sh" => "text/plain",
         _ => "application/octet-stream",
     }
+}
+
+/// Who checks a goal, each as the wisp names them.
+#[must_use]
+pub fn judges_in(g: &Value) -> Vec<String> {
+    let named = |j: &Value| {
+        if let Some(j) = j.as_str() {
+            return j.to_owned();
+        }
+        if !s(j, "crew").is_empty() {
+            return s(j, "crew").to_owned();
+        }
+        [s(j, "agent"), s(j, "model"), s(j, "effort")].join("/").trim_end_matches('/').to_owned()
+    };
+    g.get("judges").and_then(Value::as_array).into_iter().flatten().map(named).filter(|j| !j.is_empty()).collect()
 }
 
 impl App {
@@ -152,18 +169,6 @@ impl App {
         (!job.is_empty()).then(|| (s(m, "id").to_owned(), job.to_owned()))
     }
 
-    pub fn team_rows(&self) -> Vec<Value> {
-        self.extra
-            .team
-            .iter()
-            .map(|(a, m)| {
-                let (agent, model) = self.named(a, m);
-                let name = if model.is_empty() { agent } else { model };
-                json!({ "name": name, "agent": a, "model": m, "effort": "", "use": "", "count": 1 })
-            })
-            .collect()
-    }
-
     pub fn send(&mut self, tx: &mut Tx) {
         let key = self.draft_key().to_owned();
         let text = self.drafts.get(&key).map_or_else(String::new, |d| d.text.trim().to_owned());
@@ -243,7 +248,9 @@ impl App {
             return true;
         }
         let mut a = json!({ "prompt": text, "agent": self.pick.agent });
-        for (k, v) in [("model", &self.pick.model), ("mode", &self.pick.mode), ("effort", &self.pick.effort)] {
+        for (k, v) in
+            [("model", &self.pick.model), ("mode", &self.pick.mode), ("effort", &self.pick.effort), ("account", &self.pick.account)]
+        {
             if !v.is_empty() {
                 a[k] = json!(v);
             }
@@ -255,7 +262,7 @@ impl App {
             a["goal"] = self.goal_with(&g);
         }
         if self.place == Place::Sandbox {
-            if !files.is_empty() || !self.extra.team.is_empty() {
+            if !files.is_empty() || self.team_rows().is_some() {
                 self.say("A sandbox can't take files or helpers from here yet".to_owned());
                 return false;
             }
@@ -266,8 +273,8 @@ impl App {
         if !files.is_empty() {
             a["attachments"] = json!(files);
         }
-        if !self.extra.team.is_empty() {
-            a["team"] = json!(self.team_rows());
+        if let Some(t) = self.team_rows() {
+            a["team"] = json!(t);
         }
         if self.extra.in_place {
             a["worktree"] = json!(false);
@@ -386,8 +393,8 @@ impl App {
         if !files.is_empty() {
             a["attachments"] = json!(files);
         }
-        if !self.extra.team.is_empty() {
-            a["team"] = json!(self.team_rows());
+        if let Some(t) = self.team_rows() {
+            a["team"] = json!(t);
         }
         self.on(id).cmd("runtime.followUp", a, back);
         true
@@ -407,11 +414,44 @@ impl App {
     /// A goal as the wisp takes it: its words, and who checks it if that isn't the wisp itself.
     fn goal_with(&self, g: &str) -> Value {
         let mut a = json!({ "text": g });
-        if !self.extra.judges.is_empty() {
+        if !self.extra.judges.is_empty() || self.extra.judged {
             a["judges"] = json!(self.extra.judges);
             a["vote"] = json!(if self.extra.vote.is_empty() { "majority" } else { &self.extra.vote });
         }
         a
+    }
+
+    /// Who checks a goal when you don't say: read when a new one is written.
+    pub fn ask_judges(&mut self) {
+        let fill = !self.extra.judged;
+        let done = Then::new(move |a: &mut Self, r: Result<Value, String>| {
+            let Ok(v) = r else { return };
+            a.judges = v.as_array().into_iter().flatten().find(|x| s(x, "name") == "default").map_or(json!({}), |x| x["spec"].clone());
+            if fill && a.extra.goal.is_some() && !a.extra.judged {
+                a.extra.judges = judges_in(&a.judges);
+                s(&a.judges, "vote").clone_into(&mut a.extra.vote);
+                a.extra.judged = true;
+            }
+        });
+        self.link.cmd("resources.export", json!({ "kinds": ["goal"] }), For::Then(done));
+    }
+
+    /// Whether these are the ones every goal is checked by.
+    #[must_use]
+    pub fn usual_judges(&self) -> bool {
+        let vote = |v: &str| if v.is_empty() { "majority".to_owned() } else { v.to_owned() };
+        judges_in(&self.judges) == self.extra.judges
+            && (self.extra.judges.len() < 2 || vote(s(&self.judges, "vote")) == vote(&self.extra.vote))
+    }
+
+    /// Every goal from now on is checked by these.
+    pub fn always_judge(&mut self) {
+        let mut spec = if self.judges.is_object() { self.judges.clone() } else { json!({}) };
+        spec["judges"] = json!(self.extra.judges);
+        spec["vote"] = json!(if self.extra.vote.is_empty() { "majority" } else { &self.extra.vote });
+        self.judges.clone_from(&spec);
+        let a = json!({ "resources": [{ "kind": "goal", "name": "default", "spec": spec }], "trust": true });
+        self.link.cmd("resources.apply", a, For::Said("Every goal is checked by them".to_owned()));
     }
 
     pub fn add_judge(&mut self, j: &str) {
@@ -427,13 +467,7 @@ impl App {
     /// The goal it has, in the box where one is written.
     pub fn edit_goal(&mut self, g: &Value, tx: &mut Tx) {
         self.extra.goal = Some(TextEdit::new(s(g, "text")));
-        let named = |j: &Value| {
-            if !s(j, "crew").is_empty() {
-                return s(j, "crew").to_owned();
-            }
-            [s(j, "agent"), s(j, "model"), s(j, "effort")].join("/").trim_end_matches('/').to_owned()
-        };
-        self.extra.judges = g.get("judges").and_then(Value::as_array).into_iter().flatten().map(named).collect();
+        self.extra.judges = judges_in(g);
         s(g, "vote").clone_into(&mut self.extra.vote);
         self.pop = Some(crate::state::Pop::Goal);
         tx.focus_when_shown("goal-in", true);

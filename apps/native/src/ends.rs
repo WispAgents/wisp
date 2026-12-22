@@ -596,6 +596,8 @@ mod tests {
 
     fn agent(id: &str, models: &[&str]) -> Agent {
         Agent {
+            hints: Vec::new(),
+            out: false,
             id: id.into(),
             name: id.into(),
             models: models.iter().map(|m| ((*m).to_owned(), (*m).to_owned())).collect(),

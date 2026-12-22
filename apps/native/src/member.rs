@@ -193,7 +193,7 @@ impl App {
     }
 
     /// Every agent and model there is, as one choice: `claude|opus`.
-    fn runs(&self, now: &str) -> Vec<(String, String)> {
+    pub(crate) fn runs(&self, now: &str) -> Vec<(String, String)> {
         let mut v: Vec<(String, String)> = Vec::new();
         for a in &self.agents {
             if !a.models.iter().any(|m| m.0.is_empty()) {
@@ -212,7 +212,7 @@ impl App {
         v
     }
 
-    fn how_hard(&self, agent: &str, now: &str) -> Vec<(String, String)> {
+    pub(crate) fn how_hard(&self, agent: &str, now: &str) -> Vec<(String, String)> {
         let mut v = vec![(String::new(), "As usual".to_owned())];
         let own = self.agents.iter().find(|a| a.id == agent).map_or_default(|a| a.efforts.clone());
         v.extend(own.iter().map(|e| (e.clone(), crate::ui::prompt::effort_name(e))));

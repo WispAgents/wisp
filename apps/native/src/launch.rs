@@ -400,25 +400,6 @@ impl App {
         });
     }
 
-    /// The team kept under this name, or this one kept.
-    pub fn keep_team(&mut self, tx: &mut Tx) {
-        use crate::desk::{Kind, Sheet, field};
-        let team = self.team_rows();
-        let sheet = Sheet::new("Keep this team", "Keep it", move |a, v| {
-            let mut all = a.conf("runtime.teams").as_array().cloned().unwrap_or_default();
-            all.push(json!({ "id": format!("t{:x}", now_ms()), "name": s(&v, "name"), "members": team }));
-            a.set("runtime.teams", &json!(all));
-            a.sheet = None;
-        });
-        self.pop = None;
-        self.open_sheet(sheet.with(field("name", "Name", Kind::Line).hint("Reviewers").must()), tx);
-    }
-
-    pub fn use_team(&mut self, team: &Value) {
-        let l = team.get("members").and_then(Value::as_array).into_iter().flatten();
-        self.extra.team = l.map(|m| (s(m, "agent").to_owned(), s(m, "model").to_owned())).collect();
-    }
-
     /// An agent and model picked: first among the recent ones.
     pub fn picked_before(&mut self, agent: &str, model: &str) {
         let mut p = self.conf("runtime.picker").clone();

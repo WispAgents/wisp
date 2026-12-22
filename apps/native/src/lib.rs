@@ -35,6 +35,7 @@ pub mod spirit;
 pub mod state;
 pub mod stuff;
 pub mod suggest;
+pub mod team;
 pub mod term;
 pub mod theme;
 pub mod ui;

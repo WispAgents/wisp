@@ -93,6 +93,10 @@ pub struct Agent {
     pub id: String,
     pub name: String,
     pub models: Vec<(String, String)>,
+    /// what each model is for, in the same order
+    pub hints: Vec<String>,
+    /// installed, but nobody is signed in
+    pub out: bool,
     /// how hard it can think, least first
     pub efforts: Vec<String>,
     /// what a second run of the same job can change (`subagentModel`, `skills`)
@@ -107,6 +111,8 @@ pub struct Pick {
     pub mode: String,
     pub effort: String,
     pub project: String,
+    /// which of its accounts; empty: the saved one, or the next when that's at its limit
+    pub account: String,
 }
 
 /// One line of the sidebar's list.
@@ -304,6 +310,10 @@ pub struct App {
     /// the task whose way back is being picked (For later)
     pub back: Option<String>,
     pub pick: Pick,
+    /// how a goal is checked when you don't say, as the wisp keeps it
+    pub judges: Value,
+    /// the last pick was read back
+    pub pick_kept: bool,
     /// its project was set, by you or from your last task
     pub picked: bool,
     pub pop: Option<Pop>,
@@ -511,6 +521,8 @@ impl App {
             linked: BTreeMap::new(),
             back: None,
             pick: Pick::default(),
+            judges: Value::Null,
+            pick_kept: false,
             picked: false,
             pop: None,
             drafts: BTreeMap::from([(String::new(), TextEdit::new(""))]),
@@ -557,18 +569,20 @@ impl App {
             return r.clone();
         }
         let of = |k: &str| self.task(id).map_or_else(String::new, |t| s(t, k).to_owned());
-        Pick { agent: of("agent"), model: of("model"), mode: of("mode"), effort: of("effort"), project: String::new() }
+        Pick { agent: of("agent"), model: of("model"), mode: of("mode"), effort: of("effort"), ..Pick::default() }
     }
 
     /// Picks it: for the open task's next messages, or for the next new task.
     pub fn run_on(&mut self, id: Option<&str>, agent: &str, model: &str, effort: &str) {
         let effort = if self.agents.iter().any(|a| a.id == agent && a.efforts.iter().any(|e| e == effort)) { effort } else { "" };
         let p = Pick { agent: agent.to_owned(), model: model.to_owned(), effort: effort.to_owned(), ..Pick::default() };
-        match id {
-            Some(id) => {
-                self.runs.insert(id.to_owned(), p);
-            }
-            None => self.pick = Pick { mode: self.pick.mode.clone(), project: self.pick.project.clone(), ..p },
+        if let Some(id) = id {
+            self.runs.insert(id.to_owned(), p);
+        } else {
+            let account = if self.pick.agent == p.agent { std::mem::take(&mut self.pick.account) } else { String::new() };
+            self.pick = Pick { mode: self.pick.mode.clone(), project: self.pick.project.clone(), account, ..p };
+            self.pick_kept = true;
+            self.keep_pick();
         }
     }
 
@@ -856,6 +870,8 @@ impl App {
                     .flatten()
                     .filter(|a| a.get("available").and_then(Value::as_bool) == Some(true))
                     .map(|a| Agent {
+                        out: a.get("signedIn") == Some(&Value::Bool(false)),
+                        hints: a.get("models").and_then(Value::as_array).into_iter().flatten().map(|m| s(m, "hint").to_owned()).collect(),
                         efforts: a
                             .get("efforts")
                             .and_then(Value::as_array)
@@ -886,6 +902,7 @@ impl App {
                 {
                     self.pick.agent.clone_from(&a.id);
                 }
+                self.last_pick();
             }
             (why @ (For::Files(_) | For::File(_) | For::Prs(_)), r) => self.panel_came(why, r),
             (For::Then(f), r) => {
@@ -1019,6 +1036,7 @@ impl App {
                     for x in l.iter().filter(|x| !x.get("value").unwrap_or(&Value::Null).is_null()) {
                         self.conf.insert(s(x, "key").to_owned(), json!({ "value": x["value"] }));
                     }
+                    self.last_pick();
                 } else {
                     self.link.cmd("settings.list", json!({}), For::Settings);
                 }
