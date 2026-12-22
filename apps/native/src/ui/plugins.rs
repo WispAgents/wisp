@@ -46,6 +46,7 @@ fn called(p: &Value) -> String {
 impl App {
     pub fn ask_plugins(&mut self) {
         self.read("plugins", "plugins.list", json!({}));
+        self.read("plugin-folder", "plugins.folder", json!({}));
         self.follow("plugin:wisp.telemetry:state", "stats");
     }
 
@@ -123,7 +124,15 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         s.open_sheet(sheet, tx);
     });
     let rows = if mine.is_empty() { vec![quiet("None yet.", l)] } else { mine.into_iter().map(|p| yours(p, l)).collect() };
-    out.push(part("Yours", vec![install], rows, l));
+    let mut acts = vec![install];
+    let at = s(app.got("plugin-folder"), "path").to_owned();
+    if !at.is_empty() && app.is_local() {
+        acts.insert(
+            0,
+            button("plugin-folder", "Show their folder", false, l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.reveal(&at, tx)),
+        );
+    }
+    out.push(part("Yours", acts, rows, l));
     out.push(sends(app, l));
     let off = built.iter().filter(|p| p.get("enabled") != Some(&Value::Bool(true))).count();
     let open = app.whole;

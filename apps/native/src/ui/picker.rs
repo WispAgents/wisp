@@ -240,7 +240,8 @@ impl App {
                 }
             }
             Some(Pop::Project) => {
-                if let Some(p) = self.projects().list.iter().find(|p| has(&q, &p.id)).map(|p| p.id.clone()) {
+                let mine = self.only_here().into_iter().map(|p| p.0);
+                if let Some(p) = self.projects().list.iter().map(|p| p.id.clone()).chain(mine).find(|p| has(&q, p)) {
                     self.pick.project = p;
                 }
             }
@@ -595,6 +596,18 @@ fn projects(app: &App, l: &Look) -> El {
             })
             .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.project_menu(&menu, at, tx)),
         );
+    }
+    let mine: Vec<_> = app.only_here().into_iter().filter(|p| has(q, &p.0)).collect();
+    if let (false, crate::compose::Place::Far(id)) = (mine.is_empty(), &app.place) {
+        rows.push(head(&format!("Not on {} yet: it gets them when you send", app.place_name(id)), l));
+    }
+    for (name, path) in mine {
+        let row = option(&format!("project-{name}"), &name, Some(&crate::compose::tilde(&path)), app.pick.project == name, l);
+        rows.push(row.on_press(move |s: &mut App| {
+            s.pop = None;
+            s.picked = true;
+            s.pick.project.clone_from(&name);
+        }));
     }
     if q.is_empty() {
         rows.push(option("no-project", "No project", Some("In a folder of its own"), app.pick.project.is_empty(), l).on_press(

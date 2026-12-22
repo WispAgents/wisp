@@ -20,6 +20,7 @@ mod device;
 pub mod ends;
 pub mod file;
 pub mod find;
+mod flip;
 pub mod here;
 pub mod home;
 mod leaves;
@@ -52,6 +53,7 @@ mod spend;
 pub mod stuff;
 pub mod task;
 pub mod team;
+mod trace;
 pub mod trees;
 pub mod vault;
 pub mod versus;
@@ -158,6 +160,7 @@ fn page(app: &App, l: &Look) -> El {
         Page::Scheduled => autos::view(app, l),
         Page::Settings(p) => settings::view(app, *p, l),
         Page::Versus(g) => versus::view(app, g, l),
+        Page::Trace(t, r) => trace::view(app, t, r, l),
         Page::Later => lists::later(app, l),
         Page::Settled => lists::settled(app, l),
         Page::Repo(p) => saved::repo(app, p, l),
@@ -224,6 +227,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         );
         root = root.child(side::view(app, &look).absolute(0.0, 0.0));
     }
+    root = root.children(flip::view(app, &look));
     root = root.children(remarks::bar(app, &look));
     if app.noting.is_some() {
         root = root.child(scrim(App::drop_note));
@@ -401,6 +405,7 @@ pub fn dot(t: &Value, l: &Look) -> El {
     match s(t, "state") {
         "running" | "starting" | "queued" => ring(12.0, l),
         "waiting" | "asking" => mark(l.t.ask),
+        "error" if home::halted_by_you(t) => mark(l.t.mut_),
         "error" => mark(l.t.bad),
         _ if wisp_view::sections::waiting(t) => el().size(12.0, 12.0).center().child(el().size(9.0, 9.0).radius(4.5).border(1.6, l.t.mut_)),
         "review" if s(t, "status") == "failed" => mark(l.t.bad),

@@ -148,6 +148,10 @@ pub fn differs(task: &Value) -> Option<String> {
 impl App {
     /// From runs side by side back to the task you came from, when it's one of them.
     pub fn leave_versus(&mut self) -> bool {
+        if let Page::Trace(task, _) = self.page.clone() {
+            self.go(Page::Task(task));
+            return true;
+        }
         let Page::Versus(group) = self.page.clone() else { return false };
         let runs = self.runs_of(&group);
         let to = runs.iter().map(|t| s(t, "id")).find(|id| self.before.as_deref() == Some(id)).map(str::to_owned);

@@ -19,6 +19,7 @@ pub mod far;
 pub mod feed;
 pub mod files;
 pub mod find;
+pub mod flip;
 pub mod formula;
 pub mod ghost;
 pub mod here;
@@ -42,6 +43,7 @@ pub mod pins;
 pub mod plain;
 pub mod preview;
 pub mod projects;
+pub mod reach;
 pub mod remarks;
 pub mod review;
 pub mod saved;
@@ -60,6 +62,7 @@ pub mod suggest;
 pub mod team;
 pub mod term;
 pub mod theme;
+pub mod trace;
 pub mod ui;
 pub mod vault;
 pub mod versus;
@@ -228,7 +231,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if e.mods.ctrl && e.key == Key::Tab {
-        s.last_task();
+        s.flip_key(e);
         return true;
     }
     if e.is_command('1') {
@@ -316,6 +319,7 @@ pub fn app() -> rune::App<App> {
     rune::App::new(spec())
         .titlebar(rune::Titlebar::new(ui::BAR))
         .on_key_capture(on_key)
+        .on_modifiers(flip::mods)
         .on_quit_request(|s, _| {
             s.keep_now();
             rune::QuitResponse::Quit

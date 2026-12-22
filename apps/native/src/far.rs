@@ -125,6 +125,11 @@ impl App {
             self.say(format!("Waking {}", self.place_name(id)));
         }
         self.place = p;
+        // the project you had stays, set up there on send if that computer hasn't it
+        let has = self.projects().list.iter().any(|p| p.id == self.pick.project);
+        if has || self.pick.project.is_empty() || self.to_set_up().is_some() {
+            return;
+        }
         self.pick.project = self.projects().list.first().map_or_else(String::new, |p| p.id.clone());
     }
 

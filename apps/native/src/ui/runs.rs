@@ -102,7 +102,7 @@ fn took(x: &Value) -> String {
     [time, cost].into_iter().flatten().collect::<Vec<_>>().join(", ")
 }
 
-fn step_name(x: &Value) -> String {
+pub fn step_name(x: &Value) -> String {
     let mut n = if s(x, "title").is_empty() { s(x, "step").to_owned() } else { s(x, "title").to_owned() };
     let of: Vec<String> = match x.get("matrix").and_then(Value::as_object).filter(|m| !m.is_empty()) {
         Some(m) => m.values().map(plain).collect(),
@@ -153,7 +153,7 @@ impl App {
         } else {
             m = m.item(PopupItem::new("again", "Run it again"));
         }
-        m = m.item(PopupItem::new("why", "Why it went this way")).separator();
+        m = m.item(PopupItem::new("why", "See how it went")).separator();
         let known = self
             .reads
             .get("flows")
@@ -171,10 +171,7 @@ impl App {
                     Err(e) => a.say(e),
                 });
             }
-            Some("why") => a.then(&on, "workflows.why", json!({ "id": id }), |a, r| match r {
-                Ok(v) => a.sheet = Some(Sheet::new("Why it went this way", "", |_, _| {}).note(why_says(&v))),
-                Err(e) => a.say(e),
-            }),
+            Some("why") => a.go(Page::Trace(on.clone(), id.clone())),
             Some("keep") => a.keep_flow(&run, tx),
             Some("copy") => a.then(&on, "workflows.export", json!({ "id": id }), |a, r| match r {
                 Ok(v) => {
@@ -197,31 +194,6 @@ impl App {
         });
         self.open_sheet(sheet.with(field("name", "Name", Kind::Line).must().is(s(run, "workflow"))), tx);
     }
-}
-
-/// "try[way=fast]: done" as "try, fast: done".
-fn named(sum: &str) -> String {
-    let Some((step, rest)) = sum.split_once("]: ") else { return sum.to_owned() };
-    let Some((step, with)) = step.split_once('[') else { return sum.to_owned() };
-    let each: Vec<&str> = with.split(", ").map(|x| x.split_once('=').map_or(x, |x| x.1)).collect();
-    format!("{step}, {}: {rest}", each.join(", "))
-}
-
-fn why_says(v: &Value) -> String {
-    let mut out: Vec<String> = Vec::new();
-    for k in ["summary", "warnings"] {
-        out.extend(list(v, k).filter_map(Value::as_str).map(crate::plain::plain));
-    }
-    for x in list(v, "steps") {
-        let sum = s(x, "summary");
-        // what its end already says, and how it was read, tell nobody anything
-        let why: Vec<&str> = list(x, "reasons")
-            .filter_map(Value::as_str)
-            .filter(|w| !sum.contains(w) && !w.starts_with("its output came from") && !w.ends_with(" allowed"))
-            .collect();
-        out.push(format!("{}{}", named(sum), if why.is_empty() { String::new() } else { format!(" ({})", why.join("; ")) }));
-    }
-    out.join("\n")
 }
 
 /// The runs a task holds: the last one with its steps, the ones before it folded.

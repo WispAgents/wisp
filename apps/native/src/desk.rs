@@ -365,6 +365,9 @@ impl App {
             let (cmd, args) = (r.cmd.clone(), r.args.clone());
             self.read(key, &cmd, args);
         }
+        if self.find.is_some() {
+            self.look_up();
+        }
     }
 
     /// Does something: says so once it's done, asks again for what it changed, and closes the form it came from.

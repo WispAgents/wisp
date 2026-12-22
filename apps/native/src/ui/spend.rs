@@ -31,6 +31,7 @@ impl App {
             let key = format!("plan-{id}");
             self.follow("plugin:wisp.budget:plan", &key);
             self.read(&key, "budget.view", json!({ "agent": id, "named": true }));
+            self.read(&format!("turns-{id}"), "budget.compare", json!({ "agent": id }));
         }
         self.read("stops", "resources.export", json!({ "kinds": ["budget"] }));
         self.read("accounts", "accounts.harnesses", Value::Null);
@@ -51,6 +52,9 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
                 plans.push(plan(app, &a.id, &a.name, v, l));
             }
         }
+    }
+    for a in &app.agents {
+        plans.extend(compare(app, &a.id, &a.name, l));
     }
     if plans.is_empty() {
         plans.push(quiet("Each plan's limits show here after its agent's next task.", l));
@@ -143,6 +147,54 @@ fn plan(app: &App, agent: &str, name: &str, v: &Value, l: &Look) -> El {
         c = c.child(note(&format!("{n} {} billed past the plan this week", if n == 1 { "run" } else { "runs" }), l).color(l.t.ask));
     }
     c
+}
+
+/// What the same model takes a turn on each of your accounts, once each has enough turns to say.
+fn compare(app: &App, agent: &str, name: &str, l: &Look) -> Option<El> {
+    let list = app.got(&format!("turns-{agent}")).as_array().filter(|x| !x.is_empty())?;
+    let all = app.got("accounts").as_array().and_then(|x| x.iter().find(|x| s(x, "agent") == agent));
+    let label = |id: &str| {
+        let mine = all.and_then(|x| x.get("accounts")).and_then(Value::as_array);
+        mine.and_then(|x| x.iter().find(|x| s(x, "id") == id)).map_or_else(|| "Your first account".to_owned(), |x| s(x, "label").to_owned())
+    };
+    let mut c = col().key(format!("turns-{agent}")).w_full().gap(4.0).py(10.0);
+    let mut report = vec![format!("{name}: the middle finished turn of the last 7 days, by account")];
+    for x in list {
+        let model = if s(x, "model").is_empty() { "Its own choice".to_owned() } else { app.named(agent, s(x, "model")).1 };
+        let of: Vec<&Value> = x.get("accounts").and_then(Value::as_array).into_iter().flatten().collect();
+        let n = |a: &Value, k: &str| a.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        let by = |a: &&&Value, b: &&&Value| n(a, "output").total_cmp(&n(b, "output"));
+        let (Some(hi), Some(lo)) = (of.iter().max_by(by), of.iter().min_by(by)) else { continue };
+        let times = if n(lo, "output") > 0.0 { n(hi, "output") / n(lo, "output") } else { 0.0 };
+        let says = if times < 1.2 {
+            format!("{model} takes about the same on each account")
+        } else {
+            format!("{model} writes {times:.1} times as much a turn on {} as on {}", label(s(hi, "account")), label(s(lo, "account")))
+        };
+        c = c.child(text(says.clone()).font(theme::ROW).color(l.t.ink).wrap().w_full());
+        report.extend([String::new(), says]);
+        for a in &of {
+            let cache = a.get("cache").and_then(Value::as_f64).map_or_else(String::new, |x| format!(", {} from its cache", pct(x)));
+            let row = format!(
+                "{}: {} out, {} in{cache}, {}",
+                label(s(a, "account")),
+                short(n(a, "output")),
+                short(n(a, "input")),
+                count(n(a, "turns"), "turn")
+            );
+            c = c.child(note(&row, l));
+            report.push(row);
+        }
+    }
+    let words = report.join("\n");
+    Some(
+        c.child(
+            act("copy-turns", "Copy this", l)
+                .ml(-9.0)
+                .self_start()
+                .on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(words.clone(), "it", tx)),
+        ),
+    )
 }
 
 /// One task and how much of the window it took.

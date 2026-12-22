@@ -9,7 +9,9 @@ use super::desk::{act, line, part, quiet};
 use super::{Look, button, column, header, icon_button, words};
 use crate::autos::{APP, GITHUB, KINDS, TIME, WISP, asks, filters_of, flat, key_of, kind_of, prompt_of, recipe_key, said, slug, spec_of};
 use crate::desk::{Field, Kind, Sheet, field};
+use crate::find::{Hit, To};
 use crate::icons;
+use crate::settings::capital;
 use crate::state::{App, Page, now_ms};
 use crate::theme;
 
@@ -46,6 +48,34 @@ impl App {
         self.read(CALLED, "grid-client.hooks", json!({}));
         self.read("grid", "grid-client.status", json!({}));
         self.link.cmd("crew.list", json!({}), crate::link::For::Crew);
+    }
+
+    /// What can be run again by its name, for the search.
+    pub fn ask_saved(&mut self) {
+        for (key, cmd) in
+            [(RECIPES, "automations.tasks"), (TRIGGERS, "automations.trigger.ls"), (FLOWS, "workflows.list"), (FACTORIES, "factory.names")]
+        {
+            self.read(key, cmd, json!({}));
+        }
+    }
+
+    /// Your saved prompts, workflows, factories and triggers by these words.
+    pub fn saved_by(&self, words: &[String]) -> Vec<Hit> {
+        let mut out = Vec::new();
+        let mut each = |key: &str, under: &str, to: &dyn Fn(String) -> To| {
+            for x in rows(self, key) {
+                let id = x.as_str().unwrap_or_else(|| s(x, "name")).to_owned();
+                let title = if key == FACTORIES { factory_name(&id) } else { capital(&id.replace(['-', '_'], " ")) };
+                if !id.is_empty() && crate::find::has(words, &format!("{title} {id}")) {
+                    out.push(Hit { to: to(id), title, under: under.to_owned() });
+                }
+            }
+        };
+        each(RECIPES, "Run this saved prompt", &To::Recipe);
+        each(FLOWS, "Run this workflow", &To::Flow);
+        each(FACTORIES, "Start this factory", &To::Factory);
+        each(TRIGGERS, "What starts by itself", &|_| To::Page(Page::Scheduled));
+        out
     }
 
     fn folder_name(&self, path: &str) -> String {
@@ -510,7 +540,7 @@ impl App {
         let (key, inputs) = (name.to_owned(), w.get("inputs").cloned().unwrap_or_default());
         let spec = (!own).then(|| spec_only(&w));
         let kinds = inputs.clone();
-        let mut sheet = Sheet::new(name, "Run it", move |a, v| {
+        let mut sheet = Sheet::new(&capital(name), "Run it", move |a, v| {
             let mut given = v.get("in").cloned().unwrap_or_else(|| json!({}));
             for (k, was) in kinds.as_object().into_iter().flatten() {
                 // a number stays one, a list stays a list: only words are sent as words
@@ -531,7 +561,7 @@ impl App {
         .note(flow_says(&w));
         for (k, was) in inputs.as_object().into_iter().flatten() {
             let now = was.as_str().map_or_else(|| if was.is_null() { String::new() } else { was.to_string() }, str::to_owned);
-            sheet = sheet.with(field(&format!("in.{k}"), k, Kind::Line).is(&now));
+            sheet = sheet.with(field(&format!("in.{k}"), &capital(k), Kind::Line).is(&now));
         }
         if s(&w, "project").is_empty() {
             let now = self.this_folder();
@@ -576,7 +606,7 @@ impl App {
         });
     }
 
-    fn run_factory(&mut self, name: &str, tx: &mut Tx) {
+    pub fn run_factory(&mut self, name: &str, tx: &mut Tx) {
         let key = name.to_owned();
         let now = self.this_folder();
         let folders = self.folders("No project", &now);

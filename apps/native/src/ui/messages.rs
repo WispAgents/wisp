@@ -297,6 +297,9 @@ fn more(a: &'static AppOf, c: &Value, on: bool, l: &Look) -> El {
             );
         }
     }
+    if a.id == "email" && on {
+        out = out.child(note("Only you should have it: whoever mails it gives your agents work.", l)).child(address(s(c, "who"), l));
+    }
     let mut foot = row().key("does").w_full().gap(8.0).flex_wrap().mt(4.0);
     if !a.asks.is_empty() {
         let c = c.clone();
@@ -325,4 +328,23 @@ fn more(a: &'static AppOf, c: &Value, on: bool, l: &Look) -> El {
         }));
     }
     out.child(foot)
+}
+
+/// The address your mail to an agent goes to.
+fn address(to: &str, l: &Look) -> El {
+    let (to, copy) = (to.to_owned(), to.to_owned());
+    row()
+        .key("address")
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(text(to).font(theme::CODE).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+        .child(
+            button("copy-mail", "Copy", false, l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(copy.clone(), "the address", tx)),
+        )
+        .child(button("new-mail", "New address", false, l).on_press(|s: &mut App| {
+            s.sure("Make a new address?", "Mail to the old one stops working at once.", "Make it", |s| {
+                s.act("channels.rotate", json!({ "channel": "email" }), "Here's the new one", &AGAIN);
+            });
+        }))
 }

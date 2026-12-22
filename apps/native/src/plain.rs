@@ -84,6 +84,12 @@ fn ended(x: &str) -> Option<String> {
     Some(how.strip_prefix("code ").map_or_else(|| STOPPED.to_owned(), |n| format!("It ended without saying why (code {n}).")))
 }
 
+/// "on Cloud", and "in the sandbox" for one.
+#[must_use]
+pub fn on(place: &str) -> String {
+    if place == "Sandbox" { "in the sandbox".to_owned() } else { format!("on {place}") }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{plain, step};

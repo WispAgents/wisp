@@ -20,6 +20,7 @@ impl App {
         self.follow("machines", "machines");
         self.read("machines", "machines.list", json!({}));
         self.read("found", "machines.discover", json!({}));
+        self.read("reach", "machines.reachable", json!({}));
         self.follow("plugin:wisp.machine:snapshot", "load");
         self.read("load", "machine.read", json!({}));
         self.read("boxes", "sandbox.info", json!({}));
@@ -108,10 +109,54 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         )],
         l,
     ));
+    out.extend(reach(app.got("reach"), l));
     out.push(sandboxes(app, l));
     out.extend(super::boxes::gets(app, l));
     out.extend(super::settings::group_of(app, "How sandboxes run", l));
     out
+}
+
+/// Whether your other computers can reach this one, and by which address.
+fn reach(v: &Value, l: &Look) -> Option<El> {
+    let ssh = v.get("ssh").filter(|x| x.is_object())?;
+    let on = ssh.get("running") == Some(&Value::Bool(true));
+    let mark = |on: bool, yes: &str, no: &str| {
+        let c = if on { l.t.fin } else { l.t.mut_ };
+        row()
+            .gap(7.0)
+            .center_y()
+            .child(rune::el().size(7.0, 7.0).radius(3.5).fill(c))
+            .child(super::parts::note(if on { yes } else { no }, l))
+    };
+    let how = match s(v, "os") {
+        "darwin" => "Turn on Remote Login in System Settings, General, Sharing",
+        "windows" => "Turn on OpenSSH Server in Settings, Optional features",
+        _ => "Install and start an SSH server (openssh-server)",
+    };
+    let mut rows = Vec::new();
+    let to = s(v, "target").to_owned();
+    if on && !to.is_empty() {
+        let port = ssh.get("port").and_then(Value::as_u64).filter(|p| *p != 22).map_or_else(String::new, |p| format!(", port {p}"));
+        let copy = to.clone();
+        let copy = button("copy-reach", "Copy", false, l)
+            .on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(copy.clone(), "its address", tx));
+        rows.push(line(
+            "reach-ssh",
+            Some(ic(&icons::PC, 20.0, l.t.mut_)),
+            &to,
+            &format!("Its address for SSH{port}"),
+            vec![mark(true, "Answers", ""), copy],
+            l,
+        ));
+    } else {
+        rows.push(line("reach-ssh", Some(ic(&icons::PC, 20.0, l.t.mut_)), "SSH is off here", how, vec![mark(false, "", "Off")], l));
+    }
+    if v.pointer("/tailscale/installed") == Some(&Value::Bool(true)) {
+        let up = v.pointer("/tailscale/running") == Some(&Value::Bool(true));
+        let name = ["name", "dns", "ip"].iter().find_map(|k| v.pointer(&format!("/tailscale/{k}")).and_then(Value::as_str)).unwrap_or("");
+        rows.push(line("reach-tail", Some(ic(&icons::CLOUD, 20.0, l.t.mut_)), "Tailscale", name, vec![mark(up, "On", "Off")], l));
+    }
+    Some(part("Reaching this one", Vec::new(), rows, l))
 }
 
 fn stand(m: &Value, l: &Look) -> (String, rune::Color) {

@@ -215,6 +215,48 @@ fn side_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
 /// A task in hand, over the list.
 struct Held(String);
 
+/// A project in hand.
+struct HeldProject(String);
+
+/// A project's heading you can drag over another's: it lands above it going up, below it going down.
+fn moves_project(app: &App, id: &str, h: f32, r: El, l: &Look) -> El {
+    let (me, name, on, over, to) = (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned());
+    let (ink, bg, line, w) = (l.t.ink, l.t.up, l.t.line, l.side - 24.0);
+    let below = |s: &App, moved: &str, on: &str| {
+        let at = |x: &str| s.side.iter().position(|y| matches!(y, Side::Project(p) if p == x));
+        at(moved) < at(on)
+    };
+    let mut r = r
+        .draggable(move |_: &App| Some(rune::DragPayload::new(HeldProject(me.clone()))))
+        .drag_preview(move |_: &App| {
+            row()
+                .w(w)
+                .h(28.0)
+                .px(10.0)
+                .center_y()
+                .radius(8.0)
+                .fill(bg)
+                .border(1.0, line)
+                .child(text(name.clone()).font(theme::SMALL_B).color(ink).truncate())
+        })
+        .accepts_payload(move |_: &App, p: &rune::DragPayload| p.downcast_ref::<HeldProject>().is_some_and(|x| x.0 != on))
+        .on_payload_hover(move |s: &mut App, p: &rune::PayloadHover, _: &mut rune::Tx| {
+            s.over = p.point().map(|_| (format!("in-{over}"), false));
+        })
+        .on_payload_drop(move |s: &mut App, p: &rune::DragPayload, _: rune::PointerEvent, _: &mut rune::Tx| {
+            s.over = None;
+            if let Some(x) = p.downcast_ref::<HeldProject>() {
+                let after = below(s, &x.0, &to);
+                s.land_project(&x.0, &to, after);
+            }
+        })
+        .on_payload_drag_end(|s: &mut App, _: rune::PayloadDragOutcome, _: &mut rune::Tx| s.over = None);
+    if app.over.as_ref().is_some_and(|x| x.0 == format!("in-{id}")) {
+        r = r.child(el().key("lands").absolute(6.0, h - 28.0).w(l.side - 28.0).h(28.0).radius(8.0).border(1.5, l.t.run));
+    }
+    r
+}
+
 /// A row you can drag to another place in its list, with a line where it would land.
 fn moves(app: &App, id: &str, title: &str, h: f32, r: El, l: &Look) -> El {
     let (me, on, over, to, look, title) = (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned(), *l, title.to_owned());
@@ -260,7 +302,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 return row().h(h).px(10.0).pb(5.0).items_end().child(name);
             }
             let (add, menu) = (p.clone(), p.clone());
-            row()
+            let r = row()
                 .key(format!("in-{p}"))
                 .w_full()
                 .h(h)
@@ -275,7 +317,8 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                         .size(24.0, 24.0)
                         .group_opacity(0.0, 1.0)
                         .on_press(move |s: &mut App, tx: &mut rune::Tx| s.new_in(&add, tx)),
-                )
+                );
+            if l.phone { r } else { moves_project(app, p, h, r, l) }
         }
         Some(Side::Task(id)) => {
             let Some(t) = app.task(id) else { return el().h(h) };

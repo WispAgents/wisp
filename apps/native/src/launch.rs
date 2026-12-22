@@ -79,6 +79,10 @@ pub struct Past {
     pub versus: BTreeMap<String, i64>,
     /// the notes about other tasks on the same files, put away, by task and what they said
     pub passed: BTreeMap<String, String>,
+    /// the project made ready while you write
+    pub warm: crate::reach::Warm,
+    /// how a long list on a page is shown, by the page
+    pub views: BTreeMap<&'static str, String>,
 }
 
 /// What was sent last, to put back whole if it's refused.

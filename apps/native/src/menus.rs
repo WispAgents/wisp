@@ -65,13 +65,18 @@ impl App {
     /// Whether the next task's place is the computer this window is on.
     #[must_use]
     pub fn is_here_now(&self) -> bool {
-        !matches!(self.place, crate::compose::Place::Far(_))
-            && ["//127.0.0.1", "//localhost", "//[::1]"].iter().any(|h| self.here.url.contains(h))
+        !matches!(self.place, crate::compose::Place::Far(_)) && self.is_local()
+    }
+
+    /// Whether the wisp this window shows runs on this computer.
+    #[must_use]
+    pub fn is_local(&self) -> bool {
+        ["//127.0.0.1", "//localhost", "//[::1]"].iter().any(|h| self.here.url.contains(h))
     }
 
     /// Whether this task's files are on the computer this window is on.
     pub fn is_here(&self, task: &str) -> bool {
-        self.machine_of(task).is_none() && ["//127.0.0.1", "//localhost", "//[::1]"].iter().any(|h| self.here.url.contains(h))
+        self.machine_of(task).is_none() && self.is_local()
     }
 
     /// Where a task can be opened.
@@ -179,7 +184,7 @@ impl App {
             if let Some(name) = self.editor() {
                 m = m.item(item("editor", format!("Open in {name}")));
             }
-            m = m.item(item("folder", "Show its folder"));
+            m = m.item(item("folder", "Show its folder")).item(item("prompt-there", "Open a terminal in its folder"));
         }
         m.item(item("browser", "Open in the browser")).separator().item(item("delete", "Delete…").destructive(true))
     }
@@ -261,6 +266,9 @@ impl App {
                 self.on(id).cmd("runtime.resumeCommand", json!({ "id": id }), For::TakeOver(id.to_owned()));
             }
             "folder" => self.reveal(&copy("cwd"), tx),
+            "prompt-there" => {
+                self.on(id).cmd("terminal.app.open", json!({ "cwd": copy("cwd"), "argv": [] }), For::Said(String::new()));
+            }
             "editor" => self.edit_at(&copy("cwd"), 0, tx),
             "browser" => {
                 let _ = tx.open_url(&self.address_of(id));
@@ -563,9 +571,11 @@ impl App {
             .item(item("about", "About them"))
             .item(item("edit", "Edit…"))
             .item(item("face", "Change their face…"))
-            .item(item("share", "Share…"))
-            .separator()
-            .item(item("remove", "Remove…").destructive(true));
+            .item(item("share", "Share…"));
+        // one a recipe brought changes with it until you take them over
+        let brought = m.get("spell").is_some_and(|x| !x.is_null() && x != "");
+        let menu = if brought { menu.item(item("mine", "Make them yours")) } else { menu };
+        let menu = menu.separator().item(item("remove", "Remove…").destructive(true));
         let id = id.to_owned();
         tx.popup_menu(menu, at, move |s: &mut Self, picked, tx| match picked {
             Some("job") => {
@@ -580,6 +590,7 @@ impl App {
                 s.about = true;
             }
             Some("look") => s.check_in(&id),
+            Some("mine") => s.act("crew.detach", json!({ "id": id }), "They're yours now", &[]),
             Some("share") => s.give_away(std::slice::from_ref(&id), tx),
             Some("remove") => s.ask = Some(Ask::Remove(id.clone())),
             _ => {}

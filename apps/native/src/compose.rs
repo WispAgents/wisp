@@ -269,6 +269,15 @@ impl App {
         if let Some(g) = goal {
             a["goal"] = self.goal_with(&g);
         }
+        if let Some(path) = self.to_set_up() {
+            self.set_up_then(&path, text, a, files);
+            return true;
+        }
+        self.go_new(text, a, files)
+    }
+
+    /// The rest of a new task: where it goes, and when.
+    pub fn go_new(&mut self, text: &str, mut a: Value, files: &[Value]) -> bool {
         if let Place::Sandbox(to) = self.place.clone() {
             if !files.is_empty() || self.team_rows().is_some() {
                 self.say("A sandbox can't take files or helpers from here yet".to_owned());

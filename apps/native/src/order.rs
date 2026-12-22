@@ -23,7 +23,44 @@ pub fn put(order: &[String], ids: &[String], moved: &str, before: Option<&str>) 
     others(&order[..first]).into_iter().chain(head).chain(others(&order[first..])).collect()
 }
 
+/// The setting that keeps the order of your projects.
+pub const PROJECTS: &str = "runtime.projectOrder";
+
 impl App {
+    /// Your projects as you put them; the ones you never moved come after, by name.
+    pub fn order_projects(&mut self) {
+        let kept = self.conf(PROJECTS).clone();
+        let rank: Vec<&str> = kept.as_array().into_iter().flatten().filter_map(serde_json::Value::as_str).collect();
+        let at = |id: &str| rank.iter().position(|x| *x == id).unwrap_or(usize::MAX);
+        self.tasks.projects.list.sort_by(|a, b| at(&a.id).cmp(&at(&b.id)).then_with(|| a.id.cmp(&b.id)));
+    }
+
+    fn keep_projects(&mut self, order: &[String]) {
+        let v = json!(order);
+        self.link.cmd("settings.set", json!({ "key": PROJECTS, "value": v }), For::Quiet);
+        self.conf.insert(PROJECTS.to_owned(), json!({ "value": v }));
+        self.arrange();
+    }
+
+    /// Lands a project before or after that one.
+    pub fn land_project(&mut self, moved: &str, on: &str, after: bool) {
+        let mut ids: Vec<String> = self.tasks.projects.list.iter().map(|p| p.id.clone()).filter(|x| x != moved).collect();
+        let Some(i) = ids.iter().position(|x| x == on) else { return };
+        ids.insert(i + usize::from(after), moved.to_owned());
+        self.keep_projects(&ids);
+    }
+
+    /// The project shown above or below this one in the sidebar.
+    #[must_use]
+    pub fn project_by(&self, id: &str, down: bool) -> Option<String> {
+        let mine = |p: &&String| self.tasks.projects.list.iter().any(|x| x.id == **p);
+        let shown: Vec<&String> =
+            self.side.iter().filter_map(|x| if let Side::Project(p) = x { Some(p) } else { None }).filter(mine).collect();
+        let i = shown.iter().position(|x| *x == id)?;
+        let at = if down { i + 1 } else { i.checked_sub(1)? };
+        shown.get(at).map(|x| (*x).clone())
+    }
+
     /// The tasks under the same heading as this one, as they're shown.
     fn beside_it(&self, id: &str) -> Vec<String> {
         let mut list = Vec::new();

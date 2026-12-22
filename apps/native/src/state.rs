@@ -60,6 +60,8 @@ pub enum Page {
     Scheduled,
     /// the runs of one job, side by side
     Versus(String),
+    /// a workflow's run from the inside: its task, and the run
+    Trace(String, String),
     Later,
     Settled,
     /// what agents did in a project, as its repo keeps it, and one of those tasks
@@ -321,6 +323,9 @@ pub struct App {
     pub visit: Option<String>,
     /// the task you were on before this page
     pub before: Option<String>,
+    /// the tasks you were on, the newest first, and the list ⌃Tab steps through
+    pub visited: Vec<String>,
+    pub flip: Option<crate::flip::Flip>,
     /// the settings being typed into
     pub typing: BTreeMap<String, TextEdit>,
     pub issues: Vec<Value>,
@@ -376,6 +381,7 @@ pub struct App {
     pub files: BTreeMap<String, Vec<File>>,
     pub files_made: u64,
     pub extra: Extra,
+    pub trace: crate::trace::Trace,
     pub past: crate::launch::Past,
     /// where the next task runs
     pub place: Place,
@@ -628,6 +634,9 @@ impl App {
             files: BTreeMap::new(),
             files_made: 0,
             extra: Extra::default(),
+            visited: Vec::new(),
+            flip: None,
+            trace: crate::trace::Trace::default(),
             past: crate::launch::Past::default(),
             place: Place::Here,
             opened: BTreeSet::new(),
@@ -721,13 +730,6 @@ impl App {
         Some(self.drafts.entry(k).or_insert_with(|| TextEdit::new("")))
     }
 
-    /// Back to the task before this one, and there again.
-    pub fn last_task(&mut self) {
-        if let Some(id) = self.before.clone().filter(|id| self.task(id).is_some()) {
-            self.go(Page::Task(id));
-        }
-    }
-
     pub fn go(&mut self, page: Page) {
         if self.page == page {
             self.drawer = false;
@@ -735,6 +737,9 @@ impl App {
         }
         if let Page::Task(id) = &self.page {
             self.before = Some(id.clone());
+        }
+        if let Page::Task(id) = &page {
+            crate::flip::visit(&mut self.visited, id);
         }
         self.leave_beside();
         self.unfollow();
@@ -802,6 +807,7 @@ impl App {
         self.page = page;
         self.past.versus.clear();
         self.read_runs();
+        self.read_trace();
         self.look_watch();
         self.keep();
     }
@@ -853,7 +859,8 @@ impl App {
         if self.page == Page::Home {
             self.look_spare();
         }
-        self.hear(news) || far || web || old
+        let flip = self.flip_waited();
+        self.hear(news) || far || web || old || flip
     }
 
     pub fn hear(&mut self, news: Vec<News>) -> bool {
@@ -943,6 +950,7 @@ impl App {
             }
         }
         self.read_runs();
+        self.read_trace();
         self.read_turns();
         self.read_ends();
         self.read_ways_out();
@@ -1251,6 +1259,7 @@ impl App {
 
     /// The sections and the sidebar's lines: settled, archived and For later tasks have no line in it.
     pub fn arrange(&mut self) {
+        self.order_projects();
         let mut by: BTreeMap<Section, Vec<String>> = BTreeMap::new();
         let mut projects: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut pinned: Vec<String> = Vec::new();
@@ -1271,6 +1280,11 @@ impl App {
                 ids.sort_by_key(|id| rank.get(id.as_str()).copied().unwrap_or(usize::MAX));
             }
         }
+        let mut projects: Vec<(String, Vec<String>)> = projects.into_iter().collect();
+        let at: std::collections::HashMap<&str, usize> =
+            self.tasks.projects.list.iter().enumerate().map(|(i, p)| (p.id.as_str(), i)).collect();
+        // your own order, with what's in no project first
+        projects.sort_by_key(|(p, _)| at.get(p.as_str()).map_or((p != "No project", usize::MAX), |i| (true, *i)));
         let pinned = (!pinned.is_empty()).then(|| ("Pinned".to_owned(), pinned));
         self.side = pinned
             .into_iter()

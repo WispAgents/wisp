@@ -77,7 +77,11 @@ pub async fn ask(st: &Arc<State>, a: AskArgs, now: i64) -> Result<Asked> {
     store::put(&st.store, req.clone()).await.map_err(|e| db(&e))?;
     if let Ok(n) = wisp_kernel::services::notify(&st.ctx) {
         let body = format!("The agent asks for {}: {}", req.name, req.reason);
-        n.notice("toast", json!({ "kind": "secrets.asked", "message": body, "title": "A task asks for a secret", "body": body, "task": req.task_id }), None);
+        n.notice(
+            "toast",
+            json!({ "kind": "secrets.asked", "message": body, "title": "A task asks for a secret", "body": body, "task": req.task_id }),
+            None,
+        );
     }
     Ok(Asked { id: req.id })
 }

@@ -34,6 +34,10 @@ pub enum To {
     Project(String),
     /// something of My Stuff
     Thing(String),
+    /// what you saved to run again: a prompt, a workflow, a factory
+    Recipe(String),
+    Flow(String),
+    Factory(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,7 +103,7 @@ fn scattered(q: &str, title: &str) -> bool {
 }
 
 /// Every word typed is somewhere in it, whatever the case.
-fn has(words: &[String], title: &str) -> bool {
+pub fn has(words: &[String], title: &str) -> bool {
     let t = title.to_lowercase();
     words.iter().all(|w| t.contains(w.as_str()))
 }
@@ -109,6 +113,7 @@ impl App {
         self.find = Some(Find::default());
         self.pop = None;
         self.drawer = false;
+        self.ask_saved();
         self.look_up();
         tx.focus_when_shown("find-in", true);
     }
@@ -158,6 +163,7 @@ impl App {
         hits.extend(self.tasks_by(room, &typed, |t| words.iter().all(|w| self.about(t, w))));
         if !words.is_empty() {
             hits.extend(self.done_by(&words));
+            hits.extend(self.saved_by(&words));
         }
         for h in f.made.iter().chain(&f.said) {
             if !words.is_empty() && !hits.iter().any(|x| x.to == h.to) {
@@ -197,7 +203,7 @@ impl App {
         found.sort_by_cached_key(|x| rank(x.1));
         let one = |(id, t): (&String, &Value)| Hit {
             to: To::Page(Page::Task(id.clone())),
-            title: s(t, "title").to_owned(),
+            title: crate::plain::step(s(t, "title")).unwrap_or_else(|| s(t, "title").to_owned()),
             under: self.project(t),
         };
         found.into_iter().take(room).map(one).collect()
@@ -311,6 +317,9 @@ impl App {
                 self.go(Page::Stuff);
                 self.open_thing(&id);
             }
+            To::Recipe(name) => self.run_recipe(&name, tx),
+            To::Flow(name) => self.run_flow(&name, tx),
+            To::Factory(name) => self.run_factory(&name, tx),
             To::Does(what) => self.does(what, tx),
         }
     }

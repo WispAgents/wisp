@@ -47,6 +47,15 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     let v = app.got("trees");
     let (mut items, mut left) = (list(v, "items"), list(v, "leftovers"));
     items.sort_by_key(|x| std::cmp::Reverse(x.get("usedAt").and_then(Value::as_i64)));
+    let by = app.past.views.get("trees").map_or("new", String::as_str);
+    if by == "big" {
+        items.sort_by(|a, b| bytes(b, "size").unwrap_or(0.0).total_cmp(&bytes(a, "size").unwrap_or(0.0)));
+    }
+    let every = items.len();
+    if by == "own" {
+        // work that's nowhere else: not pushed, not merged, not committed
+        items.retain(|x| x.get("only").and_then(Value::as_i64).unwrap_or(0) > 0 || s(x, "status") == "dirty");
+    }
     left.sort_by(|a, b| bytes(b, "size").unwrap_or(0.0).total_cmp(&bytes(a, "size").unwrap_or(0.0)));
     let mut says = Vec::new();
     if let Some(x) = bytes(v, "size").filter(|x| *x > 0.0) {
@@ -91,8 +100,15 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         out.push(part("Left by another tool", Vec::new(), offers, l));
     }
     out.extend(["New tasks", "Cleaning up"].iter().filter_map(|g| super::settings::group_of(app, g, l)));
-    let rows = if items.is_empty() { vec![quiet("No task has one now.", l)] } else { items.into_iter().map(|x| item(x, l)).collect() };
-    out.push(part("On disk", Vec::new(), few(app, "trees", rows, 8, l), l));
+    let none = if every == 0 { "No task has one now." } else { "None holds work that's only here." };
+    let ways = [("new", "Newest"), ("big", "Biggest"), ("own", "With work only here")].map(|(a, b)| (a.to_owned(), b.to_owned()));
+    let ways = (every > 1).then(|| {
+        super::settings::segments("trees-by", &ways, by, l, |s: &mut App, v| {
+            s.past.views.insert("trees", v.to_owned());
+        })
+    });
+    let rows = if items.is_empty() { vec![quiet(none, l)] } else { items.into_iter().map(|x| item(x, l)).collect() };
+    out.push(part("On disk", ways.into_iter().collect(), few(app, "trees", rows, 8, l), l));
     if !left.is_empty() {
         let n = left.len();
         let rows = left.into_iter().map(|x| leftover(x, l)).collect();

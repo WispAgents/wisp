@@ -63,11 +63,19 @@ impl App {
             .item(PopupItem::new("folder", "Show its folder"))
             .item(PopupItem::new("copy", "Copy its path"))
             .separator()
+            .item(PopupItem::new("up", "Move up").enabled(self.project_by(name, false).is_some()))
+            .item(PopupItem::new("down", "Move down").enabled(self.project_by(name, true).is_some()))
+            .separator()
             .item(PopupItem::new("remove", "Remove from wisp\u{2026}").destructive(true));
         tx.popup_menu(m, at, move |s: &mut Self, picked, tx| {
             let path = s.projects().list.iter().find(|p| p.id == me).map_or_else(String::new, |p| p.path.clone());
             match picked {
                 Some("new") => s.new_in(&me, tx),
+                Some(way @ ("up" | "down")) => {
+                    if let Some(on) = s.project_by(&me, way == "down") {
+                        s.land_project(&me, &on, way == "down");
+                    }
+                }
                 Some("edit") => s.edit_project(&me, tx),
                 Some("repo") => s.go(crate::state::Page::Repo(me)),
                 Some("folder") => s.reveal(&path, tx),

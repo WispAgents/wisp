@@ -46,6 +46,7 @@ pub fn to_merge(t: &Value) -> Option<Item> {
 pub fn needs(app: &App) -> Vec<(&String, &Value)> {
     let of = |sec: Section| app.list(sec).iter().filter_map(|id| Some((id, app.task(id)?)));
     of(Section::NeedsYou)
+        .filter(|(_, t)| !halted_by_you(t) || cut(t) || to_merge(t).is_some())
         .filter(|(_, t)| s(t, "state") != "review" || stuck(t) || to_merge(t).is_some())
         .chain(of(Section::Scheduled).filter(|(_, t)| to_merge(t).is_some()))
         .collect()
@@ -64,8 +65,14 @@ pub fn cut(t: &Value) -> bool {
 }
 
 /// The finished ones you stopped yourself.
-fn halted_by_you(t: &Value) -> bool {
-    wisp_view::sections::truthy(t, "stopped")
+#[must_use]
+pub fn halted_by_you(t: &Value) -> bool {
+    wisp_view::sections::truthy(t, "stopped") || (s(t, "state") == "error" && last_run(t).is_some_and(|r| s(r, "state") == "stopped"))
+}
+
+/// The workflow's run this task stands for, the last one.
+fn last_run(t: &Value) -> Option<&Value> {
+    t.get("workflowRuns")?.as_array()?.last()
 }
 
 pub fn view(app: &App, l: &Look) -> El {
@@ -440,6 +447,15 @@ pub fn asks(t: &Value) -> String {
         return crate::plain::plain(q).trim_end().to_owned();
     }
     let why = first_line(s(t, "preview"));
+    if let Some(r) = last_run(t).filter(|r| why.is_empty() && s(r, "state") == "failed") {
+        let bad = r.get("steps").and_then(Value::as_array).into_iter().flatten().filter(|x| s(x, "state") == "failed");
+        let bad: Vec<String> = bad.map(super::runs::step_name).collect();
+        return match &bad[..] {
+            [] => format!("{} failed.", s(r, "workflow")),
+            [one] => format!("{one} failed."),
+            more => format!("{} steps failed, {} first.", more.len(), more[0]),
+        };
+    }
     if why.is_empty() && s(t, "state") == "error" { "It stopped with an error.".to_owned() } else { why }
 }
 
@@ -469,7 +485,11 @@ pub fn halted(app: &App, t: &Value) -> Option<String> {
 /// A task that needs you, big enough to read, with what you can say right there.
 pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let ready = to_merge(t);
-    let said = ready.as_ref().map_or_else(|| halted(app, t).unwrap_or_else(|| asks(t)), |i| format!("#{} is ready to merge", i.number));
+    // another computer's wisp says "this computer" of itself
+    let there =
+        |x: String| if app.machine_of(id).is_some() { x.replace("on this computer", &crate::plain::on(&app.where_is(id))) } else { x };
+    let said =
+        ready.as_ref().map_or_else(|| there(halted(app, t).unwrap_or_else(|| asks(t))), |i| format!("#{} is ready to merge", i.number));
     let secret = app.wants.get(id).filter(|_| ready.is_none());
     let said = secret.map_or(said, |r| format!("{} asks for {}", app.named(s(t, "agent"), "").0, s(r, "name")));
     let go = id.to_owned();
@@ -545,6 +565,9 @@ pub fn way_on(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
                 s.edit_goal(&g, tx);
             }),
         ]
+    } else if let Some(r) = last_run(t).filter(|r| s(r, "state") == "failed") {
+        let run = s(r, "id").to_owned();
+        vec![b("see", "See how it went", true).on_press(move |s: &mut App| s.go(Page::Trace(me.clone(), run.clone())))]
     } else if !stuck(t) || s(t, "status") == "held" || !s(t, "question").is_empty() {
         return None;
     } else if cut(t) {

@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use rune::Tx;
-use serde_json::json;
+use serde_json::{Value, json};
 use wisp_view::model::s;
 
 use crate::link::For;
@@ -36,6 +36,7 @@ const ON_NEW: [(&str, &str); 8] = [
 const AT_ONCE: [&str; 2] = ["/compact", "/login"];
 /// The prompts you saved, as the automations page reads them.
 const RECIPES: &str = "recipes";
+const GOALS: &str = "goals-named";
 /// How many it offers at once.
 const MOST: usize = 8;
 
@@ -189,10 +190,18 @@ impl App {
             }
         }
         self.look_for_link();
+        self.warm();
         self.suggest = None;
         let key = self.draft_key().to_owned();
         let Some(d) = self.drafts.get(&key) else { return };
         let Some(before) = d.text.get(..d.focus.min(d.text.len())) else { return };
+        if let Some(q) = before.strip_prefix("/goal ").map(str::to_owned) {
+            let items = self.goals_by(&q);
+            if !items.is_empty() {
+                self.suggest = Some(Suggest { start: 0, at: 0, items });
+            }
+            return;
+        }
         let Some((mark, start, q)) = typed(before) else { return };
         let (q, start) = (q.to_owned(), start);
         let items = if mark == '/' { self.commands(&q) } else { self.named_by(&q) };
@@ -201,10 +210,35 @@ impl App {
         }
     }
 
+    /// The goals you gave a name (`goals:` in a file), by it or by their words: the wisp knows one by its name alone.
+    fn goals_by(&self, q: &str) -> Vec<Item> {
+        let low = q.trim().to_lowercase();
+        let all: Vec<&Value> = self.got(GOALS).as_array().into_iter().flatten().filter(|g| !s(g, "name").is_empty()).collect();
+        if all.iter().any(|g| s(g, "name").to_lowercase() == low) {
+            return Vec::new();
+        }
+        let mut got: Vec<(bool, &Value)> = all
+            .into_iter()
+            .map(|g| (!s(g, "name").to_lowercase().starts_with(&low), g))
+            .filter(|(far, g)| !far || (!low.is_empty() && format!("{}\n{}", s(g, "name"), s(g, "text")).to_lowercase().contains(&low)))
+            .collect();
+        got.sort_by_key(|(far, g)| (*far, s(g, "name").to_lowercase()));
+        got.into_iter()
+            .take(MOST)
+            .map(|(_, g)| Item {
+                label: s(g, "name").to_owned(),
+                detail: crate::ui::home::first_line(s(g, "text")),
+                insert: format!("/goal {}", s(g, "name")),
+                link: String::new(),
+            })
+            .collect()
+    }
+
     /// The commands, then the prompts you saved, by their names.
     fn commands(&mut self, q: &str) -> Vec<Item> {
         if q.is_empty() || !self.reads.contains_key(RECIPES) {
             self.read(RECIPES, "automations.tasks", json!({}));
+            self.read(GOALS, "goal.declared", json!({}));
         }
         let list: &[(&str, &str)] = if self.starts() { &ON_NEW } else { &ON_TASK };
         let low = q.to_lowercase();
@@ -332,6 +366,11 @@ impl App {
             ("goal", _) => {
                 self.extra.goal = Some(rune::TextEdit::new(&words));
                 self.clear_box();
+                if words.is_empty() {
+                    self.pop = Some(crate::state::Pop::Goal);
+                    self.ask_judges();
+                    tx.focus_when_shown("goal-in", true);
+                }
                 if !self.starts() && !words.is_empty() {
                     self.on(&id).cmd("goal.set", json!({ "id": id, "text": words, "kick": true }), For::Other);
                     self.extra.goal = None;

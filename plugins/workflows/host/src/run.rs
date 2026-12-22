@@ -985,7 +985,7 @@ fn check_pause(name: &str, spec: &WorkflowSpec, pause: &[String]) -> Result<()> 
 }
 
 /// `workflows.run`, or a rerun (`seed`: the run made from an earlier one, its kept steps done, and a title's words
-/// for its task: `rerun of … from …`).
+/// for its task: `again from …`).
 pub(crate) async fn start_with(ctx: &Ctx, call: &Call, st: &Arc<State>, a: RunArgs, seed: Option<(Run, String)>) -> Result<Started> {
     let store = ctx.service::<Store>()?;
     let (name, mut spec) = resolve(&store, &a).await?;
