@@ -39,8 +39,11 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     } else {
         format!("{} / {}", app.project(t), s(t, "branch"))
     };
-    let feed = feed(app, id, work::goal(app, id, t, l), l);
     let room = l.width - l.side;
+    // what the panel takes isn't there for a picture or your words
+    let taken = if l.phone || app.panel.tab.is_none() || super::panel::wide(app, room) { 0.0 } else { super::panel::width(app, room) };
+    let look = Look { width: l.width - taken, ..*l };
+    let feed = feed(app, id, work::goal(app, id, t, &look), &look);
     let tight = tight(app, l);
     let mut head = header(
         Some(s(t, "title")),
@@ -241,11 +244,12 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         acts.push(
             icon_button(&format!("later-{id}"), &icons::LATER, "For later", l).on_press(move |s: &mut App| s.back = Some(other.clone())),
         );
-        acts.push(icon_button("settle", &icons::CHECK, "Settle", l).on_press(move |s: &mut App| s.settle(&idv)));
+        acts.push(icon_button("settle", &icons::SETTLED, "Settle", l).on_press(move |s: &mut App| s.settle(&idv)));
     } else if working {
         acts.push(button("stop", "Stop", false, l).on_press(move |s: &mut App| s.ask_stop(&idv)));
     } else if let Some(name) = can_ship(t) {
-        acts.push(button("ship-it", &name, true, l).on_press(App::ship_sheet));
+        // Review has a next step of its own at its foot
+        acts.push(button("ship-it", &name, app.panel.tab != Some(crate::panel::Tab::Review), l).on_press(App::ship_sheet));
     }
     acts
 }
@@ -448,9 +452,9 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
             wrong.push(r);
             continue;
         }
-        c = c.children(fallen(app, id, turn, reducer, &mut wrong, l)).child(row_view(app, id, turn, reducer, r, 0, l));
+        c = c.children(fallen(app, turn, reducer, &mut wrong, l)).child(row_view(app, turn, reducer, r, 0, l));
     }
-    c = c.children(fallen(app, id, turn, reducer, &mut wrong, l));
+    c = c.children(fallen(app, turn, reducer, &mut wrong, l));
     c = c.children(super::vault::answered(app, id, turn, l));
     // a program you stopped has only its own end to tell, and that's said under it
     let only_ended = turn.status == "stopped" && crate::plain::plain(&turn.answer) == crate::plain::STOPPED;
@@ -554,11 +558,9 @@ fn long(words: &str, w: f32) -> usize {
     words.lines().map(|x| x.chars().count().div_ceil(fits).max(1)).sum()
 }
 
-/// The widest your words get: most of the column, or of what an open panel leaves of it.
-fn bubble(app: &App, id: &str, l: &Look) -> f32 {
-    let side = app.beside.as_ref().is_some_and(|b| b.t.task == id);
-    let panel = if l.phone || side || app.panel.tab.is_none() { 0.0 } else { super::panel::width(app, l.width - l.side) };
-    (l.col * 0.84).min((l.width - l.side - panel - 48.0) * 0.9)
+/// The widest your words get: most of the column, or of the room there is.
+fn bubble(l: &Look) -> f32 {
+    (l.col * 0.84).min((l.width - l.side - 48.0) * 0.9)
 }
 
 fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
@@ -584,7 +586,7 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let from = from.map(|x| super::words("from", format!("Goes on from \"{}\", with what was said there", x.1), theme::SMALL, l.t.mut_));
     let said = text(words.to_owned()).font(theme::BODY).color(l.t.ink).wrap_anywhere().selectable(true);
     let said = crate::seek::plain(words, l.t.dark).into_iter().fold(said, El::text_highlight);
-    let most = bubble(app, id, l);
+    let most = bubble(l);
     // a very long one opens at a press, so what you asked never hides the answer
     let long = (long(words, most - 32.0) > 18).then(|| format!("asked:{}", turn.id));
     let whole = long.as_ref().is_none_or(|k| app.longer.contains(k));
@@ -673,7 +675,7 @@ pub fn prose(key: &str, words: &str, streaming: bool, l: &Look) -> El {
     )
 }
 
-fn row_view(app: &App, id: &str, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &Look) -> El {
+fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &Look) -> El {
     let Some(w) = said(reducer, r, turn.took) else { return el().key(format!("none-{}", r.id)) };
     match w.mark {
         Mark::Prose if turn.status == "stopped" && crate::plain::plain(&w.text) == crate::plain::STOPPED => {
@@ -683,25 +685,16 @@ fn row_view(app: &App, id: &str, turn: &Turn, reducer: &Reducer, r: &Row, depth:
         // a question the next one took the place of was answered by nobody
         Mark::Reply if w.text.starts_with("Replaced by a newer question") => return el().key(format!("r-{}", r.id)),
         Mark::Reply => {
-            return el()
-                .key(format!("r-{}", r.id))
-                .self_end()
-                .max_w(bubble(app, id, l))
-                .mt(8.0)
-                .px(16.0)
-                .py(10.0)
-                .radius(16.0)
-                .fill(l.t.up)
-                .child(
-                    // yours by where it stands: the words that say so are for those who only read
-                    text(w.text.strip_prefix("You added: ").unwrap_or(&w.text).to_owned())
-                        .font(theme::BODY)
-                        .color(l.t.ink)
-                        .wrap_anywhere()
-                        .selectable(true)
-                        .shrink()
-                        .min_w(0.0),
-                );
+            return el().key(format!("r-{}", r.id)).self_end().max_w(bubble(l)).mt(8.0).px(16.0).py(10.0).radius(16.0).fill(l.t.up).child(
+                // yours by where it stands: the words that say so are for those who only read
+                text(w.text.strip_prefix("You added: ").unwrap_or(&w.text).to_owned())
+                    .font(theme::BODY)
+                    .color(l.t.ink)
+                    .wrap_anywhere()
+                    .selectable(true)
+                    .shrink()
+                    .min_w(0.0),
+            );
         }
         _ => {}
     }
@@ -750,12 +743,12 @@ fn row_view(app: &App, id: &str, turn: &Turn, reducer: &Reducer, r: &Row, depth:
             let mine: BTreeSet<u64> = r.items.iter().copied().collect();
             let every = Prefs { density: Density::Detailed, thinking: true, ..Prefs::default() };
             for x in project(reducer.items().filter(|i| mine.contains(&i.id)), false, &every) {
-                inner = inner.child(row_view(app, id, turn, reducer, &x, depth + 1, l));
+                inner = inner.child(row_view(app, turn, reducer, &x, depth + 1, l));
             }
         }
         inner = inner.children(call.map(|i| ran(app, turn, i, l)));
         for x in &r.children {
-            inner = inner.child(row_view(app, id, turn, reducer, x, depth + 1, l));
+            inner = inner.child(row_view(app, turn, reducer, x, depth + 1, l));
         }
         if let Some(b) = w.body {
             inner = inner.child(text(b).font(theme::ROW).color(l.t.mut_).wrap().w_full().selectable(true));
@@ -853,9 +846,9 @@ fn fell_says(failed: usize, cut: usize) -> String {
 }
 
 /// The failed steps gathered so far: a few as they are, more as one line that opens to them.
-fn fallen(app: &App, id: &str, turn: &Turn, reducer: &Reducer, rows: &mut Vec<&Row>, l: &Look) -> Vec<El> {
+fn fallen(app: &App, turn: &Turn, reducer: &Reducer, rows: &mut Vec<&Row>, l: &Look) -> Vec<El> {
     let rows = std::mem::take(rows);
-    let each = |rows: &[&Row]| rows.iter().map(|r| row_view(app, id, turn, reducer, r, 0, l)).collect::<Vec<_>>();
+    let each = |rows: &[&Row]| rows.iter().map(|r| row_view(app, turn, reducer, r, 0, l)).collect::<Vec<_>>();
     if rows.len() <= FEW {
         return each(&rows);
     }

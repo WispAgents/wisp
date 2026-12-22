@@ -102,9 +102,9 @@ pub fn offers(app: &App, caret: impl FnOnce() -> Option<[f32; 4]>, l: &Look) -> 
                 .radius(6.0)
                 .fill(if i == x.at { l.t.hov } else { rune::Color::TRANSPARENT })
                 .hover_fill(l.t.hov)
-                .child(text(o.label.clone()).font(theme::CODE).color(l.t.ink).truncate().max_w(w - 90.0))
+                .child(text(o.label.clone()).font(theme::CODE).color(l.t.ink).truncate().max_w(w - 26.0).shrink_by(0.0))
                 .child(el().grow(1.0))
-                .child(text(o.detail.clone()).font(theme::SMALL).color(l.t.mut_).truncate().shrink_by(3.0).min_w(0.0))
+                .child(text(o.detail.clone()).font(theme::SMALL).color(l.t.mut_).truncate().shrink().min_w(0.0))
                 .on_press(move |s: &mut App| s.take_fit(i)),
         );
     }

@@ -449,7 +449,7 @@ fn quick(id: &str, l: &Look) -> El {
         .justify_end()
         .group_opacity(0.0, 1.0)
         .child(one(format!("later-{id}"), &icons::LATER, "For later").on_press(move |s: &mut App| s.back = Some(a.clone())))
-        .child(one(format!("settle-{id}"), &icons::CHECK, "Settle").on_press(move |s: &mut App| s.settle(&b)))
+        .child(one(format!("settle-{id}"), &icons::SETTLED, "Settle").on_press(move |s: &mut App| s.settle(&b)))
 }
 
 /// What a stopped task asks, in a line: its question, or why it failed.

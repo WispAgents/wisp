@@ -285,6 +285,11 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// A key with nothing of its own open to take it.
 fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
+    // a field undoes its own words
+    if e.is_command('z') && !e.mods.shift && !typing && s.toast.as_ref().is_some_and(|t| t.undo.is_some()) {
+        s.undo();
+        return true;
+    }
     match &e.key {
         Key::Escape => {
             // a list closed: you were writing
@@ -315,6 +320,7 @@ fn escape(s: &mut App) -> bool {
     match () {
         () if s.zoom.is_some() => s.zoom = None,
         () if s.pop.is_some() => s.close_pop(),
+        () if !s.lens.offers.is_empty() => s.no_offers(),
         () if s.voice.is_some() => s.dictate(),
         () if s.back.is_some() => s.back = None,
         () if s.seek.is_some() => s.end_seek(),

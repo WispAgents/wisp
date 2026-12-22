@@ -405,7 +405,9 @@ fn factory(on: &str, f: &Value, l: &Look) -> El {
     let live = matches!(s(f, "state"), "running" | "waiting");
     let mut bits = vec![said(s(f, "state")).to_owned()];
     if num(f, "round").unwrap_or(0) > 1 {
-        bits.push(format!("round {} of {}", num(f, "round").unwrap_or(0), num(f, "max").unwrap_or(0)));
+        let round = format!("ound {} of {}", num(f, "round").unwrap_or(0), num(f, "max").unwrap_or(0));
+        // a phone has room for one of them, and what waits says so over the box
+        if l.phone { bits = vec![format!("R{round}")] } else { bits.push(format!("r{round}")) }
     }
     let name = if s(f, "name") == "default" { "Factory" } else { s(f, "name") };
     let id = on.to_owned();

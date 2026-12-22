@@ -90,10 +90,18 @@ pub fn view(app: &App, l: &Look) -> El {
         );
     }
     let list = col().key("tasks").grow(1.0).min_h(0.0).w_full().mt(8.0).scroll(rune::ScrollSpec::default()).child(
-        col().w_full().growth(rune::GrowthSpec::default()).virtual_rows(app.side.len(), row_h, side_key, {
-            let l = *l;
-            move |s: &App, i| line(s, i, &l)
-        }),
+        col()
+            .w_full()
+            .growth(rune::GrowthSpec::default())
+            .virtual_rows(app.side.len(), row_h, side_key, {
+                let l = *l;
+                move |s: &App, i| {
+                    let r = line(s, i, &l);
+                    // whose tasks these are stays in sight as they scroll
+                    if matches!(s.side.get(i), Some(Side::Project(_))) { r.fill(l.t.side).sticky_top(0.0) } else { r }
+                }
+            })
+            .virtual_sticky_headers(app.side.iter().enumerate().filter(|x| matches!(x.1, Side::Project(_))).map(|x| x.0)),
     );
     // what's here is what it last said: worth knowing before you act on it
     let lost = match app.conn {
@@ -171,7 +179,7 @@ fn foot(app: &App, row_h: f32, l: &Look) -> El {
     let v = app.got("grid");
     let who = if v.get("signedIn") == Some(&serde_json::Value::Bool(true)) { wisp_view::model::s(v, "handle") } else { "" };
     let who = if who.is_empty() { "Sign in".to_owned() } else { who.to_owned() };
-    let settled = said("go-settled", &icons::CHECK, "Settled".to_owned());
+    let settled = said("go-settled", &icons::SETTLED, "Settled".to_owned());
     let you = said("go-account", &icons::PERSON, who).grow(1.0).min_w(0.0);
     col().w_full().pt(8.0).child(settled.w_full().on_press(|s: &mut App| s.go(Page::Settled))).child(
         row()
@@ -347,6 +355,27 @@ pub fn began(t: &serde_json::Value) -> Option<(&'static Icon, String)> {
     Some((i, if name.is_empty() { format!("Started by a {by}") } else { format!("Started by the {by} {name}") }))
 }
 
+/// How many check-ins stand behind this line, to press.
+fn others(id: &str, n: usize, open: bool, l: &Look) -> El {
+    let (id, says) = (id.to_owned(), if open { "Show one line".to_owned() } else { format!("Show all {n} check-ins") });
+    row()
+        .key("same")
+        .role("button")
+        .label(says.clone())
+        .help(says)
+        .expanded(open)
+        .focusable(true)
+        .h(24.0)
+        .px(4.0)
+        .gap(3.0)
+        .center_y()
+        .radius(6.0)
+        .hover_fill(l.t.line)
+        .child(text(n.to_string()).font(theme::SMALL).color(l.t.mut_))
+        .child(ic(&icons::CHEV, 11.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
+        .on_press(move |s: &mut App| s.fold_same(&id))
+}
+
 fn line(app: &App, i: usize, l: &Look) -> El {
     let h = if l.phone { 46.0 } else { TASK_H };
     match app.side.get(i) {
@@ -420,6 +449,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                         .flatten()
                         .map(|x| super::ic(x.0, 13.0, x.1)),
                 )
+                .children(app.same.get(id).map(|(n, open, _)| others(id, *n, *open, l)))
                 .children(began(t).map(|(i, says)| ic(i, 13.0, l.t.mut_).key("began").label(says.clone()).help(says)))
                 .child(when(t, l));
             if app.page == Page::Task(id.clone()) {

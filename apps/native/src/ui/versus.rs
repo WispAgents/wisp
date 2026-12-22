@@ -80,7 +80,7 @@ fn column(app: &App, t: &Value, turns: &[Value], r: &Run, i: usize, l: &Look) ->
     } else if r.unfinished {
         (l.t.bad, "Didn't finish")
     } else {
-        (l.t.fin, "Ready")
+        (l.t.fin, "Finished")
     };
     let head = row()
         .w_full()
@@ -93,7 +93,7 @@ fn column(app: &App, t: &Value, turns: &[Value], r: &Run, i: usize, l: &Look) ->
         .gap(8.0)
         .center_y()
         .mt(4.0)
-        .child(el().size(7.0, 7.0).radius(3.5).fill(state.0))
+        .child(if r.live || r.unfinished { el().size(7.0, 7.0).radius(3.5).fill(state.0) } else { ic(&crate::icons::CHECK, 13.0, state.0) })
         .child(text(state.1).font(theme::ROW).color(l.t.mut_));
     let (keep, open) = (id.clone(), id.clone());
     let acts = row()

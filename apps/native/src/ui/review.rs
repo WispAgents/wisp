@@ -984,6 +984,9 @@ fn foot(app: &App, id: &str, l: &Look) -> Option<El> {
     } else {
         let by = app.reviewer();
         let (say, acts) = review::foot(&app.facts(&by), app.standing())?;
+        // the buttons beside it say the rest
+        let short = [" not committed", " with no pull request", " not pushed"].iter().find_map(|x| say.strip_suffix(x));
+        let say = short.filter(|_| l.phone).map_or(say.clone(), str::to_owned);
         let mut b = bar(l).child(text(say).font(theme::ROW).color(l.t.mut_).grow(1.0).truncate());
         let last = acts.len().saturating_sub(1);
         for (i, a) in acts.into_iter().enumerate() {

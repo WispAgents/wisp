@@ -247,6 +247,8 @@ pub struct App {
     /// the tasks open before this one, latest last: going back to one shows it at once, then its news
     kept: Vec<(Transcript, Vec<Turn>)>,
     pub agents: Vec<Agent>,
+    /// the check-ins that share a line, by the task that stands for them: how many, whether they show, and their key
+    pub same: std::collections::HashMap<String, (usize, bool, (String, u64))>,
     pub crew: Vec<Value>,
     /// who hands work to whom, by member id
     pub hands: Vec<(String, String)>,
@@ -609,6 +611,7 @@ impl App {
             devices: crate::devices::Devices::default(),
             kids: BTreeMap::new(),
             agents: Vec::new(),
+            same: std::collections::HashMap::new(),
             crew: Vec::new(),
             hands: Vec::new(),
             about: false,
@@ -1364,6 +1367,51 @@ impl App {
         self.link.wake_in(TOAST.as_secs());
     }
 
+    /// A member's check-ins are one line: the one that asks, else the first. The others follow it when it's opened.
+    fn one_line_each(&mut self, project: &str, ids: Vec<String>) -> Vec<String> {
+        let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for id in &ids {
+            if let Some(t) = self.task(id).map(|t| s(t, "title")).filter(|t| t.ends_with(" \u{b7} Check-in")) {
+                by.entry(t.to_owned()).or_default().push(id.clone());
+            }
+        }
+        by.retain(|_, x| x.len() > 1);
+        if by.is_empty() {
+            return ids;
+        }
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            let title = self.task(&id).map_or("", |t| s(t, "title")).to_owned();
+            // its line stands where the first of them was
+            if let Some(all) = by.get_mut(&title) {
+                if all.is_empty() {
+                    continue;
+                }
+                let mut all = std::mem::take(all);
+                if let Some(i) = all.iter().position(|x| self.need.contains(x)) {
+                    let asks = all.remove(i);
+                    all.insert(0, asks);
+                }
+                let key = (format!("same-{project}-{title}"), 0);
+                let open = self.opened.contains(&key);
+                self.same.insert(all[0].clone(), (all.len(), open, key));
+                out.extend(all.into_iter().take(if open { usize::MAX } else { 1 }));
+            } else {
+                out.push(id);
+            }
+        }
+        out
+    }
+
+    /// Shows or puts away the check-ins behind this line.
+    pub fn fold_same(&mut self, id: &str) {
+        let Some((_, _, key)) = self.same.get(id).cloned() else { return };
+        if !self.opened.remove(&key) {
+            self.opened.insert(key);
+        }
+        self.arrange();
+    }
+
     /// The sections and the sidebar's lines: settled, archived and For later tasks have no line in it.
     pub fn arrange(&mut self) {
         // it went from somewhere else while you were being asked
@@ -1403,13 +1451,17 @@ impl App {
         self.need = crate::ui::home::in_need(self);
         self.under.clear();
         self.side.clear();
+        self.same.clear();
         for (p, ids) in pinned.into_iter().chain(projects) {
             let shut = self.folded.contains(&p);
             if shut {
                 self.under.insert(p.clone(), (ids.len(), ids.iter().any(|id| self.need.contains(id))));
             }
-            self.side.push(Side::Project(p));
-            self.side.extend(ids.into_iter().filter(|_| !shut).map(Side::Task));
+            self.side.push(Side::Project(p.clone()));
+            if !shut {
+                let ids = self.one_line_each(&p, ids);
+                self.side.extend(ids.into_iter().map(Side::Task));
+            }
         }
         self.kids.clear();
         for (id, t) in &self.tasks.rows {

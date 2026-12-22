@@ -405,7 +405,7 @@ pub fn away(app: &App, id: &str, l: &Look) -> El {
         .mt(26.0)
         .gap(8.0)
         .child(
-            marked("settle", &icons::CHECK, "Settle", l)
+            marked("settle", &icons::SETTLED, "Settle", l)
                 .child(key_hint(&app.key(crate::keys::Do::Settle), l))
                 .on_press(move |s: &mut App| s.settle(&a)),
         )

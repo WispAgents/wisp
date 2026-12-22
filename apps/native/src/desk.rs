@@ -411,10 +411,18 @@ impl App {
     }
 
     /// Puts the form away unanswered.
+    /// The keyboard goes back to what you were writing when a form closes: the open file, else the message.
+    fn back_to_words(&mut self) {
+        if self.panel.file.is_some() {
+            self.focus = Some("editor");
+        } else {
+            self.popped = true;
+        }
+    }
+
     pub fn shut_sheet(&mut self) {
         let Some(sheet) = self.sheet.take() else { return };
-        // back to the words you were writing, as when a list closes
-        self.popped = true;
+        self.back_to_words();
         if let Some(no) = &sheet.no {
             return no(self);
         }
@@ -457,6 +465,9 @@ impl App {
                 // one that asked the wisp waits for its answer; any other is over
                 if self.sheet.as_ref().is_some_and(|x| !x.busy && x.bad.is_empty() && Rc::ptr_eq(&x.send, &send)) {
                     self.sheet = None;
+                    if self.focus.is_none() {
+                        self.back_to_words();
+                    }
                 }
             }
             Err(e) => s.bad = e,

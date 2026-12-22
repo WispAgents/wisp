@@ -169,10 +169,7 @@ impl App {
         }
         if self.panel.file.as_ref().is_some_and(Opened::changed) {
             let path = path.to_owned();
-            return self.sure("Leave it unsaved?", "What you changed in the file that's open goes.", "Leave it", move |s| {
-                s.panel.file = None;
-                s.edit_file(&path, line);
-            });
+            return self.save_first(move |s| s.edit_file(&path, line));
         }
         self.panel.file = Some(Opened {
             path: path.to_owned(),
@@ -242,7 +239,29 @@ impl App {
         self.then(&id.clone(), "worktrees.source", json!({ "id": id, "path": path }), move |s, r| s.file_read(&path, r));
     }
 
+    /// The open file has changes: they're saved, or left on purpose, before what comes next.
+    fn save_first(&mut self, next: impl Fn(&mut Self) + Send + Sync + 'static) {
+        let next = std::sync::Arc::new(next);
+        let then = next.clone();
+        let name = self.panel.file.as_ref().map_or("", |f| f.path.rsplit('/').next().unwrap_or(&f.path)).to_owned();
+        let ask = crate::desk::Sheet::new("Save what you changed?", "Save", move |s, _| {
+            let next = next.clone();
+            s.save_then(move |s| next(s));
+        });
+        self.sheet = Some(ask.note(format!("{name} has changes that aren't saved.")).also("Leave it unsaved", move |s| {
+            s.sheet = None;
+            s.panel.file = None;
+            then(s);
+        }));
+        self.focus = Some("sheet-go");
+    }
+
     pub fn save_file(&mut self) {
+        self.save_then(|_| {});
+    }
+
+    /// What comes next waits for the save, and doesn't happen when it's refused.
+    fn save_then(&mut self, next: impl Fn(&mut Self) + Send + 'static) {
         let id = self.draft_key().to_owned();
         let Some(f) = self.panel.file.as_mut().filter(|f| f.changed() && !f.busy && f.bad.is_empty()) else { return };
         f.busy = true;
@@ -256,6 +275,7 @@ impl App {
                     f.was = text;
                     wisp_view::model::s(&v, "hash").clone_into(&mut f.hash);
                     s.files_again();
+                    next(s);
                 }
                 Err(e) => s.say(e),
             }
@@ -265,7 +285,7 @@ impl App {
     /// Back to the changes; what isn't saved is asked about.
     pub fn close_file(&mut self) {
         if self.panel.file.as_ref().is_some_and(Opened::changed) {
-            return self.sure("Leave it unsaved?", "What you changed in it goes.", "Leave it", |s| s.panel.file = None);
+            return self.save_first(Self::close_file);
         }
         self.panel.file = None;
     }

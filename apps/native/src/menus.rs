@@ -640,6 +640,20 @@ mod tests {
     }
 
     #[test]
+    fn a_members_check_ins_are_one_line_until_opened() {
+        let one = |id: &str, title: &str, at: i64| json!({ "id": id, "state": "review", "title": title, "updated_at": at });
+        let mut a = app(&[one("a", "Scout \u{b7} Check-in", 5), one("m", "Mine", 4), one("b", "Scout \u{b7} Check-in", 3)]);
+        let shown =
+            |a: &App| a.side.iter().filter_map(|x| if let Side::Task(id) = x { Some(id.clone()) } else { None }).collect::<Vec<_>>();
+        assert_eq!((shown(&a).len(), a.same.len()), (2, 1));
+        let lead = a.same.keys().next().unwrap().clone();
+        a.fold_same(&lead);
+        assert_eq!(shown(&a).len(), 3);
+        a.fold_same(&lead);
+        assert_eq!(shown(&a).len(), 2);
+    }
+
+    #[test]
     fn a_menu_offers_only_what_the_task_can_do_now() {
         let a = app(&[
             json!({ "id": "r", "state": "running", "title": "r", "updated_at": 3 }),

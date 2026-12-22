@@ -45,7 +45,7 @@ pub fn view(app: &App, l: &Look) -> El {
                     || super::mark(l.t.line),
                     |t| {
                         // a settled one has no state to tell
-                        if wisp_view::model::s(t, "state") == "done" { ic(&icons::CHECK, 13.0, l.t.mut_) } else { dot(t, l) }
+                        if wisp_view::model::s(t, "state") == "done" { ic(&icons::SETTLED, 13.0, l.t.mut_) } else { dot(t, l) }
                     },
                 ),
                 To::Page(Page::Member(id)) => app.member(id).map_or_else(el, |m| super::crew::face(m, 18.0)),
@@ -55,7 +55,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 To::Page(Page::Crew) => ic(&icons::CREW, 15.0, l.t.mut_),
                 To::Page(Page::Scheduled) => ic(&icons::CLOCK, 15.0, l.t.mut_),
                 To::Page(Page::Later) => ic(&icons::LATER, 15.0, l.t.mut_),
-                To::Page(Page::Settled) => ic(&icons::CHECK, 15.0, l.t.mut_),
+                To::Page(Page::Settled) => ic(&icons::SETTLED, 15.0, l.t.mut_),
                 To::Page(Page::Stuff) | To::Thing(_) => ic(&icons::STUFF, 15.0, l.t.mut_),
                 To::Recipe(_) | To::Flow(_) | To::Trigger(_) | To::Factory(_) => ic(&icons::PLAY, 15.0, l.t.mut_),
                 To::Project(_) => ic(&icons::FOLDER, 15.0, l.t.mut_),
