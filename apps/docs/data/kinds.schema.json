@@ -1857,7 +1857,7 @@
           "type": "boolean"
         },
         "ship.steward": {
-          "description": "Keep PRs green (Steward), ticked in Ship it by default: the task fixes its PR's failing checks and new review comments, wisp pushes; review also has another vendor's model review each push. Never merges",
+          "description": "Keep PRs green (Steward), ticked in Ship it and on for the PRs your agents open: the task fixes its PR's failing checks and new review comments; review also has another vendor's model review each push. Never merges",
           "enum": [
             "off",
             "fix",
