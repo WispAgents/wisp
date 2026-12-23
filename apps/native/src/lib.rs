@@ -58,6 +58,7 @@ pub mod reach;
 mod remake;
 mod remarks;
 pub mod review;
+pub mod route;
 pub mod saved;
 pub mod seek;
 pub mod sender;
@@ -362,6 +363,8 @@ pub fn app() -> rune::App<App> {
         .titlebar(rune::Titlebar::new(ui::BAR))
         .on_key_capture(on_key)
         .on_modifiers(flip::mods)
+        // Back and Forward in a browser
+        .on_url_change(|s, url, _| s.come_from(url))
         // however it ends: the menu, the Dock, the window's close where that quits, the computer shutting down
         .on_quit(|s, _| {
             s.let_go();
@@ -424,6 +427,7 @@ fn spec() -> AppSpec<App> {
                 s.took_file(tx);
             }
             s.app_here();
+            s.told_address(tx);
             s.go_for_newer(tx);
             bar::obey(s, tx);
             let pressed = s.letter_due(tx);

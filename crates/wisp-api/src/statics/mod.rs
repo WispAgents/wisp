@@ -22,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 use crate::respond::{self, Answer, Encoding, encoding_for};
 use crate::trust::header;
 
-pub use html::{hashed, mime, pages, wants_boot};
+pub use html::{app_folder, hashed, mime, pages, wants_app, wants_boot};
 
 /// Bigger files are streamed with ranges, not held.
 pub const MAX_CACHED: u64 = 4_000_000;
@@ -51,6 +51,8 @@ struct Page {
     build: String,
     normal: Arc<Entry>,
     boot: Arc<Entry>,
+    /// the app itself, where the build brought it (`app.html`, ADR-0229)
+    app: Option<Arc<Entry>>,
 }
 
 pub(crate) fn hash(b: &[u8]) -> String {
@@ -165,7 +167,19 @@ impl StaticFiles {
             let _ = self.queue.send((e.clone(), 11));
             e
         };
-        let page = Arc::new(Page { normal: make(normal, format!("\"{build}\"")), boot: make(boot, format!("\"{build}-boot\"")), build });
+        let app = match self.read(&self.dir.join("app.html")).await {
+            Some(e) => {
+                let text = String::from_utf8_lossy(&e.body).replacen(
+                    "<head>",
+                    &format!("<head>\n<meta name=\"wisp-build\" content=\"{build}\">"),
+                    1,
+                );
+                Some(make(text, format!("\"{build}-app\"")))
+            }
+            None => None,
+        };
+        let page =
+            Arc::new(Page { app, normal: make(normal, format!("\"{build}\"")), boot: make(boot, format!("\"{build}-boot\"")), build });
         *slot = Some((Instant::now(), page.clone()));
         Some(page)
     }
@@ -186,7 +200,7 @@ impl StaticFiles {
             return None;
         }
         let full = self.dir.join(p);
-        (full != self.index()).then_some(full)
+        (full != self.index() && p != Path::new("app.html")).then_some(full)
     }
 
     pub async fn serve(&self, method: &Method, pathname: &str, query: Option<&str>, h: &HeaderMap) -> Answer {
@@ -200,10 +214,15 @@ impl StaticFiles {
         };
         if let (Some(f), Some(e)) = (&file, &entry) {
             let ext = f.extension().and_then(|x| x.to_str()).unwrap_or("");
+            let named = |c: Component<'_>| c.as_os_str().to_str().is_some_and(|n| hashed(n) || app_folder(n));
+            let for_good = f.components().any(|c| c.as_os_str() == "assets") && f.components().rev().take(8).any(named);
+            // too big to compress here: the build left it compressed beside itself (the app's own program, ADR-0229)
+            if for_good && let Some(a) = packed(f, mime(ext), method, h).await {
+                return a;
+            }
             if e.size > MAX_CACHED {
                 return pack::stream_file(f, mime(ext), e.size, method, h).await;
             }
-            let for_good = f.file_name().and_then(|n| n.to_str()).is_some_and(hashed) && f.components().any(|c| c.as_os_str() == "assets");
             return answer(method, h, e, mime(ext), for_good, None);
         }
         // a path with an extension that isn't here is a 404, not the app (a stale chunk must fail loudly);
@@ -224,6 +243,9 @@ impl StaticFiles {
                 &[("cache-control".into(), "no-store".into())],
             );
         };
+        if let Some(app) = page.app.as_ref().filter(|_| wants_app(query, h)) {
+            return answer(method, h, app, mime("html"), false, Some(&format!("{}-app", page.build)));
+        }
         let boot = wants_boot(header(h, "user-agent"), h.contains_key("x-wisp-sw"));
         answer(method, h, if boot { &page.boot } else { &page.normal }, mime("html"), false, Some(&page.build))
     }
@@ -235,6 +257,24 @@ impl StaticFiles {
     pub fn stop(&self) {
         self.stop.cancel();
     }
+}
+
+/// `x-<hash>.wasm.br` beside `x-<hash>.wasm`, for a client that takes it. Its name holds its hash, so it's kept for good.
+async fn packed(file: &Path, content_type: &str, method: &Method, h: &HeaderMap) -> Option<Answer> {
+    if !matches!(encoding_for(h), Some(Encoding::Br)) || h.contains_key("range") {
+        return None;
+    }
+    let mut name = file.as_os_str().to_owned();
+    name.push(".br");
+    let name = PathBuf::from(name);
+    let size = tokio::fs::metadata(&name).await.ok().filter(std::fs::Metadata::is_file)?.len();
+    let mut a = pack::stream_file(&name, content_type, size, method, h).await;
+    let (head, keep) = (a.headers_mut(), http::HeaderValue::from_static);
+    head.insert("content-encoding", keep("br"));
+    head.insert("vary", keep("accept-encoding"));
+    head.insert("cache-control", keep("public, max-age=31536000, immutable"));
+    head.remove("accept-ranges");
+    Some(a)
 }
 
 /// The app's own routes (`@wisp/client` nav-url.ts): their ids may hold dots.

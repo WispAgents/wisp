@@ -57,7 +57,7 @@ getrandom = { version = "0.4", features = ["wasm_js"] }
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["AbortController", "AbortSignal", "Headers", "ReadableStream", "ReadableStreamDefaultReader", "RequestCache", "RequestInit", "Response", "Storage", "Window"] }
+web-sys = { version = "0.3", features = ["AbortController", "AbortSignal", "Headers", "Location", "Navigator", "ReadableStream", "ReadableStreamDefaultReader", "RequestCache", "RequestInit", "Response", "Storage", "Window"] }
 web-time = "1"
 
 [lints.rust]

@@ -1,0 +1,157 @@
+//! Where you are, as an address: what a browser shows in its bar and goes back through, what a shared link opens, what a
+//! phone's notification leads to. The same addresses today's page has (`packages/client/src/nav-url.ts`), and v1's
+//! `#/s/<id>`, which old links and other tools still use.
+
+use crate::settings::{PARTS, Part};
+use crate::state::{App, Page};
+
+/// The address of a page, from the first slash.
+#[must_use]
+pub fn path_of(page: &Page) -> String {
+    let id = |kind: &str, id: &str| format!("/{kind}/{}", safe(id));
+    match page {
+        Page::New | Page::Launch(_) => "/".to_owned(),
+        Page::Task(t) => id("task", t),
+        Page::Crew => "/crew".to_owned(),
+        Page::Member(m) => id("crew", m),
+        Page::Scheduled => "/scheduled".to_owned(),
+        Page::Versus(g) => id("versus", g),
+        Page::Trace(t, r) => format!("{}/{}", id("run", t), safe(r)),
+        Page::Later => "/later".to_owned(),
+        Page::Settled => "/settled".to_owned(),
+        Page::Repo(p) => id("repo", p),
+        Page::Saved(p, t) => format!("{}/{}", id("repo", p), safe(t)),
+        Page::Stuff => "/stuff".to_owned(),
+        Page::App(a) => id("stuff", a),
+        Page::Settings(p) => format!("/settings/{}", word(*p)),
+    }
+}
+
+/// A part of Settings in an address: its name, small and joined.
+fn word(p: Part) -> String {
+    let name = PARTS.iter().flat_map(|g| g.iter()).find(|x| x.0 == p).map_or("general", |x| x.1);
+    name.to_lowercase().replace(' ', "-")
+}
+
+/// The page an address leads to: a whole one, or from its first slash. None: it names nothing here.
+#[must_use]
+pub fn page_of(url: &str) -> Option<Page> {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r.find(['/', '?', '#']).map_or("", |i| &r[i..]));
+    if let Some((_, h)) = rest.split_once("#/s/") {
+        let id = h.split(['?', '/', '&', '#']).next().and_then(plain)?;
+        return Some(Page::Task(id));
+    }
+    let path = rest.split(['?', '#']).next().unwrap_or("");
+    let mut w = path.trim_matches('/').split('/');
+    let (kind, one, two) = (w.next().unwrap_or(""), w.next().map(plain), w.next().map(plain));
+    if w.next().is_some() {
+        return None;
+    }
+    Some(match (kind, one, two) {
+        ("", None, _) => Page::New,
+        ("task" | "s", Some(Some(id)), None) => Page::Task(id),
+        ("crew", None, _) => Page::Crew,
+        ("crew", Some(Some(id)), None) => Page::Member(id),
+        ("scheduled", None, _) => Page::Scheduled,
+        ("later", None, _) => Page::Later,
+        ("settled", None, _) => Page::Settled,
+        ("stuff", None, _) => Page::Stuff,
+        ("stuff", Some(Some(id)), None) => Page::App(id),
+        ("versus", Some(Some(g)), None) => Page::Versus(g),
+        ("run", Some(Some(t)), Some(Some(r))) => Page::Trace(t, r),
+        ("repo", Some(Some(p)), None) => Page::Repo(p),
+        ("repo", Some(Some(p)), Some(Some(t))) => Page::Saved(p, t),
+        ("settings", None, _) => Page::Settings(Part::General),
+        ("settings", Some(Some(at)), None) => {
+            Page::Settings(PARTS.iter().flat_map(|g| g.iter()).find(|x| word(x.0) == at).map_or(Part::General, |x| x.0))
+        }
+        _ => return None,
+    })
+}
+
+/// Any id or folder as one word of an address.
+fn safe(x: &str) -> String {
+    crate::pics::encoded(x).replace('/', "%2F")
+}
+
+/// An address's word as it was before it was made safe for one. None: empty, or not words.
+fn plain(x: &str) -> Option<String> {
+    let mut out = Vec::with_capacity(x.len());
+    let mut b = x.bytes();
+    while let Some(c) = b.next() {
+        if c == b'%' {
+            let h = |c: u8| char::from(c).to_digit(16);
+            let (hi, lo) = (h(b.next()?)?, h(b.next()?)?);
+            out.push(u8::try_from(hi * 16 + lo).ok()?);
+        } else {
+            out.push(c);
+        }
+    }
+    String::from_utf8(out).ok().filter(|x| !x.is_empty() && !x.contains(char::is_control))
+}
+
+impl App {
+    /// The address the browser went to by itself, or this page was opened at.
+    pub fn come_from(&mut self, url: &str) {
+        let Some(page) = page_of(url) else { return };
+        self.addressed = path_of(&page);
+        // a task first seen by its address: the page you were on last time stays out of its way
+        self.back_to = None;
+        self.go(page);
+        self.drawer = false;
+    }
+
+    /// Keeps the browser's address on the page you see, a step back for each.
+    pub fn told_address(&mut self, tx: &mut rune::Tx) {
+        if cfg!(not(target_arch = "wasm32")) {
+            return;
+        }
+        let at = path_of(&self.page);
+        if at != self.addressed {
+            // the first page has the browser's own entry already
+            let _ = if self.addressed.is_empty() { tx.replace_url(&at) } else { tx.push_url(&at) };
+            self.addressed = at;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_page_is_reached_again_by_its_address() {
+        let id = || "01a2-é/b".to_owned();
+        let mut all = vec![
+            Page::New,
+            Page::Task(id()),
+            Page::Crew,
+            Page::Member(id()),
+            Page::Scheduled,
+            Page::Versus(id()),
+            Page::Trace(id(), id()),
+            Page::Later,
+            Page::Settled,
+            Page::Repo("/Users/me/my app".to_owned()),
+            Page::Saved("/Users/me/my app".to_owned(), id()),
+            Page::Stuff,
+            Page::App(id()),
+        ];
+        all.extend(PARTS.iter().flat_map(|g| g.iter()).map(|p| Page::Settings(p.0)));
+        for p in all {
+            let at = path_of(&p);
+            assert_eq!(page_of(&at), Some(p.clone()), "{at}");
+            assert_eq!(page_of(&format!("https://x.example{at}?side=none")), Some(p), "{at}");
+        }
+    }
+
+    #[test]
+    fn old_links_open_the_task_and_strange_ones_open_nothing() {
+        assert_eq!(page_of("http://127.0.0.1:4477/#/s/abc"), Some(Page::Task("abc".to_owned())));
+        assert_eq!(page_of("https://x.example"), Some(Page::New));
+        assert_eq!(page_of("https://x.example/?theme=dark"), Some(Page::New));
+        for bad in ["/task/", "/task/%zz", "/task/a/b/c", "/nope", "/view/x"] {
+            assert_eq!(page_of(bad), None, "{bad}");
+        }
+    }
+}

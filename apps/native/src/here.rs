@@ -270,7 +270,7 @@ fn needed(t: &Value) -> bool {
 
 /// Whether the wisp at this address is this app's to start and to stop: only the one on this computer.
 fn own(url: &str) -> bool {
-    std::env::var_os("WISP_NATIVE_SERVE").is_some() || (url == own::home() && std::env::var_os("WISP_URL").is_none())
+    cfg!(desk) && (std::env::var_os("WISP_NATIVE_SERVE").is_some() || (url == own::home() && std::env::var_os("WISP_URL").is_none()))
 }
 
 /// Asks a wisp to finish: it stops its agents, then itself.
@@ -431,6 +431,13 @@ impl App {
         });
     }
 
+    #[cfg(not(desk))]
+    fn another_window(&mut self, id: &str, _: &str) {
+        // a browser's own window is a tab
+        self.visit = Some(format!("{}{}", self.here.url, crate::route::path_of(&Page::Task(id.to_owned()))));
+    }
+
+    #[cfg(desk)]
     fn another_window(&mut self, id: &str, shows: &str) {
         let run = std::env::current_exe().and_then(|exe| {
             std::process::Command::new(exe)
@@ -495,7 +502,7 @@ impl App {
             return;
         }
         let (v, at) = (self.to_keep(), KEPT.fetch_add(1, Relaxed));
-        std::thread::spawn(move || put(&v, at));
+        crate::net::apart(move || put(&v, at));
     }
 
     /// The same before the window goes, when nothing after it may run.

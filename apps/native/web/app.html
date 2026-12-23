@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>wisp</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<!-- the app's program: named here so the service worker keeps this one and lets the one before go (sw.ts) -->
+<link rel="program" href="APP/app_bg.wasm">
+<style>
+  html { --bg: #fff; --ink: #1b1b1b; --mut: #666; }
+  html[data-dark] { --bg: #111; --ink: #ededed; --mut: #a0a0a0; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: pinch-zoom; background: var(--bg); }
+  #start { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; font: 15px/22px system-ui, sans-serif; color: var(--mut); }
+  #start img { width: 72px; }
+  /* said only when it's worth reading: a second visit is there before */
+  #start p { margin: 0; opacity: 0; animation: say .2s .6s forwards; }
+  @keyframes say { to { opacity: 1; } }
+</style>
+<script>
+  // the last look, before anything is drawn
+  try {
+    var kept = JSON.parse(localStorage.getItem('wisp.app.window') || '{}');
+    var dark = typeof kept.dark === 'boolean' ? kept.dark : matchMedia('(prefers-color-scheme: dark)').matches;
+    if (dark) document.documentElement.setAttribute('data-dark', '');
+  } catch (e) {}
+</script>
+</head>
+<body>
+<div id="start" role="status"><img src="/favicon.svg" alt=""><p>Getting wisp ready. Only the first time takes a moment.</p></div>
+<script type="module">
+  // The app is a program drawn on the graphics card (ADR-0229). A browser that can't run it gets the page before it, whole:
+  // a cookie tells wisp which one to send, and what the service worker kept goes, or it would answer with this one again.
+  const classic = async (why) => {
+    console.warn('wisp: this browser gets the classic page:', why);
+    document.cookie = 'wisp_classic=1;path=/;max-age=2592000;samesite=lax';
+    try { await caches.delete('wisp-v2'); } catch {}
+    location.reload();
+  };
+  const able = async () => {
+    if (window.__TAURI__ || window.__TAURI_INTERNALS__ || window.wispAndroid || window.Capacitor?.isNativePlatform?.()) return 'an older app of wisp';
+    if (typeof WebAssembly !== 'object' || !WebAssembly.instantiateStreaming) return 'no WebAssembly';
+    if (!navigator.gpu) return 'no WebGPU';
+    const a = await navigator.gpu.requestAdapter().catch(() => null);
+    return !a ? 'no graphics card for WebGPU' : a.info?.isFallbackAdapter || a.isFallbackAdapter ? 'WebGPU without a graphics card' : '';
+  };
+  const no = await able();
+  if (no) await classic(no);
+  else {
+    performance.mark('wisp:able');
+    let drawn = false;
+    // the graphics card gave up before the app was seen
+    addEventListener('runegpufallback', (e) => { if (!drawn) { e.preventDefault(); void classic(`the graphics card: ${e.detail?.reason ?? ''}`); } }, true);
+    try {
+      const program = fetch('APP/app_bg.wasm');
+      const { default: init } = await import('APP/app.js');
+      await init({ module_or_path: program });
+      performance.mark('wisp:started');
+      // two frames on: it's on the screen
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        drawn = true;
+        performance.mark('wisp:first-screen');
+        document.getElementById('start')?.remove();
+      }));
+      navigator.serviceWorker?.register('/sw.js').catch(() => {});
+    } catch (e) {
+      // a page kept from before an update names files that are gone: once more with a fresh one, then the classic page
+      if (!sessionStorage.getItem('wisp.again')) {
+        sessionStorage.setItem('wisp.again', '1');
+        try { await caches.delete('wisp-v2'); } catch {}
+        location.reload();
+      } else await classic(e);
+    }
+  }
+</script>
+</body>
+</html>

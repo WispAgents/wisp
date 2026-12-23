@@ -260,6 +260,8 @@ pub struct App {
     /// the check-ins that share a line, by the task that stands for them: how many, whether they show, and their key
     /// the task this window was left on, until the first list says whether it's still there
     pub back_to: Option<String>,
+    /// what the browser's address bar says
+    pub addressed: String,
     pub same: std::collections::HashMap<String, (usize, bool, (String, u64))>,
     pub crew: Vec<Value>,
     /// who hands work to whom, by member id
@@ -521,6 +523,13 @@ pub fn now_ms() -> i64 {
 
 /// The wisp this app talks to: `WISP_URL`, or this computer's own.
 /// The wisp to show: the one this was started with, the one last picked here, or this computer's.
+#[cfg(target_arch = "wasm32")]
+fn url(_: &Value) -> String {
+    // the wisp that serves this page
+    web_sys::window().and_then(|w| w.location().origin().ok()).unwrap_or_default()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn url(kept: &Value) -> String {
     let set = std::env::var("WISP_URL").ok().filter(|u| !u.is_empty());
     // `wisp --port 5000` opened this app: that one, whatever it showed last
@@ -574,6 +583,12 @@ impl App {
             if let Ok(mut c) = me.clicked.lock() {
                 c.push(id);
             }
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(at) = web_sys::window().and_then(|w| w.location().href().ok())
+            && crate::route::page_of(&at).is_some_and(|p| p != Page::New)
+        {
+            me.come_from(&at);
         }
         me
     }
@@ -659,6 +674,7 @@ impl App {
             kids: BTreeMap::new(),
             agents: Vec::new(),
             back_to: None,
+            addressed: String::new(),
             same: std::collections::HashMap::new(),
             crew: Vec::new(),
             hands: Vec::new(),

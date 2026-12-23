@@ -88,9 +88,9 @@ function namedAssets(html: string): Set<string> {
   return out;
 }
 
-/** The files the pack and the page tag manage: a build's modules and stylesheets (fonts and images, which a
+/** The files the pack and the page tag manage: a build's modules, stylesheets and programs (fonts and images, which a
  *  stylesheet names, stay). */
-const built = (path: string): boolean => /\.(?:m?js|css)$/.test(path);
+const built = (path: string): boolean => /\.(?:m?js|css|wasm)$/.test(path);
 
 /** Brings the page (and, when its build is new, its modules) into the cache; `{ offline }`: the computer isn't
  *  connected, and that is its waiting page. */

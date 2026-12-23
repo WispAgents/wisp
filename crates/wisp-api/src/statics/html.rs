@@ -48,6 +48,20 @@ pub fn hashed(name: &str) -> bool {
     tail.len() >= 8 && tail.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// The app's own folder in the bundle, named by what's in it: `native-1f2e3d4c5b6a7988`.
+pub fn app_folder(name: &str) -> bool {
+    name.strip_prefix("native-").is_some_and(|h| h.len() >= 8 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// Whether this browser gets the app or the page before it: the phone apps' own windows, a browser that said it can't run
+/// the app (`app.html` leaves the cookie) and someone who asked for the older page get that one.
+pub fn wants_app(query: Option<&str>, h: &http::HeaderMap) -> bool {
+    let get = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).unwrap_or("");
+    !wants_boot(Some(get("user-agent")), false)
+        && !get("cookie").split(';').any(|c| c.trim() == "wisp_classic=1")
+        && !query.unwrap_or("").split('&').any(|q| q == "classic" || q == "classic=1")
+}
+
 /// The value of attribute `name` inside one tag's text.
 fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     let key = format!(" {name}=\"");
