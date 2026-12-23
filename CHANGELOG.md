@@ -7,6 +7,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **The app goes native on iPhone, Android and in the browser** (ADR-0229). The phone apps and the page your wisp shows a
+  browser are now the desktop's own app, drawn on the graphics card, no web page inside. It's the calm design everywhere, and
+  what you had stays: computers, sign-ins and SSH keys on the phone, links, notifications. A browser that can't run it gets
+  the page it had. The first visit after an update downloads the app once; after that it opens from the browser's own copy.
+- **Photos, the camera, files and dictation on a phone**, in the + menu and beside the send button, and in the browser too.
+  On Android, share text, links, pictures or a PDF from any app into a new task.
+- **A phone that can't reach your computer says so and keeps what you see.** You read on and write on; it's sent when the
+  line is back, and nothing blinks when you come back to the app after a moment away.
+- **Folder, branch and worktree under a task's title**, each with its icon. Press one to open it.
 - **Fix it, beside the pull request, until it's green** (ADR-0228). When a check fails, the line over the prompt box has *Fix
   it*: the task gets the log, fixes it and pushes, again and again until everything passes. Press *Fix what fails* while
   checks still run and you can leave. *Stop fixing* ends it, and Review has the same as a switch. It gives up after three

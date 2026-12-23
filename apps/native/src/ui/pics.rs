@@ -93,7 +93,7 @@ pub fn held(app: &App, id: &str, turn: &str, drawn: El, part: Part, l: &Look) ->
     }
     if let Some(p) = part.pic.clone().filter(|p| matches!(app.pics.get(p), Some(Pic::Here(_)))) {
         let b = icon_button("pic-copy", &icons::COPY, "Copy the picture", l).size(28.0, 28.0);
-        on = on.child(b.on_press(move |s: &mut App, tx: &mut rune::Tx| s.copy_pic(&p, tx)));
+        on = on.child(b.on_press(move |s: &mut App| s.copy_pic(&p)));
     }
     let (task, of) = (id.to_owned(), turn.to_owned());
     let drawn = drawn.on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| {
@@ -150,8 +150,14 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
         .pb(edge)
         .fill(rune::Color::BLACK.alpha(0.82))
         .on_press(|s: &mut App| s.zoom = None);
-    match app.pics.get(key) {
-        Some(Pic::Here(i)) => c
+    let here = app.pics.whole(key).or_else(|| match app.pics.get(key) {
+        Some(Pic::Here(i)) => Some(i),
+        _ => None,
+    });
+    let want = key.to_owned();
+    let c = c.child(el().key("whole-ask").absolute(0.0, 0.0).size(1.0, 1.0).on_layout(move |s: &mut App, _: [f32; 4]| s.want_whole(&want)));
+    match here {
+        Some(i) => c
             .children(app.zoomed().map(|(at, n)| {
                 let say = format!("{} of {n}", at + 1);
                 text(say).key("place").font(theme::ROW).color(rune::Color::WHITE).absolute(24.0, top - 4.0)
@@ -163,7 +169,7 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
                 let k = inside([w, h], room);
                 el().key("whole-pic").size(w * k, h * k).pixels_fit(i.pixels(), SurfaceFit::Fit).image_menu(rune::ImageMenu::new(i))
             }),
-        _ => c.child(text("It isn't here").font(theme::ROW).color(rune::Color::WHITE)),
+        None => c.child(text("It isn't here").font(theme::ROW).color(rune::Color::WHITE)),
     }
 }
 

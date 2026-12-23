@@ -463,6 +463,7 @@ fn spec() -> AppSpec<App> {
             if std::mem::take(&mut s.wants_file) {
                 s.took_file(tx);
             }
+            s.copy_due(tx);
             s.app_here();
             s.told_address(tx);
             s.go_for_newer(tx);

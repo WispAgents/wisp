@@ -1,11 +1,10 @@
 //! What an answer holds that's worth keeping: a picture, a video, a doc or code goes in My Stuff with a press, and
 //! comes out with another. Pictures and videos can also be copied and shown in their folder.
 
-use rune::Tx;
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use crate::pics::{Pic, file_of};
+use crate::pics::file_of;
 use crate::state::App;
 
 /// One thing of an answer that can be kept: what the save asks for, but where it's from.
@@ -108,13 +107,6 @@ impl App {
         let path = Some(s(b, "path")).filter(|p| media && !p.is_empty() && !p.starts_with("http"));
         let pic = (s(b, "type") == "image").then(|| file_of(task, s(b, "path")));
         Some(Part { name, at, keep: of(task, turn, b), path: path.map(str::to_owned), pic })
-    }
-
-    pub fn copy_pic(&mut self, key: &str, tx: &mut Tx) {
-        let Some(Pic::Here(i)) = self.pics.get(key) else { return };
-        tx.copy_image_then(i, |s: &mut Self, r, _| {
-            s.say(if r.is_ok() { "Copied the picture" } else { "The picture couldn't be copied" }.to_owned());
-        });
     }
 
     /// Every picture of the open task's answers, in the order they came.

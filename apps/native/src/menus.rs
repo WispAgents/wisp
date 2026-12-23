@@ -507,7 +507,7 @@ impl App {
                 }
                 Some("pic") => {
                     if let Some(k) = block.as_ref().and_then(|b| b.pic.as_deref()) {
-                        s.copy_pic(k, tx);
+                        s.copy_pic(k);
                     }
                 }
                 Some("folder") => {

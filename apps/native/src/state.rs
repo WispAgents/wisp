@@ -188,6 +188,8 @@ pub struct App {
     pub conn: Conn,
     /// the first list came: before it, nothing is said about there being no tasks
     pub loaded: bool,
+    /// the words in the box as they were last looked at, and when to keep them: a moment after you stop typing
+    pub writing: (String, Option<crate::sys::Instant>),
     /// what another app shared with this one while no computer was there to take it
     pub shared: Option<Value>,
     /// the judge's run on screen: its task and its id
@@ -663,6 +665,7 @@ impl App {
             conn: Conn::Connecting,
             loaded: false,
             shared: None,
+            writing: (String::new(), None),
             tasks: Tasks::default(),
             by: BTreeMap::new(),
             side: Vec::new(),
@@ -1053,6 +1056,7 @@ impl App {
             | self.poll_device()
             | self.look_launch();
         self.stuff_due();
+        self.words_due();
         self.skip_due();
         let uses = self.uses_due();
         let carded = self.card_due();

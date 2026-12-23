@@ -531,6 +531,19 @@ impl App {
         crate::net::apart(move || put(&v, at));
     }
 
+    /// Keeps what you write a second after you stop, so an app that's ended without a word loses a second of it at most.
+    pub fn words_due(&mut self) {
+        let key = self.draft_key();
+        let now = self.drafts.get(key).map_or("", |d| d.text.as_str());
+        if now != self.writing.0 {
+            self.writing = (now.to_owned(), Some(crate::sys::Instant::now()));
+            self.link.wake_ms(1050);
+        } else if self.writing.1.is_some_and(|t| t.elapsed() >= std::time::Duration::from_secs(1)) {
+            self.writing.1 = None;
+            self.keep();
+        }
+    }
+
     /// The same before the window goes, when nothing after it may run.
     pub fn keep_now(&self) {
         if self.solo || !self.keeps {
