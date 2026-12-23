@@ -376,6 +376,8 @@ fn escape(s: &mut App) -> bool {
 }
 
 pub fn app() -> rune::App<App> {
+    // on Linux the first task with a sign its font lacks would wait for all of the system's to be read
+    rune::text::prewarm_system_fonts();
     let app = bar::dress(rune::App::new(spec()))
         .titlebar(rune::Titlebar::new(ui::BAR))
         .on_key_capture(on_key)

@@ -78,6 +78,18 @@ fn address(url: &str, l: &Look) -> El {
                 "Copied".clone_into(&mut x.said);
             }
         }))
+        // the phone's own sheet: a message, a note, another app
+        .children(crate::pocket::is().then(|| {
+            let own = url.to_owned();
+            act("share-out", "Send\u{2026}", l).on_press(move |s: &mut App| {
+                let of = s
+                    .sharing
+                    .as_ref()
+                    .and_then(|x| s.task(&x.task))
+                    .map_or_else(String::new, |t| wisp_view::model::s(t, "title").to_owned());
+                s.share_out(&of, "", &own);
+            })
+        }))
 }
 
 /// The one thing to do: its word, and what it does.

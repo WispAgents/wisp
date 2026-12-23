@@ -188,6 +188,9 @@ impl Bench {
 fn main() -> ExitCode {
     let room = std::env::var("WISP_SPEED_ROOM").ok().and_then(|x| x.parse().ok()).unwrap_or(1.0);
     let mut over = false;
+    // as the app does at its start, and it's long done by the time a hand opens a task
+    rune::text::prewarm_system_fonts();
+    println!("{} font families here", rune::text::installed_families().len());
     for (name, size, scale) in [("a desktop window", (1280.0, 820.0), 2.0), ("a phone", (390.0, 844.0), 3.0)] {
         println!("{name}");
         let rt = Runtime::new(App::with(Link::offline()), ui::view, size, Env::new(true, scale));

@@ -1242,7 +1242,17 @@ impl App {
             self.tasks.fold(None, list);
             self.rewant(ids.iter());
             self.heard(was);
-            moved |= before != places(&self.tasks);
+            let after = places(&self.tasks);
+            moved |= before != after;
+            // the task you're on goes down the list as it finishes: it stays in sight
+            if let Page::Task(on) = &self.page
+                && ids
+                    .iter()
+                    .zip(before.iter().zip(&after))
+                    .any(|(id, (was, now))| id == on && was.is_some() && was.as_ref().map(|p| p.0) != now.as_ref().map(|p| p.0))
+            {
+                self.reveal = Some(format!("tasks/{on}"));
+            }
         }
         if !config.is_empty() {
             for op in config.iter().filter(|o| o.e == "setting" && o.id == NOTIFY) {
@@ -2000,8 +2010,12 @@ mod tests {
                 Change::Patch { ops: serde_json::from_value(json!([{ "op": "add", "path": path, "value": v }])).unwrap() },
             )
         };
+        a.go(Page::Task("t".to_owned()));
+        a.reveal = None;
         assert!(!a.ops(vec![patch("/preview", json!("Reading a file"))]));
+        assert!(a.reveal.is_none());
         assert!(a.ops(vec![patch("/state", json!("done"))]));
+        assert_eq!(a.reveal.as_deref(), Some("tasks/t"), "the one you're on is followed to its new place");
     }
 
     #[test]
