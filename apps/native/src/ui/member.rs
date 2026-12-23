@@ -23,7 +23,7 @@ fn all<'a>(m: &'a Value, k: &str) -> &'a [Value] {
 
 /// A part of the panel: its name, what adds to it, and what's in it.
 fn part(id: &str, title: &str, add: Option<(&'static str, &str, Press)>, rows: Vec<El>, l: &Look) -> El {
-    let mut top = row().w_full().h(28.0).center_y().child(text(title.to_owned()).font(theme::SMALL_B).color(l.t.mut_).grow(1.0));
+    let mut top = row().w_full().h(28.0).center_y().child(text(title.to_owned()).font(theme::small_b()).color(l.t.mut_).grow(1.0));
     if let Some((key, name, does)) = add {
         let of = id.to_owned();
         top = top.child(act(key, name, l).mr(-8.0).on_press(move |s: &mut App, tx: &mut Tx| does(s, &of, tx)));
@@ -33,7 +33,7 @@ fn part(id: &str, title: &str, add: Option<(&'static str, &str, Press)>, rows: V
 
 fn say(x: &str, none: &str, l: &Look) -> El {
     let (say, c) = if x.trim().is_empty() { (none, l.t.mut_) } else { (x.trim(), l.t.ink) };
-    text(say.to_owned()).key("say").font(theme::ROW).color(c).wrap().w_full().selectable(true)
+    text(say.to_owned()).key("say").font(theme::row()).color(c).wrap().w_full().selectable(true)
 }
 
 /// One of a list of theirs, with the cross that takes it away while the pointer is on it.
@@ -51,8 +51,8 @@ fn held(id: &str, what: &'static str, i: usize, title: String, under: &str, l: &
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(text(title).font(theme::ROW).color(l.t.ink).truncate())
-                .children((!under.is_empty()).then(|| text(under.to_owned()).font(theme::SMALL).color(l.t.mut_).truncate())),
+                .child(text(title).font(theme::row()).color(l.t.ink).truncate())
+                .children((!under.is_empty()).then(|| text(under.to_owned()).font(theme::small()).color(l.t.mut_).truncate())),
         )
         .child(
             el().group_opacity(if l.finger { 1.0 } else { 0.0 }, 1.0).child(
@@ -73,7 +73,7 @@ pub fn about(app: &App, m: &Value, w: f32, l: &Look) -> El {
         .pr(12.0)
         .pt(8.0)
         .center_y()
-        .child(text(format!("About {}", s(m, "name"))).font(theme::HEAD).color(l.t.ink).grow(1.0).truncate())
+        .child(text(format!("About {}", s(m, "name"))).font(theme::head()).color(l.t.ink).grow(1.0).truncate())
         .child(act("member-share", "Share", l).on_press(move |s: &mut App, tx: &mut Tx| s.give_away(std::slice::from_ref(&share), tx)))
         .child(act("member-edit", "Edit", l).on_press(move |s: &mut App, tx: &mut Tx| s.edit_member(&of, tx)))
         .child(icon_button("about-close", &icons::X, "Close", l).on_press(|s: &mut App| s.about = false));
@@ -109,8 +109,8 @@ fn facts(app: &App, m: &Value, l: &Look) -> El {
             .gap(12.0)
             .py(4.0)
             .items_start()
-            .child(text(k.to_owned()).font(theme::ROW).color(l.t.mut_).w(108.0).shrink_by(0.0))
-            .child(text(v).font(theme::ROW).color(l.t.ink).wrap().grow(1.0).min_w(0.0))
+            .child(text(k.to_owned()).font(theme::row()).color(l.t.mut_).w(108.0).shrink_by(0.0))
+            .child(text(v).font(theme::row()).color(l.t.ink).wrap().grow(1.0).min_w(0.0))
     };
     let n = m.get("parallel").and_then(Value::as_u64).unwrap_or(2);
     let jobs = m.get("jobs").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
@@ -137,7 +137,7 @@ fn lists(app: &App, m: &Value, id: &str, l: &Look) -> Vec<El> {
     );
     let mut starts_ = Vec::new();
     if !s(m, "cron").is_empty() {
-        starts_.push(row().w_full().min_h(32.0).center_y().child(text(starts(m)).font(theme::ROW).color(l.t.ink)));
+        starts_.push(row().w_full().min_h(32.0).center_y().child(text(starts(m)).font(theme::row()).color(l.t.ink)));
     }
     starts_.extend(wakes(m).iter().enumerate().map(|(i, w)| held(id, "wakes", i, wake_said(w), "", l)));
     if starts_.is_empty() {
@@ -219,14 +219,14 @@ fn known(id: &str, i: usize, k: &Value, l: &Look) -> El {
         .px(12.0)
         .mx(-12.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.hov)
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(text(s(k, "name").to_owned()).font(theme::ROW).color(if off { l.t.mut_ } else { l.t.ink }).truncate())
-                .child(text(under).font(theme::SMALL).color(l.t.mut_).truncate()),
+                .child(text(s(k, "name").to_owned()).font(theme::row()).color(if off { l.t.mut_ } else { l.t.ink }).truncate())
+                .child(text(under).font(theme::small()).color(l.t.mut_).truncate()),
         )
         .on_press(move |s: &mut App, tx: &mut Tx| s.write_kit(&of, Some(i), false, tx))
 }
@@ -256,9 +256,9 @@ fn offer(app: &App, id: &str, name: &str, o: &Value, l: &Look) -> El {
                 }
             }))
             .child(
-                col().grow(1.0).min_w(0.0).child(text(s(f, "name").to_owned()).font(theme::ROW).color(l.t.ink).truncate()).child(
+                col().grow(1.0).min_w(0.0).child(text(s(f, "name").to_owned()).font(theme::row()).color(l.t.ink).truncate()).child(
                     text(if s(f, "kind") == "skill" { s(f, "description").to_owned() } else { "In every job".to_owned() })
-                        .font(theme::SMALL)
+                        .font(theme::small())
                         .color(l.t.mut_)
                         .truncate(),
                 ),
@@ -274,9 +274,9 @@ fn offer(app: &App, id: &str, name: &str, o: &Value, l: &Look) -> El {
         .px(16.0)
         .py(12.0)
         .gap(6.0)
-        .radius(12.0)
+        .radius(theme::round(12.0))
         .fill(l.t.up)
-        .child(text(format!("{name} proposes {} to work by", count(files.len(), "file"))).font(theme::STRONG).color(l.t.ink))
+        .child(text(format!("{name} proposes {} to work by", count(files.len(), "file"))).font(theme::strong()).color(l.t.ink))
         .children(rows.collect::<Vec<_>>())
         .child(
             row()
@@ -307,7 +307,7 @@ pub fn make_over(app: &App, l: &Look) -> El {
                 .focusable(true)
                 .size(42.0, 42.0)
                 .center()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.hov);
             if v == on {
                 tile = tile.fill(l.t.up).border(1.0, l.t.mut_);
@@ -323,7 +323,7 @@ pub fn make_over(app: &App, l: &Look) -> El {
             col()
                 .w_full()
                 .gap(6.0)
-                .child(text(what).font(theme::SMALL_B).color(l.t.mut_))
+                .child(text(what).font(theme::small_b()).color(l.t.mut_))
                 .child(row().w_full().gap(4.0).flex_wrap().children(each.collect::<Vec<_>>())),
         );
     }
@@ -382,7 +382,7 @@ fn kind_of_job(k: &str) -> &'static str {
 
 /// What it used, and how much of all of it that is: beside the name, or only the bar on a phone.
 fn share(spent: String, part: f32, l: &Look) -> El {
-    col().items_end().shrink_by(0.0).gap(4.0).children((!l.phone).then(|| text(spent).font(theme::ROW).color(l.t.mut_).nowrap())).child(
+    col().items_end().shrink_by(0.0).gap(4.0).children((!l.phone).then(|| text(spent).font(theme::row()).color(l.t.mut_).nowrap())).child(
         el().w(if l.width < 360.0 {
             0.0
         } else if l.phone {
@@ -433,17 +433,17 @@ fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
         .py(8.0)
         .gap(12.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
         .child(face(m, 30.0))
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(text(s(m, "name").to_owned()).font(theme::ROW_B).color(l.t.ink).truncate())
-                .child(text(say.join(", ")).font(theme::ROW).color(l.t.mut_).truncate())
+                .child(text(s(m, "name").to_owned()).font(theme::row_b()).color(l.t.ink).truncate())
+                .child(text(say.join(", ")).font(theme::row()).color(l.t.mut_).truncate())
                 // a phone has no room for it beside them
-                .children(l.phone.then(|| text(spent.clone()).font(theme::ROW).color(l.t.mut_).truncate())),
+                .children(l.phone.then(|| text(spent.clone()).font(theme::row()).color(l.t.mut_).truncate())),
         )
         .child(share(spent, part, l))
         .child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
@@ -455,13 +455,13 @@ fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
     let mut inside = col().w_full().pl(44.0).pb(12.0).gap(2.0);
     for (k, v) in x.get("byKind").and_then(Value::as_object).into_iter().flatten() {
         let name = kind_of_job(k);
-        inside = inside.child(row().w_full().h(28.0).center_y().child(text(name).font(theme::ROW).color(l.t.ink).grow(1.0)).child(
-            text(format!("{}, {}", many(num(v, "runs"), "run"), super::task::tokens(num(v, "tokens")))).font(theme::ROW).color(l.t.mut_),
+        inside = inside.child(row().w_full().h(28.0).center_y().child(text(name).font(theme::row()).color(l.t.ink).grow(1.0)).child(
+            text(format!("{}, {}", many(num(v, "runs"), "run"), super::task::tokens(num(v, "tokens")))).font(theme::row()).color(l.t.mut_),
         ));
     }
     let top = all(x, "top");
     if !top.is_empty() {
-        inside = inside.child(words("big", "Biggest jobs", theme::SMALL_B, l.t.mut_).mt(8.0));
+        inside = inside.child(words("big", "Biggest jobs", theme::small_b(), l.t.mut_).mt(8.0));
     }
     for t in top {
         let go = s(t, "id").to_owned();
@@ -477,10 +477,10 @@ fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
                 .mx(-12.0)
                 .gap(8.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.up)
-                .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
-                .child(text(super::task::tokens(num(t, "tokens"))).font(theme::ROW).color(l.t.mut_))
+                .child(text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
+                .child(text(super::task::tokens(num(t, "tokens"))).font(theme::row()).color(l.t.mut_))
                 .on_press(move |s: &mut App| s.go(crate::state::Page::Task(go.clone()))),
         );
     }

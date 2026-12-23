@@ -15,11 +15,6 @@ use crate::state::App;
 use crate::theme;
 
 const AGAIN: [&str; 1] = ["plugins"];
-const IDEAS: [&str; 3] = [
-    "When a task finishes with failing tests, send it back once to fix them",
-    "Codex tasks always run the linter before they report",
-    "A \"deploy\" block agents can use to show where they deployed",
-];
 
 /// What a permission lets a plugin do, in words.
 fn may(p: &str) -> String {
@@ -59,19 +54,8 @@ impl App {
     }
 
     pub fn cast_plugin(&mut self, ask: &str) {
-        let prompt = [
-            &format!("Make a wisp plugin that does this: {ask}"),
-            "",
-            "Write it as a user plugin, not a change to wisp or to this repo: run `wisp plugin new <short-name>` (it makes ~/.wisp/plugins/<short-name>/wisp-plugin.json), build what is asked there, then `wisp plugin install ~/.wisp/plugins/<short-name>`.",
-            "It installs off. End by saying what it asks for, and that it is switched on in Settings, Plugins.",
-        ]
-        .join("\n");
-        let mut a =
-            json!({ "prompt": prompt, "title": ask.chars().take(60).collect::<String>(), "ext": { "wisp.plugins": { "kind": "cast" } } });
-        if !self.pick.agent.is_empty() {
-            a["agent"] = json!(self.pick.agent);
-        }
-        self.act("runtime.create", a, "Its agent is writing it. It comes in off", &[]);
+        let a = self.as_change(ask);
+        self.act("runtime.create", a, "Its agent is on it. You try it before it's kept", &[]);
     }
 }
 
@@ -90,26 +74,26 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         .mt(12.0)
         .padding(12.0)
         .gap(8.0)
-        .radius(12.0)
+        .radius(theme::round(12.0))
         .fill(l.t.up)
         .child(super::tall(
             "cast-box",
             160.0,
-            text_input(e, theme::BODY)
+            text_input(e, theme::body())
                 .wrap()
                 .min_h(44.0)
                 .key("cast-in")
-                .label("What should wisp do?")
-                .placeholder("What should wisp do that it doesn't? An agent writes it as a plugin", l.t.mut_)
+                .label("What should change?")
+                .placeholder("Say what wisp should look like or do. An agent makes it, and you try it first", l.t.mut_)
                 .color(l.t.ink)
                 .w_full()
                 .on_edit(|s: &mut App| s.typing.entry("cast".to_owned()).or_insert_with(|| rune::TextEdit::new("")))
                 .on_submit(|s: &mut App, _: &mut rune::Tx| s.cast()),
         ))
-        .child(row().w_full().justify_end().child(button("cast-go", "Write it", some, l).on_press(App::cast)));
+        .child(row().w_full().justify_end().child(button("cast-go", "Change wisp", some, l).on_press(App::cast)));
     let mut out = vec![ask];
     if !some {
-        out.push(col().key("ideas").w_full().mt(6.0).children(IDEAS.iter().enumerate().map(|(i, x)| {
+        out.push(col().key("ideas").w_full().mt(6.0).children(crate::change::IDEAS.iter().enumerate().map(|(i, x)| {
             act(&format!("idea-{i}"), x, l).ml(4.0).self_start().max_w(700.0).truncate().on_press(move |s: &mut App| {
                 s.typing.insert("cast".to_owned(), rune::TextEdit::new(*x));
             })
@@ -213,7 +197,7 @@ fn yours(p: &Value, l: &Look) -> El {
         vec![trust, toggle(p, l), off],
         l,
     ));
-    if why.is_empty() { c } else { c.child(words("why", why.to_owned(), theme::ROW, l.t.bad).selectable(true).pb(8.0)) }
+    if why.is_empty() { c } else { c.child(words("why", why.to_owned(), theme::row(), l.t.bad).selectable(true).pb(8.0)) }
 }
 
 pub fn sends(app: &App, l: &Look) -> El {

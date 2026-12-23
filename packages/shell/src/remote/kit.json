@@ -185,16 +185,16 @@
       "drawn": true
     },
     "shell.side": {
-      "words": "a side view",
-      "drawn": false
+      "words": "a page of its own, with a row in the sidebar",
+      "drawn": true
     },
     "shell.block": {
       "words": "a block renderer",
       "drawn": false
     },
     "shell.toolbar": {
-      "words": "a toolbar button",
-      "drawn": false
+      "words": "a button at the top of a task, which opens a card",
+      "drawn": true
     }
   }
 }

@@ -154,11 +154,11 @@ fn keys(app: &App, l: &Look) -> Vec<El> {
             .h(l.tall(28.0))
             .px(12.0)
             .center()
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .fill(if taking { l.t.ink } else { l.t.up })
             .child(
                 text(if taking { "Press a key".to_owned() } else { shown(now) })
-                    .font(theme::SMALL_B)
+                    .font(theme::small_b())
                     .color(if taking { l.t.bg } else { l.t.ink })
                     .nowrap(),
             )
@@ -176,7 +176,7 @@ fn keys(app: &App, l: &Look) -> Vec<El> {
             .w_full()
             .h(32.0)
             .center_y()
-            .child(text(*name).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
+            .child(text(*name).font(theme::row()).color(l.t.ink).grow(1.0).truncate())
             .child(note(key, l))
     });
     vec![
@@ -296,5 +296,5 @@ fn updates(app: &App, l: &Look) -> Vec<El> {
 /// Something small and muted at the end of a line.
 #[must_use]
 pub fn note(words: &str, l: &Look) -> El {
-    text(words.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap()
+    text(words.to_owned()).font(theme::row()).color(l.t.mut_).nowrap()
 }

@@ -20,10 +20,10 @@ pub fn view(app: &App, p: &Piece, l: &Look) -> El {
             }
         }));
     if !p.wrong.is_empty() {
-        return c.child(words("piece-wrong", format!("What it shows stopped: {}", p.wrong), theme::ROW, l.t.bad).selectable(true));
+        return c.child(words("piece-wrong", format!("What it shows stopped: {}", p.wrong), theme::row(), l.t.bad).selectable(true));
     }
     match &p.tree {
-        Some(n) => c.child(draw(app, p, n, "0", l)),
+        Some(n) => c.child(draw(app, Some(p), n, "0", l)),
         None => c.child(super::desk::quiet("One moment", l)),
     }
 }
@@ -63,13 +63,23 @@ fn said(list: &[Node]) -> String {
         .collect()
 }
 
-fn draw(app: &App, p: &Piece, n: &Node, at: &str, l: &Look) -> El {
+/// What a block of an answer is drawn as: nothing in it can be pressed.
+pub fn still(app: &App, n: &Node, l: &Look) -> El {
+    draw(app, None, n, "b", l)
+}
+
+fn draw(app: &App, p: Option<&Piece>, n: &Node, at: &str, l: &Look) -> El {
     let (kind, has, inside, on) = match n {
-        Node::Words(t) => return text(t.clone()).font(theme::ROW).color(l.t.ink).wrap(),
+        Node::Words(t) => return text(t.clone()).font(theme::row()).color(l.t.ink).wrap(),
         Node::Part { kind, has, inside, on } => (*kind, has, inside, on),
     };
     let kids = || inside.iter().enumerate().map(|(i, k)| draw(app, p, k, &format!("{at}-{i}"), l));
     let name = [of(has, "label"), of(has, "placeholder")].into_iter().find(|t| !t.is_empty()).unwrap_or_default();
+    // what can be pressed or typed in needs its code
+    let id = match (p, kind) {
+        (None, "Button" | "Input" | "Switch" | "Select") => return el(),
+        _ => p.map_or_else(String::new, |p| p.id.clone()),
+    };
     match kind {
         "Stack" | "Inline" => {
             let r = if kind == "Stack" { col() } else { row().wrap() };
@@ -92,17 +102,17 @@ fn draw(app: &App, p: &Piece, n: &Node, at: &str, l: &Look) -> El {
             let strong = matches!(of(has, "weight"), "medium" | "semibold");
             let font = match (of(has, "size"), strong) {
                 _ if yes(has, "mono") => theme::CODE,
-                ("xs" | "sm", false) => theme::SMALL,
-                ("xs" | "sm", true) => theme::SMALL_B,
-                ("lg", _) => theme::HEAD,
-                (_, true) => theme::ROW_B,
-                _ => theme::ROW,
+                ("xs" | "sm", false) => theme::small(),
+                ("xs" | "sm", true) => theme::small_b(),
+                ("lg", _) => theme::head(),
+                (_, true) => theme::row_b(),
+                _ => theme::row(),
             };
             let t = text(said(inside)).font(font).color(tone(of(has, "tone"), l));
             if yes(has, "truncate") { t.truncate() } else { t.wrap() }
         }
         "Button" => {
-            let (id, ev, off) = (p.id.clone(), on.clone(), yes(has, "disabled") || on.is_empty());
+            let (id, ev, off) = (id, on.clone(), yes(has, "disabled") || on.is_empty());
             let key = format!("p{at}-{on}");
             let b = match of(has, "variant") {
                 "ghost" => act(&key, name, l),
@@ -111,9 +121,9 @@ fn draw(app: &App, p: &Piece, n: &Node, at: &str, l: &Look) -> El {
             let b = b.self_start();
             if off { b.opacity(0.5) } else { b.on_press(move |s: &mut App| s.piece_event(&id, &ev, None)) }
         }
-        "Input" => field(app, p, has, name, on, at, l),
+        "Input" => p.map_or_else(el, |p| field(app, p, has, name, on, at, l)),
         "Switch" => {
-            let (id, ev, now) = (p.id.clone(), on.clone(), yes(has, "checked"));
+            let (id, ev, now) = (id, on.clone(), yes(has, "checked"));
             let sw = switch(&format!("p{at}-{on}"), name, now, l);
             let sw = if yes(has, "disabled") {
                 sw.opacity(0.5)
@@ -124,7 +134,7 @@ fn draw(app: &App, p: &Piece, n: &Node, at: &str, l: &Look) -> El {
             if of(has, "label").is_empty() {
                 sw
             } else {
-                row().gap(8.0).center_y().child(sw).child(text(name.to_owned()).font(theme::ROW).color(l.t.ink))
+                row().gap(8.0).center_y().child(sw).child(text(name.to_owned()).font(theme::row()).color(l.t.ink))
             }
         }
         "Select" => {
@@ -133,7 +143,7 @@ fn draw(app: &App, p: &Piece, n: &Node, at: &str, l: &Look) -> El {
                 let v = i.get("value")?.as_str()?;
                 Some((v.to_owned(), i.get("label").and_then(Value::as_str).unwrap_or(v).to_owned()))
             });
-            let (id, ev) = (p.id.clone(), on.clone());
+            let (id, ev) = (id, on.clone());
             chooses(&format!("p{at}-{on}"), list.collect(), of(has, "value"), l, move |s: &mut App, v: &str| {
                 s.piece_event(&id, &ev, Some(&json!(v)));
             })
@@ -147,13 +157,13 @@ fn draw(app: &App, p: &Piece, n: &Node, at: &str, l: &Look) -> El {
             .w_full()
             .padding(12.0)
             .gap(4.0)
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .fill(l.t.up)
-            .child(text(of(has, "title").to_owned()).font(theme::ROW_B).color(tone(of(has, "tone"), l)).wrap())
+            .child(text(of(has, "title").to_owned()).font(theme::row_b()).color(tone(of(has, "tone"), l)).wrap())
             .children(kids()),
         "Code" => {
             let t = text(of(has, "text").to_owned()).font(theme::CODE).color(l.t.ink).selectable(true).wrap();
-            if yes(has, "block") { col().w_full().padding(12.0).radius(8.0).fill(l.t.up).child(t) } else { t }
+            if yes(has, "block") { col().w_full().padding(12.0).radius(theme::round(8.0)).fill(l.t.up).child(t) } else { t }
         }
         _ => super::blocks::md("piece-md", of(has, "source"), l),
     }
@@ -163,7 +173,7 @@ fn field(app: &App, p: &Piece, has: &Map<String, Value>, name: &str, on: &str, a
     let (key, id, ev) = (p.field(on), p.id.clone(), on.to_owned());
     let Some(e) = app.typing.get(&key) else { return el() };
     let (own, read) = (key.clone(), key);
-    let mut t = text_input(e, theme::ROW)
+    let mut t = text_input(e, theme::row())
         .single_line()
         .key(format!("p{at}-{on}"))
         .label(name.to_owned())
@@ -179,5 +189,5 @@ fn field(app: &App, p: &Piece, has: &Map<String, Value>, name: &str, on: &str, a
     if of(has, "type") == "password" {
         t = t.secure();
     }
-    el().w(190.0).h(l.tall(32.0)).px(12.0).center_y().radius(8.0).fill(l.t.up).child(t)
+    el().w(190.0).h(l.tall(32.0)).px(12.0).center_y().radius(theme::round(8.0)).fill(l.t.up).child(t)
 }

@@ -41,7 +41,7 @@ pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> 
     let title = s(b, "title");
     let mut c = col().key(format!("block-{i}")).w_full().mt(16.0).gap(8.0);
     if !title.is_empty() {
-        c = c.child(super::reads("title", title, theme::ROW_B, l.t.ink));
+        c = c.child(super::reads("title", title, theme::row_b(), l.t.ink));
     }
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return c.child(super::reads("path", &url, theme::CODE, l.t.mut_));
@@ -92,7 +92,7 @@ pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> 
         )
     };
     let caption = s(b, "caption");
-    if caption.is_empty() { c } else { c.child(super::reads("caption", caption, theme::SMALL, l.t.mut_)) }
+    if caption.is_empty() { c } else { c.child(super::reads("caption", caption, theme::small(), l.t.mut_)) }
 }
 
 /// A small app its agent made: it runs where it stands, from where you left it.
@@ -100,7 +100,7 @@ pub fn small_app(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look
     let name = if s(b, "title").is_empty() { "A small app" } else { s(b, "title") };
     let wide = blocks::wide(l);
     let c = col().key(format!("block-{i}")).w_full().mt(16.0).gap(8.0);
-    let c = if s(b, "title").is_empty() { c } else { c.child(super::reads("title", name, theme::ROW_B, l.t.ink)) };
+    let c = if s(b, "title").is_empty() { c } else { c.child(super::reads("title", name, theme::row_b(), l.t.ink)) };
     let key = format!("app:{i}");
     let asked = b.get("height").and_then(Value::as_f64).unwrap_or(320.0).clamp(160.0, 700.0);
     #[allow(clippy::cast_possible_truncation)] // held above
@@ -115,10 +115,10 @@ pub fn small_app(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look
                     w();
                 }
             })),
-            None => stage.center().px(24.0).child(text(m.wrong.clone()).font(theme::ROW).color(l.t.mut_).wrap()),
+            None => stage.center().px(24.0).child(text(m.wrong.clone()).font(theme::row()).color(l.t.mut_).wrap()),
         };
         let feet = bar(l)
-            .child(text("It can't reach the network or your files").font(theme::SMALL).color(l.t.mut_).truncate().grow(1.0).min_w(0.0));
+            .child(text("It can't reach the network or your files").font(theme::small()).color(l.t.mut_).truncate().grow(1.0).min_w(0.0));
         let feet = feet
             .child(tool("mini-again", &icons::AGAIN, "Start over", l).on_press(App::restart_mini))
             .child(tool("mini-grow", &icons::GROW, "Give it more room", l).on_press(App::mini_larger))
@@ -187,8 +187,8 @@ fn under(url: &str, name: &str, phase: &Phase, size: (u16, u16), l: &Look) -> El
     // beside five buttons under a finger there's room for one of the two
     let named = !name.is_empty() && !l.phone;
     bar(l)
-        .children(named.then(|| text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).mr(6.0).truncate().shrink().min_w(0.0)))
-        .child(text(short(url).to_owned()).font(theme::SMALL).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
+        .children(named.then(|| text(name.to_owned()).font(theme::row_b()).color(l.t.ink).mr(6.0).truncate().shrink().min_w(0.0)))
+        .child(text(short(url).to_owned()).font(theme::small()).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
         .children(up.then(|| tool("live-size", if size == DESK { &icons::PC } else { &icons::PHONE }, next, l).on_press(App::live_size)))
         .children(up.then(|| tool("live-again", &icons::AGAIN, "Load it again", l).on_press(App::live_again)))
         .children((up && crate::preview::address_in(url).is_some()).then(|| {
@@ -215,7 +215,7 @@ fn gone(why: &str, id: &str, at: &str, url: &str, size: (u16, u16), l: &Look) ->
             .py(16.0)
             .radius(ROUND)
             .fill(l.t.bg)
-            .child(text(why.to_owned()).font(theme::ROW).color(l.t.ink).wrap())
+            .child(text(why.to_owned()).font(theme::row()).color(l.t.ink).wrap())
             .child(super::button("live-retry", "Try again", false, l).on_press(move |s: &mut App| s.show_live(&id, &at, &url, size))),
     )
 }
@@ -230,9 +230,9 @@ fn shut(look: El, [w, h]: [f32; 2], name: &str, says: &str, press: &str, l: &Loo
     // a plate under the words: they stay readable on a page of any colour
     let mut words = row().absolute(0.0, h - foot(l)).w(w).h(foot(l)).px(12.0).gap(8.0).center_y().fill(l.t.up);
     if !name.is_empty() {
-        words = words.child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink().min_w(0.0).truncate());
+        words = words.child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).shrink().min_w(0.0).truncate());
     }
-    words = words.child(text(says.to_owned()).font(theme::SMALL).color(l.t.mut_).shrink().min_w(0.0).truncate());
+    words = words.child(text(says.to_owned()).font(theme::small()).color(l.t.mut_).shrink().min_w(0.0).truncate());
     el().key("cover")
         .role("button")
         .label(format!("{name} {says}. {press}").trim_start().to_owned())

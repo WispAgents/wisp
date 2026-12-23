@@ -85,6 +85,8 @@ pub enum Page {
     /// what you and your agents kept, and one of its apps
     Stuff,
     App(String),
+    /// a page a plugin of yours has in the sidebar
+    Piece(String),
     Settings(crate::settings::Part),
 }
 
@@ -379,6 +381,9 @@ pub struct App {
     pub glide: Option<(&'static str, f32)>,
     /// its colours, light and dark, with what your trusted plugins make of them
     pub worn: [crate::theme::Theme; 2],
+    /// its letters, corners, rows and places, and the change to wisp being asked for or tried
+    pub shape: crate::worn::Shape,
+    pub change: crate::change::Change,
     pub reveal: Option<String>,
     /// comments waiting to go with each task's next message
     pub comments: BTreeMap<String, Vec<crate::review::Comment>>,
@@ -795,6 +800,8 @@ impl App {
             focus: None,
             glide: None,
             worn: [crate::theme::Theme::of(false), crate::theme::Theme::of(true)],
+            shape: crate::worn::Shape::default(),
+            change: crate::change::Change::default(),
             reveal: None,
             comments: BTreeMap::new(),
             gone: BTreeMap::new(),
@@ -989,6 +996,7 @@ impl App {
             crate::native::tell("removeDelivered", &json!({ "notifications": [{ "id": id }] }));
         }
         self.pieces.clear();
+        (self.change.asking, self.change.open) = (false, None);
         self.leave_beside();
         self.unfollow();
         let turns = std::mem::take(&mut self.turns);
@@ -1043,6 +1051,7 @@ impl App {
             }
             Page::Settings(p) => self.open_part(*p),
             Page::Stuff | Page::App(_) => self.open_stuff(),
+            Page::Piece(id) => self.start_piece(id, None),
             _ => {}
         }
         if let Page::Task(id) = &page {

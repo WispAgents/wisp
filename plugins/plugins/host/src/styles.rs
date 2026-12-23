@@ -17,6 +17,9 @@ pub const CHANGED: &str = "plugins.changed";
 pub struct PluginStyles {
     pub plugin: String,
     pub part_styles: Value,
+    /// `contributes.look` (ADR-0230): values only, so any plugin of yours that's on gives its own, trusted or not
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<Value>,
 }
 
 /// A built-in (no trust field, or "trusted") or a plugin of yours you trusted (install.rs sets it from the mark).
@@ -24,15 +27,21 @@ pub fn trusted(m: &Manifest) -> bool {
     m.trust.as_deref().is_none_or(|t| t == "trusted")
 }
 
-/// The styles of the plugins in `on` (by id) that are trusted and have any, in `manifests` order.
+/// The styles of the plugins in `on` (by id) that have any: part styles of a trusted one, a look of any, in `manifests` order.
 pub fn pick(manifests: &[Manifest], on: &[String]) -> Vec<PluginStyles> {
     manifests
         .iter()
-        .filter(|m| on.contains(&m.id) && trusted(m))
+        .filter(|m| on.contains(&m.id))
         .filter_map(|m| {
-            let s = m.contributes.get("partStyles")?;
-            (s.as_object().is_some_and(|o| !o.is_empty()) && wisp_kernel::part_styles::check(s).is_empty())
-                .then(|| PluginStyles { plugin: m.id.clone(), part_styles: s.clone() })
+            let has = |s: &&Value| s.as_object().is_some_and(|o| !o.is_empty());
+            let s = m.contributes.get("partStyles").filter(|_| trusted(m)).filter(has);
+            let s = s.filter(|s| wisp_kernel::part_styles::check(s).is_empty());
+            let look = m.contributes.get("look").filter(has).filter(|l| wisp_kernel::look::check(l).is_empty());
+            (s.is_some() || look.is_some()).then(|| PluginStyles {
+                plugin: m.id.clone(),
+                part_styles: s.cloned().unwrap_or_else(|| serde_json::json!({})),
+                look: look.cloned(),
+            })
         })
         .collect()
 }

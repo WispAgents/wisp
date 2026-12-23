@@ -11,9 +11,17 @@ use crate::theme;
 pub fn view(app: &App, l: &Look) -> El {
     let a = &app.find_dir;
     let busy = a.busy.is_some();
-    let input =
-        row().w_full().h(40.0).px(12.0).gap(12.0).center_y().radius(8.0).fill(l.t.up).child(ic(&icons::FOLDER, 16.0, l.t.mut_)).child(
-            text_input(&a.q, theme::BODY)
+    let input = row()
+        .w_full()
+        .h(40.0)
+        .px(12.0)
+        .gap(12.0)
+        .center_y()
+        .radius(theme::round(8.0))
+        .fill(l.t.up)
+        .child(ic(&icons::FOLDER, 16.0, l.t.mut_))
+        .child(
+            text_input(&a.q, theme::body())
                 .key("adding")
                 .label("Folder or repo")
                 .placeholder("~/code/shop, or github.com/acme/shop", l.t.mut_)
@@ -24,7 +32,7 @@ pub fn view(app: &App, l: &Look) -> El {
         );
     let mut c = col().w_full().gap(12.0).child(input);
     if !a.bad.is_empty() {
-        c = c.child(words("bad", a.bad.clone(), theme::ROW, l.t.bad));
+        c = c.child(words("bad", a.bad.clone(), theme::row(), l.t.bad));
     }
     let offers = app.adding_offers();
     if !offers.is_empty() && !busy {
@@ -33,8 +41,8 @@ pub fn view(app: &App, l: &Look) -> El {
         for (i, o) in offers.iter().enumerate() {
             if o.repo && !repos {
                 repos = true;
-                list =
-                    list.child(text("On GitHub").font(theme::SMALL_B).color(l.t.mut_).px(12.0).pt(if i > 0 { 12.0 } else { 0.0 }).pb(4.0));
+                list = list
+                    .child(text("On GitHub").font(theme::small_b()).color(l.t.mut_).px(12.0).pt(if i > 0 { 12.0 } else { 0.0 }).pb(4.0));
             }
             let what = o.what.clone();
             let mut r = row()
@@ -47,11 +55,11 @@ pub fn view(app: &App, l: &Look) -> El {
                 .px(12.0)
                 .gap(12.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.hov)
                 .child(ic(if o.repo { &icons::BRANCH } else { &icons::FOLDER }, 16.0, l.t.mut_))
-                .child(text(o.name.clone()).font(theme::ROW).color(l.t.ink).max_w(260.0).truncate())
-                .child(text(o.under.clone()).font(theme::SMALL).color(l.t.mut_).grow(1.0).min_w(0.0).truncate());
+                .child(text(o.name.clone()).font(theme::row()).color(l.t.ink).max_w(260.0).truncate())
+                .child(text(o.under.clone()).font(theme::small()).color(l.t.mut_).grow(1.0).min_w(0.0).truncate());
             if i == a.at {
                 r = r.fill(l.t.hov);
             }
@@ -68,7 +76,7 @@ pub fn view(app: &App, l: &Look) -> El {
     foot = foot.child(el().grow(1.0));
     if let Some(what) = &a.busy {
         let say = if crate::projects::is_repo(what) { "Cloning it" } else { "Adding it" };
-        foot = foot.child(super::ring(13.0, l)).child(text(say).font(theme::ROW).color(l.t.mut_));
+        foot = foot.child(super::ring(13.0, l)).child(text(say).font(theme::row()).color(l.t.mut_));
     }
     foot = foot.child(button("add-no", "Cancel", false, l).on_press(|s: &mut App| s.card = None));
     let go = button("add-go", "Add", true, l);

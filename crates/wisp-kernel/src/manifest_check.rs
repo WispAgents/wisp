@@ -41,6 +41,8 @@ pub(crate) const CONTRIB: &[&str] = &[
     "ui",
     "parts",
     "partStyles",
+    // how the app looks while it's on: values only, so it needs no trust (ADR-0230)
+    "look",
     "icons",
     "blocks",
     "recipes",

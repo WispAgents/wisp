@@ -255,15 +255,42 @@ fn ui(m: &Manifest, files: &BTreeMap<String, String>, commands: &[CommandInfo], 
         let title = x.get("title").and_then(Value::as_str).map(|t| format!(" “{t}”")).unwrap_or_default();
         r.does.push(format!("shows {}{title}, drawn from {path}", p.words));
         if !p.drawn {
-            r.notes.push(format!(
-                "{at}: wisp doesn't draw {} for plugins yet (only a pane in Settings → Advanced); it shows once it does",
-                p.words
-            ));
+            r.notes.push(format!("{at}: wisp doesn't draw {} from a module: give contributes.blocks a `view` instead", p.words));
         }
         match files.get(&path) {
             None => r.problems.push(format!("{at}: {path} isn't given: pass its text in files[\"{path}\"]")),
             Some(text) => module(&path, text, m, commands, r),
         }
+    }
+}
+
+/// Its look and the blocks it adds, in words; a name one of wisp's own blocks has is refused.
+fn looks(m: &Manifest, r: &mut Report) {
+    if let Some(l) = m.contributes.get("look") {
+        r.does.extend(wisp_kernel::look::words(l));
+    }
+    for (i, b) in m.contributes.get("blocks").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        let Some(ty) = b.get("type").and_then(Value::as_str) else { continue };
+        if crate::offer::TAKEN.contains(&ty) {
+            r.problems.push(format!("contributes.blocks[{i}].type: {ty} is a block of wisp's own: name it something else"));
+        }
+        match b.get("view") {
+            Some(v) => components(&format!("contributes.blocks[{i}].view"), &named(v), r),
+            None => r.problems.push(format!("contributes.blocks[{i}]: give it a view, or it shows nothing")),
+        }
+        r.does.push(format!("adds the answer block “{ty}”"));
+    }
+}
+
+/// A view's components, written as a module would name them.
+fn named(v: &Value) -> String {
+    match v {
+        Value::Array(a) => a.iter().map(named).collect(),
+        Value::Object(o) => {
+            let own = o.get("c").and_then(Value::as_str).map(|c| format!("{{ c: '{c}' }} ")).unwrap_or_default();
+            own + &o.values().map(named).collect::<String>()
+        }
+        _ => String::new(),
     }
 }
 
@@ -326,6 +353,7 @@ pub fn check(manifest: &Value, files: &BTreeMap<String, String>, commands: &[Com
             r.name = format!("{n} ({})", m.id);
         }
         ui(&m, files, commands, &mut r);
+        looks(&m, &mut r);
         permissions(&m, commands, &mut r);
         rest(&m, &mut r);
         if m.exec().is_none()

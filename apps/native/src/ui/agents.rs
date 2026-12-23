@@ -16,7 +16,7 @@ fn dot(c: rune::Color) -> El {
 
 /// A word for where it stands, its colour in front.
 fn stand(word: &str, c: rune::Color, l: &Look) -> El {
-    row().gap(8.0).center_y().child(dot(c)).child(text(word.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap())
+    row().gap(8.0).center_y().child(dot(c)).child(text(word.to_owned()).font(theme::row()).color(l.t.mut_).nowrap())
 }
 
 pub fn view(app: &App, l: &Look) -> Vec<El> {
@@ -164,7 +164,7 @@ fn agent(app: &App, a: &Value, l: &Look) -> El {
                         "Its program changed {} without an update",
                         if when == "now" { "just now".to_owned() } else { format!("{when} ago") }
                     ))
-                    .font(theme::ROW)
+                    .font(theme::row())
                     .color(l.t.ask)
                     .shrink()
                     .min_w(0.0)
@@ -229,7 +229,7 @@ pub fn to_get(a: &Value, l: &Look) -> El {
         .gap(8.0)
         .center_y()
         .child(ic(logo.0, 20.0, logo.1))
-        .child(text(s(a, "name").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+        .child(text(s(a, "name").to_owned()).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
         .children(get(a, l))
 }
 
@@ -253,13 +253,13 @@ fn step(n: usize, what: &str, c: El, l: &Look) -> El {
         .items_start()
         .child(
             el().size(24.0, 24.0)
-                .radius(12.0)
+                .radius(theme::round(12.0))
                 .fill(l.t.up)
                 .center()
                 .shrink_by(0.0)
-                .child(text(n.to_string()).font(theme::SMALL_B).color(l.t.ink)),
+                .child(text(n.to_string()).font(theme::small_b()).color(l.t.ink)),
         )
-        .child(col().grow(1.0).min_w(0.0).gap(8.0).child(words("step", what, theme::ROW, l.t.ink)).child(c))
+        .child(col().grow(1.0).min_w(0.0).gap(8.0).child(words("step", what, theme::row(), l.t.ink)).child(c))
 }
 
 /// The sign-in of one agent, in two steps: its page, then the code.
@@ -276,16 +276,20 @@ pub fn login(app: &App, who: &crate::accounts::Login, l: &Look) -> El {
                     .gap(8.0)
                     .center_y()
                     .child(ic(&icons::CHECK, 16.0, l.t.fin))
-                    .child(text("Signed in").font(theme::STRONG).color(l.t.ink)),
+                    .child(text("Signed in").font(theme::strong()).color(l.t.ink)),
             );
         }
         "failed" | "cancelled" => {
             let why = if s(v, "error").is_empty() { "The sign-in didn't finish." } else { s(v, "error") };
-            c = c.child(words("why", why, theme::ROW, l.t.bad).selectable(true));
+            c = c.child(words("why", why, theme::row(), l.t.bad).selectable(true));
         }
         _ if url.is_empty() => {
             c = c.child(
-                row().gap(8.0).center_y().child(super::ring(13.0, l)).child(text("Starting the sign-in").font(theme::ROW).color(l.t.mut_)),
+                row()
+                    .gap(8.0)
+                    .center_y()
+                    .child(super::ring(13.0, l))
+                    .child(text("Starting the sign-in").font(theme::row()).color(l.t.mut_)),
             );
         }
         _ => {
@@ -301,7 +305,7 @@ pub fn login(app: &App, who: &crate::accounts::Login, l: &Look) -> El {
             c = c.child(step(1, &format!("Sign in to {name} in your browser."), one, l));
             if !code.is_empty() {
                 let copy = code.clone();
-                let b = row().gap(8.0).center_y().child(text(code).font(theme::TITLE.mono()).color(l.t.ink).selectable(true)).child(
+                let b = row().gap(8.0).center_y().child(text(code).font(theme::title().mono()).color(l.t.ink).selectable(true)).child(
                     button("login-code-copy", "Copy", false, l)
                         .on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(copy.clone(), "the code", tx)),
                 );
@@ -314,8 +318,8 @@ pub fn login(app: &App, who: &crate::accounts::Login, l: &Look) -> El {
                     .gap(8.0)
                     .center_y()
                     .child(
-                        el().grow(1.0).min_w(0.0).h(l.tall(32.0)).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
-                            text_input(e, theme::ROW)
+                        el().grow(1.0).min_w(0.0).h(l.tall(32.0)).px(12.0).center_y().radius(theme::round(8.0)).fill(l.t.up).child(
+                            text_input(e, theme::row())
                                 .single_line()
                                 .key("login-in")
                                 .label("The code")
@@ -330,7 +334,7 @@ pub fn login(app: &App, who: &crate::accounts::Login, l: &Look) -> El {
                 c = c.child(step(2, "Bring back the code it shows you.", b, l));
             }
             let wait = if v.get("checking") == Some(&Value::Bool(true)) { "Checking the code" } else { "Waiting for you there" };
-            c = c.child(row().gap(8.0).center_y().child(super::ring(12.0, l)).child(text(wait).font(theme::ROW).color(l.t.mut_)));
+            c = c.child(row().gap(8.0).center_y().child(super::ring(12.0, l)).child(text(wait).font(theme::row()).color(l.t.mut_)));
         }
     }
     let over = matches!(state, "done" | "failed" | "cancelled");

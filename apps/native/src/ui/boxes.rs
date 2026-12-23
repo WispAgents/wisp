@@ -38,10 +38,10 @@ pub fn lines(app: &App, row_h: f32, l: &Look) -> Option<El> {
             .px(8.0)
             .gap(8.0)
             .center_y()
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .child(mark)
-            .child(text(s(v, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
-            .child(text(says).font(theme::SMALL).color(l.t.mut_).nowrap())
+            .child(text(s(v, "title").to_owned()).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
+            .child(text(says).font(theme::small()).color(l.t.mut_).nowrap())
             .on_press(move |s: &mut App| s.go(Page::Launch(go.clone())))
             .on_secondary_press(move |_: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| {
                 let mut m = PopupMenu::new();
@@ -70,7 +70,7 @@ pub fn page(app: &App, id: &str, l: &Look) -> El {
             .w_full()
             .pt(40.0)
             .gap(12.0)
-            .child(words("gone", "This one is no longer starting", theme::TITLE, l.t.ink))
+            .child(words("gone", "This one is no longer starting", theme::title(), l.t.ink))
             .child(button("home", "New task", false, l).self_start().on_press(|s: &mut App| s.go(Page::New)));
         return col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column("launch", c, l));
     };
@@ -85,8 +85,8 @@ pub fn page(app: &App, id: &str, l: &Look) -> El {
     let mut c = col()
         .w_full()
         .pt(24.0)
-        .child(words("line", s(v, "title").to_owned(), theme::TITLE, l.t.ink))
-        .child(words("sub", says, theme::BODY, l.t.mut_).mt(6.0));
+        .child(words("line", s(v, "title").to_owned(), theme::title(), l.t.ink))
+        .child(words("sub", says, theme::body(), l.t.mut_).mt(6.0));
     if state == "signin" {
         c = c.child(sign_in(app, l).mt(24.0));
     }
@@ -126,10 +126,10 @@ fn output(key: &str, words: &str, l: &Look) -> El {
         .max_h(300.0)
         .px(12.0)
         .py(12.0)
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .fill(l.t.up)
         .scroll(rune::ScrollSpec::default())
-        .child(text(words.trim().to_owned()).font(theme::SMALL.mono()).color(l.t.ink).wrap().w_full().selectable(true))
+        .child(text(words.trim().to_owned()).font(theme::small().mono()).color(l.t.ink).wrap().w_full().selectable(true))
 }
 
 fn step(name: &str, at: At, l: &Look) -> El {
@@ -147,7 +147,7 @@ fn step(name: &str, at: At, l: &Look) -> El {
         .gap(12.0)
         .center_y()
         .child(el().size(16.0, 16.0).center().child(mark))
-        .child(text(name.to_owned()).font(theme::ROW).color(c).nowrap())
+        .child(text(name.to_owned()).font(theme::row()).color(c).nowrap())
 }
 
 /// Claude's sign-in for sandboxes: its page in your browser, and the code it may show.
@@ -167,8 +167,8 @@ fn sign_in(app: &App, l: &Look) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(
-                    el().grow(1.0).min_w(0.0).h(l.tall(32.0)).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
-                        text_input(e, theme::ROW)
+                    el().grow(1.0).min_w(0.0).h(l.tall(32.0)).px(12.0).center_y().radius(theme::round(8.0)).fill(l.t.up).child(
+                        text_input(e, theme::row())
                             .single_line()
                             .key("box-in")
                             .label("The code")
@@ -189,7 +189,7 @@ fn sign_in(app: &App, l: &Look) -> El {
         other => {
             let c = if other == "failed" {
                 let why = if s(&v, "error").is_empty() { "That didn't sign in." } else { s(&v, "error") };
-                c.child(words("why", why.to_owned(), theme::ROW, l.t.bad))
+                c.child(words("why", why.to_owned(), theme::row(), l.t.bad))
             } else {
                 c
             };
@@ -200,7 +200,7 @@ fn sign_in(app: &App, l: &Look) -> El {
 }
 
 fn small(say: &str, l: &Look) -> El {
-    text(say.to_owned()).font(theme::ROW).color(l.t.mut_).wrap().w_full().shrink()
+    text(say.to_owned()).font(theme::row()).color(l.t.mut_).wrap().w_full().shrink()
 }
 
 /// What every sandbox starts with: Claude's sign-in and your variables.

@@ -15,7 +15,7 @@ pub fn view(app: &App, l: &Look) -> El {
         .key("find")
         .w(w)
         .max_h((l.height * 0.7).min(l.height - l.bottom - find_top(l) - 12.0))
-        .radius(12.0)
+        .radius(theme::round(12.0))
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .shadow(16.0, 60.0, l.t.shade)
@@ -28,7 +28,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .center_y()
                 .child(el().w(18.0).center().child(ic(&icons::SEARCH, 16.0, l.t.mut_)))
                 .child(
-                    text_input(&f.q, theme::BODY)
+                    text_input(&f.q, theme::body())
                         .key("find-in")
                         .py(1.0)
                         .label("Search")
@@ -43,7 +43,7 @@ pub fn view(app: &App, l: &Look) -> El {
     if typed || !f.hits.is_empty() {
         let mut list = col().key("hits").w_full().min_h(0.0).shrink().padding(6.0).scroll(rune::ScrollSpec::default());
         if f.hits.is_empty() {
-            list = list.child(text("Nothing by those words").font(theme::ROW).color(l.t.mut_).px(12.0).py(8.0));
+            list = list.child(text("Nothing by those words").font(theme::row()).color(l.t.mut_).px(12.0).py(8.0));
         }
         for (i, h) in f.hits.iter().enumerate() {
             let mark = match &h.to {
@@ -75,11 +75,11 @@ pub fn view(app: &App, l: &Look) -> El {
                 .px(12.0)
                 .gap(12.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.hov)
                 .child(el().size(18.0, 18.0).center().child(mark))
-                .child(text(h.title.clone()).font(theme::ROW).color(l.t.ink).max_w(w * 0.6).truncate())
-                .child(text(h.under.clone()).font(theme::SMALL).color(l.t.mut_).grow(1.0).truncate());
+                .child(text(h.title.clone()).font(theme::row()).color(l.t.ink).max_w(w * 0.6).truncate())
+                .child(text(h.under.clone()).font(theme::small()).color(l.t.mut_).grow(1.0).truncate());
             if i == f.at {
                 r = r.fill(l.t.hov);
             }

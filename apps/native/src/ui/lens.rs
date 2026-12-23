@@ -49,11 +49,11 @@ pub fn wrong(app: &App, f: &Opened, l: &Look) -> Option<El> {
             .center_y()
             .hover_fill(l.t.hov)
             .child(el().size(7.0, 7.0).radius(3.5).fill(if bad { l.t.bad } else { l.t.ask }))
-            .child(text(say).font(theme::ROW).color(l.t.ink).truncate().shrink())
+            .child(text(say).font(theme::row()).color(l.t.ink).truncate().shrink())
             .child(el().grow(1.0))
             .child(
                 text(if here.is_some() { format!("1 of {}", all.len()) } else { "Go to it".to_owned() })
-                    .font(theme::SMALL)
+                    .font(theme::small())
                     .color(l.t.mut_)
                     .nowrap(),
             )
@@ -83,7 +83,7 @@ pub fn offers(app: &App, caret: impl FnOnce() -> Option<[f32; 4]>, l: &Look) -> 
         .absolute(left.min(l.width - w - 12.0).max(12.0), y)
         .w(w)
         .padding(6.0)
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .shadow(10.0, 30.0, l.t.shade)
@@ -99,12 +99,12 @@ pub fn offers(app: &App, caret: impl FnOnce() -> Option<[f32; 4]>, l: &Look) -> 
                 .px(8.0)
                 .gap(12.0)
                 .center_y()
-                .radius(6.0)
+                .radius(theme::round(6.0))
                 .fill(if i == x.at { l.t.hov } else { rune::Color::TRANSPARENT })
                 .hover_fill(l.t.hov)
                 .child(text(o.label.clone()).font(theme::CODE).color(l.t.ink).truncate().max_w(w - 26.0).shrink_by(0.0))
                 .child(el().grow(1.0))
-                .child(text(o.detail.clone()).font(theme::SMALL).color(l.t.mut_).truncate().shrink().min_w(0.0))
+                .child(text(o.detail.clone()).font(theme::small()).color(l.t.mut_).truncate().shrink().min_w(0.0))
                 .on_press(move |s: &mut App| s.take_fit(i)),
         );
     }
@@ -129,8 +129,8 @@ pub fn swap(app: &App, l: &Look) -> Option<El> {
             .gap(8.0)
             .center_y()
             .child(
-                row().grow(1.0).min_w(0.0).h(l.tall(36.0)).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
-                    rune::text_input(to, theme::ROW)
+                row().grow(1.0).min_w(0.0).h(l.tall(36.0)).px(12.0).center_y().radius(theme::round(8.0)).fill(l.t.up).child(
+                    rune::text_input(to, theme::row())
                         .single_line()
                         .key("files-swap")
                         .label("Replace with")

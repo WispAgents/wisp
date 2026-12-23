@@ -91,7 +91,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
             .center_y()
             .child(
                 text("Every agent reads these before it starts. What you ask always wins.")
-                    .font(theme::ROW)
+                    .font(theme::row())
                     .color(l.t.mut_)
                     .wrap()
                     .grow(1.0)
@@ -130,10 +130,10 @@ fn input(app: &App, key: &str, hint: &str, l: &Look, done: impl Fn(&mut App) + C
     let none = rune::TextEdit::new("");
     let e = app.typing.get(key).unwrap_or(&none);
     let k = key.to_owned();
-    el().grow(1.0).min_w(0.0).px(12.0).py(8.0).radius(8.0).fill(l.t.up).child(super::tall(
+    el().grow(1.0).min_w(0.0).px(12.0).py(8.0).radius(theme::round(8.0)).fill(l.t.up).child(super::tall(
         &format!("box-{key}"),
         160.0,
-        text_input(e, theme::ROW)
+        text_input(e, theme::row())
             .wrap()
             .key(format!("in-{key}"))
             .label(hint.to_owned())
@@ -171,7 +171,7 @@ fn one(app: &App, list: &List, i: usize, x: &str, l: &Look) -> El {
         .py(8.0)
         .gap(12.0)
         .items_start()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
         .child(
             text(x.to_owned())
@@ -181,7 +181,7 @@ fn one(app: &App, list: &List, i: usize, x: &str, l: &Look) -> El {
                 .py(2.0)
                 .focusable(true)
                 .cursor(rune::Cursor::Text)
-                .font(theme::ROW)
+                .font(theme::row())
                 .color(l.t.ink)
                 .wrap()
                 .grow(1.0)
@@ -218,7 +218,7 @@ fn add(app: &App, list: &List, hint: &'static str, l: &Look) -> El {
             .gap(8.0)
             .center_y()
             .child(ic(&icons::PLUS, 14.0, l.t.mut_))
-            .child(text(hint).font(theme::ROW).color(l.t.mut_).nowrap())
+            .child(text(hint).font(theme::row()).color(l.t.mut_).nowrap())
             .on_press(move |s: &mut App, tx: &mut rune::Tx| {
                 s.typing.insert(key.clone(), rune::TextEdit::new(""));
                 tx.focus_when_shown(format!("in-{key}"), false);
@@ -258,14 +258,14 @@ fn retro(r: &Value, l: &Look) -> El {
         .py(8.0)
         .gap(16.0)
         .items_start()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(text(s(r, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate())
-                .children(got.into_iter().map(|g| text(g.to_owned()).font(theme::SMALL).color(l.t.mut_).wrap().max_lines(2).w_full())),
+                .child(text(s(r, "title").to_owned()).font(theme::row()).color(l.t.ink).truncate())
+                .children(got.into_iter().map(|g| text(g.to_owned()).font(theme::small()).color(l.t.mut_).wrap().max_lines(2).w_full())),
         )
         .child(super::parts::note(&says, l).shrink_by(0.0))
         .child(super::parts::note(&super::ago(r.get("at").and_then(Value::as_i64).unwrap_or(0)), l).shrink_by(0.0))

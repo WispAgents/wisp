@@ -32,7 +32,7 @@ pub fn also(app: &App, l: &Look) -> El {
             );
         }
     }
-    let done = words("also-says", "You compare what they did, and keep one.", theme::SMALL, l.t.mut_).px(16.0).py(8.0);
+    let done = words("also-says", "You compare what they did, and keep one.", theme::small(), l.t.mut_).px(16.0).py(8.0);
     col().w_full().child(lines(rows)).child(rule(l)).child(done)
 }
 
@@ -41,10 +41,10 @@ pub fn ways(app: &App, l: &Look) -> El {
     let w = &app.extra.way;
     let can = app.can_vary();
     let can = |x: &str| can.iter().any(|c| c == x);
-    let mut c = col().w_full().padding(16.0).gap(12.0).child(text("Try it two ways").font(theme::HEAD).color(l.t.ink)).child(words(
+    let mut c = col().w_full().padding(16.0).gap(12.0).child(text("Try it two ways").font(theme::head()).color(l.t.ink)).child(words(
         "ways-say",
         "It runs twice, side by side. The second run changes this:",
-        theme::ROW,
+        theme::row(),
         l.t.mut_,
     ));
     let line = |name: &str, r: El| {
@@ -54,7 +54,7 @@ pub fn ways(app: &App, l: &Look) -> El {
             .gap(12.0)
             .center_y()
             .justify_between()
-            .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink))
+            .child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink))
             .child(r)
     };
     if can("subagentModel") {
@@ -123,7 +123,7 @@ pub fn held(app: &App, l: &Look) -> Option<El> {
     }
     let name = if app.starts() { "Start anyway" } else { "Send anyway" };
     acts = acts.child(act("hold-go", name.to_owned(), true).on_press(|s: &mut App, tx: &mut rune::Tx| s.send_held(false, tx)));
-    let says = words("hold-say", h.say.clone(), theme::ROW, l.t.ink).grow(1.0).min_w(0.0);
+    let says = words("hold-say", h.say.clone(), theme::row(), l.t.ink).grow(1.0).min_w(0.0);
     let body =
         if l.phone { col().w_full().gap(8.0).child(says).child(acts) } else { row().w_full().gap(12.0).center_y().child(says).child(acts) };
     Some(body.key("hold").px(16.0).py(8.0))
@@ -202,8 +202,8 @@ fn goes(id: &str, t: Option<&Value>, x: &Value, l: &Look) -> El {
         .gap(8.0)
         .center_y()
         .child(ic(&icons::CLOCK, 14.0, l.t.mut_))
-        .child(text(at).font(theme::SMALL_B).color(l.t.mut_).shrink_by(0.0))
-        .child(text(words).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+        .child(text(at).font(theme::small_b()).color(l.t.mut_).shrink_by(0.0))
+        .child(text(words).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
         .child(icon_button(&format!("soon-m-{item}"), &icons::MORE, "More", l).size(l.tall(28.0), l.tall(28.0)).on_press(menu))
 }
 
@@ -230,7 +230,7 @@ pub fn queue(app: &App, id: &str, l: &Look) -> Vec<El> {
                 .py(4.0)
                 .gap(12.0)
                 .center_y()
-                .child(text("You stopped it, so these wait for you").font(theme::ROW).color(l.t.mut_).grow(1.0).truncate())
+                .child(text("You stopped it, so these wait for you").font(theme::row()).color(l.t.mut_).grow(1.0).truncate())
                 .child(super::desk::act("queue-go", "Send them", l).on_press(move |s: &mut App| {
                     s.on(&of).cmd("runtime.queue.edit", json!({ "id": of, "items": [], "held": false }), For::Other);
                 })),
@@ -281,11 +281,11 @@ fn moves(app: &App, id: &str, item: &str, said: &str, r: El, l: &Look) -> El {
                 .max_w(280.0)
                 .px(12.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .fill(look.t.bg)
                 .border(1.0, look.t.line)
                 .shadow(4.0, 16.0, look.t.shade)
-                .child(text(words.clone()).font(theme::ROW).color(look.t.ink).truncate())
+                .child(text(words.clone()).font(theme::row()).color(look.t.ink).truncate())
         })
         .accepts_payload(move |_: &App, p: &rune::DragPayload| p.downcast_ref::<Held>().is_some_and(|x| x.0 != on))
         .on_payload_hover(move |s: &mut App, p: &rune::PayloadHover, _: &mut rune::Tx| {
@@ -325,7 +325,7 @@ fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
         .pr(4.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.hov)
         .hover_group()
         // the whole line, so it can be picked up by its words too
@@ -333,11 +333,11 @@ fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
         .label("Change it")
         .on_press(change)
         .on_secondary_press(open)
-        .child(text(mark.to_owned()).font(theme::SMALL_B).color(l.t.mut_).w(34.0).shrink_by(0.0))
+        .child(text(mark.to_owned()).font(theme::small_b()).color(l.t.mut_).w(34.0).shrink_by(0.0))
         .child(
             text(super::home::first_line(&crate::suggest::decoded(said)))
                 .key("change")
-                .font(theme::ROW)
+                .font(theme::row())
                 .color(l.t.ink)
                 .grow(1.0)
                 .min_w(0.0)
@@ -391,7 +391,7 @@ pub fn overlaps(app: &App, t: &Value, l: &Look) -> Option<El> {
             .gap(8.0)
             .center_y()
             .child(ic(&icons::BRANCH, 16.0, if clash.is_empty() { l.t.mut_ } else { l.t.ask }))
-            .child(text(format!("“{title}” {what}{more}")).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+            .child(text(format!("“{title}” {what}{more}")).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
             .child(
                 super::desk::act("overlap-open", "Open it", l).on_press(move |s: &mut App| s.go(crate::state::Page::Task(other.clone()))),
             )
@@ -430,7 +430,7 @@ pub fn same_job(app: &App, t: &Value, l: &Look) -> Option<El> {
             .gap(8.0)
             .center_y()
             .child(ic(&icons::WIDE, 16.0, l.t.mut_))
-            .child(text(format!("{who} {what}")).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+            .child(text(format!("{who} {what}")).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
             .child(super::desk::act("compare", "Compare", l).on_press(move |s: &mut App| s.go(crate::state::Page::Versus(group.clone())))),
     )
 }
@@ -458,7 +458,7 @@ pub fn cold(app: &App, id: &str, l: &Look) -> Option<El> {
             .child(ic(&icons::CLOCK, 16.0, l.t.mut_))
             .child(
                 text(format!("After this break, your next message costs about {} more", about(n)))
-                    .font(theme::ROW)
+                    .font(theme::row())
                     .color(l.t.mut_)
                     .grow(1.0)
                     .min_w(0.0)

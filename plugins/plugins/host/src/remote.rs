@@ -33,18 +33,25 @@ pub async fn list(ctx: &Ctx) -> Result<Vec<RemoteUi>> {
     let mut out = Vec::new();
     for m in ctx.manifests().into_iter().filter(|m| m.id.starts_with("user.") && on.contains(&m.id)) {
         let dir = home.join("plugins").join(crate::install::slug(&m.id));
-        for (id, place, title, component) in entries(&m.contributes) {
-            let file = dir.join(&component);
-            match tokio::fs::metadata(&file).await {
-                Ok(meta) if meta.is_file() && meta.len() <= MAX_MODULE => {}
-                _ => continue,
-            }
-            let Ok(module) = tokio::fs::read_to_string(&file).await else { continue };
-            let title = if title.is_empty() { m.name.clone().unwrap_or_else(|| m.id.clone()) } else { title };
-            out.push(RemoteUi { plugin: m.id.clone(), id, place, title, module });
-        }
+        out.extend(drawn(&dir, &m).await);
     }
     Ok(out)
+}
+
+/// What the plugin in `dir` draws, on or off: a module that isn't there, or is too large, is left out.
+pub async fn drawn(dir: &std::path::Path, m: &wisp_kernel::Manifest) -> Vec<RemoteUi> {
+    let mut out = Vec::new();
+    for (id, place, title, component) in entries(&m.contributes) {
+        let file = dir.join(&component);
+        match tokio::fs::metadata(&file).await {
+            Ok(meta) if meta.is_file() && meta.len() <= MAX_MODULE => {}
+            _ => continue,
+        }
+        let Ok(module) = tokio::fs::read_to_string(&file).await else { continue };
+        let title = if title.is_empty() { m.name.clone().unwrap_or_else(|| m.id.clone()) } else { title };
+        out.push(RemoteUi { plugin: m.id.clone(), id, place, title, module });
+    }
+    out
 }
 
 #[cfg(test)]

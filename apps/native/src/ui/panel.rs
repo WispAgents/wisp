@@ -102,7 +102,7 @@ fn place(p: Place, on: bool, l: &Look) -> El {
         .checked(on)
         .focusable(true)
         .py(if l.finger { 12.0 } else { 8.0 })
-        .font(if on { theme::ROW_B } else { theme::ROW })
+        .font(if on { theme::row_b() } else { theme::row() })
         .color(if on { l.t.ink } else { l.t.mut_ })
         .truncate()
         .max_w(140.0)
@@ -173,7 +173,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
         .center_y();
     if tab == Tab::Activity {
         // a list of its own: what's in it opens the others
-        let bar = bar.child(text("Activity").font(theme::ROW_B).color(l.t.ink).grow(1.0));
+        let bar = bar.child(text("Activity").font(theme::row_b()).color(l.t.ink).grow(1.0));
         let bar = bar.child(icon_button("panel-close", &icons::X, "Close Activity", l).on_press(|s: &mut App| s.show(None)));
         let page = row().key("panel").w(w).h_full().shrink_by(0.0);
         let page = if wide { page } else { page.child(el().w(1.0).h_full().fill(l.t.line)) };

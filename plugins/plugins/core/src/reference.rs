@@ -110,6 +110,21 @@ fn commands_section(commands: &[CommandInfo]) -> String {
     )
 }
 
+fn look_section() -> String {
+    use wisp_kernel::look::{COLOURS, PLACES, ROUNDEST, ROWS, base};
+    let own = |side: &str| {
+        let b = base(side);
+        COLOURS.iter().filter_map(|k| Some(format!("{k} {}", b.get(*k)?))).collect::<Vec<_>>().join(", ")
+    };
+    format!(
+        "## Look\n\n`contributes.look` changes how the app looks while the plugin is on. Values only, and every key is optional: say only what changes.\n\n- `light`, `dark`: colours as `#rrggbb`. Give both sides unless the user asked for one. `background` is the page, `sidebar` the list on the left, `raised` cards and the prompt box, `hover` what's under the mouse, `accent` the main button and `onAccent` the words on it, `quiet` second-hand words, `working`, `good`, `bad`, `waiting` a task's state.\n  - wisp's own, light: {}\n  - wisp's own, dark: {}\n  - Words must be readable (4.5:1) on every surface, wisp's own colours included when you set only some: the check says which pair fails.\n- `font`: `system`, `serif`, `mono`, or the name of a font on the user's computer.\n- `rows`: {}.\n- `corners`: 0 to {ROUNDEST} (wisp's own is 8).\n- `hide`: places to leave out of the sidebar ({}). They stay in Search.\n- `order`: the same places, in the order to show them.",
+        own("light"),
+        own("dark"),
+        ROWS.map(|r| format!("`{r}`")).join(", "),
+        PLACES.join(", ")
+    )
+}
+
 fn examples_section() -> String {
     let body = examples()
         .iter()
@@ -126,8 +141,9 @@ fn examples_section() -> String {
 /// The reference. `commands`: the commands wisp has (the catalogue).
 pub fn reference(commands: &[CommandInfo]) -> String {
     format!(
-        "# Writing a wisp plugin (the untrusted tier)\n\nA plugin is a folder with a `wisp-plugin.json` and, for UI, a `.js` module. Whatever the user installs is untrusted until they trust it: its UI is described with kit components, never drawn by its own code, and every call it makes is checked against its own permissions. Write it in a folder, check it with wisp_plugin_check (pass the manifest and each file's text), then the user installs it from Settings → Plugins (or `wisp plugins install <folder>`) and switches it on.\n\n{}\n\n{}\n\n{}\n\n{}",
+        "# Writing a wisp plugin (the untrusted tier)\n\nA plugin is a folder with a `wisp-plugin.json` and, for UI, a `.js` module. Whatever the user installs is untrusted until they trust it: its UI is described with kit components, never drawn by its own code, and every call it makes is checked against its own permissions. Write it in a folder, check it with wisp_plugin_check (pass the manifest and each file's text), then hand it to the user, who tries it and switches it on (a `change` block in a task that changes wisp; else Settings → Plugins, or `wisp plugins install <folder>`).\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
         manifest_section(),
+        look_section(),
         kit_section(),
         commands_section(commands),
         examples_section()

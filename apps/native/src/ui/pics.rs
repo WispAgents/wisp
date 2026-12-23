@@ -15,10 +15,10 @@ const TALL: f32 = 460.0;
 
 pub fn view(app: &App, key: &str, name: &str, wide: f32, l: &Look) -> El {
     let want = key.to_owned();
-    let base = || el().key("pic").role("img").label(name.to_owned()).radius(8.0);
+    let base = || el().key("pic").role("img").label(name.to_owned()).radius(theme::round(8.0));
     match app.pics.get(key) {
-        Some(Pic::Gone(e)) => super::words("pic", e.clone(), theme::SMALL, l.t.mut_),
-        Some(Pic::Here(i)) if i.error().is_some() => super::words("pic", "This picture can't be shown here.", theme::SMALL, l.t.mut_),
+        Some(Pic::Gone(e)) => super::words("pic", e.clone(), theme::small(), l.t.mut_),
+        Some(Pic::Here(i)) if i.error().is_some() => super::words("pic", "This picture can't be shown here.", theme::small(), l.t.mut_),
         Some(Pic::Here(i)) => {
             let [w, h] = i.intrinsic_size().unwrap_or([wide, wide * GUESS]);
             // never bigger than it is, never taller than the conversation likes
@@ -44,7 +44,7 @@ pub fn changed(app: &App, path: &str, room: f32, l: &Look) -> El {
     let got = |i: usize| app.pics.get(&keys[i]);
     let none = |i: usize| matches!(got(i), Some(Pic::Gone(e)) if e.is_empty());
     let which: &[(usize, &str)] = match (none(0), none(1)) {
-        (true, true) => return text("This picture can't be shown here").font(theme::SMALL).color(l.t.mut_),
+        (true, true) => return text("This picture can't be shown here").font(theme::small()).color(l.t.mut_),
         (true, false) => &[(1, "New")],
         (false, true) => &[(0, "Removed")],
         _ => &[(0, "Before"), (1, "Now")],
@@ -72,10 +72,10 @@ pub fn changed(app: &App, path: &str, room: f32, l: &Look) -> El {
                 .child(
                     row()
                         .gap(8.0)
-                        .child(text(*what).font(theme::SMALL_B).color(l.t.ink))
-                        .child(text(size).font(theme::SMALL).color(l.t.mut_)),
+                        .child(text(*what).font(theme::small_b()).color(l.t.ink))
+                        .child(text(size).font(theme::small()).color(l.t.mut_)),
                 )
-                .child(el().w_full().radius(8.0).fill(l.t.up).padding(12.0).center().child(pic)),
+                .child(el().w_full().radius(theme::round(8.0)).fill(l.t.up).padding(12.0).center().child(pic)),
         );
     }
     c
@@ -84,7 +84,7 @@ pub fn changed(app: &App, path: &str, room: f32, l: &Look) -> El {
 /// A block of an answer with what you can do to it: its menu, and over its corner while the pointer is on it, to keep
 /// it and to copy a picture.
 pub fn held(app: &App, id: &str, turn: &str, drawn: El, part: Part, l: &Look) -> El {
-    let mut on = row().key("held").gap(2.0).padding(2.0).radius(8.0).fill(l.t.bg).border(1.0, l.t.line);
+    let mut on = row().key("held").gap(2.0).padding(2.0).radius(theme::round(8.0)).fill(l.t.bg).border(1.0, l.t.line);
     let mut any = false;
     if let Some(k) = part.keep.clone() {
         any = true;
@@ -123,9 +123,9 @@ pub fn sent(app: &App, a: &serde_json::Value, l: &Look) -> El {
         .h(32.0)
         .px(12.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .fill(l.t.up)
-        .child(text(name.to_owned()).font(theme::SMALL).color(l.t.ink).truncate())
+        .child(text(name.to_owned()).font(theme::small()).color(l.t.ink).truncate())
 }
 
 /// How much to scale a picture so all of it is in the room there is: up to twice its size, for a small one.
@@ -196,12 +196,18 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
             // over the picture, which may be under them by now
             .children(app.zoomed().map(|(at, n)| {
                 let say = format!("{} of {n}", at + 1);
-                let say = text(say).font(theme::ROW).color(rune::Color::WHITE);
-                el().key("place").px(8.0).py(4.0).radius(8.0).fill(behind()).child(say).absolute(16.0, top - side_of(l) / 2.0 - 14.0)
+                let say = text(say).font(theme::row()).color(rune::Color::WHITE);
+                el().key("place")
+                    .px(8.0)
+                    .py(4.0)
+                    .radius(theme::round(8.0))
+                    .fill(behind())
+                    .child(say)
+                    .absolute(16.0, top - side_of(l) / 2.0 - 14.0)
             }))
             .child(shut(top, l))
         }
-        None => c.center().on_press(|s: &mut App| s.zoom = None).child(text("It isn't here").font(theme::ROW).color(rune::Color::WHITE)),
+        None => c.center().on_press(|s: &mut App| s.zoom = None).child(text("It isn't here").font(theme::row()).color(rune::Color::WHITE)),
     }
 }
 
@@ -223,7 +229,7 @@ fn shut(top: f32, l: &Look) -> El {
         .focusable(true)
         .size(side, side)
         .center()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .fill(behind())
         .child(super::ic(&icons::X, 16.0, rune::Color::WHITE))
         .absolute(l.width - side - 12.0, top - side)

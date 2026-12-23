@@ -830,10 +830,10 @@ pub fn view(app: &App, l: &Look) -> El {
         .w_full()
         .gap(16.0)
         .items_start()
-        .child(words("line", "Automations", theme::TITLE, l.t.ink).grow(1.0).min_w(0.0))
+        .child(words("line", "Automations", theme::title(), l.t.ink).grow(1.0).min_w(0.0))
         .child(button("new-auto", "New", true, l).on_press(|s: &mut App, tx: &mut Tx| s.new_menu("new-auto", tx)));
     let mut c = col().w_full().child(head).child(
-        words("sub", format!("{title}: on a schedule, when something happens, or when you press Run."), theme::BODY, l.t.mut_).mt(4.0),
+        words("sub", format!("{title}: on a schedule, when something happens, or when you press Run."), theme::body(), l.t.mut_).mt(4.0),
     );
     if !soon.is_empty() {
         c = c.child(part("Coming up", Vec::new(), soon.into_iter().map(|x| super::lists::soon_line(x, l)).collect(), l));

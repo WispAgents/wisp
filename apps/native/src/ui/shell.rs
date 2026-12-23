@@ -135,7 +135,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
             let id = id.to_owned();
             let open = button("again", "Open it again", false, l).on_press(move |s: &mut App| s.start_cli(&id));
             let c = col().grow(1.0).w_full().center().gap(12.0);
-            let say = text("The agent's terminal is closed.").font(theme::ROW).color(l.t.mut_);
+            let say = text("The agent's terminal is closed.").font(theme::row()).color(l.t.mut_);
             return screen(None, l).child(rule).child(c.absolute(0.0, 0.0).h_full().child(say).child(open));
         }
         return screen(None, l).child(rule);
@@ -159,7 +159,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
                     .pt(12.0)
                     .gap(12.0)
                     .center_y()
-                    .child(super::words("ended", said.to_owned(), theme::ROW, l.t.mut_).grow(1.0).min_w(0.0))
+                    .child(super::words("ended", said.to_owned(), theme::row(), l.t.mut_).grow(1.0).min_w(0.0))
                     .child(button("again", if cli { "Open it again" } else { "Start again" }, false, l).on_press(
                         move |s: &mut App, tx: &mut rune::Tx| {
                             if cli {

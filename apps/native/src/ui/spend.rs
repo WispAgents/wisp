@@ -85,7 +85,7 @@ fn plan(app: &App, agent: &str, name: &str, v: &Value, l: &Look) -> El {
         .and_then(|x| x.iter().find(|x| s(x, "id") == account))
         .map_or_else(String::new, |x| s(x, "label").to_owned());
     let mut head =
-        row().gap(8.0).center_y().child(ic(logo.0, 20.0, logo.1)).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).nowrap());
+        row().gap(8.0).center_y().child(ic(logo.0, 20.0, logo.1)).child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).nowrap());
     if !label.is_empty() {
         head = head.child(note(&label, l));
     }
@@ -177,7 +177,7 @@ fn compare(app: &App, agent: &str, name: &str, l: &Look) -> Option<El> {
         } else {
             format!("{model} writes {times:.1} times as much a turn on {} as on {}", label(s(hi, "account")), label(s(lo, "account")))
         };
-        c = c.child(text(says.clone()).font(theme::ROW).color(l.t.ink).wrap().w_full());
+        c = c.child(text(says.clone()).font(theme::row()).color(l.t.ink).wrap().w_full());
         report.extend([String::new(), says]);
         for a in &of {
             let cache = a.get("cache").and_then(Value::as_f64).map_or_else(String::new, |x| format!(", {} from its cache", pct(x)));
@@ -217,9 +217,9 @@ fn went(x: &Value, l: &Look) -> El {
         .mx(-8.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
-        .child(text(title).font(theme::ROW).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
+        .child(text(title).font(theme::row()).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
         .child(note(&used, l))
         .on_press(move |s: &mut App| s.go(crate::state::Page::Task(id.clone())))
 }
@@ -230,7 +230,7 @@ fn said(key: &str, what: &str, c: rune::Color, go: &str, l: &Look, does: impl Fn
         .w_full()
         .gap(8.0)
         .center_y()
-        .child(text(what.to_owned()).font(theme::ROW).color(c).wrap().shrink().min_w(0.0))
+        .child(text(what.to_owned()).font(theme::row()).color(c).wrap().shrink().min_w(0.0))
         .child(act("go", go, l).on_press(does))
 }
 
@@ -247,9 +247,9 @@ fn window(w: &Value, l: &Look) -> El {
     let soon = when.starts_with("Runs out") || used >= 0.995;
     #[expect(clippy::cast_possible_truncation, reason = "a part of one")]
     let bar = meter(used as f32, l).grow(1.0).min_w(60.0);
-    let name = text(s(w, "label").to_owned()).font(theme::ROW).color(l.t.ink).truncate();
+    let name = text(s(w, "label").to_owned()).font(theme::row()).color(l.t.ink).truncate();
     let word = note(&when, l).color(if soon { l.t.ask } else { l.t.mut_ });
-    let share = text(pct(used)).font(theme::ROW).color(l.t.ink).nowrap();
+    let share = text(pct(used)).font(theme::row()).color(l.t.ink).nowrap();
     let r = row().key(format!("w-{}", s(w, "id"))).w_full().gap(12.0).center_y();
     if l.width - l.side < 1000.0 {
         return col()
@@ -370,7 +370,7 @@ fn spent(app: &App, l: &Look) -> El {
         let by = if priced { "cost" } else { "turns" };
         list.sort_by(|a, b| n(b, by).total_cmp(&n(a, by)));
         let most = list.iter().map(|x| n(x, by)).fold(0.0, f64::max);
-        let c = col().key(key).w_full().mt(20.0).child(text(title).font(theme::SMALL_B).color(l.t.mut_).mb(4.0));
+        let c = col().key(key).w_full().mt(20.0).child(text(title).font(theme::small_b()).color(l.t.mut_).mb(4.0));
         let mut rows = Vec::new();
         for x in &list {
             let name = if key == "projects" { s(x, "name").to_owned() } else { runner(app, x) };
@@ -464,9 +464,9 @@ fn share(name: &str, under: &str, sum: &str, part: f64, l: &Look) -> El {
                 .w_full()
                 .gap(12.0)
                 .center_y()
-                .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate().shrink().min_w(80.0))
+                .child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).truncate().shrink().min_w(80.0))
                 .child(note(under, l).grow(1.0).min_w(0.0).truncate())
-                .child(text(sum.to_owned()).font(theme::ROW).color(l.t.ink).nowrap()),
+                .child(text(sum.to_owned()).font(theme::row()).color(l.t.ink).nowrap()),
         )
         .child(el().w_full().h(3.0).radius(1.5).fill(l.t.up).child(el().w_frac(w).h(3.0).radius(1.5).fill(l.t.mut_)))
 }

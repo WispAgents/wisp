@@ -30,6 +30,7 @@ impl Plugin for UserPlugin {
         }
     }
     fn setup(&self, s: &mut Setup) -> Result<()> {
+        crate::change::blocks(&self.manifest(), s);
         match self {
             Self::Exec(p) => p.setup(s),
             Self::Declarative(p) => p.setup(s),
@@ -275,17 +276,35 @@ pub async fn install(ctx: &Ctx, a: &InstallArgs) -> Result<Installed> {
 
 /// A `user.*` plugin this wisp hasn't loaded whose folder is in `~/.wisp/plugins` (`wisp plugin new`, or a
 /// folder copied there while wisp runs): loaded as at start, off. Switching it on is the consent, as for an install.
-pub async fn load_from_its_folder(ctx: &Ctx, id: &str) -> Result<()> {
-    if !id.starts_with("user.") || ctx.plugins()?.iter().any(|p| p.id == id) {
+/// Switched `on`, one whose folder changed since it was loaded is loaded again: it's kept as it was shown (ADR-0230).
+pub async fn load_from_its_folder(ctx: &Ctx, id: &str, on: bool) -> Result<()> {
+    if !id.starts_with("user.") {
+        return Ok(());
+    }
+    let here = ctx.manifests().into_iter().find(|m| m.id == id);
+    if here.is_some() && !on {
         return Ok(());
     }
     let dir = ctx.service::<wisp_kernel::services::Paths>()?.join("plugins").join(slug(id));
     let Ok(text) = tokio::fs::read_to_string(dir.join(MANIFEST)).await else { return Ok(()) };
     let m = Manifest::parse(&text)?;
+    if here.as_ref().is_some_and(|h| same(h, &m)) {
+        return Ok(());
+    }
     if m.id != id {
         return Err(WireError::invalid(format!("{} holds {}, not {id}", dir.display(), m.id)));
     }
-    ctx.install_plugin(Arc::new(read(&dir, &text, dir.join(TRUSTED).is_file())?)).await
+    let plugin = Arc::new(read(&dir, &text, dir.join(TRUSTED).is_file())?);
+    if here.is_some() {
+        ctx.uninstall_plugin(id).await?;
+    }
+    ctx.install_plugin(plugin).await
+}
+
+/// The same manifest, whatever wisp made of its trust.
+pub(crate) fn same(a: &Manifest, b: &Manifest) -> bool {
+    let bare = |m: &Manifest| serde_json::to_value(Manifest { trust: None, ..m.clone() }).ok();
+    bare(a) == bare(b)
 }
 
 /// v1's `spell_installed` (plugins replace spells, ADR-0031): where it came from (`url` or `local`), that it's off

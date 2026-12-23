@@ -115,6 +115,12 @@ impl App {
         let open = self.page == Page::Task(id.to_owned());
         let working = matches!(s(t, "state"), "running" | "starting" | "queued");
         let mut m = self.places(open).separator();
+        // beside the narrowest header there's no room for the buttons plugins add
+        if open && (self.narrow.get() || self.panel.tab.is_some()) {
+            for u in self.pieces_in("shell.toolbar") {
+                m = m.item(item(&format!("piece-{}", s(u, "id")), s(u, "title")));
+            }
+        }
         if working {
             m = m.item(item("stop", "Stop"));
         }
@@ -227,6 +233,9 @@ impl App {
         }
         if let Some(b) = what.strip_prefix("later-").and_then(|i| i.parse::<usize>().ok()).and_then(|i| BACKS.get(i)) {
             return self.park(id, b.0);
+        }
+        if let Some(p) = what.strip_prefix("piece-") {
+            return self.press_piece(p, id);
         }
         match what {
             "open" => self.go(Page::Task(id.to_owned())),

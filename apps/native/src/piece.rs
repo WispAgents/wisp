@@ -90,11 +90,22 @@ pub struct Piece {
     pub wrong: String,
     /// what you typed in each of its fields, until it says something else is in it
     sent: BTreeMap<String, Vec<String>>,
+    /// it isn't kept yet: it only reads
+    trying: bool,
+    /// the task whose button it is, as it's told
+    about: Option<Value>,
 }
 
 impl Piece {
     fn new(v: &Value) -> Self {
+        Self::of(v, false, None)
+    }
+
+    #[must_use]
+    pub fn of(v: &Value, trying: bool, about: Option<Value>) -> Self {
         Self {
+            trying,
+            about,
             plugin: s(v, "plugin").to_owned(),
             id: s(v, "id").to_owned(),
             title: s(v, "title").to_owned(),
@@ -167,7 +178,12 @@ impl App {
     fn piece_said(&mut self, i: usize, m: &Value) {
         let p = &mut self.pieces[i];
         match s(m, "t") {
-            "ready" => p.post(&json!({ "t": "load", "code": p.module })),
+            "ready" => {
+                p.post(&json!({ "t": "load", "code": p.module }));
+                if let Some(t) = &p.about {
+                    p.post(&json!({ "t": "event", "on": "task", "value": t }));
+                }
+            }
             "error" => p.wrong = cut(s(m, "message")),
             "render" => {
                 p.tree = m.get("tree").and_then(clean);
@@ -195,7 +211,12 @@ impl App {
                         Err(e) => json!({ "t": "result", "id": n, "ok": false, "error": e }),
                     });
                 });
-                self.link.cmd_as(&plugin, &cmd, m.get("args").cloned().unwrap_or_else(|| json!({})), For::Then(then));
+                let args = m.get("args").cloned().unwrap_or_else(|| json!({}));
+                if self.pieces[i].trying {
+                    self.link.cmd("plugins.try", json!({ "id": plugin, "cmd": cmd, "args": args }), For::Then(then));
+                } else {
+                    self.link.cmd_as(&plugin, &cmd, args, For::Then(then));
+                }
             }
             _ => {}
         }

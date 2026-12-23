@@ -145,15 +145,18 @@ pub fn waiting(app: &App, l: &Look) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(ic(&icons::CHECK, 16.0, l.t.fin))
-                .child(text(format!("Signed in as {}", s(v, "handle"))).font(theme::STRONG).color(l.t.ink)),
+                .child(text(format!("Signed in as {}", s(v, "handle"))).font(theme::strong()).color(l.t.ink)),
         ),
-        "failed" | "denied" | "expired" | "cancelled" => {
-            c.child(words("why", if s(v, "error").is_empty() { "The sign-in didn't finish." } else { s(v, "error") }, theme::ROW, l.t.bad))
-        }
+        "failed" | "denied" | "expired" | "cancelled" => c.child(words(
+            "why",
+            if s(v, "error").is_empty() { "The sign-in didn't finish." } else { s(v, "error") },
+            theme::row(),
+            l.t.bad,
+        )),
         _ => {
             let url = s(v, "verifyUrl").to_owned();
-            c.child(words("say", "Say yes on the page that opened. It shows this code:", theme::ROW, l.t.ink))
-                .child(text(s(v, "userCode").to_owned()).key("code").font(theme::TITLE.mono()).color(l.t.ink).selectable(true))
+            c.child(words("say", "Say yes on the page that opened. It shows this code:", theme::row(), l.t.ink))
+                .child(text(s(v, "userCode").to_owned()).key("code").font(theme::title().mono()).color(l.t.ink).selectable(true))
                 .child(
                     row()
                         .gap(8.0)
@@ -182,7 +185,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
             words(
                 "lede",
                 "A wisp of your own on a server. Tasks go on when this computer sleeps, and you open them from any browser or your phone. Run one yourself, use your team's, or a hosted one.",
-                theme::BODY,
+                theme::body(),
                 l.t.mut_,
             )
             .mt(12.0),

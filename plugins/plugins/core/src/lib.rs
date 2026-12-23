@@ -5,6 +5,7 @@
 
 pub mod check;
 pub mod kit;
+pub mod offer;
 pub mod reference;
 pub mod sample;
 pub mod summary;

@@ -15,6 +15,7 @@ pub mod egress;
 pub mod error;
 pub mod http;
 pub mod ids;
+pub mod look;
 pub mod manifest;
 pub mod part_styles;
 pub mod scope;

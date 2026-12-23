@@ -10,6 +10,7 @@ pub mod ax;
 pub mod bar;
 pub mod beside;
 pub mod boxes;
+pub mod change;
 pub mod clock;
 pub mod compose;
 pub mod cover;
@@ -124,7 +125,7 @@ pub fn kit(t: &theme::Theme) -> Kit {
 pub fn reading(t: &theme::Theme) -> rune_kit::markdown::MarkdownStyle {
     let h = |size: f32, lh: f32| rune::TextStyle::new(size, 600.0).lh(lh).tracking(-0.2);
     rune_kit::markdown::MarkdownStyle::from_kit(&kit(t))
-        .body_font(theme::BODY)
+        .body_font(theme::body())
         .heading_font(1, h(20.0, 27.0))
         .heading_font(2, h(18.0, 25.0))
         .heading_font(3, h(16.0, 24.0))

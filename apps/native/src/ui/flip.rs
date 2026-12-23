@@ -16,7 +16,7 @@ pub fn view(app: &App, l: &Look) -> Option<El> {
         .label("The last tasks")
         .w(w)
         .padding(6.0)
-        .radius(12.0)
+        .radius(theme::round(12.0))
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .shadow(16.0, 60.0, l.t.shade);
@@ -31,11 +31,11 @@ pub fn view(app: &App, l: &Look) -> Option<El> {
             .px(12.0)
             .gap(12.0)
             .center_y()
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .hover_fill(l.t.hov)
             .child(el().size(14.0, 14.0).center().child(dot(t, l)))
-            .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
-            .child(text(app.project(t)).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0));
+            .child(text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+            .child(text(app.project(t)).font(theme::small()).color(l.t.mut_).shrink_by(0.0));
         if i == f.at {
             r = r.fill(l.t.hov);
         }

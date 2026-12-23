@@ -3,6 +3,7 @@
 //! `plugin` resource kind (ADR-0028) does the same from a formula, on apply and at start.
 
 mod agent;
+pub mod change;
 mod install;
 mod kinds;
 pub mod remote;
@@ -168,7 +169,7 @@ impl Plugin for PluginsPlugin {
                 }
                 // a user's plugin known by its folder only (`wisp plugin new`): loaded, so it's listed, on or off (setup
                 // audit F18: one you were writing showed nowhere until you switched it on)
-                install::load_from_its_folder(&ctx, &a.id).await?;
+                install::load_from_its_folder(&ctx, &a.id, a.enabled).await?;
                 ctx.set_plugin_enabled(&a.id, a.enabled).await?;
                 // kept so it comes back that way; a store that can't keep it doesn't undo the switch
                 if let Err(e) = crate::kinds::remember(&kind, &call, &a.id, a.enabled).await {
@@ -198,6 +199,8 @@ impl Plugin for PluginsPlugin {
         s.command::<Styles, _, _>(|ctx, _call, _a| async move { styles::list(&ctx) });
         // ADR-0048, ADR-0040: what an agent writing a plugin reads and runs (wisp_plugins, wisp_plugin_*)
         agent::register(s);
+        // ADR-0230: a change to wisp someone asked an agent for, offered, tried and kept
+        change::register(s);
         Ok(())
     }
 }

@@ -1,6 +1,8 @@
 //! The calm look's colours and type (design/mockups/app-calm): wisp's own neutrals, and colour only for state.
 
-use rune::{Color, TextStyle, hex};
+use std::cell::Cell;
+
+use rune::{Color, Family, TextStyle, hex};
 
 #[derive(Clone, Copy)]
 pub struct Theme {
@@ -70,14 +72,67 @@ impl Theme {
     }
 }
 
-pub const TITLE: TextStyle = TextStyle::new(28.0, 620.0).lh(35.0).tracking(-0.5);
-pub const HEAD: TextStyle = TextStyle::new(15.0, 600.0).lh(22.0);
-pub const BODY: TextStyle = TextStyle::new(15.0, 400.0).lh(23.0);
-pub const STRONG: TextStyle = TextStyle::new(15.0, 560.0).lh(23.0);
-pub const ROW: TextStyle = TextStyle::new(14.0, 400.0).lh(20.0);
-pub const ROW_B: TextStyle = TextStyle::new(14.0, 560.0).lh(20.0);
-pub const SMALL: TextStyle = TextStyle::new(13.0, 400.0).lh(18.0);
-pub const SMALL_B: TextStyle = TextStyle::new(13.0, 500.0).lh(18.0);
+thread_local! {
+    /// The letters words are in and how round corners are, as the look of the plugins that are on says. One window draws
+    /// at a time, and each says its own before it does.
+    static SHAPE: Cell<(Family, f32)> = const { Cell::new((Family::Sans, 1.0)) };
+}
+
+/// What everything after this is drawn with.
+pub fn shaped(letters: Family, corners: f32) {
+    SHAPE.set((letters, corners));
+}
+
+fn worded(t: TextStyle) -> TextStyle {
+    t.family(SHAPE.get().0)
+}
+
+/// A corner that's `n` round in wisp's own look.
+#[must_use]
+pub fn round(n: f32) -> f32 {
+    (n * SHAPE.get().1).min(24.0)
+}
+
+#[must_use]
+pub fn title() -> TextStyle {
+    worded(TextStyle::new(28.0, 620.0).lh(35.0).tracking(-0.5))
+}
+
+#[must_use]
+pub fn head() -> TextStyle {
+    worded(TextStyle::new(15.0, 600.0).lh(22.0))
+}
+
+#[must_use]
+pub fn body() -> TextStyle {
+    worded(TextStyle::new(15.0, 400.0).lh(23.0))
+}
+
+#[must_use]
+pub fn strong() -> TextStyle {
+    worded(TextStyle::new(15.0, 560.0).lh(23.0))
+}
+
+#[must_use]
+pub fn row() -> TextStyle {
+    worded(TextStyle::new(14.0, 400.0).lh(20.0))
+}
+
+#[must_use]
+pub fn row_b() -> TextStyle {
+    worded(TextStyle::new(14.0, 560.0).lh(20.0))
+}
+
+#[must_use]
+pub fn small() -> TextStyle {
+    worded(TextStyle::new(13.0, 400.0).lh(18.0))
+}
+
+#[must_use]
+pub fn small_b() -> TextStyle {
+    worded(TextStyle::new(13.0, 500.0).lh(18.0))
+}
+
 pub const CODE: TextStyle = TextStyle::new(13.0, 400.0).lh(20.0).mono();
 
 /// The steps everything stands apart by. A number of its own is how a page starts to look uneven.
@@ -91,6 +146,11 @@ mod tests {
     fn each(line: &str, name: &str) -> Vec<f32> {
         let of = format!(".{name}(");
         line.match_indices(&of).filter_map(|(i, _)| line[i + of.len()..].split(')').next()?.parse().ok()).collect()
+    }
+
+    /// `theme::round(8.0)`: the steps a look scales.
+    fn rounded(line: &str) -> Vec<f32> {
+        line.match_indices("theme::round(").filter_map(|(i, w)| line[i + w.len()..].split(')').next()?.parse().ok()).collect()
     }
 
     /// `.size(18.0, 18.0)`: half of it makes a circle.
@@ -111,7 +171,12 @@ mod tests {
                     .flat_map(|n| each(line, n));
                 let bad = apart.filter(|v| !APART.contains(&v.abs())).count()
                     + ["h", "min_h"].iter().flat_map(|n| each(line, n)).filter(|v| (20.0..=52.0).contains(v) && !HIGH.contains(v)).count()
-                    + each(line, "radius").into_iter().filter(|r| *r > 6.0 && !ROUND.contains(r) && !circle(line, *r)).count();
+                    + each(line, "radius")
+                        .into_iter()
+                        .chain(rounded(line))
+                        .into_iter()
+                        .filter(|r| *r > 6.0 && !ROUND.contains(r) && !circle(line, *r))
+                        .count();
                 if bad > 0 {
                     off.push(format!("{}:{} {}", path.file_name().unwrap().to_string_lossy(), i + 1, line.trim()));
                 }

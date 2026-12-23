@@ -5,6 +5,8 @@
 use rune::Color;
 use serde_json::{Map, Value, json};
 
+use wisp_view::model::s;
+
 use crate::link::{For, Then};
 use crate::state::App;
 use crate::theme::Theme;
@@ -69,11 +71,98 @@ fn wear(t: &mut Theme, map: &Map<String, Value>) {
     }
 }
 
+/// The colours a look sets (`contributes.look`), for the side `t` is.
+pub fn look(t: &mut Theme, look: &Value) {
+    let Some(own) = look.get(if t.dark { "dark" } else { "light" }) else { return };
+    let put = |k: &str, to: &mut Color| {
+        if let Some(c) = own.get(k).and_then(color) {
+            *to = c;
+        }
+    };
+    put("background", &mut t.bg);
+    put("sidebar", &mut t.side);
+    put("raised", &mut t.up);
+    put("hover", &mut t.hov);
+    put("line", &mut t.line);
+    put("text", &mut t.ink);
+    put("quiet", &mut t.mut_);
+    put("accent", &mut t.main);
+    put("onAccent", &mut t.on_main);
+    put("working", &mut t.run);
+    put("good", &mut t.fin);
+    put("bad", &mut t.bad);
+    put("waiting", &mut t.ask);
+}
+
+/// What a look says besides its colours.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shape {
+    pub font: String,
+    /// how much taller a row is than wisp's own
+    pub rows: f32,
+    /// how round a corner of 8 is
+    pub corners: f32,
+    pub hide: Vec<String>,
+    pub order: Vec<String>,
+}
+
+impl Default for Shape {
+    fn default() -> Self {
+        Self { font: String::new(), rows: 0.0, corners: 8.0, hide: Vec::new(), order: Vec::new() }
+    }
+}
+
+impl Shape {
+    /// This one with what `look` says over it.
+    #[must_use]
+    pub fn with(&self, look: &Value) -> Self {
+        let mut s = self.clone();
+        if let Some(f) = look.get("font").and_then(Value::as_str) {
+            f.clone_into(&mut s.font);
+        }
+        if let Some(r) = look.get("rows").and_then(Value::as_str) {
+            s.rows = match r {
+                "tight" => -4.0,
+                "roomy" => 8.0,
+                _ => 0.0,
+            };
+        }
+        #[allow(clippy::cast_possible_truncation)] // 0 to 16
+        if let Some(c) = look.get("corners").and_then(Value::as_f64) {
+            s.corners = c.clamp(0.0, 16.0) as f32;
+        }
+        let list = |k: &str| {
+            let v = look.get(k)?.as_array()?;
+            Some(v.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect::<Vec<_>>())
+        };
+        if let Some(h) = list("hide") {
+            s.hide = h;
+        }
+        if let Some(o) = list("order") {
+            s.order = o;
+        }
+        s
+    }
+
+    #[must_use]
+    pub fn letters(&self) -> rune::Family {
+        match self.font.as_str() {
+            "" | "system" => rune::Family::Sans,
+            "serif" => rune::Family::Named("New York, Iowan Old Style, Georgia, Cambria, Noto Serif, serif"),
+            "mono" => rune::Family::Mono,
+            own => rune::Family::intern(own),
+        }
+    }
+}
+
 /// The app's colours with what these plugins set, one after the other.
 #[must_use]
 pub fn worn(dark: bool, styles: &Value) -> Theme {
     let mut t = Theme::of(dark);
     for p in styles.as_array().into_iter().flatten() {
+        if let Some(l) = p.get("look") {
+            look(&mut t, l);
+        }
         let Some(all) = p.get("partStyles").and_then(Value::as_object) else { continue };
         wear(&mut t, all);
         if let Some(own) = all.get(if dark { "@dark" } else { "@light" }).and_then(Value::as_object) {
@@ -96,10 +185,36 @@ impl App {
     pub fn read_worn(&mut self) {
         let then = Then::new(|a: &mut Self, r: Result<Value, String>| {
             if let Ok(v) = r {
-                a.worn = [worn(false, &v), worn(true, &v)];
+                a.change.styles = v;
+                a.dress();
             }
         });
         self.link.cmd("plugins.styles", json!({}), For::Then(then));
+        let then = Then::new(|a: &mut Self, r: Result<Value, String>| {
+            if let Ok(Value::Array(v)) = r {
+                a.change.drawn = v;
+                // a page opened by its address comes before what it draws
+                if let crate::state::Page::Piece(id) = &a.page
+                    && a.pieces.is_empty()
+                {
+                    let id = id.clone();
+                    a.start_piece(&id, None);
+                }
+            }
+        });
+        self.link.cmd("plugins.ui", json!({}), For::Then(then));
+    }
+
+    /// Its looks made again: those of the plugins that are on, then the one being tried here.
+    pub fn dress(&mut self) {
+        let mut all = self.change.styles.as_array().cloned().unwrap_or_default();
+        if let Some(t) = self.change.tried.as_ref() {
+            all.retain(|p| s(p, "plugin") != s(t, "id"));
+            all.push(json!({ "plugin": s(t, "id"), "look": t.get("look") }));
+        }
+        self.shape = all.iter().filter_map(|p| p.get("look")).fold(Shape::default(), |s, l| s.with(l));
+        let all = Value::Array(all);
+        self.worn = [worn(false, &all), worn(true, &all)];
     }
 }
 
@@ -138,6 +253,34 @@ mod tests {
         for none in [json!(null), json!([]), json!([{ "plugin": "user.x" }]), json!([{ "partStyles": { ":root": 3 } }])] {
             assert_eq!(worn(true, &none).main, Theme::of(true).main);
         }
+    }
+
+    /// What a look is checked against (the kernel's look-base.json) is what the app really has.
+    #[test]
+    fn the_looks_own_colours_are_the_apps() {
+        let base: serde_json::Value = serde_json::from_str(include_str!("../../../crates/wisp-kernel/src/look-base.json")).unwrap();
+        for dark in [false, true] {
+            let own = Theme::of(dark);
+            let mut t = Theme { dark, ..Theme::of(!dark) };
+            super::look(&mut t, &base);
+            assert_eq!(
+                (t.bg, t.side, t.up, t.hov, t.line, t.ink, t.mut_),
+                (own.bg, own.side, own.up, own.hov, own.line, own.ink, own.mut_)
+            );
+            assert_eq!((t.main, t.on_main, t.run, t.fin, t.bad, t.ask), (own.main, own.on_main, own.run, own.fin, own.bad, own.ask));
+        }
+    }
+
+    #[test]
+    fn a_later_look_goes_over_an_earlier_one_and_keeps_what_it_doesnt_say() {
+        let a = json!({ "rows": "roomy", "corners": 2, "hide": ["crew"] });
+        let s = super::Shape::default().with(&a).with(&json!({ "corners": 99, "font": "mono" }));
+        assert_eq!((s.rows, s.corners, s.hide.as_slice(), s.letters()), (8.0, 16.0, &["crew".to_owned()][..], rune::Family::Mono));
+        let t = worn(
+            true,
+            &json!([{ "plugin": "user.a", "look": { "dark": { "background": "#0d1420" }, "light": { "background": "#ffffff" } } }]),
+        );
+        assert_eq!((t.bg, t.ink), (rune::hex("#0d1420").unwrap(), Theme::of(true).ink));
     }
 
     #[test]

@@ -50,8 +50,8 @@ fn line(key: &str, i: &'static Icon, says: String, aside: String, folds: Option<
         .gap(8.0)
         .center_y()
         .child(ic(i, 16.0, l.t.mut_))
-        .child(text(says).font(theme::ROW).color(l.t.ink).truncate().shrink().min_w(0.0))
-        .children((!aside.is_empty()).then(|| text(aside).font(theme::SMALL).color(l.t.mut_).nowrap()))
+        .child(text(says).font(theme::row()).color(l.t.ink).truncate().shrink().min_w(0.0))
+        .children((!aside.is_empty()).then(|| text(aside).font(theme::small()).color(l.t.mut_).nowrap()))
         .children(turned);
     if folds.is_some() { r.role("button").focusable(true) } else { r }
 }
@@ -74,7 +74,7 @@ pub fn view(app: &App, id: &str, turn: &Turn, l: &Look) -> Option<El> {
     // a task somebody else began: what it's for is in sight
     let begins = turn.idx == 0 && !open;
     let under = (open || begins).then_some(()).filter(|()| !words.is_empty()).map(|()| {
-        let said = text(words.clone()).key("words").font(theme::ROW).color(l.t.mut_).wrap().selectable(true).w_full();
+        let said = text(words.clone()).key("words").font(theme::row()).color(l.t.mut_).wrap().selectable(true).w_full();
         let said = if begins { said.max_lines(3) } else { said };
         el().w_full().pl(24.0).pb(4.0).child(crate::seek::plain(&words, l.t.dark).into_iter().fold(said, El::text_highlight))
     });

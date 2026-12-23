@@ -64,7 +64,7 @@ pub fn nearly(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
                     .role("button")
                     .focusable(true)
                     .py(8.0)
-                    .font(theme::ROW)
+                    .font(theme::row())
                     .color(l.t.ink)
                     .grow(1.0)
                     .min_w(0.0)
@@ -94,7 +94,7 @@ fn model(id: &str) -> String {
 }
 
 fn head(name: &'static str, l: &Look) -> El {
-    text(name).key(name).font(theme::SMALL_B).color(l.t.mut_).mt(20.0).mb(4.0)
+    text(name).key(name).font(theme::small_b()).color(l.t.mut_).mt(20.0).mb(4.0)
 }
 
 fn one(k: String, a: &str, b: String, z: String, l: &Look) -> El {
@@ -104,9 +104,9 @@ fn one(k: String, a: &str, b: String, z: String, l: &Look) -> El {
         .min_h(28.0)
         .gap(12.0)
         .center_y()
-        .child(text(a.to_owned()).font(theme::ROW).color(l.t.ink).shrink().min_w(0.0).truncate())
-        .child(text(b).font(theme::SMALL).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
-        .child(text(z).font(theme::ROW).color(l.t.mut_).nowrap().shrink_by(0.0))
+        .child(text(a.to_owned()).font(theme::row()).color(l.t.ink).shrink().min_w(0.0).truncate())
+        .child(text(b).font(theme::small()).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
+        .child(text(z).font(theme::row()).color(l.t.mut_).nowrap().shrink_by(0.0))
 }
 
 /// The way to make room, while its agent isn't at it.
@@ -146,7 +146,7 @@ pub(super) fn spent(app: &App, t: &Value, l: &Look) -> El {
                 .focusable(true)
                 .px(8.0)
                 .mx(-8.0)
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.up)
                 .on_press(move |s: &mut App| s.go(Page::Task(to.clone())))
         }));
@@ -171,7 +171,7 @@ pub(super) fn spent(app: &App, t: &Value, l: &Look) -> El {
                     .gap(12.0)
                     .center_y()
                     .child(
-                        words("cheaper-says", "Haiku costs less. It would be for every Claude Code task.", theme::SMALL, l.t.mut_)
+                        words("cheaper-says", "Haiku costs less. It would be for every Claude Code task.", theme::small(), l.t.mut_)
                             .grow(1.0),
                     )
                     .child(button("haiku", "Use Haiku for these", false, l).shrink_by(0.0).on_press(|s: &mut App| {

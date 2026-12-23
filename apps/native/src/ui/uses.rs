@@ -22,7 +22,7 @@ pub(super) fn head(name: &str, right: Option<El>, l: &Look) -> El {
         .min_h(32.0)
         .mt(20.0)
         .center_y()
-        .child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).grow(1.0))
+        .child(text(name.to_owned()).font(theme::small_b()).color(l.t.mut_).grow(1.0))
         .children(right)
 }
 
@@ -36,10 +36,10 @@ fn gauge(name: &'static str, has: String, of: String, part: f64, l: &Look) -> El
         .flex_basis(0.0)
         .min_w(150.0)
         .gap(4.0)
-        .child(text(name).font(theme::ROW).color(l.t.mut_))
-        .child(text(has).font(theme::HEAD).color(l.t.ink).nowrap())
+        .child(text(name).font(theme::row()).color(l.t.mut_))
+        .child(text(has).font(theme::head()).color(l.t.ink).nowrap())
         .child(meter(p, l))
-        .child(text(of).font(theme::SMALL).color(l.t.mut_).truncate())
+        .child(text(of).font(theme::small()).color(l.t.mut_).truncate())
 }
 
 fn part(a: f64, of: f64) -> f64 {
@@ -98,7 +98,7 @@ fn ran_row(r: &Ran, l: &Look) -> El {
     let first = r.command.lines().next().unwrap_or_default().to_owned();
     let mut c = col().grow(1.0).min_w(0.0);
     if !r.what.is_empty() {
-        c = c.child(text(r.what.clone()).font(theme::ROW).color(l.t.ink).truncate());
+        c = c.child(text(r.what.clone()).font(theme::row()).color(l.t.ink).truncate());
     }
     let ink = if r.what.is_empty() { l.t.ink } else { l.t.mut_ };
     c = c.child(text(first).font(theme::CODE).color(ink).truncate());
@@ -176,7 +176,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         if u.on.is_empty() && u.left.is_empty() {
             let place =
                 if u.folder.is_some() { "Nothing of it is running." } else { "Nothing of it is running, and it has no folder of its own." };
-            c = c.child(words("idle", place, theme::ROW, l.t.mut_).pt(20.0));
+            c = c.child(words("idle", place, theme::row(), l.t.mut_).pt(20.0));
         }
         c = c.children(running(u, l));
         c = c.children(folder(app, u, l).map(|x| x.mt(16.0)));

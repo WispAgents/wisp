@@ -81,7 +81,24 @@ fn a_check_lists_every_problem_at_once() {
         assert!(t.contains(w), "missing “{w}” in:\n{t}");
     }
     assert!(t.starts_with(&format!("{} problems to fix in Mine (acme.mine):\n1. ", r.problems.len())), "{t}");
-    assert!(t.contains("wisp doesn't draw a side view for plugins yet"), "a note, not a problem: {t}");
+}
+
+#[test]
+fn a_look_and_blocks_are_checked_and_said() {
+    let m = |block: &Value| {
+        json!({ "wispPlugin": 1, "id": "user.b", "name": "B", "version": "1.0.0", "api": "^1",
+            "contributes": { "look": { "rows": "roomy" }, "blocks": [block] } })
+    };
+    let r = check(&m(&json!({ "type": "deploy", "view": { "c": "Text", "k": ["{url}"] } })), &BTreeMap::new(), &catalogue());
+    assert!(r.ok && r.does.contains(&"Rows with more room".to_owned()), "{}", r.text());
+    for (bad, why) in [
+        (json!({ "type": "diff", "view": { "c": "Text" } }), "a block of wisp's own"),
+        (json!({ "type": "deploy", "view": { "c": "Stack", "k": [{ "c": "Iframe" }] } }), "names `Iframe`"),
+        (json!({ "type": "deploy" }), "give it a view"),
+    ] {
+        let r = check(&m(&bad), &BTreeMap::new(), &catalogue());
+        assert!(!r.ok && r.text().contains(why), "{why}: {}", r.text());
+    }
 }
 
 #[test]

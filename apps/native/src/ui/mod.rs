@@ -10,6 +10,7 @@ mod autopick;
 pub mod autos;
 pub mod blocks;
 pub mod boxes;
+pub mod change;
 pub mod check;
 mod cloud;
 mod computers;
@@ -93,6 +94,8 @@ pub struct Look {
     pub phone: bool,
     /// pressed with a finger, as a phone and a tablet are: what you press is big enough, and nothing waits for a pointer
     pub finger: bool,
+    /// what the look adds to a row's height
+    pub rows: f32,
     pub width: f32,
     /// how wide what you read is
     pub col: f32,
@@ -125,6 +128,12 @@ impl Look {
     #[must_use]
     pub fn tall(&self, h: f32) -> f32 {
         if self.finger { h.max(44.0) } else { h }
+    }
+
+    /// How tall a row of the list is, under a finger or a pointer, as the look has it: never too small to press.
+    #[must_use]
+    pub fn line(&self, finger: f32, pointer: f32) -> f32 {
+        if self.finger { (finger + self.rows).max(44.0) } else { pointer + self.rows }
     }
 
     /// How much there is to see of what comes out under a pointer: a finger never points, so all of it.
@@ -226,6 +235,7 @@ fn page(app: &App, l: &Look) -> El {
         Page::Saved(p, id) => saved::report(app, p, id, l),
         Page::Stuff => stuff::view(app, l),
         Page::App(id) => stuff::app(app, id, l),
+        Page::Piece(id) => change::page(app, id, l),
     }
 }
 
@@ -250,6 +260,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let width = whole - start - end;
     let t = app.worn[usize::from(app.dark.unwrap_or_else(|| cx.system_dark()))];
     app.shown_dark(t.dark);
+    theme::shaped(app.shape.letters(), app.shape.corners / 8.0);
     let side = if phone || app.side_shut() { 0.0 } else { side::wide(app) };
     let own = cx.chrome_insets();
     let (lead, trail) = if phone { (0.0, 0.0) } else { (own.leading.max(4.0) + 6.0, own.trailing) };
@@ -259,6 +270,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         t,
         phone,
         finger: phone || crate::sys::finger(),
+        rows: app.shape.rows,
         width,
         col: app.reading(width - side),
         side,
@@ -450,7 +462,15 @@ pub fn scrim(close: impl Fn(&mut App) + 'static) -> El {
 /// A small list over the page.
 #[must_use]
 pub fn menu(key: &str, w: f32, l: &Look) -> El {
-    col().key(key).role("menu").w(w).padding(6.0).radius(12.0).fill(l.t.bg).border(1.0, l.t.line).shadow(12.0, 36.0, l.t.shade)
+    col()
+        .key(key)
+        .role("menu")
+        .w(w)
+        .padding(6.0)
+        .radius(theme::round(12.0))
+        .fill(l.t.bg)
+        .border(1.0, l.t.line)
+        .shadow(12.0, 36.0, l.t.shade)
 }
 
 /// When a task saved for later comes back.
@@ -459,7 +479,7 @@ fn works(app: &App, id: &str) -> bool {
 }
 
 fn back_menu(id: &str, bar: bool, l: &Look) -> El {
-    let mut m = menu("back-menu", 210.0, l).child(text("Bring it back").font(theme::SMALL_B).color(l.t.mut_).px(12.0).py(6.0));
+    let mut m = menu("back-menu", 210.0, l).child(text("Bring it back").font(theme::small_b()).color(l.t.mut_).px(12.0).py(6.0));
     for (i, (b, name)) in crate::clock::BACKS.iter().enumerate() {
         let (id, b) = (id.to_owned(), *b);
         m = m.child(prompt::option(&format!("back-{i}"), name, None, false, l).on_press(move |s: &mut App| s.park(&id, b)));
@@ -478,10 +498,11 @@ fn back_menu(id: &str, bar: bool, l: &Look) -> El {
 
 /// The same under a finger: a sheet, as every other menu there.
 fn back_sheet(id: &str, l: &Look) -> Vec<El> {
-    let one =
-        |key: String, name: &str| sheet::line(&key, l).label(name).child(text(name.to_owned()).font(theme::ROW).color(l.t.ink).truncate());
+    let one = |key: String, name: &str| {
+        sheet::line(&key, l).label(name).child(text(name.to_owned()).font(theme::row()).color(l.t.ink).truncate())
+    };
     let mut m = col().key("back-menu").w_full().px(8.0).py(8.0).shrink().min_h(0.0).scroll(rune::ScrollSpec::default());
-    m = m.child(text("Bring it back").font(theme::SMALL_B).color(l.t.mut_).px(12.0).py(8.0));
+    m = m.child(text("Bring it back").font(theme::small_b()).color(l.t.mut_).px(12.0).py(8.0));
     for (i, (b, name)) in crate::clock::BACKS.iter().enumerate() {
         let (id, b) = (id.to_owned(), *b);
         m = m.child(one(format!("back-{i}"), name).on_press(move |s: &mut App| s.park(&id, b)));
@@ -527,13 +548,13 @@ fn toast_view(toast: &crate::toasts::Toast, l: &Look) -> El {
         .px(16.0)
         .py(12.0)
         .min_h(40.0)
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .max_w((l.width - l.side - 32.0).min(l.col))
         .fill(l.t.ink)
         .shadow(6.0, 24.0, l.t.shade)
-        .child(text(toast.text.clone()).font(theme::ROW).color(l.t.bg).wrap().max_lines(4).shrink().min_w(0.0));
+        .child(text(toast.text.clone()).font(theme::row()).color(l.t.bg).wrap().max_lines(4).shrink().min_w(0.0));
     if toast.undo.is_some() {
-        r = r.child(text("Undo").key("undo").role("button").font(theme::ROW_B).color(l.t.bg).on_press(move |s: &mut App| s.undo_one(n)));
+        r = r.child(text("Undo").key("undo").role("button").font(theme::row_b()).color(l.t.bg).on_press(move |s: &mut App| s.undo_one(n)));
     }
     r.motion(Spring::new(0.25, 0.0))
 }
@@ -553,7 +574,7 @@ pub fn icon_button(key: &str, i: &'static Icon, label: &str, l: &Look) -> El {
         .focusable(true)
         .size(side, side)
         .center()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.hov)
         .child(ic(i, 16.0, l.t.mut_))
 }
@@ -562,7 +583,7 @@ pub fn icon_button(key: &str, i: &'static Icon, label: &str, l: &Look) -> El {
 #[must_use]
 pub fn button(key: &str, label: &str, main: bool, l: &Look) -> El {
     let fg = if main { l.t.on_main } else { l.t.ink };
-    pressable(key, label, main, l).child(text(label.to_owned()).font(theme::ROW_B).color(fg))
+    pressable(key, label, main, l).child(text(label.to_owned()).font(theme::row_b()).color(fg))
 }
 
 /// One of several answers to pick: its words can be a sentence, so it grows with them and never leaves the page.
@@ -574,7 +595,7 @@ pub fn choice(key: &str, label: &str, main: bool, l: &Look) -> El {
         .min_h(tall)
         .max_w_full()
         .py(if l.finger { 12.0 } else { 4.0 })
-        .child(text(label.to_owned()).font(theme::ROW_B).color(fg).wrap_anywhere().shrink().min_w(0.0))
+        .child(text(label.to_owned()).font(theme::row_b()).color(fg).wrap_anywhere().shrink().min_w(0.0))
 }
 
 /// A button's shape, for one that holds more than its word.
@@ -585,14 +606,14 @@ pub fn pressable(key: &str, label: &str, main: bool, l: &Look) -> El {
 
 fn shape(key: &str, label: &str, main: bool, l: &Look) -> El {
     let bg = if main { l.t.main } else { l.t.up };
-    let b = row().key(key).role("button").label(label).focusable(true).px(12.0).gap(8.0).center().radius(8.0).fill(bg);
+    let b = row().key(key).role("button").label(label).focusable(true).px(12.0).gap(8.0).center().radius(theme::round(8.0)).fill(bg);
     if main { b } else { b.hover_fill(l.t.hov) }
 }
 
 #[must_use]
 pub fn key_hint(k: &str, l: &Look) -> El {
     // for the eyes: read aloud, a letter after each name says nothing
-    text(k.to_owned()).font(theme::SMALL).color(l.t.mut_).a11y_hidden()
+    text(k.to_owned()).font(theme::small()).color(l.t.mut_).a11y_hidden()
 }
 
 /// What a task's mark says, for who can't see it: the same choices as `dot`.
@@ -703,7 +724,7 @@ pub fn ago(at: i64) -> String {
 
 #[must_use]
 pub fn when(t: &Value, l: &Look) -> El {
-    text(ago(updated(t))).font(theme::SMALL.features("'tnum' 1")).color(l.t.mut_)
+    text(ago(updated(t))).font(theme::small().features("'tnum' 1")).color(l.t.mut_)
 }
 
 #[must_use]
@@ -740,7 +761,7 @@ pub fn column(key: &str, inner: El, l: &Look) -> El {
 /// The bar over a page: on phones the way to the list, then the title and its actions.
 #[must_use]
 pub fn header(title: Option<&str>, under: Option<String>, actions: Vec<El>, l: &Look) -> El {
-    let under = under.map(|u| (u.chars().count(), text(u).font(theme::SMALL).color(l.t.mut_).truncate())).into_iter().collect();
+    let under = under.map(|u| (u.chars().count(), text(u).font(theme::small()).color(l.t.mut_).truncate())).into_iter().collect();
     header_by(title, None, under, actions, l)
 }
 
@@ -763,7 +784,7 @@ pub fn header_by(title: Option<&str>, who: Option<El>, under: Vec<(usize, El)>, 
     if l.phone {
         r = r.child(icon_button("nav", &icons::MENU, "Tasks", l).on_press(|s: &mut App| s.drawer = true));
     }
-    r = r.child(text(title.unwrap_or_default().to_owned()).font(theme::HEAD).color(l.t.ink).shrink().truncate()).children(who);
+    r = r.child(text(title.unwrap_or_default().to_owned()).font(theme::head()).color(l.t.ink).shrink().truncate()).children(who);
     // the title is the last to give way
     // a letter or two of it says nothing
     #[allow(clippy::cast_precision_loss)] // letters in a line

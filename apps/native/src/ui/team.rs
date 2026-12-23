@@ -82,15 +82,15 @@ fn picked(app: &App, i: usize, h: &Helper, l: &Look) -> El {
         .py(6.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.hov)
         .child(mark(app, h, l).ml(-1.0).mr(-1.0))
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(text(name.clone()).font(theme::ROW).color(l.t.ink).truncate())
-                .child(text(under(app, h)).font(theme::SMALL).color(l.t.mut_).truncate()),
+                .child(text(name.clone()).font(theme::row()).color(l.t.ink).truncate())
+                .child(text(under(app, h)).font(theme::small()).color(l.t.mut_).truncate()),
         )
         .child(
             icon_button(&format!("helper-x-{i}"), &icons::X, &format!("Take {name} off"), l)
