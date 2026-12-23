@@ -119,7 +119,8 @@ impl App {
                 move |s: &mut Self, r: Result<Portrait, String>| {
                     let Some(c) = s.covers.by.get_mut(&of) else { return };
                     *c = r.ok();
-                    if c.is_none() {
+                    // a browser won't read another address's page, up or not: only an app can tell that nothing is there
+                    if c.is_none() && cfg!(not(target_arch = "wasm32")) {
                         s.covers.dead.insert(of);
                     }
                 },

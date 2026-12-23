@@ -50,6 +50,9 @@ fn places(app: &App, id: &str, l: &Look) -> Vec<Place> {
         if !app.task(id).is_some_and(crate::term::in_terminal) {
             v.push(one("shell", "Shell", Tab::Shell));
         }
+    } else if app.panel.tab == Some(Tab::Shell) {
+        // on a phone it opens from the task's menu: while it's open, it says where you are
+        v.push(one("shell", "Shell", Tab::Shell));
     }
     v.push(one("notes", "Notes", Tab::Notes));
     v.push(one("uses", "Resources", Tab::Uses));

@@ -26,6 +26,8 @@
     [data-rune-menu] > [role^=menuitem] > [aria-hidden=true] { left: 14px !important; }
     [data-rune-menu][data-under] { visibility: hidden !important; box-shadow: none !important; }
   }
+  /* an app shown under your finger takes no press until the tap that opened it is over */
+  @keyframes settle { 0%, 99% { pointer-events: none } 100% { pointer-events: auto } }
 </style>
 <script>
   // the last look, before anything is drawn
