@@ -9,6 +9,7 @@ import type { Leftover } from "./Leftover";
 import type { LeftoverGroup } from "./LeftoverGroup";
 import type { MemInfo } from "./MemInfo";
 import type { ReclaimGroup } from "./ReclaimGroup";
+import type { Serving } from "./Serving";
 import type { TaskUse } from "./TaskUse";
 import type { WispUse } from "./WispUse";
 
@@ -32,4 +33,8 @@ reclaim: Array<ReclaimGroup>,
 /**
  * each task's folder as Settings → Worktrees last sized it: the task's Resources line reads its own
  */
-folders: Array<FolderUse>, };
+folders: Array<FolderUse>, 
+/**
+ * what the tasks have listening, while someone reads (the Activity panel's Servers)
+ */
+servers: Array<Serving>, };

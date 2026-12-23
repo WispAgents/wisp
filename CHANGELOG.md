@@ -11,6 +11,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   it*: the task gets the log, fixes it and pushes, again and again until everything passes. Press *Fix what fails* while
   checks still run and you can leave. *Stop fixing* ends it, and Review has the same as a switch. It gives up after three
   tries at the same kind of problem, says why, and never merges.
+- **Activity, a task at a glance**: the list button in its header (or `a`) opens a slim list beside the conversation. It
+  has the goal and how it stands, the helpers, what comes next, the pictures, videos, docs and pages it made, its changes
+  and pull requests with *Fix it*, the servers it has up with their ports and a *Stop*, and where it works. Everything in
+  it opens the thing itself, and a part with nothing in it isn't there.
+- **The goal is in sight**: the line over the prompt box says *Goal* and how it stands, a press opens all of it, and a
+  task that still works towards one has a target on its row in the sidebar.
 - **Resources, a tab beside every task**: how full its context is, the processor, memory and disk it takes, what it has
   running or left running with a *Stop* for each, the build output you can delete, and the commands it ran. It replaces
   *What it used*, with the tokens and the share of your plan still there.

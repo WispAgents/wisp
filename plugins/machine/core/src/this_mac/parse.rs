@@ -308,6 +308,40 @@ pub fn until_text(at: i64, now: i64, tz: i64) -> String {
     format!("{} {hm}", DAYS[wd % 7])
 }
 
+/// Which process listens on which port: `lsof -nP -iTCP -sTCP:LISTEN -Fpn` (macOS), or `ss -ltnpH` (Linux). Each once.
+pub fn listening(text: &str) -> Vec<(u32, u16)> {
+    let port = |a: &str| a.rsplit(':').next().and_then(|p| p.parse::<u16>().ok());
+    let mut out = Vec::new();
+    let mut pid = None;
+    for l in text.lines() {
+        if let Some(p) = l.strip_prefix('p').and_then(|p| p.parse().ok()) {
+            pid = Some(p);
+        } else if let Some(a) = l.strip_prefix('n') {
+            out.extend(pid.zip(port(a)));
+        } else if l.starts_with("LISTEN") {
+            let at = l.split_whitespace().nth(3).and_then(port);
+            let of = l.split("pid=").skip(1).filter_map(|x| x.split([',', ')']).next()?.parse::<u32>().ok());
+            out.extend(of.filter_map(|p| Some((p, at?))));
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+#[cfg(test)]
+mod port_tests {
+    use super::listening;
+
+    #[test]
+    fn a_port_is_its_process_s_once() {
+        // the same server on v4 and v6 is one
+        assert_eq!(listening("p12\nf3\nn127.0.0.1:5173\nf4\nn[::1]:5173\np9\nf1\nn*:80\n"), [(9, 80), (12, 5173)]);
+        let ss = "LISTEN 0 511 127.0.0.1:5173 0.0.0.0:* users:((\"node\",pid=12,fd=3),(\"node\",pid=13,fd=3))\nLISTEN 0 5 [::]:22 [::]:*\n";
+        assert_eq!(listening(ss), [(12, 5173), (13, 5173)]);
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod env_tests {
