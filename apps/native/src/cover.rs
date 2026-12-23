@@ -191,7 +191,7 @@ impl App {
 
     fn open_live(&mut self, at: &str, from: String) {
         let Some(x) = self.covers.live.as_mut().filter(|x| x.at == at && x.phase == Phase::Asking) else { return };
-        (x.web, x.phase) = (Some(Web::site(&from)), Phase::Opening);
+        (x.web, x.phase) = (Some(Web::site(&from, x.size.0)), Phase::Opening);
         x.from = from;
         self.link.wake_ms(0);
     }
@@ -204,7 +204,7 @@ impl App {
 
     pub fn live_again(&mut self) {
         if let Some(x) = self.covers.live.as_mut().filter(|x| x.web.is_some()) {
-            (x.web, x.phase, x.zoom.1) = (Some(Web::site(&x.from)), Phase::Opening, 0.0);
+            (x.web, x.phase, x.zoom.1) = (Some(Web::site(&x.from, x.size.0)), Phase::Opening, 0.0);
         }
     }
 
@@ -216,6 +216,10 @@ impl App {
                 TABLET => PHONE,
                 _ => TABLET,
             };
+        }
+        // there, how wide a page is laid out is said once, as it opens
+        if cfg!(target_os = "ios") {
+            self.live_again();
         }
     }
 

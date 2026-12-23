@@ -852,7 +852,7 @@ pub fn answers(_app: &App, id: &str, ask: Option<&str>, options: &[String], l: &
     let mut r = row().key("answers").w_full().gap(8.0).flex_wrap();
     for (i, o) in options.iter().enumerate() {
         let (id, ask, say) = (id.to_owned(), ask.map(str::to_owned), o.clone());
-        let b = button(&format!("answer-{i}"), o, i == 0, l);
+        let b = super::choice(&format!("answer-{i}"), o, i == 0, l);
         // on a card the quiet one needs a shade of its own
         let b = if i == 0 { b } else { b.fill(l.t.line) };
         r = r.child(b.on_press(move |s: &mut App| s.answer(&id, ask.as_deref(), &say)));

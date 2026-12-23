@@ -26,13 +26,24 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// `stage` in the place, kept to what `only` lets it load.
-    pub fn new(place: &NativeView, stage: &str, only: &str, said: Rc<RefCell<Vec<Value>>>, waker: Option<Waker>) -> Option<Self> {
+    /// `stage` in the place, kept to what `only` lets it load. One that's `theirs` (an agent's page) gets no origin: it
+    /// never reaches this page, its keys or what it stores.
+    pub fn new(
+        place: &NativeView,
+        stage: &str,
+        only: &str,
+        theirs: bool,
+        said: Rc<RefCell<Vec<Value>>>,
+        waker: Option<Waker>,
+    ) -> Option<Self> {
         let page = web_sys::window()?;
         let at: HtmlIFrameElement = page.document()?.create_element("iframe").ok()?.dyn_into().ok()?;
         at.set_title("The app");
         at.set_attribute("allow", "clipboard-write; fullscreen; gamepad").ok()?;
         at.set_attribute("style", STYLE).ok()?;
+        if theirs {
+            at.set_attribute("sandbox", "allow-scripts allow-forms allow-pointer-lock").ok()?;
+        }
         let lock = format!("<meta http-equiv=\"Content-Security-Policy\" content=\"{only}\">");
         let head = stage.find("<!doctype html>").map_or(0, |i| i + "<!doctype html>".len());
         at.set_srcdoc(&format!("{}{lock}{LINE}{}", &stage[..head], &stage[head..]));

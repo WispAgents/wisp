@@ -71,7 +71,7 @@ pub fn framed(html: &str, state: &Value, dark: bool, bridge: &str) -> String {
 impl App {
     /// Runs the small app of an answer, where you left it.
     pub fn run_mini(&mut self, task: &str, turn: &str, i: usize, b: &Value) {
-        if !crate::web::CAN {
+        if !crate::web::APPS {
             self.visit = Some(self.link.address(&format!("/#/s/{task}")));
             return;
         }
@@ -92,7 +92,7 @@ impl App {
             html: html.to_owned(),
             here: true,
             tall: b.get("height").and_then(Value::as_f64).map_or(0.0, tall),
-            web: crate::web::CAN.then(|| Web::page(page(html, &state, self.dark_now.get()), CLOSED.to_owned())),
+            web: crate::web::APPS.then(|| Web::page(page(html, &state, self.dark_now.get()), CLOSED.to_owned())),
             offer: String::new(),
             wrong: String::new(),
         });

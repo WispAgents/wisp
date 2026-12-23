@@ -83,7 +83,8 @@ impl App {
         let same = self.watch.as_ref().is_some_and(|x| x.task == id && x.rev == rev && (x.dark == dark || !url.is_empty()));
         if !same {
             let mut new = Watch { task: id.clone(), web: None, wrong: String::new(), rev, seq, dark };
-            if !crate::web::CAN || (!url.is_empty() && !self.is_here(&id)) {
+            // a browser frames only what this page carries itself
+            if !(crate::web::CAN || (crate::web::APPS && url.is_empty())) || (!url.is_empty() && !self.is_here(&id)) {
                 "It can't be shown inside the app here.".clone_into(&mut new.wrong);
             } else if url.is_empty() {
                 // the page itself may come a moment after its row

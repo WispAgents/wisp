@@ -543,21 +543,27 @@ pub fn button(key: &str, label: &str, main: bool, l: &Look) -> El {
     pressable(key, label, main, l).child(text(label.to_owned()).font(theme::ROW_B).color(fg))
 }
 
+/// One of several answers to pick: its words can be a sentence, so it grows with them and never leaves the page.
+#[must_use]
+pub fn choice(key: &str, label: &str, main: bool, l: &Look) -> El {
+    let fg = if main { l.t.on_main } else { l.t.ink };
+    let tall = if l.finger { 44.0 } else { 32.0 };
+    shape(key, label, main, l)
+        .min_h(tall)
+        .max_w_full()
+        .py(if l.finger { 12.0 } else { 4.0 })
+        .child(text(label.to_owned()).font(theme::ROW_B).color(fg).wrap().shrink().min_w(0.0))
+}
+
 /// A button's shape, for one that holds more than its word.
 #[must_use]
 pub fn pressable(key: &str, label: &str, main: bool, l: &Look) -> El {
+    shape(key, label, main, l).h(if l.finger { 44.0 } else { 32.0 })
+}
+
+fn shape(key: &str, label: &str, main: bool, l: &Look) -> El {
     let bg = if main { l.t.main } else { l.t.up };
-    let b = row()
-        .key(key)
-        .role("button")
-        .label(label)
-        .focusable(true)
-        .h(if l.finger { 44.0 } else { 32.0 })
-        .px(12.0)
-        .gap(8.0)
-        .center()
-        .radius(8.0)
-        .fill(bg);
+    let b = row().key(key).role("button").label(label).focusable(true).px(12.0).gap(8.0).center().radius(8.0).fill(bg);
     if main { b } else { b.hover_fill(l.t.hov) }
 }
 

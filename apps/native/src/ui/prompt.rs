@@ -195,7 +195,8 @@ fn field(app: &App, hint: &str, l: &Look) -> Option<El> {
     app.drafts.get(app.draft_key()).map(|d| {
         // an empty box says it whole; past the caret goes what's left of it
         let empty = d.text.is_empty();
-        let hint = offer.as_ref().filter(|_| empty).map_or_else(|| hint.to_owned(), |o| format!("{o}   Tab"));
+        let hint =
+            offer.as_ref().filter(|_| empty).map_or_else(|| hint.to_owned(), |o| if l.finger { o.clone() } else { format!("{o}   Tab") });
         let rest = offer.as_ref().filter(|_| !empty && d.focus == d.text.len()).map(|o| {
             let left: String = o.chars().skip(d.text.chars().count()).collect();
             row()

@@ -451,6 +451,11 @@ impl App {
             self.end_design();
         }
         self.panel.tab = tab;
+        // on a phone it covers the task: a page running in an answer would go on drawing with nobody to see it
+        if tab.is_some() && self.narrow.get() {
+            self.covers.end();
+            self.end_mini();
+        }
         // what you type next is for the terminal you opened
         if tab == Some(Tab::Shell) {
             self.focus = Some("screen");

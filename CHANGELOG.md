@@ -19,8 +19,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A setting that couldn't be saved goes back to what it was**, and says so.
 - **Copy the answer takes all of it**, its lists, code and numbers too, not only the first words.
 - **A link to a task on another computer opens it** right away, and a browser tab is named after what it shows.
-- **My Stuff's apps run in the browser page and on a phone**, whichever computer they're on: through the grid or your SSH
-  connection. An open app follows light and dark, and what the Agent board shows stays whole when you come back to it.
+- **My Stuff's apps run in the browser page and on a phone**, and so do the small apps of an answer, whichever computer
+  they're on: through the grid or your SSH connection. An open app follows light and dark, and what the Agent board shows stays whole when you come back to it.
 - **A page preview opens ready to use.** *Point* starts off, and is one switch: on, a press marks what should change; off, the
   page is yours again. The design button is gone from a task's header: the page is under *Preview* in the side panel, and an
   agent that wants you to look at it asks over the prompt box, with *Open*.

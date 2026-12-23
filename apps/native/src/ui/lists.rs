@@ -271,7 +271,7 @@ pub fn soon_line(x: Soon, l: &Look) -> El {
         .min_w(0.0)
         .child(text(x.title).font(theme::ROW_B).color(l.t.ink).truncate())
         .child(text(x.under).font(theme::ROW).color(l.t.mut_).truncate());
-    let time = x.at.map_or_else(String::new, |at| said(at, now_ms()));
+    let time = x.at.map_or_else(String::new, |at| if at > now_ms() { said(at, now_ms()) } else { "In a moment".to_owned() });
     // side by side they'd cut each other short
     let under = l.width < 360.0;
     if under && !time.is_empty() {

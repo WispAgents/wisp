@@ -110,12 +110,13 @@ pub fn lines(term: &Term, cell: Option<(f32, f32)>, typing: bool, l: &Look) -> E
         let style = text(words).key(format!("l{r}")).font(TYPE).color(l.t.ink).h(LINE).nowrap().span_radius(0.0).selectable(true);
         c = c.child(if spans.is_empty() { style } else { style.spans(spans) });
     }
-    if let (Some((w, _)), false, 0) = (cell, s.hide_cursor() || term.ended, s.scrollback()) {
+    let hidden = s.hide_cursor() || s.scrollback() != 0;
+    if let (Some((w, _)), false) = (cell, term.ended || (hidden && !typing)) {
         let (r, at) = s.cursor_position();
-        let ink = if typing { l.t.ink.alpha(0.45) } else { l.t.ink.alpha(0.0) };
-        let mark =
-            el().key("cursor").absolute(f32::from(at) * w, f32::from(r) * LINE).size(w, LINE).fill(ink).border(1.0, l.t.ink.alpha(0.5));
-        c = c.child(if typing { mark.ime_cursor() } else { mark });
+        let mark = el().key("cursor").absolute(f32::from(at) * w, f32::from(r) * LINE).size(w, LINE);
+        let mark = if hidden { mark } else { mark.fill(l.t.ink.alpha(if typing { 0.45 } else { 0.0 })).border(1.0, l.t.ink.alpha(0.5)) };
+        // it's there for the keyboard even when a program hides it: commands get no capitals and no suggestions
+        c = c.child(if typing { mark.ime_cursor().ime_purpose(rune::ImePurpose::Terminal) } else { mark });
     }
     c
 }

@@ -158,7 +158,7 @@ fn groups(app: &App, w: f32, l: &Look) -> Vec<El> {
             }),
         ];
     }
-    let cols = (((w + GAP) / (TILE + GAP)).floor() as usize).max(if l.phone { 2 } else { 1 });
+    let cols = (((w + GAP) / (TILE + GAP)).floor() as usize).max(if l.phone || l.finger { 2 } else { 1 });
     let wide = ((w - GAP * (cols - 1) as f32) / cols as f32).floor();
     let mut left = if app.whole { usize::MAX } else { FIRST };
     let total: usize = groups.iter().map(|g| g.1.len()).sum();

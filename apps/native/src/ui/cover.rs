@@ -140,7 +140,7 @@ pub fn small_app(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look
     let (task, of, own) = (id.to_owned(), turn.id.clone(), b.clone());
     let (want, html) = (look.clone(), s(b, "html").to_owned());
     let size = [wide, asked + foot(l)];
-    let says = if crate::web::CAN { "Made for this answer" } else { "Opens in your browser" };
+    let says = if crate::web::APPS { "Made for this answer" } else { "Opens in your browser" };
     c.child(
         shut(blurred(app, turn, &look, size, l), size, "", says, name, l)
             .on_visible(move |s: &mut App, seen: bool, _: &mut rune::Tx| {

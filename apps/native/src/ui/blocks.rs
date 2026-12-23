@@ -6,7 +6,7 @@ use rune_kit::markdown::Markdown;
 use serde_json::Value;
 use wisp_view::model::s;
 
-use super::{Look, button, ic, reads as words};
+use super::{Look, ic, reads as words};
 use crate::edits::lines_of;
 use crate::icons;
 use crate::state::{App, Turn};
@@ -81,7 +81,8 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
             for (n, o) in b.get("options").and_then(Value::as_array).into_iter().flatten().enumerate().filter(|_| last) {
                 let say = reply_of(o).to_owned();
                 let id = id.to_owned();
-                r = r.child(button(&format!("o{n}"), s(o, "label"), false, l).on_press(move |s: &mut App| s.answer(&id, None, &say)));
+                r = r
+                    .child(super::choice(&format!("o{n}"), s(o, "label"), false, l).on_press(move |s: &mut App| s.answer(&id, None, &say)));
             }
             c.gap(12.0).child(words("q", s(b, "question"), theme::STRONG, l.t.ink)).child(r)
         }
@@ -103,7 +104,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                     .gap(8.0)
                     .center_y()
                     .child(ic(&icons::CHEV, 14.0, l.t.mut_))
-                    .child(text(label.to_owned()).font(theme::ROW).color(l.t.mut_).truncate())
+                    .child(text(label.to_owned()).font(theme::ROW).color(l.t.mut_).wrap().max_lines(3).shrink().min_w(0.0))
                     .on_press(move |s: &mut App| s.answer(&id, None, &say2))
             })
         })),
