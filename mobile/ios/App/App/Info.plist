@@ -2,8 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CAPACITOR_DEBUG</key>
-	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
@@ -42,6 +40,23 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>dev.trywisp.mobile</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>wisp</string>
+				<string>wisp+grid</string>
+				<string>wisp+ssh</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>wisp reads the code your computer shows, and takes pictures you add to a task.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>wisp saves a picture from a task when you ask it to.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>wisp listens while the mic in a prompt box is on, to type what you say.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
@@ -63,16 +78,12 @@
 					<string>Default Configuration</string>
 					<key>UISceneDelegateClassName</key>
 					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
-					<key>UISceneStoryboardFile</key>
-					<string>Main</string>
 				</dict>
 			</array>
 		</dict>
 	</dict>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
-	<key>UIMainStoryboardFile</key>
-	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>

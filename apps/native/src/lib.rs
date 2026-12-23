@@ -41,6 +41,7 @@ pub mod member;
 pub mod menus;
 pub mod mic;
 pub mod mini;
+pub mod native;
 pub mod net;
 pub mod notice;
 pub mod order;
@@ -81,6 +82,7 @@ pub mod term;
 pub mod theme;
 pub mod toasts;
 pub mod trace;
+pub mod tunnel;
 pub mod ui;
 pub mod uses;
 pub mod vault;
@@ -391,6 +393,7 @@ fn spec() -> AppSpec<App> {
         setup: Some(|s, waker| {
             s.link.waker(&waker);
             s.waker = Some(waker.clone());
+            crate::native::wake_by(s.waker.clone());
             let waker2 = waker.clone();
             let clicked = s.clicked.clone();
             rune_notify::on_click(move |c| {

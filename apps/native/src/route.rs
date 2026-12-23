@@ -94,7 +94,7 @@ impl App {
     /// Another app opened this one with a link: a computer's code lets this phone in, a task's link opens it. A link
     /// from elsewhere only ever shows a page; it can't do anything.
     pub fn opened_by(&mut self, url: &str) {
-        if crate::pocket::is() && self.pocket_pair(url) {
+        if crate::pocket::is() && self.pocket_read(url) {
             self.pocket.open = !self.pocket.list.is_empty();
             return;
         }

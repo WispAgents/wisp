@@ -1,0 +1,29 @@
+# What the iPhone's Xcode app and Android's Gradle app link: wisp's native app as one view, and the line between it and
+# the phone's own side (its key store, its SSH, its notes). `apps/native` itself has no `unsafe`; the few lines a C or a
+# JNI call needs are here.
+[package]
+name = "wisp-phone"
+description = "wisp's native app as a view for the iPhone and Android apps"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+wisp-native = { path = ".." }
+
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Java's side of the line (Rune's own Android host is on it)
+jni = "0.21"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

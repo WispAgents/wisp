@@ -58,6 +58,8 @@ pub struct Pocket {
     /// when the line dropped
     pub since: Option<crate::sys::Instant>,
     came: Arc<Mutex<Vec<Came>>>,
+    /// the one over SSH being opened, or why it isn't
+    pub way: Option<crate::tunnel::Way>,
 }
 
 fn file(name: &str) -> Option<std::path::PathBuf> {
@@ -71,11 +73,41 @@ impl Pocket {
             crate::sys::kept(name, file(&format!("{name}.json"))).and_then(|b| serde_json::from_str(&b).ok()).unwrap_or_default()
         };
         let mut me = Self { list: read("computers"), accounts: read("accounts"), ..Self::default() };
+        me.again();
         me.on = crate::sys::kept("on", file("on.txt")).unwrap_or_default();
         me
     }
 
-    fn keep(&self) {
+    /// The list as the phone keeps it. An update over the app before this finds it there, with its keys; the accounts
+    /// that one kept in its page are read off their computers.
+    pub fn again(&mut self) {
+        if !crate::native::here() {
+            return;
+        }
+        let Ok(v) = crate::native::ask("list", &json!({})) else { return };
+        self.list = v.get("computers").and_then(Value::as_array).cloned().unwrap_or_default();
+        self.accounts = accounts_of(&self.list, &self.accounts);
+    }
+
+    /// Keeps a computer; `token` is what lets this phone in there.
+    fn save(c: &Value, token: &str) -> Result<(), String> {
+        if !crate::native::here() {
+            return sealed::set(&format!("token/{}", s(c, "id")), token);
+        }
+        let mut c = c.clone();
+        c["token"] = token.into();
+        crate::native::ask("saveComputer", &json!({ "computer": c })).map(|_| ())
+    }
+
+    pub fn forget(id: &str) {
+        if crate::native::here() {
+            let _ = crate::native::ask("forgetComputer", &json!({ "id": id }));
+        } else {
+            sealed::remove(&format!("token/{id}"));
+        }
+    }
+
+    pub fn keep(&self) {
         crate::sys::keep("computers", file("computers.json"), &Value::from(self.list.clone()).to_string());
         crate::sys::keep("accounts", file("accounts.json"), &Value::from(self.accounts.clone()).to_string());
         crate::sys::keep("on", file("on.txt"), &self.on);
@@ -86,6 +118,22 @@ impl Pocket {
     pub fn current(&self) -> Option<&Value> {
         self.list.iter().find(|c| s(c, "id") == self.on).or_else(|| self.list.first())
     }
+}
+
+/// Every account some saved computer is of: `<grid>#<handle>`. One known already keeps its name.
+fn accounts_of(list: &[Value], had: &[Value]) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    for key in list.iter().map(|c| s(c, "account")).filter(|k| !k.is_empty()) {
+        if out.iter().any(|a| s(a, "key") == key) {
+            continue;
+        }
+        let known = had.iter().find(|a| s(a, "key") == key).cloned();
+        out.extend(known.or_else(|| {
+            let (grid, handle) = key.rsplit_once('#')?;
+            Some(json!({ "key": key, "grid": grid, "handle": handle, "name": handle }))
+        }));
+    }
+    out
 }
 
 /// What a grid says when it's asked for a code.
@@ -322,12 +370,12 @@ impl App {
         let (account, all, up) = taken(grid, b, listed, &self.pocket.list);
         let key = s(&account, "key").to_owned();
         for c in &all {
-            if let Err(why) = sealed::set(&format!("token/{}", s(c, "id")), token) {
+            if let Err(why) = Pocket::save(c, token) {
                 self.pocket.flow = Flow::Failed(format!("This phone can't keep your sign-in safely: {why}"));
                 return;
             }
         }
-        let _ = sealed::set(&format!("cloud/{key}"), token);
+        let _ = sealed::set(&key, token);
         self.pocket.accounts.retain(|x| s(x, "key") != key);
         self.pocket.accounts.push(account);
         self.pocket.list.retain(|x| s(x, "account") != key);
@@ -357,40 +405,86 @@ impl App {
         self.pocket.open = false;
         self.pocket.since = None;
         self.pocket.keep();
+        self.pocket.way = None;
+        if crate::tunnel::is(&c) {
+            self.connect("");
+            return self.tunnel_open(&c, "");
+        }
         let_in(&c);
         self.connect(s(&c, "url"));
         self.look_here();
     }
 
-    /// Signs out: the grid forgets this phone, and its computers leave the list.
-    pub fn pocket_out(&mut self, key: &str) {
-        let of = |c: &Value| s(c, "account") == key;
-        let grid = self.pocket.accounts.iter().find(|a| s(a, "key") == key).map(|a| s(a, "grid").to_owned());
-        let slot = format!("cloud/{key}");
-        if let (Some(grid), Some(token)) = (grid, sealed::get(&slot)) {
-            net::ask(Ask::json(format!("{grid}/api/device/revoke"), &json!({})).with("authorization", format!("Bearer {token}")), |_| ());
+    /// Looks for the computer shown last once more.
+    pub fn pocket_again(&mut self) {
+        match self.pocket.current().cloned() {
+            Some(c) if crate::tunnel::is(&c) => {
+                s(&c, "id").clone_into(&mut self.pocket.on);
+                self.tunnel_open(&c, "");
+            }
+            _ => self.look_here(),
         }
-        sealed::remove(&slot);
-        for c in self.pocket.list.iter().filter(|c| of(c)) {
-            sealed::remove(&format!("token/{}", s(c, "id")));
-            net::trust(s(c, "url"), None);
+    }
+
+    /// Reads a code with this phone's camera, and lets the computer that shows it in.
+    pub fn pocket_scan(&mut self) {
+        self.phone("scanCode", &json!({}), |a, r| match r {
+            Ok(v) if v.get("denied") == Some(&Value::Bool(true)) => {
+                a.say("wisp may not use the camera. Allow it in this phone's Settings.".to_owned())
+            }
+            Ok(v) => {
+                let text = s(&v, "text").to_owned();
+                if !text.is_empty() && !a.pocket_read(&text) {
+                    a.say("That isn't a wisp code. On your computer: Settings, Computers, Add your phone.".to_owned());
+                }
+            }
+            Err(e) => a.say(e),
+        });
+    }
+
+    /// A code read by the camera, in the app or outside it.
+    pub fn pocket_read(&mut self, text: &str) -> bool {
+        if let Some(c) = crate::tunnel::scanned(text) {
+            self.tunnel_keep(c, "");
+            return true;
         }
-        self.pocket.list.retain(|c| !of(c));
-        self.pocket.accounts.retain(|a| s(a, "key") != key);
-        self.pocket.keep();
+        self.pocket_pair(text)
+    }
+
+    /// The one shown left the list: nothing is, until another is picked.
+    pub fn left(&mut self) {
         if self.pocket.list.iter().all(|c| s(c, "id") != self.pocket.on) {
             self.pocket.on.clear();
+            self.pocket.way = None;
             self.connect("");
             self.here.stage = crate::here::Stage::Gone(String::new());
             self.pocket.open = false;
         }
     }
 
+    /// Signs out: the grid forgets this phone, and its computers leave the list.
+    pub fn pocket_out(&mut self, key: &str) {
+        let of = |c: &Value| s(c, "account") == key;
+        let grid = self.pocket.accounts.iter().find(|a| s(a, "key") == key).map(|a| s(a, "grid").to_owned());
+        if let (Some(grid), Some(token)) = (grid, sealed::get(key)) {
+            net::ask(Ask::json(format!("{grid}/api/device/revoke"), &json!({})).with("authorization", format!("Bearer {token}")), |_| ());
+        }
+        sealed::remove(key);
+        for c in self.pocket.list.iter().filter(|c| of(c)) {
+            Pocket::forget(s(c, "id"));
+            net::trust(s(c, "url"), None);
+        }
+        self.pocket.list.retain(|c| !of(c));
+        self.pocket.accounts.retain(|a| s(a, "key") != key);
+        self.pocket.keep();
+        self.left();
+    }
+
     /// Asks each account which of its computers are on.
     pub fn pocket_look(&mut self) {
         for a in &self.pocket.accounts {
             let (grid, key) = (s(a, "grid").to_owned(), s(a, "key").to_owned());
-            let Some(token) = sealed::get(&format!("cloud/{key}")) else { continue };
+            let Some(token) = sealed::get(&key) else { continue };
             let (came, waker) = (self.pocket.came.clone(), self.waker.clone());
             net::ask(Ask::get(format!("{grid}/api/computers")).with("authorization", format!("Bearer {token}")).within(15), move |r| {
                 let Some(v) = r.filter(Full::fine).as_ref().and_then(Full::json) else { return };
@@ -417,7 +511,13 @@ fn ask(a: Ask) -> Option<Full> {
 
 /// Everything asked of this computer carries the word that lets this phone in.
 pub fn let_in(c: &Value) {
-    net::trust(s(c, "url"), sealed::get(&format!("token/{}", s(c, "id"))));
+    let id = s(c, "id");
+    let word = if crate::native::here() {
+        crate::native::ask("connect", &json!({ "id": id })).ok().map(|r| s(&r, "token").to_owned()).filter(|t| !t.is_empty())
+    } else {
+        sealed::get(&format!("token/{id}"))
+    };
+    net::trust(s(c, "url"), word);
 }
 
 fn phone_name() -> &'static str {
@@ -482,6 +582,19 @@ mod tests {
         ] {
             assert_eq!(scanned(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn the_accounts_are_there_after_an_update() {
+        let list = [
+            json!({ "id": "1", "account": "https://g.x#ada" }),
+            json!({ "id": "2", "account": "https://g.x#ada" }),
+            json!({ "id": "3", "kind": "ssh" }),
+        ];
+        let all = accounts_of(&list, &[]);
+        assert_eq!(all, [json!({ "key": "https://g.x#ada", "grid": "https://g.x", "handle": "ada", "name": "ada" })]);
+        let named = [json!({ "key": "https://g.x#ada", "name": "Ada" })];
+        assert_eq!(accounts_of(&list, &named), named);
     }
 
     #[test]

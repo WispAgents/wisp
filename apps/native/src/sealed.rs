@@ -1,38 +1,7 @@
 //! Where a phone keeps what lets it into a computer: the iPhone's Keychain, under the service the app before this one used
 //! (`WispSshPlugin.swift`), so an update finds every sign-in. Elsewhere a file only this app reads.
 
-#[cfg(target_os = "ios")]
-mod at {
-    use security_framework::access_control::ProtectionMode;
-    use security_framework::passwords::{PasswordOptions, delete_generic_password, generic_password, set_generic_password_options};
-    use security_framework::passwords_options::AccessControlOptions;
-
-    const SERVICE: &str = "dev.trywisp.mobile";
-
-    pub fn get(key: &str) -> Option<String> {
-        String::from_utf8(generic_password(PasswordOptions::new_generic_password(SERVICE, key)).ok()?).ok()
-    }
-
-    pub fn set(key: &str, value: &str) -> Result<(), String> {
-        // read again after a restart once the phone was unlocked, on this phone only: never in a backup
-        let mut o = PasswordOptions::new_generic_password(SERVICE, key);
-        o.set_access_control(
-            security_framework::access_control::SecAccessControl::create_with_protection(
-                Some(ProtectionMode::AccessibleAfterFirstUnlockThisDeviceOnly),
-                AccessControlOptions::empty().bits(),
-            )
-            .map_err(|e| e.to_string())?,
-        );
-        let _ = delete_generic_password(SERVICE, key);
-        set_generic_password_options(value.as_bytes(), o).map_err(|e| e.to_string())
-    }
-
-    pub fn remove(key: &str) {
-        let _ = delete_generic_password(SERVICE, key);
-    }
-}
-
-#[cfg(all(not(target_os = "ios"), not(target_arch = "wasm32")))]
+#[cfg(not(target_arch = "wasm32"))]
 mod at {
     use std::collections::BTreeMap;
     use std::sync::{Mutex, PoisonError};
@@ -94,4 +63,34 @@ mod at {
     pub fn remove(_: &str) {}
 }
 
-pub use at::{get, remove, set};
+use serde_json::json;
+
+/// The words of an account, as the app before this named them in the phone's store.
+fn slot(key: &str) -> String {
+    format!("wisp.cloud.token.{key}")
+}
+
+/// An account's word. On a phone it's in the Keychain or the Keystore; elsewhere in a file only you can read.
+#[must_use]
+pub fn get(key: &str) -> Option<String> {
+    if !crate::native::here() {
+        return at::get(key);
+    }
+    let v = crate::native::ask("secureGet", &json!({ "key": slot(key) })).ok()?;
+    v.get("value").and_then(serde_json::Value::as_str).filter(|x| !x.is_empty()).map(str::to_owned)
+}
+
+pub fn set(key: &str, value: &str) -> Result<(), String> {
+    if !crate::native::here() {
+        return at::set(key, value);
+    }
+    crate::native::ask("secureSet", &json!({ "key": slot(key), "value": value })).map(|_| ())
+}
+
+pub fn remove(key: &str) {
+    if crate::native::here() {
+        crate::native::tell("secureRemove", &json!({ "key": slot(key) }));
+    } else {
+        at::remove(key);
+    }
+}

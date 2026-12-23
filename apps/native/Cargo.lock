@@ -4077,6 +4077,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "wisp-phone"
+version = "0.0.0"
+dependencies = [
+ "jni 0.21.1",
+ "rune",
+ "wisp-native",
+]
+
+[[package]]
 name = "wisp-protocol"
 version = "1.0.0-alpha.46"
 dependencies = [

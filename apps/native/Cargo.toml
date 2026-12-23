@@ -1,6 +1,7 @@
 # wisp as a native app (ADR-0226): one Rune app for the desktop, iPhone and Android, a sync client of any wisp like the
 # TUI. Its own workspace, as desktop/src-tauri is: Rune is a large, pinned git dependency the server's build never needs.
 [workspace]
+members = ["phone"]
 
 [package]
 name = "wisp-native"

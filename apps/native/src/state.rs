@@ -571,6 +571,9 @@ impl App {
         });
         let mut me = Self::at(&own.unwrap_or_else(|| url(&kept)));
         me.pocket = pocket.unwrap_or_default();
+        if std::env::var_os("WISP_URL").is_none() && me.pocket.current().is_some_and(crate::tunnel::is) {
+            me.pocket_again();
+        }
         me.dark = kept.get("dark").and_then(Value::as_bool);
         let keys = kept.get("keys").and_then(Value::as_object).into_iter().flatten();
         me.keys = keys.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect();
@@ -1027,7 +1030,7 @@ impl App {
 
     /// Everything that came since the last frame. True: something to draw.
     pub fn poll(&mut self) -> bool {
-        let far = self.poll_pocket() | self.poll_far();
+        let far = self.poll_native() | self.poll_pocket() | self.poll_far();
         let news = self.link.take();
         let web = self.poll_web()
             | self.poll_app()

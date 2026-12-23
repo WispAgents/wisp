@@ -71,7 +71,8 @@ impl App {
     /// Whether the wisp this window shows runs on this computer.
     #[must_use]
     pub fn is_local(&self) -> bool {
-        ["//127.0.0.1", "//localhost", "//[::1]"].iter().any(|h| self.here.url.contains(h))
+        // a phone's own address is a tunnel's end
+        !crate::pocket::is() && ["//127.0.0.1", "//localhost", "//[::1]"].iter().any(|h| self.here.url.contains(h))
     }
 
     /// Whether this task's files are on the computer this window is on.

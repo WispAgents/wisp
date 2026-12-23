@@ -1,4 +1,3 @@
-import Capacitor
 import Foundation
 import UIKit
 import UserNotifications
@@ -10,34 +9,29 @@ import UserNotifications
 ///
 /// A tapped note hands its `extra` (a navigation Target, as JSON) to the page through WispSsh's `open` event, kept until
 /// the page listens (a cold start), as Android's WispSshPlugin.opened does.
-@objc(NotificationsPlugin)
-public class NotificationsPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandlerProtocol {
-    public let identifier = "NotificationsPlugin"
-    public let jsName = "LocalNotifications"
-    public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "schedule", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "removeDelivered", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "checkPermissions", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "requestPermissions", returnType: CAPPluginReturnPromise),
-    ]
+final class NotificationsPlugin: PhonePart, NoteHandler {
+    override var calls: [String] {
+        [
+            "schedule",
+            "removeDelivered",
+            "checkPermissions",
+            "requestPermissions",
+        ]
+    }
 
     static let targetKey = PushSeal.targetKey
-    /// the router holds its handlers weakly
     private let pushed = PushNotes()
 
-    override public func load() {
-        // Capacitor's router is UNUserNotificationCenter's delegate; it hands local notes to this handler and pushed
-        // ones (APNs, ADR-0180) to PushNotes
-        bridge?.notificationRouter.localNotificationHandler = self
-        pushed.bridge = bridge
-        bridge?.notificationRouter.pushNotificationHandler = pushed
+    /// Its own notes are heard here, pushed ones (APNs, ADR-0180) by PushNotes.
+    func handler(_ n: UNNotification) -> NoteHandler {
+        n.request.trigger is UNPushNotificationTrigger ? pushed : self
     }
 
     /// {notifications: [{id, title, body, extra}]}: posted now; `id` (a string or a number) is the note's identifier.
-    @objc func schedule(_ call: CAPPluginCall) {
-        let list = call.getArray("notifications", JSObject.self) ?? []
+    @objc func schedule(_ call: PhoneCall) {
+        let list = call.getArray("notifications") as? [[String: Any]] ?? []
         let center = UNUserNotificationCenter.current()
-        var ids: [JSObject] = []
+        var ids: [[String: Any]] = []
         for (i, n) in list.enumerated() {
             // the task's bare id, as the relay's apns-collapse-id: this note and a pushed one for the task replace
             // each other, never show twice (ADR-0180)
@@ -56,20 +50,20 @@ public class NotificationsPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandl
     }
 
     /// {notifications: [{id}]}: those notes leave Notification Center (their task was opened in the app).
-    @objc func removeDelivered(_ call: CAPPluginCall) {
-        let list = call.getArray("notifications", JSObject.self) ?? []
+    @objc func removeDelivered(_ call: PhoneCall) {
+        let list = call.getArray("notifications") as? [[String: Any]] ?? []
         let tags = list.compactMap { Self.tag($0["id"]) }.map(PushSeal.noteId)
         if !tags.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: tags) }
         call.resolve()
     }
 
-    @objc override public func checkPermissions(_ call: CAPPluginCall) {
+    @objc func checkPermissions(_ call: PhoneCall) {
         UNUserNotificationCenter.current().getNotificationSettings { s in
             call.resolve(["display": Self.display(s.authorizationStatus)])
         }
     }
 
-    @objc override public func requestPermissions(_ call: CAPPluginCall) {
+    @objc func requestPermissions(_ call: PhoneCall) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
             UNUserNotificationCenter.current().getNotificationSettings { s in
                 call.resolve(["display": Self.display(s.authorizationStatus)])
@@ -77,7 +71,7 @@ public class NotificationsPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandl
         }
     }
 
-    // MARK: NotificationHandlerProtocol
+    // MARK: NoteHandler
 
     /// In front the page shows its own toast and posts no note; one that comes anyway (posted as the app came back) shows.
     public func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions {
@@ -87,7 +81,7 @@ public class NotificationsPlugin: CAPPlugin, CAPBridgedPlugin, NotificationHandl
     public func didReceive(response: UNNotificationResponse) {
         guard let target = response.notification.request.content.userInfo[Self.targetKey] as? String else { return }
         DispatchQueue.main.async { [weak self] in
-            self?.bridge?.plugin(withName: "WispSsh")?.notifyListeners("open", data: ["target": target], retainUntilConsumed: true)
+            Phone.shared.ssh.tell("open", ["target": target])
         }
     }
 

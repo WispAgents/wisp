@@ -15,6 +15,7 @@ use crate::icons;
 use crate::pocket::{CLOUD, Flow};
 use crate::state::App;
 use crate::theme;
+use crate::tunnel::{Way, Why};
 
 /// How long a dropped line goes unsaid: most come back at once.
 const QUIET: Duration = Duration::from_secs(2);
@@ -57,9 +58,26 @@ fn first(app: &App, l: &Look) -> Vec<El> {
         v.push(words("why", why.clone(), theme::ROW, l.t.bad).role("alert").mt(20.0));
     }
     v.push(ways(l).mt(24.0));
-    v.push(own_grid(l).mt(4.0));
-    v.push(code(l).mt(20.0));
+    v.push(code(l).mt(8.0));
+    v.push(other_ways(l));
     v
+}
+
+/// The ways fewer people take, as quiet lines.
+fn other_ways(l: &Look) -> El {
+    col().w_full().child(over_ssh(l)).child(own_grid(l))
+}
+
+fn over_ssh(l: &Look) -> El {
+    row()
+        .key("over-ssh")
+        .role("button")
+        .label("Connect to a computer over SSH")
+        .focusable(true)
+        .h(44.0)
+        .center_y()
+        .child(text("Connect to a computer over SSH").font(theme::ROW).color(l.t.mut_))
+        .on_press(App::tunnel_add)
 }
 
 /// Your own grid's address, for one that isn't wisp Cloud.
@@ -87,13 +105,8 @@ fn own_grid(l: &Look) -> El {
 
 /// The other way in: a computer that shows a code.
 fn code(l: &Look) -> El {
-    row().key("by-code").w_full().gap(12.0).child(ic(&icons::PHONE, 20.0, l.t.mut_).mt(2.0)).child(
-        col().grow(1.0).min_w(0.0).child(words("code-line", "Or scan a code", theme::ROW_B, l.t.ink)).child(words(
-            "code-how",
-            "In wisp on your computer: Settings, Computers, Add your phone. Then point this phone's camera at it.",
-            theme::ROW,
-            l.t.mut_,
-        )),
+    col().key("by-code").w_full().child(wide(button("scan", "Scan a code", false, l)).on_press(App::pocket_scan)).child(
+        words("code-how", "wisp on your computer shows one: Settings, Computers, Add your phone.", theme::SMALL, l.t.mut_).mt(8.0).mb(8.0),
     )
 }
 
@@ -132,6 +145,9 @@ fn going(app: &App, l: &Look) -> Option<El> {
 /// The computer you were on doesn't answer, or not yet.
 fn waits(app: &App, now: &Value, l: &Look) -> Vec<El> {
     let name = s(now, "name");
+    if let Some(w) = app.pocket.way.as_ref().filter(|w| w.id == s(now, "id")) {
+        return tunnel(app, now, w, l);
+    }
     let Stage::Gone(_) = &app.here.stage else {
         return vec![
             super::hand(64.0).mb(16.0),
@@ -143,8 +159,67 @@ fn waits(app: &App, now: &Value, l: &Look) -> Vec<El> {
         super::hand(64.0).mb(16.0),
         words("line", format!("Can't reach {name}"), theme::TITLE, l.t.ink),
         words("sub", "It may be asleep or off, or wisp isn't running there.", theme::BODY, l.t.mut_).mt(6.0),
-        wide(button("again", "Try again", true, l)).mt(24.0).on_press(|s: &mut App| s.look_here()),
+        wide(button("again", "Try again", true, l)).mt(24.0).on_press(App::pocket_again),
     ];
+    v.extend(others(app, now, l));
+    v
+}
+
+/// One over SSH on its way, or what it needs before it opens.
+fn tunnel(app: &App, now: &Value, w: &Way, l: &Look) -> Vec<El> {
+    let name = s(now, "name");
+    let head = |line: String, sub: &str| {
+        vec![
+            super::hand(64.0).mb(16.0),
+            words("line", line, theme::TITLE, l.t.ink),
+            words("sub", sub.to_owned(), theme::BODY, l.t.mut_).mt(6.0),
+        ]
+    };
+    let c = now.clone();
+    let mut v = match &w.why {
+        None => {
+            let mut v = head(format!("Connecting to {name}"), w.step);
+            v.push(row().mt(12.0).child(ring(16.0, l)));
+            return v;
+        }
+        Some(why @ (Why::Password | Why::Wrong)) => {
+            let mut v = if *why == Why::Wrong {
+                head("That password didn't work".to_owned(), &format!("Try the one you sign in to {name} with."))
+            } else {
+                head(
+                    format!("{name} doesn't know this phone yet"),
+                    "Give your password there once. After that this phone's own key opens it.",
+                )
+            };
+            v.push(
+                wide(button("word", "Enter your password", true, l))
+                    .mt(24.0)
+                    .on_press(move |a: &mut App, tx: &mut rune::Tx| a.tunnel_password(&c, tx)),
+            );
+            v
+        }
+        Some(Why::Key(print)) => {
+            let mut v = head(
+                format!("{name} has a new key"),
+                "It was set up again, or something else is answering in its place. Trust it only if you know why it changed.",
+            );
+            v.push(text(print.clone()).key("print").font(theme::CODE).color(l.t.mut_).wrap().selectable(true).mt(12.0));
+            let print = print.clone();
+            v.push(wide(button("trust", "Trust the new key", true, l)).mt(24.0).on_press(move |a: &mut App| a.tunnel_trust(&c, &print)));
+            v
+        }
+        Some(Why::Else(why)) => {
+            let mut v = head(format!("Can't reach {name}"), why);
+            v.push(wide(button("again", "Try again", true, l)).mt(24.0).on_press(App::pocket_again));
+            v
+        }
+    };
+    v.extend(others(app, now, l));
+    v
+}
+
+fn others(app: &App, now: &Value, l: &Look) -> Vec<El> {
+    let mut v = Vec::new();
     if app.pocket.list.len() > 1 {
         v.push(words("others", "Your other computers", theme::SMALL_B, l.t.mut_).mt(24.0).mb(4.0));
         let others = app.pocket.list.iter().filter(|c| s(c, "id") != s(now, "id"));
@@ -169,7 +244,7 @@ fn computer(app: &App, c: &Value, l: &Look) -> El {
             None => "",
         }
     };
-    let i = if s(c, "computer").is_empty() { &icons::CLOUD } else { &icons::PC };
+    let i = if s(c, "computer").is_empty() && !crate::tunnel::is(c) { &icons::CLOUD } else { &icons::PC };
     row()
         .key(format!("pc-{id}"))
         .role("button")
@@ -189,6 +264,24 @@ fn computer(app: &App, c: &Value, l: &Look) -> El {
         )
         .children(here.then(|| ic(&icons::CHECK, 16.0, l.t.ink)))
         .on_press(move |s: &mut App| s.pocket_open(&id))
+}
+
+/// One this phone was told about itself, so it can be let go here.
+fn own(app: &App, c: &Value, l: &Look) -> El {
+    let (id, name) = (s(c, "id").to_owned(), s(c, "name").to_owned());
+    row().w_full().center_y().child(computer(app, c, l).grow(1.0).min_w(0.0)).child(
+        icon_button(&format!("forget-{id}"), &icons::X, &format!("Forget {name}"), l).on_press(move |_: &mut App, tx: &mut rune::Tx| {
+            let m = rune::PopupMenu::new()
+                .item(rune::PopupItem::new("forget", "Forget on this phone"))
+                .item(rune::PopupItem::new("no", "Keep it"));
+            let (at, id) = (format!("forget-{id}"), id.clone());
+            tx.popup_menu(m, at.as_str(), move |a: &mut App, picked, _| {
+                if picked == Some("forget") {
+                    a.tunnel_forget(&id);
+                }
+            });
+        }),
+    )
 }
 
 /// Every computer of this phone, over the page.
@@ -214,15 +307,15 @@ pub fn list(app: &App, l: &Look) -> El {
                 ),
             );
     }
-    let loose: Vec<El> = app.pocket.list.iter().filter(|x| s(x, "account").is_empty()).map(|x| computer(app, x, l)).collect();
+    let loose: Vec<El> = app.pocket.list.iter().filter(|x| s(x, "account").is_empty()).map(|x| own(app, x, l)).collect();
     if !loose.is_empty() {
-        c = c.child(text("On this phone").font(theme::SMALL_B).color(l.t.mut_).mt(20.0).mb(4.0)).children(loose);
+        c = c.child(text("Over SSH").font(theme::SMALL_B).color(l.t.mut_).mt(20.0).mb(4.0)).children(loose);
     }
     c = c.child(words("more", "Add an account", theme::ROW_B, l.t.ink).mt(32.0).mb(12.0));
     if let Flow::Failed(why) = &app.pocket.flow {
         c = c.child(words("why", why.clone(), theme::ROW, l.t.bad).role("alert").mb(12.0));
     }
-    c = c.child(going(app, l).unwrap_or_else(|| ways(l).child(own_grid(l)))).child(code(l).mt(20.0));
+    c = c.child(going(app, l).unwrap_or_else(|| ways(l).child(code(l)).child(other_ways(l))));
     col()
         .key("pocket-list")
         .role("dialog")
