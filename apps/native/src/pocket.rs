@@ -277,6 +277,13 @@ impl App {
         }
     }
 
+    /// The same inside a sentence.
+    #[must_use]
+    pub fn home_said(&self) -> String {
+        let name = self.home_name();
+        if name == "This computer" { "this computer".to_owned() } else { name }
+    }
+
     /// Has it done on the app's own thread, at its next frame.
     fn come(came: &Arc<Mutex<Vec<Came>>>, waker: Option<&rune::Waker>, f: impl FnOnce(&mut Self) + Send + 'static) {
         came.lock().unwrap_or_else(PoisonError::into_inner).push(Box::new(f));

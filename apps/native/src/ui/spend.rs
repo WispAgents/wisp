@@ -335,13 +335,16 @@ fn spent(app: &App, l: &Look) -> El {
         s.span = v.parse().unwrap_or(7);
         s.ask_spent();
     });
+    // beside its title on a small phone it would run off the page
+    let (pick, under) = if l.width < 360.0 { (None, Some(pick)) } else { (Some(pick), None) };
+    let whole = |rows: Vec<El>| part("What it went on", pick.into_iter().collect(), under.into_iter().chain(rows).collect(), l);
     let u = app.got("spent");
     let n = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
     if let Some(say) = app.unread("spent") {
-        return part("What it went on", vec![pick], vec![quiet(&say, l)], l);
+        return whole(vec![quiet(&say, l)]);
     }
     if n(u, "turns") < 1.0 {
-        return part("What it went on", vec![pick], vec![quiet("Nothing ran in this time.", l)], l);
+        return whole(vec![quiet("Nothing ran in this time.", l)]);
     }
     let about = u.get("costEstimated") == Some(&Value::Bool(true));
     let priced = n(u, "priced") > 0.0;
@@ -386,7 +389,7 @@ fn spent(app: &App, l: &Look) -> El {
         }
         lines.push(c.children(super::desk::few(app, key, rows, 6, l)));
     }
-    part("What it went on", vec![pick], lines, l)
+    whole(lines)
 }
 
 /// A task's worktree is its project's; a task without one worked in a folder of its own.

@@ -166,7 +166,7 @@ fn hunks(d: &FileDiff) -> Vec<Hunk> {
             from,
             to,
             key: wisp_git_core::hunks::hunk_key(rows),
-            line: at.and_then(|r| if r.op == '-' { r.a } else { r.b }).unwrap_or(1),
+            line: at.and_then(|r| if r.op == '-' { r.a } else { r.b }).filter(|n| !unnumbered(i64::from(*n))).unwrap_or(1),
             staged: st.map_or(d.staged == Some(true), |h| h.staged),
             unstaged: st.map_or(d.unstaged == Some(true), |h| h.unstaged),
         });
@@ -230,6 +230,14 @@ impl File {
             String::new()
         }
     }
+}
+
+/// From here on a line's number is ours, not the file's: edits seen as they were made don't say where they are.
+pub const UNNUMBERED: u32 = 1 << 30;
+
+#[must_use]
+pub fn unnumbered(line: i64) -> bool {
+    line >= i64::from(UNNUMBERED)
 }
 
 /// The line a row is, as comments name it: old lines by their old number.
@@ -547,6 +555,10 @@ impl App {
         }
         for f in &mut out {
             f.hunks = hunks(&f.d);
+            // which line of the file each is isn't known: a number of its own holds what's said on it
+            for (r, n) in f.d.rows.iter_mut().filter(|r| r.text.is_some()).zip(UNNUMBERED..) {
+                (r.a, r.b) = (Some(n), Some(n));
+            }
         }
         out
     }

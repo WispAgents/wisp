@@ -329,7 +329,7 @@ impl App {
     /// A send came back. Its words and what went with them are in the box again; a plan near its limit says so there.
     pub fn sent_back(&mut self, n: u64, why: String) {
         let why =
-            if why == crate::link::GONE { format!("Not sent: can't reach {}. It's still in the box.", self.home_name()) } else { why };
+            if why == crate::link::GONE { format!("Not sent: can't reach {}. It's still in the box.", self.home_said()) } else { why };
         let Some(x) = self.past.took(n) else {
             return self.refused(if why == HOLD { "Your plan is near its limit".to_owned() } else { why });
         };

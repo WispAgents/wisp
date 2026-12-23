@@ -865,13 +865,18 @@ fn code_row(f: &File, r: usize, as_: Option<char>, l: &Look) -> El {
     let words = x.text().replace('\t', "    ");
     let old = x.op == '-';
     let at = if old { x.a } else { x.b };
-    let mut e = diff_row(as_.unwrap_or(x.op), at, code(&f.d.path, &words, l), l).key(format!("r{r}"));
+    let shown = at.filter(|n| !crate::panel::unnumbered(i64::from(*n)));
+    let mut e = diff_row(as_.unwrap_or(x.op), shown, code(&f.d.path, &words, l), l).key(format!("r{r}"));
     let Some(num) = at.map(i64::from) else { return e };
     let (path, quote) = (f.d.path.clone(), x.text().to_owned());
     let (p2, q2) = (path.clone(), quote.clone());
     if l.finger {
         // a mark on every line would be all you see: the line itself is what you press
-        e = e.role("button").label(format!("Comment on line {num}: {quote}"));
+        e = e.role("button").label(if crate::panel::unnumbered(num) {
+            format!("Comment on: {quote}")
+        } else {
+            format!("Comment on line {num}: {quote}")
+        });
         e = e.on_press(move |s: &mut App, tx: &mut rune::Tx| s.write_on(&path, (old, num), &quote, tx));
         return e
             .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.line_menu(&p2, (old, num), &q2, at, tx));
@@ -880,7 +885,7 @@ fn code_row(f: &File, r: usize, as_: Option<char>, l: &Look) -> El {
         .child(
             el().key("add")
                 .role("button")
-                .label(format!("Comment on line {num}"))
+                .label(if crate::panel::unnumbered(num) { "Comment on this line".to_owned() } else { format!("Comment on line {num}") })
                 .size(20.0, 20.0)
                 .radius(6.0)
                 .center()
@@ -998,12 +1003,20 @@ fn write(app: &App, l: &Look) -> El {
                     .on_edit_opt(|s: &mut App| s.panel.writing.as_mut().map(|w| &mut w.text))
                     .on_submit(|s: &mut App, _: &mut rune::Tx| s.keep_comment()),
             ))
+            // a phone has no room for it beside the buttons
+            .children(l.phone.then(|| text("It goes with your next message").font(theme::SMALL).color(l.t.mut_)))
             .child(
                 row()
                     .w_full()
                     .gap(8.0)
                     .center_y()
-                    .child(text("It goes with your next message").font(theme::SMALL).color(l.t.mut_).grow(1.0).truncate())
+                    .child(
+                        text(if l.phone { "" } else { "It goes with your next message" })
+                            .font(theme::SMALL)
+                            .color(l.t.mut_)
+                            .grow(1.0)
+                            .truncate(),
+                    )
                     .child(button("comment-no", "Cancel", false, l).on_press(|s: &mut App| {
                         s.panel.writing = None;
                         s.relay();

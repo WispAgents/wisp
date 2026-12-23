@@ -77,12 +77,20 @@ pub fn writer(app: &App, l: &Look) -> Option<El> {
                 .on_edit_opt(|s: &mut App| s.noting.as_mut().map(|w| &mut w.text))
                 .on_submit(|s: &mut App, tx: &mut rune::Tx| s.keep_note(tx)),
         ))
+        // a phone has no room for it beside the buttons
+        .children(l.phone.then(|| text("It goes with your next message").font(theme::SMALL).color(l.t.mut_)))
         .child(
             row()
                 .w_full()
                 .gap(8.0)
                 .center_y()
-                .child(text("It goes with your next message").font(theme::SMALL).color(l.t.mut_).grow(1.0).truncate())
+                .child(
+                    text(if l.phone { "" } else { "It goes with your next message" })
+                        .font(theme::SMALL)
+                        .color(l.t.mut_)
+                        .grow(1.0)
+                        .truncate(),
+                )
                 .child(button("remark-no", "Cancel", false, l).on_press(App::drop_note))
                 .child(button("remark-go", "Comment", ready, l).on_press(App::keep_note)),
         );

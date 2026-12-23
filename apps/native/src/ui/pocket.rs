@@ -352,7 +352,7 @@ pub fn away(app: &App, l: &Look) -> Option<El> {
     let says = if app.conn == Conn::Incompatible {
         "This app and its wisp are too far apart. Update both.".to_owned()
     } else {
-        format!("Can't reach {}, trying again", app.home_name())
+        format!("Can't reach {}, trying again", app.home_said())
     };
     let r = row()
         .key("away")

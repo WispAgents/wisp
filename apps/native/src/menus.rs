@@ -587,7 +587,7 @@ impl App {
     /// A changed line.
     pub fn line_menu(&self, path: &str, line: (bool, i64), quote: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
         let mut m = PopupMenu::new().item(item("say", "Comment on this line")).item(item("copy", "Copy line"));
-        if !line.0 {
+        if !line.0 && !crate::panel::unnumbered(line.1) {
             m = m.item(item("edit", "Edit here"));
             if let Some(name) = self.editor().filter(|_| self.is_here(self.draft_key())) {
                 m = m.item(item("editor", format!("Open in {name}")));

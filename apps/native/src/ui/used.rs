@@ -59,7 +59,7 @@ pub fn nearly(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
             .center_y()
             .child(ic(&icons::CLOCK, 16.0, l.t.mut_))
             .child(
-                text(format!("Its context is {} full", pct(p)))
+                text(if l.width < 360.0 { format!("{} full", pct(p)) } else { format!("Its context is {} full", pct(p)) })
                     .key("full-what")
                     .role("button")
                     .focusable(true)

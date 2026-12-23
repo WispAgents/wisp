@@ -125,8 +125,28 @@ pub fn meter(part_gone: f32, l: &Look) -> El {
     el().w_full().h(6.0).radius(3.0).fill(l.t.line).child(el().w_frac(p).h(6.0).radius(3.0).fill(c))
 }
 
+/// Less room than this over the keyboard, and a title, a field and the buttons don't fit one under the other.
+const LOW: f32 = 280.0;
+
 fn wrong(s: &Sheet, l: &Look) -> El {
     text(s.complaint()).key("sheet-bad").font(theme::ROW).color(l.t.bad).wrap().max_lines(4)
+}
+
+/// What's dimmed behind a form.
+fn veil() -> El {
+    el().key("sheet-veil")
+        .label("Close")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(rune::Color::BLACK.alpha(0.3))
+        .cursor(rune::Cursor::Default)
+        .on_press(|s: &mut App| {
+            // words typed into a form aren't lost to a press beside it
+            if s.sheet.as_ref().is_some_and(|x| x.fields.is_empty()) {
+                s.shut_sheet();
+            }
+        })
 }
 
 pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
@@ -167,12 +187,17 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
     });
     // three buttons don't fit a phone: the third has a line of its own
     let (own, also) = if l.phone { (also, None) } else { (None, also) };
+    // a phone on its side with its keyboard up: the buttons go beside the title, so a field has room under them
+    let low = l.height - l.top - l.bottom < LOW;
+    let top = if low { 8.0 } else { l.top };
+    let title = text(s.title.clone()).font(theme::HEAD).color(l.t.ink);
+    let (title, beside) = if low { (None, title.truncate()) } else { (Some(title.wrap().w_full().px(20.0).pt(20.0).pb(12.0)), el()) };
     let foot = row()
         .w_full()
         .gap(8.0)
         .center_y()
         .children(also)
-        .child(el().grow(1.0))
+        .child(beside.grow(1.0).min_w(0.0))
         .children((!s.go.is_empty()).then(|| button("sheet-no", "Cancel", false, l).on_press(|s: &mut App| s.shut_sheet())))
         .child(if s.go.is_empty() {
             button("sheet-no", "Close", false, l).on_press(|s: &mut App| s.shut_sheet())
@@ -185,41 +210,30 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         .label(s.title.clone())
         .w(if s.fields.is_empty() { 440.0 } else { 520.0 })
         .max_w(l.width - 32.0)
-        .max_h((l.height - 80.0).min(l.height - l.top - l.bottom - 24.0))
+        .max_h(if low { l.height - top - l.bottom - 8.0 } else { (l.height - 80.0).min(l.height - l.top - l.bottom - 24.0) })
         .radius(12.0)
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .shadow(16.0, 60.0, l.t.shade)
         .hit()
-        .child(text(s.title.clone()).font(theme::HEAD).color(l.t.ink).wrap().w_full().px(20.0).pt(20.0).pb(12.0))
-        .child(col().key("sheet-body").w_full().shrink().min_h(0.0).px(20.0).scroll(rune::ScrollSpec::default()).child(c))
+        .children(title)
+        .children(low.then(|| foot.clone().px(20.0).pt(8.0)))
+        .child(
+            col()
+                .key("sheet-body")
+                .w_full()
+                .shrink()
+                .min_h(0.0)
+                .px(20.0)
+                .pb(if low { 8.0 } else { 0.0 })
+                .scroll(rune::ScrollSpec::default())
+                .child(c),
+        )
         .children(says)
         .children((!s.complaint().is_empty()).then(|| col().w_full().px(20.0).pt(12.0).child(wrong(s, l).w_full())))
         .children(own.map(|b| row().w_full().px(20.0).pt(12.0).child(b)))
-        .child(foot.px(20.0).pt(12.0).pb(20.0));
-    el().key("sheet-over")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .pt(l.top)
-        .pb(l.bottom)
-        .center()
-        .child(
-            el().key("sheet-veil")
-                .label("Close")
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .fill(rune::Color::BLACK.alpha(0.3))
-                .cursor(rune::Cursor::Default)
-                .on_press(|s: &mut App| {
-                    // words typed into a form aren't lost to a press beside it
-                    if s.sheet.as_ref().is_some_and(|x| x.fields.is_empty()) {
-                        s.shut_sheet();
-                    }
-                }),
-        )
-        .child(card)
+        .children((!low).then(|| foot.px(20.0).pt(12.0).pb(20.0)));
+    el().key("sheet-over").absolute(0.0, 0.0).w_full().h_full().pt(top).pb(l.bottom).center().child(veil()).child(card)
 }
 
 /// A box over the page with something of its own in it.
@@ -278,7 +292,7 @@ fn one(i: usize, f: &Field, next: Option<String>, l: &Look) -> El {
                 col()
                     .grow(1.0)
                     .min_w(0.0)
-                    .child(text(f.name.clone()).font(theme::ROW).color(l.t.ink))
+                    .child(text(f.name.clone()).font(theme::ROW).color(l.t.ink).wrap())
                     .children((!f.hint.is_empty()).then(|| words("hint", f.hint.clone(), theme::SMALL, l.t.mut_))),
             )
             .child(super::settings::switch(&key, &f.name, f.on, l).on_press(move |s: &mut App| {

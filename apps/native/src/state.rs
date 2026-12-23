@@ -1419,9 +1419,12 @@ impl App {
             }
             (For::Moved(id, was), Err(e)) => {
                 self.settling.remove(&id);
+                // it didn't happen, so there's nothing to take back
+                self.toasts.retain(|t| !matches!(&t.undo, Some(Undo::Task(of, _)) if *of == id));
+                let name: String = s(&was, "title").chars().take(48).collect();
                 self.tasks.rows.insert(id, *was);
                 self.arrange();
-                self.say(e);
+                self.say(if e == crate::link::GONE { format!("“{name}” is as it was: can't reach {}", self.home_said()) } else { e });
             }
             (For::Side | For::Other, Err(e)) => self.refused(e),
             (why, r) => self.page_came(why, r),

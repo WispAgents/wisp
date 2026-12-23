@@ -32,8 +32,9 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
         .child(text(dir.to_owned()).font(theme::SMALL).color(l.t.mut_).truncate_head().shrink_by(4.0).min_w(0.0))
         .child(el().grow(1.0))
         .child(text(say).font(theme::SMALL).color(l.t.mut_).nowrap())
-        .child(act("file-ask", "Ask about it", l).on_press(App::ask_about_file))
-        .child(button("file-save", "Save", f.changed() && !f.busy, l).on_press(App::save_file));
+        // one that isn't here has nothing to save or ask about
+        .children(f.bad.is_empty().then(|| act("file-ask", "Ask about it", l).on_press(App::ask_about_file)))
+        .children(f.bad.is_empty().then(|| button("file-save", "Save", f.changed() && !f.busy, l).on_press(App::save_file)));
     if !f.bad.is_empty() {
         return col().grow(1.0).min_h(0.0).w_full().child(head).child(col().px(20.0).py(12.0).child(words(
             "bad",
