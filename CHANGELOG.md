@@ -9,10 +9,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Ask wisp to change itself** (ADR-0230). Type `/wisp` and what you want: "deep blue in the evening, with roomier rows",
   "a page with what is running now". An agent makes it and hands you a card that says what it does. *Try it* shows it in this
-  window only; *Keep it* turns it on everywhere. Ask again in the same task to adjust it. Also in Search, as *Change wisp*.
+  window only; *Keep it* turns it on everywhere. Ask again in the same task to adjust it. Also in Search, as *Change wisp*, and
+  from a terminal: `wisp "/wisp …"`.
 - **A change of looks needs no trust**: colours, letters, row height, corners, and what the sidebar shows and in what order.
   Words that couldn't be read are refused.
-- **Plugins can add a page to the sidebar, a button to every task and a block to answers.**
+- **Plugins can add a page to the sidebar, a button to every task and a block to answers**, and open a task
+  when you press one of their rows.
 - **The app goes native on iPhone, Android and in the browser** (ADR-0229). The phone apps and the page your wisp shows a
   browser are now the desktop's own app, drawn on the graphics card, no web page inside. It's the calm design everywhere, and
   what you had stays: computers, sign-ins and SSH keys on the phone, links, notifications. A browser that can't run it gets

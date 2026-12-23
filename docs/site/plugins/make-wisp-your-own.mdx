@@ -93,13 +93,13 @@ Type `/wisp` and your words in any prompt box, or press <kbd>⌘K</kbd> and pick
 Type `/wisp` and your words in any prompt box, or open **Search** and pick **Change wisp**.
 </TabItem>
 <TabItem label="TUI">
-Start a task (**n**) that asks for it: "write a Wisp Agents plugin in ~/.wisp/plugins/hello that lists my running tasks".
-The agent checks it with `wisp_plugin_check` before it's done. Then switch it on (below).
+Start a task (**n**) with `/wisp` and your words. You try the change in the app; **Keep it** here is
+`wisp plugin enable user.<name>`, which the card shows.
 </TabItem>
 <TabItem label="CLI">
 ```sh
-wisp plugin new hello          # a starting folder in ~/.wisp/plugins/hello
-wisp "write a wisp plugin in ~/.wisp/plugins/hello that lists my running tasks"
+wisp "/wisp a page with what is running now"
+wisp plugin enable user.running        # keep it: the card names it
 ```
 </TabItem>
 </Tabs>

@@ -366,6 +366,36 @@ pub fn stuff(b: &Value, st: &Style) -> Vec<String> {
     pointer(st, "▣", "My Stuff", "", s(b, "note"), &format!("wisp stuff get {id}"))
 }
 
+/// A change to wisp an agent made: what it does is seen in the app; here it can only be switched on.
+pub fn wisp_change(b: &Value, st: &Style) -> Vec<String> {
+    let id = s(b, "plugin");
+    pointer(st, "◌", "A change to wisp", "", "Open this task in the app to try it.", &format!("wisp plugin enable {id}"))
+}
+
+/// The words a plugin's block draws, line by line: a terminal has no kit to draw it with.
+pub fn viewed(view: &Value, st: &Style) -> Vec<String> {
+    fn said(n: &Value, deep: usize, out: &mut Vec<String>) {
+        if let Value::String(x) = n {
+            out.push(x.clone());
+        }
+        if deep == 0 {
+            return;
+        }
+        for k in ["title", "sub", "description", "label", "text", "source"] {
+            out.extend(n.pointer(&format!("/p/{k}")).and_then(Value::as_str).filter(|x| !x.is_empty()).map(str::to_owned));
+        }
+        let mut inside = Vec::new();
+        for k in n.get("k").and_then(Value::as_array).into_iter().flatten() {
+            said(k, deep - 1, &mut inside);
+        }
+        // what stands side by side stays on one line
+        if matches!(s(n, "c"), "Inline" | "Text") && !inside.is_empty() { out.push(inside.join(" ")) } else { out.append(&mut inside) }
+    }
+    let mut lines = Vec::new();
+    said(view, 32, &mut lines);
+    lines.iter().flat_map(|l| term::wrap(l, st.width)).collect()
+}
+
 fn enc(x: &str) -> String {
     x.bytes()
         .map(|c| if c.is_ascii_alphanumeric() || b"-_.~".contains(&c) { (c as char).to_string() } else { format!("%{c:02X}") })

@@ -71,6 +71,15 @@ fn the_samples_cover_every_builtin_type_and_the_protocol_list() {
 }
 
 #[test]
+fn a_change_to_wisp_says_where_to_try_it_and_how_to_keep_it() {
+    let got = Renderers::builtin().block(&serde_json::json!({ "type": "change", "plugin": "user.calm" }), &Style::plain(60));
+    assert_eq!(got, ["◌ A change to wisp", "  Open this task in the app to try it.", "  wisp plugin enable user.calm"]);
+    let view = serde_json::json!({ "c": "Stack", "k": [{ "c": "Inline", "k": ["Up", { "c": "Text", "k": ["3 days"] }] }, { "c": "ListRow", "p": { "title": "api", "sub": "ok" } }] });
+    let got = Renderers::builtin().block(&serde_json::json!({ "type": "uptime", "view": view }), &Style::plain(60));
+    assert_eq!(got, ["Up 3 days", "api", "ok"]);
+}
+
+#[test]
 fn an_unknown_type_says_update_wisp_and_a_contributed_renderer_wins() {
     let r = Renderers::builtin();
     let b: Value = serde_json::json!({ "type": "sparkle", "title": "Sparkles", "summary": "three" });

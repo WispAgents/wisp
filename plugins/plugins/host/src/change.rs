@@ -10,8 +10,9 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use wisp_kernel::{Call, Ctx, Manifest, Result, Setup, WireError, perm};
+use wisp_kernel::{Call, Ctx, Failure, InterceptOpts, Manifest, Result, Setup, Verdict, WireError, perm};
 use wisp_plugins_core::offer;
+use wisp_runtime_api::hooks::BeforeCreate;
 use wisp_runtime_api::model::Session;
 use wisp_runtime_api::points::{BLOCK, BlockType, PROMPT, PromptPart};
 
@@ -34,6 +35,24 @@ The user asked for a change to wisp, the app they are reading this in: how it lo
 Those tools are all a plugin gets: what they don't list, it can't do. Don't look for more in the plugins folder's parent, which holds the user's keys and history, and don't call wisp's server yourself.
 
 If they ask for something to be different, edit the same plugin, raise its version and show the block again. If a plugin can't do what they asked, say so plainly and say what comes closest; don't pretend.";
+
+/// `/wisp <words>` as a whole prompt asks for a change wherever it's typed: a terminal, a chat, an
+/// automation. What follows it, or None when it isn't one. (`/plugin` is left alone: agents have one of their own.)
+fn asked(prompt: &str) -> Option<&str> {
+    let (head, words) = prompt.trim().split_once(char::is_whitespace)?;
+    head.eq_ignore_ascii_case("/wisp").then(|| words.trim())
+}
+
+fn read_slash(s: &mut Setup) {
+    let opts = InterceptOpts { priority: 10, failure: Failure::Open, timeout_ms: 200 };
+    s.intercept::<BeforeCreate, _, _>(opts, |_ctx, _call, mut a| async move {
+        // a subagent's prompt is its agent's words, as typed
+        let Some(words) = asked(&a.prompt).filter(|_| a.parent_id.is_none()).map(str::to_owned) else { return Verdict::Continue };
+        a.prompt = words;
+        a.ext.insert(wisp_plugins_api::PLUGIN_ID.to_owned(), json!({ "kind": "cast" }));
+        Verdict::Modify { ctx: a }
+    });
+}
 
 #[derive(Debug)]
 struct Ask {
@@ -234,6 +253,20 @@ pub(crate) fn register(s: &mut Setup) {
     s.contribute(&PROMPT, ask);
     let block: Arc<dyn BlockType> = Arc::new(ChangeBlock);
     s.contribute(&BLOCK, block);
+    read_slash(s);
     s.command::<Offer, _, _>(|ctx, _call, a| async move { offer(&ctx, &a.id).await });
     s.command::<Try, _, _>(|ctx, call, a| async move { reads(&ctx, &call, a).await });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::asked;
+
+    #[test]
+    fn a_prompt_that_starts_with_wisp_asks_for_a_change() {
+        assert_eq!(asked(" /WISP  deep blue\nplease "), Some("deep blue\nplease"));
+        for no in ["/wisp", "/wisp ", "/wispy blue", "fix /wisp blue", "/plugin install x", ""] {
+            assert_eq!(asked(no), None, "{no:?}");
+        }
+    }
 }
