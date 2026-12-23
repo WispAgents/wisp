@@ -380,6 +380,28 @@ fn kind_of_job(k: &str) -> &'static str {
     }
 }
 
+/// What it used, and how much of all of it that is: beside the name, or only the bar on a phone.
+fn share(spent: String, part: f32, l: &Look) -> El {
+col()
+                .items_end()
+                .shrink_by(0.0)
+                .gap(4.0)
+                .children((!l.phone).then(|| text(spent).font(theme::ROW).color(l.t.mut_).nowrap()))
+                .child(
+                    el().w(if l.width < 360.0 {
+                        0.0
+                    } else if l.phone {
+                        56.0
+                    } else {
+                        120.0
+                    })
+                        .h(4.0)
+                        .radius(2.0)
+                        .fill(l.t.line)
+                        .child(el().w_frac(part.clamp(0.02, 1.0)).h(4.0).radius(2.0).fill(l.t.mut_)),
+                )
+}
+
 fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
     let id = s(x, "id").to_owned();
     let Some(m) = app.member(&id) else { return el() };
@@ -428,26 +450,7 @@ fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
                 // a phone has no room for it beside them
                 .children(l.phone.then(|| text(spent.clone()).font(theme::ROW).color(l.t.mut_).truncate())),
         )
-        .child(
-            col()
-                .items_end()
-                .shrink_by(0.0)
-                .gap(4.0)
-                .children((!l.phone).then(|| text(spent).font(theme::ROW).color(l.t.mut_).nowrap()))
-                .child(
-                    el().w(if l.width < 360.0 {
-                        0.0
-                    } else if l.phone {
-                        56.0
-                    } else {
-                        120.0
-                    })
-                        .h(4.0)
-                        .radius(2.0)
-                        .fill(l.t.line)
-                        .child(el().w_frac(part.clamp(0.02, 1.0)).h(4.0).radius(2.0).fill(l.t.mut_)),
-                ),
-        )
+        .child(share(spent, part, l))
         .child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
         .on_press(move |s: &mut App| s.record_open = if s.record_open.as_deref() == Some(key.as_str()) { None } else { Some(key.clone()) });
     let mut c = col().key(format!("did-{id}")).w_full().child(head);
