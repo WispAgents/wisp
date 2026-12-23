@@ -223,7 +223,7 @@ pub fn foot(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
 }
 
 fn el_button(key: &str, i: &'static rune::Icon, tip: &str, on: bool, l: &Look) -> El {
-    let side = if l.finger { 40.0 } else { 28.0 };
+    let side = l.tall(28.0);
     rune::el()
         .key(key.to_owned())
         .role("button")

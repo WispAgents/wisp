@@ -234,8 +234,13 @@ pub fn over(key: String, l: &Look) -> El {
 
 /// A line over the box that asks: its words beside its buttons, or over them where the two have no room side by side.
 pub fn asking(key: String, head: El, says: El, buttons: Vec<El>, l: &Look) -> El {
-    if super::blocks::wide(l) >= 620.0 {
+    if super::blocks::wide(l) >= 540.0 {
         return over(key, l).child(head).child(says.grow(1.0).min_w(0.0)).children(buttons);
+    }
+    // with little height the buttons share the first line, so all of it is seen at once
+    if l.free() < 420.0 && !l.phone {
+        let first = row().w_full().gap(8.0).center_y().child(head).child(el().grow(1.0)).children(buttons);
+        return col().key(key).w_full().px(12.0).pt(4.0).pb(12.0).mb(6.0).radius(12.0).fill(l.t.up).child(first).child(says.w_full());
     }
     let words = col().w_full().gap(4.0).child(head).child(says.w_full());
     let acts = row().w_full().gap(8.0).justify_end().children(buttons);

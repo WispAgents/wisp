@@ -45,7 +45,18 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         _ => "Follow up",
     };
     let empty = empty(app);
-    let field = field(app, hint, l);
+    let mut above = over;
+    above.extend(on_way(app, l));
+    if id.is_none() {
+        above.extend(app.sent.as_ref().map(|x| super::share::sent(app, x, l)));
+    }
+    if let Some(id) = id.filter(|_| !l.tight()) {
+        above.extend(super::ways::due(app, id, l));
+        above.extend(super::ways::queue(app, id, l));
+        above.extend(super::ways::cold(app, id, l));
+    }
+    above.extend(super::ways::held(app, l));
+    let field = field(app, hint, !above.is_empty(), l);
     let agent = if agent.is_empty() { "Agent".to_owned() } else { agent };
     let place = match (id, &app.place) {
         (Some(id), _) => app.where_is(id),
@@ -112,14 +123,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         }
         _ => go.on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
     });
-    let mut dock = dock(l).children(over).children(on_way(app, l));
-    if id.is_none() {
-        dock = dock.children(app.sent.as_ref().map(|x| super::share::sent(app, x, l)));
-    }
-    if let Some(id) = id.filter(|_| !l.tight()) {
-        dock = dock.children(super::ways::due(app, id, l)).children(super::ways::queue(app, id, l)).children(super::ways::cold(app, id, l));
-    }
-    dock = dock.children(super::ways::held(app, l)).children(at.filter(|_| !l.tight()));
+    let dock = dock(l).children(stood(above, l)).children(at.filter(|_| !l.tight()));
     row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, l)))
 }
 
@@ -190,7 +194,7 @@ fn empty(app: &App) -> bool {
         && (app.starts() || app.extra.goal.as_ref().is_none_or(|g| g.text.trim().is_empty()))
 }
 
-fn field(app: &App, hint: &str, l: &Look) -> Option<El> {
+fn field(app: &App, hint: &str, crowded: bool, l: &Look) -> Option<El> {
     let offer = app.offered_words();
     app.drafts.get(app.draft_key()).map(|d| {
         // an empty box says it whole; past the caret goes what's left of it
@@ -209,7 +213,7 @@ fn field(app: &App, hint: &str, l: &Look) -> Option<El> {
         });
         super::tall(
             "prompt-box",
-            most(l),
+            most(crowded, l),
             el().w_full().children(rest).child(
                 text_input(d, theme::BODY)
                     .key("prompt")
@@ -298,7 +302,7 @@ fn steers(app: &App, id: &str, l: &Look) -> El {
             .help(help)
             .checked(on)
             .focusable(true)
-            .h(if l.finger { 40.0 } else { 28.0 })
+            .h(l.tall(28.0))
             .px(8.0)
             .center_y()
             .radius(8.0)
@@ -344,9 +348,29 @@ fn send_button(stop: bool, empty: bool, l: &Look) -> El {
 }
 
 /// How tall your words get before they scroll: on a phone held sideways, what the keyboard and the bars leave.
-fn most(l: &Look) -> f32 {
+fn most(crowded: bool, l: &Look) -> f32 {
+    // something stands over the box, a card or what waits its turn: it needs room as well
+    if crowded && l.finger {
+        return (l.free() - 350.0).clamp(if l.tight() { 46.0 } else { 92.0 }, 200.0).min(most(false, l));
+    }
     let under = if l.phone { l.bottom } else { 0.0 };
-    (l.height - l.top - under - if l.tight() { 74.0 } else { 150.0 }).clamp(46.0, 200.0)
+    (l.height - l.top - under - if l.tight() { 74.0 } else { 160.0 }).clamp(46.0, 200.0)
+}
+
+/// What stands over the box. On a phone it gets what the page's bar and the box leave, and scrolls in that: Send stays
+/// in sight whatever comes, and however long your words are.
+fn stood(above: Vec<El>, l: &Look) -> Option<El> {
+    if above.is_empty() {
+        return None;
+    }
+    let c = col().key("above").w_full().children(above);
+    if !l.finger {
+        return Some(c);
+    }
+    // the bar, the line over the box, and the box around its words
+    let kept = if l.tight() { 0.0 } else { super::BAR + 44.0 } + 80.0;
+    let room = (l.free() - kept - most(true, l)).max(0.0);
+    Some(c.max_h(room).scroll(rune::ScrollSpec::default()))
 }
 
 pub fn dock(l: &Look) -> El {
@@ -425,7 +449,7 @@ fn plus(l: &Look) -> El {
 fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
     let Some(m) = app.member(id) else { return el() };
     let hint = format!("Give {} a job", s(m, "name"));
-    let Some(field) = field(app, &hint, l) else { return el() };
+    let Some(field) = field(app, &hint, !over.is_empty(), l) else { return el() };
     let (agent, model) = app.named(s(m, "agent"), s(m, "model"));
     let fixed = |i: (&'static Icon, rune::Color), w: String| {
         row().h(32.0).px(8.0).gap(8.0).center_y().child(ic(i.0, 16.0, i.1)).child(text(w).font(theme::ROW).color(l.t.mut_).truncate())
@@ -443,7 +467,7 @@ fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
         .child(el().grow(1.0))
         .children(voice(app, l))
         .child(send_button(false, empty(app), l).on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)));
-    row().key("dock").w_full().justify_center().child(dock(l).children(over).children(on_way(app, l)).child(inside(
+    row().key("dock").w_full().justify_center().child(dock(l).children(stood(over, l)).children(on_way(app, l)).child(inside(
         app,
         Some(field),
         bar,
@@ -620,7 +644,7 @@ fn picker(key: &'static str, i: (&'static Icon, rune::Color), label: String, nam
         .role("button")
         .label(label.clone())
         .focusable(true)
-        .h(if l.finger { 40.0 } else { 32.0 })
+        .h(l.tall(32.0))
         .px(8.0)
         .gap(8.0)
         .center_y()
