@@ -261,7 +261,7 @@ fn member_line(app: &App, m: &Value, l: &Look) -> El {
         _ => task.and_then(|id| app.task(id)).filter(|t| s(t, "state") != "done").map(|t| dot(t, l)),
     };
     let now = row()
-        .w(if l.phone { l.width - 100.0 } else { 330.0 })
+        .w(if l.phone { l.width - 100.0 } else { ((l.width - l.side - 48.0).min(l.col) * 0.47).min(330.0) })
         .shrink_by(if l.phone { 1.0 } else { 0.0 })
         .gap(8.0)
         .center_y()
@@ -469,6 +469,8 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
                 .child(
                     icon_button("to-crew", &icons::BACK, "Back to the crew", l)
                         .ml(8.0 + l.inset())
+                        // the bar beside it leaves the clock its room by itself
+                        .mt(l.over())
                         .on_press(|s: &mut App| s.go(Page::Crew)),
                 )
                 .child(header(Some(name), Some(role(m)), acts, &l.led()).shrink()),

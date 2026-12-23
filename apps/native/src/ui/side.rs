@@ -103,7 +103,14 @@ pub fn view(app: &App, l: &Look) -> El {
                 .on_press(|s: &mut App| s.go(Page::Later)),
         );
     }
-    let list = col().key("tasks").grow(1.0).min_h(0.0).w_full().mt(8.0).scroll(rune::ScrollSpec::default()).child(
+    // a phone on its side is too low for all of this over a list: it scrolls with it
+    let low = l.finger && l.height < 520.0;
+    let mut over = Some(col().w_full().child(top).children(super::boxes::lines(app, row_h, l)).children(only(app, row_h, l)));
+    let first = if low { over.take() } else { None };
+    let list = col().key("tasks").grow(1.0).min_h(0.0).w_full().mt(8.0).scroll(rune::ScrollSpec::default());
+    // it opens at the places over the tasks, not at the tasks that came after them
+    let list = if low { list.no_scroll_anchor() } else { list };
+    let list = list.children(first).child(
         col()
             .w_full()
             .growth(rune::GrowthSpec::default())
@@ -126,9 +133,7 @@ pub fn view(app: &App, l: &Look) -> El {
         .pt(if l.phone { l.top + 12.0 } else { super::BAR + l.clock })
         .pb(8.0 + if l.phone { l.bottom } else { 0.0 })
         .children((!l.phone).then(|| el().key("side-bar").window_drag().absolute(0.0, 0.0).w_full().h(super::BAR + l.clock)))
-        .child(top)
-        .children(super::boxes::lines(app, row_h, l))
-        .children(only(app, row_h, l))
+        .children(over)
         .child(list)
         .children(lost(app, l))
         .children(newer(app, row_h, l))

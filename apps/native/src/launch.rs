@@ -74,6 +74,8 @@ pub struct Past {
     pub sent: Vec<Sent>,
     /// the words the wisp hasn't answered yet, the newest last
     pub on_way: Vec<OnWay>,
+    /// what steers a working agent that hasn't taken it in yet: its task, and its first line
+    pub steered: Vec<(String, String)>,
     /// the number of the send being made (0: none is), and how many there were
     pub n: u64,
     pub made: u64,

@@ -287,9 +287,13 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         acts.push(button("bring", "Bring back", false, l).on_press(move |s: &mut App| s.bring_back(&idv)));
     } else if l.phone {
         let other = idv.clone();
-        acts.push(
-            icon_button(&format!("later-{id}"), &icons::LATER, "For later", l).on_press(move |s: &mut App| s.back = Some(other.clone())),
-        );
+        // on a small phone or with large words its name needs the room; the menu has it too
+        if l.width >= 350.0 {
+            acts.push(
+                icon_button(&format!("later-{id}"), &icons::LATER, "For later", l)
+                    .on_press(move |s: &mut App| s.back = Some(other.clone())),
+            );
+        }
         acts.push(icon_button("settle", &icons::SETTLED, "Settle", l).on_press(move |s: &mut App| s.settle(&idv)));
     } else if working {
         acts.push(button("stop", "Stop", false, l).on_press(move |s: &mut App| s.ask_stop(&idv)));

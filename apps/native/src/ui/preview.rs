@@ -424,7 +424,7 @@ pub fn notes(app: &App, l: &Look) -> Vec<El> {
                 .child(text(p.words.clone()).font(theme::ROW).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
                 .child(
                     icon_button(&format!("unpin-{n}"), &icons::X, &format!("Remove note {n}"), l)
-                        .size(28.0, 28.0)
+                        .size(l.tall(28.0), l.tall(28.0))
                         .on_press(move |s: &mut App| s.unpin(n)),
                 ),
         );

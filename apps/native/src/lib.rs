@@ -42,6 +42,7 @@ pub mod menus;
 pub mod mic;
 pub mod mini;
 pub mod native;
+pub mod near;
 pub mod net;
 pub mod notice;
 pub mod order;
@@ -461,6 +462,10 @@ fn spec() -> AppSpec<App> {
             }
             if let Some((key, y)) = s.glide.take() {
                 tx.scroll_to_instant(key, 0.0, y);
+            }
+            // the sidebar is back, at its top: where you are is shown again
+            if std::mem::replace(&mut s.was_narrow, s.narrow.get()) && !s.narrow.get() && matches!(s.page, Page::Task(_)) {
+                s.reveal = s.reveal.take().or_else(|| Some(format!("tasks/{}", s.draft_key())));
             }
             // a task you just started isn't in the list yet: it's shown once it is
             if let Some(key) = s.reveal.take_if(|k| k.strip_prefix("tasks/").is_none_or(|id| s.tasks.rows.contains_key(id))) {

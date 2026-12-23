@@ -461,7 +461,7 @@ fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon
         .label(if starred { "Take the star away" } else { "Star it" })
         .help(if starred { "Take the star away" } else { "Star it" })
         .focusable(true)
-        .size(24.0, 24.0)
+        .size(l.tall(24.0), l.tall(24.0))
         .center()
         .group_opacity(if starred || l.finger { 1.0 } else { 0.0 }, 1.0)
         .child(ic(if starred { &icons::STARRED } else { &icons::STAR }, 14.0, if starred { l.t.ink } else { l.t.mut_ }))
@@ -1022,7 +1022,7 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
                 .child(text(judge_name(app, j)).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
                 .child(
                     super::icon_button("judge-off", &icons::X, "Remove", l)
-                        .size(28.0, 28.0)
+                        .size(l.tall(28.0), l.tall(28.0))
                         .on_press(move |s: &mut App| drop(s.extra.judges.remove(i))),
                 ),
         );

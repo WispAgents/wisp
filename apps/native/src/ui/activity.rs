@@ -180,7 +180,7 @@ fn running(app: &App, id: &str, l: &Look) -> Option<El> {
     for x in &u.servers {
         let (url, pid) = (format!("http://localhost:{}/", x.port), x.pid);
         let stop = icon_button(&format!("act-stop-{pid}"), &icons::STOP, "Stop it", l)
-            .size(28.0, 28.0)
+            .size(l.tall(28.0), l.tall(28.0))
             .on_press(move |s: &mut App| s.stop_procs(&[pid]));
         rows.push(
             way(

@@ -34,7 +34,8 @@ const MOUTHS: [&str; 6] = ["smile", "grin", "o", "flat", "cat", "none"];
 const EXTRAS: [&str; 9] = ["none", "halo", "antenna", "crown", "headphones", "leaf", "horns", "beanie", "bolt"];
 const INK: &str = "#15131c";
 const LINE: &str = r##"fill="none" stroke="#15131c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round""##;
-const TRIM: &str = "#26222f";
+// seen on a white page and on a dark one
+const TRIM: &str = "#5d566d";
 const GOLD: &str = "#f3c64f";
 
 /// FNV-1a over the name's characters: the same name always rolls the same spirit, here and in the web app.

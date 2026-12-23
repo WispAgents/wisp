@@ -168,6 +168,9 @@ pub fn shown(key: &str) -> String {
 /// The sizes everything can be drawn at, in percent.
 pub const SIZES: [i64; 9] = [80, 90, 100, 110, 125, 140, 150, 175, 200];
 
+/// The narrowest a page still has room at, in its own points: 140% on a phone, everything on a desktop.
+const LEAST: f32 = 278.0;
+
 /// The size after this one, or before it; `0` is the one it came with.
 fn size_by(now: i64, by: i32) -> i64 {
     match by {
@@ -180,16 +183,38 @@ fn size_by(now: i64, by: i32) -> i64 {
 impl App {
     /// Everything a size larger or smaller, words and all.
     pub fn larger(&mut self, by: i32) {
-        self.size = size_by(self.size, by);
+        // from the size it's drawn at: one kept from a wider screen is more than this one shows
+        let all = self.sizes();
+        let most = all.last().copied().unwrap_or(100);
+        self.size = size_by(self.size.min(most), by).min(most);
         self.say(format!("Text size {}%", self.size));
         self.keep();
     }
 
     /// The same, as what everything is multiplied by.
     #[must_use]
-    #[allow(clippy::cast_precision_loss)] // 80 to 200
     pub fn drawn_at(&self) -> f32 {
+        self.size_k().min(self.most.get().0)
+    }
+
+    /// The window is this wide as it's drawn now: how much larger everything may get before a page has no room.
+    pub fn room_for(&self, width: f32) {
+        let real = width * self.most.get().1;
+        let most = (real / LEAST).max(1.0);
+        let k = self.size_k().min(most);
+        self.most.set((most, k));
+    }
+
+    #[allow(clippy::cast_precision_loss)] // 80 to 200
+    fn size_k(&self) -> f32 {
         self.size as f32 / 100.0
+    }
+
+    /// The sizes this window has room for.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)] // 80 to 200
+    pub fn sizes(&self) -> Vec<i64> {
+        SIZES.into_iter().filter(|n| *n as f32 / 100.0 <= self.most.get().0 + 0.005).collect()
     }
 
     /// The key as it's bound: `e`, or `R` for Shift and R.

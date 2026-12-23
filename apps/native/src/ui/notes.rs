@@ -131,7 +131,7 @@ fn section(id: &str, p: &'static (&'static str, &'static str, &'static str), r: 
     let who = if s(r, "by") == "you" { "you" } else { "its agent" };
     let at = r.get("at").and_then(Value::as_i64).unwrap_or(0);
     let mut head = row().w_full().h(28.0).gap(8.0).center_y().child(text(p.1).font(theme::ROW_B).color(l.t.ink)).child(
-        text(format!("{who}, {}", crate::ui::ago(at))).font(theme::SMALL).color(l.t.mut_).grow(1.0).truncate().group_opacity(0.0, 1.0),
+        text(format!("{who}, {}", crate::ui::ago(at))).font(theme::SMALL).color(l.t.mut_).grow(1.0).truncate().group_opacity(l.kept(), 1.0),
     );
     if !lead {
         let (a, b) = (id.to_owned(), id.to_owned());
@@ -140,14 +140,14 @@ fn section(id: &str, p: &'static (&'static str, &'static str, &'static str), r: 
         if r.get("rev").and_then(Value::as_i64).unwrap_or(0) > 1 {
             tools = tools.child(
                 icon_button(&format!("before-{}", p.0), &icons::CLOCK, "Earlier versions", l)
-                    .size(28.0, 28.0)
+                    .size(l.tall(28.0), l.tall(28.0))
                     .help("Earlier versions")
                     .on_press(move |s: &mut App, tx: &mut Tx| s.note_versions(&a, p, tx)),
             );
         }
         tools = tools.child(
             icon_button("edit", &icons::PEN, "Change it", l)
-                .size(28.0, 28.0)
+                .size(l.tall(28.0), l.tall(28.0))
                 .help("Change it")
                 .on_press(move |s: &mut App, tx: &mut Tx| s.write_note(&b, p, &now, tx)),
         );

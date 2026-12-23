@@ -153,7 +153,7 @@ fn centre(x: El) -> El {
 }
 
 fn tool(key: &str, i: &'static rune::Icon, says: &str, l: &Look) -> El {
-    icon_button(key, i, says, l).size(28.0, 28.0).help(says.to_owned())
+    icon_button(key, i, says, l).size(l.tall(28.0), l.tall(28.0)).help(says.to_owned())
 }
 
 /// What stands under a live page.

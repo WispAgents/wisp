@@ -15,7 +15,9 @@ const TALL: f32 = 460.0;
 /// `whole` opens it in a card of its own, or in the browser where the window can't.
 pub fn view(app: &App, url: &str, name: &str, wide: f32, l: &Look, whole: impl Fn(&mut App) + Clone + 'static) -> El {
     let larger = whole.clone();
-    let open = icon_button("film-whole", &icons::OPEN, "Open it larger", l).size(28.0, 28.0).on_press(move |s: &mut App| larger(s));
+    let open = icon_button("film-whole", &icons::OPEN, "Open it larger", l)
+        .size(l.tall(28.0), l.tall(28.0))
+        .on_press(move |s: &mut App| larger(s));
     fit(app, url, name, (wide, TALL), Some(open), l, whole)
 }
 
@@ -126,7 +128,7 @@ fn foot(url: &str, p: Option<&rune::Player>, w: f32, open: Option<El>, l: &Look)
     let quiet = p.is_some_and(rune::Player::muted);
     let sound = p.is_some_and(|p| p.has_sound() == Some(true)).then(|| {
         icon_button("film-sound", if quiet { &icons::MUTED } else { &icons::SOUND }, if quiet { "Sound on" } else { "Sound off" }, l)
-            .size(28.0, 28.0)
+            .size(l.tall(28.0), l.tall(28.0))
             .on_press(move |s: &mut App| {
                 if let Some(p) = s.films.get(&mute) {
                     p.set_muted(!p.muted());

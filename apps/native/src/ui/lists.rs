@@ -51,7 +51,7 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
                 .on_press(move |s: &mut App| s.go(Page::Task(go.clone()))),
         );
     let back = super::desk::act(&format!("back-{id}"), back, l).on_press(move |s: &mut App| s.bring_back(&b));
-    if l.phone {
+    if l.finger {
         return r.child(back.mr(-8.0));
     }
     // the same word on every line would outweigh their names: it comes where the time stood, on the line you point at
@@ -61,7 +61,7 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
             .h(32.0)
             .shrink_by(0.0)
             .child(time)
-            .child(row().absolute(0.0, 0.0).w_full().justify_end().group_opacity(0.0, 1.0).child(back.mr(-8.0))),
+            .child(row().absolute(0.0, 0.0).w_full().justify_end().group_opacity(l.kept(), 1.0).child(back.mr(-8.0))),
     )
 }
 
@@ -294,7 +294,7 @@ pub fn soon_line(x: Soon, l: &Look) -> El {
         );
     } else {
         // the others' times line up with it
-        r = r.child(el().w(32.0));
+        r = r.child(el().w(l.tall(32.0)));
     }
     r
 }

@@ -27,6 +27,16 @@ use crate::panel::Panel;
 const NOTIFY: &str = "settings.notify";
 
 /// A setting's row says on.
+/// Whether this holds the step that says your message was taken into the turn (ADR-0217).
+fn took(v: &Value, words: &str) -> bool {
+    match v {
+        Value::String(x) => x.strip_prefix("You added: ").is_some_and(|x| x.starts_with(words)),
+        Value::Array(x) => x.iter().any(|v| took(v, words)),
+        Value::Object(x) => x.values().any(|v| took(v, words)),
+        _ => false,
+    }
+}
+
 fn on(v: &Value) -> bool {
     let v = v.get("value").unwrap_or(v);
     *v == true || *v == "on"
@@ -207,6 +217,9 @@ pub struct App {
     pub beside: Option<crate::beside::Seat>,
     /// the window has room for one page at a time
     pub narrow: std::cell::Cell<bool>,
+    pub was_narrow: bool,
+    /// how large everything may be drawn in this window, and how large it was
+    pub most: std::cell::Cell<(f32, f32)>,
     pub panel: Panel,
     /// the open task's shell, and the app it runs
     pub shell: Option<crate::term::Term>,
@@ -249,6 +262,7 @@ pub struct App {
     /// under each of those, how many tasks there are and whether one needs you
     pub under: BTreeMap<String, (usize, bool)>,
     pub zoom: Option<String>,
+    pub near: crate::near::Near,
     /// the video playing over the page: its address and its name
     pub watching: Option<(String, String)>,
     /// notes made on a page, by task, until they're sent
@@ -659,6 +673,8 @@ impl App {
             sheet: None,
             reads: BTreeMap::new(),
             narrow: std::cell::Cell::new(false),
+            was_narrow: false,
+            most: std::cell::Cell::new((f32::MAX, 1.0)),
             link,
             here: crate::here::Here::new(&crate::own::home()),
             notify: false,
@@ -702,6 +718,7 @@ impl App {
             folded: BTreeSet::new(),
             under: BTreeMap::new(),
             zoom: None,
+            near: crate::near::Near::default(),
             watching: None,
             to_run: None,
             pins: BTreeMap::new(),
@@ -1225,6 +1242,10 @@ impl App {
     fn ops(&mut self, ops: Vec<EntityOp>) -> bool {
         let (mut list, mut config, mut mine) = (Vec::new(), Vec::new(), Vec::new());
         self.open_hears(&ops);
+        if !self.past.steered.is_empty() {
+            let news: Vec<Value> = ops.iter().filter_map(|o| serde_json::to_value(&o.change).ok()).collect();
+            self.past.steered.retain(|(_, words)| !news.iter().any(|v| took(v, words)));
+        }
         for op in ops {
             match op.topic.as_str() {
                 "list" => list.push(op),
@@ -1242,6 +1263,9 @@ impl App {
             self.tasks.fold(None, list);
             self.rewant(ids.iter());
             self.heard(was);
+            // it's over: what it didn't take goes on as a message of its own
+            let rows = &self.tasks.rows;
+            self.past.steered.retain(|(id, _)| rows.get(id).is_some_and(|t| matches!(s(t, "state"), "running" | "starting")));
             let after = places(&self.tasks);
             moved |= before != after;
             // the task you're on goes down the list as it finishes: it stays in sight
@@ -1278,6 +1302,19 @@ impl App {
             self.moved(&topics);
         }
         moved
+    }
+
+    /// The wisp took it. On its way into a working turn it's kept in sight: an agent may not take it at once.
+    fn went(&mut self, n: u64, id: &str, text: &str, v: &Value) {
+        self.past.took(n);
+        if v.get("joins") != Some(&Value::Bool(true)) {
+            return;
+        }
+        let words = text.lines().next().unwrap_or_default().to_owned();
+        let there = self.open_of(id).is_some_and(|t| t.of("event").chain(t.of("turn")).any(|v| took(v, &words)));
+        if !there {
+            self.past.steered.push((id.to_owned(), words));
+        }
     }
 
     /// The tasks on screen take in what's theirs.
@@ -1363,7 +1400,7 @@ impl App {
                 let id = v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")).to_owned();
                 self.open_beside(&id);
             }
-            (For::Sent(n, ..), Ok(_)) => drop(self.past.took(n)),
+            (For::Sent(n, id, text), Ok(v)) => self.went(n, &id, &text, &v),
             (For::Sent(n, id, text), Err(e)) => {
                 if self.past.sent.iter().any(|x| x.n == n) {
                     return self.sent_back(n, e);
@@ -1997,6 +2034,26 @@ mod tests {
         assert_eq!(a.turns[0].answer, "Fixed.");
         a.hear(vec![News::Snapshot("session:t".to_owned(), vec![stub, turn("b", 1)])]);
         assert_eq!(a.turns[0].answer, "Fixed.", "a resync of the window keeps it");
+    }
+
+    #[test]
+    fn a_message_that_steers_is_shown_until_the_agent_takes_it() {
+        let mut a = app(&[("t", 1), ("u", 2)]);
+        a.tasks.rows.get_mut("t").unwrap()["state"] = json!("running");
+        let sent = || crate::link::For::Sent(0, "t".to_owned(), "use tabs\nplease".to_owned());
+        a.answered(sent(), Ok(json!({ "joins": true })));
+        assert_eq!(a.past.steered, [("t".to_owned(), "use tabs".to_owned())]);
+        let step = |x: &str| op("session:t", "event", "1", Change::Upsert { v: json!({ "ev": { "label": x } }) });
+        a.ops(vec![step("Ran tests")]);
+        assert_eq!(a.past.steered.len(), 1);
+        a.ops(vec![step("You added: use tabs\nplease")]);
+        assert_eq!(a.past.steered, []);
+        // the turn ended without it: it's a message of its own by then
+        a.answered(sent(), Ok(json!({ "joins": true })));
+        a.ops(vec![op("list", "session", "t", Change::Upsert { v: json!({ "id": "t", "state": "done" }) })]);
+        assert_eq!(a.past.steered, []);
+        a.answered(sent(), Ok(json!({ "joins": false })));
+        assert_eq!(a.past.steered, []);
     }
 
     #[test]

@@ -153,12 +153,14 @@ pub fn letters(x: &str) -> f32 {
 /// What you sent, while the wisp takes its time to answer.
 fn on_way(app: &App, l: &Look) -> Vec<El> {
     let late = |x: &&crate::launch::OnWay| x.key == app.draft_key() && crate::state::now_ms() - x.at >= crate::launch::MOMENT;
-    app.past.on_way.iter().filter(late).enumerate().map(|(i, x)| going(i, &x.words, l)).collect()
+    let sends = app.past.on_way.iter().filter(late).map(|x| ("Sending", &x.words));
+    let steers = app.past.steered.iter().filter(|x| x.0 == app.draft_key()).map(|x| ("Not read yet", &x.1));
+    sends.chain(steers).enumerate().map(|(i, (how, words))| going(i, how, words, l)).collect()
 }
 
-fn going(i: usize, said: &str, l: &Look) -> El {
+fn going(i: usize, how: &'static str, said: &str, l: &Look) -> El {
     let line = row().key(format!("on-way-{i}")).w_full().h(40.0).px(16.0).gap(8.0).center_y().child(super::ring(13.0, l));
-    line.child(text("Sending").font(theme::ROW_B).color(l.t.ink).shrink_by(0.0))
+    line.child(text(how).font(theme::ROW_B).color(l.t.ink).shrink_by(0.0))
         .child(text(said.to_owned()).font(theme::ROW).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
 }
 
@@ -455,7 +457,7 @@ fn part(key: &str, i: &'static Icon, name: &str, what: El, off: impl Fn(&mut App
         .child(what.grow(1.0).min_w(0.0))
         .child(
             icon_button(&format!("off-{key}"), &icons::X, &format!("Remove: {name}"), l)
-                .size(28.0, 28.0)
+                .size(l.tall(28.0), l.tall(28.0))
                 .on_press(move |s: &mut App| off(s)),
         )
 }

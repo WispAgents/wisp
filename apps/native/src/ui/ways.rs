@@ -187,7 +187,7 @@ fn goes(id: &str, x: &Value, l: &Look) -> El {
         .child(ic(&icons::CLOCK, 14.0, l.t.mut_))
         .child(text(at).font(theme::SMALL_B).color(l.t.mut_).shrink_by(0.0))
         .child(text(words).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
-        .child(icon_button(&format!("soon-m-{item}"), &icons::MORE, "More", l).size(28.0, 28.0).on_press(menu))
+        .child(icon_button(&format!("soon-m-{item}"), &icons::MORE, "More", l).size(l.tall(28.0), l.tall(28.0)).on_press(menu))
 }
 
 /// What the agent gets once it's done with this: each message, in order.
@@ -331,7 +331,7 @@ fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
         }))
         .child(
             icon_button("drop", &icons::X, "Don't send it", l)
-                .size(28.0, 28.0)
+                .size(l.tall(28.0), l.tall(28.0))
                 .on_press(move |s: &mut App| s.on(&task).cmd("runtime.queue.cancel", gone.clone(), For::Other)),
         )
 }
@@ -375,7 +375,7 @@ pub fn overlaps(app: &App, t: &Value, l: &Look) -> Option<El> {
             .child(
                 super::desk::act("overlap-open", "Open it", l).on_press(move |s: &mut App| s.go(crate::state::Page::Task(other.clone()))),
             )
-            .child(icon_button("overlap-off", &icons::X, "Hide until something changes", l).size(28.0, 28.0).on_press(
+            .child(icon_button("overlap-off", &icons::X, "Hide until something changes", l).size(l.tall(28.0), l.tall(28.0)).on_press(
                 move |s: &mut App| {
                     s.past.passed.insert(id.clone(), all.clone());
                 },

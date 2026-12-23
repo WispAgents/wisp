@@ -74,7 +74,7 @@ pub fn nearly(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
             .child(act("full-compact", "Compact now", l).on_press(move |s: &mut App| s.compact(&of)))
             .child(
                 icon_button("full-off", &icons::X, "Hide until it's fuller", l)
-                    .size(28.0, 28.0)
+                    .size(l.tall(28.0), l.tall(28.0))
                     .on_press(move |s: &mut App| drop(s.past.passed.insert(key.clone(), at.clone()))),
             ),
     )

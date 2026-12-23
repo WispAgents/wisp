@@ -67,6 +67,8 @@ pub struct Sheet {
     pub danger: bool,
     pub busy: bool,
     pub bad: String,
+    /// what's wrong is in a field here, not the wisp's answer: it goes as soon as it's right
+    pub unfit: bool,
     /// words to copy or read, under the note
     pub code: String,
     pub send: Send,
@@ -148,6 +150,7 @@ impl Sheet {
             danger: false,
             busy: false,
             bad: String::new(),
+            unfit: false,
             code: String::new(),
             send: Rc::new(send),
             also: None,
@@ -204,6 +207,12 @@ impl Sheet {
                 self.asks(x) && one_of.iter().any(|v| if x.kind == Kind::Switch { (v == "true") == x.on } else { *v == x.text.text })
             })
         })
+    }
+
+    /// What to say is wrong now.
+    #[must_use]
+    pub fn complaint(&self) -> String {
+        if self.unfit { self.values().err().unwrap_or_default() } else { self.bad.clone() }
     }
 
     /// What it says, as a command's arguments. An empty field isn't there; the error names one that has to be.
@@ -469,6 +478,7 @@ impl App {
             Ok(v) => {
                 // what was wrong with the last try is over
                 s.bad.clear();
+                s.unfit = false;
                 let send = s.send.clone();
                 send(self, v);
                 // one that asked the wisp waits for its answer; any other is over
@@ -479,7 +489,7 @@ impl App {
                     }
                 }
             }
-            Err(e) => s.bad = e,
+            Err(e) => (s.bad, s.unfit) = (e, true),
         }
     }
 }

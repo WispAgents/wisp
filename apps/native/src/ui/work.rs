@@ -368,8 +368,8 @@ fn way_in(k: &str, t: &Value, l: &Look) -> El {
 fn beside(k: &str, l: &Look) -> Option<El> {
     let next = k.to_owned();
     (!l.phone).then(|| {
-        let b = super::icon_button("beside", &icons::SIDE, "Open it beside this one", l).size(28.0, 28.0);
-        b.group_opacity(0.0, 1.0).on_press(move |s: &mut App| s.open_beside(&next))
+        let b = super::icon_button("beside", &icons::SIDE, "Open it beside this one", l).size(l.tall(28.0), l.tall(28.0));
+        b.group_opacity(l.kept(), 1.0).on_press(move |s: &mut App| s.open_beside(&next))
     })
 }
 

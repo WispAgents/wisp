@@ -201,11 +201,17 @@ fn general(app: &App, l: &Look) -> Vec<El> {
         };
         s.keep();
     });
-    let sizes = crate::keys::SIZES.iter().map(|n| (n.to_string(), format!("{n}%"))).collect();
-    let size = super::settings::chooses("size", sizes, &app.size.to_string(), l, |s: &mut App, v: &str| {
-        s.size = v.parse().unwrap_or(100);
-        s.keep();
-    });
+    let sizes = app.sizes().iter().map(|n| (n.to_string(), format!("{n}%"))).collect();
+    let size = super::settings::chooses(
+        "size",
+        sizes,
+        &app.size.min(app.sizes().last().copied().unwrap_or(100)).to_string(),
+        l,
+        |s: &mut App, v: &str| {
+            s.size = v.parse().unwrap_or(100);
+            s.keep();
+        },
+    );
     let spells = super::settings::switch("spells", "Check spelling", app.spells, l).on_press(|s: &mut App| {
         s.spells = !s.spells;
         s.keep();
@@ -216,7 +222,13 @@ fn general(app: &App, l: &Look) -> Vec<El> {
     ];
     // a phone's keyboard and a browser do it themselves
     if !crate::native::here() {
-        rows.push(setting("spells", "Check spelling", "As you write. A right click on a word offers others", spells, l));
+        rows.push(setting(
+            "spells",
+            "Check spelling",
+            if l.finger { "As you write. Hold a word for others" } else { "As you write. A right click on a word offers others" },
+            spells,
+            l,
+        ));
     }
     rows.push(part("Dictation", Vec::new(), dictation(app, l), l));
     rows

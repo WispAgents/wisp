@@ -77,7 +77,7 @@ fn app_tabs(app: &App, tab: Tab, w: f32, l: &Look) -> Vec<El> {
 /// What the open tab can do, and the way out.
 fn tools(app: &App, tab: Tab, room: f32, l: &Look) -> El {
     let wide = wide(app, room);
-    let mut tools = row().gap(4.0).center_y();
+    let mut tools = row().gap(if l.phone { 0.0 } else { 4.0 }).center_y().shrink_by(0.0);
     if tab == Tab::App
         && let Some(it) = app.thing(&app.panel.app).filter(|x| super::stuff::waits(x))
     {
@@ -114,7 +114,16 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
     let wide = wide(app, room);
     let edge = if wide { 20.0 + l.inset() } else { 20.0 };
     let top = l.over();
-    let mut bar = row().key("tabs").window_drag().w_full().h(52.0 + top).pt(top).pl(edge).pr(12.0 + l.trail).gap(16.0).center_y();
+    let mut bar = row()
+        .key("tabs")
+        .window_drag()
+        .w_full()
+        .h(52.0 + top)
+        .pt(top)
+        .pl(edge)
+        .pr(if l.phone { 4.0 } else { 12.0 + l.trail })
+        .gap(if l.phone { 10.0 } else { 16.0 })
+        .center_y();
     if tab == Tab::Activity {
         // a list of its own: what's in it opens the others
         let bar = bar.child(text("Activity").font(theme::ROW_B).color(l.t.ink).grow(1.0));

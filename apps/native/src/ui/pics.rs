@@ -90,10 +90,10 @@ pub fn held(app: &App, id: &str, turn: &str, drawn: El, part: Part, l: &Look) ->
         any = true;
         let (kept, tip) = if app.kept_as(&k).is_some() { (true, "In My Stuff. Press to take it out") } else { (false, "Keep in My Stuff") };
         let i = if kept { &icons::CHECK } else { &icons::STUFF };
-        on = on.child(icon_button("keep", i, tip, l).size(28.0, 28.0).on_press(move |s: &mut App| s.keep_or_not(&k)));
+        on = on.child(icon_button("keep", i, tip, l).size(l.tall(28.0), l.tall(28.0)).on_press(move |s: &mut App| s.keep_or_not(&k)));
     }
     if let Some(p) = part.pic.clone().filter(|p| matches!(app.pics.get(p), Some(Pic::Here(_)))) {
-        let b = icon_button("pic-copy", &icons::COPY, "Copy the picture", l).size(28.0, 28.0);
+        let b = icon_button("pic-copy", &icons::COPY, "Copy the picture", l).size(l.tall(28.0), l.tall(28.0));
         on = on.child(b.on_press(move |s: &mut App| s.copy_pic(&p)));
     }
     let (task, of) = (id.to_owned(), turn.to_owned());
@@ -103,7 +103,7 @@ pub fn held(app: &App, id: &str, turn: &str, drawn: El, part: Part, l: &Look) ->
     if any && !l.phone {
         {
             let corner = row().key("corner").absolute(0.0, 0.0).w_full().px(8.0).py(8.0).justify_end();
-            drawn.hover_group().child(corner.child(on.group_opacity(0.0, 1.0)))
+            drawn.hover_group().child(corner.child(on.group_opacity(l.kept(), 1.0)))
         }
     } else {
         drawn
@@ -146,11 +146,7 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
-        .pt(top)
-        .pb(edge)
-        .fill(rune::Color::BLACK.alpha(0.82))
-        .on_press(|s: &mut App| s.zoom = None);
+        .fill(rune::Color::BLACK.alpha(0.82));
     let here = app.pics.whole(key).or_else(|| match app.pics.get(key) {
         Some(Pic::Here(i)) => Some(i),
         _ => None,
@@ -158,20 +154,81 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
     let want = key.to_owned();
     let c = c.child(el().key("whole-ask").absolute(0.0, 0.0).size(1.0, 1.0).on_layout(move |s: &mut App, _: [f32; 4]| s.want_whole(&want)));
     match here {
-        Some(i) => c
+        Some(i) => {
+            // all of it in sight, whatever its shape: a phone's screen is as tall as the window lets it be
+            let room = [(l.width - edge * 2.0).max(1.0), (l.height - top - edge).max(1.0)];
+            let [w, h] = i.intrinsic_size().unwrap_or(room);
+            let k = inside([w, h], room);
+            let (whole, near) = ([w * k, h * k], app.near());
+            let [w, h] = [whole[0] * near.k(), whole[1] * near.k()];
+            // from the middle of what there is under the bar
+            let mid = [l.width / 2.0, top + room[1] / 2.0];
+            let from = move |x: f32, y: f32| [x - mid[0], y - mid[1]];
+            let on = move |[x, y]: [f32; 2], n: &crate::near::Near| {
+                (x - n.at[0]).abs() <= whole[0] * n.k() / 2.0 && (y - n.at[1]).abs() <= whole[1] * n.k() / 2.0
+            };
+            let c = c.child(
+                el().key("whole-pic")
+                    .absolute(mid[0] + near.at[0] - w / 2.0, mid[1] + near.at[1] - h / 2.0)
+                    .size(w, h)
+                    .pixels_fit(i.pixels(), SurfaceFit::Fit)
+                    .image_menu(rune::ImageMenu::new(i)),
+            );
+            c.on_magnify(move |s: &mut App, e: rune::MagnifyEvent, _: &mut rune::Tx| {
+                s.closer(1.0 + e.delta, from(e.x, e.y), whole, room);
+                true
+            })
+            .on_drag(move |s: &mut App, d: &mut rune::Drag, _: &mut rune::Tx| match d.phase {
+                rune::Phase::Down => s.hold_pic(),
+                rune::Phase::Move => s.drag_pic([d.dx, d.dy], whole, room),
+                // a second finger came: it was the start of a pinch
+                rune::Phase::Up if d.cancelled => {}
+                rune::Phase::Up if d.dx.abs() + d.dy.abs() < 8.0 => {
+                    let p = from(d.x, d.y);
+                    if !on(p, &s.near()) {
+                        s.zoom = None;
+                    } else if d.clicks == 2 {
+                        s.twice(p, whole, room);
+                    }
+                }
+                rune::Phase::Up => s.swiped_pic([d.dx, d.dy]),
+            })
+            // over the picture, which may be under them by now
             .children(app.zoomed().map(|(at, n)| {
                 let say = format!("{} of {n}", at + 1);
-                text(say).key("place").font(theme::ROW).color(rune::Color::WHITE).absolute(24.0, top - 4.0)
+                let say = text(say).font(theme::ROW).color(rune::Color::WHITE);
+                el().key("place").px(8.0).py(4.0).radius(8.0).fill(behind()).child(say).absolute(16.0, top - side_of(l) / 2.0 - 14.0)
             }))
-            .child({
-                // all of it in sight, whatever its shape: a phone's screen is as tall as the window lets it be
-                let room = [(l.width - edge * 2.0).max(1.0), (l.height - top - edge).max(1.0)];
-                let [w, h] = i.intrinsic_size().unwrap_or(room);
-                let k = inside([w, h], room);
-                el().key("whole-pic").size(w * k, h * k).pixels_fit(i.pixels(), SurfaceFit::Fit).image_menu(rune::ImageMenu::new(i))
-            }),
-        None => c.child(text("It isn't here").font(theme::ROW).color(rune::Color::WHITE)),
+            .child(shut(top, l))
+        }
+        None => c.center().on_press(|s: &mut App| s.zoom = None).child(text("It isn't here").font(theme::ROW).color(rune::Color::WHITE)),
     }
+}
+
+/// Under what's written over a picture, which may be white.
+fn behind() -> rune::Color {
+    rune::Color::BLACK.alpha(0.55)
+}
+
+fn side_of(l: &Look) -> f32 {
+    l.tall(32.0)
+}
+
+/// Puts the open picture away, for a hand that doesn't know to press beside it.
+fn shut(top: f32, l: &Look) -> El {
+    let side = side_of(l);
+    el().key("whole-shut")
+        .role("button")
+        .label("Close the picture")
+        .focusable(true)
+        .size(side, side)
+        .center()
+        .radius(8.0)
+        .fill(behind())
+        .child(super::ic(&icons::X, 16.0, rune::Color::WHITE))
+        .absolute(l.width - side - 12.0, top - side)
+        .hover_fill(rune::Color::WHITE.alpha(0.16))
+        .on_press(|s: &mut App| s.zoom = None)
 }
 
 #[cfg(test)]

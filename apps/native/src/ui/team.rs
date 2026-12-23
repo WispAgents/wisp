@@ -94,7 +94,7 @@ fn picked(app: &App, i: usize, h: &Helper, l: &Look) -> El {
         )
         .child(
             icon_button(&format!("helper-x-{i}"), &icons::X, &format!("Take {name} off"), l)
-                .size(28.0, 28.0)
+                .size(l.tall(28.0), l.tall(28.0))
                 .on_press(move |s: &mut App| s.drop_helper(i)),
         )
         .on_press(move |s: &mut App, tx: &mut rune::Tx| s.edit_helper(i, tx))

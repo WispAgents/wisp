@@ -36,7 +36,11 @@ pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El
 /// Whether what you can press goes under the words, not beside them.
 #[must_use]
 pub fn stacks(n: usize, under: &str, l: &Look) -> bool {
-    l.phone && n > 1 && under.chars().count() > 32
+    // what's left for the words beside two of them, by their letters
+    #[allow(clippy::cast_precision_loss)] // a line of words
+    let tight = under.chars().count() as f32 * 7.6 > l.width - 210.0;
+    // three have a line of their own whatever it says, so a list of them lines up
+    l.phone && (n > 2 || n > 1 && tight)
 }
 
 /// [`act`] as the first of a line's: under the words it starts where they do.
@@ -122,7 +126,7 @@ pub fn meter(part_gone: f32, l: &Look) -> El {
 }
 
 fn wrong(s: &Sheet, l: &Look) -> El {
-    text(s.bad.clone()).key("sheet-bad").font(theme::ROW).color(l.t.bad).wrap().max_lines(4)
+    text(s.complaint()).key("sheet-bad").font(theme::ROW).color(l.t.bad).wrap().max_lines(4)
 }
 
 pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
@@ -190,7 +194,7 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         .child(text(s.title.clone()).font(theme::HEAD).color(l.t.ink).wrap().w_full().px(20.0).pt(20.0).pb(12.0))
         .child(col().key("sheet-body").w_full().shrink().min_h(0.0).px(20.0).scroll(rune::ScrollSpec::default()).child(c))
         .children(says)
-        .children((!s.bad.is_empty()).then(|| col().w_full().px(20.0).pt(12.0).child(wrong(s, l).w_full())))
+        .children((!s.complaint().is_empty()).then(|| col().w_full().px(20.0).pt(12.0).child(wrong(s, l).w_full())))
         .children(own.map(|b| row().w_full().px(20.0).pt(12.0).child(b)))
         .child(foot.px(20.0).pt(12.0).pb(20.0));
     el().key("sheet-over")

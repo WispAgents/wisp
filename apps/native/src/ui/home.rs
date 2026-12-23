@@ -248,7 +248,7 @@ fn spares(app: &App, x: &crate::spare::Spare, l: &Look) -> El {
         .child(super::desk::act("use", &format!("Use {name}"), l).on_press(move |s: &mut App| s.use_spare(&go)))
         .child(
             super::icon_button("hide", &icons::X, "Hide until it resets", l)
-                .size(28.0, 28.0)
+                .size(l.tall(28.0), l.tall(28.0))
                 .on_press(move |s: &mut App| s.hide_spare(&no)),
         )
 }
@@ -442,7 +442,7 @@ fn quick(id: &str, l: &Look) -> El {
             .role("button")
             .label(name.to_owned())
             .help(name.to_owned())
-            .size(28.0, 28.0)
+            .size(l.tall(28.0), l.tall(28.0))
             .center()
             .radius(8.0)
             .hover_fill(l.t.hov)
@@ -453,7 +453,7 @@ fn quick(id: &str, l: &Look) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .justify_end()
-        .group_opacity(0.0, 1.0)
+        .group_opacity(l.kept(), 1.0)
         .child(one(format!("later-{id}"), &icons::LATER, "For later").on_press(move |s: &mut App| s.back = Some(a.clone())))
         .child(one(format!("settle-{id}"), &icons::SETTLED, "Settle").on_press(move |s: &mut App| s.settle(&b)))
 }

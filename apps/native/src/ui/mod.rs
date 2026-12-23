@@ -115,6 +115,12 @@ impl Look {
         if self.finger { h.max(44.0) } else { h }
     }
 
+    /// How much there is to see of what comes out under a pointer: a finger never points, so all of it.
+    #[must_use]
+    pub fn kept(&self) -> f32 {
+        if self.finger { 1.0 } else { 0.0 }
+    }
+
     /// What the system draws over the page's bar: a phone's or a tablet's clock and battery.
     #[must_use]
     pub fn over(&self) -> f32 {
@@ -212,8 +218,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     cx.no_focus_rescue();
     // a hand over what can be pressed; text and fields bring their own beam
     cx.press_cursor(rune::Cursor::Pointer);
-    cx.zoom(app.drawn_at());
     let (width, height) = cx.window_size();
+    app.room_for(width);
+    cx.zoom(app.drawn_at());
     let phone = width < PHONE;
     app.narrow.set(phone);
     let [top, _, bottom, _] = cx.safe_area();

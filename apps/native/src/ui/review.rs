@@ -228,10 +228,10 @@ fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
     let again = if busy {
         el().size(28.0, 28.0).center().child(super::ring(13.0, l))
     } else {
-        icon_button("check-now", &icons::AGAIN, "Ask GitHub now", l).size(28.0, 28.0).on_press(App::check_now)
+        icon_button("check-now", &icons::AGAIN, "Ask GitHub now", l).size(l.tall(28.0), l.tall(28.0)).on_press(App::check_now)
     };
     let more = icon_button("pr-more", &icons::MORE, "More for this pull request", l)
-        .size(28.0, 28.0)
+        .size(l.tall(28.0), l.tall(28.0))
         .on_press(|s: &mut App, tx: &mut rune::Tx| pr_menu(s, tx));
     let error = s(p, "error");
     col()
@@ -383,7 +383,7 @@ fn line(app: &App, x: &Line, f: &review::Facts, l: &Look) -> El {
     r = r.child(say);
     let log = s(&x.check, "url").to_owned();
     if !log.is_empty() {
-        r = r.child(icon_button(&format!("log-{}", x.id), &icons::OPEN, "See its log", l).size(28.0, 28.0).on_press(
+        r = r.child(icon_button(&format!("log-{}", x.id), &icons::OPEN, "See its log", l).size(l.tall(28.0), l.tall(28.0)).on_press(
             move |_: &mut App, tx: &mut rune::Tx| {
                 let _ = tx.open_url(&log);
             },
@@ -623,7 +623,7 @@ fn run(i: usize, u: &Value, l: &Look) -> El {
         )
         .child(
             icon_button(&key.clone(), &icons::MORE, "More for this run", l)
-                .size(28.0, 28.0)
+                .size(l.tall(28.0), l.tall(28.0))
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| run_menu(s, &u2, &key, tx)),
         )
 }
@@ -770,16 +770,16 @@ fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
                 .label(if read { "Read" } else { "Mark as read" })
                 .help(if read { "Read. It opens again when it changes" } else { "Mark as read" })
                 .focusable(true)
-                .size(28.0, 28.0)
+                .size(l.tall(28.0), l.tall(28.0))
                 .center()
-                .group_opacity(if read { 1.0 } else { 0.0 }, 1.0)
+                .group_opacity(if read { 1.0 } else { l.kept() }, 1.0)
                 .child(tick)
                 .on_press(move |s: &mut App| s.view_file(i)),
         )
         .child(
             icon_button(&key, &icons::MORE, "More for this file", l)
-                .size(28.0, 28.0)
-                .group_opacity(0.0, 1.0)
+                .size(l.tall(28.0), l.tall(28.0))
+                .group_opacity(l.kept(), 1.0)
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.file_menu(&path, at.as_str(), tx)),
         )
         // last, so they line up with the panel's edge and with each other
@@ -811,7 +811,7 @@ fn hunk_head(f: &File, i: usize, l: &Look) -> El {
         if h.staged || h.unstaged {
             r = r.child(
                 act(&format!("stage-{i}"), if back { "Unstage" } else { "Stage" }, l)
-                    .group_opacity(0.0, 1.0)
+                    .group_opacity(l.kept(), 1.0)
                     .on_press(move |s: &mut App| s.stage_file(&path, Some(i), back)),
             );
         }
@@ -821,7 +821,7 @@ fn hunk_head(f: &File, i: usize, l: &Look) -> El {
         r = r.child(
             act(&format!("revert-{i}"), "Put back", l)
                 .help("Puts these lines back as they were before the task")
-                .group_opacity(0.0, 1.0)
+                .group_opacity(l.kept(), 1.0)
                 .on_press(move |s: &mut App| s.revert(&path, Some(i))),
         );
     }
@@ -878,7 +878,7 @@ fn code_row(f: &File, r: usize, as_: Option<char>, l: &Look) -> El {
                 .radius(6.0)
                 .center()
                 .fill(l.t.ink)
-                .group_opacity(0.0, 1.0)
+                .group_opacity(l.kept(), 1.0)
                 .absolute(SIDE - 14.0, 0.0)
                 .child(ic(&icons::PLUS, 14.0, l.t.bg))
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.write_on(&path, (old, num), &quote, tx)),
@@ -960,12 +960,12 @@ fn mine(app: &App, k: usize, l: &Look) -> El {
                 .gap(8.0)
                 .child(super::preview::number(u64::try_from(k + 1).unwrap_or(1), l))
                 .child(words("words", c.note.clone(), theme::ROW, l.t.ink).grow(1.0).min_w(0.0))
-                .child(act("edit", "Edit", l).my(-4.0).group_opacity(0.0, 1.0).on_press(edit))
+                .child(act("edit", "Edit", l).my(-4.0).group_opacity(l.kept(), 1.0).on_press(edit))
                 .child(
                     icon_button("drop", &icons::X, "Remove this comment", l)
-                        .size(28.0, 28.0)
+                        .size(l.tall(28.0), l.tall(28.0))
                         .my(-4.0)
-                        .group_opacity(0.0, 1.0)
+                        .group_opacity(l.kept(), 1.0)
                         .on_press(move |s: &mut App| s.drop_comment(k)),
                 ),
         ),

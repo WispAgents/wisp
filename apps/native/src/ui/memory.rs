@@ -191,7 +191,7 @@ fn one(app: &App, list: &List, i: usize, x: &str, l: &Look) -> El {
                     tx.focus_when_shown(format!("in-{k}"), false);
                 }),
         )
-        .child(icon_button("off", &icons::X, "Forget it", l).my(-4.0).group_opacity(0.0, 1.0).on_press(move |s: &mut App| {
+        .child(icon_button("off", &icons::X, "Forget it", l).my(-4.0).group_opacity(l.kept(), 1.0).on_press(move |s: &mut App| {
             let mut items = words_of(s, &a);
             let Some(at) = items.iter().position(|x| *x == off) else { return };
             let was = items.clone();

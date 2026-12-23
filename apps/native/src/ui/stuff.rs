@@ -312,7 +312,7 @@ fn picture(app: &App, it: &Value, w: f32, h: f32, l: &Look) -> El {
         let t = if kind == "code" {
             super::review::code(s(it, "name"), &open, l).font(theme::CODE)
         } else {
-            text(plain(&open)).font(theme::SMALL).color(l.t.mut_).wrap()
+            text(plain(&open)).font(theme::SMALL).color(l.t.mut_).wrap_anywhere().w(w - 24.0)
         };
         return el().size(w, h).px(12.0).pt(12.0).child(t);
     }
