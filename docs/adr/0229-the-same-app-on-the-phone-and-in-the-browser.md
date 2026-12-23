@@ -43,8 +43,8 @@ ADR-0011 holds the first screen to 120 KB of JavaScript. The app is one program 
 | | To download | Budget (`apps/native/budgets.json`) |
 | --- | --- | --- |
 | Browser, once per release; then it's kept | 6.1 MB | 7.6 MB |
-| iPhone | 25.2 MB | 30 MB |
-| Android, arm64 | @AND@ | 30 MB |
+| iPhone | 25.2 MB | 27 MB |
+| Android, arm64 | 24.8 MB | 27 MB |
 
 It's allowed because it's paid once: the file's name holds its hash and the browser keeps it, so only the first visit
 after a release downloads it. Until it's there the page says so (*Getting wisp ready. Only the first time takes a moment.*).

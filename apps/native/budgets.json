@@ -1,6 +1,6 @@
 {
   "why": "What people download of the app, in bytes (ADR-0229). A build over its number fails: make it smaller, or change the number in an ADR.",
   "web": 7600000,
-  "android-arm64-v8a": 30000000,
-  "iphone": 30000000
+  "android-arm64-v8a": 27000000,
+  "iphone": 27000000
 }
