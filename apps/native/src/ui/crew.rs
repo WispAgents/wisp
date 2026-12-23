@@ -19,8 +19,8 @@ fn big_face(m: &Value, l: &Look) -> El {
         .label(format!("Change {}'s face", s(m, "name")))
         .focusable(true)
         .help("Change their face")
-        .px(5.0)
-        .py(5.0)
+        .px(4.0)
+        .py(4.0)
         .mx(-5.0)
         .radius(16.0)
         .hover_fill(l.t.up)
@@ -50,7 +50,7 @@ pub fn beside(app: &App, l: &Look) -> Option<El> {
         .help("Open their page")
         .focusable(true)
         .w_full()
-        .px(10.0)
+        .px(12.0)
         .py(8.0)
         .gap(12.0)
         .center_y()
@@ -67,7 +67,7 @@ pub fn beside(app: &App, l: &Look) -> Option<El> {
     let jobs = app.jobs(id);
     let mut c = super::menu("crew-card", 320.0, l).child(head);
     if jobs.is_empty() {
-        c = c.child(text(says).font(theme::ROW).color(tone).px(10.0).pb(8.0).wrap().max_lines(3));
+        c = c.child(text(says).font(theme::ROW).color(tone).px(12.0).pb(8.0).wrap().max_lines(3));
     }
     c = c.children(jobs.iter().take(6).map(|(id, t)| {
         let to = (*id).clone();
@@ -77,9 +77,9 @@ pub fn beside(app: &App, l: &Look) -> Option<El> {
             .label(super::aloud(t, s(t, "title")))
             .focusable(true)
             .w_full()
-            .h(34.0)
-            .px(10.0)
-            .gap(10.0)
+            .h(32.0)
+            .px(12.0)
+            .gap(8.0)
             .center_y()
             .radius(8.0)
             .hover_fill(l.t.hov)
@@ -152,7 +152,7 @@ pub fn view(app: &App, l: &Look) -> El {
         1 => "One member, with one kind of work".to_owned(),
         n => format!("{n} members, each with one kind of work"),
     };
-    let mut bar = row().w_full().h(36.0).mt(22.0).mb(8.0).gap(20.0).center_y();
+    let mut bar = row().w_full().h(32.0).mt(20.0).mb(8.0).gap(20.0).center_y();
     if n > 0 {
         bar = bar
             .child(tab("crew-list", "List", 0))
@@ -202,11 +202,11 @@ fn named(app: &App, l: &Look) -> Vec<El> {
                 .label(name.clone())
                 .focusable(true)
                 .w_full()
-                .h(38.0)
-                .px(10.0)
-                .gap(10.0)
+                .h(36.0)
+                .px(12.0)
+                .gap(8.0)
                 .center_y()
-                .radius(7.0)
+                .radius(8.0)
                 .hover_fill(l.t.hov)
                 .child(face(x, 22.0))
                 .child(text(name.clone()).font(theme::ROW).color(l.t.ink))
@@ -234,7 +234,7 @@ fn member_line(app: &App, m: &Value, l: &Look) -> El {
     let now = row()
         .w(if l.phone { l.width - 100.0 } else { 330.0 })
         .shrink_by(if l.phone { 1.0 } else { 0.0 })
-        .gap(9.0)
+        .gap(8.0)
         .center_y()
         .children(mark)
         .child(text(first_line(&says)).font(theme::ROW).color(l.t.mut_).truncate());
@@ -248,11 +248,11 @@ fn member_line(app: &App, m: &Value, l: &Look) -> El {
         .label(heard)
         .focusable(true)
         .px(12.0)
-        .py(10.0)
+        .py(8.0)
         .mx(-12.0)
-        .gap(15.0)
+        .gap(16.0)
         .center_y()
-        .radius(10.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .child(face(m, 36.0).opacity(if off { 0.45 } else { 1.0 }))
         .child(
@@ -287,14 +287,14 @@ fn who_hands(app: &App, l: &Look) -> El {
             theme::ROW,
             l.t.mut_,
         )
-        .mt(14.0);
+        .mt(12.0);
     }
     let xy = |id: &str| at.iter().find(|x| x.0 == id).map_or((0.0, 0.0), |(_, c, r)| (cells(*c) * DX, cells(*r) * DY));
     let (cols, rows) = at.iter().fold((0, 0), |m, x| (m.0.max(x.1), m.1.max(x.2)));
     // the way back runs under the boxes
     let turns = hands.iter().any(|(a, b)| xy(b).0 <= xy(a).0);
     let foot = if turns { DY - H } else { 0.0 };
-    let mut c = el().key("map").w(cells(cols).mul_add(DX, W)).h(cells(rows).mul_add(DY, H) + foot).mt(14.0).shrink_by(0.0);
+    let mut c = el().key("map").w(cells(cols).mul_add(DX, W)).h(cells(rows).mul_add(DY, H) + foot).mt(12.0).shrink_by(0.0);
     for (i, (a, b)) in hands.iter().enumerate() {
         let ((ax, ay), (bx, by)) = (xy(a), xy(b));
         // out of a box's side, along the gap before the next, then into the other's side
@@ -313,7 +313,7 @@ fn who_hands(app: &App, l: &Look) -> El {
                     .child(el().absolute(out - 0.8, low).w(1.6).h(under - low).fill(l.t.mut_))
                     .child(el().absolute(back.min(out) - 0.8, under - 0.8).w((out - back).abs() + 1.6).h(1.6).fill(l.t.mut_))
                     .child(el().absolute(back - 0.8, end).w(1.6).h(under - end).fill(l.t.mut_))
-                    .child(ic(&icons::CHEV, 13.0, l.t.mut_).rotate(-std::f32::consts::FRAC_PI_2).absolute(back - 6.5, end - 4.0)),
+                    .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(-std::f32::consts::FRAC_PI_2).absolute(back - 6.5, end - 4.0)),
             );
             continue;
         } else {
@@ -322,7 +322,7 @@ fn who_hands(app: &App, l: &Look) -> El {
                 .child(el().absolute(mid - 0.8, y1.min(y2)).w(1.6).h((y1 - y2).abs()).fill(l.t.mut_))
                 .child(el().absolute(mid, y2 - 0.8).w(to - mid).h(1.6).fill(l.t.mut_));
         }
-        c = c.child(arrow.child(ic(&icons::CHEV, 13.0, l.t.mut_).absolute(to - 9.0, y2 - 6.5)));
+        c = c.child(arrow.child(ic(&icons::CHEV, 14.0, l.t.mut_).absolute(to - 9.0, y2 - 6.5)));
     }
     for (id, _, _) in &at {
         let Some(m) = app.member(id) else { continue };
@@ -336,7 +336,7 @@ fn who_hands(app: &App, l: &Look) -> El {
                 .absolute(x, y)
                 .size(W, H)
                 .px(16.0)
-                .gap(13.0)
+                .gap(12.0)
                 .center_y()
                 .radius(12.0)
                 .fill(l.t.up)
@@ -352,7 +352,7 @@ fn who_hands(app: &App, l: &Look) -> El {
         [one] => Some(format!("{one} works alone")),
         [head @ .., last] => Some(format!("{} and {last} work alone", head.join(", "))),
     };
-    let alone = says.map(|x| words("alone", x, theme::ROW, l.t.mut_).mt(18.0));
+    let alone = says.map(|x| words("alone", x, theme::ROW, l.t.mut_).mt(16.0));
     col().w_full().child(el().w_full().scroll_x().child(c)).children(alone)
 }
 
@@ -376,7 +376,7 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
         }),
         button("pause", if paused(m) { "Resume" } else { "Pause" }, false, l).on_press(move |s: &mut App| s.pause_member(&i)),
     ];
-    let mut c = col().w_full().child(row().w_full().gap(18.0).center_y().child(big_face(m, l)).child(
+    let mut c = col().w_full().child(row().w_full().gap(16.0).center_y().child(big_face(m, l)).child(
         col().grow(1.0).min_w(0.0).child(words("line", title, theme::TITLE, l.t.ink)).child(words(
             "sub",
             format!("Starts {}", crate::compose::lower(&starts(m))),
@@ -414,9 +414,9 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
                 .mx(-12.0)
                 .gap(12.0)
                 .center_y()
-                .radius(10.0)
+                .radius(8.0)
                 .hover_fill(l.t.up)
-                .child(ic(&icons::CHECK, 13.0, l.t.mut_))
+                .child(ic(&icons::CHECK, 14.0, l.t.mut_))
                 .child(text(format!("One it did, gone since: {}", log_line(x))).font(theme::ROW).color(l.t.mut_).grow(1.0).truncate())
                 .child(text(ago(x.get("at").and_then(Value::as_i64).unwrap_or(0))).font(theme::SMALL).color(l.t.mut_))
                 .on_press(move |s: &mut App| {
@@ -438,7 +438,7 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
                 .center_y()
                 .child(
                     icon_button("to-crew", &icons::BACK, "Back to the crew", l)
-                        .ml(10.0 + l.inset())
+                        .ml(8.0 + l.inset())
                         .on_press(|s: &mut App| s.go(Page::Crew)),
                 )
                 .child(header(Some(name), Some(role(m)), acts, &l.led()).shrink()),

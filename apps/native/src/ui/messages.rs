@@ -176,7 +176,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     if sinks.is_empty() {
         sinks.push(quiet("Nowhere else. Add an address to be sent each finished task or question.", l));
     }
-    vec![part("Apps on your phone", Vec::new(), rows, l).mt(14.0), part("Other places", vec![add], sinks, l)]
+    vec![part("Apps on your phone", Vec::new(), rows, l).mt(12.0), part("Other places", vec![add], sinks, l)]
 }
 
 fn one(app: &App, a: &'static AppOf, c: &Value, l: &Look) -> El {
@@ -194,7 +194,7 @@ fn one(app: &App, a: &'static AppOf, c: &Value, l: &Look) -> El {
     let says = if on && !who.is_empty() { format!("Linked to {who}") } else { a.what.to_owned() };
     let mut right = Vec::new();
     if on && !word.is_empty() {
-        right.push(row().gap(7.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(color)).child(note(word, l)));
+        right.push(row().gap(8.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(color)).child(note(word, l)));
     }
     let missing = c.get("missing").and_then(Value::as_array).is_some_and(|m| m.iter().any(|x| x != "topic"));
     let c2 = c.clone();
@@ -230,7 +230,7 @@ fn link(id: &str, code: &str, l: &Look) -> El {
     row()
         .key("link")
         .w_full()
-        .pb(10.0)
+        .pb(8.0)
         .gap(12.0)
         .center_y()
         .child(note("Send your bot", l))
@@ -245,7 +245,7 @@ fn more(a: &'static AppOf, c: &Value, on: bool, l: &Look) -> El {
             row()
                 .key(format!("step-{i}"))
                 .w_full()
-                .gap(10.0)
+                .gap(8.0)
                 .items_start()
                 .child(text(format!("{}", i + 1)).font(theme::ROW).color(l.t.mut_).w(14.0))
                 .child(text((*x).to_owned()).font(theme::ROW).color(l.t.ink).wrap().grow(1.0).min_w(0.0)),
@@ -273,7 +273,7 @@ fn more(a: &'static AppOf, c: &Value, on: bool, l: &Look) -> El {
                 row()
                     .key(format!("tell-{k}"))
                     .w_full()
-                    .h(34.0)
+                    .h(32.0)
                     .center_y()
                     .child(text(name).font(theme::ROW).color(l.t.ink).grow(1.0))
                     .child(switch(&format!("tell-{}-{k}", a.id), name, has, l).on_press(move |s: &mut App| {
@@ -290,7 +290,7 @@ fn more(a: &'static AppOf, c: &Value, on: bool, l: &Look) -> El {
         if id == a.id {
             let has = c.pointer(&format!("/settings/{k}")) == Some(&Value::Bool(true));
             out = out.child(
-                row().key(k).w_full().h(34.0).center_y().child(text(name).font(theme::ROW).color(l.t.ink).grow(1.0)).child(
+                row().key(k).w_full().h(32.0).center_y().child(text(name).font(theme::ROW).color(l.t.ink).grow(1.0)).child(
                     switch(&format!("has-{k}"), name, has, l)
                         .on_press(move |s: &mut App| s.channel(id, json!({ "settings": { k: !has } }), "")),
                 ),

@@ -13,7 +13,7 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
     let c = match ask {
         Ask::Rename(_, e) => card("Rename", 420.0, l)
             .child(
-                el().w_full().px(12.0).py(9.0).radius(8.0).fill(l.t.up).child(
+                el().w_full().px(12.0).py(8.0).radius(8.0).fill(l.t.up).child(
                     text_input(e, theme::BODY)
                         .single_line()
                         .select_all_on_focus(true)
@@ -75,8 +75,8 @@ fn card(title: &str, w: f32, l: &Look) -> El {
         .label(title.to_owned())
         .w(w)
         .padding(22.0)
-        .gap(14.0)
-        .radius(14.0)
+        .gap(12.0)
+        .radius(12.0)
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .shadow(16.0, 60.0, l.t.shade)
@@ -107,7 +107,7 @@ fn keys(app: &App, l: &Look) -> El {
             .key(what.to_owned())
             .w_full()
             .h(28.0)
-            .gap(10.0)
+            .gap(8.0)
             .center_y()
             .child(text(what.to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
             .child(text(key.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap())
@@ -129,9 +129,9 @@ fn keys(app: &App, l: &Look) -> El {
     // in a wide window nothing is under the edge
     let three = l.width >= 1000.0;
     let sides = if three {
-        vec![col().child(anywhere), col().child(open), col().gap(18.0).child(always).child(writing)]
+        vec![col().child(anywhere), col().child(open), col().gap(16.0).child(always).child(writing)]
     } else {
-        vec![col().gap(18.0).child(anywhere).child(always), col().gap(18.0).child(open).child(writing)]
+        vec![col().gap(16.0).child(anywhere).child(always), col().gap(16.0).child(open).child(writing)]
     };
     card("Keys", if three { 910.0 } else { 620.0 }, l)
         .child(
@@ -141,12 +141,12 @@ fn keys(app: &App, l: &Look) -> El {
                 .max_h(l.height - 190.0)
                 .flex_wrap()
                 .items_start()
-                .gap(26.0)
+                .gap(24.0)
                 .scroll(rune::ScrollSpec::default())
                 .scroll_edge_fade(24.0)
                 .children(sides),
         )
-        .child(row().w_full().child(super::desk::act("change", "Change them", l).ml(-9.0).on_press(|s: &mut App| {
+        .child(row().w_full().child(super::desk::act("change", "Change them", l).ml(-8.0).on_press(|s: &mut App| {
             s.go(crate::state::Page::Settings(crate::settings::Part::Keys));
         })))
 }

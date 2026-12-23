@@ -167,8 +167,7 @@ pub enum Card {
 fn page(app: &App, l: &Look) -> El {
     match &app.page {
         p if !app.loaded && !matches!(p, Page::Settings(_)) => here::view(app, l),
-        Page::Home => home::view(app, l),
-        Page::New => home::new_task(app, l),
+        Page::New => home::view(app, l),
         Page::Task(id) => task::view(app, id, l),
         Page::Launch(id) => boxes::page(app, id, l),
         Page::Crew => crew::view(app, l),
@@ -286,10 +285,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if let Some(x) = &app.sheet {
         root = root.child(desk::view(app, x, &look));
     }
-    if let Some(k) = &app.zoom {
-        root = root.child(pics::whole(app, k, &look));
-    }
-    root.children(lens::offers(app, || cx.caret("editor"), &look)).children(said(app, &look)).children(system_menu(app, &look))
+    root.children(films::large(app, &look))
+        .children(app.zoom.as_ref().map(|k| pics::whole(app, k, &look)))
+        .children(lens::offers(app, || cx.caret("editor"), &look))
+        .children(said(app, &look))
+        .children(system_menu(app, &look))
 }
 
 /// A menu on a system that draws none (Linux), as the system's own would be: the same items, keys and answers.
@@ -372,7 +372,7 @@ fn works(app: &App, id: &str) -> bool {
 }
 
 fn back_menu(id: &str, bar: bool, l: &Look) -> El {
-    let mut m = menu("back-menu", 210.0, l).child(text("Bring it back").font(theme::SMALL_B).color(l.t.mut_).px(10.0).py(6.0));
+    let mut m = menu("back-menu", 210.0, l).child(text("Bring it back").font(theme::SMALL_B).color(l.t.mut_).px(12.0).py(6.0));
     for (i, (b, name)) in crate::clock::BACKS.iter().enumerate() {
         let (id, b) = (id.to_owned(), *b);
         m = m.child(prompt::option(&format!("back-{i}"), name, None, false, l).on_press(move |s: &mut App| s.park(&id, b)));
@@ -418,11 +418,11 @@ fn toast_view(toast: &crate::toasts::Toast, l: &Look) -> El {
         .key(format!("toast-{n}"))
         .role("status")
         .center_y()
-        .gap(18.0)
+        .gap(16.0)
         .px(16.0)
-        .py(11.0)
-        .min_h(42.0)
-        .radius(10.0)
+        .py(12.0)
+        .min_h(40.0)
+        .radius(8.0)
         .max_w((l.width - l.side - 32.0).min(l.col))
         .fill(l.t.ink)
         .shadow(6.0, 24.0, l.t.shade)
@@ -441,7 +441,7 @@ pub fn ic(i: &'static Icon, size: f32, c: rune::Color) -> El {
 /// A square button that is only an icon; `label` is what a screen reader says.
 #[must_use]
 pub fn icon_button(key: &str, i: &'static Icon, label: &str, l: &Look) -> El {
-    let side = if l.phone { 44.0 } else { 34.0 };
+    let side = if l.phone { 44.0 } else { 32.0 };
     el().key(key)
         .role("button")
         .label(label)
@@ -450,7 +450,7 @@ pub fn icon_button(key: &str, i: &'static Icon, label: &str, l: &Look) -> El {
         .center()
         .radius(8.0)
         .hover_fill(l.t.hov)
-        .child(ic(i, 17.0, l.t.mut_))
+        .child(ic(i, 16.0, l.t.mut_))
 }
 
 /// A worded button: quiet, or filled for the one thing to do.
@@ -469,9 +469,9 @@ pub fn pressable(key: &str, label: &str, main: bool, l: &Look) -> El {
         .role("button")
         .label(label)
         .focusable(true)
-        .h(if l.phone { 44.0 } else { 34.0 })
-        .px(14.0)
-        .gap(9.0)
+        .h(if l.phone { 44.0 } else { 32.0 })
+        .px(12.0)
+        .gap(8.0)
         .center()
         .radius(8.0)
         .fill(bg);
@@ -520,6 +520,11 @@ pub fn aloud(t: &Value, title: &str) -> String {
 /// finished, a cross failed, a square you stopped, a hollow ring waits by itself.
 #[must_use]
 pub fn dot(t: &Value, l: &Look) -> El {
+    // as wide as an icon, so names line up under each other whatever stands before them
+    el().size(16.0, 16.0).center().shrink_by(0.0).child(state(t, l))
+}
+
+fn state(t: &Value, l: &Look) -> El {
     match s(t, "state") {
         "running" | "starting" | "queued" => ring(12.0, l),
         "waiting" | "asking" => mark(l.t.ask),
@@ -551,7 +556,7 @@ pub fn hand(w: f32) -> El {
 
 /// A state drawn as a small sign.
 fn sign(i: &'static Icon, c: rune::Color) -> El {
-    el().size(12.0, 12.0).center().child(ic(i, 13.0, c))
+    el().size(12.0, 12.0).center().child(ic(i, 14.0, c))
 }
 
 fn halted(l: &Look) -> El {
@@ -606,13 +611,13 @@ pub fn counts(a: impl std::fmt::Display, d: impl std::fmt::Display, l: &Look) ->
 /// A page's scrolling middle, its text in one reading column.
 #[must_use]
 pub fn column(key: &str, inner: El, l: &Look) -> El {
-    let pad = if l.phone { 18.0 } else { 24.0 };
+    let pad = if l.phone { 16.0 } else { 24.0 };
     // what goes on below fades out before the box under it
     col().key(key).grow(1.0).min_h(0.0).w_full().scroll(rune::ScrollSpec::default()).clip_fade(0.0, 0.0, 0.0, 22.0).child(
         row()
             .w_full()
             .justify_center()
-            .child(inner.w_full().max_w(COLUMN + pad * 2.0).px(pad).pt(if l.phone { 10.0 } else { 26.0 }).pb(40.0)),
+            .child(inner.w_full().max_w(COLUMN + pad * 2.0).px(pad).pt(if l.phone { 8.0 } else { 24.0 }).pb(40.0)),
     )
 }
 

@@ -559,8 +559,8 @@ mod tests {
         a.turn_to(Page::Task("t".into()));
         assert!(a.extra.goal.is_none(), "a task's box has none of it");
         a.extra.dirs.push("/x".into());
-        a.turn_to(Page::Home);
-        assert!(a.extra.goal.is_some() && a.extra.dirs.is_empty(), "Home and New are one box");
+        a.turn_to(Page::New);
+        assert!(a.extra.goal.is_some() && a.extra.dirs.is_empty(), "a new task has one box");
         for (n, words) in [(1, "one"), (2, "two")] {
             a.past.n = n;
             a.off("", words);
@@ -574,12 +574,12 @@ mod tests {
         a.past.answered(0, "t");
         assert_eq!(on_way(&a.past), ["one"]);
         // the first came while the second's still going, or while you're elsewhere: you stay where you are
-        a.came(2, &Page::Home, "new");
-        assert_eq!(a.page, Page::Home);
+        a.came(2, &Page::New, "new");
+        assert_eq!(a.page, Page::New);
         a.past.answered(1, "");
+        a.came(1, &Page::Crew, "new");
+        assert_eq!(a.page, Page::New);
         a.came(1, &Page::New, "new");
-        assert_eq!(a.page, Page::Home);
-        a.came(1, &Page::Home, "new");
         assert_eq!(a.page, Page::Task("new".into()));
     }
 

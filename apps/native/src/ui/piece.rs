@@ -11,7 +11,7 @@ use crate::state::App;
 use crate::theme;
 
 pub fn view(app: &App, p: &Piece, l: &Look) -> El {
-    let c = col().key(format!("piece-{}", p.id)).w_full().pt(4.0).pb(14.0).gap(8.0);
+    let c = col().key(format!("piece-{}", p.id)).w_full().pt(4.0).pb(12.0).gap(8.0);
     // its code runs in here, where there's nothing to see
     let c =
         c.child(el().key("piece-page").absolute(0.0, 0.0).size(1.0, 1.0).native_view(&p.web.slot).on_layout(|s: &mut App, _: [f32; 4]| {
@@ -124,7 +124,7 @@ fn draw(app: &App, p: &Piece, n: &Node, at: &str, l: &Look) -> El {
             if of(has, "label").is_empty() {
                 sw
             } else {
-                row().gap(10.0).center_y().child(sw).child(text(name.to_owned()).font(theme::ROW).color(l.t.ink))
+                row().gap(8.0).center_y().child(sw).child(text(name.to_owned()).font(theme::ROW).color(l.t.ink))
             }
         }
         "Select" => {
@@ -147,7 +147,7 @@ fn draw(app: &App, p: &Piece, n: &Node, at: &str, l: &Look) -> El {
             .w_full()
             .padding(14.0)
             .gap(4.0)
-            .radius(10.0)
+            .radius(8.0)
             .fill(l.t.up)
             .child(text(of(has, "title").to_owned()).font(theme::ROW_B).color(tone(of(has, "tone"), l)).wrap())
             .children(kids()),
@@ -179,5 +179,5 @@ fn field(app: &App, p: &Piece, has: &Map<String, Value>, name: &str, on: &str, a
     if of(has, "type") == "password" {
         t = t.secure();
     }
-    el().w(190.0).h(32.0).px(11.0).center_y().radius(8.0).fill(l.t.up).child(t)
+    el().w(190.0).h(32.0).px(12.0).center_y().radius(8.0).fill(l.t.up).child(t)
 }

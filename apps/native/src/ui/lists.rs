@@ -20,7 +20,7 @@ pub fn page(key: &str, title: &str, sub: &str, rows: Vec<El>, l: &Look) -> El {
     let c = col()
         .w_full()
         .child(words("line", title, theme::TITLE, l.t.ink))
-        .child(words("sub", sub, theme::BODY, l.t.mut_).mt(4.0).mb(18.0))
+        .child(words("sub", sub, theme::BODY, l.t.mut_).mt(4.0).mb(16.0))
         .children(rows);
     col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column(key, c, l))
 }
@@ -31,11 +31,11 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
     let mut r = super::with_menu(row(), id)
         .key(format!("line-{id}"))
         .px(12.0)
-        .py(9.0)
+        .py(8.0)
         .mx(-12.0)
-        .gap(13.0)
+        .gap(12.0)
         .center_y()
-        .radius(10.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .child(
             col()
@@ -92,7 +92,7 @@ pub fn later(app: &App, l: &Look) -> El {
         1 => "One task for later".to_owned(),
         n => format!("{} tasks for later", super::home::number(n)),
     };
-    page("later", &title, "Each one comes back to Home by itself. If its agent needs you sooner, it comes back then.", rows, l)
+    page("later", &title, "Each one comes back to New task by itself. If its agent needs you sooner, it comes back then.", rows, l)
 }
 
 pub fn settled(app: &App, l: &Look) -> El {
@@ -165,7 +165,7 @@ pub fn soon(app: &App) -> Vec<Soon> {
                 at: x.get("at").and_then(Value::as_i64),
                 title: s(t, "title").to_owned(),
                 under: if back {
-                    "Comes back to Home".to_owned()
+                    "Comes back to New task".to_owned()
                 } else if words.is_empty() {
                     "Carries on".to_owned()
                 } else {
@@ -269,11 +269,11 @@ pub fn soon_line(x: Soon, l: &Look) -> El {
     let mut r = row()
         .key(format!("soon-{}", x.key))
         .px(12.0)
-        .py(9.0)
+        .py(8.0)
         .mx(-12.0)
-        .gap(13.0)
+        .gap(12.0)
         .center_y()
-        .radius(10.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .child(words)
         .child(text(time).font(theme::ROW).color(l.t.mut_).shrink_by(0.0));
@@ -285,7 +285,7 @@ pub fn soon_line(x: Soon, l: &Look) -> El {
         );
     } else {
         // the others' times line up with it
-        r = r.child(el().w(34.0));
+        r = r.child(el().w(32.0));
     }
     r
 }

@@ -24,13 +24,13 @@ pub fn view(app: &App, l: &Look) -> El {
         }
     });
     let body = if x.live { guest(app, x, l) } else { link(app, x, l) };
-    let c = col().w_full().gap(18.0).child(row().child(pick)).child(body);
+    let c = col().w_full().gap(16.0).child(row().child(pick)).child(body);
     let name = app.task(&x.task).map_or("this", |t| s(t, "title"));
     super::desk::card(&format!("Share \u{201c}{name}\u{201d}"), 560.0, c, |s: &mut App| (s.card, s.sharing) = (None, None), l)
 }
 
 fn sign_in(l: &Look) -> El {
-    col().w_full().gap(14.0).child(words("why", "Links live on a wisp Grid. Sign in to one first, then share.", theme::ROW, l.t.ink)).child(
+    col().w_full().gap(12.0).child(words("why", "Links live on a wisp Grid. Sign in to one first, then share.", theme::ROW, l.t.ink)).child(
         row().child(button("share-in", "Sign in", true, l).on_press(|s: &mut App| {
             (s.card, s.sharing) = (None, None);
             s.go(Page::Settings(Part::Grid));
@@ -66,10 +66,10 @@ fn address(url: &str, l: &Look) -> El {
         .w_full()
         .pl(12.0)
         .pr(4.0)
-        .h(if l.phone { 48.0 } else { 42.0 })
+        .h(if l.phone { 44.0 } else { 40.0 })
         .gap(8.0)
         .center_y()
-        .radius(9.0)
+        .radius(8.0)
         .fill(l.t.up)
         .child(text(url.to_owned()).font(theme::CODE).color(l.t.ink).selectable(true).truncate().grow(1.0).min_w(0.0))
         .child(act("share-copy", "Copy", l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
@@ -136,7 +136,7 @@ fn link(app: &App, x: &Sharing, l: &Look) -> El {
             .w_full()
             .on_edit_opt(|s: &mut App| s.sharing.as_mut().map(|x| &mut x.key))
             .on_submit(|s: &mut App, _: &mut rune::Tx| s.share_go());
-        c = c.child(el().w_full().px(12.0).py(9.0).radius(9.0).fill(l.t.up).child(field));
+        c = c.child(el().w_full().px(12.0).py(8.0).radius(8.0).fill(l.t.up).child(field));
     }
     let has_work = p.get("work").is_some_and(|w| !w.is_null());
     if has_work {
@@ -148,7 +148,7 @@ fn link(app: &App, x: &Sharing, l: &Look) -> El {
         c = c.child(line("Its answers too", "And the names of the files it changed, never what's in them", on, l));
     }
     let out = hidden(p, x.work);
-    let mut goes_ = col().w_full().gap(3.0).child(words("goes", format!("{} will be in it.", goes(p, x.work)), theme::ROW, l.t.mut_));
+    let mut goes_ = col().w_full().gap(4.0).child(words("goes", format!("{} will be in it.", goes(p, x.work)), theme::ROW, l.t.mut_));
     if !out.is_empty() {
         let all: Vec<String> = out
             .iter()
@@ -217,7 +217,7 @@ fn guest(app: &App, x: &Sharing, l: &Look) -> El {
 
 /// A line over the prompt box, as wide as it.
 fn over(key: String, l: &Look) -> El {
-    row().key(key).w_full().pl(16.0).pr(8.0).py(6.0).mb(6.0).gap(10.0).center_y().radius(12.0).fill(l.t.up)
+    row().key(key).w_full().pl(16.0).pr(8.0).py(6.0).mb(6.0).gap(8.0).center_y().radius(12.0).fill(l.t.up)
 }
 
 /// What a guest sent, each waiting for you.
@@ -249,10 +249,10 @@ pub fn watched(app: &App, id: &str, l: &Look) -> Option<El> {
 
 /// The link in the new task's box, opened: who sent it, what it asks, and what to do with it.
 pub fn sent(app: &App, x: &Sent, l: &Look) -> El {
-    let c = col().key("sent").w_full().px(16.0).py(14.0).mb(8.0).gap(8.0).radius(14.0).fill(l.t.up).border(1.0, l.t.line);
+    let c = col().key("sent").w_full().px(16.0).py(12.0).mb(8.0).gap(8.0).radius(12.0).fill(l.t.up).border(1.0, l.t.line);
     if x.busy && x.got.is_none() {
         return c
-            .child(row().gap(9.0).center_y().child(super::ring(12.0, l)).child(text("Opening the link").font(theme::ROW).color(l.t.mut_)));
+            .child(row().gap(8.0).center_y().child(super::ring(12.0, l)).child(text("Opening the link").font(theme::ROW).color(l.t.mut_)));
     }
     if x.locked {
         let field = text_input(&x.key, theme::ROW)
@@ -273,7 +273,7 @@ pub fn sent(app: &App, x: &Sent, l: &Look) -> El {
                     .w_full()
                     .gap(8.0)
                     .center_y()
-                    .child(el().grow(1.0).min_w(0.0).px(12.0).py(8.0).radius(9.0).fill(l.t.bg).child(field))
+                    .child(el().grow(1.0).min_w(0.0).px(12.0).py(8.0).radius(8.0).fill(l.t.bg).child(field))
                     .child(button("sent-open", "Open", true, l).on_press(App::fetch_sent)),
             )
             .children(bad);

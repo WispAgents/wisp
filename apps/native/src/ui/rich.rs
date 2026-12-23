@@ -20,21 +20,21 @@ fn all<'a>(b: &'a Value, k: &str) -> impl Iterator<Item = &'a Value> {
 /// The card an answer's app or video runs in.
 pub fn mini(app: &App, l: &Look) -> El {
     let Some(m) = &app.mini else { return el() };
-    let mut head = row().w_full().h(52.0).pl(20.0).pr(10.0).gap(4.0).center_y().shrink_by(0.0);
+    let mut head = row().w_full().h(52.0).pl(20.0).pr(8.0).gap(4.0).center_y().shrink_by(0.0);
     head = head.child(text(m.title.clone()).font(theme::HEAD).color(l.t.ink).truncate().grow(1.0).min_w(0.0));
     if !m.key.is_empty() {
         head = head.child(icon_button("mini-again", &icons::AGAIN, "Start over", l).help("Start over").on_press(App::restart_mini));
     }
     head = head.child(icon_button("mini-close", &icons::X, "Close", l).on_press(App::end_mini));
     let page = if let Some(w) = &m.web {
-        el().key("mini-page").grow(1.0).min_h(0.0).w_full().mb(14.0).native_view(&w.slot).on_layout(|s: &mut App, _: [f32; 4]| {
+        el().key("mini-page").grow(1.0).min_h(0.0).w_full().mb(12.0).native_view(&w.slot).on_layout(|s: &mut App, _: [f32; 4]| {
             if let Some(w) = &s.waker {
                 w();
             }
         })
     } else {
         let say = if m.wrong.is_empty() { "This can't run inside the window on this computer." } else { &m.wrong };
-        col().grow(1.0).w_full().center().px(30.0).child(text(say.to_owned()).font(theme::BODY).color(l.t.mut_).wrap())
+        col().grow(1.0).w_full().center().px(32.0).child(text(say.to_owned()).font(theme::BODY).color(l.t.mut_).wrap())
     };
     let mut c = col()
         .key("mini")
@@ -42,7 +42,7 @@ pub fn mini(app: &App, l: &Look) -> El {
         .label(m.title.clone())
         .w((l.width - 32.0).min(860.0))
         .h((l.height - 80.0).min(660.0))
-        .radius(14.0)
+        .radius(12.0)
         .clip_rounded(14.0)
         .fill(l.t.bg)
         .border(1.0, l.t.line)
@@ -56,7 +56,7 @@ pub fn mini(app: &App, l: &Look) -> El {
             col()
                 .w_full()
                 .px(20.0)
-                .py(14.0)
+                .py(12.0)
                 .gap(12.0)
                 .shrink_by(0.0)
                 .child(text("It offers to send").font(theme::SMALL_B).color(l.t.mut_))
@@ -97,7 +97,7 @@ pub fn mini(app: &App, l: &Look) -> El {
 /// What the agent wasn't let do. Allowed, those run and the task goes on; it was in Full auto already, or you ruled on
 /// it: only said.
 pub fn refused(id: &str, turn: &Turn, list: &[Value], last: bool, l: &Look) -> El {
-    let mut c = col().key("refused").w_full().mt(18.0).gap(8.0).child(words("title", "It wasn't allowed to", theme::ROW_B, l.t.ink));
+    let mut c = col().key("refused").w_full().mt(16.0).gap(8.0).child(words("title", "It wasn't allowed to", theme::ROW_B, l.t.ink));
     for (n, x) in list.iter().enumerate() {
         let why = s(x, "why");
         let mut one = col().key(format!("no{n}")).w_full().gap(2.0).child(
@@ -194,10 +194,10 @@ pub fn places(b: &Value, c: El, l: &Look) -> El {
                 .min_h(44.0)
                 .px(12.0)
                 .mx(-12.0)
-                .py(5.0)
+                .py(4.0)
                 .gap(12.0)
                 .center_y()
-                .radius(10.0)
+                .radius(8.0)
                 .hover_fill(l.t.up)
                 .child(ic(&icons::PLACE, 16.0, l.t.mut_))
                 .child(names)
@@ -275,7 +275,7 @@ pub fn graph(b: &Value, c: El, l: &Look) -> El {
         let dot = if bad { l.t.bad } else { tones[me % tones.len()] };
         art = art.child(el().absolute(X * n(me) + 3.5, H / 2.0 - 4.5).size(9.0, 9.0).radius(4.5).fill(dot));
         let first = g.runs.get(&me).is_some_and(|r| r.0 == i);
-        let mut r = row().key(format!("g{i}")).w_full().h(H).gap(10.0).center_y().child(art);
+        let mut r = row().key(format!("g{i}")).w_full().h(H).gap(8.0).center_y().child(art);
         if first && !g.names[me].is_empty() {
             r = r.child(text(g.names[me].clone()).font(theme::SMALL_B).color(l.t.ink).nowrap().shrink_by(0.0));
         }
@@ -319,7 +319,7 @@ fn clash(i: usize, x: &Value, l: &Look) -> El {
         }
         let label = if s(x, name).is_empty() { if other == "Theirs" { "Yours" } else { "Theirs" } } else { s(x, name) };
         let code = text(s(x, k).to_owned()).font(theme::CODE).color(l.t.ink).wrap_anywhere().w_full().selectable(true);
-        let side = col().key(k).w_full().px(12.0).py(9.0).gap(4.0).radius(10.0).fill(l.t.up);
+        let side = col().key(k).w_full().px(12.0).py(8.0).gap(4.0).radius(8.0).fill(l.t.up);
         c = c.child(side.child(text(label.to_owned()).font(theme::SMALL_B).color(l.t.mut_)).child(code));
     }
     if !s(x, "resolution").is_empty() {
@@ -341,14 +341,14 @@ pub fn tests(b: &Value, c: El, l: &Look) -> El {
     }
     let top = row()
         .w_full()
-        .gap(10.0)
+        .gap(8.0)
         .center_y()
-        .child(ic(if fail > 0 { &icons::X } else { &icons::CHECK }, 15.0, if fail > 0 { l.t.bad } else { l.t.fin }))
+        .child(ic(if fail > 0 { &icons::X } else { &icons::CHECK }, 16.0, if fail > 0 { l.t.bad } else { l.t.fin }))
         .child(text(said).font(theme::ROW).color(l.t.ink).nowrap().shrink_by(0.0))
         .child(text(s(b, "command").to_owned()).font(theme::CODE).color(l.t.mut_).truncate().shrink().min_w(0.0));
     let failures = all(b, "failures").enumerate().map(|(i, x)| {
         let file = s(x, "file").to_owned();
-        let mut one = col().key(format!("fail{i}")).w_full().pl(25.0).py(4.0).gap(2.0);
+        let mut one = col().key(format!("fail{i}")).w_full().pl(24.0).py(4.0).gap(2.0);
         one = one.child(text(s(x, "name").to_owned()).font(theme::ROW_B).color(l.t.ink).wrap().w_full());
         if !s(x, "message").is_empty() {
             one = one.child(text(s(x, "message").to_owned()).font(theme::CODE).color(l.t.mut_).wrap_anywhere().w_full().selectable(true));

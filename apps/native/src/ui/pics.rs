@@ -15,7 +15,7 @@ const TALL: f32 = 460.0;
 
 pub fn view(app: &App, key: &str, name: &str, wide: f32, l: &Look) -> El {
     let want = key.to_owned();
-    let base = || el().key("pic").role("img").label(name.to_owned()).radius(10.0);
+    let base = || el().key("pic").role("img").label(name.to_owned()).radius(8.0);
     match app.pics.get(key) {
         Some(Pic::Gone(e)) => super::words("pic", e.clone(), theme::SMALL, l.t.mut_),
         Some(Pic::Here(i)) if i.error().is_some() => super::words("pic", "This picture can't be shown here.", theme::SMALL, l.t.mut_),
@@ -83,7 +83,7 @@ pub fn changed(app: &App, path: &str, room: f32, l: &Look) -> El {
 /// A block of an answer with what you can do to it: its menu, and over its corner while the pointer is on it, to keep
 /// it and to copy a picture.
 pub fn held(app: &App, id: &str, turn: &str, drawn: El, part: Part, l: &Look) -> El {
-    let mut on = row().key("held").gap(2.0).padding(2.0).radius(9.0).fill(l.t.bg).border(1.0, l.t.line);
+    let mut on = row().key("held").gap(2.0).padding(2.0).radius(8.0).fill(l.t.bg).border(1.0, l.t.line);
     let mut any = false;
     if let Some(k) = part.keep.clone() {
         any = true;
@@ -119,16 +119,24 @@ pub fn sent(app: &App, a: &serde_json::Value, l: &Look) -> El {
     }
     row()
         .key(format!("sent-{id}"))
-        .h(34.0)
+        .h(32.0)
         .px(12.0)
         .center_y()
-        .radius(10.0)
+        .radius(8.0)
         .fill(l.t.up)
         .child(text(name.to_owned()).font(theme::SMALL).color(l.t.ink).truncate())
 }
 
+/// How much to scale a picture so all of it is in the room there is: up to twice its size, for a small one.
+fn inside([w, h]: [f32; 2], [wide, tall]: [f32; 2]) -> f32 {
+    (wide / w.max(1.0)).min(tall / h.max(1.0)).min(2.0)
+}
+
 /// The one picked, as big as the window lets it be.
-pub fn whole(app: &App, key: &str, _: &Look) -> El {
+pub fn whole(app: &App, key: &str, l: &Look) -> El {
+    let edge = if l.phone { 12.0 } else { 24.0 };
+    // under the window's own buttons, not behind them
+    let top = l.top + super::BAR;
     let c = el()
         .key("whole")
         .role("dialog")
@@ -138,21 +146,38 @@ pub fn whole(app: &App, key: &str, _: &Look) -> El {
         .w_full()
         .h_full()
         .center()
+        .pt(top)
+        .pb(edge)
         .fill(rune::Color::BLACK.alpha(0.82))
         .on_press(|s: &mut App| s.zoom = None);
     match app.pics.get(key) {
         Some(Pic::Here(i)) => c
             .children(app.zoomed().map(|(at, n)| {
                 let say = format!("{} of {n}", at + 1);
-                text(say).key("place").font(theme::ROW).color(rune::Color::WHITE).absolute(24.0, 40.0)
+                text(say).key("place").font(theme::ROW).color(rune::Color::WHITE).absolute(24.0, top - 4.0)
             }))
-            .child(
-                col()
-                    .w_full()
-                    .h_full()
-                    .padding(28.0)
-                    .child(el().grow(1.0).w_full().pixels_fit(i.pixels(), SurfaceFit::Fit).image_menu(rune::ImageMenu::new(i))),
-            ),
+            .child({
+                // all of it in sight, whatever its shape: a phone's screen is as tall as the window lets it be
+                let room = [(l.width - edge * 2.0).max(1.0), (l.height - top - edge).max(1.0)];
+                let [w, h] = i.intrinsic_size().unwrap_or(room);
+                let k = inside([w, h], room);
+                el().key("whole-pic").size(w * k, h * k).pixels_fit(i.pixels(), SurfaceFit::Fit).image_menu(rune::ImageMenu::new(i))
+            }),
         _ => c.child(text("It isn't here").font(theme::ROW).color(rune::Color::WHITE)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inside;
+
+    #[test]
+    fn a_phones_screen_is_whole_in_a_wide_window() {
+        let (w, h) = (1170.0, 2532.0);
+        let k = inside([w, h], [1232.0, 744.0]);
+        assert!((h * k - 744.0).abs() < 0.01 && w * k < 345.0, "{} by {}", w * k, h * k);
+        // a wide one fills the width, and a tiny one isn't blown up to it
+        assert!((inside([2464.0, 700.0], [1232.0, 744.0]) - 0.5).abs() < 0.001);
+        assert!((inside([16.0, 16.0], [1232.0, 744.0]) - 2.0).abs() < 0.001);
     }
 }

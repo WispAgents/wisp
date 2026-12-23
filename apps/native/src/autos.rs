@@ -132,7 +132,7 @@ pub fn slug(x: &str) -> String {
     out.trim_end_matches('-').to_owned()
 }
 
-/// A saved prompt's name: what was typed, with dashes where the wisp takes no space.
+/// A recipe's name: what was typed, with dashes where the wisp takes no space.
 #[must_use]
 pub fn recipe_key(x: &str) -> String {
     let mut out = String::new();
@@ -146,7 +146,7 @@ pub fn recipe_key(x: &str) -> String {
     out.trim_matches(['-', '.']).to_owned()
 }
 
-/// `{version}` and `{audience}`: what a saved prompt asks for, once each.
+/// `{version}` and `{audience}`: what a recipe asks for, once each.
 #[must_use]
 pub fn asks(prompt: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();

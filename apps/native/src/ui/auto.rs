@@ -37,11 +37,11 @@ pub fn asking(app: &App, l: &Look) -> Vec<El> {
             col()
                 .key(format!("asks-{a}"))
                 .w_full()
-                .mt(26.0)
-                .px(18.0)
-                .py(15.0)
+                .mt(24.0)
+                .px(16.0)
+                .py(16.0)
                 .gap(6.0)
-                .radius(14.0)
+                .radius(12.0)
                 .fill(l.t.up)
                 .child(text(format!("{name} wants to start tasks here")).font(theme::STRONG).color(l.t.ink).wrap().w_full())
                 .child(words("code", format!("Allow it only if it shows the code {}", s(p, "code")), theme::ROW, l.t.mut_))
@@ -194,7 +194,7 @@ fn auto(app: &App, l: &Look) -> El {
         rows.push(text("The tests it runs after").font(theme::SMALL_B).color(l.t.mut_).mt(20.0).mb(2.0));
         rows.extend(tests);
     }
-    rows.push(act("auto-reset", "Forget what it learned", l).ml(-9.0).mt(10.0).self_start().on_press(|s: &mut App| {
+    rows.push(act("auto-reset", "Forget what it learned", l).ml(-8.0).mt(8.0).self_start().on_press(|s: &mut App| {
         s.sure("Forget what Auto learned from your tasks?", "It starts again from public benchmarks.", "Forget", |s| {
             s.act("router.reset", json!({}), "Forgotten", &AUTO);
         });
@@ -205,7 +205,7 @@ fn auto(app: &App, l: &Look) -> El {
 /// Each model it may use, how likely it is to do the job, and whether you'd rather or never.
 fn models(app: &App, v: &Value, l: &Look) -> El {
     let arms: Vec<&Value> = v.get("arms").and_then(Value::as_array).into_iter().flatten().collect();
-    let mut c = col().key("arms").w_full().mt(18.0).child(text("Models").font(theme::SMALL_B).color(l.t.mut_).mb(2.0));
+    let mut c = col().key("arms").w_full().mt(16.0).child(text("Models").font(theme::SMALL_B).color(l.t.mut_).mb(2.0));
     let mut seen: Vec<String> = Vec::new();
     for a in arms {
         let rule = format!("{}:{}", s(a, "agent"), s(a, "model"));
@@ -247,7 +247,7 @@ fn models(app: &App, v: &Value, l: &Look) -> El {
             }
             s.auto_set(json!({ "blocked": b, "prefer": p }));
         });
-        c = c.child(line(&key, Some(ic(logo.0, 18.0, logo.1)), &s(a, "label").replace(" \u{b7} ", ", "), &says.join(", "), vec![pick], l));
+        c = c.child(line(&key, Some(ic(logo.0, 20.0, logo.1)), &s(a, "label").replace(" \u{b7} ", ", "), &says.join(", "), vec![pick], l));
     }
     let _ = app;
     c
@@ -268,7 +268,7 @@ fn test_of(app: &App, p: &Value, l: &Look) -> El {
         row()
             .gap(6.0)
             .child(
-                el().w(260.0).h(32.0).px(11.0).center_y().radius(8.0).fill(l.t.up).child(
+                el().w(260.0).h(32.0).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
                     text_input(e, theme::ROW)
                         .single_line()
                         .key(format!("in-{key}"))
@@ -288,7 +288,7 @@ fn test_of(app: &App, p: &Value, l: &Look) -> El {
             tx.focus_when_shown(format!("in-{key}"), true);
         })
     };
-    setting(&format!("test-{id}"), s(p, "name"), "", right, l).min_h(42.0).py(4.0)
+    setting(&format!("test-{id}"), s(p, "name"), "", right, l).min_h(40.0).py(4.0)
 }
 
 fn acp(app: &App, l: &Look) -> El {
@@ -318,7 +318,7 @@ fn theirs(app: &App, a: &Value, l: &Look) -> El {
         None => ("Not tried yet", l.t.mut_),
     };
     let methods: Vec<Value> = t.and_then(|t| t.get("methods")).and_then(Value::as_array).cloned().unwrap_or_default();
-    let mut right = vec![row().gap(7.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(c)).child(note(word, l))];
+    let mut right = vec![row().gap(8.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(c)).child(note(word, l))];
     let out = t.is_some_and(|t| yes(t, "signedOut")) && sign.is_none();
     if out && !methods.is_empty() {
         let (me, n, m) = (id.clone(), name.clone(), methods.clone());
@@ -373,11 +373,11 @@ fn theirs(app: &App, a: &Value, l: &Look) -> El {
         });
     }));
     let logo = crate::logos::of(&id, &l.t).unwrap_or((&icons::CREW, l.t.mut_));
-    let mut out = col().key(format!("of-{id}")).w_full().child(line(&id, Some(ic(logo.0, 22.0, logo.1)), &name, s(a, "line"), right, l));
+    let mut out = col().key(format!("of-{id}")).w_full().child(line(&id, Some(ic(logo.0, 24.0, logo.1)), &name, s(a, "line"), right, l));
     if let Some(g) = a.get("signing").filter(|g| g.is_object()) {
         out = out.child(signing(app, &id, g, l));
     } else if let Some(e) = t.map(|t| s(t, "error")).filter(|e| on && !e.is_empty()) {
-        out = out.child(words("why", e.to_owned(), theme::ROW, l.t.bad).selectable(true).max_lines(4).pl(35.0).pb(8.0));
+        out = out.child(words("why", e.to_owned(), theme::ROW, l.t.bad).selectable(true).max_lines(4).pl(36.0).pb(8.0));
     }
     out
 }
@@ -388,7 +388,7 @@ fn s_or(x: &Value, a: &str, b: &str) -> String {
 
 /// An agent's sign-in under way: its page, its code, and a place for one it gives you.
 fn signing(app: &App, id: &str, g: &Value, l: &Look) -> El {
-    let mut c = col().key("signing").w_full().pl(35.0).pb(12.0).gap(8.0);
+    let mut c = col().key("signing").w_full().pl(36.0).pb(12.0).gap(8.0);
     let bad = s(g, "error");
     if !bad.is_empty() {
         c = c.child(words("bad", bad.to_owned(), theme::ROW, l.t.bad).selectable(true));
@@ -396,7 +396,7 @@ fn signing(app: &App, id: &str, g: &Value, l: &Look) -> El {
     if !yes(g, "live") {
         return c;
     }
-    let mut r = row().gap(10.0).center_y();
+    let mut r = row().gap(8.0).center_y();
     let link = s(g, "link").to_owned();
     if link.is_empty() {
         r = r.child(super::ring(12.0, l)).child(note("Waiting for it", l));
@@ -414,7 +414,7 @@ fn signing(app: &App, id: &str, g: &Value, l: &Look) -> El {
         let e = app.typing.get(&key).unwrap_or(&none);
         let (k, me) = (key.clone(), id.to_owned());
         c = c.child(
-            el().w(300.0).h(34.0).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
+            el().w(300.0).h(32.0).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
                 text_input(e, theme::ROW)
                     .single_line()
                     .key(format!("in-{key}"))
@@ -459,7 +459,7 @@ pub fn registry(app: &App, l: &Look) -> El {
     if let Some(e) = v.get("error").and_then(Value::as_str) {
         c = c.child(quiet(e, l));
     }
-    let find = el().w_full().h(36.0).px(12.0).center_y().radius(8.0).fill(l.t.up).shrink_by(0.0).child(
+    let find = el().w_full().h(32.0).px(12.0).center_y().radius(8.0).fill(l.t.up).shrink_by(0.0).child(
         text_input(&app.pop_q, theme::ROW)
             .single_line()
             .key("registry-q")
@@ -474,7 +474,7 @@ pub fn registry(app: &App, l: &Look) -> El {
         .gap(8.0)
         .center_y()
         .shrink_by(0.0)
-        .child(act("own", "Add one by its command", l).ml(-9.0).on_press(|s: &mut App, tx: &mut rune::Tx| {
+        .child(act("own", "Add one by its command", l).ml(-8.0).on_press(|s: &mut App, tx: &mut rune::Tx| {
             s.card = None;
             s.acp_command(tx);
         }))
@@ -522,6 +522,6 @@ fn chrome(app: &App, l: &Look) -> El {
     if rows.is_empty() {
         rows.push(quiet("No browser paired yet: press the wisp icon in Chrome.", l));
     }
-    let get = act("store", "Get it for Chrome", l).mr(-9.0).on_press(|s: &mut App| s.visit = Some(STORE.to_owned()));
+    let get = act("store", "Get it for Chrome", l).mr(-8.0).on_press(|s: &mut App| s.visit = Some(STORE.to_owned()));
     part("wisp for Chrome", vec![get], rows, l)
 }

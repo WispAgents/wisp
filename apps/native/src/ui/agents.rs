@@ -16,7 +16,7 @@ fn dot(c: rune::Color) -> El {
 
 /// A word for where it stands, its colour in front.
 fn stand(word: &str, c: rune::Color, l: &Look) -> El {
-    row().gap(7.0).center_y().child(dot(c)).child(text(word.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap())
+    row().gap(8.0).center_y().child(dot(c)).child(text(word.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap())
 }
 
 pub fn view(app: &App, l: &Look) -> Vec<El> {
@@ -47,14 +47,14 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     }
     let all = (old.len() > 1)
         .then(|| act("update-all", &format!("Update all {}", old.len()), l).on_press(move |s: &mut App| s.update_agents(&old)));
-    let look = act("recheck", "Look again", l).mr(-9.0).on_press(|s: &mut App| {
+    let look = act("recheck", "Look again", l).mr(-8.0).on_press(|s: &mut App| {
         s.say("Looking".to_owned());
         s.act("accounts.recheck", Value::Null, "Looked again", &["accounts", "agents"]);
     });
     if rows.is_empty() {
         rows.push(quiet("None yet. Install one below.", l));
     }
-    let mut out = vec![part("On this computer", all.into_iter().chain([look]).collect(), rows, l).mt(14.0)];
+    let mut out = vec![part("On this computer", all.into_iter().chain([look]).collect(), rows, l).mt(12.0)];
     if !rest.is_empty() {
         out.push(part("Not installed", Vec::new(), rest.into_iter().map(|a| missing(a, l)).collect(), l));
     }
@@ -78,7 +78,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
             Vec::new(),
             vec![line(
                 "gh",
-                Some(ic(&icons::BRANCH, 22.0, l.t.mut_)),
+                Some(ic(&icons::BRANCH, 24.0, l.t.mut_)),
                 "GitHub",
                 "Pushes branches and opens pull requests, through the gh command",
                 right,
@@ -141,7 +141,7 @@ fn agent(app: &App, a: &Value, l: &Look) -> El {
         icon_button(&at.clone(), &icons::MORE, &format!("More for {name}"), l)
             .on_press(move |s: &mut App, tx: &mut rune::Tx| s.agent_menu(&me, &called, &at, tx)),
     );
-    let mut c = col().key(format!("of-{id}")).w_full().child(line(&id, Some(ic(logo.0, 22.0, logo.1)), &name, &says, right, l));
+    let mut c = col().key(format!("of-{id}")).w_full().child(line(&id, Some(ic(logo.0, 24.0, logo.1)), &name, &says, right, l));
     if accounts.len() > 1 {
         for (i, x) in accounts.iter().enumerate() {
             c = c.child(account(&id, i, x, l));
@@ -155,7 +155,7 @@ fn agent(app: &App, a: &Value, l: &Look) -> El {
             row()
                 .key("changed")
                 .w_full()
-                .pl(35.0)
+                .pl(36.0)
                 .pb(8.0)
                 .gap(8.0)
                 .center_y()
@@ -201,7 +201,7 @@ fn account(agent: &str, i: usize, x: &Value, l: &Look) -> El {
         icon_button(&at.clone(), &icons::MORE, "More for this account", l)
             .on_press(move |s: &mut App, tx: &mut rune::Tx| s.account_menu(&me, &x2, &at, tx)),
     );
-    row().w_full().pl(35.0).child(line(&format!("{agent}-{i}"), None, s(x, "label"), &says, right, l).grow(1.0).min_w(0.0))
+    row().w_full().pl(36.0).child(line(&format!("{agent}-{i}"), None, s(x, "label"), &says, right, l).grow(1.0).min_w(0.0))
 }
 
 /// How to get an agent that isn't here: wisp installs it, or you run its maker's command.
@@ -225,10 +225,10 @@ pub fn to_get(a: &Value, l: &Look) -> El {
         .key(s(a, "id").to_owned())
         .w_full()
         .min_h(44.0)
-        .px(10.0)
-        .gap(10.0)
+        .px(12.0)
+        .gap(8.0)
         .center_y()
-        .child(ic(logo.0, 18.0, logo.1))
+        .child(ic(logo.0, 20.0, logo.1))
         .child(text(s(a, "name").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
         .children(get(a, l))
 }
@@ -243,7 +243,7 @@ fn missing(a: &Value, l: &Look) -> El {
             let _ = tx.open_url(&url);
         }));
     }
-    line(s(a, "id"), Some(ic(logo.0, 22.0, logo.1).opacity(0.55)), s(a, "name"), &tip, right, l)
+    line(s(a, "id"), Some(ic(logo.0, 24.0, logo.1).opacity(0.55)), s(a, "name"), &tip, right, l)
 }
 
 fn step(n: usize, what: &str, c: El, l: &Look) -> El {
@@ -253,7 +253,7 @@ fn step(n: usize, what: &str, c: El, l: &Look) -> El {
         .items_start()
         .child(
             el().size(22.0, 22.0)
-                .radius(11.0)
+                .radius(12.0)
                 .fill(l.t.up)
                 .center()
                 .shrink_by(0.0)
@@ -268,12 +268,12 @@ pub fn login(app: &App, who: &crate::accounts::Login, l: &Look) -> El {
     let v = app.got("login");
     let (url, code) = (s(v, "url").to_owned(), s(v, "code").to_owned());
     let state = s(v, "state");
-    let mut c = col().w_full().gap(18.0);
+    let mut c = col().w_full().gap(16.0);
     match state {
         "done" => {
             c = c.child(
                 row()
-                    .gap(9.0)
+                    .gap(8.0)
                     .center_y()
                     .child(ic(&icons::CHECK, 16.0, l.t.fin))
                     .child(text("Signed in").font(theme::STRONG).color(l.t.ink)),
@@ -285,7 +285,7 @@ pub fn login(app: &App, who: &crate::accounts::Login, l: &Look) -> El {
         }
         _ if url.is_empty() => {
             c = c.child(
-                row().gap(10.0).center_y().child(super::ring(13.0, l)).child(text("Starting the sign-in").font(theme::ROW).color(l.t.mut_)),
+                row().gap(8.0).center_y().child(super::ring(13.0, l)).child(text("Starting the sign-in").font(theme::ROW).color(l.t.mut_)),
             );
         }
         _ => {
@@ -314,7 +314,7 @@ pub fn login(app: &App, who: &crate::accounts::Login, l: &Look) -> El {
                     .gap(8.0)
                     .center_y()
                     .child(
-                        el().grow(1.0).min_w(0.0).h(34.0).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
+                        el().grow(1.0).min_w(0.0).h(32.0).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
                             text_input(e, theme::ROW)
                                 .single_line()
                                 .key("login-in")
@@ -330,7 +330,7 @@ pub fn login(app: &App, who: &crate::accounts::Login, l: &Look) -> El {
                 c = c.child(step(2, "Bring back the code it shows you.", b, l));
             }
             let wait = if v.get("checking") == Some(&Value::Bool(true)) { "Checking the code" } else { "Waiting for you there" };
-            c = c.child(row().gap(10.0).center_y().child(super::ring(12.0, l)).child(text(wait).font(theme::ROW).color(l.t.mut_)));
+            c = c.child(row().gap(8.0).center_y().child(super::ring(12.0, l)).child(text(wait).font(theme::ROW).color(l.t.mut_)));
         }
     }
     let over = matches!(state, "done" | "failed" | "cancelled");
@@ -379,11 +379,11 @@ pub fn keys(app: &App, of: &(String, String), l: &Look) -> El {
     }
     let url = s(v, "url").to_owned();
     if !url.is_empty() {
-        c = c.child(act("where", "Get a key", l).ml(-9.0).on_press(move |_: &mut App, tx: &mut rune::Tx| {
+        c = c.child(act("where", "Get a key", l).ml(-8.0).on_press(move |_: &mut App, tx: &mut rune::Tx| {
             let _ = tx.open_url(&url);
         }));
     }
     let c =
-        c.child(row().w_full().justify_end().mt(10.0).child(button("keys-end", "Done", false, l).on_press(|s: &mut App| s.keys_of = None)));
+        c.child(row().w_full().justify_end().mt(8.0).child(button("keys-end", "Done", false, l).on_press(|s: &mut App| s.keys_of = None)));
     super::desk::card(&format!("{name} keys"), 520.0, c, |s| s.keys_of = None, l)
 }

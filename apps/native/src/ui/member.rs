@@ -23,12 +23,12 @@ fn all<'a>(m: &'a Value, k: &str) -> &'a [Value] {
 
 /// A part of the panel: its name, what adds to it, and what's in it.
 fn part(id: &str, title: &str, add: Option<(&'static str, &str, Press)>, rows: Vec<El>, l: &Look) -> El {
-    let mut top = row().w_full().h(30.0).center_y().child(text(title.to_owned()).font(theme::SMALL_B).color(l.t.mut_).grow(1.0));
+    let mut top = row().w_full().h(28.0).center_y().child(text(title.to_owned()).font(theme::SMALL_B).color(l.t.mut_).grow(1.0));
     if let Some((key, name, does)) = add {
         let of = id.to_owned();
-        top = top.child(act(key, name, l).mr(-9.0).on_press(move |s: &mut App, tx: &mut Tx| does(s, &of, tx)));
+        top = top.child(act(key, name, l).mr(-8.0).on_press(move |s: &mut App, tx: &mut Tx| does(s, &of, tx)));
     }
-    col().key(title.to_owned()).w_full().mt(18.0).child(top).children(rows)
+    col().key(title.to_owned()).w_full().mt(16.0).child(top).children(rows)
 }
 
 fn say(x: &str, none: &str, l: &Look) -> El {
@@ -71,13 +71,13 @@ pub fn about(app: &App, m: &Value, w: f32, l: &Look) -> El {
         .h(52.0)
         .pl(20.0)
         .pr(12.0)
-        .pt(10.0)
+        .pt(8.0)
         .center_y()
         .child(text(format!("About {}", s(m, "name"))).font(theme::HEAD).color(l.t.ink).grow(1.0).truncate())
         .child(act("member-share", "Share", l).on_press(move |s: &mut App, tx: &mut Tx| s.give_away(std::slice::from_ref(&share), tx)))
         .child(act("member-edit", "Edit", l).on_press(move |s: &mut App, tx: &mut Tx| s.edit_member(&of, tx)))
         .child(icon_button("about-close", &icons::X, "Close", l).on_press(|s: &mut App| s.about = false));
-    let c = col().w_full().px(20.0).pb(28.0).child(facts(app, m, l)).children(lists(app, m, &id, l));
+    let c = col().w_full().px(20.0).pb(24.0).child(facts(app, m, l)).children(lists(app, m, &id, l));
     row().key("about-panel").w(w).h_full().shrink_by(0.0).child(el().w(1.0).h_full().fill(l.t.line)).child(
         col()
             .grow(1.0)
@@ -107,7 +107,7 @@ fn facts(app: &App, m: &Value, l: &Look) -> El {
         row()
             .w_full()
             .gap(12.0)
-            .py(5.0)
+            .py(4.0)
             .items_start()
             .child(text(k.to_owned()).font(theme::ROW).color(l.t.mut_).w(108.0).shrink_by(0.0))
             .child(text(v).font(theme::ROW).color(l.t.ink).wrap().grow(1.0).min_w(0.0))
@@ -215,9 +215,9 @@ fn known(id: &str, i: usize, k: &Value, l: &Look) -> El {
         .label(s(k, "name").to_owned())
         .focusable(true)
         .w_full()
-        .min_h(42.0)
-        .px(10.0)
-        .mx(-10.0)
+        .min_h(40.0)
+        .px(12.0)
+        .mx(-12.0)
         .center_y()
         .radius(8.0)
         .hover_fill(l.t.hov)
@@ -248,7 +248,7 @@ fn offer(app: &App, id: &str, name: &str, o: &Value, l: &Look) -> El {
             .key(format!("offer-{i}"))
             .w_full()
             .min_h(40.0)
-            .gap(10.0)
+            .gap(8.0)
             .center_y()
             .child(super::settings::switch(&format!("offer-on-{i}"), s(f, "name"), on, l).on_press(move |s: &mut App| {
                 if !s.untick.remove(&key) {
@@ -272,7 +272,7 @@ fn offer(app: &App, id: &str, name: &str, o: &Value, l: &Look) -> El {
         .w_full()
         .mt(24.0)
         .px(16.0)
-        .py(14.0)
+        .py(12.0)
         .gap(6.0)
         .radius(12.0)
         .fill(l.t.up)
@@ -307,7 +307,7 @@ pub fn make_over(app: &App, l: &Look) -> El {
                 .focusable(true)
                 .size(42.0, 42.0)
                 .center()
-                .radius(10.0)
+                .radius(8.0)
                 .hover_fill(l.t.hov);
             if v == on {
                 tile = tile.fill(l.t.up).border(1.0, l.t.mut_);
@@ -331,7 +331,7 @@ pub fn make_over(app: &App, l: &Look) -> El {
         .w_full()
         .gap(8.0)
         .center_y()
-        .child(act("face-any", "Surprise me", l).ml(-9.0).on_press(|s: &mut App| {
+        .child(act("face-any", "Surprise me", l).ml(-8.0).on_press(|s: &mut App| {
             if let Some((_, code)) = &mut s.making {
                 *code = spirit::roll(&format!("{code}{}", crate::state::now_ms()));
             }
@@ -349,7 +349,7 @@ pub fn record(app: &App, l: &Look) -> El {
         s.record_days = v.parse().unwrap_or(30);
         s.read_record();
     });
-    let mut c = col().key("record").w_full().gap(4.0).child(row().mb(10.0).child(pick));
+    let mut c = col().key("record").w_full().gap(4.0).child(row().mb(8.0).child(pick));
     if let Some(say) = app.unread("record") {
         return c.child(quiet(&say, l));
     }
@@ -413,10 +413,10 @@ fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
         .w_full()
         .px(12.0)
         .mx(-12.0)
-        .py(9.0)
+        .py(8.0)
         .gap(12.0)
         .center_y()
-        .radius(10.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .child(face(m, 30.0))
         .child(
@@ -426,7 +426,7 @@ fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
                 .child(text(s(m, "name").to_owned()).font(theme::ROW_B).color(l.t.ink))
                 .child(text(say.join(", ")).font(theme::ROW).color(l.t.mut_).truncate()),
         )
-        .child(col().items_end().gap(5.0).child(text(spent).font(theme::ROW).color(l.t.mut_).nowrap()).child(
+        .child(col().items_end().gap(4.0).child(text(spent).font(theme::ROW).color(l.t.mut_).nowrap()).child(
             el().w(120.0).h(4.0).radius(2.0).fill(l.t.line).child(el().w_frac(part.clamp(0.02, 1.0)).h(4.0).radius(2.0).fill(l.t.mut_)),
         ))
         .child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
@@ -435,7 +435,7 @@ fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
     if !open {
         return c;
     }
-    let mut inside = col().w_full().pl(42.0).pb(12.0).gap(2.0);
+    let mut inside = col().w_full().pl(44.0).pb(12.0).gap(2.0);
     for (k, v) in x.get("byKind").and_then(Value::as_object).into_iter().flatten() {
         let name = kind_of_job(k);
         inside = inside.child(row().w_full().h(28.0).center_y().child(text(name).font(theme::ROW).color(l.t.ink).grow(1.0)).child(
@@ -456,9 +456,9 @@ fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
                 .focusable(true)
                 .w_full()
                 .h(32.0)
-                .px(10.0)
-                .mx(-10.0)
-                .gap(10.0)
+                .px(12.0)
+                .mx(-12.0)
+                .gap(8.0)
                 .center_y()
                 .radius(8.0)
                 .hover_fill(l.t.up)

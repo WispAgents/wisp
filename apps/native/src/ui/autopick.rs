@@ -109,7 +109,7 @@ impl App {
 }
 
 pub fn view(app: &App, l: &Look) -> El {
-    let c = col().w_full().px(10.0).py(8.0).gap(6.0);
+    let c = col().w_full().px(12.0).py(8.0).gap(6.0);
     let v = app.got("auto-pick");
     let say = |k, w: String, f, ink| words(k, w, f, ink);
     let Some(p) = v.get("pick").filter(|p| p.is_object()) else {
@@ -127,11 +127,11 @@ pub fn view(app: &App, l: &Look) -> El {
     let mark = logo(p);
     let mut c = c
         .child(text("For this it would run").font(theme::SMALL_B).color(l.t.mut_))
-        .child(row().w_full().gap(9.0).center_y().child(ic(mark.0, 17.0, mark.1)).child(text(name(p)).font(theme::ROW_B).color(l.t.ink)))
+        .child(row().w_full().gap(8.0).center_y().child(ic(mark.0, 16.0, mark.1)).child(text(name(p)).font(theme::ROW_B).color(l.t.ink)))
         .child(say("auto-why", lines, theme::ROW, l.t.mut_));
     let list = others(v);
     if !list.is_empty() {
-        c = c.child(text("Or run").font(theme::SMALL_B).color(l.t.mut_).mt(10.0));
+        c = c.child(text("Or run").font(theme::SMALL_B).color(l.t.mut_).mt(8.0));
     }
     for (x, best) in list {
         let m = logo(x);
@@ -147,7 +147,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .min_h(if l.phone { 44.0 } else { 32.0 })
                 .px(8.0)
                 .mx(-8.0)
-                .gap(9.0)
+                .gap(8.0)
                 .center_y()
                 .radius(8.0)
                 .hover_fill(l.t.hov)
@@ -170,7 +170,7 @@ pub fn view(app: &App, l: &Look) -> El {
     let (rule, label, what) = (format!("{}:{}@{}", s(p, "agent"), s(p, "model"), s(v, "type")), name(p), kind(s(v, "type")));
     c.child(
         super::desk::act("never", &format!("Never {label} for {what}"), l)
-            .ml(-9.0)
+            .ml(-8.0)
             .mt(6.0)
             .on_press(move |s: &mut App| s.never_auto(rule.clone(), &label, &what)),
     )

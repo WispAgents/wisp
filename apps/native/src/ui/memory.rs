@@ -152,7 +152,7 @@ fn one(app: &App, list: &List, i: usize, x: &str, l: &Look) -> El {
         return row()
             .key(format!("w-{i}"))
             .w_full()
-            .py(5.0)
+            .py(4.0)
             .gap(6.0)
             .items_start()
             .child(input(app, &key, "Change it", l, move |s| s.learned_typed(&a, Some(i))))
@@ -171,7 +171,7 @@ fn one(app: &App, list: &List, i: usize, x: &str, l: &Look) -> El {
         .py(8.0)
         .gap(12.0)
         .items_start()
-        .radius(10.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .child(
             text(x.to_owned())
@@ -191,7 +191,7 @@ fn one(app: &App, list: &List, i: usize, x: &str, l: &Look) -> El {
                     tx.focus_when_shown(format!("in-{k}"), false);
                 }),
         )
-        .child(icon_button("off", &icons::X, "Forget it", l).my(-5.0).group_opacity(0.0, 1.0).on_press(move |s: &mut App| {
+        .child(icon_button("off", &icons::X, "Forget it", l).my(-4.0).group_opacity(0.0, 1.0).on_press(move |s: &mut App| {
             let mut items = words_of(s, &a);
             let Some(at) = items.iter().position(|x| *x == off) else { return };
             let was = items.clone();
@@ -214,8 +214,8 @@ fn add(app: &App, list: &List, hint: &'static str, l: &Look) -> El {
             .role("button")
             .label(hint)
             .focusable(true)
-            .h(36.0)
-            .gap(10.0)
+            .h(32.0)
+            .gap(8.0)
             .center_y()
             .child(ic(&icons::PLUS, 14.0, l.t.mut_))
             .child(text(hint).font(theme::ROW).color(l.t.mut_).nowrap())
@@ -228,7 +228,7 @@ fn add(app: &App, list: &List, hint: &'static str, l: &Look) -> El {
     row()
         .key("add-in")
         .w_full()
-        .py(5.0)
+        .py(4.0)
         .gap(6.0)
         .items_start()
         .child(input(app, &key, hint, l, move |s| s.learned_typed(&a, None)))
@@ -258,7 +258,7 @@ fn retro(r: &Value, l: &Look) -> El {
         .py(8.0)
         .gap(16.0)
         .items_start()
-        .radius(10.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .child(
             col()

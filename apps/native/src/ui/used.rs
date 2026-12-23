@@ -52,18 +52,18 @@ pub fn nearly(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
         row()
             .key("full")
             .w_full()
-            .min_h(34.0)
+            .min_h(32.0)
             .pl(16.0)
             .pr(4.0)
-            .gap(10.0)
+            .gap(8.0)
             .center_y()
-            .child(ic(&icons::CLOCK, 15.0, l.t.mut_))
+            .child(ic(&icons::CLOCK, 16.0, l.t.mut_))
             .child(
                 text(format!("Its context is {} full", pct(p)))
                     .key("full-what")
                     .role("button")
                     .focusable(true)
-                    .py(7.0)
+                    .py(8.0)
                     .font(theme::ROW)
                     .color(l.t.ink)
                     .grow(1.0)
@@ -101,7 +101,7 @@ fn one(k: String, a: &str, b: String, z: String, l: &Look) -> El {
     row()
         .key(k)
         .w_full()
-        .min_h(30.0)
+        .min_h(28.0)
         .gap(12.0)
         .center_y()
         .child(text(a.to_owned()).font(theme::ROW).color(l.t.ink).shrink().min_w(0.0).truncate())
@@ -119,10 +119,10 @@ pub fn view(app: &App, l: &Look) -> El {
     let mut body = col().key("used").w_full();
     if let Some((has, of, p)) = share(t) {
         let says = format!("Its context holds {} of {} tokens, {}", much(has), much(of), pct(p));
-        body = body.child(words("holds", says, theme::BODY, l.t.ink).mb(10.0)).child(meter(narrow(p), l));
+        body = body.child(words("holds", says, theme::BODY, l.t.ink).mb(8.0)).child(meter(narrow(p), l));
         if s(t, "state") != "running" {
             let me = id.clone();
-            body = body.child(act("compact", "Compact now", l).ml(-9.0).mt(6.0).self_start().on_press(move |s: &mut App| {
+            body = body.child(act("compact", "Compact now", l).ml(-8.0).mt(6.0).self_start().on_press(move |s: &mut App| {
                 s.card = None;
                 s.compact(&me);
             }));
@@ -154,7 +154,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .focusable(true)
                 .px(8.0)
                 .mx(-8.0)
-                .radius(7.0)
+                .radius(8.0)
                 .hover_fill(l.t.up)
                 .on_press(move |s: &mut App| {
                     s.card = None;
@@ -178,8 +178,8 @@ pub fn view(app: &App, l: &Look) -> El {
                 row()
                     .key("cheaper")
                     .w_full()
-                    .mt(10.0)
-                    .gap(14.0)
+                    .mt(8.0)
+                    .gap(12.0)
                     .center_y()
                     .child(
                         words("cheaper-says", "Haiku costs less. It would be for every Claude Code task.", theme::SMALL, l.t.mut_)

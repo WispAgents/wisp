@@ -54,7 +54,6 @@ impl Held {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Do {
     New,
-    Home,
     Down,
     Up,
     Side,
@@ -91,9 +90,8 @@ const fn k(what: Do, id: &'static str, name: &'static str, key: &'static str, ta
     Known { what, id, name, key, task }
 }
 
-pub const KNOWN: [Known; 23] = [
+pub const KNOWN: [Known; 22] = [
     k(Do::New, "new", "New task", "n", false),
-    k(Do::Home, "home", "Home", "h", false),
     k(Do::Down, "down", "Next task", "j", false),
     k(Do::Up, "up", "Previous task", "k", false),
     k(Do::Side, "side", "Show or hide the sidebar", "[", false),
@@ -117,9 +115,13 @@ pub const KNOWN: [Known; 23] = [
     k(Do::Fold, "fold", "Fold what's open in it", "c", true),
 ];
 
+/// The two the sidebar shows, one way: they work while you type too, and a letter of your own still does.
+pub const NEW: &str = "\u{2318}N";
+pub const SEARCH: &str = "\u{2318}K";
+
 /// The ones that are always the same.
-pub const FIXED: [(&str, &str); 18] = [
-    ("Search everything", "\u{2318}K"),
+pub const FIXED: [(&str, &str); 17] = [
+    ("Search everything", SEARCH),
     ("Find in a task", "\u{2318}F"),
     ("Find or replace in its files", "\u{21e7}\u{2318}F"),
     ("Start in another project", "\u{2318}P"),
@@ -127,8 +129,7 @@ pub const FIXED: [(&str, &str); 18] = [
     ("Pick an answer it offers", "1 to 9"),
     ("Move a task up or down", "\u{2325}\u{2191} \u{2325}\u{2193}"),
     ("Delete a task", "\u{232b}"),
-    ("Home", "\u{2318}1"),
-    ("New task, while you type too", "\u{2318}N"),
+    ("New task, while you type too", NEW),
     ("The sidebar, while you type too", "\u{2318}B"),
     ("Larger, smaller", "\u{2318}+ \u{2318}\u{2212}"),
     ("The size it came with", "\u{2318}0"),
@@ -357,7 +358,6 @@ impl App {
                 self.go(Page::New);
                 tx.focus("prompt", false);
             }
-            (Do::Home, _) => self.go(Page::Home),
             (Do::Down, _) => self.step(1),
             (Do::Up, _) => self.step(-1),
             (Do::Side, _) => self.toggle_side(),
@@ -419,7 +419,7 @@ mod tests {
         let mut mine = BTreeMap::from([("settle".to_owned(), "x".to_owned())]);
         assert_eq!(does(&mine, "x").map(|k| k.what), Some(Do::Settle));
         assert!(does(&mine, "e").is_none());
-        mine.insert("home".to_owned(), String::new());
-        assert!(does(&mine, "h").is_none());
+        mine.insert("side".to_owned(), String::new());
+        assert!(does(&mine, "[").is_none());
     }
 }

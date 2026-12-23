@@ -69,7 +69,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     let t = app.task(id).unwrap_or(&Value::Null);
     // a helper reads its lead's
     let lead = !s(t, "parentId").is_empty();
-    let mut c = col().key("notes").w_full().px(24.0).pt(10.0).pb(30.0).gap(22.0);
+    let mut c = col().key("notes").w_full().px(24.0).pt(8.0).pb(32.0).gap(20.0);
     if let Some(x) = health(id, &o.thread_health(), s(t, "state") == "running" || lead, l) {
         c = c.child(x);
     }
@@ -97,7 +97,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
             let id = id.to_owned();
             act(&format!("add-{}", p.0), &format!("+ {}", p.1), l).on_press(move |s: &mut App, tx: &mut Tx| s.write_note(&id, p, "", tx))
         });
-        c = c.child(row().key("adds").w_full().ml(-9.0).flex_wrap().gap(2.0).children(adds.collect::<Vec<_>>()));
+        c = c.child(row().key("adds").w_full().ml(-8.0).flex_wrap().gap(2.0).children(adds.collect::<Vec<_>>()));
     }
     col().key("notes-scroll").w_full().grow(1.0).min_h(0.0).scroll(rune::ScrollSpec::default()).child(c.children(kept(o, l)))
 }
@@ -200,10 +200,10 @@ fn kept(o: &Transcript, l: &Look) -> Option<El> {
                 if s(a, "why").is_empty() { "Not checked".to_owned() } else { format!("Not checked. {}", s(a, "why")) },
             ),
         };
-        let mut c = col().key(format!("kept-{i}")).w_full().gap(3.0).child(
+        let mut c = col().key(format!("kept-{i}")).w_full().gap(4.0).child(
             row()
                 .w_full()
-                .gap(9.0)
+                .gap(8.0)
                 .center_y()
                 .child(mark)
                 .child(text(says).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).wrap())
@@ -218,10 +218,10 @@ fn kept(o: &Transcript, l: &Look) -> Option<El> {
                     theme::SMALL,
                     l.t.mut_,
                 )
-                .pl(23.0),
+                .pl(24.0),
             );
             c = c.children(
-                lost.iter().map(|x| text((*x).to_owned()).font(theme::ROW).color(l.t.ink).wrap().w_full().pl(23.0)).collect::<Vec<_>>(),
+                lost.iter().map(|x| text((*x).to_owned()).font(theme::ROW).color(l.t.ink).wrap().w_full().pl(24.0)).collect::<Vec<_>>(),
             );
         }
         c
@@ -230,7 +230,7 @@ fn kept(o: &Transcript, l: &Look) -> Option<El> {
         col()
             .key("kept")
             .w_full()
-            .gap(10.0)
+            .gap(8.0)
             .child(text("When it was shortened").font(theme::ROW_B).color(l.t.ink))
             .children(rows.collect::<Vec<_>>()),
     )

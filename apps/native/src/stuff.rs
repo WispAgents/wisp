@@ -312,7 +312,11 @@ impl App {
                 self.zoom = Some(key);
             }
             _ if texty(&it) => self.read_thing(&it),
-            // a video, a PDF: the browser plays or shows it
+            "video" => {
+                let url = self.link.address(&file_of(&it));
+                self.watch_film(&url, s(&it, "title"));
+            }
+            // a PDF: the browser shows it
             _ => self.visit = Some(self.link.address(&file_of(&it))),
         }
     }

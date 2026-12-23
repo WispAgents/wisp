@@ -63,11 +63,11 @@ pub fn repo(app: &App, project: &str, l: &Look) -> El {
     let find = row()
         .key("repo-find")
         .w_full()
-        .h(36.0)
+        .h(32.0)
         .px(12.0)
-        .gap(9.0)
+        .gap(8.0)
         .center_y()
-        .radius(9.0)
+        .radius(8.0)
         .fill(l.t.up)
         .mb(12.0)
         .child(ic(&icons::SEARCH, 14.0, l.t.mut_))
@@ -118,11 +118,11 @@ fn one(app: &App, project: &str, t: &Value, l: &Look) -> El {
         .label(s(t, "title").to_owned())
         .focusable(true)
         .px(12.0)
-        .py(9.0)
+        .py(8.0)
         .mx(-12.0)
-        .gap(13.0)
+        .gap(12.0)
         .center_y()
-        .radius(10.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .child(
             col()
@@ -139,7 +139,7 @@ fn one(app: &App, project: &str, t: &Value, l: &Look) -> El {
 #[must_use]
 pub fn report(app: &App, project: &str, id: &str, l: &Look) -> El {
     let (a, b, me) = (project.to_owned(), project.to_owned(), id.to_owned());
-    let back = act("repo-back", "All of them", l).ml(-9.0).on_press(move |s: &mut App| s.go(Page::Repo(a.clone())));
+    let back = act("repo-back", "All of them", l).ml(-8.0).on_press(move |s: &mut App| s.go(Page::Repo(a.clone())));
     let mut c = col().w_full().pt(6.0).child(back.self_start());
     if let Some(say) = app.unread("report") {
         c = c.child(quiet(&say, l).mt(16.0));
@@ -162,7 +162,7 @@ pub fn report(app: &App, project: &str, id: &str, l: &Look) -> El {
             super::task::prose("report", s(v, "report"), false, l)
         });
         let mut foot =
-            row().mt(26.0).gap(8.0).child(button("resume", "Go on from here", true, l).on_press(move |s: &mut App| s.go_on_from(&b)));
+            row().mt(24.0).gap(8.0).child(button("resume", "Go on from here", true, l).on_press(move |s: &mut App| s.go_on_from(&b)));
         if app.task(&me).is_some() {
             foot = foot.child(button("own", "Open the task", false, l).on_press(move |s: &mut App| s.go(Page::Task(me.clone()))));
         }

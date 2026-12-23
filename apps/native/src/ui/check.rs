@@ -49,13 +49,13 @@ pub fn view(app: &App, l: &Look) -> El {
         "impossible" => (ic(&icons::X, 16.0, l.t.bad), "It can't be done"),
         v => (ic(&icons::X, 16.0, l.t.ask), verdict(v)),
     };
-    c = c.child(row().gap(10.0).center_y().child(mark).child(text(says).font(theme::STRONG).color(l.t.ink)));
+    c = c.child(row().gap(8.0).center_y().child(mark).child(text(says).font(theme::STRONG).color(l.t.ink)));
     let why = if s(&r, "why").is_empty() && !s(&r, "end").is_empty() { ended(s(&r, "end")) } else { s(&r, "why") };
     if !why.is_empty() {
         c = c.child(words("why", why, theme::BODY, l.t.ink).selectable(true));
     }
     let part = |name: &str, inner: Vec<El>| {
-        col().key(name.to_owned()).w_full().gap(5.0).child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_)).children(inner)
+        col().key(name.to_owned()).w_full().gap(4.0).child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_)).children(inner)
     };
     let line = |i: usize, x: &str| text(x.to_owned()).key(format!("l{i}")).font(theme::ROW).color(l.t.ink).wrap().w_full().selectable(true);
     if !s(&r, "next").is_empty() {

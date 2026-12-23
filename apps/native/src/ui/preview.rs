@@ -23,12 +23,12 @@ const SIZES: [(&str, (u64, u64)); 5] = [
 
 pub fn view(app: &App, l: &Look) -> El {
     let p = &app.preview;
-    let body = col().key("preview").grow(1.0).min_h(0.0).w_full().px(20.0).pb(16.0).gap(10.0);
+    let body = col().key("preview").grow(1.0).min_h(0.0).w_full().px(20.0).pb(16.0).gap(8.0);
     if app.device_on() {
         return body.child(super::device::bar(app, l)).child(super::device::screen(app, l));
     }
     if p.port.is_none() {
-        let target = app.can_devices(&p.task).then(|| row().w_full().h(36.0).center_y().child(super::device::target(app, l)));
+        let target = app.can_devices(&p.task).then(|| row().w_full().h(32.0).center_y().child(super::device::target(app, l)));
         return body.children(target).child(before(app, l));
     }
     let page = match (p.look, &app.web) {
@@ -59,7 +59,7 @@ fn bar(app: &App, l: &Look) -> El {
         .min_w(0.0)
         .on_edit(|s: &mut App| &mut s.preview.address)
         .on_submit(|s: &mut App, _: &mut Tx| s.go_to());
-    let mut r = row().key("page-bar").w_full().h(36.0).gap(4.0).center_y();
+    let mut r = row().key("page-bar").w_full().h(32.0).gap(4.0).center_y();
     if app.can_devices(&p.task) {
         r = r.child(super::device::target(app, l).mr(6.0));
     }
@@ -223,7 +223,7 @@ pub fn tools(app: &App, l: &Look) -> El {
         return super::pressable("point", "Point", false, l)
             .shrink_by(0.0)
             .ml(4.0)
-            .child(super::ic(&icons::POINTER, 15.0, l.t.ink))
+            .child(super::ic(&icons::POINTER, 16.0, l.t.ink))
             .child(text("Point").font(theme::ROW_B).color(l.t.ink).nowrap())
             .help("Point at something and say what should change")
             .on_press(|s: &mut App| s.point());
@@ -261,7 +261,7 @@ fn log(app: &App, l: &Look) -> El {
     let pick = [("all".to_owned(), "Everything".to_owned()), ("bad".to_owned(), "Errors only".to_owned())];
     let top = row()
         .w_full()
-        .h(34.0)
+        .h(32.0)
         .gap(8.0)
         .center_y()
         .child(super::settings::segments("log", &pick, if p.errors { "bad" } else { "all" }, l, |s: &mut App, v| {
@@ -271,7 +271,7 @@ fn log(app: &App, l: &Look) -> El {
         .children((!p.log.is_empty()).then(|| super::desk::act("log-clear", "Clear", l).on_press(|s: &mut App| s.preview.log.clear())));
     if lines.is_empty() {
         let says = if p.errors { "Nothing went wrong on this page." } else { "The page hasn't logged anything." };
-        return col().key("log").grow(1.0).w_full().gap(10.0).child(top).child(super::words("log-none", says, theme::ROW, l.t.mut_));
+        return col().key("log").grow(1.0).w_full().gap(8.0).child(top).child(super::words("log-none", says, theme::ROW, l.t.mut_));
     }
     let rows = lines.into_iter().enumerate().map(|(i, x)| {
         let ink = match x.level.as_str() {
@@ -282,7 +282,7 @@ fn log(app: &App, l: &Look) -> El {
         };
         text(x.text.clone()).key(format!("log-{i}")).font(theme::CODE).color(ink).wrap().w_full().py(4.0).selectable(true)
     });
-    col().key("log").grow(1.0).min_h(0.0).w_full().gap(10.0).child(top).child(
+    col().key("log").grow(1.0).min_h(0.0).w_full().gap(8.0).child(top).child(
         el().key("log-lines")
             .grow(1.0)
             .min_h(0.0)
@@ -307,8 +307,8 @@ fn before(app: &App, l: &Look) -> El {
             .child(
                 row()
                     .w_full()
-                    .h(36.0)
-                    .gap(10.0)
+                    .h(32.0)
+                    .gap(8.0)
                     .center_y()
                     .child(super::ring(12.0, l))
                     .child(
@@ -339,8 +339,8 @@ fn before(app: &App, l: &Look) -> El {
         row()
             .w_full()
             .min_h(44.0)
-            .pl(14.0)
-            .pr(5.0)
+            .pl(12.0)
+            .pr(4.0)
             .gap(8.0)
             .center_y()
             .radius(12.0)
@@ -351,7 +351,7 @@ fn before(app: &App, l: &Look) -> El {
     if !dir.is_empty() {
         c = c.child(text(format!("in {dir}")).key("dir").font(theme::SMALL).color(l.t.mut_).truncate());
     }
-    c = c.child(row().child(super::desk::act("other-server", "Show one that's already running", l).ml(-9.0).on_press(other_server)));
+    c = c.child(row().child(super::desk::act("other-server", "Show one that's already running", l).ml(-8.0).on_press(other_server)));
     if !p.wrong.is_empty() {
         c = c.child(super::words("wrong", p.wrong.clone(), theme::ROW, l.t.bad));
     }
@@ -414,10 +414,10 @@ pub fn notes(app: &App, l: &Look) -> Vec<El> {
             row()
                 .key(format!("pin-{n}"))
                 .w_full()
-                .h(30.0)
+                .h(28.0)
                 .pl(12.0)
                 .pr(4.0)
-                .gap(10.0)
+                .gap(8.0)
                 .center_y()
                 .child(number(n, l))
                 .child(text(p.name()).font(theme::ROW_B).color(l.t.ink).max_w(180.0).truncate())

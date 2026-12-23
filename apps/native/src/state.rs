@@ -54,7 +54,6 @@ pub struct Nav {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Page {
     #[default]
-    Home,
     New,
     Task(String),
     /// a task whose sandbox is still coming up
@@ -247,6 +246,8 @@ pub struct App {
     /// under each of those, how many tasks there are and whether one needs you
     pub under: BTreeMap<String, (usize, bool)>,
     pub zoom: Option<String>,
+    /// the video playing over the page: its address and its name
+    pub watching: Option<(String, String)>,
     /// notes made on a page, by task, until they're sent
     pub pins: BTreeMap<String, Vec<crate::pins::Pin>>,
     /// the ones that went, still marked where they were made
@@ -627,7 +628,7 @@ impl App {
             tasks: Tasks::default(),
             by: BTreeMap::new(),
             side: Vec::new(),
-            page: Page::Home,
+            page: Page::New,
             open: None,
             kept: Vec::new(),
             turns: Vec::new(),
@@ -651,6 +652,7 @@ impl App {
             folded: BTreeSet::new(),
             under: BTreeMap::new(),
             zoom: None,
+            watching: None,
             to_run: None,
             pins: BTreeMap::new(),
             marked: BTreeMap::new(),
@@ -787,7 +789,7 @@ impl App {
     /// This page has a prompt box.
     #[must_use]
     pub fn writes_here(&self) -> bool {
-        matches!(self.page, Page::Home | Page::New | Page::Task(_) | Page::Member(_))
+        matches!(self.page, Page::New | Page::Task(_) | Page::Member(_))
     }
 
     pub fn draft_key(&self) -> &str {
@@ -905,6 +907,7 @@ impl App {
         self.covers.clear();
         self.end_mini();
         self.zoom = None;
+        self.watching = None;
         self.to_run = None;
         self.opened.clear();
         self.spot.open(&page);
@@ -1015,7 +1018,7 @@ impl App {
         if old {
             self.link.wake_in(60);
         }
-        if self.page == Page::Home {
+        if self.page == Page::New {
             self.look_spare();
         }
         let flip = self.flip_waited();
@@ -1582,7 +1585,7 @@ impl App {
     /// Where you go when the open task goes: on to the one its foot names. With no room for that name, Home says what's next.
     pub fn up_next(&self) -> Page {
         let next = if self.narrow.get() { None } else { crate::ui::home::needs(self).first().map(|x| x.0.clone()) };
-        next.map_or(Page::Home, Page::Task)
+        next.map_or(Page::New, Page::Task)
     }
 
     pub fn settle(&mut self, id: &str) {
@@ -1705,7 +1708,7 @@ impl App {
             }
         }
         self.arrange();
-        self.say(if parked { "Back on Home" } else { "Back in the list" }.to_owned());
+        self.say(if parked { "Back under New task" } else { "Back in the list" }.to_owned());
     }
 
     /// Every finished task away at once.

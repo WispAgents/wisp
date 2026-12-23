@@ -15,9 +15,9 @@ use crate::theme;
 /// What a goal's check says, in a word a person would use.
 fn round_mark(v: &str, l: &Look) -> El {
     match v {
-        "met" => ic(&icons::CHECK, 15.0, l.t.fin),
+        "met" => ic(&icons::CHECK, 16.0, l.t.fin),
         "" => super::ring(13.0, l),
-        _ => ic(&icons::X, 15.0, l.t.bad),
+        _ => ic(&icons::X, 16.0, l.t.bad),
     }
 }
 
@@ -46,21 +46,21 @@ pub fn goal(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
     let key = ("goal".to_owned(), 0);
     let open = app.opened.contains(&key);
     let mark = if status == "met" { ic(&icons::CHECK, 16.0, l.t.fin) } else { ic(&icons::GOAL, 16.0, l.t.mut_) };
-    let mut c = col().key("goal").w_full().mb(10.0).child(
+    let mut c = col().key("goal").w_full().mb(8.0).child(
         row()
             .key("goal-line")
             .role("button")
             .focusable(true)
             .label("The goal")
             .w_full()
-            .min_h(38.0)
-            .gap(11.0)
+            .min_h(36.0)
+            .gap(12.0)
             .center_y()
             .child(mark)
             .child(text("Until").font(theme::ROW_B).color(l.t.ink))
             .child(text(s(g, "text").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
             .child(text(said).font(theme::ROW).color(if status == "met" { l.t.fin } else { l.t.mut_ }))
-            .child(ic(&icons::CHEV, 13.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
+            .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
             .on_press(move |s: &mut App| {
                 s.toggle_open(&key);
             }),
@@ -99,7 +99,7 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
         row()
             .key(k)
             .w_full()
-            .gap(11.0)
+            .gap(12.0)
             .items_start()
             .py(4.0)
             .child(el().size(16.0, 20.0).center().child(mark))
@@ -107,7 +107,7 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
             .child(text(rest).font(theme::ROW).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
     };
     let list = |k: &str| g.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
-    let mut c = col().key("goal-open").w_full().pl(27.0).pb(10.0);
+    let mut c = col().key("goal-open").w_full().pl(24.0).pb(8.0);
     for (i, x) in list("checks").iter().enumerate() {
         let n = x.get("round").and_then(Value::as_i64).unwrap_or(0);
         let one = line(format!("round-{i}"), round_mark(s(x, "verdict"), l), format!("Round {n}"), app.plainly(s(x, "why")));
@@ -158,60 +158,66 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
     c.child(r.child(act("goal-drop", "Drop the goal", "goal.drop")))
 }
 
-/// This many helpers stand as rows; more are one line until you open it, so they never push the conversation away.
-const ROWS: usize = 1;
 /// The fold of a task's helpers among what's open on its page.
 const HELPERS: u64 = u64::MAX;
 
-/// The tasks this one handed parts of its work to: a few as rows, many as one line that says how they stand. One that
-/// needs you is always a row of its own.
-pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
-    // a run shows its own steps
-    let kids: Vec<(&String, &Value)> =
-        app.kids.get(id)?.iter().filter_map(|k| Some((k, app.task(k)?))).filter(|(_, t)| !super::runs::is_step(t)).collect();
-    let c = col().key("helpers").w_full();
-    if kids.len() <= ROWS {
-        return (!kids.is_empty()).then(|| c.children(kids.iter().map(|(k, t)| helper(k, t, l)).collect::<Vec<_>>()));
-    }
-    let (ask, rest): (Vec<_>, Vec<_>) = kids.iter().partition(|(_, t)| stands(t) == ASKS);
-    let key = (id.to_owned(), HELPERS);
-    let open = app.opened.contains(&key);
-    let name = format!("{} helpers", super::home::number(kids.len()));
-    let how = tally(kids.iter().map(|(_, t)| stands(t)));
-    let marks = (!l.phone && !open)
-        .then(|| row().shrink_by(0.0).gap(5.0).children(kids.iter().take(MARKS).map(|(_, t)| its_mark(t, l)).collect::<Vec<_>>()));
-    let head = row()
-        .key("helpers-all")
-        .role("button")
-        .label(format!("{name}, {how}"))
-        .focusable(true)
-        .w_full()
-        .h(36.0)
-        .px(10.0)
-        .gap(11.0)
-        .center_y()
-        .radius(10.0)
-        .hover_fill(l.t.up)
-        .child(ic(&icons::CREW, 16.0, l.t.mut_))
-        .child(text(name).font(theme::ROW_B).color(l.t.ink).shrink_by(0.0).nowrap())
-        .child(text(how).font(theme::ROW).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
-        .children(marks)
-        .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
-        .on_press(move |s: &mut App| s.toggle_open(&key));
-    // its own scroll: thirty of them take no more of the page than eight
-    let list = open.then(|| {
-        col()
-            .key("helpers-list")
-            .w_full()
-            .max_h(LINE * 8.5)
-            .scroll(rune::ScrollSpec::default())
-            .children(rest.iter().map(|(k, t)| helper_line(k, t, l)).collect::<Vec<_>>())
-    });
-    Some(c.child(head).children(ask.iter().map(|(k, t)| helper(k, t, l)).collect::<Vec<_>>()).children(list))
+/// The tasks this one handed parts of its work to, but for the steps of a run: it shows its own.
+fn kids<'a>(app: &'a App, id: &str) -> Vec<(&'a String, &'a Value)> {
+    let all = app.kids.get(id).into_iter().flatten().filter_map(|k| Some((k, app.task(k)?)));
+    all.filter(|(_, t)| !super::runs::is_step(t)).collect()
 }
 
-/// The most marks the line shows; the words count them all.
-const MARKS: usize = 16;
+/// What stands over the prompt box of the work handed over: whoever needs you, always, and all of them once asked for.
+pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
+    let kids = kids(app, id);
+    let open = app.opened.contains(&(id.to_owned(), HELPERS));
+    let list: Vec<El> = kids.iter().filter(|(_, t)| open || stands(t) == ASKS).map(|(k, t)| helper_line(k, t, l)).collect();
+    // its own scroll: thirty of them take no more of the page than six
+    (!list.is_empty()).then(|| col().key("helpers").w_full().max_h(LINE * 6.5).pb(4.0).scroll(rune::ScrollSpec::default()).children(list))
+}
+
+/// One quiet word over the box, to press: a mark, what it is, and how it stands when there's room to say it.
+fn chip(key: &str, mark: El, name: String, says: String, open: Option<bool>, l: &Look) -> El {
+    let r = row()
+        .key(key.to_owned())
+        .role("button")
+        .label(if says.is_empty() { name.clone() } else { format!("{name}, {says}") })
+        .focusable(true)
+        .h(if l.phone { 40.0 } else { 28.0 })
+        .px(8.0)
+        .gap(6.0)
+        .center_y()
+        .radius(8.0)
+        .hover_fill(l.t.hov)
+        .shrink()
+        .min_w(0.0)
+        .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(mark))
+        .child(text(name).font(theme::ROW).color(l.t.ink).nowrap().shrink_by(0.0))
+        .children((!says.is_empty()).then(|| text(says).font(theme::ROW).color(l.t.mut_).truncate().shrink().min_w(0.0)));
+    match open {
+        Some(o) => r.expanded(o),
+        None => r,
+    }
+}
+
+/// The helpers in one word, beside the computer the task is on.
+pub fn helpers_chip(app: &App, id: &str, words: bool, l: &Look) -> Option<El> {
+    let kids = kids(app, id);
+    let worst = kids.iter().map(|(_, t)| stands(t)).min()?;
+    let mark = match worst {
+        ASKS => super::mark(l.t.ask),
+        1 => super::ring(12.0, l),
+        2 => ic(&icons::X, 14.0, l.t.bad),
+        _ => ic(&icons::CREW, 16.0, l.t.mut_),
+    };
+    let name = if kids.len() == 1 { "1 helper".to_owned() } else { format!("{} helpers", kids.len()) };
+    let all_done = kids.iter().all(|(_, t)| stands(t) == 4);
+    let says = if words && !all_done { tally(kids.iter().map(|(_, t)| stands(t))) } else { String::new() };
+    let key = (id.to_owned(), HELPERS);
+    let open = app.opened.contains(&key);
+    Some(chip("helpers-all", mark, name, says, Some(open), l).on_press(move |s: &mut App| s.toggle_open(&key)))
+}
+
 const LINE: f32 = 32.0;
 const ASKS: usize = 0;
 
@@ -255,10 +261,10 @@ fn way_in(k: &str, t: &Value, l: &Look) -> El {
         .label(s(t, "title").to_owned())
         .focusable(true)
         .w_full()
-        .px(10.0)
-        .gap(11.0)
+        .px(12.0)
+        .gap(12.0)
         .center_y()
-        .radius(10.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .hover_group()
         .child(its_mark(t, l))
@@ -274,22 +280,6 @@ fn beside(k: &str, l: &Look) -> Option<El> {
     })
 }
 
-fn helper(k: &str, t: &Value, l: &Look) -> El {
-    let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
-    way_in(k, t, l)
-        .py(7.0)
-        .child(ic(logo.0, 16.0, logo.1))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .child(text(s(t, "title").to_owned()).font(theme::ROW_B).color(l.t.ink).truncate())
-                .child(text(says(t)).font(theme::SMALL).color(l.t.mut_).truncate()),
-        )
-        .child(text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_))
-        .children(beside(k, l))
-}
-
 /// One of many: a single line, its name first and what it says in what's left.
 fn helper_line(k: &str, t: &Value, l: &Look) -> El {
     let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
@@ -298,14 +288,14 @@ fn helper_line(k: &str, t: &Value, l: &Look) -> El {
     way_in(k, t, l)
         .h(LINE)
         .shrink_by(0.0)
-        .child(ic(logo.0, 15.0, logo.1))
+        .child(ic(logo.0, 16.0, logo.1))
         .child(if l.phone { title.grow(1.0).min_w(0.0) } else { title.max_w(330.0).shrink_by(0.0) })
         .children(said)
         .child(text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0))
         .children(beside(k, l))
 }
 
-/// What it's doing right now, over the box, so it's there wherever you've scrolled to.
+/// What it's doing right now: the last line of the conversation, where its answer goes on.
 #[must_use]
 pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
     // a run's own steps say what goes on
@@ -318,54 +308,85 @@ pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
         row()
             .key("now")
             .w_full()
-            .h(34.0)
-            .px(12.0)
-            .gap(10.0)
+            .min_h(24.0)
+            .mt(12.0)
+            .gap(8.0)
             .center_y()
-            .child(super::ring(12.0, l))
+            .child(el().size(16.0, 16.0).center().child(super::ring(12.0, l)))
             .child(text(words).font(theme::ROW).color(l.t.ink).shrink().min_w(0.0).truncate())
             .child(text(steps).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0).nowrap()),
     )
 }
 
-/// The pull requests and runs in one line: the one most worth knowing, and what moves it on.
-pub fn ship_line(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
+/// The pull request most worth knowing about, in one word beside the computer, and what moves it on.
+pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, l: &Look) -> Vec<El> {
     // Review says it whole, right beside
     if !l.phone && app.panel.tab == Some(crate::panel::Tab::Review) {
-        return None;
+        return Vec::new();
     }
     let items = ship_items(t);
-    let first = items.first()?;
+    let Some(first) = items.first() else { return Vec::new() };
+    let (n, on, working) = (first.number, id.to_owned(), s(t, "state") == "running");
+    let name = if n > 0 { format!("#{n}") } else { first.words.clone() };
+    let says = match first.stand {
+        _ if n == 0 => String::new(),
+        Stand::Failed | Stand::Conflict if working => "being fixed".to_owned(),
+        _ => first.words.clone(),
+    };
+    #[allow(clippy::cast_precision_loss)] // letters in a line
+    let fits = says.chars().count() as f32 * 7.2 <= left;
+    let says = if fits { says } else { String::new() };
     let key = ("ship".to_owned(), 0);
-    let open = app.opened.contains(&key);
-    let working = s(t, "state") == "running";
-    let mut top = item(first, 0, l);
-    let on = id.to_owned();
-    let n = first.number;
+    let mut all = vec![
+        chip("ship-0", super::panel::stand_mark(first.stand, l), name, says, None, l).on_press(|s: &mut App| s.show(Some(Tab::Review))),
+    ];
     match first.stand {
         Stand::Ready if !working => {
-            top = top.child(button("merge", "Merge", true, l).on_press(move |s: &mut App| s.merge(&on)));
+            all.push(small("merge", "Merge", true, l).on_press(move |s: &mut App| s.merge(&on)));
         }
-        Stand::Failed | Stand::Conflict if working => top = top.child(text("being fixed").font(theme::ROW).color(l.t.mut_)),
-        Stand::Failed | Stand::Conflict if n > 0 => {
+        Stand::Failed | Stand::Conflict if n > 0 && !working => {
             let conflict = first.stand == Stand::Conflict;
-            top = top.child(button("fix", "Fix it", false, l).on_press(move |s: &mut App| s.fix(&on, n, conflict)));
+            all.push(small("fix", "Fix it", false, l).on_press(move |s: &mut App| s.fix(&on, n, conflict)));
         }
         _ => {}
     }
     if items.len() > 1 {
+        let open = app.opened.contains(&key);
         let words = if open { "Less".to_owned() } else { format!("{} more", items.len() - 1) };
-        top = top.child(text(words).key("ship-more").role("button").focusable(true).font(theme::SMALL).color(l.t.mut_).px(6.0).on_press(
-            move |s: &mut App| {
-                s.toggle_open(&key);
-            },
-        ));
+        all.push(
+            row()
+                .key("ship-more")
+                .role("button")
+                .label(words.clone())
+                .expanded(open)
+                .focusable(true)
+                .h(if l.phone { 40.0 } else { 28.0 })
+                .px(8.0)
+                .center_y()
+                .radius(8.0)
+                .shrink_by(0.0)
+                .hover_fill(l.t.hov)
+                .child(text(words).font(theme::SMALL).color(l.t.mut_).nowrap())
+                .on_press(move |s: &mut App| s.toggle_open(&key)),
+        );
     }
-    let mut c = col().key("ship").w_full().pb(8.0).child(top);
-    if open {
-        c = c.children(items.iter().enumerate().skip(1).map(|(i, x)| item(x, i, l)));
+    all
+}
+
+/// A button as low as the line it stands in.
+fn small(key: &str, label: &str, main: bool, l: &Look) -> El {
+    let b = button(key, label, main, l).shrink_by(0.0);
+    if l.phone { b } else { b.h(28.0).px(12.0) }
+}
+
+/// The task's other pull requests and runs, once asked for.
+pub fn ship_rest(app: &App, t: &Value, l: &Look) -> Option<El> {
+    let hidden = !l.phone && app.panel.tab == Some(crate::panel::Tab::Review);
+    if hidden || !app.opened.contains(&("ship".to_owned(), 0)) {
+        return None;
     }
-    Some(c)
+    let items = ship_items(t);
+    (items.len() > 1).then(|| col().key("ship").w_full().pb(4.0).children(items.iter().enumerate().skip(1).map(|(i, x)| item(x, i, l))))
 }
 
 fn item(it: &Item, i: usize, l: &Look) -> El {
@@ -377,8 +398,8 @@ fn item(it: &Item, i: usize, l: &Look) -> El {
         .focusable(true)
         .grow(1.0)
         .min_w(0.0)
-        .h(34.0)
-        .gap(9.0)
+        .h(32.0)
+        .gap(8.0)
         .center_y()
         .child(el().size(16.0, 16.0).center().child(super::panel::stand_mark(it.stand, l)));
     if it.number > 0 {
@@ -387,12 +408,12 @@ fn item(it: &Item, i: usize, l: &Look) -> El {
     let name = name
         .child(text(it.words.clone()).font(theme::ROW).color(if calm { l.t.mut_ } else { l.t.ink }).truncate())
         .on_press(|s: &mut App| s.show(Some(Tab::Review)));
-    row().key(format!("ship-{i}")).w_full().min_h(36.0).pl(12.0).pr(4.0).gap(10.0).center_y().child(name)
+    row().key(format!("ship-{i}")).w_full().min_h(32.0).pl(12.0).pr(4.0).gap(8.0).center_y().child(name)
 }
 
 /// A quiet button with its icon.
 fn marked(key: &str, i: &'static rune::Icon, label: &str, l: &Look) -> El {
-    super::pressable(key, label, false, l).child(ic(i, 15.0, l.t.mut_)).child(text(label.to_owned()).font(theme::ROW_B).color(l.t.ink))
+    super::pressable(key, label, false, l).child(ic(i, 16.0, l.t.mut_)).child(text(label.to_owned()).font(theme::ROW_B).color(l.t.ink))
 }
 
 /// Settle and For later, under an answer that's in; then the next task that needs you, if any does.
@@ -402,7 +423,7 @@ pub fn away(app: &App, id: &str, l: &Look) -> El {
         .key("away")
         .w_full()
         .center_y()
-        .mt(26.0)
+        .mt(24.0)
         .gap(8.0)
         .child(
             marked("settle", &icons::SETTLED, "Settle", l)
@@ -425,15 +446,15 @@ pub fn away(app: &App, id: &str, l: &Look) -> El {
                 .max_w(300.0)
                 .shrink()
                 .min_w(0.0)
-                .h(34.0)
-                .px(10.0)
+                .h(32.0)
+                .px(12.0)
                 .gap(8.0)
                 .center_y()
                 .radius(8.0)
                 .hover_fill(l.t.hov)
                 .child(text("Next:").font(theme::ROW).color(l.t.mut_).shrink_by(0.0))
                 .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).shrink().min_w(0.0).truncate())
-                .child(ic(&icons::CHEV, 13.0, l.t.mut_))
+                .child(ic(&icons::CHEV, 14.0, l.t.mut_))
                 .on_press(move |s: &mut App| s.go(Page::Task(go.clone()))),
         );
     }

@@ -21,12 +21,12 @@ fn list<'a>(v: Option<&'a Value>, k: &str) -> Vec<&'a Value> {
 
 pub fn view(app: &App, task: &str, run: &str, l: &Look) -> El {
     let back = task.to_owned();
-    let head = row().w_full().pl(10.0 + l.inset()).center_y().children(
+    let head = row().w_full().pl(12.0 + l.inset()).center_y().children(
         (!l.phone)
             .then(|| icon_button("back", &icons::BACK, "Back to the task", l).on_press(move |s: &mut App| s.go(Page::Task(back.clone())))),
     );
     let head = head.child(header(None, None, Vec::new(), &l.led()).shrink());
-    let inner = inside(app, task, run, l).w_full().max_w(860.0).px(if l.phone { 18.0 } else { 32.0 }).pt(14.0).pb(40.0);
+    let inner = inside(app, task, run, l).w_full().max_w(860.0).px(if l.phone { 16.0 } else { 32.0 }).pt(12.0).pb(40.0);
     col().w_full().h_full().child(head).child(
         col()
             .key("trace")
@@ -59,7 +59,7 @@ fn inside(app: &App, task: &str, run: &str, l: &Look) -> El {
     let name = app.run_row(task, run).map_or("This run", super::runs::run_name).to_owned();
     let back = task.to_owned();
     let up = l.phone.then(|| {
-        super::desk::act("back", "Back to the task", l).ml(-9.0).self_start().on_press(move |s: &mut App| s.go(Page::Task(back.clone())))
+        super::desk::act("back", "Back to the task", l).ml(-8.0).self_start().on_press(move |s: &mut App| s.go(Page::Task(back.clone())))
     });
     let c = col().children(up).child(words("title", format!("How {name} went"), theme::TITLE, l.t.ink));
     let (Some(why), Some(steps), Some(time)) = (&t.why, &t.steps, &t.time) else {
@@ -92,7 +92,7 @@ fn inside(app: &App, task: &str, run: &str, l: &Look) -> El {
     }
     let all = list(Some(steps), "steps");
     let whys = list(Some(why), "steps");
-    let mut rows = col().w_full().mt(26.0).child(
+    let mut rows = col().w_full().mt(24.0).child(
         text("A thin line is waiting, a bar is working. The brightest ones made the run as long as it was.")
             .key("legend")
             .font(theme::SMALL)
@@ -140,17 +140,17 @@ fn step(app: &App, (run, x, time): (&str, &Value, &Value), title: &str, all: &Va
     let heard = format!("{title}, {end}");
     let end = text(end).font(theme::SMALL).color(if state == "failed" { l.t.bad } else { l.t.mut_ }).w(64.0).shrink_by(0.0).truncate();
     let chev = ic(&icons::CHEV, 12.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 });
-    let line = row().w_full().gap(14.0).center_y();
+    let line = row().w_full().gap(12.0).center_y();
     // on a phone the bar is under the name, which has the whole line
     let line = if l.phone {
         let top = line.child(name.grow(1.0).min_w(0.0)).child(end).child(chev);
-        col().w_full().gap(7.0).py(10.0).child(top).child(row().w_full().child(track))
+        col().w_full().gap(8.0).py(8.0).child(top).child(row().w_full().child(track))
     } else {
         line.h(40.0).child(name.w(190.0).shrink_by(0.0)).child(track).child(end).child(chev)
     };
     let head =
         line.key("open").role("button").label(heard).expanded(open).focusable(true).on_press(move |s: &mut App| s.toggle_open(&fold));
-    let box_ = col().key(format!("step-{id}")).mx(-10.0).px(10.0).radius(10.0).child(head);
+    let box_ = col().key(format!("step-{id}")).mx(-12.0).px(12.0).radius(8.0).child(head);
     if open { box_.fill(l.t.up).child(facts(all, why, live, l)) } else { box_.hover_fill(l.t.up) }
 }
 
@@ -161,10 +161,10 @@ fn facts(x: &Value, why: &Value, live: bool, l: &Look) -> El {
         .filter(|w| !w.starts_with("its output came from") && !w.ends_with(" allowed"))
         .map(crate::plain::plain)
         .collect();
-    let mut c = col().w_full().pt(2.0).pb(14.0).gap(12.0);
+    let mut c = col().w_full().pt(2.0).pb(12.0).gap(12.0);
     let part = |name: &str, body: String, code: bool| {
         let body = if body.chars().count() > LONG { format!("{}…", body.chars().take(LONG).collect::<String>()) } else { body };
-        col().w_full().gap(3.0).child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_)).child(
+        col().w_full().gap(4.0).child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_)).child(
             text(body)
                 .key(name.to_owned())
                 .font(if code { theme::CODE } else { theme::ROW })
@@ -210,7 +210,7 @@ fn facts(x: &Value, why: &Value, live: bool, l: &Look) -> El {
         c = c.child(text(crate::settings::capital(&bits.join(", "))).font(theme::SMALL).color(l.t.mut_));
     }
     let (from, task) = (s(x, "node").to_owned(), s(x, "task").to_owned());
-    let mut acts = row().gap(8.0).mt(2.0).ml(-11.0);
+    let mut acts = row().gap(8.0).mt(2.0).ml(-12.0);
     if !live {
         acts = acts.child(
             button("from", "Run again from here", false, l)

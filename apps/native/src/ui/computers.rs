@@ -123,7 +123,7 @@ fn reach(v: &Value, l: &Look) -> Option<El> {
     let mark = |on: bool, yes: &str, no: &str| {
         let c = if on { l.t.fin } else { l.t.mut_ };
         row()
-            .gap(7.0)
+            .gap(8.0)
             .center_y()
             .child(rune::el().size(7.0, 7.0).radius(3.5).fill(c))
             .child(super::parts::note(if on { yes } else { no }, l))
@@ -197,7 +197,7 @@ fn computer(app: &App, m: &Value, l: &Look) -> El {
     if !agents.is_empty() {
         says.push(agents.join(", "));
     }
-    let word = row().gap(7.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(c)).child(note(&word, l));
+    let word = row().gap(8.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(c)).child(note(&word, l));
     let mut right = vec![word];
     let up = matches!(state.as_str(), "online" | "connecting" | "reconnecting");
     if !up {
@@ -220,7 +220,7 @@ fn computer(app: &App, m: &Value, l: &Look) -> El {
     }
     if let Some(v) = m.get("outdated").and_then(Value::as_str).filter(|v| !v.is_empty()) {
         let me = id.clone();
-        c = c.child(row().key("old").pl(33.0).gap(8.0).center_y().child(note(&format!("Its wisp is older than this one, {v}"), l)).child(
+        c = c.child(row().key("old").pl(36.0).gap(8.0).center_y().child(note(&format!("Its wisp is older than this one, {v}"), l)).child(
             act("up", "Update it", l).on_press(move |s: &mut App| {
                 s.act("machines.stop", json!({ "id": me, "restart": true }), "It starts again with the new version", &LIST);
             }),
@@ -232,7 +232,7 @@ fn computer(app: &App, m: &Value, l: &Look) -> El {
 
 /// Why it can't be reached, and what gets you there.
 fn trouble(id: &str, name: &str, bad: &str, hint: Option<&Value>, l: &Look) -> El {
-    let mut c = col().key("trouble").w_full().pl(33.0).pb(8.0).gap(6.0);
+    let mut c = col().key("trouble").w_full().pl(36.0).pb(8.0).gap(6.0);
     if !bad.is_empty() {
         c = c.child(words("bad", bad.to_owned(), theme::ROW, l.t.bad).selectable(true));
     }
@@ -442,7 +442,7 @@ fn sandbox(app: &App, x: &Value, l: &Look) -> El {
             _ => {}
         });
     });
-    let stands = row().gap(7.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(c)).child(note(state, l));
+    let stands = row().gap(8.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(c)).child(note(state, l));
     line(&at, Some(ic(&icons::CLOUD, 20.0, l.t.mut_)), s(x, "name"), &says.join(", "), vec![stands, more], l)
 }
 

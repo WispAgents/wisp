@@ -80,7 +80,7 @@ fn picked(app: &App, i: usize, h: &Helper, l: &Look) -> El {
         .pl(12.0)
         .pr(6.0)
         .py(6.0)
-        .gap(10.0)
+        .gap(8.0)
         .center_y()
         .radius(8.0)
         .hover_fill(l.t.hov)

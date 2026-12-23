@@ -468,7 +468,7 @@ impl App {
             return self.say("That isn't an address. Try 192.168.1.20:4477".to_owned());
         };
         self.connect(&url);
-        self.turn_to(Page::Home);
+        self.turn_to(Page::New);
         self.keep();
         self.look_here();
     }
@@ -521,7 +521,7 @@ impl App {
     pub fn back_on(&mut self) {
         let Some(id) = self.back_to.take() else { return };
         let there = self.task(&id).is_some_and(|t| !matches!(Section::of(t), Section::Done | Section::Archived | Section::Later));
-        if self.page == Page::Home && there {
+        if self.page == Page::New && there {
             self.go(Page::Task(id));
         }
     }

@@ -432,7 +432,7 @@ impl App {
         true
     }
 
-    /// A saved prompt by its name: run at once when the words fill its blanks, asked for when they don't.
+    /// A recipe by its name: run at once when the words fill its blanks, asked for when they don't.
     fn recipe_said(&mut self, name: &str, words: &str, tx: &mut Tx) -> bool {
         let Some(r) = self.got(RECIPES).as_array().and_then(|l| l.iter().find(|r| s(r, "name").eq_ignore_ascii_case(name))) else {
             return false;

@@ -28,7 +28,7 @@ pub fn under(app: &App, id: &str, turn: &str, l: &Look) -> Option<El> {
         let of = |y: &Value| if s(y, "thread").is_empty() { s(y, "id").to_owned() } else { s(y, "thread").to_owned() };
         list.iter().rev().find(|y| of(y) == of(x)).is_some_and(|y| s(y, "id") == s(x, "id"))
     };
-    Some(col().key("crew-said").w_full().mt(18.0).gap(14.0).children(list.iter().map(|x| one(app, id, x, last(x), l)).collect::<Vec<_>>()))
+    Some(col().key("crew-said").w_full().mt(16.0).gap(12.0).children(list.iter().map(|x| one(app, id, x, last(x), l)).collect::<Vec<_>>()))
 }
 
 fn one(app: &App, task: &str, x: &Value, last: bool, l: &Look) -> El {
@@ -53,7 +53,7 @@ fn one(app: &App, task: &str, x: &Value, last: bool, l: &Look) -> El {
     let said = s(x, "answer");
     c = c.child(match (s(x, "status"), said) {
         ("running", _) => row()
-            .gap(9.0)
+            .gap(8.0)
             .center_y()
             .mt(8.0)
             .child(super::ring(12.0, l))
@@ -65,7 +65,7 @@ fn one(app: &App, task: &str, x: &Value, last: bool, l: &Look) -> El {
     });
     if last && s(x, "status") != "running" && !job.is_empty() {
         let (task, title) = (task.to_owned(), format!("Reply to {name}"));
-        let reply = act(&format!("reply-{me}"), "Reply", l).ml(-9.0).mt(4.0).on_press(move |s: &mut App, tx: &mut rune::Tx| {
+        let reply = act(&format!("reply-{me}"), "Reply", l).ml(-8.0).mt(4.0).on_press(move |s: &mut App, tx: &mut rune::Tx| {
             let (task, me) = (task.clone(), me.clone());
             let sheet = Sheet::new(&title, "Send", move |s, v| {
                 let a = json!({ "sessionId": task, "entry": me, "text": wisp_view::model::s(&v, "text") });

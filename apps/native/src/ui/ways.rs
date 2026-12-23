@@ -32,7 +32,7 @@ pub fn also(app: &App, l: &Look) -> El {
             );
         }
     }
-    let done = words("also-says", "You compare what they did, and keep one.", theme::SMALL, l.t.mut_).px(16.0).py(10.0);
+    let done = words("also-says", "You compare what they did, and keep one.", theme::SMALL, l.t.mut_).px(16.0).py(8.0);
     col().w_full().child(lines(rows)).child(rule(l)).child(done)
 }
 
@@ -50,7 +50,7 @@ pub fn ways(app: &App, l: &Look) -> El {
     let line = |name: &str, r: El| {
         row()
             .w_full()
-            .min_h(34.0)
+            .min_h(32.0)
             .gap(12.0)
             .center_y()
             .justify_between()
@@ -114,7 +114,7 @@ pub fn folders(app: &App, l: &Look) -> El {
 /// A send your plan's limit stopped, over the words it was.
 pub fn held(app: &App, l: &Look) -> Option<El> {
     let h = app.past.hold.as_ref().filter(|h| h.key == app.draft_key())?;
-    let act = |key: &str, name: String, main: bool| super::button(key, &name, main, l).h(30.0).shrink_by(0.0);
+    let act = |key: &str, name: String, main: bool| super::button(key, &name, main, l).h(28.0).shrink_by(0.0);
     let mut acts = row().gap(6.0).center_y().shrink_by(0.0);
     if let Some(at) = h.until {
         let when = crate::compose::lower(&crate::clock::said(at, crate::state::now_ms()));
@@ -125,7 +125,7 @@ pub fn held(app: &App, l: &Look) -> Option<El> {
     acts = acts.child(act("hold-go", name.to_owned(), true).on_press(|s: &mut App, tx: &mut rune::Tx| s.send_held(false, tx)));
     let says = words("hold-say", h.say.clone(), theme::ROW, l.t.ink).grow(1.0).min_w(0.0);
     let body =
-        if l.phone { col().w_full().gap(8.0).child(says).child(acts) } else { row().w_full().gap(14.0).center_y().child(says).child(acts) };
+        if l.phone { col().w_full().gap(8.0).child(says).child(acts) } else { row().w_full().gap(12.0).center_y().child(says).child(acts) };
     Some(body.key("hold").px(16.0).py(8.0))
 }
 
@@ -138,8 +138,8 @@ pub fn due(app: &App, id: &str, l: &Look) -> Vec<El> {
     let more = all.len().saturating_sub(SHOWN);
     let mut rows: Vec<El> = all.into_iter().take(SHOWN).map(|x| goes(id, x, l)).collect();
     if more > 0 {
-        let say = super::desk::act("due-more", &format!("{more} more in Scheduled"), l).on_press(|s: &mut App| s.go(Page::Scheduled));
-        rows.push(row().key("due-rest").w_full().px(3.0).child(say));
+        let say = super::desk::act("due-more", &format!("{more} more in Automations"), l).on_press(|s: &mut App| s.go(Page::Scheduled));
+        rows.push(row().key("due-rest").w_full().px(4.0).child(say));
     }
     rows
 }
@@ -149,7 +149,7 @@ fn goes(id: &str, x: &Value, l: &Look) -> El {
     let at = x.get("at").and_then(Value::as_i64).map_or_else(String::new, |at| crate::clock::said(at, crate::state::now_ms()));
     let words = match s(x, "waitingOn") {
         "" if said == crate::ends::AFTER_LIMIT => "It carries on where the limit stopped it".to_owned(),
-        "" if x.get("remind") == Some(&Value::Bool(true)) && said == crate::state::SAVED => "Comes back to Home".to_owned(),
+        "" if x.get("remind") == Some(&Value::Bool(true)) && said == crate::state::SAVED => "Comes back to New task".to_owned(),
         "" => super::home::first_line(&crate::suggest::decoded(&said)),
         on => format!("Looks again at {on}"),
     };
@@ -158,10 +158,10 @@ fn goes(id: &str, x: &Value, l: &Look) -> El {
     row()
         .key(format!("due-{item}"))
         .w_full()
-        .h(38.0)
-        .pl(12.0)
+        .h(32.0)
+        .pl(16.0)
         .pr(4.0)
-        .gap(10.0)
+        .gap(8.0)
         .center_y()
         .child(ic(&icons::CLOCK, 14.0, l.t.mut_))
         .child(text(at).font(theme::SMALL_B).color(l.t.mut_).shrink_by(0.0))
@@ -218,8 +218,8 @@ pub fn queue(app: &App, id: &str, l: &Look) -> Vec<El> {
     }
     let say = if open { "Show fewer".to_owned() } else { format!("{} more after these", list.len() + 1 - SHOWN) };
     let list = col().key("queue-list").w_full();
-    v.push(if open { list.max_h(209.0).scroll(rune::ScrollSpec::default()).children(rows) } else { list.children(rows) });
-    v.push(row().key("queue-rest").w_full().px(3.0).pb(6.0).child(super::desk::act("queue-more", &say, l).on_press(move |s: &mut App| {
+    v.push(if open { list.max_h(176.0).scroll(rune::ScrollSpec::default()).children(rows) } else { list.children(rows) });
+    v.push(row().key("queue-rest").w_full().px(4.0).pb(6.0).child(super::desk::act("queue-more", &say, l).on_press(move |s: &mut App| {
         if !s.longer.remove(&key) {
             s.longer.insert(key.clone());
         }
@@ -232,14 +232,14 @@ struct Held(String);
 
 /// Dragged over another, it goes there: a line shows where.
 fn moves(app: &App, id: &str, item: &str, said: &str, r: El, l: &Look) -> El {
-    const H: f32 = 38.0;
+    const H: f32 = 32.0;
     let (me, on, over, to) = (item.to_owned(), item.to_owned(), item.to_owned(), item.to_owned());
     let (task, look, words) = (id.to_owned(), *l, super::home::first_line(&crate::suggest::decoded(said)));
     let mut r = r
         .draggable(move |_: &App| Some(rune::DragPayload::new(Held(me.clone()))))
         .drag_preview(move |_: &App| {
             row()
-                .h(34.0)
+                .h(32.0)
                 .max_w(280.0)
                 .px(12.0)
                 .center_y()
@@ -282,12 +282,12 @@ fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
     row()
         .key(format!("next-{item}"))
         .w_full()
-        .h(38.0)
-        .pl(12.0)
+        .h(32.0)
+        .pl(16.0)
         .pr(4.0)
-        .gap(10.0)
+        .gap(8.0)
         .center_y()
-        .radius(9.0)
+        .radius(8.0)
         .hover_fill(l.t.hov)
         .hover_group()
         // the whole line, so it can be picked up by its words too
@@ -344,12 +344,12 @@ pub fn overlaps(app: &App, t: &Value, l: &Look) -> Option<El> {
         row()
             .key("overlap")
             .w_full()
-            .min_h(34.0)
+            .min_h(32.0)
             .pl(16.0)
             .pr(4.0)
-            .gap(10.0)
+            .gap(8.0)
             .center_y()
-            .child(ic(&icons::BRANCH, 15.0, if clash.is_empty() { l.t.mut_ } else { l.t.ask }))
+            .child(ic(&icons::BRANCH, 16.0, if clash.is_empty() { l.t.mut_ } else { l.t.ask }))
             .child(text(format!("“{title}” {what}{more}")).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
             .child(
                 super::desk::act("overlap-open", "Open it", l).on_press(move |s: &mut App| s.go(crate::state::Page::Task(other.clone()))),
@@ -383,12 +383,12 @@ pub fn same_job(app: &App, t: &Value, l: &Look) -> Option<El> {
         row()
             .key("same-job")
             .w_full()
-            .min_h(34.0)
+            .min_h(32.0)
             .pl(16.0)
             .pr(8.0)
-            .gap(10.0)
+            .gap(8.0)
             .center_y()
-            .child(ic(&icons::WIDE, 15.0, l.t.mut_))
+            .child(ic(&icons::WIDE, 16.0, l.t.mut_))
             .child(text(format!("{who} {what}")).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
             .child(super::desk::act("compare", "Compare", l).on_press(move |s: &mut App| s.go(crate::state::Page::Versus(group.clone())))),
     )
@@ -408,11 +408,11 @@ pub fn cold(app: &App, id: &str, l: &Look) -> Option<El> {
         row()
             .key("cold")
             .w_full()
-            .min_h(34.0)
+            .min_h(32.0)
             .px(16.0)
-            .gap(10.0)
+            .gap(8.0)
             .center_y()
-            .child(ic(&icons::CLOCK, 15.0, l.t.mut_))
+            .child(ic(&icons::CLOCK, 16.0, l.t.mut_))
             .child(
                 text(format!("It's been a while: it reads the whole conversation again, about {}", about(n)))
                     .font(theme::ROW)

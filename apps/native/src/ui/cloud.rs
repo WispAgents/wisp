@@ -119,7 +119,7 @@ pub fn waiting(app: &App, l: &Look) -> El {
     c = match state {
         "done" => c.child(
             row()
-                .gap(9.0)
+                .gap(8.0)
                 .center_y()
                 .child(ic(&icons::CHECK, 16.0, l.t.fin))
                 .child(text(format!("Signed in as {}", s(v, "handle"))).font(theme::STRONG).color(l.t.ink)),
@@ -133,7 +133,7 @@ pub fn waiting(app: &App, l: &Look) -> El {
                 .child(text(s(v, "userCode").to_owned()).key("code").font(theme::TITLE.mono()).color(l.t.ink).selectable(true))
                 .child(
                     row()
-                        .gap(10.0)
+                        .gap(8.0)
                         .center_y()
                         .child(super::ring(12.0, l))
                         .child(note("Waiting for you there", l))
@@ -163,14 +163,14 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
                 l.t.mut_,
             )
             .mt(12.0),
-            row().mt(18.0).child(button("grid-in", "Sign in", true, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.grid_in(tx))),
+            row().mt(16.0).child(button("grid-in", "Sign in", true, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.grid_in(tx))),
         ];
     }
     let accounts: Vec<&Value> = v.get("accounts").and_then(Value::as_array).into_iter().flatten().collect();
     let add = button("grid-add", "Add an account", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.grid_in(tx));
     let mut rows: Vec<El> = accounts.iter().map(|a| account(a, l)).collect();
     rows.push(here(v, l));
-    let mut out = vec![part("Signed in", vec![add], rows, l).mt(14.0)];
+    let mut out = vec![part("Signed in", vec![add], rows, l).mt(12.0)];
     let teams: Vec<El> = list(app.got("teams"), "teams")
         .into_iter()
         .map(|t| {
@@ -207,7 +207,7 @@ fn account(a: &Value, l: &Look) -> El {
     let on = a.get("current") == Some(&Value::Bool(true));
     let mut right = Vec::new();
     if on {
-        right.push(row().gap(7.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(l.t.fin)).child(note("In use", l)));
+        right.push(row().gap(8.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(l.t.fin)).child(note("In use", l)));
     } else {
         let k = key.clone();
         right.push(

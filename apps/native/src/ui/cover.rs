@@ -33,7 +33,7 @@ fn room(size: (u16, u16), wide: f32) -> ([f32; 2], [f32; 2]) {
 pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> El {
     let url = s(b, "url").to_owned();
     let title = s(b, "title");
-    let mut c = col().key(format!("block-{i}")).w_full().mt(18.0).gap(10.0);
+    let mut c = col().key(format!("block-{i}")).w_full().mt(16.0).gap(8.0);
     if !title.is_empty() {
         c = c.child(super::reads("title", title, theme::ROW_B, l.t.ink));
     }
@@ -89,7 +89,7 @@ pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> 
 pub fn small_app(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> El {
     let name = if s(b, "title").is_empty() { "A small app" } else { s(b, "title") };
     let wide = blocks::wide(l);
-    let c = col().key(format!("block-{i}")).w_full().mt(18.0).gap(10.0);
+    let c = col().key(format!("block-{i}")).w_full().mt(16.0).gap(8.0);
     let c = if s(b, "title").is_empty() { c } else { c.child(super::reads("title", name, theme::ROW_B, l.t.ink)) };
     let key = format!("app:{i}");
     let asked = b.get("height").and_then(Value::as_f64).unwrap_or(320.0).clamp(160.0, 700.0);
@@ -262,7 +262,7 @@ fn shape(p: &Portrait, w: f32, h: f32, l: &Look) -> El {
     let hot = p.hot.map_or(l.t.run, on);
     let bar = |w: f32, h: f32, c: Color| el().w(w).h(h).radius(h.min(16.0) / 2.0).fill(c);
     let inner = (w - 96.0).max(60.0);
-    let mut page = col().absolute(0.0, 0.0).size(w, h).clip_rounded(0.0).px(48.0).pt(34.0).gap(16.0);
+    let mut page = col().absolute(0.0, 0.0).size(w, h).clip_rounded(0.0).px(48.0).pt(32.0).gap(16.0);
     let mut line = row().gap(12.0);
     let mut in_line = 0;
     for part in &p.parts {
@@ -287,8 +287,8 @@ fn shape(p: &Portrait, w: f32, h: f32, l: &Look) -> El {
             Part::Bar => page.child(
                 row()
                     .w(inner)
-                    .h(26.0)
-                    .gap(18.0)
+                    .h(24.0)
+                    .gap(16.0)
                     .center_y()
                     .child(bar(110.0, 18.0, ink.alpha(0.75)))
                     .child(el().grow(1.0))
@@ -296,7 +296,7 @@ fn shape(p: &Portrait, w: f32, h: f32, l: &Look) -> El {
             ),
             Part::Head(n) => page.child(bar(wide(*n, 17.0), 30.0, ink.alpha(0.85))),
             Part::Words(n) if *n > 100 => page.child(
-                col().gap(9.0).child(bar(inner, 10.0, ink.alpha(0.3))).child(bar(inner * 0.94, 10.0, ink.alpha(0.3))).child(bar(
+                col().gap(8.0).child(bar(inner, 10.0, ink.alpha(0.3))).child(bar(inner * 0.94, 10.0, ink.alpha(0.3))).child(bar(
                     inner * 0.55,
                     10.0,
                     ink.alpha(0.3),

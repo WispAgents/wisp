@@ -23,7 +23,7 @@ pub fn reply_of(o: &Value) -> &str {
 }
 
 pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> El {
-    let c = col().key(format!("block-{i}")).w_full().mt(18.0).gap(6.0);
+    let c = col().key(format!("block-{i}")).w_full().mt(16.0).gap(6.0);
     let titled = |c: El| {
         let t = s(b, "title");
         if t.is_empty() { c } else { c.child(words("title", t, theme::ROW_B, l.t.ink)) }
@@ -56,7 +56,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
             titled(c).child(
                 row()
                     .w_full()
-                    .gap(10.0)
+                    .gap(8.0)
                     .items_start()
                     .child(el().mt(8.0).size(7.0, 7.0).radius(3.5).fill(tone))
                     .child(words("text", s(b, "text"), theme::ROW, l.t.ink).grow(1.0).min_w(0.0)),
@@ -98,9 +98,9 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                     .focusable(true)
                     .w_full()
                     .min_h(if l.phone { 44.0 } else { 32.0 })
-                    .gap(9.0)
+                    .gap(8.0)
                     .center_y()
-                    .child(ic(&icons::CHEV, 13.0, l.t.mut_))
+                    .child(ic(&icons::CHEV, 14.0, l.t.mut_))
                     .child(text(label.to_owned()).font(theme::ROW).color(l.t.mut_).truncate())
                     .on_press(move |s: &mut App| s.answer(&id, None, &say2))
             })
@@ -123,9 +123,9 @@ fn command(n: usize, label: &str, run: String, l: &Look) -> El {
         .focusable(true)
         .w_full()
         .min_h(if l.phone { 44.0 } else { 32.0 })
-        .gap(9.0)
+        .gap(8.0)
         .center_y()
-        .child(ic(&icons::CHEV, 13.0, l.t.mut_))
+        .child(ic(&icons::CHEV, 14.0, l.t.mut_))
         .child(text(label.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap())
         .child(text(run.clone()).font(theme::CODE).color(l.t.mut_).truncate().shrink().min_w(0.0))
         .on_press(move |s: &mut App| s.run_here(&run))
@@ -148,7 +148,7 @@ fn file(n: usize, path: &str, change: &str, end: El, l: &Look) -> El {
         .focusable(true)
         .w_full()
         .h(if l.phone { 40.0 } else { 28.0 })
-        .gap(10.0)
+        .gap(8.0)
         .center_y();
     if !mark.is_empty() {
         r = r.child(text(mark).font(theme::CODE).color(tone).w(10.0).shrink_by(0.0));
@@ -179,7 +179,7 @@ pub fn changed(app: &App, turn: &Turn, l: &Look) -> El {
     let cwd = app.task(&of).map_or("", |t| s(t, "cwd"));
     let rows = turn.edited().iter().take(FEW).enumerate();
     let rows = rows.map(|(n, x)| file(n, inside(&root, inside(cwd, &x.file)), x.change, super::counts(x.count('+'), x.count('-'), l), l));
-    let c = col().key("changed").w_full().mt(14.0).children(rows);
+    let c = col().key("changed").w_full().mt(12.0).children(rows);
     let left = turn.changes.len().saturating_sub(FEW);
     if left == 0 {
         return c;
@@ -208,7 +208,7 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
     let title = s(b, "title");
     let c = if title.is_empty() { c } else { c.child(words("title", title, theme::ROW_B, l.t.ink)) };
     match s(b, "type") {
-        "stats" => c.child(row().key("stats").w_full().gap(28.0).flex_wrap().children(items(b).enumerate().map(|(n, x)| stat(n, x, l)))),
+        "stats" => c.child(row().key("stats").w_full().gap(24.0).flex_wrap().children(items(b).enumerate().map(|(n, x)| stat(n, x, l)))),
         "chart" => chart(b, c, l),
         "code" | "terminal" => c.child(code(b, l)),
         "diff" => diff(app, id, b, c, l),
@@ -234,13 +234,14 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
             open_row(c, &name, s(b, "note"), l, move |s, _| s.go(crate::state::Page::Task(to.clone())))
         }
         "video" => {
-            let (task, path) = (id.to_owned(), s(b, "path").to_owned());
+            let path = s(b, "path").to_owned();
             let named = if s(b, "source").is_empty() { &path } else { s(b, "source") };
             let file = named.rsplit('/').next().unwrap_or("A video").to_owned();
             let name = if s(b, "caption").is_empty() { file } else { s(b, "caption").to_owned() };
             let title = name.clone();
             let url = app.on(id).address(&crate::pics::file_of(id, &path));
-            let c = c.child(super::films::view(app, &url, &name, wide(l), l, move |s| s.play(&task, &path, &title)));
+            let larger = url.clone();
+            let c = c.child(super::films::view(app, &url, &name, wide(l), l, move |s| s.watch_film(&larger, &title)));
             // its words under it, as a picture has them; one with none keeps its file's name
             c.child(words("caption", &name, theme::SMALL, l.t.mut_))
         }
@@ -282,8 +283,8 @@ fn open_row(c: El, name: &str, under: &str, l: &Look, go: impl Fn(&mut App, &mut
             .label(format!("Open {name}"))
             .focusable(true)
             .w_full()
-            .px(14.0)
-            .py(10.0)
+            .px(12.0)
+            .py(8.0)
             .gap(12.0)
             .center_y()
             .radius(12.0)
@@ -332,7 +333,7 @@ fn chart(b: &Value, c: El, l: &Look) -> El {
         row()
             .key(format!("bar{n}"))
             .w_full()
-            .h(26.0)
+            .h(24.0)
             .gap(12.0)
             .center_y()
             .child(text(s(x, "label").to_owned()).font(theme::ROW).color(l.t.mut_).w(150.0).shrink_by(0.0).truncate())
@@ -399,8 +400,8 @@ fn diff(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
         .label(format!("Show {file} in Changes"))
         .focusable(true)
         .w_full()
-        .h(36.0)
-        .gap(10.0)
+        .h(32.0)
+        .gap(8.0)
         .center_y()
         .child(text(file.to_owned()).font(theme::CODE).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
         .child(super::counts(of('+'), of('-'), l))
@@ -426,7 +427,7 @@ fn commit(n: usize, x: &Value, l: &Look) -> El {
     let r = row()
         .key(format!("commit{n}"))
         .w_full()
-        .min_h(30.0)
+        .min_h(28.0)
         .gap(12.0)
         .center_y()
         .child(text(s(x, "hash").chars().take(8).collect::<String>()).font(theme::CODE).color(l.t.mut_).nowrap())
@@ -475,10 +476,10 @@ fn flow(b: &Value, c: El, l: &Look) -> El {
             .key(format!("e{n}"))
             .w_full()
             .min_h(28.0)
-            .gap(10.0)
+            .gap(8.0)
             .center_y()
             .child(text(a).font(theme::ROW).color(l.t.ink).nowrap())
-            .child(ic(&icons::CHEV, 13.0, l.t.mut_))
+            .child(ic(&icons::CHEV, 14.0, l.t.mut_))
             .child(text(z).font(theme::ROW).color(l.t.ink).nowrap())
             .child(text(why).font(theme::ROW).color(l.t.mut_).truncate().shrink().min_w(0.0))
     }))
@@ -489,15 +490,15 @@ fn step(n: usize, x: &Value, l: &Look) -> El {
     let done = x.get("done").and_then(Value::as_bool).unwrap_or(s(x, "status") == "done");
     let label = if s(x, "text").is_empty() { s(x, "title") } else { s(x, "text") };
     let mark = match s(x, "status") {
-        "failed" => ic(&icons::X, 15.0, l.t.bad),
-        _ if done => ic(&icons::CHECK, 15.0, l.t.fin),
+        "failed" => ic(&icons::X, 16.0, l.t.bad),
+        _ if done => ic(&icons::CHECK, 16.0, l.t.fin),
         _ => el().size(9.0, 9.0).radius(4.5).border(1.5, l.t.mut_),
     };
     let mut said = col().grow(1.0).min_w(0.0).child(words("t", label, theme::ROW, l.t.ink));
     if !s(x, "detail").is_empty() {
         said = said.child(words("d", s(x, "detail"), theme::SMALL, l.t.mut_));
     }
-    row().key(format!("i{n}")).w_full().gap(10.0).items_start().child(el().size(18.0, 20.0).center().child(mark)).child(said)
+    row().key(format!("i{n}")).w_full().gap(8.0).items_start().child(el().size(18.0, 20.0).center().child(mark)).child(said)
 }
 
 #[cfg(test)]

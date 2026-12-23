@@ -45,7 +45,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .checked(x.always)
                 .label("Always do this")
                 .focusable(true)
-                .gap(9.0)
+                .gap(8.0)
                 .center_y()
                 .child(tick(x.always, l))
                 .child(text("Always do this").font(theme::SMALL).color(l.t.mut_).nowrap())
@@ -74,7 +74,7 @@ pub fn tick(on: bool, l: &Look) -> El {
         .radius(5.0)
         .fill(if on { l.t.ink } else { rune::Color::TRANSPARENT })
         .border(1.4, if on { l.t.ink } else { l.t.mut_.alpha(0.6) })
-        .children(on.then(|| ic(&icons::CHECK, 11.0, l.t.bg)))
+        .children(on.then(|| ic(&icons::CHECK, 12.0, l.t.bg)))
 }
 
 fn one_of(i: usize, y: &Left, l: &Look) -> El {
@@ -88,7 +88,7 @@ fn one_of(i: usize, y: &Left, l: &Look) -> El {
         .label(heard)
         .focusable(true)
         .w_full()
-        .gap(11.0)
+        .gap(12.0)
         .center_y()
         .py(8.0)
         .child(tick(y.ticked, l))
@@ -107,14 +107,14 @@ fn one_of(i: usize, y: &Left, l: &Look) -> El {
     if !y.files.is_empty() {
         let (shown, more) =
             if y.open { (y.files.len(), None) } else { (y.files.len().min(3), y.files.len().checked_sub(3).filter(|n| *n > 0)) };
-        let mut list = col().w_full().pl(27.0).pb(6.0).gap(3.0);
+        let mut list = col().w_full().pl(24.0).pb(6.0).gap(4.0);
         for f in &y.files[..shown] {
             list = list.child(text(f.clone()).font(theme::CODE).color(l.t.mut_).truncate());
         }
         if let Some(n) = more {
             list = list.child(
                 super::desk::act(&format!("left-more-{i}"), &format!("{n} more"), l)
-                    .ml(-9.0)
+                    .ml(-8.0)
                     .on_press(move |s: &mut App| with(s, i, |y| y.open = true)),
             );
         }

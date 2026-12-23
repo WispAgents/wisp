@@ -43,7 +43,7 @@ pub fn wrong(app: &App, f: &Opened, l: &Look) -> Option<El> {
             .help(here.map_or_else(String::new, |p| p.say.clone()))
             .focusable(true)
             .w_full()
-            .h(36.0)
+            .h(32.0)
             .px(20.0)
             .gap(8.0)
             .center_y()
@@ -83,7 +83,7 @@ pub fn offers(app: &App, caret: impl FnOnce() -> Option<[f32; 4]>, l: &Look) -> 
         .absolute(left.min(l.width - w - 12.0).max(12.0), y)
         .w(w)
         .padding(5.0)
-        .radius(10.0)
+        .radius(8.0)
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .shadow(10.0, 30.0, l.t.shade)
@@ -129,7 +129,7 @@ pub fn swap(app: &App, l: &Look) -> Option<El> {
             .gap(8.0)
             .center_y()
             .child(
-                row().grow(1.0).min_w(0.0).h(38.0).px(12.0).center_y().radius(9.0).fill(l.t.up).child(
+                row().grow(1.0).min_w(0.0).h(36.0).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
                     rune::text_input(to, theme::ROW)
                         .single_line()
                         .key("files-swap")

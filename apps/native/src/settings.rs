@@ -137,7 +137,7 @@ const KNOWN: &[Known] = &[
     k("sandbox.makeAhead", Part::Computers, "Make a sandbox while you type", "So it starts at once"),
     k("sandbox.keepTasks", Part::Computers, "Keep a sandbox's task when it goes", ""),
     k("grid-client.previews", Part::Grid, "Show local pages from your other devices", ""),
-    k("grid-client.phoneApp", Part::Grid, "Suggest the phone apps on Home", ""),
+    k("grid-client.phoneApp", Part::Grid, "Suggest the phone apps under New task", ""),
     k("share.guestLinks", Part::Grid, "Live guest links", "Someone can follow one task. What they send waits for you"),
     k("secrets.enabled", Part::Connectors, "Secrets from a vault", "An agent may ask for one on a private card"),
     k("connectors.events.callback", Part::Connectors, "This wisp's public address", "For events that are pushed. Empty: they're fetched"),

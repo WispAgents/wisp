@@ -42,14 +42,14 @@ fn says(app: &App, id: &str, turn: &Turn) -> (&'static Icon, String, String) {
 }
 
 fn line(key: &str, i: &'static Icon, says: String, aside: String, folds: Option<bool>, l: &Look) -> El {
-    let turned = folds.map(|open| el().rotate(if open { 90.0 } else { 0.0 }).child(ic(&icons::CHEV, 11.0, l.t.mut_)));
+    let turned = folds.map(|open| el().rotate(if open { 90.0 } else { 0.0 }).child(ic(&icons::CHEV, 12.0, l.t.mut_)));
     let r = row()
         .key(key.to_owned())
         .w_full()
         .min_h(28.0)
-        .gap(9.0)
+        .gap(8.0)
         .center_y()
-        .child(ic(i, 15.0, l.t.mut_))
+        .child(ic(i, 16.0, l.t.mut_))
         .child(text(says).font(theme::ROW).color(l.t.ink).truncate().shrink().min_w(0.0))
         .children((!aside.is_empty()).then(|| text(aside).font(theme::SMALL).color(l.t.mut_).nowrap()))
         .children(turned);

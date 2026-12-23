@@ -59,7 +59,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     if plans.is_empty() {
         plans.push(quiet("Each plan's limits show here after its agent's next task.", l));
     }
-    let mut out = vec![part("Your plans", Vec::new(), plans, l).mt(14.0)];
+    let mut out = vec![part("Your plans", Vec::new(), plans, l).mt(12.0)];
     out.push(stops(app, l));
     out.extend(super::settings::group_of(app, "Limits", l));
     out.push(spent(app, l));
@@ -85,14 +85,14 @@ fn plan(app: &App, agent: &str, name: &str, v: &Value, l: &Look) -> El {
         .and_then(|x| x.iter().find(|x| s(x, "id") == account))
         .map_or_else(String::new, |x| s(x, "label").to_owned());
     let mut head =
-        row().gap(10.0).center_y().child(ic(logo.0, 18.0, logo.1)).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).nowrap());
+        row().gap(8.0).center_y().child(ic(logo.0, 20.0, logo.1)).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).nowrap());
     if !label.is_empty() {
         head = head.child(note(&label, l));
     }
     if !s(v, "plan").is_empty() {
         head = head.child(note(s(v, "plan"), l));
     }
-    let mut c = col().key(format!("plan-{agent}-{account}")).w_full().gap(10.0).py(10.0).child(head);
+    let mut c = col().key(format!("plan-{agent}-{account}")).w_full().gap(8.0).py(8.0).child(head);
     for w in v.get("windows").and_then(Value::as_array).into_iter().flatten() {
         c = c.child(window(w, l));
     }
@@ -163,7 +163,7 @@ fn compare(app: &App, agent: &str, name: &str, l: &Look) -> Option<El> {
         let mine = all.and_then(|x| x.get("accounts")).and_then(Value::as_array);
         mine.and_then(|x| x.iter().find(|x| s(x, "id") == id)).map_or_else(|| "Your first account".to_owned(), |x| s(x, "label").to_owned())
     };
-    let mut c = col().key(format!("turns-{agent}")).w_full().gap(4.0).py(10.0);
+    let mut c = col().key(format!("turns-{agent}")).w_full().gap(4.0).py(8.0);
     let mut report = vec![format!("{name}: the middle finished turn of the last 7 days, by account")];
     for x in list {
         let model = if s(x, "model").is_empty() { "Its own choice".to_owned() } else { app.named(agent, s(x, "model")).1 };
@@ -196,7 +196,7 @@ fn compare(app: &App, agent: &str, name: &str, l: &Look) -> Option<El> {
     Some(
         c.child(
             act("copy-turns", "Copy this", l)
-                .ml(-9.0)
+                .ml(-8.0)
                 .self_start()
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(words.clone(), "it", tx)),
         ),
@@ -212,12 +212,12 @@ fn went(x: &Value, l: &Look) -> El {
         .role("button")
         .label(format!("{title}, {used}"))
         .focusable(true)
-        .h(30.0)
+        .h(28.0)
         .px(8.0)
         .mx(-8.0)
-        .gap(10.0)
+        .gap(8.0)
         .center_y()
-        .radius(7.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .child(text(title).font(theme::ROW).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
         .child(note(&used, l))
@@ -250,12 +250,12 @@ fn window(w: &Value, l: &Look) -> El {
     let name = text(s(w, "label").to_owned()).font(theme::ROW).color(l.t.ink).truncate();
     let word = note(&when, l).color(if soon { l.t.ask } else { l.t.mut_ });
     let share = text(pct(used)).font(theme::ROW).color(l.t.ink).nowrap();
-    let r = row().key(format!("w-{}", s(w, "id"))).w_full().gap(14.0).center_y();
+    let r = row().key(format!("w-{}", s(w, "id"))).w_full().gap(12.0).center_y();
     if l.width - l.side < 1000.0 {
         return col()
             .key(format!("w-{}", s(w, "id")))
             .w_full()
-            .gap(5.0)
+            .gap(4.0)
             .child(row().w_full().child(name.grow(1.0)).child(word))
             .child(r.child(bar).child(row().w(42.0).justify_end().child(share)));
     }
@@ -345,7 +345,7 @@ fn spent(app: &App, l: &Look) -> El {
     }
     let about = u.get("costEstimated") == Some(&Value::Bool(true));
     let priced = n(u, "priced") > 0.0;
-    let mut nums = row().w_full().flex_wrap().gap(34.0).py(12.0);
+    let mut nums = row().w_full().flex_wrap().gap(32.0).py(12.0);
     let mut put = |v: String, k: &str| {
         let c = col().key(k.to_owned()).child(text(v).font(NUMBER).color(l.t.ink).nowrap()).child(note(k, l));
         nums = std::mem::replace(&mut nums, el()).child(c);
@@ -367,7 +367,7 @@ fn spent(app: &App, l: &Look) -> El {
         let by = if priced { "cost" } else { "turns" };
         list.sort_by(|a, b| n(b, by).total_cmp(&n(a, by)));
         let most = list.iter().map(|x| n(x, by)).fold(0.0, f64::max);
-        let c = col().key(key).w_full().mt(22.0).child(text(title).font(theme::SMALL_B).color(l.t.mut_).mb(4.0));
+        let c = col().key(key).w_full().mt(20.0).child(text(title).font(theme::SMALL_B).color(l.t.mut_).mb(4.0));
         let mut rows = Vec::new();
         for x in &list {
             let name = if key == "projects" { s(x, "name").to_owned() } else { runner(app, x) };

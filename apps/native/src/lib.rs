@@ -264,7 +264,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if e.is_command('1') {
-        s.go(Page::Home);
+        s.go(Page::New);
         return true;
     }
     if e.is_command('b') {
@@ -282,6 +282,9 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     if e.is_command('n') || e.is_command('l') {
         s.new_task(tx);
         return true;
+    }
+    if s.watching.is_some() && matches!(&e.key, Key::Text(t) if t == " ") {
+        return s.play_watched();
     }
     if s.zoom.is_some() && matches!(e.key, Key::Left | Key::Right) {
         s.next_pic(if e.key == Key::Left { -1 } else { 1 });
@@ -325,6 +328,7 @@ fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
 /// What Escape puts away: the smallest thing open, then the page itself.
 fn escape(s: &mut App) -> bool {
     match () {
+        () if s.watching.is_some() => s.end_watching(),
         () if s.zoom.is_some() => s.zoom = None,
         () if s.pop.is_some() => s.close_pop(),
         () if !s.lens.offers.is_empty() => s.no_offers(),
@@ -344,7 +348,7 @@ fn escape(s: &mut App) -> bool {
         () if s.panel.tab.is_some() => s.show(None),
         () if s.drawer => s.drawer = false,
         () if s.leave_versus() => {}
-        () if s.page != Page::Home && !s.solo => s.go(Page::Home),
+        () if s.page != Page::New && !s.solo => s.go(Page::New),
         () => return false,
     }
     true

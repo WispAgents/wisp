@@ -55,7 +55,7 @@ pub fn view(app: &App, l: &Look) -> El {
     } else if !says.is_empty() {
         super::task::prose("hint", says, false, l)
     } else if s(v, "lsp").is_empty() {
-        let c = rune::col().key("hint").w_full().gap(14.0);
+        let c = rune::col().key("hint").w_full().gap(12.0);
         let lang = s(v, "lang").to_owned();
         match s(v, "install") {
             "" if !lang.is_empty() => {
