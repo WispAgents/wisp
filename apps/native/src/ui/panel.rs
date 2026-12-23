@@ -113,7 +113,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
     };
     let wide = wide(app, room);
     let edge = if wide { 20.0 + l.inset() } else { 20.0 };
-    let top = if l.phone { l.top } else { 0.0 };
+    let top = l.over();
     let mut bar = row().key("tabs").window_drag().w_full().h(52.0 + top).pt(top).pl(edge).pr(12.0 + l.trail).gap(16.0).center_y();
     if tab == Tab::Activity {
         // a list of its own: what's in it opens the others

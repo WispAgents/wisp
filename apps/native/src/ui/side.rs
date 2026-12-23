@@ -123,9 +123,9 @@ pub fn view(app: &App, l: &Look) -> El {
         .h_full()
         .fill(l.t.side)
         .px(8.0)
-        .pt(if l.phone { l.top + 12.0 } else { super::BAR })
+        .pt(if l.phone { l.top + 12.0 } else { super::BAR + l.clock })
         .pb(8.0 + if l.phone { l.bottom } else { 0.0 })
-        .children((!l.phone).then(|| el().key("side-bar").window_drag().absolute(0.0, 0.0).w_full().h(super::BAR)))
+        .children((!l.phone).then(|| el().key("side-bar").window_drag().absolute(0.0, 0.0).w_full().h(super::BAR + l.clock)))
         .child(top)
         .children(super::boxes::lines(app, row_h, l))
         .children(only(app, row_h, l))
@@ -176,7 +176,11 @@ fn foot(app: &App, row_h: f32, l: &Look) -> El {
             .child(text(name).font(theme::ROW).color(l.t.mut_).truncate().min_w(0.0).shrink())
     };
     let v = app.got("grid");
-    let who = if v.get("signedIn") == Some(&serde_json::Value::Bool(true)) { wisp_view::model::s(v, "handle") } else { "" };
+    let who = if v.get("signedIn") == Some(&serde_json::Value::Bool(true)) {
+        wisp_view::model::s(v, "handle")
+    } else {
+        app.on_cloud().map_or("", |g| g.1)
+    };
     let who = if who.is_empty() { "Sign in".to_owned() } else { who.to_owned() };
     let settled = said("go-settled", &icons::SETTLED, "Settled".to_owned());
     // a phone is on one of several computers: which, and the way to another
@@ -226,7 +230,10 @@ pub fn wide(app: &App) -> f32 {
 pub fn fold(l: &Look) -> El {
     let x = if l.side > 0.0 { l.side - 44.0 } else { l.lead };
     let name = if l.side > 0.0 { "Hide the sidebar" } else { "Show the sidebar" };
-    icon_button("fold", &icons::NAV, name, l).help(format!("{name} ([)")).absolute(x, (super::BAR - 32.0) / 2.0).on_press(App::toggle_side)
+    icon_button("fold", &icons::NAV, name, l)
+        .help(format!("{name} ([)"))
+        .absolute(x, l.clock + (super::BAR - if l.finger { 44.0 } else { 32.0 }) / 2.0)
+        .on_press(App::toggle_side)
 }
 
 /// The sidebar's edge, to drag.

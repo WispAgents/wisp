@@ -92,6 +92,7 @@ pub mod versus;
 pub mod voice;
 pub mod wants;
 pub mod watch;
+pub mod way;
 pub mod web;
 pub mod worn;
 
@@ -196,7 +197,7 @@ fn enter_sends(s: &App, at: Option<&str>) -> bool {
     at.is_none_or(|k| k == "sheet-go" || asks && k != "sheet-no" && k != "sheet-also")
 }
 
-fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
+pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     // the same key takes you to the shell and back
     if e.mods.ctrl && matches!(&e.key, Key::Text(t) if t == "`") {
         if let Page::Task(id) = s.page.clone() {
@@ -209,9 +210,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let typing = tx.text_focused();
-    // letting go of Control would go there
-    if s.flip.is_some() && e.key == Key::Escape {
-        s.flip = None;
+    if e.key == Key::Escape && let_go(s, tx) {
         return true;
     }
     if let Some(done) = look_key(s, e, tx) {
@@ -302,6 +301,17 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     loose_key(s, e, typing, tx)
+}
+
+/// Escape, over what floats above the page.
+fn let_go(s: &mut App, tx: &mut Tx) -> bool {
+    // the sheet of a phone or a tablet; elsewhere the menu hears it itself
+    if s.menu.is_some() && sys::finger() {
+        s.menu_does(None, tx);
+        return true;
+    }
+    // letting go of Control would go there
+    s.flip.take().is_some()
 }
 
 /// A key with nothing of its own open to take it.
@@ -473,10 +483,14 @@ fn spec() -> AppSpec<App> {
             let typing = tx.text_focused();
             let moved = std::mem::replace(&mut s.typing_now, typing) != typing || moved;
             let drew = s.poll() || pressed || moved;
+            let swiped = std::mem::take(&mut s.swiped);
+            if swiped {
+                s.swiped_back(tx);
+            }
             // after the answers are in
             let found = s.seek_late(tx);
             s.post();
-            drew || found
+            drew || found || swiped
         }),
         ..AppSpec::new("wisp", (1280.0, 820.0), App::start, ui::view)
     }

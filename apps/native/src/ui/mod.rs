@@ -55,6 +55,7 @@ pub mod sender;
 mod settings;
 mod setup;
 mod share;
+pub mod sheet;
 pub mod shell;
 pub mod side;
 mod sides;
@@ -102,10 +103,18 @@ pub struct Look {
     pub trail: f32,
     pub height: f32,
     pub top: f32,
+    /// a tablet's own clock and battery, over the page's bar
+    pub clock: f32,
     pub bottom: f32,
 }
 
 impl Look {
+    /// What the system draws over the page's bar: a phone's or a tablet's clock and battery.
+    #[must_use]
+    pub fn over(&self) -> f32 {
+        if self.phone { self.top } else { self.clock }
+    }
+
     /// What a page's bar leaves free at its start when the sidebar is away: the window's buttons and the one that
     /// brings it back.
     #[must_use]
@@ -218,6 +227,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         trail,
         height,
         top: if phone { top } else { top.max(28.0) },
+        clock: if phone { 0.0 } else { top },
         bottom: bottom.max(cx.keyboard_inset()),
     };
     // a phone's sidebar is away, so the page says it
@@ -302,6 +312,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if let Some(x) = &app.sheet {
         root = root.child(desk::view(app, x, &look));
     }
+    // only where there's a way back: else Android shows what's behind the app as you swipe
+    if app.goes_back() {
+        root = root.on_back_gesture(|s: &mut App, ev, tx| match ev {
+            rune::BackGestureEvent::Committed => s.step_back(tx),
+            _ => true,
+        });
+    }
     root.children(films::large(app, &look))
         .children(app.zoom.as_ref().map(|k| pics::whole(app, k, &look)))
         .children(lens::offers(app, || cx.caret("editor"), &look))
@@ -309,8 +326,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(system_menu(app, &look))
 }
 
-/// A menu on a system that draws none (Linux), as the system's own would be: the same items, keys and answers.
+/// A menu on a system that draws none: under a finger a sheet, on Linux and in a browser as the system's own would be.
 fn system_menu(app: &App, l: &Look) -> Vec<El> {
+    if l.finger {
+        return sheet::view(app, l).unwrap_or_default();
+    }
     let mut over = Vec::new();
     if let Some(req) = &app.menu {
         rune_kit::Menu::from_popup_menu("menu", req, |s: &mut App, picked, tx: &mut rune::Tx| {
@@ -662,8 +682,8 @@ pub fn header_by(title: Option<&str>, who: Option<El>, under: Vec<(usize, El)>, 
         .gap(8.0)
         .pl(if l.phone { 8.0 } else { l.inset().max(24.0) })
         .pr(if l.phone { 8.0 } else { 24.0 + l.trail })
-        .pt(if l.phone { l.top } else { 0.0 })
-        .min_h(if l.phone { BAR + l.top } else { BAR });
+        .pt(l.over())
+        .min_h(BAR + l.over());
     if l.phone {
         r = r.child(icon_button("nav", &icons::MENU, "Tasks", l).on_press(|s: &mut App| s.drawer = true));
     }

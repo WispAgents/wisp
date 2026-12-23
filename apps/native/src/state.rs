@@ -362,6 +362,10 @@ pub struct App {
     pub visit: Option<String>,
     /// the task you were on before this page
     pub before: Option<String>,
+    /// the pages you came through, for a phone's Back
+    pub way: Vec<Page>,
+    /// the iPhone's edge was swiped: back, with the next frame
+    pub swiped: bool,
     /// the tasks you were on, the newest first, and the list ⌃Tab steps through
     pub visited: Vec<String>,
     pub flip: Option<crate::flip::Flip>,
@@ -480,6 +484,8 @@ pub struct App {
     pub told: crate::bar::Asked,
     /// a menu the system can't draw (Linux), drawn here
     pub menu: Option<rune::PopupMenuRequest>,
+    /// which of its own menus you're in, by name (a phone opens one in place of the other)
+    pub menu_in: Vec<String>,
     /// Only one with a wisp behind it remembers anything: a test's or a bench's never writes over the real app's file.
     pub keeps: bool,
     /// when Home last asked what plans have left, and the ones put away with their reset
@@ -755,6 +761,8 @@ impl App {
             hit: 0,
             visit: None,
             before: None,
+            way: Vec::new(),
+            swiped: false,
             typing: BTreeMap::new(),
             issues: Vec::new(),
             issues_say: String::new(),
@@ -814,6 +822,7 @@ impl App {
             make_way: None,
             told: crate::bar::Asked::default(),
             menu: None,
+            menu_in: Vec::new(),
             keeps: false,
             nav: Nav::default(),
             dirty: Dirty::No,
@@ -925,6 +934,7 @@ impl App {
             self.drawer = false;
             return;
         }
+        self.left_page();
         // what a face said while you pointed at it goes with the page you left
         (self.nav.card, self.nav.want) = (None, None);
         if let Page::Task(id) = &self.page {

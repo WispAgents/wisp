@@ -130,7 +130,10 @@ impl App {
     pub fn tunnel_open(&mut self, c: &Value, password: &str) {
         let id = s(c, "id").to_owned();
         self.pocket.way = Some(Way { id: id.clone(), step: "Finding it", why: None });
-        native::tell("setSshEnabled", &json!({ "on": true }));
+        // the iPhone keeps SSH off until it's used
+        if cfg!(target_os = "ios") {
+            native::tell("setSshEnabled", &json!({ "on": true }));
+        }
         let mut a = json!({ "id": id });
         if !password.is_empty() {
             a["password"] = password.into();

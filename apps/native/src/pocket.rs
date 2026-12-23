@@ -271,6 +271,7 @@ impl App {
     pub fn home_name(&self) -> String {
         match self.pocket.current() {
             Some(c) if is() => s(c, "name").to_owned(),
+            _ if self.on_cloud().is_some() => "wisp Cloud".to_owned(),
             _ if is() || !self.is_local() => crate::here::short(&self.here.url).to_owned(),
             _ => "This computer".to_owned(),
         }

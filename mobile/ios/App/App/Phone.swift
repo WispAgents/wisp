@@ -58,7 +58,7 @@ public class PhonePart: NSObject {
 }
 
 /// Every part, and the screen a sheet opens over.
-final class Phone: NSObject, UNUserNotificationCenterDelegate {
+final class Phone: NSObject, UNUserNotificationCenterDelegate, UIGestureRecognizerDelegate {
     static let shared = Phone()
     let ssh = WispSshPlugin()
     let notes = NotificationsPlugin()
@@ -79,9 +79,22 @@ final class Phone: NSObject, UNUserNotificationCenterDelegate {
         }
         let vc = RuneViewController(factory: { wispPhoneView() })
         vc.view.backgroundColor = .systemBackground // under the first frame, light or dark
+        // the way back, as in every app here: the page itself hears no edge
+        let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(swiped))
+        edge.edges = .left
+        edge.delegate = self
+        vc.view.addGestureRecognizer(edge)
         screen = vc
         return vc
     }
+
+    @objc private func swiped(_ g: UIScreenEdgePanGestureRecognizer) {
+        guard g.state == .ended, let v = g.view else { return }
+        let far = g.translation(in: v).x, fast = g.velocity(in: v).x
+        if far > v.bounds.width * 0.3 || (far > 24 && fast > 300) { ssh.tell("back", [:]) }
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { false }
 
     // One the phone made itself or one pushed: with the app in front it's in the page already
     func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {

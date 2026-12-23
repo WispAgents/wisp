@@ -19,8 +19,8 @@ import org.junit.Test;
 public class CallsTest {
     private static final Path ROOT = Path.of("../../..");
     private static final Pattern CALL = Pattern.compile("(?:\\.phone|native::(?:ask|tell)|\\bask_within|\\btell|\\bask)\\(\\s*\"([a-z][A-Za-z]+)\"");
-    /** Pushed notes come through Apple; Android keeps its own line open (TunnelService). */
-    private static final List<String> IPHONE_ONLY = List.of("pushToken");
+    /** Pushed notes come through Apple; Android keeps its own line open (TunnelService), and has SSH on from the start. */
+    private static final List<String> IPHONE_ONLY = List.of("pushToken", "setSshEnabled");
     /** The Rust tests' own. */
     private static final List<String> MADE_UP = List.of("echo", "late");
 

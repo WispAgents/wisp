@@ -212,6 +212,7 @@ impl App {
             "url" => {
                 self.opened_by(s(v, "url"));
             }
+            "back" => self.swiped = true,
             "computers" => self.pocket.again(),
             "tunnel" => self.tunnel_said(s(v, "id"), s(v, "state"), s(v, "line")),
             "shared" => {
