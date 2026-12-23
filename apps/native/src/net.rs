@@ -79,6 +79,61 @@ pub enum Piece<'a> {
     Ended,
 }
 
+/// Lets go of a stream: it's hung up at once, not when its next word comes. A quiet terminal never says one.
+#[derive(Clone, Default)]
+pub struct Stop(std::sync::Arc<std::sync::Mutex<Going>>);
+
+#[derive(Default)]
+struct Going {
+    left: bool,
+    end: Option<End>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+type End = ureq::Agent;
+#[cfg(target_arch = "wasm32")]
+type End = web_sys::AbortController;
+
+impl Stop {
+    fn at(&self) -> std::sync::MutexGuard<'_, Going> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    #[must_use]
+    pub fn left(&self) -> bool {
+        self.at().left
+    }
+
+    /// Nothing more is wanted of it, and nothing more is said of it.
+    pub fn leave(&self) {
+        let end = {
+            let mut g = self.at();
+            g.left = true;
+            g.end.take()
+        };
+        if let Some(e) = end {
+            #[cfg(not(target_arch = "wasm32"))]
+            e.shutdown();
+            #[cfg(target_arch = "wasm32")]
+            e.abort();
+        }
+    }
+
+    /// How it's hung up. False when it was left before it began.
+    fn by(&self, e: End) -> bool {
+        let mut g = self.at();
+        if !g.left {
+            g.end = Some(e);
+        }
+        !g.left
+    }
+
+    /// It ended by itself: there's nothing to hang up.
+    fn over(&self) {
+        self.at().end = None;
+    }
+}
+
 /// What lets this app into a wisp that asks for it (a phone's computers on a grid), by the wisp's address.
 #[cfg(not(target_arch = "wasm32"))]
 static WORDS: std::sync::RwLock<std::collections::BTreeMap<String, String>> = std::sync::RwLock::new(std::collections::BTreeMap::new());
@@ -108,6 +163,38 @@ fn word_for(url: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read, Write};
+    use std::time::Duration;
+
+    #[test]
+    fn a_stream_that_says_nothing_is_hung_up_when_it_is_left() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let (began, up) = std::sync::mpsc::channel();
+        let stop = super::Stop::default();
+        super::stream(super::Ask::get(format!("http://{}/", l.local_addr().unwrap())), stop.clone(), move |p| {
+            let _ = began.send(matches!(p, super::Piece::Began(200)));
+            true
+        });
+        let (mut c, _) = l.accept().unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let mut b = [0; 4096];
+        assert!(c.read(&mut b).unwrap() > 0);
+        c.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\r\n").unwrap();
+        assert!(up.recv_timeout(Duration::from_secs(10)).unwrap());
+        stop.leave();
+        assert_eq!(c.read(&mut b).unwrap(), 0, "its connection is closed");
+        assert!(up.recv_timeout(Duration::from_secs(10)).is_err(), "and nothing more is said of it");
+    }
+
+    #[test]
+    fn a_stream_left_before_it_began_asks_for_nothing() {
+        let stop = super::Stop::default();
+        stop.leave();
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        super::stream(super::Ask::get("http://127.0.0.1:9/"), stop, move |_| tx.send(()).is_ok());
+        assert!(rx.recv_timeout(Duration::from_secs(10)).is_err());
+    }
+
     #[test]
     fn a_word_goes_to_its_own_wisp_only() {
         super::trust("https://ada.g.x/", Some("w".to_owned()));
@@ -129,17 +216,19 @@ mod here {
     use std::sync::OnceLock;
     use std::time::Duration;
 
-    use super::{Ask, Full, MOST, Piece};
+    use super::{Ask, Full, MOST, Piece, Stop};
 
     /// One for the whole app: its connections are used again.
     fn agent() -> &'static ureq::Agent {
         static A: OnceLock<ureq::Agent> = OnceLock::new();
-        A.get_or_init(|| {
-            ureq::Agent::config_builder().http_status_as_error(false).timeout_connect(Some(Duration::from_secs(5))).build().into()
-        })
+        A.get_or_init(own)
     }
 
-    fn send(a: Ask) -> Option<ureq::http::Response<ureq::Body>> {
+    fn own() -> ureq::Agent {
+        ureq::Agent::config_builder().http_status_as_error(false).timeout_connect(Some(Duration::from_secs(5))).build().into()
+    }
+
+    fn send(a: Ask, by: &ureq::Agent) -> Option<ureq::http::Response<ureq::Body>> {
         let mut r = ureq::http::Request::builder().method(a.verb()).uri(&a.url);
         if let Some(t) = super::word_for(&a.url).filter(|_| a.headers.iter().all(|h| h.0 != "authorization")) {
             r = r.header("authorization", format!("Bearer {t}"));
@@ -150,9 +239,9 @@ mod here {
         let limit = (a.secs > 0).then(|| Duration::from_secs(a.secs));
         // with a body or without are two types there
         if let Some(b) = a.body {
-            agent().run(agent().configure_request(r.body(b).ok()?).timeout_global(limit).build()).ok()
+            by.run(by.configure_request(r.body(b).ok()?).timeout_global(limit).build()).ok()
         } else {
-            agent().run(agent().configure_request(r.body(()).ok()?).timeout_global(limit).build()).ok()
+            by.run(by.configure_request(r.body(()).ok()?).timeout_global(limit).build()).ok()
         }
     }
 
@@ -161,27 +250,35 @@ mod here {
         std::thread::spawn(move || then(wait(a)));
     }
 
-    /// Asks, and hands over each piece as it comes, until `on` says no more.
-    pub fn stream(a: Ask, mut on: impl FnMut(Piece<'_>) -> bool + Send + 'static) {
+    /// Asks, and hands over each piece as it comes, until `on` says no more or it's left.
+    pub fn stream(a: Ask, stop: Stop, mut on: impl FnMut(Piece<'_>) -> bool + Send + 'static) {
         std::thread::spawn(move || {
-            if let Some(r) = send(a)
+            // a connection of its own, so hanging up touches nothing else
+            let by = own();
+            if !stop.by(by.clone()) {
+                return;
+            }
+            if let Some(r) = send(a, &by)
                 && on(Piece::Began(r.status().as_u16()))
             {
                 let mut from = r.into_body().into_reader();
                 let mut buf = vec![0_u8; 64 * 1024];
                 while let Ok(n @ 1..) = from.read(&mut buf) {
-                    if !on(Piece::Bytes(&buf[..n])) {
-                        return;
+                    if stop.left() || !on(Piece::Bytes(&buf[..n])) {
+                        return stop.over();
                     }
                 }
             }
-            on(Piece::Ended);
+            stop.over();
+            if !stop.left() {
+                on(Piece::Ended);
+            }
         });
     }
 
     /// Asks, and waits for the whole answer: never on the window's own thread.
     pub fn wait(a: Ask) -> Option<Full> {
-        send(a).and_then(|r| {
+        send(a, agent()).and_then(|r| {
             let status = r.status().as_u16();
             Some(Full { status, body: r.into_body().with_config().limit(MOST).read_to_vec().ok()? })
         })
@@ -215,7 +312,7 @@ mod page {
     use wasm_bindgen_futures::{JsFuture, spawn_local};
     use web_sys::{AbortController, Headers, ReadableStreamDefaultReader, RequestInit, Response};
 
-    use super::{Ask, Full, MOST, Piece};
+    use super::{Ask, Full, MOST, Piece, Stop};
 
     #[wasm_bindgen]
     extern "C" {
@@ -225,7 +322,7 @@ mod page {
         fn set_timeout(f: &JsValue, ms: f64) -> f64;
     }
 
-    async fn send(a: Ask) -> Option<(Response, AbortController)> {
+    async fn send(a: Ask, stop: AbortController) -> Option<Response> {
         let init = RequestInit::new();
         init.set_method(a.verb());
         let h = Headers::new().ok()?;
@@ -237,20 +334,19 @@ mod page {
         if let Some(b) = &a.body {
             init.set_body(&js_sys::Uint8Array::from(&b[..]));
         }
-        let stop = AbortController::new().ok()?;
         init.set_signal(Some(&stop.signal()));
         if a.secs > 0 {
             let s = stop.clone();
             later(a.secs * 1000, move || s.abort());
         }
         let r = JsFuture::from(fetch(&a.url, &init)).await.ok()?;
-        Some((r.dyn_into().ok()?, stop))
+        r.dyn_into().ok()
     }
 
     pub fn ask(a: Ask, then: impl FnOnce(Option<Full>) + 'static) {
         spawn_local(async move {
             let got = async {
-                let (r, _) = send(a).await?;
+                let r = send(a, AbortController::new().ok()?).await?;
                 let status = r.status();
                 let b = JsFuture::from(r.array_buffer().ok()?).await.ok()?;
                 let b = js_sys::Uint8Array::new(&b);
@@ -260,9 +356,13 @@ mod page {
         });
     }
 
-    pub fn stream(a: Ask, mut on: impl FnMut(Piece<'_>) -> bool + 'static) {
+    pub fn stream(a: Ask, stop: Stop, mut on: impl FnMut(Piece<'_>) -> bool + 'static) {
         spawn_local(async move {
-            if let Some((r, stop)) = send(a).await
+            let Ok(end) = AbortController::new() else { return };
+            if !stop.by(end.clone()) {
+                return;
+            }
+            if let Some(r) = send(a, end).await
                 && on(Piece::Began(r.status()))
                 && let Some(body) = r.body()
                 && let Ok(from) = body.get_reader().dyn_into::<ReadableStreamDefaultReader>()
@@ -273,13 +373,15 @@ mod page {
                         break;
                     }
                     let Ok(b) = of("value").dyn_into::<js_sys::Uint8Array>() else { break };
-                    if !on(Piece::Bytes(&b.to_vec())) {
-                        stop.abort();
-                        return;
+                    if stop.left() || !on(Piece::Bytes(&b.to_vec())) {
+                        return stop.leave();
                     }
                 }
             }
-            on(Piece::Ended);
+            stop.over();
+            if !stop.left() {
+                on(Piece::Ended);
+            }
         });
     }
 

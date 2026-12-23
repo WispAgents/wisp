@@ -159,7 +159,7 @@ mod tests {
         let one = |t: &str, pid: i64, port: i64| json!({ "task": t, "pid": pid, "port": port, "command": "node a.js", "since": 1 });
         let m = json!({ "servers": [one("a", 2, 5173), one("a", 3, 5173), one("b", 4, 80), one("a", 5, 80)] });
         assert_eq!(servers(&m, "a").iter().map(|x| (x.port, x.pid)).collect::<Vec<_>>(), [(80, 5), (5173, 2)]);
-        assert!(servers(&json!({}), "a").is_empty());
+        assert_eq!(servers(&json!({}), "a"), []);
     }
 
     #[test]

@@ -3,10 +3,10 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::net::{self, Ask, Piece};
+use crate::net::{self, Ask, Piece, Stop};
 use crate::pics::encoded;
 use crate::sys::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -196,7 +196,7 @@ enum In {
     Follow {
         path: String,
         key: u64,
-        stop: Arc<AtomicBool>,
+        stop: Stop,
     },
     Chunk(u64, Vec<u8>),
     Ended(u64),
@@ -304,7 +304,7 @@ impl Link {
 
     /// Follows what a program writes (`/api/sessions/<id>/shell`) until it ends or `stop` is set; a dropped connection is
     /// taken up again, and the program's whole screen comes again with it.
-    pub fn follow(&self, path: String, key: u64, stop: Arc<AtomicBool>) {
+    pub fn follow(&self, path: String, key: u64, stop: Stop) {
         let _ = self.tx.send(In::Follow { path, key, stop });
     }
 
@@ -402,6 +402,7 @@ struct Wire {
     parser: SseParser,
     /// which opened stream counts: a late chunk of the one before is dropped
     stream: Arc<AtomicU64>,
+    reading: Stop,
     start: Instant,
     /// subs and unsubs keep their order: one goes at a time
     posts: VecDeque<ClientMessage>,
@@ -423,6 +424,7 @@ impl Wire {
             sync,
             parser: SseParser::new(),
             stream: Arc::default(),
+            reading: Stop::default(),
             start: Instant::now(),
             posts: VecDeque::new(),
             posting: false,
@@ -479,6 +481,7 @@ impl Wire {
             }
             In::Close => {
                 self.stream.fetch_add(1, Ordering::Relaxed);
+                self.reading.leave();
                 return false;
             }
         }
@@ -537,7 +540,8 @@ impl Wire {
         for (i, (k, v)) in params.iter().enumerate() {
             let _ = write!(url, "{}{k}={}", if i == 0 { '?' } else { '&' }, encoded(v));
         }
-        net::stream(Ask::get(url).with("accept", "text/event-stream"), move |p| match p {
+        std::mem::take(&mut self.reading).leave();
+        net::stream(Ask::get(url).with("accept", "text/event-stream"), self.reading.clone(), move |p| match p {
             Piece::Began(s) => (200..300).contains(&s),
             // another was opened since, or this wisp was left: this one is let go of
             Piece::Bytes(b) => now.load(Ordering::Relaxed) == n && tx.send(In::Chunk(n, b.to_vec())).is_ok(),
@@ -611,13 +615,13 @@ impl Wire {
 }
 
 /// Follows what a program writes, and takes it up again when it drops, until it has ended or nobody looks.
-fn follow(url: String, key: u64, stop: Arc<AtomicBool>, out: Arc<Mutex<Out>>, wait: u64) {
-    if stop.load(Ordering::Relaxed) {
+fn follow(url: String, key: u64, stop: Stop, out: Arc<Mutex<Out>>, wait: u64) {
+    if stop.left() {
         return;
     }
     let mut parser = SseParser::new();
     let (mut over, mut wait) = (false, wait);
-    net::stream(Ask::get(url.clone()).with("accept", "text/event-stream"), move |p| match p {
+    net::stream(Ask::get(url.clone()).with("accept", "text/event-stream"), stop.clone(), move |p| match p {
         Piece::Began(s) => {
             let fine = (200..300).contains(&s);
             if fine {
@@ -626,9 +630,6 @@ fn follow(url: String, key: u64, stop: Arc<AtomicBool>, out: Arc<Mutex<Out>>, wa
             fine
         }
         Piece::Bytes(b) => {
-            if stop.load(Ordering::Relaxed) {
-                return false;
-            }
             for e in parser.push(b) {
                 match e.event.as_str() {
                     "hello" => put(&out, News::Term(key, Said::Hello)),

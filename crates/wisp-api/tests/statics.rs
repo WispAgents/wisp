@@ -189,7 +189,8 @@ async fn a_big_program_goes_out_as_the_build_compressed_it() {
     // the build leaves it packed only: twenty megabytes twice is a lot to install
     let program = vec![7u8; 4_200_000];
     let mut packed = Vec::new();
-    brotli::BrotliCompress(&mut program.as_slice(), &mut packed, &brotli::enc::BrotliEncoderParams { quality: 5, ..Default::default() }).unwrap();
+    brotli::BrotliCompress(&mut program.as_slice(), &mut packed, &brotli::enc::BrotliEncoderParams { quality: 5, ..Default::default() })
+        .unwrap();
     std::fs::write(d.join("assets/app-AbCdEf12.wasm.br"), &packed).unwrap();
     cfg.web_dir = Some(d);
     let (s, _) = start(cfg).await;

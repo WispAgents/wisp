@@ -554,7 +554,7 @@ mod tests {
     use super::*;
 
     fn full(status: u16, b: &Value) -> Full {
-        Full { status, body: serde_json::to_vec(b).unwrap(), ..Full::default() }
+        Full { status, body: serde_json::to_vec(b).unwrap() }
     }
 
     #[test]

@@ -314,6 +314,15 @@ pub fn pid_alive(pid: u32) -> bool {
     sys::processes().is_ok_and(|t| t.iter().any(|p| p.pid == pid && !p.zombie))
 }
 
+/// Files and connections a server may hold at once. macOS starts an app with 256: a few windows, terminals and agents
+/// reach it, and then every new connection is turned away. macOS takes no more than 10,240.
+pub const OPEN_FILES: u64 = 10_240;
+
+/// Raises this process's open-file limit to [`OPEN_FILES`] where its hard limit allows. What it is now.
+pub fn raise_open_files() -> std::io::Result<u64> {
+    sys::raise_open_files(OPEN_FILES)
+}
+
 /// Hands the heap's free pages back to the OS where the allocator keeps them (glibc, ADR-0084): a long-lived server
 /// calls it once a burst of big reads is over. False when nothing was released or there is nothing to do (macOS,
 /// Windows, musl).

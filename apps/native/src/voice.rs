@@ -340,7 +340,7 @@ fn words(url: &str, n: u64, link: Link, ready: Arc<OnceLock<()>>, stop: Arc<Atom
         link.tell(News::Heard(n, Heard::Bad(e.to_owned())));
     };
     let mut began = false;
-    net::stream(Ask::get(url).with("accept", "text/event-stream"), move |p| {
+    net::stream(Ask::get(url).with("accept", "text/event-stream"), net::Stop::default(), move |p| {
         match p {
             _ if over => return false,
             Piece::Began(200..300) => began = true,

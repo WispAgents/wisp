@@ -1,7 +1,6 @@
 //! A phone's live screen on its way to the page that shows it: read here, handed over when the page asks for more. A
 //! picture nobody asked for yet is replaced by the newer one, so a slow page is late by one picture and never more.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use wisp_devices_core::mjpeg::Reader;
@@ -23,12 +22,12 @@ struct Pour {
 /// One stream; dropping it ends the reading.
 pub struct Feed {
     pour: Arc<Mutex<Pour>>,
-    stop: Arc<AtomicBool>,
+    stop: net::Stop,
 }
 
 impl Drop for Feed {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.stop.leave();
         // a page still waiting is let go
         let asked = self.pour.lock().unwrap_or_else(PoisonError::into_inner).asked.take();
         if let Some(a) = asked {
@@ -61,10 +60,10 @@ fn pour(parts: &mut Reader, b: &[u8], pictures: bool, to: &Mutex<Pour>) -> bool 
 impl Feed {
     /// Reads the stream at `url` until this is dropped; `done` is told when it ends by itself.
     pub fn open(url: String, pictures: bool, done: impl Fn() + Send + 'static) -> Self {
-        let me = Self { pour: Arc::default(), stop: Arc::default() };
-        let (to, stop) = (me.pour.clone(), me.stop.clone());
+        let me = Self { pour: Arc::default(), stop: net::Stop::default() };
+        let to = me.pour.clone();
         let (mut parts, mut why) = (Reader::default(), "The screen can't be reached.".to_owned());
-        net::stream(Ask::get(url), move |p| match p {
+        net::stream(Ask::get(url), me.stop.clone(), move |p| match p {
             Piece::Began(200) => {
                 why.clear();
                 true
@@ -74,9 +73,6 @@ impl Feed {
                 false
             }
             Piece::Bytes(b) => {
-                if stop.load(Ordering::Relaxed) {
-                    return false;
-                }
                 let fine = pour(&mut parts, b, pictures, &to);
                 if !fine {
                     to.lock().unwrap_or_else(PoisonError::into_inner).over = Some("The screen fell behind.".to_owned());
@@ -85,10 +81,8 @@ impl Feed {
                 fine
             }
             Piece::Ended => {
-                if !stop.load(Ordering::Relaxed) {
-                    to.lock().unwrap_or_else(PoisonError::into_inner).over = Some(std::mem::take(&mut why));
-                    done();
-                }
+                to.lock().unwrap_or_else(PoisonError::into_inner).over = Some(std::mem::take(&mut why));
+                done();
                 false
             }
         });

@@ -185,6 +185,12 @@ pub fn not_dumpable() -> bool {
     false
 }
 
+/// Windows has no such limit on handles.
+#[allow(clippy::unnecessary_wraps, reason = "Unix's can fail")]
+pub fn raise_open_files(most: u64) -> io::Result<u64> {
+    Ok(most)
+}
+
 /// Windows' heap gives freed pages back itself: nothing to do (ADR-0084).
 pub fn trim_heap() -> bool {
     false

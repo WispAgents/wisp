@@ -2,8 +2,7 @@
 //! the screen, and turns keys into what a terminal sends.
 
 use std::num::NonZeroU16;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{Key, KeyEvent, WheelEvent};
 use serde_json::{Value, json};
@@ -11,6 +10,7 @@ use vt100::{Callbacks, MouseProtocolEncoding, MouseProtocolMode, Parser, Screen}
 use wisp_view::model::s;
 
 use crate::link::{For, Said};
+use crate::net::Stop;
 use crate::panel::Tab;
 use crate::state::{App, Page};
 
@@ -71,7 +71,7 @@ pub struct Term {
     pub task: String,
     pub key: u64,
     screen: Parser<Asked>,
-    stop: Arc<AtomicBool>,
+    stop: Stop,
     pub started: bool,
     pub ended: bool,
     /// why it isn't running
@@ -86,7 +86,7 @@ pub struct Term {
 
 impl Drop for Term {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.stop.leave();
     }
 }
 
@@ -112,7 +112,7 @@ impl Term {
             task: task.to_owned(),
             key: KEYS.fetch_add(1, Ordering::Relaxed),
             screen: Parser::new_with_callbacks(some(rows), some(cols), BACK, Asked::default()),
-            stop: Arc::default(),
+            stop: Stop::default(),
             started: false,
             ended: false,
             wrong: String::new(),

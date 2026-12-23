@@ -235,11 +235,11 @@ impl App {
         self.pocket.open = false;
         self.go(crate::state::Page::New);
         let words = s(&v, "text").trim();
-        if !words.is_empty() {
-            if let Some(d) = self.draft() {
-                let was = d.text.trim_end();
-                *d = rune::TextEdit::new(if was.is_empty() { words.to_owned() } else { format!("{was}\n{words}") });
-            }
+        if !words.is_empty()
+            && let Some(d) = self.draft()
+        {
+            let was = d.text.trim_end();
+            *d = rune::TextEdit::new(if was.is_empty() { words.to_owned() } else { format!("{was}\n{words}") });
         }
         for f in v.get("files").and_then(Value::as_array).into_iter().flatten() {
             self.attach(s(f, "name").to_owned(), crate::link::Bytes::File(s(f, "path").into()));
@@ -309,8 +309,12 @@ mod tests {
     fn behind_another_app_news_is_taken_in_without_a_frame() {
         let (frames, taken) = (Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0)));
         let (f, t) = (frames.clone(), taken.clone());
-        while_behind(move || drop(t.fetch_add(1, Ordering::Relaxed)));
-        let wake = seen_or_not(Arc::new(move || drop(f.fetch_add(1, Ordering::Relaxed))));
+        while_behind(move || {
+            t.fetch_add(1, Ordering::Relaxed);
+        });
+        let wake = seen_or_not(Arc::new(move || {
+            f.fetch_add(1, Ordering::Relaxed);
+        }));
         wake();
         behind(true);
         wake();

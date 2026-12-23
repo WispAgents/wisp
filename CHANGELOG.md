@@ -44,6 +44,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **wisp no longer stops answering after a day of use.** The app kept the connection of every terminal you had looked at, and
+  a Mac gives a server 256 of them. The app hangs up when you leave a terminal, and the server takes up to 10,240.
 - Messages you send while a task works stay where you sent them, each with the reply it got. A finished round folded the
   replies between them into one line, as if they were gone.
 - A failed release or check run no longer shows once a later run of the same workflow passed.
