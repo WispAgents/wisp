@@ -53,7 +53,7 @@ impl Ask {
 }
 
 /// A whole answer: its status, and what it held.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Full {
     pub status: u16,
     pub body: Vec<u8>,
@@ -79,6 +79,47 @@ pub enum Piece<'a> {
     Ended,
 }
 
+/// What lets this app into a wisp that asks for it (a phone's computers on a grid), by the wisp's address.
+#[cfg(not(target_arch = "wasm32"))]
+static WORDS: std::sync::RwLock<std::collections::BTreeMap<String, String>> = std::sync::RwLock::new(std::collections::BTreeMap::new());
+
+/// Everything asked of `base` from now on carries this word. None: nothing does any more.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn trust(base: &str, word: Option<String>) {
+    let mut all = WORDS.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    match word.filter(|_| !base.is_empty()) {
+        Some(w) => drop(all.insert(base.trim_end_matches('/').to_owned(), w)),
+        None => drop(all.remove(base.trim_end_matches('/'))),
+    }
+}
+
+/// A browser says who you are by itself.
+#[cfg(target_arch = "wasm32")]
+pub fn trust(_: &str, _: Option<String>) {}
+
+/// The word for this address: the wisp's own only, never one whose name merely starts the same.
+#[cfg(not(target_arch = "wasm32"))]
+fn word_for(url: &str) -> Option<String> {
+    let all = WORDS.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    all.iter()
+        .find(|(b, _)| url.strip_prefix(b.as_str()).is_some_and(|r| r.is_empty() || r.starts_with(['/', '?'])))
+        .map(|(_, w)| w.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_word_goes_to_its_own_wisp_only() {
+        super::trust("https://ada.g.x/", Some("w".to_owned()));
+        assert_eq!(super::word_for("https://ada.g.x/api/cmd").as_deref(), Some("w"));
+        for other in ["https://ada.g.x.evil.com/api", "https://ada.g.xy", "http://ada.g.x/api", "https://ada.g.x@evil.com/"] {
+            assert_eq!(super::word_for(other), None, "{other}");
+        }
+        super::trust("https://ada.g.x", None);
+        assert_eq!(super::word_for("https://ada.g.x/api/cmd"), None);
+    }
+}
+
 /// The most one whole answer may hold.
 const MOST: u64 = 64 << 20;
 
@@ -100,6 +141,9 @@ mod here {
 
     fn send(a: Ask) -> Option<ureq::http::Response<ureq::Body>> {
         let mut r = ureq::http::Request::builder().method(a.verb()).uri(&a.url);
+        if let Some(t) = super::word_for(&a.url).filter(|_| a.headers.iter().all(|h| h.0 != "authorization")) {
+            r = r.header("authorization", format!("Bearer {t}"));
+        }
         for (k, v) in &a.headers {
             r = r.header(*k, v);
         }

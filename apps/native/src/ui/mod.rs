@@ -1,5 +1,6 @@
 //! The screens. Each takes the state and returns what to draw; every number is the mock's.
 
+pub mod activity;
 mod adding;
 pub mod agents;
 mod answers;
@@ -40,6 +41,7 @@ pub mod picker;
 pub mod pics;
 mod piece;
 mod plugins;
+mod pocket;
 pub mod preview;
 pub mod prompt;
 mod remarks;
@@ -166,6 +168,7 @@ pub enum Card {
 /// The page you are on.
 fn page(app: &App, l: &Look) -> El {
     match &app.page {
+        _ if !app.loaded && crate::pocket::is() => pocket::view(app, l),
         p if !app.loaded && !matches!(p, Page::Settings(_)) => here::view(app, l),
         Page::New => home::view(app, l),
         Page::Task(id) => task::view(app, id, l),
@@ -185,6 +188,7 @@ fn page(app: &App, l: &Look) -> El {
     }
 }
 
+#[allow(clippy::too_many_lines)] // one page after another
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     app.read_clock();
     // a row that left with the focus must not hand it to the prompt box: E, L and N would be typed instead
@@ -213,7 +217,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         top: if phone { top } else { top.max(28.0) },
         bottom: bottom.max(cx.keyboard_inset()),
     };
-    let page = page(app, &look);
+    // a phone's sidebar is away, so the page says it
+    let away = if phone { pocket::away(app, &look) } else { None };
+    let page = match away {
+        Some(a) => col()
+            .w_full()
+            .h_full()
+            .child(a.mt(look.top))
+            .child(col().w_full().grow(1.0).min_h(0.0).child(page(app, &Look { top: 0.0, ..look }))),
+        None => page(app, &look),
+    };
     let mut root = el()
         .w_full()
         .h_full()
@@ -254,6 +267,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         root = root.child(side::view(app, &look).absolute(0.0, 0.0));
     }
     root = root.children(crew::beside(app, &look));
+    root = root.children(app.pocket.open.then(|| pocket::list(app, &look)));
     root = root.children(flip::view(app, &look));
     root = root.children(remarks::bar(app, &look));
     if app.noting.is_some() {

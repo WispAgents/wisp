@@ -43,7 +43,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     // what the panel takes isn't there for a picture or your words
     let taken = if l.phone || app.panel.tab.is_none() || super::panel::wide(app, room) { 0.0 } else { super::panel::width(app, room) };
     let look = Look { width: l.width - taken, ..*l };
-    let feed = feed(app, id, work::goal(app, id, t, &look), &look);
+    let feed = feed(app, id, &look);
     let tight = tight(app, l);
     let mut head = super::header_by(
         Some(s(t, "title")),
@@ -81,8 +81,9 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
             .child(head.shrink());
     }
     // the feed says it handed work over; how those stand is over the box, in sight wherever you've scrolled to
-    let over: Vec<El> = work::helpers(app, id, l)
+    let over: Vec<El> = work::goal(app, id, t, l)
         .into_iter()
+        .chain(work::helpers(app, id, l))
         .chain(super::ways::same_job(app, t, l))
         .chain(super::ways::overlaps(app, t, l))
         .chain(work::ship_rest(app, t, l))
@@ -130,7 +131,7 @@ fn latest(app: &App, id: &str, l: &Look) -> Option<El> {
 }
 
 /// The task's turns, one a row, built only while it's on screen; what follows the last turn is the last row.
-fn feed(app: &App, id: &str, first: Option<El>, l: &Look) -> El {
+fn feed(app: &App, id: &str, l: &Look) -> El {
     let pad = if l.phone { 16.0 } else { 24.0 };
     let (look, of) = (*l, id.to_owned());
     let place = move |x: El| row().w_full().justify_center().child(x.w_full().max_w(look.col + pad * 2.0).px(pad));
@@ -154,7 +155,7 @@ fn feed(app: &App, id: &str, first: Option<El>, l: &Look) -> El {
         let of = id.to_owned();
         all = all.on_scroll_offset_state(move |s: &mut App, at, tx| s.scrolled(&of, at, tx));
     }
-    all.children(first.map(place)).child(turns)
+    all.child(turns)
 }
 
 /// A side discussion in the panel: its turns, and a box to answer in.
@@ -189,7 +190,7 @@ pub fn beside(app: &App, l: &Look) -> El {
         .min_h(0.0)
         .w_full()
         .child(head)
-        .child(feed(app, id, None, &look))
+        .child(feed(app, id, &look))
         .child(col().w_full().px(16.0).pb(16.0).gap(8.0).children(now).child(prompt::small(app, id, l)))
 }
 
@@ -211,7 +212,11 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
     let idv = id.to_owned();
     let mut acts: Vec<El> = Vec::new();
     if !l.phone {
-        let on = app.panel.tab.is_some();
+        let listed = app.panel.tab == Some(crate::panel::Tab::Activity);
+        let list =
+            icon_button("activity-open", &icons::LIST, "Activity", l).help("Activity").expanded(listed).on_press(App::toggle_activity);
+        acts.push(if listed { list.fill(l.t.up) } else { list });
+        let on = app.panel.tab.is_some() && !listed;
         let mut b = row()
             .key("panel-open")
             .role("button")

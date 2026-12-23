@@ -91,10 +91,31 @@ fn plain(x: &str) -> Option<String> {
 }
 
 impl App {
+    /// Another app opened this one with a link: a computer's code lets this phone in, a task's link opens it. A link
+    /// from elsewhere only ever shows a page; it can't do anything.
+    pub fn opened_by(&mut self, url: &str) {
+        if crate::pocket::is() && self.pocket_pair(url) {
+            self.pocket.open = !self.pocket.list.is_empty();
+            return;
+        }
+        let ours = url.strip_prefix("wisp://").map(|r| format!("/{}", r.trim_start_matches('/')));
+        let Some(page) = page_of(ours.as_deref().unwrap_or(url)) else {
+            return self.say("That link doesn't lead anywhere in wisp".to_owned());
+        };
+        self.pocket.open = false;
+        self.drawer = false;
+        self.back_to = None;
+        self.go(page);
+    }
+
     /// The address the browser went to by itself, or this page was opened at.
     pub fn come_from(&mut self, url: &str) {
         let Some(page) = page_of(url) else { return };
-        self.addressed = path_of(&page);
+        // an old link is told again the way they're written now
+        self.addressed = Some(path_of(&page)).filter(|p| url.split(['?', '#']).next().is_some_and(|u| u.ends_with(p))).unwrap_or_default();
+        if self.addressed == "/" && url.contains('#') {
+            self.addressed.clear();
+        }
         // a task first seen by its address: the page you were on last time stays out of its way
         self.back_to = None;
         self.go(page);

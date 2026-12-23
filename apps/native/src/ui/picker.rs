@@ -784,7 +784,7 @@ fn places(app: &App, l: &Look) -> El {
     let dot = |c: rune::Color, r: El| r.pl(36.0).child(mark(c).absolute(12.0, if l.phone { 16.0 } else { 12.0 }));
     let mut rows = vec![
         head("Runs on", l),
-        dot(l.t.fin, option("place-here", "This computer", Some(&says(busy)), app.place == Place::Here, l))
+        dot(l.t.fin, option("place-here", &app.home_name(), Some(&says(busy)), app.place == Place::Here, l))
             .on_press(|s: &mut App| s.pick_place(Place::Here)),
     ];
     for m in app.machines.iter().filter(|m| !crate::boxes::is_box(m)) {

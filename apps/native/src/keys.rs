@@ -65,6 +65,7 @@ pub enum Do {
     Rename,
     Menu,
     Panel,
+    Activity,
     Changes,
     Preview,
     Ship,
@@ -91,7 +92,7 @@ const fn k(what: Do, id: &'static str, name: &'static str, key: &'static str, ta
     Known { what, id, name, key, task }
 }
 
-pub const KNOWN: [Known; 22] = [
+pub const KNOWN: [Known; 23] = [
     k(Do::New, "new", "New task", "n", false),
     k(Do::Down, "down", "Next task", "j", false),
     k(Do::Up, "up", "Previous task", "k", false),
@@ -102,6 +103,7 @@ pub const KNOWN: [Known; 22] = [
     k(Do::Later, "later", "Save for later", "l", true),
     k(Do::Rename, "rename", "Rename", "r", true),
     k(Do::Menu, "menu", "Everything it can do", "m", true),
+    k(Do::Activity, "activity", "Show or hide Activity", "a", true),
     k(Do::Panel, "panel", "Show or hide the panel", "]", true),
     k(Do::Changes, "changes", "Review", "d", true),
     k(Do::Preview, "preview", "Preview", "v", true),
@@ -368,6 +370,7 @@ impl App {
             (Do::Later, Some(id)) => self.back = if self.back.is_some() { None } else { Some(id) },
             (Do::Rename, Some(id)) => self.ask_rename(&id, tx),
             (Do::Menu, Some(id)) => self.open_task_menu(&id, "more", tx),
+            (Do::Activity, Some(_)) => self.toggle_activity(),
             (Do::Panel, Some(_)) => self.toggle_panel(),
             (Do::Changes, Some(id)) => {
                 if self.panel.tab == Some(Tab::Review) {

@@ -1,0 +1,294 @@
+//! A phone's own computers on the screen: the first time, signing in, the list, and the one line that says a computer
+//! can't be reached.
+
+use std::time::Duration;
+
+use rune::{El, col, el, row, text};
+use serde_json::Value;
+use wisp_sync::client::State as Conn;
+use wisp_view::model::s;
+
+use super::{Look, button, ic, icon_button, ring, words};
+use crate::desk::{Kind, Sheet, field};
+use crate::here::Stage;
+use crate::icons;
+use crate::pocket::{CLOUD, Flow};
+use crate::state::App;
+use crate::theme;
+
+/// How long a dropped line goes unsaid: most come back at once.
+const QUIET: Duration = Duration::from_secs(2);
+
+/// Nothing to show yet: the first time, or a computer that doesn't answer.
+pub fn view(app: &App, l: &Look) -> El {
+    let c = col().key("pocket").w_full().max_w(460.0).px(24.0);
+    let c = match app.pocket.current() {
+        None => c.children(first(app, l)),
+        Some(now) => c.children(waits(app, now, l)),
+    };
+    col().w_full().h_full().pt(l.top).pb(l.bottom).center().child(c)
+}
+
+fn wide(b: El) -> El {
+    b.w_full().h(44.0)
+}
+
+/// The ways in: an iPhone offers Apple first, as Apple asks of an app with other sign-ins.
+fn ways(l: &Look) -> El {
+    let mut c = col().w_full().gap(8.0);
+    let apple = (cfg!(target_os = "ios") || cfg!(debug_assertions)).then_some(("apple", "Continue with Apple"));
+    for (i, (via, says)) in apple.into_iter().chain([("github", "Continue with GitHub"), ("google", "Continue with Google")]).enumerate() {
+        c = c.child(wide(button(via, says, i == 0, l)).on_press(move |s: &mut App| s.pocket_in(CLOUD, via)));
+    }
+    c
+}
+
+fn first(app: &App, l: &Look) -> Vec<El> {
+    let head = |line: &str, sub: &str| {
+        vec![super::hand(64.0).mb(16.0), words("line", line, theme::TITLE, l.t.ink), words("sub", sub, theme::BODY, l.t.mut_).mt(6.0)]
+    };
+    if let Some(on) = going(app, l) {
+        let mut v = head("Signing in", "Your computers come next.");
+        v.push(on.mt(24.0));
+        return v;
+    }
+    let mut v = head("Your agents, on this phone", "They run on your computers. Sign in to see every computer on your account.");
+    if let Flow::Failed(why) = &app.pocket.flow {
+        v.push(words("why", why.clone(), theme::ROW, l.t.bad).role("alert").mt(20.0));
+    }
+    v.push(ways(l).mt(24.0));
+    v.push(own_grid(l).mt(4.0));
+    v.push(code(l).mt(20.0));
+    v
+}
+
+/// Your own grid's address, for one that isn't wisp Cloud.
+fn own_grid(l: &Look) -> El {
+    row()
+        .key("own-grid")
+        .role("button")
+        .label("Use your own wisp Grid")
+        .focusable(true)
+        .h(44.0)
+        .center_y()
+        .child(text("Use your own wisp Grid").font(theme::ROW).color(l.t.mut_))
+        .on_press(|s: &mut App, tx: &mut rune::Tx| {
+            let sheet = Sheet::new("Your wisp Grid", "Continue", |s, v| {
+                s.shut_sheet();
+                match crate::pocket::grid(v["grid"].as_str().unwrap_or("")) {
+                    Ok(g) => s.pocket_in(&g, ""),
+                    Err(why) => s.pocket.flow = Flow::Failed(why.to_owned()),
+                }
+            })
+            .with(field("grid", "Its address", Kind::Line).must());
+            s.open_sheet(sheet, tx);
+        })
+}
+
+/// The other way in: a computer that shows a code.
+fn code(l: &Look) -> El {
+    row().key("by-code").w_full().gap(12.0).child(ic(&icons::PHONE, 20.0, l.t.mut_).mt(2.0)).child(
+        col().grow(1.0).min_w(0.0).child(words("code-line", "Or scan a code", theme::ROW_B, l.t.ink)).child(words(
+            "code-how",
+            "In wisp on your computer: Settings, Computers, Add your phone. Then point this phone's camera at it.",
+            theme::ROW,
+            l.t.mut_,
+        )),
+    )
+}
+
+/// A sign-in on its way: what it waits for, and the way out.
+fn going(app: &App, l: &Look) -> Option<El> {
+    let line = |says: &str| {
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .role("status")
+            .child(ring(16.0, l))
+            .child(text(says.to_owned()).font(theme::BODY).color(l.t.ink).wrap().grow(1.0).min_w(0.0))
+    };
+    let c = match &app.pocket.flow {
+        Flow::Idle | Flow::Failed(_) => return None,
+        Flow::Asking => col().w_full().child(line("Asking for a code")),
+        Flow::Listing => return Some(col().w_full().child(line("Finding your computers"))),
+        Flow::Browser { code, url } => {
+            let url = url.clone();
+            col()
+                .w_full()
+                .child(line("Finish in the browser, then come back"))
+                .child(words("compare", "It shows this code:", theme::ROW, l.t.mut_).mt(20.0))
+                .child(text(code.clone()).key("the-code").font(theme::TITLE).color(l.t.ink).selectable(true).mt(4.0))
+                .child(
+                    wide(button("open-page", "Open the page again", true, l))
+                        .mt(20.0)
+                        .on_press(move |s: &mut App| s.visit = Some(url.clone())),
+                )
+        }
+    };
+    Some(c.child(wide(button("cancel-in", "Cancel", false, l)).mt(8.0).on_press(App::pocket_cancel)))
+}
+
+/// The computer you were on doesn't answer, or not yet.
+fn waits(app: &App, now: &Value, l: &Look) -> Vec<El> {
+    let name = s(now, "name");
+    let Stage::Gone(_) = &app.here.stage else {
+        return vec![
+            super::hand(64.0).mb(16.0),
+            words("line", format!("Connecting to {name}"), theme::TITLE, l.t.ink),
+            row().mt(12.0).child(ring(16.0, l)),
+        ];
+    };
+    let mut v = vec![
+        super::hand(64.0).mb(16.0),
+        words("line", format!("Can't reach {name}"), theme::TITLE, l.t.ink),
+        words("sub", "It may be asleep or off, or wisp isn't running there.", theme::BODY, l.t.mut_).mt(6.0),
+        wide(button("again", "Try again", true, l)).mt(24.0).on_press(|s: &mut App| s.look_here()),
+    ];
+    if app.pocket.list.len() > 1 {
+        v.push(words("others", "Your other computers", theme::SMALL_B, l.t.mut_).mt(24.0).mb(4.0));
+        let others = app.pocket.list.iter().filter(|c| s(c, "id") != s(now, "id"));
+        v.push(col().w_full().children(others.map(|c| computer(app, c, l))));
+    }
+    v.push(wide(button("to-computers", "Computers and accounts", false, l)).mt(16.0).on_press(|s: &mut App| s.show_pocket(true)));
+    v
+}
+
+/// One computer: its name, how it stands, and a tap opens it.
+fn computer(app: &App, c: &Value, l: &Look) -> El {
+    let id = s(c, "id").to_owned();
+    let here = app.pocket.current().is_some_and(|x| s(x, "id") == id);
+    let says = if here && app.loaded && app.conn == Conn::Live {
+        "You're on it"
+    } else if here {
+        "Can't be reached right now"
+    } else {
+        match app.pocket.up.get(&id) {
+            Some(true) => "On",
+            Some(false) => "Off, or wisp isn't running there",
+            None => "",
+        }
+    };
+    let i = if s(c, "computer").is_empty() { &icons::CLOUD } else { &icons::PC };
+    row()
+        .key(format!("pc-{id}"))
+        .role("button")
+        .label(format!("{}, {says}", s(c, "name")))
+        .focusable(true)
+        .w_full()
+        .min_h(56.0)
+        .gap(12.0)
+        .center_y()
+        .child(ic(i, 20.0, l.t.mut_))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(text(s(c, "name").to_owned()).font(theme::BODY).color(l.t.ink).truncate())
+                .children((!says.is_empty()).then(|| text(says).font(theme::SMALL).color(l.t.mut_).truncate())),
+        )
+        .children(here.then(|| ic(&icons::CHECK, 16.0, l.t.ink)))
+        .on_press(move |s: &mut App| s.pocket_open(&id))
+}
+
+/// Every computer of this phone, over the page.
+pub fn list(app: &App, l: &Look) -> El {
+    let bar = row()
+        .w_full()
+        .h(52.0)
+        .center_y()
+        .child(text("Computers").font(theme::TITLE).color(l.t.ink).grow(1.0))
+        .child(icon_button("shut-pocket", &icons::X, "Close", l).on_press(|s: &mut App| s.show_pocket(false)));
+    let mut c = col().w_full().max_w(560.0).px(20.0).pb(24.0 + l.bottom);
+    for a in &app.pocket.accounts {
+        let key = s(a, "key").to_owned();
+        let on = format!("{} on {}", s(a, "handle"), crate::here::short(s(a, "grid")));
+        c = c
+            .child(text(on).font(theme::SMALL_B).color(l.t.mut_).truncate().mt(20.0).mb(4.0))
+            .children(app.pocket.list.iter().filter(|x| s(x, "account") == key).map(|x| computer(app, x, l)))
+            .child(
+                row().child(
+                    button(&format!("out-{key}"), "Sign out", false, l)
+                        .mt(8.0)
+                        .on_press(move |_: &mut App, tx: &mut rune::Tx| App::ask_pocket_out(&key, tx)),
+                ),
+            );
+    }
+    let loose: Vec<El> = app.pocket.list.iter().filter(|x| s(x, "account").is_empty()).map(|x| computer(app, x, l)).collect();
+    if !loose.is_empty() {
+        c = c.child(text("On this phone").font(theme::SMALL_B).color(l.t.mut_).mt(20.0).mb(4.0)).children(loose);
+    }
+    c = c.child(words("more", "Add an account", theme::ROW_B, l.t.ink).mt(32.0).mb(12.0));
+    if let Flow::Failed(why) = &app.pocket.flow {
+        c = c.child(words("why", why.clone(), theme::ROW, l.t.bad).role("alert").mb(12.0));
+    }
+    c = c.child(going(app, l).unwrap_or_else(|| ways(l).child(own_grid(l)))).child(code(l).mt(20.0));
+    col()
+        .key("pocket-list")
+        .role("dialog")
+        .label("Computers")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(l.t.bg)
+        .pt(l.top)
+        .child(row().w_full().center().child(row().w_full().max_w(560.0).px(20.0).child(bar)))
+        .child(
+            el().key("pocket-all")
+                .grow(1.0)
+                .min_h(0.0)
+                .w_full()
+                .scroll(rune::ScrollSpec::default())
+                .child(row().w_full().center().child(c)),
+        )
+}
+
+/// Said over the page once a computer has been away for a moment. What was loaded stays to be read; this goes by itself.
+pub fn away(app: &App, l: &Look) -> Option<El> {
+    if !app.loaded || app.conn == Conn::Live || app.pocket.since.is_none_or(|t| t.elapsed() < QUIET) {
+        return None;
+    }
+    let says = if app.conn == Conn::Incompatible {
+        "This app and its wisp are too far apart. Update both.".to_owned()
+    } else {
+        format!("Can't reach {}, trying again", app.home_name())
+    };
+    let r = row()
+        .key("away")
+        .role("status")
+        .w_full()
+        .min_h(44.0)
+        .px(20.0)
+        .gap(8.0)
+        .center_y()
+        .child(ring(14.0, l))
+        .child(text(says).font(theme::ROW).color(l.t.ink).wrap().grow(1.0).min_w(0.0));
+    Some(if app.pocket.list.len() > 1 {
+        r.child(button("switch-pc", "Switch", false, l).on_press(|s: &mut App| s.show_pocket(true)))
+    } else {
+        r
+    })
+}
+
+impl App {
+    pub fn show_pocket(&mut self, on: bool) {
+        self.pocket.open = on;
+        self.drawer = false;
+        if on {
+            self.pocket_look();
+        }
+    }
+
+    fn ask_pocket_out(key: &str, tx: &mut rune::Tx) {
+        let key = key.to_owned();
+        let m = rune::PopupMenu::new()
+            .item(rune::PopupItem::new("out", "Sign out on this phone"))
+            .item(rune::PopupItem::new("no", "Stay signed in"));
+        let at = format!("out-{key}");
+        tx.popup_menu(m, at.as_str(), move |s: &mut Self, picked, _| {
+            if picked == Some("out") {
+                s.pocket_out(&key);
+            }
+        });
+    }
+}

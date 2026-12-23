@@ -50,6 +50,8 @@ pub struct Uses {
     pub folder: Option<f64>,
     /// what of the folder a build makes again
     pub build: f64,
+    /// what listens on a port
+    pub servers: Vec<crate::activity::Server>,
     /// something works in the folder
     pub busy: bool,
     pub cores: f64,
@@ -97,6 +99,7 @@ impl Uses {
             cores: m.pointer("/cpu/cores").and_then(Value::as_f64).unwrap_or(1.0).max(1.0),
             all_memory: m.pointer("/mem/total").and_then(Value::as_f64).unwrap_or(0.0),
             all_disk: m.pointer("/disk/total").and_then(Value::as_f64).unwrap_or(0.0),
+            servers: crate::activity::servers(m, id),
             on,
             left,
         }
@@ -175,7 +178,7 @@ impl App {
 
     /// Reads it when it's time to: at once for a task just opened. True: something to draw.
     pub fn uses_due(&mut self) -> bool {
-        if self.panel.tab != Some(Tab::Uses) {
+        if !matches!(self.panel.tab, Some(Tab::Uses | Tab::Activity)) {
             return false;
         }
         let Some(id) = self.open.as_ref().map(|o| o.task.clone()) else { return false };
@@ -213,6 +216,7 @@ impl App {
         for list in [&mut u.on, &mut u.left] {
             list.retain(|p| !pids.contains(&p.pid));
         }
+        u.servers.retain(|x| !pids.contains(&x.pid));
         let id = self.uses.task.clone();
         self.then(&id, "machine.stop", json!({ "pids": pids }), |me, r| {
             if let Err(e) = r {

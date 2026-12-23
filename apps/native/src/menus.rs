@@ -99,6 +99,7 @@ impl App {
 
     fn shows(&self) -> PopupMenu {
         PopupMenu::new()
+            .item(keyed("activity", "Activity", &self.key_of(crate::keys::Do::Activity)))
             .item(keyed("changes", "Review", &self.key_of(crate::keys::Do::Changes)))
             .item(item("shell", "Shell"))
             .item(keyed("preview", "Preview", &self.key_of(crate::keys::Do::Preview)))
@@ -256,9 +257,10 @@ impl App {
             "recipe" => self.keep_prompt(id),
             "again" => self.on(id).cmd("runtime.spec", json!({ "id": id }), For::Again(id.to_owned())),
             "fork" => self.on(id).cmd("runtime.fork", json!({ "id": id }), self.created()),
-            "changes" | "shell" | "preview" | "notes" => {
+            "activity" | "changes" | "shell" | "preview" | "notes" => {
                 self.go(Page::Task(id.to_owned()));
                 self.show(Some(match what {
+                    "activity" => Tab::Activity,
                     "changes" => Tab::Review,
                     "shell" => Tab::Shell,
                     "notes" => Tab::Notes,

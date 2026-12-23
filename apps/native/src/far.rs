@@ -38,7 +38,7 @@ impl App {
 
     /// Where a task runs, as it's said.
     pub fn where_is(&self, task: &str) -> String {
-        self.machine_of(task).map_or_else(|| "This computer".to_owned(), |m| self.place_name(m))
+        self.machine_of(task).map_or_else(|| self.home_name(), |m| self.place_name(m))
     }
 
     /// The projects of the computer the next prompt runs on.

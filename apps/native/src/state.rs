@@ -260,6 +260,8 @@ pub struct App {
     /// the check-ins that share a line, by the task that stands for them: how many, whether they show, and their key
     /// the task this window was left on, until the first list says whether it's still there
     pub back_to: Option<String>,
+    /// a phone's own computers
+    pub pocket: crate::pocket::Pocket,
     /// what the browser's address bar says
     pub addressed: String,
     pub same: std::collections::HashMap<String, (usize, bool, (String, u64))>,
@@ -559,7 +561,16 @@ fn alike(t: &Value) -> Option<&str> {
 impl App {
     pub fn start() -> Self {
         let kept = crate::here::kept();
-        let mut me = Self::at(&url(&kept));
+        let pocket = crate::pocket::is().then(crate::pocket::Pocket::load);
+        // a phone shows the computer it showed last; an address said by hand (a test) goes first
+        let own = pocket.as_ref().filter(|_| std::env::var_os("WISP_URL").is_none()).map(|p| {
+            p.current().map_or_else(String::new, |c| {
+                crate::pocket::let_in(c);
+                s(c, "url").to_owned()
+            })
+        });
+        let mut me = Self::at(&own.unwrap_or_else(|| url(&kept)));
+        me.pocket = pocket.unwrap_or_default();
         me.dark = kept.get("dark").and_then(Value::as_bool);
         let keys = kept.get("keys").and_then(Value::as_object).into_iter().flatten();
         me.keys = keys.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect();
@@ -595,7 +606,7 @@ impl App {
 
     #[must_use]
     pub fn at(url: &str) -> Self {
-        let link = Link::open(url, &["list", "config"]);
+        let link = if url.is_empty() { Link::offline() } else { Link::open(url, &["list", "config"]) };
         let mut me = Self::with(link);
         me.here = crate::here::Here::new(url);
         me.keeps = true;
@@ -674,6 +685,7 @@ impl App {
             kids: BTreeMap::new(),
             agents: Vec::new(),
             back_to: None,
+            pocket: crate::pocket::Pocket::default(),
             addressed: String::new(),
             same: std::collections::HashMap::new(),
             crew: Vec::new(),
@@ -1015,8 +1027,8 @@ impl App {
 
     /// Everything that came since the last frame. True: something to draw.
     pub fn poll(&mut self) -> bool {
+        let far = self.poll_pocket() | self.poll_far();
         let news = self.link.take();
-        let far = self.poll_far();
         let web = self.poll_web()
             | self.poll_app()
             | self.poll_pieces()
@@ -1059,7 +1071,11 @@ impl App {
             self.link.cmd("crew.list", json!({}), For::Crew);
             self.link.cmd("machines.list", json!({}), For::Machines);
         }
-        if c != Conn::Live && self.conn == Conn::Live {
+        if c == Conn::Live {
+            self.pocket.since = None;
+        } else if self.conn == Conn::Live {
+            self.pocket.since = Some(crate::sys::Instant::now());
+            self.link.wake_in(3);
             self.went_quiet();
         }
         self.conn = c;

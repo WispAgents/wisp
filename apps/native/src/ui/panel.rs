@@ -22,12 +22,15 @@ pub fn wide(app: &App, room: f32) -> bool {
     // on a phone it always is
     app.narrow.get() && app.panel.tab.is_some()
         || app.panel.wide && matches!(app.panel.tab, Some(Tab::Review | Tab::Preview))
-        || app.panel.tab.is_some() && room < BOTH
+        || app.panel.tab.is_some() && room < if app.panel.tab == Some(Tab::Activity) { super::activity::WIDE + 360.0 } else { BOTH }
 }
 
 pub fn width(app: &App, room: f32) -> f32 {
     if wide(app, room) {
         return room;
+    }
+    if app.panel.tab == Some(Tab::Activity) {
+        return super::activity::WIDE;
     }
     let most = (room - 360.0).max(LEAST);
     // one width for every tab: going from one to another moves nothing
@@ -112,6 +115,14 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
     let edge = if wide { 20.0 + l.inset() } else { 20.0 };
     let top = if l.phone { l.top } else { 0.0 };
     let mut bar = row().key("tabs").window_drag().w_full().h(52.0 + top).pt(top).pl(edge).pr(12.0 + l.trail).gap(16.0).center_y();
+    if tab == Tab::Activity {
+        // a list of its own: what's in it opens the others
+        let bar = bar.child(text("Activity").font(theme::ROW_B).color(l.t.ink).grow(1.0));
+        let bar = bar.child(icon_button("panel-close", &icons::X, "Close Activity", l).on_press(|s: &mut App| s.show(None)));
+        let page = row().key("panel").w(w).h_full().shrink_by(0.0);
+        let page = if wide { page } else { page.child(el().w(1.0).h_full().fill(l.t.line)) };
+        return page.child(col().grow(1.0).min_w(0.0).h_full().child(bar).child(super::activity::view(app, id, w, l)));
+    }
     bar = bar.child(one("tab-review", "Review", Tab::Review));
     if !l.phone {
         bar = bar.child(one("tab-preview", "Preview", Tab::Preview));
@@ -133,6 +144,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
     }
     bar = bar.children(app_tabs(app, tab, w, l)).child(el().grow(1.0)).child(tools(app, tab, room, l));
     let body = match tab {
+        Tab::Activity => el(),
         Tab::Review if app.panel.file.is_some() => app.panel.file.as_ref().map_or_else(el, |f| super::file::view(app, f, l)),
         Tab::Review => super::review::view(app, id, l),
         Tab::Preview => super::preview::view(app, l),

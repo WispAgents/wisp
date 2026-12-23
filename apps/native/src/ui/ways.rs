@@ -134,6 +134,9 @@ const SHOWN: usize = 3;
 
 /// What goes to this task by itself, and when: the soonest first. Its menu sends it now, moves it, changes its words.
 pub fn due(app: &App, id: &str, l: &Look) -> Vec<El> {
+    if super::work::told(app, l) {
+        return Vec::new();
+    }
     let all: Vec<&Value> = app.task(id).into_iter().flat_map(wisp_view::sections::later).collect();
     let more = all.len().saturating_sub(SHOWN);
     let mut rows: Vec<El> = all.into_iter().take(SHOWN).map(|x| goes(id, x, l)).collect();
@@ -144,15 +147,33 @@ pub fn due(app: &App, id: &str, l: &Look) -> Vec<El> {
     rows
 }
 
-fn goes(id: &str, x: &Value, l: &Look) -> El {
-    let (item, said) = (s(x, "id").to_owned(), s(x, "text").to_owned());
-    let at = x.get("at").and_then(Value::as_i64).map_or_else(String::new, |at| crate::clock::said(at, crate::state::now_ms()));
-    let words = match s(x, "waitingOn") {
+/// The same in the Activity panel: a press has its menu.
+pub fn next_rows(app: &App, id: &str, l: &Look) -> Vec<El> {
+    let one = |x: &Value| {
+        let (item, of, text) = (s(x, "id").to_owned(), id.to_owned(), s(x, "text").to_owned());
+        let r = super::activity::way(&format!("soon-m-{item}"), ic(&icons::CLOCK, 16.0, l.t.mut_), &goes_words(x), &goes_at(x), l);
+        r.on_press(move |_: &mut App, tx: &mut rune::Tx| App::soon_menu(&item, &of, &text, true, tx))
+    };
+    app.task(id).into_iter().flat_map(wisp_view::sections::later).map(one).collect()
+}
+
+fn goes_at(x: &Value) -> String {
+    x.get("at").and_then(Value::as_i64).map_or_else(String::new, |at| crate::clock::said(at, crate::state::now_ms()))
+}
+
+fn goes_words(x: &Value) -> String {
+    let said = s(x, "text");
+    match s(x, "waitingOn") {
         "" if said == crate::ends::AFTER_LIMIT => "It carries on where the limit stopped it".to_owned(),
         "" if x.get("remind") == Some(&Value::Bool(true)) && said == crate::state::SAVED => "Comes back to New task".to_owned(),
-        "" => super::home::first_line(&crate::suggest::decoded(&said)),
+        "" => super::home::first_line(&crate::suggest::decoded(said)),
         on => format!("Looks again at {on}"),
-    };
+    }
+}
+
+fn goes(id: &str, x: &Value, l: &Look) -> El {
+    let (item, said) = (s(x, "id").to_owned(), s(x, "text").to_owned());
+    let (at, words) = (goes_at(x), goes_words(x));
     let (key, of) = (item.clone(), id.to_owned());
     let menu = move |_: &mut App, tx: &mut rune::Tx| App::soon_menu(&key, &of, &said, true, tx);
     row()

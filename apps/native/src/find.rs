@@ -62,11 +62,12 @@ const PLACES: [(&str, Page); 9] = [
 ];
 
 /// What can be done from anywhere: its name, what does it, and other words people look for it by.
-const DOES: [(&str, &str, &str); 14] = [
+const DOES: [(&str, &str, &str); 15] = [
     ("Light", "light", "theme look appearance white day"),
     ("Dark", "dark", "theme look appearance black night"),
     ("Light or dark, as the system", "system", "theme look appearance auto"),
     ("Show or hide the list", "side", "sidebar left collapse expand toggle"),
+    ("Show or hide Activity", "activity", "overview outputs pictures servers goal helpers where"),
     ("Show or hide the panel", "panel", "right review shell preview notes toggle"),
     ("Add a project", "project", "new folder repo repository directory"),
     ("Add someone to the crew", "member", "new agent teammate"),
@@ -374,6 +375,7 @@ impl App {
                 self.keep();
             }
             "side" => self.toggle_side(),
+            "activity" if matches!(self.page, Page::Task(_)) => self.toggle_activity(),
             "panel" if matches!(self.page, Page::Task(_)) => self.toggle_panel(),
             "project" => self.new_project(tx),
             "member" => self.new_member(&Value::Null, None, tx),

@@ -2,6 +2,7 @@
 //! TUI: every row comes from the sync stream, every change is a command.
 
 pub mod accounts;
+pub mod activity;
 pub mod adding;
 pub mod apps;
 pub mod autos;
@@ -51,6 +52,7 @@ pub mod pics;
 pub mod piece;
 pub mod pins;
 pub mod plain;
+pub mod pocket;
 pub mod portrait;
 pub mod preview;
 pub mod projects;
@@ -60,6 +62,7 @@ mod remarks;
 pub mod review;
 pub mod route;
 pub mod saved;
+pub mod sealed;
 pub mod seek;
 pub mod sender;
 pub mod settings;
@@ -363,6 +366,8 @@ pub fn app() -> rune::App<App> {
         .titlebar(rune::Titlebar::new(ui::BAR))
         .on_key_capture(on_key)
         .on_modifiers(flip::mods)
+        // a link to a task, or the code a computer shows, opened from another app
+        .on_open_url(|s, url, _| s.opened_by(url))
         // Back and Forward in a browser
         .on_url_change(|s, url, _| s.come_from(url))
         // however it ends: the menu, the Dock, the window's close where that quits, the computer shutting down

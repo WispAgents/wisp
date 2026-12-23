@@ -74,7 +74,7 @@ impl Here {
 /// An address without what every one of them starts with.
 #[must_use]
 pub fn short(url: &str) -> &str {
-    url.trim_start_matches("http://")
+    url.trim_start_matches("http://").trim_start_matches("https://")
 }
 
 /// What was typed, as an address: `http` when it says nothing, and only a computer and its port.
@@ -98,14 +98,27 @@ pub(crate) fn kept_in() -> Option<PathBuf> {
     if let Some(dir) = of("WISP_NATIVE_HOME") {
         return Some(dir.join("window.json"));
     }
-    let base = if cfg!(target_os = "macos") {
-        of("HOME")?.join("Library/Application Support")
-    } else if cfg!(windows) {
-        of("APPDATA")?
-    } else {
-        of("XDG_CONFIG_HOME").or_else(|| Some(of("HOME")?.join(".config")))?
-    };
-    Some(base.join("dev.wisp.native/window.json"))
+    #[cfg(target_os = "android")]
+    return Some(android()?.join("window.json"));
+    #[cfg(not(target_os = "android"))]
+    {
+        let base = if cfg!(any(target_os = "macos", target_os = "ios")) {
+            of("HOME")?.join("Library/Application Support")
+        } else if cfg!(windows) {
+            of("APPDATA")?
+        } else {
+            of("XDG_CONFIG_HOME").or_else(|| Some(of("HOME")?.join(".config")))?
+        };
+        Some(base.join("dev.wisp.native/window.json"))
+    }
+}
+
+/// The folder Android gives this app, which no other app reads: its process has the app's own name.
+#[cfg(target_os = "android")]
+fn android() -> Option<PathBuf> {
+    let name = std::fs::read("/proc/self/cmdline").ok()?;
+    let name = String::from_utf8(name.split(|b| *b == 0 || *b == b':').next()?.to_vec()).ok()?;
+    Some(PathBuf::from(format!("/data/data/{name}/files")))
 }
 
 /// Which of the things to remember came last: a slow write never goes over a newer one.
@@ -285,7 +298,11 @@ fn finish(pid: u64) {
 impl App {
     /// Looks for its wisp without holding the window up.
     pub fn look_here(&mut self) {
-        self.here.stage = Stage::Looking;
+        // a phone with no computer yet has nowhere to look
+        self.here.stage = if self.here.url.is_empty() { Stage::Gone(String::new()) } else { Stage::Looking };
+        if self.here.url.is_empty() {
+            return;
+        }
         self.look_after(Duration::ZERO);
     }
 
@@ -478,6 +495,7 @@ impl App {
         new.files = std::mem::take(&mut self.files);
         new.files_made = self.files_made;
         new.clicked = self.clicked.clone();
+        new.pocket = std::mem::take(&mut self.pocket);
         if let Some(w) = self.waker.clone() {
             new.link.waker(&w);
             new.waker = Some(w);

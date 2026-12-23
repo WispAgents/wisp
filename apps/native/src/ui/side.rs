@@ -179,7 +179,10 @@ fn foot(app: &App, row_h: f32, l: &Look) -> El {
     let who = if v.get("signedIn") == Some(&serde_json::Value::Bool(true)) { wisp_view::model::s(v, "handle") } else { "" };
     let who = if who.is_empty() { "Sign in".to_owned() } else { who.to_owned() };
     let settled = said("go-settled", &icons::SETTLED, "Settled".to_owned());
-    let you = said("go-account", &icons::PERSON, who).grow(1.0).min_w(0.0);
+    // a phone is on one of several computers: which, and the way to another
+    let on = crate::pocket::is();
+    let you =
+        if on { said("go-pocket", &icons::PC, app.home_name()) } else { said("go-account", &icons::PERSON, who) }.grow(1.0).min_w(0.0);
     col()
         .w_full()
         .pt(8.0)
@@ -195,7 +198,7 @@ fn foot(app: &App, row_h: f32, l: &Look) -> El {
                 // their marks end where the keys and times above them do
                 .pr(4.0)
                 .center_y()
-                .child(you.on_press(|s: &mut App, tx: &mut rune::Tx| s.grid_menu(tx)))
+                .child(you.on_press(move |s: &mut App, tx: &mut rune::Tx| if on { s.show_pocket(true) } else { s.grid_menu(tx) }))
                 .child(
                     icon_button("go-settings", &icons::GEAR, "Settings", l)
                         .fill(if matches!(app.page, Page::Settings(_)) { l.t.line } else { rune::Color::TRANSPARENT })
@@ -517,6 +520,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 )
                 .children(app.same.get(id).map(|(n, open, _)| others(id, !s(t, "title").ends_with("Check-in"), *n, *open, l)))
                 .children(began(t).map(|(i, says)| ic(i, 14.0, l.t.mut_).key("began").label(says.clone()).help(says)))
+                .children(super::work::aims(t).then(|| ic(&icons::GOAL, 14.0, l.t.mut_).key("aims").label("Works until its goal holds")))
                 .children(app.doer(t).map(|m| super::crew::face(m, 16.0)))
                 .child(when(t, l));
             // why it stopped, and who does it where: more than one line holds

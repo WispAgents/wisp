@@ -49,7 +49,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let agent = if agent.is_empty() { "Agent".to_owned() } else { agent };
     let place = match (id, &app.place) {
         (Some(id), _) => app.where_is(id),
-        (_, Place::Here) => "This computer".to_owned(),
+        (_, Place::Here) => app.home_name(),
         (_, Place::Far(m)) => app.place_name(m),
         (_, Place::Sandbox(to)) if to.is_empty() => "A new sandbox".to_owned(),
         (_, Place::Sandbox(to)) => format!("Sandbox on {to}"),
@@ -94,7 +94,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
             let i = if to == Place::Here { &icons::PC } else { &icons::CLOUD };
             let name = if app.crosses(id) { format!("Continues on {}", said_inside(&app.name_of(&to))) } else { place };
             // "This computer" is the usual one: with little room its mark says it
-            let named = !l.phone || to != Place::Here;
+            let named = !l.phone || to != Place::Here || crate::pocket::is();
             let place = picker("pick-place", (i, t.mut_), name, named, Pop::Place, l);
             let c = beside_it(app, id, vec![low(place, l).shrink_by(0.0)], l).child(el().grow(1.0));
             // while it works: into what it's doing now, or after it
@@ -128,7 +128,8 @@ pub fn beside_it(app: &App, id: &str, first: Vec<El>, l: &Look) -> El {
     // the computer, the numbers and Steer or Queue come first: what's left is for how it stands, whole or not at all
     let left = if l.phone { 0.0 } else { box_room(app, Some(id), l) - 480.0 };
     let ship = app.task(id).map_or_default(|t| super::work::ship_chip(app, id, t, left, l));
-    r.children(first).children(ship).children(super::work::helpers_chip(app, id, left > 160.0, l))
+    let goal = app.task(id).and_then(|t| super::work::goal_chip(app, t, left > 40.0, l));
+    r.children(first).children(goal).children(ship).children(super::work::helpers_chip(app, id, left > 160.0, l))
 }
 
 /// What you sent, while the wisp takes its time to answer.

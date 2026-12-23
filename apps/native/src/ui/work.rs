@@ -21,54 +21,135 @@ fn round_mark(v: &str, l: &Look) -> El {
     }
 }
 
-/// "Until …": the goal, its rounds and its judges when opened.
-pub fn goal(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
-    let g = t.get("goal").filter(|g| g.is_object() && !s(g, "text").is_empty())?;
-    let status = s(g, "status");
+/// The task's goal, unless it has none.
+fn aim(t: &Value) -> Option<&Value> {
+    t.get("goal").filter(|g| g.is_object() && !s(g, "text").is_empty())
+}
+
+/// It works until its goal holds, and that isn't yet.
+#[must_use]
+pub fn aims(t: &Value) -> bool {
+    aim(t).is_some_and(|g| !matches!(s(g, "status"), "met" | "handed"))
+}
+
+/// How the goal stands, in a word or two. Empty: it's being worked on, and nothing has judged it yet.
+fn aimed(g: &Value) -> String {
     let round = g.get("round").and_then(Value::as_i64).unwrap_or(0);
+    let status = s(g, "status");
     let said = match status {
-        "met" => "It holds".to_owned(),
-        "paused" if g.get("held").is_some_and(|h| !h.is_null() && *h != Value::Bool(false)) => "Waiting for your plan".to_owned(),
-        "paused" => "Paused".to_owned(),
-        "impossible" => "It can't be done".to_owned(),
-        "handed" => "Another run carries it on".to_owned(),
+        "met" => "it holds".to_owned(),
+        "paused" if g.get("held").is_some_and(|h| !h.is_null() && *h != Value::Bool(false)) => "waiting for your plan".to_owned(),
+        "paused" => "paused".to_owned(),
+        "impossible" => "it can't be done".to_owned(),
+        "handed" => "another run carries it on".to_owned(),
         // rounds or a plan that ran out, or a check that gave no verdict
-        "out" => "It stopped trying".to_owned(),
-        "checking" => "Checking".to_owned(),
-        _ if round > 0 => format!("Round {round}"),
+        "out" => "it stopped trying".to_owned(),
+        "checking" => "checking".to_owned(),
+        _ if round > 0 => format!("round {round}"),
         _ => String::new(),
     };
-    let said = match far(g).filter(|_| status != "met") {
+    match far(g).filter(|_| status != "met") {
         Some(p) if said.is_empty() => format!("{p}%"),
         Some(p) => format!("{said}, {p}%"),
         None => said,
-    };
-    let key = ("goal".to_owned(), 0);
-    let open = app.opened.contains(&key);
-    let mark = if status == "met" { ic(&icons::CHECK, 16.0, l.t.fin) } else { ic(&icons::GOAL, 16.0, l.t.mut_) };
-    let mut c = col().key("goal").w_full().mb(8.0).child(
-        row()
-            .key("goal-line")
-            .role("button")
-            .focusable(true)
-            .label("The goal")
-            .w_full()
-            .min_h(36.0)
-            .gap(12.0)
-            .center_y()
-            .child(mark)
-            .child(text("Until").font(theme::ROW_B).color(l.t.ink))
-            .child(text(s(g, "text").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
-            .child(text(said).font(theme::ROW).color(if status == "met" { l.t.fin } else { l.t.mut_ }))
-            .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
-            .on_press(move |s: &mut App| {
-                s.toggle_open(&key);
-            }),
-    );
-    if open {
-        c = c.child(goal_open(app, id, g, l));
     }
-    Some(c)
+}
+
+const GOAL: &str = "goal";
+
+fn goal_mark(g: &Value, l: &Look) -> El {
+    match s(g, "status") {
+        "met" => ic(&icons::CHECK, 16.0, l.t.fin),
+        "out" | "impossible" => ic(&icons::GOAL, 16.0, l.t.ask),
+        "checking" => super::ring(12.0, l),
+        _ => ic(&icons::GOAL, 16.0, l.t.mut_),
+    }
+}
+
+/// The goal in one word over the box, in sight wherever you've scrolled to: a press opens it.
+pub fn goal_chip(app: &App, t: &Value, words: bool, l: &Look) -> Option<El> {
+    if told(app, l) {
+        return None;
+    }
+    let g = aim(t)?;
+    let mark = goal_mark(g, l);
+    let key = (GOAL.to_owned(), 0);
+    let open = app.opened.contains(&key);
+    // what needs you or is over is said even where there's little room
+    let says = if words || matches!(s(g, "status"), "met" | "out" | "impossible" | "paused") { aimed(g) } else { String::new() };
+    Some(chip("goal-chip", mark, "Goal".to_owned(), says, Some(open), l).help(s(g, "text").chars().take(200).collect::<String>()).on_press(
+        move |s: &mut App| {
+            s.toggle_open(&key);
+        },
+    ))
+}
+
+/// The goal opened over the box: all its words, who judges it and what they said, and what to do with it.
+pub fn goal(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
+    let g = aim(t)?;
+    let open = app.opened.contains(&(GOAL.to_owned(), 0)) && !told(app, l);
+    // its own scroll: a goal of a page leaves the conversation its room
+    open.then(|| {
+        col()
+            .key("goal")
+            .w_full()
+            .max_h((l.height * 0.4).max(180.0))
+            .pb(8.0)
+            .scroll(rune::ScrollSpec::default())
+            .child(goal_open(app, id, g, l))
+    })
+}
+
+/// The goal in the Activity panel: how it stands and its first lines; a press opens it all, there.
+pub fn goal_part(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
+    let g = aim(t)?;
+    let key = (GOAL.to_owned(), 0);
+    let open = app.opened.contains(&key);
+    let head = row()
+        .w_full()
+        .min_h(28.0)
+        .gap(8.0)
+        .center_y()
+        .child(text("Goal").font(theme::SMALL_B).color(l.t.mut_).grow(1.0))
+        .child(text(aimed(g)).font(theme::SMALL).color(l.t.mut_).nowrap())
+        .child(goal_mark(g, l));
+    let c = col().key("act-goal").w_full().child(head);
+    if open {
+        let less = super::desk::act("goal-less", "Show less", l).mx(-8.0).on_press(move |s: &mut App| s.toggle_open(&key));
+        return Some(c.child(goal_open(app, id, g, l).px(0.0)).child(less));
+    }
+    let words = s(g, "text").split_whitespace().collect::<Vec<_>>().join(" ");
+    Some(
+        c.child(
+            el().key("act-goal-words")
+                .role("button")
+                .label("Open the goal")
+                .expanded(false)
+                .focusable(true)
+                .px(8.0)
+                .py(4.0)
+                .mx(-8.0)
+                .radius(8.0)
+                .hover_fill(l.t.up)
+                .child(text(words).font(theme::ROW).color(l.t.ink).wrap().max_lines(3).w_full())
+                .on_press(move |s: &mut App| s.toggle_open(&key)),
+        ),
+    )
+}
+
+/// The Activity panel says the goal, the helpers and the pull request right beside: once is enough.
+pub fn told(app: &App, l: &Look) -> bool {
+    !l.phone && app.panel.tab == Some(crate::panel::Tab::Activity)
+}
+
+/// Who helps, a line each, for the Activity panel.
+pub fn helper_rows(app: &App, id: &str, l: &Look) -> Vec<El> {
+    let one = |(k, t): (&String, &Value)| {
+        let end = text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0);
+        let name = text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0);
+        way_in(k, t, l).h(if l.phone { 44.0 } else { 32.0 }).px(8.0).mx(-8.0).child(name).child(end).help(says(t))
+    };
+    kids(app, id).into_iter().map(one).collect()
 }
 
 /// How far along the last check said it is.
@@ -107,7 +188,9 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
             .child(text(rest).font(theme::ROW).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
     };
     let list = |k: &str| g.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
-    let mut c = col().key("goal-open").w_full().pl(24.0).pb(8.0);
+    let mut c = col().key("goal-open").w_full().px(8.0).pb(8.0).child(
+        text(s(g, "text").trim().to_owned()).key("goal-words").font(theme::BODY).color(l.t.ink).wrap().w_full().selectable(true).pb(8.0),
+    );
     for (i, x) in list("checks").iter().enumerate() {
         let n = x.get("round").and_then(Value::as_i64).unwrap_or(0);
         let one = line(format!("round-{i}"), round_mark(s(x, "verdict"), l), format!("Round {n}"), app.plainly(s(x, "why")));
@@ -142,7 +225,7 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
         let id = id.to_owned();
         button(k, name, false, l).on_press(move |s: &mut App| s.on(&id).cmd(cmd, json!({ "id": id }), For::Other))
     };
-    let mut r = row().mt(8.0).gap(8.0);
+    let mut r = row().w_full().flex_wrap().mt(8.0).gap(8.0);
     match s(g, "status") {
         "met" | "handed" => {}
         "paused" | "out" | "impossible" => r = r.child(act("goal-on", "Carry on", "goal.resume")),
@@ -202,6 +285,9 @@ fn chip(key: &str, mark: El, name: String, says: String, open: Option<bool>, l: 
 
 /// The helpers in one word, beside the computer the task is on.
 pub fn helpers_chip(app: &App, id: &str, words: bool, l: &Look) -> Option<El> {
+    if told(app, l) {
+        return None;
+    }
     let kids = kids(app, id);
     let worst = kids.iter().map(|(_, t)| stands(t)).min()?;
     let mark = match worst {
@@ -260,7 +346,6 @@ fn way_in(k: &str, t: &Value, l: &Look) -> El {
         .role("button")
         .label(s(t, "title").to_owned())
         .focusable(true)
-        .w_full()
         .px(12.0)
         .gap(12.0)
         .center_y()
@@ -321,7 +406,7 @@ pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
 /// The pull request most worth knowing about, in one word beside the computer, and what moves it on.
 pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, l: &Look) -> Vec<El> {
     // Review says it whole, right beside
-    if !l.phone && app.panel.tab == Some(crate::panel::Tab::Review) {
+    if told(app, l) || !l.phone && app.panel.tab == Some(crate::panel::Tab::Review) {
         return Vec::new();
     }
     let items = ship_items(t);
@@ -390,7 +475,7 @@ pub fn tried(k: &Keep) -> String {
 }
 
 /// What to press beside a pull request about what fails on it, and whether that switches the fixing on.
-fn keeps(stand: Stand, k: &Keep) -> Option<(&'static str, bool)> {
+pub(super) fn keeps(stand: Stand, k: &Keep) -> Option<(&'static str, bool)> {
     let bad = matches!(stand, Stand::Failed | Stand::Conflict);
     match k {
         Keep::On | Keep::Fixing(_) if bad || matches!(stand, Stand::Running | Stand::Open) => Some(("Stop fixing", false)),
@@ -403,14 +488,14 @@ fn keeps(stand: Stand, k: &Keep) -> Option<(&'static str, bool)> {
 }
 
 /// A button as low as the line it stands in.
-fn small(key: &str, label: &str, main: bool, l: &Look) -> El {
+pub(super) fn small(key: &str, label: &str, main: bool, l: &Look) -> El {
     let b = button(key, label, main, l).shrink_by(0.0);
     if l.phone { b } else { b.h(28.0).px(12.0) }
 }
 
 /// The task's other pull requests and runs, once asked for.
 pub fn ship_rest(app: &App, t: &Value, l: &Look) -> Option<El> {
-    let hidden = !l.phone && app.panel.tab == Some(crate::panel::Tab::Review);
+    let hidden = told(app, l) || !l.phone && app.panel.tab == Some(crate::panel::Tab::Review);
     if hidden || !app.opened.contains(&("ship".to_owned(), 0)) {
         return None;
     }
