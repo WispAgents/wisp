@@ -595,7 +595,7 @@ fn item(it: &Item, i: usize, l: &Look) -> El {
         .focusable(true)
         .grow(1.0)
         .min_w(0.0)
-        .h(32.0)
+        .h(l.tall(32.0))
         .gap(8.0)
         .center_y()
         .child(el().size(16.0, 16.0).center().child(super::panel::stand_mark(it.stand, l)));
@@ -643,7 +643,7 @@ pub fn away(app: &App, id: &str, l: &Look) -> El {
                 .max_w(300.0)
                 .shrink()
                 .min_w(0.0)
-                .h(32.0)
+                .h(l.tall(32.0))
                 .px(12.0)
                 .gap(8.0)
                 .center_y()

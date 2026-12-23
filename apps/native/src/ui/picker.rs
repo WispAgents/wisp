@@ -95,7 +95,7 @@ pub fn offered(x: &crate::suggest::Suggest, l: &Look) -> El {
             .role("menuitem")
             .label(format!("{} {}", it.label, it.detail))
             .w_full()
-            .h(32.0)
+            .h(l.tall(32.0))
             .px(12.0)
             .gap(8.0)
             .center_y()
@@ -422,7 +422,7 @@ fn agent_row(id: &str, name: &str, says: Option<String>, logo: (&'static Icon, r
         .label(heard)
         .focusable(true)
         .w_full()
-        .min_h(36.0)
+        .min_h(l.tall(36.0))
         .py(4.0)
         .px(12.0)
         .gap(8.0)
@@ -527,7 +527,7 @@ fn choice(name: &str, key: &'static str, each: Vec<El>, l: &Look) -> El {
 }
 
 fn one_of(key: String, name: String, on: bool, l: &Look) -> El {
-    let b = el().key(key).role("radio").checked(on).focusable(true).px(8.0).h(24.0).center().radius(8.0);
+    let b = el().key(key).role("radio").checked(on).focusable(true).px(8.0).h(if l.finger { 40.0 } else { 24.0 }).center().radius(8.0);
     let b = b.child(text(name).font(theme::SMALL_B).color(if on { l.t.ink } else { l.t.mut_ }).nowrap());
     if on { b.fill(l.t.bg) } else { b }
 }
@@ -706,7 +706,7 @@ fn issues(app: &App, l: &Look) -> El {
                 .role("button")
                 .label(name)
                 .focusable(true)
-                .h(28.0)
+                .h(l.tall(28.0))
                 .px(12.0)
                 .center_y()
                 .radius(8.0)

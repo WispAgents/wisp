@@ -50,7 +50,7 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
             .label(format!("Written in {title}"))
             .focusable(true)
             .w_full()
-            .h(32.0)
+            .h(l.tall(32.0))
             .px(20.0)
             .gap(6.0)
             .center_y()
@@ -137,7 +137,7 @@ pub fn finder(app: &App, l: &Look) -> El {
                 .role("option")
                 .label(path.clone())
                 .w_full()
-                .h(32.0)
+                .h(l.tall(32.0))
                 .shrink_by(0.0)
                 .px(12.0)
                 .gap(8.0)
@@ -150,8 +150,16 @@ pub fn finder(app: &App, l: &Look) -> El {
                 .on_press(move |s: &mut App| s.pick_hit(i)),
         );
     }
-    let find =
-        row().w_full().h(36.0).px(12.0).gap(8.0).center_y().radius(8.0).fill(l.t.up).child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
+    let find = row()
+        .w_full()
+        .h(l.tall(36.0))
+        .px(12.0)
+        .gap(8.0)
+        .center_y()
+        .radius(8.0)
+        .fill(l.t.up)
+        .child(ic(&icons::SEARCH, 16.0, l.t.mut_))
+        .child(
             text_input(q, theme::ROW)
                 .single_line()
                 .key("files-q")

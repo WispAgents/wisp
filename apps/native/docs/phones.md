@@ -18,7 +18,7 @@ What the phone apps did when they were a web page in Capacitor, line by line, an
 | A note with the app closed | a push from the grid's relay, as before; a simulator gets none | no, as before: the app has to be running |
 | A pressed note opens its task | tried (sim) | build |
 | Links into the app: `wisp://`, `wisp+grid://`, `wisp+ssh://` | tried (sim): a task, the crew, a computer's code | build |
-| Share something out of the app | @SHARE@ | build |
+| Share something out of the app | tried (sim): Share a task, then Send… opens the phone's own sheet with its link | build |
 | Share into wisp from another app | never had it | build |
 | Photos, the camera, files | photos and files tried (sim); taking a picture needs a real phone | build |
 | Dictation | tried (sim) with a recording in place of the microphone | build |

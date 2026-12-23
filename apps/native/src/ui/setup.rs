@@ -30,7 +30,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
                 .label(format!("{}, {n}", called(&kind).1))
                 .focusable(true)
                 .w_full()
-                .h(32.0)
+                .h(l.tall(32.0))
                 .gap(12.0)
                 .center_y()
                 .child(tick(on, l))

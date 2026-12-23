@@ -435,7 +435,7 @@ fn others(id: &str, runs: bool, n: usize, open: bool, l: &Look) -> El {
         .help(says)
         .expanded(open)
         .focusable(true)
-        .h(24.0)
+        .h(l.tall(24.0))
         .px(4.0)
         .gap(4.0)
         .center_y()
@@ -465,9 +465,10 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .label(p.clone())
                 .expanded(!shut)
                 .focusable(true)
-                .h(24.0)
+                .h(l.tall(24.0))
                 .gap(6.0)
                 .center_y()
+                .pt(if l.finger { 20.0 } else { 0.0 })
                 .grow(1.0)
                 .min_w(0.0)
                 .child(text(p.clone()).font(theme::SMALL_B).color(l.t.mut_).truncate().shrink().min_w(0.0))
@@ -488,12 +489,13 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .hover_group()
                 .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.project_menu(&menu, at, tx))
                 .child(name)
-                .child(
+                // a finger can't find it by pointing: it's in the menu a long press opens
+                .children((!l.finger).then(|| {
                     super::icon_button("add", &crate::icons::PLUS, "New task in it", l)
                         .size(24.0, 24.0)
                         .group_opacity(0.0, 1.0)
-                        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.new_in(&add, tx)),
-                );
+                        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.new_in(&add, tx))
+                }));
             if l.phone { r } else { moves_project(app, p, h, r, l) }
         }
         Some(Side::Task(id)) => {

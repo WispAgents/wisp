@@ -60,7 +60,7 @@ pub fn act(key: &str, name: &str, l: &Look) -> El {
         .font(theme::ROW)
         .color(l.t.mut_)
         .px(8.0)
-        .py(6.0)
+        .py(if l.finger { 12.0 } else { 6.0 })
         .radius(8.0)
         .hover_fill(l.t.hov)
         .nowrap()

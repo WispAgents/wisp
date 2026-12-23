@@ -455,7 +455,7 @@ fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
                 .label(s(t, "title").to_owned())
                 .focusable(true)
                 .w_full()
-                .h(32.0)
+                .h(l.tall(32.0))
                 .px(12.0)
                 .mx(-12.0)
                 .gap(8.0)

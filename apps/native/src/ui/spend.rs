@@ -212,7 +212,7 @@ fn went(x: &Value, l: &Look) -> El {
         .role("button")
         .label(format!("{title}, {used}"))
         .focusable(true)
-        .h(28.0)
+        .h(l.tall(28.0))
         .px(8.0)
         .mx(-8.0)
         .gap(8.0)

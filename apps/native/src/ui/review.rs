@@ -446,7 +446,7 @@ fn checks(p: &Value, which: &[&str], l: &Look) -> El {
                 .label(s(x, "name").to_owned())
                 .focusable(true)
                 .w_full()
-                .min_h(28.0)
+                .min_h(l.tall(28.0))
                 .gap(12.0)
                 .center_y()
                 .child(text(s(x, "name").to_owned()).font(theme::ROW).color(l.t.mut_).grow(1.0).truncate())

@@ -169,7 +169,7 @@ fn under(id: &str, url: &str, phase: &Phase, size: (u16, u16), wide: f32, l: &Lo
     row()
         .key("live-foot")
         .w(wide)
-        .h(32.0)
+        .h(l.tall(32.0))
         .gap(2.0)
         .center_y()
         .child(text(short(url).to_owned()).font(theme::SMALL).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))

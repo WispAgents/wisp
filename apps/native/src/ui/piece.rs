@@ -179,5 +179,5 @@ fn field(app: &App, p: &Piece, has: &Map<String, Value>, name: &str, on: &str, a
     if of(has, "type") == "password" {
         t = t.secure();
     }
-    el().w(190.0).h(32.0).px(12.0).center_y().radius(8.0).fill(l.t.up).child(t)
+    el().w(190.0).h(l.tall(32.0)).px(12.0).center_y().radius(8.0).fill(l.t.up).child(t)
 }

@@ -52,7 +52,20 @@ The web page's own budgets stay for whoever gets that one.
 
 What happens after the download is held in CI, in a desktop window's shape and a phone's (`examples/speed.rs`, `native.yml`):
 
-@SPEED@
+| On GitHub's Linux machine, to the frame that shows it | A desktop window | A phone | Budget there |
+| --- | --- | --- | --- |
+| First frame | 11 ms | 3 ms | 120 ms |
+| 5,000 tasks arrive | 50 ms | 37 ms | 120 ms |
+| Opening a task of 200 turns and 4,000 steps, the first since the start | 43 ms | 16 ms | 90 ms |
+| A step arrives in it, 19 of 20 | 5.9 ms | 5.0 ms | 24 ms |
+| Scrolling it, 19 of 20 | 2.8 ms | 2.3 ms | 24 ms |
+| A key typed, 19 of 20 | 6.0 ms | 3.2 ms | 12 ms |
+
+In Chrome on a Mac (measured by hand, 2026-12-23): the first screen is there 468 ms after a cold start and 183 ms the next
+time; from a cloud computer 391 ms, today's page 355 ms. A key is on the screen after 24 ms, 32 at worst, the same as today's
+page. **One number is worse than today's:** with the processor slowed four times a key takes 40 ms, 56 at worst, where today's page takes
+24 and 32. The app lays its text out in WebAssembly, on the thread that also takes the key in. It stays under the
+50 ms ADR-0011 asks for in the middle and misses it at the worst; scrolling at that speed is a steady 60 frames a second for both.
 
 ## What was considered
 

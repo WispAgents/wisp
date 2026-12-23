@@ -82,7 +82,7 @@ fn sieve(app: &App, w: f32, l: &Look) -> El {
             .focusable(true)
             .px(4.0)
             .mx(-4.0)
-            .py(8.0)
+            .py(if l.finger { 12.0 } else { 8.0 })
             .font(if on { theme::ROW_B } else { theme::ROW })
             .color(if on { l.t.ink } else { l.t.mut_ })
             .nowrap()
@@ -95,7 +95,7 @@ fn sieve(app: &App, w: f32, l: &Look) -> El {
             tabs = tabs.child(one(id, many));
         }
     }
-    let q = row().h(32.0).px(12.0).gap(8.0).center_y().radius(8.0).fill(l.t.up).child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
+    let q = row().h(l.tall(32.0)).px(12.0).gap(8.0).center_y().radius(8.0).fill(l.t.up).child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
         text_input(&f.q, theme::ROW)
             .single_line()
             .key("stuff-q")

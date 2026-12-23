@@ -192,7 +192,7 @@ pub fn changed(app: &App, turn: &Turn, l: &Look) -> El {
             .role("button")
             .label("Show every changed file")
             .focusable(true)
-            .h(28.0)
+            .h(l.tall(28.0))
             .center_y()
             .child(text(format!("{left} more")).font(theme::ROW).color(l.t.mut_))
             .on_press(|s: &mut App| s.show(Some(crate::panel::Tab::Review))),
@@ -402,7 +402,7 @@ fn diff(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
         .label(format!("Show {file} in Changes"))
         .focusable(true)
         .w_full()
-        .h(32.0)
+        .h(l.tall(32.0))
         .gap(8.0)
         .center_y()
         .child(text(file.to_owned()).font(theme::CODE).color(l.t.ink).truncate().grow(1.0).min_w(0.0))

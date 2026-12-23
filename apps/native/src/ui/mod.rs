@@ -109,6 +109,12 @@ pub struct Look {
 }
 
 impl Look {
+    /// How tall something you press is: what the design says under a pointer, enough for a finger on a phone or a tablet.
+    #[must_use]
+    pub fn tall(&self, h: f32) -> f32 {
+        if self.finger { h.max(44.0) } else { h }
+    }
+
     /// What the system draws over the page's bar: a phone's or a tablet's clock and battery.
     #[must_use]
     pub fn over(&self) -> f32 {

@@ -151,7 +151,7 @@ fn keys(app: &App, l: &Look) -> Vec<El> {
             .label(format!("{}, {}. Change the key", k.name, if taking { "Press a key".to_owned() } else { shown(now) }))
             .focusable(true)
             .min_w(38.0)
-            .h(28.0)
+            .h(l.tall(28.0))
             .px(12.0)
             .center()
             .radius(8.0)

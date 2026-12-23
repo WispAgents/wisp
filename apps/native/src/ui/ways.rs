@@ -114,7 +114,7 @@ pub fn folders(app: &App, l: &Look) -> El {
 /// A send your plan's limit stopped, over the words it was.
 pub fn held(app: &App, l: &Look) -> Option<El> {
     let h = app.past.hold.as_ref().filter(|h| h.key == app.draft_key())?;
-    let act = |key: &str, name: String, main: bool| super::button(key, &name, main, l).h(28.0).shrink_by(0.0);
+    let act = |key: &str, name: String, main: bool| super::button(key, &name, main, l).h(l.tall(28.0)).shrink_by(0.0);
     let mut acts = row().gap(6.0).center_y().shrink_by(0.0);
     if let Some(at) = h.until {
         let when = crate::compose::lower(&crate::clock::said(at, crate::state::now_ms()));
@@ -179,7 +179,7 @@ fn goes(id: &str, x: &Value, l: &Look) -> El {
     row()
         .key(format!("due-{item}"))
         .w_full()
-        .h(32.0)
+        .h(l.tall(32.0))
         .pl(16.0)
         .pr(4.0)
         .gap(8.0)
@@ -404,7 +404,7 @@ pub fn same_job(app: &App, t: &Value, l: &Look) -> Option<El> {
         row()
             .key("same-job")
             .w_full()
-            .min_h(32.0)
+            .min_h(l.tall(32.0))
             .pl(16.0)
             .pr(8.0)
             .gap(8.0)

@@ -42,7 +42,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .role("button")
                 .label(o.name.clone())
                 .w_full()
-                .h(32.0)
+                .h(l.tall(32.0))
                 .shrink_by(0.0)
                 .px(12.0)
                 .gap(12.0)

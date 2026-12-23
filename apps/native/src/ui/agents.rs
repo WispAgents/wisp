@@ -314,7 +314,7 @@ pub fn login(app: &App, who: &crate::accounts::Login, l: &Look) -> El {
                     .gap(8.0)
                     .center_y()
                     .child(
-                        el().grow(1.0).min_w(0.0).h(32.0).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
+                        el().grow(1.0).min_w(0.0).h(l.tall(32.0)).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
                             text_input(e, theme::ROW)
                                 .single_line()
                                 .key("login-in")

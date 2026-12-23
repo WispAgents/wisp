@@ -214,7 +214,7 @@ fn add(app: &App, list: &List, hint: &'static str, l: &Look) -> El {
             .role("button")
             .label(hint)
             .focusable(true)
-            .h(32.0)
+            .h(l.tall(32.0))
             .gap(8.0)
             .center_y()
             .child(ic(&icons::PLUS, 14.0, l.t.mut_))

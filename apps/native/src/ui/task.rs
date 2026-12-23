@@ -121,7 +121,7 @@ fn whereabouts(app: &App, id: &str, t: &Value, l: &Look) -> Vec<(usize, El)> {
             .label(says.clone())
             .help(says)
             .focusable(true)
-            .h(28.0)
+            .h(l.tall(28.0))
             .gap(6.0)
             .center_y()
             .child(ic(i, 14.0, l.t.mut_))

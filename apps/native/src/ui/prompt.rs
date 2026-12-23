@@ -320,15 +320,24 @@ fn steers(app: &App, id: &str, l: &Look) -> El {
 fn send_button(stop: bool, empty: bool, l: &Look) -> El {
     let t = &l.t;
     let own = t.send.unwrap_or((t.main, t.on_main));
+    let look = el().size(32.0, 32.0).radius(16.0).center().fill(if empty && !stop { t.line } else { own.0 }).child(ic(
+        if stop { &icons::STOP } else { &icons::UP },
+        16.0,
+        if empty && !stop { t.mut_ } else { own.1 },
+    ));
+    // a finger gets more to press than it sees
+    let side = l.tall(32.0);
+    let out = (32.0 - side) / 2.0;
     el().key("send")
         .role("button")
         .label(if stop { "Stop" } else { "Send" })
         .focusable(true)
-        .size(32.0, 32.0)
-        .radius(16.0)
+        .size(side, side)
+        .mx(out)
+        .my(out)
+        .radius(side / 2.0)
         .center()
-        .fill(if empty && !stop { t.line } else { own.0 })
-        .child(ic(if stop { &icons::STOP } else { &icons::UP }, 16.0, if empty && !stop { t.mut_ } else { own.1 }))
+        .child(look)
 }
 
 pub fn dock(l: &Look) -> El {

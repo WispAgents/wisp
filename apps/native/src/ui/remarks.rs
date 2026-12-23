@@ -16,7 +16,7 @@ pub fn bar(app: &App, l: &Look) -> Option<El> {
             .role("button")
             .label(name)
             .focusable(true)
-            .h(28.0)
+            .h(l.tall(28.0))
             .px(12.0)
             .gap(8.0)
             .center_y()
