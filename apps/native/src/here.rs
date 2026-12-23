@@ -46,6 +46,12 @@ const BACK: Duration = Duration::from_secs(5);
 /// Started again this often in ten minutes, it's broken: that's said, not tried forever.
 const TRIES: usize = 3;
 
+/// An address of this computer's own.
+#[must_use]
+pub fn near(url: &str) -> bool {
+    ["//127.0.0.1", "//localhost", "//[::1]"].iter().any(|h| url.contains(h))
+}
+
 pub struct Here {
     pub url: String,
     pub stage: Stage,

@@ -72,7 +72,7 @@ impl App {
     #[must_use]
     pub fn is_local(&self) -> bool {
         // a phone's own address is a tunnel's end
-        !crate::pocket::is() && ["//127.0.0.1", "//localhost", "//[::1]"].iter().any(|h| self.here.url.contains(h))
+        !crate::pocket::is() && crate::here::near(&self.here.url)
     }
 
     /// Whether this task's files are on the computer this window is on.

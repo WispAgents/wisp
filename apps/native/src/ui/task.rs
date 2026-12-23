@@ -562,8 +562,8 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
 /// Why a run failed: in words when it's known, then what the agent itself said.
 fn stopped(app: &App, id: &str, b: &Value, last: bool, l: &Look) -> El {
     let known = app.task(id).filter(|_| last).and_then(|t| super::home::halted(app, t));
-    let title = known.unwrap_or_else(|| s(b, "title").to_owned());
-    let said = app.plainly(s(b, "summary"));
+    let title = app.as_there(id, known.unwrap_or_else(|| s(b, "title").to_owned()));
+    let said = app.as_there(id, app.plainly(s(b, "summary")));
     let raw = said.contains("{\"");
     let (font, ink) = if raw { (theme::CODE, l.t.mut_) } else { (theme::BODY, l.t.ink) };
     let c = col().key("stopped").w_full().mt(16.0).gap(4.0).child(super::words("title", title, theme::HEAD, l.t.ink));
@@ -748,7 +748,12 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
         Mark::Prose if turn.status == "stopped" && crate::plain::plain(&w.text) == crate::plain::STOPPED => {
             return el().key(format!("p-{}", r.id));
         }
-        Mark::Prose => return passage(&format!("p-{}-{}", turn.id, r.id), &crate::state::without_blocks(&w.text), false, l),
+        Mark::Prose => {
+            let said = crate::state::without_blocks(&w.text);
+            // why it failed is wisp's own words, an agent's answer is left as it wrote it
+            let said = if turn.status == "error" { app.as_there(app.draft_key(), said) } else { said };
+            return passage(&format!("p-{}-{}", turn.id, r.id), &said, false, l);
+        }
         // a question the next one took the place of was answered by nobody
         Mark::Reply if w.text.starts_with("Replaced by a newer question") => return el().key(format!("r-{}", r.id)),
         Mark::Reply => {

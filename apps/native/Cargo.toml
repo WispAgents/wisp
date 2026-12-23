@@ -54,11 +54,13 @@ ureq = { version = "3", default-features = false, features = ["rustls", "json"] 
 
 # in a browser the page's own fetch, clock and random numbers (ADR-0229)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# without its shell a place for a page is an empty stub: My Stuff's apps would stay blank
+rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767", default-features = false, features = ["desktop-shell"] }
 getrandom = { version = "0.4", features = ["wasm_js"] }
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["AbortController", "AbortSignal", "AudioBuffer", "AudioContext", "AudioDestinationNode", "AudioNode", "AudioProcessingEvent", "BaseAudioContext", "Document", "Headers", "Location", "MediaDevices", "MediaQueryList", "MediaStream", "MediaStreamAudioSourceNode", "MediaStreamConstraints", "MediaStreamTrack", "Navigator", "ReadableStream", "ReadableStreamDefaultReader", "RequestCache", "RequestInit", "Response", "ScriptProcessorNode", "Storage", "Window"] }
+web-sys = { version = "0.3", features = ["AbortController", "AbortSignal", "AudioBuffer", "AudioContext", "AudioDestinationNode", "AudioNode", "AudioProcessingEvent", "BaseAudioContext", "Document", "Element", "EventTarget", "Headers", "HtmlIFrameElement", "Location", "MediaDevices", "MediaQueryList", "MediaStream", "MediaStreamAudioSourceNode", "MediaStreamConstraints", "MediaStreamTrack", "MessageEvent", "Navigator", "ReadableStream", "ReadableStreamDefaultReader", "RequestCache", "RequestInit", "Response", "ScriptProcessorNode", "Storage", "Window"] }
 web-time = "1"
 
 [lints.rust]

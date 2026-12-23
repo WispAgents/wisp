@@ -518,12 +518,10 @@ fn step_failed(t: &Value) -> Option<String> {
 /// A task that needs you, big enough to read, with what you can say right there.
 pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let ready = to_merge(t);
-    // another computer's wisp says "this computer" of itself
-    let there =
-        |x: String| if app.machine_of(id).is_some() { x.replace("on this computer", &crate::plain::on(&app.where_is(id))) } else { x };
-    let said = ready
-        .as_ref()
-        .map_or_else(|| there(halted(app, t).unwrap_or_else(|| app.plainly(&asks(t)))), |i| format!("#{} is ready to merge", i.number));
+    let said = ready.as_ref().map_or_else(
+        || app.as_there(id, halted(app, t).unwrap_or_else(|| app.plainly(&asks(t)))),
+        |i| format!("#{} is ready to merge", i.number),
+    );
     let secret = app.wants.get(id).filter(|_| ready.is_none());
     let said = secret.map_or(said, |r| format!("{} asks for {}", app.named(s(t, "agent"), "").0, s(r, "name")));
     let go = id.to_owned();

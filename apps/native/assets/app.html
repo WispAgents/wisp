@@ -19,9 +19,17 @@ const app = document.getElementById('app');
 app.addEventListener('load', () => at && document.getElementById('wait')?.remove());
 const tell = (m) => window.ipc.postMessage(JSON.stringify(m));
 let at = '';
+let late = 0;
+const go = () => {
+  app.src = at;
+  clearTimeout(late);
+  // a frame that can't reach its address says nothing at all
+  late = setTimeout(() => { const w = document.getElementById('wait'); if (w) w.textContent = "It isn't answering. Load it again to retry."; }, 12000);
+};
 window.stage = {
-  open(url) { if (url !== at) { at = url; app.src = url; } },
-  reload() { app.src = at; },
+  open(url) { if (url !== at) { at = url; go(); } },
+  reload() { go(); },
+  tone(color) { document.documentElement.style.background = color; },
   post(m) { app.contentWindow && app.contentWindow.postMessage(m, '*'); },
 };
 addEventListener('message', (e) => {

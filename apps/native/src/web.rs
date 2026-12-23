@@ -34,11 +34,16 @@ pub struct Web {
     tap: Arc<Mutex<Option<Tap>>>,
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     view: Option<wry::WebView>,
+    #[cfg(target_arch = "wasm32")]
+    view: Option<crate::frame::Frame>,
 }
 
 /// Whether this computer can show a page inside the window.
 pub const CAN: bool = cfg!(any(target_os = "macos", target_os = "windows", target_os = "ios"));
+/// Whether an app of My Stuff can run in it: in a browser too, each at its own address.
+pub const APPS: bool = CAN || cfg!(target_arch = "wasm32");
 
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
 /// A page as wide as its place. A phone lays out one that doesn't say so at 980 and draws it small.
 fn sized(page: &str) -> Cow<'_, str> {
     const WIDE: &str = "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">";
@@ -66,7 +71,7 @@ impl Web {
             site: None,
             said: Rc::default(),
             tap: Arc::default(),
-            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32"))]
             view: None,
         }
     }
@@ -94,9 +99,9 @@ impl Web {
     /// Whether its page is made.
     #[must_use]
     pub fn there(&self) -> bool {
-        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32"))]
         let made = self.view.is_some();
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32")))]
         let made = false;
         made
     }
@@ -202,9 +207,29 @@ impl Web {
         Ok(true)
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
+    /// Puts the page in its place, once; true when it did.
+    #[cfg(target_arch = "wasm32")]
+    pub fn fill(&mut self, waker: Option<Waker>) -> Result<bool, String> {
+        if self.view.is_some() || !self.slot.in_window() {
+            return Ok(false);
+        }
+        let only = self.only.as_deref().unwrap_or("default-src 'none'");
+        self.view = crate::frame::Frame::new(&self.slot, &self.stage, only, self.said.clone(), waker);
+        if self.view.is_some() { Ok(true) } else { Err("This browser couldn't make room for it.".to_owned()) }
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32")))]
     pub fn fill(&mut self, _: Option<Waker>) -> Result<bool, String> {
         Ok(false)
+    }
+
+    /// What an iPhone shows under a page that ends before the screen does.
+    #[cfg(target_os = "ios")]
+    pub fn tint(&self, dark: bool) {
+        let n = if dark { 0x11 } else { 0xff };
+        if let Some(v) = &self.view {
+            let _ = v.set_background_color((n, n, n, 255));
+        }
     }
 
     /// Everything the stage said since the last frame.
@@ -218,7 +243,11 @@ impl Web {
         if let Some(v) = &self.view {
             let _ = v.evaluate_script(js);
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
+        #[cfg(target_arch = "wasm32")]
+        if let Some(v) = &self.view {
+            v.call(js);
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32")))]
         let _ = js;
     }
 }

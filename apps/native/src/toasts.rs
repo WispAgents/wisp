@@ -19,6 +19,7 @@ impl App {
     pub fn say(&mut self, text: String) {
         // a refusal by its code: what it means, in words
         let text = if text == crate::launch::HOLD { "Its plan is past the limit you set, so nothing was sent".to_owned() } else { text };
+        let text = if text == crate::link::GONE { format!("Can't reach {}", self.home_said()) } else { text };
         self.toast(&text, None);
     }
 

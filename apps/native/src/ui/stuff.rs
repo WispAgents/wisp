@@ -450,11 +450,7 @@ pub fn run(p: &Pane, l: &Look) -> El {
             }
         }),
         None if p.url.is_empty() => say("Starting it"),
-        None => {
-            let url = p.url.clone();
-            say("It opens in the browser on this computer.")
-                .child(button("app-tab", "Open it", true, l).mt(12.0).on_press(move |s: &mut App| s.visit = Some(url.clone())))
-        }
+        None => say("It opens in your browser.").child(button("app-tab", "Open it", true, l).mt(12.0).on_press(App::app_tab)),
     }
 }
 

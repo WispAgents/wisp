@@ -561,14 +561,10 @@ impl App {
         let is = |w: &str| self.pinned(w).iter().any(|x| s(x, "id") == id);
         match what {
             "open" => self.open_thing(id),
-            "tab" => self.link.cmd(
-                "stuff.launch",
-                one,
-                For::Then(Then::new(|a, r| match r {
-                    Ok(v) => a.visit = Some(s(&v, "url").to_owned()),
-                    Err(e) => a.say(e),
-                })),
-            ),
+            "tab" => self.launched(id, |a, r| match r {
+                Ok(d) => a.visit = Some(d.url),
+                Err(e) => a.say(e),
+            }),
             "stop" => {
                 self.close_app(id);
                 self.act("stuff.stop", one, "Stopped", &["stuff"]);

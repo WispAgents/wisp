@@ -16,16 +16,17 @@ pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El
     }
     // a phone has no room for both: what you can press goes under what it says
     let mut right: Vec<El> = right.into_iter().map(|x| x.shrink_by(0.0)).collect();
-    if stacks(right.len(), under, l) {
+    let stacked = stacks(right.len(), under, l);
+    if stacked {
         names = names.child(row().w_full().gap(8.0).mt(4.0).center_y().justify_end().children(std::mem::take(&mut right)));
     }
-    row()
-        .key(format!("line-{key}"))
+    let r = row();
+    let r = if stacked { r.items_start() } else { r.center_y() };
+    r.key(format!("line-{key}"))
         .px(12.0)
         .mx(-12.0)
         .py(8.0)
         .gap(12.0)
-        .center_y()
         .radius(8.0)
         .hover_fill(l.t.up)
         .children(mark)
@@ -40,7 +41,7 @@ pub fn stacks(n: usize, under: &str, l: &Look) -> bool {
     #[allow(clippy::cast_precision_loss)] // a line of words
     let tight = under.chars().count() as f32 * 7.6 > l.width - 210.0;
     // three have a line of their own whatever it says, so a list of them lines up
-    l.phone && (n > 2 || n > 1 && tight)
+    l.phone && (n > 2 || n > 1 && (tight || l.width < 360.0))
 }
 
 /// [`act`] as the first of a line's: under the words it starts where they do.

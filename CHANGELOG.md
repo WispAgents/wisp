@@ -19,6 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A setting that couldn't be saved goes back to what it was**, and says so.
 - **Copy the answer takes all of it**, its lists, code and numbers too, not only the first words.
 - **A link to a task on another computer opens it** right away, and a browser tab is named after what it shows.
+- **My Stuff's apps run in the browser page and on a phone**, whichever computer they're on: through the grid or your SSH
+  connection. An open app follows light and dark, and what the Agent board shows stays whole when you come back to it.
+- **Backspace with words in the box goes on with the words** instead of asking to delete the task.
 - **A factory remembers what you asked it to change.** *What it did* shows your words between the two specs.
 - **A phone that can't reach your computer says so and keeps what you see.** You read on and write on; it's sent when the
   line is back, and nothing blinks when you come back to the app after a moment away.

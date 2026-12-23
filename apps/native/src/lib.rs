@@ -27,6 +27,8 @@ pub mod find;
 pub mod flip;
 pub mod follow;
 pub mod formula;
+#[cfg(target_arch = "wasm32")]
+mod frame;
 pub mod ghost;
 pub mod here;
 pub mod icons;
@@ -338,7 +340,12 @@ fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
         }
         Key::Backspace | Key::Delete if !typing && matches!(s.page, Page::Task(_)) => {
             if let Page::Task(id) = s.page.clone() {
-                s.task_do(&id, "delete", tx);
+                // you were writing, and a menu took the keyboard: it's a letter you mean
+                if s.drafts.get(&id).is_some_and(|d| !d.text.is_empty()) {
+                    tx.focus("prompt", false);
+                } else {
+                    s.task_do(&id, "delete", tx);
+                }
             }
             true
         }

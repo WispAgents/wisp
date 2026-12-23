@@ -737,7 +737,7 @@ pub fn header_by(title: Option<&str>, who: Option<El>, under: Vec<(usize, El)>, 
     // a letter or two of it says nothing
     #[allow(clippy::cast_precision_loss)] // letters in a line
     let long = |n: usize, w: f32| n as f32 * w;
-    let mut left = l.width - l.side - 260.0 - long(title.unwrap_or_default().chars().count(), 8.4);
+    let mut left = l.width - l.side - if l.finger { 360.0 } else { 260.0 } - long(title.unwrap_or_default().chars().count(), 8.4);
     let mut beside = row().gap(12.0).pl(4.0).center_y().shrink_by(400.0).min_w(0.0);
     for (i, (n, part)) in under.into_iter().enumerate() {
         if l.phone || left <= long(n, 6.6).min(90.0) {
