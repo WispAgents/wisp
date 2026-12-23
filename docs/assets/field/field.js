@@ -217,16 +217,15 @@ export async function start(crew, svg, data) {
 
   let W = 0, Hh = 0, dpr = 1, q = 1;
   const measure = () => {
-    W = innerWidth; Hh = innerHeight; dpr = Math.min(devicePixelRatio || 1, small ? 1.6 : 1.5) * q;
+    W = cv.clientWidth; Hh = cv.clientHeight; dpr = Math.min(devicePixelRatio || 1, small ? 1.6 : 1.5) * q;
     cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr);
   };
   measure(); addEventListener('resize', measure);
-  const cover = $('.solid'); // the page below: once it fills the window there's no field to draw
 
   /* ---------- the pointer is a light too ---------- */
   const ptr = { x: 0.68, y: 0.7, on: 0, sx: 0.68, sy: 0.7, px: -1, py: -1, moved: 0 };
-  addEventListener('pointermove', (e) => { ptr.x = e.clientX / W; ptr.y = e.clientY / Hh; ptr.px = e.clientX; ptr.py = e.clientY; ptr.on = 1; ptr.moved = 1; ptr.ui = !!e.target.closest?.('a,button,.solid,.stage,header,dialog'); }, { passive: true });
-  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { ptr.px = e.clientX; ptr.py = e.clientY; ptr.on = 1; ptr.ui = !!e.target.closest?.('a,button,.solid,.stage,header,dialog'); } }, { passive: true }); // a first tap names the flower, a second opens it
+  addEventListener('pointermove', (e) => { ptr.x = e.clientX / W; ptr.y = (e.clientY + scrollY) / Hh; ptr.px = e.clientX; ptr.py = e.clientY + scrollY; ptr.on = 1; ptr.moved = 1; ptr.ui = !!e.target.closest?.('a,button,.solid,.stage,header,dialog'); }, { passive: true });
+  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { ptr.px = e.clientX; ptr.py = e.clientY + scrollY; ptr.on = 1; ptr.ui = !!e.target.closest?.('a,button,.solid,.stage,header,dialog'); } }, { passive: true }); // a first tap names the flower, a second opens it
   document.addEventListener('pointerleave', () => { ptr.on = 0; hover(-1); });
   let hot = -1; const tipEl = $('#tip');
   const TNAME = ['Feature', 'Fix', 'Docs', 'Tests', 'Upkeep', 'Speed', 'Refactor'];
@@ -263,7 +262,7 @@ export async function start(crew, svg, data) {
 
   function frame(now) {
     requestAnimationFrame(frame);
-    if (document.hidden || cover.getBoundingClientRect().top < 0) { last = now; return; }
+    if (document.hidden || scrollY > Hh) { last = now; return; }
     const dt = Math.min(0.05, (now - last) / 1000); const raw = now - last; last = now;
     if (raw > 27) slow++; else fast++; if (slow + fast > 70) { if (slow > 45 && q > 0.55) { q *= 0.82; measure(); } slow = fast = 0; } // too slow here? draw fewer pixels
     const t = still ? 12 : (now - T0) / 1000;
@@ -323,7 +322,7 @@ export async function start(crew, svg, data) {
     if (tips) {
       const ui = ptr.ui || !ptr.on; let best = -1, bd = 26 * 26;
       for (let i = 0; i < commits.length; i++) { const j = i * 3; const dz = (tips[j + 2] - z) * D[2] + (tips[j] - x) * D[0] + (tips[j + 1] - y) * D[1]; if (dz < 1.5 || dz > (y > 6 ? 90 : 30)) { scr[i] = null; continue; } const v = proj(tips[j], tips[j + 1], tips[j + 2]); scr[i] = v; if (!ui) { const e = (v[0] - ptr.px) ** 2 + (v[1] - ptr.py) ** 2; if (e < bd) { bd = e; best = i; } } }
-      hover(ui ? -1 : best); if (hot >= 0 && scr[hot]) { const r = tipEl.offsetWidth; const [hx, hy] = scr[hot]; tipEl.style.transform = `translate(${clamp(hx + 18, 8, W - r - 8)}px,${Math.max(72, hy - tipEl.offsetHeight - 12)}px)`; }
+      hover(ui ? -1 : best); if (hot >= 0 && scr[hot]) { const r = tipEl.offsetWidth; const [hx, hy] = scr[hot]; tipEl.style.transform = `translate(${clamp(hx + 18, 8, W - r - 8)}px,${Math.max(72, hy - scrollY - tipEl.offsetHeight - 12)}px)`; }
     }
   }
   const vEmpty = gl.createVertexArray(); requestAnimationFrame((n) => { frame(n); document.documentElement.classList.add('ready'); });

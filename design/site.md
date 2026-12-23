@@ -16,6 +16,8 @@ the seven-scene walk through the field (2026-12-21), which was too much.
 
 - `scripts/site-home.mjs` has the words; `docs/field.css` the look (inlined after `site.css`, scoped to `body.home`);
   `docs/assets/field/` the field behind the top (`field.js`, raw WebGL2, no library), the spirits and `home.js`.
+- **The field is as tall as the browser's window, exactly,** and scrolls with the page: the grass ends in a clean line across
+  the app's window.
 - **One column (`--col`), one set of steps.** Header, window, text, rows and footer share both edges. Gaps are 8 16 24 40 64,
   and `--far` from one part of the page to the next. Don't add another width or gap.
 - **App, Code and CLI are one window.** Same tasks, same crew, same box: switching moves nothing. They're radios and CSS, so it

@@ -7,7 +7,7 @@
 html { background: #0a2233; }
 html[data-theme=light] { background: #cbe5dd; }
 :root body.home { font: 400 17px/1.55 var(--sans); color: var(--ink); overflow-x: clip; }
-.home #field { position: fixed; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.4s; }
+.home #field { position: absolute; inset: 0 0 auto; width: 100%; height: var(--field); opacity: 0; transition: opacity 1.4s; }
 .ready .home #field { opacity: 1; }
 .no-gl body { background: linear-gradient(#0a2233, #235061 55%, #e98f64 80%, #0d2322 80%) fixed; }
 .no-gl .home #field { display: none; }
@@ -28,11 +28,14 @@ html[data-theme=light] { background: #cbe5dd; }
 .home h1, .home h2, .home h3 { margin: 0; font-stretch: 114%; font-weight: 640; letter-spacing: -.028em; line-height: 1.04; text-wrap: balance; }
 
 /* ---------- the top ---------- */
-.home .top { position: relative; padding: clamp(104px, 15vh, 144px) var(--pad) 0; text-align: center; }
+/* the field is as tall as the browser's window, to the pixel; there the page's ground starts, across the app's window */
+.home main { --field: max(100vh, 620px); } @supports (height: 100svh) { .home main { --field: max(100svh, 620px); } }
+.home .top { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(var(--field) + 160px); padding: clamp(104px, 15vh, 144px) var(--pad) 0; text-align: center; }
+.home .top::after { content: ''; position: absolute; inset: var(--field) 0 0; background: var(--peat); }
 .home h1 { font-size: clamp(40px, 5.4vw, 76px); }
 .home .top > p { margin: 16px auto 0; max-width: 34em; color: var(--soft); font-size: clamp(18px, 1.5vw, 20px); line-height: 1.5; text-wrap: balance; transition: color .5s; }
 .home .cta { gap: 8px 16px; margin-top: 24px; justify-content: center; }
-.home .stage { max-width: var(--col); margin: 40px auto -64px; position: relative; z-index: 6; }
+.home .stage { width: 100%; max-width: var(--col); margin: 40px auto 0; position: relative; z-index: 6; }
 
 /* the switch sits on the window's edge, spirits on both sides */
 .home .rim { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; padding: 0 40px; }
@@ -72,7 +75,7 @@ html[data-theme=light] { background: #cbe5dd; }
 .home .term-in { height: 100%; overflow: auto; padding: 24px 32px; font: 500 14px/24px var(--mono); } .home .term-in p { margin: 0; white-space: pre; } .home .term-in pre { margin: 0 0 24px; padding: 0; border: 0; background: none; font: inherit; color: var(--w-soft); overflow: visible; }
 
 /* ---------- the rest of the page ---------- */
-.home .solid { position: relative; z-index: 5; background: var(--peat); color: var(--peat-ink); padding: calc(64px + var(--far)) var(--pad) var(--far); }
+.home .solid { position: relative; z-index: 5; background: var(--peat); color: var(--peat-ink); padding: var(--far) var(--pad); }
 .home .solid section { max-width: var(--col); margin: 0 auto; padding: 0; } .home .solid section + section { margin-top: var(--far); }
 .home h2 { font-size: clamp(32px, 4.2vw, 56px); }
 .home .lead { margin: 16px 0 0; max-width: 34em; color: var(--peat-soft); font-size: clamp(18px, 1.5vw, 20px); line-height: 1.5; }
