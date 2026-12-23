@@ -212,14 +212,18 @@ impl StaticFiles {
             Some(f) => self.read(f).await,
             None => None,
         };
-        if let (Some(f), Some(e)) = (&file, &entry) {
-            let ext = f.extension().and_then(|x| x.to_str()).unwrap_or("");
+        let ext = file.as_ref().and_then(|f| f.extension()).and_then(|x| x.to_str()).unwrap_or("");
+        let for_good = file.as_ref().is_some_and(|f| {
             let named = |c: Component<'_>| c.as_os_str().to_str().is_some_and(|n| hashed(n) || app_folder(n));
-            let for_good = f.components().any(|c| c.as_os_str() == "assets") && f.components().rev().take(8).any(named);
-            // too big to compress here: the build left it compressed beside itself (the app's own program, ADR-0229)
-            if for_good && let Some(a) = packed(f, mime(ext), method, h).await {
-                return a;
-            }
+            f.components().any(|c| c.as_os_str() == "assets") && f.components().rev().take(8).any(named)
+        });
+        // too big to compress here: the build left it compressed, and only so (the app's own program, ADR-0229)
+        if let Some(f) = file.as_ref().filter(|_| for_good)
+            && let Some(a) = packed(f, mime(ext), method, h).await
+        {
+            return a;
+        }
+        if let (Some(f), Some(e)) = (&file, &entry) {
             if e.size > MAX_CACHED {
                 return pack::stream_file(f, mime(ext), e.size, method, h).await;
             }
@@ -259,18 +263,25 @@ impl StaticFiles {
     }
 }
 
-/// `x-<hash>.wasm.br` beside `x-<hash>.wasm`, for a client that takes it. Its name holds its hash, so it's kept for good.
+/// `x-<hash>.wasm.br` for `x-<hash>.wasm`: as it is to a client that takes it, unpacked for one that doesn't. Its name
+/// holds its hash, so it's kept for good.
 async fn packed(file: &Path, content_type: &str, method: &Method, h: &HeaderMap) -> Option<Answer> {
-    if !matches!(encoding_for(h), Some(Encoding::Br)) || h.contains_key("range") {
-        return None;
-    }
     let mut name = file.as_os_str().to_owned();
     name.push(".br");
     let name = PathBuf::from(name);
     let size = tokio::fs::metadata(&name).await.ok().filter(std::fs::Metadata::is_file)?.len();
-    let mut a = pack::stream_file(&name, content_type, size, method, h).await;
-    let (head, keep) = (a.headers_mut(), http::HeaderValue::from_static);
-    head.insert("content-encoding", keep("br"));
+    let keep = http::HeaderValue::from_static;
+    let mut a = if matches!(encoding_for(h), Some(Encoding::Br)) {
+        // a part of what's packed is no use to anyone: it goes whole
+        let mut whole = h.clone();
+        whole.remove("range");
+        let mut a = pack::stream_file(&name, content_type, size, method, &whole).await;
+        a.headers_mut().insert("content-encoding", keep("br"));
+        a
+    } else {
+        pack::unpacked(&name, content_type, method).await?
+    };
+    let head = a.headers_mut();
     head.insert("vary", keep("accept-encoding"));
     head.insert("cache-control", keep("public, max-age=31536000, immutable"));
     head.remove("accept-ranges");

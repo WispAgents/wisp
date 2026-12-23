@@ -204,3 +204,17 @@ mod tests {
         assert!(brotli_slices(body, 11, 22, &stop).await.is_none());
     }
 }
+
+/// What the build left compressed, for a client that doesn't take it so (a proxy on the way that strips the header).
+pub(crate) async fn unpacked(file: &Path, content_type: &str, method: &Method) -> Option<Answer> {
+    let packed = tokio::fs::read(file).await.ok()?;
+    let body = tokio::task::spawn_blocking(move || {
+        let mut out = Vec::new();
+        brotli::BrotliDecompress(&mut packed.as_slice(), &mut out).ok().map(|()| Bytes::from(out))
+    })
+    .await
+    .ok()??;
+    let b = http::Response::builder().header("content-type", content_type).header("content-length", body.len());
+    let body = if method == Method::HEAD { respond::empty() } else { respond::full(body) };
+    b.status(200).body(body).ok()
+}

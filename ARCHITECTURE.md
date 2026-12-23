@@ -83,10 +83,10 @@ apps/
   web/                  the one bundle's entry
   desktop/              Tauri shell, embeds the wisp core
   grid/                 wisp Grid in Rust
-  native/               the native app for the desktop, iPhone and Android (Rune, ADR-0226): its own cargo workspace,
-                        a sync client of any wisp; not in a release yet
-mobile/                 the phone apps (Capacitor, ADR-0065): android/ (Java, sshj), ios/ (Swift, Citadel), web/ (@wisp/mobile);
-                        ship the bundle, their own frontend
+  native/               the native app for the desktop, iPhone, Android and the browser (Rune, ADR-0226, ADR-0229): its own
+                        cargo workspace, a sync client of any wisp; phone/ is its door for the two phone shells
+mobile/                 the phones' shells around it (ADR-0229): android/ (Java, sshj), ios/ (Swift, swift-nio-ssh);
+                        web/ (@wisp/mobile, ADR-0065) is the app before, shipped by nothing
 npm/                    the wisp-agents launcher and its binaries (versions of wisp-agents, ADR-0094)
 tools/                  check (structure rules), test runner, budgets, codegen, setup-monoflow
 docs/  design/  qa/  spikes/

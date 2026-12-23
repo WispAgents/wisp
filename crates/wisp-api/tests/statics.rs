@@ -186,17 +186,20 @@ async fn previews_off_unless_configured() {
 async fn a_big_program_goes_out_as_the_build_compressed_it() {
     let mut cfg = config();
     let d = web();
-    std::fs::write(d.join("assets/app-AbCdEf12.wasm"), vec![0u8; 4_200_000]).unwrap();
-    std::fs::write(d.join("assets/app-AbCdEf12.wasm.br"), b"small").unwrap();
+    // the build leaves it packed only: twenty megabytes twice is a lot to install
+    let program = vec![7u8; 4_200_000];
+    let mut packed = Vec::new();
+    brotli::BrotliCompress(&mut program.as_slice(), &mut packed, &brotli::enc::BrotliEncoderParams { quality: 5, ..Default::default() }).unwrap();
+    std::fs::write(d.join("assets/app-AbCdEf12.wasm.br"), &packed).unwrap();
     cfg.web_dir = Some(d);
     let (s, _) = start(cfg).await;
     let p = s.addr.port();
     let r = send(p, "GET", "/assets/app-AbCdEf12.wasm", &[("accept-encoding", "gzip, br")], b"").await;
     assert_eq!((r.status, r.h("content-encoding"), r.h("content-type")), (200, Some("br"), Some("application/wasm")));
-    assert_eq!((r.h("cache-control"), r.body.as_slice()), (Some("public, max-age=31536000, immutable"), b"small".as_slice()));
+    assert_eq!((r.h("cache-control"), r.body.as_slice()), (Some("public, max-age=31536000, immutable"), packed.as_slice()));
     // a client that can't read it gets the program itself
     let r = send(p, "GET", "/assets/app-AbCdEf12.wasm", &[], b"").await;
-    assert_eq!((r.status, r.h("content-encoding"), r.body.len()), (200, None, 4_200_000));
+    assert_eq!((r.status, r.h("content-encoding"), r.body == program), (200, None, true));
 }
 
 #[tokio::test]
