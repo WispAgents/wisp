@@ -12,7 +12,7 @@ use wisp_runtime_api::feed_words::{Mark, duration, opens, relative, said};
 use wisp_view::model::s;
 use wisp_view::sections::Section;
 
-use super::{COLUMN, Look, blocks, button, ends, header, ic, icon_button, plus_minus, prompt, work};
+use super::{COLUMN, Look, blocks, button, ends, header, ic, icon_button, prompt, work};
 use crate::icons;
 use crate::link::For;
 use crate::panel::can_ship;
@@ -216,24 +216,8 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         let list =
             icon_button("activity-open", &icons::LIST, "Activity", l).help("Activity").expanded(listed).on_press(App::toggle_activity);
         acts.push(if listed { list.fill(l.t.up) } else { list });
-        let on = app.panel.tab.is_some() && !listed;
-        let mut b = row()
-            .key("panel-open")
-            .role("button")
-            .label(super::lines_said(t).map_or_else(|| "Side panel".to_owned(), |n| format!("Side panel, {n}")))
-            .focusable(true)
-            .h(32.0)
-            .px(8.0)
-            .gap(12.0)
-            .center_y()
-            .radius(8.0)
-            .hover_fill(l.t.hov);
-        if on {
-            b = b.fill(l.t.up);
-        }
-        // Review says it itself, right beside
-        let reviews = app.panel.tab == Some(crate::panel::Tab::Review);
-        acts.push(b.children(plus_minus(t, l).filter(|_| !reviews)).child(ic(&icons::SIDE, 16.0, l.t.mut_)).on_press(App::toggle_panel));
+        let side = icon_button("panel-open", &icons::SIDE, "Side panel", l).help("Side panel").on_press(App::toggle_panel);
+        acts.push(if app.panel.tab.is_some() && !listed { side.fill(l.t.up) } else { side });
     }
     if !l.phone && !gone && super::preview::has_page(t) {
         acts.insert(0, super::preview::design_button(app.designing(), l));
