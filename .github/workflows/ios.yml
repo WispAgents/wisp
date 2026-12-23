@@ -161,7 +161,11 @@ jobs:
           PLIST
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/wisp.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out"
           mv "$RUNNER_TEMP"/out/*.ipa "wisp-ios-$VERSION-$BUILD.ipa"
-          node ../tools/native-size.ts iphone "wisp-ios-$VERSION-$BUILD.ipa"
+          # the upload also carries the symbols Apple reads crashes with: nobody downloads those, so the budget doesn't count them
+          unzip -l "wisp-ios-$VERSION-$BUILD.ipa" | awk '$4 ~ "/" { split($4, d, "/"); n[d[1]] += $1 } END { for (k in n) printf "%s: %.1f MB unpacked\n", k, n[k] / 1e6 }'
+          cp "wisp-ios-$VERSION-$BUILD.ipa" "$RUNNER_TEMP/download.ipa"
+          zip -qd "$RUNNER_TEMP/download.ipa" 'Symbols/*' || true
+          node ../tools/native-size.ts iphone "$RUNNER_TEMP/download.ipa"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.SIGNED == '1'
         with:
