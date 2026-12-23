@@ -277,6 +277,7 @@ async fn the_panel_reads_each_pr_in_full_and_says_why_when_gh_cannot() {
     task.prs.push(wisp_ship_api::AttachedPr {
         repo: "gone".into(),
         pr: PrSummary { number: 77, url: "https://github.com/acme/gone/pull/77".into(), state: "OPEN".into(), ..PrSummary::default() },
+        steward: None,
     });
     h.ship.tasks.put(task);
     let panel = h.ship.details("t").await.unwrap_or_else(|e| panic!("{e}"));

@@ -102,6 +102,7 @@ pub fn sync(was: Option<ShipTask>, f: &Facts) -> Option<ShipTask> {
     t.child = f.child;
     t.updated_at = t.updated_at.max(f.updated_at);
     if let Some(w) = &f.worktree {
+        let kept: Vec<_> = t.prs.iter().filter_map(|x| Some((x.pr.url.clone(), x.steward.clone()?))).collect();
         let prs = &mut t.prs;
         match t.repos.first_mut() {
             Some(r) if r.worktree == *w => {}
@@ -113,6 +114,11 @@ pub fn sync(was: Option<ShipTask>, f: &Facts) -> Option<ShipTask> {
                 r.name = repo_name(w);
             }
             None => t.repos.push(ShipRepo { name: repo_name(w), worktree: w.clone(), pr: own_on(None, prs, &w.branch) }),
+        }
+        // an attached PR that turned out to be the task's own keeps its Steward
+        let own = t.pr().map(|p| p.url.clone());
+        if t.steward.is_none() {
+            t.steward = kept.into_iter().find(|(url, _)| Some(url) == own.as_ref()).map(|x| x.1);
         }
     }
     (!t.repos.is_empty() || !t.prs.is_empty() || !t.runs.is_empty()).then_some(t)

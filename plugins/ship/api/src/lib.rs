@@ -287,6 +287,10 @@ impl Command for SetSteward {
 pub struct StewardArgs {
     pub session: String,
     pub mode: String,
+    /// which of the task's PRs, by its URL or number (ADR-0228); empty: its own branch's, else the first open one
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub pr: String,
 }
 
 /// Recheck what the task has to ship (a turn ended, a card opened).

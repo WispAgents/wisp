@@ -83,7 +83,17 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
             let t = lead.unwrap_or(own);
             let id = t.id.to_string();
             crate::pasted::ensure_followed(&ship, &t);
-            let out = match ship.attach(&root, &id, &pr, a.remove).await {
+            let had: Vec<String> =
+                ship.tasks.get(&id).map(|t| wisp_ship_core::pr_wait::prs(&t).map(|p| p.url.clone()).collect()).unwrap_or_default();
+            let got = ship.attach(&root, &id, &pr, a.remove).await;
+            if let (Ok(x), false) = (&got, a.remove) {
+                let set = ctx.setting("ship.steward");
+                let on = ship.steward_new(&id, &x.pr, had.contains(&x.pr.url), set.as_ref().and_then(Value::as_str)).await;
+                if let Err(e) = on {
+                    tracing::warn!(error = %e, task = %id, "ship: the Steward of a PR the agent opened");
+                }
+            }
+            let out = match got {
                 Ok(x) if a.wait && !a.remove => said(format!("{} {}", x.text, wait_text(&ship, &id, &x.pr))),
                 Ok(x) => said(x.text),
                 Err(e) => refused(WireError::from(e).message),

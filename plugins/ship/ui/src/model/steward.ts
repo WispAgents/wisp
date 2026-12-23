@@ -4,11 +4,22 @@ import type { ShipSession, Steward } from '../types.ts';
 import '../i18n/lazy.ts';
 
 /** All passes so far, every cause. */
-const passes = (s: Steward): number => (s.passes?.checks ?? 0) + (s.passes?.threads ?? 0) + (s.passes?.review ?? 0);
+const passes = (s: Steward): number => (s.passes?.checks ?? 0) + (s.passes?.threads ?? 0) + (s.passes?.review ?? 0) + (s.passes?.conflicts ?? 0);
+
+/** The session as the Steward's row reads it (ADR-0228): its own branch's PR while that's open, else the PR its agent
+ * opened from elsewhere, one that fails first. */
+export function kept(s: ShipSession): ShipSession {
+  if (s.pr?.state === 'OPEN') return s;
+  const open = (s.prs ?? []).filter((x) => x.pr.state === 'OPEN');
+  const x = open.find((p) => p.pr.checks?.fail || p.pr.conflict) ?? open[0];
+  if (!x) return s;
+  const { steward: _own, ...rest } = s;
+  return { ...rest, pr: x.pr, ...(x.steward ? { steward: x.steward } : {}) };
+}
 
 /** What it's fixing in this pass, in words ("failing checks, review comments"). */
 function causes(t: T, s: Steward): string {
-  const words = (s.causes ?? []).map((c) => t(c === 'checks' ? 'wisp.ship.steward.cause.checks' : c === 'threads' ? 'wisp.ship.steward.cause.threads' : 'wisp.ship.steward.cause.review'));
+  const words = (s.causes ?? []).map((c) => t(c === 'checks' ? 'wisp.ship.steward.cause.checks' : c === 'threads' ? 'wisp.ship.steward.cause.threads' : c === 'conflicts' ? 'wisp.ship.steward.cause.conflicts' : 'wisp.ship.steward.cause.review'));
   return words.length ? words.join(', ') : t('wisp.ship.steward.cause.pr');
 }
 

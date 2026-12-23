@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn links_already_on_the_task_are_not_attached_again() {
         let task = api::ShipTask {
-            prs: vec![AttachedPr { repo: "b".into(), pr: pr("https://github.com/a/b/pull/1") }],
+            prs: vec![AttachedPr { repo: "b".into(), pr: pr("https://github.com/a/b/pull/1"), steward: None }],
             ..api::ShipTask::default()
         };
         let got = new_links(Some(&task), vec!["https://github.com/a/b/pull/1".into(), "https://github.com/a/b/pull/2".into()]);

@@ -203,10 +203,23 @@ impl App {
         });
     }
 
-    /// Keeps a pull request green, or stops.
-    pub fn keep_green(&mut self, id: &str, mode: &str) {
-        let said = if mode == "off" { "Left alone" } else { "It's kept green from here" };
-        self.act("ship.steward", json!({ "session": id, "mode": mode }), said, &[]);
+    /// Keeps a pull request green, or stops. What's on screen says so at once: the wisp's own word follows.
+    pub fn keep_green(&mut self, id: &str, url: &str, mode: &str) {
+        let now = if mode == "off" { Value::Null } else { json!({ "mode": mode, "step": "watching" }) };
+        if let Some(t) = self.tasks.rows.get_mut(id) {
+            let own = t.pointer("/pr/url").and_then(Value::as_str) == Some(url);
+            let at = t
+                .get_mut("prs")
+                .and_then(Value::as_array_mut)
+                .and_then(|l| l.iter_mut().find(|x| x.pointer("/pr/url").and_then(Value::as_str) == Some(url)));
+            match at {
+                Some(x) if !own => x["steward"] = now,
+                _ if own => t["steward"] = now,
+                _ => {}
+            }
+        }
+        let said = if mode == "off" { "It's left alone from here" } else { "It's fixing it until it's green" };
+        self.act("ship.steward", json!({ "session": id, "pr": url, "mode": mode }), said, &[]);
     }
 
     pub fn attach_sheet(&mut self, id: &str, tx: &mut rune::Tx) {

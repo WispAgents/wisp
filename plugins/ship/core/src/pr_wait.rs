@@ -129,7 +129,7 @@ mod tests {
     }
 
     fn task_with(p: PrSummary) -> ShipTask {
-        ShipTask { session: "t".into(), prs: vec![AttachedPr { repo: "o/r".into(), pr: p }], ..ShipTask::default() }
+        ShipTask { session: "t".into(), prs: vec![AttachedPr { repo: "o/r".into(), pr: p, steward: None }], ..ShipTask::default() }
     }
 
     #[test]

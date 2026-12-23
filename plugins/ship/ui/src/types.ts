@@ -40,7 +40,7 @@ export interface Steward {
   readonly mode: 'fix' | 'review' | (string & {});
   readonly step: 'watching' | 'fixing' | 'pushing' | 'green' | 'stopped' | (string & {});
   readonly head?: string;
-  readonly passes?: { readonly checks?: number; readonly threads?: number; readonly review?: number };
+  readonly passes?: { readonly checks?: number; readonly threads?: number; readonly review?: number; readonly conflicts?: number };
   readonly causes?: readonly string[];
   readonly reviewer?: string;
   readonly why?: string;
@@ -120,7 +120,7 @@ export interface ShipSession {
   readonly pr?: PrSummary | null;
   readonly also?: readonly AlsoRepo[];
   /** PRs its agent attached (wisp_pr) */
-  readonly prs?: readonly { readonly repo: string; readonly pr: PrSummary }[];
+  readonly prs?: readonly { readonly repo: string; readonly pr: PrSummary; /** its own Steward (ADR-0228) */ readonly steward?: Steward }[];
   readonly toShip?: ToShip;
   readonly shipping?: Shipping | null;
   readonly conflictFix?: ConflictFix;

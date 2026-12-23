@@ -102,11 +102,33 @@ pub enum Gate {
 }
 
 pub fn gate(task: &ShipTask, busy: Busy) -> Gate {
-    let Some(st) = task.steward.as_ref() else { return Gate::Skip };
+    let (Some(st), Some(pr)) = (task.steward.as_ref(), task.pr()) else { return Gate::Skip };
+    // its conflicts are `conflictFix`'s
+    gate_of(st, pr, held(task, busy, &pr.url) || pr.conflict)
+}
+
+/// The same for a PR attached to the task (ADR-0228).
+pub fn gate_at(task: &ShipTask, url: &str, busy: Busy) -> Gate {
+    let Some((st, pr)) = task.prs.iter().find(|x| x.pr.url == url).and_then(|x| Some((x.steward.as_ref()?, &x.pr))) else {
+        return Gate::Skip;
+    };
+    gate_of(st, pr, held(task, busy, url))
+}
+
+/// The task can't take a pass now: it works, another of its PRs is being fixed, or its agent waits on this one's checks
+/// and hears of them itself.
+fn held(task: &ShipTask, busy: Busy, url: &str) -> bool {
+    let fixing = task.conflict_fix.as_ref().is_some_and(|f| matches!(f.step.as_str(), "fixing" | "pushing"));
+    let all = task.steward.iter().chain(task.prs.iter().filter_map(|x| x.steward.as_ref()));
+    let passing = all.into_iter().any(|s| matches!(s.step.as_str(), "fixing" | "pushing"));
+    let waits = task.waits.iter().any(|w| w.url == url);
+    busy.live || busy.ask || busy.shipping || busy.archived || busy.starting || fixing || passing || waits
+}
+
+fn gate_of(st: &Steward, pr: &PrSummary, held: bool) -> Gate {
     if mode_of(&st.mode).is_none() || matches!(st.step.as_str(), "fixing" | "pushing" | "stopped") {
         return Gate::Skip;
     }
-    let Some(pr) = task.pr() else { return Gate::Skip };
     if pr.is_merged() {
         return Gate::Stop("The PR merged.".into());
     }
@@ -120,8 +142,7 @@ pub fn gate(task: &ShipTask, busy: Busy) -> Gate {
     if st.step == "green" && st.head == pr.head {
         return Gate::Skip;
     }
-    let fixing = task.conflict_fix.as_ref().is_some_and(|f| matches!(f.step.as_str(), "fixing" | "pushing"));
-    if busy.live || busy.ask || busy.shipping || busy.archived || busy.starting || fixing || pr.conflict {
+    if held {
         return Gate::Skip;
     }
     // checks still running or not listed yet after a push, or GitHub still working out the merge: one pass carries
@@ -183,14 +204,28 @@ pub fn fingerprint(f: &Failing) -> String {
     format!("{h:016x}")
 }
 
-fn total(st: &Steward, task: &ShipTask) -> u32 {
-    st.passes.checks + st.passes.threads + st.passes.review + task.conflict_fix.as_ref().map_or(0, |f| f.tries)
+fn total(st: &Steward) -> u32 {
+    st.passes.checks + st.passes.threads + st.passes.review + st.passes.conflicts
 }
 
 /// After a look: a pass, a wait, green, or a stop.
 pub fn plan(task: &ShipTask, seen: &Seen) -> Plan {
-    let Some(st) = task.steward.as_ref() else { return Plan::Wait(None) };
-    let Some(pr) = task.pr() else { return Plan::Wait(None) };
+    let (Some(st), Some(pr)) = (task.steward.as_ref(), task.pr()) else { return Plan::Wait(None) };
+    plan_of(st, pr, total(st) + task.conflict_fix.as_ref().map_or(0, |f| f.tries), seen, false)
+}
+
+/// The same for a PR attached to the task (ADR-0228): its conflicts are a cause, and its agent pushes.
+pub fn plan_at(task: &ShipTask, url: &str, seen: &Seen) -> Plan {
+    let Some((st, pr)) = task.prs.iter().find(|x| x.pr.url == url).and_then(|x| Some((x.steward.as_ref()?, &x.pr))) else {
+        return Plan::Wait(None);
+    };
+    if st.step == "watching" && total(st) > 0 && st.head == pr.head {
+        return Plan::Stop("The agent finished without pushing to it: see its answer.".into());
+    }
+    plan_of(st, pr, total(st), seen, true)
+}
+
+fn plan_of(st: &Steward, pr: &PrSummary, passes: u32, seen: &Seen, away: bool) -> Plan {
     let fresh: Vec<&Failing> = seen.failing.iter().filter(|f| !f.on_base).collect();
     let prints: Vec<String> = fresh.iter().map(|f| fingerprint(f)).collect();
     if let Some((f, _)) = fresh.iter().zip(&prints).find(|(_, p)| st.prints.contains(p)) {
@@ -207,13 +242,14 @@ pub fn plan(task: &ShipTask, seen: &Seen) -> Plan {
         ("checks", !fresh.is_empty() || (pr.checks.fail > 0 && seen.failing.is_empty()), st.passes.checks),
         ("threads", !threads.is_empty(), st.passes.threads),
         ("review", !high.is_empty(), st.passes.review),
+        ("conflicts", away && pr.conflict, st.passes.conflicts),
     ] {
         if !has {
             continue;
         }
         if used >= MAX_PER_CAUSE { capped.push(cause) } else { causes.push(cause.to_owned()) }
     }
-    if !causes.is_empty() && total(st, task) >= MAX_PASSES {
+    if !causes.is_empty() && passes >= MAX_PASSES {
         return Plan::Stop(format!("{MAX_PASSES} passes and the PR still isn't green: it needs you."));
     }
     if causes.is_empty() {
@@ -221,6 +257,7 @@ pub fn plan(task: &ShipTask, seen: &Seen) -> Plan {
             let what = match *c {
                 "checks" => "the failing checks",
                 "threads" => "the review threads",
+                "conflicts" => "the merge conflict",
                 _ => "the review's findings",
             };
             return Plan::Stop(format!("Tried {what} {MAX_PER_CAUSE} times: it needs you."));
@@ -234,17 +271,32 @@ pub fn plan(task: &ShipTask, seen: &Seen) -> Plan {
             Some(ReviewRead::Skipped(_)) | None => Plan::Green { reviewer: None },
         };
     }
-    let prompt = prompt(pr, &causes, &fresh, &threads, high);
+    let prompt = prompt(pr, &causes, &fresh, &threads, high, away);
     let keys = if causes.iter().any(|c| c == "threads") { threads.iter().map(|t| t.key()).collect() } else { Vec::new() };
     let prints = if causes.iter().any(|c| c == "checks") { prints } else { Vec::new() };
     Plan::Pass(Pass { causes, prompt, prints, keys })
 }
 
 /// The follow-up: what's wrong, in order (checks, threads, findings), and how to hand back.
-pub fn prompt(pr: &PrSummary, causes: &[String], failing: &[&Failing], threads: &[&OpenThread], high: &[HighFinding]) -> String {
+pub fn prompt(
+    pr: &PrSummary,
+    causes: &[String],
+    failing: &[&Failing],
+    threads: &[&OpenThread],
+    high: &[HighFinding],
+    away: bool,
+) -> String {
     let has = |c: &str| causes.iter().any(|x| x == c);
-    let mut out =
-        vec![format!("wisp's Steward is keeping PR #{} ({}) going until it's green. Fix what's below:", pr.number, pr.url), String::new()];
+    let mut out = vec![
+        format!("Fix what fails on pull request #{}, until it's green.", pr.number),
+        format!("{}. This is what's wrong with it now:", pr.url),
+        String::new(),
+    ];
+    if has("conflicts") {
+        out.push("## Merge conflict".into());
+        out.push(format!("GitHub can't merge it into `{0}`. Fetch, merge `origin/{0}` into its branch and resolve the conflicts, keeping what both sides meant.", pr.base));
+        out.push(String::new());
+    }
     if has("checks") {
         out.push("## Failing checks".into());
         let mut left = LOG_BYTES;
@@ -290,7 +342,15 @@ pub fn prompt(pr: &PrSummary, causes: &[String], failing: &[&Failing], threads: 
         }
     }
     out.push("Make the smallest change that fixes each one, and run the checks that are cheap here.".into());
-    out.push("Don't push: wisp pushes when you're done. Don't reply to or resolve the threads on GitHub.".into());
+    if away {
+        out.push(format!(
+            "This PR's branch is `{}`, not the one of this task's folder: work where you made it, or in a worktree of it (`git worktree list` shows them). Commit and push to that branch yourself, never with force, then end your turn: wisp watches its checks and comes back if one fails.",
+            pr.branch
+        ));
+        out.push("Don't re-run a failed check to get past it. Don't reply to or resolve the threads on GitHub.".into());
+    } else {
+        out.push("Don't push: wisp pushes when you're done. Don't reply to or resolve the threads on GitHub.".into());
+    }
     out.push("If a comment is wrong, or a fix needs a decision only the user can make, say so and ask them.".into());
     out.join("\n")
 }
@@ -330,6 +390,7 @@ pub fn sent(st: &mut Steward, head: &str, p: &Pass) {
         match c.as_str() {
             "checks" => st.passes.checks += 1,
             "threads" => st.passes.threads += 1,
+            "conflicts" => st.passes.conflicts += 1,
             _ => st.passes.review += 1,
         }
     }
