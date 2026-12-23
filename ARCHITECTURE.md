@@ -16,15 +16,14 @@ through a factory (stations spec → build → checks → review → ship, loope
 **Rust for everything but the UI** (ADR-0013). One Rust binary, `wisp`, holds a small **kernel** that
 hosts **plugins**: every feature's backend is a plugin crate. A **store** (SQLite) records every write in a
 **change feed**. The **sync** layer turns that feed into topics, which every client and every peer
-subscribes to by cursor. The UI is one Solid + TypeScript bundle built only from the **kit** (`@wisp/ui`).
-It reads everything from one client store and runs the same in the browser, the desktop app and the
-phone app.
+subscribes to by cursor. The app is one Rust program drawn on the graphics card (`apps/native`, on Rune): the same on
+the desktop (ADR-0226), on both phones and in a browser that has WebGPU (ADR-0229). A browser without it gets the
+Solid + TypeScript bundle built from the **kit** (`@wisp/ui`).
 
 ```
- apps/web (Solid bundle) ── browser
- apps/desktop (Tauri)    ── same bundle, wisp core in-process
- mobile (Capacitor)      ── same bundle in the APK/IPA, its own frontend (ADR-0065: Material 3 / HIG via kit variants);
-                            sshj (Android) / Citadel (iOS) / grid as transports; push via the grid relay
+ apps/native (Rune)      ── the desktop app, the iPhone and Android apps, and the browser's page (WebAssembly)
+ mobile/{ios,android}    ── the phone's own side of it: SSH, keys, notes, camera; one JSON line each way (ADR-0229)
+ apps/web (Solid bundle) ── the page for a browser without WebGPU
         │  @wisp/client: entities · navigation · machines · drafts · settings · N peers
         ▼  SSE /api/events?topics&cursor  +  POST /api/cmd (Idempotency-Key)
  ┌──────────────────────────── wisp (Rust, one binary) ───────────────────────────────┐

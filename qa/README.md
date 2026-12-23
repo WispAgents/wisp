@@ -7,7 +7,7 @@ after a change that touches more than one surface.
 | Surface | Scenarios | Script | What it drives |
 |---|---|---|---|
 | Desktop app (every OS) | [scenarios/desktop.md](scenarios/desktop.md) | `node qa/desktop-v2.mjs` | the Tauri shell (`desktop/src-tauri`) on a v2 `wisp serve`: `tauri.yml`, `tauri-package.yml`, `tauri-windows.yml` |
-| Android app | [scenarios/mobile.md](scenarios/mobile.md) (`MOB-*`) | `node qa/platform.mjs` | the phone app (mobile/web) as the app's WebView sees it (qa/phone.mjs); APK, Gradle and emulator steps are in the scenarios |
+| Android app | [scenarios/mobile.md](scenarios/mobile.md) (`MOB-*`) | `node qa/platform.mjs` | the phone app before `apps/native` (mobile/web), until it goes; what the app does today and how each was tried: `apps/native/docs/phones.md` |
 | Looks like v1 | `design/v1-reference/` | `node qa/parity.mjs` | every view, width, theme and state of v2 against v1's frozen shots and metrics (`qa/views.mjs` openers, `qa/v1-parts.mjs`) |
 | Nothing wraps | `design/layout.md` | `node qa/layout.mjs` | every bar and row at 320–1440 px |
 | Answers within a frame | `design/feedback.md` | `node qa/feedback.mjs` | every interactive element: a visible change within 100 ms |

@@ -1,5 +1,9 @@
 # Android app scenarios
 
+> The phone apps are `apps/native` since ADR-0229: what each does, and how it was tried, is in
+> [`apps/native/docs/phones.md`](../../apps/native/docs/phones.md). What a scenario below says of a WebView or of `www/` is about the
+> app before it; the steps around it (connecting, keys, notes, links) still hold.
+
 The app (`mobile/`) is a Capacitor shell: its own page, the phone app (`mobile/web`, built into `mobile/www`), then wisp's
 own page from the computer it connects to, with `wispMobile` in the user agent (`MOBILE` and
 `COMPUTER` in `web/js/core/state.js`). So most of it can be checked in Chrome with a phone
