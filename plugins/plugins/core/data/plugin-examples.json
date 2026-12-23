@@ -211,7 +211,7 @@
    }
   },
   "files": {
-   "ui.js": "const say = (text, tone) => ({ c: 'Text', p: { tone: tone || 'ink' }, k: [text] });\nasync function show() {\n  try {\n    const tasks = await wisp.call('runtime.list', {});\n    const now = tasks.filter((t) => t.status === 'running');\n    wisp.render({ c: 'Stack', p: { gap: '2' }, k: now.length ? now.map((t) => ({ c: 'ListRow', p: { title: t.title, sub: t.agent } })) : [say('Nothing is running.', 'muted')] });\n  } catch (e) {\n    wisp.render(say(`Couldn't read your tasks: ${e.message}`, 'bad'));\n  }\n}\nshow();\n"
+   "ui.js": "const say = (text, tone) => ({ c: 'Text', p: { tone: tone || 'ink' }, k: [text] });\nasync function show() {\n  try {\n    const tasks = await wisp.call('runtime.list', {});\n    const now = tasks.filter((t) => t.status === 'running');\n    for (const t of now) wisp.on(`open.${t.id}`, () => wisp.open({ task: t.id }));\n    wisp.render({ c: 'Stack', p: { gap: '2' }, k: now.length ? now.map((t) => ({ c: 'ListRow', p: { title: t.title, sub: t.agent }, on: `open.${t.id}` })) : [say('Nothing is running.', 'muted')] });\n  } catch (e) {\n    wisp.render(say(`Couldn't read your tasks: ${e.message}`, 'bad'));\n  }\n}\nshow();\n"
   }
  }
 ]

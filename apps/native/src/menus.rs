@@ -108,6 +108,12 @@ impl App {
     }
 
     /// Everything one task can do, in the same order wherever it's asked for.
+    /// The buttons plugins put on a task, where its header has no room for them.
+    fn crowded_out(&self, open: bool) -> Vec<&Value> {
+        let no_room = open && (self.narrow.get() || self.panel.tab.is_some());
+        no_room.then(|| self.pieces_in("shell.toolbar")).into_iter().flatten().collect()
+    }
+
     pub fn task_menu(&self, id: &str) -> PopupMenu {
         let Some(t) = self.task(id) else { return PopupMenu::new() };
         let sec = Section::of(t);
@@ -115,11 +121,8 @@ impl App {
         let open = self.page == Page::Task(id.to_owned());
         let working = matches!(s(t, "state"), "running" | "starting" | "queued");
         let mut m = self.places(open).separator();
-        // beside the narrowest header there's no room for the buttons plugins add
-        if open && (self.narrow.get() || self.panel.tab.is_some()) {
-            for u in self.pieces_in("shell.toolbar") {
-                m = m.item(item(&format!("piece-{}", s(u, "id")), s(u, "title")));
-            }
+        for u in self.crowded_out(open) {
+            m = m.item(item(format!("piece-{}", s(u, "id")), s(u, "title")));
         }
         if working {
             m = m.item(item("stop", "Stop"));

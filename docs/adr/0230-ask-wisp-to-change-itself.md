@@ -1,0 +1,48 @@
+# ADR-0230: ask wisp to change itself
+
+- Status: accepted (owner, 2026-12-23: "user should be able to customize wisp app to whatever he wants", "it should prompt
+  bases, user request the change, similar to what we have before", then "build it" on the mock)
+- Date: 2026-12-24
+- Source: [ADR-0046](0046-plugins-installed-at-runtime.md) (plugins of yours), [ADR-0048](0048-untrusted-plugin-tier.md) (what an
+  untrusted one may do), v1's spells
+
+## Context
+
+v1 had spells: you said what wisp should do, an agent wrote it, and you switched it on. v2 kept the plugins and lost the
+way in. An agent could write one, but it came in switched off, in Settings, described by its agent; a theme needed the same
+trust as a program that reads your files; and three of the four places a plugin may draw in were never drawn.
+
+## Decision
+
+1. **You ask in your own words.** `/wisp …` in the prompt box, *Change wisp* in Search, or the box in Settings, Plugins. Each
+   starts a normal task with your words as its whole prompt, marked `ext["wisp.plugins"].kind = "cast"`. How to do it is told
+   to the agent by the server (a `runtime.prompt` part), so every client, and every later one, only sets the mark.
+2. **It hands back a card.** The agent ends with `{"type":"change","plugin":"user.x"}` and nothing else about it. What the
+   card says is read from the plugin's own folder by `plugins.offer` and put in wisp's words: never the agent's.
+3. **Try it, then keep it.** *Try it* is this window only: its look is worn and its pages open, and what they ask for goes
+   through `plugins.try`, which runs only commands that read, that its manifest asks for, and that `wisp_plugin_data` samples
+   too. *Keep it* is `plugins.setEnabled`. Asking for something different in the same task changes the folder; the kept one
+   stays as it was until you keep the new one.
+4. **A look is values, so it needs no trust.** `contributes.look` sets colours for light and dark, the letters, row height,
+   corners, and which places the sidebar shows and in what order. The kernel checks it (`look.rs`): colours are `#rrggbb`, words
+   must reach 4.5:1 on every surface, and only places Search still finds can be hidden. `partStyles` stays behind trust.
+5. **The other places are drawn.** `shell.side` is a page with a row in the sidebar, `shell.toolbar` a button on a task that
+   opens a card. A button is told which task it's on (`wisp.on('task', …)`), and a
+   plugin may open a task or an `https` page (`wisp.open`), once, within five seconds of a press in its own UI. An answer
+   block is a template (`contributes.blocks[].view`, a kit descriptor with the block's fields in braces) filled on the server when the answer is read: no code runs, it can't be pressed, and it still shows once the
+   plugin is off. A block never takes the name of one of wisp's own.
+
+## Edge cases
+
+- A plugin changed on disk while it's on: its card says the kept one is still on; keeping loads the new one.
+- A look that can't be read: the check refuses it with the pair of colours and their contrast, so the agent fixes it.
+- Turned off while its page is open: the page says so. A folder that's gone: the card says so.
+- Android has no web view to run a plugin's module in: looks and answer blocks work, a page says where it can be seen.
+
+## Consequences
+
+- Reaches: the desktop app, the browser and iPhone in full; Android as above; agents through the plugin tools they had; the
+  CLI and the terminal app through `wisp plugins`. A browser without WebGPU gets the old page, where a change is switched on in
+  Settings.
+- New commands: `plugins.offer` (read) and `plugins.try` (yours only; agents can't call it).
+- `apps/native`'s text styles and corners are read when drawn, not constants, since a look may change them.

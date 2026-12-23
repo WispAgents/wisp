@@ -44,11 +44,13 @@ pub fn card(app: &App, task: &str, b: &Value, c: El, l: &Look) -> El {
     let list = |k: &str| o.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
     let wrong: Vec<String> = list("problems").iter().filter_map(|p| p.as_str().map(str::to_owned)).collect();
     let does = list("does").into_iter().enumerate().map(|(n, d)| {
-        row().key(format!("does{n}")).w_full().gap(8.0).items_start().child(el().pt(2.0).shrink_by(0.0).child(ic(
-            mark(s(&d, "kind")),
-            16.0,
-            l.t.mut_,
-        )))
+        row()
+            .key(format!("does{n}"))
+            .w_full()
+            .gap(8.0)
+            .items_start()
+            .child(el().pt(2.0).shrink_by(0.0).child(ic(mark(s(&d, "kind")), 16.0, l.t.mut_)))
+            .child(text(s(&d, "text").to_owned()).font(theme::row()).color(l.t.ink).wrap().grow(1.0).min_w(0.0))
     });
     let mut c = c
         .w_full()
@@ -62,7 +64,8 @@ pub fn card(app: &App, task: &str, b: &Value, c: El, l: &Look) -> El {
         let say = format!("It can't be kept yet: {}", wrong.join(". "));
         return c.child(words("wrong", say, theme::row(), l.t.bad).selectable(true));
     }
-    if !tried && !on {
+    // a page or a button is said better in words: only how it looks is worth a picture
+    if !tried && !on && list("does").iter().any(|d| s(d, "kind") == "look") {
         c = c.child(small(app, o, l));
     }
     let said = match (tried, on) {
@@ -91,7 +94,9 @@ pub fn card(app: &App, task: &str, b: &Value, c: El, l: &Look) -> El {
 /// The app in small, with this change.
 fn small(app: &App, o: &Value, l: &Look) -> El {
     let look = o.get("look").cloned().unwrap_or(Value::Null);
-    let mut t = l.t;
+    // one that only has the other side is shown on it
+    let has = |k: &str| look.get(k).is_some();
+    let mut t = if has("dark") == has("light") { l.t } else { app.worn[usize::from(has("dark"))] };
     crate::worn::look(&mut t, &look);
     let shape = crate::worn::Shape::with(&app.shape, &look);
     let r = shape.corners / 8.0;

@@ -174,7 +174,6 @@ mod tests {
                     + each(line, "radius")
                         .into_iter()
                         .chain(rounded(line))
-                        .into_iter()
                         .filter(|r| *r > 6.0 && !ROUND.contains(r) && !circle(line, *r))
                         .count();
                 if bad > 0 {

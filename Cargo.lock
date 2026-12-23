@@ -5687,6 +5687,7 @@ dependencies = [
  "wisp-proc",
  "wisp-resources",
  "wisp-resources-api",
+ "wisp-runtime-api",
  "wisp-store",
  "wisp-telemetry-api",
  "wisp-testkit",

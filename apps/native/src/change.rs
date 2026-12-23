@@ -125,13 +125,15 @@ impl App {
         self.on(task).cmd("plugins.setEnabled", json!({ "id": plugin, "enabled": on }), For::Then(then));
     }
 
-    /// What plugins draw in a place, the tried one's among them.
-    pub fn pieces_in<'a>(&'a self, place: &'a str) -> impl Iterator<Item = &'a Value> {
+    /// What plugins draw in a place, the tried one's among them, where it'll be once it's kept.
+    pub fn pieces_in<'a>(&'a self, place: &'a str) -> impl Iterator<Item = &'a Value> + use<'a> {
         let tried = self.change.tried.as_ref();
         let own = tried.map_or("", |t| s(t, "id"));
         let kept = self.change.drawn.iter().filter(move |u| s(u, "plugin") != own);
         let new = tried.and_then(|t| t.get("ui")).and_then(Value::as_array).into_iter().flatten();
-        kept.chain(new).filter(move |u| s(u, "place") == place)
+        let mut all: Vec<_> = kept.chain(new).filter(|u| s(u, "place") == place).collect();
+        all.sort_by_key(|u| s(u, "plugin"));
+        all.into_iter()
     }
 
     /// A page or a button's card is opened: its code starts. `task`: whose button it is.

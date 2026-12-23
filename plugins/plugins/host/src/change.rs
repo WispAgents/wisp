@@ -31,6 +31,8 @@ The user asked for a change to wisp, the app they are reading this in: how it lo
 {\"blocks\":[{\"type\":\"change\",\"plugin\":\"user.<short-name>\"}]}
 ```
 
+Those tools are all a plugin gets: what they don't list, it can't do. Don't look for more in the plugins folder's parent, which holds the user's keys and history, and don't call wisp's server yourself.
+
 If they ask for something to be different, edit the same plugin, raise its version and show the block again. If a plugin can't do what they asked, say so plainly and say what comes closest; don't pretend.";
 
 #[derive(Debug)]
@@ -43,7 +45,7 @@ impl PromptPart for Ask {
         wisp_plugins_api::PLUGIN_ID
     }
     fn part(&self, s: &Session) -> String {
-        if !s.ext.get(wisp_plugins_api::PLUGIN_ID).is_some_and(|x| x.get("kind").and_then(Value::as_str) == Some("cast")) {
+        if s.ext.get(wisp_plugins_api::PLUGIN_ID).is_none_or(|x| x.get("kind").and_then(Value::as_str) != Some("cast")) {
             return String::new();
         }
         let folder = self.ctx.service::<wisp_kernel::services::Paths>().map(|p| p.join("plugins").display().to_string());

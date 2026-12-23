@@ -112,10 +112,4 @@ export const cast = defineCommand<{ peer: PeerId; prompt: string; title: string;
 });
 
 /** What the agent is asked: the change in your words, and how a wisp plugin is made and installed (ADR-0046). */
-export const castPrompt = (ask: string): string =>
-  [
-    `Make a wisp plugin that does this: ${ask.trim()}`,
-    '',
-    'Write it as a user plugin, not a change to wisp or to this repo: run `wisp plugin new <short-name>` (it makes ~/.wisp/plugins/<short-name>/wisp-plugin.json), build what is asked there, then `wisp plugin install ~/.wisp/plugins/<short-name>`.',
-    'It installs off. End by saying what it asks for, and that it is switched on in Settings → Plugins.',
-  ].join('\n');
+export const castPrompt = (ask: string): string => ask.trim();

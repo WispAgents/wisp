@@ -5,7 +5,8 @@ use serde_json::{Map, Value, json};
 
 use super::desk::act;
 use super::settings::{chooses, setting, switch};
-use super::{Look, button, words};
+use super::{Look, button, ic, words};
+use crate::icons;
 use crate::piece::{Node, Piece};
 use crate::state::App;
 use crate::theme;
@@ -61,6 +62,24 @@ fn said(list: &[Node]) -> String {
             Node::Part { inside, .. } => said(inside),
         })
         .collect()
+}
+
+/// A row you can press: it says so under the pointer, and its end points on.
+fn pressed_row(id: String, on: &str, (title, sub): (&str, &str), at: &str, l: &Look) -> El {
+    let ev = on.to_owned();
+    // its fill reaches past its words, which stay in line with everything else
+    col()
+        .key(format!("press-{at}-{on}"))
+        .px(8.0)
+        .mx(-8.0)
+        .child(setting(&format!("p{at}"), title, sub, ic(&icons::CHEV, 14.0, l.t.mut_), l))
+        .role("button")
+        .label(title.to_owned())
+        .focusable(true)
+        .radius(theme::round(8.0))
+        .hover_fill(l.t.up)
+        .cursor(rune::Cursor::Pointer)
+        .on_press(move |s: &mut App| s.piece_event(&id, &ev, None))
 }
 
 /// What a block of an answer is drawn as: nothing in it can be pressed.
@@ -152,7 +171,8 @@ fn draw(app: &App, p: Option<&Piece>, n: &Node, at: &str, l: &Look) -> El {
             let c = kids().next().unwrap_or_else(el);
             setting(&format!("p{at}"), of(has, "title"), of(has, "description"), c, l)
         }
-        "ListRow" => setting(&format!("p{at}"), of(has, "title"), of(has, "sub"), el(), l),
+        "ListRow" if on.is_empty() => setting(&format!("p{at}"), of(has, "title"), of(has, "sub"), el(), l),
+        "ListRow" => pressed_row(id, on, (of(has, "title"), of(has, "sub")), at, l),
         "Callout" => col()
             .w_full()
             .padding(12.0)

@@ -35,7 +35,7 @@ test('slash_plugin_starts_a_cast_task_with_new_tasks_agent_and_opens_it', async 
   const [cmd, args] = run.mock.calls[0] ?? [];
   expect(cmd?.id).toBe('runtime.create');
   expect(args).toMatchObject({ title: 'dark sidebar', agent: 'codex', model: 'gpt-5', ext: { 'wisp.plugins': { kind: 'cast' } } });
-  expect(String(args?.['prompt'])).toContain('Make a wisp plugin that does this: dark sidebar');
+  expect(String(args?.['prompt'])).toBe('dark sidebar');
   await Promise.resolve();
   await Promise.resolve();
   expect(navigate).toHaveBeenCalledWith({ t: 'openTask', id: 't1' });

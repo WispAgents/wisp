@@ -72,7 +72,7 @@ fn a_check_lists_every_problem_at_once() {
         "ui.js calls fetch",
         "ui.js uses browser storage",
         "ui.js writes HTML",
-        "ui.js uses wisp.watch: its wisp has only wisp.render, wisp.call, wisp.on",
+        "ui.js uses wisp.watch: its wisp has only wisp.render, wisp.call, wisp.on, wisp.open",
         "ui.js names `div`, which isn't a kit component",
         "ui.js calls plugins.setEnabled, which needs \"plugins:write\": add it to permissions",
         "ui.js calls nope.cmd, which isn't a command wisp has",

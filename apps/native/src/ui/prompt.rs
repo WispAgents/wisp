@@ -94,25 +94,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let at = row().key("where").w_full().px(8.0).pb(4.0).gap(4.0).center_y();
     let at = match id {
         // a change to wisp has no project and no computer to pick: one press and it's a plain task again
-        None if app.change.asking => {
-            let b = row()
-                .key("changing")
-                .role("button")
-                .label("Change wisp. Start a plain task instead")
-                .help("Start a plain task instead")
-                .focusable(true)
-                .h(l.tall(28.0))
-                .px(8.0)
-                .gap(8.0)
-                .center_y()
-                .radius(theme::round(8.0))
-                .hover_fill(l.t.hov)
-                .child(ic(&icons::SPARK, 14.0, t.mut_))
-                .child(text("Change wisp").font(theme::small()).color(t.mut_).nowrap())
-                .child(ic(&icons::X, 12.0, t.mut_))
-                .on_press(|s: &mut App| s.change.asking = false);
-            Some(at.child(b))
-        }
+        None if app.change.asking => Some(at.child(changing(l))),
         None => {
             let p = if app.pick.project.is_empty() { "No project".to_owned() } else { project };
             let i = if app.place == Place::Here { &icons::PC } else { &icons::CLOUD };
@@ -396,6 +378,27 @@ fn stood(above: Vec<El>, l: &Look) -> Option<El> {
 
 pub fn dock(l: &Look) -> El {
     col().w_full().max_w(l.col + 48.0).px(if l.phone { 12.0 } else { 24.0 }).pb(if l.phone { 8.0 + l.bottom } else { 16.0 })
+}
+
+/// The box asks for a change to wisp: said over it, and one press away from a plain task.
+fn changing(l: &Look) -> El {
+    let t = &l.t;
+    row()
+        .key("changing")
+        .role("button")
+        .label("Change wisp. Start a plain task instead")
+        .help("Start a plain task instead")
+        .focusable(true)
+        .h(l.tall(28.0))
+        .px(8.0)
+        .gap(8.0)
+        .center_y()
+        .radius(theme::round(8.0))
+        .hover_fill(l.t.hov)
+        .child(ic(&icons::SPARK, 14.0, t.mut_))
+        .child(text("Change wisp").font(theme::small()).color(t.mut_).nowrap())
+        .child(ic(&icons::X, 12.0, t.mut_))
+        .on_press(|s: &mut App| s.change.asking = false)
 }
 
 /// The box itself: what you type, what goes with it, and the bar.

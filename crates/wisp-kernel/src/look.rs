@@ -91,10 +91,10 @@ fn colours(v: &Value, side: &str, out: &mut Vec<(String, String)>) {
         return;
     }
     for (words, on, least) in READ {
-        let (Some(a), Some(b)) = (all.get(words), all.get(on)) else { continue };
-        let Some(c) = contrast(a, b).filter(|c| *c < least) else { continue };
+        let (Some(ink), Some(under)) = (all.get(words), all.get(on)) else { continue };
+        let Some(got) = contrast(ink, under).filter(|n| *n < least) else { continue };
         let note = if m.contains_key(words) && m.contains_key(on) { "" } else { " (one of them is wisp's own: set both)" };
-        out.push((format!(".{side}.{words}"), format!("{a} can't be read on {on} {b}: contrast {c:.1}, at least {least}{note}")));
+        out.push((format!(".{side}.{words}"), format!("{ink} can't be read on {on} {under}: contrast {got:.1}, at least {least}{note}")));
     }
 }
 
@@ -250,6 +250,6 @@ mod tests {
                 "The sidebar goes My Stuff, then Crew"
             ]
         );
-        assert!(words(&json!({ "font": "system", "rows": "normal", "corners": 8 })).is_empty());
+        assert_eq!(words(&json!({ "font": "system", "rows": "normal", "corners": 8 })), Vec::<String>::new());
     }
 }

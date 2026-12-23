@@ -164,7 +164,8 @@
     "Button": "a click (no value)",
     "Input": "each edit (its text)",
     "Switch": "a flip (true or false)",
-    "Select": "a pick (the item's value)"
+    "Select": "a pick (the item's value)",
+    "ListRow": "a press (no value); without `on` it isn't pressable"
   },
   "limits": {
     "text": 10000,
@@ -177,7 +178,8 @@
   "api": [
     "render",
     "call",
-    "on"
+    "on",
+    "open"
   ],
   "places": {
     "shell.settings": {

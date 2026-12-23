@@ -3,12 +3,14 @@
 //! wisp goes out as the plugin itself, held to what you let it do.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 use wisp_view::model::s;
 
 use crate::link::{For, Then};
-use crate::state::App;
+use crate::state::{App, Page};
+use crate::sys::Instant;
 use crate::web::Web;
 
 const PAGE: &str = include_str!("../assets/piece.html");
@@ -94,6 +96,16 @@ pub struct Piece {
     trying: bool,
     /// the task whose button it is, as it's told
     about: Option<Value>,
+    /// it may open one thing: you just pressed something in it
+    pressed: Option<Instant>,
+}
+
+/// How long after a press it may still open what you pressed: it may ask wisp something first.
+const SOON: Duration = Duration::from_secs(5);
+
+/// The page on the web it would like opened.
+fn page_of(to: &Value) -> Option<&str> {
+    Some(s(to, "url")).filter(|u| u.starts_with("https://") && u.len() <= 2_000)
 }
 
 impl Piece {
@@ -114,6 +126,7 @@ impl Piece {
             tree: None,
             wrong: String::new(),
             sent: BTreeMap::new(),
+            pressed: None,
         }
     }
 
@@ -137,7 +150,7 @@ impl App {
         }
         let then = Then::new(|a: &mut Self, r| {
             let Ok(v) = r else { return };
-            if a.page != crate::state::Page::Settings(crate::settings::Part::Plugins) {
+            if a.page != Page::Settings(crate::settings::Part::Plugins) {
                 return;
             }
             a.pieces = v.as_array().into_iter().flatten().filter(|u| s(u, "place") == "shell.settings").map(Piece::new).collect();
@@ -154,6 +167,7 @@ impl App {
             let more = l.len().saturating_sub(200);
             l.drain(..more);
         }
+        p.pressed = Some(Instant::now());
         p.post(&json!({ "t": "event", "on": on, "value": value }));
     }
 
@@ -218,6 +232,16 @@ impl App {
                     self.link.cmd_as(&plugin, &cmd, args, For::Then(then));
                 }
             }
+            // only what you just pressed, and once: it can't take you anywhere by itself
+            "open" => {
+                let yours = p.pressed.take().is_some_and(|t| t.elapsed() < SOON);
+                let to = m.get("to").filter(|_| yours).cloned().unwrap_or_default();
+                if let Some(url) = page_of(&to) {
+                    self.visit = Some(url.to_owned());
+                } else if let Some(id) = self.task(s(&to, "task")).map(|t| s(t, "id").to_owned()) {
+                    self.go(Page::Task(id));
+                }
+            }
             _ => {}
         }
     }
@@ -227,7 +251,7 @@ impl App {
 mod tests {
     use serde_json::json;
 
-    use super::{Node, clean};
+    use super::{Node, clean, page_of};
 
     #[test]
     fn only_controls_the_app_has_are_drawn() {
@@ -240,6 +264,16 @@ mod tests {
         assert!(matches!(&inside[2], Node::Part { has, on, .. } if on == "go" && !has.contains_key("x")));
         assert!(matches!(&inside[3], Node::Part { on, .. } if on.is_empty()));
         assert_eq!(clean(&json!([1])), None);
+    }
+
+    #[test]
+    fn it_opens_only_pages_on_the_web() {
+        assert_eq!(page_of(&json!({ "url": "https://trywisp.dev" })), Some("https://trywisp.dev"));
+        for no in
+            [json!({}), json!("x"), json!({ "url": "http://a.test" }), json!({ "url": "file:///etc" }), json!({ "url": "javascript:1" })]
+        {
+            assert_eq!(page_of(&no), None, "{no}");
+        }
     }
 
     #[test]
