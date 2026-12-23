@@ -2,22 +2,11 @@
   "name": "wisp-mobile",
   "private": true,
   "version": "1.0.0-alpha.39",
-  "description": "wisp on Android and iPhone: the phone app (web/, @wisp/mobile, built into www/) in a Capacitor shell (Android: sshj tunnels and wisp Grid; iPhone: wisp Grid).",
+  "description": "wisp on Android and iPhone: the native app (apps/native) with what only each system can do around it (the Keystore and the Keychain, SSH, notifications). The version here is the phone apps' own.",
   "type": "module",
   "scripts": {
-    "web": "cd web && vite build",
-    "sync": "npm run web && cap sync android",
-    "open": "cap open android",
-    "build": "npm run sync && cd android && ./gradlew assembleDebug",
-    "sync:ios": "npm run web && cap sync ios",
-    "open:ios": "cap open ios"
-  },
-  "dependencies": {
-    "@capacitor/android": "8.5.3",
-    "@capacitor/core": "8.5.3",
-    "@capacitor/ios": "8.5.3"
-  },
-  "devDependencies": {
-    "@capacitor/cli": "8.5.3"
+    "android": "android/rune.sh all && cd android && ./gradlew assembleDebug",
+    "ios": "ios/rune.sh all && open ios/App/App.xcodeproj",
+    "web": "cd web && vite build"
   }
 }

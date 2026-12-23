@@ -366,7 +366,7 @@ fn escape(s: &mut App) -> bool {
 }
 
 pub fn app() -> rune::App<App> {
-    bar::dress(rune::App::new(spec()))
+    let app = bar::dress(rune::App::new(spec()))
         .titlebar(rune::Titlebar::new(ui::BAR))
         .on_key_capture(on_key)
         .on_modifiers(flip::mods)
@@ -382,6 +382,7 @@ pub fn app() -> rune::App<App> {
         // a phone may end an app that's behind without a word: what's half written is kept as it goes there
         .on_visibility(|s, seen, _| {
             s.pocket.behind = !seen;
+            native::behind(!seen);
             if seen {
                 // being away isn't news to someone who was away themselves: it has its moment to come back first
                 s.pocket.since = s.pocket.since.map(|_| crate::sys::Instant::now());
@@ -398,7 +399,16 @@ pub fn app() -> rune::App<App> {
             let Some(key) = s.shell.as_ref().map(|t| t.key).filter(|_| tx.focused() == Some("screen")) else { return false };
             s.type_in(key, t);
             true
-        })
+        });
+    let behind = app.handle();
+    native::while_behind(move || {
+        behind.update_if(|s, _| {
+            let news = s.poll();
+            s.post();
+            news
+        });
+    });
+    app
 }
 
 fn spec() -> AppSpec<App> {
@@ -406,6 +416,7 @@ fn spec() -> AppSpec<App> {
         min_size: Some((360.0, 480.0)),
         families: ("system-ui", "ui-monospace"),
         setup: Some(|s, waker| {
+            let waker = native::seen_or_not(waker);
             s.link.waker(&waker);
             s.waker = Some(waker.clone());
             crate::native::wake_by(s.waker.clone());

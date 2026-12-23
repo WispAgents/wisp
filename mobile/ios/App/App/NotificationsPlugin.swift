@@ -2,13 +2,11 @@ import Foundation
 import UIKit
 import UserNotifications
 
-/// The bundle's notifications on the iPhone (@wisp/shell's capacitorPlatform calls LocalNotifications.schedule), as
-/// mobile/android/.../Notifications.java is Android's: same plugin name, methods and shapes, so the shell needs nothing
-/// iOS-specific, and no @capacitor/local-notifications dependency. A note's identifier is its tag (the shell sends a
-/// task's key), so a later note for the task replaces the earlier one and opening the task takes it away.
+/// The app's notifications on the iPhone, as mobile/android/.../Notifications.java is Android's: the same calls and
+/// answers. A note's identifier is its tag (a task's id), so a later note for the task replaces the earlier one and opening the task takes it away.
 ///
-/// A tapped note hands its `extra` (a navigation Target, as JSON) to the page through WispSsh's `open` event, kept until
-/// the page listens (a cold start), as Android's WispSshPlugin.opened does.
+/// A tapped note hands its `extra` (a navigation Target, as JSON) to the app as the `open` event, kept until
+/// the app listens (a cold start).
 final class NotificationsPlugin: PhonePart, NoteHandler {
     override var calls: [String] {
         [

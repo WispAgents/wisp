@@ -3,7 +3,7 @@
 //! had: a call by its name with JSON, an answer, and events. Nothing here knows which phone it is.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
@@ -58,6 +58,34 @@ pub fn here() -> bool {
 
 pub fn wake_by(w: Option<rune::Waker>) {
     line().waker = w;
+}
+
+static BEHIND: AtomicBool = AtomicBool::new(false);
+static TAKE_IN: Mutex<Option<Arc<dyn Fn() + Send + Sync>>> = Mutex::new(None);
+
+/// Another app is in front of this one, or not any more.
+pub fn behind(on: bool) {
+    BEHIND.store(on, Ordering::Relaxed);
+}
+
+/// How news is taken in while nothing is drawn.
+pub fn while_behind(f: impl Fn() + Send + Sync + 'static) {
+    *TAKE_IN.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(f));
+}
+
+/// News is taken in as a frame is made, and Android makes none while another app is in front: a task that ends then
+/// would be told only once you come back. On a phone, what wakes a frame takes the news in by itself while it's behind.
+pub fn seen_or_not(frame: rune::Waker) -> rune::Waker {
+    if !cfg!(any(phone, test)) {
+        return frame;
+    }
+    Arc::new(move || {
+        let take_in = TAKE_IN.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        match take_in.filter(|_| BEHIND.load(Ordering::Relaxed)) {
+            Some(f) => f(),
+            None => frame(),
+        }
+    })
 }
 
 fn push(c: Came) {
@@ -186,7 +214,40 @@ impl App {
             }
             "computers" => self.pocket.again(),
             "tunnel" => self.tunnel_said(s(v, "id"), s(v, "state"), s(v, "line")),
+            "shared" => {
+                self.shared = Some(v.clone());
+                self.take_shared();
+            }
             _ => {}
+        }
+    }
+
+    /// What another app shared (`{text, files: [{path, name}], left}`) goes in a new task's box, after what's there.
+    /// Its files are sent as soon as there's a computer to send them to.
+    pub fn take_shared(&mut self) {
+        if !self.loaded {
+            if self.shared.is_some() {
+                self.say("What you shared goes in a new task once a computer is connected".to_owned());
+            }
+            return;
+        }
+        let Some(v) = self.shared.take() else { return };
+        self.pocket.open = false;
+        self.go(crate::state::Page::New);
+        let words = s(&v, "text").trim();
+        if !words.is_empty() {
+            if let Some(d) = self.draft() {
+                let was = d.text.trim_end();
+                *d = rune::TextEdit::new(if was.is_empty() { words.to_owned() } else { format!("{was}\n{words}") });
+            }
+        }
+        for f in v.get("files").and_then(Value::as_array).into_iter().flatten() {
+            self.attach(s(f, "name").to_owned(), crate::link::Bytes::File(s(f, "path").into()));
+        }
+        match v.get("left").and_then(Value::as_u64) {
+            None | Some(0) => {}
+            Some(1) => self.say("One file was left out: too big, or not a kind wisp takes".to_owned()),
+            Some(n) => self.say(format!("{n} files were left out: too big, or not a kind wisp takes")),
         }
     }
 
@@ -229,5 +290,33 @@ mod tests {
         assert_eq!(ask("late", &Value::Null), Err("no camera".to_owned()));
         // an answer nobody waits for is let go
         answer(9_999_999, true, "{}");
+    }
+
+    #[test]
+    fn what_is_shared_waits_for_a_computer_and_keeps_your_words() {
+        let mut a = App::at("http://127.0.0.1:9");
+        a.draft().unwrap().insert("look at this");
+        a.phone_said("shared", &json!({ "text": "https://example.com", "files": [{ "name": "a.txt", "path": "/tmp/a.txt" }], "left": 2 }));
+        assert_eq!(a.draft().unwrap().text, "look at this", "nowhere to send its files yet");
+        a.loaded = true;
+        a.take_shared();
+        assert_eq!(a.draft().unwrap().text, "look at this\nhttps://example.com");
+        assert_eq!(a.files.get("").map(Vec::len), Some(1));
+        assert!(a.shared.is_none(), "only once");
+    }
+
+    #[test]
+    fn behind_another_app_news_is_taken_in_without_a_frame() {
+        let (frames, taken) = (Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0)));
+        let (f, t) = (frames.clone(), taken.clone());
+        while_behind(move || drop(t.fetch_add(1, Ordering::Relaxed)));
+        let wake = seen_or_not(Arc::new(move || drop(f.fetch_add(1, Ordering::Relaxed))));
+        wake();
+        behind(true);
+        wake();
+        wake();
+        behind(false);
+        wake();
+        assert_eq!((frames.load(Ordering::Relaxed), taken.load(Ordering::Relaxed)), (2, 2));
     }
 }

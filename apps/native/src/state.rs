@@ -188,6 +188,8 @@ pub struct App {
     pub conn: Conn,
     /// the first list came: before it, nothing is said about there being no tasks
     pub loaded: bool,
+    /// what another app shared with this one while no computer was there to take it
+    pub shared: Option<Value>,
     /// the judge's run on screen: its task and its id
     pub check: Option<(String, String)>,
     /// the minute the words on screen were written in
@@ -660,6 +662,7 @@ impl App {
             far: BTreeMap::new(),
             conn: Conn::Connecting,
             loaded: false,
+            shared: None,
             tasks: Tasks::default(),
             by: BTreeMap::new(),
             side: Vec::new(),
@@ -1106,6 +1109,7 @@ impl App {
                         self.tasks.fold(Some(rows), Vec::new());
                         self.join_all();
                         self.loaded = true;
+                        self.take_shared();
                         self.wants.clear();
                         self.look_wants();
                         list = true;
