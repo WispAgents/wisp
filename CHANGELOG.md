@@ -51,7 +51,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - After a long break, the line over the prompt box says what the next message costs and offers *Compact it first*. It stays
   away while the task works.
 - A phone or tablet in Design has a case around its screen, so a white app no longer melts into a white panel.
-- A web page or a small app in an answer is as tall covered as it is live, so opening one moves nothing.
+- A web page or a small app in an answer is as tall covered as it is live, so opening one moves
+  nothing, and its buttons sit in a bar that's part of it.
 - Checklists in answers read at a glance: one mark for each state, what's done steps back, and the title says *3 of 7*.
 - What the agent does while you wait (*Ran 2 commands*) is quieter than what it says to you.
 - A check-in whose time passes while the agent works says *Right after this* instead of a time that's gone.
