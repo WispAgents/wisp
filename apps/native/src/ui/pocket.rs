@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use rune::{El, col, el, row, text};
+use rune::{El, col, row, text};
 use serde_json::Value;
 use wisp_sync::client::State as Conn;
 use wisp_view::model::s;
@@ -92,13 +92,13 @@ fn own_grid(l: &Look) -> El {
         .child(text("Use your own wisp Grid").font(theme::ROW).color(l.t.mut_))
         .on_press(|s: &mut App, tx: &mut rune::Tx| {
             let sheet = Sheet::new("Your wisp Grid", "Continue", |s, v| {
-                s.shut_sheet();
+                s.done_sheet();
                 match crate::pocket::grid(v["grid"].as_str().unwrap_or("")) {
                     Ok(g) => s.pocket_in(&g, ""),
                     Err(why) => s.pocket.flow = Flow::Failed(why.to_owned()),
                 }
             })
-            .with(field("grid", "Its address", Kind::Line).must());
+            .with(field("grid", "Its address", Kind::Address).must());
             s.open_sheet(sheet, tx);
         })
 }
@@ -132,11 +132,7 @@ fn going(app: &App, l: &Look) -> Option<El> {
                 .child(line("Finish in the browser, then come back"))
                 .child(words("compare", "It shows this code:", theme::ROW, l.t.mut_).mt(20.0))
                 .child(text(code.clone()).key("the-code").font(theme::TITLE).color(l.t.ink).selectable(true).mt(4.0))
-                .child(
-                    wide(button("open-page", "Open the page again", true, l))
-                        .mt(20.0)
-                        .on_press(move |s: &mut App| s.visit = Some(url.clone())),
-                )
+                .child(wide(button("open-page", "Open the page again", true, l)).mt(20.0).on_press(move |s: &mut App| s.pocket_page(&url)))
         }
     };
     Some(c.child(wide(button("cancel-in", "Cancel", false, l)).mt(8.0).on_press(App::pocket_cancel)))
@@ -163,6 +159,15 @@ fn waits(app: &App, now: &Value, l: &Look) -> Vec<El> {
     ];
     v.extend(others(app, now, l));
     v
+}
+
+/// A key's print has nowhere to wrap: two lines, as wide as each other.
+fn halves(print: &str) -> String {
+    let at = print.len().div_ceil(2);
+    match (print.get(..at), print.get(at..)) {
+        (Some(a), Some(b)) => format!("{a}\n{b}"),
+        _ => print.to_owned(),
+    }
 }
 
 /// One over SSH on its way, or what it needs before it opens.
@@ -196,6 +201,8 @@ fn tunnel(app: &App, now: &Value, w: &Way, l: &Look) -> Vec<El> {
                     .mt(24.0)
                     .on_press(move |a: &mut App, tx: &mut rune::Tx| a.tunnel_password(&c, tx)),
             );
+            v.push(wide(button("copy-key", "Copy this phone's key", false, l)).mt(8.0).on_press(App::tunnel_key));
+            v.push(wide(button("again", "Try again", false, l)).mt(8.0).on_press(App::pocket_again));
             v
         }
         Some(Why::Key(print)) => {
@@ -203,7 +210,7 @@ fn tunnel(app: &App, now: &Value, w: &Way, l: &Look) -> Vec<El> {
                 format!("{name} has a new key"),
                 "It was set up again, or something else is answering in its place. Trust it only if you know why it changed.",
             );
-            v.push(text(print.clone()).key("print").font(theme::CODE).color(l.t.mut_).wrap().selectable(true).mt(12.0));
+            v.push(text(halves(print)).key("print").font(theme::CODE).color(l.t.mut_).wrap().selectable(true).mt(12.0));
             let print = print.clone();
             v.push(wide(button("trust", "Trust the new key", true, l)).mt(24.0).on_press(move |a: &mut App| a.tunnel_trust(&c, &print)));
             v
@@ -327,7 +334,8 @@ pub fn list(app: &App, l: &Look) -> El {
         .pt(l.top)
         .child(row().w_full().center().child(row().w_full().max_w(560.0).px(20.0).child(bar)))
         .child(
-            el().key("pocket-all")
+            col()
+                .key("pocket-all")
                 .grow(1.0)
                 .min_h(0.0)
                 .w_full()

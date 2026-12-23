@@ -321,6 +321,8 @@ fn system_menu(app: &App, l: &Look) -> Vec<El> {
 
 /// What the app says over the page: where files held over the window would go, else what just happened.
 fn said(app: &App, l: &Look) -> Option<El> {
+    // under the line that says a computer is away
+    let l = &Look { top: l.top + if l.phone && pocket::away(app, l).is_some() { 48.0 } else { 0.0 }, ..*l };
     if app.dropping == 0 {
         return (!app.toasts.is_empty()).then(|| toasts(&app.toasts, docked(app, l), app.pop.is_some(), l));
     }

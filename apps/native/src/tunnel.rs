@@ -182,13 +182,13 @@ impl App {
     pub fn tunnel_add(&mut self, tx: &mut rune::Tx) {
         let sheet = Sheet::new("A computer over SSH", "Connect", |a: &mut Self, v| match typed(s(&v, "name"), s(&v, "at")) {
             Ok(c) => {
-                a.shut_sheet();
+                a.done_sheet();
                 a.tunnel_keep(c, s(&v, "word"));
             }
             Err(why) => a.sheet_says(why.to_owned()),
         })
         .note("wisp starts there by itself. Your password is used once, to let this phone's key in, and isn't kept.")
-        .with(field("at", "Its address", Kind::Line).hint("you@studio.local").must())
+        .with(field("at", "Its address", Kind::Address).hint("you@studio.local").must())
         .with(field("word", "Your password there", Kind::Secret))
         .with(field("name", "What to call it", Kind::Line).hint("Studio"));
         self.open_sheet(sheet, tx);
@@ -213,12 +213,23 @@ impl App {
         let c = c.clone();
         let title = format!("Your password on {}", s(&c, "name"));
         let sheet = Sheet::new(&title, "Connect", move |a: &mut Self, v| {
-            a.shut_sheet();
+            a.done_sheet();
             a.tunnel_open(&c, s(&v, "word"));
         })
         .note("It's used once, to let this phone's key in, and isn't kept.")
         .with(field("word", "Password", Kind::Secret).must());
         self.open_sheet(sheet, tx);
+    }
+
+    /// This phone's key, for someone who'd rather add it there than give a password.
+    pub fn tunnel_key(&mut self) {
+        self.phone("publicKey", &json!({ "id": self.pocket.on }), |a, r| match r {
+            Ok(v) => {
+                a.clip = Some(s(&v, "publicKey").to_owned());
+                a.say("Copied. Add it to ~/.ssh/authorized_keys there, then try again.".to_owned());
+            }
+            Err(e) => a.say(e),
+        });
     }
 
     /// The person looked at the new key and trusts it.

@@ -377,6 +377,12 @@ pub fn app() -> rune::App<App> {
             s.let_go();
             s.keep_now();
         })
+        // a phone may end an app that's behind without a word: what's half written is kept as it goes there
+        .on_visibility(|s, seen, _| {
+            if !seen {
+                s.keep_now();
+            }
+        })
         .on_ime(|s, i, tx| {
             // dead keys and the input method, for the shell: a text field takes its own
             let rune::Ime::Commit(t) = i else { return false };

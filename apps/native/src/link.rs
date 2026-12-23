@@ -16,6 +16,9 @@ use wisp_protocol::{ClientMessage, EntityOp, Row};
 use wisp_sync::client::{Input, Options, Output, State, SyncClient};
 use wisp_sync::sse::{SseParser, decode_frame};
 
+/// No answer at all: the computer is away.
+pub const GONE: &str = "wisp isn't answering.";
+
 /// What a command was for, so its answer lands where it was asked.
 #[derive(Debug, Clone, PartialEq)]
 pub enum For {
@@ -551,7 +554,7 @@ impl Wire {
             };
             net::ask(Ask::post(url, "application/octet-stream", b).within(300), move |r| {
                 let answer = match r {
-                    None => Err("wisp isn't answering.".to_owned()),
+                    None => Err(GONE.to_owned()),
                     Some(r) => match r.json() {
                         Some(v) if r.fine() => Ok(v),
                         v => Err(v
@@ -578,7 +581,7 @@ impl Wire {
         }
         net::ask(a, move |r| {
             let answer = match r {
-                None => Err("wisp isn't answering.".to_owned()),
+                None => Err(GONE.to_owned()),
                 Some(r) => match r.json() {
                     Some(mut v) if v.get("ok") == Some(&Value::Bool(true)) => Ok(v.get_mut("result").map_or_default(Value::take)),
                     Some(v) if v.pointer("/error/reason").and_then(Value::as_str) == Some(crate::launch::HOLD) => {

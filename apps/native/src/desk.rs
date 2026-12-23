@@ -25,6 +25,8 @@ pub struct Read {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     Line,
+    /// `you@host` or a web address: a phone's keyboard has its signs and corrects nothing
+    Address,
     /// several lines
     Area,
     /// shown as dots, never kept
@@ -223,7 +225,7 @@ impl Sheet {
                     _ => return Err(format!("{} has to be a number", f.name)),
                 },
                 Kind::List => json!(t.lines().map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>()),
-                Kind::Secret | Kind::Line | Kind::Area | Kind::Pick(_) => json!(t),
+                Kind::Secret | Kind::Line | Kind::Address | Kind::Area | Kind::Pick(_) => json!(t),
             };
             put(&mut out, &f.id, v);
         }
@@ -415,7 +417,8 @@ impl App {
     fn back_to_words(&mut self) {
         if self.panel.file.is_some() {
             self.focus = Some("editor");
-        } else {
+        } else if cfg!(not(phone)) {
+            // a phone's keyboard comes up when the box is touched
             self.popped = true;
         }
     }
@@ -431,6 +434,12 @@ impl App {
             let kept = std::cell::RefCell::new(Some(sheet));
             self.undoable("Closed without saving", move |s| s.sheet = kept.take());
         }
+    }
+
+    /// What it asked is done: nothing typed there is lost.
+    pub fn done_sheet(&mut self) {
+        self.sheet = None;
+        self.back_to_words();
     }
 
     pub fn open_sheet(&mut self, mut s: Sheet, tx: &mut rune::Tx) {

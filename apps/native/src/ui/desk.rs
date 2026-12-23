@@ -146,7 +146,8 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         );
     }
     for (i, f) in s.fields.iter().enumerate().filter(|(_, f)| s.asks(f)) {
-        c = c.child(one(i, f, l));
+        let next = s.fields.iter().skip(i + 1).find(|x| cfg!(phone) && s.asks(x) && !matches!(x.kind, Kind::Switch | Kind::Pick(_)));
+        c = c.child(one(i, f, next.map(|x| format!("f-{}", x.id)), l));
     }
     // under what scrolls, so it's seen from any field
     let says = s.says.as_ref().map(|f| f(app, &s.typed())).filter(|x| !x.is_empty());
@@ -180,7 +181,7 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         .label(s.title.clone())
         .w(if s.fields.is_empty() { 440.0 } else { 520.0 })
         .max_w(l.width - 32.0)
-        .max_h(l.height - 80.0)
+        .max_h((l.height - 80.0).min(l.height - l.top - l.bottom - 24.0))
         .radius(12.0)
         .fill(l.t.bg)
         .border(1.0, l.t.line)
@@ -196,6 +197,8 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
+        .pt(l.top)
+        .pb(l.bottom)
         .center()
         .child(
             el().key("sheet-veil")
@@ -259,7 +262,8 @@ fn at(s: &mut App, i: usize) -> Option<&mut Field> {
     s.sheet.as_mut().and_then(|x| x.fields.get_mut(i))
 }
 
-fn one(i: usize, f: &Field, l: &Look) -> El {
+/// `next`: the field Enter goes to on a phone, whose keyboard covers the button.
+fn one(i: usize, f: &Field, next: Option<String>, l: &Look) -> El {
     let key = format!("f-{}", f.id);
     if f.kind == Kind::Switch {
         return row()
@@ -311,6 +315,7 @@ fn one(i: usize, f: &Field, l: &Look) -> El {
         .w_full()
         .gap(6.0)
         .children((!f.name.is_empty()).then(|| text(f.name.clone()).font(theme::SMALL_B).color(l.t.mut_)));
+    let last = next.is_none();
     let many = matches!(f.kind, Kind::Area | Kind::List);
     let mut t = text_input(&f.text, theme::ROW)
         .key(key)
@@ -322,8 +327,18 @@ fn one(i: usize, f: &Field, l: &Look) -> El {
     t = if many {
         t.wrap().min_h(80.0)
     } else {
-        t.single_line().py(2.0).select_all_on_focus(true).on_submit(|s: &mut App, _: &mut rune::Tx| s.send_sheet())
+        t.single_line().py(2.0).select_all_on_focus(true).on_submit(move |s: &mut App, tx: &mut rune::Tx| match next.clone() {
+            Some(key) => tx.focus(key, true),
+            None => s.send_sheet(),
+        })
     };
+    if cfg!(phone) && !many {
+        t = t.enter_key_hint(if last { rune::EnterKeyHint::Go } else { rune::EnterKeyHint::Next });
+    }
+    if f.kind == Kind::Address {
+        let mode = if f.hint.contains('@') { rune::InputMode::Email } else { rune::InputMode::Url };
+        t = t.input_mode(mode).autocapitalize(rune::Autocapitalize::None).autocorrect(false);
+    }
     if f.kind == Kind::Secret {
         t = t.secure();
     }

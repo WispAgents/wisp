@@ -307,7 +307,7 @@ impl App {
             };
             let (user, url) = (c.user.clone(), page(&grid, via, &c.user));
             say(Box::new(move |a: &mut Self| {
-                a.visit = Some(url.clone());
+                a.pocket_page(&url);
                 a.pocket.flow = Flow::Browser { code: user, url };
             }));
             let (mut every, until) = (c.every, now_ms() + c.lives * 1000);
@@ -358,7 +358,10 @@ impl App {
     }
 
     fn let_in_by(grid: &str, b: Value, say: &dyn Fn(Came)) {
-        say(Box::new(|a: &mut Self| a.pocket.flow = Flow::Listing));
+        say(Box::new(|a: &mut Self| {
+            a.pocket.flow = Flow::Listing;
+            crate::native::tell("closeInApp", &json!({}));
+        }));
         let token = s(&b, "token").to_owned();
         let listed = ask(Ask::get(format!("{grid}/api/computers")).with("authorization", format!("Bearer {token}")));
         let listed = listed.filter(Full::fine).as_ref().and_then(Full::json).unwrap_or_default();
@@ -393,7 +396,17 @@ impl App {
         }
     }
 
+    /// The sign-in's page: over the app on a phone, so it goes by itself once you're in.
+    pub fn pocket_page(&mut self, url: &str) {
+        if crate::native::here() {
+            crate::native::tell("openInApp", &json!({ "url": url }));
+        } else {
+            self.visit = Some(url.to_owned());
+        }
+    }
+
     pub fn pocket_cancel(&mut self) {
+        crate::native::tell("closeInApp", &json!({}));
         self.pocket.turn += 1;
         self.pocket.flow = Flow::Idle;
     }
@@ -430,7 +443,7 @@ impl App {
     pub fn pocket_scan(&mut self) {
         self.phone("scanCode", &json!({}), |a, r| match r {
             Ok(v) if v.get("denied") == Some(&Value::Bool(true)) => {
-                a.say("wisp may not use the camera. Allow it in this phone's Settings.".to_owned())
+                a.say("wisp may not use the camera. Allow it in this phone's Settings.".to_owned());
             }
             Ok(v) => {
                 let text = s(&v, "text").to_owned();
