@@ -43,7 +43,7 @@ jobs:
             apps/native/target
           key: native-${{ runner.os }}-${{ hashFiles('apps/native/Cargo.lock') }}
           restore-keys: native-${{ runner.os }}-
-      - if: runner.os == 'macOS'
+      - if: runner.os == 'Linux'
         run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test -p wisp-native --lib --locked
@@ -54,13 +54,15 @@ jobs:
   # The budgets of ADR-0226 and ADR-0229: the app's own work to a frame, a desktop window's and a phone's, without a GPU.
   # A shared runner's clock is noisy, so each has three times its room here.
   speed:
-    runs-on: macos-15
+    runs-on: ubuntu-22.04 # nothing here needs a Mac, and one can take an hour to come
     timeout-minutes: 60
     defaults:
       run:
         working-directory: apps/native
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
+        working-directory: .
       - run: rustup toolchain install
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -68,7 +70,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             apps/native/target
-          key: native-speed-${{ hashFiles('apps/native/Cargo.lock') }}
+          key: native-speed-${{ runner.os }}-${{ hashFiles('apps/native/Cargo.lock') }}
       - run: cargo build --release --locked --example speed
       - run: WISP_SPEED_ROOM=3 target/release/examples/speed | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash # -o pipefail: a budget missed fails the step

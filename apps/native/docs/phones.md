@@ -16,14 +16,17 @@ What the phone apps did when they were a web page in Capacitor, line by line, an
 | Keys on this phone: made here, imported | tried (sim) | build, and `KeysTest` |
 | A note when a task ends or asks, with the app behind | tried (sim) on the lock screen | build |
 | A note with the app closed | a push from the grid's relay, as before; a simulator gets none | no, as before: the app has to be running |
-| A pressed note opens its task | @NOTE@ | build |
-| Links into the app: `wisp://`, `wisp+grid://`, `wisp+ssh://` | @LINK@ | build |
+| A pressed note opens its task | tried (sim) | build |
+| Links into the app: `wisp://`, `wisp+grid://`, `wisp+ssh://` | tried (sim): a task, the crew, a computer's code | build |
 | Share something out of the app | @SHARE@ | build |
 | Share into wisp from another app | never had it | build |
 | Photos, the camera, files | photos and files tried (sim); taking a picture needs a real phone | build |
 | Dictation | tried (sim) with a recording in place of the microphone | build |
 | What you were writing survives the app being closed | tried (sim) | build |
-| An update keeps computers, tokens and keys | @UPDATE@ | build, and `ComputersTest` reads the old app's records |
+| An update keeps computers, tokens and keys | tried (sim) over the app built from main: account, computers, the SSH computer, server keys and the phone's own key all kept | build, and `ComputersTest` reads the old app's records |
+| Back: Android's gesture, a swipe from the left edge on an iPhone | tried (sim): it shuts what's open, then goes back a page | build |
+| Menus | a sheet from the bottom with 48-point rows; tried (sim) | build |
 
-In a browser: links and Back and Forward, copy, cut and paste, dictation, files, and today's page for a browser without
-WebGPU.
+In a browser: links and Back and Forward, copy, cut and paste, dictation, files, sign-in through a grid, and today's page
+for a browser without WebGPU, tried in Chrome. Safari's engine on a Mac draws the app too (first screen in 0.44 s). Safari
+in Apple's simulator has no graphics card for WebGPU and gets today's page; Safari on a real iPhone and Firefox are untried.

@@ -255,6 +255,8 @@ fn updates(app: &App, l: &Look) -> Vec<El> {
     let (says, act) = match (s(u, "status"), u.get("available") == Some(&Value::Bool(true))) {
         ("installing", _) => ("Installing".to_owned(), None),
         (_, true) => (format!("Version {new} is out. This is {now}"), Some("Update")),
+        // a cloud computer has no updates of its own
+        _ if now.is_empty() && app.on_cloud().is_some() => ("wisp Cloud keeps it up to date".to_owned(), None),
         _ if now.is_empty() => ("One moment".to_owned(), None),
         _ => (format!("Version {now}, the newest"), Some("Look again")),
     };
@@ -270,7 +272,7 @@ fn updates(app: &App, l: &Look) -> Vec<El> {
     let lines = std::iter::once(setting("version", "wisp", &says, update, l))
         .chain(super::settings::line_of(app, "update.updateChannel", l))
         .collect();
-    let whose = super::hand(76.0).mb(24.0);
+    let whose = super::hand(76.0).mt(40.0);
     let mut all = vec![whose, part("Updates", Vec::new(), lines, l)];
     // a page shows the wisp it came from, and a phone has its list of computers
     if cfg!(any(desk, test)) {

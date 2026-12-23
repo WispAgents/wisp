@@ -3,6 +3,8 @@
 # revision, and app/rune/jniLibs, the app's library per ABI. Run it before Gradle; neither is in git.
 #   rune.sh [arm64-v8a|x86_64|all] [--debug]
 set -euo pipefail
+# a phone downloads it: the whole program is optimised as one, which is slower to build and a good part smaller
+export CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
 here=$(cd "$(dirname "$0")" && pwd)
 phone="$here/../../apps/native/phone"
 abis=${1:-all}; shift || true

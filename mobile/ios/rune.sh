@@ -3,6 +3,8 @@
 # from the pinned revision with the app's library beside it. Run it before Xcode; it isn't in git.
 #   rune.sh [sim|device|all] [--debug]
 set -euo pipefail
+# a phone downloads it: the whole program is optimised as one, which is slower to build and a good part smaller
+export CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
 here=$(cd "$(dirname "$0")" && pwd)
 native="$here/../../apps/native"
 kind=${1:-all}; shift || true
