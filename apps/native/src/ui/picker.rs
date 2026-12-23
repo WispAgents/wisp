@@ -834,23 +834,56 @@ fn places(app: &App, l: &Look) -> El {
     )
 }
 
+/// A phone's three ways to a picture or a file, side by side.
+fn shots(l: &Look) -> El {
+    let one = |i: &'static Icon, key: &'static str, name: &'static str, does: fn(&mut App, &mut rune::Tx)| {
+        col()
+            .key(key)
+            .role("menuitem")
+            .label(name)
+            .focusable(true)
+            .grow(1.0)
+            .flex_basis(0.0)
+            .h(72.0)
+            .gap(6.0)
+            .center()
+            .radius(8.0)
+            .fill(l.t.hov)
+            .child(ic(i, 20.0, l.t.ink))
+            .child(text(name).font(theme::SMALL).color(l.t.ink).nowrap())
+            .on_press(move |s: &mut App, tx: &mut rune::Tx| {
+                s.pop = None;
+                does(s, tx);
+            })
+    };
+    row()
+        .key("shots")
+        .w_full()
+        .gap(8.0)
+        .px(8.0)
+        .py(8.0)
+        .child(one(&icons::PHOTO, "add-photos", "Photos", |_, tx| crate::pick::photos(tx)))
+        .child(one(&icons::CAMERA, "add-camera", "Camera", |s, _| s.take_picture()))
+        .child(one(&icons::CLIP, "add-files", "Files", |_, tx| {
+            crate::pick::files(tx, rune::FileDialogOptions::default(), |s, l, _| s.attach_picked(l));
+        }))
+}
+
 /// What can go with a prompt.
 fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
     let x = &app.extra;
     let one =
         |i: &'static Icon, key: &str, name: &str, says: &str, on: bool| with_icon((i, l.t.mut_), option(key, name, Some(says), on, l));
     let mut rows = vec![
-        one(
-            &icons::CLIP,
-            "add-files",
-            "Attach files",
-            if l.phone { "Pictures, or anything it should read" } else { "Or drop them on the window" },
-            false,
-        )
-        .on_press(|s: &mut App, tx: &mut rune::Tx| {
-            s.pop = None;
-            pick_files(tx);
-        }),
+        if crate::native::here() {
+            shots(l)
+        } else {
+            let says = if l.phone { "Pictures, or anything it should read" } else { "Or drop them on the window" };
+            one(&icons::CLIP, "add-files", "Attach files", says, false).on_press(|s: &mut App, tx: &mut rune::Tx| {
+                s.pop = None;
+                pick_files(tx);
+            })
+        },
         one(&icons::GOAL, "add-goal", "Set a goal", "Keeps going until it holds", x.goal.is_some())
             .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Goal, tx)),
         one(&icons::HAND, "add-team", "Let others help", "It may hand parts to other agents", !app.team().is_empty())

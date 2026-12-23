@@ -170,6 +170,8 @@ pub enum Said {
 pub enum Bytes {
     File(std::path::PathBuf),
     Here(Vec<u8>),
+    /// one the system's picker gave
+    Picked(rune::FileHandle),
 }
 
 enum In {
@@ -555,13 +557,14 @@ impl Wire {
     fn upload(&self, to: &str, name: String, mime: &str, from: Bytes, why: For) {
         let (out, url) = (self.out.clone(), format!("{}{to}?name={}&type={}", self.url, encoded(&name), encoded(mime)));
         // read where the window doesn't wait for it
-        net::apart(move || {
-            let b = match from {
-                Bytes::Here(b) => b,
-                Bytes::File(p) => match std::fs::read(&p) {
-                    Ok(b) => b,
-                    Err(_) => return put(&out, News::Answer(why, Err(format!("{name} couldn't be read.")))),
-                },
+        let from = match from {
+            Bytes::Here(b) => rune::FileHandle::from_bytes(name.clone(), b),
+            Bytes::File(p) => rune::FileHandle::from_path(p),
+            Bytes::Picked(f) => f,
+        };
+        net::whole(vec![from], move |b| {
+            let Some(Ok(b)) = b.into_iter().next() else {
+                return put(&out, News::Answer(why, Err(format!("{name} couldn't be read."))));
             };
             net::ask(Ask::post(url, "application/octet-stream", b).within(300), move |r| {
                 let answer = match r {

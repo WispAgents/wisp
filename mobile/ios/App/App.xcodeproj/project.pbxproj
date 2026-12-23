@@ -18,6 +18,7 @@
 		55C0DE0000000000000000D5 /* WispTunnel in Frameworks */ = {isa = PBXBuildFile; productRef = 55C0DE0000000000000000D4 /* WispTunnel */; };
 		A1C0DE0000000000000000B2 /* Phone.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000B1 /* Phone.swift */; };
 		A1C0DE0000000000000002B2 /* CodeScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000002B1 /* CodeScanner.swift */; };
+		A1C0DE0000000000000002C2 /* Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000002C1 /* Capture.swift */; };
 		A1C0DE0000000000000000D2 /* PushSeal.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000D1 /* PushSeal.swift */; };
 		A1C0DE0000000000000000D3 /* PushSeal.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000D1 /* PushSeal.swift */; };
 		A1C0DE0000000000000000E2 /* Push.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000E1 /* Push.swift */; };
@@ -62,6 +63,7 @@
 		55C0DE0000000000000000D1 /* SshComputers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SshComputers.swift; sourceTree = "<group>"; };
 		A1C0DE0000000000000000B1 /* Phone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phone.swift; sourceTree = "<group>"; };
 		A1C0DE0000000000000002B1 /* CodeScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeScanner.swift; sourceTree = "<group>"; };
+		A1C0DE0000000000000002C1 /* Capture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Capture.swift; sourceTree = "<group>"; };
 		A1C0DE0000000000000000D1 /* PushSeal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushSeal.swift; sourceTree = "<group>"; };
 		A1C0DE0000000000000000E1 /* Push.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Push.swift; sourceTree = "<group>"; };
 		A1C0DE0000000000000000F1 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
@@ -118,6 +120,7 @@
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				A1C0DE0000000000000000B1 /* Phone.swift */,
 				A1C0DE0000000000000002B1 /* CodeScanner.swift */,
+				A1C0DE0000000000000002C1 /* Capture.swift */,
 				A1C0DE0000000000000000A1 /* WispSshPlugin.swift */,
 				A1C0DE0000000000000000C1 /* NotificationsPlugin.swift */,
 				A1C0DE0000000000000000D1 /* PushSeal.swift */,
@@ -272,6 +275,7 @@
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				A1C0DE0000000000000000B2 /* Phone.swift in Sources */,
 				A1C0DE0000000000000002B2 /* CodeScanner.swift in Sources */,
+				A1C0DE0000000000000002C2 /* Capture.swift in Sources */,
 				A1C0DE0000000000000000A2 /* WispSshPlugin.swift in Sources */,
 				A1C0DE0000000000000000C2 /* NotificationsPlugin.swift in Sources */,
 				A1C0DE0000000000000000D2 /* PushSeal.swift in Sources */,

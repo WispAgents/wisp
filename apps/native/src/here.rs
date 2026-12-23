@@ -1,6 +1,7 @@
 //! Which wisp this window shows, and getting to it: the one on this computer is started when it isn't running, as the
 //! desktop app does; one on another computer is reached at its address. What this window remembers is kept beside.
 
+#[cfg(desk)]
 use crate::sys::Instant;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -15,11 +16,14 @@ use wisp_view::sections::Section;
 
 use crate::link::{Link, News};
 use crate::net::{self, Ask, Full};
-use crate::own::{self, Me, Paths, Tries};
+#[cfg(desk)]
+use crate::own::Paths;
+use crate::own::{self, Me, Tries};
 use crate::review::Comment;
 use crate::state::{App, Page};
 
 /// How long a wisp may take to come up: its first start migrates and imports.
+#[cfg(desk)]
 const COMING: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -165,6 +169,7 @@ fn there(r: Option<&Full>) -> Result<Option<u64>, Option<String>> {
 }
 
 /// `wisp serve` on this computer: the program the app found, else the one a terminal finds.
+#[cfg(desk)]
 fn command(url: &str) -> Command {
     if let Some(c) = std::env::var_os("WISP_NATIVE_SERVE") {
         let mut sh = Command::new("/bin/sh");
@@ -188,10 +193,12 @@ fn command(url: &str) -> Command {
 }
 
 /// What the wisp this app started last says: in a file, as it may outlive the app that would read a pipe.
+#[cfg(desk)]
 fn log() -> Option<PathBuf> {
     kept_in().map(|p| p.with_file_name("serve.log"))
 }
 
+#[cfg(desk)]
 fn start(url: &str, ours: &Ours) -> Result<(), String> {
     let said = log().and_then(|p| {
         std::fs::create_dir_all(p.parent()?).ok()?;
@@ -226,6 +233,7 @@ fn start(url: &str, ours: &Ours) -> Result<(), String> {
 }
 
 /// Why the wisp this app started ended, or None while it runs.
+#[cfg(desk)]
 fn ended(ours: &Ours) -> Option<String> {
     let mut o = ours.lock().unwrap_or_else(PoisonError::into_inner);
     let code = o.as_mut()?.try_wait().ok().flatten()?.code();

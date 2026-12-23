@@ -2,9 +2,9 @@
 //! none, so there the page's own `fetch` does it. What comes back is handed to a closure, never waited for.
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use here::{apart, ask, later, stream, wait};
+pub use here::{apart, ask, later, store, stream, wait, whole};
 #[cfg(target_arch = "wasm32")]
-pub use page::{apart, ask, later, stream};
+pub use page::{apart, ask, later, store, stream, whole};
 
 /// What to ask: a GET unless it has something to send.
 #[derive(Debug, Clone, Default)]
@@ -192,6 +192,15 @@ mod here {
         std::thread::spawn(f);
     }
 
+    /// Picked files, read whole.
+    pub fn whole(l: Vec<rune::FileHandle>, then: impl FnOnce(Vec<std::io::Result<Vec<u8>>>) + Send + 'static) {
+        apart(move || then(l.iter().map(rune::FileHandle::read_bytes).collect()));
+    }
+
+    pub fn store(to: rune::FileHandle, b: Vec<u8>, then: impl FnOnce(std::io::Result<()>) + Send + 'static) {
+        apart(move || then(to.write_bytes(&b)));
+    }
+
     pub fn later(ms: u64, f: impl FnOnce() + Send + 'static) {
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(ms));
@@ -276,6 +285,20 @@ mod page {
 
     pub fn apart(f: impl FnOnce() + 'static) {
         spawn_local(async move { f() });
+    }
+
+    pub fn whole(l: Vec<rune::FileHandle>, then: impl FnOnce(Vec<std::io::Result<Vec<u8>>>) + 'static) {
+        spawn_local(async move {
+            let mut got = Vec::new();
+            for f in &l {
+                got.push(f.read().await);
+            }
+            then(got);
+        });
+    }
+
+    pub fn store(to: rune::FileHandle, b: Vec<u8>, then: impl FnOnce(std::io::Result<()>) + 'static) {
+        spawn_local(async move { then(to.write(&b).await) });
     }
 
     pub fn later(ms: u64, f: impl FnOnce() + 'static) {

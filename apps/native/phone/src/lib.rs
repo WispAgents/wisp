@@ -47,6 +47,16 @@ mod ios {
         native::answer(n, fine, &unsafe { words(body) });
     }
 
+    /// What the microphone hears, one channel; none of it once it's taken away.
+    ///
+    /// # Safety
+    /// `part` is null, or `len` samples that live until this returns.
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn wisp_phone_sound(rate: u32, part: *const f32, len: usize) {
+        // SAFETY: not null, and the caller promises the rest
+        native::sound(rate, if part.is_null() { &[] } else { unsafe { std::slice::from_raw_parts(part, len) } });
+    }
+
     /// # Safety
     /// `name` and `body` are null, or C strings that live until this returns.
     #[unsafe(no_mangle)]
@@ -61,8 +71,8 @@ mod ios {
 mod android {
     use std::sync::OnceLock;
 
-    use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
-    use jni::sys::{jboolean, jlong};
+    use jni::objects::{GlobalRef, JClass, JObject, JShortArray, JString, JValue};
+    use jni::sys::{jboolean, jint, jlong};
     use jni::{JNIEnv, JavaVM};
     use wisp_native::native;
 
@@ -105,6 +115,22 @@ mod android {
         body: JString<'_>,
     ) {
         native::answer(u64::try_from(n).unwrap_or_default(), fine != 0, &words(&mut env, &body));
+    }
+
+    /// What the microphone hears, 16-bit and one channel; none of it once it's taken away.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_dev_trywisp_mobile_Native_sound(
+        env: JNIEnv<'_>,
+        _: JClass<'_>,
+        rate: jint,
+        part: JShortArray<'_>,
+        len: jint,
+    ) {
+        let mut b = vec![0_i16; usize::try_from(len).unwrap_or_default()];
+        if env.get_short_array_region(&part, 0, &mut b).is_ok() {
+            let b: Vec<f32> = b.into_iter().map(|x| f32::from(x) / 32_768.0).collect();
+            native::sound(u32::try_from(rate).unwrap_or(16_000), &b);
+        }
     }
 
     #[unsafe(no_mangle)]

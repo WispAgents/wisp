@@ -15,6 +15,9 @@ private func wispPhoneAnswer(_ n: UInt64, _ fine: Bool, _ body: UnsafePointer<CC
 @_silgen_name("wisp_phone_event")
 private func wispPhoneEvent(_ name: UnsafePointer<CChar>?, _ body: UnsafePointer<CChar>?)
 
+@_silgen_name("wisp_phone_sound")
+func wispPhoneSound(_ rate: UInt32, _ part: UnsafePointer<Float>?, _ len: Int)
+
 private func json(_ v: [String: Any]) -> String {
     guard JSONSerialization.isValidJSONObject(v), let d = try? JSONSerialization.data(withJSONObject: v) else { return "{}" }
     return String(data: d, encoding: .utf8) ?? "{}"
@@ -59,7 +62,7 @@ final class Phone: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Phone()
     let ssh = WispSshPlugin()
     let notes = NotificationsPlugin()
-    private lazy var parts: [PhonePart] = [ssh, notes, CodeScanner()]
+    private lazy var parts: [PhonePart] = [ssh, notes, CodeScanner(), Capture()]
     private(set) var screen: UIViewController?
 
     /// The app's one screen, made at its scene's start.

@@ -562,10 +562,19 @@ fn faces(app: &App, l: &[(String, String)], look: &Look) -> El {
 }
 
 pub fn pick_files(tx: &mut rune::Tx) {
-    tx.open_files(rune::FileDialogOptions::default(), |s: &mut App, r, _: &mut rune::Tx| {
-        if let Ok(Some(paths)) = r {
-            s.attach_paths(&paths);
-        }
+    let files = |tx: &mut rune::Tx| crate::pick::files(tx, rune::FileDialogOptions::default(), |s, l, _| s.attach_picked(l));
+    if !crate::native::here() {
+        return files(tx);
+    }
+    let menu = rune::PopupMenu::new()
+        .item(rune::PopupItem::new("photos", "Photos"))
+        .item(rune::PopupItem::new("camera", "Take a picture"))
+        .item(rune::PopupItem::new("files", "Files"));
+    tx.popup_menu(menu, "attach", move |a: &mut App, picked, tx| match picked {
+        Some("photos") => crate::pick::photos(tx),
+        Some("camera") => a.take_picture(),
+        Some("files") => files(tx),
+        _ => {}
     });
 }
 

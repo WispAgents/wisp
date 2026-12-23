@@ -62,6 +62,7 @@ pub fn mime(name: &str) -> &'static str {
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
         "webp" => "image/webp",
+        "heic" => "image/heic",
         "svg" => "image/svg+xml",
         "pdf" => "application/pdf",
         "json" => "application/json",
@@ -113,7 +114,7 @@ impl App {
         }
         for p in paths.iter().filter(|p| p.is_file()) {
             let name = p.file_name().map_or_else(|| "file".to_owned(), |n| n.to_string_lossy().into_owned());
-            if self.starts() && (name.ends_with(".task.yml") || name.ends_with(".task.yaml")) {
+            if self.starts() && crate::pick::is_recipe(&name) {
                 self.formula_from(p);
                 continue;
             }

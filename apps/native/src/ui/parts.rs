@@ -212,9 +212,12 @@ fn general(app: &App, l: &Look) -> Vec<El> {
     });
     let mut rows = vec![
         setting("look", "Look", "", theme_row, l).mt(8.0),
-        setting("size", "Text size", "\u{2318}+ and \u{2318}\u{2212} change it anywhere", size, l),
-        setting("spells", "Check spelling", "As you write. A right click on a word offers others", spells, l),
+        setting("size", "Text size", if l.phone { "" } else { "\u{2318}+ and \u{2318}\u{2212} change it anywhere" }, size, l),
     ];
+    // a phone's keyboard and a browser do it themselves
+    if !crate::native::here() {
+        rows.push(setting("spells", "Check spelling", "As you write. A right click on a word offers others", spells, l));
+    }
     rows.push(part("Dictation", Vec::new(), dictation(app, l), l));
     rows
 }

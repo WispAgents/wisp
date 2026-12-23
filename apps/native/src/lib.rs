@@ -49,6 +49,7 @@ pub mod outage;
 pub mod own;
 pub mod pairs;
 pub mod panel;
+pub mod pick;
 pub mod pics;
 pub mod piece;
 pub mod pins;
@@ -446,7 +447,7 @@ fn spec() -> AppSpec<App> {
                 tx.copy(words);
             }
             if let Some((name, words)) = s.to_save.take() {
-                s.save_words(name, words, tx);
+                App::save_words(name, words, tx);
             }
             if std::mem::take(&mut s.wants_file) {
                 s.took_file(tx);

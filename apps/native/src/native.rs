@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -99,13 +100,56 @@ fn begin(name: &str, args: &Value, wait: Wait) -> bool {
 
 /// Asks and waits: only for what answers at once (the Keychain, the saved list).
 pub fn ask(name: &str, args: &Value) -> Said {
+    ask_within(name, args, 3)
+}
+
+fn ask_within(name: &str, args: &Value, secs: u64) -> Said {
     let w = Arc::new((Mutex::new(None), Condvar::new()));
     if !begin(name, args, Wait::Here(w.clone())) {
         return Err("only a phone can".to_owned());
     }
     let got = w.0.lock().unwrap_or_else(PoisonError::into_inner);
-    let (mut got, _) = w.1.wait_timeout_while(got, Duration::from_secs(3), |x| x.is_none()).unwrap_or_else(PoisonError::into_inner);
+    let (mut got, _) = w.1.wait_timeout_while(got, Duration::from_secs(secs), |x| x.is_none()).unwrap_or_else(PoisonError::into_inner);
     got.take().unwrap_or_else(|| Err("the phone didn't answer".to_owned()))
+}
+
+type Hears = (Sender<Vec<i16>>, crate::mic::Down, u32);
+
+/// Where the sound goes while something listens.
+static HEARS: Mutex<Option<Hears>> = Mutex::new(None);
+
+/// The microphone as the phone gives it, one channel. None of it: it was taken away (a call came in).
+pub fn sound(rate: u32, part: &[f32]) {
+    let mut h = HEARS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some((to, down, was)) = h.as_mut() else { return };
+    if part.is_empty() {
+        *h = None;
+        return;
+    }
+    if *was != rate {
+        (*down, *was) = (crate::mic::Down::new(rate, 1), rate);
+    }
+    let mut out = Vec::new();
+    down.push(part.iter().copied(), &mut out);
+    let _ = to.send(out);
+}
+
+/// Listens until what it gives back is dropped. Waits while the phone asks whether it may.
+pub fn hear(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
+    struct Off;
+    impl Drop for Off {
+        fn drop(&mut self) {
+            *HEARS.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            tell("listen", &json!({ "on": false }));
+        }
+    }
+    *HEARS.lock().unwrap_or_else(PoisonError::into_inner) = Some((to, crate::mic::Down::new(crate::mic::RATE, 1), crate::mic::RATE));
+    let off = Off;
+    let v = ask_within("listen", &json!({ "on": true }), 120)?;
+    if v.get("denied").is_some() {
+        return Err("Allow the microphone for wisp in the phone's settings".to_owned());
+    }
+    Ok(Box::new(off))
 }
 
 /// Tells it, whatever comes of it.

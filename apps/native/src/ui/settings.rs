@@ -35,7 +35,8 @@ pub fn view(app: &App, part: Part, l: &Look) -> El {
 /// A phone has no room beside the page: the parts are over it, to push along.
 fn chooser(part: Part, l: &Look) -> El {
     let mut r = row().key("parts").w_full().h(44.0).px(12.0).gap(4.0).center_y().shrink_by(0.0).scroll_x();
-    for (p, name) in PARTS.iter().flat_map(|g| g.iter()) {
+    // no keyboard, no keys to change
+    for (p, name) in PARTS.iter().flat_map(|g| g.iter()).filter(|x| x.0 != Part::Keys) {
         let (p, on) = (*p, *p == part);
         r = r.child(
             text(*name)
@@ -207,7 +208,10 @@ pub fn line_of(app: &App, key: &str, l: &Look) -> Option<El> {
 
 /// It's a line here, and what it hangs on is on.
 fn shows(app: &App, x: &Value) -> bool {
+    // an editor and a terminal open where the files are
+    let elsewhere = ["settings.editor", "terminal.terminal", "terminal.command"];
     about(x).is_some()
+        && (app.is_local() || !elsewhere.contains(&s(x, "key")))
         && needs(s(x, "key")).is_none_or(|(k, v)| {
             let now = app.conf(k);
             now.as_str().map_or_else(|| now == v, |t| t == v)

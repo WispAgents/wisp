@@ -406,19 +406,15 @@ impl App {
             Some("skill") => a.write_kit(&of, None, true, tx),
             Some("files") => {
                 let of = of.clone();
-                tx.open_files(FileDialogOptions::default(), move |a: &mut Self, r, _: &mut Tx| {
-                    if let Ok(Some(paths)) = r {
-                        let got = paths.iter().filter_map(|p| {
-                            let name = p.file_name()?.to_string_lossy().into_owned();
-                            Some(kit_file(&name, &std::fs::read_to_string(p).ok()?))
-                        });
-                        let got: Vec<Value> = got.collect();
+                crate::pick::files(tx, FileDialogOptions::default(), move |a, l, _| {
+                    a.words_of(l, move |a, l| {
+                        let got: Vec<Value> = l.iter().map(|(name, words)| kit_file(name, words)).collect();
                         if got.is_empty() {
                             a.say("Those files aren't text".to_owned());
                         } else {
                             a.join_kit(&of, got);
                         }
-                    }
+                    });
                 });
             }
             Some("here") => a.kit_here(&of),
@@ -675,9 +671,9 @@ impl App {
 
     pub fn add_folder(&mut self, id: &str, tx: &mut Tx) {
         let of = id.to_owned();
-        tx.open_folder(FileDialogOptions::default(), move |a: &mut Self, r, _: &mut Tx| {
-            if let (Ok(Some(p)), Some(m)) = (r, a.member(&of)) {
-                let dirs = more(all(m, "dirs"), json!(p.to_string_lossy()));
+        self.folder("Another folder", tx, move |a, p| {
+            if let Some(m) = a.member(&of) {
+                let dirs = more(all(m, "dirs"), json!(p));
                 a.change_member(&of, json!({ "dirs": dirs }));
             }
         });
@@ -775,11 +771,12 @@ impl App {
     }
 
     pub fn took_file(&mut self, tx: &mut Tx) {
-        tx.open_files(FileDialogOptions::default(), |a: &mut Self, r, _: &mut Tx| {
-            let words = r.ok().flatten().and_then(|p| std::fs::read_to_string(p.first()?).ok());
-            if let Some(w) = words {
-                a.look_in(&w, "");
-            }
+        crate::pick::files(tx, FileDialogOptions::default(), |a, l, _| {
+            a.words_of(l, |a, l| {
+                if let Some((_, w)) = l.first() {
+                    a.look_in(w, "");
+                }
+            });
         });
     }
 
@@ -878,13 +875,8 @@ impl App {
         self.read("record", "crew.stats", json!({ "days": self.record_days }));
     }
 
-    pub fn save_words(&mut self, name: String, words: String, tx: &mut Tx) {
-        let o = FileDialogOptions { file_name: Some(name), ..Default::default() };
-        tx.save_file(o, move |a: &mut Self, r, _: &mut Tx| {
-            if let Ok(Some(to)) = r {
-                a.say(std::fs::write(&to, &words).map_or_else(|e| format!("It couldn't be saved: {e}"), |()| "Saved".to_owned()));
-            }
-        });
+    pub fn save_words(name: String, words: String, tx: &mut Tx) {
+        Self::save_as(name, tx, move |a, keep| keep(a, words.into_bytes()));
     }
 
     /// Where a member is: their page.

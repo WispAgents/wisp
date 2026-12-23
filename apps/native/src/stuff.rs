@@ -371,11 +371,7 @@ impl App {
             .separator()
             .item(PopupItem::new("make", "Make an app…"));
         tx.popup_menu(m, "stuff-add", |a: &mut Self, picked, tx| match picked {
-            Some("files") => tx.open_files(rune::FileDialogOptions::default(), |a: &mut Self, r, _: &mut Tx| {
-                if let Ok(Some(paths)) = r {
-                    a.keep_files(&paths);
-                }
-            }),
+            Some("files") => crate::pick::files(tx, rune::FileDialogOptions::default(), |a, l, _| a.attach_picked(l)),
             Some("link") => {
                 let sheet = Sheet::new("Keep a link", "Keep it", |a, v| a.act("stuff.save", v, "Kept", &["stuff"]))
                     .with(field("url", "Address", Kind::Line).must().hint("https://"))
@@ -660,12 +656,10 @@ impl App {
 
     fn save_copy(it: &Value, tx: &mut Tx) {
         let from = file_of(it);
-        let o = rune::FileDialogOptions { file_name: Some(s(it, "name").to_owned()), ..Default::default() };
-        tx.save_file(o, move |a: &mut Self, r, _: &mut Tx| {
-            let Ok(Some(to)) = r else { return };
-            a.link.bytes(from, move |a, r| {
-                let done = r.and_then(|b| std::fs::write(&to, b).map_err(|e| format!("It couldn't be saved: {e}")));
-                a.say(done.map_or_else(|e| e, |()| "Saved".to_owned()));
+        Self::save_as(s(it, "name").to_owned(), tx, move |a, keep| {
+            a.link.bytes(from, move |a, r| match r {
+                Ok(b) => keep(a, b),
+                Err(e) => a.say(e),
             });
         });
     }

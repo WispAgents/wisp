@@ -404,12 +404,9 @@ impl App {
 
     pub fn pick_folder(&mut self, tx: &mut Tx) {
         self.pop = None;
-        tx.open_folder(rune::FileDialogOptions::default(), |a: &mut Self, r, _: &mut Tx| {
-            if let Ok(Some(p)) = r {
-                let p = p.to_string_lossy().into_owned();
-                if !a.extra.dirs.contains(&p) {
-                    a.extra.dirs.push(p);
-                }
+        self.folder("Another folder", tx, |a, p| {
+            if !a.extra.dirs.contains(&p) {
+                a.extra.dirs.push(p);
             }
         });
     }
