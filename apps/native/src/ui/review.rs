@@ -76,13 +76,13 @@ fn one(app: &App, i: usize, l: &Look) -> El {
         At::Rest(f, r) => files
             .get(f)
             .and_then(|x| x.d.rows.get(r))
-            .map_or_else(el, |x| row().h(26.0).pl(SIDE + NUM_W + 18.0).center_y().child(text(same(x)).font(theme::SMALL).color(l.t.mut_))),
+            .map_or_else(el, |x| row().h(24.0).pl(SIDE + NUM_W + 16.0).center_y().child(text(same(x)).font(theme::SMALL).color(l.t.mut_))),
         At::Say(f) => files.get(f).map_or_else(el, |x| {
-            let r = row().min_h(30.0).pl(SIDE + 22.0).pr(12.0).gap(6.0).center_y();
+            let r = row().min_h(28.0).pl(SIDE + 20.0).pr(12.0).gap(6.0).center_y();
             if x.is_pic() && app.panel.of.is_empty() {
                 let whole = if l.phone { l.width } else { super::panel::width(app, l.width - l.side) };
                 let room = whole - SIDE * 2.0 - 14.0;
-                return row().w_full().pl(SIDE + 14.0).pr(SIDE).py(8.0).child(super::pics::changed(app, &x.d.path, room, l));
+                return row().w_full().pl(SIDE + 12.0).pr(SIDE).py(8.0).child(super::pics::changed(app, &x.d.path, room, l));
             }
             let bare = app.panel.bare.contains(&x.d.path);
             if !x.d.masked && !bare {
@@ -106,7 +106,7 @@ fn top(app: &App, l: &Look) -> El {
     let mut c = col().w_full().px(SIDE).pt(4.0).pb(8.0);
     let prs = app.panel.prs.as_deref().unwrap_or_default();
     if prs.len() > 1 {
-        let mut r = row().key("prs").role("tablist").w_full().flex_wrap().gap(18.0).pb(12.0);
+        let mut r = row().key("prs").role("tablist").w_full().flex_wrap().gap(16.0).pb(12.0);
         for (i, p) in prs.iter().enumerate() {
             let on = i == app.panel.pr;
             let repo = s(p, "repo").rsplit('/').next().unwrap_or_default().to_owned();
@@ -118,7 +118,7 @@ fn top(app: &App, l: &Look) -> El {
                     .label(format!("{repo} #{}", n(p, "number")))
                     .focusable(true)
                     .h(28.0)
-                    .gap(7.0)
+                    .gap(8.0)
                     .center_y()
                     .child(el().size(7.0, 7.0).radius(3.5).fill(stand_colour(pr_item(p).stand, l)))
                     .child(
@@ -288,7 +288,7 @@ fn line(app: &App, x: &Line, f: &review::Facts, l: &Look) -> El {
     let open = app.panel.more.contains(&x.id);
     let asking = app.panel.asking == x.id;
     let id = x.id.clone();
-    let mut r = row().w_full().min_h(34.0).gap(11.0).center_y().child(el().size(16.0, 16.0).center().child(mark(x.tone, l)));
+    let mut r = row().w_full().min_h(32.0).gap(12.0).center_y().child(el().size(16.0, 16.0).center().child(mark(x.tone, l)));
     let mut say = row()
         .key("say")
         .grow(1.0)
@@ -327,11 +327,11 @@ fn line(app: &App, x: &Line, f: &review::Facts, l: &Look) -> El {
     } else if let Some(a) = x.act.filter(|_| may) {
         let name = if a == Act::Review { "Review it" } else { "Fix" };
         let me = x.clone();
-        r = r.child(act(&format!("do-{}", x.id), name, l).mr(-9.0).on_press(move |s: &mut App, tx: &mut rune::Tx| s.line_do(&me, tx)));
+        r = r.child(act(&format!("do-{}", x.id), name, l).mr(-8.0).on_press(move |s: &mut App, tx: &mut rune::Tx| s.line_do(&me, tx)));
     }
     let mut c = col().key(format!("line-{}", x.id)).w_full().child(r);
     if let Some(m) = x.more.filter(|_| open) {
-        c = c.child(col().w_full().pl(27.0).pb(8.0).child(more(app, m, f, l)));
+        c = c.child(col().w_full().pl(24.0).pb(8.0).child(more(app, m, f, l)));
     }
     c
 }
@@ -354,7 +354,7 @@ fn more(app: &App, m: More, f: &review::Facts, l: &Look) -> El {
         More::Talk => talk(app, p, l),
         More::Passed => {
             let shown = f.lines().iter().any(|x| x.id == "risk");
-            col().w_full().gap(10.0).child(checks(p, &["pass", "skip"], l)).children((!shown).then(|| risk(app, f, l)))
+            col().w_full().gap(8.0).child(checks(p, &["pass", "skip"], l)).children((!shown).then(|| risk(app, f, l)))
         }
     }
 }
@@ -451,7 +451,7 @@ fn risk(app: &App, f: &review::Facts, l: &Look) -> El {
 fn talk(app: &App, p: &Value, l: &Look) -> El {
     let t = review::talk(p);
     let has = |k: &str| app.panel.more.contains(k);
-    let mut c = col().w_full().gap(14.0);
+    let mut c = col().w_full().gap(12.0);
     for (i, r) in list(p, "reviewers").enumerate() {
         let (say, colour) = match s(r, "state") {
             "APPROVED" => ("Approved", l.t.fin),
@@ -491,7 +491,7 @@ fn talk(app: &App, p: &Value, l: &Look) -> El {
     let len = |x: &[&Value]| i64::try_from(x.len()).unwrap_or(0);
     for (k, x, say) in [("old", len(&t.old), "on older code"), ("bots", len(&t.bots), "from bots")] {
         if x > 0 && !has(k) {
-            c = c.child(act(&format!("more-{k}"), &format!("{} {say}", count(x, "comment")), l).ml(-9.0).on_press(move |s: &mut App| {
+            c = c.child(act(&format!("more-{k}"), &format!("{} {say}", count(x, "comment")), l).ml(-8.0).on_press(move |s: &mut App| {
                 s.panel.more.insert(k.to_owned());
             }));
         }
@@ -531,8 +531,8 @@ fn run(i: usize, u: &Value, l: &Look) -> El {
     row()
         .key(format!("run-{i}"))
         .w_full()
-        .min_h(34.0)
-        .gap(11.0)
+        .min_h(32.0)
+        .gap(12.0)
         .center_y()
         .child(el().size(16.0, 16.0).center().child(super::panel::stand_mark(it.stand, l)))
         .child(
@@ -633,13 +633,13 @@ fn files_head(app: &App, files: &[File], l: &Look) -> El {
         .w_full()
         .h(40.0)
         .px(SIDE)
-        .gap(9.0)
+        .gap(8.0)
         .center_y()
         .child(text(format!("{}{of}", count(i64::try_from(files.len()).unwrap_or(0), "file"))).font(theme::ROW).color(l.t.mut_))
         .children(sums(add, del, l))
         .child(el().grow(1.0))
         .child(act("diff-look", "View", l).on_press(|s: &mut App, tx: &mut rune::Tx| s.look_menu(tx)))
-        .child(act("fold-all", if shut { "Show all" } else { "Fold all" }, l).mr(-9.0).on_press(App::fold_all))
+        .child(act("fold-all", if shut { "Show all" } else { "Fold all" }, l).mr(-8.0).on_press(App::fold_all))
 }
 
 fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
@@ -672,11 +672,11 @@ fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
         )
         .children((!also.is_empty()).then(|| text(also.join(", ")).font(theme::SMALL).color(l.t.mut_).nowrap()));
     let tick = el()
-        .size(17.0, 17.0)
-        .radius(8.5)
+        .size(16.0, 16.0)
+        .radius(8.0)
         .center()
         .border(1.4, if read { l.t.fin } else { l.t.mut_.alpha(0.6) })
-        .children(read.then(|| ic(&icons::CHECK, 11.0, l.t.fin)));
+        .children(read.then(|| ic(&icons::CHECK, 12.0, l.t.fin)));
     row()
         .role("button")
         .label(d.path.clone())
@@ -685,10 +685,10 @@ fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
         .w_full()
         .h(HEAD_H)
         .px(SIDE)
-        .gap(9.0)
+        .gap(8.0)
         .center_y()
         .hover_fill(l.t.hov)
-        .child(ic(&icons::CHEV, 13.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
+        .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
         .child(names)
         .children(
             (found > 0).then(|| text(count(i64::try_from(found).unwrap_or(0), "finding")).font(theme::SMALL_B).color(l.t.bad).nowrap()),
@@ -699,7 +699,7 @@ fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
                 .label(if read { "Read" } else { "Mark as read" })
                 .help(if read { "Read. It opens again when it changes" } else { "Mark as read" })
                 .focusable(true)
-                .size(26.0, 26.0)
+                .size(28.0, 28.0)
                 .center()
                 .group_opacity(if read { 1.0 } else { 0.0 }, 1.0)
                 .child(tick)
@@ -707,7 +707,7 @@ fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
         )
         .child(
             icon_button(&key, &icons::MORE, "More for this file", l)
-                .size(26.0, 26.0)
+                .size(28.0, 28.0)
                 .group_opacity(0.0, 1.0)
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.file_menu(&path, at.as_str(), tx)),
         )
@@ -730,7 +730,7 @@ fn hunk_head(f: &File, i: usize, l: &Look) -> El {
         .hover_group()
         .w_full()
         .h(28.0)
-        .pl(SIDE + NUM_W + 18.0)
+        .pl(SIDE + NUM_W + 16.0)
         .pr(12.0)
         .gap(2.0)
         .center_y()
@@ -809,7 +809,7 @@ fn code_row(f: &File, r: usize, as_: Option<char>, l: &Look) -> El {
                 .fill(l.t.ink)
                 .group_opacity(0.0, 1.0)
                 .absolute(SIDE - 14.0, 0.0)
-                .child(ic(&icons::PLUS, 13.0, l.t.bg))
+                .child(ic(&icons::PLUS, 14.0, l.t.bg))
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.write_on(&path, (old, num), &quote, tx)),
         )
         .hover_group();
@@ -838,7 +838,7 @@ pub fn diff_row(op: char, num: Option<u32>, words: El, l: &Look) -> El {
     }
     let mark = if op == '-' { "\u{2212}".to_owned() } else { op.to_string() };
     r.child(text(mark).font(theme::CODE).color(sign).w(if num.is_some() { 24.0 } else { SIDE + 20.0 }).pl(if num.is_some() {
-        9.0
+        8.0
     } else {
         SIDE
     }))
@@ -849,7 +849,7 @@ pub fn diff_row(op: char, num: Option<u32>, words: El, l: &Look) -> El {
 
 /// A box under a line: where its words start, so the code above it and the words line up.
 fn under(key: &str, l: &Look) -> El {
-    col().key(key.to_owned()).grow(1.0).min_w(0.0).px(14.0).py(11.0).gap(6.0).radius(10.0).fill(l.t.up)
+    col().key(key.to_owned()).grow(1.0).min_w(0.0).px(12.0).py(12.0).gap(6.0).radius(8.0).fill(l.t.up)
 }
 
 fn place(inner: El) -> El {
@@ -872,7 +872,7 @@ fn note(app: &App, k: usize, l: &Look) -> El {
         if app.standing().asks {
             foot = foot.child(act("fix", "Fix", l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.fix_finding(&a, tx)));
         }
-        foot = foot.child(act("dismiss", "Dismiss", l).mr(-9.0).on_press(move |s: &mut App| s.dismiss(&b)));
+        foot = foot.child(act("dismiss", "Dismiss", l).mr(-8.0).on_press(move |s: &mut App| s.dismiss(&b)));
     }
     place(said.child(foot))
 }
@@ -886,14 +886,14 @@ fn mine(app: &App, k: usize, l: &Look) -> El {
         under("mine", l).hover_group().child(
             row()
                 .w_full()
-                .gap(10.0)
+                .gap(8.0)
                 .child(super::preview::number(u64::try_from(k + 1).unwrap_or(1), l))
                 .child(words("words", c.note.clone(), theme::ROW, l.t.ink).grow(1.0).min_w(0.0))
-                .child(act("edit", "Edit", l).my(-5.0).group_opacity(0.0, 1.0).on_press(edit))
+                .child(act("edit", "Edit", l).my(-4.0).group_opacity(0.0, 1.0).on_press(edit))
                 .child(
                     icon_button("drop", &icons::X, "Remove this comment", l)
-                        .size(26.0, 26.0)
-                        .my(-3.0)
+                        .size(28.0, 28.0)
+                        .my(-4.0)
                         .group_opacity(0.0, 1.0)
                         .on_press(move |s: &mut App| s.drop_comment(k)),
                 ),
@@ -954,7 +954,7 @@ fn step_name(app: &App, x: Step) -> String {
 }
 
 fn bar(l: &Look) -> El {
-    row().w_full().min_h(56.0).px(SIDE).py(10.0).gap(8.0).center_y().fill(l.t.bg)
+    row().w_full().min_h(56.0).px(SIDE).py(8.0).gap(8.0).center_y().fill(l.t.bg)
 }
 
 fn foot(app: &App, id: &str, l: &Look) -> Option<El> {
@@ -965,7 +965,7 @@ fn foot(app: &App, id: &str, l: &Look) -> Option<El> {
             if staged > 0 { format!("{} staged", count(i64::try_from(staged).unwrap_or(0), "file")) } else { "All of it".to_owned() };
         bar(l)
             .child(
-                el().grow(1.0).min_w(0.0).px(12.0).py(7.0).radius(9.0).fill(l.t.up).child(
+                el().grow(1.0).min_w(0.0).px(12.0).py(8.0).radius(8.0).fill(l.t.up).child(
                     text_input(m, theme::ROW)
                         .key("commit")
                         .label("Commit message")

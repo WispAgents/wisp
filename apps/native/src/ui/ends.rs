@@ -14,9 +14,9 @@ fn card(key: &str, title: &str, why: &str, l: &Look) -> El {
     let c = col()
         .key(key.to_owned())
         .w_full()
-        .mt(14.0)
+        .mt(12.0)
         .px(16.0)
-        .py(14.0)
+        .py(12.0)
         .gap(6.0)
         .radius(12.0)
         .fill(l.t.up)
@@ -137,7 +137,7 @@ pub fn holding(app: &App, id: &str, turn: &Turn, l: &Look) -> Option<El> {
     }
     if h.busy {
         return Some(c.child(
-            row().mt(8.0).gap(9.0).center_y().child(super::ring(12.0, l)).child(text("Setting up").font(theme::ROW).color(l.t.mut_)),
+            row().mt(8.0).gap(8.0).center_y().child(super::ring(12.0, l)).child(text("Setting up").font(theme::ROW).color(l.t.mut_)),
         ));
     }
     let go = |key: &str, name: &str, what: &'static str, main: bool| {
@@ -184,7 +184,7 @@ pub fn foot(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let e = &turn.ends;
     let rest = if l.phone { 1.0 } else { 0.0 };
     let small = |key: &str, i: &'static rune::Icon, tip: &str, on: bool| el_button(key, i, tip, on, l);
-    let mut r = row().key("foot").w_full().h(30.0).mt(6.0).ml(-7.0).gap(2.0).center_y();
+    let mut r = row().key("foot").w_full().h(28.0).mt(6.0).ml(-8.0).gap(2.0).center_y();
     let mut acts = row().key("foot-do").gap(2.0).center_y().shrink_by(0.0);
     if !turn.answer.is_empty() {
         let words = turn.answer.clone();
@@ -242,7 +242,7 @@ fn el_button(key: &str, i: &'static rune::Icon, tip: &str, on: bool, l: &Look) -
         .radius(8.0)
         .hover_fill(l.t.hov)
         .help(tip.to_owned())
-        .child(ic(i, 15.0, if on { l.t.ink } else { l.t.mut_ }))
+        .child(ic(i, 16.0, if on { l.t.ink } else { l.t.mut_ }))
 }
 
 /// The line under a prompt that took the task to another agent: who had it before, and what this one was given.
@@ -252,7 +252,7 @@ pub fn went_on(app: &App, turn: &Turn, l: &Look) -> Option<El> {
     let now = app.named(&turn.by.agent, "").0;
     let was = if m.is_empty() { was } else { format!("{was}, {m}") };
     let got = if *short { "a summary of what came before" } else { "everything that came before" };
-    Some(words("went-on", format!("{now} took over from {was}, with {got}."), theme::SMALL, l.t.mut_).mt(10.0))
+    Some(words("went-on", format!("{now} took over from {was}, with {got}."), theme::SMALL, l.t.mut_).mt(8.0))
 }
 
 /// One quiet line before an answer: its agent isn't the one that gave the last.

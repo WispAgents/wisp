@@ -35,7 +35,7 @@ pub fn view(app: &App, l: &Look) -> El {
         "" => "Stopped",
         t => t,
     };
-    let mut top = row().w_full().min_h(34.0).px(20.0).gap(10.0).center_y();
+    let mut top = row().w_full().min_h(32.0).px(20.0).gap(8.0).center_y();
     if busy {
         top = top.child(super::ring(13.0, l));
     }
@@ -63,7 +63,7 @@ pub fn view(app: &App, l: &Look) -> El {
     let mut c = col().key("watch").grow(1.0).min_h(0.0).w_full().gap(8.0).child(top).child(page);
     if let Some(r) = w.get("run").filter(|r| !s(r, "command").is_empty()) {
         let cmd = line(r);
-        let mut run = col().w_full().px(20.0).py(10.0).gap(3.0).child(text("Run it yourself").font(theme::SMALL).color(l.t.mut_)).child(
+        let mut run = col().w_full().px(20.0).py(8.0).gap(4.0).child(text("Run it yourself").font(theme::SMALL).color(l.t.mut_)).child(
             row()
                 .w_full()
                 .gap(8.0)

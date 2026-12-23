@@ -14,14 +14,14 @@ use crate::theme;
 
 /// How wide a picture likes to be, and the room between two.
 const TILE: f32 = 236.0;
-const GAP: f32 = 22.0;
+const GAP: f32 = 20.0;
 /// The widest the page gets.
 const WIDE: f32 = 1100.0;
 /// How many are drawn before you ask for the rest.
 const FIRST: usize = 90;
 
 pub fn view(app: &App, l: &Look) -> El {
-    let pad = if l.phone { 18.0 } else { 32.0 };
+    let pad = if l.phone { 16.0 } else { 24.0 };
     let w = (l.width - l.side - pad * 2.0).min(WIDE);
     let all = app.kept_things().count();
     let mut c = col().w_full().child(top(app, all, l));
@@ -32,7 +32,7 @@ pub fn view(app: &App, l: &Look) -> El {
     } else {
         c = c.child(sieve(app, w, l)).children(groups(app, w, l));
     }
-    let page = c.max_w(w).pt(if l.phone { 10.0 } else { 26.0 }).pb(60.0);
+    let page = c.max_w(w).pt(if l.phone { 8.0 } else { 24.0 }).pb(60.0);
     col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(
         col()
             .key("stuff")
@@ -59,7 +59,7 @@ fn top(app: &App, all: usize, l: &Look) -> El {
     row()
         .w_full()
         .gap(12.0)
-        .mb(18.0)
+        .mb(16.0)
         .child(
             col()
                 .grow(1.0)
@@ -67,7 +67,7 @@ fn top(app: &App, all: usize, l: &Look) -> El {
                 .child(words("line", "My Stuff", theme::TITLE, l.t.ink))
                 .child(words("sub", sub, theme::BODY, l.t.mut_).mt(4.0)),
         )
-        .child(button("stuff-add", "Add", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.add_stuff(tx)))
+        .child(button("stuff-add", "Add", true, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.add_stuff(tx)))
 }
 
 /// The kinds there are, the words looked for, and how it's laid out.
@@ -80,22 +80,22 @@ fn sieve(app: &App, w: f32, l: &Look) -> El {
             .role("tab")
             .checked(on)
             .focusable(true)
-            .px(5.0)
-            .mx(-5.0)
+            .px(4.0)
+            .mx(-4.0)
             .py(8.0)
             .font(if on { theme::ROW_B } else { theme::ROW })
             .color(if on { l.t.ink } else { l.t.mut_ })
             .nowrap()
             .on_press(move |s: &mut App| s.stuff.kind.clone_from(&id))
     };
-    let mut tabs = row().key("kinds").role("tablist").gap(18.0).center_y().child(one("", "All"));
+    let mut tabs = row().key("kinds").role("tablist").gap(16.0).center_y().child(one("", "All"));
     let there = app.kind_counts();
     if there.len() > 1 || !f.kind.is_empty() {
         for (id, many, _) in there {
             tabs = tabs.child(one(id, many));
         }
     }
-    let q = row().h(34.0).px(11.0).gap(9.0).center_y().radius(9.0).fill(l.t.up).child(ic(&icons::SEARCH, 15.0, l.t.mut_)).child(
+    let q = row().h(32.0).px(12.0).gap(8.0).center_y().radius(8.0).fill(l.t.up).child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
         text_input(&f.q, theme::ROW)
             .single_line()
             .key("stuff-q")
@@ -169,7 +169,7 @@ fn groups(app: &App, w: f32, l: &Look) -> Vec<El> {
         }
         let shown = &items[..items.len().min(left)];
         left -= shown.len();
-        out.push(text(name.clone()).key(format!("g-{name}")).font(theme::SMALL_B).color(l.t.mut_).truncate().mt(20.0).mb(10.0));
+        out.push(text(name.clone()).key(format!("g-{name}")).font(theme::SMALL_B).color(l.t.mut_).truncate().mt(20.0).mb(8.0));
         if app.stuff.lines {
             out.extend(shown.iter().map(|it| line(app, it, l)));
             continue;
@@ -221,7 +221,7 @@ fn tile(app: &App, it: &Value, w: f32, l: &Look) -> El {
     let at = menu.clone();
     let title = s(it, "title");
     let h = (w * 0.64).round();
-    let face = el().w(w).h(h).radius(10.0).clip_rounded(10.0).fill(l.t.up).child(picture(app, it, w, h, l)).a11y_hidden();
+    let face = el().w(w).h(h).radius(8.0).clip_rounded(8.0).fill(l.t.up).child(picture(app, it, w, h, l)).a11y_hidden();
     let side = if l.phone { 44.0 } else { 34.0 };
     // on a phone it's always there, so it stands beside the name and not over the picture
     let at_y = if l.phone { h + 1.0 } else { 6.0 };
@@ -237,12 +237,12 @@ fn tile(app: &App, it: &Value, w: f32, l: &Look) -> El {
     let name = row()
         .w_full()
         .pr(if l.phone { side - 8.0 } else { 0.0 })
-        .gap(7.0)
+        .gap(8.0)
         .center_y()
-        .mt(9.0)
+        .mt(8.0)
         .children(has(it, "running").then(|| super::mark(l.t.fin)))
         .child(text(title.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink().truncate())
-        .children(has(it, "starred").then(|| ic(&icons::STAR, 13.0, l.t.mut_)));
+        .children(has(it, "starred").then(|| ic(&icons::STAR, 14.0, l.t.mut_)));
     let open = col()
         .key(format!("thing-{id}"))
         .role("button")
@@ -257,6 +257,28 @@ fn tile(app: &App, it: &Value, w: f32, l: &Look) -> El {
 }
 
 /// What it looks like: itself where it can be shown, else what it's called by.
+/// A video as a picture from it, its length, and the sign that it plays.
+fn still(app: &App, it: &Value, w: f32, h: f32) -> El {
+    let url = app.link.address(&file_of(it));
+    let p = app.films.get(&url).filter(|p| !crate::films::wrong(p));
+    let sign =
+        el().size(44.0, 44.0).radius(22.0).center().fill(rune::Color::BLACK.alpha(0.6)).child(ic(&icons::PLAY, 20.0, rune::Color::WHITE));
+    let long = p.and_then(rune::Player::duration).map(|d| {
+        let say = text(crate::films::time(d)).font(theme::SMALL.features("'tnum' 1")).color(rune::Color::WHITE);
+        row()
+            .absolute(0.0, h - 32.0)
+            .w(w)
+            .px(8.0)
+            .justify_end()
+            .child(row().h(24.0).px(6.0).center_y().radius(6.0).fill(rune::Color::BLACK.alpha(0.6)).child(say))
+    });
+    let mut face = el().key("still").size(w, h).center();
+    if let Some(p) = p {
+        face = face.video(p, SurfaceFit::Fill);
+    }
+    face.child(sign).children(long).on_visible(move |s: &mut App, on, _: &mut rune::Tx| s.still_film(&url, on))
+}
+
 fn picture(app: &App, it: &Value, w: f32, h: f32, l: &Look) -> El {
     let kind = s(it, "kind");
     let shot = match kind {
@@ -264,12 +286,15 @@ fn picture(app: &App, it: &Value, w: f32, h: f32, l: &Look) -> El {
         "app" if has(it, "cover") => Some(cover_of(it)),
         _ => None,
     };
+    if kind == "video" {
+        return still(app, it, w, h);
+    }
     if let Some(key) = shot {
         match app.pics.get(&key) {
             Some(Pic::Here(i)) if i.error().is_none() => {
                 return el().size(w, h).child(el().size(w, h).pixels_fit(i.pixels(), SurfaceFit::Fill)).child(
                     // a white picture has an edge on a white page
-                    el().absolute(0.0, 0.0).size(w, h).radius(10.0).border(1.0, l.t.line),
+                    el().absolute(0.0, 0.0).size(w, h).radius(8.0).border(1.0, l.t.line),
                 );
             }
             Some(Pic::Here(_) | Pic::Gone(_)) => {}
@@ -289,12 +314,11 @@ fn picture(app: &App, it: &Value, w: f32, h: f32, l: &Look) -> El {
         } else {
             text(plain(&open)).font(theme::SMALL).color(l.t.mut_).wrap()
         };
-        return el().size(w, h).px(14.0).pt(12.0).child(t);
+        return el().size(w, h).px(12.0).pt(12.0).child(t);
     }
     let mid = |x: El| el().size(w, h).center().px(16.0).child(x);
     match kind {
         "app" => mid(ic(&icons::APP, 34.0, l.t.mut_)),
-        "video" => mid(ic(&icons::PLAY, 34.0, l.t.mut_)),
         "link" => mid(text(bare(s(it, "url")).to_owned()).font(theme::ROW).color(l.t.mut_).wrap().max_lines(3).align(rune::Align::Center)),
         _ => {
             let e = ending(s(it, "name"));
@@ -331,10 +355,10 @@ fn line(app: &App, it: &Value, l: &Look) -> El {
         .w_full()
         .px(12.0)
         .mx(-12.0)
-        .py(9.0)
-        .gap(13.0)
+        .py(8.0)
+        .gap(12.0)
         .center_y()
-        .radius(10.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .child(ic(icon_of(s(it, "kind")), 17.0, l.t.mut_))
         .child(
@@ -347,10 +371,10 @@ fn line(app: &App, it: &Value, l: &Look) -> El {
                 .min_w(0.0)
                 .child(
                     row()
-                        .gap(7.0)
+                        .gap(8.0)
                         .center_y()
                         .child(text(title.clone()).font(theme::ROW_B).color(l.t.ink).shrink().truncate())
-                        .children(has(it, "starred").then(|| ic(&icons::STAR, 13.0, l.t.mut_))),
+                        .children(has(it, "starred").then(|| ic(&icons::STAR, 14.0, l.t.mut_))),
                 )
                 .child(text(under(app, it)).font(theme::ROW).color(l.t.mut_).truncate())
                 .on_press(move |s: &mut App| s.open_thing(&go)),
@@ -370,7 +394,7 @@ fn empty(l: &Look) -> El {
         .w_full()
         .max_w(520.0)
         .gap(12.0)
-        .pt(14.0)
+        .pt(12.0)
         .child(words("a", "Keep what your agents make.", theme::STRONG, l.t.ink))
         .child(words(
             "b",
@@ -414,10 +438,10 @@ pub fn waits(it: &Value) -> bool {
 /// The app itself, or what stands in its way.
 pub fn run(p: &Pane, l: &Look) -> El {
     let say = |t: &str| {
-        col().key("app-say").grow(1.0).w_full().center().px(30.0).child(text(t.to_owned()).font(theme::BODY).color(l.t.mut_).wrap())
+        col().key("app-say").grow(1.0).w_full().center().px(32.0).child(text(t.to_owned()).font(theme::BODY).color(l.t.mut_).wrap())
     };
     if !p.wrong.is_empty() {
-        return say(&p.wrong).child(button("app-again", "Try again", false, l).mt(14.0).on_press(App::reload_app));
+        return say(&p.wrong).child(button("app-again", "Try again", false, l).mt(12.0).on_press(App::reload_app));
     }
     match &p.web {
         Some(w) => el().key("app-page").grow(1.0).min_h(0.0).w_full().native_view(&w.slot).on_layout(|s: &mut App, _: [f32; 4]| {
@@ -429,7 +453,7 @@ pub fn run(p: &Pane, l: &Look) -> El {
         None => {
             let url = p.url.clone();
             say("It opens in the browser on this computer.")
-                .child(button("app-tab", "Open it", true, l).mt(14.0).on_press(move |s: &mut App| s.visit = Some(url.clone())))
+                .child(button("app-tab", "Open it", true, l).mt(12.0).on_press(move |s: &mut App| s.visit = Some(url.clone())))
         }
     }
 }
@@ -461,8 +485,8 @@ pub fn reader(app: &App, l: &Look) -> El {
     let foot = row()
         .w_full()
         .gap(4.0)
-        .mt(18.0)
-        .ml(-9.0)
+        .mt(16.0)
+        .ml(-8.0)
         .child(does("read-copy", "Copy its text", "copy"))
         .child(does("read-use", "Use in a new task", "use"))
         .child(does("read-edit", "Edit details", "edit"));
@@ -489,7 +513,7 @@ pub fn make(app: &App, l: &Look) -> El {
             theme::ROW,
             l.t.mut_,
         ))
-        .child(el().w_full().px(14.0).py(11.0).radius(10.0).fill(l.t.up).child(super::tall("make-tall", 200.0, field)))
+        .child(el().w_full().px(12.0).py(12.0).radius(8.0).fill(l.t.up).child(super::tall("make-tall", 200.0, field)))
         .child(row().w_full().justify_end().child(button("make-go", "Make it", true, l).on_press(App::make_it)));
     let list = app.got("starters").get("starters").and_then(Value::as_array);
     if let Some(all) = list.filter(|a| !a.is_empty()) {
@@ -499,7 +523,7 @@ pub fn make(app: &App, l: &Look) -> El {
             let b = button(&format!("starter-{id}"), if there { "Open" } else { "Add" }, false, l)
                 .on_press(move |s: &mut App| s.add_starter(&id));
             c = c.child(
-                super::desk::line(s(x, "id"), Some(ic(&icons::APP, 18.0, l.t.mut_)), s(x, "name"), s(x, "description"), vec![b], l)
+                super::desk::line(s(x, "id"), Some(ic(&icons::APP, 20.0, l.t.mut_)), s(x, "name"), s(x, "description"), vec![b], l)
                     .mx(0.0)
                     .px(0.0),
             );

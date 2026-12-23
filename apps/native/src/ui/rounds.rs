@@ -52,7 +52,7 @@ pub fn view(app: &App, l: &Look) -> El {
         return super::desk::card("What it did", 600.0, super::desk::quiet(&say, l), close, l);
     }
     let v = app.got(READ);
-    let mut c = col().key("rounds").w_full().gap(18.0);
+    let mut c = col().key("rounds").w_full().gap(16.0);
     for r in v.get("rounds").and_then(Value::as_array).into_iter().flatten() {
         let n = r.get("round").and_then(Value::as_i64).unwrap_or(0);
         let lines = r.get("lines").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
@@ -65,7 +65,7 @@ pub fn view(app: &App, l: &Look) -> El {
             col()
                 .key(format!("round-{n}"))
                 .w_full()
-                .gap(7.0)
+                .gap(8.0)
                 .child(text(format!("Round {n}")).font(theme::SMALL_B).color(l.t.mut_))
                 .children(lines.collect::<Vec<_>>()),
         );

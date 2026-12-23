@@ -65,14 +65,14 @@ fn file(app: &App, path: &str, lists: &[Option<&Vec<File>>], stacked: bool, l: &
         .label(aloud(path, name, &of, alike))
         .expanded(open)
         .focusable(true)
-        .min_h(if l.phone { 44.0 } else { 36.0 })
-        .px(10.0)
-        .mx(-10.0)
-        .gap(10.0)
+        .min_h(if l.phone { 44.0 } else { 32.0 })
+        .px(12.0)
+        .mx(-12.0)
+        .gap(8.0)
         .center_y()
         .radius(8.0)
         .hover_fill(l.t.up)
-        .child(ic(&icons::CHEV, 13.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
+        .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
         .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink().min_w(0.0).truncate())
         .child(text(dir.to_owned()).font(theme::SMALL).color(l.t.mut_).grow(1.0).min_w(0.0).truncate());
     if alike {
@@ -99,7 +99,7 @@ fn file(app: &App, path: &str, lists: &[Option<&Vec<File>>], stacked: bool, l: &
             lines.children(f.map_or_else(|| vec![says("It left this file as it was", l)], |f| rows(f, l)))
         };
         let cols = shown.into_iter().enumerate().map(one);
-        c = c.child(if stacked { col().gap(10.0) } else { row().gap(12.0).items_start() }.w_full().mt(4.0).mb(14.0).children(cols));
+        c = c.child(if stacked { col().gap(8.0) } else { row().gap(12.0).items_start() }.w_full().mt(4.0).mb(12.0).children(cols));
     }
     c
 }
@@ -150,7 +150,7 @@ fn rows(f: &File, l: &Look) -> Vec<El> {
 }
 
 fn says(what: &str, l: &Look) -> El {
-    el().w_full().px(14.0).py(5.0).child(text(what.to_owned()).font(theme::SMALL).color(l.t.mut_))
+    el().w_full().px(12.0).py(4.0).child(text(what.to_owned()).font(theme::SMALL).color(l.t.mut_))
 }
 
 #[cfg(test)]

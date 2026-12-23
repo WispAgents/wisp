@@ -158,7 +158,7 @@ pub fn view(app: &App, l: &Look) -> El {
             .map(|x| one(s(x, "id").to_owned(), category(x), String::new(), short(n(x, "tokens")))),
     );
     for (name, rows) in sections(c, &cwd) {
-        body = body.child(text(name).key(name).font(theme::SMALL_B).color(l.t.mut_).mt(18.0).mb(2.0));
+        body = body.child(text(name).key(name).font(theme::SMALL_B).color(l.t.mut_).mt(16.0).mb(2.0));
         body = body.children(rows.into_iter().enumerate().map(|(i, (a, b, z))| one(format!("{name}-{i}"), a, b, z)));
     }
     let later = n(c, "deferred");
@@ -167,7 +167,7 @@ pub fn view(app: &App, l: &Look) -> El {
         body = body.child(words("later", say, theme::SMALL, l.t.mut_).mt(16.0));
     }
     let all = whole(c, &cwd);
-    body = body.child(row().w_full().mt(14.0).child(act("copy", "Copy it all", l).ml(-9.0).on_press(
+    body = body.child(row().w_full().mt(12.0).child(act("copy", "Copy it all", l).ml(-8.0).on_press(
         move |s: &mut App, tx: &mut rune::Tx| {
             s.copied(all.clone(), "what it started with", tx);
         },

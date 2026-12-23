@@ -16,7 +16,7 @@ pub fn view(app: &App, l: &Look) -> Option<El> {
         .label("The last tasks")
         .w(w)
         .padding(6.0)
-        .radius(14.0)
+        .radius(12.0)
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .shadow(16.0, 60.0, l.t.shade);
@@ -27,7 +27,7 @@ pub fn view(app: &App, l: &Look) -> Option<El> {
             .role("button")
             .label(s(t, "title").to_owned())
             .w_full()
-            .h(38.0)
+            .h(36.0)
             .px(12.0)
             .gap(12.0)
             .center_y()

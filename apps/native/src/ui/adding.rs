@@ -12,7 +12,7 @@ pub fn view(app: &App, l: &Look) -> El {
     let a = &app.find_dir;
     let busy = a.busy.is_some();
     let input =
-        row().w_full().h(42.0).px(13.0).gap(11.0).center_y().radius(10.0).fill(l.t.up).child(ic(&icons::FOLDER, 16.0, l.t.mut_)).child(
+        row().w_full().h(40.0).px(12.0).gap(12.0).center_y().radius(8.0).fill(l.t.up).child(ic(&icons::FOLDER, 16.0, l.t.mut_)).child(
             text_input(&a.q, theme::BODY)
                 .key("adding")
                 .label("Folder or repo")
@@ -22,7 +22,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .on_edit_opt(|s: &mut App| Some(&mut s.find_dir.q))
                 .on_input_change(|s: &mut App, _: &mut rune::Tx| s.adding_typed()),
         );
-    let mut c = col().w_full().gap(14.0).child(input);
+    let mut c = col().w_full().gap(12.0).child(input);
     if !a.bad.is_empty() {
         c = c.child(words("bad", a.bad.clone(), theme::ROW, l.t.bad));
     }
@@ -34,7 +34,7 @@ pub fn view(app: &App, l: &Look) -> El {
             if o.repo && !repos {
                 repos = true;
                 list =
-                    list.child(text("On GitHub").font(theme::SMALL_B).color(l.t.mut_).px(10.0).pt(if i > 0 { 12.0 } else { 0.0 }).pb(4.0));
+                    list.child(text("On GitHub").font(theme::SMALL_B).color(l.t.mut_).px(12.0).pt(if i > 0 { 12.0 } else { 0.0 }).pb(4.0));
             }
             let what = o.what.clone();
             let mut r = row()
@@ -42,14 +42,14 @@ pub fn view(app: &App, l: &Look) -> El {
                 .role("button")
                 .label(o.name.clone())
                 .w_full()
-                .h(36.0)
+                .h(32.0)
                 .shrink_by(0.0)
-                .px(10.0)
-                .gap(11.0)
+                .px(12.0)
+                .gap(12.0)
                 .center_y()
                 .radius(8.0)
                 .hover_fill(l.t.hov)
-                .child(ic(if o.repo { &icons::BRANCH } else { &icons::FOLDER }, 15.0, l.t.mut_))
+                .child(ic(if o.repo { &icons::BRANCH } else { &icons::FOLDER }, 16.0, l.t.mut_))
                 .child(text(o.name.clone()).font(theme::ROW).color(l.t.ink).max_w(260.0).truncate())
                 .child(text(o.under.clone()).font(theme::SMALL).color(l.t.mut_).grow(1.0).min_w(0.0).truncate());
             if i == a.at {
@@ -62,7 +62,7 @@ pub fn view(app: &App, l: &Look) -> El {
     let mut foot = row().w_full().gap(8.0).center_y();
     if app.is_here_now() {
         foot = foot.child(
-            super::desk::act("choose", "Choose a folder", l).ml(-9.0).on_press(|_: &mut App, tx: &mut rune::Tx| App::choose_folder(tx)),
+            super::desk::act("choose", "Choose a folder", l).ml(-8.0).on_press(|_: &mut App, tx: &mut rune::Tx| App::choose_folder(tx)),
         );
     }
     foot = foot.child(el().grow(1.0));

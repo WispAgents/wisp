@@ -69,18 +69,18 @@ fn step(x: Step, l: &Look) -> El {
         let c = if x.state == "failed" { l.t.bad } else { l.t.mut_ };
         names = names.child(text(x.says).font(theme::SMALL).color(c).wrap().max_lines(2).w_full());
     }
-    let mut open = row().key("open").grow(1.0).min_w(0.0).gap(11.0).items_start().child(state(x.state, l)).child(names);
+    let mut open = row().key("open").grow(1.0).min_w(0.0).gap(12.0).items_start().child(state(x.state, l)).child(names);
     if let Some(t) = x.task {
         open = open.role("button").label(heard).focusable(true).on_press(move |s: &mut App| s.go(Page::Task(t.clone())));
     }
     row()
         .key(x.key)
         .w_full()
-        .px(10.0)
-        .py(7.0)
+        .px(12.0)
+        .py(8.0)
         .gap(8.0)
         .center_y()
-        .radius(10.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .hover_group()
         .child(open)
@@ -191,7 +191,7 @@ impl App {
         let sheet = Sheet::new("Save it as a workflow", "Save", move |a, v| {
             let mut w = spec.clone();
             w["name"] = json!(crate::autos::slug(s(&v, "name")));
-            a.act("workflows.set", w, "Saved. It's under Scheduled", &["flows"]);
+            a.act("workflows.set", w, "Saved. It's under Automations", &["flows"]);
         });
         self.open_sheet(
             sheet.with(
@@ -246,9 +246,9 @@ fn head(key: &str, name: &str, line: &str, end: Vec<El>, l: &Look) -> El {
     row()
         .key(key.to_owned())
         .w_full()
-        .min_h(34.0)
-        .px(10.0)
-        .gap(10.0)
+        .min_h(32.0)
+        .px(12.0)
+        .gap(8.0)
         .center_y()
         .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink().min_w(0.0).truncate())
         .child(text(line.to_owned()).font(theme::SMALL).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
@@ -281,7 +281,7 @@ fn flow(app: &App, on: &str, r: &Value, latest: bool, many: bool, l: &Look) -> E
     if many {
         top = top.on_press(move |s: &mut App| s.toggle_open(&fold));
     }
-    let mut c = col().key(format!("run-{id}")).mx(-10.0).mt(12.0).child(top);
+    let mut c = col().key(format!("run-{id}")).mx(-12.0).mt(12.0).child(top);
     if !open {
         return c;
     }
@@ -297,7 +297,7 @@ fn flow(app: &App, on: &str, r: &Value, latest: bool, many: bool, l: &Look) -> E
         if phases && s(x, "phase") != phase {
             phase = s(x, "phase");
             let p = if phase.is_empty() { "Then" } else { phase };
-            c = c.child(text(p.to_owned()).font(theme::SMALL_B).color(l.t.mut_).px(10.0).pt(10.0).pb(3.0));
+            c = c.child(text(p.to_owned()).font(theme::SMALL_B).color(l.t.mut_).px(12.0).pt(8.0).pb(4.0));
         }
         let runs: Vec<&Value> = steps.iter().copied().filter(|y| s(y, "step") == name).collect();
         let fan = (format!("fan-{id}-{name}"), 0);
@@ -313,7 +313,7 @@ fn flow(app: &App, on: &str, r: &Value, latest: bool, many: bool, l: &Look) -> E
         }
     }
     for n in list(r, "notes").filter_map(Value::as_str) {
-        c = c.child(text(crate::plain::plain(n)).font(theme::SMALL).color(l.t.mut_).wrap().px(10.0).pt(4.0));
+        c = c.child(text(crate::plain::plain(n)).font(theme::SMALL).color(l.t.mut_).wrap().px(12.0).pt(4.0));
     }
     c
 }
@@ -351,11 +351,11 @@ fn fan_line(on: &str, run: &str, fold: &(String, u64), runs: &[&Value], open: bo
     row()
         .key(fold.0.clone())
         .w_full()
-        .px(10.0)
-        .py(7.0)
+        .px(12.0)
+        .py(8.0)
         .gap(8.0)
         .center_y()
-        .radius(10.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .hover_group()
         .child(
@@ -367,7 +367,7 @@ fn fan_line(on: &str, run: &str, fold: &(String, u64), runs: &[&Value], open: bo
                 .focusable(true)
                 .grow(1.0)
                 .min_w(0.0)
-                .gap(11.0)
+                .gap(12.0)
                 .center_y()
                 .child(state(mark, l))
                 .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink().min_w(0.0).truncate())
@@ -429,7 +429,7 @@ fn factory(app: &App, on: &str, f: &Value, l: &Look) -> El {
                 .on_press(move |s: &mut App| s.on(&id).cmd("factory.stop", json!({ "id": id }), For::Said("Stopping".to_owned()))),
         );
     }
-    let mut c = col().key("factory").mx(-10.0).mt(12.0).child(head("factory-top", name, &bits.join(", "), end, l));
+    let mut c = col().key("factory").mx(-12.0).mt(12.0).child(head("factory-top", name, &bits.join(", "), end, l));
     for x in list(f, "stations") {
         // what you stopped isn't what went wrong
         let st = match s(x, "state") {
@@ -478,7 +478,7 @@ fn factory(app: &App, on: &str, f: &Value, l: &Look) -> El {
     }
     let why = s(f, "why");
     if !why.is_empty() && !live && !list(f, "stations").any(|x| !s(x, "why").is_empty() && why.contains(s(x, "why"))) {
-        c = c.child(text(crate::settings::capital(&crate::plain::plain(why))).font(theme::SMALL).color(l.t.mut_).wrap().px(10.0).pt(4.0));
+        c = c.child(text(crate::settings::capital(&crate::plain::plain(why))).font(theme::SMALL).color(l.t.mut_).wrap().px(12.0).pt(4.0));
     }
     c
 }

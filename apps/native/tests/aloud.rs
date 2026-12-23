@@ -46,8 +46,7 @@ fn talk() -> Vec<Row> {
 }
 
 fn pages() -> Vec<Page> {
-    let mut all =
-        vec![Page::Home, Page::New, Page::Task(OPEN.to_owned()), Page::Crew, Page::Scheduled, Page::Later, Page::Settled, Page::Stuff];
+    let mut all = vec![Page::New, Page::Task(OPEN.to_owned()), Page::Crew, Page::Scheduled, Page::Later, Page::Settled, Page::Stuff];
     all.extend(PARTS.iter().flat_map(|g| g.iter()).map(|p| Page::Settings(p.0)));
     all
 }

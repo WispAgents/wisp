@@ -17,28 +17,35 @@ pub fn view(app: &App, l: &Look) -> El {
         .label("Search")
         .w(w)
         .max_h(l.height * 0.7)
-        .radius(14.0)
+        .radius(12.0)
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .shadow(16.0, 60.0, l.t.shade)
         .child(
-            row().w_full().h(54.0).px(18.0).gap(12.0).center_y().child(ic(&icons::SEARCH, 17.0, l.t.mut_)).child(
-                text_input(&f.q, theme::BODY)
-                    .key("find-in")
-                    .py(1.0)
-                    .label("Search")
-                    .placeholder(if f.projects { "Start in which project?" } else { "Search, or say what to do" }, l.t.mut_)
-                    .color(l.t.ink)
-                    .grow(1.0)
-                    .on_edit_opt(|s: &mut App| s.find.as_mut().map(|f| &mut f.q))
-                    .on_input_change(|s: &mut App, _: &mut rune::Tx| s.typed()),
-            ),
+            row()
+                .w_full()
+                .h(52.0)
+                .px(6.0 + 12.0)
+                .gap(12.0)
+                .center_y()
+                .child(el().w(18.0).center().child(ic(&icons::SEARCH, 16.0, l.t.mut_)))
+                .child(
+                    text_input(&f.q, theme::BODY)
+                        .key("find-in")
+                        .py(1.0)
+                        .label("Search")
+                        .placeholder(if f.projects { "Start in which project?" } else { "Search, or say what to do" }, l.t.mut_)
+                        .color(l.t.ink)
+                        .grow(1.0)
+                        .on_edit_opt(|s: &mut App| s.find.as_mut().map(|f| &mut f.q))
+                        .on_input_change(|s: &mut App, _: &mut rune::Tx| s.typed()),
+                ),
         );
     let typed = !f.q.text.trim().is_empty();
     if typed || !f.hits.is_empty() {
         let mut list = col().key("hits").w_full().min_h(0.0).shrink().padding(6.0).scroll(rune::ScrollSpec::default());
         if f.hits.is_empty() {
-            list = list.child(text("Nothing by those words").font(theme::ROW).color(l.t.mut_).px(12.0).py(10.0));
+            list = list.child(text("Nothing by those words").font(theme::ROW).color(l.t.mut_).px(12.0).py(8.0));
         }
         for (i, h) in f.hits.iter().enumerate() {
             let mark = match &h.to {
@@ -46,28 +53,27 @@ pub fn view(app: &App, l: &Look) -> El {
                     || super::mark(l.t.line),
                     |t| {
                         // a settled one has no state to tell
-                        if wisp_view::model::s(t, "state") == "done" { ic(&icons::SETTLED, 13.0, l.t.mut_) } else { dot(t, l) }
+                        if wisp_view::model::s(t, "state") == "done" { ic(&icons::SETTLED, 14.0, l.t.mut_) } else { dot(t, l) }
                     },
                 ),
                 To::Page(Page::Member(id)) => app.member(id).map_or_else(el, |m| super::crew::face(m, 18.0)),
-                To::Page(Page::Settings(_)) => ic(&icons::GEAR, 15.0, l.t.mut_),
-                To::Page(Page::Home) => ic(&icons::HOME, 15.0, l.t.mut_),
-                To::Page(Page::New) => ic(&icons::EDIT, 15.0, l.t.mut_),
-                To::Page(Page::Crew) => ic(&icons::CREW, 15.0, l.t.mut_),
-                To::Page(Page::Scheduled) => ic(&icons::CLOCK, 15.0, l.t.mut_),
-                To::Page(Page::Later) => ic(&icons::LATER, 15.0, l.t.mut_),
-                To::Page(Page::Settled) => ic(&icons::SETTLED, 15.0, l.t.mut_),
-                To::Page(Page::Stuff) | To::Thing(_) => ic(&icons::STUFF, 15.0, l.t.mut_),
-                To::Recipe(_) | To::Flow(_) | To::Trigger(_) | To::Factory(_) => ic(&icons::PLAY, 15.0, l.t.mut_),
-                To::Project(_) => ic(&icons::FOLDER, 15.0, l.t.mut_),
-                _ => ic(&icons::CHEV, 13.0, l.t.mut_),
+                To::Page(Page::Settings(_)) => ic(&icons::GEAR, 16.0, l.t.mut_),
+                To::Page(Page::New) => ic(&icons::EDIT, 16.0, l.t.mut_),
+                To::Page(Page::Crew) => ic(&icons::CREW, 16.0, l.t.mut_),
+                To::Page(Page::Scheduled) => ic(&icons::CLOCK, 16.0, l.t.mut_),
+                To::Page(Page::Later) => ic(&icons::LATER, 16.0, l.t.mut_),
+                To::Page(Page::Settled) => ic(&icons::SETTLED, 16.0, l.t.mut_),
+                To::Page(Page::Stuff) | To::Thing(_) => ic(&icons::STUFF, 16.0, l.t.mut_),
+                To::Recipe(_) | To::Flow(_) | To::Trigger(_) | To::Factory(_) => ic(&icons::PLAY, 16.0, l.t.mut_),
+                To::Project(_) => ic(&icons::FOLDER, 16.0, l.t.mut_),
+                _ => ic(&icons::CHEV, 14.0, l.t.mut_),
             };
             let mut r = row()
                 .key(format!("hit-{i}"))
                 .role("button")
                 .label(if h.under.is_empty() { h.title.clone() } else { format!("{}, {}", h.title, h.under) })
                 .w_full()
-                .h(38.0)
+                .h(36.0)
                 .px(12.0)
                 .gap(12.0)
                 .center_y()

@@ -28,7 +28,7 @@ pub fn view(app: &App, l: &Look) -> Option<El> {
         .h(44.0)
         .gap(4.0)
         .center_y()
-        .child(ic(&icons::SEARCH, 15.0, l.t.mut_))
+        .child(ic(&icons::SEARCH, 16.0, l.t.mut_))
         .child(
             text_input(&x.q, theme::ROW)
                 .key("seek-in")
@@ -47,7 +47,7 @@ pub fn view(app: &App, l: &Look) -> Option<El> {
         .child(icon_button("seek-end", &icons::X, "Close", l).help("Close").on_press(App::end_seek));
     let c = col().key("seek").w_full().max_w(l.col).child(bar).children(line.map(|t| {
         // it's in what a step ran or printed, which is folded away: the line itself says where
-        row().w_full().pl(23.0).pb(8.0).child(text(t.to_owned()).key("seek-line").font(theme::CODE).color(l.t.mut_).truncate())
+        row().w_full().pl(24.0).pb(8.0).child(text(t.to_owned()).key("seek-line").font(theme::CODE).color(l.t.mut_).truncate())
     }));
     Some(
         col()

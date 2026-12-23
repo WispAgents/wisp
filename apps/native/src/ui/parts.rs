@@ -24,7 +24,7 @@ pub fn view(app: &App, p: Part, l: &Look) -> Vec<El> {
         Part::Connectors => super::connect::view(app, l),
         Part::Messages => super::messages::view(app, l),
         Part::Plugins => super::plugins::view(app, l),
-        Part::Privacy => vec![super::plugins::sends(app, l).mt(14.0)],
+        Part::Privacy => vec![super::plugins::sends(app, l).mt(12.0)],
         Part::Setup => super::setup::view(app, l),
         Part::Keys => keys(app, l),
         Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls => Vec::new(),
@@ -151,8 +151,8 @@ fn keys(app: &App, l: &Look) -> Vec<El> {
             .label(format!("{}, {}. Change the key", k.name, if taking { "Press a key".to_owned() } else { shown(now) }))
             .focusable(true)
             .min_w(38.0)
-            .h(30.0)
-            .px(11.0)
+            .h(28.0)
+            .px(12.0)
             .center()
             .radius(8.0)
             .fill(if taking { l.t.ink } else { l.t.up })
@@ -168,19 +168,19 @@ fn keys(app: &App, l: &Look) -> Vec<El> {
         if now != k.key {
             right = right.child(super::desk::act("back", "Undo", l).on_press(|s: &mut App| s.bind(k.id, k.key)));
         }
-        setting(k.id, k.name, "", right.child(cap), l).min_h(44.0).py(5.0)
+        setting(k.id, k.name, "", right.child(cap), l).min_h(44.0).py(4.0)
     };
     let fixed = FIXED.iter().map(|(name, key)| {
         row()
             .key((*name).to_owned())
             .w_full()
-            .h(36.0)
+            .h(32.0)
             .center_y()
             .child(text(*name).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
             .child(note(key, l))
     });
     vec![
-        part("Anywhere", Vec::new(), KNOWN.iter().filter(|k| !k.task).map(one).collect(), l).mt(14.0),
+        part("Anywhere", Vec::new(), KNOWN.iter().filter(|k| !k.task).map(one).collect(), l).mt(12.0),
         part("With a task open", Vec::new(), KNOWN.iter().filter(|k| k.task).map(one).collect(), l),
         part("Always the same", Vec::new(), fixed.collect(), l),
     ]
@@ -211,7 +211,7 @@ fn general(app: &App, l: &Look) -> Vec<El> {
         s.keep();
     });
     let mut rows = vec![
-        setting("look", "Look", "", theme_row, l).mt(10.0),
+        setting("look", "Look", "", theme_row, l).mt(8.0),
         setting("size", "Text size", "\u{2318}+ and \u{2318}\u{2212} change it anywhere", size, l),
         setting("spells", "Check spelling", "As you write. A right click on a word offers others", spells, l),
     ];
@@ -267,7 +267,7 @@ fn updates(app: &App, l: &Look) -> Vec<El> {
     let lines = std::iter::once(setting("version", "wisp", &says, update, l))
         .chain(super::settings::line_of(app, "update.updateChannel", l))
         .collect();
-    let whose = super::hand(76.0).mb(26.0);
+    let whose = super::hand(76.0).mb(24.0);
     vec![
         whose,
         part("Updates", Vec::new(), lines, l),

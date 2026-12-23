@@ -49,11 +49,12 @@ pub struct Hit {
     pub under: String,
 }
 
-const PLACES: [(&str, Page); 8] = [
+const PLACES: [(&str, Page); 9] = [
     ("New task", Page::New),
-    ("Home", Page::Home),
     ("Crew", Page::Crew),
-    ("Scheduled", Page::Scheduled),
+    ("Automations", Page::Scheduled),
+    ("Recipes", Page::Scheduled),
+    ("Workflows", Page::Scheduled),
     ("For later", Page::Later),
     ("My Stuff", Page::Stuff),
     ("Settled", Page::Settled),

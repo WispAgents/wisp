@@ -50,7 +50,7 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
             .label(format!("Written in {title}"))
             .focusable(true)
             .w_full()
-            .h(36.0)
+            .h(32.0)
             .px(20.0)
             .gap(6.0)
             .center_y()
@@ -125,7 +125,7 @@ pub fn finder(app: &App, l: &Look) -> El {
         } else {
             "Nothing by that name"
         };
-        c = c.child(text(say).font(theme::ROW).color(l.t.mut_).px(10.0).py(8.0));
+        c = c.child(text(say).font(theme::ROW).color(l.t.mut_).px(12.0).py(8.0));
     }
     for (i, (path, line, say)) in hits.iter().enumerate() {
         let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
@@ -137,10 +137,10 @@ pub fn finder(app: &App, l: &Look) -> El {
                 .role("option")
                 .label(path.clone())
                 .w_full()
-                .h(34.0)
+                .h(32.0)
                 .shrink_by(0.0)
-                .px(10.0)
-                .gap(10.0)
+                .px(12.0)
+                .gap(8.0)
                 .center_y()
                 .radius(8.0)
                 .fill(if i == app.hit { l.t.up } else { rune::Color::TRANSPARENT })
@@ -151,7 +151,7 @@ pub fn finder(app: &App, l: &Look) -> El {
         );
     }
     let find =
-        row().w_full().h(38.0).px(12.0).gap(10.0).center_y().radius(9.0).fill(l.t.up).child(ic(&icons::SEARCH, 15.0, l.t.mut_)).child(
+        row().w_full().h(36.0).px(12.0).gap(8.0).center_y().radius(8.0).fill(l.t.up).child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
             text_input(q, theme::ROW)
                 .single_line()
                 .key("files-q")
@@ -169,6 +169,6 @@ pub fn finder(app: &App, l: &Look) -> El {
     }
     let list = col().key("files-list").w_full().h(tall).scroll(rune::ScrollSpec::default()).child(c);
     let title = uses.map_or_else(|| "Open a file".to_owned(), |x| format!("Where {x} is used"));
-    let inner = col().w_full().gap(10.0).child(find).children(super::lens::swap(app, l)).child(list);
+    let inner = col().w_full().gap(8.0).child(find).children(super::lens::swap(app, l)).child(list);
     card(&title, 580.0, inner, |s| s.card = None, l)
 }

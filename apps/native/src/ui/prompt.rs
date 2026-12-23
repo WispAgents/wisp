@@ -71,7 +71,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let bar = row()
         .key("bar")
         .w_full()
-        .h(36.0)
+        .h(32.0)
         .gap(4.0)
         .center_y()
         .child(plus(l))
@@ -79,25 +79,24 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         .child(picker("pick-mode", (&icons::SHIELD, t.mut_), mode_name(&mode).to_owned(), mode_named, Pop::Mode, l))
         .child(el().grow(1.0));
     // where it's done stands over the box: a task's own page names its project, and its computer when that's another one
-    let at = row().key("where").w_full().h(34.0).px(8.0).gap(4.0).center_y();
+    let at = row().key("where").w_full().px(8.0).pb(4.0).gap(4.0).center_y();
     let at = match id {
         None => {
             let p = if app.pick.project.is_empty() { "No project".to_owned() } else { project };
             let i = if app.place == Place::Here { &icons::PC } else { &icons::CLOUD };
-            Some(at.child(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l)).child(picker(
-                "pick-place",
-                (i, t.mut_),
-                place,
-                true,
-                Pop::Place,
-                l,
-            )))
+            Some(
+                at.child(low(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l), l))
+                    .child(low(picker("pick-place", (i, t.mut_), place, true, Pop::Place, l), l)),
+            )
         }
         Some(id) => {
             let to = app.goes_on(id);
             let i = if to == Place::Here { &icons::PC } else { &icons::CLOUD };
             let name = if app.crosses(id) { format!("Continues on {}", said_inside(&app.name_of(&to))) } else { place };
-            let c = at.child(picker("pick-place", (i, t.mut_), name, true, Pop::Place, l)).child(el().grow(1.0));
+            // "This computer" is the usual one: with little room its mark says it
+            let named = !l.phone || to != Place::Here;
+            let place = picker("pick-place", (i, t.mut_), name, named, Pop::Place, l);
+            let c = beside_it(app, id, vec![low(place, l).shrink_by(0.0)], l).child(el().grow(1.0));
             // while it works: into what it's doing now, or after it
             Some(if working && !asked && !app.crosses(id) { c.child(steers(app, id, l)) } else { c })
         }
@@ -123,6 +122,15 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, l)))
 }
 
+/// The line over a task's box: where it's done, its pull request and its helpers, each in a word.
+pub fn beside_it(app: &App, id: &str, first: Vec<El>, l: &Look) -> El {
+    let r = row().key("where").w_full().min_w(0.0).pb(4.0).px(if first.is_empty() { 0.0 } else { 8.0 }).gap(4.0).center_y();
+    // the computer, the numbers and Steer or Queue come first: what's left is for how it stands, whole or not at all
+    let left = if l.phone { 0.0 } else { box_room(app, Some(id), l) - 480.0 };
+    let ship = app.task(id).map_or_default(|t| super::work::ship_chip(app, id, t, left, l));
+    r.children(first).children(ship).children(super::work::helpers_chip(app, id, left > 160.0, l))
+}
+
 /// What you sent, while the wisp takes its time to answer.
 fn on_way(app: &App, l: &Look) -> Vec<El> {
     let late = |x: &&crate::launch::OnWay| x.key == app.draft_key() && crate::state::now_ms() - x.at >= crate::launch::MOMENT;
@@ -130,7 +138,7 @@ fn on_way(app: &App, l: &Look) -> Vec<El> {
 }
 
 fn going(i: usize, said: &str, l: &Look) -> El {
-    let line = row().key(format!("on-way-{i}")).w_full().h(40.0).px(16.0).gap(10.0).center_y().child(super::ring(13.0, l));
+    let line = row().key(format!("on-way-{i}")).w_full().h(40.0).px(16.0).gap(8.0).center_y().child(super::ring(13.0, l));
     line.child(text("Sending").font(theme::ROW_B).color(l.t.ink).shrink_by(0.0))
         .child(text(said.to_owned()).font(theme::ROW).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
 }
@@ -269,7 +277,7 @@ fn steers(app: &App, id: &str, l: &Look) -> El {
             .checked(on)
             .focusable(true)
             .h(if l.phone { 40.0 } else { 28.0 })
-            .px(9.0)
+            .px(8.0)
             .center_y()
             .radius(8.0)
             .fill(if on { l.t.hov } else { rune::Color::TRANSPARENT })
@@ -297,15 +305,15 @@ fn send_button(stop: bool, empty: bool, l: &Look) -> El {
         .role("button")
         .label(if stop { "Stop" } else { "Send" })
         .focusable(true)
-        .size(34.0, 34.0)
-        .radius(17.0)
+        .size(32.0, 32.0)
+        .radius(16.0)
         .center()
         .fill(if empty && !stop { t.line } else { own.0 })
-        .child(ic(if stop { &icons::STOP } else { &icons::UP }, 17.0, if empty && !stop { t.mut_ } else { own.1 }))
+        .child(ic(if stop { &icons::STOP } else { &icons::UP }, 16.0, if empty && !stop { t.mut_ } else { own.1 }))
 }
 
 pub fn dock(l: &Look) -> El {
-    col().w_full().max_w(l.col + 48.0).px(if l.phone { 12.0 } else { 24.0 }).pb(if l.phone { 10.0 + l.bottom } else { 20.0 })
+    col().w_full().max_w(l.col + 48.0).px(if l.phone { 12.0 } else { 24.0 }).pb(if l.phone { 8.0 + l.bottom } else { 16.0 })
 }
 
 /// The box itself: what you type, what goes with it, and the bar.
@@ -316,15 +324,14 @@ fn inside(app: &App, field: Option<El>, bar: El, l: &Look) -> El {
         .w_full()
         .pt(12.0)
         .pb(8.0)
-        .pl(16.0)
-        .pr(10.0)
-        .gap(8.0)
+        .px(8.0)
+        .gap(4.0)
         .radius(16.0)
         .fill(t.up)
         .border(1.0, t.line)
         .shadow(6.0, 24.0, t.shade)
-        .children(field)
-        .children(with_it(app, l))
+        .children(field.map(|f| row().w_full().px(8.0).child(f)))
+        .children(with_it(app, l).into_iter().map(|x| row().w_full().px(8.0).child(x)))
         .child(bar)
 }
 
@@ -343,7 +350,7 @@ pub fn small(app: &App, id: &str, l: &Look) -> El {
         .pl(16.0)
         .pr(8.0)
         .py(8.0)
-        .radius(14.0)
+        .radius(12.0)
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .child(
@@ -374,9 +381,7 @@ pub fn small(app: &App, id: &str, l: &Look) -> El {
 }
 
 fn plus(l: &Look) -> El {
-    icon_button("plus", &icons::PLUS, "Add files, a goal, helpers", l)
-        .ml(-7.0)
-        .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Plus, tx))
+    icon_button("plus", &icons::PLUS, "Add files, a goal, helpers", l).on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Plus, tx))
 }
 
 /// A member's box: the job is theirs, on the agent and in the project they always work with.
@@ -386,16 +391,16 @@ fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
     let Some(field) = field(app, &hint, l) else { return el() };
     let (agent, model) = app.named(s(m, "agent"), s(m, "model"));
     let fixed = |i: (&'static Icon, rune::Color), w: String| {
-        row().h(32.0).px(8.0).gap(7.0).center_y().child(ic(i.0, 16.0, i.1)).child(text(w).font(theme::ROW).color(l.t.mut_).truncate())
+        row().h(32.0).px(8.0).gap(8.0).center_y().child(ic(i.0, 16.0, i.1)).child(text(w).font(theme::ROW).color(l.t.mut_).truncate())
     };
     let logo = crate::logos::of(s(m, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
     let bar = row()
         .key("bar")
         .w_full()
-        .h(36.0)
+        .h(32.0)
         .gap(4.0)
         .center_y()
-        .child(icon_button("attach", &icons::CLIP, "Attach files", l).ml(-7.0).on_press(|_: &mut App, tx: &mut rune::Tx| pick_files(tx)))
+        .child(icon_button("attach", &icons::CLIP, "Attach files", l).on_press(|_: &mut App, tx: &mut rune::Tx| pick_files(tx)))
         .child(fixed(logo, if model.is_empty() { agent } else { format!("{agent}, {model}") }))
         .child(fixed((&icons::SHIELD, l.t.mut_), mode_name(s(m, "mode")).to_owned()))
         .child(el().grow(1.0))
@@ -415,7 +420,7 @@ fn part(key: &str, i: &'static Icon, name: &str, what: El, off: impl Fn(&mut App
         .key(format!("part-{key}"))
         .w_full()
         .min_h(28.0)
-        .gap(9.0)
+        .gap(8.0)
         .center_y()
         .child(ic(i, 16.0, l.t.mut_))
         .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink_by(0.0).max_w(if l.phone { 120.0 } else { 260.0 }).truncate())
@@ -438,10 +443,10 @@ fn files(app: &App, l: &Look) -> Option<El> {
         r = r.child(
             row()
                 .key(format!("file-{n}"))
-                .h(30.0)
-                .pl(10.0)
+                .h(28.0)
+                .pl(12.0)
                 .pr(4.0)
-                .gap(7.0)
+                .gap(8.0)
                 .center_y()
                 .radius(8.0)
                 .fill(t.hov)
@@ -452,7 +457,7 @@ fn files(app: &App, l: &Look) -> Option<El> {
                         .role("button")
                         .label(format!("Remove {}", f.name))
                         .focusable(true)
-                        .size(22.0, 22.0)
+                        .size(24.0, 24.0)
                         .center()
                         .child(ic(&icons::X, 12.0, t.mut_))
                         .on_press(move |s: &mut App| s.detach(n)),
@@ -550,7 +555,7 @@ fn faces(app: &App, l: &[(String, String)], look: &Look) -> El {
         let (agent, model) = app.named(a, m);
         let logo = crate::logos::of(a, t).unwrap_or((&icons::CREW, t.mut_));
         let name = if model.is_empty() || model == "Default" { agent } else { model };
-        r = r.child(row().gap(6.0).center_y().child(ic(logo.0, 15.0, logo.1)).child(text(name).font(theme::ROW).color(t.mut_).truncate()));
+        r = r.child(row().gap(6.0).center_y().child(ic(logo.0, 16.0, logo.1)).child(text(name).font(theme::ROW).color(t.mut_).truncate()));
     }
     r
 }
@@ -571,15 +576,20 @@ fn picker(key: &'static str, i: (&'static Icon, rune::Color), label: String, nam
         .focusable(true)
         .h(if l.phone { 40.0 } else { 32.0 })
         .px(8.0)
-        .gap(7.0)
+        .gap(8.0)
         .center_y()
         .radius(8.0)
         .shrink()
         .min_w(0.0)
         .hover_fill(l.t.hov)
-        .child(ic(i.0, if named { 16.0 } else { 19.0 }, i.1))
+        .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(ic(i.0, 16.0, i.1)))
         .on_press(move |s: &mut App, tx: &mut rune::Tx| s.open_pop(pop, tx));
     if named { r.child(text(label).font(theme::ROW).color(l.t.mut_).truncate()) } else { r.w(44.0).justify_center() }
+}
+
+/// As it stands in the line over the box: that line is the lower one.
+fn low(e: El, l: &Look) -> El {
+    if l.phone { e } else { e.h(28.0) }
 }
 
 /// The levels as people say them.
@@ -604,15 +614,15 @@ pub fn option(key: &str, name: &str, says: Option<&str>, picked: bool, l: &Look)
         .label(says.map_or_else(|| name.to_owned(), |x| format!("{name}. {x}")))
         .focusable(true)
         .w_full()
-        .px(10.0)
-        .py(if l.phone { 12.0 } else { 7.0 })
-        .gap(10.0)
+        .px(12.0)
+        .py(if l.phone { 12.0 } else { 8.0 })
+        .gap(8.0)
         .center_y()
-        .radius(7.0)
+        .radius(8.0)
         .hover_fill(l.t.hov)
         .child(w);
     if picked {
-        r = r.child(ic(&icons::CHECK, 15.0, l.t.fin));
+        r = r.child(ic(&icons::CHECK, 16.0, l.t.fin));
     }
     r
 }
@@ -620,5 +630,5 @@ pub fn option(key: &str, name: &str, says: Option<&str>, picked: bool, l: &Look)
 /// The page header's way out of a task.
 #[must_use]
 pub fn back(l: &Look) -> El {
-    icon_button("back", &icons::BACK, "Back to Home", l).on_press(|s: &mut App| s.go(Page::Home))
+    icon_button("back", &icons::BACK, "Back", l).on_press(|s: &mut App| s.go(Page::New))
 }

@@ -17,7 +17,7 @@ const LOAD: [&str; 1] = ["load"];
 const DAY: i64 = 86_400_000;
 
 fn head(name: &str, l: &Look) -> El {
-    text(name.to_owned()).key(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).mt(22.0).mb(2.0)
+    text(name.to_owned()).key(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).mt(20.0).mb(2.0)
 }
 
 /// What the day's history comes to: memory in use per slice (0 to 1, none where nothing was read) and whether
@@ -242,7 +242,7 @@ fn gauge(name: &str, says: &str, used: f32, l: &Look) -> El {
         .grow(1.0)
         .flex_basis(0.0)
         .min_w(150.0)
-        .gap(7.0)
+        .gap(8.0)
         .child(
             row().w_full().gap(8.0).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).nowrap().grow(1.0)).child(note(says, l)),
         )
@@ -259,7 +259,7 @@ pub fn view(app: &App, l: &Look) -> El {
     let v = app.got("load");
     let name = "This computer".to_owned();
     if let Some(say) = app.unread("load") {
-        return part(&name, Vec::new(), vec![quiet(&say, l)], l).mt(14.0);
+        return part(&name, Vec::new(), vec![quiet(&say, l)], l).mt(12.0);
     }
     let at = |p: &str| v.pointer(p).and_then(Value::as_f64).unwrap_or(0.0);
     let (free, total) = (at("/disk/free"), at("/disk/total").max(1.0));
@@ -288,8 +288,8 @@ pub fn view(app: &App, l: &Look) -> El {
             .key("gauges")
             .w_full()
             .flex_wrap()
-            .gap(26.0)
-            .py(10.0)
+            .gap(24.0)
+            .py(8.0)
             .child(gauge("Memory", &format!("{mem:.0}% of {}", size(at("/mem/total"))), part_of(mem / 100.0), l))
             .child(gauge("Processor", &format!("{:.0}%", at("/cpu/pct").min(100.0)), part_of(at("/cpu/pct") / 100.0), l))
             .child(gauge("Disk", &format!("{} free", size(free)), part_of(1.0 - free / total), l)),
@@ -304,10 +304,10 @@ pub fn view(app: &App, l: &Look) -> El {
             row()
                 .key("left-head")
                 .w_full()
-                .mt(18.0)
+                .mt(16.0)
                 .center_y()
                 .child(text("Still running after their task ended").font(theme::SMALL_B).color(l.t.mut_).grow(1.0))
-                .child(act("stop-all", "Stop all", l).mr(-9.0).on_press(move |s: &mut App| {
+                .child(act("stop-all", "Stop all", l).mr(-8.0).on_press(move |s: &mut App| {
                     let pids = all.clone();
                     s.sure(
                         &format!("Stop {}?", many(pids.len(), "process", "processes")),
@@ -332,7 +332,7 @@ pub fn view(app: &App, l: &Look) -> El {
         rows.push(head("Space it can give back", l));
         rows.extend(give);
     }
-    part(&name, vec![pause.mr(-9.0)], rows, l).mt(14.0)
+    part(&name, vec![pause.mr(-8.0)], rows, l).mt(12.0)
 }
 
 fn group(app: &App, g: &Value, l: &Look) -> El {

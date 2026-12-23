@@ -10,11 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - **The desktop app is a new one**, on macOS, Windows and Linux (ADR-0227). An installed wisp updates onto it, with
-  your tasks and settings where they were. It's drawn on the GPU with [Rune](https://github.com/anomalyco/rune), not in a webview: Home says what needs you,
+  your tasks and settings where they were. It's drawn on the GPU with [Rune](https://github.com/anomalyco/rune), not in a webview: New task says what needs you,
   a task reads as prose, and *Settle* and *For later* take a task off the list. With 5,000 tasks, a key you type is on
   screen in under 2 ms and a 200-turn task opens in under 10 ms. The desktop app does what the browser does: review and
   merge, preview and Design mode, the shell, notes, crew, triggers, workflows, factories, My Stuff and its apps, sharing,
-  dictation, other computers and sandboxes, and every setting. Videos play in their place in an answer, and many
+  dictation, other computers and sandboxes, and every setting. Videos play in their place in an answer and in My
+  Stuff, where each shows a picture from it, and many
   helpers, failed steps or queued messages are one line until you open them. Over the box, a working task lets you
   choose *Steer* or *Queue* for each message, and any task can go on, on another computer, with the files you add. A
   task says how full its context is and what it used, helpers and models apart, and a link in an answer opens the task or

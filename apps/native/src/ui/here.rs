@@ -21,16 +21,16 @@ pub fn view(app: &App, l: &Look) -> El {
         .w_full()
         .max_w(460.0)
         .px(24.0)
-        .child(super::hand(64.0).mb(18.0))
+        .child(super::hand(64.0).mb(16.0))
         .child(words("line", line, theme::TITLE, l.t.ink))
         .child(words("sub", sub, theme::BODY, l.t.mut_).mt(6.0));
     if let Stage::Gone(why) = &app.here.stage {
         if why.contains("isn't installed") {
             c = c.child(
-                col().mt(18.0).gap(8.0).child(words("how", "Install it from a terminal, then try again:", theme::ROW, l.t.mut_)).child(
-                    el().px(14.0)
-                        .py(10.0)
-                        .radius(10.0)
+                col().mt(16.0).gap(8.0).child(words("how", "Install it from a terminal, then try again:", theme::ROW, l.t.mut_)).child(
+                    el().px(12.0)
+                        .py(8.0)
+                        .radius(8.0)
                         .fill(l.t.up)
                         .child(text("npm install -g wisp-agents").font(theme::CODE).color(l.t.ink).selectable(true)),
                 ),
@@ -38,7 +38,7 @@ pub fn view(app: &App, l: &Look) -> El {
         }
         c = c
             .child(row().mt(20.0).child(button("again", "Try again", true, l).on_press(|s: &mut App| s.look_here())))
-            .child(words("else", "Or a wisp on another computer", theme::SMALL_B, l.t.mut_).mt(34.0))
+            .child(words("else", "Or a wisp on another computer", theme::SMALL_B, l.t.mut_).mt(32.0))
             .child(field(app, l).mt(8.0));
     }
     col().w_full().h_full().center().child(c)

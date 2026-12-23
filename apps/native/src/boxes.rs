@@ -135,7 +135,7 @@ impl App {
         self.rows.remove(&(TOPIC.to_owned(), "sandbox.launch".to_owned(), id.to_owned()));
         self.act("sandbox.dismiss", json!({ "id": id }), "", &AGAIN);
         if self.page == Page::Launch(id.to_owned()) {
-            self.go(Page::Home);
+            self.go(Page::New);
         }
     }
 

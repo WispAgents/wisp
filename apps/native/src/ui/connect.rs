@@ -191,11 +191,11 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     } else {
         mine.iter().map(|c| connector(c, l)).collect()
     };
-    let mut out = vec![part("For every agent", vec![add], rows, l).mt(14.0)];
+    let mut out = vec![part("For every agent", vec![add], rows, l).mt(12.0)];
     let found = all("found");
     if !found.is_empty() {
         let names: Vec<String> = found.iter().map(|f| s(f, "name").to_owned()).collect();
-        let every = act("take-all", "Add all", l).mr(-9.0).on_press(move |s: &mut App| {
+        let every = act("take-all", "Add all", l).mr(-8.0).on_press(move |s: &mut App| {
             s.act("connectors.import", json!({ "names": names }), "Added", &AGAIN);
         });
         out.push(part("Your agents already have these", vec![every], found.into_iter().map(|f| there(f, l)).collect(), l));
@@ -256,7 +256,7 @@ fn connector(c: &Value, l: &Look) -> El {
             .collect::<Vec<_>>()
             .join(" ")
     };
-    let mut right = vec![row().gap(7.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(color)).child(note(&word, l))];
+    let mut right = vec![row().gap(8.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(color)).child(note(&word, l))];
     if auth && on {
         let me = id.clone();
         right.push(button("in", "Sign in", true, l).on_press(move |s: &mut App| s.connector_in(&me)));
@@ -351,7 +351,7 @@ fn secrets(app: &App, l: &Look) -> El {
             "failing" => ("Not answering", l.t.bad),
             _ => ("Not signed in", l.t.ask),
         };
-        let mut right = vec![row().gap(7.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(c)).child(note(word, l))];
+        let mut right = vec![row().gap(8.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(c)).child(note(word, l))];
         let url = s(p, "installUrl").to_owned();
         if !url.is_empty() && word == "Not installed" {
             right.push(act("get", "Get it", l).on_press(move |_: &mut App, tx: &mut rune::Tx| {

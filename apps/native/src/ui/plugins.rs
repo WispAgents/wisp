@@ -87,9 +87,9 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     let ask = col()
         .key("cast")
         .w_full()
-        .mt(14.0)
-        .padding(14.0)
-        .gap(10.0)
+        .mt(12.0)
+        .padding(12.0)
+        .gap(8.0)
         .radius(12.0)
         .fill(l.t.up)
         .child(super::tall(
@@ -97,7 +97,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
             160.0,
             text_input(e, theme::BODY)
                 .wrap()
-                .min_h(46.0)
+                .min_h(44.0)
                 .key("cast-in")
                 .label("What should wisp do?")
                 .placeholder("What should wisp do that it doesn't? An agent writes it as a plugin", l.t.mut_)
@@ -110,7 +110,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     let mut out = vec![ask];
     if !some {
         out.push(col().key("ideas").w_full().mt(6.0).children(IDEAS.iter().enumerate().map(|(i, x)| {
-            act(&format!("idea-{i}"), x, l).ml(5.0).self_start().max_w(700.0).truncate().on_press(move |s: &mut App| {
+            act(&format!("idea-{i}"), x, l).ml(4.0).self_start().max_w(700.0).truncate().on_press(move |s: &mut App| {
                 s.typing.insert("cast".to_owned(), rune::TextEdit::new(*x));
             })
         })));
@@ -148,7 +148,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     out.push(part("Yours", acts, rows, l));
     let off = built.iter().filter(|p| p.get("enabled") != Some(&Value::Bool(true))).count();
     let open = app.whole;
-    let show = act("built", if open { "Hide them" } else { "Show them" }, l).mr(-9.0).on_press(|s: &mut App| s.whole = !s.whole);
+    let show = act("built", if open { "Hide them" } else { "Show them" }, l).mr(-8.0).on_press(|s: &mut App| s.whole = !s.whole);
     let rows = if open {
         built.into_iter().map(|p| builtin(p, l)).collect()
     } else {

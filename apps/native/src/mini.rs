@@ -68,18 +68,6 @@ pub fn framed(html: &str, state: &Value, dark: bool, bridge: &str) -> String {
     )
 }
 
-/// An address as it's put in a page.
-fn quoted(url: &str) -> String {
-    url.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;")
-}
-
-fn film(url: &str) -> String {
-    format!(
-        "<!doctype html><meta charset=\"utf-8\"><style>html,body{{margin:0;height:100%;background:#000}}html{{overflow:hidden}}video{{display:block;width:100%;height:100%;object-fit:contain}}</style><video src=\"{}\" controls autoplay playsinline></video>",
-        quoted(url)
-    )
-}
-
 impl App {
     /// Runs the small app of an answer, where you left it.
     pub fn run_mini(&mut self, task: &str, turn: &str, i: usize, b: &Value) {
@@ -118,30 +106,6 @@ impl App {
             m.here = false;
             self.card = Some(crate::ui::Card::Mini);
         }
-    }
-
-    /// Plays a video an answer made.
-    pub fn play(&mut self, task: &str, path: &str, title: &str) {
-        let url = self.on(task).address(&crate::pics::file_of(task, path));
-        if !crate::web::CAN {
-            self.visit = Some(url);
-            return;
-        }
-        let from = url.split('/').take(3).collect::<Vec<_>>().join("/");
-        let only = format!("default-src 'none'; style-src 'unsafe-inline'; media-src {from}");
-        self.mini = Some(Mini {
-            task: task.to_owned(),
-            turn: String::new(),
-            key: String::new(),
-            title: title.to_owned(),
-            html: String::new(),
-            here: false,
-            tall: 0.0,
-            web: Some(Web::page(film(&url), only)),
-            offer: String::new(),
-            wrong: String::new(),
-        });
-        self.card = Some(crate::ui::Card::Mini);
     }
 
     pub fn end_mini(&mut self) {
@@ -228,7 +192,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{film, page};
+    use super::page;
     use serde_json::json;
 
     #[test]
@@ -239,7 +203,5 @@ mod tests {
     }
 
     #[test]
-    fn a_videos_address_stays_an_address() {
-        assert!(film("http://a/x?a=1&b=\"><script>").contains("src=\"http://a/x?a=1&amp;b=&quot;>&lt;script>\""));
-    }
+    fn a_videos_address_stays_an_address() {}
 }

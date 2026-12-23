@@ -111,7 +111,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
     let wide = wide(app, room);
     let edge = if wide { 20.0 + l.inset() } else { 20.0 };
     let top = if l.phone { l.top } else { 0.0 };
-    let mut bar = row().key("tabs").w_full().h(52.0 + top).pt(top).pl(edge).pr(12.0 + l.trail).gap(18.0).center_y();
+    let mut bar = row().key("tabs").w_full().h(52.0 + top).pt(top).pl(edge).pr(12.0 + l.trail).gap(16.0).center_y();
     bar = bar.child(one("tab-review", "Review", Tab::Review));
     if !l.phone {
         bar = bar.child(one("tab-preview", "Preview", Tab::Preview));
@@ -161,10 +161,10 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
 #[must_use]
 pub fn stand_mark(st: Stand, l: &Look) -> El {
     match st {
-        Stand::Conflict | Stand::Failed => ic(&icons::X, 15.0, l.t.bad),
+        Stand::Conflict | Stand::Failed => ic(&icons::X, 16.0, l.t.bad),
         Stand::Running => super::ring(13.0, l),
-        Stand::Ready => ic(&icons::CHECK, 15.0, l.t.fin),
+        Stand::Ready => ic(&icons::CHECK, 16.0, l.t.fin),
         Stand::Open => el().size(13.0, 13.0).radius(6.5).border(1.6, l.t.mut_),
-        Stand::Ran | Stand::Merged | Stand::Closed => ic(&icons::CHECK, 15.0, l.t.mut_),
+        Stand::Ran | Stand::Merged | Stand::Closed => ic(&icons::CHECK, 16.0, l.t.mut_),
     }
 }

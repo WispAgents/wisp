@@ -74,7 +74,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     } else if !lead.is_empty() {
         head = row()
             .w_full()
-            .pl(10.0 + l.inset())
+            .pl(12.0 + l.inset())
             .center_y()
             .child(icon_button("to-lead", &icons::BACK, "Back to the lead", l).on_press(move |s: &mut App| s.go(Page::Task(lead.clone()))))
             .child(head.shrink());
@@ -82,10 +82,9 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     // the feed says it handed work over; how those stand is over the box, in sight wherever you've scrolled to
     let over: Vec<El> = work::helpers(app, id, l)
         .into_iter()
-        .chain(work::now(t, doing(app), l))
         .chain(super::ways::same_job(app, t, l))
         .chain(super::ways::overlaps(app, t, l))
-        .chain(work::ship_line(app, id, t, l))
+        .chain(work::ship_rest(app, t, l))
         .chain(super::used::nearly(app, id, t, l))
         .chain(super::preview::notes(app, l))
         .chain(super::share::asks(app, id, l))
@@ -94,7 +93,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     let mid = col().grow(1.0).min_w(0.0).h_full().child(head);
     // a run's own task has no agent to write to: the wisp would refuse it
     let foot = if super::runs::only(t) {
-        row().key("dock").w_full().justify_center().child(prompt::dock(l).children(over))
+        row().key("dock").w_full().justify_center().child(prompt::dock(l).children(over).child(prompt::beside_it(app, id, Vec::new(), l)))
     } else {
         prompt::view(app, Some(id), over, l)
     };
@@ -131,7 +130,7 @@ fn latest(app: &App, id: &str, l: &Look) -> Option<El> {
 
 /// The task's turns, one a row, built only while it's on screen; what follows the last turn is the last row.
 fn feed(app: &App, id: &str, first: Option<El>, l: &Look) -> El {
-    let pad = if l.phone { 18.0 } else { 24.0 };
+    let pad = if l.phone { 16.0 } else { 24.0 };
     let (look, of) = (*l, id.to_owned());
     let place = move |x: El| row().w_full().justify_center().child(x.w_full().max_w(look.col + pad * 2.0).px(pad));
     let key = if app.beside.as_ref().is_some_and(|b| b.t.task == id) { beside_key } else { turn_key };
@@ -143,7 +142,7 @@ fn feed(app: &App, id: &str, first: Option<El>, l: &Look) -> El {
             let turns = s.turns_of(&of);
             match turns.get(i) {
                 Some(turn) => place(turn_view(s, &of, turn, i + 1 == turns.len(), &look)),
-                None => place(tail(s, &of, &look)).pb(36.0),
+                None => place(tail(s, &of, &look)).pb(24.0),
             }
         },
     );
@@ -181,7 +180,7 @@ pub fn beside(app: &App, l: &Look) -> El {
     // inside the panel the room is the panel's
     let look = Look { width: w + l.side, trail: 0.0, col: COLUMN, ..*l };
     let now = b.turns.last().filter(|_| b.t.running().is_some()).map(|_| {
-        row().gap(9.0).center_y().px(4.0).child(super::ring(12.0, l)).child(text("Working on it").font(theme::ROW).color(l.t.mut_))
+        row().gap(8.0).center_y().px(4.0).child(super::ring(12.0, l)).child(text("Working on it").font(theme::ROW).color(l.t.mut_))
     });
     col()
         .key("beside")
@@ -217,9 +216,9 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
             .role("button")
             .label(super::lines_said(t).map_or_else(|| "Side panel".to_owned(), |n| format!("Side panel, {n}")))
             .focusable(true)
-            .h(34.0)
-            .px(9.0)
-            .gap(9.0)
+            .h(32.0)
+            .px(8.0)
+            .gap(12.0)
             .center_y()
             .radius(8.0)
             .hover_fill(l.t.hov);
@@ -228,7 +227,7 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         }
         // Review says it itself, right beside
         let reviews = app.panel.tab == Some(crate::panel::Tab::Review);
-        acts.push(b.children(plus_minus(t, l).filter(|_| !reviews)).child(ic(&icons::SIDE, 17.0, l.t.mut_)).on_press(App::toggle_panel));
+        acts.push(b.children(plus_minus(t, l).filter(|_| !reviews)).child(ic(&icons::SIDE, 16.0, l.t.mut_)).on_press(App::toggle_panel));
     }
     if !l.phone && !gone && super::preview::has_page(t) {
         acts.insert(0, super::preview::design_button(app.designing(), l));
@@ -265,13 +264,17 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
         c = c.child(match app.away(id) {
             Some((name, true)) => {
                 let say = text(format!("Waking {name}")).font(theme::BODY).color(l.t.mut_);
-                row().key("waking").gap(10.0).center_y().child(super::ring(13.0, l)).child(say)
+                row().key("waking").gap(8.0).center_y().child(super::ring(13.0, l)).child(say)
             }
             Some((name, false)) => {
                 super::words("away", format!("{name} can't be reached. This task shows once it can."), theme::BODY, l.t.mut_)
             }
             None => super::words("opening", "Opening", theme::BODY, l.t.mut_),
         });
+    }
+    // a task beside this one has its own last turn, and says so over its own box
+    if matches!(&app.page, Page::Task(p) if p == id) && !steps_say(app) {
+        c = c.children(app.task(id).and_then(|t| work::now(t, doing(app), l)));
     }
     c = c.children(super::saved::offer(app, id, l)).children(runs).children(proposals(app, id, l));
     c = c.children(app.open_of(id).into_iter().flat_map(wisp_view::model::Transcript::btw).map(|x| aside(id, &x, l)));
@@ -342,7 +345,7 @@ fn proposals(app: &App, id: &str, l: &Look) -> Vec<El> {
                 .child(
                     row()
                         .gap(8.0)
-                        .mt(10.0)
+                        .mt(8.0)
                         .child(button("take", "Change it", true, l).on_press(rule("runtime.proposal.apply")))
                         .child(button("leave", "Don't", false, l).on_press(rule("runtime.proposal.discard"))),
                 )
@@ -355,7 +358,7 @@ fn aside(id: &str, x: &Value, l: &Look) -> El {
     let (task, me) = (id.to_owned(), s(x, "id").to_owned());
     let said = match (s(x, "answer"), s(x, "error")) {
         ("", "") => {
-            row().gap(9.0).center_y().mt(8.0).child(super::ring(12.0, l)).child(text("Asking on the side").font(theme::ROW).color(l.t.mut_))
+            row().gap(8.0).center_y().mt(8.0).child(super::ring(12.0, l)).child(text("Asking on the side").font(theme::ROW).color(l.t.mut_))
         }
         ("", e) => super::words("aside-failed", e, theme::ROW, l.t.bad).mt(6.0),
         // the wisp marks a report's state with a sign and a word: here it's only the answer
@@ -404,7 +407,7 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     let mut c = col()
         .key(format!("turn-{}", turn.id))
         .w_full()
-        .mt(14.0)
+        .mt(12.0)
         .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.turn_menu(&task, &of, None, at, tx))
         .child(super::sender::view(app, id, turn, l).unwrap_or_else(|| asked(app, id, turn, l)));
     // words of the page's own task can be spoken about; the one beside has no place for comments to wait
@@ -438,7 +441,7 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     let mut asked = None;
     let mut wrong: Vec<&Row> = Vec::new();
     for r in rows {
-        // what it's doing now has one place: over the prompt box, in sight wherever you've scrolled to
+        // what it's doing now has one place: the last line of the conversation
         if r.kind == RowKind::Now || lists && r.kind == RowKind::Edits {
             continue;
         }
@@ -472,7 +475,7 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     c = c.children(super::notes::after(o, &turn.id, l));
     c = c.children(ends::since(app, id, turn, l)).children(ends::holding(app, id, turn, l));
     if turn.status == "error" && !short && why.is_empty() {
-        c = c.child(super::words("failed", "It stopped before it finished.", theme::ROW, l.t.bad).mt(10.0));
+        c = c.child(super::words("failed", "It stopped before it finished.", theme::ROW, l.t.bad).mt(8.0));
     }
     let again = |b: &Value| !why.is_empty() && s(b, "type") == "terminal" && s(b, "output").trim() == why;
     for (i, b) in turn.blocks.iter().enumerate().filter(|(_, b)| !short && !again(b)) {
@@ -514,7 +517,7 @@ fn stopped(app: &App, id: &str, b: &Value, last: bool, l: &Look) -> El {
     let said = app.plainly(s(b, "summary"));
     let raw = said.contains("{\"");
     let (font, ink) = if raw { (theme::CODE, l.t.mut_) } else { (theme::BODY, l.t.ink) };
-    let c = col().key("stopped").w_full().mt(16.0).gap(5.0).child(super::words("title", title, theme::HEAD, l.t.ink));
+    let c = col().key("stopped").w_full().mt(16.0).gap(4.0).child(super::words("title", title, theme::HEAD, l.t.ink));
     if said.is_empty() { c } else { c.child(super::words("said", said, font, ink)) }
 }
 
@@ -540,7 +543,7 @@ fn note(i: usize, (on, words): &(String, String), l: &Look) -> El {
     let (n, name) = on.split_once(' ').unwrap_or(("1", on));
     row()
         .key(format!("note-{i}"))
-        .gap(10.0)
+        .gap(8.0)
         .center_y()
         .child(super::preview::number(n.parse().unwrap_or(1), l))
         .child(text(name.to_owned()).font(theme::STRONG).color(l.t.ink).max_w(200.0).truncate().shrink())
@@ -598,7 +601,7 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let whole = long.as_ref().is_none_or(|k| app.longer.contains(k));
     let said = if whole { said } else { said.max_lines(14) };
     let more = long.map(|k| {
-        super::desk::act("whole", if whole { "Show less" } else { "Show all of it" }, l).ml(-9.0).self_start().on_press(
+        super::desk::act("whole", if whole { "Show less" } else { "Show all of it" }, l).ml(-8.0).self_start().on_press(
             move |s: &mut App| {
                 if !s.longer.remove(&k) {
                     s.longer.insert(k.clone());
@@ -614,7 +617,7 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
             el().key("words")
                 .max_w(most)
                 .px(16.0)
-                .py(10.0)
+                .py(8.0)
                 .radius(16.0)
                 .fill(l.t.up)
                 .child(
@@ -692,16 +695,26 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
         // a question the next one took the place of was answered by nobody
         Mark::Reply if w.text.starts_with("Replaced by a newer question") => return el().key(format!("r-{}", r.id)),
         Mark::Reply => {
-            return el().key(format!("r-{}", r.id)).self_end().max_w(bubble(l)).mt(8.0).px(16.0).py(10.0).radius(16.0).fill(l.t.up).child(
-                // yours by where it stands: the words that say so are for those who only read
-                text(w.text.strip_prefix("You added: ").unwrap_or(&w.text).to_owned())
-                    .font(theme::BODY)
-                    .color(l.t.ink)
-                    .wrap_anywhere()
-                    .selectable(true)
-                    .shrink()
-                    .min_w(0.0),
-            );
+            return el()
+                .key(format!("r-{}", r.id))
+                .self_end()
+                .max_w(bubble(l))
+                .mt(8.0)
+                .mb(24.0)
+                .px(16.0)
+                .py(8.0)
+                .radius(16.0)
+                .fill(l.t.up)
+                .child(
+                    // yours by where it stands: the words that say so are for those who only read
+                    text(w.text.strip_prefix("You added: ").unwrap_or(&w.text).to_owned())
+                        .font(theme::BODY)
+                        .color(l.t.ink)
+                        .wrap_anywhere()
+                        .selectable(true)
+                        .shrink()
+                        .min_w(0.0),
+                );
         }
         _ => {}
     }
@@ -720,7 +733,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
         _ => el().size(4.0, 4.0).radius(2.0).fill(l.t.mut_),
     };
     let tone = if w.mark == Mark::Running { l.t.ink } else { l.t.mut_ };
-    let mut line = row().key("line").w_full().min_h(if l.phone { 40.0 } else { 30.0 }).gap(10.0).center_y();
+    let mut line = row().key("line").w_full().min_h(if l.phone { 40.0 } else { 28.0 }).gap(8.0).center_y();
     if !folded {
         line = line.child(el().size(16.0, 16.0).center().child(mark));
     }
@@ -734,7 +747,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
     if more {
         let k = (turn.id.clone(), me);
         line = line
-            .child(ic(&icons::CHEV, 13.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
+            .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
             .role("button")
             .expanded(open)
             .focusable(true)
@@ -744,7 +757,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
     }
     let mut c = col().key(format!("row-{me}")).w_full().mt(if folded { 6.0 } else { 0.0 }).child(line);
     if open && depth < 4 {
-        let mut inner = col().key("inner").w_full().pl(if folded { 0.0 } else { 26.0 });
+        let mut inner = col().key("inner").w_full().pl(if folded { 0.0 } else { 24.0 });
         if holds {
             // every step by itself, as they came: reading them is why it was opened
             let mine: BTreeSet<u64> = r.items.iter().copied().collect();
@@ -871,14 +884,14 @@ fn fallen(app: &App, turn: &Turn, reducer: &Reducer, rows: &mut Vec<&Row>, l: &L
         .expanded(open)
         .focusable(true)
         .w_full()
-        .min_h(if l.phone { 40.0 } else { 30.0 })
-        .gap(10.0)
+        .min_h(if l.phone { 40.0 } else { 28.0 })
+        .gap(8.0)
         .center_y()
         .child(el().size(16.0, 16.0).center().child(ic(&icons::X, 14.0, l.t.mut_)))
         .child(text(say).font(theme::ROW).color(l.t.mut_).shrink().truncate())
-        .child(ic(&icons::CHEV, 13.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
+        .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
         .on_press(move |s: &mut App| s.toggle_open(&key));
-    let inside = open.then(|| col().key("inner").w_full().pl(26.0).children(each(&rows)));
+    let inside = open.then(|| col().key("inner").w_full().pl(24.0).children(each(&rows)));
     vec![col().key(format!("wrong-{}", rows[0].id)).w_full().child(head).children(inside)]
 }
 
@@ -908,13 +921,13 @@ fn secret(app: &App, id: &str, turn: &Turn, (i, b): (usize, &Value), last: bool,
     let open = app.bared.get(&(turn.id.clone(), i));
     let (task, of) = (id.to_owned(), turn.id.clone());
     let say = if open.is_some() { "Hide its values" } else { "Show its values" };
-    let bare = super::desk::act("bare", say, l).ml(-9.0).on_press(move |s: &mut App| s.bare_block(&task, &of, i));
+    let bare = super::desk::act("bare", say, l).ml(-8.0).on_press(move |s: &mut App| s.bare_block(&task, &of, i));
     col().key(format!("env-{i}")).w_full().gap(4.0).child(blocks::view(app, id, open.unwrap_or(b), i, last, l)).child(row().child(bare))
 }
 
 /// What a call ran and what came back, the end of it when it's long.
 fn ran(app: &App, turn: &Turn, i: &Item, l: &Look) -> El {
-    let mut c = col().key("ran").w_full().gap(6.0).mt(2.0).mb(8.0).px(14.0).py(10.0).radius(10.0).fill(l.t.up);
+    let mut c = col().key("ran").w_full().gap(6.0).mt(2.0).mb(8.0).px(12.0).py(8.0).radius(8.0).fill(l.t.up);
     let mono = |t: String, tone| {
         let marks = crate::seek::plain(&t, l.t.dark);
         let e = text(t).font(theme::CODE).color(tone).wrap_anywhere().w_full().selectable(true);
@@ -926,7 +939,7 @@ fn ran(app: &App, turn: &Turn, i: &Item, l: &Look) -> El {
     let Some(out) = i.out.as_ref().filter(|o| !o.text.trim().is_empty()) else { return c };
     let key = (turn.id.clone(), out.seq);
     if let Some(all) = app.printed.get(&key) {
-        let less = super::desk::act("less", "Show less", l).ml(-9.0).on_press(move |s: &mut App| {
+        let less = super::desk::act("less", "Show less", l).ml(-8.0).on_press(move |s: &mut App| {
             s.printed.remove(&key);
         });
         let all =
@@ -937,7 +950,7 @@ fn ran(app: &App, turn: &Turn, i: &Item, l: &Look) -> El {
     let cut = end != out.text.trim_end();
     c = c.child(mono(end, l.t.mut_));
     let task = app.owner_of(turn);
-    let mut acts = row().ml(-9.0);
+    let mut acts = row().ml(-8.0);
     if out.env {
         let (task, key) = (task, key);
         acts = acts.child(super::desk::act("bare", "Show its values", l).on_press(move |s: &mut App| s.read_whole(&task, &key, true)));
@@ -958,15 +971,31 @@ fn ran(app: &App, turn: &Turn, i: &Item, l: &Look) -> El {
 }
 
 /// What the running turn does this moment and how many steps it took, for the line over the prompt box.
+/// How long nothing came from it, once that's worth a word.
+fn silent(turn: &Turn, reducer: &Reducer) -> Option<String> {
+    // an agent inside it can work for as long as it likes: that isn't silence
+    let busy = |i: &Item| i.kind == ItemKind::Subagent && matches!(i.status, ItemStatus::Running | ItemStatus::Streaming);
+    let last = reducer.items().map(|i| i.t.max(i.end.unwrap_or(0))).max().unwrap_or(0).max(turn.by.at);
+    crate::ends::quiet(last, crate::state::now_ms()).filter(|_| !reducer.items().any(busy))
+}
+
+/// The last step is still going and says so itself, right above: once is enough, until it goes quiet.
+fn steps_say(app: &App) -> bool {
+    let Some((turn, o)) = app.turns.last().zip(app.open.as_ref()) else { return false };
+    let (reducer, rows) = turn.feed(o, &app.feed_prefs());
+    let Some(r) = rows.iter().rfind(|r| r.kind != RowKind::Now) else { return false };
+    matches!(r.kind, RowKind::Group | RowKind::Tool)
+        && said(reducer, r, turn.took).is_some_and(|w| w.mark == Mark::Running)
+        && turn.status != "held"
+        && silent(turn, reducer).is_none()
+}
+
 fn doing(app: &App) -> Option<(String, String)> {
     let turn = app.turns.last()?;
     let (reducer, rows) = turn.feed(app.open.as_ref()?, &app.feed_prefs());
     let w = said(reducer, rows.iter().rfind(|r| r.kind == RowKind::Now)?, turn.took)?;
     let steps = w.note.unwrap_or_default().replace("action", "step");
-    // an agent inside it can work for as long as it likes: that isn't silence
-    let busy = |i: &Item| i.kind == ItemKind::Subagent && matches!(i.status, ItemStatus::Running | ItemStatus::Streaming);
-    let last = reducer.items().map(|i| i.t.max(i.end.unwrap_or(0))).max().unwrap_or(0).max(turn.by.at);
-    match crate::ends::quiet(last, crate::state::now_ms()).filter(|_| !reducer.items().any(busy)) {
+    match silent(turn, reducer) {
         Some(q) => Some((w.text, if steps.is_empty() { q } else { format!("{steps}, {}", q.to_lowercase()) })),
         None => Some((w.text, steps)),
     }

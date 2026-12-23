@@ -133,7 +133,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         if app.task(id).is_some_and(|t| crate::term::in_terminal(t) && wisp_view::model::s(t, "state") == "done") {
             let id = id.to_owned();
             let open = button("again", "Open it again", false, l).on_press(move |s: &mut App| s.start_cli(&id));
-            let c = col().grow(1.0).w_full().center().gap(14.0);
+            let c = col().grow(1.0).w_full().center().gap(12.0);
             let say = text("The agent's terminal is closed.").font(theme::ROW).color(l.t.mut_);
             return screen(None, l).child(rule).child(c.absolute(0.0, 0.0).h_full().child(say).child(open));
         }

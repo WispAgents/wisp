@@ -30,8 +30,8 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
                 .label(format!("{}, {n}", called(&kind).1))
                 .focusable(true)
                 .w_full()
-                .h(36.0)
-                .gap(11.0)
+                .h(32.0)
+                .gap(12.0)
                 .center_y()
                 .child(tick(on, l))
                 .child(text(called(&kind).1.to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
@@ -56,14 +56,14 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         .child(button("setup-paste", "Paste one", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.paste_setup(tx)));
     vec![
         part("Yours", acts, rows, l),
-        words("setup-note", "The file never holds a password or a key, only its name.", theme::SMALL, l.t.mut_).mt(10.0),
+        words("setup-note", "The file never holds a password or a key, only its name.", theme::SMALL, l.t.mut_).mt(8.0),
         part("Use someone else's", Vec::new(), vec![quiet("You see what it would change before anything does.", l), bring], l),
     ]
 }
 
 pub fn plan(app: &App, l: &Look) -> El {
     let Some(p) = &app.setup.plan else { return el() };
-    let mut c = col().w_full().gap(18.0);
+    let mut c = col().w_full().gap(16.0);
     if p.ops.is_empty() {
         c = c.child(words("same", "You already have everything in it.", theme::ROW, l.t.mut_));
     }
@@ -134,7 +134,7 @@ fn one(p: &Planned, o: &Value, l: &Look) -> El {
         .focusable(true)
         .w_full()
         .py(6.0)
-        .gap(11.0)
+        .gap(12.0)
         .items_start()
         .child(el().pt(2.0).child(tick(on, l)))
         .child(said)

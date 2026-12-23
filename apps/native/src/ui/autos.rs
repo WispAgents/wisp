@@ -1,4 +1,4 @@
-//! Scheduled: everything that starts by itself or at a press. What's coming up, the triggers, the saved prompts, the
+//! Automations: everything that starts by itself or at a press. What's coming up, the triggers, the recipes, the
 //! workflows and the factories, each a line with what you can do with it.
 
 use rune::{El, PopupItem, PopupMenu, Tx, col, el, row};
@@ -34,7 +34,7 @@ fn rows<'a>(app: &'a App, key: &str) -> impl Iterator<Item = &'a Value> + use<'a
     app.got(key).as_array().into_iter().flatten()
 }
 
-/// What a saved prompt asks for each time, in its first words and in what it says after.
+/// What a recipe asks for each time, in its first words and in what it says after.
 pub fn blanks(r: &Value) -> Vec<String> {
     let steps = r.get("steps").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
     let mut out: Vec<String> = Vec::new();
@@ -71,7 +71,7 @@ impl App {
         }
     }
 
-    /// Your saved prompts, workflows, factories and triggers by these words.
+    /// Your recipes, workflows, factories and triggers by these words.
     pub fn saved_by(&self, words: &[String]) -> Vec<Hit> {
         let mut out = Vec::new();
         let mut each = |key: &str, under: &str, to: &dyn Fn(String) -> To| {
@@ -88,7 +88,7 @@ impl App {
                 }
             }
         };
-        each(RECIPES, "Run this saved prompt", &To::Recipe);
+        each(RECIPES, "Run this recipe", &To::Recipe);
         each(FLOWS, "Run this workflow", &To::Flow);
         each(FACTORIES, "Start this factory", &To::Factory);
         each(TRIGGERS, "Starts by itself", &To::Trigger);
@@ -352,7 +352,7 @@ impl App {
         }
     }
 
-    fn new_menu(&mut self, tx: &mut Tx) {
+    fn new_menu(&mut self, at: &'static str, tx: &mut Tx) {
         let mut m = PopupMenu::new().item(PopupItem::new("k-schedule", TIME));
         for g in [GITHUB, WISP] {
             m = m.submenu(
@@ -371,8 +371,12 @@ impl App {
                 from = from.item(PopupItem::new(format!("c-{}", s(c, "id")), format!("An event from {}", s(c, "name"))));
             }
         }
-        m = m.submenu(APP, from).separator().item(PopupItem::new("recipe", "A saved prompt")).item(PopupItem::new("flow", "A workflow"));
-        tx.popup_menu(m, "new-auto", |s: &mut Self, picked, tx| match picked {
+        m = m
+            .submenu(APP, from)
+            .separator()
+            .item(PopupItem::new("recipe", "A recipe: a prompt to run again"))
+            .item(PopupItem::new("flow", "A workflow"));
+        tx.popup_menu(m, at, |s: &mut Self, picked, tx| match picked {
             Some("recipe") => s.recipe_form(None, &Value::Null, tx),
             Some("flow") => s.describe_flow(None),
             Some(k) => {
@@ -479,7 +483,7 @@ impl App {
         let was = old.and_then(|n| rows(self, RECIPES).find(|r| s(r, "name") == n)).cloned().unwrap_or_else(|| start.clone());
         let before = old.map(str::to_owned);
         let base = if old.is_some() { was.clone() } else { json!({}) };
-        let mut sheet = Sheet::new(if old.is_some() { "Change it" } else { "A saved prompt" }, "Save", move |a, v| {
+        let mut sheet = Sheet::new(if old.is_some() { "Change it" } else { "New recipe" }, "Save", move |a, v| {
             let (title, mut key) = (s(&v, "name").to_owned(), recipe_key(s(&v, "name")));
             if let Some(b) = before.as_ref().filter(|b| recipe_key(title_of(&base)) == key || **b == key) {
                 key.clone_from(b);
@@ -528,7 +532,7 @@ impl App {
         self.open_sheet(sheet, tx);
     }
 
-    /// Runs a saved prompt: its blanks are asked for, and where, when it doesn't say.
+    /// Runs a recipe: its blanks are asked for, and where, when it doesn't say.
     pub fn run_recipe(&mut self, name: &str, tx: &mut Tx) {
         let Some(r) = rows(self, RECIPES).find(|r| s(r, "name") == name).cloned() else { return };
         let key = name.to_owned();
@@ -826,18 +830,22 @@ pub fn view(app: &App, l: &Look) -> El {
         .w_full()
         .gap(16.0)
         .items_start()
-        .child(words("line", title, theme::TITLE, l.t.ink).grow(1.0).min_w(0.0))
-        .child(button("new-auto", "New", true, l).on_press(|s: &mut App, tx: &mut Tx| s.new_menu(tx)));
-    let mut c = col()
-        .w_full()
-        .child(head)
-        .child(words("sub", "On a schedule, when something happens, or when you press Run.", theme::BODY, l.t.mut_).mt(4.0));
+        .child(words("line", "Automations", theme::TITLE, l.t.ink).grow(1.0).min_w(0.0))
+        .child(button("new-auto", "New", true, l).on_press(|s: &mut App, tx: &mut Tx| s.new_menu("new-auto", tx)));
+    let mut c = col().w_full().child(head).child(
+        words("sub", format!("{title}: on a schedule, when something happens, or when you press Run."), theme::BODY, l.t.mut_).mt(4.0),
+    );
     if !soon.is_empty() {
         c = c.child(part("Coming up", Vec::new(), soon.into_iter().map(|x| super::lists::soon_line(x, l)).collect(), l));
     }
-    c = c.child(part("Starts when", Vec::new(), triggers(app, l), l));
-    c = c.child(part("Saved prompts", Vec::new(), recipes(app, l), l));
-    c = c.child(part("Workflows", Vec::new(), flows(app, l), l));
+    // each is made where it's listed
+    let new = |key: &str, what: &str| act(key, "New", l).label(what.to_owned()).mr(-8.0);
+    let when = new("new-when", "New automation").on_press(|s: &mut App, tx: &mut Tx| s.new_menu("new-when", tx));
+    c = c.child(part("When something happens", vec![when], triggers(app, l), l));
+    let recipe = new("new-recipe", "New recipe").on_press(|s: &mut App, tx: &mut Tx| s.recipe_form(None, &Value::Null, tx));
+    c = c.child(part("Recipes", vec![recipe], recipes(app, l), l));
+    let flow = new("new-flow", "New workflow").on_press(|s: &mut App| s.describe_flow(None));
+    c = c.child(part("Workflows", vec![flow], flows(app, l), l));
     let f: Vec<El> = rows(app, FACTORIES).map(|x| factory(x, l)).collect();
     if !f.is_empty() {
         c = c.child(part("Factories", Vec::new(), f, l));

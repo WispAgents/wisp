@@ -22,12 +22,12 @@ pub fn asks(app: &App, id: &str, l: &Look) -> Vec<El> {
             .center_y()
             .child(text(format!("{name} asks for")).font(theme::ROW_B).color(l.t.ink).nowrap())
             .child(text(s(&r, "name").to_owned()).font(theme::CODE).color(l.t.ink).truncate().min_w(0.0));
-        let said = col().grow(1.0).min_w(0.0).gap(3.0).child(head).children(
+        let said = col().grow(1.0).min_w(0.0).gap(4.0).child(head).children(
             (!s(&r, "reason").is_empty()).then(|| text(s(&r, "reason").to_owned()).font(theme::SMALL).color(l.t.mut_).wrap().max_lines(3)),
         );
         let no = me.clone();
         let acts = row()
-            .gap(10.0)
+            .gap(8.0)
             .shrink_by(0.0)
             .child(button("secret-no", "Don't", false, l).fill(l.t.hov).on_press(move |s: &mut App| s.refuse_secret(&task2, &no)))
             .child(button("secret-yes", "Answer", true, l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.answer_secret(&task, &r2, tx)));
@@ -35,9 +35,9 @@ pub fn asks(app: &App, id: &str, l: &Look) -> Vec<El> {
         let c = if l.phone {
             col().pt(12.0).pb(8.0).child(said.w_full()).child(acts.self_end())
         } else {
-            row().center_y().py(9.0).child(said).child(acts)
+            row().center_y().py(8.0).child(said).child(acts)
         };
-        c.key(format!("secret-{me}")).w_full().pl(16.0).pr(8.0).mb(6.0).gap(10.0).radius(12.0).fill(l.t.up)
+        c.key(format!("secret-{me}")).w_full().pl(16.0).pr(8.0).mb(6.0).gap(8.0).radius(12.0).fill(l.t.up)
     };
     app.asked_secrets(id).into_iter().filter(|r| s(r, "state") == "waiting").map(one).collect()
 }
@@ -69,8 +69,8 @@ pub fn answered(app: &App, id: &str, turn: &Turn, l: &Look) -> Vec<El> {
         Some(
             row()
                 .key(format!("gave-{}", s(r, "id")))
-                .h(30.0)
-                .gap(10.0)
+                .h(28.0)
+                .gap(8.0)
                 .center_y()
                 .child(mark)
                 .child(text(said).font(theme::ROW).color(l.t.mut_).truncate()),
@@ -92,10 +92,10 @@ pub fn pick(app: &App, l: &Look) -> El {
     };
     let mut c = col().key("vault-rows").w_full();
     match app.secret_choices() {
-        Err(say) => c = c.child(words("wait", say, theme::ROW, l.t.mut_).px(10.0).py(8.0)),
+        Err(say) => c = c.child(words("wait", say, theme::ROW, l.t.mut_).px(12.0).py(8.0)),
         Ok(list) if list.is_empty() => {
             let say = if p.q.text.trim().is_empty() { none } else { "Nothing by that name" };
-            c = c.child(words("none", say.to_owned(), theme::ROW, l.t.mut_).px(10.0).py(8.0));
+            c = c.child(words("none", say.to_owned(), theme::ROW, l.t.mut_).px(12.0).py(8.0));
         }
         Ok(list) => {
             for (i, x) in list.into_iter().enumerate() {
@@ -104,23 +104,23 @@ pub fn pick(app: &App, l: &Look) -> El {
                     .role("option")
                     .label(x.name.clone())
                     .w_full()
-                    .h(36.0)
+                    .h(32.0)
                     .shrink_by(0.0)
-                    .px(10.0)
-                    .gap(10.0)
+                    .px(12.0)
+                    .gap(8.0)
                     .center_y()
                     .radius(8.0)
                     .fill(if i == p.at { l.t.up } else { rune::Color::TRANSPARENT })
                     .hover_fill(l.t.hov)
                     .child(text(x.name).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
                     .child(text(x.says).font(theme::SMALL).color(l.t.mut_).nowrap());
-                let r = if p.item.is_none() { r.child(ic(&icons::CHEV, 13.0, l.t.mut_)) } else { r };
+                let r = if p.item.is_none() { r.child(ic(&icons::CHEV, 14.0, l.t.mut_)) } else { r };
                 c = c.child(r.on_press(move |s: &mut App| s.choose_secret(i)));
             }
         }
     }
     let find =
-        row().w_full().h(38.0).px(12.0).gap(10.0).center_y().radius(9.0).fill(l.t.up).child(ic(&icons::SEARCH, 15.0, l.t.mut_)).child(
+        row().w_full().h(36.0).px(12.0).gap(8.0).center_y().radius(8.0).fill(l.t.up).child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
             text_input(&p.q, theme::ROW)
                 .single_line()
                 .key("vault-q")
@@ -135,7 +135,7 @@ pub fn pick(app: &App, l: &Look) -> El {
                     }
                 }),
         );
-    let mut body = col().w_full().gap(10.0);
+    let mut body = col().w_full().gap(8.0);
     if let Some((_, v)) = &p.vault {
         let way = p.item.as_ref().map_or_else(|| v.clone(), |i| format!("{v} / {}", i.1));
         body = body.child(

@@ -18,11 +18,13 @@ pub fn view(app: &App, part: Part, l: &Look) -> El {
     let body = if q.is_empty() { one_part(app, part, l) } else { found(app, &q, l) };
     let title = if q.is_empty() { name_of(part) } else { "Settings" };
     let inner = col().w_full().child(words("line", title, theme::TITLE, l.t.ink).mb(6.0)).children(body);
-    let pad = if l.phone { 18.0 } else { 32.0 };
-    let page =
-        col().key(format!("part-{title}")).grow(1.0).min_w(0.0).h_full().scroll(rune::ScrollSpec::default()).child(
-            row().w_full().justify_center().child(inner.w_full().max_w(720.0).px(pad).pt(if l.phone { 10.0 } else { 26.0 }).pb(48.0)),
-        );
+    let pad = if l.phone { 16.0 } else { 24.0 };
+    let page = col().key(format!("part-{title}")).grow(1.0).min_w(0.0).h_full().scroll(rune::ScrollSpec::default()).child(
+        row()
+            .w_full()
+            .justify_center()
+            .child(inner.w_full().max_w(super::COLUMN + pad * 2.0).px(pad).pt(if l.phone { 8.0 } else { 24.0 }).pb(48.0)),
+    );
     let bar = header(None, None, Vec::new(), l);
     if l.phone {
         return col().w_full().h_full().child(bar).child(chooser(part, l)).child(page);
@@ -32,7 +34,7 @@ pub fn view(app: &App, part: Part, l: &Look) -> El {
 
 /// A phone has no room beside the page: the parts are over it, to push along.
 fn chooser(part: Part, l: &Look) -> El {
-    let mut r = row().key("parts").w_full().h(44.0).px(14.0).gap(4.0).center_y().shrink_by(0.0).scroll_x();
+    let mut r = row().key("parts").w_full().h(44.0).px(12.0).gap(4.0).center_y().shrink_by(0.0).scroll_x();
     for (p, name) in PARTS.iter().flat_map(|g| g.iter()) {
         let (p, on) = (*p, *p == part);
         r = r.child(
@@ -44,7 +46,7 @@ fn chooser(part: Part, l: &Look) -> El {
                 .font(if on { theme::ROW_B } else { theme::ROW })
                 .color(if on { l.t.ink } else { l.t.mut_ })
                 .px(8.0)
-                .py(10.0)
+                .py(8.0)
                 .shrink_by(0.0)
                 .nowrap()
                 .on_press(move |s: &mut App| s.go(Page::Settings(p))),
@@ -55,20 +57,20 @@ fn chooser(part: Part, l: &Look) -> El {
 
 fn index(app: &App, part: Part, l: &Look) -> El {
     let searching = !app.setting_q.text.trim().is_empty();
-    let mut c = col().key("index").w(208.0).shrink_by(0.0).h_full().pl(20.0).pr(8.0).pt(26.0).pb(20.0).scroll(rune::ScrollSpec::default());
+    let mut c = col().key("index").w(212.0).shrink_by(0.0).h_full().pl(24.0).pr(8.0).pt(24.0).pb(20.0).scroll(rune::ScrollSpec::default());
     c = c.child(
         row()
             .key("setting-search")
             .w_full()
-            .h(34.0)
-            .px(10.0)
+            .h(32.0)
+            .px(12.0)
             .gap(8.0)
             .center_y()
             .radius(8.0)
             .fill(l.t.up)
-            .mb(10.0)
+            .mb(8.0)
             .shrink_by(0.0)
-            .child(ic(&icons::SEARCH, 14.0, l.t.mut_))
+            .child(ic(&icons::SEARCH, 16.0, l.t.mut_))
             .child(
                 text_input(&app.setting_q, theme::ROW)
                     .single_line()
@@ -83,7 +85,7 @@ fn index(app: &App, part: Part, l: &Look) -> El {
             ),
     );
     for (i, g) in PARTS.iter().enumerate() {
-        let mut list = col().key(format!("g-{i}")).w_full().gap(1.0).mb(12.0).shrink_by(0.0);
+        let mut list = col().key(format!("g-{i}")).w_full().mb(12.0).shrink_by(0.0);
         for (p, name) in *g {
             let (p, on) = (*p, *p == part && !searching);
             let mut r = row()
@@ -94,12 +96,12 @@ fn index(app: &App, part: Part, l: &Look) -> El {
                 .focusable(true)
                 .w_full()
                 .h(32.0)
-                .px(10.0)
+                .px(12.0)
                 .center_y()
                 .radius(8.0)
                 .hover_fill(l.t.up)
-                .gap(10.0)
-                .child(ic(mark(p), 15.0, if on { l.t.ink } else { l.t.mut_ }))
+                .gap(8.0)
+                .child(ic(mark(p), 16.0, if on { l.t.ink } else { l.t.mut_ }))
                 .child(text(*name).font(if on { theme::ROW_B } else { theme::ROW }).color(if on { l.t.ink } else { l.t.mut_ }).truncate());
             if on {
                 r = r.fill(l.t.up);
@@ -230,7 +232,7 @@ fn one_part(app: &App, part: Part, l: &Look) -> Vec<El> {
     names.dedup();
     let first = rows.is_empty();
     for (i, (_, name)) in names.into_iter().enumerate() {
-        rows.extend(group_of(app, name, l).map(|g| if first && i == 0 { g.mt(14.0) } else { g }));
+        rows.extend(group_of(app, name, l).map(|g| if first && i == 0 { g.mt(12.0) } else { g }));
     }
     rows.extend(super::parts::after(app, part, l));
     if app.settings.is_empty() && rows.is_empty() {
@@ -242,16 +244,16 @@ fn one_part(app: &App, part: Part, l: &Look) -> Vec<El> {
 /// A name, what it does under it, and what changes it at the end.
 #[must_use]
 pub fn setting(key: &str, name: &str, says: &str, control: El, l: &Look) -> El {
-    let mut words = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::ROW).color(l.t.ink).wrap().w_full());
+    let mut words = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).wrap().w_full());
     if !says.is_empty() {
-        words = words.child(text(says.to_owned()).font(theme::SMALL).color(l.t.mut_).wrap().w_full());
+        words = words.child(text(says.to_owned()).font(theme::ROW).color(l.t.mut_).wrap().w_full());
     }
-    row().key(format!("row-{key}")).w_full().min_h(52.0).py(9.0).gap(24.0).center_y().child(words).child(control.shrink_by(0.0))
+    row().key(format!("row-{key}")).w_full().min_h(56.0).py(8.0).gap(24.0).center_y().child(words).child(control.shrink_by(0.0))
 }
 
 /// One of a few, side by side.
 pub fn segments(key: &str, list: &[(String, String)], now: &str, l: &Look, pick: impl Fn(&mut App, &str) + Clone + 'static) -> El {
-    let mut r = row().key(format!("set-{key}")).role("radiogroup").padding(2.0).radius(9.0).fill(l.t.up);
+    let mut r = row().key(format!("set-{key}")).role("radiogroup").padding(2.0).radius(8.0).fill(l.t.up);
     for (v, name) in list {
         let (on, v2, pick) = (*v == now, v.clone(), pick.clone());
         let mut b = el()
@@ -261,9 +263,9 @@ pub fn segments(key: &str, list: &[(String, String)], now: &str, l: &Look, pick:
             .label(name.clone())
             .focusable(true)
             .h(28.0)
-            .px(11.0)
+            .px(12.0)
             .center()
-            .radius(7.0)
+            .radius(8.0)
             .child(text(name.clone()).font(theme::SMALL_B).color(if on { l.t.ink } else { l.t.mut_ }).nowrap());
         if on {
             b = b.fill(if l.t.dark { l.t.line } else { l.t.bg });
@@ -285,7 +287,7 @@ pub fn chooses(key: &str, list: Vec<(String, String)>, now: &str, l: &Look, pick
         .focusable(true)
         .h(32.0)
         .pl(12.0)
-        .pr(9.0)
+        .pr(8.0)
         .gap(8.0)
         .center_y()
         .radius(8.0)
@@ -293,7 +295,7 @@ pub fn chooses(key: &str, list: Vec<(String, String)>, now: &str, l: &Look, pick
         .hover_fill(l.t.hov)
         .max_w(260.0)
         .child(text(shown).font(theme::ROW).color(l.t.ink).truncate().shrink().min_w(0.0))
-        .child(ic(&icons::CHEV, 11.0, l.t.mut_).rotate(std::f32::consts::FRAC_PI_2))
+        .child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(std::f32::consts::FRAC_PI_2))
         .on_press(move |_: &mut App, tx: &mut rune::Tx| {
             let mut m = rune::PopupMenu::new();
             for (v, name) in &list {
@@ -395,7 +397,7 @@ fn typed(app: &App, key: &str, name: &str, now: &Value, number: bool, l: &Look) 
         .gap(6.0)
         .center_y()
         .child(
-            el().w(190.0).h(32.0).px(11.0).center_y().radius(8.0).fill(l.t.up).child(
+            el().w(190.0).h(32.0).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
                 text_input(e, theme::ROW)
                     .single_line()
                     .key(format!("in-{key}"))
@@ -419,7 +421,7 @@ pub fn switch(key: &str, name: &str, on: bool, l: &Look) -> El {
         .focusable(true)
         .w(40.0)
         .h(24.0)
-        .px(3.0)
+        .px(4.0)
         .center_y()
         .radius(12.0)
         .fill(if on { l.t.fin } else { l.t.line })

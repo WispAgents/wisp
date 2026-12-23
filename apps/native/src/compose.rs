@@ -391,7 +391,7 @@ impl App {
         };
         let (plan, say) = match start_of(text, now, !self.conf_is("settings.readTimes", "off")) {
             Start::Now => return false,
-            Start::Draft(w) => (json!({ "kind": "task", "draft": true, "body": with(&w) }), "Kept as a draft in Scheduled".to_owned()),
+            Start::Draft(w) => (json!({ "kind": "task", "draft": true, "body": with(&w) }), "Kept as a draft in Automations".to_owned()),
             Start::After(id, w) => {
                 let title = self.task(&id).map_or_else(String::new, |t| s(t, "title").to_owned());
                 (

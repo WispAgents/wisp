@@ -23,10 +23,10 @@ pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El
         .key(format!("line-{key}"))
         .px(12.0)
         .mx(-12.0)
-        .py(10.0)
-        .gap(13.0)
+        .py(8.0)
+        .gap(12.0)
         .center_y()
-        .radius(10.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .children(mark)
         .child(names)
@@ -41,13 +41,13 @@ pub fn stacks(n: usize, under: &str, l: &Look) -> bool {
 
 /// [`act`] as the first of a line's: under the words it starts where they do.
 pub fn first_act(key: &str, name: &str, n: usize, under: &str, l: &Look) -> El {
-    act(key, name, l).ml(if stacks(n, under, l) { -9.0 } else { 0.0 })
+    act(key, name, l).ml(if stacks(n, under, l) { -8.0 } else { 0.0 })
 }
 
 /// A plain sentence where a list would be.
 #[must_use]
 pub fn quiet(say: &str, l: &Look) -> El {
-    words("quiet", say, theme::ROW, l.t.mut_).py(10.0)
+    words("quiet", say, theme::ROW, l.t.mut_).py(8.0)
 }
 
 /// Something small to press at the end of a line.
@@ -59,7 +59,7 @@ pub fn act(key: &str, name: &str, l: &Look) -> El {
         .focusable(true)
         .font(theme::ROW)
         .color(l.t.mut_)
-        .px(9.0)
+        .px(8.0)
         .py(6.0)
         .radius(8.0)
         .hover_fill(l.t.hov)
@@ -72,7 +72,7 @@ pub fn part(title: &str, right: Vec<El>, rows: Vec<El>, l: &Look) -> El {
     col()
         .key(title.to_owned())
         .w_full()
-        .mt(30.0)
+        .mt(32.0)
         .child(
             row()
                 .w_full()
@@ -99,7 +99,7 @@ pub fn few(app: &App, name: &str, mut rows: Vec<El>, at_first: usize, l: &Look) 
     }
     let me = name.to_owned();
     let says = if all { "Show fewer".to_owned() } else { format!("Show all {n}") };
-    rows.push(act(&format!("all-{name}"), &says, l).ml(-9.0).mt(4.0).self_start().on_press(move |s: &mut App| {
+    rows.push(act(&format!("all-{name}"), &says, l).ml(-8.0).mt(4.0).self_start().on_press(move |s: &mut App| {
         if !s.longer.remove(&me) {
             s.longer.insert(me.clone());
         }
@@ -140,7 +140,7 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
                 .w_full()
                 .selectable(true)
                 .px(12.0)
-                .py(9.0)
+                .py(8.0)
                 .radius(8.0)
                 .fill(l.t.up),
         );
@@ -150,7 +150,7 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
     }
     // under what scrolls, so it's seen from any field
     let says = s.says.as_ref().map(|f| f(app, &s.typed())).filter(|x| !x.is_empty());
-    let says = says.map(|x| el().w_full().px(22.0).pt(14.0).child(words("says", x, theme::ROW, l.t.mut_)));
+    let says = says.map(|x| el().w_full().px(20.0).pt(12.0).child(words("says", x, theme::ROW, l.t.mut_)));
     let go = if s.danger {
         super::pressable("sheet-go", &s.go, true, l).fill(l.t.bad).child(text(s.go.clone()).font(theme::ROW_B).color(l.t.bg))
     } else {
@@ -158,7 +158,7 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
     };
     let also = s.also.as_ref().filter(|_| !s.busy).map(|(name, does)| {
         let does = does.clone();
-        act("sheet-also", name, l).ml(-9.0).on_press(move |s: &mut App| does(s))
+        act("sheet-also", name, l).ml(-8.0).on_press(move |s: &mut App| does(s))
     });
     // three buttons don't fit a phone: the third has a line of its own
     let (own, also) = if l.phone { (also, None) } else { (None, also) };
@@ -181,17 +181,17 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         .w(if s.fields.is_empty() { 440.0 } else { 520.0 })
         .max_w(l.width - 32.0)
         .max_h(l.height - 80.0)
-        .radius(14.0)
+        .radius(12.0)
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .shadow(16.0, 60.0, l.t.shade)
         .hit()
-        .child(text(s.title.clone()).font(theme::HEAD).color(l.t.ink).wrap().w_full().px(22.0).pt(20.0).pb(12.0))
-        .child(col().key("sheet-body").w_full().shrink().min_h(0.0).px(22.0).scroll(rune::ScrollSpec::default()).child(c))
+        .child(text(s.title.clone()).font(theme::HEAD).color(l.t.ink).wrap().w_full().px(20.0).pt(20.0).pb(12.0))
+        .child(col().key("sheet-body").w_full().shrink().min_h(0.0).px(20.0).scroll(rune::ScrollSpec::default()).child(c))
         .children(says)
-        .children((!s.bad.is_empty()).then(|| col().w_full().px(22.0).pt(14.0).child(wrong(s, l).w_full())))
-        .children(own.map(|b| row().w_full().px(22.0).pt(12.0).child(b)))
-        .child(foot.px(22.0).pt(14.0).pb(20.0));
+        .children((!s.bad.is_empty()).then(|| col().w_full().px(20.0).pt(12.0).child(wrong(s, l).w_full())))
+        .children(own.map(|b| row().w_full().px(20.0).pt(12.0).child(b)))
+        .child(foot.px(20.0).pt(12.0).pb(20.0));
     el().key("sheet-over")
         .absolute(0.0, 0.0)
         .w_full()
@@ -240,14 +240,14 @@ pub fn card(title: &str, w: f32, inner: El, close: impl Fn(&mut App) + 'static, 
                 .w(w)
                 .max_w(l.width - 32.0)
                 .max_h(l.height - 80.0)
-                .radius(14.0)
+                .radius(12.0)
                 .fill(l.t.bg)
                 .border(1.0, l.t.line)
                 .shadow(16.0, 60.0, l.t.shade)
                 .hit()
-                .child(text(title.to_owned()).font(theme::HEAD).color(l.t.ink).wrap().w_full().px(22.0).pt(20.0).pb(14.0))
+                .child(text(title.to_owned()).font(theme::HEAD).color(l.t.ink).wrap().w_full().px(20.0).pt(20.0).pb(12.0))
                 .child(
-                    col().key("card-body").w_full().shrink().min_h(0.0).px(22.0).pb(20.0).scroll(rune::ScrollSpec::default()).child(inner),
+                    col().key("card-body").w_full().shrink().min_h(0.0).px(20.0).pb(20.0).scroll(rune::ScrollSpec::default()).child(inner),
                 ),
         )
 }
@@ -327,7 +327,7 @@ fn one(i: usize, f: &Field, l: &Look) -> El {
     if f.kind == Kind::Secret {
         t = t.secure();
     }
-    c.child(el().w_full().px(12.0).py(if many { 9.0 } else { 7.0 }).radius(9.0).fill(l.t.up).child(if many {
+    c.child(el().w_full().px(12.0).py(8.0).radius(8.0).fill(l.t.up).child(if many {
         super::tall(&format!("box-{i}"), 260.0, t)
     } else {
         t

@@ -22,14 +22,13 @@ pub fn number(n: usize) -> String {
     W.get(n).map_or_else(|| n.to_string(), |w| (*w).to_owned())
 }
 
-/// The sentence at the top.
+/// The sentence at the top: who needs you, else what the page is for.
 #[must_use]
-pub fn sentence(asking: usize, working: usize) -> String {
-    match (asking, working) {
-        (1, _) => "One task needs you".to_owned(),
-        (n, _) if n > 1 => format!("{} tasks need you", number(n)),
-        (_, w) if w > 0 => "Nothing needs you".to_owned(),
-        _ => "All quiet".to_owned(),
+pub fn sentence(asking: usize) -> String {
+    match asking {
+        0 => "What should get done?".to_owned(),
+        1 => "One task needs you".to_owned(),
+        n => format!("{} tasks need you", number(n)),
     }
 }
 
@@ -98,7 +97,7 @@ pub fn view(app: &App, l: &Look) -> El {
     if app.loaded && app.tasks.rows.is_empty() {
         c = c.child(first(app, l));
     } else if app.loaded {
-        c = c.child(words("line", sentence(ask.len(), work.len()), theme::TITLE, l.t.ink));
+        c = c.child(words("line", sentence(ask.len()), theme::TITLE, l.t.ink));
         let sub: Vec<String> = [(work.len(), "working"), (wait.len(), "waiting"), (done.len(), "finished"), (stop.len(), "stopped")]
             .iter()
             .filter(|x| x.0 > 0)
@@ -114,13 +113,13 @@ pub fn view(app: &App, l: &Look) -> El {
     c = c.children(super::auto::asking(app, l));
     let spare = app.spare();
     if !spare.is_empty() {
-        c = c.child(col().key("spare").w_full().mt(18.0).children(spare.iter().map(|x| spares(app, x, l))));
+        c = c.child(col().key("spare").w_full().mt(16.0).children(spare.iter().map(|x| spares(app, x, l))));
     }
     if !ask.is_empty() {
         // the ones stuck on an agent that isn't answering are in its card
         let held: Vec<String> = app.outage().map(|o| app.stuck_on(o)).into_iter().flatten().map(|x| x.0).collect();
         let ask: Vec<_> = ask.into_iter().filter(|x| !held.contains(x.0)).collect();
-        c = c.child(col().key("asks").w_full().mt(26.0).gap(12.0).children(cards(app, &ask, l)));
+        c = c.child(col().key("asks").w_full().mt(24.0).gap(12.0).children(cards(app, &ask, l)));
     }
     if !work.is_empty() {
         c = c.child(section("Working", work.iter().map(|(id, t)| line(app, id, t, s(t, "title"), &doing(app, id, t), l)).collect(), l));
@@ -134,7 +133,7 @@ pub fn view(app: &App, l: &Look) -> El {
     if !stop.is_empty() {
         c = c.child(over(app, "Stopped", &stop, l));
     }
-    col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column("home", c, l)).child(prompt::view(
+    col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column("new", c, l)).child(prompt::view(
         app,
         None,
         Vec::new(),
@@ -165,7 +164,7 @@ fn first(app: &App, l: &Look) -> El {
         .child(
             words("sub", "Write it below. An agent works on it, and this page says when it needs you.", theme::BODY, l.t.mut_)
                 .mt(4.0)
-                .mb(18.0),
+                .mb(16.0),
         )
         .children(starts.into_iter().enumerate().map(|(i, (name, words))| {
             row()
@@ -173,10 +172,10 @@ fn first(app: &App, l: &Look) -> El {
                 .role("button")
                 .label(name)
                 .focusable(true)
-                .px(10.0)
-                .mx(-10.0)
-                .py(9.0)
-                .radius(10.0)
+                .px(12.0)
+                .mx(-12.0)
+                .py(8.0)
+                .radius(8.0)
                 .hover_fill(l.t.up)
                 .child(
                     col()
@@ -241,8 +240,8 @@ fn spares(app: &App, x: &crate::spare::Spare, l: &Look) -> El {
     row()
         .key(format!("spare-{}", x.key))
         .w_full()
-        .min_h(36.0)
-        .gap(10.0)
+        .min_h(32.0)
+        .gap(8.0)
         .center_y()
         .child(ic(logo.0, 16.0, logo.1))
         .child(text(says).font(theme::ROW).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
@@ -278,8 +277,8 @@ fn outage(app: &App, o: &Value, l: &Look) -> Option<El> {
             .checked(on)
             .focusable(true)
             .w_full()
-            .h(30.0)
-            .gap(10.0)
+            .h(28.0)
+            .gap(8.0)
             .center_y()
             .child(mark)
             .child(text(title.clone()).font(theme::ROW).color(if on { l.t.ink } else { l.t.mut_ }).truncate().grow(1.0).min_w(0.0))
@@ -289,10 +288,10 @@ fn outage(app: &App, o: &Value, l: &Look) -> Option<El> {
                 }
             })
     });
-    let mut c = col().key("outage").w_full().mt(26.0).px(18.0).py(15.0).gap(12.0).radius(14.0).fill(l.t.up).child(
+    let mut c = col().key("outage").w_full().mt(24.0).px(16.0).py(16.0).gap(12.0).radius(12.0).fill(l.t.up).child(
         col()
             .w_full()
-            .gap(5.0)
+            .gap(4.0)
             .child(words(
                 "title",
                 format!("{name} isn't answering on {}", crate::member::count(tasks.len(), "task")),
@@ -336,7 +335,7 @@ pub fn waits(t: &Value) -> String {
 
 #[must_use]
 pub fn section(title: &str, rows: Vec<El>, l: &Look) -> El {
-    col().key(title.to_owned()).w_full().mt(30.0).child(text(title.to_owned()).font(theme::SMALL_B).color(l.t.mut_).mb(4.0)).children(rows)
+    super::desk::part(title, Vec::new(), rows, l)
 }
 
 /// What a working task is doing now, whose job it is, and how many help it.
@@ -386,11 +385,11 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
         .focusable(true)
         .hover_group()
         .px(12.0)
-        .py(9.0)
+        .py(8.0)
         .mx(-12.0)
-        .gap(13.0)
+        .gap(12.0)
         .center_y()
-        .radius(10.0)
+        .radius(8.0)
         .hover_fill(l.t.up)
         .child(dot(t, l).help(by(app, id, t)))
         .child(words);
@@ -402,7 +401,7 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
     let end = if l.phone {
         time
     } else {
-        let seen = row().h(30.0).center_y().gap(12.0).child(who(app, id, t, l)).child(time);
+        let seen = row().h(28.0).center_y().gap(12.0).child(who(app, id, t, l)).child(time);
         if s(t, "state") == "running" {
             seen
         } else {
@@ -423,9 +422,9 @@ pub fn by(app: &App, id: &str, t: &Value) -> String {
 /// The agent's mark, and the computer when it isn't this one.
 fn who(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
-    let mut r = row().gap(7.0).center_y().help(by(app, id, t));
+    let mut r = row().gap(8.0).center_y().help(by(app, id, t));
     if app.machine_of(id).is_some() {
-        r = r.child(ic(&icons::CLOUD, 15.0, l.t.mut_)).child(text(app.where_is(id)).font(theme::SMALL).color(l.t.mut_));
+        r = r.child(ic(&icons::CLOUD, 16.0, l.t.mut_)).child(text(app.where_is(id)).font(theme::SMALL).color(l.t.mut_));
     }
     r.child(ic(logo.0, 16.0, logo.1))
 }
@@ -441,9 +440,9 @@ fn quick(id: &str, l: &Look) -> El {
             .role("button")
             .label(name.to_owned())
             .help(name.to_owned())
-            .size(30.0, 30.0)
+            .size(28.0, 28.0)
             .center()
-            .radius(7.0)
+            .radius(8.0)
             .hover_fill(l.t.hov)
             .child(ic(i, 16.0, l.t.mut_))
     };
@@ -532,7 +531,7 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let secret = app.wants.get(id).filter(|_| ready.is_none());
     let said = secret.map_or(said, |r| format!("{} asks for {}", app.named(s(t, "agent"), "").0, s(r, "name")));
     let go = id.to_owned();
-    let mark = if ready.is_some() { super::mark(l.t.ask) } else { dot(t, l) };
+    let mark = if ready.is_some() { super::asks(l) } else { dot(t, l) };
     let who = whose(app, t).map_or(String::new(), |m| format!(" {}.", s(m, "name")));
     let heard = format!("{said}{who} {}", super::aloud(t, s(t, "title")));
     let head = col()
@@ -541,7 +540,7 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
         .label(heard)
         .focusable(true)
         .w_full()
-        .gap(5.0)
+        .gap(4.0)
         .child(text(said).font(theme::STRONG).color(l.t.ink).wrap().max_lines(4).w_full())
         .child(
             row()
@@ -550,11 +549,11 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
                 .center_y()
                 .child(mark)
                 .children(whose(app, t).map(|m| super::crew::face(m, 16.0).help(s(m, "name").to_owned())))
-                .child(text(s(t, "title").to_owned()).font(theme::SMALL).color(l.t.mut_).grow(1.0).truncate())
+                .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
                 .child(when(t, l)),
         )
         .on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
-    let mut card = col().key(format!("ask-{id}")).w_full().px(18.0).py(15.0).gap(13.0).radius(14.0).fill(l.t.up).child(head);
+    let mut card = col().key(format!("ask-{id}")).w_full().px(16.0).py(16.0).gap(12.0).radius(12.0).fill(l.t.up).child(head);
     let ask = t.pointer("/ext/wisp.runtime/ask").filter(|a| !a.is_null());
     if let Some(r) = secret {
         let (yes, no, ask, r) = (id.to_owned(), id.to_owned(), s(r, "id").to_owned(), r.clone());
@@ -647,13 +646,13 @@ fn alike(app: &App, why: &str, list: &[(&String, &Value)], l: &Look) -> El {
             .role("button")
             .label(super::aloud(t, s(t, "title")))
             .focusable(true)
-            .h(34.0)
-            .px(10.0)
-            .mx(-10.0)
-            .gap(10.0)
+            .h(if l.phone { 44.0 } else { 32.0 })
+            .px(12.0)
+            .mx(-12.0)
+            .gap(8.0)
             .center_y()
             .radius(8.0)
-            .hover_fill(l.t.hov)
+            .hover_fill(l.t.line)
             .child(dot(t, l))
             .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
             .child(when(t, l))
@@ -661,12 +660,12 @@ fn alike(app: &App, why: &str, list: &[(&String, &Value)], l: &Look) -> El {
         super::with_menu(r, id)
     });
     let ids: Vec<String> = list.iter().map(|x| x.0.clone()).filter(|id| !app.is_trying(id)).collect();
-    let mut c = col().key(format!("alike-{why}")).w_full().px(18.0).py(15.0).gap(12.0).radius(14.0).fill(l.t.up);
+    let mut c = col().key(format!("alike-{why}")).w_full().px(16.0).py(16.0).gap(12.0).radius(12.0).fill(l.t.up);
     let n = crate::member::count(list.len(), "task");
     let title =
         if list.first().is_some_and(|x| cut(x.1)) { format!("{n} were cut off when wisp restarted") } else { format!("{why} on {n}") };
-    c = c.child(words("title", title, theme::STRONG, l.t.ink));
-    c = c.child(col().w_full().children(rows));
+    // the rows bring their own air: the title sits as near them as a lone task's does
+    c = c.child(col().w_full().gap(4.0).child(words("title", title, theme::STRONG, l.t.ink)).child(col().w_full().children(rows)));
     if ids.is_empty() {
         return c;
     }
@@ -704,30 +703,16 @@ fn cards(app: &App, ask: &[(&String, &Value)], l: &Look) -> Vec<El> {
     out
 }
 
-pub fn new_task(app: &App, l: &Look) -> El {
-    let c = col()
-        .w_full()
-        .child(words("line", "What should get done?", theme::TITLE, l.t.ink))
-        .child(words("sub", "You can leave while it works. It carries on by itself.", theme::BODY, l.t.mut_).mt(4.0));
-    col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column("new", c, l)).child(prompt::view(
-        app,
-        None,
-        Vec::new(),
-        l,
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::{first_line, sentence, stuck, to_merge, waits};
 
     #[test]
-    fn home_says_it_in_a_sentence() {
-        assert_eq!(sentence(3, 2), "Three tasks need you");
-        assert_eq!(sentence(1, 0), "One task needs you");
-        assert_eq!(sentence(0, 2), "Nothing needs you");
-        assert_eq!(sentence(0, 0), "All quiet");
-        assert_eq!(sentence(14, 0), "14 tasks need you");
+    fn the_first_page_says_who_needs_you_in_a_sentence() {
+        assert_eq!(sentence(3), "Three tasks need you");
+        assert_eq!(sentence(1), "One task needs you");
+        assert_eq!(sentence(0), "What should get done?");
+        assert_eq!(sentence(14), "14 tasks need you");
     }
 
     #[test]

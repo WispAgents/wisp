@@ -15,14 +15,14 @@ const NARROW: f32 = 300.0;
 
 pub fn view(app: &App, group: &str, l: &Look) -> El {
     let runs = app.runs_of(group);
-    let pad = if l.phone { 18.0 } else { 32.0 };
+    let pad = if l.phone { 16.0 } else { 32.0 };
     let first = runs.first().map(|t| s(t, "id").to_owned());
     let page = |inner: El| {
         let head = header(None, None, Vec::new(), &if first.is_some() { l.led() } else { *l });
         let head = match first.clone().filter(|_| !l.phone) {
             Some(id) => row()
                 .w_full()
-                .pl(10.0 + l.inset())
+                .pl(12.0 + l.inset())
                 .center_y()
                 .child(
                     super::icon_button("back", &icons::BACK, "Back to the task", l)
@@ -38,7 +38,7 @@ pub fn view(app: &App, group: &str, l: &Look) -> El {
                 .min_h(0.0)
                 .w_full()
                 .scroll(rune::ScrollSpec::default())
-                .child(row().w_full().justify_center().child(inner.w_full().max_w(1240.0).px(pad).pt(14.0).pb(40.0))),
+                .child(row().w_full().justify_center().child(inner.w_full().max_w(1240.0).px(pad).pt(12.0).pb(40.0))),
         )
     };
     if runs.len() < 2 {
@@ -57,17 +57,17 @@ pub fn view(app: &App, group: &str, l: &Look) -> El {
     }
     let say = verdict(&nums);
     if !say.is_empty() {
-        c = c.child(words("verdict", say, theme::BODY, l.t.ink).mt(14.0));
+        c = c.child(words("verdict", say, theme::BODY, l.t.ink).mt(12.0));
     }
     #[allow(clippy::cast_precision_loss)]
     let w = (l.width - l.side - pad * 2.0).min(1240.0) / runs.len() as f32;
     let stacked = w < NARROW;
-    let mut all = if stacked { col().gap(36.0) } else { row().gap(32.0).items_start() };
+    let mut all = if stacked { col().gap(32.0) } else { row().gap(32.0).items_start() };
     for (i, t) in runs.iter().enumerate() {
         let one = column(app, t, turns[i], &nums[i], i, l);
         all = all.child(if stacked { one.w_full() } else { one.flex_basis(0.0).grow(1.0).min_w(0.0) });
     }
-    page(c.child(all.w_full().mt(28.0)).children(super::sides::view(app, &runs, stacked, l)))
+    page(c.child(all.w_full().mt(24.0)).children(super::sides::view(app, &runs, stacked, l)))
 }
 
 fn column(app: &App, t: &Value, turns: &[Value], r: &Run, i: usize, l: &Look) -> El {
@@ -84,21 +84,21 @@ fn column(app: &App, t: &Value, turns: &[Value], r: &Run, i: usize, l: &Look) ->
     };
     let head = row()
         .w_full()
-        .gap(10.0)
+        .gap(8.0)
         .center_y()
-        .child(ic(logo.0, 18.0, logo.1))
+        .child(ic(logo.0, 20.0, logo.1))
         .child(text(name).font(theme::HEAD).color(l.t.ink).shrink().min_w(0.0).truncate())
         .child(text(letter(i).to_string()).font(theme::ROW_B).color(l.t.mut_));
     let under = row()
         .gap(8.0)
         .center_y()
         .mt(4.0)
-        .child(if r.live || r.unfinished { el().size(7.0, 7.0).radius(3.5).fill(state.0) } else { ic(&crate::icons::CHECK, 13.0, state.0) })
+        .child(if r.live || r.unfinished { el().size(7.0, 7.0).radius(3.5).fill(state.0) } else { ic(&crate::icons::CHECK, 14.0, state.0) })
         .child(text(state.1).font(theme::ROW).color(l.t.mut_));
     let (keep, open) = (id.clone(), id.clone());
     let acts = row()
         .gap(8.0)
-        .mt(14.0)
+        .mt(12.0)
         .child(super::button("keep", "Keep this one", !r.live, l).on_press(move |s: &mut App| s.keep_run(&keep)))
         .child(super::button("open", "Open it", false, l).on_press(move |s: &mut App| s.go(Page::Task(open.clone()))));
     col()
@@ -122,7 +122,7 @@ fn left(app: &App, id: &str, r: &Run) -> Run {
 
 fn numbers(r: &Run, l: &Look) -> El {
     let line = |name: &str, v: El| {
-        row().w_full().h(30.0).center_y().justify_between().child(text(name.to_owned()).font(theme::ROW).color(l.t.mut_)).child(v)
+        row().w_full().h(28.0).center_y().justify_between().child(text(name.to_owned()).font(theme::ROW).color(l.t.mut_)).child(v)
     };
     let plain = |v: String| text(v).font(theme::ROW_B).color(l.t.ink);
     let some = |v: Option<String>| v.map_or_else(|| text("Not said").font(theme::ROW).color(l.t.mut_), plain);
@@ -149,7 +149,7 @@ fn numbers(r: &Run, l: &Look) -> El {
 
 /// What the run said last.
 fn says(app: &App, id: &str, turns: &[Value], r: &Run, l: &Look) -> El {
-    let c = col().w_full().mt(18.0);
+    let c = col().w_full().mt(16.0);
     if r.live {
         let live = app.task(id).map_or("", |t| s(t, "live"));
         let live = if live.is_empty() { "Its answer comes here once it's done." } else { live };

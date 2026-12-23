@@ -68,6 +68,10 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
     if key == "plus" {
         return menu.anchored_fit("box", Side::Top, Align::Start, 6.0).anchored_margin(12.0);
     }
+    // these two stand over the box, so nothing typed comes between them and what they open
+    if matches!(key, "pick-project" | "pick-place") {
+        return menu.anchored_fit(key, Side::Top, Align::Start, 6.0).anchored_margin(12.0);
+    }
     let goes_along = if super::prompt::with_it(app, l).into_iter().next().is_some() { 40.0 } else { 0.0 };
     menu.anchored_fit(key, Side::Top, Align::Start, 24.0 + goes_along + (lines * 24.0).min(200.0)).anchored_margin(12.0)
 }
@@ -92,10 +96,10 @@ pub fn offered(x: &crate::suggest::Suggest, l: &Look) -> El {
             .label(format!("{} {}", it.label, it.detail))
             .w_full()
             .h(32.0)
-            .px(10.0)
-            .gap(10.0)
+            .px(12.0)
+            .gap(8.0)
             .center_y()
-            .radius(7.0)
+            .radius(8.0)
             .hover_fill(l.t.hov)
             .child(text(it.label.clone()).font(theme::ROW).color(l.t.ink).shrink().truncate())
             .child(text(it.detail.clone()).font(theme::SMALL).color(l.t.mut_).grow(1.0).min_w(40.0).truncate());
@@ -113,12 +117,12 @@ pub fn lines(rows: Vec<El>) -> El {
 }
 
 pub fn head(name: &str, l: &Look) -> El {
-    text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).px(10.0).pt(8.0).pb(4.0)
+    text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).px(12.0).pt(8.0).pb(4.0)
 }
 
 /// What you type to find something in the list.
 fn search(app: &App, hint: &str, l: &Look) -> El {
-    row().w_full().h(40.0).px(14.0).gap(9.0).center_y().child(ic(&icons::SEARCH, 15.0, l.t.mut_)).child(
+    row().w_full().h(40.0).px(6.0 + 12.0).gap(8.0).center_y().child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
         text_input(&app.pop_q, theme::ROW)
             .single_line()
             .key("pop-q")
@@ -302,7 +306,7 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
     let mut c = col().w_full().child(search(app, "Search agents and models", l)).child(rule(l));
     if app.agents.is_empty() {
         let get = missing(app).into_iter().map(|a| super::agents::to_get(a, l)).collect();
-        let c = c.child(words("none", "No coding agent on this computer yet.", theme::ROW, l.t.mut_).px(16.0).py(14.0)).child(lines(get));
+        let c = c.child(words("none", "No coding agent on this computer yet.", theme::ROW, l.t.mut_).px(16.0).py(12.0)).child(lines(get));
         return c.child(rule(l)).child(manage(l));
     }
     if q.is_empty() {
@@ -361,7 +365,7 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
     } else {
         let list = found(app, &q);
         let rows = if list.is_empty() {
-            vec![words("none", "No agent or model by that name", theme::ROW, l.t.mut_).px(10.0).py(8.0)]
+            vec![words("none", "No agent or model by that name", theme::ROW, l.t.mut_).px(12.0).py(8.0)]
         } else {
             list.into_iter().take(40).map(|(a, m)| model(app, a, m, crate::logos::of(&a.id, &l.t), &now, l)).collect()
         };
@@ -370,12 +374,12 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
     let levels = thinking(app, id, &now, l);
     // its room is always there: a list that grew or shrank would move under the pointer
     let none = if app.pop_agent == AUTO { "Auto decides how hard it thinks" } else { "" };
-    let none = || row().key("thinking").w_full().h(48.0).px(14.0).center_y().child(text(none).font(theme::SMALL).color(l.t.mut_));
+    let none = || row().key("thinking").w_full().h(44.0).px(12.0).center_y().child(text(none).font(theme::SMALL).color(l.t.mut_));
     if !matches!(app.pop_agent.as_str(), RECENT | MISSING) || levels.is_some() {
         c = c.child(rule(l)).child(levels.unwrap_or_else(none));
     }
     if let Some(t) = whose(app, id, &now, l) {
-        c = c.child(t.mt(-6.0));
+        c = c.child(t.mt(-4.0));
     }
     c.child(rule(l)).child(manage(l))
 }
@@ -418,14 +422,14 @@ fn agent_row(id: &str, name: &str, says: Option<String>, logo: (&'static Icon, r
         .label(heard)
         .focusable(true)
         .w_full()
-        .min_h(38.0)
-        .py(5.0)
-        .px(10.0)
-        .gap(10.0)
+        .min_h(36.0)
+        .py(4.0)
+        .px(12.0)
+        .gap(8.0)
         .center_y()
         .radius(8.0)
         .hover_fill(l.t.hov)
-        .child(ic(logo.0, 18.0, logo.1))
+        .child(ic(logo.0, 20.0, logo.1))
         .child(names)
         .children((picked && !l.phone).then(|| ic(&icons::CHECK, 14.0, l.t.fin)))
         .on_press(move |s: &mut App| {
@@ -473,9 +477,9 @@ fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon
         .label(if hint.is_empty() { named.clone() } else { format!("{named}. {hint}") })
         .focusable(true)
         .w_full()
-        .min_h(if l.phone { 44.0 } else { 34.0 })
-        .px(10.0)
-        .gap(10.0)
+        .min_h(if l.phone { 44.0 } else { 32.0 })
+        .px(12.0)
+        .gap(8.0)
         .center_y()
         .radius(8.0)
         .hover_fill(l.t.hov)
@@ -515,15 +519,15 @@ fn choice(name: &str, key: &'static str, each: Vec<El>, l: &Look) -> El {
     if l.phone {
         // a line of its own: the choices stay on one
         let r =
-            row().key(key).w_full().padding(2.0).radius(9.0).fill(l.t.up).justify_between().children(each.into_iter().map(|e| e.px(6.0)));
-        return col().w_full().px(14.0).py(9.0).gap(7.0).child(name).child(r);
+            row().key(key).w_full().padding(2.0).radius(8.0).fill(l.t.up).justify_between().children(each.into_iter().map(|e| e.px(6.0)));
+        return col().w_full().px(12.0).py(8.0).gap(8.0).child(name).child(r);
     }
-    let r = row().key(key).padding(2.0).radius(9.0).fill(l.t.up).shrink().flex_wrap().children(each);
-    row().w_full().px(14.0).py(9.0).gap(12.0).center_y().justify_between().child(name).child(r)
+    let r = row().key(key).padding(2.0).radius(8.0).fill(l.t.up).shrink().flex_wrap().children(each);
+    row().w_full().px(12.0).py(8.0).gap(12.0).center_y().justify_between().child(name).child(r)
 }
 
 fn one_of(key: String, name: String, on: bool, l: &Look) -> El {
-    let b = el().key(key).role("radio").checked(on).focusable(true).px(9.0).h(26.0).center().radius(7.0);
+    let b = el().key(key).role("radio").checked(on).focusable(true).px(8.0).h(24.0).center().radius(8.0);
     let b = b.child(text(name).font(theme::SMALL_B).color(if on { l.t.ink } else { l.t.mut_ }).nowrap());
     if on { b.fill(l.t.bg) } else { b }
 }
@@ -560,7 +564,7 @@ fn whose(app: &App, id: Option<&str>, now: &crate::state::Pick, l: &Look) -> Opt
 fn signed_out(a: &crate::state::Agent, l: &Look) -> El {
     let id = a.id.clone();
     let says = words("out-says", format!("{} is on this computer, but signed out.", a.name), theme::ROW, l.t.mut_);
-    col().w_full().px(10.0).py(8.0).gap(12.0).child(says).child(row().child(super::button("pop-sign-in", "Sign in", true, l).on_press(
+    col().w_full().px(12.0).py(8.0).gap(12.0).child(says).child(row().child(super::button("pop-sign-in", "Sign in", true, l).on_press(
         move |s: &mut App| {
             s.pop = None;
             s.go(Page::Settings(crate::settings::Part::Agents));
@@ -587,10 +591,11 @@ pub fn foot(key: &str, i: &'static Icon, name: &str, l: &Look) -> El {
         .focusable(true)
         .w_full()
         .h(40.0)
-        .px(14.0)
-        .gap(9.0)
+        // where the rows over it start: their own room and the list's
+        .px(6.0 + 12.0)
+        .gap(8.0)
         .center_y()
-        .child(ic(i, 15.0, l.t.mut_))
+        .child(ic(i, 16.0, l.t.mut_))
         .child(text(name.to_owned()).font(theme::ROW).color(l.t.mut_).grow(1.0).truncate())
         .child(ic(&icons::CHEV, 12.0, l.t.mut_))
 }
@@ -609,7 +614,7 @@ fn modes(app: &App, id: Option<&str>, l: &Look) -> El {
     // a task a chat started asks before it acts, until you say more
     if let Some(cap) = id.and_then(|id| app.task(id)).map(|t| s(t, "capped")).filter(|c| !c.is_empty()) {
         let says = format!("A message from a chat started this, so it stays at {} until you pick more here", super::prompt::mode_name(cap));
-        rows.push(text(says).key("capped").font(theme::SMALL).color(l.t.mut_).wrap().w_full().px(10.0).py(8.0));
+        rows.push(text(says).key("capped").font(theme::SMALL).color(l.t.mut_).wrap().w_full().px(12.0).py(8.0));
     }
     lines(rows)
 }
@@ -657,7 +662,7 @@ fn projects(app: &App, l: &Look) -> El {
             },
         ));
     } else if rows.is_empty() {
-        rows.push(words("none", "No project by that name", theme::ROW, l.t.mut_).px(10.0).py(8.0));
+        rows.push(words("none", "No project by that name", theme::ROW, l.t.mut_).px(12.0).py(8.0));
     }
     col().w_full().child(search(app, "Search projects", l)).child(rule(l)).child(lines(rows)).child(rule(l)).child(
         foot("project-new", &icons::PLUS, "Add a project", l).on_press(|s: &mut App, tx: &mut rune::Tx| {
@@ -702,9 +707,9 @@ fn issues(app: &App, l: &Look) -> El {
                 .label(name)
                 .focusable(true)
                 .h(28.0)
-                .px(10.0)
+                .px(12.0)
                 .center_y()
-                .radius(7.0)
+                .radius(8.0)
                 .fill(if on { l.t.hov } else { rune::Color::TRANSPARENT })
                 .hover_fill(l.t.hov)
                 .child(text(if there { name.to_owned() } else { format!("Connect {name}") }).font(theme::ROW).color(if on {
@@ -720,7 +725,7 @@ fn issues(app: &App, l: &Look) -> El {
     let mut rows = Vec::new();
     if !shown_issues(app, q).any(|_| true) {
         let says = if app.issues.is_empty() { app.issues_say.clone() } else { "None of these. Enter looks further".to_owned() };
-        rows.push(words("issues-say", says, theme::ROW, l.t.mut_).px(10.0).py(8.0));
+        rows.push(words("issues-say", says, theme::ROW, l.t.mut_).px(12.0).py(8.0));
         if matches!(app.issue_fix.as_str(), "linear" | "jira") {
             rows.push(
                 foot("issue-fix", &icons::PLUG, "Open Connectors", l)
@@ -776,7 +781,7 @@ fn places(app: &App, l: &Look) -> El {
         n => format!("{n} tasks working"),
     };
     let mark = |c: rune::Color| el().size(16.0, 16.0).center().child(el().size(8.0, 8.0).radius(4.0).fill(c));
-    let dot = |c: rune::Color, r: El| r.pl(38.0).child(mark(c).absolute(12.0, if l.phone { 18.0 } else { 14.0 }));
+    let dot = |c: rune::Color, r: El| r.pl(36.0).child(mark(c).absolute(12.0, if l.phone { 16.0 } else { 12.0 }));
     let mut rows = vec![
         head("Runs on", l),
         dot(l.t.fin, option("place-here", "This computer", Some(&says(busy)), app.place == Place::Here, l))
@@ -926,14 +931,14 @@ fn votes(x: &crate::compose::Extra, l: &Look) -> El {
                 .focusable(true)
                 .font(theme::SMALL_B)
                 .color(if on { l.t.bg } else { l.t.mut_ })
-                .px(10.0)
-                .py(5.0)
-                .radius(7.0)
+                .px(12.0)
+                .py(4.0)
+                .radius(8.0)
                 .fill(if on { l.t.ink } else { l.t.up })
                 .on_press(move |s: &mut App| v.clone_into(&mut s.extra.vote)),
         );
     }
-    row().w_full().gap(10.0).center_y().mt(4.0).child(text("Enough to agree").font(theme::ROW).color(l.t.mut_)).child(r)
+    row().w_full().gap(8.0).center_y().mt(4.0).child(text("Enough to agree").font(theme::ROW).color(l.t.mut_)).child(r)
 }
 
 /// When it's done, who says so, and how many of them have to agree.
@@ -946,7 +951,7 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
         .gap(12.0)
         .child(text("Work until").font(theme::HEAD).color(l.t.ink))
         .child(
-            el().w_full().px(12.0).py(9.0).radius(9.0).fill(l.t.up).child(super::tall(
+            el().w_full().px(12.0).py(8.0).radius(8.0).fill(l.t.up).child(super::tall(
                 "goal-box",
                 160.0,
                 text_input(g, theme::ROW)
@@ -969,7 +974,7 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
     let mut who = col().key("judges").w_full().gap(2.0);
     who = who.child(text("Who checks it").font(theme::SMALL_B).color(l.t.mut_).mb(2.0));
     if x.judges.is_empty() {
-        who = who.child(words("no-judge", "wisp's own quick check", theme::ROW, l.t.ink).py(5.0));
+        who = who.child(words("no-judge", "wisp's own quick check", theme::ROW, l.t.ink).py(4.0));
     }
     for (i, j) in x.judges.iter().enumerate() {
         let logo = crate::logos::of(j.split('/').next().unwrap_or_default(), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
@@ -977,8 +982,8 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
             row()
                 .key(format!("judge-{i}"))
                 .w_full()
-                .h(34.0)
-                .gap(10.0)
+                .h(32.0)
+                .gap(8.0)
                 .center_y()
                 .child(app.member(j).map_or_else(|| ic(logo.0, 16.0, logo.1), |m| super::crew::face(m, 18.0)))
                 .child(text(judge_name(app, j)).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
@@ -993,7 +998,7 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
         who = who.child(votes(x, l));
     }
     if app.pop_more {
-        let mut list = col().key("judge-list").w_full().max_h(204.0).mx(-10.0).mt(2.0);
+        let mut list = col().key("judge-list").w_full().max_h(204.0).mx(-12.0).mt(2.0);
         list = list.scroll(rune::ScrollSpec::default());
         for m in &app.crew {
             let id = s(m, "id").to_owned();
@@ -1016,7 +1021,7 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
         who = who.child(list);
     } else if x.judges.len() < JUDGES {
         let mut acts =
-            row().ml(-9.0).child(super::desk::act("judge-more", "Add someone to check", l).on_press(|s: &mut App| s.pop_more = true));
+            row().ml(-8.0).child(super::desk::act("judge-more", "Add someone to check", l).on_press(|s: &mut App| s.pop_more = true));
         if x.judged && !app.judges.is_null() && !app.usual_judges() {
             acts = acts.child(super::desk::act("judge-always", "Always check like this", l).on_press(|s: &mut App| s.always_judge()));
         }
@@ -1057,5 +1062,5 @@ pub fn with_icon(i: (&'static Icon, rune::Color), r: El) -> El {
 
 /// An option with any small mark in front, in the middle of its first 38 points whatever its height.
 pub fn marked(mark: El, r: El) -> El {
-    r.pl(38.0).child(el().absolute(12.0, 0.0).h_frac(1.0).w(16.0).center().child(mark))
+    r.pl(36.0).child(el().absolute(12.0, 0.0).h_frac(1.0).w(16.0).center().child(mark))
 }
