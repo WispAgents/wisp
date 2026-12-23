@@ -19,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A setting that couldn't be saved goes back to what it was**, and says so.
 - **"What it started with" can be pressed**: the line under your message stays while the mouse goes down to it. It used to
   leave the moment the mouse left your words.
+- **A plugin's settings show in the browser too**, fenced in as on a computer.
 - **A queued message is as tall as its buttons on a phone**, so the X never takes away the next one.
 - **Copy the answer takes all of it**, its lists, code and numbers too, not only the first words.
 - **A link to a task on another computer opens it** right away, and a browser tab is named after what it shows.
