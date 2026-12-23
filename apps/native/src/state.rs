@@ -228,6 +228,10 @@ pub struct App {
     pub was_narrow: bool,
     /// how large everything may be drawn in this window, and how large it was
     pub most: std::cell::Cell<(f32, f32)>,
+    /// how much larger the system asks for its words
+    pub system: std::cell::Cell<f32>,
+    /// a phone's width, and the tallest it was at that width: without its keyboard
+    pub tallest: std::cell::Cell<(f32, f32)>,
     pub panel: Panel,
     /// the open task's shell, and the app it runs
     pub shell: Option<crate::term::Term>,
@@ -688,6 +692,8 @@ impl App {
             narrow: std::cell::Cell::new(false),
             was_narrow: false,
             most: std::cell::Cell::new((f32::MAX, 1.0)),
+            system: std::cell::Cell::new(1.0),
+            tallest: std::cell::Cell::new((0.0, 0.0)),
             link,
             here: crate::here::Here::new(&crate::own::home()),
             notify: false,

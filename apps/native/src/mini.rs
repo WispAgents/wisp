@@ -102,9 +102,18 @@ impl App {
 
     /// The same one, going on in a card with more room.
     pub fn mini_larger(&mut self) {
+        // what it saved last counts, down to the tap just before this one
+        self.poll_mini();
+        let dark = self.dark_now.get();
+        let Some(m) = &self.mini else { return };
+        let kept = self.turns.iter().find(|t| t.id == m.turn).and_then(|t| t.apps.get(&m.key)).cloned();
         if let Some(m) = &mut self.mini {
             m.here = false;
             self.card = Some(crate::ui::Card::Mini);
+            // a browser starts a frame again when it's moved: from what it saved, not from how it began
+            if let (true, false, Some(state)) = (cfg!(target_arch = "wasm32"), m.key.is_empty(), kept) {
+                m.web = Some(Web::page(page(&m.html, &state, dark), CLOSED.to_owned()));
+            }
         }
     }
 

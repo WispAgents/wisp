@@ -18,6 +18,30 @@ fn all<'a>(b: &'a Value, k: &str) -> impl Iterator<Item = &'a Value> {
 }
 
 /// The card an answer's app or video runs in.
+/// The words an app offers to send, and what to do with them.
+pub fn offer(m: &crate::mini::Mini, l: &Look) -> El {
+    let acts = row()
+        .w_full()
+        .gap(8.0)
+        .flex_wrap()
+        .child(button("offer-send", "Send it", true, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.take_offer(true, tx)))
+        .child(button("offer-edit", "Change it first", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.take_offer(false, tx)))
+        .child(super::desk::act("offer-no", "No thanks", l).on_press(|s: &mut App| {
+            if let Some(m) = &mut s.mini {
+                m.offer.clear();
+            }
+        }));
+    col()
+        .w_full()
+        .px(12.0)
+        .py(12.0)
+        .gap(12.0)
+        .shrink_by(0.0)
+        .child(text("It offers to send").font(theme::SMALL_B).color(l.t.mut_))
+        .child(text(m.offer.clone()).font(theme::ROW).color(l.t.ink).wrap_anywhere().w_full().max_lines(5))
+        .child(acts)
+}
+
 pub fn mini(app: &App, l: &Look) -> El {
     let Some(m) = &app.mini else { return el() };
     let mut head = row().w_full().h(52.0).pl(20.0).pr(8.0).gap(4.0).center_y().shrink_by(0.0);
@@ -52,30 +76,7 @@ pub fn mini(app: &App, l: &Look) -> El {
         .child(el().w_full().h(1.0).fill(l.t.line))
         .child(page);
     if !m.offer.is_empty() {
-        c = c.child(el().w_full().h(1.0).fill(l.t.line)).child(
-            col()
-                .w_full()
-                .px(20.0)
-                .py(12.0)
-                .gap(12.0)
-                .shrink_by(0.0)
-                .child(text("It offers to send").font(theme::SMALL_B).color(l.t.mut_))
-                .child(text(m.offer.clone()).font(theme::ROW).color(l.t.ink).wrap().w_full().max_lines(5))
-                .child(
-                    row()
-                        .gap(8.0)
-                        .child(button("offer-send", "Send it", true, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.take_offer(true, tx)))
-                        .child(
-                            button("offer-edit", "Change it first", false, l)
-                                .on_press(|s: &mut App, tx: &mut rune::Tx| s.take_offer(false, tx)),
-                        )
-                        .child(super::desk::act("offer-no", "No thanks", l).on_press(|s: &mut App| {
-                            if let Some(m) = &mut s.mini {
-                                m.offer.clear();
-                            }
-                        })),
-                ),
-        );
+        c = c.child(el().w_full().h(1.0).fill(l.t.line)).child(offer(m, l).px(20.0));
     }
     el().key("mini-over")
         .absolute(0.0, 0.0)

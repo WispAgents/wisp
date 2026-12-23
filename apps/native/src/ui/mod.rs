@@ -219,7 +219,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     // a hand over what can be pressed; text and fields bring their own beam
     cx.press_cursor(rune::Cursor::Pointer);
     let (whole, height) = cx.window_size();
-    app.room_for(whole);
+    app.room_for((whole, height), cx.system_text_scale());
     cx.zoom(app.drawn_at());
     let phone = whole < PHONE;
     app.narrow.set(phone);
@@ -552,7 +552,7 @@ pub fn choice(key: &str, label: &str, main: bool, l: &Look) -> El {
         .min_h(tall)
         .max_w_full()
         .py(if l.finger { 12.0 } else { 4.0 })
-        .child(text(label.to_owned()).font(theme::ROW_B).color(fg).wrap().shrink().min_w(0.0))
+        .child(text(label.to_owned()).font(theme::ROW_B).color(fg).wrap_anywhere().shrink().min_w(0.0))
 }
 
 /// A button's shape, for one that holds more than its word.

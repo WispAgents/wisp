@@ -171,6 +171,15 @@ pub const SIZES: [i64; 9] = [80, 90, 100, 110, 125, 140, 150, 175, 200];
 /// The narrowest a page still has room at, in its own points: 140% on a phone, everything on a desktop.
 const LEAST: f32 = 278.0;
 
+/// The lowest one: a phone on its side keeps room for an answer between its header and its box.
+const LOWEST: f32 = 300.0;
+
+/// How much larger everything may get in a window of `w` by `h`, and how large it is: your size on top of the system's.
+fn fit(w: f32, h: f32, system: f32, size: f32) -> (f32, f32) {
+    let most = (w / LEAST).min(h / LOWEST).max(1.0);
+    (most, (size * system).clamp(0.8, most))
+}
+
 /// The size after this one, or before it; `0` is the one it came with.
 fn size_by(now: i64, by: i32) -> i64 {
     match by {
@@ -194,15 +203,23 @@ impl App {
     /// The same, as what everything is multiplied by.
     #[must_use]
     pub fn drawn_at(&self) -> f32 {
-        self.size_k().min(self.most.get().0)
+        self.most.get().1
     }
 
-    /// The window is this wide as it's drawn now: how much larger everything may get before a page has no room.
-    pub fn room_for(&self, width: f32) {
-        let real = width * self.most.get().1;
-        let most = (real / LEAST).max(1.0);
-        let k = self.size_k().min(most);
-        self.most.set((most, k));
+    /// The window is this big as it's drawn now: how much larger everything may get before a page has no room.
+    pub fn room_for(&self, (width, height): (f32, f32), system: f32) {
+        let k = self.most.get().1;
+        let (w, mut h) = (width * k, height * k);
+        // a phone's keyboard can take its height from the window, and the words must not shrink as you start to type
+        if crate::sys::finger() {
+            let was = self.tallest.get();
+            if (was.0 - w).abs() < 1.0 {
+                h = h.max(was.1);
+            }
+            self.tallest.set((w, h));
+        }
+        self.system.set(system);
+        self.most.set(fit(w, h, system, self.size_k()));
     }
 
     #[allow(clippy::cast_precision_loss)] // 80 to 200
@@ -214,7 +231,8 @@ impl App {
     #[must_use]
     #[allow(clippy::cast_precision_loss)] // 80 to 200
     pub fn sizes(&self) -> Vec<i64> {
-        SIZES.into_iter().filter(|n| *n as f32 / 100.0 <= self.most.get().0 + 0.005).collect()
+        let (most, system) = (self.most.get().0, self.system.get());
+        SIZES.into_iter().filter(|n| *n == SIZES[0] || *n as f32 / 100.0 * system <= most + 0.005).collect()
     }
 
     /// The key as it's bound: `e`, or `R` for Shift and R.
@@ -431,7 +449,20 @@ impl App {
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use super::{Do, KNOWN, does, size_by};
+    use super::{Do, KNOWN, does, fit, size_by};
+
+    #[test]
+    fn words_grow_with_the_system_and_never_take_the_answers_room() {
+        // a phone on its side at 200%: held where an answer still shows
+        assert!((fit(844.0, 390.0, 1.0, 2.0).1 - 1.3).abs() < 0.01);
+        // upright its width holds it, a desktop has room for all
+        assert!((fit(390.0, 844.0, 1.0, 2.0).1 - 1.4).abs() < 0.01);
+        assert!((fit(1280.0, 800.0, 1.0, 2.0).1 - 2.0).abs() < 0.01);
+        // the system's larger words count, on top of yours
+        assert!((fit(1280.0, 800.0, 1.5, 1.0).1 - 1.5).abs() < 0.01);
+        assert!((fit(320.0, 568.0, 3.0, 1.0).1 - 1.15).abs() < 0.01);
+        assert!((fit(390.0, 844.0, 1.0, 1.0).1 - 1.0).abs() < 0.01);
+    }
 
     #[test]
     fn a_size_goes_up_and_down_and_back() {

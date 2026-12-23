@@ -280,7 +280,10 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
             .on_press(move |s: &mut App, tx: &mut rune::Tx| s.open_task_menu(&of, "more", tx)),
     );
     if gone {
-        acts.push(button("bring", "Bring back", false, l).on_press(move |s: &mut App| s.bring_back(&idv)));
+        // beside it on the smallest phones its name has no room; the menu has it too
+        if l.width >= 350.0 {
+            acts.push(button("bring", "Bring back", false, l).on_press(move |s: &mut App| s.bring_back(&idv)));
+        }
     } else if l.phone {
         let other = idv.clone();
         // on a small phone or with large words its name needs the room; the menu has it too

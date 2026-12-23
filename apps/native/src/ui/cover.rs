@@ -114,27 +114,15 @@ pub fn small_app(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look
             })),
             None => stage.center().px(24.0).child(text(m.wrong.clone()).font(theme::ROW).color(l.t.mut_).wrap()),
         };
-        let mut feet = bar(l);
-        feet = if m.offer.is_empty() {
-            feet.child(text("It can't reach the network or your files").font(theme::SMALL).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
-        } else {
-            feet.child(
-                text(format!("It offers to send: {}", m.offer.replace('\n', " ")))
-                    .font(theme::SMALL)
-                    .color(l.t.ink)
-                    .truncate()
-                    .grow(1.0)
-                    .min_w(0.0),
-            )
-            .child(super::desk::act("offer-send", "Send it", l).on_press(|s: &mut App, tx: &mut rune::Tx| s.take_offer(true, tx)))
-            .child(super::desk::act("offer-edit", "Change it first", l).on_press(|s: &mut App, tx: &mut rune::Tx| s.take_offer(false, tx)))
-        };
+        let feet = bar(l)
+            .child(text("It can't reach the network or your files").font(theme::SMALL).color(l.t.mut_).truncate().grow(1.0).min_w(0.0));
         let feet = feet
             .child(tool("mini-again", &icons::AGAIN, "Start over", l).on_press(App::restart_mini))
             .child(tool("mini-grow", &icons::GROW, "Give it more room", l).on_press(App::mini_larger))
             .child(apart(l))
             .child(tool("live-shut", &icons::X, "Put it away", l).on_press(App::end_mini));
-        return c.child(card(stage, feet, wide, l));
+        let offers = (!m.offer.is_empty()).then(|| super::rich::offer(m, l));
+        return c.child(card(stage, col().w_full().children(offers).child(feet), wide, l));
     }
     let look = format!("{}:{key}", turn.id);
     let (task, of, own) = (id.to_owned(), turn.id.clone(), b.clone());

@@ -443,16 +443,18 @@ pub fn number(n: u64, l: &Look) -> El {
 
 /// Its agent asks you to look at the page it made.
 pub fn asks(app: &App, id: &str, l: &Look) -> Option<El> {
-    let says = app.page_ask(id).filter(|_| crate::web::CAN && !l.phone)?;
+    let says = app.page_ask(id)?;
     let (a, b) = (id.to_owned(), id.to_owned());
-    Some(
-        super::share::over("page-ask".to_owned(), l)
-            .child(super::ic(&icons::WIDE, 16.0, l.t.mut_))
-            .child(text("Look at the page").font(theme::ROW_B).color(l.t.ink).nowrap())
-            .child(text(says).font(theme::ROW).color(l.t.mut_).wrap().max_lines(3).grow(1.0).min_w(0.0))
-            .child(button("page-no", "Not now", false, l).on_press(move |s: &mut App| s.answer_page(&a, false)))
-            .child(button("page-yes", "Open", true, l).on_press(move |s: &mut App| s.answer_page(&b, true))),
-    )
+    let head = row()
+        .gap(8.0)
+        .center_y()
+        .shrink_by(0.0)
+        .child(super::ic(&icons::WIDE, 16.0, l.t.mut_))
+        .child(text("Look at the page").font(theme::ROW_B).color(l.t.ink).nowrap());
+    let says = text(says).font(theme::ROW).color(l.t.mut_).wrap_anywhere().max_lines(4);
+    let no = button("page-no", "Not now", false, l).on_press(move |s: &mut App| s.answer_page(&a, false));
+    let yes = button("page-yes", "Open", true, l).on_press(move |s: &mut App| s.answer_page(&b, true));
+    Some(super::share::asking("page-ask".to_owned(), head, says, vec![no, yes], l))
 }
 
 #[cfg(test)]

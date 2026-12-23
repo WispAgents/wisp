@@ -24,6 +24,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A page preview opens ready to use.** *Point* starts off, and is one switch: on, a press marks what should change; off, the
   page is yours again. The design button is gone from a task's header: the page is under *Preview* in the side panel, and an
   agent that wants you to look at it asks over the prompt box, with *Open*.
+- **Words are as large as your phone or browser asks for**, on top of wisp's own text size, and never so large that an answer
+  has no room on a phone held sideways.
 - **Backspace with words in the box goes on with the words** instead of asking to delete the task.
 - **A factory remembers what you asked it to change.** *What it did* shows your words between the two specs.
 - **A phone that can't reach your computer says so and keeps what you see.** You read on and write on; it's sent when the

@@ -284,7 +284,6 @@ fn chip(key: &str, mark: El, name: &str, shown: &str, says: String, open: Option
         .radius(8.0)
         .hover_fill(l.t.hov)
         .shrink()
-        .min_w(0.0)
         .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(mark))
         .children((!shown.is_empty()).then(|| text(shown.to_owned()).font(theme::ROW).color(l.t.ink).nowrap().shrink_by(0.0)))
         .children((!says.is_empty()).then(|| text(says).font(theme::ROW).color(l.t.mut_).truncate().shrink().min_w(0.0)));

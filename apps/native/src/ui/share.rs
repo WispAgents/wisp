@@ -232,6 +232,16 @@ pub fn over(key: String, l: &Look) -> El {
     row().key(key).w_full().pl(16.0).pr(8.0).py(6.0).mb(6.0).gap(8.0).center_y().radius(12.0).fill(l.t.up)
 }
 
+/// A line over the box that asks: its words beside its buttons, or over them where the two have no room side by side.
+pub fn asking(key: String, head: El, says: El, buttons: Vec<El>, l: &Look) -> El {
+    if super::blocks::wide(l) >= 620.0 {
+        return over(key, l).child(head).child(says.grow(1.0).min_w(0.0)).children(buttons);
+    }
+    let words = col().w_full().gap(4.0).child(head).child(says.w_full());
+    let acts = row().w_full().gap(8.0).justify_end().children(buttons);
+    col().key(key).w_full().px(12.0).py(12.0).mb(6.0).gap(12.0).radius(12.0).fill(l.t.up).child(words).child(acts)
+}
+
 /// What a guest sent, each waiting for you.
 pub fn asks(app: &App, id: &str, l: &Look) -> Vec<El> {
     app.guest_asks(id)
@@ -241,11 +251,13 @@ pub fn asks(app: &App, id: &str, l: &Look) -> Vec<El> {
                 let (task, ask) = (id.to_owned(), ask.clone());
                 button(&format!("{key}-{ask}"), name, main, l).on_press(move |s: &mut App| s.guest_says(&task, &ask, send))
             };
-            over(format!("guest-{ask}"), l)
-                .child(text("Guest").font(theme::ROW_B).color(l.t.mut_).nowrap())
-                .child(text(say.clone()).font(theme::ROW).color(l.t.ink).wrap().max_lines(3).grow(1.0).min_w(0.0))
-                .child(does("guest-no", "Dismiss", false, false))
-                .child(does("guest-yes", "Send", true, true))
+            asking(
+                format!("guest-{ask}"),
+                text("Guest").font(theme::ROW_B).color(l.t.mut_).nowrap(),
+                text(say.clone()).font(theme::ROW).color(l.t.ink).wrap_anywhere().max_lines(3),
+                vec![does("guest-no", "Dismiss", false, false), does("guest-yes", "Send", true, true)],
+                l,
+            )
         })
         .collect()
 }
