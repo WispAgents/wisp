@@ -133,6 +133,12 @@ impl Look {
         if self.finger { 1.0 } else { 0.0 }
     }
 
+    /// The same with the phone on its side: only the box and the words in it fit.
+    #[must_use]
+    pub fn tight(&self) -> bool {
+        self.finger && self.free() < 190.0
+    }
+
     /// What the system draws over the page's bar: a phone's or a tablet's clock and battery.
     #[must_use]
     pub fn over(&self) -> f32 {
@@ -741,6 +747,9 @@ pub fn header(title: Option<&str>, under: Option<String>, actions: Vec<El>, l: &
 /// The same, with who did it after the title, and more than words beside it: each part with how many letters it has, the
 /// first ones first when there isn't room for all.
 pub fn header_by(title: Option<&str>, who: Option<El>, under: Vec<(usize, El)>, actions: Vec<El>, l: &Look) -> El {
+    if l.tight() {
+        return el().key("header").w_full().h(l.over());
+    }
     let mut r = row()
         .key("header")
         .window_drag()

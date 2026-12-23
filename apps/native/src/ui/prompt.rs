@@ -116,10 +116,10 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     if id.is_none() {
         dock = dock.children(app.sent.as_ref().map(|x| super::share::sent(app, x, l)));
     }
-    if let Some(id) = id {
+    if let Some(id) = id.filter(|_| !l.tight()) {
         dock = dock.children(super::ways::due(app, id, l)).children(super::ways::queue(app, id, l)).children(super::ways::cold(app, id, l));
     }
-    dock = dock.children(super::ways::held(app, l)).children(at);
+    dock = dock.children(super::ways::held(app, l)).children(at.filter(|_| !l.tight()));
     row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, l)))
 }
 
@@ -346,7 +346,7 @@ fn send_button(stop: bool, empty: bool, l: &Look) -> El {
 /// How tall your words get before they scroll: on a phone held sideways, what the keyboard and the bars leave.
 fn most(l: &Look) -> f32 {
     let under = if l.phone { l.bottom } else { 0.0 };
-    (l.height - l.top - under - 150.0).clamp(46.0, 200.0)
+    (l.height - l.top - under - if l.tight() { 74.0 } else { 150.0 }).clamp(46.0, 200.0)
 }
 
 pub fn dock(l: &Look) -> El {
