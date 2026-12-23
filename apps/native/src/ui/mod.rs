@@ -109,6 +109,18 @@ pub struct Look {
 }
 
 impl Look {
+    /// How much height the page has: under the clock, over the keyboard.
+    #[must_use]
+    pub fn free(&self) -> f32 {
+        self.height - self.top - if self.phone { self.bottom } else { 0.0 }
+    }
+
+    /// Typing on a phone: there's room for the box and little else, so what isn't about those words waits.
+    #[must_use]
+    pub fn cramped(&self) -> bool {
+        self.finger && self.free() < if self.phone { 420.0 } else { 260.0 }
+    }
+
     /// How tall something you press is: what the design says under a pointer, enough for a finger on a phone or a tablet.
     #[must_use]
     pub fn tall(&self, h: f32) -> f32 {
@@ -220,11 +232,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     cx.press_cursor(rune::Cursor::Pointer);
     let (whole, height) = cx.window_size();
     app.room_for((whole, height), cx.system_text_scale());
-    cx.zoom(app.drawn_at());
+    let k = app.drawn_at();
+    cx.zoom(k);
+    // the window is told in points of the larger words, what the phone covers of it isn't
+    let covered = cx.safe_area().map(|x| x / k);
+    let keyboard = cx.keyboard_inset() / k;
     let phone = whole < PHONE;
     app.narrow.set(phone);
     // a phone on its side has its camera at the start or the end: nothing goes under it but what fills the screen
-    let [top, end, bottom, start] = cx.safe_area();
+    let [top, end, bottom, start] = covered;
     let width = whole - start - end;
     let t = app.worn[usize::from(app.dark.unwrap_or_else(|| cx.system_dark()))];
     app.shown_dark(t.dark);
@@ -232,7 +248,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let own = cx.chrome_insets();
     let (lead, trail) = if phone { (0.0, 0.0) } else { (own.leading.max(4.0) + 6.0, own.trailing) };
     // beside a sidebar the page ends where the keyboard begins; a phone's box stands on it by itself
-    let keys = if phone { 0.0 } else { cx.keyboard_inset() };
+    let keys = if phone { 0.0 } else { keyboard };
     let look = Look {
         t,
         phone,
@@ -245,7 +261,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         height: height - keys,
         top: if phone { top } else { top.max(28.0) },
         clock: if phone { 0.0 } else { top },
-        bottom: bottom.max(cx.keyboard_inset()),
+        bottom: bottom.max(keyboard),
     };
     // a phone's sidebar is away, so the page says it
     let away = if phone { pocket::away(app, &look) } else { None };
@@ -764,5 +780,5 @@ pub fn reads(key: &'static str, body: impl Into<String>, style: TextStyle, c: ru
 }
 
 pub fn words(key: &'static str, body: impl Into<String>, style: TextStyle, c: rune::Color) -> El {
-    text(body.into()).key(key).font(style).color(c).wrap().w_full()
+    text(body.into()).key(key).font(style).color(c).wrap_anywhere().w_full()
 }

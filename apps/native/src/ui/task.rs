@@ -80,14 +80,21 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
             .child(head.shrink());
     }
     // the feed says it handed work over; how those stand is over the box, in sight wherever you've scrolled to
-    let over: Vec<El> = work::helpers(app, id, l)
+    let told = || {
+        work::helpers(app, id, l)
+            .into_iter()
+            .chain(super::ways::same_job(app, t, l))
+            .chain(super::ways::overlaps(app, t, l))
+            .chain(super::used::nearly(app, id, t, l))
+            .chain(super::preview::asks(app, id, l))
+            .chain(super::share::asks(app, id, l))
+    };
+    // while you type on a phone they'd push the box and its Send under the keyboard: they're back when it goes
+    let over: Vec<El> = (!l.cramped())
+        .then(told)
         .into_iter()
-        .chain(super::ways::same_job(app, t, l))
-        .chain(super::ways::overlaps(app, t, l))
-        .chain(super::used::nearly(app, id, t, l))
-        .chain(super::preview::asks(app, id, l))
+        .flatten()
         .chain(super::preview::notes(app, l))
-        .chain(super::share::asks(app, id, l))
         .chain(super::vault::asks(app, id, l))
         .collect();
     let mid = col().grow(1.0).min_w(0.0).h_full().child(head);

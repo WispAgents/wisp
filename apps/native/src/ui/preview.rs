@@ -63,7 +63,16 @@ fn bar(app: &App, l: &Look) -> El {
     if app.can_devices(&p.task) {
         r = r.child(super::device::target(app, l).mr(6.0));
     }
-    r = r.child(address);
+    // a phone has no room for it beside the buttons
+    let (over, mut r) = if l.phone {
+        (Some(r.child(address)), row().key("page-does").w_full().h(l.tall(32.0)).gap(4.0).center_y().justify_end())
+    } else {
+        (None, r.child(address))
+    };
+    let both = |r: El| match over {
+        Some(top) => col().w_full().gap(4.0).child(top).child(r),
+        None => r,
+    };
     let bad = p.log.iter().filter(|x| x.bad()).count();
     if bad > 0 && p.look != Looks::Log {
         let says = crate::member::count(bad, "error");
@@ -77,17 +86,20 @@ fn bar(app: &App, l: &Look) -> El {
         );
     }
     if p.look != Looks::Page {
-        return r
-            .child(button("the-page", "Back to the page", false, l).shrink_by(0.0).on_press(|s: &mut App| s.preview.look = Looks::Page));
+        return both(
+            r.child(button("the-page", "Back to the page", false, l).shrink_by(0.0).on_press(|s: &mut App| s.preview.look = Looks::Page)),
+        );
     }
-    r.child(icon_button("reload", &icons::AGAIN, "Load it again", l).help("Load it again").on_press(|s: &mut App| s.reload_page()))
+    let r = r
+        .child(icon_button("reload", &icons::AGAIN, "Load it again", l).help("Load it again").on_press(|s: &mut App| s.reload_page()))
         .child(sizes(app, l))
         .child(
             icon_button("page-more", &icons::MORE, "More", l)
                 .help("Back, its console, the browser")
                 .on_press(|s: &mut App, tx: &mut Tx| page_menu(s, tx)),
         )
-        .child(tools(app, l))
+        .child(tools(app, l));
+    both(r)
 }
 
 /// The screen's size: what it is now, and a list of the rest.
@@ -451,7 +463,7 @@ pub fn asks(app: &App, id: &str, l: &Look) -> Option<El> {
         .shrink_by(0.0)
         .child(super::ic(&icons::WIDE, 16.0, l.t.mut_))
         .child(text("Look at the page").font(theme::ROW_B).color(l.t.ink).nowrap());
-    let says = text(says).font(theme::ROW).color(l.t.mut_).wrap_anywhere().max_lines(4);
+    let says = text(says).font(theme::ROW).color(l.t.mut_).wrap_anywhere().max_lines(if l.free() < 420.0 { 2 } else { 4 });
     let no = button("page-no", "Not now", false, l).on_press(move |s: &mut App| s.answer_page(&a, false));
     let yes = button("page-yes", "Open", true, l).on_press(move |s: &mut App| s.answer_page(&b, true));
     Some(super::share::asking("page-ask".to_owned(), head, says, vec![no, yes], l))
