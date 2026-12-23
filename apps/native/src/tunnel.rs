@@ -149,6 +149,7 @@ impl App {
                     if me.here.url != url {
                         me.connect(&url);
                     }
+                    me.link.try_now();
                     me.look_here();
                 }
                 Err(e) => {

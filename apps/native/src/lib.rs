@@ -57,6 +57,7 @@ pub mod pocket;
 pub mod portrait;
 pub mod preview;
 pub mod projects;
+pub mod push;
 pub mod reach;
 mod remake;
 mod remarks;
@@ -379,6 +380,13 @@ pub fn app() -> rune::App<App> {
         })
         // a phone may end an app that's behind without a word: what's half written is kept as it goes there
         .on_visibility(|s, seen, _| {
+            s.pocket.behind = !seen;
+            if seen {
+                // being away isn't news to someone who was away themselves: it has its moment to come back first
+                s.pocket.since = s.pocket.since.map(|_| crate::sys::Instant::now());
+                s.link.try_now();
+                s.link.wake_in(3);
+            }
             if !seen {
                 s.keep_now();
             }
@@ -401,7 +409,10 @@ fn spec() -> AppSpec<App> {
             s.waker = Some(waker.clone());
             crate::native::wake_by(s.waker.clone());
             let waker2 = waker.clone();
+            #[cfg(not(phone))]
             let clicked = s.clicked.clone();
+            // a phone's own side hears its notes pressed (`native.rs`)
+            #[cfg(not(phone))]
             rune_notify::on_click(move |c| {
                 if let (Some((_, id)), Ok(mut list)) = (c.info.iter().find(|x| x.0 == "task"), clicked.lock()) {
                     list.push(id.clone());

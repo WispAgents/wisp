@@ -477,7 +477,10 @@ impl App {
         for f in self.far.values() {
             f.link.close();
         }
+        let mine = self.to_keep();
         let mut new = Self::at(url);
+        new.as_kept(&mine);
+        (new.keeps, new.solo) = (self.keeps, self.solo);
         new.here.ours = self.here.ours.clone();
         // the same wisp, reached again: still this app's own
         if url == self.here.url {
@@ -488,9 +491,6 @@ impl App {
         new.told = self.told.clone();
         new.menu = self.menu.take();
         new.here.stage = Stage::Looking;
-        new.dark = self.dark;
-        (new.size, new.spells) = (self.size, self.spells);
-        (new.panel.look.sided, new.panel.look.quiet) = (self.panel.look.sided, self.panel.look.quiet);
         new.drafts = std::mem::take(&mut self.drafts);
         new.files = std::mem::take(&mut self.files);
         new.files_made = self.files_made;

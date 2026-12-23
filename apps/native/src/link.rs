@@ -198,6 +198,8 @@ enum In {
     },
     Chunk(u64, Vec<u8>),
     Ended(u64),
+    /// a phone came back to the app, or its way there opened: a try that waits its turn goes now
+    Now,
     /// a wait for another try is over, by its number
     Again(u64),
     /// a sub or an unsub went up
@@ -305,6 +307,10 @@ impl Link {
     }
 
     /// Another frame after `secs` even if nothing comes (a toast that has to go).
+    pub fn try_now(&self) {
+        let _ = self.tx.send(In::Now);
+    }
+
     pub fn wake_in(&self, secs: u64) {
         self.wake_ms(secs * 1000);
     }
@@ -400,6 +406,7 @@ struct Wire {
     posting: bool,
     /// which wait for another try counts
     retry: u64,
+    waits: bool,
 }
 
 impl Wire {
@@ -418,6 +425,7 @@ impl Wire {
             posts: VecDeque::new(),
             posting: false,
             retry: 0,
+            waits: false,
         }
     }
 
@@ -456,7 +464,8 @@ impl Wire {
                 }
             }
             In::Ended(n) if n == self.stream.load(Ordering::Relaxed) => self.step(Input::Lost),
-            In::Chunk(..) | In::Ended(_) => {}
+            In::Now if self.waits => self.step(Input::Open),
+            In::Chunk(..) | In::Ended(_) | In::Now => {}
             In::Again(n) => {
                 if n == self.retry {
                     self.step(Input::Open);
@@ -504,6 +513,7 @@ impl Wire {
                 Output::State { state, .. } => put(&self.out, News::State(state)),
                 Output::Retry { at } => {
                     self.retry += 1;
+                    self.waits = true;
                     let (n, tx) = (self.retry, self.tx.clone());
                     net::later(u64::try_from(at - self.now()).unwrap_or(0), move || {
                         let _ = tx.send(In::Again(n));
@@ -518,6 +528,7 @@ impl Wire {
         self.parser = SseParser::new();
         // a try that was waiting is this one
         self.retry += 1;
+        self.waits = false;
         let n = self.stream.fetch_add(1, Ordering::Relaxed) + 1;
         let (tx, now) = (self.tx.clone(), self.stream.clone());
         let mut url = format!("{}/api/events", self.url);

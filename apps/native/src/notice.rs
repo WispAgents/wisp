@@ -4,7 +4,7 @@
 use crate::sys::Instant;
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use wisp_view::model::s;
 use wisp_view::sections::truthy;
 
@@ -79,6 +79,7 @@ impl App {
 
     /// Posts what's due; on the window's own thread, once a frame that had news.
     pub fn post(&mut self) {
+        self.hold_phone();
         if let Some(id) = self.clicked.lock().ok().filter(|_| self.loaded).and_then(|mut c| c.pop()) {
             rune_notify::bring_to_front();
             self.go(Page::Task(id));
@@ -91,6 +92,7 @@ impl App {
         let count = if self.notify { u32::try_from(crate::ui::home::needs(self).len()).unwrap_or(0) } else { 0 };
         if count != self.badge {
             self.badge = count;
+            #[cfg(not(phone))]
             rune_notify::set_badge(count);
         }
         let now = Instant::now();
@@ -98,10 +100,16 @@ impl App {
         for id in due {
             self.due.remove(&id);
             // you're looking at it
-            if rune_notify::app_focused() && self.page == Page::Task(id.clone()) {
+            let seen = if crate::native::here() { !self.pocket.behind } else { rune_notify::app_focused() };
+            if seen && self.page == Page::Task(id.clone()) {
                 continue;
             }
-            if let Some((title, body)) = self.note(&id).filter(|_| rune_notify::available()) {
+            if crate::native::here() {
+                if let Some((title, body)) = self.note(&id) {
+                    let to = json!({ "to": "session", "id": id });
+                    crate::native::tell("schedule", &json!({ "notifications": [{ "id": id, "title": title, "body": body, "extra": to }] }));
+                }
+            } else if let Some((title, body)) = self.note(&id).filter(|_| rune_notify::available()) {
                 rune_notify::post(&rune_notify::Notification::new(format!("task-{id}"), title).body(body).info("task", id));
             }
         }
@@ -110,9 +118,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
-    use super::{Edge, edge};
+    use super::{Edge, edge, json};
 
     #[test]
     fn a_question_and_an_end_are_told_once_and_nothing_else_is() {

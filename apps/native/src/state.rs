@@ -574,24 +574,7 @@ impl App {
         if std::env::var_os("WISP_URL").is_none() && me.pocket.current().is_some_and(crate::tunnel::is) {
             me.pocket_again();
         }
-        me.dark = kept.get("dark").and_then(Value::as_bool);
-        let keys = kept.get("keys").and_then(Value::as_object).into_iter().flatten();
-        me.keys = keys.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect();
-        me.take_up(kept.get("middle").unwrap_or(&Value::Null));
-        me.past.prompts = kept.get("sent").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
-        let looks = |i: usize| kept.pointer(&format!("/lines/{i}")) == Some(&Value::Bool(true));
-        (me.stuff.lines, me.stuff.by_task) = (looks(0), looks(1));
-        me.mic = kept.get("mic") == Some(&Value::Bool(true));
-        me.size = kept.get("size").and_then(Value::as_i64).unwrap_or(100).clamp(80, 200);
-        me.spells = kept.get("spells") != Some(&Value::Bool(false));
-        (me.panel.look.sided, me.panel.look.quiet) = (looks(2), looks(3));
-        me.back_to = kept.get("open").and_then(Value::as_str).map(str::to_owned);
-        me.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
-        s(&kept, "cleans").clone_into(&mut me.cleans);
-        me.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
-        me.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
-        me.nav.w = kept.get("side").and_then(Value::as_i64);
-        me.folded = kept.get("folded").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        me.as_kept(&kept);
         if let Some(id) = std::env::var(crate::here::ONE).ok().filter(|x| !x.is_empty()) {
             (me.solo, me.nav.shut) = (true, true);
             if let Ok(mut c) = me.clicked.lock() {
@@ -605,6 +588,29 @@ impl App {
             me.come_from(&at);
         }
         me
+    }
+
+    /// This window's own ways: how it looks, your keys, what you were in the middle of. From the last run, or from the
+    /// computer it showed before this one.
+    pub fn as_kept(&mut self, kept: &Value) {
+        self.dark = kept.get("dark").and_then(Value::as_bool);
+        let keys = kept.get("keys").and_then(Value::as_object).into_iter().flatten();
+        self.keys = keys.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect();
+        self.take_up(kept.get("middle").unwrap_or(&Value::Null));
+        self.past.prompts = kept.get("sent").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        let looks = |i: usize| kept.pointer(&format!("/lines/{i}")) == Some(&Value::Bool(true));
+        (self.stuff.lines, self.stuff.by_task) = (looks(0), looks(1));
+        self.mic = kept.get("mic") == Some(&Value::Bool(true));
+        self.size = kept.get("size").and_then(Value::as_i64).unwrap_or(100).clamp(80, 200);
+        self.spells = kept.get("spells") != Some(&Value::Bool(false));
+        (self.panel.look.sided, self.panel.look.quiet) = (looks(2), looks(3));
+        self.back_to = kept.get("open").and_then(Value::as_str).map(str::to_owned);
+        self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
+        s(kept, "cleans").clone_into(&mut self.cleans);
+        self.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        self.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
+        self.nav.w = kept.get("side").and_then(Value::as_i64);
+        self.folded = kept.get("folded").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
     }
 
     #[must_use]
@@ -919,6 +925,8 @@ impl App {
         }
         if let Page::Task(id) = &page {
             crate::flip::visit(&mut self.visited, id);
+            // its note has been answered
+            crate::native::tell("removeDelivered", &json!({ "notifications": [{ "id": id }] }));
         }
         self.pieces.clear();
         self.leave_beside();
@@ -1105,6 +1113,7 @@ impl App {
                         self.tasks.fold_task_order(Some(&rows), &[]);
                         self.conf = rows.iter().filter(|r| r.e == "setting").map(|r| (r.id.clone(), r.v.clone())).collect();
                         self.notify = rows.iter().any(|r| r.e == "setting" && r.id == NOTIFY && on(&r.v));
+                        self.pair_push();
                         self.tasks.projects.fold_on(None, Some(rows), Vec::new());
                         // the sidebar and answers name what's kept there
                         self.read("stuff", "stuff.list", json!({}));
@@ -1214,6 +1223,11 @@ impl App {
         if !config.is_empty() {
             for op in config.iter().filter(|o| o.e == "setting" && o.id == NOTIFY) {
                 self.notify = matches!(&op.change, Change::Upsert { v } if on(v));
+                if self.notify {
+                    self.pair_push();
+                } else {
+                    self.unpair_push();
+                }
             }
             for op in config.iter().filter(|o| o.e == "setting") {
                 if let Change::Upsert { v } = &op.change {
@@ -1306,6 +1320,7 @@ impl App {
             (For::Uploaded(key, n), r) => self.attached(&key, n, r),
             (For::Created(n, from), Ok(v)) => {
                 self.past.took(n);
+                self.ask_notes();
                 self.came(n, &from, v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")));
             }
             (For::Read(key), r) => self.read_came(&key, r),

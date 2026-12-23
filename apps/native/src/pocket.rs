@@ -23,7 +23,7 @@ pub fn is() -> bool {
 }
 
 /// Something that came back from a thread, to be done on the app's own.
-type Came = Box<dyn FnOnce(&mut App) + Send>;
+pub type Came = Box<dyn FnOnce(&mut App) + Send>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Flow {
@@ -60,6 +60,12 @@ pub struct Pocket {
     came: Arc<Mutex<Vec<Came>>>,
     /// the one over SSH being opened, or why it isn't
     pub way: Option<crate::tunnel::Way>,
+    /// the computers that know this phone, this run (`push.rs`)
+    pub paired_now: std::collections::BTreeSet<String>,
+    /// the app is out of sight
+    pub behind: bool,
+    /// what the phone holds the app with
+    pub held: String,
 }
 
 fn file(name: &str) -> Option<std::path::PathBuf> {
@@ -276,6 +282,12 @@ impl App {
         if let Some(w) = waker {
             w();
         }
+    }
+
+    /// A way back onto the app's own thread for an answer that comes on another.
+    pub fn pocket_hand(&self) -> impl Fn(Came) + Send + 'static {
+        let (came, waker) = (self.pocket.came.clone(), self.waker.clone());
+        move |f| Self::come(&came, waker.as_ref(), f)
     }
 
     pub fn poll_pocket(&mut self) -> bool {

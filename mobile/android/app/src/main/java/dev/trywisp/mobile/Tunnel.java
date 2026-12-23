@@ -337,8 +337,16 @@ public final class Tunnel {
                 throw new IOException("Port " + port + " is already in use on this phone.");
             }
             s.close();
+            // another computer holds it: the one this had before it dropped (the app's page is at it), else any free one
             s = new ServerSocket();
-            s.bind(new InetSocketAddress(bindHost, 0)); // another computer holds it: any free port
+            s.setReuseAddress(true);
+            try {
+                s.bind(new InetSocketAddress(bindHost, localPort > 0 && localPort != port ? localPort : 0));
+            } catch (IOException held) {
+                s.close();
+                s = new ServerSocket();
+                s.bind(new InetSocketAddress(bindHost, 0));
+            }
         }
         server = s;
         localPort = s.getLocalPort();
