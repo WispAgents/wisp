@@ -664,37 +664,27 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
             },
         )
     });
-    let finger = l.finger;
+    // a finger never points: a tap on your words shows the line under them, and puts it away
+    let tapped = move |s: &mut App| s.hover = if s.hover.as_deref() == Some(d.as_str()) { None } else { Some(d.clone()) };
     let own = col()
         .key("own")
         .max_w_full()
         .items_end()
         // your words and the line under them are one place: it's still there when the mouse gets to it
         .hover_group()
-        .child(
-            el().key("words")
-                .max_w(most)
-                .px(16.0)
-                .py(8.0)
-                .radius(16.0)
-                .fill(l.t.up)
-                .child(
-                    col()
-                        .min_w(0.0)
-                        .shrink()
-                        .gap(6.0)
-                        .children(notes.into_iter().enumerate().map(|(i, x)| note(i, &x, l)))
-                        .children((!words.is_empty()).then_some(said))
-                        .children(more)
-                        .children(from),
-                )
-                // a finger never points: a tap shows it, and puts it away
-                .on_press(move |s: &mut App| {
-                    if finger {
-                        s.hover = if s.hover.as_deref() == Some(d.as_str()) { None } else { Some(d.clone()) };
-                    }
-                }),
-        )
+        .child({
+            let b = el().key("words").max_w(most).px(16.0).py(8.0).radius(16.0).fill(l.t.up).child(
+                col()
+                    .min_w(0.0)
+                    .shrink()
+                    .gap(6.0)
+                    .children(notes.into_iter().enumerate().map(|(i, x)| note(i, &x, l)))
+                    .children((!words.is_empty()).then_some(said))
+                    .children(more)
+                    .children(from),
+            );
+            if l.finger { b.on_press(tapped) } else { b }
+        })
         .children((!turn.sent.is_empty()).then(|| {
             row()
                 .key("sent")
@@ -715,7 +705,7 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
                 .px(6.0)
                 .group_opacity(if on { 1.0 } else { 0.0 }, 1.0)
                 .child(text(by.join(", ")).font(theme::SMALL).color(l.t.mut_).shrink().min_w(0.0).truncate())
-                .children(Some(super::context::line(&turn.context)).filter(|x| !x.is_empty()).map(|say| {
+                .children(Some(super::context::line(&turn.context)).filter(|x| !x.is_empty() && (on || !l.finger)).map(|say| {
                     let of = turn.id.clone();
                     super::desk::act("started", &say, l).font(theme::SMALL).on_press(move |s: &mut App| {
                         s.started = Some(of.clone());
