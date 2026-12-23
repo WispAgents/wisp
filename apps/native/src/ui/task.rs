@@ -87,6 +87,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .chain(super::ways::overlaps(app, t, l))
         .chain(work::ship_rest(app, t, l))
         .chain(super::used::nearly(app, id, t, l))
+        .chain(super::preview::asks(app, id, l))
         .chain(super::preview::notes(app, l))
         .chain(super::share::asks(app, id, l))
         .chain(super::vault::asks(app, id, l))
@@ -272,9 +273,6 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         acts.push(if listed { list.fill(l.t.up) } else { list });
         let side = icon_button("panel-open", &icons::SIDE, "Side panel", l).help("Side panel").on_press(App::toggle_panel);
         acts.push(if app.panel.tab.is_some() && !listed { side.fill(l.t.up) } else { side });
-    }
-    if !l.phone && !gone && super::preview::has_page(t) {
-        acts.insert(0, super::preview::design_button(app.designing(), l));
     }
     acts.splice(0..0, super::share::watched(app, id, l));
     let of = idv.clone();
@@ -794,7 +792,8 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
         Mark::Interrupted => ic(&icons::STOP, 14.0, l.t.mut_),
         _ => el().size(4.0, 4.0).radius(2.0).fill(l.t.mut_),
     };
-    let tone = if w.mark == Mark::Running { l.t.ink } else { l.t.mut_ };
+    // steps are quieter than what the agent says, the one it's on too: its ring says it runs
+    let tone = l.t.mut_;
     let mut line = row().key("line").w_full().min_h(if l.finger { 40.0 } else { 28.0 }).gap(8.0).center_y();
     if !folded {
         line = line.child(el().size(16.0, 16.0).center().child(mark));

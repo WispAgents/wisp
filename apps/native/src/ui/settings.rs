@@ -262,6 +262,12 @@ pub fn setting(key: &str, name: &str, says: &str, control: El, l: &Look) -> El {
 
 /// One of a few, side by side.
 pub fn segments(key: &str, list: &[(String, String)], now: &str, l: &Look, pick: impl Fn(&mut App, &str) + Clone + 'static) -> El {
+    // side by side they'd leave the words beside them no room
+    let wide: usize = list.iter().map(|x| x.1.chars().count() * 7 + 24).sum();
+    #[allow(clippy::cast_precision_loss)] // a few hundred
+    if l.phone && wide as f32 > l.width * 0.45 {
+        return chooses(key, list.to_vec(), now, l, pick);
+    }
     let mut r = row().key(format!("set-{key}")).role("radiogroup").padding(2.0).radius(8.0).fill(l.t.up);
     for (v, name) in list {
         let (on, v2, pick) = (*v == now, v.clone(), pick.clone());

@@ -54,7 +54,7 @@ pub fn page_of(url: &str) -> Option<Page> {
         ("task" | "s", Some(Some(id)), None) => Page::Task(id),
         ("crew", None, _) => Page::Crew,
         ("crew", Some(Some(id)), None) => Page::Member(id),
-        ("scheduled", None, _) => Page::Scheduled,
+        ("scheduled" | "automations", None, _) => Page::Scheduled,
         ("later", None, _) => Page::Later,
         ("settled", None, _) => Page::Settled,
         ("stuff", None, _) => Page::Stuff,
@@ -114,7 +114,7 @@ impl App {
     pub fn come_from(&mut self, url: &str) {
         let Some(page) = page_of(url) else { return };
         // our own step back over what was closed: you're where you were
-        if std::mem::take(&mut self.stepped) && page == self.page {
+        if std::mem::take(&mut self.stepped) {
             return;
         }
         // on a phone Back shuts what's over the page first; `told_address` puts back what it used up
@@ -146,8 +146,8 @@ impl App {
         match self.steps(&at, cover) {
             Told::Same => {}
             // the first page has the browser's own entry already
-            Told::Instead => drop(tx.replace_url(&at)),
-            Told::Next => drop(tx.push_url(&at)),
+            Told::Instead => tell(tx, &at, true),
+            Told::Next => tell(tx, &at, false),
             Told::Back => {
                 #[cfg(target_arch = "wasm32")]
                 rune::web::history_back();
@@ -186,6 +186,10 @@ impl App {
 
     /// What the browser's history is told, for this address and with something over the page or not.
     fn steps(&mut self, at: &str, cover: bool) -> Told {
+        // our own step back is on its way: a page told before it lands would be the one it takes away
+        if self.stepped {
+            return Told::Same;
+        }
         let (moved, first) = (at != self.addressed, self.addressed.is_empty());
         at.clone_into(&mut self.addressed);
         match (moved, cover, self.step_over) {
@@ -210,6 +214,17 @@ impl App {
             _ => Told::Same,
         }
     }
+}
+
+/// At once: `Tx` tells the browser at the end of the turn, after a step back asked for in between.
+#[cfg(target_arch = "wasm32")]
+fn tell(_: &mut rune::Tx, at: &str, instead: bool) {
+    drop(if instead { rune::web::replace_url(at) } else { rune::web::push_url(at) });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn tell(tx: &mut rune::Tx, at: &str, instead: bool) {
+    drop(if instead { tx.replace_url(at) } else { tx.push_url(at) });
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -244,6 +259,22 @@ mod tests {
         assert!(!a.swiped && a.page == Page::Crew);
         // a page picked from it takes its step
         assert_eq!((a.steps("/crew", true), a.steps("/stuff", false)), (Told::Next, Told::Instead));
+        a.come_from("https://x.example/crew");
+        assert_eq!(a.page, Page::Crew);
+    }
+
+    #[test]
+    fn a_dialog_opened_while_a_menu_steps_back_waits_for_it() {
+        let mut a = App::at("http://127.0.0.1:9");
+        a.page = Page::Crew;
+        a.addressed = "/crew".into();
+        // a menu, closed by its row, whose dialog comes before the browser has gone back
+        assert_eq!((a.steps("/crew", true), a.steps("/crew", false)), (Told::Next, Told::Back));
+        assert_eq!(a.steps("/crew", true), Told::Same);
+        a.come_from("https://x.example/crew");
+        assert_eq!(a.steps("/crew", true), Told::Next);
+        // closed: one step for the one it took, and you're on the same page
+        assert_eq!(a.steps("/crew", false), Told::Back);
         a.come_from("https://x.example/crew");
         assert_eq!(a.page, Page::Crew);
     }

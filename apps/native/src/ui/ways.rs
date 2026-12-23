@@ -139,7 +139,7 @@ pub fn due(app: &App, id: &str, l: &Look) -> Vec<El> {
     }
     let all: Vec<&Value> = app.task(id).into_iter().flat_map(wisp_view::sections::later).collect();
     let more = all.len().saturating_sub(SHOWN);
-    let mut rows: Vec<El> = all.into_iter().take(SHOWN).map(|x| goes(id, x, l)).collect();
+    let mut rows: Vec<El> = all.into_iter().take(SHOWN).map(|x| goes(id, app.task(id), x, l)).collect();
     if more > 0 {
         let say = super::desk::act("due-more", &format!("{more} more in Automations"), l).on_press(|s: &mut App| s.go(Page::Scheduled));
         rows.push(row().key("due-rest").w_full().px(8.0).child(say));
@@ -151,14 +151,31 @@ pub fn due(app: &App, id: &str, l: &Look) -> Vec<El> {
 pub fn next_rows(app: &App, id: &str, l: &Look) -> Vec<El> {
     let one = |x: &Value| {
         let (item, of, text) = (s(x, "id").to_owned(), id.to_owned(), s(x, "text").to_owned());
-        let r = super::activity::way(&format!("soon-m-{item}"), ic(&icons::CLOCK, 16.0, l.t.mut_), &goes_words(x), &goes_at(x), l);
+        let r = super::activity::way(
+            &format!("soon-m-{item}"),
+            ic(&icons::CLOCK, 16.0, l.t.mut_),
+            &goes_words(x),
+            &goes_at(app.task(id), x),
+            l,
+        );
         r.on_press(move |_: &mut App, tx: &mut rune::Tx| App::soon_menu(&item, &of, &text, true, tx))
     };
     app.task(id).into_iter().flat_map(wisp_view::sections::later).map(one).collect()
 }
 
-fn goes_at(x: &Value) -> String {
-    x.get("at").and_then(Value::as_i64).map_or_else(String::new, |at| crate::clock::said(at, crate::state::now_ms()))
+/// When it goes. Its time can pass while the agent works or waits for you: it goes right after that, so that's said.
+fn goes_at(t: Option<&Value>, x: &Value) -> String {
+    let now = crate::state::now_ms();
+    match x.get("at").and_then(Value::as_i64) {
+        None => String::new(),
+        Some(at) if at > now => crate::clock::said(at, now),
+        Some(_) => match t.map_or("", |t| s(t, "state")) {
+            "running" => "Right after this",
+            "waiting" => "Once you've answered",
+            _ => "In a moment",
+        }
+        .to_owned(),
+    }
 }
 
 fn goes_words(x: &Value) -> String {
@@ -167,13 +184,13 @@ fn goes_words(x: &Value) -> String {
         "" if said == crate::ends::AFTER_LIMIT => "It carries on where the limit stopped it".to_owned(),
         "" if x.get("remind") == Some(&Value::Bool(true)) && said == crate::state::SAVED => "Comes back to New task".to_owned(),
         "" => super::home::first_line(&crate::suggest::decoded(said)),
-        on => format!("Looks again at {on}"),
+        on => format!("Check-in: {on}"),
     }
 }
 
-fn goes(id: &str, x: &Value, l: &Look) -> El {
+fn goes(id: &str, t: Option<&Value>, x: &Value, l: &Look) -> El {
     let (item, said) = (s(x, "id").to_owned(), s(x, "text").to_owned());
-    let (at, words) = (goes_at(x), goes_words(x));
+    let (at, words) = (goes_at(t, x), goes_words(x));
     let (key, of) = (item.clone(), id.to_owned());
     let menu = move |_: &mut App, tx: &mut rune::Tx| App::soon_menu(&key, &of, &said, true, tx);
     row()
@@ -466,6 +483,18 @@ fn about(n: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_is_due_while_the_agent_works_goes_right_after_it() {
+        let x = serde_json::json!({ "at": crate::state::now_ms() - 60_000 });
+        let of = |st: &str| super::goes_at(Some(&serde_json::json!({ "state": st })), &x);
+        assert_eq!(
+            (of("running"), of("waiting"), of("review")),
+            ("Right after this".into(), "Once you've answered".into(), "In a moment".into())
+        );
+        let ahead = serde_json::json!({ "at": crate::state::now_ms() + 3_600_000 });
+        assert!(super::goes_at(None, &ahead).contains(':'));
+    }
+
     #[test]
     fn tokens_are_said_roughly() {
         assert_eq!(super::about(483_214), "480k tokens");

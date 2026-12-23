@@ -330,7 +330,11 @@ pub fn waits(t: &Value) -> String {
         return if i.number > 0 { format!("#{}: {}", i.number, i.words) } else { i.words.clone() };
     }
     let next = wisp_view::sections::later(t).iter().filter_map(|x| x.get("at").and_then(Value::as_i64)).min();
-    next.map_or_else(|| first_line(s(t, "preview")), |at| format!("Carries on {}", lower(&said(at, now_ms()))))
+    match next {
+        None => first_line(s(t, "preview")),
+        Some(at) if at <= now_ms() => "Carries on in a moment".to_owned(),
+        Some(at) => format!("Carries on {}", lower(&said(at, now_ms()))),
+    }
 }
 
 #[must_use]

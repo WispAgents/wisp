@@ -228,7 +228,7 @@ fn guest(app: &App, x: &Sharing, l: &Look) -> El {
 }
 
 /// A line over the prompt box, as wide as it.
-fn over(key: String, l: &Look) -> El {
+pub fn over(key: String, l: &Look) -> El {
     row().key(key).w_full().pl(16.0).pr(8.0).py(6.0).mb(6.0).gap(8.0).center_y().radius(12.0).fill(l.t.up)
 }
 

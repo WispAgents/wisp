@@ -255,6 +255,8 @@ pub struct App {
     pub badge: u32,
     /// a command waiting for its task's shell to start
     pub to_run: Option<(String, String)>,
+    /// by task: the command last run in its shell, and the prompt it was typed at
+    pub ran_here: BTreeMap<String, (String, String)>,
     /// pictures in the open task's answers, and the one shown whole
     pub pics: crate::pics::Pics,
     pub covers: crate::cover::Covers,
@@ -509,6 +511,8 @@ pub struct App {
     pub keeps: bool,
     /// when Home last asked what plans have left, and the ones put away with their reset
     pub spared: (i64, Vec<(String, i64)>),
+    /// the last ask of each task's agent to look at its page that you answered
+    pub page_asks: std::collections::BTreeMap<String, u64>,
     /// a dictation going on
     pub voice: Option<crate::voice::Voice>,
     pub nav: Nav,
@@ -638,6 +642,7 @@ impl App {
         self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(kept, "cleans").clone_into(&mut self.cleans);
         self.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        self.page_asks = kept.get("pageAsks").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
         self.nav.w = kept.get("side").and_then(Value::as_i64);
         self.folded = kept.get("folded").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
@@ -723,6 +728,7 @@ impl App {
             near: crate::near::Near::default(),
             watching: None,
             to_run: None,
+            ran_here: BTreeMap::new(),
             pins: BTreeMap::new(),
             marked: BTreeMap::new(),
             devices: crate::devices::Devices::default(),
@@ -842,6 +848,7 @@ impl App {
             cleans: String::new(),
             voice: None,
             spared: (0, Vec::new()),
+            page_asks: std::collections::BTreeMap::new(),
             solo: false,
             make_way: None,
             told: crate::bar::Asked::default(),
@@ -1991,6 +1998,33 @@ mod tests {
             .collect();
         a.hear(vec![News::Snapshot("list".to_owned(), rows)]);
         a
+    }
+
+    #[test]
+    fn a_page_opens_when_its_agent_asks_and_point_is_a_switch() {
+        let mut a = app(&[("t", 1)]);
+        a.go(Page::Task("t".to_owned()));
+        assert_eq!(a.page_ask("t"), None);
+        let asks = |a: &mut App, seq: u64| {
+            let ask = json!({ "preview": { "suggest": { "seq": seq, "path": "/pricing", "note": "Is this right?" } } });
+            let t = json!({ "id": "t", "state": "review", "created_at": 1, "updated_at": seq, "ext": { "wisp.terminal": ask } });
+            a.hear(vec![News::Snapshot("list".to_owned(), vec![row("session", "t", t)])]);
+        };
+        asks(&mut a, 1);
+        assert_eq!(a.page_ask("t").as_deref(), Some("Is this right?"));
+        a.answer_page("t", false);
+        assert!(a.page_ask("t").is_none() && a.panel.tab.is_none(), "put away");
+        asks(&mut a, 2);
+        assert!(a.page_ask("t").is_some(), "it asked again");
+        a.answer_page("t", true);
+        assert_eq!((a.panel.tab, a.preview.want.as_str()), (Some(crate::panel::Tab::Preview), "/pricing"));
+        assert!(!a.designing(), "the page is yours until you ask to point");
+        a.point();
+        assert!(a.designing());
+        a.point();
+        assert!(!a.designing() && a.panel.tab == Some(crate::panel::Tab::Preview), "off again, the page stays");
+        a.show(None);
+        assert_eq!(a.page_ask("t"), None);
     }
 
     #[test]

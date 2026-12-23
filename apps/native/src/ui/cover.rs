@@ -14,11 +14,14 @@ use crate::theme;
 /// The tallest a page is in the conversation: a phone's is taller, or nothing on it could be read.
 const TALL: f32 = 440.0;
 const TALLER: f32 = 600.0;
-/// How tall one is while it's covered: a look, not a page of the conversation.
-const SHUT: f32 = 220.0;
 /// How soft the look at it is.
 const SOFT: f32 = 9.0;
 const ROUND: f32 = 12.0;
+
+/// The line under a live page and the gap over it. A cover has its name there, so opening one moves nothing.
+fn foot(l: &Look) -> f32 {
+    8.0 + l.tall(32.0)
+}
 
 /// The room a page of `size` takes: the whole box, and the page's own part of it.
 fn room(size: (u16, u16), wide: f32) -> ([f32; 2], [f32; 2]) {
@@ -64,7 +67,7 @@ pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> 
         c.child(stage).child(under(id, &url, &x.phase, x.size, wide, l))
     } else {
         let sz = size(b);
-        let whole = [wide, SHUT];
+        let whole = [wide, room(sz, wide).0[1] + foot(l)];
         let look = app.covers.look(&url);
         // its title is over it already: here it's what the page calls itself
         let name = look.map(|p| p.title.as_str()).filter(|t| !t.is_empty() && *t != title).unwrap_or_default().to_owned();
@@ -96,7 +99,8 @@ pub fn small_app(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look
     #[allow(clippy::cast_possible_truncation)] // held above
     let asked = asked as f32;
     if let Some(m) = app.mini.as_ref().filter(|m| m.here && m.turn == turn.id && m.key == key) {
-        let h = if m.tall > 0.0 { m.tall.clamp(80.0, 700.0) } else { asked };
+        // as tall as its cover was, or more when it needs it
+        let h = m.tall.clamp(asked, 700.0);
         let stage = el().key("live").size(wide, h).radius(ROUND).clip_rounded(ROUND).fill(l.t.bg).border(1.0, l.t.line);
         let stage = match &m.web {
             Some(w) => stage.child(host(el().key("mini-here").size(wide, h), &w.slot).on_layout(|s: &mut App, _: [f32; 4]| {
@@ -106,7 +110,7 @@ pub fn small_app(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look
             })),
             None => stage.center().px(24.0).child(text(m.wrong.clone()).font(theme::ROW).color(l.t.mut_).wrap()),
         };
-        let mut feet = row().key("live-foot").w(wide).h(32.0).gap(2.0).center_y();
+        let mut feet = row().key("live-foot").w(wide).h(l.tall(32.0)).gap(2.0).center_y();
         feet = if m.offer.is_empty() {
             feet.child(text("It can't reach the network or your files").font(theme::SMALL).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
         } else {
@@ -130,7 +134,7 @@ pub fn small_app(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look
     let look = format!("{}:{key}", turn.id);
     let (task, of, own) = (id.to_owned(), turn.id.clone(), b.clone());
     let (want, html) = (look.clone(), s(b, "html").to_owned());
-    let size = [wide, asked.min(SHUT)];
+    let size = [wide, asked + foot(l)];
     let says = if crate::web::CAN { "Made for this answer" } else { "Opens in your browser" };
     c.child(
         shut(blurred(app, turn, &look, size, l), size, "", says, name, l)
@@ -211,7 +215,7 @@ fn shut(look: El, [w, h]: [f32; 2], name: &str, says: &str, label: &str, l: &Loo
         Color::WHITE,
     ));
     // a plate under the words: they stay readable on a page of any colour
-    let mut words = row().absolute(0.0, h - 40.0).w(w).h(40.0).px(12.0).gap(8.0).center_y().fill(l.t.up);
+    let mut words = row().absolute(0.0, h - foot(l)).w(w).h(foot(l)).px(12.0).gap(8.0).center_y().fill(l.t.up);
     if !name.is_empty() {
         words = words.child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink().min_w(0.0).truncate());
     }
@@ -227,7 +231,7 @@ fn shut(look: El, [w, h]: [f32; 2], name: &str, says: &str, label: &str, l: &Loo
         .hover_group()
         .press_scale(0.99)
         .child(look)
-        .child(centre(sign))
+        .child(el().absolute(0.0, 0.0).size(w, h - foot(l)).center().child(sign))
         .child(words)
 }
 

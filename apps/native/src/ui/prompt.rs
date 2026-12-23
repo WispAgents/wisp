@@ -208,7 +208,7 @@ fn field(app: &App, hint: &str, l: &Look) -> Option<El> {
         });
         super::tall(
             "prompt-box",
-            200.0,
+            most(l),
             el().w_full().children(rest).child(
                 text_input(d, theme::BODY)
                     .key("prompt")
@@ -340,6 +340,12 @@ fn send_button(stop: bool, empty: bool, l: &Look) -> El {
         .radius(side / 2.0)
         .center()
         .child(look)
+}
+
+/// How tall your words get before they scroll: on a phone held sideways, what the keyboard and the bars leave.
+fn most(l: &Look) -> f32 {
+    let under = if l.phone { l.bottom } else { 0.0 };
+    (l.height - l.top - under - 150.0).clamp(46.0, 200.0)
 }
 
 pub fn dock(l: &Look) -> El {

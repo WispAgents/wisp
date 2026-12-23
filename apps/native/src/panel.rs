@@ -451,6 +451,10 @@ impl App {
             self.end_design();
         }
         self.panel.tab = tab;
+        // what you type next is for the terminal you opened
+        if tab == Some(Tab::Shell) {
+            self.focus = Some("screen");
+        }
         if tab.is_none() {
             self.panel.wide = false;
         }

@@ -15,6 +15,11 @@ const LINE: &str = "<script>window.ipc={postMessage:(m)=>parent.postMessage('sta
 addEventListener('message',(e)=>{if(e.source!==parent||typeof e.data!=='string'||!e.data.startsWith('call:'))return;\
 const [name,args]=JSON.parse(e.data.slice(5));window.stage[name](...args)})</script>";
 
+const STYLE: &str = "display:block;width:100%;height:100%;border:0;background:transparent";
+
+/// The tap that opened it still has its click to come, and that would land in the app.
+const SETTLED_MS: i32 = 400;
+
 pub struct Frame {
     at: HtmlIFrameElement,
     page: Window,
@@ -28,7 +33,7 @@ impl Frame {
         let at: HtmlIFrameElement = page.document()?.create_element("iframe").ok()?.dyn_into().ok()?;
         at.set_title("The app");
         at.set_attribute("allow", "clipboard-write; fullscreen; gamepad").ok()?;
-        at.set_attribute("style", "display:block;width:100%;height:100%;border:0;background:transparent").ok()?;
+        at.set_attribute("style", &format!("{STYLE};pointer-events:none")).ok()?;
         let lock = format!("<meta http-equiv=\"Content-Security-Policy\" content=\"{only}\">");
         let head = stage.find("<!doctype html>").map_or(0, |i| i + "<!doctype html>".len());
         at.set_srcdoc(&format!("{}{lock}{LINE}{}", &stage[..head], &stage[head..]));
@@ -49,6 +54,11 @@ impl Frame {
         });
         page.add_event_listener_with_callback("message", heard.as_ref().unchecked_ref()).ok()?;
         let me = Self { at, page, heard };
+        let on = me.at.clone();
+        let wake = Closure::once_into_js(move || drop(on.set_attribute("style", STYLE)));
+        if me.page.set_timeout_with_callback_and_timeout_and_arguments_0(wake.unchecked_ref(), SETTLED_MS).is_err() {
+            me.at.set_attribute("style", STYLE).ok()?;
+        }
         place.attach_element(&me.at).then_some(me)
     }
 

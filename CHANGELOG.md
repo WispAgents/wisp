@@ -21,6 +21,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A link to a task on another computer opens it** right away, and a browser tab is named after what it shows.
 - **My Stuff's apps run in the browser page and on a phone**, whichever computer they're on: through the grid or your SSH
   connection. An open app follows light and dark, and what the Agent board shows stays whole when you come back to it.
+- **A page preview opens ready to use.** *Point* starts off, and is one switch: on, a press marks what should change; off, the
+  page is yours again. The design button is gone from a task's header: the page is under *Preview* in the side panel, and an
+  agent that wants you to look at it asks over the prompt box, with *Open*.
 - **Backspace with words in the box goes on with the words** instead of asking to delete the task.
 - **A factory remembers what you asked it to change.** *What it did* shows your words between the two specs.
 - **A phone that can't reach your computer says so and keeps what you see.** You read on and write on; it's sent when the
@@ -48,6 +51,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - After a long break, the line over the prompt box says what the next message costs and offers *Compact it first*. It stays
   away while the task works.
 - A phone or tablet in Design has a case around its screen, so a white app no longer melts into a white panel.
+- A web page or a small app in an answer is as tall covered as it is live, so opening one moves nothing.
+- Checklists in answers read at a glance: one mark for each state, what's done steps back, and the title says *3 of 7*.
+- What the agent does while you wait (*Ran 2 commands*) is quieter than what it says to you.
+- A check-in whose time passes while the agent works says *Right after this* instead of a time that's gone.
 - *Point* in Preview leaves the sidebar where it is.
 - *Settings → Pull requests → Fix what fails* now covers every pull request your agents open, not only the ones you send with
   Ship it. Other people's are left alone.

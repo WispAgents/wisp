@@ -402,11 +402,12 @@ pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
             .key("now")
             .w_full()
             .min_h(24.0)
-            .mt(12.0)
+            .mt(16.0)
             .gap(8.0)
             .center_y()
             .child(el().size(16.0, 16.0).center().child(super::ring(12.0, l)))
-            .child(text(words).font(theme::ROW).color(l.t.ink).shrink().min_w(0.0).truncate())
+            // the agent's own words are in ink: what it does while you wait is quieter
+            .child(text(words).font(theme::ROW).color(l.t.mut_).shrink().min_w(0.0).truncate())
             .child(text(steps).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0).nowrap()),
     )
 }

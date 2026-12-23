@@ -1,7 +1,7 @@
 //! The Preview tab: the address, the size, Point, and the task's app under them.
 
 use rune::{El, Icon, PopupItem, PopupMenu, Tx, col, el, row, text, text_input};
-use serde_json::{Value, json};
+use serde_json::json;
 use wisp_view::model::s;
 
 use super::{Look, button, icon_button};
@@ -219,14 +219,17 @@ fn other_server(s: &mut App, tx: &mut Tx) {
 /// Point, and while pointing what a press marks: a thing, an area, a drawing, all of it.
 pub fn tools(app: &App, l: &Look) -> El {
     let p = &app.preview;
+    // one switch, on the same spot: off, the page is yours to use
+    let point = super::pressable("point", "Point", p.pointing, l)
+        .shrink_by(0.0)
+        .ml(4.0)
+        .expanded(p.pointing)
+        .child(super::ic(&icons::POINTER, 16.0, if p.pointing { l.t.on_main } else { l.t.ink }))
+        .child(text("Point").font(theme::ROW_B).color(if p.pointing { l.t.on_main } else { l.t.ink }).nowrap())
+        .help(if p.pointing { "Stop pointing and use the page" } else { "Point at something and say what should change" })
+        .on_press(|s: &mut App| s.point());
     if !p.pointing {
-        return super::pressable("point", "Point", false, l)
-            .shrink_by(0.0)
-            .ml(4.0)
-            .child(super::ic(&icons::POINTER, 16.0, l.t.ink))
-            .child(text("Point").font(theme::ROW_B).color(l.t.ink).nowrap())
-            .help("Point at something and say what should change")
-            .on_press(|s: &mut App| s.point());
+        return point;
     }
     let one = |key: &'static str, i: &'static Icon, name: &'static str, t: Tool| {
         let b = icon_button(key, i, name, l).help(name).on_press(move |s: &mut App| {
@@ -237,7 +240,7 @@ pub fn tools(app: &App, l: &Look) -> El {
     };
     let phone = app.device_on();
     let mut r = row().key("tools").gap(2.0).ml(4.0).center_y().shrink_by(0.0);
-    r = r.child(one("tool-point", &icons::POINTER, "Point at a thing", Tool::Point)).child(one(
+    r = r.child(one("tool-point", &icons::PLACE, "Mark a thing", Tool::Point)).child(one(
         "tool-area",
         &icons::AREA,
         "Mark an area",
@@ -246,12 +249,12 @@ pub fn tools(app: &App, l: &Look) -> El {
     if !phone {
         r = r.child(one("tool-draw", &icons::DRAW, "Draw on it", Tool::Draw));
     }
-    r.child(
+    r = r.child(
         icon_button("tool-shot", &icons::SHOT, "All of it as it is now", l)
             .help("All of it as it is now")
             .on_press(|s: &mut App| s.whole_page()),
-    )
-    .child(button("point-done", "Done", true, l).ml(6.0).on_press(|s: &mut App| s.end_design()))
+    );
+    row().gap(2.0).center_y().shrink_by(0.0).child(point).child(r)
 }
 
 /// What the page logged, the newest at the foot.
@@ -438,16 +441,18 @@ pub fn number(n: u64, l: &Look) -> El {
     el().size(18.0, 18.0).radius(9.0).center().fill(blue).child(text(n.to_string()).font(theme::SMALL_B).color(rune::Color::WHITE))
 }
 
-/// The task has a page to look at.
-pub fn has_page(t: &Value) -> bool {
-    let row = crate::preview::row_of(t);
-    row.pointer("/run/running").and_then(Value::as_bool) == Some(true) || row.pointer("/preview/attached").is_some_and(Value::is_u64)
-}
-
-/// Straight to pointing at the page, from the task's header.
-pub fn design_button(on: bool, l: &Look) -> El {
-    let b = icon_button("design", &icons::PEN, "Design: point at the page", l).help("Point at the page").on_press(App::design);
-    if on { b.fill(l.t.up) } else { b }
+/// Its agent asks you to look at the page it made.
+pub fn asks(app: &App, id: &str, l: &Look) -> Option<El> {
+    let says = app.page_ask(id).filter(|_| crate::web::CAN && !l.phone)?;
+    let (a, b) = (id.to_owned(), id.to_owned());
+    Some(
+        super::share::over("page-ask".to_owned(), l)
+            .child(super::ic(&icons::WIDE, 16.0, l.t.mut_))
+            .child(text("Look at the page").font(theme::ROW_B).color(l.t.ink).nowrap())
+            .child(text(says).font(theme::ROW).color(l.t.mut_).wrap().max_lines(3).grow(1.0).min_w(0.0))
+            .child(button("page-no", "Not now", false, l).on_press(move |s: &mut App| s.answer_page(&a, false)))
+            .child(button("page-yes", "Open", true, l).on_press(move |s: &mut App| s.answer_page(&b, true))),
+    )
 }
 
 #[cfg(test)]
