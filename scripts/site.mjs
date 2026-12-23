@@ -594,7 +594,7 @@ const FAQ = [
 // ---------- the home page ----------
 
 function landing(field) {
-  const body = homeBody(field, { REPO, DL, GRID, DEMO_URL, OS_ICON, SEND_ICON, FAQ, esc, shot, DESK, PHONE, sh, waitlistForm });
+  const body = homeBody(field, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, DESK, PHONE });
   const homeDesc = 'Wisp Agents is an open-source app, TUI and CLI to run Claude Code, Codex and Cursor in parallel, declare agents as code, and track every line they write.';
   return page({
     path: '/',
@@ -611,7 +611,6 @@ function landing(field) {
       { '@type': 'WebSite', '@id': `${SITE}/#website`, url: `${SITE}/`, name: 'Wisp Agents', alternateName: ['wisp', 'wisp-agents'], description: homeDesc, publisher: { '@id': `${SITE}/#org` }, inLanguage: 'en' },
       { '@type': 'Organization', '@id': `${SITE}/#org`, name: 'Wisp Agents', alternateName: 'wisp', url: `${SITE}/`, email: 'hello@trywisp.dev', logo: { '@type': 'ImageObject', url: `${SITE}/assets/icon.png`, width: 1024, height: 1024 }, sameAs: [REPO, 'https://github.com/WispAgents', 'https://x.com/trywispagents', 'https://www.npmjs.com/package/wisp-agents', 'https://github.com/WispAgents/homebrew-tap'] },
       SOFTWARE,
-      { '@type': 'FAQPage', '@id': `${SITE}/#faq`, mainEntity: FAQ.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
     ],
   });
 }
@@ -781,6 +780,10 @@ function appPage() {
     <p class="small muted">Homebrew: <code>brew install --cask wispagents/tap/wisp</code>. Checksums are in <code>SHA256SUMS.txt</code> on the <a href="${REPO}/releases/latest">latest release</a>.</p>
   </details>
   ${ALPHA_NOTE}
+  <section id="faq" class="faq" aria-labelledby="faq-h">
+    <h2 id="faq-h">Before you ask</h2>
+    ${FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n    ')}
+  </section>
 </div>
 ${DOCK_JS}`;
   return page({
@@ -790,7 +793,10 @@ ${DOCK_JS}`;
     crumbs: [['Get the app', '/app.html']],
     body,
     head: OS_HEAD,
-    schema: [{ ...SOFTWARE, '@id': `${SITE}/app.html#app` }],
+    schema: [
+      { ...SOFTWARE, '@id': `${SITE}/app.html#app` },
+      { '@type': 'FAQPage', '@id': `${SITE}/app.html#faq`, mainEntity: FAQ.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+    ],
   });
 }
 
@@ -1207,7 +1213,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 export function build(out = DOCS) {
   const field = fieldData(ROOT);
   const pages = [
-    { path: '/', file: 'index.html', html: landing(field), sources: ['scripts/site.mjs', 'scripts/site-home.mjs', 'docs/site.css', 'docs/field.css', 'docs/assets/field'], priority: '1.0' },
+    { path: '/', file: 'index.html', html: landing(field), sources: ['scripts/site.mjs', 'scripts/site-home.mjs', 'scripts/site-demo.json', 'docs/site.css', 'docs/field.css', 'docs/assets/field'], priority: '1.0' },
     { path: '/app.html', file: 'app.html', html: appPage(), sources: ['scripts/site.mjs'], priority: '0.9' },
     { path: '/cloud.html', file: 'cloud.html', html: cloudPage(), sources: ['scripts/site.mjs'], priority: '0.8' },
     { path: '/agents/', file: 'agents/index.html', html: agentsIndex(), sources: ['scripts/site.mjs'], priority: '0.8' },

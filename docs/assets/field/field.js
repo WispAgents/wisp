@@ -1,5 +1,6 @@
 // The field: a marsh at dusk, drawn in raw WebGL2. Every flower is a real commit of wisp's repo, planted in order
-// along the river; the crew's spirits are its lights; the river's branches are git branches.
+// along the river; the crew's spirits are its lights; the river's branches are git branches. You stand still in
+// it, behind the top of the home page.
 // home.js loads it after the page is up and hands it the crew; nothing on the page waits for it.
 
 const T0 = performance.now();
@@ -138,29 +139,13 @@ const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const P = (Z, M, H, gA, gB, sun, sc, night, fogK, lamp) => ({ Z: hex(Z), M: hex(M), H: hex(H), gA: hex(gA), gB: hex(gB), sun, sunC: hex(sc), night, fogK, lamp });
 // sun = [azimuth, elevation]
 const DAY = {
-  dark: [
-    P('#0a2233', '#235061', '#e98f64', '#0d2322', '#4d7a55', [0.42, 0.045], '#ff9a5c', 0.22, 0.0125, 1.0),
-    P('#081c2b', '#1b4152', '#b8705f', '#0a1d1e', '#3b664d', [0.55, 0.0], '#c06048', 0.45, 0.0125, 1.25),
-    P('#061521', '#12333f', '#3c6a70', '#0a1f1f', '#2d5747', [0.6, 0.3], '#20404a', 0.7, 0.004, 1.7),
-    P('#030b14', '#0a2230', '#1b4650', '#061414', '#1f4540', [0.3, 0.27], '#3d6a70', 1.0, 0.0125, 1.9),
-    P('#17394e', '#4f7f8a', '#e9ab84', '#0f2a26', '#5b8557', [0.35, 0.03], '#ffa870', 0.25, 0.013, 1.0),
-    P('#174a62', '#4c8490', '#ffbd86', '#17372c', '#87a55b', [Math.PI + 0.42, 0.06], '#ff9c50', 0, 0.0062, 0.45),
-  ],
-  light: [
-    P('#7fbccb', '#cbe5dd', '#fff0cd', '#2c5a3d', '#a6c265', [0.42, 0.26], '#a8874a', 0, 0.0095, 0.35),
-    P('#79b0c2', '#d9dfc4', '#ffd79a', '#2c5439', '#aab957', [0.55, 0.15], '#b8823c', 0, 0.0105, 0.5),
-    P('#6b9fb0', '#cfd3b0', '#ffc27c', '#2a5538', '#94ad56', [0.6, 0.3], '#b07a40', 0, 0.0035, 0.8),
-    P('#081a2a', '#143a4a', '#3f7478', '#0a1f1e', '#2c5b4c', [0.3, 0.27], '#4a7a7c', 1, 0.0125, 1.9),
-    P('#8dbccb', '#e6dccb', '#ffc9a0', '#2b553c', '#a0b862', [0.35, 0.06], '#c08050', 0, 0.0125, 0.6),
-    P('#86c2d0', '#d6ebdf', '#fff0cb', '#2f5f3e', '#b2c968', [Math.PI + 0.42, 0.17], '#9a7a44', 0, 0.0075, 0.3),
-  ],
+  dark: P('#0a2233', '#235061', '#e98f64', '#0d2322', '#4d7a55', [0.42, 0.045], '#ff9a5c', 0.22, 0.0125, 1.0),
+  light: P('#7fbccb', '#cbe5dd', '#fff0cd', '#2c5a3d', '#a6c265', [0.42, 0.26], '#a8874a', 0, 0.0095, 0.35),
 };
 const TYPES = ['#ffb347', '#38cfae', '#f1efe0', '#a9b8ff', '#d9a3c4', '#ff6f59', '#6cc4ff'];
 
-// where you stand in each scene: x, y, z, yaw, pitch, fov
-const CAM = [[0, 2.2, 9, 0, 0.185, 46], [0, 2.3, -15, -0.06, 0.09, 44], [-13.5, 46, -48, 0, -1.12, 46], [-1.5, 2.7, -118, 0.05, 0.2, 46], [2.6, 2.9, -149, -0.12, 0.075, 40], [0, 12, -LEN - 9, Math.PI, 0.05, 50]];
-
-const PH = [0.1, 0.03, 0.16, 0.06, -0.075, 0]; // a phone tilts its head, so the words keep the sky
+// where you stand: x, y, z, yaw, pitch, fov
+const CAM = [0, 2.2, 9, 0, 0.185, 46];
 
 /* ---------- gl plumbing ---------- */
 const cv = $('#field');
@@ -223,36 +208,27 @@ export async function start(crew, svg, data) {
     commits = d; const n = d.length; cs = new Float32Array(n * 4); tips = new Float32Array(n * 3); const r = rng(42);
     for (let i = 0; i < n; i++) {
       let x = 0, z = 0, k = 0;
-      do { z = 3 - (i / n) * LEN + (r() - 0.5) * 5; const g = (r() + r() + r() - 1.5) / 1.5; x = river0(z) + g * 24 + Math.sign(g) * 1.2; } while ((riverD(x, z) < 1.7 || (z > -3 && x < -3) || CAM.some((c, j) => j !== 2 && Math.hypot(x - c[0], z - c[2]) < 5.2)) && ++k < 60);
+      do { z = 3 - (i / n) * LEN + (r() - 0.5) * 5; const g = (r() + r() + r() - 1.5) / 1.5; x = river0(z) + g * 24 + Math.sign(g) * 1.2; } while ((riverD(x, z) < 1.7 || (z > -3 && x < -3) || Math.hypot(x - CAM[0], z - CAM[2]) < 5.2) && ++k < 60);
       const s = r(); cs.set([x, z, s, d[i][3]], i * 4); tips.set([x, height(x, z) + (1.15 + 1.25 * s) * 0.97, z], i * 3);
     }
     const b = buf(cs); vStalk = vao([[strip(3), 2], [b, 4, 1]]); vBud = vao([[quad, 2], [b, 4, 1]]);
-    document.documentElement.classList.add('planted'); let c0 = Math.floor(n * 0.76); while (c0 < n - 1 && words(d[c0][2]).length > 60) c0++; choose(c0);
+    document.documentElement.classList.add('planted');
   }).catch(() => {}); // no commits: grass, river and spirits, and the page says the rest
 
-  /* ---------- scroll → s, the scene you're in (0…5) ---------- */
-  const scenes = $$('[data-scene]'); let marks = []; let W = 0, Hh = 0, dpr = 1, q = 1;
+  let W = 0, Hh = 0, dpr = 1, q = 1;
   const measure = () => {
     W = innerWidth; Hh = innerHeight; dpr = Math.min(devicePixelRatio || 1, small ? 1.6 : 1.5) * q;
     cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr);
-    marks = scenes.map((e) => { const r = e.getBoundingClientRect(); const top = r.top + scrollY; return [top, top + Math.max(0, r.height - Hh)]; });
   };
-  measure(); addEventListener('resize', measure); document.fonts?.ready.then(measure);
-  const where = () => { // rests on a scene while its text is pinned, travels between
-    const y = scrollY; let s = 0;
-    for (let i = 0; i < marks.length; i++) {
-      const [a, b] = marks[i]; if (y >= a) s = i; if (y > b && i + 1 < marks.length) s = i + clamp((y - b) / (marks[i + 1][0] - b));
-      if (y >= a && y <= b) s = i;
-    }
-    return s;
-  };
+  measure(); addEventListener('resize', measure);
+  const cover = $('.solid'); // the page below: once it fills the window there's no field to draw
 
   /* ---------- the pointer is a light too ---------- */
   const ptr = { x: 0.68, y: 0.7, on: 0, sx: 0.68, sy: 0.7, px: -1, py: -1, moved: 0 };
-  addEventListener('pointermove', (e) => { ptr.x = e.clientX / W; ptr.y = e.clientY / Hh; ptr.px = e.clientX; ptr.py = e.clientY; ptr.on = 1; ptr.moved = 1; ptr.ui = !!e.target.closest?.('a,button,.solid,.panel,header,dialog'); }, { passive: true });
-  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { ptr.px = e.clientX; ptr.py = e.clientY; ptr.on = 1; ptr.ui = !!e.target.closest?.('a,button,.solid,.panel,header,dialog'); } }, { passive: true }); // a first tap names the flower, a second opens it
+  addEventListener('pointermove', (e) => { ptr.x = e.clientX / W; ptr.y = e.clientY / Hh; ptr.px = e.clientX; ptr.py = e.clientY; ptr.on = 1; ptr.moved = 1; ptr.ui = !!e.target.closest?.('a,button,.solid,.stage,header,dialog'); }, { passive: true });
+  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { ptr.px = e.clientX; ptr.py = e.clientY; ptr.on = 1; ptr.ui = !!e.target.closest?.('a,button,.solid,.stage,header,dialog'); } }, { passive: true }); // a first tap names the flower, a second opens it
   document.addEventListener('pointerleave', () => { ptr.on = 0; hover(-1); });
-  let hot = -1, picked = -1; const tipEl = $('#tip');
+  let hot = -1; const tipEl = $('#tip');
   const TNAME = ['Feature', 'Fix', 'Docs', 'Tests', 'Upkeep', 'Speed', 'Refactor'];
   const nice = (d) => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   const words = (s) => s.replace(/^[a-z]+(\([^)]*\))?!?:\s*/i, '').replace(/\s*\(#\d+\)\s*$/, '');
@@ -261,61 +237,19 @@ export async function start(crew, svg, data) {
     if (i < 0) { tipEl.hidden = true; document.body.style.cursor = ''; return; }
     const c = commits[i]; tipEl.hidden = false; document.body.style.cursor = 'pointer';
     tipEl.style.setProperty('--c', TYPES[c[3]]); $('b', tipEl).textContent = words(c[2]);
-    $('span', tipEl).textContent = `${TNAME[c[3]]}, ${nice(c[1])}${c[4] ? ', written with an agent' : ''}`; chime(c[3], i);
+    $('span', tipEl).textContent = `${TNAME[c[3]]}, ${nice(c[1])}${c[4] ? ', written with an agent' : ''}`;
   }
-  addEventListener('click', (e) => { if (hot < 0 || e.target.closest('a,button,.panel,.solid,header,dialog')) return; if (Math.round(S) === 4) { mine = true; choose(hot); } else open(`https://github.com/WispAgents/wisp/commit/${commits[hot][0]}`, '_blank', 'noopener'); });
-  function choose(i) {
-    picked = i; const c = commits[i]; const p = $('#blame'); if (!p || !c) return;
-    p.style.setProperty('--c', TYPES[c[3]]); $('.b-cmd', p).textContent = `wisp blame ${c[0]}`; $('.b-what', p).textContent = words(c[2]);
-    $('.b-when', p).textContent = `${nice(c[1])}, change ${(i + 1).toLocaleString('en')} of ${commits.length.toLocaleString('en')}`;
-    $('.b-who', p).textContent = c[4] ? 'Written with an agent' : 'No agent named on it'; $('.b-link', p).href = `https://github.com/WispAgents/wisp/commit/${c[0]}`;
-  }
-  let mine = false;
-  const pickNear = () => { const near = []; for (let i = 0; i < commits.length; i++) { const v = scr[i]; const L0 = words(commits[i][2]).length; if (v && i !== picked && L0 > 18 && L0 < 78 && v[0] > W * (small ? 0.15 : 0.56) && v[0] < W * 0.9 && v[1] > Hh * 0.3 && v[1] < Hh * (small ? 0.545 : 0.8) && v[2] < (small ? 30 : 16)) near.push(i); } if (near.length) { choose(near[Math.floor(Math.random() * near.length)]); return true; } return false; };
-  $('#another')?.addEventListener('click', () => { mine = true; if (pickNear()) chime(commits[picked][3], picked); });
+  addEventListener('click', (e) => { if (hot >= 0 && !e.target.closest('a,button,.solid,.stage,header,dialog')) open(`https://github.com/WispAgents/wisp/commit/${commits[hot][0]}`, '_blank', 'noopener'); });
 
-  /* ---------- sound, off until asked: wind, and a bell per flower ---------- */
-  let ac = null, wind = null;
-  $('#sound')?.addEventListener('click', (e) => {
-    const b = e.currentTarget; const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); b.textContent = on ? 'Sound on' : 'Sound off';
-    if (on && !ac) {
-      ac = new AudioContext(); const n = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate); const d = n.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l = l * 0.985 + (Math.random() * 2 - 1) * 0.015; d[i] = l * 6; }
-      for (let i = 0; i < 4000; i++) { const k = i / 4000; d[i] = d[i] * k + d[d.length - 4000 + i] * (1 - k); }
-      const src = ac.createBufferSource(); src.buffer = n; src.loop = true; src.loopEnd = 4 - 4000 / ac.sampleRate; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520; wind = ac.createGain(); wind.gain.value = 0; src.connect(f).connect(wind).connect(ac.destination); src.start();
-      const lfo = ac.createOscillator(); lfo.frequency.value = 0.09; const lg = ac.createGain(); lg.gain.value = 240; lfo.connect(lg).connect(f.frequency); lfo.start();
-    }
-    if (ac) { ac.resume(); wind.gain.linearRampToValueAtTime(on ? 0.16 : 0, ac.currentTime + 0.8); ac.on = on; }
-  });
-  function chime(t, i) {
-    if (!ac?.on) return; const sc = [0, 2, 4, 7, 9, 12, 14]; const f = 392 * 2 ** ((sc[t] + (i % 2) * 12) / 12); const g = ac.createGain(); const n = ac.currentTime;
-    g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(0.06, n + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, n + 1.6); g.connect(ac.destination);
-    for (const [m, v] of [[1, 1], [2.76, 0.25]]) { const o = ac.createOscillator(); const og = ac.createGain(); og.gain.value = v; o.frequency.value = f * m; o.connect(og).connect(g); o.start(n); o.stop(n + 1.7); }
-  }
-
-  /* ---------- the crew: who's declared, and where each stands in each scene ---------- */
-  const on = CREW.map((c) => (c.on ? 1 : 0)); const amt = CREW.map(() => 0); const hop = CREW.map(() => 0);
-  addEventListener('crew', (e) => { on[e.detail.i] = e.detail.on ? 1 : 0; if (e.detail.on) hop[e.detail.i] = 1; });
-  const HERO = [[2.3, 2.7, -4.5, 1.25], [5.9, 3.6, -8, 1.2], [4.0, 1.75, -1.2, 0.85], [9.6, 4.2, -9, 1.15], [-1.6, 1.9, -13, 1.1], [6.6, 2.35, -2.5, 0.72], [1.2, 4.6, -19, 1.1], [13.4, 6.4, -18, 1.2]];
-  const P_HERO = [[-1.5, 2.0, -2.5, 0.95], [1.9, 2.9, -5, 1.0], [0.75, 1.5, 0.6, 0.6], [4.0, 5.0, -15, 1.0], [-4.4, 3.4, -14, 1.0], [2.3, 1.5, 0.4, 0.5], [0.2, 4.1, -15, 0.95], [-2.6, 5.6, -22, 1.0]];
-  const P_DECL = [[-1.5, 3.9, -25.5], [0.5, 3.8, -24.8], [1.9, 5.0, -26.5], [-0.6, 5.7, -28], [-2.4, 6.0, -29], [1.0, 6.6, -29.5]];
-  const DECL = [[0.1, 3.0, -25.5], [2.3, 2.5, -24.6], [4.5, 3.5, -26], [1.7, 4.7, -28], [3.9, 1.9, -24], [0.9, 1.7, -23.6], [-1.6, 4.9, -30], [6.4, 5.2, -30]];
-  const NIGHT = [[-5.6, 1.7, -129], [2.6, 2.0, -128.5], [0.2, 2.4, -134], [-10, 1.8, -134], [-8.5, 2.2, -139], [9.5, 2.4, -142], [-2, 2.2, -150], [13, 3, -150]];
-  const TRACK = [[0, 0, 0], [6.6, 3.3, -164], [-4, 2.2, -168], [4.6, 4.6, -172], [-9, 3, -170], [1.5, 3.4, -176], [11.5, 4.2, -170], [-14, 4, -178]];
-  let tall = false; const taskT = CREW.map((_, i) => i * 0.19);
-  const at = [0, 0, 0, 1];
-  function place(i, k, t, sx) {
-    if (k === 0) { if (tall) return P_HERO[i]; const h = HERO[i]; return [h[0] * lerp(0.7, 1, sx), h[1], h[2], h[3]]; }
-    if (k === 1) { const d = tall && P_DECL[i] ? P_DECL[i] : DECL[i]; return [d[0], d[1], d[2], tall ? 0.8 : 0.92]; }
-    if (k === 2) { const c = i % 5; const u = still ? [0.5, 0.2, 0.66, 0.78, 0.34][c] : (taskT[i] + t * (0.016 + c * 0.0017)) % 1; const z = lerp(-44, -104, u); return [chan(c, z), 2.2, z, i < 5 ? 2.0 : 0]; }
-    if (k === 3) { const n = NIGHT[i]; const w = still ? 0 : t * 0.35 + i * 2; return [n[0] * lerp(0.45, 1, sx) + Math.sin(w) * 1.3, height(n[0], n[2]) + n[1], n[2] + Math.cos(w * 0.8) * 1.1, 0.95]; }
-    if (k === 4) { if (!i && tips && picked >= 0) { const j = picked * 3; return [tips[j] - 0.75, tips[j + 1] + 0.5, tips[j + 2] - 0.2, 0.62]; } const n = TRACK[i]; return [n[0] * lerp(0.5, 1, sx), n[1], n[2], 0.85]; }
-    const o = (i - 3.5) * 1.75 * lerp(0.42, 1, sx); return [-o, 9.6 + Math.sin(i * 1.7) * 0.35 + (small ? -0.4 : 0), -LEN + 4.5 + Math.abs(i - 3.5) * 0.35, 0.8];
-  }
+  /* ---------- the crew: the ones out in the field; the others sit on the window ---------- */
+  const amt = CREW.map(() => 0);
+  const WIDE = { 2: [-17, 10.8, -24, 1.2], 7: [17.5, 11.2, -24, 1.2] };
+  const TALL = {};
+  const AWAY = [0, 0, 0, 0];
 
   /* ---------- frame ---------- */
   const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
-  let S = where(), last = performance.now(), slow = 0, fast = 0, lum = -1; const scr = []; let VP = null, cam = null, m3 = null;
-  const labels = $$('#lanes li'); const clock = $('#clock'); const dateEl = $('#date'); const thread = $('#thread path');
+  let last = performance.now(), slow = 0, fast = 0, lum = -1; const scr = []; let VP = null, cam = null, m3 = null;
   const proj = (x, y, z) => { const w = VP[3] * x + VP[7] * y + VP[11] * z + VP[15]; return [((VP[0] * x + VP[4] * y + VP[8] * z + VP[12]) / w * 0.5 + 0.5) * W, (0.5 - (VP[1] * x + VP[5] * y + VP[9] * z + VP[13]) / w * 0.5) * Hh, w]; };
   let themeL = isLight(); const reTheme = () => { themeL = isLight(); lum = -1; }; reTheme(); lightMq.addEventListener('change', reTheme);
 
@@ -324,26 +258,23 @@ export async function start(crew, svg, data) {
     for (const k of ['Z', 'M', 'H', 'gA', 'gB', 'sunC', 'sunD']) if (u[k]) gl.uniform3fv(u[k], pal[k]);
     if (u.L) gl.uniform4fv(u.L, pal.L); if (u.LC) gl.uniform3fv(u.LC, pal.LC); if (u.mouse) gl.uniform4fv(u.mouse, pal.mouse);
     if (u.right) gl.uniform3fv(u.right, m3.r); if (u.up) gl.uniform3fv(u.up, m3.u); if (u.C) gl.uniform2fv(u.C, C);
-    if (u.hot) gl.uniform1f(u.hot, hot >= 0 ? hot : Math.round(S) === 4 ? picked : -1); if (u.TC) gl.uniform3fv(u.TC, TYPES.flatMap(hex));
+    if (u.hot) gl.uniform1f(u.hot, hot); if (u.TC) gl.uniform3fv(u.TC, TYPES.flatMap(hex));
   }
 
   function frame(now) {
     requestAnimationFrame(frame);
-    if (document.hidden || scrollY > marks.at(-1)[1] + Hh * 1.05) { last = now; return; }
+    if (document.hidden || cover.getBoundingClientRect().top < 0) { last = now; return; }
     const dt = Math.min(0.05, (now - last) / 1000); const raw = now - last; last = now;
     if (raw > 27) slow++; else fast++; if (slow + fast > 70) { if (slow > 45 && q > 0.55) { q *= 0.82; measure(); } slow = fast = 0; } // too slow here? draw fewer pixels
-    const target = where(); S += (target - S) * (still ? 1 : 1 - Math.exp(-dt * 5.5)); if (Math.abs(target - S) < 0.0004) S = target;
-    const t = still ? 12 : (now - T0) / 1000; const k = Math.min(4, Math.floor(S)); const f = ease(S - k);
-    const asp = W / Hh; tall = asp < 0.8; const sx = clamp((asp - 0.45) / 1.0);
+    const t = still ? 12 : (now - T0) / 1000;
+    const asp = W / Hh; const tall = asp < 0.8;
 
     // camera
-    const a = CAM[k], b = CAM[k + 1]; const g = a.map((v, i) => lerp(v, b[i], f));
-    if (k === 1 || k === 2) g[1] = lerp(a[1], b[1], k === 1 ? f * f : 1 - (1 - f) * (1 - f)); // rise late, land early
+    const g = [...CAM];
     ptr.sx += (ptr.x - ptr.sx) * 0.05; ptr.sy += (ptr.y - ptr.sy) * 0.05;
     const par = still ? 0 : 1; g[3] += (ptr.sx - 0.5) * 0.07 * par; g[4] -= (ptr.sy - 0.5) * 0.035 * par; g[0] += Math.sin(t * 0.21) * 0.12 * par; g[1] += Math.sin(t * 0.33) * 0.05 * par;
-    if (tall) g[4] += lerp(PH[k], PH[k + 1], f);
+    if (tall) g[4] += 0.1; // a phone tilts its head, so the words keep the sky
     g[1] = Math.max(g[1], height(g[0], g[2]) + 1.15);
-    if (asp < 1) { const m = 1 - Math.min(1, Math.abs(S - 2)); g[0] += 13.5 * m; g[1] += 24 * m; g[2] += 12 * m; }
     const [x, y, z, yaw, pit] = g; const fov = (asp < 1 ? g[5] * lerp(1.42, 1, clamp((asp - 0.45) / 0.55)) : g[5]) * Math.PI / 180;
     const cp = Math.cos(pit), D = [Math.sin(yaw) * cp, Math.sin(pit), -Math.cos(yaw) * cp], Rr = [Math.cos(yaw), 0, Math.sin(yaw)]; const U = [Rr[1] * D[2] - Rr[2] * D[1], Rr[2] * D[0] - Rr[0] * D[2], Rr[0] * D[1] - Rr[1] * D[0]];
     cam = [x, y, z]; m3 = { r: Rr, u: U }; const tf = Math.tan(fov / 2); const nn = 0.15, ff = 420;
@@ -352,19 +283,14 @@ export async function start(crew, svg, data) {
     VP = mul(Pm, V);
 
     // the hour
-    const pa = DAY[themeL ? 'light' : 'dark']; const A = pa[k], B = pa[k + 1]; const pal = { T: t };
-    for (const n of ['Z', 'M', 'H', 'gA', 'gB', 'sunC']) pal[n] = A[n].map((v, i) => lerp(v, B[n][i], f));
-    for (const n of ['night', 'fogK', 'lamp']) pal[n] = lerp(A[n], B[n], f);
-    const far = (n) => (tall && n === 3 ? 0.9 : pa[n].sun[0]); const az = lerp(far(k), far(k + 1), f), el = lerp(A.sun[1], B.sun[1], f) - Math.sin(f * Math.PI) * 0.12; pal.sunD = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
+    const A = DAY[themeL ? 'light' : 'dark']; const [az, el] = A.sun;
+    const pal = { ...A, T: t, sunD: [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)] };
 
     // spirits
     const L = new Float32Array(28), LC = new Float32Array(21); let n = 0; const pos = [];
     for (let i = 0; i < 8; i++) {
-      const s = clamp(S + (S % 1 > 0.001 && S % 1 < 0.999 ? (3 - i) * 0.018 : 0), 0, 5); const kk = Math.min(4, Math.floor(s)); const e = ease(s - kk);
-      const p0 = place(i, kk, t, sx), p1 = place(i, kk + 1, t, sx); const p = p0.map((v, j) => lerp(v, p1[j], e)); p[1] += Math.sin(e * Math.PI) * 1.4;
-      const want = lerp(kk === 1 ? on[i] : 1, kk + 1 === 1 ? on[i] : 1, e); amt[i] += (want - amt[i]) * (1 - Math.exp(-dt * 7)); hop[i] *= Math.exp(-dt * 2.2);
-      p[1] += Math.sin(t * 1.25 + i * 1.9) * 0.16 + Math.abs(Math.sin(hop[i] * 9)) * hop[i] * 0.9;
-      const r = p[3] * amt[i] * (1 + hop[i] * 0.25); pos.push([p[0], p[1], p[2], r]);
+      const to = (tall ? TALL : WIDE)[i]; const p = [...(to ?? AWAY)]; amt[i] += ((to ? 1 : 0) - amt[i]) * (1 - Math.exp(-dt * 7));
+      p[1] += Math.sin(t * 1.25 + i * 1.9) * 0.16; const r = p[3] * amt[i]; pos.push([p[0], p[1], p[2], r]);
       const blink = (t * 0.8 + i * 1.37) % 4.1 < 0.13; sA.set([p[0], p[1], p[2], r], i * 4); sM.set([i, blink && !still ? 1 : 0, clamp(amt[i] * 1.5), 0], i * 4);
       const c = CREW[i].rgb; sA.set([p[0], p[1], p[2], r * (3.4 + pal.lamp * 1.3)], (8 + i) * 4); sM.set([...c, (0.1 + 0.3 * pal.lamp * 0.62) * amt[i]], (8 + i) * 4);
     }
@@ -381,7 +307,7 @@ export async function start(crew, svg, data) {
     gl.viewport(0, 0, cv.width, cv.height); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     const C = [x + D[0] * 15, z + D[2] * 15]; setU(pSky, pal, C); gl.uniformMatrix3fv(pSky.u.R, false, [...Rr, ...U, -D[0], -D[1], -D[2]]); gl.uniform1f(pSky.u.tf, tf); gl.bindVertexArray(vEmpty); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
-    setU(pGround, pal, C); gl.uniform1f(pGround.u.trk, clamp(1 - Math.abs(S - 2) * 1.6)); gl.uniform1fv(pGround.u.tz, pos.slice(0, 5).map((p) => p[2])); gl.uniform3fv(pGround.u.LT, CREW.slice(0, 5).flatMap((c) => c.rgb)); gl.bindVertexArray(vGround); gl.drawElements(gl.TRIANGLES, gi.length, gl.UNSIGNED_INT, 0);
+    setU(pGround, pal, C); gl.uniform1f(pGround.u.trk, 0); gl.uniform1fv(pGround.u.tz, pos.slice(0, 5).map((p) => p[2])); gl.uniform3fv(pGround.u.LT, CREW.slice(0, 5).flatMap((c) => c.rgb)); gl.bindVertexArray(vGround); gl.drawElements(gl.TRIANGLES, gi.length, gl.UNSIGNED_INT, 0);
     const high = clamp((y - 6) / 22);
     setU(pGrass, pal, C); const gu = pGrass.u; const fr = q < 0.7 ? 0.55 : 1;
     if (high < 1) { gl.uniform1f(gu.S, 40); gl.uniform1f(gu.hh, 0.95 * (1 - high)); gl.uniform1f(gu.ww, 0.026); gl.bindVertexArray(vNear); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 9, Math.round(N1 * fr)); }
@@ -395,14 +321,10 @@ export async function start(crew, svg, data) {
     /* ---------- what the page says about it ---------- */
     const lz = pal.Z.map((v, i) => (v + pal.M[i] * 1.4) / 2.4); const l = lz[0] * 0.3 + lz[1] * 0.59 + lz[2] * 0.11; const nowDark = l < 0.52 ? 1 : 0; if (nowDark !== lum) { lum = nowDark; document.documentElement.dataset.sky = nowDark ? 'dark' : 'light'; }
     if (tips) {
-      const near = S < 4.6; const ui = ptr.ui || !ptr.on; let best = -1, bd = 26 * 26;
+      const ui = ptr.ui || !ptr.on; let best = -1, bd = 26 * 26;
       for (let i = 0; i < commits.length; i++) { const j = i * 3; const dz = (tips[j + 2] - z) * D[2] + (tips[j] - x) * D[0] + (tips[j + 1] - y) * D[1]; if (dz < 1.5 || dz > (y > 6 ? 90 : 30)) { scr[i] = null; continue; } const v = proj(tips[j], tips[j + 1], tips[j + 2]); scr[i] = v; if (!ui) { const e = (v[0] - ptr.px) ** 2 + (v[1] - ptr.py) ** 2; if (e < bd) { bd = e; best = i; } } }
-      hover(ui || !near && y > 40 ? -1 : best); if (hot >= 0 && scr[hot]) { const r = tipEl.offsetWidth; const [hx, hy] = scr[hot]; tipEl.style.transform = `translate(${clamp(hx + 18, 8, W - r - 8)}px,${Math.max(72, hy - tipEl.offsetHeight - 12)}px)`; }
-      const date = commits[Math.round(clamp((3 - (z + D[2] * 9)) / LEN) * (commits.length - 1))]; if (dateEl && dateEl.dataset.d !== date[1]) { dateEl.dataset.d = date[1]; dateEl.textContent = nice(date[1]); }
-      if (S > 3.93 && S < 4.05 && !mine) mine = pickNear(); const tr = clamp(1 - Math.abs(S - 4) * 5); const box = $('#blame'); if (thread) { thread.style.opacity = tr; if (tr > 0 && scr[picked] && box) { const r = box.getBoundingClientRect(); const [hx, hy] = scr[picked]; const below = r.top > hy; const x0 = below ? clamp(hx, r.left + 20, r.right - 20) : r.right, y0 = below ? r.top : r.top + 40; thread.setAttribute('d', below ? `M${x0} ${y0}C${x0} ${y0 - 60} ${hx} ${hy + 70} ${hx} ${hy}` : `M${x0} ${y0}C${lerp(x0, hx, 0.5)} ${y0} ${lerp(x0, hx, 0.5)} ${hy} ${hx} ${hy}`); } else if (tr > 0) thread.style.opacity = 0; }
+      hover(ui ? -1 : best); if (hot >= 0 && scr[hot]) { const r = tipEl.offsetWidth; const [hx, hy] = scr[hot]; tipEl.style.transform = `translate(${clamp(hx + 18, 8, W - r - 8)}px,${Math.max(72, hy - tipEl.offsetHeight - 12)}px)`; }
     }
-    const la = clamp(1 - Math.abs(S - 2) * 3.2); labels.forEach((el, i) => { const p = pos[i]; const v = proj(p[0], p[1], p[2]); const left = small ? v[0] > W * 0.5 : i === 2 || i === 4; el.style.opacity = la * clamp((v[1] - 90) / 60) * clamp((Hh - 110 - v[1]) / 50) * (small ? clamp((v[1] - Hh * 0.36) / 40) : 1); const R1 = (p[3] / tf / v[2]) * Hh * 0.5 + 6; el.style.transform = `translate(${left ? Math.max(8, v[0] - R1 - el.offsetWidth) : Math.min(W - 8 - el.offsetWidth, v[0] + R1)}px,${v[1] - 24}px)`; });
-    if (clock) { const e = clamp((scrollY - marks[3][0] + Hh * 0.35) / (marks[3][1] - marks[3][0] + Hh * 0.5)); const m = Math.round(lerp(23 * 60 + 48, 30 * 60 + 5, e)) % 1440; const tx2 = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; if (clock.textContent !== tx2) clock.textContent = tx2; $$('#log li').forEach((li) => { const lm = +li.dataset.m; li.classList.toggle('in', (m < 700 ? m + 1440 : m) >= lm); }); }
   }
   const vEmpty = gl.createVertexArray(); requestAnimationFrame((n) => { frame(n); document.documentElement.classList.add('ready'); });
 }
