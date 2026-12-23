@@ -78,8 +78,11 @@ pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> 
         let says = if app.covers.dead(&url) { format!("Nothing answers at {} now", short(&url)) } else { short(&url).to_owned() };
         let (task, to) = (id.to_owned(), url.clone());
         let (want, task2) = (url.clone(), id.to_owned());
+        let of = if title.is_empty() { &url } else { title };
+        // a browser opens it in a tab of its own
+        let press = if crate::web::CAN { format!("Show {of} here") } else { format!("Open {of} in a new tab") };
         c.child(
-            shut(blurred(app, turn, &url, whole, l), whole, &name, &says, if title.is_empty() { &url } else { title }, l)
+            shut(blurred(app, turn, &url, whole, l), whole, &name, &says, &press, l)
                 .on_visible(move |s: &mut App, seen: bool, _: &mut rune::Tx| {
                     if seen {
                         s.want_cover(&task2, &want);
@@ -130,7 +133,7 @@ pub fn small_app(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look
     let size = [wide, asked + foot(l)];
     let says = if crate::web::APPS { "Made for this answer" } else { "Opens in your browser" };
     c.child(
-        shut(blurred(app, turn, &look, size, l), size, "", says, name, l)
+        shut(blurred(app, turn, &look, size, l), size, "", says, &format!("Show {name} here"), l)
             .on_visible(move |s: &mut App, seen: bool, _: &mut rune::Tx| {
                 if seen {
                     s.want_app_cover(&want, &html);
@@ -218,7 +221,7 @@ fn gone(why: &str, id: &str, at: &str, url: &str, size: (u16, u16), l: &Look) ->
 }
 
 /// The cover itself: its look, a sign that it opens, and what it is.
-fn shut(look: El, [w, h]: [f32; 2], name: &str, says: &str, label: &str, l: &Look) -> El {
+fn shut(look: El, [w, h]: [f32; 2], name: &str, says: &str, press: &str, l: &Look) -> El {
     let sign = el().size(56.0, 56.0).radius(28.0).center().fill(Color::BLACK.alpha(0.6)).group_scale(1.08).child(ic(
         &icons::POINTER,
         24.0,
@@ -232,7 +235,7 @@ fn shut(look: El, [w, h]: [f32; 2], name: &str, says: &str, label: &str, l: &Loo
     words = words.child(text(says.to_owned()).font(theme::SMALL).color(l.t.mut_).shrink().min_w(0.0).truncate());
     el().key("cover")
         .role("button")
-        .label(format!("{name} {says}. Show {label} here").trim_start().to_owned())
+        .label(format!("{name} {says}. {press}").trim_start().to_owned())
         .focusable(true)
         .size(w, h)
         .radius(ROUND)

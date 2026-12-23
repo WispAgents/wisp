@@ -270,14 +270,14 @@ struct Held(String);
 
 /// Dragged over another, it goes there: a line shows where.
 fn moves(app: &App, id: &str, item: &str, said: &str, r: El, l: &Look) -> El {
-    const H: f32 = 32.0;
+    let h = l.tall(32.0);
     let (me, on, over, to) = (item.to_owned(), item.to_owned(), item.to_owned(), item.to_owned());
     let (task, look, words) = (id.to_owned(), *l, super::home::first_line(&crate::suggest::decoded(said)));
     let mut r = r
         .draggable(move |_: &App| Some(rune::DragPayload::new(Held(me.clone()))))
         .drag_preview(move |_: &App| {
             row()
-                .h(32.0)
+                .h(h)
                 .max_w(280.0)
                 .px(12.0)
                 .center_y()
@@ -289,17 +289,17 @@ fn moves(app: &App, id: &str, item: &str, said: &str, r: El, l: &Look) -> El {
         })
         .accepts_payload(move |_: &App, p: &rune::DragPayload| p.downcast_ref::<Held>().is_some_and(|x| x.0 != on))
         .on_payload_hover(move |s: &mut App, p: &rune::PayloadHover, _: &mut rune::Tx| {
-            s.over = p.point().map(|at| (over.clone(), at.y > H / 2.0));
+            s.over = p.point().map(|at| (over.clone(), at.y > h / 2.0));
         })
         .on_payload_drop(move |s: &mut App, p: &rune::DragPayload, at: rune::PointerEvent, _: &mut rune::Tx| {
             s.over = None;
             if let Some(x) = p.downcast_ref::<Held>() {
-                s.land_queued(&task, &x.0, &to, at.y > H / 2.0);
+                s.land_queued(&task, &x.0, &to, at.y > h / 2.0);
             }
         })
         .on_payload_drag_end(|s: &mut App, _: rune::PayloadDragOutcome, _: &mut rune::Tx| s.over = None);
     if let Some((_, after)) = app.over.as_ref().filter(|x| x.0 == item) {
-        let y = if *after { H - 1.0 } else { -1.0 };
+        let y = if *after { h - 1.0 } else { -1.0 };
         r = r.child(el().key("lands").absolute(12.0, y).w((l.col - 24.0).min(l.width - l.side - 60.0)).h(2.0).radius(1.0).fill(l.t.run));
     }
     r
@@ -320,7 +320,7 @@ fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
     row()
         .key(format!("next-{item}"))
         .w_full()
-        .h(32.0)
+        .h(l.tall(32.0))
         .pl(16.0)
         .pr(4.0)
         .gap(8.0)

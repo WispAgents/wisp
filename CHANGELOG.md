@@ -17,6 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   phone, and Back (Android) or a swipe from the left edge (iPhone) closes what's open, then goes to the page you came from.
 - **Try again on Home sends the message again.** It did nothing for a task that stopped for any reason but a sign-in; now it starts, and says why when it can't. "Run it again" after a limit does too.
 - **A setting that couldn't be saved goes back to what it was**, and says so.
+- **"What it started with" can be pressed**: the line under your message stays while the mouse goes down to it. It used to
+  leave the moment the mouse left your words.
+- **A queued message is as tall as its buttons on a phone**, so the X never takes away the next one.
 - **Copy the answer takes all of it**, its lists, code and numbers too, not only the first words.
 - **A link to a task on another computer opens it** right away, and a browser tab is named after what it shows.
 - **My Stuff's apps run in the browser page and on a phone**, and so do the small apps of an answer, whichever computer

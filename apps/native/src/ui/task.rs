@@ -629,7 +629,7 @@ fn bubble(l: &Look) -> f32 {
 
 fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let on = app.hover.as_deref() == Some(turn.id.as_str());
-    let (a, b, d) = (turn.id.clone(), turn.id.clone(), turn.id.clone());
+    let d = turn.id.clone();
     let (agent, model) = app.named(&turn.by.agent, &turn.by.model);
     let computer = app.where_is(id);
     let mut by = vec![agent];
@@ -664,10 +664,13 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
             },
         )
     });
-    col()
-        .key("asked")
-        .w_full()
+    let finger = l.finger;
+    let own = col()
+        .key("own")
+        .max_w_full()
         .items_end()
+        // your words and the line under them are one place: it's still there when the mouse gets to it
+        .hover_group()
         .child(
             el().key("words")
                 .max_w(most)
@@ -685,14 +688,12 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
                         .children(more)
                         .children(from),
                 )
-                .on_hover_change(move |s: &mut App, inside: bool, _: &mut rune::Tx| {
-                    if inside {
-                        s.hover = Some(a.clone());
-                    } else if s.hover.as_deref() == Some(b.as_str()) {
-                        s.hover = None;
+                // a finger never points: a tap shows it, and puts it away
+                .on_press(move |s: &mut App| {
+                    if finger {
+                        s.hover = if s.hover.as_deref() == Some(d.as_str()) { None } else { Some(d.clone()) };
                     }
-                })
-                .on_press(move |s: &mut App| s.hover = if s.hover.as_deref() == Some(d.as_str()) { None } else { Some(d.clone()) }),
+                }),
         )
         .children((!turn.sent.is_empty()).then(|| {
             row()
@@ -708,11 +709,11 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
         .child(
             row()
                 .h(24.0)
-                .w_full()
+                .max_w_full()
                 .justify_end()
                 .center_y()
                 .px(6.0)
-                .opacity(if on { 1.0 } else { 0.0 })
+                .group_opacity(if on { 1.0 } else { 0.0 }, 1.0)
                 .child(text(by.join(", ")).font(theme::SMALL).color(l.t.mut_).shrink().min_w(0.0).truncate())
                 .children(Some(super::context::line(&turn.context)).filter(|x| !x.is_empty()).map(|say| {
                     let of = turn.id.clone();
@@ -721,7 +722,8 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
                         s.card = Some(super::Card::Started);
                     })
                 })),
-        )
+        );
+    col().key("asked").w_full().items_end().child(own)
 }
 
 /// Words that stand by themselves.
