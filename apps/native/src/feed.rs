@@ -1,12 +1,12 @@
 //! A phone's live screen on its way to the page that shows it: read here, handed over when the page asks for more. A
 //! picture nobody asked for yet is replaced by the newer one, so a slow page is late by one picture and never more.
 
-use std::io::Read;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use wisp_devices_core::mjpeg::Reader;
+
+use crate::net::{self, Ask, Piece};
 
 /// Video that waits longer than this has nobody looking: it starts over instead.
 const MUCH: usize = 8 * 1024 * 1024;
@@ -53,20 +53,9 @@ fn give(pour: &Mutex<Pour>, bytes: Vec<u8>, whole: bool) -> bool {
     !much
 }
 
-fn pour(from: &mut impl Read, pictures: bool, to: &Mutex<Pour>, stop: &AtomicBool) -> Result<(), String> {
-    let mut parts = Reader::default();
-    let mut buf = vec![0_u8; 64 * 1024];
-    loop {
-        let n = from.read(&mut buf).map_err(|e| e.to_string())?;
-        if n == 0 || stop.load(Ordering::Relaxed) {
-            return Ok(());
-        }
-        let fine =
-            if pictures { parts.feed(&buf[..n]).pop().is_none_or(|f| give(to, f, true)) } else { give(to, buf[..n].to_vec(), false) };
-        if !fine {
-            return Err("The screen fell behind.".to_owned());
-        }
-    }
+/// What came of it, handed over: of pictures the newest whole one. False once nobody takes it.
+fn pour(parts: &mut Reader, b: &[u8], pictures: bool, to: &Mutex<Pour>) -> bool {
+    if pictures { parts.feed(b).pop().is_none_or(|f| give(to, f, true)) } else { give(to, b.to_vec(), false) }
 }
 
 impl Feed {
@@ -74,19 +63,33 @@ impl Feed {
     pub fn open(url: String, pictures: bool, done: impl Fn() + Send + 'static) -> Self {
         let me = Self { pour: Arc::default(), stop: Arc::default() };
         let (to, stop) = (me.pour.clone(), me.stop.clone());
-        std::thread::spawn(move || {
-            let agent: ureq::Agent =
-                ureq::Agent::config_builder().http_status_as_error(false).timeout_connect(Some(Duration::from_secs(5))).build().into();
-            let r = agent.get(&url).call().map_err(|e| e.to_string()).and_then(|r| {
-                if r.status().as_u16() == 200 {
-                    pour(&mut r.into_body().into_reader(), pictures, &to, &stop)
-                } else {
-                    Err(format!("The screen answered {}.", r.status().as_u16()))
+        let (mut parts, mut why) = (Reader::default(), "The screen can't be reached.".to_owned());
+        net::stream(Ask::get(url), move |p| match p {
+            Piece::Began(200) => {
+                why.clear();
+                true
+            }
+            Piece::Began(s) => {
+                why = format!("The screen answered {s}.");
+                false
+            }
+            Piece::Bytes(b) => {
+                if stop.load(Ordering::Relaxed) {
+                    return false;
                 }
-            });
-            if !stop.load(Ordering::Relaxed) {
-                to.lock().unwrap_or_else(PoisonError::into_inner).over = Some(r.err().unwrap_or_default());
-                done();
+                let fine = pour(&mut parts, b, pictures, &to);
+                if !fine {
+                    to.lock().unwrap_or_else(PoisonError::into_inner).over = Some("The screen fell behind.".to_owned());
+                    done();
+                }
+                fine
+            }
+            Piece::Ended => {
+                if !stop.load(Ordering::Relaxed) {
+                    to.lock().unwrap_or_else(PoisonError::into_inner).over = Some(std::mem::take(&mut why));
+                    done();
+                }
+                false
             }
         });
         me
@@ -136,7 +139,7 @@ mod tests {
     fn read(bytes: &[u8], pictures: bool, taps: usize) -> Vec<Vec<u8>> {
         let to = Arc::new(Mutex::new(Pour::default()));
         let (tx, rx) = channel();
-        let _ = pour(&mut &*bytes, pictures, &to, &AtomicBool::new(false));
+        pour(&mut Reader::default(), bytes, pictures, &to);
         for _ in 0..taps {
             let tx = tx.clone();
             Tap(to.clone()).next(Box::new(move |b| tx.send(b).unwrap_or_default()));

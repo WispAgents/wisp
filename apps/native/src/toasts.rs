@@ -1,6 +1,6 @@
 //! What the app says over the page: a few at once, each with its own Undo, the newest nearest the prompt box.
 
-use std::time::Instant;
+use crate::sys::Instant;
 
 use crate::state::{App, TOAST, Undo};
 

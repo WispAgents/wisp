@@ -1,12 +1,14 @@
 //! The connection to a wisp: the sync stream (`GET /api/events`) through the same machine the CLI and the TUI use
 //! ([`SyncClient`]), and commands (`POST /api/cmd`). It lives on its own threads; the UI thread only drains [`Link::take`].
 
-use std::collections::BTreeMap;
-use std::io::Read;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::collections::{BTreeMap, VecDeque};
+use std::fmt::Write as _;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use crate::net::{self, Ask, Piece};
+use crate::pics::encoded;
+use crate::sys::{Instant, SystemTime, UNIX_EPOCH};
 
 use rune::Waker;
 use serde_json::{Value, json};
@@ -193,6 +195,10 @@ enum In {
     },
     Chunk(u64, Vec<u8>),
     Ended(u64),
+    /// a wait for another try is over, by its number
+    Again(u64),
+    /// a sub or an unsub went up
+    Posted,
     Close,
 }
 
@@ -206,7 +212,7 @@ struct Out {
 #[derive(Clone)]
 pub struct Link {
     at: Arc<str>,
-    tx: Sender<In>,
+    tx: Tx,
     out: Arc<Mutex<Out>>,
 }
 
@@ -221,10 +227,9 @@ fn put(out: &Mutex<Out>, news: News) {
 
 /// A key no other command has: the time and a counter (a command is run once per key, so a resend is safe).
 fn fresh_key() -> String {
-    use std::sync::atomic::AtomicU64;
     static N: AtomicU64 = AtomicU64::new(0);
     let t = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    format!("native-{t:x}-{:x}-{:x}", std::process::id(), N.fetch_add(1, Ordering::Relaxed))
+    format!("native-{t:x}-{:x}-{:x}", crate::sys::pid(), N.fetch_add(1, Ordering::Relaxed))
 }
 
 impl Link {
@@ -241,20 +246,17 @@ impl Link {
     }
 
     fn opened(url: &str, topics: &[&str], passive: bool) -> Self {
-        let (tx, rx) = channel();
         let out = Arc::new(Mutex::new(Out::default()));
         let topics: Vec<String> = topics.iter().map(|t| (*t).to_owned()).collect();
         let at: Arc<str> = url.trim_end_matches('/').into();
-        let (url, back, o) = (url.trim_end_matches('/').to_owned(), tx.clone(), out.clone());
-        std::thread::spawn(move || Wire::new(url, back, o).run(&rx, topics, passive));
+        let tx = start(at.to_string(), out.clone(), topics, passive);
         Self { at, tx, out }
     }
 
     /// A link to nowhere: tests and the speed check hand the app its news themselves.
     #[must_use]
     pub fn offline() -> Self {
-        let (tx, _) = channel();
-        Self { at: "".into(), tx, out: Arc::default() }
+        Self { at: "".into(), tx: nowhere(), out: Arc::default() }
     }
 
     pub fn waker(&self, w: &Waker) {
@@ -306,8 +308,7 @@ impl Link {
 
     pub fn wake_ms(&self, ms: u64) {
         let out = self.out.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(ms));
+        net::later(ms, move || {
             let w = out.lock().unwrap_or_else(PoisonError::into_inner).waker.clone();
             if let Some(w) = w {
                 w();
@@ -347,42 +348,74 @@ impl Link {
     }
 }
 
+/// How a word reaches the connection: an app keeps it on a thread of its own, a browser runs it between two frames.
+#[cfg(not(target_arch = "wasm32"))]
+type Tx = std::sync::mpsc::Sender<In>;
+#[cfg(target_arch = "wasm32")]
+type Tx = page::Tx;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn start(url: String, out: Arc<Mutex<Out>>, topics: Vec<String>, passive: bool) -> Tx {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let back = tx.clone();
+    std::thread::spawn(move || {
+        let mut w = Wire::new(url, back, out);
+        w.begin(topics, passive);
+        while rx.recv().is_ok_and(|x| w.hear(x)) {}
+    });
+    tx
+}
+
+#[cfg(target_arch = "wasm32")]
+fn start(url: String, out: Arc<Mutex<Out>>, topics: Vec<String>, passive: bool) -> Tx {
+    let tx = Tx::default();
+    let mut w = Wire::new(url, tx.clone(), out);
+    w.begin(topics, passive);
+    tx.run(w);
+    tx
+}
+
+fn nowhere() -> Tx {
+    #[cfg(not(target_arch = "wasm32"))]
+    return std::sync::mpsc::channel().0;
+    #[cfg(target_arch = "wasm32")]
+    return Tx::default();
+}
+
 struct Wire {
     url: String,
     id: String,
-    agent: ureq::Agent,
-    tx: Sender<In>,
+    tx: Tx,
     out: Arc<Mutex<Out>>,
     sync: SyncClient,
     parser: SseParser,
     /// which opened stream counts: a late chunk of the one before is dropped
-    stream: u64,
+    stream: Arc<AtomicU64>,
     start: Instant,
-    retry: Option<Instant>,
-    posts: Sender<ClientMessage>,
+    /// subs and unsubs keep their order: one goes at a time
+    posts: VecDeque<ClientMessage>,
+    posting: bool,
+    /// which wait for another try counts
+    retry: u64,
 }
 
 impl Wire {
-    fn new(url: String, tx: Sender<In>, out: Arc<Mutex<Out>>) -> Self {
+    fn new(url: String, tx: Tx, out: Arc<Mutex<Out>>) -> Self {
         let id = fresh_key();
-        let agent: ureq::Agent =
-            ureq::Agent::config_builder().http_status_as_error(false).timeout_connect(Some(Duration::from_secs(5))).build().into();
-        // subs and unsubs keep their order, so one thread posts them
-        let (posts, rx) = channel::<ClientMessage>();
-        let (a, to, client) = (agent.clone(), format!("{url}/api/events"), id.clone());
-        std::thread::spawn(move || {
-            for m in rx {
-                let _ = a
-                    .post(&to)
-                    .header("x-wisp-client", &client)
-                    .config()
-                    .timeout_global(Some(Duration::from_secs(20)))
-                    .build()
-                    .send_json(&m);
-            }
-        });
         let sync = SyncClient::new(Options::new("local", id.clone(), env!("CARGO_PKG_VERSION")));
-        Self { url, id, agent, tx, out, sync, parser: SseParser::new(), stream: 0, start: Instant::now(), retry: None, posts }
+        Self {
+            url,
+            id,
+            tx,
+            out,
+            sync,
+            parser: SseParser::new(),
+            stream: Arc::default(),
+            start: Instant::now(),
+            posts: VecDeque::new(),
+            posting: false,
+            retry: 0,
+        }
     }
 
     fn now(&self) -> i64 {
@@ -395,40 +428,61 @@ impl Wire {
         self.carry(outs);
     }
 
-    fn run(mut self, rx: &Receiver<In>, topics: Vec<String>, passive: bool) {
+    fn begin(&mut self, topics: Vec<String>, passive: bool) {
         for topic in topics {
             self.step(Input::Subscribe { topic, passive });
         }
         self.step(Input::Open);
-        loop {
-            let got = match self.retry {
-                Some(at) => rx.recv_timeout(at.saturating_duration_since(Instant::now())),
-                None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
-            };
-            match got {
-                Ok(In::Watch(topic, true)) => self.step(Input::Subscribe { topic, passive: false }),
-                Ok(In::Watch(topic, false)) => self.step(Input::Unsubscribe { topic, passive: false }),
-                Ok(In::Cmd(cmd, args, of, why)) => self.cmd(cmd, args, of, why),
-                Ok(In::Upload { to, name, mime, from, why }) => self.upload(to, name, mime, from, why),
-                Ok(In::Fetch { path, key }) => self.fetch(&path, move |r| News::Bytes(key, r)),
-                Ok(In::Take { path, then }) => self.fetch(&path, move |r| News::Taken(then, r)),
-                Ok(In::Follow { path, key, stop }) => self.follow(&path, key, stop),
-                Ok(In::Chunk(n, bytes)) if n == self.stream => {
-                    for e in self.parser.push(&bytes) {
-                        if let Some((id, messages)) = decode_frame(&e) {
-                            self.step(Input::Frame { id, messages });
-                        }
+    }
+
+    /// One word said to the connection. False: it's over.
+    fn hear(&mut self, got: In) -> bool {
+        match got {
+            In::Watch(topic, true) => self.step(Input::Subscribe { topic, passive: false }),
+            In::Watch(topic, false) => self.step(Input::Unsubscribe { topic, passive: false }),
+            In::Cmd(cmd, args, of, why) => self.cmd(&cmd, &args, &of, why),
+            In::Upload { to, name, mime, from, why } => self.upload(to, name, &mime, from, why),
+            In::Fetch { path, key } => self.fetch(&path, move |r| News::Bytes(key, r)),
+            In::Take { path, then } => self.fetch(&path, move |r| News::Taken(then, r)),
+            In::Follow { path, key, stop } => follow(format!("{}{path}", self.url), key, stop, self.out.clone(), 250),
+            In::Chunk(n, bytes) if n == self.stream.load(Ordering::Relaxed) => {
+                for e in self.parser.push(&bytes) {
+                    if let Some((id, messages)) = decode_frame(&e) {
+                        self.step(Input::Frame { id, messages });
                     }
                 }
-                Ok(In::Ended(n)) if n == self.stream => self.step(Input::Lost),
-                Ok(In::Close) | Err(RecvTimeoutError::Disconnected) => return,
-                Ok(_) => {}
-                Err(RecvTimeoutError::Timeout) => {
-                    self.retry = None;
+            }
+            In::Ended(n) if n == self.stream.load(Ordering::Relaxed) => self.step(Input::Lost),
+            In::Chunk(..) | In::Ended(_) => {}
+            In::Again(n) => {
+                if n == self.retry {
                     self.step(Input::Open);
                 }
             }
+            In::Posted => {
+                self.posting = false;
+                self.post();
+            }
+            In::Close => {
+                self.stream.fetch_add(1, Ordering::Relaxed);
+                return false;
+            }
         }
+        true
+    }
+
+    fn post(&mut self) {
+        if self.posting {
+            return;
+        }
+        let Some(m) = self.posts.pop_front() else { return };
+        self.posting = true;
+        let body = serde_json::to_vec(&m).unwrap_or_default();
+        let tx = self.tx.clone();
+        let a = Ask::post(format!("{}/api/events", self.url), "application/json", body).with("x-wisp-client", &self.id).within(20);
+        net::ask(a, move |_| {
+            let _ = tx.send(In::Posted);
+        });
     }
 
     fn carry(&mut self, outs: Vec<Output>) {
@@ -436,7 +490,8 @@ impl Wire {
             match o {
                 Output::Request { params } => self.open(&params),
                 Output::Send(m) => {
-                    let _ = self.posts.send(m);
+                    self.posts.push_back(m);
+                    self.post();
                 }
                 Output::Snapshot { topic, rows, .. } => put(&self.out, News::Snapshot(topic, rows)),
                 Output::EntityOps { ops, .. } => put(&self.out, News::Ops(ops)),
@@ -445,7 +500,11 @@ impl Wire {
                 Output::Notice(n) if n.kind == "toast" => put(&self.out, News::Told(n.data)),
                 Output::State { state, .. } => put(&self.out, News::State(state)),
                 Output::Retry { at } => {
-                    self.retry = Some(self.start + Duration::from_millis(u64::try_from(at).unwrap_or(0)));
+                    self.retry += 1;
+                    let (n, tx) = (self.retry, self.tx.clone());
+                    net::later(u64::try_from(at - self.now()).unwrap_or(0), move || {
+                        let _ = tx.send(In::Again(n));
+                    });
                 }
                 _ => {}
             }
@@ -453,124 +512,80 @@ impl Wire {
     }
 
     fn open(&mut self, params: &BTreeMap<String, String>) {
-        self.stream += 1;
         self.parser = SseParser::new();
-        let (n, tx, agent, url) = (self.stream, self.tx.clone(), self.agent.clone(), format!("{}/api/events", self.url));
-        let params = params.clone();
-        std::thread::spawn(move || {
-            let mut req = agent.get(&url).header("accept", "text/event-stream");
-            for (k, v) in &params {
-                req = req.query(k, v);
-            }
-            if let Ok(res) = req.call()
-                && res.status().is_success()
-            {
-                let mut body = res.into_body().into_reader();
-                let mut buf = vec![0_u8; 64 * 1024];
-                while let Ok(len) = body.read(&mut buf) {
-                    if len == 0 || tx.send(In::Chunk(n, buf[..len].to_vec())).is_err() {
-                        break;
-                    }
-                }
-            }
-            let _ = tx.send(In::Ended(n));
+        // a try that was waiting is this one
+        self.retry += 1;
+        let n = self.stream.fetch_add(1, Ordering::Relaxed) + 1;
+        let (tx, now) = (self.tx.clone(), self.stream.clone());
+        let mut url = format!("{}/api/events", self.url);
+        for (i, (k, v)) in params.iter().enumerate() {
+            let _ = write!(url, "{}{k}={}", if i == 0 { '?' } else { '&' }, encoded(v));
+        }
+        net::stream(Ask::get(url).with("accept", "text/event-stream"), move |p| match p {
+            Piece::Began(s) => (200..300).contains(&s),
+            // another was opened since, or this wisp was left: this one is let go of
+            Piece::Bytes(b) => now.load(Ordering::Relaxed) == n && tx.send(In::Chunk(n, b.to_vec())).is_ok(),
+            Piece::Ended => tx.send(In::Ended(n)).is_ok(),
         });
     }
 
     fn fetch(&self, path: &str, news: impl FnOnce(Result<Vec<u8>, String>) -> News + Send + 'static) {
-        let (agent, out) = (self.agent.clone(), self.out.clone());
+        let out = self.out.clone();
         let url = if path.starts_with("http") { path.to_owned() } else { format!("{}{path}", self.url) };
-        std::thread::spawn(move || {
-            let got = agent.get(&url).config().timeout_global(Some(Duration::from_secs(60))).build().call();
-            let got = match got {
-                Ok(res) if res.status().is_success() => {
-                    res.into_body().with_config().limit(64 << 20).read_to_vec().map_err(|_| "That file is too big to show here.".to_owned())
-                }
-                _ => Err("That file isn't there any more.".to_owned()),
-            };
-            put(&out, news(got));
+        net::ask(Ask::get(url).within(60), move |r| {
+            let r = r.filter(net::Full::fine).map(|r| r.body);
+            put(&out, news(r.ok_or_else(|| "That file isn't there any more, or it's too big to show here.".to_owned())));
         });
     }
 
-    fn follow(&self, path: &str, key: u64, stop: Arc<AtomicBool>) {
-        let (agent, out, url) = (self.agent.clone(), self.out.clone(), format!("{}{path}", self.url));
-        std::thread::spawn(move || {
-            let mut wait = Duration::from_millis(250);
-            while !stop.load(Ordering::Relaxed) {
-                if let Ok(res) = agent.get(&url).header("accept", "text/event-stream").call()
-                    && res.status().is_success()
-                {
-                    wait = Duration::from_millis(250);
-                    if program(res.into_body().into_reader(), key, &stop, &out) {
-                        return;
-                    }
-                }
-                std::thread::sleep(wait);
-                wait = (wait * 2).min(Duration::from_secs(5));
-            }
-        });
-    }
-
-    fn upload(&self, to: &str, name: String, mime: String, from: Bytes, why: For) {
-        let (agent, out, url) = (self.agent.clone(), self.out.clone(), format!("{}{to}", self.url));
-        std::thread::spawn(move || {
-            let bytes = match from {
-                Bytes::Here(b) => Ok(b),
-                Bytes::File(p) => std::fs::read(&p).map_err(|_| format!("{name} couldn't be read.")),
+    fn upload(&self, to: &str, name: String, mime: &str, from: Bytes, why: For) {
+        let (out, url) = (self.out.clone(), format!("{}{to}?name={}&type={}", self.url, encoded(&name), encoded(mime)));
+        // read where the window doesn't wait for it
+        net::apart(move || {
+            let b = match from {
+                Bytes::Here(b) => b,
+                Bytes::File(p) => match std::fs::read(&p) {
+                    Ok(b) => b,
+                    Err(_) => return put(&out, News::Answer(why, Err(format!("{name} couldn't be read.")))),
+                },
             };
-            let answer = bytes.and_then(|b| {
-                let r = agent
-                    .post(&url)
-                    .query("name", &name)
-                    .query("type", &mime)
-                    .header("content-type", "application/octet-stream")
-                    .config()
-                    .timeout_global(Some(Duration::from_secs(300)))
-                    .build()
-                    .send(&b[..]);
-                match r {
-                    Err(_) => Err("wisp isn't answering.".to_owned()),
-                    Ok(mut res) => {
-                        let ok = res.status().is_success();
-                        match res.body_mut().read_json::<Value>() {
-                            Ok(v) if ok => Ok(v),
-                            Ok(v) => Err(["/error/message", "/message", "/error"]
-                                .iter()
-                                .find_map(|k| v.pointer(k).and_then(Value::as_str))
-                                .unwrap_or("That file couldn't be attached.")
-                                .to_owned()),
-                            Err(_) => Err("That file couldn't be attached.".to_owned()),
-                        }
-                    }
-                }
+            net::ask(Ask::post(url, "application/octet-stream", b).within(300), move |r| {
+                let answer = match r {
+                    None => Err("wisp isn't answering.".to_owned()),
+                    Some(r) => match r.json() {
+                        Some(v) if r.fine() => Ok(v),
+                        v => Err(v
+                            .iter()
+                            .flat_map(|v| ["/error/message", "/message", "/error"].map(|k| v.pointer(k)))
+                            .find_map(|x| x.and_then(Value::as_str))
+                            .unwrap_or("That file couldn't be attached.")
+                            .to_owned()),
+                    },
+                };
+                put(&out, News::Answer(why, answer));
             });
-            put(&out, News::Answer(why, answer));
         });
     }
 
-    fn cmd(&self, cmd: String, args: Value, of: String, why: For) {
-        let (agent, out, url, client) = (self.agent.clone(), self.out.clone(), format!("{}/api/cmd", self.url), self.id.clone());
-        std::thread::spawn(move || {
-            let mut r = agent.post(&url);
-            if !of.is_empty() {
-                r = r.header("x-wisp-plugin", of);
-            }
-            let r = r
-                .header("idempotency-key", fresh_key())
-                .header("x-wisp-client", client)
-                .config()
-                .timeout_global(Some(Duration::from_secs(60)))
-                .build()
-                .send_json(json!({ "cmd": cmd, "args": args }));
+    fn cmd(&self, cmd: &str, args: &Value, of: &str, why: For) {
+        let out = self.out.clone();
+        let mut a = Ask::json(format!("{}/api/cmd", self.url), &json!({ "cmd": cmd, "args": args }))
+            .with("idempotency-key", fresh_key())
+            .with("x-wisp-client", &self.id)
+            .within(60);
+        if !of.is_empty() {
+            a = a.with("x-wisp-plugin", of);
+        }
+        net::ask(a, move |r| {
             let answer = match r {
-                Err(_) => Err("wisp isn't answering.".to_owned()),
-                Ok(mut res) => match res.body_mut().read_json::<Value>() {
-                    Ok(v) if v.get("ok") == Some(&Value::Bool(true)) => Ok(v.get("result").cloned().unwrap_or(Value::Null)),
-                    Ok(v) if v.pointer("/error/reason").and_then(Value::as_str) == Some(crate::launch::HOLD) => {
+                None => Err("wisp isn't answering.".to_owned()),
+                Some(r) => match r.json() {
+                    Some(mut v) if v.get("ok") == Some(&Value::Bool(true)) => Ok(v.get_mut("result").map_or_default(Value::take)),
+                    Some(v) if v.pointer("/error/reason").and_then(Value::as_str) == Some(crate::launch::HOLD) => {
                         Err(crate::launch::HOLD.to_owned())
                     }
-                    Ok(v) => Err(v.pointer("/error/message").and_then(Value::as_str).unwrap_or("That didn't work.").to_owned()),
-                    Err(_) => Err("wisp's answer couldn't be read.".to_owned()),
+                    Some(v) => Err(v.pointer("/error/message").and_then(Value::as_str).unwrap_or("That didn't work.").to_owned()),
+                    None => Err("wisp's answer couldn't be read.".to_owned()),
                 },
             };
             put(&out, News::Answer(why, answer));
@@ -578,32 +593,111 @@ impl Wire {
     }
 }
 
-/// Reads a program's stream to the window. True: it has ended, or nobody looks at it any more.
-fn program(mut from: impl Read, key: u64, stop: &AtomicBool, out: &Mutex<Out>) -> bool {
+/// Follows what a program writes, and takes it up again when it drops, until it has ended or nobody looks.
+fn follow(url: String, key: u64, stop: Arc<AtomicBool>, out: Arc<Mutex<Out>>, wait: u64) {
+    if stop.load(Ordering::Relaxed) {
+        return;
+    }
     let mut parser = SseParser::new();
-    let mut buf = vec![0_u8; 64 * 1024];
-    while let Ok(len) = from.read(&mut buf) {
-        if stop.load(Ordering::Relaxed) {
-            return true;
+    let (mut over, mut wait) = (false, wait);
+    net::stream(Ask::get(url.clone()).with("accept", "text/event-stream"), move |p| match p {
+        Piece::Began(s) => {
+            let fine = (200..300).contains(&s);
+            if fine {
+                wait = 250;
+            }
+            fine
         }
-        if len == 0 {
-            return false;
-        }
-        for e in parser.push(&buf[..len]) {
-            match e.event.as_str() {
-                "hello" => put(out, News::Term(key, Said::Hello)),
-                "data" => {
-                    if let Ok(t) = serde_json::from_str::<String>(&e.data) {
-                        put(out, News::Term(key, Said::Data(t)));
+        Piece::Bytes(b) => {
+            if stop.load(Ordering::Relaxed) {
+                return false;
+            }
+            for e in parser.push(b) {
+                match e.event.as_str() {
+                    "hello" => put(&out, News::Term(key, Said::Hello)),
+                    "data" => {
+                        if let Ok(t) = serde_json::from_str::<String>(&e.data) {
+                            put(&out, News::Term(key, Said::Data(t)));
+                        }
                     }
+                    "exit" | "gone" => {
+                        put(&out, News::Term(key, Said::Ended));
+                        over = true;
+                        return false;
+                    }
+                    _ => {}
                 }
-                "exit" | "gone" => {
-                    put(out, News::Term(key, Said::Ended));
-                    return true;
+            }
+            true
+        }
+        Piece::Ended => {
+            if !over {
+                let (url, stop, out) = (url.clone(), stop.clone(), out.clone());
+                net::later(wait, move || follow(url, key, stop, out, (wait * 2).min(5_000)));
+            }
+            false
+        }
+    });
+}
+
+/// The connection in a browser: there's one thread, so a word waits in a row and is heard right after what said it.
+#[cfg(target_arch = "wasm32")]
+mod page {
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex, PoisonError};
+
+    use super::{In, Wire};
+
+    #[derive(Default)]
+    struct Row {
+        words: VecDeque<In>,
+        wire: Option<Box<Wire>>,
+        due: bool,
+        over: bool,
+    }
+
+    #[derive(Clone, Default)]
+    pub struct Tx(Arc<Mutex<Row>>);
+
+    impl Tx {
+        pub fn send(&self, x: In) -> Result<(), ()> {
+            let mut r = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            if r.over {
+                return Err(());
+            }
+            r.words.push_back(x);
+            if !std::mem::replace(&mut r.due, true) {
+                let me = self.clone();
+                wasm_bindgen_futures::spawn_local(async move { me.hear() });
+            }
+            Ok(())
+        }
+
+        pub fn run(&self, wire: Wire) {
+            self.0.lock().unwrap_or_else(PoisonError::into_inner).wire = Some(Box::new(wire));
+        }
+
+        fn hear(&self) {
+            loop {
+                let (x, mut wire) = {
+                    let mut r = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+                    let (Some(x), true) = (r.words.pop_front(), r.wire.is_some()) else {
+                        r.due = false;
+                        return;
+                    };
+                    let Some(w) = r.wire.take() else { return };
+                    (x, w)
+                };
+                // what it does may say more words: the row is free meanwhile
+                let on = wire.hear(x);
+                let mut r = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+                if on {
+                    r.wire = Some(wire);
+                } else {
+                    (r.over, r.words) = (true, VecDeque::new());
+                    return;
                 }
-                _ => {}
             }
         }
     }
-    false
 }

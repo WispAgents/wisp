@@ -63,6 +63,7 @@ pub mod team;
 mod trace;
 pub mod trees;
 pub mod used;
+pub mod uses;
 pub mod vault;
 pub mod versus;
 pub mod watch;
@@ -146,7 +147,6 @@ pub enum Card {
     /// what a task's first request held
     Started,
     /// what a task took
-    Used,
     /// a member's face
     Face,
     /// a project to add
@@ -313,7 +313,7 @@ fn said(app: &App, l: &Look) -> Option<El> {
     let what = if app.dropping == 1 { "it" } else { "them" };
     let text =
         if app.page == Page::Stuff { format!("Drop {what} to keep in My Stuff") } else { format!("Drop {what} to send with your message") };
-    let held = crate::toasts::Toast { n: 0, text, undo: None, until: std::time::Instant::now() };
+    let held = crate::toasts::Toast { n: 0, text, undo: None, until: crate::sys::Instant::now() };
     Some(toasts(&[held], docked(app, l), false, l))
 }
 
@@ -329,7 +329,6 @@ fn card(app: &App, look: &Look) -> Option<El> {
         Card::Hint => hint::view(app, look),
         Card::Rounds => rounds::view(app, look),
         Card::Started => context::view(app, look),
-        Card::Used => used::view(app, look),
         Card::Reader => stuff::reader(app, look),
         Card::Face => member::make_over(app, look),
         Card::Share => share::view(app, look),
@@ -629,6 +628,11 @@ pub fn column(key: &str, inner: El, l: &Look) -> El {
 /// The bar over a page: on phones the way to the list, then the title and its actions.
 #[must_use]
 pub fn header(title: Option<&str>, under: Option<String>, actions: Vec<El>, l: &Look) -> El {
+    header_by(title, None, under, actions, l)
+}
+
+/// The same, with who did it after the title.
+pub fn header_by(title: Option<&str>, who: Option<El>, under: Option<String>, actions: Vec<El>, l: &Look) -> El {
     let mut r = row()
         .key("header")
         .window_drag()
@@ -642,7 +646,7 @@ pub fn header(title: Option<&str>, under: Option<String>, actions: Vec<El>, l: &
     if l.phone {
         r = r.child(icon_button("nav", &icons::MENU, "Tasks", l).on_press(|s: &mut App| s.drawer = true));
     }
-    r = r.child(text(title.unwrap_or_default().to_owned()).font(theme::HEAD).color(l.t.ink).shrink().truncate());
+    r = r.child(text(title.unwrap_or_default().to_owned()).font(theme::HEAD).color(l.t.ink).shrink().truncate()).children(who);
     // the title is the last to give way
     // a letter or two of it says nothing
     #[allow(clippy::cast_precision_loss)] // letters in a line

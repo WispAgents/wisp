@@ -1,13 +1,14 @@
 //! Dictating into the prompt box (ADR-0220): this computer's microphone, the voice on the wisp the window shows, and
 //! the words typed where the caret is as they're said. An agent can clean them after, when you picked one.
 
+use crate::sys::Instant;
 use std::collections::VecDeque;
 use std::io::Read;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use wisp_sync::sse::SseParser;
@@ -307,7 +308,15 @@ impl App {
     }
 }
 
+/// A page's microphone isn't wired yet.
+#[cfg(target_arch = "wasm32")]
+fn listen(link: &Link, n: u64, stop: Arc<AtomicU8>) {
+    stop.store(DROPPED, Relaxed);
+    link.tell(News::Heard(n, Heard::Bad("Dictating isn't here yet in a browser".to_owned())));
+}
+
 /// Two threads: the words as they come, and the sound as it goes.
+#[cfg(not(target_arch = "wasm32"))]
 fn listen(link: &Link, n: u64, stop: Arc<AtomicU8>) {
     let id = format!("native-{n}");
     let url = link.address(&format!("/api/voice/{id}"));
@@ -338,6 +347,7 @@ fn listen(link: &Link, n: u64, stop: Arc<AtomicU8>) {
 }
 
 /// Reads the words. An error in words when there won't be any.
+#[cfg(not(target_arch = "wasm32"))]
 fn words(agent: &ureq::Agent, url: &str, n: u64, link: &Link, ready: &OnceLock<()>) -> Result<(), String> {
     let r = agent.get(url).header("accept", "text/event-stream").call().map_err(|_| "wisp isn't answering.")?;
     if !r.status().is_success() {
@@ -371,6 +381,7 @@ fn words(agent: &ureq::Agent, url: &str, n: u64, link: &Link, ready: &OnceLock<(
 }
 
 /// Sends the sound, one part after another; what's said before the voice is ready waits for it.
+#[cfg(not(target_arch = "wasm32"))]
 fn sound(agent: &ureq::Agent, url: &str, n: u64, link: &Link, rx: &Receiver<Vec<i16>>, ready: &OnceLock<()>, stop: &AtomicU8) {
     /// the most one request takes, in samples
     const MOST: usize = 30_000;

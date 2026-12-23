@@ -22,6 +22,8 @@ pub enum Tab {
     Side,
     /// what it keeps in mind, and how long the conversation has got
     Notes,
+    /// what it takes of its context and its computer
+    Uses,
     /// what its agent shows while it works
     Watch,
     /// an app of My Stuff pinned beside every task
@@ -468,7 +470,7 @@ impl App {
                     self.read_preview(&id);
                 }
             }
-            Tab::Shell | Tab::Side | Tab::Notes | Tab::Watch | Tab::App => {}
+            Tab::Shell | Tab::Side | Tab::Notes | Tab::Uses | Tab::Watch | Tab::App => {}
             Tab::Review => {
                 let ship = t.get("toShip").cloned().unwrap_or(Value::Null);
                 let files = json!(["c", get("changed"), get("state"), get("turnCount"), ship, self.panel.pr]);

@@ -125,6 +125,7 @@ pub fn view(app: &App, l: &Look) -> El {
         .px(8.0)
         .pt(if l.phone { l.top + 12.0 } else { super::BAR })
         .pb(8.0 + if l.phone { l.bottom } else { 0.0 })
+        .children((!l.phone).then(|| el().key("side-bar").window_drag().absolute(0.0, 0.0).w_full().h(super::BAR)))
         .child(top)
         .children(super::boxes::lines(app, row_h, l))
         .children(only(app, row_h, l))
@@ -516,9 +517,11 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 )
                 .children(app.same.get(id).map(|(n, open, _)| others(id, !s(t, "title").ends_with("Check-in"), *n, *open, l)))
                 .children(began(t).map(|(i, says)| ic(i, 14.0, l.t.mut_).key("began").label(says.clone()).help(says)))
+                .children(app.doer(t).map(|m| super::crew::face(m, 16.0)))
                 .child(when(t, l));
             // why it stopped, and who does it where: more than one line holds
-            let says = [super::home::failure(app, t).unwrap_or_default(), super::home::by(app, id, t)];
+            let whose = app.doer(t).map_or(String::new(), |m| s(m, "name").to_owned());
+            let says = [super::home::failure(app, t).unwrap_or_default(), whose, super::home::by(app, id, t)];
             r = r.help(says.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". "));
             if app.page == Page::Task(id.clone()) {
                 r = r.fill(l.t.line).hover_fill(l.t.line);

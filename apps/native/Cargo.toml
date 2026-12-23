@@ -17,8 +17,6 @@ rune-kit = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb
 # the system's own notifications, from the same repository and rev
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
 serde_json = "1"
-# blocking HTTP on the app's own threads (the stream and the commands), so the app carries no async runtime of its own
-ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
 # schedules said in words
 wisp-automations-api = { path = "../../plugins/automations/api" }
 # git's changes as the wisp sends them, and the key a run of lines is known by
@@ -46,6 +44,19 @@ wry = "0.57.1"
 # so building needs no sound headers there.
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 cpal = "0.18.2"
+
+# blocking HTTP on the app's own threads (the stream and the commands), so the app carries no async runtime of its own
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
+
+# in a browser the page's own fetch, clock and random numbers (ADR-0229)
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["AbortController", "AbortSignal", "Headers", "ReadableStream", "ReadableStreamDefaultReader", "RequestCache", "RequestInit", "Response", "Storage", "Window"] }
+web-time = "1"
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -151,9 +151,7 @@ impl App {
         if !working && t.get("turnCount").and_then(Value::as_i64).unwrap_or(0) > 0 {
             m = m.item(item("compact", "Compact now"));
         }
-        if t.get("usage").is_some() || t.get("context").is_some() {
-            m = m.item(item("used", "What it used"));
-        }
+        m = m.item(item("used", "Resources"));
         m = m.item(item("recipe", "Save its prompt…"));
         let now = s(t, "agent");
         if self.agents.iter().any(|a| a.id != now) && !working {
@@ -231,7 +229,7 @@ impl App {
         match what {
             "open" => self.go(Page::Task(id.to_owned())),
             "compact" => self.compact(id),
-            "used" => self.show_used(id),
+            "used" => self.show_resources(id),
             "hand" => self.hand_on(id, None, None, tx),
             "beside" => self.open_beside(id),
             "window" => self.own_window(id),

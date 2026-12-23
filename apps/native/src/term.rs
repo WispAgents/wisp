@@ -376,7 +376,7 @@ impl App {
     pub fn type_in(&mut self, key: u64, data: &str) {
         let Some(t) = self.by_key(key).filter(|t| !data.is_empty() && !t.ended) else { return };
         t.screen.screen_mut().set_scrollback(0);
-        let a = json!({ "kind": t.kind.id(), "id": t.task, "data": data, "seq": t.sent, "from": format!("native-{}-{key}", std::process::id()) });
+        let a = json!({ "kind": t.kind.id(), "id": t.task, "data": data, "seq": t.sent, "from": format!("native-{}-{key}", crate::sys::pid()) });
         t.sent += 1;
         let id = t.task.clone();
         self.on(&id).cmd("terminal.input", a, For::Quiet);

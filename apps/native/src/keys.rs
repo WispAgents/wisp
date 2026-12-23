@@ -1,7 +1,8 @@
 //! The single keys and what each does. Yours to change in Settings; a key means one thing.
 
+use crate::sys::Instant;
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rune::Tx;
 

@@ -1,9 +1,10 @@
 //! What the app holds and what happens to it. Server data only changes when the wisp says so ([`App::poll`]); the one
 //! exception is a task you settle or save for later, which leaves at once and comes back if the wisp refuses.
 
+use crate::sys::{Instant, SystemTime, UNIX_EPOCH};
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use rune::{TextEdit, Waker};
 use serde_json::{Value, json};
@@ -40,15 +41,13 @@ pub struct Nav {
     pub shut: bool,
     /// as wide as it was dragged
     pub w: Option<i64>,
-    /// shown while pointing at a page, which puts it away by itself
-    pub peek: bool,
     /// the panel before pointing began
     pub before: Option<(Option<crate::panel::Tab>, Option<f32>)>,
     /// the crew member whose tasks alone are in the sidebar
     pub only: Option<String>,
     /// whose card is open beside their face, whose should be, and when that's settled
     pub card: Option<String>,
-    pub want: Option<(Option<String>, std::time::Instant)>,
+    pub want: Option<(Option<String>, crate::sys::Instant)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -452,7 +451,7 @@ pub struct App {
     /// a field has the keyboard, so a letter is one of its words and not a key
     pub typing_now: bool,
     /// the task whose use is being looked at
-    pub used_of: String,
+    pub uses: crate::uses::Tally,
     /// words waiting to go on the clipboard
     pub clip: Option<String>,
     /// phones: the list slides over the page
@@ -757,7 +756,7 @@ impl App {
             toasts: Vec::new(),
             toast_n: 0,
             typing_now: false,
-            used_of: String::new(),
+            uses: crate::uses::Tally::default(),
             clip: None,
             drawer: false,
             dark: None,
@@ -1012,6 +1011,7 @@ impl App {
             | self.look_launch();
         self.stuff_due();
         self.skip_due();
+        let uses = self.uses_due();
         let carded = self.card_due();
         self.lens_due();
         // "12 min ago" is true for a minute
@@ -1025,7 +1025,7 @@ impl App {
         }
         let flip = self.flip_waited();
         let late = self.past.gone_late(now_ms());
-        self.hear(news) || far || web || old || flip || late || carded
+        self.hear(news) || far || web || old || flip || late || carded || uses
     }
 
     fn conn_is(&mut self, c: Conn) {
@@ -1674,16 +1674,12 @@ impl App {
 
     /// Whether the sidebar is out of the way.
     pub fn side_shut(&self) -> bool {
-        if self.designing() { !self.nav.peek } else { self.nav.shut }
+        self.nav.shut
     }
 
     pub fn toggle_side(&mut self) {
-        if self.designing() {
-            self.nav.peek = !self.nav.peek;
-        } else {
-            self.nav.shut = !self.nav.shut;
-            self.keep();
-        }
+        self.nav.shut = !self.nav.shut;
+        self.keep();
     }
 
     /// Back into view from For later or Settled.

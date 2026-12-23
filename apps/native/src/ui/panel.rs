@@ -111,7 +111,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
     let wide = wide(app, room);
     let edge = if wide { 20.0 + l.inset() } else { 20.0 };
     let top = if l.phone { l.top } else { 0.0 };
-    let mut bar = row().key("tabs").w_full().h(52.0 + top).pt(top).pl(edge).pr(12.0 + l.trail).gap(16.0).center_y();
+    let mut bar = row().key("tabs").window_drag().w_full().h(52.0 + top).pt(top).pl(edge).pr(12.0 + l.trail).gap(16.0).center_y();
     bar = bar.child(one("tab-review", "Review", Tab::Review));
     if !l.phone {
         bar = bar.child(one("tab-preview", "Preview", Tab::Preview));
@@ -124,7 +124,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
             })
         }));
     }
-    bar = bar.child(one("tab-notes", "Notes", Tab::Notes));
+    bar = bar.child(one("tab-notes", "Notes", Tab::Notes)).child(one("tab-uses", "Resources", Tab::Uses));
     if app.watched().is_some() && !l.phone {
         bar = bar.child(one("tab-watch", "Watch", Tab::Watch));
     }
@@ -139,6 +139,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
         Tab::Shell => super::shell::view(app, id, l),
         Tab::Side => super::task::beside(app, l),
         Tab::Notes => super::notes::view(app, id, l),
+        Tab::Uses => super::uses::view(app, id, l),
         Tab::Watch => super::watch::view(app, l),
         Tab::App => app.pane.as_ref().map_or_else(el, |p| super::stuff::run(p, l).mx(1.0)),
     };

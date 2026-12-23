@@ -1,7 +1,8 @@
 //! What there is to say around an answer besides its words: why a turn stopped short and what can be done about it, what
 //! holds one that hasn't started, what it cost, and how you rated it.
 
-use std::time::{Duration, Instant};
+use crate::sys::Instant;
+use std::time::Duration;
 
 use rune::Tx;
 use serde_json::{Value, json};

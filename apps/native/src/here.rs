@@ -1,11 +1,12 @@
 //! Which wisp this window shows, and getting to it: the one on this computer is started when it isn't running, as the
 //! desktop app does; one on another computer is reached at its address. What this window remembers is kept beside.
 
+use crate::sys::Instant;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rune::TextEdit;
 use serde_json::{Map, Value, json};
@@ -13,6 +14,7 @@ use wisp_view::model::s;
 use wisp_view::sections::Section;
 
 use crate::link::{Link, News};
+use crate::net::{self, Ask, Full};
 use crate::own::{self, Me, Paths, Tries};
 use crate::review::Comment;
 use crate::state::{App, Page};
@@ -111,37 +113,34 @@ static KEPT: AtomicU64 = AtomicU64::new(1);
 static WRITTEN: Mutex<u64> = Mutex::new(0);
 
 fn put(v: &Value, at: u64) {
-    let Some(p) = kept_in() else { return };
     let mut last = WRITTEN.lock().unwrap_or_else(PoisonError::into_inner);
     if at < *last {
         return;
     }
     *last = at;
-    if let Some(d) = p.parent() {
-        let _ = std::fs::create_dir_all(d);
-    }
-    // whole or not at all: a window that dies while it writes keeps what it had
-    let new = p.with_extension("new");
-    if std::fs::write(&new, v.to_string()).is_ok() {
-        let _ = std::fs::rename(new, p);
-    }
+    crate::sys::keep("window", kept_in(), &v.to_string());
 }
 
 /// What this window remembered: its address and its light or dark.
 #[must_use]
 pub fn kept() -> Value {
-    kept_in().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)
+    crate::sys::kept("window", kept_in()).and_then(|b| serde_json::from_str(&b).ok()).unwrap_or(Value::Null)
 }
 
-/// Asks a wisp whether it's there: `Ok` when it is, else why not.
-fn asks(agent: &ureq::Agent, url: &str) -> Result<Option<u64>, Option<String>> {
-    let got = agent.get(format!("{url}/api/health")).call().map_err(|_| None)?;
-    match got.status().as_u16() {
+/// Asks a wisp whether it's there.
+fn health(url: &str) -> Ask {
+    Ask::get(format!("{url}/api/health")).within(4)
+}
+
+/// `Ok` when it's there, with its process; else why not. `Err(None)`: nothing answered.
+fn there(r: Option<&Full>) -> Result<Option<u64>, Option<String>> {
+    let r = r.ok_or(None)?;
+    match r.status {
         401 | 403 => {
             Err(Some("That wisp asks you to sign in. Add its computer in the wisp on this one, and its tasks show here.".to_owned()))
         }
         200 => {
-            let v: Value = got.into_body().read_json().unwrap_or(Value::Null);
+            let v = r.json().unwrap_or(Value::Null);
             if s(&v, "name") == "wisp" {
                 Ok(v.get("pid").and_then(Value::as_u64))
             } else {
@@ -226,11 +225,11 @@ fn ended(ours: &Ours) -> Option<String> {
     Some(format!("wisp stopped as it started. {last}"))
 }
 
+#[cfg(desk)]
 /// Finds the wisp at `url`, starting the one on this computer when `may`.
 fn look(url: &str, may: bool, ours: &Ours, tell: &dyn Fn(Stage), whose: &dyn Fn(u64, bool)) {
-    let agent: ureq::Agent =
-        ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(4))).build().into();
-    match asks(&agent, url) {
+    let asks = || there(net::wait(health(url)).as_ref());
+    match asks() {
         Ok(pid) => {
             if let Some(p) = pid {
                 whose(p, false);
@@ -247,7 +246,7 @@ fn look(url: &str, may: bool, ours: &Ours, tell: &dyn Fn(Stage), whose: &dyn Fn(
     }
     let since = Instant::now();
     while since.elapsed() < COMING {
-        if let Ok(pid) = asks(&agent, url) {
+        if let Ok(pid) = asks() {
             if let Some(p) = pid {
                 whose(p, true);
             }
@@ -293,9 +292,26 @@ impl App {
     fn look_after(&self, wait: Duration) {
         let (url, ours, link) = (self.here.url.clone(), self.here.ours.clone(), self.link.clone());
         let may = own(&url);
+        #[cfg(desk)]
         std::thread::spawn(move || {
             std::thread::sleep(wait);
             look(&url, may, &ours, &|st| link.tell(News::Here(st)), &|pid, new| link.tell(News::Serves(pid, new)));
+        });
+        // a phone or a page starts no wisp: it's there or it isn't
+        #[cfg(not(desk))]
+        net::later(u64::try_from(wait.as_millis()).unwrap_or(0), move || {
+            let _ = (may, ours);
+            net::ask(health(&url), move |r| {
+                link.tell(News::Here(match there(r.as_ref()) {
+                    Ok(pid) => {
+                        if let Some(p) = pid {
+                            link.tell(News::Serves(p, false));
+                        }
+                        Stage::Up
+                    }
+                    Err(why) => Stage::Gone(why.unwrap_or_else(|| format!("Nothing answers at {}.", short(&url)))),
+                }));
+            });
         });
     }
 

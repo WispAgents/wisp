@@ -1,7 +1,8 @@
 //! Notifications: a task that asks or finishes while you're elsewhere says so once, through the system, when Settings
 //! has them on (`settings.notify`, the desktop's own switch). Only an app that runs from its bundle can post them.
 
-use std::time::{Duration, Instant};
+use crate::sys::Instant;
+use std::time::Duration;
 
 use serde_json::Value;
 use wisp_view::model::s;

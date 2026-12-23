@@ -45,8 +45,9 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     let look = Look { width: l.width - taken, ..*l };
     let feed = feed(app, id, work::goal(app, id, t, &look), &look);
     let tight = tight(app, l);
-    let mut head = header(
+    let mut head = super::header_by(
         Some(s(t, "title")),
+        app.doer(t).map(|m| super::crew::doer(m, l)),
         // beside the panel there's room for the title only
         (!tight && (app.panel.tab.is_none() || !lead.is_empty())).then_some(under),
         acts,

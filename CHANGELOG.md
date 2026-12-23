@@ -11,14 +11,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   it*: the task gets the log, fixes it and pushes, again and again until everything passes. Press *Fix what fails* while
   checks still run and you can leave. *Stop fixing* ends it, and Review has the same as a switch. It gives up after three
   tries at the same kind of problem, says why, and never merges.
+- **Resources, a tab beside every task**: how full its context is, the processor, memory and disk it takes, what it has
+  running or left running with a *Stop* for each, the build output you can delete, and the commands it ran. It replaces
+  *What it used*, with the tokens and the share of your plan still there.
+- **Who did it**: a task done by a crew member shows their face and name at its top, on New task and in the sidebar.
 
 ### Changed
 
+- Several pull requests on one task are one line that says where they stand (*7 pull requests, 1 open, 6 merged*). It opens
+  a list with their titles, the open ones first.
+- *Point* in Preview leaves the sidebar where it is.
 - *Settings → Pull requests → Fix what fails* now covers every pull request your agents open, not only the ones you send with
   Ship it. Other people's are left alone.
 
 ### Fixed
 
+- A task's own window could hardly be moved with its panel open, and not at all when it was narrow: the bar over the panel
+  and the top of the sidebar move it now.
 - The Steward did nothing for a pull request opened from another folder or repository than the task's own.
 - *Follow a pull request* said "no such session" on a task that works in its project's own folder.
 

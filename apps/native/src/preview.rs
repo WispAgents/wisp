@@ -396,7 +396,6 @@ impl App {
             return;
         }
         self.nav.before.get_or_insert((self.panel.tab, self.panel.w));
-        self.nav.peek = false;
         self.preview.pointing = true;
         self.preview.look = Looks::Page;
         self.aim();
@@ -414,7 +413,7 @@ impl App {
         self.point();
     }
 
-    /// Pointing at the page: it has the window, so the list on the left steps aside.
+    /// Pointing at the page.
     pub fn designing(&self) -> bool {
         self.preview.pointing && self.panel.tab == Some(crate::panel::Tab::Preview)
     }
@@ -422,7 +421,6 @@ impl App {
     /// Everything where it was before pointing began.
     pub fn end_design(&mut self) {
         let was = self.nav.before.take();
-        self.nav.peek = false;
         if !self.preview.pointing {
             return;
         }

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use wisp_view::model::s;
 
 use super::context::{n, short};
-use super::desk::{act, card, meter, quiet};
+use super::desk::act;
 use super::{Look, button, ic, icon_button, words};
 use crate::ends::pct;
 use crate::icons;
@@ -17,7 +17,7 @@ use crate::theme;
 /// From here on it's worth knowing: agents shorten what they hold by themselves not far above.
 const FULL: f64 = 0.75;
 
-fn share(t: &Value) -> Option<(i64, i64, f64)> {
+pub(super) fn share(t: &Value) -> Option<(i64, i64, f64)> {
     let c = t.get("context")?;
     let (has, of) = (n(c, "tokens"), n(c, "window"));
     #[expect(clippy::cast_precision_loss, reason = "a share of a window")]
@@ -25,7 +25,7 @@ fn share(t: &Value) -> Option<(i64, i64, f64)> {
 }
 
 /// 129.9k, 4.6M.
-fn much(t: i64) -> String {
+pub(super) fn much(t: i64) -> String {
     if t < 1_000_000 { short(t) } else { format!("{}M", format!("{}.{}", t / 1_000_000, (t % 1_000_000) / 100_000).trim_end_matches(".0")) }
 }
 
@@ -69,7 +69,7 @@ pub fn nearly(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
                     .grow(1.0)
                     .min_w(0.0)
                     .truncate()
-                    .on_press(move |s: &mut App| s.show_used(&me)),
+                    .on_press(move |s: &mut App| s.show_resources(&me)),
             )
             .child(act("full-compact", "Compact now", l).on_press(move |s: &mut App| s.compact(&of)))
             .child(
@@ -109,25 +109,17 @@ fn one(k: String, a: &str, b: String, z: String, l: &Look) -> El {
         .child(text(z).font(theme::ROW).color(l.t.mut_).nowrap().shrink_by(0.0))
 }
 
-pub fn view(app: &App, l: &Look) -> El {
-    let close = |s: &mut App| s.card = None;
-    let id = app.used_of.clone();
-    let Some(t) = app.task(&id) else {
-        return card("What it used", 520.0, quiet("That task is gone.", l), close, l);
-    };
+/// The way to make room, while its agent isn't at it.
+pub(super) fn compact(id: &str, t: &Value, l: &Look) -> Option<El> {
+    share(t).filter(|_| s(t, "state") != "running")?;
+    let me = id.to_owned();
+    Some(act("compact", "Compact the context now", l).ml(-8.0).mt(12.0).self_start().on_press(move |s: &mut App| s.compact(&me)))
+}
+
+/// What it spent: tokens, its part of the plan, and the agents it handed work to or started inside itself.
+pub(super) fn spent(app: &App, t: &Value, l: &Look) -> El {
     let agent = s(t, "agent");
     let mut body = col().key("used").w_full();
-    if let Some((has, of, p)) = share(t) {
-        let says = format!("Its context holds {} of {} tokens, {}", much(has), much(of), pct(p));
-        body = body.child(words("holds", says, theme::BODY, l.t.ink).mb(8.0)).child(meter(narrow(p), l));
-        if s(t, "state") != "running" {
-            let me = id.clone();
-            body = body.child(act("compact", "Compact now", l).ml(-8.0).mt(6.0).self_start().on_press(move |s: &mut App| {
-                s.card = None;
-                s.compact(&me);
-            }));
-        }
-    }
     let subs: Vec<&Value> = t.get("subUsage").and_then(Value::as_array).into_iter().flatten().collect();
     let total = t.get("usage").unwrap_or(&Value::Null);
     if n(total, "tokens") > 0 {
@@ -156,10 +148,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .mx(-8.0)
                 .radius(8.0)
                 .hover_fill(l.t.up)
-                .on_press(move |s: &mut App| {
-                    s.card = None;
-                    s.go(Page::Task(to.clone()));
-                })
+                .on_press(move |s: &mut App| s.go(Page::Task(to.clone())))
         }));
     }
     let inner: Vec<&Value> = t.get("agents").and_then(Value::as_array).into_iter().flatten().collect();
@@ -195,20 +184,10 @@ pub fn view(app: &App, l: &Look) -> El {
             );
         }
     }
-    card("What it used", 520.0, body, close, l)
-}
-
-#[expect(clippy::cast_possible_truncation, reason = "a bar's width")]
-fn narrow(p: f64) -> f32 {
-    p as f32
+    body
 }
 
 impl App {
-    pub fn show_used(&mut self, id: &str) {
-        id.clone_into(&mut self.used_of);
-        self.card = Some(super::Card::Used);
-    }
-
     /// Asks a task's agent to shorten what it holds.
     pub fn compact(&mut self, id: &str) {
         self.on(id).cmd("runtime.compact", json!({ "id": id }), For::Said("Shortening what it keeps in mind".to_owned()));

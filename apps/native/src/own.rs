@@ -1,12 +1,13 @@
 //! This computer's own wisp, as the installed app runs it: where its program is, the PATH a terminal has, and whether an
 //! update put a newer app where this one was started from.
 
+use crate::sys::Instant;
 use std::ffi::OsString;
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
@@ -239,7 +240,7 @@ pub fn start_after_me() -> bool {
     let mut c = Command::new("/bin/sh");
     // ten seconds: one that hangs on its way out doesn't keep the new one away for good
     let wait = "p=$1; shift; for i in $(seq 100); do kill -0 \"$p\" 2>/dev/null || break; sleep 0.1; done; exec \"$@\"";
-    c.args(["-c", wait, "sh", &std::process::id().to_string()]);
+    c.args(["-c", wait, "sh", &crate::sys::pid().to_string()]);
     match (bundle, image) {
         (Some(app), _) => {
             c.arg("/usr/bin/open");
@@ -278,7 +279,7 @@ mod tests {
     use super::*;
 
     fn dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("wisp-own-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("wisp-own-{name}-{}", crate::sys::pid()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d

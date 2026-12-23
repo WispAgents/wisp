@@ -1,7 +1,8 @@
 //! My Stuff: what you and your agents kept. Its list, what is shown of it, and everything one thing can do.
 
+use crate::sys::Instant;
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rune::{PopupItem, PopupMenu, TextEdit, Tx};
 use serde_json::{Value, json};

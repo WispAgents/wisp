@@ -106,31 +106,27 @@ fn top(app: &App, l: &Look) -> El {
     let mut c = col().w_full().px(SIDE).pt(4.0).pb(8.0);
     let prs = app.panel.prs.as_deref().unwrap_or_default();
     if prs.len() > 1 {
-        let mut r = row().key("prs").role("tablist").w_full().flex_wrap().gap(16.0).pb(12.0);
-        for (i, p) in prs.iter().enumerate() {
-            let on = i == app.panel.pr;
-            let repo = s(p, "repo").rsplit('/').next().unwrap_or_default().to_owned();
-            r = r.child(
-                row()
-                    .key(format!("pr-{i}"))
-                    .role("tab")
-                    .checked(on)
-                    .label(format!("{repo} #{}", n(p, "number")))
-                    .focusable(true)
-                    .h(28.0)
-                    .gap(8.0)
-                    .center_y()
-                    .child(el().size(7.0, 7.0).radius(3.5).fill(stand_colour(pr_item(p).stand, l)))
-                    .child(
-                        text(format!("{repo} #{}", n(p, "number")))
-                            .font(if on { theme::ROW_B } else { theme::ROW })
-                            .color(if on { l.t.ink } else { l.t.mut_ })
-                            .nowrap(),
-                    )
-                    .on_press(move |s: &mut App| s.pick_pr(i)),
-            );
-        }
-        c = c.child(r);
+        let (says, bad) = stands(prs);
+        c = c.child(
+            row()
+                .key("prs")
+                .role("button")
+                .label(format!("{} pull requests: {says}. Pick one", prs.len()))
+                .focusable(true)
+                .self_start()
+                .h(if l.phone { 44.0 } else { 32.0 })
+                .ml(-8.0)
+                .px(8.0)
+                .mb(4.0)
+                .gap(6.0)
+                .center_y()
+                .radius(8.0)
+                .hover_fill(l.t.hov)
+                .child(text(format!("{} pull requests", prs.len())).font(theme::ROW_B).color(l.t.ink).nowrap())
+                .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(std::f32::consts::FRAC_PI_2))
+                .child(text(says).font(theme::ROW).color(if bad { l.t.bad } else { l.t.mut_ }).truncate().shrink())
+                .on_press(|s: &mut App, tx: &mut rune::Tx| pick_menu(s, tx)),
+        );
     }
     c = c.child(title(app, f.pr, l)).children(kept(app, f.pr, l));
     let lines = f.lines();
@@ -165,13 +161,51 @@ fn top(app: &App, l: &Look) -> El {
     }
 }
 
-fn stand_colour(st: Stand, l: &Look) -> rune::Color {
-    match st {
-        Stand::Conflict | Stand::Failed => l.t.bad,
-        Stand::Running | Stand::Open => l.t.ask,
-        Stand::Ready => l.t.fin,
-        Stand::Ran | Stand::Merged | Stand::Closed => l.t.mut_,
+/// What several pull requests come to: what's wrong first, else how many are open and how many are in.
+fn stands(prs: &[Value]) -> (String, bool) {
+    let count = |f: fn(Stand) -> bool| prs.iter().filter(|p| f(pr_item(p).stand)).count();
+    let bad = count(|x| matches!(x, Stand::Failed | Stand::Conflict));
+    let merged = count(|x| x == Stand::Merged);
+    let closed = count(|x| x == Stand::Closed);
+    let open = prs.len() - merged - closed;
+    let mut says = Vec::new();
+    for (n, word) in [(bad, "to fix"), (open - bad, "open"), (merged, "merged"), (closed, "closed")] {
+        if n > 0 {
+            says.push(if n == prs.len() { format!("all {word}") } else { format!("{n} {word}") });
+        }
     }
+    (says.join(", "), bad > 0)
+}
+
+/// Each by its number and title: the open ones first with where they stand, then those that are in. The repository is said
+/// when they aren't all in one.
+fn pick_menu(app: &App, tx: &mut rune::Tx) {
+    let prs = app.panel.prs.as_deref().unwrap_or_default();
+    let many = prs.iter().any(|p| s(p, "repo") != s(&prs[0], "repo"));
+    let item = |i: usize, p: &Value| {
+        let it = pr_item(p);
+        let mut name = format!("#{}  {}", it.number, crate::pins::cut(s(p, "title"), 52));
+        if many {
+            name = format!("{} {name}", s(p, "repo").rsplit('/').next().unwrap_or_default());
+        }
+        if !matches!(it.stand, Stand::Merged | Stand::Closed) {
+            name = format!("{name}  ({})", crate::compose::lower(&it.words));
+        }
+        PopupItem::new(i.to_string(), name).checked(i == app.panel.pr)
+    };
+    // the newest first, among the open ones and among the rest
+    let (over, open): (Vec<_>, Vec<_>) =
+        prs.iter().enumerate().rev().partition(|(_, p)| matches!(pr_item(p).stand, Stand::Merged | Stand::Closed));
+    let mut m = open.iter().fold(PopupMenu::new(), |m, (i, p)| m.item(item(*i, p)));
+    if !open.is_empty() && !over.is_empty() {
+        m = m.separator();
+    }
+    m = over.iter().fold(m, |m, (i, p)| m.item(item(*i, p)));
+    tx.popup_menu(m, "prs", |s: &mut App, picked, _| {
+        if let Some(i) = picked.and_then(|x| x.parse().ok()) {
+            s.pick_pr(i);
+        }
+    });
 }
 
 fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
@@ -1047,4 +1081,19 @@ fn foot(app: &App, id: &str, l: &Look) -> Option<El> {
 #[must_use]
 pub fn plain_row(op: char, path: &str, words: &str, l: &Look) -> El {
     diff_row(op, None, code(path, &words.replace('\t', "    "), l), l)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stands;
+    use serde_json::json;
+
+    #[test]
+    fn several_pull_requests_say_what_they_come_to() {
+        let pr = |state: &str, fail: i64| json!({ "number": 1, "state": state, "checks": { "pass": 1, "fail": fail, "pending": 0 } });
+        let says = |all: &[serde_json::Value]| stands(all);
+        assert_eq!(says(&[pr("MERGED", 0), pr("MERGED", 0)]), ("all merged".to_owned(), false));
+        assert_eq!(says(&[pr("OPEN", 0), pr("MERGED", 0), pr("MERGED", 0)]), ("1 open, 2 merged".to_owned(), false));
+        assert_eq!(says(&[pr("OPEN", 2), pr("OPEN", 0), pr("CLOSED", 0)]), ("1 to fix, 1 open, 1 closed".to_owned(), true));
+    }
 }

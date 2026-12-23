@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use wisp_view::model::s;
 
 use crate::link::{News, Take};
+use crate::net::{self, Ask};
 use crate::portrait::Portrait;
 use crate::state::App;
 use crate::web::Web;
@@ -97,10 +98,9 @@ pub fn short(url: &str) -> &str {
     x.strip_suffix('/').unwrap_or(x)
 }
 
-fn get(url: &str) -> Result<String, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(ASK)).build().into();
-    let r = agent.get(url).header("accept", "text/html").call().map_err(|_| format!("Nothing answers at {} now.", short(url)))?;
-    r.into_body().into_with_config().limit(2_000_000).lossy_utf8(true).read_to_string().map_err(|_| String::new())
+fn read(url: &str, r: Option<net::Full>) -> Result<String, String> {
+    let r = r.ok_or_else(|| format!("Nothing answers at {} now.", short(url)))?;
+    if r.body.len() > 2_000_000 { Err(String::new()) } else { Ok(String::from_utf8_lossy(&r.body).into_owned()) }
 }
 
 impl App {
@@ -112,9 +112,10 @@ impl App {
         }
         self.covers.by.insert(url.to_owned(), None);
         if crate::preview::address_in(url).is_some() && self.machine_of(task).is_none() && self.keeps {
-            let (dark, at, of) = (self.dark_now.get(), url.to_owned(), url.to_owned());
+            let (dark, of) = (self.dark_now.get(), url.to_owned());
             self.aside(
-                move || get(&at).map(|h| Portrait::of(&h, dark)),
+                url,
+                move |r| r.map(|h| Portrait::of(&h, dark)),
                 move |s: &mut Self, r: Result<Portrait, String>| {
                     let Some(c) = s.covers.by.get_mut(&of) else { return };
                     *c = r.ok();
@@ -133,11 +134,16 @@ impl App {
         }
     }
 
-    /// Something slow, off the window's thread, and what to do with it.
-    fn aside<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static, then: impl FnOnce(&mut Self, T) + Send + 'static) {
-        let link = self.link.clone();
-        std::thread::spawn(move || {
-            let got = work();
+    /// Reads a page off the window's thread, makes something of it there, and hands that over.
+    fn aside<T: Send + 'static>(
+        &self,
+        url: &str,
+        work: impl FnOnce(Result<String, String>) -> T + Send + 'static,
+        then: impl FnOnce(&mut Self, T) + Send + 'static,
+    ) {
+        let (link, of) = (self.link.clone(), url.to_owned());
+        net::ask(Ask::get(url).with("accept", "text/html").within(ASK.as_secs()), move |r| {
+            let got = work(read(&of, r));
             link.tell(News::Taken(Take(Box::new(move |s, _| then(s, got))), Ok(Vec::new())));
         });
     }
@@ -168,8 +174,8 @@ impl App {
             });
             return self.link.cmd("machines.forward", json!({ "id": m, "port": port }), crate::link::For::Then(then));
         }
-        let (ask, dark) = (url.to_owned(), self.dark_now.get());
-        self.aside(move || get(&ask), {
+        let dark = self.dark_now.get();
+        self.aside(url, |r| r, {
             let url = url.to_owned();
             move |s: &mut Self, r: Result<String, String>| match r {
                 Ok(html) => {

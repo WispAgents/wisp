@@ -63,7 +63,7 @@ impl App {
         self.rewant([task.to_owned()].iter());
         self.arrange();
         if new && self.notify {
-            self.due.insert(task.to_owned(), std::time::Instant::now());
+            self.due.insert(task.to_owned(), crate::sys::Instant::now());
         }
     }
 

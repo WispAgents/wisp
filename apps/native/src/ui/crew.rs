@@ -33,6 +33,36 @@ pub fn face(m: &Value, size: f32) -> El {
     rune::icon(crate::spirit::face(s(m, "avatar"), s(m, "name")), size)
 }
 
+/// Who did a task, at the end of its line: the face and the name.
+pub fn did(m: &Value, l: &Look) -> El {
+    row()
+        .gap(6.0)
+        .center_y()
+        .shrink_by(0.0)
+        .child(face(m, 18.0))
+        .child(text(s(m, "name").to_owned()).font(theme::SMALL).color(l.t.mut_).max_w(96.0).truncate())
+}
+
+/// The same beside the task's own title: it opens them.
+pub fn doer(m: &Value, l: &Look) -> El {
+    let (id, name) = (s(m, "id").to_owned(), s(m, "name"));
+    row()
+        .key("doer")
+        .role("button")
+        .label(format!("{name} did this. Open {name}"))
+        .focusable(true)
+        .shrink_by(0.0)
+        .h(if l.phone { 44.0 } else { 28.0 })
+        .px(8.0)
+        .gap(6.0)
+        .center_y()
+        .radius(8.0)
+        .hover_fill(l.t.up)
+        .child(face(m, 20.0))
+        .children((!l.phone).then(|| text(name.to_owned()).font(theme::SMALL).color(l.t.ink).max_w(140.0).truncate()))
+        .on_press(move |s: &mut App| s.go(Page::Member(id.clone())))
+}
+
 /// Beside a face in the sidebar: who they are, what they're at, and their jobs, what asks you first.
 pub fn beside(app: &App, l: &Look) -> Option<El> {
     let id = app.nav.card.as_deref().filter(|_| l.side > 0.0 && !l.phone)?;
