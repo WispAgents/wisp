@@ -33,11 +33,10 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     let acts = acts(app, id, t, gone, l);
     let lead = s(t, "parentId").to_owned();
     let under = if let Some(p) = app.task(&lead) {
-        format!("helping {}", s(p, "title"))
-    } else if s(t, "branch").is_empty() || s(t, "branch").starts_with("wisp/") {
-        app.project(t)
+        let u = format!("helping {}", s(p, "title"));
+        vec![(u.chars().count(), text(u).font(theme::SMALL).color(l.t.mut_).truncate())]
     } else {
-        format!("{} / {}", app.project(t), s(t, "branch"))
+        whereabouts(app, id, t, l)
     };
     let room = l.width - l.side;
     // what the panel takes isn't there for a picture or your words
@@ -49,7 +48,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         Some(s(t, "title")),
         app.doer(t).map(|m| super::crew::doer(m, l)),
         // beside the panel there's room for the title only
-        (!tight && (app.panel.tab.is_none() || !lead.is_empty())).then_some(under),
+        if !tight && (app.panel.tab.is_none() || !lead.is_empty()) { under } else { Vec::new() },
         acts,
         &Look { trail: if app.panel.tab.is_some() { 0.0 } else { l.trail }, ..if lead.is_empty() { *l } else { l.led() } },
     );
@@ -111,6 +110,61 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         return row().w_full().h_full().child(super::panel::view(app, id, room, l));
     }
     row().w_full().h_full().child(mid).child(super::panel::view(app, id, room, l))
+}
+
+/// Where a task works: its project's folder, its branch, and its own worktree when it has one.
+fn whereabouts(app: &App, id: &str, t: &Value, l: &Look) -> Vec<(usize, El)> {
+    let one = |key: &'static str, i: &'static rune::Icon, name: &str, says: String| {
+        let e = row()
+            .key(key)
+            .role("button")
+            .label(says.clone())
+            .help(says)
+            .focusable(true)
+            .h(28.0)
+            .gap(6.0)
+            .center_y()
+            .child(ic(i, 14.0, l.t.mut_))
+            .child(text(name.to_owned()).font(theme::SMALL).color(l.t.mut_).truncate().shrink().min_w(0.0));
+        (name.chars().count() + 3, e)
+    };
+    let here = app.is_here(id);
+    let opens = |(n, e): (usize, El), path: &str| {
+        let path = path.to_owned();
+        let e = e.on_press(
+            move |s: &mut App, tx: &mut rune::Tx| {
+                if here { s.reveal(&path, tx) } else { s.copied(path.clone(), "its path", tx) }
+            },
+        );
+        (n, e)
+    };
+    let does = if here { "Show the folder" } else { "Copy the path" };
+    let (cwd, project) = (s(t, "cwd").trim_end_matches('/'), app.project(t));
+    let tree = tree_of(cwd);
+    let root = app.tasks.projects.list.iter().find(|p| p.id == project).map(|p| p.path.clone()).filter(|p| !p.is_empty());
+    let root = root.unwrap_or_else(|| if tree.is_none() { cwd.to_owned() } else { String::new() });
+    let mut all = vec![if root.is_empty() {
+        one("at-project", &icons::FOLDER, &project, project.clone())
+    } else {
+        opens(one("at-project", &icons::FOLDER, &project, format!("{does}: {root}")), &root)
+    }];
+    let branch = s(t, "branch").to_owned();
+    // a worktree named after its branch says it already
+    if !branch.is_empty() && !tree.is_some_and(|x| x.ends_with(branch.trim_start_matches("wisp/"))) {
+        let (n, e) = one("at-branch", &icons::BRANCH, &branch, format!("Copy the branch: {branch}"));
+        all.push((n, e.on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(branch.clone(), "its branch", tx))));
+    }
+    if let Some(x) = tree {
+        let (n, e) = opens(one("at-tree", &icons::TREE, x, format!("Its own worktree. {does}: {cwd}")), cwd);
+        all.push((n.min(26), e.max_w(180.0)));
+    }
+    all
+}
+
+/// The name of the worktree a folder is in, when it is one made for a task.
+fn tree_of(cwd: &str) -> Option<&str> {
+    let (_, x) = cwd.split_once("/worktrees/")?;
+    x.split('/').next().filter(|x| !x.is_empty())
 }
 
 /// The way back to the end, over the prompt box while you're far from it.
@@ -999,7 +1053,14 @@ pub fn took(ms: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{fell_says, worked};
+    use super::{fell_says, tree_of, worked};
+
+    #[test]
+    fn a_task_in_its_own_worktree_names_it() {
+        assert_eq!(tree_of("/Users/a/.wisp/worktrees/web-check-in"), Some("web-check-in"));
+        assert_eq!(tree_of("/Users/a/.wisp/worktrees/web-check-in/apps/site"), Some("web-check-in"));
+        assert_eq!(tree_of("/Users/a/projects/web"), None);
+    }
 
     #[test]
     fn many_failed_steps_are_one_line() {

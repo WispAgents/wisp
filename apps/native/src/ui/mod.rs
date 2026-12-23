@@ -644,11 +644,13 @@ pub fn column(key: &str, inner: El, l: &Look) -> El {
 /// The bar over a page: on phones the way to the list, then the title and its actions.
 #[must_use]
 pub fn header(title: Option<&str>, under: Option<String>, actions: Vec<El>, l: &Look) -> El {
+    let under = under.map(|u| (u.chars().count(), text(u).font(theme::SMALL).color(l.t.mut_).truncate())).into_iter().collect();
     header_by(title, None, under, actions, l)
 }
 
-/// The same, with who did it after the title.
-pub fn header_by(title: Option<&str>, who: Option<El>, under: Option<String>, actions: Vec<El>, l: &Look) -> El {
+/// The same, with who did it after the title, and more than words beside it: each part with how many letters it has, the
+/// first ones first when there isn't room for all.
+pub fn header_by(title: Option<&str>, who: Option<El>, under: Vec<(usize, El)>, actions: Vec<El>, l: &Look) -> El {
     let mut r = row()
         .key("header")
         .window_drag()
@@ -666,11 +668,18 @@ pub fn header_by(title: Option<&str>, who: Option<El>, under: Option<String>, ac
     // the title is the last to give way
     // a letter or two of it says nothing
     #[allow(clippy::cast_precision_loss)] // letters in a line
-    let long = |x: &str, w: f32| x.chars().count() as f32 * w;
-    let left = l.width - l.side - 260.0 - long(title.unwrap_or_default(), 8.4);
-    if let Some(u) = under.filter(|u| !l.phone && left > long(u, 6.6).min(90.0)) {
-        r = r.child(text(u).font(theme::SMALL).color(l.t.mut_).pl(4.0).shrink_by(400.0).min_w(0.0).truncate());
+    let long = |n: usize, w: f32| n as f32 * w;
+    let mut left = l.width - l.side - 260.0 - long(title.unwrap_or_default().chars().count(), 8.4);
+    let mut beside = row().gap(12.0).pl(4.0).center_y().shrink_by(400.0).min_w(0.0);
+    for (i, (n, part)) in under.into_iter().enumerate() {
+        if l.phone || left <= long(n, 6.6).min(90.0) {
+            break;
+        }
+        left -= long(n, 6.6) + 32.0;
+        // the first is the last to give way
+        beside = beside.child(part.shrink_by(if i == 0 { 1.0 } else { 100.0 }).min_w(0.0));
     }
+    r = r.child(beside);
     r = r.child(el().grow(1.0));
     r.children(actions)
 }
