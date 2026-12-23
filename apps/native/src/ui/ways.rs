@@ -399,7 +399,9 @@ pub fn cold(app: &App, id: &str, l: &Look) -> Option<El> {
     let c = app.got(&format!("cold:{id}")).get("cache").filter(|c| c.is_object())?;
     let gone =
         c.get("cold") == Some(&Value::Bool(true)) || c.get("coldAt").and_then(Value::as_i64).is_some_and(|at| crate::state::now_ms() >= at);
-    if !gone || app.drafts.get(id).is_none_or(|d| d.text.trim().is_empty()) {
+    // while it works its agent has the conversation at hand: what you add costs nothing more
+    let works = app.task(id).is_some_and(|t| s(t, "state") == "running");
+    if works || !gone || app.drafts.get(id).is_none_or(|d| d.text.trim().is_empty()) {
         return None;
     }
     let of = id.to_owned();
@@ -414,16 +416,21 @@ pub fn cold(app: &App, id: &str, l: &Look) -> Option<El> {
             .center_y()
             .child(ic(&icons::CLOCK, 16.0, l.t.mut_))
             .child(
-                text(format!("It's been a while: it reads the whole conversation again, about {}", about(n)))
+                text(format!("After this break, your next message costs about {} more", about(n)))
                     .font(theme::ROW)
                     .color(l.t.mut_)
                     .grow(1.0)
                     .min_w(0.0)
-                    .truncate(),
+                    .truncate()
+                    .help("Agents keep a conversation at hand for a while. That ran out, so it's read again from the start, once"),
             )
-            .child(super::desk::act("cold-shorten", "Shorten it first", l).on_press(move |s: &mut App| {
-                s.compact(&of);
-            })),
+            .child(
+                super::desk::act("cold-shorten", "Compact it first", l)
+                    .help("The agent sums the conversation up, and reads the summary from then on")
+                    .on_press(move |s: &mut App| {
+                        s.compact(&of);
+                    }),
+            ),
     )
 }
 

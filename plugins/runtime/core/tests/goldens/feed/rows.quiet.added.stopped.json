@@ -1,0 +1,117 @@
+[
+  {
+    "id": 1,
+    "kind": "worked",
+    "status": "done",
+    "items": [
+      1,
+      2,
+      5
+    ],
+    "counts": [
+      {
+        "tool": "run",
+        "n": 1
+      },
+      {
+        "tool": "read",
+        "n": 1
+      }
+    ],
+    "t": 1000,
+    "end": 6000
+  },
+  {
+    "id": 4,
+    "kind": "prose",
+    "status": "done",
+    "items": [
+      4
+    ],
+    "t": 4000,
+    "end": 4000
+  },
+  {
+    "id": 7,
+    "kind": "ask",
+    "status": "done",
+    "items": [
+      7
+    ],
+    "t": 7000,
+    "end": 7000
+  },
+  {
+    "id": 8,
+    "kind": "prose",
+    "status": "done",
+    "items": [
+      8
+    ],
+    "t": 8000,
+    "end": 8000
+  },
+  {
+    "id": 9,
+    "kind": "worked",
+    "status": "done",
+    "items": [
+      9,
+      11,
+      12,
+      15
+    ],
+    "counts": [
+      {
+        "tool": "run",
+        "n": 2
+      },
+      {
+        "tool": "read",
+        "n": 1
+      }
+    ],
+    "t": 9000,
+    "end": 16000
+  },
+  {
+    "id": 14,
+    "kind": "prose",
+    "status": "done",
+    "items": [
+      14
+    ],
+    "t": 14000,
+    "end": 14000
+  },
+  {
+    "id": 17,
+    "kind": "ask",
+    "status": "done",
+    "items": [
+      17
+    ],
+    "t": 17000,
+    "end": 17000
+  },
+  {
+    "id": 18,
+    "kind": "prose",
+    "status": "done",
+    "items": [
+      18
+    ],
+    "t": 18000,
+    "end": 18000
+  },
+  {
+    "id": 19,
+    "kind": "tool",
+    "status": "interrupted",
+    "items": [
+      19
+    ],
+    "t": 19000,
+    "end": 60000
+  }
+]

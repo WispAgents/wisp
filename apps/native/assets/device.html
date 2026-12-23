@@ -2,13 +2,15 @@
 <meta charset="utf-8">
 <title>Device</title>
 <style>
-  :root { color-scheme: light dark; --bg: #111; --up: #1b1b1b; --ink: #ededed; --mut: #a0a0a0; --line: #262626; --run: #2f5bea; --ok: #147a4e; }
-  :root[data-light] { --bg: #fff; --up: #fff; --ink: #1b1b1b; --mut: #666; --line: #e6e6e4; }
+  :root { color-scheme: light dark; --bg: #111; --up: #1b1b1b; --ink: #ededed; --mut: #a0a0a0; --line: #262626; --run: #2f5bea; --ok: #147a4e; --case: #2c2c2e; --edge: #4a4a4d; }
+  :root[data-light] { --bg: #fff; --up: #fff; --ink: #1b1b1b; --mut: #666; --line: #e6e6e4; --case: #1b1b1b; --edge: #cfcfcc; }
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; overflow: hidden; background: var(--bg); font: 14px/20px system-ui, sans-serif; color: var(--ink); }
   #screen { position: absolute; outline: 0; overflow: hidden; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; cursor: default; }
+  /* the phone's own edge: a white app on a white panel has none otherwise */
+  #screen { box-shadow: 0 0 0 6px var(--case), 0 0 0 7px var(--edge); }
   #screen.mark { cursor: crosshair; }
-  #screen.keys:focus { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--run); }
+  #screen.keys:focus { box-shadow: 0 0 0 6px var(--case), 0 0 0 8px var(--run); }
   canvas { position: absolute; left: 50%; top: 50%; }
   .box { position: absolute; border: 2px solid var(--run); border-radius: 6px; pointer-events: none; }
   .box.done { border-color: var(--ok); }
@@ -35,8 +37,8 @@ let S = { codec: '', w: 0, h: 0, turn: 0, tool: null, pins: [], name: '' }, draf
 const side = () => Math.abs(S.turn) === 90;
 const lay = () => {
   const w = frame.width || S.w || 390, h = frame.height || S.h || 844, sw = side() ? h : w, sh = side() ? w : h;
-  const k = Math.min(1, (innerWidth - 8) / sw, (innerHeight - 8) / sh), W = sw * k, H = sh * k;
-  Object.assign(screen_.style, { width: W + 'px', height: H + 'px', left: (innerWidth - W) / 2 + 'px', top: (innerHeight - H) / 2 + 'px', borderRadius: Math.min(W, H) * .1 + 'px' });
+  const k = Math.min(1, (innerWidth - 20) / sw, (innerHeight - 20) / sh), W = sw * k, H = sh * k;
+  Object.assign(screen_.style, { width: W + 'px', height: H + 'px', left: (innerWidth - W) / 2 + 'px', top: (innerHeight - H) / 2 + 'px', borderRadius: Math.min(W, H) * (Math.max(sw, sh) / Math.min(sw, sh) > 1.6 ? .13 : .035) + 'px' });
   Object.assign(frame.style, { width: w * k + 'px', height: h * k + 'px', transform: `translate(-50%, -50%) rotate(${S.turn}deg)` });
   paint();
 };

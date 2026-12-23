@@ -137,7 +137,7 @@ fn top(app: &App, l: &Look) -> El {
         }
         c = c.child(b);
     }
-    let runs: Vec<&Value> = list(f.task, "runs").collect();
+    let runs: Vec<&Value> = crate::panel::runs_now(f.task);
     if !runs.is_empty() {
         let mut b = col().key("runs").w_full().pt(if lines.is_empty() { 8.0 } else { 2.0 }).gap(2.0);
         for (i, u) in runs.into_iter().enumerate() {

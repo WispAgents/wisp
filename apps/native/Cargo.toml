@@ -12,7 +12,8 @@ publish = false
 
 [dependencies]
 # pre-release: one pinned rev for every Rune line, bumped on purpose in its own PR
-rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
+# what a browser gets: its defaults ask for something Safari and Firefox don't have (see the native section for the rest)
+rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767", default-features = false, features = ["a11y-tree", "animated", "cpu-boot", "css-grid", "embedded-fonts", "json", "layer-effects", "partial-damage", "png", "retained-paint", "svg", "text-edit", "virtual-list", "web-browser", "web-video"] }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767", default-features = false, features = ["code-editor", "markdown", "menu", "syntax"] }
 # the system's own notifications, from the same repository and rev
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
@@ -47,6 +48,7 @@ cpal = "0.18.2"
 
 # blocking HTTP on the app's own threads (the stream and the commands), so the app carries no async runtime of its own
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
 
 # in a browser the page's own fetch, clock and random numbers (ADR-0229)

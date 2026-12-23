@@ -441,6 +441,9 @@ function handoffs(top: readonly FeedItem[], children: ReadonlyMap<number, readon
   return out;
 }
 
+/** What you added while it worked (the runtime's join), not an answer to something it asked. */
+const added = (i: FeedItem): boolean => i.kind === 'ask' && (i.label?.startsWith('You added: ') ?? false);
+
 /** The rows of one turn's items (oldest first). `running`: the turn hasn't ended. */
 export function project(items: readonly FeedItem[], running: boolean, prefs: FeedPrefs = {}): FeedRow[] {
   const density = prefs.density ?? 'quiet';
@@ -577,10 +580,39 @@ export function project(items: readonly FeedItem[], running: boolean, prefs: Fee
     return out;
   };
 
+  // a finished turn you wrote into while it ran: what you added stays where you said it, each stretch between folds by
+  // itself, and the agent's reply to it (its first words after yours, its last before your next) is never in a fold
+  const stretches = (its: readonly FeedItem[], nest: boolean): FeedRow[] | undefined => {
+    if (!its.some(added)) return undefined;
+    const out: FeedRow[] = [];
+    let afterYou = false;
+    let left = its;
+    for (;;) {
+      const next = left.findIndex(added);
+      const part = next < 0 ? left : left.slice(0, next);
+      const says = part.findIndex((i) => i.kind === 'text');
+      // the one thing it said before it set to work stays above that work
+      const only = part.filter((i) => i.kind === 'text').length === 1;
+      const first = (afterYou || only) && says >= 0 && !part.slice(0, says).some(isCall) ? says : -1;
+      let last = -1;
+      for (let n = part.length - 1; n >= 0; n--) if (part[n]!.kind === 'text') { last = n; break; }
+      // the turn's own answer is after its last call already
+      if (last === first || (next < 0 && last >= 0 && !part.slice(last).some(isCall))) last = -1;
+      const work = part.filter((_, n) => n !== first && n !== last);
+      if (first >= 0) out.push(row('prose', part[first]!));
+      out.push(...(folded(work, nest) ?? work.filter((i) => i.kind !== 'thinking' || prefs.thinking).map((i) => own(i, nest))));
+      if (last >= 0) out.push(row('prose', part[last]!));
+      if (next < 0) return out;
+      out.push(own(left[next]!, nest));
+      afterYou = true;
+      left = left.slice(next + 1);
+    }
+  };
+
   function rows(its: readonly FeedItem[], run: boolean, nest: boolean): FeedRow[] {
     const isOpened = its.some((i) => opened.includes(i.id));
     if (!run && !isOpened && density === 'quiet') {
-      const f = folded(its, nest);
+      const f = stretches(its, nest) ?? folded(its, nest);
       if (f) return f;
     }
     const out: FeedRow[] = [];

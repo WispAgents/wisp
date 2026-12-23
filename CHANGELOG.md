@@ -20,12 +20,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Several pull requests on one task are one line that says where they stand (*7 pull requests, 1 open, 6 merged*). It opens
   a list with their titles, the open ones first.
+- After a long break, the line over the prompt box says what the next message costs and offers *Compact it first*. It stays
+  away while the task works.
+- A phone or tablet in Design has a case around its screen, so a white app no longer melts into a white panel.
 - *Point* in Preview leaves the sidebar where it is.
 - *Settings → Pull requests → Fix what fails* now covers every pull request your agents open, not only the ones you send with
   Ship it. Other people's are left alone.
 
 ### Fixed
 
+- Messages you send while a task works stay where you sent them, each with the reply it got. A finished round folded the
+  replies between them into one line, as if they were gone.
+- A failed release or check run no longer shows once a later run of the same workflow passed.
 - A task's own window could hardly be moved with its panel open, and not at all when it was narrow: the bar over the panel
   and the top of the sidebar move it now.
 - The Steward did nothing for a pull request opened from another folder or repository than the task's own.

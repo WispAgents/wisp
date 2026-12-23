@@ -325,7 +325,8 @@ pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, l: &Look) -> Vec<El>
         return Vec::new();
     }
     let items = ship_items(t);
-    let Some(first) = items.first() else { return Vec::new() };
+    // a run that went through is in Review: it isn't something to act on
+    let Some(first) = items.first().filter(|i| i.number > 0 || crate::panel::live(i)) else { return Vec::new() };
     let (n, on, working) = (first.number, id.to_owned(), s(t, "state") == "running");
     let name = if n > 0 { format!("#{n}") } else { first.words.clone() };
     let says = match first.stand {
@@ -354,9 +355,11 @@ pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, l: &Look) -> Vec<El>
         })),
         _ => {}
     }
-    if items.len() > 1 {
+    // what's over needs no word here: Review has all of it
+    let more = items.iter().skip(1).filter(|i| crate::panel::live(i)).count();
+    if more > 0 {
         let open = app.opened.contains(&key);
-        let words = if open { "Less".to_owned() } else { format!("{} more", items.len() - 1) };
+        let words = if open { "Less".to_owned() } else { format!("{more} more") };
         all.push(
             row()
                 .key("ship-more")
@@ -412,7 +415,8 @@ pub fn ship_rest(app: &App, t: &Value, l: &Look) -> Option<El> {
         return None;
     }
     let items = ship_items(t);
-    (items.len() > 1).then(|| col().key("ship").w_full().pb(4.0).children(items.iter().enumerate().skip(1).map(|(i, x)| item(x, i, l))))
+    let rest: Vec<El> = items.iter().enumerate().skip(1).filter(|(_, i)| crate::panel::live(i)).map(|(i, x)| item(x, i, l)).collect();
+    (!rest.is_empty()).then(|| col().key("ship").w_full().pb(4.0).children(rest))
 }
 
 fn item(it: &Item, i: usize, l: &Look) -> El {

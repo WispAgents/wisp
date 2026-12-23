@@ -1200,10 +1200,31 @@ pub fn run_item(u: &Value) -> Item {
     let name = if s(u, "workflow").is_empty() { "Run" } else { s(u, "workflow").rsplit('/').next().unwrap_or("Run") };
     let (stand, words) = match (s(u, "status"), s(u, "conclusion")) {
         ("completed", "success") => (Stand::Ran, format!("{name} finished")),
+        ("completed", "cancelled" | "skipped") => (Stand::Closed, format!("{name} was cancelled")),
         ("completed", _) => (Stand::Failed, format!("{name} failed")),
         _ => (Stand::Running, format!("{name} is running")),
     };
     Item { number: 0, stand, words, url: s(u, "url").to_owned(), keep: Keep::Off }
+}
+
+/// The task's runs as they stand: of one workflow on one repository the last alone, since a release that failed and then
+/// went through didn't fail.
+#[must_use]
+pub fn runs_now(t: &Value) -> Vec<&Value> {
+    let all: Vec<&Value> = list(t, "runs").collect();
+    let same = |a: &Value, b: &Value| s(a, "repo") == s(b, "repo") && s(a, "workflow") == s(b, "workflow");
+    let newer = |i: usize, a: &Value| {
+        all.iter()
+            .enumerate()
+            .any(|(j, b)| same(a, b) && (s(b, "createdAt"), j) > (s(a, "createdAt"), i) && s(b, "conclusion") != "cancelled")
+    };
+    all.iter().enumerate().filter(|(i, a)| !newer(*i, a)).map(|(_, a)| *a).collect()
+}
+
+/// Still worth a word over the prompt box: not merged, closed or gone through.
+#[must_use]
+pub fn live(i: &Item) -> bool {
+    !matches!(i.stand, Stand::Ran | Stand::Merged | Stand::Closed)
 }
 
 /// The task's pull requests and runs, the one most worth knowing first.
@@ -1217,7 +1238,7 @@ pub fn ship_items(t: &Value) -> Vec<Item> {
             out.push(i);
         }
     }
-    out.extend(list("runs").map(run_item));
+    out.extend(runs_now(t).into_iter().map(run_item));
     out.sort_by_key(|i| i.stand);
     out
 }
@@ -1264,6 +1285,15 @@ mod tests {
             got.iter().map(|i| i.words.as_str()).collect::<Vec<_>>(),
             ["Deploy failed", "Checks are running, 5 of 8 passed", "Merged"]
         );
+    }
+
+    #[test]
+    fn a_run_that_went_through_later_did_not_fail() {
+        let run = |w: &str, at: &str, how: &str| json!({ "repo": "a", "workflow": w, "status": "completed", "conclusion": how, "createdAt": at, "url": at });
+        let t = json!({ "runs": [run("release", "1", "failure"), run("release", "2", "cancelled"), run("release", "3", "success"), run("main", "1", "failure")] });
+        assert_eq!(ship_items(&t).iter().map(|i| i.words.as_str()).collect::<Vec<_>>(), ["main failed", "release finished"]);
+        let t = json!({ "runs": [run("release", "1", "failure"), run("release", "2", "cancelled")] });
+        assert_eq!(ship_items(&t)[0].words, "release failed", "one that was cancelled says nothing about it");
     }
 
     #[test]
