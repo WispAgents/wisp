@@ -94,11 +94,12 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
             let i = if to == Place::Here { &icons::PC } else { &icons::CLOUD };
             let name = if app.crosses(id) { format!("Continues on {}", said_inside(&app.name_of(&to))) } else { place };
             // "This computer" is the usual one: with little room its mark says it
-            let named = !l.phone || !working || to != Place::Here || crate::pocket::is();
-            let place = picker("pick-place", (i, t.mut_), name, named, Pop::Place, l);
-            let c = beside_it(app, id, vec![low(place, l).shrink_by(0.0)], l).child(el().grow(1.0));
+            let steering = working && !asked && !app.crosses(id);
+            let long = letters(&name) + 44.0;
+            let place = |named: bool| low(picker("pick-place", (i, t.mut_), name.clone(), named, Pop::Place, l), l).shrink_by(0.0);
+            let c = beside_it(app, id, Some((&place, long)), if steering { 150.0 } else { 0.0 }, l).child(el().grow(1.0));
             // while it works: into what it's doing now, or after it
-            Some(if working && !asked && !app.crosses(id) { c.child(steers(app, id, l)) } else { c })
+            Some(if steering { c.child(steers(app, id, l)) } else { c })
         }
     };
     // on a desktop Stop is in the header: once is enough
@@ -123,13 +124,30 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
 }
 
 /// The line over a task's box: where it's done, its pull request and its helpers, each in a word.
-pub fn beside_it(app: &App, id: &str, first: Vec<El>, l: &Look) -> El {
-    let r = row().key("where").w_full().min_w(0.0).pb(4.0).px(if first.is_empty() { 0.0 } else { 8.0 }).gap(4.0).center_y();
-    // the computer, the numbers and Steer or Queue come first: what's left is for how it stands, whole or not at all
-    let left = if l.phone { 0.0 } else { box_room(app, Some(id), l) - 480.0 };
-    let ship = app.task(id).map_or_default(|t| super::work::ship_chip(app, id, t, left, l));
-    let goal = app.task(id).and_then(|t| super::work::goal_chip(app, t, left > 40.0, l));
-    r.children(first).children(goal).children(ship).children(super::work::helpers_chip(app, id, left > 160.0, l))
+///
+/// `place` is the computer, with its name or as its mark, and what it takes with one; `kept` is for what follows the line.
+pub fn beside_it(app: &App, id: &str, place: Option<(&dyn Fn(bool) -> El, f32)>, kept: f32, l: &Look) -> El {
+    let r = row().key("where").w_full().min_w(0.0).pb(4.0).px(if place.is_none() { 0.0 } else { 8.0 }).gap(4.0).center_y();
+    let t = app.task(id);
+    let need = super::work::Room::of(app, id, t, l);
+    let fold = need.fold(box_room(app, Some(id), l) + 12.0 - kept, place.map_or(0.0, |p| p.1));
+    // the numbers and names come first: what's left is for how it stands, whole or not at all
+    let left = fold.left;
+    let ship = t.map_or_default(|t| super::work::ship_chip(app, id, t, left, fold.act, l));
+    let goal = t.and_then(|t| super::work::goal_chip(app, t, fold.goal, left > 40.0, l));
+    r.children(place.map(|p| (p.0)(fold.place))).children(goal).children(ship).children(super::work::helpers_chip(
+        app,
+        id,
+        fold.helpers,
+        left > 160.0,
+        l,
+    ))
+}
+
+/// About what these letters take, as the line's own font has them.
+#[allow(clippy::cast_precision_loss)] // a line of words
+pub fn letters(x: &str) -> f32 {
+    x.chars().count() as f32 * 7.6
 }
 
 /// What you sent, while the wisp takes its time to answer.

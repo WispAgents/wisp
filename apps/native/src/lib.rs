@@ -460,7 +460,8 @@ fn spec() -> AppSpec<App> {
             if let Some((key, y)) = s.glide.take() {
                 tx.scroll_to_instant(key, 0.0, y);
             }
-            if let Some(key) = s.reveal.take() {
+            // a task you just started isn't in the list yet: it's shown once it is
+            if let Some(key) = s.reveal.take_if(|k| k.strip_prefix("tasks/").is_none_or(|id| s.tasks.rows.contains_key(id))) {
                 tx.scroll_into_view(key);
             }
             s.form_came(tx);

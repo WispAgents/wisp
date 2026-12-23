@@ -67,7 +67,7 @@ fn goal_mark(g: &Value, l: &Look) -> El {
 }
 
 /// The goal in one word over the box, in sight wherever you've scrolled to: a press opens it.
-pub fn goal_chip(app: &App, t: &Value, words: bool, l: &Look) -> Option<El> {
+pub fn goal_chip(app: &App, t: &Value, named: bool, words: bool, l: &Look) -> Option<El> {
     if told(app, l) {
         return None;
     }
@@ -76,12 +76,15 @@ pub fn goal_chip(app: &App, t: &Value, words: bool, l: &Look) -> Option<El> {
     let key = (GOAL.to_owned(), 0);
     let open = app.opened.contains(&key);
     // what needs you or is over is said even where there's little room
-    let says = if words || matches!(s(g, "status"), "met" | "out" | "impossible" | "paused") { aimed(g) } else { String::new() };
-    Some(chip("goal-chip", mark, "Goal".to_owned(), says, Some(open), l).help(s(g, "text").chars().take(200).collect::<String>()).on_press(
-        move |s: &mut App| {
-            s.toggle_open(&key);
-        },
-    ))
+    let over = matches!(s(g, "status"), "met" | "out" | "impossible" | "paused");
+    let says = if named && (words || over) { aimed(g) } else { String::new() };
+    Some(
+        chip("goal-chip", mark, "Goal", if named { "Goal" } else { "" }, says, Some(open), l)
+            .help(s(g, "text").chars().take(200).collect::<String>())
+            .on_press(move |s: &mut App| {
+                s.toggle_open(&key);
+            }),
+    )
 }
 
 /// The goal opened over the box: all its words, who judges it and what they said, and what to do with it.
@@ -260,11 +263,12 @@ pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
 }
 
 /// One quiet word over the box, to press: a mark, what it is, and how it stands when there's room to say it.
-fn chip(key: &str, mark: El, name: String, says: String, open: Option<bool>, l: &Look) -> El {
+/// A mark, its name (`shown` is what the line has room for of it) and how it stands.
+fn chip(key: &str, mark: El, name: &str, shown: &str, says: String, open: Option<bool>, l: &Look) -> El {
     let r = row()
         .key(key.to_owned())
         .role("button")
-        .label(if says.is_empty() { name.clone() } else { format!("{name}, {says}") })
+        .label(if says.is_empty() { name.to_owned() } else { format!("{name}, {says}") })
         .focusable(true)
         .h(if l.finger { 40.0 } else { 28.0 })
         .px(8.0)
@@ -275,7 +279,7 @@ fn chip(key: &str, mark: El, name: String, says: String, open: Option<bool>, l: 
         .shrink()
         .min_w(0.0)
         .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(mark))
-        .child(text(name).font(theme::ROW).color(l.t.ink).nowrap().shrink_by(0.0))
+        .children((!shown.is_empty()).then(|| text(shown.to_owned()).font(theme::ROW).color(l.t.ink).nowrap().shrink_by(0.0)))
         .children((!says.is_empty()).then(|| text(says).font(theme::ROW).color(l.t.mut_).truncate().shrink().min_w(0.0)));
     match open {
         Some(o) => r.expanded(o),
@@ -284,7 +288,7 @@ fn chip(key: &str, mark: El, name: String, says: String, open: Option<bool>, l: 
 }
 
 /// The helpers in one word, beside the computer the task is on.
-pub fn helpers_chip(app: &App, id: &str, words: bool, l: &Look) -> Option<El> {
+pub fn helpers_chip(app: &App, id: &str, named: bool, words: bool, l: &Look) -> Option<El> {
     if told(app, l) {
         return None;
     }
@@ -301,7 +305,11 @@ pub fn helpers_chip(app: &App, id: &str, words: bool, l: &Look) -> Option<El> {
     let says = if words && !all_done { tally(kids.iter().map(|(_, t)| stands(t))) } else { String::new() };
     let key = (id.to_owned(), HELPERS);
     let open = app.opened.contains(&key);
-    Some(chip("helpers-all", mark, name, says, Some(open), l).on_press(move |s: &mut App| s.toggle_open(&key)))
+    let few = kids.len().to_string();
+    Some(
+        chip("helpers-all", mark, &name, if named { &name } else { &few }, says, Some(open), l)
+            .on_press(move |s: &mut App| s.toggle_open(&key)),
+    )
 }
 
 const LINE: f32 = 32.0;
@@ -403,8 +411,79 @@ pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
     )
 }
 
+/// What the line over the box needs for each thing on it, with its name. 0: it isn't there.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Room {
+    goal: f32,
+    ship: f32,
+    act: f32,
+    more: f32,
+    helpers: f32,
+}
+
+/// What the line has room for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // four things on a line, each there whole or not
+pub struct Fold {
+    /// their names, or only their marks
+    pub place: bool,
+    pub goal: bool,
+    pub helpers: bool,
+    /// the button that moves the pull request on
+    pub act: bool,
+    /// for how things stand, in words
+    pub left: f32,
+}
+
+impl Room {
+    pub fn of(app: &App, id: &str, t: Option<&Value>, l: &Look) -> Self {
+        let Some(t) = t.filter(|_| !told(app, l)) else { return Self::default() };
+        // a mark, its room and the gap before the next one
+        let (one, pad) = (|name: &str| super::prompt::letters(name) + 42.0, if l.phone { 36.0 } else { 28.0 });
+        let kids = kids(app, id).len();
+        let mut r =
+            Self { goal: aim(t).map_or(0.0, |_| one("Goal")), helpers: if kids == 0 { 0.0 } else { one("12 helpers") }, ..Self::default() };
+        let items = ship_items(t);
+        let first = items.first().filter(|i| i.number > 0 || crate::panel::live(i));
+        let Some(first) = first.filter(|_| l.phone || app.panel.tab != Some(Tab::Review)) else { return r };
+        r.ship = one(&if first.number > 0 { format!("#{}", first.number) } else { first.words.clone() });
+        let act = match first.stand {
+            Stand::Ready if s(t, "state") != "running" => Some("Merge"),
+            stand if first.number > 0 => keeps(stand, &first.keep).map(|k| k.0),
+            _ => None,
+        };
+        r.act = act.map_or(0.0, |a| super::prompt::letters(a) + pad);
+        r.more = if items.iter().skip(1).any(crate::panel::live) { 68.0 } else { 0.0 };
+        r
+    }
+
+    /// Fitted into `room`: the computer's name goes first, then the goal's, the helpers' and the button.
+    #[must_use]
+    pub fn fold(self, room: f32, place: f32) -> Fold {
+        const MARK: f32 = 46.0;
+        let mut f = Fold { place: true, goal: true, helpers: true, act: true, left: 0.0 };
+        let mut need = place + self.goal + self.ship + self.act + self.more + self.helpers;
+        for (on, full, folded) in [
+            (&mut f.place, place, MARK),
+            (&mut f.goal, self.goal, MARK),
+            (&mut f.helpers, self.helpers, MARK + 14.0),
+            (&mut f.act, self.act, 0.0),
+        ] {
+            if need <= room {
+                break;
+            }
+            if full > folded {
+                need -= full - folded;
+                *on = false;
+            }
+        }
+        f.left = (room - need).max(0.0);
+        f
+    }
+}
+
 /// The pull request most worth knowing about, in one word beside the computer, and what moves it on.
-pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, l: &Look) -> Vec<El> {
+pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, act: bool, l: &Look) -> Vec<El> {
     // Review says it whole, right beside
     if told(app, l) || !l.phone && app.panel.tab == Some(crate::panel::Tab::Review) {
         return Vec::new();
@@ -426,9 +505,12 @@ pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, l: &Look) -> Vec<El>
     let says = if fits { says } else { String::new() };
     let key = ("ship".to_owned(), 0);
     let mut all = vec![
-        chip("ship-0", super::panel::stand_mark(first.stand, l), name, says, None, l).on_press(|s: &mut App| s.show(Some(Tab::Review))),
+        chip("ship-0", super::panel::stand_mark(first.stand, l), &name, &name, says, None, l)
+            .on_press(|s: &mut App| s.show(Some(Tab::Review))),
     ];
     match first.stand {
+        // what to do about it is in Review, a press on its number away
+        _ if !act => {}
         Stand::Ready if !working => {
             all.push(small("merge", "Merge", true, l).on_press(move |s: &mut App| s.merge(&on)));
         }
@@ -595,5 +677,18 @@ mod tests {
         assert_eq!(tally(of.iter().map(stands)), "1 needs you, 2 working, 1 failed, 1 stopped, 1 finished");
         assert_eq!(tally([0, 0].into_iter()), "2 need you");
         assert_eq!(tally([4, 4, 4].into_iter()), "3 finished");
+    }
+
+    #[test]
+    fn a_line_with_too_much_on_it_lets_names_go_before_it_runs_over() {
+        let all = super::Room { goal: 72.0, ship: 72.0, act: 80.0, more: 0.0, helpers: 118.0 };
+        let f = all.fold(700.0, 140.0);
+        assert!(f.place && f.goal && f.helpers && f.act && f.left > 200.0);
+        for (room, want) in
+            [(400.0, (false, true, true, true)), (350.0, (false, false, false, true)), (244.0, (false, false, false, false))]
+        {
+            let f = all.fold(room, 140.0);
+            assert_eq!((f.place, f.goal, f.helpers, f.act), want, "{room}");
+        }
     }
 }

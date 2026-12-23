@@ -15,3 +15,6 @@ rune=$(cd "$rune/../.." && pwd)
 rm -rf "$here/RuneView"
 cp -R "$rune/ios/RuneView" "$here/RuneView"
 "$rune/scripts/ios-lib" --manifest-path "$native/phone/Cargo.toml" -p wisp-phone --name RuneView --target "$kind" --out "$here/RuneView/RuneView.xcframework" "$@"
+# Swift's package tool keeps what a manifest said the last time it read the same words, and this one says whether the
+# library is there: new words each time
+echo "// $(date +%s)" >> "$here/RuneView/Package.swift"

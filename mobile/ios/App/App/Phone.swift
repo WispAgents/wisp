@@ -84,6 +84,11 @@ final class Phone: NSObject, UNUserNotificationCenterDelegate, UIGestureRecogniz
         edge.edges = .left
         edge.delegate = self
         vc.view.addGestureRecognizer(edge)
+        let away = UISwipeGestureRecognizer(target: self, action: #selector(sweptAway))
+        away.direction = .left
+        away.cancelsTouchesInView = false
+        away.delegate = self
+        vc.view.addGestureRecognizer(away)
         screen = vc
         return vc
     }
@@ -94,7 +99,10 @@ final class Phone: NSObject, UNUserNotificationCenterDelegate, UIGestureRecogniz
         if far > v.bounds.width * 0.3 || (far > 24 && fast > 300) { ssh.tell("back", [:]) }
     }
 
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { false }
+    /// To the left: the list goes back where it came from, if it's out.
+    @objc private func sweptAway() { ssh.tell("away", [:]) }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { g is UISwipeGestureRecognizer }
 
     // One the phone made itself or one pushed: with the app in front it's in the page already
     func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {

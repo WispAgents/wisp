@@ -111,6 +111,15 @@ impl App {
     /// The address the browser went to by itself, or this page was opened at.
     pub fn come_from(&mut self, url: &str) {
         let Some(page) = page_of(url) else { return };
+        // our own step back over what was closed: you're where you were
+        if std::mem::take(&mut self.stepped) && page == self.page {
+            return;
+        }
+        // on a phone Back shuts what's over the page first; `told_address` puts back what it used up
+        if std::mem::take(&mut self.step_over) && self.covered() {
+            self.swiped = true;
+            return;
+        }
         // an old link is told again the way they're written now
         self.addressed = Some(path_of(&page)).filter(|p| url.split(['?', '#']).next().is_some_and(|u| u.ends_with(p))).unwrap_or_default();
         if self.addressed == "/" && url.contains('#') {
@@ -128,17 +137,83 @@ impl App {
             return;
         }
         let at = path_of(&self.page);
-        if at != self.addressed {
+        // under a finger what opens over the page is a step of its own, so Back has something to go back from
+        let cover = crate::sys::finger() && self.covered() && !self.swiped;
+        match self.steps(&at, cover) {
+            Told::Same => {}
             // the first page has the browser's own entry already
-            let _ = if self.addressed.is_empty() { tx.replace_url(&at) } else { tx.push_url(&at) };
-            self.addressed = at;
+            Told::Instead => drop(tx.replace_url(&at)),
+            Told::Next => drop(tx.push_url(&at)),
+            Told::Back => {
+                #[cfg(target_arch = "wasm32")]
+                rune::web::history_back();
+            }
         }
     }
+
+    /// What the browser's history is told, for this address and with something over the page or not.
+    fn steps(&mut self, at: &str, cover: bool) -> Told {
+        let (moved, first) = (at != self.addressed, self.addressed.is_empty());
+        at.clone_into(&mut self.addressed);
+        match (moved, cover, self.step_over) {
+            // another page out of the list or the search: it takes the step that was theirs
+            (true, false, true) => {
+                self.step_over = false;
+                Told::Instead
+            }
+            (true, ..) => {
+                self.step_over = false;
+                if first { Told::Instead } else { Told::Next }
+            }
+            (false, true, false) => {
+                self.step_over = true;
+                Told::Next
+            }
+            // closed by itself: its step goes too
+            (false, false, true) => {
+                (self.step_over, self.stepped) = (false, true);
+                Told::Back
+            }
+            _ => Told::Same,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Told {
+    Same,
+    Instead,
+    Next,
+    Back,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_over_a_page_is_a_step_of_its_own_on_a_phone() {
+        let mut a = App::at("http://127.0.0.1:9");
+        a.addressed.clear();
+        assert_eq!(a.steps("/", false), Told::Instead);
+        assert_eq!(a.steps("/crew", false), Told::Next);
+        a.page = Page::Crew;
+        // the list comes out, and Back puts it away with the page still there
+        a.drawer = true;
+        assert_eq!((a.steps("/crew", true), a.steps("/crew", true)), (Told::Next, Told::Same));
+        a.come_from("https://x.example/crew");
+        assert!(a.swiped && a.page == Page::Crew);
+        (a.swiped, a.drawer) = (false, false);
+        assert_eq!(a.steps("/crew", false), Told::Same);
+        // closed by itself: its step goes, and what the browser says about that changes nothing
+        assert_eq!((a.steps("/crew", true), a.steps("/crew", false)), (Told::Next, Told::Back));
+        a.come_from("https://x.example/crew");
+        assert!(!a.swiped && a.page == Page::Crew);
+        // a page picked from it takes its step
+        assert_eq!((a.steps("/crew", true), a.steps("/stuff", false)), (Told::Next, Told::Instead));
+        a.come_from("https://x.example/crew");
+        assert_eq!(a.page, Page::Crew);
+    }
 
     #[test]
     fn every_page_is_reached_again_by_its_address() {

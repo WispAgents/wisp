@@ -18,6 +18,14 @@
   /* said only when it's worth reading: a second visit is there before */
   #start p { margin: 0; opacity: 0; animation: say .2s .6s forwards; }
   @keyframes say { to { opacity: 1; } }
+  /* a menu is Rune's own in a browser: it starts with a word, not a line, and under a finger it's a sheet */
+  [data-rune-menu] > [role=separator]:first-child, [data-rune-menu] > [role=separator]:last-child { display: none; }
+  @media (pointer: coarse) {
+    [data-rune-menu] { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: 100% !important; max-width: 560px !important; max-height: 75% !important; margin: 0 auto !important; border-radius: 16px 16px 0 0 !important; border-width: 0 !important; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)) !important; font-size: 16px !important; box-shadow: 0 0 0 200vmax rgb(0 0 0 / .3) !important; }
+    [data-rune-menu] > [role^=menuitem] { min-height: 48px; padding: 0 16px 0 40px !important; border-radius: 8px !important; }
+    [data-rune-menu] > [role^=menuitem] > [aria-hidden=true] { left: 14px !important; }
+    [data-rune-menu][data-under] { visibility: hidden !important; box-shadow: none !important; }
+  }
 </style>
 <script>
   // the last look, before anything is drawn
@@ -30,6 +38,36 @@
 </head>
 <body>
 <div id="start" role="status"><img src="/favicon.svg" alt=""><p>Getting wisp ready. Only the first time takes a moment.</p></div>
+<script>
+  // Rune's menus on this page: keys written as this computer writes them, and Back shuts one before it goes anywhere
+  {
+    const mac = /^(Mac|iP)/.test(navigator.platform), finger = matchMedia('(pointer: coarse)');
+    const signs = mac ? { super: '\u2318', cmd: '\u2318', mod: '\u2318', shift: '\u21e7', alt: '\u2325', ctrl: '\u2303' } : { super: 'Ctrl', cmd: 'Ctrl', mod: 'Ctrl', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl' };
+    const said = (k) => k.split('+').map((x) => signs[x.toLowerCase()] ?? (x.length === 1 ? x.toUpperCase() : x[0].toUpperCase() + x.slice(1))).join(mac ? '' : '+');
+    const open = () => [...document.body.querySelectorAll(':scope > [data-rune-menu]')];
+    let at = '';
+    new MutationObserver((all) => {
+      const list = open();
+      list.forEach((m, i) => m.toggleAttribute('data-under', i < list.length - 1));
+      for (const m of all.flatMap((x) => [...x.addedNodes])) {
+        if (!m.matches?.('[data-rune-menu]')) continue;
+        at = location.href;
+        for (const hint of m.querySelectorAll('[role=menuitem] > [aria-hidden=true]:last-of-type')) {
+          if (hint.textContent === '\u203a' || hint.textContent === '\u2713') continue;
+          if (finger.matches) hint.remove();
+          else hint.textContent = said(hint.textContent);
+        }
+      }
+    }).observe(document.body, { childList: true });
+    // before the app hears of it: the step back is given back
+    addEventListener('popstate', (e) => {
+      if (!open().length) return;
+      e.stopImmediatePropagation();
+      history.pushState(null, '', at);
+      document.dispatchEvent(new PointerEvent('pointerdown'));
+    }, true);
+  }
+</script>
 <script type="module">
   // The app is a program drawn on the graphics card (ADR-0229). A browser that can't run it gets the page before it, whole:
   // a cookie tells wisp which one to send, and what the service worker kept goes, or it would answer with this one again.

@@ -10,7 +10,8 @@ license = "MIT"
 publish = false
 
 [lib]
-crate-type = ["staticlib", "cdylib", "rlib"]
+# never an rlib too: with one beside them cargo leaves out the optimising of the whole program, without a word
+crate-type = ["staticlib", "cdylib"]
 
 [dependencies]
 wisp-native = { path = ".." }

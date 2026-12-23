@@ -39,12 +39,14 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                 .style(crate::reading(&l.t))
                 .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
                 .build(&crate::kit(&l.t))
+                // the turn it's in is one: a drag goes on past this block
+                .selection_group(false)
                 .w_full(),
         ),
         "hero" => {
             let sum = s(b, "summary");
-            let c = c.child(words("title", s(b, "title"), theme::HEAD, l.t.ink));
-            if sum.is_empty() { c } else { c.child(words("sum", sum, theme::BODY, l.t.ink)) }
+            let c = c.child(words("title", s(b, "title"), theme::HEAD, l.t.ink).selectable(true));
+            if sum.is_empty() { c } else { c.child(words("sum", sum, theme::BODY, l.t.ink).selectable(true)) }
         }
         "callout" => {
             let tone = match s(b, "tone") {

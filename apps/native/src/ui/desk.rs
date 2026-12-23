@@ -17,7 +17,7 @@ pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El
     // a phone has no room for both: what you can press goes under what it says
     let mut right: Vec<El> = right.into_iter().map(|x| x.shrink_by(0.0)).collect();
     if stacks(right.len(), under, l) {
-        names = names.child(row().gap(8.0).mt(8.0).center_y().children(std::mem::take(&mut right)));
+        names = names.child(row().w_full().gap(8.0).mt(4.0).center_y().justify_end().children(std::mem::take(&mut right)));
     }
     row()
         .key(format!("line-{key}"))

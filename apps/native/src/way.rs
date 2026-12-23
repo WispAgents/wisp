@@ -21,7 +21,7 @@ impl App {
     }
 
     /// Something is over the page, or beside it: what Escape would put away.
-    fn covered(&self) -> bool {
+    pub(crate) fn covered(&self) -> bool {
         self.watching.is_some()
             || self.zoom.is_some()
             || self.pop.is_some()

@@ -94,7 +94,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     let mid = col().grow(1.0).min_w(0.0).h_full().child(head);
     // a run's own task has no agent to write to: the wisp would refuse it
     let foot = if super::runs::only(t) {
-        row().key("dock").w_full().justify_center().child(prompt::dock(l).children(over).child(prompt::beside_it(app, id, Vec::new(), l)))
+        row().key("dock").w_full().justify_center().child(prompt::dock(l).children(over).child(prompt::beside_it(app, id, None, 0.0, l)))
     } else {
         prompt::view(app, Some(id), over, l)
     };
@@ -452,13 +452,14 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
         .key(format!("turn-{}", turn.id))
         .w_full()
         .mt(12.0)
+        // one drag takes words from anywhere in it
+        .selection_group(true)
         .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.turn_menu(&task, &of, None, at, tx))
         .child(super::sender::view(app, id, turn, l).unwrap_or_else(|| asked(app, id, turn, l)));
     // words of the page's own task can be spoken about; the one beside has no place for comments to wait
     if app.draft_key() == id && !matches!(turn.status.as_str(), "running" | "queued") {
         let me = turn.id.clone();
         c = c
-            .selection_group(true)
             .on_pointer_move_local(|s: &mut App, p: rune::PointerEvent, tx: &mut rune::Tx| {
                 s.at.set([p.window_x, p.window_y]);
                 tx.live_only();
@@ -511,10 +512,10 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     // a program you stopped has only its own end to tell, and that's said under it
     let only_ended = turn.status == "stopped" && crate::plain::plain(&turn.answer) == crate::plain::STOPPED;
     if !live && !whole && !prose_in_rows && !turn.answer.is_empty() && !only_ended {
-        c = c.child(prose(&format!("answer-{}", turn.id), &turn.answer, false, l));
+        c = c.child(passage(&format!("answer-{}", turn.id), &turn.answer, false, l));
     }
     if let Some(x) = app.open_of(id).and_then(|o| o.live.as_ref()).filter(|x| live && last && !x.thinking && !x.ended) {
-        c = c.child(prose("live", &crate::state::without_blocks(&x.text), true, l));
+        c = c.child(passage("live", &crate::state::without_blocks(&x.text), true, l));
     }
     c = c.children(super::notes::after(o, &turn.id, l));
     c = c.children(ends::since(app, id, turn, l)).children(ends::holding(app, id, turn, l));
@@ -713,20 +714,28 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
         )
 }
 
+/// Words that stand by themselves.
 pub fn prose(key: &str, words: &str, streaming: bool, l: &Look) -> El {
-    el().key(key.to_owned()).w_full().mt(8.0).child(
-        Markdown::new(words.to_owned())
-            .key(format!("md-{key}"))
-            .streaming(streaming)
-            .selectable(true)
-            .scroll_wide(true)
-            .wrap_anywhere(true)
-            .style(crate::reading(&l.t))
-            .highlights(crate::seek::marks(words))
-            .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
-            .build(&crate::kit(&l.t))
-            .w_full(),
-    )
+    el().key(key.to_owned()).w_full().mt(8.0).child(markdown(key, words, streaming, l))
+}
+
+/// A turn's: a drag goes on into what's around them.
+fn passage(key: &str, words: &str, streaming: bool, l: &Look) -> El {
+    el().key(key.to_owned()).w_full().mt(8.0).child(markdown(key, words, streaming, l).selection_group(false))
+}
+
+fn markdown(key: &str, words: &str, streaming: bool, l: &Look) -> El {
+    Markdown::new(words.to_owned())
+        .key(format!("md-{key}"))
+        .streaming(streaming)
+        .selectable(true)
+        .scroll_wide(true)
+        .wrap_anywhere(true)
+        .style(crate::reading(&l.t))
+        .highlights(crate::seek::marks(words))
+        .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
+        .build(&crate::kit(&l.t))
+        .w_full()
 }
 
 fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &Look) -> El {
@@ -735,7 +744,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
         Mark::Prose if turn.status == "stopped" && crate::plain::plain(&w.text) == crate::plain::STOPPED => {
             return el().key(format!("p-{}", r.id));
         }
-        Mark::Prose => return prose(&format!("p-{}-{}", turn.id, r.id), &crate::state::without_blocks(&w.text), false, l),
+        Mark::Prose => return passage(&format!("p-{}-{}", turn.id, r.id), &crate::state::without_blocks(&w.text), false, l),
         // a question the next one took the place of was answered by nobody
         Mark::Reply if w.text.starts_with("Replaced by a newer question") => return el().key(format!("r-{}", r.id)),
         Mark::Reply => {

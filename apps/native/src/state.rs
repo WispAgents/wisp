@@ -268,6 +268,9 @@ pub struct App {
     pub pocket: crate::pocket::Pocket,
     /// what the browser's address bar says
     pub addressed: String,
+    /// the browser has a step for what's over the page, and one more step back is our own doing (route.rs)
+    pub step_over: bool,
+    pub stepped: bool,
     pub same: std::collections::HashMap<String, (usize, bool, (String, u64))>,
     pub crew: Vec<Value>,
     /// who hands work to whom, by member id
@@ -709,6 +712,8 @@ impl App {
             back_to: None,
             pocket: crate::pocket::Pocket::default(),
             addressed: String::new(),
+            step_over: false,
+            stepped: false,
             same: std::collections::HashMap::new(),
             crew: Vec::new(),
             hands: Vec::new(),

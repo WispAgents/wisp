@@ -30,6 +30,7 @@ pub fn view(app: &App, key: &str, name: &str, wide: f32, l: &Look) -> El {
                 .focusable(true)
                 .size(w * k, h * k)
                 .clip_rounded(10.0)
+                .fill(if i.is_ready() { rune::Color::TRANSPARENT } else { l.t.up })
                 .pixels(i.pixels())
                 .on_press(move |s: &mut App| s.zoom = Some(zoom.clone()))
         }
