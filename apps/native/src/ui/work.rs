@@ -624,12 +624,16 @@ pub fn away(app: &App, id: &str, l: &Look) -> El {
         .gap(8.0)
         .child(
             marked("settle", &icons::SETTLED, "Settle", l)
-                .child(key_hint(&app.key(crate::keys::Do::Settle), l).opacity(if app.typing_now { 0.0 } else { 1.0 }))
+                .children(
+                    (!l.finger).then(|| key_hint(&app.key(crate::keys::Do::Settle), l).opacity(if app.typing_now { 0.0 } else { 1.0 })),
+                )
                 .on_press(move |s: &mut App| s.settle(&a)),
         )
         .child(
             marked(&format!("later-{id}"), &icons::LATER, "For later", l)
-                .child(key_hint(&app.key(crate::keys::Do::Later), l).opacity(if app.typing_now { 0.0 } else { 1.0 }))
+                .children(
+                    (!l.finger).then(|| key_hint(&app.key(crate::keys::Do::Later), l).opacity(if app.typing_now { 0.0 } else { 1.0 })),
+                )
                 .on_press(move |s: &mut App| s.back = Some(b.clone())),
         );
     if let Some((next, t)) = super::home::needs(app).into_iter().find(|(x, _)| *x != id && !super::task::tight(app, l)) {

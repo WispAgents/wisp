@@ -58,7 +58,7 @@ fn lost(app: &App, l: &Look) -> Option<El> {
 pub fn view(app: &App, l: &Look) -> El {
     let need = super::home::needs(app).len();
     let count = (need > 0).then(|| text(need.to_string()).font(theme::SMALL_B).color(l.t.ask));
-    let hint = row().gap(8.0).center_y().children(count).children((!l.phone).then(|| key_hint(crate::keys::NEW, l)));
+    let hint = row().gap(8.0).center_y().children(count).children((!l.finger).then(|| key_hint(crate::keys::NEW, l)));
     let later = super::lists::for_later(app).len();
     let row_h = if l.finger { 46.0 } else { TASK_H };
     let mut top = col()
@@ -74,7 +74,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 }),
         )
         .child(
-            place("go-find", &icons::SEARCH, "Search", app.find.is_some(), (!l.phone).then(|| key_hint(crate::keys::SEARCH, l)), l)
+            place("go-find", &icons::SEARCH, "Search", app.find.is_some(), (!l.finger).then(|| key_hint(crate::keys::SEARCH, l)), l)
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_find(tx)),
         )
         .child(

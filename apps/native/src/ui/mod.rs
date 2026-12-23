@@ -218,12 +218,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     cx.no_focus_rescue();
     // a hand over what can be pressed; text and fields bring their own beam
     cx.press_cursor(rune::Cursor::Pointer);
-    let (width, height) = cx.window_size();
-    app.room_for(width);
+    let (whole, height) = cx.window_size();
+    app.room_for(whole);
     cx.zoom(app.drawn_at());
-    let phone = width < PHONE;
+    let phone = whole < PHONE;
     app.narrow.set(phone);
-    let [top, _, bottom, _] = cx.safe_area();
+    // a phone on its side has its camera at the start or the end: nothing goes under it but what fills the screen
+    let [top, end, bottom, start] = cx.safe_area();
+    let width = whole - start - end;
     let t = app.worn[usize::from(app.dark.unwrap_or_else(|| cx.system_dark()))];
     app.shown_dark(t.dark);
     let side = if phone || app.side_shut() { 0.0 } else { side::wide(app) };
@@ -274,15 +276,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .on_paste_content(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| {
             s.pasted(c);
         });
+    let mut base = el().ml(start).w(width).h_full();
     if look.side > 0.0 {
-        root = root.child(side::view(app, &look));
+        base = base.child(side::view(app, &look));
     }
-    root = root.child(col().key("page").grow(1.0).min_w(0.0).h_full().child(page));
+    base = base.child(col().key("page").grow(1.0).min_w(0.0).h_full().child(page));
     if !phone {
-        root = root.child(side::fold(&look));
+        base = base.child(side::fold(&look));
     }
     if phone && app.drawer {
-        root = root.child(
+        base = base.child(
             el().key("veil")
                 .absolute(0.0, 0.0)
                 .w_full()
@@ -290,25 +293,31 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .fill(rune::Color::BLACK.alpha(0.45))
                 .on_press(|s: &mut App| s.drawer = false),
         );
-        root = root.child(side::view(app, &look).absolute(0.0, 0.0));
+        base = base.child(side::view(app, &look).absolute(0.0, 0.0));
     }
-    root = root.children(crew::beside(app, &look));
-    root = root.children(app.pocket.open.then(|| pocket::list(app, &look)));
-    root = root.children(flip::view(app, &look));
-    root = root.children(remarks::bar(app, &look));
+    base = base.children(crew::beside(app, &look));
+    base = base.children(app.pocket.open.then(|| pocket::list(app, &look)));
+    base = base.children(remarks::bar(app, &look));
     if app.noting.is_some() {
-        root = root.child(scrim(App::drop_note));
+        base = base.child(scrim(App::drop_note));
     }
-    root = root.children(remarks::writer(app, &look));
+    base = base.children(remarks::writer(app, &look));
     if let Some(p) = app.pop {
-        root = root.child(scrim(App::close_pop)).child(picker::view(app, p, &look));
+        base = base.child(scrim(App::close_pop)).child(picker::view(app, p, &look));
     } else if let Some(x) = &app.suggest {
-        root = root.child(picker::offered(x, &look));
+        base = base.child(picker::offered(x, &look));
     }
     if let Some(id) = &app.back {
         let bar = phone || app.page != Page::Task(id.clone()) || !works(app, id);
-        root = root.child(scrim(|s: &mut App| s.back = None)).child(back_menu(id, bar, &look));
+        base = base.child(scrim(|s: &mut App| s.back = None)).child(back_menu(id, bar, &look));
     }
+    if look.side > 0.0 && start > 0.0 {
+        root = root.child(el().absolute(0.0, 0.0).w(start).h_full().fill(t.side));
+    }
+    root = root.child(base);
+    // what covers the page covers the whole screen
+    let look = Look { width: whole, ..look };
+    root = root.children(flip::view(app, &look));
     if app.find.is_some() {
         root = root.child(find::view(app, &look));
     }

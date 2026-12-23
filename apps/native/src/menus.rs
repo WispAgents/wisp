@@ -89,7 +89,7 @@ impl App {
                 m = m.item(item("beside", "Open beside this one"));
             }
         }
-        if self.solo || self.narrow.get() { m } else { m.item(item("window", "Open in its own window")) }
+        if self.solo || self.narrow.get() || cfg!(phone) { m } else { m.item(item("window", "Open in its own window")) }
     }
 
     /// The key, as a menu takes it: a capital is Shift and the letter.
