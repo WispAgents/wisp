@@ -49,6 +49,8 @@ pub(crate) const TOAST: Duration = Duration::from_secs(6);
 #[derive(Debug, Default)]
 pub struct Nav {
     pub shut: bool,
+    /// scrolled away from its top
+    pub down: bool,
     /// as wide as it was dragged
     pub w: Option<i64>,
     /// the panel before pointing began

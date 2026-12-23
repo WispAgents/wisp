@@ -482,7 +482,8 @@ impl App {
         let id = task.to_owned();
         tx.popup_menu(m, at, move |s: &mut Self, picked, tx| {
             let Some(t) = s.turns_of(&id).iter().find(|t| t.id == turn) else { return };
-            let (answer, prompt) = (crate::state::without_blocks(&t.answer), crate::suggest::decoded(&t.prompt));
+            let (answer, prompt) =
+                (crate::remarks::whole(&crate::state::without_blocks(&t.answer), &t.blocks), crate::suggest::decoded(&t.prompt));
             match picked {
                 Some("answer") => s.copied(answer, "the answer", tx),
                 Some("prompt") => s.copied(prompt, "your message", tx),

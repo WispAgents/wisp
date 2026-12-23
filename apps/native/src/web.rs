@@ -39,6 +39,16 @@ pub struct Web {
 /// Whether this computer can show a page inside the window.
 pub const CAN: bool = cfg!(any(target_os = "macos", target_os = "windows", target_os = "ios"));
 
+/// A page as wide as its place. A phone lays out one that doesn't say so at 980 and draws it small.
+fn sized(page: &str) -> Cow<'_, str> {
+    const WIDE: &str = "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">";
+    if page.contains("name=\"viewport\"") {
+        return Cow::Borrowed(page);
+    }
+    let at = page.find("<!doctype html>").map_or(0, |i| i + "<!doctype html>".len());
+    Cow::Owned(format!("{}{WIDE}{}", &page[..at], &page[at..]))
+}
+
 impl Default for Web {
     fn default() -> Self {
         Self::new()
@@ -121,8 +131,8 @@ impl Web {
         let heard = self.said.clone();
         // the page's own script talks to a page of this computer or the desktop app's (`tauri://localhost`, ADR-0182):
         // the stage is served as that, so every wisp there is already answers it
-        let stage = self.stage.clone();
-        let own = matches!(stage, Cow::Owned(_));
+        let own = matches!(self.stage, Cow::Owned(_));
+        let stage = sized(&self.stage).into_owned();
         let lock = self.only.clone();
         let tap = self.tap.clone();
         let build = match &self.site {

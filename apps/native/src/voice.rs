@@ -376,7 +376,7 @@ fn words(url: &str, n: u64, link: Link, ready: Arc<OnceLock<()>>, stop: Arc<Atom
             }
             Piece::Ended => {
                 over = true;
-                bad(&link, if began { "Dictating stopped. Try again" } else { "wisp isn't answering." });
+                bad(&link, if began { "Dictating stopped. Try again" } else { crate::link::GONE });
             }
         }
         !over

@@ -183,6 +183,7 @@ impl App {
         if ops.is_empty() {
             return;
         }
+        let lost = self.unplaced();
         let Some(f) = self.far.get_mut(from) else { return };
         let (list, config): (Vec<EntityOp>, Vec<EntityOp>) = ops.into_iter().partition(|o| o.topic.as_str() == "list");
         f.tasks.projects.fold_on(None, None, config);
@@ -197,6 +198,7 @@ impl App {
             self.take_in(from, id, row);
         }
         self.arrange();
+        self.placed(lost);
     }
 
     fn take_in(&mut self, from: &str, id: String, mut row: Value) {
@@ -208,6 +210,7 @@ impl App {
 
     /// Every task of that computer again: after its list came whole, or this computer's did and dropped them.
     fn join_far(&mut self, from: &str) {
+        let lost = self.unplaced();
         self.tasks.rows.retain(|_, t| s(t, FROM) != from);
         let Some(f) = self.far.get(from) else { return };
         let rows: Vec<(String, Value)> = f.tasks.rows.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
@@ -215,6 +218,21 @@ impl App {
             self.take_in(from, id, row);
         }
         self.arrange();
+        self.placed(lost);
+    }
+
+    /// The open task, while no list has it: opened by its address before its computer said what it has.
+    fn unplaced(&self) -> Option<String> {
+        self.open.as_ref().map(|o| o.task.clone()).filter(|t| self.task(t).is_none())
+    }
+
+    /// It turned out to be on another computer: that one is asked for it, and is woken if it sleeps.
+    fn placed(&mut self, lost: Option<String>) {
+        let Some(id) = lost.filter(|t| self.machine_of(t).is_some()) else { return };
+        self.link.watch(format!("session:{id}"), false);
+        self.wake_for(&id);
+        self.on(&id).watch(format!("session:{id}"), true);
+        self.look_watch();
     }
 
     pub fn join_all(&mut self) {

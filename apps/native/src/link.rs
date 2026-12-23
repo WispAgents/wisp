@@ -17,7 +17,7 @@ use wisp_sync::client::{Input, Options, Output, State, SyncClient};
 use wisp_sync::sse::{SseParser, decode_frame};
 
 /// No answer at all: the computer is away.
-pub const GONE: &str = "wisp isn't answering.";
+pub const GONE: &str = "Wisp isn't answering.";
 
 /// What a command was for, so its answer lands where it was asked.
 #[derive(Debug, Clone, PartialEq)]

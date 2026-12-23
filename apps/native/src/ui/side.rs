@@ -108,8 +108,9 @@ pub fn view(app: &App, l: &Look) -> El {
     let mut over = Some(col().w_full().child(top).children(super::boxes::lines(app, row_h, l)).children(only(app, row_h, l)));
     let first = if low { over.take() } else { None };
     let list = col().key("tasks").grow(1.0).min_h(0.0).w_full().mt(8.0).scroll(rune::ScrollSpec::default());
-    // it opens at the places over the tasks, not at the tasks that came after them
-    let list = if low { list.no_scroll_anchor() } else { list };
+    // it opens at the top, not at the tasks that came first: what you see is held in place only once you've scrolled
+    let list = if low || !app.nav.down { list.no_scroll_anchor() } else { list };
+    let list = list.on_scroll_offset_state(|s: &mut App, at, _| s.nav.down = at.offset[1] > 1.0);
     let list = list.children(first).child(
         col()
             .w_full()

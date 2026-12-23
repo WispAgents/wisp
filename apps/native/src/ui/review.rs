@@ -18,6 +18,8 @@ use crate::theme;
 
 /// The least a line of code takes; a long one wraps.
 const ROW_H: f32 = 20.0;
+/// A line is what you press there.
+const FINGER_H: f32 = 28.0;
 const HEAD_H: f32 = 40.0;
 /// Room for a line's number.
 const NUM_W: f32 = 44.0;
@@ -879,6 +881,8 @@ fn code_row(f: &File, r: usize, as_: Option<char>, l: &Look) -> El {
         });
         e = e.on_press(move |s: &mut App, tx: &mut rune::Tx| s.write_on(&path, (old, num), &quote, tx));
         return e
+            .min_h(FINGER_H)
+            .center_y()
             .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.line_menu(&p2, (old, num), &q2, at, tx));
     }
     e = e

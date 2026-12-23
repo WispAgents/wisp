@@ -2,6 +2,8 @@
 //! phone's notification leads to. The same addresses today's page has (`packages/client/src/nav-url.ts`), and v1's
 //! `#/s/<id>`, which old links and other tools still use.
 
+use wisp_view::model::s;
+
 use crate::settings::{PARTS, Part};
 use crate::state::{App, Page};
 
@@ -136,6 +138,8 @@ impl App {
         if cfg!(not(target_arch = "wasm32")) {
             return;
         }
+        #[cfg(target_arch = "wasm32")]
+        self.told_title();
         let at = path_of(&self.page);
         // under a finger what opens over the page is a step of its own, so Back has something to go back from
         let cover = crate::sys::finger() && self.covered() && !self.swiped;
@@ -148,6 +152,35 @@ impl App {
                 #[cfg(target_arch = "wasm32")]
                 rune::web::history_back();
             }
+        }
+    }
+
+    /// What a tab of it is called: the page it's on, so two of them can be told apart.
+    #[must_use]
+    pub fn tab_title(&self) -> String {
+        let of = |id: &str| self.task(id).map_or_default(|t| s(t, "title").trim().to_owned());
+        let name = match &self.page {
+            Page::New => String::new(),
+            Page::Task(t) | Page::Trace(t, _) => of(t),
+            Page::Launch(_) => "Sandbox".to_owned(),
+            Page::Crew => "Crew".to_owned(),
+            Page::Member(m) => self.member(m).map_or_default(|m| s(m, "name").to_owned()),
+            Page::Scheduled => "Automations".to_owned(),
+            Page::Versus(_) => "Side by side".to_owned(),
+            Page::Later => "For later".to_owned(),
+            Page::Settled => "Settled".to_owned(),
+            Page::Repo(_) | Page::Saved(..) => "History".to_owned(),
+            Page::Stuff | Page::App(_) => "My Stuff".to_owned(),
+            Page::Settings(_) => "Settings".to_owned(),
+        };
+        if name.is_empty() { "wisp".to_owned() } else { format!("{name} \u{b7} wisp") }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn told_title(&self) {
+        let now = self.tab_title();
+        if let Some(d) = web_sys::window().and_then(|w| w.document()).filter(|d| d.title() != now) {
+            d.set_title(&now);
         }
     }
 
@@ -249,5 +282,16 @@ mod tests {
         for bad in ["/task/", "/task/%zz", "/task/a/b/c", "/nope", "/view/x"] {
             assert_eq!(page_of(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_tab_is_called_what_it_shows() {
+        let mut a = App::at("http://127.0.0.1:9");
+        assert_eq!(a.tab_title(), "wisp");
+        a.tasks.rows.insert("t1".to_owned(), serde_json::json!({ "title": "Fix the login" }));
+        a.page = Page::Task("t1".to_owned());
+        assert_eq!(a.tab_title(), "Fix the login \u{b7} wisp");
+        a.page = Page::Task("gone".to_owned());
+        assert_eq!(a.tab_title(), "wisp");
     }
 }

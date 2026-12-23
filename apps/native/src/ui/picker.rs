@@ -478,15 +478,19 @@ fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon
         .focusable(true)
         .w_full()
         .min_h(if l.finger { 44.0 } else { 32.0 })
-        .px(12.0)
-        .gap(8.0)
+        .px(if l.phone { 8.0 } else { 12.0 })
+        .gap(if l.phone { 4.0 } else { 8.0 })
         .center_y()
         .radius(8.0)
         .hover_fill(l.t.hov)
         .hover_group()
         .children(logo.map(|x| ic(x.0, 16.0, x.1)))
-        .child(text(named).font(theme::ROW).color(l.t.ink).shrink_by(0.0))
-        .child(text(hint).font(theme::SMALL).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
+        .child(if l.phone {
+            text(named).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0)
+        } else {
+            text(named).font(theme::ROW).color(l.t.ink).shrink_by(0.0)
+        })
+        .children((!l.phone).then(|| text(hint).font(theme::SMALL).color(l.t.mut_).grow(1.0).min_w(0.0).truncate()))
         .child(star)
         .children(picked.then(|| ic(&icons::CHECK, 14.0, l.t.fin)))
         .on_press(move |s: &mut App, tx: &mut rune::Tx| {
@@ -517,9 +521,9 @@ fn thinking(app: &App, id: Option<&str>, now: &crate::state::Pick, l: &Look) -> 
 fn choice(name: &str, key: &'static str, each: Vec<El>, l: &Look) -> El {
     let name = text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).shrink_by(0.0);
     if l.phone {
-        // a line of its own: the choices stay on one
-        let r =
-            row().key(key).w_full().padding(2.0).radius(8.0).fill(l.t.up).justify_between().children(each.into_iter().map(|e| e.px(6.0)));
+        // a line of its own, two where the phone is too narrow for one
+        let r = row().key(key).w_full().padding(2.0).radius(8.0).fill(l.t.up).flex_wrap();
+        let r = r.children(each.into_iter().map(|e| e.px(6.0).grow(1.0)));
         return col().w_full().px(12.0).py(8.0).gap(8.0).child(name).child(r);
     }
     let r = row().key(key).padding(2.0).radius(8.0).fill(l.t.up).shrink().flex_wrap().children(each);

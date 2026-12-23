@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   On Android, share text, links, pictures or a PDF from any app into a new task.
 - **The app fits your hand**: menus come up from the bottom with rows you can hit, buttons on a tablet are as big as on a
   phone, and Back (Android) or a swipe from the left edge (iPhone) closes what's open, then goes to the page you came from.
+- **Try again on Home sends the message again.** It did nothing for a task that stopped for any reason but a sign-in; now it starts, and says why when it can't. "Run it again" after a limit does too.
+- **A setting that couldn't be saved goes back to what it was**, and says so.
+- **Copy the answer takes all of it**, its lists, code and numbers too, not only the first words.
+- **A link to a task on another computer opens it** right away, and a browser tab is named after what it shows.
 - **A factory remembers what you asked it to change.** *What it did* shows your words between the two specs.
 - **A phone that can't reach your computer says so and keeps what you see.** You read on and write on; it's sent when the
   line is back, and nothing blinks when you come back to the app after a moment away.
