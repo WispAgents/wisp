@@ -94,7 +94,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
             let i = if to == Place::Here { &icons::PC } else { &icons::CLOUD };
             let name = if app.crosses(id) { format!("Continues on {}", said_inside(&app.name_of(&to))) } else { place };
             // "This computer" is the usual one: with little room its mark says it
-            let named = !l.phone || to != Place::Here || crate::pocket::is();
+            let named = !l.phone || !working || to != Place::Here || crate::pocket::is();
             let place = picker("pick-place", (i, t.mut_), name, named, Pop::Place, l);
             let c = beside_it(app, id, vec![low(place, l).shrink_by(0.0)], l).child(el().grow(1.0));
             // while it works: into what it's doing now, or after it

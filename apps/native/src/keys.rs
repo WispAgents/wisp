@@ -119,7 +119,8 @@ pub const KNOWN: [Known; 23] = [
 ];
 
 /// The two the sidebar shows, one way: they work while you type too, and a letter of your own still does.
-pub const NEW: &str = "\u{2318}N";
+/// A browser keeps ⌘N to itself: there it's the letter alone.
+pub const NEW: &str = if cfg!(target_arch = "wasm32") { "N" } else { "\u{2318}N" };
 pub const SEARCH: &str = "\u{2318}K";
 
 /// The ones that are always the same.
@@ -132,7 +133,7 @@ pub const FIXED: [(&str, &str); 17] = [
     ("Pick an answer it offers", "1 to 9"),
     ("Move a task up or down", "\u{2325}\u{2191} \u{2325}\u{2193}"),
     ("Delete a task", "\u{232b}"),
-    ("New task, while you type too", NEW),
+    (if cfg!(target_arch = "wasm32") { "New task" } else { "New task, while you type too" }, NEW),
     ("The sidebar, while you type too", "\u{2318}B"),
     ("Larger, smaller", "\u{2318}+ \u{2318}\u{2212}"),
     ("The size it came with", "\u{2318}0"),

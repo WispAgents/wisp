@@ -604,7 +604,8 @@ impl App {
         self.size = kept.get("size").and_then(Value::as_i64).unwrap_or(100).clamp(80, 200);
         self.spells = kept.get("spells") != Some(&Value::Bool(false));
         (self.panel.look.sided, self.panel.look.quiet) = (looks(2), looks(3));
-        self.back_to = kept.get("open").and_then(Value::as_str).map(str::to_owned);
+        // in a browser the address says where to be
+        self.back_to = kept.get("open").and_then(Value::as_str).filter(|_| cfg!(not(target_arch = "wasm32"))).map(str::to_owned);
         self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(kept, "cleans").clone_into(&mut self.cleans);
         self.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
