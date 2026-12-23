@@ -156,10 +156,10 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
     match here {
         Some(i) => {
             // all of it in sight, whatever its shape: a phone's screen is as tall as the window lets it be
-            let room = [(l.width - edge * 2.0).max(1.0), (l.height - top - edge).max(1.0)];
+            let room = [(l.width - edge * 2.0).max(1.0), (l.height - top - edge.max(l.bottom)).max(1.0)];
             let [w, h] = i.intrinsic_size().unwrap_or(room);
             let k = inside([w, h], room);
-            let (whole, near) = ([w * k, h * k], app.near());
+            let (whole, near) = ([w * k, h * k], app.near_in([w * k, h * k], room));
             let [w, h] = [whole[0] * near.k(), whole[1] * near.k()];
             // from the middle of what there is under the bar
             let mid = [l.width / 2.0, top + room[1] / 2.0];

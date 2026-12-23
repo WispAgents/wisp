@@ -15,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   On Android, share text, links, pictures or a PDF from any app into a new task.
 - **The app fits your hand**: menus come up from the bottom with rows you can hit, buttons on a tablet are as big as on a
   phone, and Back (Android) or a swipe from the left edge (iPhone) closes what's open, then goes to the page you came from.
+- **A factory remembers what you asked it to change.** *What it did* shows your words between the two specs.
 - **A phone that can't reach your computer says so and keeps what you see.** You read on and write on; it's sent when the
   line is back, and nothing blinks when you come back to the app after a moment away.
 - **Folder, branch and worktree under a task's title**, each with its icon. Press one to open it.

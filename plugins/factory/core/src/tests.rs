@@ -117,6 +117,9 @@ fn words_instead_of_approve_revise_the_spec_and_ask_again() {
             text: "Change the spec: also handle floats\n\nGive the whole spec again.".into()
         }])
     );
+    // what you asked for is in what it did, between the two specs
+    let said = r.view().history.iter().rev().find(|h| h.what == "answered").map(|h| h.said.clone());
+    assert_eq!(said.as_deref(), Some("also handle floats"));
     let n = r.on(Event::Ended(vec![ok("spec0", "v2 spec with floats")]));
     asks(&n);
     let n = r.on(Event::Answered("yes".into()));

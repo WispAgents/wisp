@@ -1133,6 +1133,7 @@ impl Run {
                                 return self.end(RunState::Failed, "the spec station has no task");
                             };
                             self.at = At::Spec;
+                            self.log("spec", "answered", &w);
                             self.set("spec", StationState::Running);
                             let text = format!("Change the spec: {w}\n\nGive the whole spec again.");
                             self.tasks(vec![TaskStep::FollowUp { task, text }])

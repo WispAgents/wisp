@@ -65,9 +65,14 @@ pub fn view(app: &App, l: &Look) -> Option<Vec<El>> {
             _ => el().w_full().h(1.0).my(8.0).shrink_by(0.0).fill(l.t.line),
         });
     }
+    Some(around(&format!("sheet-{}", app.menu_in.len()), rows, |s, tx| s.menu_does(None, tx), l))
+}
+
+/// The sheet itself, and what's dimmed behind it: a press there closes it.
+pub fn around(key: &str, rows: El, close: impl Fn(&mut App, &mut Tx) + 'static, l: &Look) -> Vec<El> {
     let w = (l.width - 16.0).min(480.0);
     let sheet = col()
-        .key(format!("sheet-{}", app.menu_in.len()))
+        .key(key.to_owned())
         .role("menu")
         .w(w)
         .max_h((l.height - l.top - l.bottom) * 0.72)
@@ -92,8 +97,8 @@ pub fn view(app: &App, l: &Look) -> Option<Vec<El>> {
         .w_full()
         .h_full()
         .fill(rune::Color::BLACK.alpha(0.45))
-        .on_press(|s: &mut App, tx: &mut Tx| s.menu_does(None, tx));
-    Some(vec![veil, at])
+        .on_press(move |s: &mut App, tx: &mut Tx| close(s, tx));
+    vec![veil, at]
 }
 
 /// The menu you're in: the one asked for, or one it holds.
@@ -110,7 +115,7 @@ fn inside<'a>(mut m: &'a PopupMenu, way: &'a [String]) -> (&'a PopupMenu, Option
     (m, name)
 }
 
-fn line(key: &str, l: &Look) -> El {
+pub fn line(key: &str, l: &Look) -> El {
     row()
         .key(key)
         .role("menuitem")

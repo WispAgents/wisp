@@ -503,16 +503,24 @@ impl App {
         Some(m.separator().item(PopupItem::new("remove", "Remove").destructive(true)))
     }
 
-    /// The apps kept beside every task, when the panel has no room for a tab each.
-    pub fn app_tabs(&mut self, tx: &mut Tx) {
-        let now = if self.panel.tab == Some(crate::panel::Tab::App) { self.panel.app.clone() } else { String::new() };
-        let m = self.pinned("task").iter().fold(PopupMenu::new(), |m, it| {
-            m.item(PopupItem::new(s(it, "id").to_owned(), s(it, "title").to_owned()).checked(s(it, "id") == now))
-        });
-        tx.popup_menu(m, "tab-apps", |a: &mut Self, picked, _| {
-            if let Some(id) = picked {
-                id.clone_into(&mut a.panel.app);
-                a.show(Some(crate::panel::Tab::App));
+    /// Shows this beside the task; a shell takes the keys at once.
+    pub fn show_place(&mut self, tab: crate::panel::Tab, app: &str, tx: &mut Tx) {
+        if tab == crate::panel::Tab::App {
+            app.clone_into(&mut self.panel.app);
+        }
+        self.show(Some(tab));
+        if tab == crate::panel::Tab::Shell {
+            tx.focus_when_shown("screen", false);
+        }
+    }
+
+    /// The ones the panel's bar has no room for.
+    pub fn more_places(list: &[(String, String, crate::panel::Tab, String)], tx: &mut Tx) {
+        let m = list.iter().fold(PopupMenu::new(), |m, p| m.item(PopupItem::new(p.0.clone(), p.1.clone())));
+        let list = list.to_vec();
+        tx.popup_menu(m, "tab-more", move |a: &mut Self, picked, tx| {
+            if let Some(p) = picked.and_then(|k| list.iter().find(|p| p.0 == k)) {
+                a.show_place(p.2, &p.3, tx);
             }
         });
     }

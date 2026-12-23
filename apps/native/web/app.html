@@ -59,6 +59,15 @@
         }
       }
     }).observe(document.body, { childList: true });
+    // a menu that opened under a held finger: letting go there picks nothing
+    let down = 0;
+    addEventListener('pointerdown', (e) => { down = e.pointerType === 'touch' ? e.timeStamp : 0; }, true);
+    addEventListener('click', (e) => {
+      if (!down || e.timeStamp - down < 450 || !e.isTrusted) return;
+      down = 0;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
     // before the app hears of it: the step back is given back
     addEventListener('popstate', (e) => {
       if (!open().length) return;

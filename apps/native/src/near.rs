@@ -50,6 +50,14 @@ impl App {
         if self.near.of == of { self.near.clone() } else { Near { of, ..Near::default() } }
     }
 
+    /// The same, in the room there is now: the phone may have been turned since.
+    #[must_use]
+    pub fn near_in(&self, whole: [f32; 2], room: [f32; 2]) -> Near {
+        let mut n = self.near();
+        n.hold(whole, room);
+        n
+    }
+
     pub fn closer(&mut self, by: f32, p: [f32; 2], whole: [f32; 2], room: [f32; 2]) {
         let mut n = self.near();
         n.by(by, p);

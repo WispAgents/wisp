@@ -154,7 +154,7 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         c = c.child(one(i, f, next.map(|x| format!("f-{}", x.id)), l));
     }
     // under what scrolls, so it's seen from any field
-    let says = s.says.as_ref().map(|f| f(app, &s.typed())).filter(|x| !x.is_empty());
+    let says = s.says.as_ref().map(|f| f(app, &s.typed())).filter(|x| !x.is_empty() && s.complaint().is_empty());
     let says = says.map(|x| el().w_full().px(20.0).pt(12.0).child(words("says", x, theme::ROW, l.t.mut_)));
     let go = if s.danger {
         super::pressable("sheet-go", &s.go, true, l).fill(l.t.bad).child(text(s.go.clone()).font(theme::ROW_B).color(l.t.bg))

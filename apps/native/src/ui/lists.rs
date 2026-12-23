@@ -271,10 +271,15 @@ pub fn soon_line(x: Soon, l: &Look) -> El {
         .min_w(0.0)
         .child(text(x.title).font(theme::ROW_B).color(l.t.ink).truncate())
         .child(text(x.under).font(theme::ROW).color(l.t.mut_).truncate());
+    let time = x.at.map_or_else(String::new, |at| said(at, now_ms()));
+    // side by side they'd cut each other short
+    let under = l.width < 360.0;
+    if under && !time.is_empty() {
+        words = words.child(text(time.clone()).font(theme::ROW).color(l.t.mut_).truncate());
+    }
     if let Some(to) = x.to {
         words = words.role("button").label(heard).focusable(true).on_press(move |s: &mut App| s.go(to.clone()));
     }
-    let time = x.at.map_or_else(String::new, |at| said(at, now_ms()));
     let mut r = row()
         .key(format!("soon-{}", x.key))
         .px(12.0)
@@ -285,14 +290,14 @@ pub fn soon_line(x: Soon, l: &Look) -> El {
         .radius(8.0)
         .hover_fill(l.t.up)
         .child(words)
-        .child(text(time).font(theme::ROW).color(l.t.mut_).shrink_by(0.0));
+        .children((!under).then(|| text(time).font(theme::ROW).color(l.t.mut_).shrink_by(0.0)));
     if let Some((task, words)) = x.own {
         let (key, timed) = (x.key, x.at.is_some());
         r = r.child(
             super::icon_button(&format!("soon-m-{key}"), &crate::icons::MORE, "More", l)
                 .on_press(move |_: &mut App, tx: &mut rune::Tx| App::soon_menu(&key, &task, &words, timed, tx)),
         );
-    } else {
+    } else if !under {
         // the others' times line up with it
         r = r.child(el().w(l.tall(32.0)));
     }

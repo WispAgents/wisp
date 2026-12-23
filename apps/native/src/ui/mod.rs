@@ -231,6 +231,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let side = if phone || app.side_shut() { 0.0 } else { side::wide(app) };
     let own = cx.chrome_insets();
     let (lead, trail) = if phone { (0.0, 0.0) } else { (own.leading.max(4.0) + 6.0, own.trailing) };
+    // beside a sidebar the page ends where the keyboard begins; a phone's box stands on it by itself
+    let keys = if phone { 0.0 } else { cx.keyboard_inset() };
     let look = Look {
         t,
         phone,
@@ -240,7 +242,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         side,
         lead,
         trail,
-        height,
+        height: height - keys,
         top: if phone { top } else { top.max(28.0) },
         clock: if phone { 0.0 } else { top },
         bottom: bottom.max(cx.keyboard_inset()),
@@ -280,7 +282,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if look.side > 0.0 {
         base = base.child(side::view(app, &look));
     }
-    base = base.child(col().key("page").grow(1.0).min_w(0.0).h_full().child(page));
+    base = base.child(col().key("page").grow(1.0).min_w(0.0).h_full().pb(keys).child(page));
     if !phone {
         base = base.child(side::fold(&look));
     }
@@ -307,7 +309,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     } else if let Some(x) = &app.suggest {
         base = base.child(picker::offered(x, &look));
     }
-    if let Some(id) = &app.back {
+    if let Some(id) = app.back.as_ref().filter(|_| !look.finger) {
         let bar = phone || app.page != Page::Task(id.clone()) || !works(app, id);
         base = base.child(scrim(|s: &mut App| s.back = None)).child(back_menu(id, bar, &look));
     }
@@ -316,7 +318,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     root = root.child(base);
     // what covers the page covers the whole screen
-    let look = Look { width: whole, ..look };
+    let look = Look { width: whole, height, ..look };
+    if let Some(id) = app.back.as_ref().filter(|_| look.finger) {
+        root = root.children(back_sheet(id, &look));
+    }
     root = root.children(flip::view(app, &look));
     if app.find.is_some() {
         root = root.child(find::view(app, &look));
@@ -447,6 +452,24 @@ fn back_menu(id: &str, bar: bool, l: &Look) -> El {
     }
     // while it works its foot has no such button
     m.anchored("more", rune::Side::Bottom, rune::Align::End, 6.0)
+}
+
+/// The same under a finger: a sheet, as every other menu there.
+fn back_sheet(id: &str, l: &Look) -> Vec<El> {
+    let one =
+        |key: String, name: &str| sheet::line(&key, l).label(name).child(text(name.to_owned()).font(theme::ROW).color(l.t.ink).truncate());
+    let mut m = col().key("back-menu").w_full().px(8.0).py(8.0).shrink().min_h(0.0).scroll(rune::ScrollSpec::default());
+    m = m.child(text("Bring it back").font(theme::SMALL_B).color(l.t.mut_).px(12.0).py(8.0));
+    for (i, (b, name)) in crate::clock::BACKS.iter().enumerate() {
+        let (id, b) = (id.to_owned(), *b);
+        m = m.child(one(format!("back-{i}"), name).on_press(move |s: &mut App| s.park(&id, b)));
+    }
+    let own = id.to_owned();
+    m = m.child(one("back-at".to_owned(), "Another time…").on_press(move |s: &mut App, tx: &mut rune::Tx| {
+        s.back = None;
+        s.park_at(&own, tx);
+    }));
+    sheet::around("back-sheet", m, |s, _| s.back = None, l)
 }
 
 /// The open task's prompt box is on the screen, with what stands over it: that can be a line or six.

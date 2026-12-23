@@ -218,7 +218,7 @@ fn general(app: &App, l: &Look) -> Vec<El> {
     });
     let mut rows = vec![
         setting("look", "Look", "", theme_row, l).mt(8.0),
-        setting("size", "Text size", if l.phone { "" } else { "\u{2318}+ and \u{2318}\u{2212} change it anywhere" }, size, l),
+        setting("size", "Text size", if l.finger { "" } else { "\u{2318}+ and \u{2318}\u{2212} change it anywhere" }, size, l),
     ];
     // a phone's keyboard and a browser do it themselves
     if !crate::native::here() {

@@ -167,8 +167,13 @@ fn toggle(p: &Value, l: &Look) -> El {
         .on_press(move |s: &mut App| s.act("plugins.setEnabled", json!({ "id": id, "enabled": !on }), "", &AGAIN))
 }
 
+/// What's wrong with it. One that's off has a reason too, which its switch says already.
+fn why(p: &Value) -> &str {
+    if s(p, "state") == "off" { "" } else { p.get("reason").and_then(Value::as_str).unwrap_or_default() }
+}
+
 fn builtin(p: &Value, l: &Look) -> El {
-    let why = p.get("reason").and_then(Value::as_str).unwrap_or_default();
+    let why = why(p);
     line(s(p, "id"), None, &called(p), why, vec![toggle(p, l)], l)
 }
 
@@ -179,7 +184,7 @@ fn yours(p: &Value, l: &Look) -> El {
         p.get("permissions").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(may).collect();
     let asks = if list.is_empty() { "It asks for nothing beyond showing itself".to_owned() } else { format!("It may {}", list.join(", ")) };
     let says = if trusted { "Trusted: it runs with your files, keys and network".to_owned() } else { asks };
-    let why = p.get("reason").and_then(Value::as_str).unwrap_or_default();
+    let why = why(p);
     let (a, b, n, n2) = (id.clone(), id.clone(), name.clone(), name.clone());
     let trust = act("trust", if trusted { "Take trust back" } else { "Trust it" }, l).on_press(move |s: &mut App| {
         let id = a.clone();

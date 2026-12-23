@@ -69,6 +69,8 @@ pub struct Sheet {
     pub bad: String,
     /// what's wrong is in a field here, not the wisp's answer: it goes as soon as it's right
     pub unfit: bool,
+    /// what it held when the wisp said no: changed since, what it said is over
+    pub tried: Value,
     /// words to copy or read, under the note
     pub code: String,
     pub send: Send,
@@ -151,6 +153,7 @@ impl Sheet {
             busy: false,
             bad: String::new(),
             unfit: false,
+            tried: Value::Null,
             code: String::new(),
             send: Rc::new(send),
             also: None,
@@ -212,7 +215,13 @@ impl Sheet {
     /// What to say is wrong now.
     #[must_use]
     pub fn complaint(&self) -> String {
-        if self.unfit { self.values().err().unwrap_or_default() } else { self.bad.clone() }
+        if self.unfit {
+            self.values().err().unwrap_or_default()
+        } else if self.tried.is_null() || self.tried == self.typed() {
+            self.bad.clone()
+        } else {
+            String::new()
+        }
     }
 
     /// What it says, as a command's arguments. An empty field isn't there; the error names one that has to be.
@@ -224,7 +233,11 @@ impl Sheet {
                 Kind::Switch => json!(f.on),
                 _ if t.is_empty() => {
                     if f.must {
-                        return Err(format!("{} is missing", f.name));
+                        return Err(if f.kind == Kind::Area {
+                            "Write something first".to_owned()
+                        } else {
+                            format!("{} is missing", f.name)
+                        });
                     }
                     continue;
                 }
@@ -414,6 +427,7 @@ impl App {
             Err(e) => match self.sheet.as_mut().filter(|s| s.busy) {
                 Some(s) => {
                     s.busy = false;
+                    s.tried = s.typed();
                     s.bad = e;
                 }
                 None => self.say(e),
@@ -479,6 +493,7 @@ impl App {
                 // what was wrong with the last try is over
                 s.bad.clear();
                 s.unfit = false;
+                s.tried = Value::Null;
                 let send = s.send.clone();
                 send(self, v);
                 // one that asked the wisp waits for its answer; any other is over

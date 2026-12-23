@@ -157,7 +157,7 @@ fn top(app: &App, l: &Look) -> El {
             };
             c.child(words("none", say, theme::ROW, l.t.mut_).mt(16.0))
         }
-        Some(_) => c,
+        Some(_) => c.children(l.finger.then(|| words("how", "Press a line to comment on it".to_owned(), theme::ROW, l.t.mut_).mt(8.0))),
     }
 }
 
@@ -869,6 +869,13 @@ fn code_row(f: &File, r: usize, as_: Option<char>, l: &Look) -> El {
     let Some(num) = at.map(i64::from) else { return e };
     let (path, quote) = (f.d.path.clone(), x.text().to_owned());
     let (p2, q2) = (path.clone(), quote.clone());
+    if l.finger {
+        // a mark on every line would be all you see: the line itself is what you press
+        e = e.role("button").label(format!("Comment on line {num}: {quote}"));
+        e = e.on_press(move |s: &mut App, tx: &mut rune::Tx| s.write_on(&path, (old, num), &quote, tx));
+        return e
+            .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.line_menu(&p2, (old, num), &q2, at, tx));
+    }
     e = e
         .child(
             el().key("add")
@@ -878,7 +885,7 @@ fn code_row(f: &File, r: usize, as_: Option<char>, l: &Look) -> El {
                 .radius(6.0)
                 .center()
                 .fill(l.t.ink)
-                .group_opacity(l.kept(), 1.0)
+                .group_opacity(0.0, 1.0)
                 .absolute(SIDE - 14.0, 0.0)
                 .child(ic(&icons::PLUS, 14.0, l.t.bg))
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.write_on(&path, (old, num), &quote, tx)),
