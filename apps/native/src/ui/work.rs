@@ -147,7 +147,7 @@ pub fn helper_rows(app: &App, id: &str, l: &Look) -> Vec<El> {
     let one = |(k, t): (&String, &Value)| {
         let end = text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0);
         let name = text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0);
-        way_in(k, t, l).h(if l.phone { 44.0 } else { 32.0 }).px(8.0).mx(-8.0).child(name).child(end).help(says(t))
+        way_in(k, t, l).h(if l.finger { 44.0 } else { 32.0 }).px(8.0).mx(-8.0).child(name).child(end).help(says(t))
     };
     kids(app, id).into_iter().map(one).collect()
 }
@@ -266,7 +266,7 @@ fn chip(key: &str, mark: El, name: String, says: String, open: Option<bool>, l: 
         .role("button")
         .label(if says.is_empty() { name.clone() } else { format!("{name}, {says}") })
         .focusable(true)
-        .h(if l.phone { 40.0 } else { 28.0 })
+        .h(if l.finger { 40.0 } else { 28.0 })
         .px(8.0)
         .gap(6.0)
         .center_y()
@@ -452,7 +452,7 @@ pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, l: &Look) -> Vec<El>
                 .label(words.clone())
                 .expanded(open)
                 .focusable(true)
-                .h(if l.phone { 40.0 } else { 28.0 })
+                .h(if l.finger { 40.0 } else { 28.0 })
                 .px(8.0)
                 .center_y()
                 .radius(8.0)

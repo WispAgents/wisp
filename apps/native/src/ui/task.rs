@@ -777,7 +777,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
         _ => el().size(4.0, 4.0).radius(2.0).fill(l.t.mut_),
     };
     let tone = if w.mark == Mark::Running { l.t.ink } else { l.t.mut_ };
-    let mut line = row().key("line").w_full().min_h(if l.phone { 40.0 } else { 28.0 }).gap(8.0).center_y();
+    let mut line = row().key("line").w_full().min_h(if l.finger { 40.0 } else { 28.0 }).gap(8.0).center_y();
     if !folded {
         line = line.child(el().size(16.0, 16.0).center().child(mark));
     }
@@ -928,7 +928,7 @@ fn fallen(app: &App, turn: &Turn, reducer: &Reducer, rows: &mut Vec<&Row>, l: &L
         .expanded(open)
         .focusable(true)
         .w_full()
-        .min_h(if l.phone { 40.0 } else { 28.0 })
+        .min_h(if l.finger { 40.0 } else { 28.0 })
         .gap(8.0)
         .center_y()
         .child(el().size(16.0, 16.0).center().child(ic(&icons::X, 14.0, l.t.mut_)))

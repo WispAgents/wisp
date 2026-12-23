@@ -642,7 +642,7 @@ fn alike(app: &App, why: &str, list: &[(&String, &Value)], l: &Look) -> El {
             .role("button")
             .label(super::aloud(t, s(t, "title")))
             .focusable(true)
-            .h(if l.phone { 44.0 } else { 32.0 })
+            .h(if l.finger { 44.0 } else { 32.0 })
             .px(12.0)
             .mx(-12.0)
             .gap(8.0)

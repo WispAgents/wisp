@@ -18,7 +18,7 @@ fn place(key: &str, i: &'static Icon, label: &str, on: bool, tail: Option<El>, l
         .label(label)
         .focusable(true)
         .w_full()
-        .h(if l.phone { 44.0 } else { 32.0 })
+        .h(if l.finger { 44.0 } else { 32.0 })
         .px(12.0)
         .gap(8.0)
         .center_y()
@@ -60,7 +60,7 @@ pub fn view(app: &App, l: &Look) -> El {
     let count = (need > 0).then(|| text(need.to_string()).font(theme::SMALL_B).color(l.t.ask));
     let hint = row().gap(8.0).center_y().children(count).children((!l.phone).then(|| key_hint(crate::keys::NEW, l)));
     let later = super::lists::for_later(app).len();
-    let row_h = if l.phone { 46.0 } else { TASK_H };
+    let row_h = if l.finger { 46.0 } else { TASK_H };
     let mut top = col()
         .key("places")
         .w_full()
@@ -440,7 +440,7 @@ fn others(id: &str, runs: bool, n: usize, open: bool, l: &Look) -> El {
 }
 
 fn line(app: &App, i: usize, l: &Look) -> El {
-    let h = if l.phone { 46.0 } else { TASK_H };
+    let h = if l.finger { 46.0 } else { TASK_H };
     match app.side.get(i) {
         Some(Side::Project(p)) => {
             let shut = app.folded.contains(p);

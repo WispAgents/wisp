@@ -55,7 +55,7 @@ fn held(id: &str, what: &'static str, i: usize, title: String, under: &str, l: &
                 .children((!under.is_empty()).then(|| text(under.to_owned()).font(theme::SMALL).color(l.t.mut_).truncate())),
         )
         .child(
-            el().group_opacity(if l.phone { 1.0 } else { 0.0 }, 1.0).child(
+            el().group_opacity(if l.finger { 1.0 } else { 0.0 }, 1.0).child(
                 icon_button(&format!("{what}-x-{i}"), &icons::X, &label, l)
                     .help("Take away")
                     .on_press(move |s: &mut App| s.drop_from(&of, what, i)),

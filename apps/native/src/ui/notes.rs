@@ -136,7 +136,7 @@ fn section(id: &str, p: &'static (&'static str, &'static str, &'static str), r: 
     if !lead {
         let (a, b) = (id.to_owned(), id.to_owned());
         let now = s(r, "text").to_owned();
-        let mut tools = row().gap(2.0).group_opacity(if l.phone { 1.0 } else { 0.0 }, 1.0);
+        let mut tools = row().gap(2.0).group_opacity(if l.finger { 1.0 } else { 0.0 }, 1.0);
         if r.get("rev").and_then(Value::as_i64).unwrap_or(0) > 1 {
             tools = tools.child(
                 icon_button(&format!("before-{}", p.0), &icons::CLOCK, "Earlier versions", l)

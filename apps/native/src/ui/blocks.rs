@@ -97,7 +97,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                     .label(label.to_owned())
                     .focusable(true)
                     .w_full()
-                    .min_h(if l.phone { 44.0 } else { 32.0 })
+                    .min_h(if l.finger { 44.0 } else { 32.0 })
                     .gap(8.0)
                     .center_y()
                     .child(ic(&icons::CHEV, 14.0, l.t.mut_))
@@ -122,7 +122,7 @@ fn command(n: usize, label: &str, run: String, l: &Look) -> El {
         .label(format!("{label}: runs {run}"))
         .focusable(true)
         .w_full()
-        .min_h(if l.phone { 44.0 } else { 32.0 })
+        .min_h(if l.finger { 44.0 } else { 32.0 })
         .gap(8.0)
         .center_y()
         .child(ic(&icons::CHEV, 14.0, l.t.mut_))
@@ -147,7 +147,7 @@ fn file(n: usize, path: &str, change: &str, end: El, l: &Look) -> El {
         .label(format!("Show {path} in Review"))
         .focusable(true)
         .w_full()
-        .h(if l.phone { 40.0 } else { 28.0 })
+        .h(if l.finger { 40.0 } else { 28.0 })
         .gap(8.0)
         .center_y();
     if !mark.is_empty() {

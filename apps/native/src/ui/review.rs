@@ -114,7 +114,7 @@ fn top(app: &App, l: &Look) -> El {
                 .label(format!("{} pull requests: {says}. Pick one", prs.len()))
                 .focusable(true)
                 .self_start()
-                .h(if l.phone { 44.0 } else { 32.0 })
+                .h(if l.finger { 44.0 } else { 32.0 })
                 .ml(-8.0)
                 .px(8.0)
                 .mb(4.0)

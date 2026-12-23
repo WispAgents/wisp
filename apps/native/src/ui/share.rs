@@ -66,7 +66,7 @@ fn address(url: &str, l: &Look) -> El {
         .w_full()
         .pl(12.0)
         .pr(4.0)
-        .h(if l.phone { 44.0 } else { 40.0 })
+        .h(if l.finger { 44.0 } else { 40.0 })
         .gap(8.0)
         .center_y()
         .radius(8.0)

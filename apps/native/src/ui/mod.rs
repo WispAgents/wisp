@@ -90,6 +90,8 @@ pub const COLUMN: f32 = 696.0;
 pub struct Look {
     pub t: Theme,
     pub phone: bool,
+    /// pressed with a finger, as a phone and a tablet are: what you press is big enough, and nothing waits for a pointer
+    pub finger: bool,
     pub width: f32,
     /// how wide what you read is
     pub col: f32,
@@ -208,6 +210,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let look = Look {
         t,
         phone,
+        finger: phone || crate::sys::finger(),
         width,
         col: app.reading(width - side),
         side,
@@ -456,7 +459,7 @@ pub fn ic(i: &'static Icon, size: f32, c: rune::Color) -> El {
 /// A square button that is only an icon; `label` is what a screen reader says.
 #[must_use]
 pub fn icon_button(key: &str, i: &'static Icon, label: &str, l: &Look) -> El {
-    let side = if l.phone { 44.0 } else { 32.0 };
+    let side = if l.finger { 44.0 } else { 32.0 };
     el().key(key)
         .role("button")
         .label(label)
@@ -484,7 +487,7 @@ pub fn pressable(key: &str, label: &str, main: bool, l: &Look) -> El {
         .role("button")
         .label(label)
         .focusable(true)
-        .h(if l.phone { 44.0 } else { 32.0 })
+        .h(if l.finger { 44.0 } else { 32.0 })
         .px(12.0)
         .gap(8.0)
         .center()

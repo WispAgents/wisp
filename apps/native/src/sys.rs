@@ -18,6 +18,20 @@ pub fn pid() -> u32 {
     }
 }
 
+/// Whether it's worked with a finger: a phone or a tablet, as an app or in its browser.
+#[must_use]
+pub fn finger() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        use std::sync::OnceLock;
+        static F: OnceLock<bool> = OnceLock::new();
+        let coarse = || web_sys::window()?.match_media("(pointer: coarse)").ok()?;
+        *F.get_or_init(|| coarse().is_some_and(|m| m.matches()))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    cfg!(phone)
+}
+
 /// Keeps some words for the next time: in a file, or in the page's own storage under `name`.
 pub fn keep(name: &str, file: Option<std::path::PathBuf>, words: &str) {
     #[cfg(target_arch = "wasm32")]

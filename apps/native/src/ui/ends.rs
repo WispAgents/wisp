@@ -182,7 +182,7 @@ fn program(app: &App, id: &str, i: usize, a: &Asks, l: &Look) -> El {
 /// past the plan doesn't wait for the pointer.
 pub fn foot(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let e = &turn.ends;
-    let rest = if l.phone { 1.0 } else { 0.0 };
+    let rest = if l.finger { 1.0 } else { 0.0 };
     let small = |key: &str, i: &'static rune::Icon, tip: &str, on: bool| el_button(key, i, tip, on, l);
     let mut r = row().key("foot").w_full().h(28.0).mt(6.0).ml(-8.0).gap(2.0).center_y();
     let mut acts = row().key("foot-do").gap(2.0).center_y().shrink_by(0.0);
@@ -231,7 +231,7 @@ pub fn foot(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
 }
 
 fn el_button(key: &str, i: &'static rune::Icon, tip: &str, on: bool, l: &Look) -> El {
-    let side = if l.phone { 40.0 } else { 28.0 };
+    let side = if l.finger { 40.0 } else { 28.0 };
     rune::el()
         .key(key.to_owned())
         .role("button")

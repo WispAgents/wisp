@@ -18,7 +18,7 @@ pub fn view(app: &App, part: Part, l: &Look) -> El {
     let body = if q.is_empty() { one_part(app, part, l) } else { found(app, &q, l) };
     let title = if q.is_empty() { name_of(part) } else { "Settings" };
     let inner = col().w_full().child(words("line", title, theme::TITLE, l.t.ink).mb(6.0)).children(body);
-    let pad = if l.phone { 16.0 } else { 24.0 };
+    let pad = if snug(l) { 16.0 } else { 24.0 };
     let page = col().key(format!("part-{title}")).grow(1.0).min_w(0.0).h_full().scroll(rune::ScrollSpec::default()).child(
         row()
             .w_full()
@@ -26,15 +26,20 @@ pub fn view(app: &App, part: Part, l: &Look) -> El {
             .child(inner.w_full().max_w(super::COLUMN + pad * 2.0).px(pad).pt(if l.phone { 8.0 } else { 24.0 }).pb(48.0)),
     );
     let bar = header(None, None, Vec::new(), l);
-    if l.phone {
+    if snug(l) {
         return col().w_full().h_full().child(bar).child(chooser(part, l)).child(page);
     }
     col().w_full().h_full().child(bar).child(row().w_full().grow(1.0).min_h(0.0).child(index(app, part, l)).child(page))
 }
 
+/// No room for the parts beside the page: a phone, a tablet held upright, a narrow window.
+fn snug(l: &Look) -> bool {
+    l.phone || l.width - l.side < 760.0
+}
+
 /// A phone has no room beside the page: the parts are over it, to push along.
 fn chooser(part: Part, l: &Look) -> El {
-    let mut r = row().key("parts").w_full().h(44.0).px(12.0).gap(4.0).center_y().shrink_by(0.0).scroll_x();
+    let mut r = row().key("parts").w_full().h(44.0).px(8.0).gap(4.0).center_y().shrink_by(0.0).scroll_x();
     // no keyboard, no keys to change
     for (p, name) in PARTS.iter().flat_map(|g| g.iter()).filter(|x| x.0 != Part::Keys) {
         let (p, on) = (*p, *p == part);
@@ -338,7 +343,7 @@ fn one(app: &App, x: &Value, l: &Look) -> El {
             } else {
                 let named = |v: &str| app.agents.iter().find(|a| a.id == v).map_or_else(|| choice(&key, v), |a| a.name.clone());
                 let list: Vec<(String, String)> = vals.iter().map(|v| ((*v).to_owned(), named(v))).collect();
-                let long = list.iter().map(|x| x.1.chars().count() + 3).sum::<usize>() > IN_A_ROW || l.phone;
+                let long = list.iter().map(|x| x.1.chars().count() + 3).sum::<usize>() > IN_A_ROW || snug(l);
                 let set = move |s: &mut App, v: &str| s.set(&k, &json!(v));
                 if long { chooses(&key, list, now, l, set) } else { segments(&key, &list, now, l, set) }
             }

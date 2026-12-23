@@ -38,7 +38,7 @@ fn part(name: &str, right: Option<El>, rows: Vec<El>, l: &Look) -> Option<El> {
 fn line(key: &str, mark: El, name: &str, end: &str, l: &Look) -> El {
     row()
         .key(key.to_owned())
-        .h(if l.phone { 44.0 } else { 32.0 })
+        .h(if l.finger { 44.0 } else { 32.0 })
         .px(8.0)
         .mx(-8.0)
         .gap(12.0)

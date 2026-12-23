@@ -271,11 +271,12 @@ fn updates(app: &App, l: &Look) -> Vec<El> {
         .chain(super::settings::line_of(app, "update.updateChannel", l))
         .collect();
     let whose = super::hand(76.0).mb(24.0);
-    vec![
-        whose,
-        part("Updates", Vec::new(), lines, l),
-        part("The wisp this window shows", Vec::new(), vec![super::here::field(app, l)], l).mb(6.0),
-    ]
+    let mut all = vec![whose, part("Updates", Vec::new(), lines, l)];
+    // a page shows the wisp it came from, and a phone has its list of computers
+    if cfg!(any(desk, test)) {
+        all.push(part("The wisp this window shows", Vec::new(), vec![super::here::field(app, l)], l).mb(6.0));
+    }
+    all
 }
 
 /// Something small and muted at the end of a line.

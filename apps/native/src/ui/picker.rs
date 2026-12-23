@@ -463,7 +463,7 @@ fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon
         .focusable(true)
         .size(24.0, 24.0)
         .center()
-        .group_opacity(if starred || l.phone { 1.0 } else { 0.0 }, 1.0)
+        .group_opacity(if starred || l.finger { 1.0 } else { 0.0 }, 1.0)
         .child(ic(if starred { &icons::STARRED } else { &icons::STAR }, 14.0, if starred { l.t.ink } else { l.t.mut_ }))
         .on_press(move |s: &mut App| s.star(&sa, &sm));
     let hint = a.models.iter().position(|x| x.0 == m.0).and_then(|i| a.hints.get(i)).cloned().unwrap_or_default();
@@ -477,7 +477,7 @@ fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon
         .label(if hint.is_empty() { named.clone() } else { format!("{named}. {hint}") })
         .focusable(true)
         .w_full()
-        .min_h(if l.phone { 44.0 } else { 32.0 })
+        .min_h(if l.finger { 44.0 } else { 32.0 })
         .px(12.0)
         .gap(8.0)
         .center_y()

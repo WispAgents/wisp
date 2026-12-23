@@ -144,7 +144,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .label(format!("Run {}, {odds}", name(x)))
                 .focusable(true)
                 .w_full()
-                .min_h(if l.phone { 44.0 } else { 32.0 })
+                .min_h(if l.finger { 44.0 } else { 32.0 })
                 .px(8.0)
                 .mx(-8.0)
                 .gap(8.0)

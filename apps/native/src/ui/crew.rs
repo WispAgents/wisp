@@ -52,7 +52,7 @@ pub fn doer(m: &Value, l: &Look) -> El {
         .label(format!("{name} did this. Open {name}"))
         .focusable(true)
         .shrink_by(0.0)
-        .h(if l.phone { 44.0 } else { 28.0 })
+        .h(if l.finger { 44.0 } else { 28.0 })
         .px(8.0)
         .gap(6.0)
         .center_y()

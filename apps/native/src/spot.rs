@@ -76,7 +76,9 @@ impl App {
         let away = left > at.viewport[1] * 0.5;
         if left <= NEAR {
             self.spot.kept.remove(id);
-        } else {
+        } else if by_hand || self.spot.still || self.spot.kept.contains_key(id) {
+            // a keyboard that came up or a picture that arrived is no place you went to
+
             let of = id.to_owned();
             tx.read_anchor(format!("{}/turns", feed(id)), move |s: &mut Self, a, tx| {
                 tx.live_only();
