@@ -205,3 +205,117 @@ async fn a_pr_just_opened_with_no_checks_listed_waits_and_the_steward_does_not_s
     h.ship.refresh(&h.call, "t").await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(steward(&h).step, "green");
 }
+
+const DOCS: &str = "https://github.com/acme/docs/pull/9";
+
+/// A PR its agent opened from another folder: attached, not the task's own branch's.
+async fn elsewhere(h: &H) {
+    h.track("t", &[("repo", None)]);
+    h.gh.add_pr(json!({ "number": 9, "url": DOCS, "title": "Docs", "state": "OPEN", "isDraft": false, "headRefName": "docs-x", "baseRefName": "main", "headRefOid": "aaa" }));
+    h.ship.attach(&h.call, "t", DOCS, false).await.unwrap_or_else(|e| panic!("{e}"));
+    later(h);
+}
+
+/// Long enough since the last push for GitHub to show it.
+fn later(h: &H) {
+    h.ship.tasks.update("t", |t| t.pushed_at = 0);
+}
+
+fn at_docs(h: &H) -> wisp_ship_api::Steward {
+    h.task("t").prs[0].steward.clone().unwrap_or_default()
+}
+
+async fn look(h: &H) {
+    h.ship.refresh(&h.call, "t").await.unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[tokio::test]
+async fn a_pr_from_another_folder_is_fixed_again_and_again_until_green_and_its_agent_pushes() {
+    let h = h();
+    elsewhere(&h).await;
+    red(&h);
+    h.ship.set_steward_on("t", "#9", "fix").unwrap_or_else(|e| panic!("{e}"));
+    look(&h).await;
+    look(&h).await;
+    let ups = h.follow_ups("t");
+    assert_eq!(ups.len(), 1, "one pass at a time");
+    assert!(
+        ups[0].contains("`docs-x`") && ups[0].contains("push to that branch yourself") && !ups[0].contains("wisp pushes"),
+        "{}",
+        ups[0]
+    );
+    // its agent pushed: another check fails, so it goes back a second time
+    h.ship.finish_steward(&h.call, "t", &TurnEnd::default()).await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(!h.git.lock().log.iter().any(|l| l.starts_with("push")), "wisp doesn't push a branch that isn't the task's");
+    h.gh.lock().prs.get_mut(&9).unwrap_or_else(|| panic!("no PR"))["headRefOid"] = json!("bbb");
+    h.gh.lock().run_log = Some("error: missing link in README\n".into());
+    later(&h);
+    look(&h).await;
+    assert_eq!((h.follow_ups("t").len(), at_docs(&h).passes.checks), (2, 2));
+    h.ship.finish_steward(&h.call, "t", &TurnEnd::default()).await.unwrap_or_else(|e| panic!("{e}"));
+    h.gh.lock().prs.get_mut(&9).unwrap_or_else(|| panic!("no PR"))["headRefOid"] = json!("ccc");
+    ci_passed(&h);
+    later(&h);
+    look(&h).await;
+    assert_eq!(at_docs(&h).step, "green");
+    assert_eq!(h.gh.calls("merge").len(), 0, "never merges");
+    // a push after that breaks it: it's still kept
+    h.gh.lock().prs.get_mut(&9).unwrap_or_else(|| panic!("no PR"))["headRefOid"] = json!("ddd");
+    red(&h);
+    h.gh.lock().run_log = Some("error: a third thing\n".into());
+    look(&h).await;
+    assert_eq!(h.follow_ups("t").len(), 3);
+}
+
+#[tokio::test]
+async fn an_agent_that_did_not_push_or_that_waits_itself_is_left_alone() {
+    let h = h();
+    elsewhere(&h).await;
+    red(&h);
+    h.ship.set_steward_on("t", DOCS, "fix").unwrap_or_else(|e| panic!("{e}"));
+    // its agent asked to hear of these checks: two of us would answer the same failure
+    h.ship.tasks.update("t", |t| t.waits = vec![wisp_ship_api::PrWait { url: DOCS.into(), number: 9, since: i64::MAX }]);
+    h.ship.steward_look_attached("t").await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(h.follow_ups("t").len(), 0);
+    h.ship.tasks.update("t", |t| t.waits.clear());
+    look(&h).await;
+    assert_eq!(h.follow_ups("t").len(), 1);
+    // the turn ends with nothing pushed
+    h.ship.finish_steward(&h.call, "t", &TurnEnd::default()).await.unwrap_or_else(|e| panic!("{e}"));
+    look(&h).await;
+    assert_eq!(at_docs(&h).step, "watching", "GitHub may not show a push yet");
+    later(&h);
+    look(&h).await;
+    assert_eq!((at_docs(&h).step.as_str(), h.follow_ups("t").len()), ("stopped", 1));
+    assert!(at_docs(&h).why.unwrap_or_default().contains("without pushing"));
+}
+
+#[tokio::test]
+async fn a_conflict_on_an_attached_pr_goes_back_too_and_unknown_prs_are_refused() {
+    let h = h();
+    elsewhere(&h).await;
+    ci_passed(&h);
+    h.gh.lock().mergeable = Some("CONFLICTING".into());
+    h.ship.set_steward_on("t", "", "fix").unwrap_or_else(|e| panic!("{e}"));
+    look(&h).await;
+    assert!(h.follow_ups("t")[0].contains("merge `origin/main` into its branch"), "{:?}", h.follow_ups("t"));
+    assert_eq!(at_docs(&h).passes.conflicts, 1);
+    assert!(h.ship.set_steward_on("t", "#77", "fix").is_err());
+    h.ship.set_steward_on("t", "9", "off").unwrap_or_else(|e| panic!("{e}"));
+    assert!(h.task("t").prs[0].steward.is_none());
+}
+
+#[tokio::test]
+async fn the_setting_covers_a_new_pr_of_yours_and_nobody_elses() {
+    let h = h();
+    elsewhere(&h).await;
+    let pr = h.task("t").prs[0].pr.clone();
+    let mine = |yes: bool| json!({ "data": { "repository": { "pullRequest": { "viewerDidAuthor": yes } } } });
+    h.gh.lock().threads = mine(false);
+    assert!(!h.ship.steward_new("t", &pr, false, Some("fix")).await.unwrap_or(true), "somebody else's");
+    h.gh.lock().threads = mine(true);
+    assert!(!h.ship.steward_new("t", &pr, false, Some("off")).await.unwrap_or(true), "the setting is off");
+    assert!(!h.ship.steward_new("t", &pr, true, Some("fix")).await.unwrap_or(true), "followed before: your choice stands");
+    assert!(h.ship.steward_new("t", &pr, false, Some("fix")).await.unwrap_or(false));
+    assert_eq!(at_docs(&h).mode, "fix");
+}

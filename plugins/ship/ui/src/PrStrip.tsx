@@ -17,7 +17,7 @@ import { prStripSub, prStripTitle } from './model/strip.ts';
 import { REVIEW_ICON, reviewActs, reviewState, type ReviewContext } from './model/review.ts';
 import { chipRisk, RISK_ICON, RISK_TONE, riskLine, riskRow, verdictOf } from './model/risk.ts';
 import { stepsOfLive, track } from './model/ship.ts';
-import { stewardLine, stewardStatus, stewardSwitch } from './model/steward.ts';
+import { kept, stewardLine, stewardStatus, stewardSwitch } from './model/steward.ts';
 import { Runs } from './RunsCard.tsx';
 import { ShipRun } from './ShipRun.tsx';
 import { TONE, TONE_ICON } from './tones.ts';
@@ -135,10 +135,10 @@ function PrRow(props: { readonly client: PluginClient; readonly k: EntityKey; re
   const [expanded, setExpanded] = createSignal(false);
   // Settings → Ship's Steward mode: what the PR row's switch starts with on a PR that never had one
   const stewardSetting = useSignal(props.client.entities.row<{ value?: unknown }>('setting', entityKey(props.client.home, 'ship.steward')));
-  const keep = createMemo(() => stewardSwitch(props.s, stewardSetting()?.value));
+  const keep = createMemo(() => stewardSwitch(kept(props.s), stewardSetting()?.value));
   const flipSteward = (): void => {
     const k = keep();
-    if (k) quiet(props.client.run(setSteward, { key: props.k, mode: k.next }));
+    if (k) quiet(props.client.run(setSteward, { key: props.k, mode: k.next, pr: kept(props.s).pr?.url ?? '' }));
   };
   const prs = createMemo(() => prsOf(props.s));
   const several = (): boolean => prs().length > 1;
@@ -275,7 +275,7 @@ function PrRow(props: { readonly client: PluginClient; readonly k: EntityKey; re
               part="pr.strip.keep"
               lead={<Icon name="judge" size="sm" tone={k().on ? 'accent' : 'faint'} />}
               title={t('wisp.ship.steward.title')}
-              sub={stewardStatus(t, props.s) ?? t('wisp.ship.steward.off')}
+              sub={stewardStatus(t, kept(props.s)) ?? t('wisp.ship.steward.off')}
               subTitle={t(k().on ? 'wisp.ship.steward.switchOff' : 'wisp.ship.steward.switchOn')}
               actions={<OnOff checked={k().on} onChange={flipSteward} aria-label={t('wisp.ship.steward.title')} title={t(k().on ? 'wisp.ship.steward.switchOff' : 'wisp.ship.steward.switchOn')} part="pr.strip.steward.switch" />}
             />

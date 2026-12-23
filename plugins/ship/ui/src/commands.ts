@@ -55,15 +55,16 @@ export const write = defineCommand<Task, { readonly title: string; readonly body
 export const refresh = defineCommand<Task, PrSummary>({ id: 'ship.refresh', owner, wire, optimistic: 'none', pending: 'the ship.refresh control' });
 
 /** The Steward on or off (ADR-0132): the PR row's Stop / Keep green. The row's line changes at once. */
-export const setSteward = defineCommand<Task & { readonly mode: 'fix' | 'review' | 'off' }>({
+export const setSteward = defineCommand<Task & { readonly mode: 'fix' | 'review' | 'off'; readonly pr?: string }>({
   id: 'ship.steward',
   owner, wire,
   optimistic: (base, a) => {
     const s = row(base, a.key);
     if (!s) return [];
-    const was = s.steward;
+    const at = a.pr && a.pr !== s.pr?.url ? (s.prs ?? []).findIndex((x) => x.pr.url === a.pr) : -1;
+    const was = at >= 0 ? s.prs?.[at]?.steward : s.steward;
     const value = a.mode === 'off' ? null : { ...was, mode: a.mode, step: was && was.step !== 'stopped' ? was.step : 'watching', why: '' };
-    return [set(base, a.key, '/steward', value)];
+    return [at >= 0 ? set(base, a.key, '/prs', (s.prs ?? []).map((x, i) => (i === at ? { ...x, steward: value ?? undefined } : x))) : set(base, a.key, '/steward', value)];
   },
 });
 

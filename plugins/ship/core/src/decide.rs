@@ -288,16 +288,17 @@ pub fn detach(task: &mut ShipTask, r: &str) -> Result<PrSummary, Refusal> {
 pub fn attach(task: &mut ShipTask, pr: PrSummary, repo: String, live: &[String]) -> Result<bool, Refusal> {
     let mine = |i: usize, made: &str| !pr.branch.is_empty() && (made == pr.branch || live.get(i).is_some_and(|b| *b == pr.branch));
     if let Some((_, own)) = task.repos.iter_mut().enumerate().find(|(i, r)| mine(*i, &r.worktree.branch)) {
-        task.prs.retain(|x| x.pr.url != pr.url);
+        let had = task.prs.iter().position(|x| x.pr.url == pr.url).and_then(|at| task.prs.remove(at).steward);
         own.pr = Some(pr);
+        task.steward = task.steward.take().or(had);
         return Ok(true);
     }
     match task.prs.iter().position(|x| x.pr.url == pr.url) {
-        Some(at) => task.prs[at] = AttachedPr { repo, pr },
+        Some(at) => (task.prs[at].repo, task.prs[at].pr) = (repo, pr),
         None if task.prs.len() >= MAX_ATTACHED => {
             return Err(Refusal::Invalid(format!("A task holds at most {MAX_ATTACHED} PRs: detach one first.")));
         }
-        None => task.prs.push(AttachedPr { repo, pr }),
+        None => task.prs.push(AttachedPr { repo, pr, steward: None }),
     }
     Ok(false)
 }

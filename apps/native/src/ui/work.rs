@@ -8,7 +8,7 @@ use wisp_view::model::s;
 use super::{Look, ago, button, dot, ic, key_hint};
 use crate::icons;
 use crate::link::For;
-use crate::panel::{Item, Stand, Tab, ship_items};
+use crate::panel::{Item, Keep, Stand, Tab, ship_items};
 use crate::state::{App, Page};
 use crate::theme;
 
@@ -330,7 +330,9 @@ pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, l: &Look) -> Vec<El>
     let name = if n > 0 { format!("#{n}") } else { first.words.clone() };
     let says = match first.stand {
         _ if n == 0 => String::new(),
-        Stand::Failed | Stand::Conflict if working => "being fixed".to_owned(),
+        _ if matches!(first.keep, Keep::Fixing(_)) => tried(&first.keep),
+        // how many are done is in Review: here it has to fit
+        Stand::Running => "Checks are running".to_owned(),
         _ => first.words.clone(),
     };
     #[allow(clippy::cast_precision_loss)] // letters in a line
@@ -344,10 +346,12 @@ pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, l: &Look) -> Vec<El>
         Stand::Ready if !working => {
             all.push(small("merge", "Merge", true, l).on_press(move |s: &mut App| s.merge(&on)));
         }
-        Stand::Failed | Stand::Conflict if n > 0 && !working => {
-            let conflict = first.stand == Stand::Conflict;
-            all.push(small("fix", "Fix it", false, l).on_press(move |s: &mut App| s.fix(&on, n, conflict)));
-        }
+        stand if n > 0 => all.extend(keeps(stand, &first.keep).map(|(name, go)| {
+            let (url, why) = (first.url.clone(), if let Keep::Stopped(why) = &first.keep { why.clone() } else { String::new() });
+            let b = small("fix", name, false, l);
+            let b = if why.is_empty() { b } else { b.help(why) };
+            b.on_press(move |s: &mut App| s.keep_fixing(&on, &url, go))
+        })),
         _ => {}
     }
     if items.len() > 1 {
@@ -371,6 +375,28 @@ pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, l: &Look) -> Vec<El>
         );
     }
     all
+}
+
+/// "Fixing it", and which try it is after the first.
+pub fn tried(k: &Keep) -> String {
+    match k {
+        Keep::Fixing(n) if *n > 1 => format!("Fixing it, try {n}"),
+        Keep::Fixing(_) => "Fixing it".to_owned(),
+        _ => String::new(),
+    }
+}
+
+/// What to press beside a pull request about what fails on it, and whether that switches the fixing on.
+fn keeps(stand: Stand, k: &Keep) -> Option<(&'static str, bool)> {
+    let bad = matches!(stand, Stand::Failed | Stand::Conflict);
+    match k {
+        Keep::On | Keep::Fixing(_) if bad || matches!(stand, Stand::Running | Stand::Open) => Some(("Stop fixing", false)),
+        Keep::Stopped(_) if bad => Some(("Try again", true)),
+        Keep::Off if bad => Some(("Fix it", true)),
+        // before it fails: whoever waits for the checks can leave
+        Keep::Off | Keep::Stopped(_) if stand == Stand::Running => Some(("Fix what fails", true)),
+        _ => None,
+    }
 }
 
 /// A button as low as the line it stands in.

@@ -149,7 +149,7 @@ fn steward_runs_once_per_cause_and_stops_at_the_limits() {
     let p = pass(plan(&t, &seen(vec![failing("test", "error: x")], vec![thread("T1", "a")], None)));
     assert_eq!(p.causes, ["threads"]);
     // six passes in all, conflict fixes counted
-    s.passes = StewardPasses { checks: 2, threads: 1, review: 0 };
+    s.passes = StewardPasses { checks: 2, threads: 1, review: 0, conflicts: 0 };
     t.steward = Some(s);
     t.conflict_fix = Some(ConflictFix { tries: 3, ..ConflictFix::default() });
     assert!(matches!(plan(&t, &seen(vec![failing("test", "error: y")], vec![], None)), Plan::Stop(w) if w.contains("6 passes")));

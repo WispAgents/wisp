@@ -217,7 +217,16 @@ fn pr_commands(s: &mut Setup, slot: &Slot) {
     let sl = slot.clone();
     s.command::<api::Attach, _, _>(move |ctx, call, a| {
         let sl = sl.clone();
-        async move { Ok(ready(&ctx, &call, &sl, &a.session).await?.attach(&call, &a.session, &a.pr, a.remove).await?) }
+        async move {
+            let ship = ready(&ctx, &call, &sl, &a.session).await?;
+            // a task that works in its project's own folder is followed for its PRs alone, as `wisp_pr` does
+            if ship.tasks.get(&a.session).is_none()
+                && let Some(s) = wire::session(&ctx, &call, &a.session).await
+            {
+                pasted::ensure_followed(&ship, &s);
+            }
+            Ok(ship.attach(&call, &a.session, &a.pr, a.remove).await?)
+        }
     });
     let sl = slot.clone();
     s.command::<api::FixConflicts, _, _>(move |ctx, call, a| {
@@ -296,7 +305,7 @@ fn follow_commands(s: &mut Setup, slot: &Slot) {
         let sl = sl.clone();
         async move {
             let ship = ready(&ctx, &call, &sl, &a.session).await?;
-            let st = ship.set_steward(&a.session, &a.mode)?;
+            let st = ship.set_steward_on(&a.session, &a.pr, &a.mode)?;
             if st.is_some() {
                 look_soon(&ctx, &ship, &a.session);
             }

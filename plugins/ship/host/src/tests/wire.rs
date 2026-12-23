@@ -110,6 +110,7 @@ async fn a_detached_pr_does_not_come_back_from_the_slot() {
     let attached = wisp_ship_api::model::AttachedPr {
         repo: "acme/repo".into(),
         pr: PrSummary { number: 12, state: "OPEN".into(), url: "https://github.com/acme/repo/pull/12".into(), ..PrSummary::default() },
+        steward: None,
     };
     let with_pr = wisp_ship_api::model::ShipTask { session: "t1".into(), prs: vec![attached], ..wisp_ship_api::model::ShipTask::default() };
     // the slot as it was written while the PR was attached

@@ -47,7 +47,11 @@ impl Ship {
         let got = join_all(open.iter().map(|(dir, r, _)| self.shipper.gh.pr_view(dir, r, now))).await;
         let mut task = self.task(session)?;
         for ((_, _, prev), pr) in open.into_iter().zip(got) {
-            let pr = pr.unwrap_or_else(|_| PrSummary { checked_at: now, ..prev.clone() });
+            let mut pr = pr.unwrap_or_else(|_| PrSummary { checked_at: now, ..prev.clone() });
+            // the Steward reads a head with no checks listed yet as waiting for them, not green
+            if task.prs.iter().any(|x| x.pr.url == pr.url && x.steward.is_some()) {
+                follow::mark_waiting(&mut pr, task.pushed_at, now);
+            }
             let news = is_also_news(&prev, &pr);
             set_pr(&mut task, &prev, pr.clone());
             self.emit(Out::PrChanged { session: session.into(), pr, news });
@@ -60,6 +64,9 @@ impl Ship {
     /// PRs whose checks its agent waited on, once they finished.
     pub async fn refresh(&self, call: &Call, session: &str) -> Result<Option<PrSummary>> {
         let got = self.refresh_prs(call, session).await;
+        if let Err(e) = self.steward_look_attached(session).await {
+            tracing::warn!(error = %e, task = session, "ship: the Steward's look at an attached PR");
+        }
         if let Err(e) = self.wake_waits(session).await {
             tracing::warn!(error = %e, task = session, "ship: the PR waits");
         }

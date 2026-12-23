@@ -128,6 +128,19 @@ impl Gh {
         self.json(cwd, &args).await
     }
 
+    /// Whether the signed-in user opened the PR (false when gh can't tell).
+    pub async fn is_mine(&self, cwd: &str, owner: &str, repo: &str, number: u64) -> bool {
+        let q = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){viewerDidAuthor}}}";
+        let vars = [format!("query={q}"), format!("o={owner}"), format!("r={repo}"), format!("n={number}")];
+        let mut args = strings(&["api", "graphql"]);
+        for (i, v) in vars.into_iter().enumerate() {
+            args.push(if i == 0 { "-f" } else { "-F" }.into());
+            args.push(v);
+        }
+        let got = self.json(cwd, &args).await.ok();
+        got.is_some_and(|j| j["data"]["repository"]["pullRequest"]["viewerDidAuthor"].as_bool() == Some(true))
+    }
+
     /// Whether `check`'s latest run on `base` failed too (false when gh can't tell).
     pub async fn fails_on_base(&self, cwd: &str, owner: &str, repo: &str, base: &str, check: &str) -> bool {
         use wisp_ship_core::steward::{base_failed, encode};

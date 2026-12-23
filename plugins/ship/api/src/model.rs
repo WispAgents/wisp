@@ -305,6 +305,15 @@ pub struct StewardPasses {
     pub threads: u32,
     #[serde(default)]
     pub review: u32,
+    /// merges of the base, on a PR that isn't the task's own branch's (`conflictFix` counts those). Additive (2026-12-23).
+    #[serde(default, skip_serializing_if = "none")]
+    #[ts(optional, as = "Option<u32>")]
+    pub conflicts: u32,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde hands a reference
+fn none(n: &u32) -> bool {
+    *n == 0
 }
 
 /// One repo a task ships: its own worktree first, then its other folders' (`also`).
@@ -322,6 +331,10 @@ pub struct ShipRepo {
 pub struct AttachedPr {
     pub repo: String,
     pub pr: PrSummary,
+    /// its own Steward, when it's on (ADR-0228): the task's agent pushes, as its branch isn't the task's. Additive (2026-12-23).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub steward: Option<Steward>,
 }
 
 /// A PR whose checks the task's agent waits on: the task wakes once they finish (or the PR merges or closes).

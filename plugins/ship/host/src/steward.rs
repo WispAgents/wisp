@@ -19,6 +19,8 @@ use crate::follow::TurnEnd;
 use crate::ops::ShipReq;
 use crate::ship::{Out, Ship};
 
+/// After a push GitHub can still show the head before it for a moment: a pass isn't judged on that one sooner.
+const SETTLES_MS: i64 = 60_000;
 /// Failing checks read per look (their logs are the expensive part).
 const MAX_FAILING: usize = 5;
 
@@ -65,6 +67,14 @@ impl Ship {
         });
     }
 
+    fn edit_steward_at(&self, session: &str, url: &str, f: impl FnOnce(&mut Steward)) {
+        self.tasks.update(session, |t| {
+            if let Some(s) = t.prs.iter_mut().find(|x| x.pr.url == url).and_then(|x| x.steward.as_mut()) {
+                f(s);
+            }
+        });
+    }
+
     /// `ship.steward` (the dialog's toggle, the row's Stop, the MCP tool): `fix`, `review` or `off`.
     /// A ship's Steward mode, checked before anything ships: a typo was dropped with a log line after the PR was open
     /// (QA round 28: `wisp ship last --steward fxi` said shipped and nothing kept the PR green).
@@ -77,7 +87,34 @@ impl Ship {
     }
 
     pub fn set_steward(&self, session: &str, mode: &str) -> Result<Option<Steward>> {
+        self.set_steward_on(session, "", mode)
+    }
+
+    /// The Steward of one of the task's PRs (ADR-0228): `pr` is its URL or number; empty, its own branch's, else the
+    /// first open one attached to it.
+    pub fn set_steward_on(&self, session: &str, pr: &str, mode: &str) -> Result<Option<Steward>> {
         let mut task = self.task(session)?;
+        let r = pr.trim().trim_start_matches('#');
+        let is = |p: &PrSummary| p.url == r || p.number.to_string() == r;
+        let own = task.pr().is_some_and(|p| if r.is_empty() { p.is_open() } else { is(p) });
+        let at = if own { None } else { task.prs.iter().position(|x| if r.is_empty() { x.pr.is_open() } else { is(&x.pr) }) };
+        if at.is_none() && !own && !r.is_empty() {
+            return Err(Refusal::Invalid("This task follows no pull request like that: attach it first.".into()).into());
+        }
+        if let Some(at) = at {
+            let m = mode.trim();
+            let st = if m == core::OFF || m.is_empty() {
+                None
+            } else {
+                let Some(m) = core::mode_of(m) else {
+                    return Err(Refusal::Invalid(format!("The Steward is fix, review or off, not {mode:?}.")).into());
+                };
+                Some(core::started(m, self.shipper.now(), task.prs[at].steward.as_ref()))
+            };
+            task.prs[at].steward.clone_from(&st);
+            self.save(task);
+            return Ok(st);
+        }
         let m = mode.trim();
         if m == core::OFF || m.is_empty() {
             task.steward = None;
@@ -133,6 +170,96 @@ impl Ship {
         Ok(())
     }
 
+    /// `ship.steward` in Settings, for a PR the agent just attached (ADR-0228): on when it's new here, open, no draft, and the
+    /// user's own. One switched off by hand stays off, and so does somebody else's.
+    pub async fn steward_new(&self, session: &str, pr: &PrSummary, known: bool, mode: Option<&str>) -> Result<bool> {
+        let Some(mode) = mode.and_then(core::mode_of) else { return Ok(false) };
+        if known || !pr.is_open() || pr.draft {
+            return Ok(false);
+        }
+        let Some((o, r, n)) = pull_coords(&pr.url) else { return Ok(false) };
+        let dir = Self::gh_dir(&self.task(session)?).await;
+        if !self.shipper.gh.is_mine(&dir, &o, &r, n).await {
+            return Ok(false);
+        }
+        self.set_steward_on(session, &pr.url, mode)?;
+        Ok(true)
+    }
+
+    /// The looks at the PRs attached to the task that have a Steward: at most one pass, as the task takes one at a time.
+    pub async fn steward_look_attached(&self, session: &str) -> Result<()> {
+        let task = self.task(session)?;
+        let urls: Vec<String> = task.prs.iter().filter(|x| x.steward.is_some()).map(|x| x.pr.url.clone()).collect();
+        for url in urls {
+            if self.look_at(session, &url).await? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// True once a pass went out.
+    async fn look_at(&self, session: &str, url: &str) -> Result<bool> {
+        let task = self.task(session)?;
+        match core::gate_at(&task, url, self.tasks.busy(&task, self.is_starting(session))) {
+            Gate::Skip => return Ok(false),
+            Gate::Stop(why) => {
+                self.edit_steward_at(session, url, |s| core::stop(s, why));
+                return Ok(false);
+            }
+            Gate::Look => {}
+        }
+        let Some((pr, st)) = task.prs.iter().find(|x| x.pr.url == url).and_then(|x| Some((x.pr.clone(), x.steward.clone()?))) else {
+            return Ok(false);
+        };
+        // the agent just pushed: GitHub may still show the head before it
+        if st.head == pr.head && self.shipper.now() - task.pushed_at < SETTLES_MS && st.passes != wisp_ship_api::StewardPasses::default() {
+            return Ok(false);
+        }
+        let dir = Self::gh_dir(&task).await;
+        let failing = if pr.checks.fail > 0 { self.failing(&dir, &pr).await } else { Vec::new() };
+        let threads = self.open_threads(&dir, &pr).await;
+        // another vendor reviews the task's own work; a PR from elsewhere is fixed only
+        let task = self.task(session)?;
+        if core::gate_at(&task, url, self.tasks.busy(&task, self.is_starting(session))) != Gate::Look
+            || task.prs.iter().all(|x| x.pr.url != url || x.pr.head != pr.head)
+        {
+            return Ok(false);
+        }
+        match core::plan_at(&task, url, &Seen { failing, threads, review: None }) {
+            Plan::Wait(why) => self.edit_steward_at(session, url, |s| s.why = why),
+            Plan::Green { .. } => self.edit_steward_at(session, url, |s| {
+                s.step = "green".into();
+                pr.head.clone_into(&mut s.head);
+                s.why = None;
+            }),
+            Plan::Stop(why) => self.edit_steward_at(session, url, |s| core::stop(s, why)),
+            Plan::Pass(p) => {
+                self.edit_steward_at(session, url, |s| core::sent(s, &pr.head, &p));
+                self.emit(Out::FollowUp { session: session.into(), prompt: p.prompt });
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// A pass on an attached PR ended: its agent pushed, so its checks are watched again.
+    fn finish_attached(&self, session: &str, end: &TurnEnd) -> bool {
+        let ended = fix_ended(end.interrupted, false, end.error.as_deref());
+        let now = self.shipper.now();
+        self.tasks
+            .update(session, |t| {
+                let Some(s) = t.prs.iter_mut().filter_map(|x| x.steward.as_mut()).find(|s| s.step == "fixing") else { return false };
+                match ended {
+                    Some(why) => core::stop(s, why),
+                    None => s.step = "watching".into(),
+                }
+                t.pushed_at = now;
+                true
+            })
+            .unwrap_or(false)
+    }
+
     async fn failing(&self, dir: &str, pr: &PrSummary) -> Vec<Failing> {
         let list = match self.shipper.gh.checks(dir, &pr.number.to_string()).await {
             Ok(l) => l,
@@ -177,6 +304,9 @@ impl Ship {
 
     /// A pass's turn ended: push what it fixed, or say why not. The next refresh looks at the new head.
     pub async fn finish_steward(&self, call: &Call, session: &str, end: &TurnEnd) -> Result<()> {
+        if self.finish_attached(session, end) {
+            return Ok(());
+        }
         let task = self.task(session)?;
         if task.steward.as_ref().is_none_or(|s| s.step != "fixing") {
             return Ok(());

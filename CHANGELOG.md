@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Fix it, beside the pull request, until it's green** (ADR-0228). When a check fails, the line over the prompt box has *Fix
+  it*: the task gets the log, fixes it and pushes, again and again until everything passes. Press *Fix what fails* while
+  checks still run and you can leave. *Stop fixing* ends it, and Review has the same as a switch. It gives up after three
+  tries at the same kind of problem, says why, and never merges.
+
+### Changed
+
+- *Settings → Pull requests → Fix what fails* now covers every pull request your agents open, not only the ones you send with
+  Ship it. Other people's are left alone.
+
+### Fixed
+
+- The Steward did nothing for a pull request opened from another folder or repository than the task's own.
+- *Follow a pull request* said "no such session" on a task that works in its project's own folder.
+
 ## [1.0.0-alpha.46] - 2026-12-22
 
 ### Added

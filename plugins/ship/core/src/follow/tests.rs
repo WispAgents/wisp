@@ -124,7 +124,7 @@ fn polls_fast_while_settling() {
     assert!(due(&t, 10_000));
     t.repos[0].pr = Some(PrSummary { state: "MERGED".into(), ..open("h", false) });
     assert!(!due(&t, 1_000_000), "nothing open: nothing to poll");
-    t.prs.push(wisp_ship_api::AttachedPr { repo: "docs".into(), pr: open("x", false) });
+    t.prs.push(wisp_ship_api::AttachedPr { repo: "docs".into(), pr: open("x", false), steward: None });
     assert_eq!(lead(&t).map(|p| p.head.as_str()), Some("x"), "an attached PR polls on its own");
 }
 

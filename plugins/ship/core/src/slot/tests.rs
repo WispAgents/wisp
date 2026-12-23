@@ -78,14 +78,17 @@ fn the_attached_pr_of_the_branch_the_worktree_moved_to_becomes_its_own() {
     let mut t = sync(None, &facts(Some(wt("wisp/task-1")))).unwrap();
     let mine = PrSummary { branch: "fix/stop-all".into(), ..pr(1293, "OPEN") };
     let other = PrSummary { branch: "feat/other".into(), ..pr(7, "OPEN") };
-    t.prs = vec![AttachedPr { repo: "o/app".into(), pr: mine.clone() }, AttachedPr { repo: "o/app".into(), pr: other.clone() }];
+    t.prs = vec![
+        AttachedPr { repo: "o/app".into(), pr: mine.clone(), steward: None },
+        AttachedPr { repo: "o/app".into(), pr: other.clone(), steward: None },
+    ];
     let t2 = sync(Some(t), &facts(Some(wt("fix/stop-all")))).unwrap();
     assert_eq!(t2.repos[0].pr.as_ref(), Some(&mine));
     assert_eq!(t2.pr().map(|p| p.number), Some(1293), "the task's own PR: the Steward's");
     assert_eq!(t2.prs.iter().map(|x| x.pr.number).collect::<Vec<_>>(), [7]);
     // a detached HEAD never reaches here (the worktrees slot keeps its branch), and an empty branch takes nothing
     let mut t3 = sync(None, &facts(Some(wt("wisp/task-1")))).unwrap();
-    t3.prs = vec![AttachedPr { repo: "o/app".into(), pr: PrSummary { branch: String::new(), ..pr(8, "OPEN") } }];
+    t3.prs = vec![AttachedPr { repo: "o/app".into(), pr: PrSummary { branch: String::new(), ..pr(8, "OPEN") }, steward: None }];
     let t4 = sync(Some(t3), &facts(Some(wt("")))).unwrap();
     assert!(t4.repos[0].pr.is_none());
     assert_eq!(t4.prs.len(), 1);
@@ -101,7 +104,11 @@ fn archived_and_subagent_facts_follow_the_session() {
 
 #[test]
 fn a_task_with_only_attached_prs_stays_followed_after_its_worktree_goes() {
-    let t = ShipTask { session: "s1".into(), prs: vec![AttachedPr { repo: "o/x".into(), pr: pr(3, "OPEN") }], ..ShipTask::default() };
+    let t = ShipTask {
+        session: "s1".into(),
+        prs: vec![AttachedPr { repo: "o/x".into(), pr: pr(3, "OPEN"), steward: None }],
+        ..ShipTask::default()
+    };
     assert!(sync(Some(t), &facts(None)).is_some());
 }
 
@@ -112,7 +119,7 @@ fn the_row_gets_pr_also_prs_to_ship_and_shipping_in_the_uis_shapes() {
     let mut api = wt("wisp/fix");
     api.root = "/code/api".into();
     t.repos.push(ShipRepo { name: "api".into(), worktree: api, pr: Some(pr(4, "OPEN")) });
-    t.prs.push(AttachedPr { repo: "o/docs".into(), pr: pr(9, "OPEN") });
+    t.prs.push(AttachedPr { repo: "o/docs".into(), pr: pr(9, "OPEN"), steward: None });
     t.to_ship = Some(ToShip { dirty: 0, ahead: 2, unpushed: 2, repos: Some(1) });
     t.shipping = Some(Shipping { step: "push".into(), ..Shipping::default() });
     let mut out = BTreeMap::new();

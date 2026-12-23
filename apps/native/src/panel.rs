@@ -1089,12 +1089,15 @@ impl App {
     }
 
     /// Asks the task's agent to fix what stops its pull request.
-    pub fn fix(&mut self, id: &str, number: i64, conflict: bool) {
-        if conflict {
-            self.on(id).cmd("ship.fix_conflicts", json!({ "session": id }), For::Other);
-        } else {
-            self.answer(id, None, &format!("Fix the failing checks on pull request #{number}, then push."));
-        }
+    /// Fixes what fails on this pull request until it's green, or lets it be.
+    pub fn keep_fixing(&mut self, id: &str, url: &str, on: bool) {
+        let set = self.conf.get("ship.steward").and_then(|x| x.get("value")).and_then(Value::as_str);
+        let mode = match (on, set) {
+            (false, _) => "off",
+            (true, Some("review")) => "review",
+            (true, _) => "fix",
+        };
+        self.keep_green(id, url, mode);
     }
 }
 
@@ -1137,6 +1140,31 @@ pub enum Stand {
     Closed,
 }
 
+/// Whether a pull request's task goes on fixing what fails on it, and where that stands (ADR-0228).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Keep {
+    #[default]
+    Off,
+    On,
+    /// at it now, for the so-manieth time
+    Fixing(i64),
+    /// it gave up: why
+    Stopped(String),
+}
+
+#[must_use]
+pub fn keep(st: Option<&Value>) -> Keep {
+    let Some(st) = st.filter(|x| x.is_object()) else { return Keep::Off };
+    match s(st, "step") {
+        "stopped" => Keep::Stopped(s(st, "why").to_owned()),
+        "fixing" | "pushing" => {
+            let p = st.get("passes").unwrap_or(&NOTHING);
+            Keep::Fixing(["checks", "threads", "review", "conflicts"].iter().map(|k| n(p, k)).sum::<i64>().max(1))
+        }
+        _ => Keep::On,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     /// 0 for a run
@@ -1144,6 +1172,7 @@ pub struct Item {
     pub stand: Stand,
     pub words: String,
     pub url: String,
+    pub keep: Keep,
 }
 
 #[must_use]
@@ -1161,7 +1190,7 @@ pub fn pr_item(p: &Value) -> Item {
         _ if s(p, "review") == "REVIEW_REQUIRED" => (Stand::Open, "Waiting for a review".to_owned()),
         _ => (Stand::Ready, "Ready to merge".to_owned()),
     };
-    Item { number: n(p, "number"), stand, words, url: s(p, "url").to_owned() }
+    Item { number: n(p, "number"), stand, words, url: s(p, "url").to_owned(), keep: Keep::Off }
 }
 
 #[must_use]
@@ -1172,16 +1201,16 @@ pub fn run_item(u: &Value) -> Item {
         ("completed", _) => (Stand::Failed, format!("{name} failed")),
         _ => (Stand::Running, format!("{name} is running")),
     };
-    Item { number: 0, stand, words, url: s(u, "url").to_owned() }
+    Item { number: 0, stand, words, url: s(u, "url").to_owned(), keep: Keep::Off }
 }
 
 /// The task's pull requests and runs, the one most worth knowing first.
 pub fn ship_items(t: &Value) -> Vec<Item> {
     let list = |k: &str| t.get(k).and_then(Value::as_array).into_iter().flatten();
     let mut out: Vec<Item> = Vec::new();
-    let one = t.get("pr").filter(|p| p.is_object()).into_iter();
-    for p in one.chain(list("prs").map(|x| x.get("pr").unwrap_or(x))).filter(|p| n(p, "number") > 0) {
-        let i = pr_item(p);
+    let one = t.get("pr").filter(|p| p.is_object()).map(|p| (p, t.get("steward"))).into_iter();
+    for (p, st) in one.chain(list("prs").map(|x| (x.get("pr").unwrap_or(x), x.get("steward")))).filter(|x| n(x.0, "number") > 0) {
+        let i = Item { keep: if s(p, "state") == "OPEN" { keep(st) } else { Keep::Off }, ..pr_item(p) };
         if !out.iter().any(|x| x.url == i.url) {
             out.push(i);
         }
@@ -1217,7 +1246,7 @@ pub fn can_ship(t: &Value) -> Option<String> {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{At, File, Panel, Said, Stand, can_ship, diffs, ship_items};
+    use super::{At, File, Keep, Panel, Said, Stand, can_ship, diffs, ship_items};
     use crate::review::Comment;
 
     fn pr(n: i64, state: &str, pass: i64, fail: i64, pending: i64) -> Value {
@@ -1233,6 +1262,17 @@ mod tests {
             got.iter().map(|i| i.words.as_str()).collect::<Vec<_>>(),
             ["Deploy failed", "Checks are running, 5 of 8 passed", "Merged"]
         );
+    }
+
+    #[test]
+    fn each_pull_request_says_whether_it_is_kept_fixed() {
+        let st = |step: &str| json!({ "mode": "fix", "step": step, "why": "Tried 3 times", "passes": { "checks": 1, "conflicts": 1 } });
+        let t = json!({ "pr": pr(1, "OPEN", 1, 2, 0), "steward": st("fixing"),
+            "prs": [{ "repo": "b", "pr": pr(2, "OPEN", 1, 1, 0), "steward": st("stopped") }, { "repo": "b", "pr": pr(3, "OPEN", 1, 0, 1) },
+                { "repo": "b", "pr": pr(4, "MERGED", 1, 0, 0), "steward": st("stopped") }] });
+        let of = |n: i64| ship_items(&t).into_iter().find(|i| i.number == n).unwrap().keep;
+        assert_eq!((of(1), of(2)), (Keep::Fixing(2), Keep::Stopped("Tried 3 times".to_owned())));
+        assert_eq!((of(3), of(4)), (Keep::Off, Keep::Off));
     }
 
     #[test]

@@ -160,6 +160,7 @@
   "wisp.ship.steward.switchOff": "The Steward is on: switch it off to stop it",
   "wisp.ship.steward.cause.checks": "failing checks",
   "wisp.ship.steward.cause.threads": "review comments",
+  "wisp.ship.steward.cause.conflicts": "the merge conflict",
   "wisp.ship.steward.cause.review": "review findings",
   "wisp.ship.steward.cause.pr": "the PR",
   "wisp.ship.steward.fixing": "Steward: fixing {what} (pass {n} of 6)",

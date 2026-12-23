@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { stewardArg, stewardLine, stewardStart, stewardStatus, stewardSwitch } from '../src/model/steward.ts';
+import { kept, stewardArg, stewardLine, stewardStart, stewardStatus, stewardSwitch } from '../src/model/steward.ts';
 import type { T } from '../src/i18n.ts';
 import type { PrSummary, ShipSession, Steward } from '../src/types.ts';
 
@@ -56,4 +56,13 @@ test('the_steward_row_says_its_status_without_repeating_steward', () => {
   expect(stewardStatus(t, row({ mode: 'fix', step: 'stopped', why: 'Tried 3 times' }))).toBe('wisp.ship.steward.s.stopped{"why":"Tried 3 times"}');
   expect(stewardStatus(t, row()), 'off: the row says what it would do instead').toBeUndefined();
   expect(stewardLine(t, row({ mode: 'fix', step: 'pushing' }))).toBe('wisp.ship.steward.pushing');
+});
+
+test('the_row_follows_a_pr_from_another_folder_when_the_tasks_own_is_not_open', () => {
+  const failing = { ...pr(), number: 9, url: 'v', checks: { pass: 1, fail: 1, pending: 0 } } as unknown as PrSummary;
+  const s: ShipSession = { ...row({ mode: 'fix', step: 'green' }, 'MERGED'), prs: [{ repo: 'a', pr: { ...pr(), url: 'w' } as PrSummary }, { repo: 'b', pr: failing, steward: { mode: 'fix', step: 'fixing', causes: ['conflicts'], passes: { conflicts: 2 } } }] };
+  expect(kept(s).pr?.url, 'the one that fails').toBe('v');
+  expect(stewardLine(t, kept(s))).toBe('wisp.ship.steward.fixing{"what":"wisp.ship.steward.cause.conflicts","n":2}');
+  expect(stewardSwitch(kept(s), 'off')).toEqual({ on: true, next: 'off' });
+  expect(kept(row()).pr?.url, 'its own open one comes first').toBe('u');
 });

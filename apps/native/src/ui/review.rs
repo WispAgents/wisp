@@ -11,7 +11,7 @@ use wisp_view::model::s;
 use super::desk::act;
 use super::{Look, button, ic, icon_button, words};
 use crate::icons;
-use crate::panel::{At, File, Stand, pr_item, run_item, tone};
+use crate::panel::{At, File, Keep, Stand, pr_item, run_item, tone};
 use crate::review::{self, Act, Line, More, Step, count, list, n, yes};
 use crate::state::App;
 use crate::theme;
@@ -132,7 +132,7 @@ fn top(app: &App, l: &Look) -> El {
         }
         c = c.child(r);
     }
-    c = c.child(title(app, f.pr, l));
+    c = c.child(title(app, f.pr, l)).children(kept(app, f.pr, l));
     let lines = f.lines();
     if !lines.is_empty() {
         let mut b = col().key("lines").w_full().pt(8.0).gap(2.0);
@@ -235,22 +235,57 @@ fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
         )
 }
 
+/// The task goes on fixing what fails on this one by itself.
+fn kept_fixing(app: &App, p: &Value) -> bool {
+    let items = app.task(app.draft_key()).map_or_else(Vec::new, crate::panel::ship_items);
+    items.iter().any(|i| i.url == s(p, "url") && matches!(i.keep, Keep::On | Keep::Fixing(_)))
+}
+
+/// Whether the task goes on fixing what fails on it: a switch, and where that stands.
+fn kept(app: &App, pr: Option<&Value>, l: &Look) -> Option<El> {
+    let p = pr.filter(|p| s(p, "state") == "OPEN")?;
+    let (id, url) = (app.draft_key().to_owned(), s(p, "url").to_owned());
+    let it = crate::panel::ship_items(app.task(&id)?).into_iter().find(|i| i.url == url)?;
+    let on = matches!(it.keep, Keep::On | Keep::Fixing(_));
+    let says = match &it.keep {
+        Keep::Off => "Until it's green. It never merges by itself".to_owned(),
+        Keep::On => "Watching its checks and comments".to_owned(),
+        Keep::Fixing(_) => super::work::tried(&it.keep),
+        Keep::Stopped(why) if why.is_empty() => "It stopped: it needs you".to_owned(),
+        Keep::Stopped(why) => why.clone(),
+    };
+    Some(
+        row()
+            .key("keep")
+            .w_full()
+            .min_h(32.0)
+            .pt(8.0)
+            .gap(8.0)
+            .center_y()
+            .child(text("Fix what fails").font(theme::ROW).color(l.t.ink).nowrap().shrink_by(0.0))
+            .child(text(says.clone()).font(theme::ROW).color(l.t.mut_).grow(1.0).min_w(0.0).truncate().help(says))
+            .child(
+                super::settings::switch("keep-fixing", "Fix what fails", on, l).on_press(move |s: &mut App| s.keep_fixing(&id, &url, !on)),
+            ),
+    )
+}
+
 fn pr_menu(app: &App, tx: &mut rune::Tx) {
     let Some(p) = app.pull() else { return };
     let (url, id, number) = (s(p, "url").to_owned(), app.draft_key().to_owned(), n(p, "number"));
     let t = app.task(&id);
-    let st = t.and_then(|t| t.get("steward")).filter(|x| x.is_object() && s(x, "step") != "stopped");
+    let own = t.and_then(|t| t.pointer("/pr/url")).and_then(Value::as_str) == Some(url.as_str());
+    let st = if own { t.and_then(|t| t.get("steward")) } else { None }.filter(|x| x.is_object() && s(x, "step") != "stopped");
     let mode = st.map_or("off", |x| s(x, "mode"));
     let open = s(p, "state") == "OPEN";
     let gone = app.gone.get(&id).is_some_and(|g| !g.is_empty());
     let mut m = PopupMenu::new().item(PopupItem::new("open", "Open on GitHub")).item(PopupItem::new("copy", "Copy its link"));
     if open {
         let one = |id: &str, name: &str| PopupItem::new(id, name).checked(id.trim_start_matches("green-") == mode);
-        m = m
-            .separator()
-            .item(one("green-fix", "Fix what fails"))
-            .item(one("green-review", "Fix it and get it reviewed"))
-            .item(one("green-off", "Leave it alone"));
+        // another agent reads the task's own work, not a pull request from elsewhere
+        if own {
+            m = m.separator().item(one("green-review", "Fix what fails, and get it reviewed"));
+        }
         if t.is_some_and(|t| yes(t, "riskOn")) {
             m = m.separator().item(PopupItem::new("risk", "Judge the merge risk again"));
         }
@@ -276,7 +311,7 @@ fn pr_menu(app: &App, tx: &mut rune::Tx) {
         }
         Some(x) => {
             if let Some(mode) = x.strip_prefix("green-") {
-                s.keep_green(&id, mode);
+                s.keep_green(&id, &url, mode);
             }
         }
         None => {}
@@ -321,7 +356,9 @@ fn line(app: &App, x: &Line, f: &review::Facts, l: &Look) -> El {
         ));
     }
     let w = app.standing();
-    let may = f.pr.is_some_and(|p| s(p, "state") == "OPEN") && (w.asks || x.act == Some(Act::Review));
+    // the switch over it does these already
+    let kept = matches!(x.act, Some(Act::Check | Act::Conflict | Act::Changes)) && f.pr.is_some_and(|p| kept_fixing(app, p));
+    let may = f.pr.is_some_and(|p| s(p, "state") == "OPEN") && !kept && (w.asks || x.act == Some(Act::Review));
     if asking {
         r = r.child(el().size(28.0, 28.0).center().child(super::ring(13.0, l)));
     } else if let Some(a) = x.act.filter(|_| may) {
@@ -984,7 +1021,11 @@ fn foot(app: &App, id: &str, l: &Look) -> Option<El> {
         bar(l).child(super::ring(13.0, l)).child(text(say).font(theme::ROW).color(l.t.mut_))
     } else {
         let by = app.reviewer();
-        let (say, acts) = review::foot(&app.facts(&by), app.standing())?;
+        let facts = app.facts(&by);
+        let (say, mut acts) = review::foot(&facts, app.standing())?;
+        if facts.findings().is_empty() && facts.pr.is_some_and(|p| kept_fixing(app, p)) {
+            acts.retain(|a| *a != Step::FixAll);
+        }
         // the buttons beside it say the rest
         let short = [" not committed", " with no pull request", " not pushed"].iter().find_map(|x| say.strip_suffix(x));
         let say = short.filter(|_| l.phone).map_or(say.clone(), str::to_owned);
