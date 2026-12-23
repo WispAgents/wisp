@@ -239,7 +239,7 @@ fn missing(a: &Value, l: &Look) -> El {
     let (tip, url) = (said("tip"), said("url"));
     let mut right: Vec<El> = get(a, l).into_iter().collect();
     if !url.is_empty() {
-        right.push(act("about", "About", l).on_press(move |_: &mut App, tx: &mut rune::Tx| {
+        right.push(act("about", "About", l).mr(-8.0).on_press(move |_: &mut App, tx: &mut rune::Tx| {
             let _ = tx.open_url(&url);
         }));
     }
@@ -252,7 +252,7 @@ fn step(n: usize, what: &str, c: El, l: &Look) -> El {
         .gap(12.0)
         .items_start()
         .child(
-            el().size(22.0, 22.0)
+            el().size(24.0, 24.0)
                 .radius(12.0)
                 .fill(l.t.up)
                 .center()

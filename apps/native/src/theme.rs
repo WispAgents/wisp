@@ -106,7 +106,9 @@ mod tests {
             let all = std::fs::read_to_string(&path).unwrap();
             let drawn = all.split("#[cfg(test)]").next().unwrap_or_default();
             for (i, line) in drawn.lines().enumerate() {
-                let apart = ["gap", "px", "py", "pt", "pb", "pl", "pr", "mt", "mb"].iter().flat_map(|n| each(line, n));
+                let apart = ["gap", "px", "py", "pt", "pb", "pl", "pr", "mt", "mb", "ml", "mr", "mx", "my", "padding"]
+                    .iter()
+                    .flat_map(|n| each(line, n));
                 let bad = apart.filter(|v| !APART.contains(&v.abs())).count()
                     + ["h", "min_h"].iter().flat_map(|n| each(line, n)).filter(|v| (20.0..=52.0).contains(v) && !HIGH.contains(v)).count()
                     + each(line, "radius").into_iter().filter(|r| *r > 6.0 && !ROUND.contains(r) && !circle(line, *r)).count();

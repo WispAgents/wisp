@@ -882,6 +882,8 @@ impl App {
             self.drawer = false;
             return;
         }
+        // what a face said while you pointed at it goes with the page you left
+        (self.nav.card, self.nav.want) = (None, None);
         if let Page::Task(id) = &self.page {
             self.before = Some(id.clone());
         }

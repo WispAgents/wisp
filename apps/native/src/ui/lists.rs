@@ -6,7 +6,7 @@ use wisp_view::model::s;
 use wisp_view::sections::{Section, later as due};
 
 use super::home::first_line;
-use super::{Look, button, column, header, when, words};
+use super::{Look, column, header, when, words};
 use crate::clock::said;
 use crate::link::For;
 use crate::state::{App, Page, now_ms};
@@ -28,7 +28,7 @@ pub fn page(key: &str, title: &str, sub: &str, rows: Vec<El>, l: &Look) -> El {
 /// A line with a way back at its end.
 fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l: &Look) -> El {
     let (go, b) = (id.to_owned(), id.to_owned());
-    let mut r = super::with_menu(row(), id)
+    let r = super::with_menu(row(), id)
         .key(format!("line-{id}"))
         .px(12.0)
         .py(8.0)
@@ -36,6 +36,7 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
         .gap(12.0)
         .center_y()
         .radius(8.0)
+        .hover_group()
         .hover_fill(l.t.up)
         .child(
             col()
@@ -48,12 +49,20 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
                 .child(text(title.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate())
                 .child(text(under.to_owned()).font(theme::ROW).color(l.t.mut_).truncate())
                 .on_press(move |s: &mut App| s.go(Page::Task(go.clone()))),
-        )
-        .child(button(&format!("back-{id}"), back, false, l).on_press(move |s: &mut App| s.bring_back(&b)));
-    if let Some(t) = time {
-        r = r.child(row().w(34.0).justify_end().child(t));
+        );
+    let back = super::desk::act(&format!("back-{id}"), back, l).on_press(move |s: &mut App| s.bring_back(&b));
+    if l.phone {
+        return r.child(back.mr(-8.0));
     }
-    r
+    // the same word on every line would outweigh their names: it comes where the time stood, on the line you point at
+    let time = row().w_full().h(32.0).justify_end().center_y().children(time).group_opacity(1.0, 0.0);
+    r.child(
+        el().min_w(88.0)
+            .h(32.0)
+            .shrink_by(0.0)
+            .child(time)
+            .child(row().absolute(0.0, 0.0).w_full().justify_end().group_opacity(0.0, 1.0).child(back.mr(-8.0))),
+    )
 }
 
 /// When it comes back by itself.

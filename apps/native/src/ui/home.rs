@@ -335,7 +335,7 @@ pub fn waits(t: &Value) -> String {
 
 #[must_use]
 pub fn section(title: &str, rows: Vec<El>, l: &Look) -> El {
-    col().key(title.to_owned()).w_full().mt(32.0).child(text(title.to_owned()).font(theme::SMALL_B).color(l.t.mut_).mb(4.0)).children(rows)
+    super::desk::part(title, Vec::new(), rows, l)
 }
 
 /// What a working task is doing now, whose job it is, and how many help it.
@@ -440,7 +440,7 @@ fn quick(id: &str, l: &Look) -> El {
             .role("button")
             .label(name.to_owned())
             .help(name.to_owned())
-            .size(30.0, 30.0)
+            .size(28.0, 28.0)
             .center()
             .radius(8.0)
             .hover_fill(l.t.hov)
@@ -531,7 +531,7 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let secret = app.wants.get(id).filter(|_| ready.is_none());
     let said = secret.map_or(said, |r| format!("{} asks for {}", app.named(s(t, "agent"), "").0, s(r, "name")));
     let go = id.to_owned();
-    let mark = if ready.is_some() { super::mark(l.t.ask) } else { dot(t, l) };
+    let mark = if ready.is_some() { super::asks(l) } else { dot(t, l) };
     let who = whose(app, t).map_or(String::new(), |m| format!(" {}.", s(m, "name")));
     let heard = format!("{said}{who} {}", super::aloud(t, s(t, "title")));
     let head = col()
@@ -549,7 +549,7 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
                 .center_y()
                 .child(mark)
                 .children(whose(app, t).map(|m| super::crew::face(m, 16.0).help(s(m, "name").to_owned())))
-                .child(text(s(t, "title").to_owned()).font(theme::SMALL).color(l.t.mut_).grow(1.0).truncate())
+                .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
                 .child(when(t, l)),
         )
         .on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
@@ -646,13 +646,13 @@ fn alike(app: &App, why: &str, list: &[(&String, &Value)], l: &Look) -> El {
             .role("button")
             .label(super::aloud(t, s(t, "title")))
             .focusable(true)
-            .h(32.0)
+            .h(if l.phone { 44.0 } else { 32.0 })
             .px(12.0)
             .mx(-12.0)
             .gap(8.0)
             .center_y()
             .radius(8.0)
-            .hover_fill(l.t.hov)
+            .hover_fill(l.t.line)
             .child(dot(t, l))
             .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
             .child(when(t, l))
@@ -664,8 +664,8 @@ fn alike(app: &App, why: &str, list: &[(&String, &Value)], l: &Look) -> El {
     let n = crate::member::count(list.len(), "task");
     let title =
         if list.first().is_some_and(|x| cut(x.1)) { format!("{n} were cut off when wisp restarted") } else { format!("{why} on {n}") };
-    c = c.child(words("title", title, theme::STRONG, l.t.ink));
-    c = c.child(col().w_full().children(rows));
+    // the rows bring their own air: the title sits as near them as a lone task's does
+    c = c.child(col().w_full().gap(4.0).child(words("title", title, theme::STRONG, l.t.ink)).child(col().w_full().children(rows)));
     if ids.is_empty() {
         return c;
     }

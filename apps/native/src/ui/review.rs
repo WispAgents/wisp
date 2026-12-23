@@ -699,7 +699,7 @@ fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
                 .label(if read { "Read" } else { "Mark as read" })
                 .help(if read { "Read. It opens again when it changes" } else { "Mark as read" })
                 .focusable(true)
-                .size(26.0, 26.0)
+                .size(28.0, 28.0)
                 .center()
                 .group_opacity(if read { 1.0 } else { 0.0 }, 1.0)
                 .child(tick)
@@ -707,7 +707,7 @@ fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
         )
         .child(
             icon_button(&key, &icons::MORE, "More for this file", l)
-                .size(26.0, 26.0)
+                .size(28.0, 28.0)
                 .group_opacity(0.0, 1.0)
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.file_menu(&path, at.as_str(), tx)),
         )
@@ -892,7 +892,7 @@ fn mine(app: &App, k: usize, l: &Look) -> El {
                 .child(act("edit", "Edit", l).my(-4.0).group_opacity(0.0, 1.0).on_press(edit))
                 .child(
                     icon_button("drop", &icons::X, "Remove this comment", l)
-                        .size(26.0, 26.0)
+                        .size(28.0, 28.0)
                         .my(-4.0)
                         .group_opacity(0.0, 1.0)
                         .on_press(move |s: &mut App| s.drop_comment(k)),

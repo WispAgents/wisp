@@ -84,14 +84,10 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         None => {
             let p = if app.pick.project.is_empty() { "No project".to_owned() } else { project };
             let i = if app.place == Place::Here { &icons::PC } else { &icons::CLOUD };
-            Some(at.child(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l)).child(picker(
-                "pick-place",
-                (i, t.mut_),
-                place,
-                true,
-                Pop::Place,
-                l,
-            )))
+            Some(
+                at.child(low(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l), l))
+                    .child(low(picker("pick-place", (i, t.mut_), place, true, Pop::Place, l), l)),
+            )
         }
         Some(id) => {
             let to = app.goes_on(id);
@@ -100,7 +96,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
             // "This computer" is the usual one: with little room its mark says it
             let named = !l.phone || to != Place::Here;
             let place = picker("pick-place", (i, t.mut_), name, named, Pop::Place, l);
-            let c = beside_it(app, id, vec![if l.phone { place } else { place.h(28.0) }.shrink_by(0.0)], l).child(el().grow(1.0));
+            let c = beside_it(app, id, vec![low(place, l).shrink_by(0.0)], l).child(el().grow(1.0));
             // while it works: into what it's doing now, or after it
             Some(if working && !asked && !app.crosses(id) { c.child(steers(app, id, l)) } else { c })
         }
@@ -404,7 +400,7 @@ fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
         .h(32.0)
         .gap(4.0)
         .center_y()
-        .child(icon_button("attach", &icons::CLIP, "Attach files", l).ml(-8.0).on_press(|_: &mut App, tx: &mut rune::Tx| pick_files(tx)))
+        .child(icon_button("attach", &icons::CLIP, "Attach files", l).on_press(|_: &mut App, tx: &mut rune::Tx| pick_files(tx)))
         .child(fixed(logo, if model.is_empty() { agent } else { format!("{agent}, {model}") }))
         .child(fixed((&icons::SHIELD, l.t.mut_), mode_name(s(m, "mode")).to_owned()))
         .child(el().grow(1.0))
@@ -461,7 +457,7 @@ fn files(app: &App, l: &Look) -> Option<El> {
                         .role("button")
                         .label(format!("Remove {}", f.name))
                         .focusable(true)
-                        .size(22.0, 22.0)
+                        .size(24.0, 24.0)
                         .center()
                         .child(ic(&icons::X, 12.0, t.mut_))
                         .on_press(move |s: &mut App| s.detach(n)),
@@ -589,6 +585,11 @@ fn picker(key: &'static str, i: (&'static Icon, rune::Color), label: String, nam
         .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(ic(i.0, 16.0, i.1)))
         .on_press(move |s: &mut App, tx: &mut rune::Tx| s.open_pop(pop, tx));
     if named { r.child(text(label).font(theme::ROW).color(l.t.mut_).truncate()) } else { r.w(44.0).justify_center() }
+}
+
+/// As it stands in the line over the box: that line is the lower one.
+fn low(e: El, l: &Look) -> El {
+    if l.phone { e } else { e.h(28.0) }
 }
 
 /// The levels as people say them.

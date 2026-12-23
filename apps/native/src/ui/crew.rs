@@ -21,7 +21,7 @@ fn big_face(m: &Value, l: &Look) -> El {
         .help("Change their face")
         .px(4.0)
         .py(4.0)
-        .mx(-5.0)
+        .mx(-4.0)
         .radius(16.0)
         .hover_fill(l.t.up)
         .child(face(m, 62.0))
@@ -152,21 +152,20 @@ pub fn view(app: &App, l: &Look) -> El {
         1 => "One member, with one kind of work".to_owned(),
         n => format!("{n} members, each with one kind of work"),
     };
-    let mut bar = row().w_full().h(32.0).mt(20.0).mb(8.0).gap(20.0).center_y();
+    let mut bar = row().w_full().h(32.0).mt(20.0).mb(8.0).gap(16.0).center_y();
     if n > 0 {
         bar = bar
             .child(tab("crew-list", "List", 0))
             .child(tab("crew-map", if l.phone { "Map" } else { "Who hands work to whom" }, 1))
             .child(tab("crew-record", "How they did", 2));
     }
-    let bar = bar.child(el().grow(1.0)).child(button("crew-add", "Add a member", n == 0, l).on_press(|s: &mut App, tx: &mut rune::Tx| {
-        s.add_member("crew-add", tx);
-    }));
-    let mut c = col()
-        .w_full()
-        .child(words("line", sentence(app), theme::TITLE, l.t.ink))
-        .child(words("sub", sub, theme::BODY, l.t.mut_).mt(4.0))
-        .child(bar);
+    let head =
+        row().w_full().gap(16.0).items_start().child(words("line", sentence(app), theme::TITLE, l.t.ink).grow(1.0).min_w(0.0)).child(
+            button("crew-add", "Add", true, l).label("Add a member").on_press(|s: &mut App, tx: &mut rune::Tx| {
+                s.add_member("crew-add", tx);
+            }),
+        );
+    let mut c = col().w_full().child(head).child(words("sub", sub, theme::BODY, l.t.mut_).mt(4.0)).children((n > 0).then_some(bar));
     if app.crew_tab == 2 && n > 0 {
         c = c.child(super::member::record(app, l));
     } else if app.crew_tab == 1 && n > 0 {
@@ -236,7 +235,8 @@ fn member_line(app: &App, m: &Value, l: &Look) -> El {
         .shrink_by(if l.phone { 1.0 } else { 0.0 })
         .gap(8.0)
         .center_y()
-        .children(mark)
+        // its room is there with nothing to mark, so the words line up
+        .child(el().size(16.0, 16.0).center().shrink_by(0.0).children(mark))
         .child(text(first_line(&says)).font(theme::ROW).color(l.t.mut_).truncate());
     let of = id.clone();
     let heard = [s(m, "name").to_owned(), role(m), first_line(&says)];

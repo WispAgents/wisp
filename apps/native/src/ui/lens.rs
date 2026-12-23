@@ -82,7 +82,7 @@ pub fn offers(app: &App, caret: impl FnOnce() -> Option<[f32; 4]>, l: &Look) -> 
         .label("What fits here")
         .absolute(left.min(l.width - w - 12.0).max(12.0), y)
         .w(w)
-        .padding(5.0)
+        .padding(6.0)
         .radius(8.0)
         .fill(l.t.bg)
         .border(1.0, l.t.line)

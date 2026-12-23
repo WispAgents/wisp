@@ -568,6 +568,11 @@ pub fn mark(c: rune::Color) -> El {
     el().size(12.0, 12.0).center().child(el().size(8.0, 8.0).radius(4.0).fill(c))
 }
 
+/// The same, as wide as an icon: what stands before a task's name.
+pub fn asks(l: &Look) -> El {
+    el().size(16.0, 16.0).center().shrink_by(0.0).child(mark(l.t.ask))
+}
+
 /// A box to type in that grows with its words up to `most`, then scrolls: a field alone would draw past its edge.
 pub fn tall(key: &str, most: f32, field: El) -> El {
     col().key(key.to_owned()).w_full().max_h(most).shrink_by(0.0).scroll(rune::ScrollSpec::default()).child(field)

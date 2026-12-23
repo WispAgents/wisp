@@ -306,7 +306,7 @@ pub fn qr(rows: &[&str], w: f32) -> El {
             c = c.child(el().absolute(left, top).size(wide + 0.3, cell + 0.3).fill(rune::Color::BLACK));
         }
     }
-    el().padding(18.0).radius(12.0).fill(rune::Color::WHITE).child(c)
+    el().padding(16.0).radius(12.0).fill(rune::Color::WHITE).child(c)
 }
 
 /// The code the phone app scans to reach this computer.

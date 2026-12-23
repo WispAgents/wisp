@@ -211,11 +211,11 @@ fn shut(look: El, [w, h]: [f32; 2], name: &str, says: &str, label: &str, l: &Loo
         Color::WHITE,
     ));
     // a plate under the words: they stay readable on a page of any colour
-    let mut words = col().absolute(0.0, h - 56.0).w(w).h(56.0).px(16.0).gap(1.0).justify_center().fill(Color::BLACK.alpha(0.9));
+    let mut words = row().absolute(0.0, h - 40.0).w(w).h(40.0).px(12.0).gap(8.0).center_y().fill(l.t.up);
     if !name.is_empty() {
-        words = words.child(text(name.to_owned()).font(theme::ROW_B).color(Color::WHITE).truncate());
+        words = words.child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink().min_w(0.0).truncate());
     }
-    words = words.child(text(says.to_owned()).font(theme::SMALL).color(Color::WHITE.alpha(0.85)).truncate());
+    words = words.child(text(says.to_owned()).font(theme::SMALL).color(l.t.mut_).shrink().min_w(0.0).truncate());
     el().key("cover")
         .role("button")
         .label(format!("{name} {says}. Show {label} here").trim_start().to_owned())

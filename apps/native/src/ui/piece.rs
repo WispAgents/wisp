@@ -145,7 +145,7 @@ fn draw(app: &App, p: &Piece, n: &Node, at: &str, l: &Look) -> El {
         "ListRow" => setting(&format!("p{at}"), of(has, "title"), of(has, "sub"), el(), l),
         "Callout" => col()
             .w_full()
-            .padding(14.0)
+            .padding(12.0)
             .gap(4.0)
             .radius(8.0)
             .fill(l.t.up)

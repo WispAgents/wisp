@@ -22,17 +22,24 @@ pub fn view(app: &App, l: &Look) -> El {
         .border(1.0, l.t.line)
         .shadow(16.0, 60.0, l.t.shade)
         .child(
-            row().w_full().h(54.0).px(16.0).gap(12.0).center_y().child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
-                text_input(&f.q, theme::BODY)
-                    .key("find-in")
-                    .py(1.0)
-                    .label("Search")
-                    .placeholder(if f.projects { "Start in which project?" } else { "Search, or say what to do" }, l.t.mut_)
-                    .color(l.t.ink)
-                    .grow(1.0)
-                    .on_edit_opt(|s: &mut App| s.find.as_mut().map(|f| &mut f.q))
-                    .on_input_change(|s: &mut App, _: &mut rune::Tx| s.typed()),
-            ),
+            row()
+                .w_full()
+                .h(52.0)
+                .px(6.0 + 12.0)
+                .gap(12.0)
+                .center_y()
+                .child(el().w(18.0).center().child(ic(&icons::SEARCH, 16.0, l.t.mut_)))
+                .child(
+                    text_input(&f.q, theme::BODY)
+                        .key("find-in")
+                        .py(1.0)
+                        .label("Search")
+                        .placeholder(if f.projects { "Start in which project?" } else { "Search, or say what to do" }, l.t.mut_)
+                        .color(l.t.ink)
+                        .grow(1.0)
+                        .on_edit_opt(|s: &mut App| s.find.as_mut().map(|f| &mut f.q))
+                        .on_input_change(|s: &mut App, _: &mut rune::Tx| s.typed()),
+                ),
         );
     let typed = !f.q.text.trim().is_empty();
     if typed || !f.hits.is_empty() {

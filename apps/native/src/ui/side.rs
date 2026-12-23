@@ -24,8 +24,9 @@ fn place(key: &str, i: &'static Icon, label: &str, on: bool, tail: Option<El>, l
         .center_y()
         .radius(8.0)
         .hover_fill(l.t.hov);
+    // where you are is a step over what's only pointed at
     if on {
-        r = r.fill(l.t.hov);
+        r = r.fill(l.t.line).hover_fill(l.t.line);
     }
     r = r.child(ic(i, 16.0, l.t.mut_)).child(text(label.to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate());
     match tail {
@@ -178,26 +179,35 @@ fn foot(app: &App, row_h: f32, l: &Look) -> El {
     let who = if who.is_empty() { "Sign in".to_owned() } else { who.to_owned() };
     let settled = said("go-settled", &icons::SETTLED, "Settled".to_owned());
     let you = said("go-account", &icons::PERSON, who).grow(1.0).min_w(0.0);
-    col().w_full().pt(8.0).child(settled.w_full().on_press(|s: &mut App| s.go(Page::Settled))).child(
-        row()
-            .w_full()
-            // their marks end where the keys and times above them do
-            .pr(4.0)
-            .center_y()
-            .child(you.on_press(|s: &mut App, tx: &mut rune::Tx| s.grid_menu(tx)))
-            .child(
-                icon_button("go-settings", &icons::GEAR, "Settings", l)
-                    .fill(if matches!(app.page, Page::Settings(_)) { l.t.hov } else { rune::Color::TRANSPARENT })
-                    .on_press(|s: &mut App| s.go(Page::Settings(crate::settings::Part::General))),
-            )
-            .child(icon_button("theme", &icons::SUN, "Light or dark", l).on_press({
-                let dark = l.t.dark;
-                move |s: &mut App| {
-                    s.dark = Some(!dark);
-                    s.keep();
-                }
-            })),
-    )
+    col()
+        .w_full()
+        .pt(8.0)
+        .child(
+            settled
+                .w_full()
+                .fill(if app.page == Page::Settled { l.t.line } else { rune::Color::TRANSPARENT })
+                .on_press(|s: &mut App| s.go(Page::Settled)),
+        )
+        .child(
+            row()
+                .w_full()
+                // their marks end where the keys and times above them do
+                .pr(4.0)
+                .center_y()
+                .child(you.on_press(|s: &mut App, tx: &mut rune::Tx| s.grid_menu(tx)))
+                .child(
+                    icon_button("go-settings", &icons::GEAR, "Settings", l)
+                        .fill(if matches!(app.page, Page::Settings(_)) { l.t.line } else { rune::Color::TRANSPARENT })
+                        .on_press(|s: &mut App| s.go(Page::Settings(crate::settings::Part::General))),
+                )
+                .child(icon_button("theme", &icons::SUN, "Light or dark", l).on_press({
+                    let dark = l.t.dark;
+                    move |s: &mut App| {
+                        s.dark = Some(!dark);
+                        s.keep();
+                    }
+                })),
+        )
 }
 
 /// How wide it is on a desktop, until it's dragged.
@@ -232,8 +242,8 @@ fn grip(l: &Look) -> El {
     )
 }
 
-/// The crew's faces: who's at work or asks first, as many as fit beside the word. Pointing at one says what they're at;
-/// a press leaves only their tasks in the list.
+/// The crew's faces: who's at work or asks first, as many as fit beside the word. Pointing at one says what they're at, and
+/// offers their tasks alone; a press is the row's own, so Crew opens wherever you press it.
 fn faces(app: &App, l: &Look) -> Option<El> {
     if app.crew.is_empty() {
         return None;
@@ -242,20 +252,15 @@ fn faces(app: &App, l: &Look) -> Option<El> {
     let fit = if l.phone { 4 } else { (((l.side - 150.0) / 26.0) as usize).clamp(2, 6) };
     let more = app.crew.len().saturating_sub(fit);
     let one = |(m, d): &(&serde_json::Value, crate::crew::Doing)| {
-        let (id, over) = (s(m, "id").to_owned(), s(m, "id").to_owned());
+        let id = s(m, "id").to_owned();
         let on = app.nav.only.as_deref() == Some(&id);
         let quiet = *d >= crate::crew::Doing::Free && !on;
-        let f = el().key(format!("face-{id}")).size(24.0, 24.0).radius(8.0).center().child(super::crew::face(m, 18.0));
+        let f = el().key(format!("face-{id}")).size(24.0, 24.0).radius(8.0).center().child(super::crew::face(m, 16.0));
         let f = if on { f.fill(l.t.line) } else { f.opacity(if quiet { 0.55 } else { 1.0 }) };
         if l.phone {
             return f;
         }
-        f.role("button")
-            .label(if on { "Show everyone's tasks".to_owned() } else { format!("Show only {} tasks", crate::crew::whose(s(m, "name"))) })
-            .focusable(true)
-            .hover_fill(l.t.line)
-            .on_hover_change(move |s: &mut App, inside: bool, _: &mut rune::Tx| s.point_at(inside.then_some(over.as_str())))
-            .on_press(move |s: &mut App| s.only_member(&id))
+        f.on_hover_change(move |s: &mut App, inside: bool, _: &mut rune::Tx| s.point_at(inside.then_some(id.as_str())))
     };
     let more = (more > 0).then(|| text(format!("+{more}")).font(theme::SMALL).color(l.t.mut_).nowrap().pl(4.0));
     Some(row().gap(2.0).center_y().children(app.faces(fit).iter().map(one)).children(more))
@@ -280,7 +285,7 @@ fn only(app: &App, row_h: f32, l: &Look) -> Option<El> {
         .radius(8.0)
         .fill(l.t.up)
         .hover_fill(l.t.hov)
-        .child(super::crew::face(m, 18.0))
+        .child(super::crew::face(m, 16.0))
         .child(text(format!("Only {} tasks", crate::crew::whose(name))).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
         .child(ic(&icons::X, 14.0, l.t.mut_))
         .on_press({
@@ -500,7 +505,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .center_y()
                 .radius(8.0)
                 .hover_fill(l.t.hov)
-                .child(if super::home::to_merge(t).is_some() { super::mark(l.t.ask) } else { dot(t, l) })
+                .child(if super::home::to_merge(t).is_some() { super::asks(l) } else { dot(t, l) })
                 .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
                 // runs of one job have one name: the agent tells them apart
                 .children(
@@ -516,7 +521,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
             let says = [super::home::failure(app, t).unwrap_or_default(), super::home::by(app, id, t)];
             r = r.help(says.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". "));
             if app.page == Page::Task(id.clone()) {
-                r = r.fill(l.t.hov);
+                r = r.fill(l.t.line).hover_fill(l.t.line);
             }
             let r = super::with_menu(r, id).on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
             if l.phone { r } else { moves(app, id, s(t, "title"), h, r, l) }

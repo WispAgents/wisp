@@ -21,7 +21,7 @@ const WIDE: f32 = 1100.0;
 const FIRST: usize = 90;
 
 pub fn view(app: &App, l: &Look) -> El {
-    let pad = if l.phone { 16.0 } else { 32.0 };
+    let pad = if l.phone { 16.0 } else { 24.0 };
     let w = (l.width - l.side - pad * 2.0).min(WIDE);
     let all = app.kept_things().count();
     let mut c = col().w_full().child(top(app, all, l));
@@ -67,7 +67,7 @@ fn top(app: &App, all: usize, l: &Look) -> El {
                 .child(words("line", "My Stuff", theme::TITLE, l.t.ink))
                 .child(words("sub", sub, theme::BODY, l.t.mut_).mt(4.0)),
         )
-        .child(button("stuff-add", "Add", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.add_stuff(tx)))
+        .child(button("stuff-add", "Add", true, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.add_stuff(tx)))
 }
 
 /// The kinds there are, the words looked for, and how it's laid out.
@@ -81,7 +81,7 @@ fn sieve(app: &App, w: f32, l: &Look) -> El {
             .checked(on)
             .focusable(true)
             .px(4.0)
-            .mx(-5.0)
+            .mx(-4.0)
             .py(8.0)
             .font(if on { theme::ROW_B } else { theme::ROW })
             .color(if on { l.t.ink } else { l.t.mut_ })

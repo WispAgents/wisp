@@ -74,7 +74,7 @@ fn card(title: &str, w: f32, l: &Look) -> El {
         .role("dialog")
         .label(title.to_owned())
         .w(w)
-        .padding(22.0)
+        .padding(24.0)
         .gap(12.0)
         .radius(12.0)
         .fill(l.t.bg)

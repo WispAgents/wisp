@@ -68,6 +68,10 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
     if key == "plus" {
         return menu.anchored_fit("box", Side::Top, Align::Start, 6.0).anchored_margin(12.0);
     }
+    // these two stand over the box, so nothing typed comes between them and what they open
+    if matches!(key, "pick-project" | "pick-place") {
+        return menu.anchored_fit(key, Side::Top, Align::Start, 6.0).anchored_margin(12.0);
+    }
     let goes_along = if super::prompt::with_it(app, l).into_iter().next().is_some() { 40.0 } else { 0.0 };
     menu.anchored_fit(key, Side::Top, Align::Start, 24.0 + goes_along + (lines * 24.0).min(200.0)).anchored_margin(12.0)
 }
@@ -118,7 +122,7 @@ pub fn head(name: &str, l: &Look) -> El {
 
 /// What you type to find something in the list.
 fn search(app: &App, hint: &str, l: &Look) -> El {
-    row().w_full().h(40.0).px(12.0).gap(8.0).center_y().child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
+    row().w_full().h(40.0).px(6.0 + 12.0).gap(8.0).center_y().child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
         text_input(&app.pop_q, theme::ROW)
             .single_line()
             .key("pop-q")
@@ -587,7 +591,8 @@ pub fn foot(key: &str, i: &'static Icon, name: &str, l: &Look) -> El {
         .focusable(true)
         .w_full()
         .h(40.0)
-        .px(12.0)
+        // where the rows over it start: their own room and the list's
+        .px(6.0 + 12.0)
         .gap(8.0)
         .center_y()
         .child(ic(i, 16.0, l.t.mut_))

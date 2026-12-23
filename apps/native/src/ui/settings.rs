@@ -18,11 +18,13 @@ pub fn view(app: &App, part: Part, l: &Look) -> El {
     let body = if q.is_empty() { one_part(app, part, l) } else { found(app, &q, l) };
     let title = if q.is_empty() { name_of(part) } else { "Settings" };
     let inner = col().w_full().child(words("line", title, theme::TITLE, l.t.ink).mb(6.0)).children(body);
-    let pad = if l.phone { 16.0 } else { 32.0 };
-    let page =
-        col().key(format!("part-{title}")).grow(1.0).min_w(0.0).h_full().scroll(rune::ScrollSpec::default()).child(
-            row().w_full().justify_center().child(inner.w_full().max_w(720.0).px(pad).pt(if l.phone { 8.0 } else { 24.0 }).pb(48.0)),
-        );
+    let pad = if l.phone { 16.0 } else { 24.0 };
+    let page = col().key(format!("part-{title}")).grow(1.0).min_w(0.0).h_full().scroll(rune::ScrollSpec::default()).child(
+        row()
+            .w_full()
+            .justify_center()
+            .child(inner.w_full().max_w(super::COLUMN + pad * 2.0).px(pad).pt(if l.phone { 8.0 } else { 24.0 }).pb(48.0)),
+    );
     let bar = header(None, None, Vec::new(), l);
     if l.phone {
         return col().w_full().h_full().child(bar).child(chooser(part, l)).child(page);
@@ -55,7 +57,7 @@ fn chooser(part: Part, l: &Look) -> El {
 
 fn index(app: &App, part: Part, l: &Look) -> El {
     let searching = !app.setting_q.text.trim().is_empty();
-    let mut c = col().key("index").w(208.0).shrink_by(0.0).h_full().pl(20.0).pr(8.0).pt(24.0).pb(20.0).scroll(rune::ScrollSpec::default());
+    let mut c = col().key("index").w(212.0).shrink_by(0.0).h_full().pl(24.0).pr(8.0).pt(24.0).pb(20.0).scroll(rune::ScrollSpec::default());
     c = c.child(
         row()
             .key("setting-search")
@@ -68,7 +70,7 @@ fn index(app: &App, part: Part, l: &Look) -> El {
             .fill(l.t.up)
             .mb(8.0)
             .shrink_by(0.0)
-            .child(ic(&icons::SEARCH, 14.0, l.t.mut_))
+            .child(ic(&icons::SEARCH, 16.0, l.t.mut_))
             .child(
                 text_input(&app.setting_q, theme::ROW)
                     .single_line()
@@ -83,7 +85,7 @@ fn index(app: &App, part: Part, l: &Look) -> El {
             ),
     );
     for (i, g) in PARTS.iter().enumerate() {
-        let mut list = col().key(format!("g-{i}")).w_full().gap(1.0).mb(12.0).shrink_by(0.0);
+        let mut list = col().key(format!("g-{i}")).w_full().mb(12.0).shrink_by(0.0);
         for (p, name) in *g {
             let (p, on) = (*p, *p == part && !searching);
             let mut r = row()
@@ -242,11 +244,11 @@ fn one_part(app: &App, part: Part, l: &Look) -> Vec<El> {
 /// A name, what it does under it, and what changes it at the end.
 #[must_use]
 pub fn setting(key: &str, name: &str, says: &str, control: El, l: &Look) -> El {
-    let mut words = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::ROW).color(l.t.ink).wrap().w_full());
+    let mut words = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).wrap().w_full());
     if !says.is_empty() {
-        words = words.child(text(says.to_owned()).font(theme::SMALL).color(l.t.mut_).wrap().w_full());
+        words = words.child(text(says.to_owned()).font(theme::ROW).color(l.t.mut_).wrap().w_full());
     }
-    row().key(format!("row-{key}")).w_full().min_h(52.0).py(8.0).gap(24.0).center_y().child(words).child(control.shrink_by(0.0))
+    row().key(format!("row-{key}")).w_full().min_h(56.0).py(8.0).gap(24.0).center_y().child(words).child(control.shrink_by(0.0))
 }
 
 /// One of a few, side by side.

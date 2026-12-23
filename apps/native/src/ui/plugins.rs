@@ -88,7 +88,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         .key("cast")
         .w_full()
         .mt(12.0)
-        .padding(14.0)
+        .padding(12.0)
         .gap(8.0)
         .radius(12.0)
         .fill(l.t.up)

@@ -139,7 +139,7 @@ pub fn due(app: &App, id: &str, l: &Look) -> Vec<El> {
     let mut rows: Vec<El> = all.into_iter().take(SHOWN).map(|x| goes(id, x, l)).collect();
     if more > 0 {
         let say = super::desk::act("due-more", &format!("{more} more in Automations"), l).on_press(|s: &mut App| s.go(Page::Scheduled));
-        rows.push(row().key("due-rest").w_full().px(4.0).child(say));
+        rows.push(row().key("due-rest").w_full().px(8.0).child(say));
     }
     rows
 }
@@ -219,7 +219,7 @@ pub fn queue(app: &App, id: &str, l: &Look) -> Vec<El> {
     let say = if open { "Show fewer".to_owned() } else { format!("{} more after these", list.len() + 1 - SHOWN) };
     let list = col().key("queue-list").w_full();
     v.push(if open { list.max_h(176.0).scroll(rune::ScrollSpec::default()).children(rows) } else { list.children(rows) });
-    v.push(row().key("queue-rest").w_full().px(4.0).pb(6.0).child(super::desk::act("queue-more", &say, l).on_press(move |s: &mut App| {
+    v.push(row().key("queue-rest").w_full().px(8.0).pb(6.0).child(super::desk::act("queue-more", &say, l).on_press(move |s: &mut App| {
         if !s.longer.remove(&key) {
             s.longer.insert(key.clone());
         }

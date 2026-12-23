@@ -695,16 +695,26 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
         // a question the next one took the place of was answered by nobody
         Mark::Reply if w.text.starts_with("Replaced by a newer question") => return el().key(format!("r-{}", r.id)),
         Mark::Reply => {
-            return el().key(format!("r-{}", r.id)).self_end().max_w(bubble(l)).mt(8.0).px(16.0).py(8.0).radius(16.0).fill(l.t.up).child(
-                // yours by where it stands: the words that say so are for those who only read
-                text(w.text.strip_prefix("You added: ").unwrap_or(&w.text).to_owned())
-                    .font(theme::BODY)
-                    .color(l.t.ink)
-                    .wrap_anywhere()
-                    .selectable(true)
-                    .shrink()
-                    .min_w(0.0),
-            );
+            return el()
+                .key(format!("r-{}", r.id))
+                .self_end()
+                .max_w(bubble(l))
+                .mt(8.0)
+                .mb(24.0)
+                .px(16.0)
+                .py(8.0)
+                .radius(16.0)
+                .fill(l.t.up)
+                .child(
+                    // yours by where it stands: the words that say so are for those who only read
+                    text(w.text.strip_prefix("You added: ").unwrap_or(&w.text).to_owned())
+                        .font(theme::BODY)
+                        .color(l.t.ink)
+                        .wrap_anywhere()
+                        .selectable(true)
+                        .shrink()
+                        .min_w(0.0),
+                );
         }
         _ => {}
     }
