@@ -108,6 +108,12 @@ pub enum Pop {
     Issue,
     /// what it works until, and who says so
     Goal,
+    /// that goal as it stands: its rounds, its judges
+    Aim,
+    /// who helps
+    Helpers,
+    /// its pull requests and runs
+    Ships,
 }
 
 #[derive(Debug, Clone)]

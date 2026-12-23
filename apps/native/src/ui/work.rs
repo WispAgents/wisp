@@ -9,7 +9,7 @@ use super::{Look, ago, button, dot, ic, key_hint};
 use crate::icons;
 use crate::link::For;
 use crate::panel::{Item, Keep, Stand, Tab, ship_items};
-use crate::state::{App, Page};
+use crate::state::{App, Page, Pop};
 use crate::theme;
 
 /// What a goal's check says, in a word a person would use.
@@ -73,34 +73,37 @@ pub fn goal_chip(app: &App, t: &Value, named: bool, words: bool, l: &Look) -> Op
     }
     let g = aim(t)?;
     let mark = goal_mark(g, l);
-    let key = (GOAL.to_owned(), 0);
-    let open = app.opened.contains(&key);
+    let open = app.pop == Some(Pop::Aim);
     // what needs you or is over is said even where there's little room
     let over = matches!(s(g, "status"), "met" | "out" | "impossible" | "paused");
     let says = if named && (words || over) { aimed(g) } else { String::new() };
     Some(
         chip("goal-chip", mark, "Goal", if named { "Goal" } else { "" }, says, Some(open), l)
             .help(s(g, "text").chars().take(200).collect::<String>())
-            .on_press(move |s: &mut App| {
-                s.toggle_open(&key);
-            }),
+            .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Aim, tx)),
     )
 }
 
-/// The goal opened over the box: all its words, who judges it and what they said, and what to do with it.
-pub fn goal(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
-    let g = aim(t)?;
-    let open = app.opened.contains(&(GOAL.to_owned(), 0)) && !told(app, l);
+/// The goal, opened over its word: all of it, who judges it and what they said, and what to do with it.
+pub fn goal_list(app: &App, id: &str, l: &Look) -> El {
+    let Some(g) = app.task(id).and_then(aim) else { return el() };
     // its own scroll: a goal of a page leaves the conversation its room
-    open.then(|| {
-        col()
-            .key("goal")
-            .w_full()
-            .max_h((l.height * 0.4).max(180.0))
-            .pb(8.0)
-            .scroll(rune::ScrollSpec::default())
-            .child(goal_open(app, id, g, l))
-    })
+    let list =
+        col().key("goal").w_full().min_h(0.0).shrink().max_h((l.height * 0.5).max(180.0)).px(6.0 + 4.0).scroll(rune::ScrollSpec::default());
+    col().w_full().child(headed("Goal", aimed(g), l)).child(list.child(goal_open(app, id, g, l)))
+}
+
+/// The name of an opened list, and how what's in it stands.
+fn headed(name: &str, says: String, l: &Look) -> El {
+    row()
+        .w_full()
+        .px(6.0 + 12.0)
+        .pt(12.0)
+        .pb(4.0)
+        .gap(8.0)
+        .center_y()
+        .child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.ink).nowrap().shrink_by(0.0))
+        .child(text(says).font(theme::SMALL).color(l.t.mut_).truncate().shrink().min_w(0.0))
 }
 
 /// The goal in the Activity panel: how it stands and its first lines; a press opens it all, there.
@@ -244,22 +247,26 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
     c.child(r.child(act("goal-drop", "Drop the goal", "goal.drop")))
 }
 
-/// The fold of a task's helpers among what's open on its page.
-const HELPERS: u64 = u64::MAX;
-
 /// The tasks this one handed parts of its work to, but for the steps of a run: it shows its own.
 fn kids<'a>(app: &'a App, id: &str) -> Vec<(&'a String, &'a Value)> {
     let all = app.kids.get(id).into_iter().flatten().filter_map(|k| Some((k, app.task(k)?)));
     all.filter(|(_, t)| !super::runs::is_step(t)).collect()
 }
 
-/// What stands over the prompt box of the work handed over: whoever needs you, always, and all of them once asked for.
+/// Whoever helps and needs you stands over the prompt box by itself; the rest are in the list.
 pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
-    let kids = kids(app, id);
-    let open = app.opened.contains(&(id.to_owned(), HELPERS));
-    let list: Vec<El> = kids.iter().filter(|(_, t)| open || stands(t) == ASKS).map(|(k, t)| helper_line(k, t, l)).collect();
-    // its own scroll: thirty of them take no more of the page than six
-    (!list.is_empty()).then(|| col().key("helpers").w_full().max_h(LINE * 6.5).pb(4.0).scroll(rune::ScrollSpec::default()).children(list))
+    let list: Vec<El> = kids(app, id).iter().filter(|(_, t)| stands(t) == ASKS).map(|(k, t)| helper_line(k, t, l)).collect();
+    (!list.is_empty() && app.pop != Some(Pop::Helpers))
+        .then(|| col().key("helpers").w_full().max_h(LINE * 3.5).pb(4.0).scroll(rune::ScrollSpec::default()).children(list))
+}
+
+/// Everyone who helps, opened over their word: who needs you and who still works first.
+pub fn helpers_list(app: &App, id: &str, l: &Look) -> El {
+    let mut kids = kids(app, id);
+    kids.sort_by_key(|(_, t)| stands(t));
+    let rows = kids.iter().map(|(k, t)| helper_line(k, t, l)).collect();
+    let says = tally(kids.iter().map(|(_, t)| stands(t)));
+    col().w_full().child(headed(&crate::member::count(kids.len(), "helper"), says, l)).child(super::picker::lines(rows))
 }
 
 /// One quiet word over the box, to press: a mark, what it is, and how it stands when there's room to say it.
@@ -282,7 +289,8 @@ fn chip(key: &str, mark: El, name: &str, shown: &str, says: String, open: Option
         .children((!shown.is_empty()).then(|| text(shown.to_owned()).font(theme::ROW).color(l.t.ink).nowrap().shrink_by(0.0)))
         .children((!says.is_empty()).then(|| text(says).font(theme::ROW).color(l.t.mut_).truncate().shrink().min_w(0.0)));
     match open {
-        Some(o) => r.expanded(o),
+        Some(true) => r.expanded(true).fill(l.t.hov),
+        Some(false) => r.expanded(false),
         None => r,
     }
 }
@@ -303,12 +311,11 @@ pub fn helpers_chip(app: &App, id: &str, named: bool, words: bool, l: &Look) -> 
     let name = if kids.len() == 1 { "1 helper".to_owned() } else { format!("{} helpers", kids.len()) };
     let all_done = kids.iter().all(|(_, t)| stands(t) == 4);
     let says = if words && !all_done { tally(kids.iter().map(|(_, t)| stands(t))) } else { String::new() };
-    let key = (id.to_owned(), HELPERS);
-    let open = app.opened.contains(&key);
+    let open = app.pop == Some(Pop::Helpers);
     let few = kids.len().to_string();
     Some(
         chip("helpers-all", mark, &name, if named { &name } else { &few }, says, Some(open), l)
-            .on_press(move |s: &mut App| s.toggle_open(&key)),
+            .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Helpers, tx)),
     )
 }
 
@@ -360,7 +367,7 @@ fn way_in(k: &str, t: &Value, l: &Look) -> El {
         .radius(8.0)
         .hover_fill(l.t.up)
         .hover_group()
-        .child(its_mark(t, l))
+        .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(its_mark(t, l)))
         .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.open_task_menu(&menu, at, tx))
         .on_press(move |s: &mut App| s.go(Page::Task(go.clone())))
 }
@@ -369,7 +376,10 @@ fn beside(k: &str, l: &Look) -> Option<El> {
     let next = k.to_owned();
     (!l.phone).then(|| {
         let b = super::icon_button("beside", &icons::SIDE, "Open it beside this one", l).size(l.tall(28.0), l.tall(28.0));
-        b.group_opacity(l.kept(), 1.0).on_press(move |s: &mut App| s.open_beside(&next))
+        b.group_opacity(l.kept(), 1.0).on_press(move |s: &mut App| {
+            s.pop = None;
+            s.open_beside(&next);
+        })
     })
 }
 
@@ -379,7 +389,7 @@ fn helper_line(k: &str, t: &Value, l: &Look) -> El {
     let title = text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate();
     let said = (!l.phone).then(|| text(says(t)).font(theme::SMALL).color(l.t.mut_).truncate().grow(1.0).flex_basis(0.0).min_w(0.0));
     way_in(k, t, l)
-        .h(LINE)
+        .h(l.tall(LINE))
         .shrink_by(0.0)
         .child(ic(logo.0, 16.0, logo.1))
         .child(if l.phone { title.grow(1.0).min_w(0.0) } else { title.max_w(330.0).shrink_by(0.0) })
@@ -504,7 +514,6 @@ pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, act: bool, l: &Look)
     #[allow(clippy::cast_precision_loss)] // letters in a line
     let fits = says.chars().count() as f32 * 7.2 <= left;
     let says = if fits { says } else { String::new() };
-    let key = ("ship".to_owned(), 0);
     let mut all = vec![
         chip("ship-0", super::panel::stand_mark(first.stand, l), &name, &name, says, None, l)
             .on_press(|s: &mut App| s.show(Some(Tab::Review))),
@@ -526,11 +535,11 @@ pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, act: bool, l: &Look)
     // what's over needs no word here: Review has all of it
     let more = items.iter().skip(1).filter(|i| crate::panel::live(i)).count();
     if more > 0 {
-        let open = app.opened.contains(&key);
-        let words = if open { "Less".to_owned() } else { format!("{more} more") };
+        let open = app.pop == Some(Pop::Ships);
+        let words = format!("{more} more");
+        let r = if open { row().fill(l.t.hov) } else { row() };
         all.push(
-            row()
-                .key("ship-more")
+            r.key("ship-more")
                 .role("button")
                 .label(words.clone())
                 .expanded(open)
@@ -542,7 +551,7 @@ pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, act: bool, l: &Look)
                 .shrink_by(0.0)
                 .hover_fill(l.t.hov)
                 .child(text(words).font(theme::SMALL).color(l.t.mut_).nowrap())
-                .on_press(move |s: &mut App| s.toggle_open(&key)),
+                .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Ships, tx)),
         );
     }
     all
@@ -576,15 +585,15 @@ pub(super) fn small(key: &str, label: &str, main: bool, l: &Look) -> El {
     if l.phone { b } else { b.h(28.0).px(12.0) }
 }
 
-/// The task's other pull requests and runs, once asked for.
-pub fn ship_rest(app: &App, t: &Value, l: &Look) -> Option<El> {
-    let hidden = told(app, l) || !l.phone && app.panel.tab == Some(crate::panel::Tab::Review);
-    if hidden || !app.opened.contains(&("ship".to_owned(), 0)) {
-        return None;
-    }
-    let items = ship_items(t);
-    let rest: Vec<El> = items.iter().enumerate().skip(1).filter(|(_, i)| crate::panel::live(i)).map(|(i, x)| item(x, i, l)).collect();
-    (!rest.is_empty()).then(|| col().key("ship").w_full().pb(4.0).children(rest))
+/// The task's pull requests and runs, opened over their word. Review has more of each: a press leads there.
+pub fn ship_list(app: &App, id: &str, l: &Look) -> El {
+    let items = app.task(id).map_or_default(ship_items);
+    let live: Vec<&Item> = items.iter().filter(|i| i.number > 0 || crate::panel::live(i)).collect();
+    let (prs, runs) = (live.iter().filter(|i| i.number > 0).count(), live.iter().filter(|i| i.number == 0).count());
+    let of = |n: usize, what: &str| (n > 0).then(|| crate::member::count(n, what));
+    let name = of(prs, "pull request").into_iter().chain(of(runs, "run")).collect::<Vec<_>>().join(", ");
+    let rows = live.iter().enumerate().map(|(i, x)| item(x, i, l)).collect();
+    col().w_full().child(headed(&name, String::new(), l)).child(super::picker::lines(rows))
 }
 
 fn item(it: &Item, i: usize, l: &Look) -> El {
@@ -592,7 +601,7 @@ fn item(it: &Item, i: usize, l: &Look) -> El {
     let mut name = row()
         .key("item")
         .role("button")
-        .label(it.words.clone())
+        .label(format!("{} {}", it.title, it.words).trim().to_owned())
         .focusable(true)
         .grow(1.0)
         .min_w(0.0)
@@ -603,10 +612,19 @@ fn item(it: &Item, i: usize, l: &Look) -> El {
     if it.number > 0 {
         name = name.child(text(format!("#{}", it.number)).font(theme::ROW_B).color(l.t.ink));
     }
-    let name = name
-        .child(text(it.words.clone()).font(theme::ROW).color(if calm { l.t.mut_ } else { l.t.ink }).truncate())
-        .on_press(|s: &mut App| s.show(Some(Tab::Review)));
-    row().key(format!("ship-{i}")).w_full().min_h(32.0).pl(12.0).pr(4.0).gap(8.0).center_y().child(name)
+    let tone = if calm { l.t.mut_ } else { l.t.ink };
+    let name = if it.title.is_empty() {
+        name.child(text(it.words.clone()).font(theme::ROW).color(tone).truncate())
+    } else {
+        // what it is, then how it stands at the end: on a phone its sign says that
+        name.child(text(it.title.clone()).font(theme::ROW).color(tone).truncate().grow(1.0).flex_basis(0.0).min_w(0.0))
+            .children((!l.phone).then(|| text(it.words.clone()).font(theme::SMALL).color(l.t.mut_).nowrap().shrink_by(0.0)))
+    };
+    let name = name.on_press(|s: &mut App| {
+        s.pop = None;
+        s.show(Some(Tab::Review));
+    });
+    row().key(format!("ship-{i}")).w_full().min_h(32.0).px(12.0).gap(8.0).center_y().radius(8.0).hover_fill(l.t.hov).child(name)
 }
 
 /// A quiet button with its icon.

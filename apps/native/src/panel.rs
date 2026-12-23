@@ -1190,6 +1190,8 @@ pub struct Item {
     /// 0 for a run
     pub number: i64,
     pub stand: Stand,
+    /// a pull request's own name
+    pub title: String,
     pub words: String,
     pub url: String,
     pub keep: Keep,
@@ -1210,7 +1212,7 @@ pub fn pr_item(p: &Value) -> Item {
         _ if s(p, "review") == "REVIEW_REQUIRED" => (Stand::Open, "Waiting for a review".to_owned()),
         _ => (Stand::Ready, "Ready to merge".to_owned()),
     };
-    Item { number: n(p, "number"), stand, words, url: s(p, "url").to_owned(), keep: Keep::Off }
+    Item { number: n(p, "number"), stand, title: s(p, "title").trim().to_owned(), words, url: s(p, "url").to_owned(), keep: Keep::Off }
 }
 
 #[must_use]
@@ -1222,7 +1224,7 @@ pub fn run_item(u: &Value) -> Item {
         ("completed", _) => (Stand::Failed, format!("{name} failed")),
         _ => (Stand::Running, format!("{name} is running")),
     };
-    Item { number: 0, stand, words, url: s(u, "url").to_owned(), keep: Keep::Off }
+    Item { number: 0, stand, title: String::new(), words, url: s(u, "url").to_owned(), keep: Keep::Off }
 }
 
 /// The task's runs as they stand: of one workflow on one repository the last alone, since a release that failed and then
@@ -1292,6 +1294,14 @@ mod tests {
 
     fn pr(n: i64, state: &str, pass: i64, fail: i64, pending: i64) -> Value {
         json!({ "number": n, "state": state, "url": format!("u{n}"), "base": "main", "checks": { "pass": pass, "fail": fail, "pending": pending } })
+    }
+
+    #[test]
+    fn a_pull_request_keeps_its_name_and_a_run_is_named_by_its_words() {
+        let p = super::pr_item(&json!({ "number": 7, "state": "MERGED", "title": " Limit the API " }));
+        assert_eq!((p.title.as_str(), p.words.as_str()), ("Limit the API", "Merged"));
+        let r = super::run_item(&json!({ "workflow": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success" }));
+        assert_eq!((r.title.as_str(), r.words.as_str()), ("", "ci.yml finished"));
     }
 
     #[test]

@@ -34,6 +34,9 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         Pop::Team | Pop::Also | Pop::Folders => ("plus", 380.0),
         Pop::Goal | Pop::Issue | Pop::Ways => ("plus", 460.0),
         Pop::Plus | Pop::When => ("plus", 330.0),
+        Pop::Aim => ("goal-chip", 520.0),
+        Pop::Helpers => ("helpers-all", 560.0),
+        Pop::Ships => ("ship-0", 560.0),
     };
     let body = match pop {
         Pop::Agent => agents(app, id, l),
@@ -48,6 +51,9 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         Pop::When => whens(app, l),
         Pop::Issue => issues(app, l),
         Pop::Goal => goal(app, id, l),
+        Pop::Aim => id.map_or_else(el, |id| super::work::goal_list(app, id, l)),
+        Pop::Helpers => id.map_or_else(el, |id| super::work::helpers_list(app, id, l)),
+        Pop::Ships => id.map_or_else(el, |id| super::work::ship_list(app, id, l)),
     };
     let menu = col()
         .key("pop")
@@ -68,8 +74,8 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
     if key == "plus" {
         return menu.anchored_fit("box", Side::Top, Align::Start, 6.0).anchored_margin(12.0);
     }
-    // these two stand over the box, so nothing typed comes between them and what they open
-    if matches!(key, "pick-project" | "pick-place") {
+    // these stand over the box, so nothing typed comes between them and what they open
+    if matches!(key, "pick-project" | "pick-place" | "goal-chip" | "helpers-all" | "ship-0") {
         return menu.anchored_fit(key, Side::Top, Align::Start, 6.0).anchored_margin(12.0);
     }
     let goes_along = if super::prompt::with_it(app, l).into_iter().next().is_some() { 40.0 } else { 0.0 };

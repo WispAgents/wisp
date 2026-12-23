@@ -54,6 +54,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A web page or a small app in an answer is as tall covered as it is live, so opening one moves
   nothing, and its buttons sit in a bar that's part of it.
 - Checklists in answers read at a glance: one mark for each state, what's done steps back, and the title says *3 of 7*.
+- The goal, the helpers, and the pull requests and runs over the prompt box open as a list over their word, like the
+  computer does, and the conversation keeps its place.
 - What the agent does while you wait (*Ran 2 commands*) is quieter than what it says to you.
 - A check-in whose time passes while the agent works says *Right after this* instead of a time that's gone.
 - *Point* in Preview leaves the sidebar where it is.

@@ -80,12 +80,10 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
             .child(head.shrink());
     }
     // the feed says it handed work over; how those stand is over the box, in sight wherever you've scrolled to
-    let over: Vec<El> = work::goal(app, id, t, l)
+    let over: Vec<El> = work::helpers(app, id, l)
         .into_iter()
-        .chain(work::helpers(app, id, l))
         .chain(super::ways::same_job(app, t, l))
         .chain(super::ways::overlaps(app, t, l))
-        .chain(work::ship_rest(app, t, l))
         .chain(super::used::nearly(app, id, t, l))
         .chain(super::preview::asks(app, id, l))
         .chain(super::preview::notes(app, l))
