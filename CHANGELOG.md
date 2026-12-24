@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Every picture you open can be zoomed, and stays sharp.** On a computer: − and + under it, ⌘+ and ⌘− (or just + and −, 0 to
+  see all of it), the mouse's wheel, a pinch or a double click; two fingers or a drag move it about. On a phone and in its
+  browser: pinch or double tap. Zoom was there with a pinch or a double click only, and ⌘+ made the app's words larger behind
+  the picture. A long screenshot goes to its real size and more, where it stopped at four times a sliver. An opened picture
+  is drawn from the full one as soon as it's read; it could stay the small blurred copy until you touched something. One you
+  open in Review is the full one too.
 - **The prompt box can be yours too** (ADR-0237). Ask for square corners, no shadow, one line or six, larger letters, or hints in
   your language, and every prompt box has them. A plugin can also add its own button beside the agent and the mode: one that puts
   your checklist in, or counts your words. Reading what you typed is a permission the card says in plain words, and works only
