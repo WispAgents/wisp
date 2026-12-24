@@ -13,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **`wisp tui` looks and works like the app** (ADR-0233). It opens on Home: what needs you, each question answered with a number
+  without opening its task, then what works, waits and finished. Tasks sit under their project in the sidebar, a line each. The
+  box says which agent, model and computer it goes to, and the keys that work where you are are under it. Every key you know
+  still does what it did; `g o` is Home and `L` saves a task for later. A task that runs no longer keeps the TUI drawing
+  60 times a second.
 - **Settings has a page for Secrets and one for Sandboxes.** Secrets stood at the foot of Connectors and sandboxes at the
   end of Computers. A sandbox now has its task's whole name and opens it, and the page says how many of yours are in use.
 - **A task's helpers: who needs you, then who works, then the rest, the newest first.** The Activity panel had the oldest
@@ -41,6 +46,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   shows *Signed out* with *Sign in* (Claude, Codex, Cursor, Grok and Antigravity), and so does the box you type in.
 - **Grok and Cursor turns that failed signed out offer *Sign in*,** which then runs them again. So does *Sign in* on the
   list in the app: it signed you in and left the turn failed.
+- **Antigravity says what to do when it can't write to its folder.** Where the system refuses `~/.gemini` (wisp started
+  inside another app's sandbox, a locked folder), the task ended with Antigravity's log and a stack trace. It now names the
+  folder, why it is refused and the way out.
+- **Grok works again after the Cursor CLI replaces it.** Cursor's CLI installs its own build of Grok (2.x, "unified") as
+  `grok`, and every Grok task then stopped at once with *Grok's background service does not support --agent yet*. wisp now
+  looks at which build it is about to run and starts it the way that build takes. That build can't load wisp's tools for a
+  task yet, so Grok asks its questions at the end of its answer there, and connectors aren't available to it.
 
 ## [1.0.0-alpha.47] - 2026-12-24
 

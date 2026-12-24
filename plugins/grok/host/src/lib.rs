@@ -9,11 +9,11 @@
 mod driver;
 pub mod sessions;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
-use wisp_grok_core::{GrokArgs, GrokParser, agent_definition, args, efforts_of, model_ids};
+use wisp_grok_core::{GrokArgs, GrokParser, NO_TOOLS_RULE, agent_definition, args, efforts_of, is_unified, model_ids};
 use wisp_harness_kit::detect::version_in;
 use wisp_harness_kit::protocol::{FileNote, attachment_note};
 use wisp_harness_kit::{RunPaths, clip};
@@ -54,19 +54,22 @@ fn mode(m: Mode) -> &'static str {
 }
 
 /// grok -p doesn't read stdin, and a prompt in argv is capped on Windows: it goes as a file.
-pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
+pub fn launch(run: &HarnessRun, bin: &str, unified: bool) -> Launch {
     let notes: Vec<FileNote> =
         run.attachments.iter().filter_map(|a| a.path.clone().map(|path| FileNote { path, mime: a.mime.clone(), size: a.size })).collect();
     let mut files =
         vec![LaunchFile { path: "grok-prompt.md".into(), contents: format!("{}{}", run.prompt, attachment_note(&notes, None)) }];
-    let agent = (!run.mcp_servers.is_empty()).then_some("{tmp}/grok-wisp.md");
+    // the unified build refuses `--agent`, its only way to take servers for one run: the turn goes without them
+    let left_out = unified && !run.mcp_servers.is_empty();
+    let agent = (!run.mcp_servers.is_empty() && !unified).then_some("{tmp}/grok-wisp.md");
     if agent.is_some() {
         files.push(LaunchFile { path: "grok-wisp.md".into(), contents: agent_definition(&run.mcp_servers) });
     }
+    let rules = if left_out { format!("{}\n\n{NO_TOOLS_RULE}", run.system_prompt).trim().to_owned() } else { run.system_prompt.clone() };
     let a = GrokArgs {
         prompt_file: "{tmp}/grok-prompt.md",
         mode: mode(run.mode),
-        rules: &run.system_prompt,
+        rules: &rules,
         model: &run.model,
         effort: &run.effort,
         resume_id: run.resume_id.as_deref(),
@@ -133,12 +136,14 @@ pub fn login() -> HarnessLogin {
 pub struct GrokHarness {
     info: HarnessInfo,
     bin: Mutex<Option<String>>,
+    /// the programs last seen to be Grok's unified build ([`is_unified`]): a declared harness can run another than PATH's
+    unified: Mutex<HashSet<String>>,
     login: HarnessLogin,
 }
 
 impl Default for GrokHarness {
     fn default() -> Self {
-        Self { info: info(), bin: Mutex::new(None), login: login() }
+        Self { info: info(), bin: Mutex::new(None), unified: Mutex::default(), login: login() }
     }
 }
 
@@ -200,6 +205,19 @@ impl GrokHarness {
     }
 }
 
+impl GrokHarness {
+    /// What `bin` said of itself (`--version`).
+    fn saw(&self, bin: &str, version_line: &str) {
+        if let Ok(mut u) = self.unified.lock() {
+            if is_unified(version_line) {
+                u.insert(bin.to_owned());
+            } else {
+                u.remove(bin);
+            }
+        }
+    }
+}
+
 impl Harness for GrokHarness {
     fn info(&self) -> &HarnessInfo {
         &self.info
@@ -254,6 +272,7 @@ impl Harness for GrokHarness {
             if let Ok(mut b) = self.bin.lock() {
                 *b = Some(bin.clone());
             }
+            self.saw(&bin, &line);
             let v = version_in(&line);
             let mut found = HarnessFound {
                 available: true,
@@ -291,8 +310,21 @@ impl Harness for GrokHarness {
         })
     }
 
+    /// The Cursor CLI swaps `grok` for the unified build in the background: asked again before each run, so the first
+    /// run after a swap (or after going back) is launched for the build it gets.
+    fn before_launch<'a>(&'a self, sys: &'a dyn HarnessSys, run: &'a HarnessRun) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let bin = run.bin.clone().unwrap_or_else(|| self.bin());
+            if let Some(line) = output(sys, &bin, &["--version"]).await {
+                self.saw(&bin, &line);
+            }
+        })
+    }
+
     fn launch(&self, run: &HarnessRun) -> Result<Launch> {
-        Ok(launch(run, &run.bin.clone().unwrap_or_else(|| self.bin())))
+        let bin = run.bin.clone().unwrap_or_else(|| self.bin());
+        let unified = self.unified.lock().is_ok_and(|u| u.contains(&bin));
+        Ok(launch(run, &bin, unified))
     }
 
     fn driver(&self, run: &HarnessRun) -> Box<dyn RunDriver> {
@@ -380,10 +412,52 @@ mod tests {
         let mut run =
             HarnessRun { prompt: "fix".into(), cwd: "/w".into(), system_prompt: "SYS".into(), mode: Mode::Plan, ..HarnessRun::default() };
         run.mcp_servers.insert("wisp".into(), json!({ "type": "http", "url": "http://x/api/mcp" }));
-        let l = launch(&run, "grok");
+        let l = launch(&run, "grok", false);
         assert_eq!(&l.args[..2], ["--prompt-file", "{tmp}/grok-prompt.md"]);
         assert!(l.args.windows(2).any(|w| w == ["--rules", "SYS"]) && l.args.windows(2).any(|w| w == ["--agent", "{tmp}/grok-wisp.md"]));
         assert_eq!((l.files.len(), l.files[0].contents.as_str()), (2, "fix"));
+    }
+
+    /// Grok 2.x's "unified" build (the Cursor CLI installs it over `grok`) runs headless prompts on its background service,
+    /// which ended every turn wisp launched: "Couldn't start session: Grok's background service does not support --agent
+    /// yet" (2.0.25, reproduced with this argv). Cursor swaps it in the background, so the run after a swap is the one
+    /// that must be right, with no detect in between; and going back gives the servers back.
+    #[tokio::test]
+    async fn the_unified_build_is_launched_without_agent_from_the_first_run_after_a_swap() {
+        const UNIFIED: &str = "grok 2.0.25 (d45bc0d81417, public 1.0.116) [unified]\n";
+        const NATIVE: &str = "grok 1.0.116 (a1b2c3d4e5f6) [stable]\n";
+        let says = |v: &str| {
+            let mut sys = FakeSys::default();
+            sys.out.insert("--version".into(), (0, v.into()));
+            sys
+        };
+        let h = GrokHarness::default();
+        let mut run = HarnessRun { prompt: "fix".into(), cwd: "/w".into(), system_prompt: "SYS".into(), ..HarnessRun::default() };
+        run.mcp_servers.insert("wisp".into(), json!({ "type": "http", "url": "http://x/api/mcp" }));
+
+        h.before_launch(&says(NATIVE), &run).await;
+        assert!(h.launch(&run).unwrap().args.iter().any(|a| a == "--agent"));
+
+        h.before_launch(&says(UNIFIED), &run).await;
+        let l = h.launch(&run).unwrap();
+        assert!(!l.args.iter().any(|a| a == "--agent"), "{:?}", l.args);
+        assert_eq!(l.files.len(), 1, "no agent file, so no token on disk for nothing");
+        let rules = l.args.windows(2).find(|w| w[0] == "--rules").map(|w| w[1].clone()).unwrap();
+        assert!(rules.starts_with("SYS\n") && rules.contains("not available"), "the agent hears its tools aren't there: {rules}");
+
+        // a `--version` that fails says nothing new
+        h.before_launch(&FakeSys::default(), &run).await;
+        assert!(!h.launch(&run).unwrap().args.iter().any(|a| a == "--agent"));
+
+        h.before_launch(&says(NATIVE), &run).await;
+        let back = h.launch(&run).unwrap();
+        assert!(back.args.iter().any(|a| a == "--agent") && back.args.iter().any(|a| a == "SYS"));
+
+        // another Grok beside it (a declared harness's own program) is another build: neither answers for the other
+        let own = HarnessRun { bin: Some("/opt/grok2".into()), ..run.clone() };
+        h.before_launch(&says(UNIFIED), &own).await;
+        assert!(!h.launch(&own).unwrap().args.iter().any(|a| a == "--agent"));
+        assert!(h.launch(&run).unwrap().args.iter().any(|a| a == "--agent"));
     }
 
     /// A computer with only the CLI's answers (`exec` by its arguments), its folders and its files: no real process.

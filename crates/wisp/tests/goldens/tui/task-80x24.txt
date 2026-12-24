@@ -1,24 +1,24 @@
- Add dark mode   running
- api · wisp/dark · codex gpt-5  ○ goal: judging · round 1
- ──────────────────────────────────────────────────────────────────────────────
+  Add dark mode   api / wisp/dark                             Working   s Stop
 
 
+    ✓ Read 1 file  ⋯
+  Reading the theme tokens first.
+    ⠋ Working · 1 action
 
-  › Add dark mode
+  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+    Use the system theme by default?
 
+    1  Yes
+    2  No, dark
 
-   ✓ Read 1 file  ⋯
- Reading the theme tokens first.
-   ⠋ Working · 1 action
+    1-9 choose   i write an answer
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 
- ◆ Use the system theme by default?
-   1 Yes
-   2 No, dark
-   1-9 choose   i write an answer
-
-  1 queued  then add a toggle
-  Alt-↑↓ reorder  Ctrl-S send the first now
- ╭ Follow-up · queued while it runs ──────────────────────────────────────────╮
- │ i write  ? keys                                                            │
- ╰────────────────────────────────────────────────────────────────────────────╯
-  auto   codex · gpt-5                           ● live   ? keys  ^K go  q quit
+    1 queued  then add a toggle
+    Alt-↑↓ reorder   Ctrl-S send the first now
+    ○ goal: judging · round 1
+  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+    Add something for when it finishes this
+    codex gpt-5   This computer   Full auto                          i write
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+    esc tasks   i write   j k steps   d changes   t thread   ? keys

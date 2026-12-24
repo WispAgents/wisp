@@ -1,6 +1,7 @@
-//! The TUI's colours: `@wisp/tokens`, generated into `tokens.rs` by `tools/gen-tui-theme.ts` (dark and light), a
-//! high-contrast variant, and a 256-colour fallback mapped by nearest for terminals without true colour. A test
-//! reads color.json, so the two can't drift apart.
+//! The TUI's colours: the native app's calm palette (`apps/native/src/theme.rs`, ADR-0227 and ADR-0233: neutrals, and a
+//! colour only for a state) over `@wisp/tokens`, generated into `tokens.rs` by `tools/gen-tui-theme.ts`, which still
+//! gives the diffs and the syntax; a high-contrast variant, and a 256-colour fallback mapped by nearest for terminals
+//! without true colour. Tests read color.json and the app's theme, so none of them can drift apart.
 
 use ratatui::style::{Color, Modifier, Style};
 
@@ -13,7 +14,7 @@ pub enum Mode {
     Contrast,
 }
 
-/// The tokens the TUI draws with (names as in color.json).
+/// The colours the TUI draws with (names as in color.json, `sel` aside).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Theme {
     pub mode: Mode,
@@ -22,6 +23,8 @@ pub struct Theme {
     pub rail: Color,
     pub panel: Color,
     pub surface: Color,
+    /// the selected row, on the sidebar as on a card
+    pub sel: Color,
     pub ink: Color,
     pub ink2: Color,
     pub muted: Color,
@@ -55,6 +58,7 @@ impl Theme {
             rail: t.rail,
             panel: t.panel,
             surface: t.surface,
+            sel: t.line,
             ink: t.ink,
             ink2: t.ink_2,
             muted: t.muted,
@@ -79,8 +83,59 @@ impl Theme {
         }
     }
 
-    pub const DARK: Self = Self::from_tokens(Mode::Dark, &crate::tokens::DARK);
-    pub const LIGHT: Self = Self::from_tokens(Mode::Light, &crate::tokens::LIGHT);
+    /// The app's dark: one surface up for what holds something, white for what you act on, colour for a state.
+    pub const DARK: Self = Self {
+        bg: hex(0x11_1111),
+        rail: hex(0x0c_0c0c),
+        bg2: hex(0x1b_1b1b),
+        panel: hex(0x1b_1b1b),
+        surface: hex(0x1b_1b1b),
+        sel: hex(0x26_2626),
+        line: hex(0x26_2626),
+        line2: hex(0x3a_3a3a),
+        ink: hex(0xed_eded),
+        ink2: hex(0xc7_c7c7),
+        muted: hex(0xa0_a0a0),
+        faint: hex(0x7a_7a7a),
+        accent: hex(0xed_eded),
+        accent_ink: hex(0xed_eded),
+        accent_soft: hex(0x3b_3320),
+        on_accent: hex(0x11_1111),
+        warn: hex(0xf0_b35a),
+        info: hex(0x7d_9bff),
+        good: hex(0x5f_c99a),
+        bad: hex(0xf0_8a80),
+        add: hex(0x5f_c99a),
+        del: hex(0xf0_8a80),
+        ..Self::from_tokens(Mode::Dark, &crate::tokens::DARK)
+    };
+
+    /// The app's light.
+    pub const LIGHT: Self = Self {
+        bg: hex(0xff_ffff),
+        rail: hex(0xf7_f7f6),
+        bg2: hex(0xf3_f3f2),
+        panel: hex(0xf3_f3f2),
+        surface: hex(0xf3_f3f2),
+        sel: hex(0xe6_e6e4),
+        line: hex(0xe6_e6e4),
+        line2: hex(0xcf_cfcc),
+        ink: hex(0x1b_1b1b),
+        ink2: hex(0x3d_3d3d),
+        muted: hex(0x66_6666),
+        faint: hex(0x7c_7c7c),
+        accent: hex(0x1b_1b1b),
+        accent_ink: hex(0x1b_1b1b),
+        accent_soft: hex(0xfb_ecc8),
+        on_accent: hex(0xff_ffff),
+        warn: hex(0x8f_5400),
+        info: hex(0x2f_5bea),
+        good: hex(0x14_7a4e),
+        bad: hex(0xbd_3a2c),
+        add: hex(0x14_7a4e),
+        del: hex(0xbd_3a2c),
+        ..Self::from_tokens(Mode::Light, &crate::tokens::LIGHT)
+    };
 
     /// Dark with the text at full strength and the lines lifted: for low vision and bright rooms.
     pub const CONTRAST: Self = Self {
@@ -92,6 +147,10 @@ impl Theme {
         line: hex(0x8a_8a8a),
         line2: hex(0xbd_bdbd),
         bg: hex(0x00_0000),
+        rail: hex(0x00_0000),
+        sel: hex(0x3d_3d3d),
+        accent: hex(0xff_ffff),
+        accent_ink: hex(0xff_ffff),
         ..Self::DARK
     };
 
@@ -113,6 +172,7 @@ impl Theme {
             &mut self.rail,
             &mut self.panel,
             &mut self.surface,
+            &mut self.sel,
             &mut self.accent_soft,
             &mut self.add_bg,
             &mut self.del_bg,
@@ -138,6 +198,17 @@ impl Theme {
         }
         for c in &mut self.tk {
             *c = f(*c);
+        }
+        // the surfaces are a shade apart, which the nearest of 256 loses: the page, the sidebar, a card and the selected
+        // row each get the ramp's next grey (high contrast keeps its black)
+        let greys = match self.mode {
+            Mode::Dark => Some([233, 232, 234, 235]),
+            Mode::Light => Some([231, 255, 255, 254]),
+            Mode::Contrast => None,
+        };
+        if let Some([bg, rail, up, sel]) = greys.map(|x| x.map(Color::Indexed)) {
+            (self.bg, self.rail, self.sel) = (bg, rail, sel);
+            (self.bg2, self.panel, self.surface) = (up, up, up);
         }
         self
     }
@@ -183,6 +254,7 @@ impl Theme {
             *c = Color::Reset;
         }
         self.bg2 = if self.mode == Mode::Light { Color::Gray } else { Color::Black };
+        self.sel = self.bg2;
         self
     }
 
@@ -202,19 +274,18 @@ impl Theme {
         Style::default().fg(self.accent_ink)
     }
     pub fn selected(&self) -> Style {
-        Style::default().bg(self.bg2).fg(self.ink).add_modifier(Modifier::BOLD)
+        Style::default().bg(self.sel).fg(self.ink).add_modifier(Modifier::BOLD)
     }
     pub fn border(&self, focused: bool) -> Style {
         Style::default().fg(if focused { self.accent } else { self.line2 })
     }
-    /// A task state's colour (running, waiting, review, done, error).
+    /// A task state's colour, as the app marks it: it works, it asks, it finished, it failed; a settled one has none.
     pub fn state(&self, state: &str) -> Style {
         Style::default().fg(match state {
-            "running" => self.accent,
+            "running" | "starting" | "queued" => self.info,
             "waiting" | "asking" => self.warn,
-            "review" => self.info,
-            "done" => self.good,
-            "error" => self.bad,
+            "review" => self.good,
+            "error" | "failed" => self.bad,
             _ => self.muted,
         })
     }
@@ -362,6 +433,30 @@ mod tests {
             }
         }
         assert_eq!(Theme::DARK.ink, crate::tokens::DARK.ink);
+    }
+
+    /// The terminal and the app are one look: the palette is the native theme's, dark then light, to the digit.
+    #[test]
+    fn the_palette_is_the_apps() {
+        let app = include_str!("../../../../apps/native/src/theme.rs");
+        let of = |name: &str| -> Vec<Color> {
+            let lead = format!(" {name}: c(\"#");
+            app.split(&lead).skip(1).take(2).map(|x| hex(u32::from_str_radix(&x[..6], 16).unwrap())).collect()
+        };
+        for (name, dark, light) in [
+            ("bg", Theme::DARK.bg, Theme::LIGHT.bg),
+            ("side", Theme::DARK.rail, Theme::LIGHT.rail),
+            ("up", Theme::DARK.bg2, Theme::LIGHT.bg2),
+            ("line", Theme::DARK.line, Theme::LIGHT.line),
+            ("ink", Theme::DARK.ink, Theme::LIGHT.ink),
+            ("mut_", Theme::DARK.muted, Theme::LIGHT.muted),
+            ("ask", Theme::DARK.warn, Theme::LIGHT.warn),
+            ("run", Theme::DARK.info, Theme::LIGHT.info),
+            ("fin", Theme::DARK.good, Theme::LIGHT.good),
+            ("bad", Theme::DARK.bad, Theme::LIGHT.bad),
+        ] {
+            assert_eq!(of(name), [dark, light], "{name}: apps/native/src/theme.rs changed it, so does plugins/tui/api");
+        }
     }
 
     /// Terminal.app shows 24-bit colour as grey: it gets 256 even when the shell sets `COLORTERM=truecolor`;

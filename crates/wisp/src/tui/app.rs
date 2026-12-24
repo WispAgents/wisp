@@ -14,6 +14,38 @@ use super::composer::{Composer, Edit};
 use super::model::{Section, TASK_ORDER, Tasks, Transcript, move_step, move_to_top, reset_order, s};
 use super::palette::{Item, OrderOp, Palette, Pick, Scope};
 
+/// Home's name among the screens ([`App::screen`]): what needs you, works, waits and finished.
+pub const HOME: &str = "home";
+
+/// What a group of the sidebar is under.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Head {
+    /// a section that stands apart from the projects: Pinned, For later, Done (*Settled*) and Archived
+    Section(Section),
+    /// a project's tasks, by its name ("" for the ones in none)
+    Project(String),
+}
+
+impl Head {
+    /// Its heading, in the app's words (a done task is a settled one there).
+    pub fn title(&self) -> String {
+        match self {
+            Self::Section(Section::Done) => "Settled".to_owned(),
+            Self::Section(s) => s.title().to_owned(),
+            Self::Project(p) if p.is_empty() => "No project".to_owned(),
+            Self::Project(p) => p.clone(),
+        }
+    }
+}
+
+/// A heading of the sidebar and the tasks under it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Group {
+    pub head: Head,
+    pub ids: Vec<String>,
+    pub folded: bool,
+}
+
 /// The zone with the focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Zone {
@@ -86,6 +118,14 @@ impl Mode {
             Self::Plan => 0,
             Self::Edits => 1,
             Self::Auto => 2,
+        }
+    }
+    /// The mode in the app's words.
+    pub fn said(self) -> &'static str {
+        match self {
+            Self::Plan => "Plan",
+            Self::Edits => "Ask before commands",
+            Self::Auto => "Full auto",
         }
     }
     fn next(self) -> Self {
@@ -169,6 +209,11 @@ pub enum Then {
     /// `e`'s Mark done or Reopen of this task: refused, its row goes back to what it was (the whole row: the mark
     /// took it out of For later too)
     StateSet(String, Value),
+    /// a task's row changed as if its command had gone through (saved for later, answered from Home): refused, it goes
+    /// back to what the server last said, and this says what didn't happen
+    RowSet(String, &'static str),
+    /// this task's pull requests merging, asked for on Home
+    Merged(String),
     /// manual task order (`runtime.taskOrder`): refused, the list's order goes back to what it was
     OrderSet(Vec<String>),
     /// `machines.list`: the machines the palette's `/machine` offers
@@ -230,8 +275,10 @@ pub struct Hit {
     pub task: ratatui::layout::Rect,
     pub side: ratatui::layout::Rect,
     pub composer: ratatui::layout::Rect,
-    /// a screen row of the sidebar → the task drawn there (each task is two lines)
+    /// a screen row of the sidebar → the task drawn there, or a heading's `§key`, or a place's `§nav:`
     pub rows: BTreeMap<u16, String>,
+    /// a screen row of Home → the task drawn there
+    pub home: BTreeMap<u16, String>,
     /// a screen row of the transcript → the tool step drawn there (a click opens or closes it)
     pub tools: BTreeMap<u16, i64>,
     /// how far the side pane scrolls (its lines less its height), and its height: None when it wasn't drawn
@@ -270,6 +317,10 @@ pub struct App {
     pub composer: Composer,
     /// the composer starts a new task (n), not a follow-up
     pub new_task: bool,
+    /// whose draft the box holds ([`App::draft_key`])
+    draft_of: String,
+    /// tasks whose pull requests are merging
+    pub merging: BTreeSet<String>,
     pub focus: Zone,
     pub side: Option<Side>,
     /// the side pane's scroll: lines from its top, or for the Terminal from its end (0: following its output)
@@ -318,7 +369,7 @@ pub struct App {
     /// the `@` picker's items by kind (crew, machines, stuff, files)
     pub mentions: BTreeMap<String, Vec<Item>>,
     /// follow-ups sent, not yet in the session's queue or a turn: (local id, text)
-    pub sending: Vec<(String, String)>,
+    pub sending: Vec<Sending>,
     /// tasks with a stop on its way
     pub stopping: Vec<String>,
     pub hit: Hit,
@@ -337,6 +388,15 @@ fn next_agent(agents: &[(String, String)], now: &str) -> String {
         Some(i) if i + 1 < agents.len() => agents[i + 1].0.clone(),
         _ => String::new(),
     }
+}
+
+/// A follow-up on its way: refused, it goes back to the box of the task it was written for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sending {
+    local: String,
+    pub task: String,
+    pub text: String,
+    attachments: Vec<String>,
 }
 
 /// A command that never reached wisp (the client's `wisp at …: error sending request for url …`), in plain words;
@@ -376,6 +436,8 @@ impl App {
             open: None,
             composer: Composer::default(),
             new_task: false,
+            draft_of: String::new(),
+            merging: BTreeSet::new(),
             focus: Zone::List,
             side: None,
             side_scroll: 0,
@@ -385,7 +447,7 @@ impl App {
             overlay: None,
             screen: None,
             views: BTreeMap::new(),
-            widths: (34, 56),
+            widths: (36, 56),
             scroll: 0,
             cursor: None,
             search: None,
@@ -428,21 +490,41 @@ impl App {
         format!("local-{}", self.n)
     }
 
-    /// The sidebar's sections as it draws them: each with its tasks (the project's, matching the list search) and
-    /// whether it's folded. A search opens every section, so what it finds shows.
-    pub fn sections(&self) -> Vec<(Section, Vec<String>, bool)> {
+    /// The sidebar as it's drawn: Pinned, then each project's tasks (what needs you first, then what works and what
+    /// waits), For later, and Settled and Archived folded to their heading. The project shown and the list search
+    /// narrow it; a search opens every fold, so what it finds shows.
+    pub fn groups(&self) -> Vec<Group> {
         let q = self.list_query();
-        let mut out: Vec<(Section, Vec<String>, bool)> = Vec::new();
+        let mut out: Vec<Group> = Vec::new();
         for (sec, id, t) in self.tasks.ordered(self.project.as_deref()) {
             if !q.is_empty() && !s(t, "title").to_lowercase().contains(&q) {
                 continue;
             }
-            match out.last_mut() {
-                Some((x, ids, _)) if *x == sec => ids.push(id.clone()),
-                _ => out.push((sec, vec![id.clone()], q.is_empty() && self.folded.contains(&sec))),
+            let head = self.head_of(sec, t);
+            if let Some(x) = out.iter_mut().find(|x| x.head == head) {
+                x.ids.push(id.clone());
+            } else {
+                let folded = q.is_empty() && matches!(head, Head::Section(sec) if self.folded.contains(&sec));
+                out.push(Group { head, ids: vec![id.clone()], folded });
             }
         }
+        let kept = self.tasks.project_order();
+        let place = |h: &Head| match h {
+            Head::Section(Section::Pinned) => (0, false, 0, String::new()),
+            // your own order first, then by name; the tasks in no project last
+            Head::Project(p) => (1, p.is_empty(), kept.iter().position(|x| x == p).unwrap_or(usize::MAX), p.clone()),
+            Head::Section(s) => (2 + usize::from(*s >= Section::Done), false, usize::from(*s == Section::Archived), String::new()),
+        };
+        out.sort_by_cached_key(|g| place(&g.head));
         out
+    }
+
+    /// What a task is listed under: a project by the name you gave it, or its folder's when it's none of yours.
+    fn head_of(&self, sec: Section, t: &Value) -> Head {
+        if !matches!(sec, Section::NeedsYou | Section::Working | Section::Scheduled) {
+            return Head::Section(sec);
+        }
+        Head::Project(self.tasks.project_of(t).map_or_else(|| super::draw::project_label(s(t, "cwd")), |p| p.id.clone()))
     }
 
     fn list_query(&self) -> String {
@@ -454,13 +536,16 @@ impl App {
     pub fn order(&self) -> Vec<String> {
         let mut o = Vec::new();
         let searching = !self.list_query().is_empty();
-        for (sec, ids, folded) in self.sections() {
+        for g in self.groups() {
             // a search opens every section: no heading to stop on
-            if sec.folded_at_first() && !searching {
+            if let Head::Section(sec) = g.head
+                && sec.folded_at_first()
+                && !searching
+            {
                 o.push(sec.key().to_owned());
             }
-            if !folded {
-                o.extend(ids);
+            if !g.folded {
+                o.extend(g.ids);
             }
         }
         o
@@ -492,6 +577,11 @@ impl App {
         self.select(key)
     }
 
+    #[cfg(test)]
+    pub fn go_row_for_test(&mut self, id: &str) {
+        self.go_row(Some(id.to_owned()));
+    }
+
     /// Folds the section open or shut (Enter on its heading, or a click).
     fn fold(&mut self, sec: Section) {
         if !self.folded.remove(&sec) {
@@ -499,26 +589,44 @@ impl App {
         }
     }
 
-    /// The list changed. Nothing selected yet (the first snapshot): the newest task, the top row.
+    /// The list changed. Nothing selected yet (the first snapshot): the top row, of Home when it shows.
     pub fn listed(&mut self, changed: &[String]) -> Vec<Effect> {
         let _ = changed;
         let gone = self.sel.as_ref().is_some_and(|id| !self.tasks.rows.contains_key(id));
         // a new task being written (or one that didn't start, back in the box) keeps the box: selecting would file
         // the draft under another task
         if (self.sel.is_none() && self.head.is_none() && !self.new_task) || gone {
-            let first = self.task_order().first().cloned();
-            return self.go_row(first);
+            let first = self.home_order().into_iter().next().or_else(|| self.task_order().into_iter().next());
+            let was = self.draft_of.clone();
+            let writing = gone && !was.is_empty() && self.focus == Zone::Composer;
+            let fx = self.go_row(first);
+            if writing {
+                // its task went under your fingers: you go on writing, to New task. The next letter is neither a reply
+                // to the task that took its place nor a key on it (`y` allows)
+                self.new_task = true;
+                self.screen = None;
+                self.sync_draft();
+            }
+            if gone && let Some((text, attachments)) = self.composer.take_draft(&was) {
+                self.give_back("", &text, attachments);
+                self.toast("That task is gone. What you wrote is in New task", true);
+            }
+            return fx;
         }
         Vec::new()
+    }
+
+    /// Home's tasks in the order it draws them, while it's the page shown.
+    fn home_order(&self) -> Vec<String> {
+        if self.screen.as_deref() == Some(HOME) { super::home::parts(self).order() } else { Vec::new() }
     }
 
     fn select(&mut self, id: Option<String>) -> Vec<Effect> {
         if id == self.sel {
             return Vec::new();
         }
-        let from = self.sel.clone().unwrap_or_default();
-        self.composer.switch(&from, id.as_deref().unwrap_or_default());
         self.sel.clone_from(&id);
+        self.sync_draft();
         self.open = id.as_deref().map(Transcript::new);
         self.scroll = 0;
         self.side_scroll = 0;
@@ -528,6 +636,35 @@ impl App {
         self.mode_touched = false;
         self.mode = id.as_ref().and_then(|id| self.tasks.rows.get(id)).and_then(|t| Mode::of(s(t, "mode"))).unwrap_or(Mode::Auto);
         vec![Effect::Watch(id)]
+    }
+
+    /// The box starts a task: on New task, on Home (whose cursor is only on a card), and with no task picked. Else it
+    /// writes to the open task.
+    pub fn fresh(&self) -> bool {
+        self.new_task || self.sel.is_none() || self.screen.as_deref() == Some(HOME)
+    }
+
+    /// The box holds the draft of what it writes to: New task's own, or the open task's.
+    fn sync_draft(&mut self) {
+        let of = if self.fresh() { String::new() } else { self.sel.clone().unwrap_or_default() };
+        if of != self.draft_of {
+            self.composer.switch(&self.draft_of, &of);
+            self.draft_of = of;
+        }
+    }
+
+    /// After any input: New task lasts while its box is written in (a key meant for a page never acts under it), and
+    /// the box shows the draft of what it now writes to.
+    fn settle_box(&mut self) {
+        self.new_task &= self.focus == Zone::Composer;
+        self.sync_draft();
+    }
+
+    /// The focus goes to the box, which starts a task where [`App::fresh`] says so.
+    fn write(&mut self) {
+        self.new_task = self.fresh();
+        self.focus = Zone::Composer;
+        self.sync_draft();
     }
 
     /// The open task's row came (its topic): the bar follows its mode, unless the user picked one since.
@@ -553,12 +690,12 @@ impl App {
 
     /// The mode the bar shows: the New task page's, or the open task's.
     pub fn shown_mode(&self) -> Mode {
-        if self.new_task { self.launch_mode } else { self.mode }
+        if self.fresh() { self.launch_mode } else { self.mode }
     }
 
     /// Shift-Tab: the next mode for the new task, or for this task's next reply (warned when it lifts a cap).
     fn cycle_mode(&mut self) {
-        if self.new_task {
+        if self.fresh() {
             self.launch_mode = self.launch_mode.next();
             return;
         }
@@ -609,6 +746,12 @@ impl App {
 
     /// A key.
     pub fn key(&mut self, k: KeyEvent) -> Vec<Effect> {
+        let fx = self.on_key(k);
+        self.settle_box();
+        fx
+    }
+
+    fn on_key(&mut self, k: KeyEvent) -> Vec<Effect> {
         if ctrl(&k, 'c') {
             return vec![Effect::Quit];
         }
@@ -639,7 +782,8 @@ impl App {
         if self.focus == Zone::Composer {
             return self.composer_key(k);
         }
-        if k.code == KeyCode::Tab {
+        // on Home it goes to the sidebar, as Esc does: the keys can't be on one with the other on the screen
+        if k.code == KeyCode::Tab && self.screen.as_deref() != Some(HOME) {
             self.focus = match self.focus {
                 Zone::List => Zone::Task,
                 Zone::Task if self.side.is_some() => Zone::Side,
@@ -670,7 +814,7 @@ impl App {
             _ => {}
         }
         if let Some(v) = self.screen.clone() {
-            return self.view_key(&v, k);
+            return if v == HOME { self.home_key(k) } else { self.view_key(&v, k) };
         }
         match self.focus {
             Zone::List => self.list_key(k),
@@ -833,8 +977,114 @@ impl App {
             self.focus = Zone::List;
             return Vec::new();
         }
+        if c == 'o' {
+            return self.go_home();
+        }
         let Some(v) = self.reg.views.iter().find(|v| v.goto() == Some(c)).map(|v| v.id().to_owned()) else { return Vec::new() };
         self.open_view(&v)
+    }
+
+    /// Home, the cursor on the first task that needs you (or on the one it was on, when Home lists it).
+    pub fn go_home(&mut self) -> Vec<Effect> {
+        self.screen = Some(HOME.to_owned());
+        self.new_task = false;
+        self.focus = Zone::Task;
+        self.search = None;
+        let o = self.home_order();
+        if self.sel.as_ref().is_some_and(|id| o.contains(id)) {
+            return Vec::new();
+        }
+        o.into_iter().next().map_or_else(Vec::new, |id| self.go_row(Some(id)))
+    }
+
+    /// Home: j k move over what it lists, a number answers the question the cursor is on (or merges its pull request),
+    /// Enter opens the task; n, s, e and L as in the sidebar, where Esc goes.
+    fn home_key(&mut self, k: KeyEvent) -> Vec<Effect> {
+        let o = self.home_order();
+        let at = self.sel.as_ref().and_then(|id| o.iter().position(|x| x == id));
+        let to = |i: usize| o.get(i.min(o.len().saturating_sub(1))).cloned();
+        match k.code {
+            KeyCode::Down | KeyCode::Char('j') => to(at.map_or(0, |i| i + 1)).map_or_else(Vec::new, |id| self.go_row(Some(id))),
+            KeyCode::Up | KeyCode::Char('k') => to(at.unwrap_or(0).saturating_sub(1)).map_or_else(Vec::new, |id| self.go_row(Some(id))),
+            KeyCode::Esc | KeyCode::Tab | KeyCode::Char('h') | KeyCode::Left => {
+                self.screen = None;
+                self.focus = Zone::List;
+                Vec::new()
+            }
+            // the box here starts a task: Home has none of its own to reply to
+            KeyCode::Char('n' | 'i') => {
+                self.new_task = true;
+                self.focus = Zone::Composer;
+                Vec::new()
+            }
+            KeyCode::Char('/') => {
+                self.screen = None;
+                self.focus = Zone::List;
+                self.search = Some(String::new());
+                Vec::new()
+            }
+            // the rest is about the task the cursor is on, so there has to be one
+            _ if at.is_none() => Vec::new(),
+            KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right => {
+                self.screen = None;
+                self.focus = Zone::Task;
+                Vec::new()
+            }
+            KeyCode::Char(c @ '1'..='9') => self.home_pick(usize::from(u8::try_from(c).unwrap_or(b'1') - b'1')),
+            KeyCode::Char('s') => self.ask_stop(),
+            KeyCode::Char(c @ ('e' | 'L')) => {
+                let mut fx = if c == 'e' { self.toggle_done() } else { self.toggle_later() };
+                // it left Home: the cursor goes to what took its place
+                let now = self.home_order();
+                if !fx.is_empty() && self.sel.as_ref().is_some_and(|id| !now.contains(id)) && !now.is_empty() {
+                    let next = now.get(at.unwrap_or(0).min(now.len() - 1)).cloned();
+                    fx.extend(self.go_row(next));
+                }
+                fx
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// A number on Home: the answer goes to the question the row carries, by its id, and the card leaves at once.
+    fn home_pick(&mut self, i: usize) -> Vec<Effect> {
+        let Some(id) = self.sel.clone() else { return Vec::new() };
+        let Some(row) = self.tasks.rows.get(&id).cloned() else { return Vec::new() };
+        if let Some(ask) = super::home::ask(&row) {
+            let Some(text) = ask.options.get(i) else { return Vec::new() };
+            if let Some(Value::Object(m)) = self.tasks.rows.get_mut(&id) {
+                m.insert("state".into(), json!("running"));
+                if let Some(Value::Object(e)) = m.get_mut("ext").and_then(|e| e.get_mut("wisp.runtime")) {
+                    e.remove("ask");
+                }
+            }
+            self.toast(format!("Answered: {text}"), false);
+            return vec![Effect::Cmd {
+                id: "runtime.answer".into(),
+                args: json!({ "id": id, "text": text, "askId": ask.id }),
+                then: Then::RowSet(id, "Not answered"),
+            }];
+        }
+        if self.merging.contains(&id) {
+            return Vec::new();
+        }
+        match (super::home::to_merge(&row), i) {
+            (Some(all), 0) => {
+                // ship merges every open one of the task, so the question names them all
+                let how = if all.len() == 1 { "It goes" } else { "Each goes" };
+                let say = format!(
+                    "Merge {}? {how} in as one commit, and the task's worktree is removed unless there's work left in it.",
+                    super::home::numbers(&all)
+                );
+                self.overlay = Some(Overlay::Confirm(say, "ship.merge".into(), json!({ "session": id, "admin": false })));
+            }
+            (Some(_), 1) => {
+                self.screen = None;
+                self.focus = Zone::Task;
+            }
+            _ => {}
+        }
+        Vec::new()
     }
 
     pub fn open_view(&mut self, id: &str) -> Vec<Effect> {
@@ -961,8 +1211,19 @@ impl App {
             }
             KeyCode::Char('s') => self.ask_stop(),
             KeyCode::Char('e') => self.toggle_done(),
+            KeyCode::Char('L') => self.toggle_later(),
             _ => Vec::new(),
         }
+    }
+
+    /// The tasks a move of `id` goes among: the ones under its heading in its section, as they're drawn. A step over one
+    /// in another project would change nothing you see.
+    fn beside(&self, id: &str) -> Vec<String> {
+        let Some(row) = self.tasks.rows.get(id) else { return Vec::new() };
+        let sec = Section::of(row);
+        let head = self.head_of(sec, row);
+        let all = self.tasks.ordered(self.project.as_deref()).into_iter();
+        all.filter(|(s, _, t)| *s == sec && self.head_of(*s, t) == head).map(|(_, x, _)| x.clone()).collect()
     }
 
     /// Reorder the selected task within its orderable section (`Needs you`, `Working`, `Scheduled`, `For later`).
@@ -974,8 +1235,7 @@ impl App {
         if !sec.is_orderable() {
             return Vec::new();
         }
-        let sec_ids: Vec<String> =
-            self.tasks.ordered(self.project.as_deref()).into_iter().filter(|(s, _, _)| *s == sec).map(|(_, tid, _)| tid.clone()).collect();
+        let sec_ids = self.beside(&id);
         let live: BTreeSet<String> =
             self.tasks.ordered(None).into_iter().filter(|(s, _, _)| s.is_orderable()).map(|(_, tid, _)| tid.clone()).collect();
         let before = self.tasks.order.clone();
@@ -1012,7 +1272,29 @@ impl App {
         Vec::new()
     }
 
-    /// `e`: Mark done, or Reopen a done task, as the GUI's `E` (shell-list's toggleDone). The row moves at once (Done
+    /// `L`: Save for later, or back from it, as the app's. Only a task that isn't working can wait: the server keeps the
+    /// mark on a working one too, but its row stays where it is, so the key would seem to do nothing.
+    fn toggle_later(&mut self) -> Vec<Effect> {
+        let Some(id) = self.sel.clone().filter(|id| !id.starts_with("local-")) else { return Vec::new() };
+        let Some(row) = self.tasks.rows.get(&id) else { return Vec::new() };
+        if self.sel_running() || !matches!(s(row, "state"), "review" | "done") {
+            self.toast("Only a finished task can be saved for later", true);
+            return Vec::new();
+        }
+        let on = !super::sections::truthy(row, "forLater");
+        if let Some(Value::Object(m)) = self.tasks.rows.get_mut(&id) {
+            if on {
+                m.insert("forLater".into(), json!({ "at": self.now.max(1) }));
+            } else {
+                m.remove("forLater");
+            }
+        }
+        self.toast(if on { "Saved for later · L brings it back" } else { "Back from later" }, false);
+        let then = Then::RowSet(id.clone(), if on { "Not saved for later" } else { "Not brought back" });
+        vec![Effect::Cmd { id: "runtime.forLater".into(), args: json!({ "id": id, "forLater": on }), then }]
+    }
+
+    /// `e`: Settle, or Reopen a settled task, as the GUI's `E` (shell-list's toggleDone). The row moves at once (Done
     /// takes it out of For later, as the server does) and goes back if the server refuses. A task still working can't
     /// be marked done: it says so and sends nothing.
     fn toggle_done(&mut self) -> Vec<Effect> {
@@ -1028,7 +1310,7 @@ impl App {
             m.insert("state".into(), json!(next));
             m.remove("forLater");
         }
-        self.toast(if next == "done" { "Done · e reopens it" } else { "Reopened" }, false);
+        self.toast(if next == "done" { "Settled · e reopens it" } else { "Reopened" }, false);
         vec![Effect::Cmd { id: "runtime.setState".into(), args: json!({ "id": id, "state": next }), then: Then::StateSet(id, before) }]
     }
 
@@ -1075,7 +1357,8 @@ impl App {
                 let i = usize::from(u8::try_from(c).unwrap_or(b'1') - b'1');
                 let Some(text) = opts.get(i).cloned() else { return Vec::new() };
                 let local = self.local();
-                self.sending.push((local.clone(), text.clone()));
+                let task = self.sel.clone().unwrap_or_default();
+                self.sending.push(Sending { local: local.clone(), task, text: text.clone(), attachments: Vec::new() });
                 let mode = self.mode_touched.then_some(self.mode);
                 vec![Effect::Send { task: self.sel.clone(), text, attachments: Vec::new(), mode, queue: false, local, agent: None }]
             }
@@ -1137,6 +1420,7 @@ impl App {
             }
             KeyCode::Char('s') => self.ask_stop(),
             KeyCode::Char('e') => self.toggle_done(),
+            KeyCode::Char('L') => self.toggle_later(),
             KeyCode::Char('T') => self.reorder_sel(OrderOp::Top),
             KeyCode::Char('U') => self.reorder_sel(OrderOp::Reset),
             // Esc only ever goes back: stopping is `s`, and it asks
@@ -1188,10 +1472,12 @@ impl App {
             KeyCode::Enter => return self.send(),
             // Esc leaves the composer, a turn running or not: stopping is `s` (or /stop), and it asks
             KeyCode::Esc => {
-                self.focus = if self.new_task { Zone::List } else { Zone::Task };
+                // over Home or a view, that page comes back
+                self.focus = if self.new_task && self.screen.is_none() { Zone::List } else { Zone::Task };
                 self.new_task = false;
             }
-            KeyCode::Tab => self.focus = Zone::List,
+            // to the sidebar, so the page over it goes: the keys can't be on one with the other on the screen
+            KeyCode::Tab => (self.focus, self.screen) = (Zone::List, None),
             KeyCode::Backspace => self.composer.backspace(),
             KeyCode::Left => self.composer.left(),
             KeyCode::Right => self.composer.right(),
@@ -1235,6 +1521,11 @@ impl App {
 
     /// Enter in the composer: a new task, a follow-up (queued while a turn runs), or a `/` command.
     fn send(&mut self) -> Vec<Effect> {
+        if !self.fresh() && self.sel.as_ref().is_some_and(|id| id.starts_with("local-")) {
+            // it has no id to send to yet: what's written stays, and is the real one's a moment later
+            self.toast("It's still starting. Send this in a moment", false);
+            return Vec::new();
+        }
         let attachments = self.composer.attachments.clone();
         let text = self.composer.take();
         if text.is_empty() {
@@ -1256,9 +1547,11 @@ impl App {
             let fx = self.select(Some(local.clone()));
             drop(fx);
             self.new_task = false;
+            self.screen = None;
             self.focus = Zone::Task;
         } else {
-            self.sending.push((local.clone(), text.clone()));
+            let task = task.clone().unwrap_or_default();
+            self.sending.push(Sending { local: local.clone(), task, text: text.clone(), attachments: attachments.clone() });
         }
         let queue = self.running();
         let agent = if task.is_none() && !self.launch_agent.is_empty() { Some(self.launch_agent.clone()) } else { None };
@@ -1375,9 +1668,7 @@ impl App {
             && let Some(row) = self.tasks.rows.get(id)
             && Section::of(row).is_orderable()
         {
-            let sec = Section::of(row);
-            let sec_ids: Vec<&String> =
-                self.tasks.ordered(self.project.as_deref()).into_iter().filter(|(s, _, _)| *s == sec).map(|(_, tid, _)| tid).collect();
+            let sec_ids = self.beside(id);
             let pos = sec_ids.iter().position(|x| x.as_str() == id);
             if pos.is_some_and(|i| i > 0) {
                 items.push(Item { label: "Move task to top".into(), kind: "order".into(), pick: Pick::TaskOrder(OrderOp::Top) });
@@ -1390,6 +1681,7 @@ impl App {
                 items.push(Item { label: "Reset task order".into(), kind: "order".into(), pick: Pick::TaskOrder(OrderOp::Reset) });
             }
         }
+        items.push(Item { label: "Home".into(), kind: "view".into(), pick: Pick::View(HOME.into()) });
         items.extend(self.reg.views.iter().map(|v| Item {
             label: v.title().to_owned(),
             kind: "view".into(),
@@ -1471,7 +1763,9 @@ impl App {
 
     /// A machine's name, from its id (as typed until `machines.list` says).
     pub fn machine_name(&self, id: &str) -> String {
-        self.machines.iter().flatten().find(|m| m.id == id).map_or_else(|| id.to_owned(), |m| m.name.clone())
+        let listed = self.machines.iter().flatten().find(|m| m.id == id).map(|m| m.name.clone());
+        let on = || self.machine.as_ref().filter(|m| m.0 == id).map(|m| m.1.clone());
+        listed.or_else(on).unwrap_or_else(|| id.to_owned())
     }
 
     /// The machine task `id` runs on (None: this computer): All computers' row says, else the one the TUI is on.
@@ -1700,7 +1994,13 @@ impl App {
                     if cmd == "runtime.stop" {
                         return self.stop(s(&args, "id").to_owned());
                     }
-                    let then = self.screen.clone().map_or(Then::Nothing, Then::View);
+                    if cmd == "ship.merge" && self.screen.as_deref() == Some(HOME) {
+                        let id = s(&args, "session").to_owned();
+                        self.merging.insert(id.clone());
+                        self.toast("Merging", false);
+                        return vec![Effect::Cmd { id: cmd, args, then: Then::Merged(id) }];
+                    }
+                    let then = self.screen.clone().filter(|v| v != HOME).map_or(Then::Nothing, Then::View);
                     return vec![Effect::Cmd { id: cmd, args, then }];
                 }
                 Vec::new()
@@ -1758,6 +2058,7 @@ impl App {
                 self.focus = Zone::Task;
                 self.select(Some(id))
             }
+            Pick::View(v) if v == HOME => self.go_home(),
             Pick::View(v) => self.open_view(&v),
             Pick::Setting(_) => self.open_view("settings"),
             Pick::Machine(id) => self.move_to_machine(id),
@@ -1777,11 +2078,13 @@ impl App {
             // the command goes before what was written, which stays (set() emptied the draft, its pastes and images)
             Pick::Command(id) => {
                 self.focus = Zone::Composer;
+                self.write();
                 self.composer.prefix(&format!("/{id} "));
                 Vec::new()
             }
             Pick::Insert(text) => {
                 if f == For::Everything {
+                    self.write();
                     self.composer.insert(&text);
                 } else {
                     self.composer.replace_word(lead, &text);
@@ -1795,8 +2098,7 @@ impl App {
     /// A paste (bracketed): into the composer, which collapses a long one.
     pub fn paste(&mut self, text: &str) {
         if self.focus != Zone::Composer {
-            self.new_task = self.sel.is_none();
-            self.focus = Zone::Composer;
+            self.write();
         }
         self.composer.paste(text);
     }
@@ -1821,6 +2123,12 @@ impl App {
     /// The mouse: a click focuses a zone (and picks a row, opens a step), the wheel scrolls, a drag on a border
     /// resizes.
     pub fn mouse(&mut self, m: MouseEvent) -> Vec<Effect> {
+        let fx = self.on_mouse(m);
+        self.settle_box();
+        fx
+    }
+
+    fn on_mouse(&mut self, m: MouseEvent) -> Vec<Effect> {
         let h = self.hit.clone();
         let inside = |r: ratatui::layout::Rect| m.column >= r.x && m.column < r.x + r.width && m.row >= r.y && m.row < r.y + r.height;
         match m.kind {
@@ -1854,6 +2162,10 @@ impl App {
                 self.side_by(3);
                 Vec::new()
             }
+            // New task over a page: there's nothing in it to scroll, and what it covers stays put
+            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp if inside(h.task) && self.new_task => Vec::new(),
+            MouseEventKind::ScrollDown if inside(h.task) && self.screen.as_deref() == Some(HOME) => self.home_key(KeyCode::Down.into()),
+            MouseEventKind::ScrollUp if inside(h.task) && self.screen.as_deref() == Some(HOME) => self.home_key(KeyCode::Up.into()),
             MouseEventKind::ScrollUp if inside(h.task) => {
                 self.scroll = self.scroll.saturating_add(3);
                 Vec::new()
@@ -1866,10 +2178,16 @@ impl App {
             MouseEventKind::ScrollUp if inside(h.list) => self.moved(-1),
             MouseEventKind::Down(MouseButton::Left) => {
                 if inside(h.composer) {
-                    self.focus = Zone::Composer;
+                    self.write();
                 } else if inside(h.list) {
+                    if let Some(to) = h.rows.get(&m.row).and_then(|x| x.strip_prefix(super::rail::NAV)) {
+                        return self.place(to);
+                    }
                     self.focus = Zone::List;
                     if let Some(id) = h.rows.get(&m.row).cloned() {
+                        // from a page, the task clicked shows
+                        self.screen = None;
+                        self.new_task = false;
                         // a click on a heading folds its section open or shut
                         if let Some(sec) = Section::of_key(&id) {
                             self.fold(sec);
@@ -1880,6 +2198,13 @@ impl App {
                     self.focus = Zone::Side;
                 } else if inside(h.task) {
                     self.focus = Zone::Task;
+                    if let Some(id) = h.home.get(&m.row).cloned() {
+                        // a click picks the card; one on the picked opens its task
+                        if self.sel.as_ref() == Some(&id) {
+                            self.screen = None;
+                        }
+                        return self.go_row(Some(id));
+                    }
                     if let Some(seq) = h.tools.get(&m.row).copied()
                         && let Some(t) = self.open.as_mut()
                     {
@@ -1893,7 +2218,20 @@ impl App {
         }
     }
 
-    /// A command answered.
+    /// A click on one of the sidebar's places.
+    fn place(&mut self, to: &str) -> Vec<Effect> {
+        match to {
+            "new" => {
+                self.new_task = true;
+                self.focus = Zone::Composer;
+                Vec::new()
+            }
+            "search" => self.palette(),
+            HOME => self.go_home(),
+            v => self.open_view(v),
+        }
+    }
+
     /// `runtime.agents`: the installed harnesses New task offers.
     fn agents_came(&mut self, v: &Value) {
         self.agents = v
@@ -1917,28 +2255,81 @@ impl App {
         }
     }
 
+    /// `runtime.create` answered: the real task takes the place of the row shown for it, or its prompt comes back.
+    fn created(&mut self, local: &str, text: &str, attachments: Vec<String>, got: std::result::Result<Value, String>) -> Vec<Effect> {
+        self.tasks.rows.remove(local);
+        match got {
+            Ok(v) => {
+                let id = s(&v, "id").to_owned();
+                if !self.tasks.rows.contains_key(&id) {
+                    self.tasks
+                        .rows
+                        .insert(id.clone(), json!({ "id": id, "title": s(&v, "title"), "state": "starting", "updated_at": i64::MAX - 1 }));
+                }
+                // what was written for it meanwhile is its own
+                if let Some((reply, more)) = self.composer.take_draft(local) {
+                    self.composer.keep_for(&id, &reply, more);
+                }
+                if self.draft_of == local {
+                    self.draft_of.clone_from(&id);
+                }
+                // you went to another task since: it starts without taking you, or your keys, away from that one
+                if self.sel.as_ref().is_some_and(|x| x != local) {
+                    return Vec::new();
+                }
+                self.sel = None;
+                self.select(Some(id))
+            }
+            Err(e) => self.not_started(local, text, attachments, &e),
+        }
+    }
+
+    /// What was sent and refused goes back to the box it was written in: at once when it's the one shown and empty, else
+    /// as that task's draft.
+    fn give_back(&mut self, of: &str, text: &str, attachments: Vec<String>) {
+        if self.draft_of != of {
+            self.composer.keep_for(of, text, attachments);
+        } else if self.composer.is_empty() {
+            self.composer.set(text);
+            self.composer.attachments = attachments;
+        } else {
+            // something newer is in it: both stay, the newer one where the cursor is
+            let newer = self.composer.expanded();
+            let had = std::mem::take(&mut self.composer.attachments);
+            let (text, all) = super::composer::joined((text, attachments), (&newer, had));
+            self.composer.set(&text);
+            self.composer.attachments = all;
+        }
+    }
+
     /// A new task that didn't start: the prompt comes back to New task, nothing lost (jumping to another task hid it
-    /// in that task's draft). A box already holding another draft is left alone, and the toast says so.
-    fn not_started(&mut self, local: &str, text: &str, attachments: Vec<String>, e: &str) -> Vec<Effect> {
+    /// in that task's draft). While you write to another task it waits there, with the toast to say so.
+    fn not_started(&mut self, local: &str, text: &str, mut attachments: Vec<String>, e: &str) -> Vec<Effect> {
         let here = self.sel.as_deref() == Some(local);
         if here {
             self.sel = None;
             self.open = None;
             self.mode_touched = false;
+            self.sync_draft();
         }
-        let back = self.composer.is_empty();
-        if back {
-            self.composer.set(text);
-            self.composer.attachments = attachments;
-        }
-        if here || back {
-            self.new_task = true;
+        // a reply already begun on it stays with it, under its prompt
+        let show = here || self.composer.is_empty();
+        if show {
             self.screen = None;
             self.focus = Zone::Composer;
         }
+        let mut whole = text.to_owned();
+        if let Some((reply, more)) = self.composer.take_draft(local) {
+            (whole, attachments) = super::composer::joined((&whole, attachments), (&reply, more));
+        }
+        self.give_back("", &whole, attachments);
+        if show {
+            self.new_task = true;
+            self.sync_draft();
+        }
         let said = match unreachable(e) {
-            Some(plain) if back => plain,
-            Some(_) => format!("Didn't start \"{}\": wisp isn't answering", text.lines().next().unwrap_or_default()),
+            Some(plain) if show => plain,
+            Some(_) => format!("Didn't start \"{}\": wisp isn't answering. It's in New task", text.lines().next().unwrap_or_default()),
             None => format!("Didn't start: {e}"),
         };
         self.toast(said, true);
@@ -2013,10 +2404,18 @@ impl App {
         }
     }
 
+    /// A command answered.
     pub fn done(&mut self, then: Then, got: std::result::Result<Value, String>) -> Vec<Effect> {
+        let fx = self.on_done(then, got);
+        self.settle_box();
+        fx
+    }
+
+    fn on_done(&mut self, then: Then, got: std::result::Result<Value, String>) -> Vec<Effect> {
         match (then, got) {
             // no agents list: New task offers Auto only
-            (Then::Nothing | Then::Answered | Then::StateSet(..) | Then::OrderSet(_), Ok(_)) | (Then::Agents, Err(_)) => {}
+            (Then::Nothing | Then::Answered | Then::StateSet(..) | Then::RowSet(..) | Then::OrderSet(_), Ok(_))
+            | (Then::Agents, Err(_)) => {}
             // an answer refused (the ask changed: the run loop put it in plain words) is said, never sent again
             (Then::Nothing | Then::Catalogue | Then::Mentions(_) | Then::Answered, Err(e)) => self.toast(e, true),
             (Then::Btw(task), got) => self.btw_came(&task, got),
@@ -2058,40 +2457,38 @@ impl App {
                 }
                 self.mentions.insert(kind, items);
             }
-            (Then::Created(local, text, attachments), got) => {
-                self.tasks.rows.remove(&local);
-                match got {
-                    Ok(v) => {
-                        let id = s(&v, "id").to_owned();
-                        if !self.tasks.rows.contains_key(&id) {
-                            self.tasks.rows.insert(
-                                id.clone(),
-                                json!({ "id": id, "title": s(&v, "title"), "state": "starting", "updated_at": i64::MAX - 1 }),
-                            );
-                        }
-                        self.sel = None;
-                        return self.select(Some(id));
-                    }
-                    Err(e) => return self.not_started(&local, &text, attachments, &e),
-                }
-            }
+            (Then::Created(local, text, attachments), got) => return self.created(&local, &text, attachments, got),
             (Then::Sent(local), got) => {
-                let Some(i) = self.sending.iter().position(|(l, _)| *l == local) else { return Vec::new() };
-                let (_, text) = self.sending.remove(i);
+                let Some(i) = self.sending.iter().position(|x| x.local == local) else { return Vec::new() };
+                let Sending { task, text, attachments, .. } = self.sending.remove(i);
                 if let Err(e) = got {
                     // refused: what was written comes back, nothing lost
-                    let back = self.composer.is_empty();
-                    if back {
-                        self.composer.set(&text);
-                    }
-                    let said = unreachable(&e).filter(|_| back).unwrap_or_else(|| format!("Not sent: {e}"));
+                    // a task that went has no box to give it back to
+                    let of = if self.tasks.rows.contains_key(&task) { task } else { String::new() };
+                    self.give_back(&of, &text, attachments);
+                    let said = match unreachable(&e) {
+                        Some(plain) if self.draft_of == of => plain,
+                        Some(_) => "Not sent: wisp isn't answering. It's back in that task's box".to_owned(),
+                        None => format!("Not sent: {e}"),
+                    };
                     self.toast(said, true);
                 }
             }
             (Then::StateSet(id, before), Err(e)) => {
                 let back = s(&before, "state") != "done";
                 self.tasks.rows.insert(id, before);
-                self.toast(format!("{}: {e}", if back { "Not marked done" } else { "Not reopened" }), true);
+                self.toast(format!("{}: {e}", if back { "Not settled" } else { "Not reopened" }), true);
+            }
+            (Then::RowSet(id, what), Err(e)) => {
+                self.tasks.reset(&id);
+                self.toast(format!("{what}: {e}"), true);
+            }
+            (Then::Merged(id), got) => {
+                self.merging.remove(&id);
+                match got {
+                    Ok(_) => self.toast("Merged", false),
+                    Err(e) => self.toast(format!("Not merged: {e}"), true),
+                }
             }
             (Then::OrderSet(before), Err(e)) => {
                 self.tasks.order = before;
