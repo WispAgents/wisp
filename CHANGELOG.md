@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A blog on the site**, starting with [what git worktrees don't isolate](https://trywisp.dev/blog/what-git-worktrees-dont-isolate.html)
+  between coding agents: ports, databases, `git stash`, and a clean merge that was wrong. With commands to try.
 - **A plugin can draw almost anything** (ADR-0234). A look can put a gradient that moves, a picture or a shader under New task,
   every page, the sidebar, the prompt box or its button, and words stay readable on all of them. A plugin can have a section on
   New task and set its title, and can write its page, card or section in plain HTML. Nothing moves while you're in another
