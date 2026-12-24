@@ -161,6 +161,10 @@ pub fn worn(dark: bool, styles: &Value) -> Theme {
     let mut t = Theme::of(dark);
     for p in styles.as_array().into_iter().flatten() {
         if let Some(l) = p.get("look") {
+            // one look's colours were read together: two looks' would mix into words nobody checked, so the last one's stand
+            if l.get(if dark { "dark" } else { "light" }).is_some() {
+                t = Theme::of(dark);
+            }
             look(&mut t, l);
         }
         let Some(all) = p.get("partStyles").and_then(Value::as_object) else { continue };
@@ -176,6 +180,17 @@ impl App {
     /// One was switched, trusted, put in or taken out, here or from another window.
     pub fn plugins_changed(&mut self) {
         self.read_worn();
+        // a card in sight says how it is now
+        for o in self.change.offers.values_mut() {
+            o.0.clear();
+        }
+        if let crate::state::Page::Task(id) = self.page.clone() {
+            let its = self.turns_of(&id).iter().flat_map(|t| &t.blocks).filter(|b| s(b, "type") == "change");
+            let its: std::collections::BTreeSet<String> = its.map(|b| s(b, "plugin").to_owned()).collect();
+            for plugin in its {
+                self.need_offer(&id, &plugin);
+            }
+        }
         if self.page == crate::state::Page::Settings(crate::settings::Part::Plugins) {
             self.ask_plugins();
         }
@@ -193,6 +208,13 @@ impl App {
         let then = Then::new(|a: &mut Self, r: Result<Value, String>| {
             if let Ok(Value::Array(v)) = r {
                 a.change.drawn = v;
+                // what was turned off stops: its page then says so
+                let on: Vec<String> =
+                    ["shell.side", "shell.toolbar"].iter().flat_map(|p| a.pieces_in(p)).map(|u| s(u, "id").to_owned()).collect();
+                if a.page != crate::state::Page::Settings(crate::settings::Part::Plugins) && a.pieces.iter().any(|p| !on.contains(&p.id)) {
+                    a.pieces.clear();
+                    a.change.open = None;
+                }
                 // a page opened by its address comes before what it draws
                 if let crate::state::Page::Piece(id) = &a.page
                     && a.pieces.is_empty()
@@ -225,6 +247,17 @@ mod tests {
     use crate::theme::Theme;
     use rune::Color;
     use serde_json::json;
+
+    #[test]
+    fn two_looks_never_mix_their_colours() {
+        let two = json!([
+            { "plugin": "user.a", "look": { "dark": { "text": "#ffffff" } } },
+            { "plugin": "user.b", "look": { "dark": { "background": "#f4f4f4", "text": "#111111" } } },
+            { "plugin": "user.c", "look": { "dark": { "background": "#101820" } } },
+        ]);
+        let t = worn(true, &two);
+        assert_eq!((t.bg, t.ink), (rune::hex("#101820").unwrap(), Theme::of(true).ink));
+    }
 
     fn pink() -> serde_json::Value {
         json!([{ "plugin": "user.pink", "partStyles": {

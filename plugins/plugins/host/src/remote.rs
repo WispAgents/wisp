@@ -32,22 +32,41 @@ pub async fn list(ctx: &Ctx) -> Result<Vec<RemoteUi>> {
     let on: Vec<String> = ctx.plugins()?.into_iter().filter(|p| p.state != "off" && !p.builtin).map(|p| p.id).collect();
     let mut out = Vec::new();
     for m in ctx.manifests().into_iter().filter(|m| m.id.starts_with("user.") && on.contains(&m.id)) {
-        let dir = home.join("plugins").join(crate::install::slug(&m.id));
+        let dir = crate::kept::home(&home.join("plugins"), &m.id);
         out.extend(drawn(&dir, &m).await);
     }
     Ok(out)
+}
+
+/// A module's text: a file really inside `dir` (a link that leads out of it isn't), and not too large.
+async fn module(dir: &std::path::Path, path: &str) -> Option<String> {
+    let file = wisp_proc::canonical(dir.join(path)).await.ok()?;
+    let inside = file.starts_with(wisp_proc::canonical(dir).await.ok()?);
+    let meta = tokio::fs::metadata(&file).await.ok()?;
+    if !inside || !meta.is_file() || meta.len() > MAX_MODULE {
+        return None;
+    }
+    tokio::fs::read_to_string(&file).await.ok()
+}
+
+/// The modules of the plugin in `dir`, each with its path there.
+pub(crate) async fn modules(dir: &std::path::Path, m: &wisp_kernel::Manifest) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (_, _, _, path) in entries(&m.contributes) {
+        if !out.iter().any(|x| x.0 == path)
+            && let Some(text) = module(dir, &path).await
+        {
+            out.push((path, text));
+        }
+    }
+    out
 }
 
 /// What the plugin in `dir` draws, on or off: a module that isn't there, or is too large, is left out.
 pub async fn drawn(dir: &std::path::Path, m: &wisp_kernel::Manifest) -> Vec<RemoteUi> {
     let mut out = Vec::new();
     for (id, place, title, component) in entries(&m.contributes) {
-        let file = dir.join(&component);
-        match tokio::fs::metadata(&file).await {
-            Ok(meta) if meta.is_file() && meta.len() <= MAX_MODULE => {}
-            _ => continue,
-        }
-        let Ok(module) = tokio::fs::read_to_string(&file).await else { continue };
+        let Some(module) = module(dir, &component).await else { continue };
         let title = if title.is_empty() { m.name.clone().unwrap_or_else(|| m.id.clone()) } else { title };
         out.push(RemoteUi { plugin: m.id.clone(), id, place, title, module });
     }

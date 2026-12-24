@@ -21,19 +21,27 @@ trust as a program that reads your files; and three of the four places a plugin 
    card says is read from the plugin's own folder by `plugins.offer` and put in wisp's words: never the agent's.
 3. **Try it, then keep it.** *Try it* is this window only: its look is worn and its pages open, and what they ask for goes
    through `plugins.try`, which runs only commands that read, that its manifest asks for, and that `wisp_plugin_data` samples
-   too. *Keep it* is `plugins.setEnabled`. Asking for something different in the same task changes the folder; the kept one
-   stays as it was until you keep the new one.
+   too. *Keep it* is `plugins.setEnabled` with the offer's `mark`, a hash of the manifest and the modules: refused if they
+   changed since the card was read. What was kept is copied to `plugins/.kept/<name>` and runs from there, after a restart
+   too, so what the agent writes next runs only once you keep it. `mark: "folder"` (what `wisp plugin enable` sends) runs the
+   folder itself, for someone writing their own. A plugin with a program of its own always runs from its folder, and its
+   card says it runs one.
 4. **A look is values, so it needs no trust.** `contributes.look` sets colours for light and dark, the letters, row height,
    corners, and which places the sidebar shows and in what order. The kernel checks it (`look.rs`): colours are `#rrggbb`, words
    must reach 4.5:1 on every surface, and only places Search still finds can be hidden. `partStyles` stays behind trust.
 5. **The other places are drawn.** `shell.side` is a page with a row in the sidebar, `shell.toolbar` a button on a task that
-   opens a card. A button is told which task it's on (`wisp.on('task', …)`), and a
-   plugin may open a task or an `https` page (`wisp.open`), once, within five seconds of a press in its own UI. An answer
-   block is a template (`contributes.blocks[].view`, a kit descriptor with the block's fields in braces) filled on the server when the answer is read: no code runs, it can't be pressed, and it still shows once the
-   plugin is off. A block never takes the name of one of wisp's own.
+   opens a card. A button is told which task it's on (`wisp.on('task', …)`), and a plugin may open a task or an
+   `https` page (`wisp.open`), once, within five seconds of a press in its own UI. An address can carry what it read, so
+   you see it whole and say yes before it opens. An answer
+   block is a template (`contributes.blocks[].view`, a kit descriptor with the block's fields in braces) filled on the server
+   when the answer is read: no code runs, it can't be pressed, and it still shows once the plugin is off. A block never takes the name of one of wisp's own.
 
 ## Edge cases
 
+- Two looks on at once: each was checked alone, so their colours never mix. The last one's stand for the side they set.
+- A plugin may switch parts of wisp off (`disable`); its card says which, and it can't be the plugins or the settings.
+- More buttons than a task's header has room for: the others are in the task's menu.
+- It breaks while you try it: the card says what's wrong, with *Undo* and *Ask for a fix*.
 - A plugin changed on disk while it's on: its card says the kept one is still on; keeping loads the new one.
 - A look that can't be read: the check refuses it with the pair of colours and their contrast, so the agent fixes it.
 - Turned off while its page is open: the page says so. A folder that's gone: the card says so.

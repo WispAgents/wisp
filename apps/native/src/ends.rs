@@ -551,7 +551,7 @@ impl App {
     }
 
     /// Runs a task's command; its card says so at once, and has its buttons back when that's refused or it comes to rest.
-    fn set_going(&mut self, id: &str, cmd: &str, args: Value) {
+    pub(crate) fn set_going(&mut self, id: &str, cmd: &str, args: Value) {
         self.tries(id);
         let me = id.to_owned();
         self.then(id, cmd, args, move |a, r| {

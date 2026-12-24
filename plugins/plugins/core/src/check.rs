@@ -307,6 +307,14 @@ fn permissions(m: &Manifest, commands: &[CommandInfo], r: &mut Report) {
 }
 
 fn rest(m: &Manifest, r: &mut Report) {
+    for d in m.disable.iter().filter(|d| crate::offer::STAYS_ON.contains(&d.as_str())) {
+        r.problems.push(format!("disable: {d} can't be switched off: wisp needs it to keep its settings and plugins"));
+    }
+    let ui = crate::check::entries(&m.contributes);
+    let long = |t: &str| t.chars().count() > crate::offer::NAME;
+    for t in m.name.iter().map(String::as_str).chain(ui.iter().map(|u| u.2.as_str())).filter(|t| long(t)) {
+        r.problems.push(format!("\"{t}\" is too long for a name: {} characters at most", crate::offer::NAME));
+    }
     if let Some(exec) = m.exec() {
         r.does.push(format!(
             "runs its own process `{}` in its folder, with an emptied environment, every call checked against its permissions",

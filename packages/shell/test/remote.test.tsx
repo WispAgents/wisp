@@ -71,8 +71,7 @@ describe('the untrusted tier’s UI (ADR-0048)', () => {
     expect(readFrame({ t: 'call', id: 1, cmd: 'plugins.list', args: {} })).toEqual({ t: 'call', id: 1, cmd: 'plugins.list', args: {} });
     expect(readFrame({ t: 'call', id: 1, cmd: '../../api/x' })).toBeUndefined();
     expect(readFrame({ t: 'open', to: { task: 'a-1' } })).toEqual({ t: 'open', task: 'a-1' });
-    expect(readFrame({ t: 'open', to: { url: 'https://trywisp.dev' } })).toEqual({ t: 'open', url: 'https://trywisp.dev' });
-    for (const to of [undefined, 'x', { task: '../x' }, { url: 'javascript:alert(1)' }, { url: 'http://a.test' }]) expect(readFrame({ t: 'open', to })).toBeUndefined();
+    for (const to of [undefined, 'x', { task: '../x' }, { url: 'javascript:alert(1)' }, { url: 'https://a.test' }]) expect(readFrame({ t: 'open', to })).toBeUndefined();
     expect(readFrame({ t: 'navigate', to: '/settings' })).toBeUndefined();
     expect(readFrame('ready')).toBeUndefined();
     // only a plugin of yours, only in Settings for now

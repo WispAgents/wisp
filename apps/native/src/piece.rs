@@ -171,6 +171,13 @@ impl App {
         p.post(&json!({ "t": "event", "on": on, "value": value }));
     }
 
+    /// A plugin's link out: an address can carry what the plugin read, so you see it whole before it's opened.
+    pub fn leave_for(&mut self, url: &str) {
+        let to = url.to_owned();
+        self.sheet = Some(crate::desk::Sheet::new("Open this page?", "Open", move |s, _| s.visit = Some(to.clone())).note(url));
+        self.focus = Some("sheet-go");
+    }
+
     pub fn poll_pieces(&mut self) -> bool {
         let mut drew = false;
         for i in 0..self.pieces.len() {
@@ -227,7 +234,7 @@ impl App {
                 });
                 let args = m.get("args").cloned().unwrap_or_else(|| json!({}));
                 if self.pieces[i].trying {
-                    self.link.cmd("plugins.try", json!({ "id": plugin, "cmd": cmd, "args": args }), For::Then(then));
+                    self.on(&self.change.by).cmd("plugins.try", json!({ "id": plugin, "cmd": cmd, "args": args }), For::Then(then));
                 } else {
                     self.link.cmd_as(&plugin, &cmd, args, For::Then(then));
                 }
@@ -237,7 +244,7 @@ impl App {
                 let yours = p.pressed.take().is_some_and(|t| t.elapsed() < SOON);
                 let to = m.get("to").filter(|_| yours).cloned().unwrap_or_default();
                 if let Some(url) = page_of(&to) {
-                    self.visit = Some(url.to_owned());
+                    self.leave_for(url);
                 } else if let Some(id) = self.task(s(&to, "task")).map(|t| s(t, "id").to_owned()) {
                     self.go(Page::Task(id));
                 }

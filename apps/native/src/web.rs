@@ -186,7 +186,8 @@ impl Web {
             }
             None => wry::WebViewBuilder::new()
                 .with_url("tauri://localhost/")
-                .with_navigation_handler(move |to| !own || to.starts_with("tauri://"))
+                // asked for the frame inside too, where a plugin's code runs: that one is written here, not loaded
+                .with_navigation_handler(move |to| !own || to.starts_with("tauri://") || to == "about:srcdoc" || to == "about:blank")
                 .with_initialization_script_for_main_only(SCROLLED, false),
         };
         let view = build

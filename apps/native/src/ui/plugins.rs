@@ -16,22 +16,6 @@ use crate::theme;
 
 const AGAIN: [&str; 1] = ["plugins"];
 
-/// What a permission lets a plugin do, in words.
-fn may(p: &str) -> String {
-    let (ns, rest) = p.split_once(':').unwrap_or((p, ""));
-    let (verb, args) = rest.split_once('{').map_or((rest, ""), |(v, a)| (v, a.trim_end_matches('}')));
-    let what = args.split(',').find_map(|x| x.split_once(':')).map_or(args, |x| x.1).trim();
-    let any = |x: &str, all: &str| if x.is_empty() || x == "*" { all.to_owned() } else { x.to_owned() };
-    match ns {
-        "proc" => format!("run {} on this computer", any(what, "any program")),
-        "net" => format!("reach {}", any(what, "any address")),
-        "fs" if verb == "write" => format!("change files in {}", any(what, "any folder")),
-        "fs" => format!("read files in {}", any(what, "any folder")),
-        _ if matches!(verb, "read" | "list" | "get") => format!("read your {ns}"),
-        _ => format!("{verb} {ns}"),
-    }
-}
-
 /// "wisp.grid-client" as "Grid client".
 fn called(p: &Value) -> String {
     let n = s(p, "name");
@@ -164,9 +148,9 @@ fn builtin(p: &Value, l: &Look) -> El {
 fn yours(p: &Value, l: &Look) -> El {
     let (id, name) = (s(p, "id").to_owned(), called(p));
     let trusted = p.get("trusted") == Some(&Value::Bool(true));
-    let list: Vec<String> =
-        p.get("permissions").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(may).collect();
-    let asks = if list.is_empty() { "It asks for nothing beyond showing itself".to_owned() } else { format!("It may {}", list.join(", ")) };
+    // the words its card had
+    let list: Vec<&str> = p.get("does").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+    let asks = if list.is_empty() { "It does nothing yet".to_owned() } else { list.join(". ") };
     let says = if trusted { "Trusted: it runs with your files, keys and network".to_owned() } else { asks };
     let why = why(p);
     let (a, b, n, n2) = (id.clone(), id.clone(), name.clone(), name.clone());
@@ -225,22 +209,4 @@ pub fn sends(app: &App, l: &Look) -> El {
         ));
     }
     part("What wisp sends", Vec::new(), rows, l)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::may;
-
-    #[test]
-    fn a_permission_is_said_in_words() {
-        let is = [
-            ("proc:exec{bin:gh}", "run gh on this computer"),
-            ("net:connect", "reach any address"),
-            ("fs:write{path:~/notes}", "change files in ~/notes"),
-            ("runtime:read", "read your runtime"),
-        ];
-        for (p, w) in is {
-            assert_eq!(may(p), w);
-        }
-    }
 }

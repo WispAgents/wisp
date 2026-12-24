@@ -5,6 +5,7 @@
 mod agent;
 pub mod change;
 mod install;
+mod kept;
 mod kinds;
 pub mod remote;
 pub mod styles;
@@ -18,7 +19,7 @@ use wisp_plugins_api::{List, PluginRow, SetEnabled};
 /// The plugins that stay on: this one (the switches themselves) and `wisp.settings`, where every setting lives. Off,
 /// All settings read "No setting matches." and every switch failed with a toast, saying nothing of why (audit F setup
 /// F7); so it can't be switched off, as this one can't.
-pub const STAYS_ON: [&str; 2] = ["wisp.plugins", "wisp.settings"];
+pub use wisp_plugins_core::offer::STAYS_ON;
 
 /// Why `id` can't be switched off (None: it can, or it's being switched on).
 pub fn stays_on(id: &str, enabled: bool) -> Option<String> {
@@ -139,6 +140,7 @@ async fn rows(ctx: &Ctx) -> Result<Vec<PluginRow>> {
             r.trusted = Some(a.trusted);
             r.permissions = a.permissions;
             r.name = a.name;
+            r.does = a.does;
         }
         out.push(r);
     }
@@ -169,7 +171,7 @@ impl Plugin for PluginsPlugin {
                 }
                 // a user's plugin known by its folder only (`wisp plugin new`): loaded, so it's listed, on or off (setup
                 // audit F18: one you were writing showed nowhere until you switched it on)
-                install::load_from_its_folder(&ctx, &a.id, a.enabled).await?;
+                install::load_from_its_folder(&ctx, &a.id, a.enabled, a.mark.as_deref()).await?;
                 ctx.set_plugin_enabled(&a.id, a.enabled).await?;
                 // kept so it comes back that way; a store that can't keep it doesn't undo the switch
                 if let Err(e) = crate::kinds::remember(&kind, &call, &a.id, a.enabled).await {

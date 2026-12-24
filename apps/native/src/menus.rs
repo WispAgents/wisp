@@ -110,8 +110,7 @@ impl App {
     /// Everything one task can do, in the same order wherever it's asked for.
     /// The buttons plugins put on a task, where its header has no room for them.
     fn crowded_out(&self, open: bool) -> Vec<&Value> {
-        let no_room = open && (self.narrow.get() || self.panel.tab.is_some());
-        no_room.then(|| self.pieces_in("shell.toolbar")).into_iter().flatten().collect()
+        if open { self.pieces_in("shell.toolbar").skip(self.change.fits.get()).collect() } else { Vec::new() }
     }
 
     pub fn task_menu(&self, id: &str) -> PopupMenu {

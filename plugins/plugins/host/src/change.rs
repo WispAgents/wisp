@@ -16,7 +16,7 @@ use wisp_runtime_api::hooks::BeforeCreate;
 use wisp_runtime_api::model::Session;
 use wisp_runtime_api::points::{BLOCK, BlockType, PROMPT, PromptPart};
 
-use crate::{agent, install, remote};
+use crate::{agent, install, kept, remote};
 
 /// What the agent of such a task is told. The person's own words are the whole prompt.
 const ASK: &str = "# You are changing wisp itself
@@ -148,6 +148,8 @@ pub struct Offered {
     pub id: String,
     pub name: String,
     pub version: String,
+    /// what it is, as one word: *Keep it* sends it back, so what's kept is what was shown
+    pub mark: String,
     /// in wisp's own words, each with what kind of thing it is
     pub does: Vec<offer::Does>,
     /// it's on, as it is in its folder
@@ -214,11 +216,15 @@ pub async fn offer(ctx: &Ctx, id: &str) -> Result<Offered> {
     let files = ui.iter().filter_map(|u| Some((remote::module_path(&component(&m, &u.id)?)?, u.module.clone()))).collect();
     let report = wisp_plugins_core::check::check(&serde_json::to_value(&m).unwrap_or_default(), &files, &agent::all(ctx));
     let on = ctx.plugins()?.iter().any(|p| p.id == m.id && p.state != "off");
-    let newer = on && ctx.manifests().iter().any(|h| h.id == m.id && !install::same(h, &m));
+    let mark = kept::mark(&dir).await.unwrap_or_default();
+    let root = ctx.service::<wisp_kernel::services::Paths>()?.join("plugins");
+    let runs = kept::mark(&kept::home(&root, id)).await.unwrap_or_default();
+    let newer = on && (runs != mark || ctx.manifests().iter().any(|h| h.id == m.id && !install::same(h, &m)));
     Ok(Offered {
         id: m.id.clone(),
         name: m.name.clone().unwrap_or_else(|| m.id.clone()),
         version: m.version.clone(),
+        mark,
         does: offer::does(&m, &agent::all(ctx)),
         on: on && !newer,
         newer,

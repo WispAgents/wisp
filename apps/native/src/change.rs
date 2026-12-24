@@ -28,6 +28,10 @@ pub struct Change {
     pub offers: BTreeMap<String, (String, Option<Result<Value, String>>)>,
     /// the one being tried here
     pub tried: Option<Value>,
+    /// the task whose agent made it: what its pages read is that task's computer's
+    pub by: String,
+    /// how many of the plugins' buttons a task's header had room for: the others are in its menu
+    pub fits: std::cell::Cell<usize>,
     /// being kept or turned off
     pub busy: bool,
     /// the button pressed on a task: what it shows is open
@@ -90,12 +94,14 @@ impl App {
     }
 
     /// Worn by this window alone, until it's kept or undone.
-    pub fn try_change(&mut self, offer: Option<Value>) {
+    pub fn try_change(&mut self, task: &str, offer: Option<Value>) {
+        task.clone_into(&mut self.change.by);
         let left = self.change.tried.take().is_some() && matches!(self.page, Page::Piece(_));
         self.change.tried = offer;
         self.change.open = None;
         if left {
-            self.go(Page::New);
+            // back to where it's offered
+            self.go(if self.task(task).is_some() { Page::Task(task.to_owned()) } else { Page::New });
         }
         self.dress();
     }
@@ -104,6 +110,15 @@ impl App {
     pub fn keep_change(&mut self, task: &str, plugin: &str, on: bool) {
         self.change.busy = true;
         let id = plugin.to_owned();
+        // what's kept is what the card said, and only that
+        let shown = self.change.tried.as_ref().filter(|t| s(t, "id") == id).or_else(|| {
+            let o = self.change.offers.get(&id)?;
+            o.1.as_ref()?.as_ref().ok()
+        });
+        let mut args = json!({ "id": id, "enabled": on });
+        if let Some(m) = shown.map(|o| s(o, "mark")).filter(|m| on && !m.is_empty()) {
+            args["mark"] = json!(m);
+        }
         let then = Then::new(move |a: &mut Self, r: Result<Value, String>| {
             a.change.busy = false;
             match r {
@@ -119,10 +134,26 @@ impl App {
                     a.change.offers.remove(&id);
                     a.read_worn();
                 }
-                Err(e) => a.refused(e),
+                Err(e) => {
+                    a.change.offers.remove(&id);
+                    a.refused(e);
+                }
             }
         });
-        self.on(task).cmd("plugins.setEnabled", json!({ "id": plugin, "enabled": on }), For::Then(then));
+        self.on(task).cmd("plugins.setEnabled", args, For::Then(then));
+    }
+
+    /// Its agent is told what stops it being kept.
+    pub fn fix_change(&mut self, task: &str, wrong: &[String]) {
+        let list = wrong.iter().map(|w| format!("- {w}")).collect::<Vec<_>>().join("\n");
+        let text = format!("The change can't be kept yet. Fix this, then show it again:\n\n{list}");
+        self.set_going(task, "runtime.followUp", json!({ "id": task, "text": text }));
+    }
+
+    /// The task that made what this page or button is from, while it's only tried.
+    #[must_use]
+    pub fn tried_piece(&self, id: &str) -> Option<&Value> {
+        self.change.tried.as_ref().filter(|t| t.get("ui").and_then(Value::as_array).into_iter().flatten().any(|u| s(u, "id") == id))
     }
 
     /// What plugins draw in a place, the tried one's among them, where it'll be once it's kept.
@@ -142,11 +173,7 @@ impl App {
         if !crate::web::APPS {
             return;
         }
-        let trying = self
-            .change
-            .tried
-            .as_ref()
-            .is_some_and(|t| t.get("ui").and_then(Value::as_array).into_iter().flatten().any(|u| s(u, "id") == id));
+        let trying = self.tried_piece(id).is_some();
         let Some(u) = ["shell.side", "shell.toolbar"].iter().find_map(|p| self.pieces_in(p).find(|u| s(u, "id") == id)).cloned() else {
             return;
         };

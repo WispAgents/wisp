@@ -31,6 +31,9 @@ pub struct PluginRow {
     /// a plugin of yours: what it asks for (its manifest's permissions), as Settings shows them. Additive.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub permissions: Vec<String>,
+    /// a plugin of yours: what it does, in plain words, one line each. Additive (ADR-0230).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub does: Vec<String>,
     /// a plugin of yours: its manifest's name ("QA Pink"), where the id is all a built-in has. Additive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -40,6 +43,11 @@ pub struct PluginRow {
 pub struct SetEnabledArgs {
     pub id: String,
     pub enabled: bool,
+    /// a plugin of yours, switched on: the `mark` its offer had (it's kept as it was shown, refused if it changed since),
+    /// or `folder` for whatever its folder holds now. Absent: the one that was kept. Additive (ADR-0230).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub mark: Option<String>,
 }
 
 #[derive(Debug)]

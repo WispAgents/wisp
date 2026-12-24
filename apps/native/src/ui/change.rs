@@ -35,11 +35,15 @@ pub fn card(app: &App, task: &str, b: &Value, c: El, l: &Look) -> El {
     let Some((_, Some(got))) = app.change.offers.get(&id) else {
         return c.child(words("wait", "Reading the change", theme::row(), l.t.mut_));
     };
+    let tried = app.change.tried.as_ref().is_some_and(|t| s(t, "id") == id);
+    let undo = |t: &str| {
+        let t = t.to_owned();
+        button("undo", "Undo", false, l).fill(l.t.hov).on_press(move |a: &mut App| a.try_change(&t, None))
+    };
     let o = match got {
         Ok(o) => o,
-        Err(e) => return c.child(words("gone", e, theme::row(), l.t.mut_).selectable(true)),
+        Err(e) => return broken(c, std::slice::from_ref(e), tried.then(|| undo(task)), task, l),
     };
-    let tried = app.change.tried.as_ref().is_some_and(|t| s(t, "id") == id);
     let on = o.get("on").and_then(Value::as_bool) == Some(true);
     let list = |k: &str| o.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
     let wrong: Vec<String> = list("problems").iter().filter_map(|p| p.as_str().map(str::to_owned)).collect();
@@ -61,29 +65,29 @@ pub fn card(app: &App, task: &str, b: &Value, c: El, l: &Look) -> El {
         .child(words("name", s(o, "name"), theme::head(), l.t.ink))
         .child(col().key("does").w_full().gap(8.0).children(does));
     if !wrong.is_empty() {
-        let say = format!("It can't be kept yet: {}", wrong.join(". "));
-        return c.child(words("wrong", say, theme::row(), l.t.bad).selectable(true));
+        return broken(c, &wrong, tried.then(|| undo(task)), task, l);
     }
     // a page or a button is said better in words: only how it looks is worth a picture
-    if !tried && !on && list("does").iter().any(|d| s(d, "kind") == "look") {
+    if list("does").iter().any(|d| s(d, "kind") == "look") {
         c = c.child(small(app, o, l));
     }
     let said = match (tried, on) {
-        (true, _) => "Trying it in this window",
+        (true, _) => "Trying it, only here",
         (_, true) => "On, on all your devices",
         _ if o.get("newer").and_then(Value::as_bool) == Some(true) => "The one you kept is still on",
         _ => "",
     };
     let act = |key: &str, name: &str, main: bool| button(key, name, main, l);
     let (t1, p1, t2, p2, offer) = (task.to_owned(), id.clone(), task.to_owned(), id, o.clone());
+    let t3 = task.to_owned();
     let keep = act("keep", "Keep it", true).on_press(move |a: &mut App| a.keep_change(&t1, &p1, true));
     let has = o.get("look").is_some_and(Value::is_object) || !list("ui").is_empty();
     let acts: Vec<El> = match (tried, on) {
-        (true, _) => vec![act("undo", "Undo", false).fill(l.t.hov).on_press(|a: &mut App| a.try_change(None)), keep],
+        (true, _) => vec![undo(task), keep],
         (_, true) => vec![act("off", "Turn it off", false).fill(l.t.hov).on_press(move |a: &mut App| a.keep_change(&t2, &p2, false))],
         // what only shows in answers has nothing to try
         _ if !has => vec![keep],
-        _ => vec![act("try", "Try it", false).fill(l.t.hov).on_press(move |a: &mut App| a.try_change(Some(offer.clone()))), keep],
+        _ => vec![act("try", "Try it", false).fill(l.t.hov).on_press(move |a: &mut App| a.try_change(&t3, Some(offer.clone()))), keep],
     };
     let acts = acts.into_iter().map(|b| if app.change.busy { b.opacity(0.5) } else { b });
     let mut foot = row().key("foot").w_full().gap(8.0).center_y().wrap();
@@ -154,27 +158,61 @@ fn elsewhere(l: &Look) -> El {
 pub fn page(app: &App, id: &str, l: &Look) -> El {
     let title = app.pieces_in("shell.side").find(|u| s(u, "id") == id).map(|u| s(u, "title").to_owned());
     let inner = match (&title, app.pieces.iter().find(|p| p.id == id)) {
-        (_, Some(p)) => super::piece::view(app, p, l),
+        (Some(_), Some(p)) => super::piece::view(app, p, l),
         (Some(_), None) if !crate::web::APPS => elsewhere(l),
         (Some(_), None) => super::desk::quiet("One moment", l),
-        (None, None) => words("off", "The plugin that had this page is off", theme::body(), l.t.mut_),
+        (None, _) => words("off", "The plugin that had this page is off", theme::body(), l.t.mut_),
     };
     let name = title.unwrap_or_else(|| "A page of a plugin".to_owned());
-    let c = col().w_full().gap(12.0).child(words("line", name, theme::title(), l.t.ink)).child(inner);
+    let c = col().w_full().gap(12.0).child(words("line", name, theme::title(), l.t.ink)).children(only_here(app, id, l)).child(inner);
     col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(super::column("piece", c, l))
+}
+
+/// Said on a page and a button's card that are only tried, with the way back.
+fn only_here(app: &App, id: &str, l: &Look) -> Option<El> {
+    let o = app.tried_piece(id)?;
+    let (t1, t2, p) = (app.change.by.clone(), app.change.by.clone(), s(o, "id").to_owned());
+    let undo = button("undo-here", "Undo", false, l).on_press(move |a: &mut App| a.try_change(&t1, None));
+    let keep = button("keep-here", "Keep it", true, l).on_press(move |a: &mut App| a.keep_change(&t2, &p, true));
+    let said = text("You're trying it, only here".to_owned()).font(theme::row()).color(l.t.mut_).grow(1.0).min_w(0.0);
+    Some(
+        row().key("only-here").w_full().gap(8.0).center_y().wrap().child(said).child(row().gap(8.0).shrink_by(0.0).child(undo).child(keep)),
+    )
+}
+
+/// A change that can't be read or kept: its agent can be told, and one that's being tried is still undone here.
+fn broken(c: El, wrong: &[String], undo: Option<El>, task: &str, l: &Look) -> El {
+    let (of, list) = (task.to_owned(), wrong.to_vec());
+    let fix = button("fix-change", "Ask for a fix", true, l).on_press(move |a: &mut App| a.fix_change(&of, &list));
+    let acts = row().key("foot").w_full().gap(8.0).justify_end().wrap().children(undo).child(fix);
+    c.w_full()
+        .padding(12.0)
+        .gap(12.0)
+        .radius(theme::round(12.0))
+        .fill(l.t.up)
+        .child(words("wrong", "It isn't ready to keep yet", theme::body(), l.t.ink))
+        .child(words("why", wrong.join("\n"), theme::small(), l.t.mut_).selectable(true))
+        .child(acts)
 }
 
 /// The buttons plugins put on a task: by name where there's room, in its menu on a phone.
 pub fn buttons(app: &App, task: &str, l: &Look) -> Vec<El> {
-    if l.phone || app.panel.tab.is_some() {
-        return Vec::new();
-    }
+    // by name while the task's own title and controls keep their place; the others are in its menu
+    #[allow(clippy::cast_precision_loss)] // letters on a button
+    let wide = |u: &&Value| s(u, "title").chars().count() as f32 * 8.0 + 32.0;
+    let mut left = if l.phone || app.panel.tab.is_some() { 0.0 } else { l.width - l.side - if l.finger { 360.0 } else { 260.0 } - 200.0 };
+    let fits = app.pieces_in("shell.toolbar").take(3).take_while(|u| {
+        left -= wide(u);
+        left >= 0.0
+    });
+    let fits = fits.count();
+    app.change.fits.set(fits);
     let one = |u: &Value| {
         let (id, of) = (s(u, "id").to_owned(), task.to_owned());
         let b = button(&format!("piece-{id}"), s(u, "title"), false, l).expanded(app.change.open.as_deref() == Some(&id));
         b.on_press(move |a: &mut App| a.press_piece(&id, &of))
     };
-    app.pieces_in("shell.toolbar").take(3).map(one).collect()
+    app.pieces_in("shell.toolbar").take(fits).map(one).collect()
 }
 
 /// What the pressed button shows, under the task's header.
@@ -219,7 +257,7 @@ pub fn ideas(l: &Look) -> El {
             .center_y()
             .radius(theme::round(8.0))
             .hover_fill(l.t.up)
-            .child(text(*i).font(theme::row()).color(l.t.mut_).wrap())
+            .child(text(*i).font(theme::row()).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
             .on_press(move |a: &mut App, tx: &mut rune::Tx| {
                 a.write(i);
                 tx.focus("prompt", false);

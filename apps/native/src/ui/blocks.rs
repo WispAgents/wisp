@@ -365,6 +365,11 @@ pub fn note(key: &'static str, body: &str, l: &Look) -> El {
 }
 
 pub fn md(key: &'static str, body: &str, l: &Look) -> El {
+    md_by(key, body, l, App::follow_url)
+}
+
+/// The same, with where its links go.
+pub fn md_by(key: &'static str, body: &str, l: &Look, go: impl Fn(&mut App, &str, &mut rune::Tx) + 'static) -> El {
     Markdown::new(body.to_owned())
         .highlights(crate::seek::marks(body))
         .key(key)
@@ -372,7 +377,7 @@ pub fn md(key: &'static str, body: &str, l: &Look) -> El {
         .scroll_wide(true)
         .wrap_anywhere(true)
         .style(crate::reading(&l.t))
-        .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
+        .on_link_tx(move |s: &mut App, url, tx| go(s, url, tx))
         .build(&crate::kit(&l.t))
         .w_full()
 }

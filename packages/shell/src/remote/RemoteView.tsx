@@ -104,14 +104,13 @@ export function Render(props: { readonly node: Node; readonly fire: Fire }): JSX
 }
 
 /** What the frame says, as the host reads it. */
-export type FromFrame = { t: 'ready' } | { t: 'render'; tree: unknown } | { t: 'call'; id: number; cmd: string; args: unknown } | { t: 'open'; task?: string; url?: string } | { t: 'error'; message: string };
+export type FromFrame = { t: 'ready' } | { t: 'render'; tree: unknown } | { t: 'call'; id: number; cmd: string; args: unknown } | { t: 'open'; task: string } | { t: 'error'; message: string };
 
-/** What a plugin would like opened: one of your tasks, or a page on the web; nothing else. */
+/** What a plugin would like opened: one of your tasks. A web address can carry what it read, so the app shows it whole
+ *  before it opens one; this older page opens none. */
 function opens(to: unknown): FromFrame | undefined {
-  const { task, url } = (to && typeof to === 'object' ? to : {}) as { task?: unknown; url?: unknown };
-  if (typeof task === 'string' && /^[\w-]{1,64}$/.test(task)) return { t: 'open', task };
-  if (typeof url === 'string' && url.length <= 2_000 && url.startsWith('https://')) return { t: 'open', url };
-  return undefined;
+  const { task } = (to && typeof to === 'object' ? to : {}) as { task?: unknown };
+  return typeof task === 'string' && /^[\w-]{1,64}$/.test(task) ? { t: 'open', task } : undefined;
 }
 
 /** How long after a press a plugin may still open what was pressed. */
@@ -164,8 +163,7 @@ export function RemoteView(props: { readonly client: PluginClient; readonly plug
       // only what was just pressed, and once: it can't take anyone anywhere by itself
       const yours = Date.now() - pressed < SOON;
       pressed = 0;
-      if (yours && m.task) location.hash = `#/s/${m.task}`;
-      else if (yours && m.url) window.open(m.url, '_blank', 'noopener');
+      if (yours) location.hash = `#/s/${m.task}`;
     }
     else
       callAs(props.client, props.plugin, m.cmd, m.args).then(
