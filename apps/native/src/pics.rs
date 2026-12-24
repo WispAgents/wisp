@@ -25,7 +25,12 @@ pub struct Pics {
     by: BTreeMap<String, Pic>,
     /// the one to copy as soon as all of it is here
     copy: Option<String>,
+    /// how wide and tall each picture seen is: the next time, its place is right before it's here
+    pub shapes: BTreeMap<String, [u32; 2]>,
 }
+
+/// How many shapes are remembered.
+const SHAPES: usize = 600;
 
 pub enum Pic {
     Coming,
@@ -46,6 +51,20 @@ impl Pics {
             Some(Pic::Here(i)) if i.intrinsic_size().is_some() => Some(i),
             _ => None,
         }
+    }
+
+    /// What's known of a picture's shape.
+    #[must_use]
+    pub fn shape(&self, key: &str) -> Option<[u32; 2]> {
+        self.shapes.get(key).copied()
+    }
+
+    fn shaped(&mut self, key: &str, two: [u32; 2]) {
+        // the ones with the newest task's name sort last: the first to go is the oldest
+        if self.shapes.len() >= SHAPES && !self.shapes.contains_key(key) {
+            self.shapes.pop_first();
+        }
+        self.shapes.insert(key.to_owned(), two);
     }
 
     pub fn clear(&mut self) {
@@ -169,6 +188,12 @@ impl App {
 
     pub fn pic_came(&mut self, key: &str, r: Result<Vec<u8>, String>) {
         // the task was left while it was on its way
+        if !self.pics.by.contains_key(key) {
+            return;
+        }
+        if let Some(two) = r.as_ref().ok().and_then(|b| wisp_runtime_api::shape::shape(b)).filter(|_| !key.starts_with("whole:")) {
+            self.pics.shaped(key, two);
+        }
         let Some(at) = self.pics.by.get_mut(key) else { return };
         let Some(waker) = self.waker.clone() else { return };
         let side = match self.page {

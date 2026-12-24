@@ -661,6 +661,7 @@ impl App {
         self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(kept, "cleans").clone_into(&mut self.cleans);
         self.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        self.pics.shapes = kept.get("shapes").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.page_asks = kept.get("pageAsks").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
         self.nav.w = kept.get("side").and_then(Value::as_i64);

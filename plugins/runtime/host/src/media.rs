@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use wisp_kernel::http::{Request, Response, Route};
 use wisp_kernel::{Result as WireResult, WireError};
 use wisp_runtime_core::doc::{MAX_KEPT_DOC, doc_plan, expand_tilde, is_doc_ext, kept_doc, utf8_prefix};
-use wisp_runtime_core::media::{MediaFile, SNIFF_LEN, content_fits, doc_file, keep_plan, kept, media_file, mime, resolve};
+use wisp_runtime_core::media::{MediaFile, SNIFF_LEN, content_fits, doc_file, keep_plan, kept, media_file, mime, resolve, sized};
 
 use crate::error::{Result, RuntimeError};
 use crate::plugin::{Slot, rt};
@@ -134,6 +134,15 @@ async fn copy_fitting(from: &Path, to: &Path, max: u64) -> bool {
     copied
 }
 
+/// How wide and tall the picture at `p` is, from its first bytes.
+async fn shape_of(p: &Path) -> Option<[u32; 2]> {
+    use tokio::io::AsyncReadExt as _;
+    use wisp_runtime_api::shape::{HEAD, shape};
+    let mut head = Vec::new();
+    tokio::fs::File::open(p).await.ok()?.take(HEAD as u64).read_to_end(&mut head).await.ok()?;
+    shape(&head)
+}
+
 impl Runtime {
     /// v1 `keepImages`: every local picture or video the answer shows is copied into `~/.wisp/shots/<task>/` and its
     /// block names the copy (`source` keeps the original), so it still shows once /tmp is cleared. One that's gone,
@@ -149,6 +158,7 @@ impl Runtime {
             }
             if let Some(b) = blocks.get_mut(k.index) {
                 kept(b, &k);
+                sized(b, shape_of(&k.to).await);
             }
         }
     }

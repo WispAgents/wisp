@@ -598,7 +598,7 @@ impl App {
         // an address given for one run isn't this window's own
         let at =
             if std::env::var_os("WISP_URL").is_some() { kept().get("at").cloned().unwrap_or(Value::Null) } else { json!(self.here.url) };
-        json!({ "at": at, "middle": self.middle(), "dark": self.dark, "spared": self.spared.1, "pageAsks": self.page_asks, "mic": self.mic, "size": self.size, "spells": self.spells, "places": self.spot.places(), "cleans": self.cleans, "shut": self.nav.shut, "side": self.nav.w, "folded": self.folded, "keys": self.keys, "lines": [self.stuff.lines, self.stuff.by_task, self.panel.look.sided, self.panel.look.quiet], "sent": self.past.prompts, "serves": self.here.pid, "open": self.was_on() })
+        json!({ "at": at, "middle": self.middle(), "dark": self.dark, "spared": self.spared.1, "pageAsks": self.page_asks, "mic": self.mic, "size": self.size, "spells": self.spells, "places": self.spot.places(), "cleans": self.cleans, "shut": self.nav.shut, "side": self.nav.w, "folded": self.folded, "keys": self.keys, "lines": [self.stuff.lines, self.stuff.by_task, self.panel.look.sided, self.panel.look.quiet], "sent": self.past.prompts, "shapes": self.pics.shapes, "serves": self.here.pid, "open": self.was_on() })
     }
 }
 

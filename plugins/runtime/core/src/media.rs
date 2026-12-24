@@ -199,6 +199,13 @@ pub fn kept(block: &mut Value, k: &Keep) {
     }
 }
 
+/// The picture's own size on its block (`size: [w, h]`), so its place is right before it has loaded.
+pub fn sized(block: &mut Value, size: Option<[u32; 2]>) {
+    if let (Some(o), Some(size)) = (block.as_object_mut(), size) {
+        o.insert("size".into(), serde_json::json!(size));
+    }
+}
+
 /// v1 `docFile(s, asked)`: a markdown file a `doc` block showed, inside the folder or the path it named.
 pub fn doc_file<'a>(
     dir: &Path,

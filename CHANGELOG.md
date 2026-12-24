@@ -28,6 +28,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Settings on a phone** opens its parts from one list, with the search beside it, instead of a strip of 17 names to push along.
 - **What couldn't be read says so and offers *Try again*.** The crew said "Nobody works for you yet" when its list hadn't come.
 - The wisp mark no longer sits between two settings, above *Updates*.
+- **Pictures don't push the conversation around as they load.** A picture in an answer has its own shape's place from the
+  start, and the ones you send are always as tall: 200 points alone, squares when there are several.
 - A menu in the browser no longer shows a key as "super+f".
 
 ### Fixed

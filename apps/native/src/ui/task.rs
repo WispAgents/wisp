@@ -698,7 +698,7 @@ fn asked(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
                 .gap(8.0)
                 .mt(8.0)
                 .flex_wrap()
-                .children(turn.sent.iter().map(|x| super::pics::sent(app, x, l)))
+                .children(turn.sent.iter().map(|x| super::pics::sent(app, x, turn.sent.len() > 1, l)))
         }))
         // its room is always there, so nothing moves when it shows
         .child(
