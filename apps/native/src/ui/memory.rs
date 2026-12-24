@@ -172,6 +172,7 @@ fn one(app: &App, list: &List, i: usize, x: &str, l: &Look) -> El {
         .gap(12.0)
         .items_start()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.up)
         .child(
             text(x.to_owned())
@@ -259,6 +260,7 @@ fn retro(r: &Value, l: &Look) -> El {
         .gap(16.0)
         .items_start()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.up)
         .child(
             col()

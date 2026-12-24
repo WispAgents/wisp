@@ -220,6 +220,7 @@ fn known(id: &str, i: usize, k: &Value, l: &Look) -> El {
         .mx(-12.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.hov)
         .child(
             col()
@@ -434,6 +435,7 @@ fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
         .gap(12.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.up)
         .child(face(m, 30.0))
         .child(
@@ -478,6 +480,7 @@ fn did(app: &App, x: &Value, whole: i64, l: &Look) -> El {
                 .gap(8.0)
                 .center_y()
                 .radius(theme::round(8.0))
+                .my(1.0)
                 .hover_fill(l.t.up)
                 .child(text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
                 .child(text(super::task::tokens(num(t, "tokens"))).font(theme::row()).color(l.t.mut_))

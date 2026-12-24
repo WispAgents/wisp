@@ -150,6 +150,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .gap(8.0)
                 .center_y()
                 .radius(theme::round(8.0))
+                .my(1.0)
                 .hover_fill(l.t.hov)
                 .child(ic(m.0, 16.0, m.1))
                 .child(text(name(x)).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())

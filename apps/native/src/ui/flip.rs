@@ -32,6 +32,7 @@ pub fn view(app: &App, l: &Look) -> Option<El> {
             .gap(12.0)
             .center_y()
             .radius(theme::round(8.0))
+            .my(1.0)
             .hover_fill(l.t.hov)
             .child(el().size(14.0, 14.0).center().child(dot(t, l)))
             .child(text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())

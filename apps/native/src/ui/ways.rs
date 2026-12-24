@@ -5,7 +5,7 @@ use rune::{El, col, el, row, text};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use super::picker::{foot, head, lines, rule, with_icon};
+use super::picker::{foot, head, lines, rule};
 use super::prompt::option;
 use super::{Look, ic, icon_button, words};
 use crate::icons;
@@ -13,27 +13,10 @@ use crate::link::For;
 use crate::state::{App, Page};
 use crate::theme;
 
-/// The agents that do the same job beside the one in the box.
-pub fn also(app: &App, l: &Look) -> El {
-    let mut rows = vec![head("On the same job, each in its own copy", l)];
-    for a in &app.agents {
-        let logo = crate::logos::of(&a.id, &l.t).unwrap_or((&icons::CREW, l.t.mut_));
-        for (m, name) in &a.models {
-            let (agent, model) = (a.id.clone(), m.clone());
-            // the one in the box is on it already
-            if app.pick.agent == agent && app.pick.model == model {
-                continue;
-            }
-            let on = app.extra.also.iter().any(|x| x.0 == agent && x.1 == model);
-            let label = if m.is_empty() { a.name.clone() } else { format!("{}, {name}", a.name) };
-            rows.push(
-                with_icon(logo, option(&format!("also-{agent}:{m}"), &label, None, on, l))
-                    .on_press(move |s: &mut App| s.also(&agent, &model)),
-            );
-        }
-    }
-    let done = words("also-says", "You compare what they did, and keep one.", theme::small(), l.t.mut_).px(16.0).py(8.0);
-    col().w_full().child(lines(rows)).child(rule(l)).child(done)
+/// What comes of picking more agents for the job in the box.
+pub fn also_says(l: &Look) -> El {
+    let says = "Each works in its own copy. You compare what they did, and keep one.";
+    words("also-says", says, theme::small(), l.t.mut_).px(16.0).py(12.0)
 }
 
 /// What the second of two runs changes.
@@ -326,6 +309,7 @@ fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
         .gap(8.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.hov)
         .hover_group()
         // the whole line, so it can be picked up by its words too
@@ -345,7 +329,7 @@ fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
         )
         // where there's little room the words are what counts: holding it offers this too
         .children((l.width >= 360.0).then(|| {
-            super::desk::act("now", "Send now", l).on_press(move |s: &mut App| {
+            super::desk::act("now", "Send now", l).py(if l.finger { 12.0 } else { 4.0 }).on_press(move |s: &mut App| {
                 s.on(&of).cmd("runtime.queue.sendNow", now.clone(), For::Said("It stops what it's doing and reads this".to_owned()));
             })
         }))
