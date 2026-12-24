@@ -9,8 +9,7 @@
 mod driver;
 pub mod sessions;
 
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
@@ -137,14 +136,14 @@ pub fn login() -> HarnessLogin {
 pub struct GrokHarness {
     info: HarnessInfo,
     bin: Mutex<Option<String>>,
-    /// the CLI last seen is Grok's unified build ([`is_unified`])
-    unified: AtomicBool,
+    /// the programs last seen to be Grok's unified build ([`is_unified`]): a declared harness can run another than PATH's
+    unified: Mutex<HashSet<String>>,
     login: HarnessLogin,
 }
 
 impl Default for GrokHarness {
     fn default() -> Self {
-        Self { info: info(), bin: Mutex::new(None), unified: AtomicBool::new(false), login: login() }
+        Self { info: info(), bin: Mutex::new(None), unified: Mutex::default(), login: login() }
     }
 }
 
@@ -206,6 +205,19 @@ impl GrokHarness {
     }
 }
 
+impl GrokHarness {
+    /// What `bin` said of itself (`--version`).
+    fn saw(&self, bin: &str, version_line: &str) {
+        if let Ok(mut u) = self.unified.lock() {
+            if is_unified(version_line) {
+                u.insert(bin.to_owned());
+            } else {
+                u.remove(bin);
+            }
+        }
+    }
+}
+
 impl Harness for GrokHarness {
     fn info(&self) -> &HarnessInfo {
         &self.info
@@ -255,7 +267,7 @@ impl Harness for GrokHarness {
             if let Ok(mut b) = self.bin.lock() {
                 *b = Some(bin.clone());
             }
-            self.unified.store(is_unified(&line), Ordering::Relaxed);
+            self.saw(&bin, &line);
             let v = version_in(&line);
             let mut found = HarnessFound {
                 available: true,
@@ -299,13 +311,15 @@ impl Harness for GrokHarness {
         Box::pin(async move {
             let bin = run.bin.clone().unwrap_or_else(|| self.bin());
             if let Some(line) = output(sys, &bin, &["--version"]).await {
-                self.unified.store(is_unified(&line), Ordering::Relaxed);
+                self.saw(&bin, &line);
             }
         })
     }
 
     fn launch(&self, run: &HarnessRun) -> Result<Launch> {
-        Ok(launch(run, &run.bin.clone().unwrap_or_else(|| self.bin()), self.unified.load(Ordering::Relaxed)))
+        let bin = run.bin.clone().unwrap_or_else(|| self.bin());
+        let unified = self.unified.lock().is_ok_and(|u| u.contains(&bin));
+        Ok(launch(run, &bin, unified))
     }
 
     fn driver(&self, run: &HarnessRun) -> Box<dyn RunDriver> {
@@ -433,6 +447,12 @@ mod tests {
         h.before_launch(&says(NATIVE), &run).await;
         let back = h.launch(&run).unwrap();
         assert!(back.args.iter().any(|a| a == "--agent") && back.args.iter().any(|a| a == "SYS"));
+
+        // another Grok beside it (a declared harness's own program) is another build: neither answers for the other
+        let own = HarnessRun { bin: Some("/opt/grok2".into()), ..run.clone() };
+        h.before_launch(&says(UNIFIED), &own).await;
+        assert!(!h.launch(&own).unwrap().args.iter().any(|a| a == "--agent"));
+        assert!(h.launch(&run).unwrap().args.iter().any(|a| a == "--agent"));
     }
 
     /// A computer with only the CLI's answers (`exec` by its arguments), its folders and its files: no real process.
