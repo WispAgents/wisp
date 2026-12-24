@@ -23,6 +23,26 @@ fn on(app: &App) -> Option<&str> {
     }
 }
 
+/// What a list is called, for who hears it.
+const fn called(pop: Pop) -> &'static str {
+    match pop {
+        Pop::Agent => "Agent and model",
+        Pop::Mode => "What it may do",
+        Pop::Project => "Project",
+        Pop::Place => "Computer",
+        Pop::Plus => "Add",
+        Pop::Team | Pop::Helpers => "Helpers",
+        Pop::Also => "Several agents",
+        Pop::Ways => "Two ways",
+        Pop::Folders => "Folders",
+        Pop::Recipes => "Recipes",
+        Pop::When => "When",
+        Pop::Issue => "Issues",
+        Pop::Goal | Pop::Aim => "Goal",
+        Pop::Ships => "Pull requests and runs",
+    }
+}
+
 /// The open list, where it belongs.
 pub fn view(app: &App, pop: Pop, l: &Look) -> El {
     let id = on(app);
@@ -31,7 +51,7 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         Pop::Mode => ("pick-mode", 320.0),
         Pop::Project => ("pick-project", 340.0),
         Pop::Place => ("pick-place", 360.0),
-        Pop::Team | Pop::Also | Pop::Folders => ("plus", 380.0),
+        Pop::Team | Pop::Also | Pop::Folders | Pop::Recipes => ("plus", 380.0),
         Pop::Goal | Pop::Issue | Pop::Ways => ("plus", 460.0),
         Pop::Plus | Pop::When => ("plus", 330.0),
         Pop::Aim => ("goal-chip", 520.0),
@@ -48,6 +68,7 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         Pop::Also => super::ways::also(app, l),
         Pop::Ways => super::ways::ways(app, l),
         Pop::Folders => super::ways::folders(app, l),
+        Pop::Recipes => super::autos::kept(app, l),
         Pop::When => whens(app, l),
         Pop::Issue => issues(app, l),
         Pop::Goal => goal(app, id, l),
@@ -58,6 +79,7 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
     let menu = col()
         .key("pop")
         .role("menu")
+        .label(called(pop))
         .w(w.min(l.width - 24.0))
         .radius(theme::round(12.0))
         .fill(l.t.bg)
@@ -119,7 +141,16 @@ pub fn offered(x: &crate::suggest::Suggest, l: &Look) -> El {
 
 /// A list that scrolls when it's long.
 pub fn lines(rows: Vec<El>) -> El {
-    col().key("lines").w_full().shrink().min_h(0.0).max_h(360.0).padding(6.0).scroll(rune::ScrollSpec::default()).children(rows)
+    col()
+        .key("lines")
+        .w_full()
+        .shrink()
+        .min_h(0.0)
+        .max_h(360.0)
+        .padding(6.0)
+        .scroll(rune::ScrollSpec::default())
+        .scroll_edge_fade(24.0)
+        .children(rows)
 }
 
 pub fn head(name: &str, l: &Look) -> El {
@@ -128,7 +159,7 @@ pub fn head(name: &str, l: &Look) -> El {
 
 /// What you type to find something in the list.
 fn search(app: &App, hint: &str, l: &Look) -> El {
-    row().w_full().h(40.0).px(6.0 + 12.0).gap(8.0).center_y().child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
+    row().w_full().h(40.0).px(16.0).gap(8.0).center_y().child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
         text_input(&app.pop_q, theme::row())
             .single_line()
             .key("pop-q")
@@ -191,6 +222,7 @@ impl App {
             }
             Pop::Place => self.read("dests", "sandbox.dest.list", json!({})),
             Pop::Issue => self.read_issues(),
+            Pop::Recipes => self.read_recipes(),
             Pop::Goal if self.extra.goal.is_none() => {
                 let had = id.and_then(|id| self.goal_of(&id));
                 self.extra.judged = had.is_some();
@@ -537,15 +569,7 @@ fn choice(name: &str, key: &'static str, each: Vec<El>, l: &Look) -> El {
 }
 
 fn one_of(key: String, name: String, on: bool, l: &Look) -> El {
-    let b = el()
-        .key(key)
-        .role("radio")
-        .checked(on)
-        .focusable(true)
-        .px(8.0)
-        .h(if l.finger { 40.0 } else { 24.0 })
-        .center()
-        .radius(theme::round(8.0));
+    let b = el().key(key).role("radio").checked(on).focusable(true).px(8.0).h(l.tall(24.0)).center().radius(theme::round(8.0));
     let b = b.child(text(name).font(theme::small_b()).color(if on { l.t.ink } else { l.t.mut_ }).nowrap());
     if on { b.fill(l.t.bg) } else { b }
 }
@@ -608,9 +632,9 @@ pub fn foot(key: &str, i: &'static Icon, name: &str, l: &Look) -> El {
         .role("menuitem")
         .focusable(true)
         .w_full()
-        .h(40.0)
+        .h(l.tall(40.0))
         // where the rows over it start: their own room and the list's
-        .px(6.0 + 12.0)
+        .px(16.0)
         .gap(8.0)
         .center_y()
         .child(ic(i, 16.0, l.t.mut_))
@@ -908,6 +932,11 @@ fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
             .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Team, tx)),
     ];
     if id.is_none() {
+        rows.insert(
+            1,
+            one(&icons::PLAY, "add-recipe", "Run a recipe", "A prompt you keep, with its blanks", false)
+                .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Recipes, tx)),
+        );
         rows.push(
             one(&icons::WIDE, "add-also", "Ask several agents", "Same job, then keep the best", !x.also.is_empty())
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Also, tx)),
@@ -941,7 +970,7 @@ fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Issue, tx)),
         );
     }
-    lines(rows).max_h(520.0)
+    lines(rows).max_h(660.0)
 }
 
 /// A judge as people read it: "Claude Code, Opus, high", or a crew member's name.

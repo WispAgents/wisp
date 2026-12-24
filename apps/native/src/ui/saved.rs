@@ -47,9 +47,11 @@ pub fn offer(app: &App, id: &str, l: &Look) -> Option<El> {
     Some(
         row()
             .key("saved")
+            .w_full()
             .mt(12.0)
             .gap(8.0)
             .center_y()
+            .flex_wrap()
             .child(ic(&icons::BRANCH, 14.0, l.t.mut_))
             .child(text(says).font(theme::small()).color(l.t.mut_).nowrap())
             .child(does),

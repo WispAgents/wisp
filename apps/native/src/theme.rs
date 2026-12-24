@@ -148,6 +148,15 @@ mod tests {
         line.match_indices(&of).filter_map(|(i, _)| line[i + of.len()..].split(')').next()?.parse().ok()).collect()
     }
 
+    /// Whether `.name(6.0 + 12.0)` is there: two numbers put together.
+    fn sum(line: &str, name: &str) -> bool {
+        let of = format!(".{name}(");
+        line.match_indices(&of).any(|(i, _)| {
+            let of = line[i + of.len()..].split(')').next().unwrap_or_default();
+            of.contains(" + ") && of.split(" + ").all(|n| n.parse::<f32>().is_ok())
+        })
+    }
+
     /// `theme::round(8.0)`: the steps a look scales.
     fn rounded(line: &str) -> Vec<f32> {
         line.match_indices("theme::round(").filter_map(|(i, w)| line[i + w.len()..].split(')').next()?.parse().ok()).collect()
@@ -169,7 +178,10 @@ mod tests {
                 let apart = ["gap", "px", "py", "pt", "pb", "pl", "pr", "mt", "mb", "ml", "mr", "mx", "my", "padding"]
                     .iter()
                     .flat_map(|n| each(line, n));
-                let bad = apart.filter(|v| !APART.contains(&v.abs())).count()
+                // `.px(6.0 + 12.0)`: a sum of steps is no step
+                let summed = ["px", "py", "pt", "pb", "pl", "pr"].iter().filter(|n| sum(line, n)).count();
+                let bad = summed
+                    + apart.filter(|v| !APART.contains(&v.abs())).count()
                     + ["h", "min_h"].iter().flat_map(|n| each(line, n)).filter(|v| (20.0..=52.0).contains(v) && !HIGH.contains(v)).count()
                     + each(line, "radius")
                         .into_iter()

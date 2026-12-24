@@ -20,8 +20,10 @@ pub fn view(app: &App, p: Part, l: &Look) -> Vec<El> {
         Part::Memory => super::memory::view(app, l),
         Part::Worktrees => super::trees::view(app, l),
         Part::Computers => super::computers::view(app, l),
+        Part::Sandboxes => super::sandboxes::view(app, l),
         Part::Grid => super::cloud::view(app, l),
         Part::Connectors => super::connect::view(app, l),
+        Part::Secrets => super::secrets::view(app, l),
         Part::Messages => super::messages::view(app, l),
         Part::Plugins => super::plugins::view(app, l),
         Part::Privacy => vec![super::plugins::sends(app, l).mt(12.0)],
@@ -99,8 +101,10 @@ impl App {
                 // looks at the disk again, for what came since: the last look stands until it's back
                 self.act("worktrees.view", json!({}), "", &["trees"]);
             }
+            Part::Sandboxes => self.ask_sandboxes(),
             Part::Grid => self.ask_grid(),
             Part::Connectors => self.ask_connectors(),
+            Part::Secrets => self.ask_secrets(),
             Part::Messages => self.ask_messages(),
             Part::Plugins => self.ask_plugins(),
             Part::Privacy => self.follow("plugin:wisp.telemetry:state", "stats"),
@@ -150,7 +154,7 @@ fn keys(app: &App, l: &Look) -> Vec<El> {
             .role("button")
             .label(format!("{}, {}. Change the key", k.name, if taking { "Press a key".to_owned() } else { shown(now) }))
             .focusable(true)
-            .min_w(38.0)
+            .min_w(l.tall(38.0))
             .h(l.tall(28.0))
             .px(12.0)
             .center()
@@ -284,8 +288,7 @@ fn updates(app: &App, l: &Look) -> Vec<El> {
     let lines = std::iter::once(setting("version", "wisp", &says, update, l))
         .chain(super::settings::line_of(app, "update.updateChannel", l))
         .collect();
-    let whose = super::hand(76.0).mt(40.0);
-    let mut all = vec![whose, part("Updates", Vec::new(), lines, l)];
+    let mut all = vec![part("Updates", Vec::new(), lines, l)];
     // a page shows the wisp it came from, and a phone has its list of computers
     if cfg!(any(desk, test)) {
         all.push(part("The wisp this window shows", Vec::new(), vec![super::here::field(app, l)], l).mb(6.0));

@@ -977,7 +977,7 @@ fn mine(app: &App, k: usize, l: &Look) -> El {
             row()
                 .w_full()
                 .gap(8.0)
-                .child(super::preview::number(u64::try_from(k + 1).unwrap_or(1), l))
+                .child(super::preview::number(u64::try_from(k + 1).unwrap_or(1)))
                 .child(words("words", c.note.clone(), theme::row(), l.t.ink).grow(1.0).min_w(0.0))
                 .child(act("edit", "Edit", l).my(-4.0).group_opacity(l.kept(), 1.0).on_press(edit))
                 .child(
