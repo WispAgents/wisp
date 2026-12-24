@@ -88,9 +88,13 @@ async fn an_approval_nobody_answers_is_denied_and_taken_off_the_task() {
     let call = tokio::spawn(async move { rt.approval(a).await.unwrap() });
     until("its card", || async { open_ask(&r, id.as_str()).await.is_some() }).await;
     let old = open_ask(&r, id.as_str()).await.unwrap();
-    // its wait polls on the kernel's clock
-    until("the wait sleeps", || async { clock.sleepers() > 0 }).await;
-    clock.advance(ASK_TIMEOUT_MS + 1_000);
+    // Its wait is on the kernel's clock and begins a moment after the card shows. Something else asleep on that clock says
+    // nothing about it: moved on once, too early, the wait began after the half hour and never ended (CI 2026-12-24).
+    until("nobody answers", || async {
+        clock.advance(ASK_TIMEOUT_MS + 1_000);
+        call.is_finished()
+    })
+    .await;
     let got = call.await.unwrap();
     assert_eq!(got["behavior"], "deny", "{got}");
     assert!(got["message"].as_str().unwrap().contains("No answer from the user in 30 minutes"), "{got}");
