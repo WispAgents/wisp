@@ -246,7 +246,7 @@ fn an_html_sections_web_view_is_in_its_place_and_never_over_what_opens() {
             settle(&mut rt);
             assert_eq!(right(&rt, "after"), was);
         }
-        // the card of a button is what's open: its own page is drawn, inside it, and the ones under it aren't
+        // the card of a button isn't a menu: its page is whole inside it, and the ones under it have the card cut out of them
         rt.update(|s, _| {
             s.change.drawn.push(json!({ "plugin": "user.a", "id": "user.a.b", "place": "shell.box", "title": "Go", "icon": "clock", "module": "", "html": "<p>hi</p>", "height": 200 }));
             s.dress();
@@ -255,8 +255,31 @@ fn an_html_sections_web_view_is_in_its_place_and_never_over_what_opens() {
         settle(&mut rt);
         let card = twice(place(&rt, "box-card").unwrap());
         let own = rt.state.pieces.iter().find(|p| p.id == "user.a.b").unwrap().web.slot.id();
-        let [d] = rt.native_views() else { panic!("{size:?}: {} pages", rt.native_views().len()) };
-        assert!(d.view_id == own && d.clip.is_none(), "{size:?}: whole, {:?}", d.clip);
-        assert!(d.rect[0] >= card[0] && d.rect[1] >= card[1] && d.rect[0] + d.rect[2] <= card[0] + card[2] && d.rect[1] + d.rect[3] <= card[1] + card[3], "{:?} in {card:?}", d.rect);
+        let mut under = 0;
+        for d in rt.native_views() {
+            let shown = d.clip.unwrap_or(d.rect);
+            if d.view_id == own {
+                assert_eq!((d.clip, d.occluders.len()), (None, 0), "{size:?}: whole");
+                assert!(
+                    shown[0] >= card[0]
+                        && shown[1] >= card[1]
+                        && shown[0] + shown[2] <= card[0] + card[2]
+                        && shown[1] + shown[3] <= card[1] + card[3],
+                    "{shown:?} in {card:?}"
+                );
+                continue;
+            }
+            let (top, end) = (shown[1].max(card[1]), (shown[1] + shown[3]).min(card[1] + card[3]));
+            if end - top > 1.0 {
+                under += 1;
+                let mid = f32::midpoint(top, end);
+                assert!(
+                    d.occluders.iter().any(|o| o.rect[1] <= mid && mid <= o.rect[1] + o.rect[3] && o.rect[2] >= card[2] - 4.0),
+                    "{size:?}: {:?}",
+                    d.occluders
+                );
+            }
+        }
+        assert!(under > 0, "{size:?}: a section lies under the card");
     }
 }

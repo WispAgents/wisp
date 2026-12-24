@@ -202,8 +202,9 @@ fn touching(rt: &Runtime<App>, name: &str, out: &mut Vec<String>) {
             None => return false,
         }
     };
-    let over: Vec<usize> =
-        (0..all.len()).filter(|i| all[*i].role == "dialog" || matches!(all[*i].key.as_deref(), Some("pop" | "offered" | "find" | "box-card"))).collect();
+    let over: Vec<usize> = (0..all.len())
+        .filter(|i| all[*i].role == "dialog" || matches!(all[*i].key.as_deref(), Some("pop" | "offered" | "find" | "box-card")))
+        .collect();
     let each: Vec<usize> = (0..all.len()).filter(|i| lights(&all[*i]) && all[*i].visible[3] > 1.0).collect();
     for (n, &a) in each.iter().enumerate() {
         for &b in &each[n + 1..] {

@@ -51,8 +51,16 @@ A button is told which task its box is for, as `shell.toolbar` is, and nothing e
 - The box is empty, or its cursor was never placed: the words go at the end.
 - You press a button and go to another task: what comes back late is refused, not put in the other box.
 - A page that fights for the keyboard in a browser: it hears nothing, but a letter you type meanwhile may be lost. Switch it off.
+- A menu or Search opens: an HTML page is out of the window until it closes, so it can't lie over one; its place is empty
+  meanwhile. A button's card isn't a menu: it's cut out of the pages under it.
 - The older web page draws neither the shape nor the buttons.
 
 ## Not done
 
 A plugin can't replace the box, move wisp's controls in it, add to its menus' lists, or see that you're typing.
+
+## What it costs
+
+`apps/native/examples/speed.rs`, 5,000 tasks, optimised, four rounds on a Mac with other builds running (load 10 to 12): a key
+typed, to its frame, 1.8 to 2.5 ms at the median in a desktop window as wisp draws the box, and 1.7 to 1.9 ms in one a plugin
+shaped with two buttons in it; on a phone's size 1.4 to 1.9 ms either way. The budget is 4 ms.
