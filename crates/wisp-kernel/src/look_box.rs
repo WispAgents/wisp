@@ -1,4 +1,4 @@
-//! The prompt box as a plugin has it (ADR-0236). `contributes.look.box`: its shape, its spacing and what it says while
+//! The prompt box as a plugin has it (ADR-0237). `contributes.look.box`: its shape, its spacing and what it says while
 //! it's empty, values only. And what a `contributes.ui` entry at `shell.box` says of its button: an icon, a name, and
 //! whether a card opens over the box. The app keeps the rest: what a finger presses stays 44 points, and the box never
 //! takes more room than its page has.

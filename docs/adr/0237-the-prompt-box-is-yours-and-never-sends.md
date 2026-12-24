@@ -1,4 +1,4 @@
-# ADR-0236: a plugin can shape the prompt box and add buttons to it, and never sends
+# ADR-0237: a plugin can shape the prompt box and add buttons to it, and never sends
 
 - Status: accepted (owner, 2026-12-24: "let plugins change the prompt box's shape and spacing, its hint text, and add their own
   button to it")

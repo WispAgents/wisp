@@ -1,4 +1,4 @@
-//! A plugin's button in the prompt box (ADR-0236): what a press starts, and what its code may then do with the box. It
+//! A plugin's button in the prompt box (ADR-0237): what a press starts, and what its code may then do with the box. It
 //! puts words where you are, or reads what's there when it asked to, and both only just after you pressed it. Nothing
 //! here sends, picks an agent or a mode, or hears a key: there's nothing to ask for.
 

@@ -1,4 +1,4 @@
-//! The prompt box as a plugin's look has it (`contributes.look.box`, ADR-0236): its shape, its spacing, the letters you
+//! The prompt box as a plugin's look has it (`contributes.look.box`, ADR-0237): its shape, its spacing, the letters you
 //! type and what it says while it's empty. The kernel checked every value; what isn't one is left as wisp's own here.
 
 use rune::{Color, Family, TextStyle};

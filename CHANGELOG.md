@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **The prompt box can be yours too** (ADR-0236). Ask for square corners, no shadow, one line or six, larger letters, or hints in
+- **The prompt box can be yours too** (ADR-0237). Ask for square corners, no shadow, one line or six, larger letters, or hints in
   your language, and every prompt box has them. A plugin can also add its own button beside the agent and the mode: one that puts
   your checklist in, or counts your words. Reading what you typed is a permission the card says in plain words, and works only
   just after you press. No plugin can press Send, pick an agent or hear your keys.

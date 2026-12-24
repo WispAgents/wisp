@@ -15,7 +15,7 @@ use wisp_protocol::Row;
 
 const OPEN: &str = "t0";
 
-/// What a plugin puts in every prompt box (ADR-0236): one button that opens a card, and one that doesn't.
+/// What a plugin puts in every prompt box (ADR-0237): one button that opens a card, and one that doesn't.
 fn buttons(rt: &mut Runtime<App>) {
     rt.update(|s, _| {
         s.change.drawn = (0..2).map(|n| json!({ "plugin": "user.a", "id": format!("user.a.{n}"), "place": "shell.box", "title": if n == 0 { "Checklist" } else { "Count words" },

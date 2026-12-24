@@ -1,4 +1,4 @@
-//! The prompt box as a plugin has it (ADR-0236): every shape on every page and size keeps what the app holds itself to,
+//! The prompt box as a plugin has it (ADR-0237): every shape on every page and size keeps what the app holds itself to,
 //! menus stand on the box, and a plugin's buttons take only the room that's left.
 
 #![allow(clippy::unwrap_used, clippy::panic)]

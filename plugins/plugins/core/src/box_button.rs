@@ -1,4 +1,4 @@
-//! A plugin's button in the prompt box (ADR-0236), read before it's kept: what its code reaches for in the box and the
+//! A plugin's button in the prompt box (ADR-0237), read before it's kept: what its code reaches for in the box and the
 //! permission reading needs. The app is what holds it to a press: nothing here is a guard.
 
 use std::collections::BTreeMap;

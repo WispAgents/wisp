@@ -125,7 +125,7 @@ fn look_section() -> String {
     )
 }
 
-/// `contributes.look.box` and a button in the box (ADR-0236).
+/// `contributes.look.box` and a button in the box (ADR-0237).
 fn box_section() -> String {
     use wisp_kernel::look_box::{BUTTONS, HINT, LETTERS, LINES, PADDING, PADDINGS, ROUNDEST, SHADOWS, THICKEST, WIDTHS, icons};
     let one = |l: &[&str]| l.iter().map(|x| format!("`{x}`")).collect::<Vec<_>>().join(", ");

@@ -1,4 +1,4 @@
-//! The buttons plugins put in the prompt box, after what it may do (ADR-0236): by name where there's room, then by their
+//! The buttons plugins put in the prompt box, after what it may do (ADR-0237): by name where there's room, then by their
 //! mark, and in the + menu when there's none. And the card one of them opens, over the box it's in.
 
 use rune::{Align, El, IconSource, OwnedIcon, Side, col, el, icon, row, text};
