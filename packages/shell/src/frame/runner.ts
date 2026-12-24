@@ -74,22 +74,15 @@ interface SignInRow {
  *  a harness, its word stands: it knows a key, a provider of its own or another account runs it without that login. */
 export function signedOutOf(harnessRows: readonly SignInRow[], logins: readonly SignInRow[], runtime: readonly HarnessTopicRow[]): ReadonlySet<string> {
   const out = new Set<string>();
+  const settled = new Set(runtime.filter((r) => r.state === 'installed').map((r) => r.id));
   for (const r of runtime) if (r.agent.signedIn === false) out.add(r.id);
-  for (const h of harnessRows) if (h.id && h.signedIn === false) out.add(h.id);
-  for (const r of runtime) if (r.state === 'installed' && r.agent.signedIn !== false) out.delete(r.id);
+  for (const h of harnessRows) if (h.id && h.signedIn === false && !settled.has(h.id)) out.add(h.id);
   for (const l of logins) {
     if (!l.agent || l.account) continue;
-    if (l.signedIn === false && !runtime.some((r) => r.id === l.agent && r.state === 'installed')) out.add(l.agent);
+    if (l.signedIn === false && !settled.has(l.agent)) out.add(l.agent);
     else if (l.signedIn === true) out.delete(l.agent);
   }
   return out;
-}
-
-/** The harness a follow-up goes to when it must sign in first; '' when it's in, or when the last turn's own card
- *  (failed signed out, on that harness) already offers it and runs the turn again. */
-export function signInBefore(agent: string, out: ReadonlySet<string>, last: { readonly agent?: string; readonly ext?: Readonly<Record<string, unknown>> } | undefined): string {
-  const failed = (last?.ext?.['wisp.runtime'] as { readonly authFailed?: boolean } | undefined)?.authFailed === true;
-  return !out.has(agent) || (failed && last?.agent === agent) ? '' : agent;
 }
 
 /** `peer`'s harnesses known signed out (signedOutOf), following wisp.accounts' topic, watched passively. */
