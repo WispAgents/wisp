@@ -80,6 +80,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A picture is never drawn stretched.** One whose shape wasn't known yet filled a guessed place for a moment, then shrank to
+  its own size. It is drawn once its shape is known, and always in it.
 - A task that works with no step to show yet says *Thinking*. It said "Reading your message", long after it had read it.
 - **An agent's own terminal shows in the app.** A task started with `/terminal`, and *Go on in a terminal*, opened a black
   page while the agent waited behind it. While it starts, the page says so.
