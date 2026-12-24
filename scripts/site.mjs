@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { MOVED_GUIDES } from './guides.mjs';
 import { fieldData, fieldVersion, homeBody, homeHead } from './site-home.mjs';
+import { CREW, spiritSvg } from '../docs/assets/field/spirits.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = path.join(ROOT, 'docs');
@@ -258,7 +259,6 @@ const GH_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="current
 const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
 const DL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>';
 const PHONE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>';
-const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const MARK = '<img src="/assets/favicon-48.png" alt="" width="26" height="26" />';
 /** Platform icons for the home download CTA and Get the app dock: single-colour, drawn in currentColor so they follow the theme. */
 const OS_ICON = {
@@ -440,13 +440,19 @@ const NAV = [
   ['Changelog', '/changelog.html', 'opt'],
 ];
 
-function page({ path: p, title, description, crumbs = [], body, schema = [], noindex = false, image = '/assets/og.png', imageAlt = 'Wisp Agents: your coding agents, as code', head = '', type = 'website', main = 'doc', css = '', bodyClass = '' }) {
+/** The type, asked for before the page's own CSS needs it (the home page asks for it itself). It's
+ * `fallback` there: a tenth of a second to arrive, then Arial, sized to take the same room. */
+const FONT = '<link rel="preload" href="/assets/field/archivo.woff2" as="font" type="font/woff2" crossorigin />\n';
+
+function page({ path: p, title, description, crumbs = [], body, schema = [], noindex = false, image = '/assets/og.png', imageAlt = 'Wisp Agents: your coding agents, as code', head = '', type = 'website', main = 'pg', css = '', bodyClass = '' }) {
   const url = `${SITE}${p.replace(/index\.html$/, '')}`;
   const trail = [['Wisp Agents', '/'], ...crumbs];
   const breadcrumb = {
     '@type': 'BreadcrumbList',
     itemListElement: trail.map(([name, at], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${SITE}${at}` })),
   };
+  // a page under another says which; the search engines' breadcrumbs are in every page's data
+  const up = crumbs.at(-2);
   const graph = noindex ? [] : [...(crumbs.length ? [breadcrumb] : []), ...schema];
   return `<!doctype html>
 <html lang="en" data-way="desktop" data-host="mac">
@@ -459,8 +465,8 @@ ${WAY_HEAD}
 ${noindex ? '<meta name="robots" content="noindex" />' : `<link rel="canonical" href="${url}" />
 <meta name="robots" content="index, follow, max-image-preview:large" />`}
 <meta name="color-scheme" content="light dark" />
-<meta name="theme-color" content="#f7f6f3" media="(prefers-color-scheme: light)" />
-<meta name="theme-color" content="#0d0d0f" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#cbe5dd" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#0a2233" media="(prefers-color-scheme: dark)" />
 <meta property="og:type" content="${type}" />
 <meta property="og:locale" content="en_US" />
 <meta property="og:site_name" content="Wisp Agents" />
@@ -482,8 +488,8 @@ ${noindex ? '<meta name="robots" content="noindex" />' : `<link rel="canonical" 
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" sizes="180x180" />
 <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
 <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt" />
-${graph.length ? `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })}</script>\n` : ''}<style>${CSS}${css}</style>
-${head}</head>
+${graph.length ? `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })}</script>\n` : ''}<style>${main ? CSS.replace('font-display:swap', 'font-display:fallback') : CSS}${css}</style>
+${main ? FONT : ''}${head}</head>
 <body${bodyClass ? ` class="${bodyClass}"` : ''}>
 <a class="skip" href="#main">Skip to content</a>
 <header class="nav">
@@ -498,7 +504,7 @@ ${head}</head>
   </div>
 </header>
 <main id="main" class="${main}">
-${crumbs.length ? `<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><ol>${trail.map(([name, at], i) => (i < trail.length - 1 ? `<li><a href="${at}">${esc(name)}</a></li>` : `<li aria-current="page">${esc(name)}</li>`)).join('')}</ol></nav></div>\n` : ''}${body}
+${up ? body.replace('<header class="pg-head">', `<header class="pg-head"><nav class="crumbs" aria-label="Breadcrumb"><a href="${up[1]}">${esc(up[0])}</a></nav>`) : body}
 </main>
 <footer class="foot">
   <div class="wrap foot-in">
@@ -549,13 +555,13 @@ function shot(name, widths, ratio, alt, { sizes = '100vw', eager = false } = {})
 }
 const DESK = [640, 960, 1440, 2160];
 const PHONE = [240, 390, 780];
-const DESK_3 = new Set(['desktop-org', 'desktop-new-task', 'desktop-machines']);
-const deskShot = (name, alt, o) => `<div class="window"><div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>${shot(name, DESK_3.has(name) ? [640, 960, 1440] : DESK, [1440, 900], alt, o)}</div>`;
+const DESK_3 = new Set(['desktop-machines']);
+/** The app's window (its own title bar has room for the three lights); `lights: false` for a page in a browser. */
+const deskShot = (name, alt, { lights = true, ...o } = {}) => `<div class="desk">${lights ? '<span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}${shot(name, DESK_3.has(name) ? [640, 960, 1440] : DESK, [1440, 900], alt, o)}</div>`;
 const phoneShot = (name, alt, o) => `<div class="phone">${shot(name, PHONE, [390, 844], alt, o)}</div>`;
+/** Spirits of the home page's crew, on the edge of what follows. */
+const perch = (...ix) => `<div class="perch" aria-hidden="true">${ix.map((i) => spiritSvg(CREW[i].code)).join('')}</div>`;
 
-const wayShot = (html, phone = false) => `<div class="way-shot${phone ? ' is-phone' : ''}">${html}</div>`;
-/** Where install is shown: wisp is in alpha, and where to say what broke. */
-const ALPHA_NOTE = `<p class="muted small alpha-note">Wisp Agents is in alpha: expect rough edges, and <a href="${REPO}/issues">tell us what breaks</a>.</p>`;
 const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M12 3v12M7 8l5-5 5 5"/></svg>';
 const install = (cmd = 'npx wisp-agents') =>
   `<div class="install"><span class="dollar" aria-hidden="true">$</span><code>${esc(cmd)}</code><button class="copy" type="button" data-copy="${esc(cmd)}" aria-label="Copy command">${COPY_ICON}</button></div>`;
@@ -565,14 +571,16 @@ const install = (cmd = 'npx wisp-agents') =>
  * right one before paint (Desktop app with no pick, Phone app on a phone). */
 const WAYS = [['desktop', 'Desktop app'], ['phone', 'Phone app'], ['tui', 'TUI'], ['cli', 'CLI']];
 let waysN = 0;
-function ways({ desktop, phone, tui, cli, label = '' }) {
+function ways({ desktop, phone, tui, cli }) {
   const n = ++waysN;
   const html = { desktop, phone, tui, cli: `<pre><code>${cli}</code></pre>` };
   const tab = ([k, t]) => `<button type="button" role="tab" id="w${n}-${k}" aria-controls="w${n}-${k}p" data-way-pick="${k}" aria-selected="${k === 'desktop'}"${k === 'desktop' ? '' : ' tabindex="-1"'}>${t}</button>`;
   const panel = ([k]) => `<div class="way" data-k="${k}" role="tabpanel" id="w${n}-${k}p" aria-labelledby="w${n}-${k}">${html[k]}</div>`;
   return `<div class="ways">
-  <div class="ways-tabs" role="tablist" aria-label="Do it from">${WAYS.map(tab).join('')}${label ? `<span class="label">${esc(label)}</span>` : ''}</div>
+  <div class="see" role="tablist" aria-label="Do it from">${WAYS.map(tab).join('')}</div>
+  <div class="ways-all">
   ${WAYS.map(panel).join('\n  ')}
+  </div>
 </div>`;
 }
 // a shell line: the command, then a dim comment
@@ -586,7 +594,7 @@ const FAQ = [
   ['Does my code leave my computer?', 'No. Wisp Agents runs on your machines. Your prompts and code go only to the agents you use, under your own accounts, as they would without Wisp Agents. Wisp Agents sends anonymous usage counts you can turn off, never your code or prompts.'],
   ['Do I need an API key?', 'No. If you already use Claude Code or Codex with a subscription, Wisp Agents uses that same sign-in. API keys work too, for agents that take them.'],
   ['Can I use it from the terminal?', 'Yes. Everything the app does, the CLI does (wisp "fix the flaky test", wisp ls, wisp ship), and wisp tui is a full terminal UI. After a command fails, wisp "check the error above" hands the agent what just happened in that terminal. Your agents can drive Wisp Agents too, through its MCP server.'],
-  ['Is there a phone app?', 'Yes, for iPhone and Android: the iPhone app on TestFlight, the Android app on Google Play. Get it on the Get the app page or from Settings → General in Wisp Agents, and we email you the link. You can also use Wisp Agents from your phone’s browser, from Wisp Agents Cloud or a computer you put on the Grid.'],
+  ['Is there a phone app?', 'Yes, for iPhone and Android: the iPhone app on TestFlight, the Android app on Google Play. Get it on the Get the app page, and we email you the link. You can also use Wisp Agents from your phone’s browser, from Wisp Agents Cloud or a computer you put on the Grid.'],
   ['Does it run on Windows and Linux?', 'Yes. The desktop app runs on macOS, Windows and Linux, and the command line installs with npm on macOS, Windows and Linux, x64 and Arm (Node.js 18 or later).'],
   ['What does “as code” mean here?', 'Your agents, crew, machines, skills, MCP servers and workflows can live as files in your repo’s .wisp/ folder. You review them in a pull request, apply them with wisp apply, and every task the agents ran is kept next to the code it wrote.'],
 ];
@@ -704,85 +712,83 @@ const DOCK_JS = `<script>
 function appPage() {
   waysN = 0;
   const dl = (f, text, cls = 'ghost') => `<a class="btn ${cls}" href="${DL}/${f}" data-dl="${f}">${cls === 'primary big' ? DL_ICON : ''}${text}</a>`;
-  const dock = PLATFORMS.map(([k, label, kind]) => `<button type="button" role="tab" id="tab-${k}" class="tile t-${kind}" data-os-pick="${k}" aria-controls="pane-${kind === 'desk' ? k : kind}" aria-selected="false" tabindex="-1">${OS_ICON[k]}<span>${label}</span></button>`).join('');
+  const dock = PLATFORMS.map(([k, label, kind]) => `<button type="button" role="tab" id="tab-${k}"${kind === 'phone' ? ' class="t-phone"' : ''} data-os-pick="${k}" aria-controls="pane-${kind === 'desk' ? k : kind}" aria-selected="false" tabindex="-1">${OS_ICON[k]}<span>${label}</span></button>`).join('');
   // each platform has its own address to share: trywisp.dev/app.html#android opens Android
   const share = (k, name, cls = '') => `<button type="button" class="sharel${cls}" data-copy="${SITE}/app.html#${k}" aria-label="Copy the link to ${name}">${COPY_ICON}<span>Copy link to ${name}</span></button>`;
   const desk = (k, name, h2, buttons, note) => `<div class="pane" id="pane-${k}" role="tabpanel" aria-labelledby="tab-${k}">
     <div class="pane-text">
-      <p class="eyebrow">Desktop app · ${name}</p>
       <h2>${h2}</h2>
-      <p class="muted">A native window (Tauri, not Electron). Every task, its diff and report, notifications when an agent needs you, and updates that install themselves.</p>
+      <p class="muted">No browser inside: it’s drawn on your graphics card. Every task with its answer and its diff, notifications when an agent needs you, and updates that install themselves.</p>
       <div class="pane-cta">${buttons}</div>
       <p class="small muted">${note}</p>
       ${share(k, name)}
     </div>
-    <div class="pane-shot">${deskShot('desktop-task', 'The Wisp Agents desktop app with a finished task and its report', { sizes: '(max-width: 880px) 92vw, 620px' })}</div>
+    <div class="pane-shot">${k === 'mac' ? perch(1, 4) : ''}${deskShot('native-task', 'The desktop app: a finished task that limits /login, with the project’s other tasks beside it', { sizes: '(max-width: 880px) 92vw, 620px', lights: k === 'mac' })}</div>
   </div>`;
   const body = `
-<div class="wrap get">
-  <header class="get-head" data-where="hero">
-    <p class="eyebrow">Get the app</p>
-    <h1>Pick your screen</h1>
-    <p class="lede">One Wisp Agents, everywhere you work: your computer, your phone, your terminal, your browser. We picked the one you’re on.</p>
+<div class="wrap">
+  <header class="pg-head get-head" data-where="hero">
+    <h1>Get the app</h1>
+    <p class="lede">The same Wisp Agents on your computer, your phone, in your terminal and in your browser.</p>
   </header>
-  <div class="dock" role="tablist" aria-label="Platform">${dock}</div>
+  <div class="see dock" role="tablist" aria-label="Platform">${dock}</div>
   <div class="panes">
-  ${desk('mac', 'macOS', 'Wisp Agents for Mac', `${dl('wisp-mac-arm64.dmg', 'Download for Mac', 'primary big')}${dl('wisp-mac-x64.dmg', 'Intel Mac')}`, `Apple silicon .dmg; Homebrew below. Signed and notarized by Apple: it opens without a warning.`)}
+  ${desk('mac', 'macOS', 'Wisp Agents for macOS', `${dl('wisp-mac-arm64.dmg', 'Download for macOS', 'primary big')}${dl('wisp-mac-x64.dmg', 'Intel Mac')}`, `Apple silicon .dmg; Homebrew below. Signed and notarized by Apple: it opens without a warning.`)}
   ${desk('windows', 'Windows', 'Wisp Agents for Windows', `${dl('wisp-windows-x64-setup.exe', 'Download for Windows', 'primary big')}${dl('wisp-windows-arm64-setup.exe', 'Arm')}`, 'x64 installer. Not signed yet: SmartScreen → <b>More info</b> → <b>Run anyway</b>.')}
   ${desk('linux', 'Linux', 'Wisp Agents for Linux', `${dl('wisp-linux-x64.AppImage', 'Download AppImage', 'primary big')}${dl('wisp-linux-x64.deb', '.deb')}${dl('wisp-linux-arm64.AppImage', 'Arm AppImage')}${dl('wisp-linux-arm64.deb', 'Arm .deb')}`, 'x64 unless it says Arm. Checksums are in <code>SHA256SUMS.txt</code> on the latest release.')}
   <div class="pane" id="pane-phone" role="tabpanel" aria-labelledby="tab-android tab-iphone">
     <div class="pane-text">
-      <p class="eyebrow">Phone app · <span class="for-android">Android</span><span class="for-iphone">iPhone</span></p>
       <h2>Your agents, in your pocket</h2>
-      <p class="muted">Built for each phone: Material on Android, Apple’s look on iPhone. Your tasks and crew, the answers and their diffs, a reply box, notifications, and Wisp Agents Cloud<span class="for-android">, or your own computers over SSH</span>.</p>
+      <p class="muted">The same native app, sized for your hand. Your tasks and crew, the answers and their diffs, notifications, Wisp Agents Cloud, and your own computers through the Grid or over SSH.</p>
       ${waitlistForm('app')}
       <p class="small muted">Rather not install? Open your Wisp Agents Cloud instance, or a computer you put on the Grid, in your phone’s browser and choose <b>Add to Home Screen</b>: it runs full screen. <a href="/docs/guides/apps/phone-app/">How</a>.</p>
       ${share('android', 'Android', ' for-android')}${share('iphone', 'iPhone', ' for-iphone')}
     </div>
     <div class="pane-shot is-phone">
-      <div class="for-android">${phoneShot('android-task', 'A finished task’s report in the Wisp Agents Android app', { sizes: '240px' })}</div>
-      <div class="for-iphone">${phoneShot('ios-list', 'The task list in the Wisp Agents iPhone app', { sizes: '240px' })}</div>
+      ${phoneShot('native-home', 'The phone app: two tasks work, four are finished', { sizes: '250px' })}
     </div>
   </div>
   <div class="pane" id="pane-term" role="tabpanel" aria-labelledby="tab-terminal">
     <div class="pane-text">
-      <p class="eyebrow">Terminal</p>
       <h2 id="cli-h">No window needed</h2>
       <p class="muted">The <code>wisp</code> command runs everything the app does, and <code>wisp tui</code> is a full terminal UI. It needs Node.js 18 or later.</p>
       <div class="pane-cta">${install('npm install -g wisp-agents')}</div>
       <p class="small muted">Also: <code>curl -fsSL https://trywisp.dev/install.sh | bash</code> · <code>brew install wispagents/tap/wisp-agents</code> · try it with <code>npx wisp-agents</code>. <a href="/docs/start/install/">Install guide</a>.</p>
       ${share('terminal', 'Terminal')}
     </div>
-    <div class="pane-shot"><pre class="term" aria-label="A task run from the terminal"><span class="c">$</span> wisp "check the error above"
-<span class="s">●</span> claude · reading the failed command, its exit code and output
-<span class="k">→</span> the test imports a file that moved
-<span class="s">✓</span> fixed · 1 file · tests pass</pre>
+    <div class="pane-shot"><pre aria-label="A task run from the terminal">$ wisp "check the error above"
+● claude · reading the failed command, its exit code and output
+→ the test imports a file that moved
+✓ fixed · 1 file · tests pass</pre>
     <p class="small muted">A command just failed? The agent gets the command, its exit code, its output and your folder, with secrets masked. <a href="/docs/guides/run/terminal-context/">How it works</a>.</p></div>
   </div>
   <div class="pane" id="pane-chrome" role="tabpanel" aria-labelledby="tab-chrome">
     <div class="pane-text">
-      <p class="eyebrow">Browser extension · Chrome</p>
       <h2>Point at it, don’t describe it</h2>
       <p class="muted">wisp for Chrome starts a task from any web page: click a button, drag an area or take the whole page, write what you want. The agent gets the page’s address, the element’s HTML, its styles and a screenshot.</p>
       <div class="pane-cta"><a class="btn primary big" href="${CHROME_STORE}" data-dl="chrome-extension">${OS_ICON.chrome}Add to Chrome</a></div>
-      <p class="small muted">Needs Wisp Agents on your computer: turn it on in Settings → Chrome, then press <b>Connect to wisp</b> in the extension. <a href="/docs/guides/run/wisp-for-chrome/">How it works</a>.</p>
+      <p class="small muted">Needs Wisp Agents on your computer: turn on <b>wisp for Chrome</b> in Settings → Agents, then press <b>Connect to wisp</b> in the extension. <a href="/docs/guides/run/wisp-for-chrome/">How it works</a>.</p>
       ${share('chrome', 'Chrome')}
     </div>
-    <div class="pane-shot">${deskShot('chrome-pick', 'wisp for Chrome on a landing page: the headline picked, and a New task box beside it with a prompt, the project and Claude Code', { sizes: '(max-width: 880px) 92vw, 620px' })}
+    <div class="pane-shot">${deskShot('chrome-pick', 'wisp for Chrome on a landing page: the headline picked, and a New task box beside it with a prompt, the project and Claude Code', { sizes: '(max-width: 880px) 92vw, 620px', lights: false })}
     <p class="small muted">Works on your dev server, your staging site or any page; <code>localhost:5173</code> remembers its own project.</p></div>
   </div>
   </div>
-  <details class="alldl" id="all">
-    <summary>Every download: macOS, Windows, Linux, Homebrew, checksums</summary>
-    <div class="scroll-x"><table class="table">
-      ${[['macOS', [['Apple silicon (.dmg)', 'wisp-mac-arm64.dmg'], ['Intel (.dmg)', 'wisp-mac-x64.dmg']]], ['Windows', [['x64 installer', 'wisp-windows-x64-setup.exe'], ['Arm installer', 'wisp-windows-arm64-setup.exe']]], ['Linux', [['.deb x64', 'wisp-linux-x64.deb'], ['.deb Arm', 'wisp-linux-arm64.deb'], ['AppImage x64', 'wisp-linux-x64.AppImage'], ['AppImage Arm', 'wisp-linux-arm64.AppImage']]]].map(([os, items]) => `<tr><th scope="row">${os}</th><td>${items.map(([t, f]) => `<a href="${DL}/${f}" data-dl="${f}">${t}</a>`).join(' · ')}</td></tr>`).join('\n      ')}
-    </table></div>
-    <p class="small muted">Homebrew: <code>brew install --cask wispagents/tap/wisp</code>. Checksums are in <code>SHA256SUMS.txt</code> on the <a href="${REPO}/releases/latest">latest release</a>.</p>
-  </details>
-  ${ALPHA_NOTE}
-  <section id="faq" class="faq" aria-labelledby="faq-h">
+  <div class="opens">
+    <details id="all">
+      <summary>Every download: macOS, Windows, Linux, Homebrew, checksums</summary>
+      <div class="scroll-x"><table class="table">
+        ${[['macOS', [['Apple silicon (.dmg)', 'wisp-mac-arm64.dmg'], ['Intel (.dmg)', 'wisp-mac-x64.dmg']]], ['Windows', [['x64 installer', 'wisp-windows-x64-setup.exe'], ['Arm installer', 'wisp-windows-arm64-setup.exe']]], ['Linux', [['.deb x64', 'wisp-linux-x64.deb'], ['.deb Arm', 'wisp-linux-arm64.deb'], ['AppImage x64', 'wisp-linux-x64.AppImage'], ['AppImage Arm', 'wisp-linux-arm64.AppImage']]]].map(([os, items]) => `<tr><th scope="row">${os}</th><td>${items.map(([t, f]) => `<a href="${DL}/${f}" data-dl="${f}">${t}</a>`).join(' · ')}</td></tr>`).join('\n      ')}
+      </table></div>
+      <p class="small muted">Homebrew: <code>brew install --cask wispagents/tap/wisp</code>. Checksums are in <code>SHA256SUMS.txt</code> on the <a href="${REPO}/releases/latest">latest release</a>.</p>
+    </details>
+  </div>
+  <section id="faq" aria-labelledby="faq-h">
     <h2 id="faq-h">Before you ask</h2>
-    ${FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n    ')}
+    <div class="opens">
+  ${FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n    ')}
+    </div>
+    <p class="muted small" style="margin-top:24px">Wisp Agents is in alpha: expect rough edges, and <a href="${REPO}/issues">tell us what breaks</a>.</p>
   </section>
 </div>
 ${DOCK_JS}`;
@@ -806,33 +812,34 @@ function cloudPage() {
   waysN = 0;
   const body = `
 <div class="wrap">
-  <header class="doc-head" id="join">
-    <p class="eyebrow">Wisp Agents Cloud &amp; Grid</p>
-    <h1>Your own Wisp Agents in the cloud</h1>
-    <p class="lede">Wisp Agents Cloud is your own instance on a server, yours alone. Your agents keep working when your laptop sleeps, and you reach it, and your own computers, from any browser or your phone.</p>
-    <div class="cta" style="justify-content:flex-start"><a class="btn primary" href="${GRID}">Sign in to Wisp Agents Cloud ${ARROW}</a><a class="btn ghost" href="/docs/guides/run/machines/">How it works</a></div>
+  <header class="pg-head" id="join">
+    <h1>Your agents work while your laptop sleeps</h1>
+    <p class="lede">Wisp Agents Cloud is your own instance on a server, yours alone. Reach it, and your own computers, from any browser or your phone.</p>
+    <div class="cta"><a class="btn primary" href="${GRID}">Sign in to Wisp Agents Cloud</a><a class="plain" href="/docs/guides/run/machines/">How it works</a></div>
   </header>
   <h2 class="sr">What Wisp Agents Cloud includes</h2>
-  <div class="grid">
-    <div class="card"><h3>Always on</h3><p>Tasks run on your cloud instance while your computers are off. It sleeps when idle and wakes when you or a trigger need it.</p></div>
-    <div class="card"><h3>Your computers too</h3><p><code>wisp computer on</code> puts a computer on the grid. Open it at your grid address from anywhere: no SSH, no open ports.</p></div>
-    <div class="card"><h3>Your sign-ins</h3><p>Sign in to Claude Code, Codex and the others on your cloud instance, with your own plans. Secrets are encrypted.</p></div>
-    <div class="card"><h3>Share</h3><p>Share a task, a setup or a crew member with a link, with the access you choose.</p></div>
-    <div class="card"><h3>Run your own Grid</h3><p>The same service on your own server for your team: <code>wisp grid serve</code>, with sign-in through GitHub or Google. <a href="/docs/guides/run/machines/">How</a>.</p></div>
-    <div class="card"><h3>From your phone</h3><p>Open your grid address on your phone and add it to your Home Screen. Or get <a href="/app.html#phone">the iPhone and Android apps</a>.</p></div>
-  </div>
-  <section aria-labelledby="how-h" style="padding-top:56px">
+  <ul class="rows">
+    <li><h3>Always on</h3><p>Tasks run on your cloud instance while your computers are off. It sleeps when idle and wakes when you or a trigger need it.</p></li>
+    <li><h3>Your computers too</h3><p><code>wisp computer on</code> puts a computer on the Grid. Open it at your Grid address from anywhere: no SSH, no open ports.</p></li>
+    <li><h3>Your sign-ins</h3><p>Sign in to Claude Code, Codex and the others on your cloud instance, with your own plans. Secrets are encrypted.</p></li>
+    <li><h3>Share</h3><p>Share a task, a setup or a crew member with a link, with the access you choose.</p></li>
+    <li><h3>From your phone</h3><p>Get <a href="/app.html#phone">the iPhone and Android apps</a>, or open your Grid address on your phone and add it to your Home Screen.</p></li>
+    <li><h3>Run your own Grid</h3><p>The same service on your own server for your team: <code>wisp grid serve</code>, with sign-in through GitHub or Google. <a href="/docs/guides/run/own-grid/">How</a>.</p></li>
+  </ul>
+  <section aria-labelledby="how-h">
     <h2 id="how-h">Get started</h2>
+    <div class="start">
     ${ways({
-      label: 'Wisp Agents Cloud',
-      desktop: `<ol><li>Settings → <b>wisp Grid</b> → <b>Sign in</b>, or <b>Sign in</b> at the bottom of the sidebar.</li><li>Continue with GitHub or Google.</li><li>Your cloud instance and your computers show under <b>Computers</b>.</li></ol>${wayShot(deskShot('desktop-machines', 'Settings → wisp Grid in the Wisp Agents desktop app', { sizes: '(max-width: 880px) 90vw, 760px' }))}`,
-      phone: `<ol><li>Open the <b>Computers</b> tab.</li><li><b>Continue with GitHub</b> or <b>Continue with Google</b>.</li><li>Your cloud instance and the computers on it show there.</li></ol>`,
+      desktop: `<ol><li>Open <b>Settings</b> → <b>wisp Grid</b> and press <b>Sign in</b>, or press <b>Sign in</b> at the bottom of the sidebar.</li><li>Continue with GitHub or Google.</li><li>Your cloud instance and your computers show under <b>Settings</b> → <b>Computers</b>.</li></ol>`,
+      phone: `<ol><li>Open the app and tap <b>Continue with GitHub</b> or <b>Continue with Google</b>.</li><li>Your cloud instance and the computers on your account show there. Tap one.</li></ol>`,
       tui: `<ol><li><kbd>g</kbd> <kbd>m</kbd> opens the machines view.</li><li>Send <code>/grid-client signin --add-computer</code> from the reply box.</li></ol>`,
       cli: `${sh('wisp cloud signin')}
 ${sh('wisp cloud status')}
-${sh('wisp computer on', 'reach this computer through the grid')}
-${sh('wisp "nightly dependency check" --on cloud')}`,
+${sh('wisp computer on')}
+${sh('wisp "check the deps" --on cloud')}`,
     })}
+    <div>${perch(0, 3)}${deskShot('desktop-machines', 'Settings → wisp Grid in the desktop app', { sizes: '(max-width: 880px) 90vw, 620px' })}</div>
+    </div>
   </section>
 </div>`;
   const cloudDesc = 'Wisp Agents Cloud runs your coding agents on a dedicated server when your laptop sleeps, reachable from any browser or phone. Or self-host a Wisp Grid.';
@@ -853,11 +860,11 @@ function agentPage(a) {
   const others = AGENTS.filter((x) => x !== a);
   const body = `
 <div class="wrap">
-  <header class="doc-head">
-    <div class="agent-head">${LOGO(a, 44)}<p class="eyebrow" style="margin:0">${esc(a.vendor)} · <code>${esc(a.bin)}</code></p></div>
+  <header class="pg-head">
+    <div class="mark">${LOGO(a, 48)}</div>
     <h1>Run ${esc(a.name)} with Wisp Agents</h1>
     <p class="lede">${a.lede}</p>
-    <div class="cta" style="justify-content:flex-start">${install(`wisp "fix the flaky test" --agent ${a.id}`)}<a class="btn ghost" href="/docs/guides/agents/${a.slug}/">Start with ${esc(a.name)} ${ARROW}</a></div>
+    <div class="cta">${install(`wisp "fix the flaky test" --agent ${a.id}`)}<a class="plain" href="/docs/guides/agents/${a.slug}/">Start with ${esc(a.name)}</a></div>
   </header>
   <div class="prose">
     <h2>How Wisp Agents runs it</h2>
@@ -876,7 +883,7 @@ function agentPage(a) {
     <h2>Also</h2>
     <ul>${a.extras.map((x) => `<li>${x}</li>`).join('')}</ul>
     <h2>The other agents</h2>
-    <ul class="logos" style="justify-content:flex-start">${others.map((o) => `<li><a href="/agents/${o.slug}.html">${LOGO(o)}${esc(o.name)}</a></li>`).join('')}${ACP_PILL()}</ul>
+    <ul class="logos">${others.map((o) => `<li><a href="/agents/${o.slug}.html">${LOGO(o)}${esc(o.name)}</a></li>`).join('')}${ACP_PILL()}</ul>
   </div>
 </div>`;
   const desc = `Run ${a.name} with Wisp Agents in parallel git worktrees on your own plan. Route questions and approvals to you with a report, diff and test run.`;
@@ -906,15 +913,15 @@ function agentPage(a) {
 function acpPage() {
   const body = `
 <div class="wrap">
-  <header class="doc-head">
-    <div class="agent-head">${LOGO(ACP, 44)}<p class="eyebrow" style="margin:0">Agent Client Protocol · <code>acp</code></p></div>
+  <header class="pg-head">
+    <div class="mark">${LOGO(ACP, 48)}</div>
     <h1>Run any ACP agent with Wisp Agents</h1>
     <p class="lede">Gemini CLI, goose, Kiro, Qwen Code, Mistral Vibe and every other coding agent that speaks the <a href="https://agentclientprotocol.com" rel="noopener">Agent Client Protocol</a> runs in Wisp Agents like a built-in: its own worktree per task, the agent picker, questions and approvals on the card, the diff and the report. Pick it from ACP’s registry, or give its command.</p>
-    <div class="cta" style="justify-content:flex-start">${install('wisp acp add --registry gemini')}<a class="btn ghost" href="/docs/guides/agents/acp/">Start with an ACP agent ${ARROW}</a></div>
+    <div class="cta">${install('wisp acp add --registry gemini')}<a class="plain" href="/docs/guides/agents/acp/">Start with an ACP agent</a></div>
   </header>
   <div class="prose">
     <h2>Add one</h2>
-    <p>In the app: <b>Settings</b> → <b>Agents</b> → <b>Add an agent</b>. Turn on <b>Use ACP agents</b> (off until you do), search ACP’s registry and press <b>Add</b>, or <b>Get it</b> for one that isn’t on this computer yet. Not in the registry? Give its command line under <b>Not in the registry?</b>.</p>
+    <p>In the app: <b>Settings</b> → <b>Agents</b>. Turn on <b>Other agents</b> (off until you do), press <b>Add one</b> in its list, search ACP’s registry and press <b>Add</b>. Not in the registry? <b>Add one by its command</b> takes its command line.</p>
     <pre><code>${sh('wisp settings set acp.enabled true')}
 ${sh('wisp acp registry', 'the agents this computer can run')}
 ${sh('wisp acp add --registry goose')}
@@ -941,7 +948,7 @@ ${sh('wisp "fix the flaky test" --agent goose')}</code></pre>
     <h2>What only the built-ins have</h2>
     <p>ACP doesn’t carry usage limits, several accounts, a model list or a terminal take-over, so an ACP agent runs on the model its own settings pick and has no <b>Open in</b>. For those, use one of the built-ins.</p>
     <h2>The built-in agents</h2>
-    <ul class="logos" style="justify-content:flex-start">${AGENTS.map((o) => `<li><a href="/agents/${o.slug}.html">${LOGO(o)}${esc(o.name)}</a></li>`).join('')}</ul>
+    <ul class="logos">${AGENTS.map((o) => `<li><a href="/agents/${o.slug}.html">${LOGO(o)}${esc(o.name)}</a></li>`).join('')}</ul>
   </div>
 </div>`;
   const desc = 'Run Gemini CLI, goose, Kiro, Qwen Code or any Agent Client Protocol agent with Wisp Agents: added from ACP’s registry, in parallel git worktrees, with a report and diff.';
@@ -971,15 +978,14 @@ ${sh('wisp "fix the flaky test" --agent goose')}</code></pre>
 function agentsIndex() {
   const body = `
 <div class="wrap">
-  <header class="doc-head">
-    <p class="eyebrow">Agents</p>
+  <header class="pg-head">
     <h1>Every coding agent, one place</h1>
     <p class="lede">Wisp Agents runs the real CLIs you already installed and signed in to, on your own plans. Pick one per task, compare two on the same task, or let a crew mix them.</p>
   </header>
-  <div class="grid">
-    ${AGENTS.map((a) => `<a class="card" style="text-decoration:none;color:inherit" href="/agents/${a.slug}.html"><span class="agent-head" style="margin:0">${LOGO(a, 32)}<h2 style="font-size:1.2rem;margin:0">${esc(a.name)}</h2></span><p>${esc(a.vendor)} · <code>${esc(a.bin)}</code></p><p>${a.models}</p></a>`).join('\n    ')}
-    <a class="card" style="text-decoration:none;color:inherit" href="/agents/${ACP.slug}.html"><span class="agent-head" style="margin:0">${LOGO(ACP, 32)}<h2 style="font-size:1.2rem;margin:0">${esc(ACP.name)}</h2></span><p>Agent Client Protocol · from ACP’s registry or by its command</p><p>${ACP.examples.slice(0, 6).map(esc).join(', ')} and every other agent that speaks ACP.</p></a>
-  </div>
+  <ul class="rows agents">
+    ${AGENTS.map((a) => `<li><h2>${LOGO(a, 28)}<a href="/agents/${a.slug}.html">${esc(a.name)}</a></h2><p>${a.models}</p><code>${esc(a.bin)}</code></li>`).join('\n    ')}
+    <li><h2>${LOGO(ACP, 28)}<a href="/agents/${ACP.slug}.html">${esc(ACP.name)}</a></h2><p>${ACP.examples.slice(0, 6).map(esc).join(', ')} and every other agent that speaks the Agent Client Protocol.</p><code>acp</code></li>
+  </ul>
 </div>`;
   const desc = 'Wisp Agents runs Claude Code, Codex, Cursor CLI, opencode, GitHub Copilot CLI, Grok Build, Antigravity and any ACP agent in parallel on your own plans, from one place.';
   return page({
@@ -1006,7 +1012,7 @@ function agentsIndex() {
 
 // ---------- pages from markdown ----------
 
-function mdPage({ path: p, file, title, description, eyebrow, h1, lede = '', base = `${REPO}/blob/main/docs/` }) {
+function mdPage({ path: p, file, title, description, h1, lede = '', base = `${REPO}/blob/main/docs/` }) {
   const src = readText(file);
   const html = markdown(src.replace(/^# .+\n/m, ''), base);
   const toc = [...html.matchAll(/<h2 id="([^"]+)">(.*?)<\/h2>/g)].map(([, id, t]) => `<li><a href="#${id}">${t}</a></li>`).join('');
@@ -1017,7 +1023,7 @@ function mdPage({ path: p, file, title, description, eyebrow, h1, lede = '', bas
     crumbs: [[h1, p]],
     body: `
 <div class="wrap">
-  <header class="doc-head"><p class="eyebrow">${esc(eyebrow)}</p><h1>${esc(h1)}</h1>${lede}</header>
+  <header class="pg-head"><h1>${esc(h1)}</h1>${lede}</header>
   <div class="two"><article class="prose">${html}</article><nav class="toc" aria-label="On this page"><ul>${toc}</ul></nav></div>
 </div>`,
   });
@@ -1029,7 +1035,6 @@ const privacyPage = () =>
     file: path.join(DOCS, 'privacy.md'),
     title: 'Privacy Policy · Wisp Agents',
     description: 'What Wisp Agents, its phone apps, Wisp Agents Cloud and trywisp.dev collect, what stays on your computer, and how to delete your cloud account.',
-    eyebrow: 'Legal',
     h1: 'Privacy policy',
   });
 
@@ -1072,7 +1077,7 @@ function changelogPage() {
     const date = /^\d{4}-\d{2}-\d{2}$/.test(said ?? '') ? said : undefined;
     const rest = r.replace(/^.*\n/, '').replace(/^\[[^\]]+\]: \S+[ \t]*$/gm, '');
     const id = `${/^\d/.test(version) ? 'v' : ''}${version.toLowerCase().replace(/[^a-z0-9.-]+/g, '-')}`;
-    return { version, date, html: `<section class="release" id="${esc(id)}" style="padding:0">
+    return { version, date, html: `<section class="release" id="${esc(id)}">
       <h2><a href="#${esc(id)}">${esc(version)}</a>${date ? ` <time datetime="${esc(date)}">${esc(date)}</time>` : ''}</h2>
       ${markdown(rest)}
     </section>` };
@@ -1103,8 +1108,7 @@ function changelogPage() {
     schema: [{ '@type': 'WebPage', '@id': `${SITE}/changelog.html#page`, name: 'Wisp Agents Changelog', description: clDesc, url: `${SITE}/changelog.html`, isPartOf: { '@id': `${SITE}/#website` }, inLanguage: 'en' }],
     body: `
 <div class="wrap">
-  <header class="doc-head">
-    <p class="eyebrow">Changelog</p>
+  <header class="pg-head">
     <h1>What’s new in Wisp Agents</h1>
     <p class="lede">Every release of <code>wisp-agents</code>, a week at a time, newest first. Update with <code>npm install -g wisp-agents</code>, or let the app update itself.</p>
   </header>
@@ -1125,8 +1129,8 @@ function notFoundPage() {
     noindex: true,
     body: `
 <div class="wrap">
-  <header class="doc-head">
-    <p class="eyebrow">404</p>
+  <header class="pg-head">
+    <div class="mark spirit" aria-hidden="true">${spiritSvg(CREW[0].code, true)}</div>
     <h1>Nothing here</h1>
     <p class="lede">That page doesn’t exist, or it moved. Try the <a href="/">home page</a>, the <a href="/docs/">docs</a>, the <a href="/docs/guides/">guides</a> or the <a href="/changelog.html">changelog</a>.</p>
   </header>

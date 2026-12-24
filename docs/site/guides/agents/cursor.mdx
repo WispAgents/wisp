@@ -32,8 +32,8 @@ In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same windo
 <Shot name="settings-agents" alt="Settings → Agents: Claude Code and Codex on this computer, both Ready, and under them the agents you can install" />
 </TabItem>
 <TabItem label="Phone app">
-Tap the person button at the top of **Tasks** → **Settings** → **Agents** → **Sign in** next to Cursor, then
-**Open the sign-in page**. Or tap **Keys** and paste a Cursor API key.
+Tap **☰** at the top left → **Settings** → **Agents** → **Sign in** next to Cursor, then **Open the sign-in page**. Or open its
+**⋯** → **API keys…** and paste a Cursor API key.
 </TabItem>
 <TabItem label="TUI">
 Send `/accounts login start cursor default` and open the link it gives.
@@ -56,7 +56,8 @@ Wisp Agents reads the models from `cursor-agent --list-models`. Cursor has no ef
 In **New task** (**N**), click the agent's name under your words, pick **Cursor**, then a model. On a running task, the same button in the reply box changes it for the next follow-up.
 </TabItem>
 <TabItem label="Phone app">
-Tap **New task** (on iPhone, the compose button at the top right), then the harness chip under the box. Pick **Cursor**, then a model. On a running task, tap the options chip in the reply bar, then the agent.
+Tap **☰** at the top left → **New task**, then the agent's name under the box. Pick **Cursor**, then a model. On a
+running task, the same button under the reply box changes it for the next follow-up.
 </TabItem>
 <TabItem label="TUI">
 Send `/runtime set-agent --agent cursor` to move the open task to Cursor.
@@ -83,7 +84,7 @@ Open the task's **⋯** at its top right → **Go on in a terminal** (key **T**)
 terminal app you pick in Settings → General → **Go on in a terminal**.
 </TabItem>
 <TabItem label="Phone app">
-Open the task, then **⋯** (iPhone) or **⋮** (Android) → **This task › Open in Cursor**. Cursor's own screen opens in a terminal on the phone.
+Open the task, then **⋯** at the top → **Go on in a terminal**. Cursor opens in the app's own **Shell**.
 </TabItem>
 <TabItem label="TUI">
 Press **o** in the open task.

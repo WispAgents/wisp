@@ -1,0 +1,46 @@
+---
+// Starlight Header override: trywisp.dev's own header (scripts/site.mjs `page`), with the docs' search and theme in it.
+// The links step out as the room goes, the last first; the brand, Docs and the search always stay.
+import Search from 'virtual:starlight/components/Search';
+import SiteTitle from 'virtual:starlight/components/SiteTitle';
+import SocialIcons from 'virtual:starlight/components/SocialIcons';
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const inGuides = Astro.url.pathname.startsWith(`${base}guides/`);
+const links: [string, string, boolean][] = [
+  ['Docs', base, !inGuides],
+  ['Guides', `${base}guides/`, inGuides],
+  ['Agents', '/agents/', false],
+  ['Cloud', '/cloud.html', false],
+  ['Changelog', '/changelog.html', false],
+];
+---
+
+<div class="wisp-head">
+  <SiteTitle />
+  <nav aria-label="Main">
+    {links.map(([label, href, on]) => <a href={href} aria-current={on ? 'true' : undefined}>{label}</a>)}
+  </nav>
+  <div class="find print:hidden"><Search /></div>
+  <div class="right print:hidden">
+    <SocialIcons />
+    <ThemeSelect />
+    <a class="get" href="/app.html">Get the app</a>
+  </div>
+</div>
+
+<style>
+  .wisp-head { display: flex; align-items: center; gap: 1rem; height: 100%; }
+  nav { display: flex; gap: 0.25rem; min-width: 0; }
+  nav a { padding: 0.375rem 0.625rem; border-radius: 0.5rem; color: var(--sl-color-white); font-size: 0.95rem; line-height: 1.5; text-decoration: none; white-space: nowrap; }
+  nav a:hover, nav a[aria-current] { background: var(--wisp-tint); }
+  .find { display: flex; flex: 1; justify-content: flex-end; min-width: 0; }
+  .right { display: none; align-items: center; gap: 0.75rem; flex: none; }
+  .get { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 1.1rem; border-radius: 0.75rem; background: var(--wisp-btn); color: var(--wisp-btn-ink); font-weight: 600; font-size: 1rem; text-decoration: none; white-space: nowrap; }
+  @media (min-width: 50rem) { .right { display: flex; } }
+  @media (max-width: 78rem) { nav a:nth-child(5) { display: none; } }
+  @media (max-width: 70rem) { nav a:nth-child(3), nav a:nth-child(4) { display: none; } }
+  @media (max-width: 56rem) { .get { display: none; } }
+  @media (max-width: 49.99rem) { .wisp-head { gap: 0.5rem; } nav a:nth-child(n + 2) { display: none; } }
+</style>
