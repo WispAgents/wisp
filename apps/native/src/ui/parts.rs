@@ -20,8 +20,10 @@ pub fn view(app: &App, p: Part, l: &Look) -> Vec<El> {
         Part::Memory => super::memory::view(app, l),
         Part::Worktrees => super::trees::view(app, l),
         Part::Computers => super::computers::view(app, l),
+        Part::Sandboxes => super::sandboxes::view(app, l),
         Part::Grid => super::cloud::view(app, l),
         Part::Connectors => super::connect::view(app, l),
+        Part::Secrets => super::secrets::view(app, l),
         Part::Messages => super::messages::view(app, l),
         Part::Plugins => super::plugins::view(app, l),
         Part::Privacy => vec![super::plugins::sends(app, l).mt(12.0)],
@@ -99,8 +101,10 @@ impl App {
                 // looks at the disk again, for what came since: the last look stands until it's back
                 self.act("worktrees.view", json!({}), "", &["trees"]);
             }
+            Part::Sandboxes => self.ask_sandboxes(),
             Part::Grid => self.ask_grid(),
             Part::Connectors => self.ask_connectors(),
+            Part::Secrets => self.ask_secrets(),
             Part::Messages => self.ask_messages(),
             Part::Plugins => self.ask_plugins(),
             Part::Privacy => self.follow("plugin:wisp.telemetry:state", "stats"),

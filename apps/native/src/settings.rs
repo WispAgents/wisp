@@ -21,8 +21,10 @@ pub enum Part {
     Pulls,
     Worktrees,
     Computers,
+    Sandboxes,
     Grid,
     Connectors,
+    Secrets,
     Messages,
     Plugins,
     Setup,
@@ -34,7 +36,14 @@ pub const PARTS: [&[(Part, &str)]; 5] = [
     &[(Part::General, "General"), (Part::Answers, "Answers"), (Part::Notifications, "Notifications"), (Part::Privacy, "Privacy")],
     &[(Part::Agents, "Agents"), (Part::Usage, "Usage and limits"), (Part::Memory, "Memory")],
     &[(Part::Tasks, "Tasks"), (Part::Pulls, "Pull requests"), (Part::Worktrees, "Worktrees")],
-    &[(Part::Computers, "Computers"), (Part::Grid, "wisp Grid"), (Part::Connectors, "Connectors"), (Part::Messages, "Messages")],
+    &[
+        (Part::Computers, "Computers"),
+        (Part::Sandboxes, "Sandboxes"),
+        (Part::Grid, "wisp Grid"),
+        (Part::Connectors, "Connectors"),
+        (Part::Secrets, "Secrets"),
+        (Part::Messages, "Messages"),
+    ],
     &[(Part::Plugins, "Plugins"), (Part::Setup, "Setup file"), (Part::Keys, "Keys")],
 ];
 
@@ -132,14 +141,14 @@ const KNOWN: &[Known] = &[
     k("worktrees.max", Part::Worktrees, "Keep at most", ""),
     k("worktrees.projectAsk", Part::Worktrees, "Ask before running a project's setup", ""),
     k("caches.enabled", Part::Worktrees, "Free up tool caches", "Shows what your tools can make again"),
-    k("sandbox.byoc", Part::Computers, "Sandboxes on your own accounts", "Docker here, or your own cloud"),
-    k("sandbox.defaultDestination", Part::Computers, "Where a sandbox goes", ""),
-    k("sandbox.makeAhead", Part::Computers, "Make a sandbox while you type", "So it starts at once"),
-    k("sandbox.keepTasks", Part::Computers, "Keep a sandbox's task when it goes", ""),
+    k("sandbox.byoc", Part::Sandboxes, "Sandboxes on your own accounts", "Docker here, or your own cloud"),
+    k("sandbox.defaultDestination", Part::Sandboxes, "Where a sandbox goes", ""),
+    k("sandbox.makeAhead", Part::Sandboxes, "Make a sandbox while you type", "So it starts at once"),
+    k("sandbox.keepTasks", Part::Sandboxes, "Keep a sandbox's task when it goes", ""),
     k("grid-client.previews", Part::Grid, "Show local pages from your other devices", ""),
     k("grid-client.phoneApp", Part::Grid, "Suggest the phone apps under New task", ""),
     k("share.guestLinks", Part::Grid, "Live guest links", "Someone can follow one task. What they send waits for you"),
-    k("secrets.enabled", Part::Connectors, "Secrets from a vault", "An agent may ask for one on a private card"),
+    k("secrets.enabled", Part::Secrets, "Let agents ask for a secret", "On a card only you see. It also reads what you keep in 1Password"),
     k("connectors.events.callback", Part::Connectors, "This wisp's public address", "For events that are pushed. Empty: they're fetched"),
     k("events.webhooks.allowPrivate", Part::Connectors, "Send events to private addresses", "On your network, or for a test"),
     k("channels.acceptChannels", Part::Messages, "Messages may start tasks here", ""),
@@ -183,14 +192,14 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("New tasks", &["worktrees.worktree", "worktrees.makeAhead", "worktrees.projectAsk"]),
     ("Cleaning up", &["worktrees.onDone", "worktrees.cleanup", "worktrees.max", "caches.enabled"]),
     ("When this computer is busy", &["machine.maxRuns", "machine.memoryFloor", "machine.cpuCeiling", "machine.batteryHold"]),
-    ("How sandboxes run", &["sandbox.makeAhead", "sandbox.keepTasks", "sandbox.byoc", "sandbox.defaultDestination"]),
+    ("How they run", &["sandbox.makeAhead", "sandbox.keepTasks"]),
     ("Who can look in", &["share.guestLinks", "grid-client.previews"]),
     ("Events", &["connectors.events.callback", "events.webhooks.allowPrivate"]),
     ("Tasks from a message", &["channels.acceptChannels", "channels.project", "automations.webhookTriggers"]),
 ];
 
 /// Shown beside what they're about, not in a group.
-const BESIDE: [&str; 2] = ["update.updateChannel", "secrets.enabled"];
+const BESIDE: [&str; 4] = ["update.updateChannel", "secrets.enabled", "sandbox.byoc", "sandbox.defaultDestination"];
 
 /// Settings that only mean something once another one is on.
 #[must_use]

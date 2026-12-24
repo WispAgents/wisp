@@ -23,9 +23,6 @@ impl App {
         self.read("reach", "machines.reachable", json!({}));
         self.follow("plugin:wisp.machine:snapshot", "load");
         self.read("load", "machine.read", json!({}));
-        self.read("boxes", "sandbox.info", json!({}));
-        self.read("dests", "sandbox.dest.list", json!({}));
-        self.follow("plugin:wisp.sandbox:launches", "boxes");
     }
 
     /// A computer you reach over SSH.
@@ -110,9 +107,6 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         l,
     ));
     out.extend(reach(app.got("reach"), l));
-    out.push(sandboxes(app, l));
-    out.extend(super::boxes::gets(app, l));
-    out.extend(super::settings::group_of(app, "How sandboxes run", l));
     out
 }
 
@@ -347,159 +341,6 @@ pub fn phone(app: &App, l: &Look) -> El {
     }
     let foot = row().w_full().justify_end().child(button("phone-end", "Done", false, l).on_press(|s: &mut App| s.card = None));
     super::desk::card("Add this computer to your phone", 420.0, c.child(foot), |s| s.card = None, l)
-}
-
-fn sandboxes(app: &App, l: &Look) -> El {
-    let (v, d) = (app.got("boxes"), app.got("dests"));
-    let mut rows = Vec::new();
-    for x in v.get("sandboxes").and_then(Value::as_array).into_iter().flatten() {
-        rows.push(sandbox(app, x, l));
-    }
-    let now = d.get("default").and_then(Value::as_str).unwrap_or_default().to_owned();
-    for x in d.get("destinations").and_then(Value::as_array).into_iter().flatten() {
-        rows.push(destination(x, &now, l));
-    }
-    let mut right = Vec::new();
-    if d.get("on") == Some(&Value::Bool(true)) {
-        right.push(button("add-dest", "Add a place", false, l).on_press(|s: &mut App| {
-            s.card = Some(super::Card::Dest);
-            s.read("providers", "sandbox.providers", json!({}));
-        }));
-    }
-    if rows.is_empty() {
-        let why = v.get("why").and_then(Value::as_str).unwrap_or_default();
-        rows.push(quiet(
-            if why.is_empty() {
-                "None running. Pick Sandbox under a prompt to start a task in one."
-            } else {
-                "A task can run in a sandbox of its own: sign in to wisp Grid, or use your own accounts below."
-            },
-            l,
-        ));
-    }
-    part("Sandboxes", right, rows, l)
-}
-
-/// Whose a sandbox is, in words, and its task when it has one.
-fn owner(app: &App, o: &Value) -> (String, String) {
-    let task = s(o, "task").rsplit(':').next().unwrap_or_default().to_owned();
-    let who = || app.member(s(o, "crew")).map_or_else(|| s(o, "crew").to_owned(), |m| s(m, "name").to_owned());
-    let words = if !task.is_empty() {
-        app.task(&task).map_or_else(|| "A task's".to_owned(), |t| s(t, "title").to_owned())
-    } else if o.get("pending").is_some() {
-        "Starting".to_owned()
-    } else if !s(o, "lead").is_empty() {
-        format!("{}, a helper's", s(o, "member"))
-    } else if !s(o, "job").is_empty() {
-        format!("A job of {}'s", who())
-    } else if !s(o, "crew").is_empty() {
-        format!("{}'s own", who())
-    } else if !s(o, "judges").is_empty() {
-        "The judges of a goal".to_owned()
-    } else {
-        "Yours. It stays until you delete it".to_owned()
-    };
-    (words, task)
-}
-
-fn sandbox(app: &App, x: &Value, l: &Look) -> El {
-    let (id, name) = (s(x, "machine").to_owned(), s(x, "name").to_owned());
-    let elsewhere = x.get("elsewhere") == Some(&Value::Bool(true));
-    let (whose, task) = owner(app, x.get("owner").unwrap_or(&Value::Null));
-    let mut says = vec![if elsewhere { "Made on another computer".to_owned() } else { whose }];
-    if !s(x, "destination").is_empty() {
-        says.push(format!("on {}", s(x, "destination")));
-    }
-    let (c, state) = match s(x, "state") {
-        "online" | "connected" | "running" => (l.t.fin, "On"),
-        "waking" | "connecting" | "starting" => (l.t.run, "Waking"),
-        "error" | "failed" | "unreachable" => (l.t.bad, "Can't connect"),
-        _ => (l.t.mut_, "Asleep"),
-    };
-    let at = format!("box-{}", if elsewhere { s(x, "sandbox") } else { &id });
-    let (at2, which) = (at.clone(), if elsewhere { json!({ "sandbox": x["sandbox"] }) } else { json!({ "machine": id }) });
-    let has_task = app.task(&task).is_some();
-    let more = icon_button(&at, &icons::MORE, &format!("More for {name}"), l).on_press(move |_: &mut App, tx: &mut rune::Tx| {
-        let mut m = PopupMenu::new();
-        if has_task {
-            m = m.item(PopupItem::new("open", "Open its task"));
-        }
-        if !elsewhere {
-            m = m.item(PopupItem::new("codex", "Sign in to Codex there"));
-        }
-        let m = m.separator().item(PopupItem::new("rm", "Delete\u{2026}").destructive(true));
-        let (id, task, name, which) = (id.clone(), task.clone(), name.clone(), which.clone());
-        tx.popup_menu(m, at2.as_str(), move |s: &mut App, picked, _| match picked {
-            Some("open") => s.go(crate::state::Page::Task(task)),
-            Some("codex") if s.far.contains_key(&id) => s.sign_in_on(&id, "codex"),
-            Some("codex") => s.say("It isn't connected yet".to_owned()),
-            Some("rm") => s.sure(
-                &format!("Delete {name}?"),
-                "Anything in it not yet brought back is lost, and this can't be undone.",
-                "Delete",
-                move |s| s.act("sandbox.drop", which.clone(), "Deleted", &["boxes", "machines"]),
-            ),
-            _ => {}
-        });
-    });
-    let stands = row().gap(8.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(c)).child(note(state, l));
-    line(&at, Some(ic(&icons::CLOUD, 20.0, l.t.mut_)), s(x, "name"), &says.join(", "), vec![stands, more], l)
-}
-
-fn destination(x: &Value, now: &str, l: &Look) -> El {
-    let name = s(x, "name").to_owned();
-    let n = usize::try_from(x.get("active").and_then(Value::as_u64).unwrap_or(0)).unwrap_or(0);
-    let ready = x.get("bootstrappedAt").and_then(Value::as_i64).is_some();
-    let mut says = vec![s(x, "label").to_owned()];
-    if name == now {
-        says.push("new sandboxes go here".to_owned());
-    }
-    if n > 0 {
-        says.push(many(n, "sandbox", "sandboxes"));
-    }
-    let mut right = Vec::new();
-    if !ready {
-        let me = name.clone();
-        right.push(button("setup", "Set up", true, l).on_press(move |s: &mut App| {
-            s.say("Setting it up".to_owned());
-            s.act("sandbox.dest.setup", json!({ "name": me }), "It's ready", &["dests"]);
-        }));
-    }
-    let (at, me, on) = (format!("dest-{name}"), name.clone(), name == now);
-    let key = at.clone();
-    right.push(icon_button(&key, &icons::MORE, &format!("More for {name}"), l).on_press(move |_: &mut App, tx: &mut rune::Tx| {
-        let mut m = PopupMenu::new();
-        if !on {
-            m = m.item(PopupItem::new("use", "Send new sandboxes here"));
-        }
-        m = m
-            .item(PopupItem::new("test", "Test it"))
-            .item(PopupItem::new("fresh", "Bring its image up to date"))
-            .separator()
-            .item(PopupItem::new("rm", "Remove\u{2026}").destructive(true));
-        let me = me.clone();
-        tx.popup_menu(m, at.as_str(), move |s: &mut App, picked, _| {
-            let of = json!({ "name": me });
-            match picked {
-                Some("use") => s.act("sandbox.default", of, "New sandboxes go there", &["dests"]),
-                Some("test") => s.act("sandbox.dest.test", of, "It can make sandboxes", &["dests"]),
-                Some("fresh") => s.act("sandbox.dest.refresh", of, "Up to date", &["dests"]),
-                Some("rm") => {
-                    let me = me.clone();
-                    s.sure(
-                        &format!("Remove {me}?"),
-                        "wisp forgets it and its keys. Sandboxes still running there are deleted.",
-                        "Remove",
-                        move |s| {
-                            s.act("sandbox.dest.remove", json!({ "name": me, "force": true }), "Removed", &["dests"]);
-                        },
-                    );
-                }
-                _ => {}
-            }
-        });
-    }));
-    line(&name, Some(ic(&icons::SHIELD, 20.0, l.t.mut_)), &name, &says.join(", "), right, l)
 }
 
 /// The kinds of place a sandbox can be made: picked first, then its own fields.

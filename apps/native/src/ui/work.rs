@@ -247,10 +247,22 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
     c.child(r.child(act("goal-drop", "Drop the goal", "goal.drop")))
 }
 
-/// The tasks this one handed parts of its work to, but for the steps of a run: it shows its own.
+/// The tasks this one handed parts of its work to, but for the steps of a run: it shows its own. Who needs you is first,
+/// then who works, then the rest; the newest first in each.
 fn kids<'a>(app: &'a App, id: &str) -> Vec<(&'a String, &'a Value)> {
     let all = app.kids.get(id).into_iter().flatten().filter_map(|k| Some((k, app.task(k)?)));
-    all.filter(|(_, t)| !super::runs::is_step(t)).collect()
+    let mut all: Vec<_> = all.filter(|(_, t)| !super::runs::is_step(t)).collect();
+    all.sort_by_key(|(_, t)| turn(t));
+    all
+}
+
+/// A helper's place among them. One that works stays where it is while its times move; one that ended goes by when.
+fn turn(t: &Value) -> (usize, std::cmp::Reverse<i64>) {
+    use wisp_view::model::{created, updated};
+    match stands(t) {
+        at @ (ASKS | 1) => (at, std::cmp::Reverse(created(t))),
+        _ => (2, std::cmp::Reverse(updated(t))),
+    }
 }
 
 /// Whoever helps and needs you stands over the prompt box by itself; the rest are in the list.
@@ -260,10 +272,9 @@ pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
         .then(|| col().key("helpers").w_full().max_h(LINE * 3.5).pb(4.0).scroll(rune::ScrollSpec::default()).children(list))
 }
 
-/// Everyone who helps, opened over their word: who needs you and who still works first.
+/// Everyone who helps, opened over their word.
 pub fn helpers_list(app: &App, id: &str, l: &Look) -> El {
-    let mut kids = kids(app, id);
-    kids.sort_by_key(|(_, t)| stands(t));
+    let kids = kids(app, id);
     let rows = kids.iter().map(|(k, t)| helper_line(k, t, l)).collect();
     let says = tally(kids.iter().map(|(_, t)| stands(t)));
     col().w_full().child(headed(&crate::member::count(kids.len(), "helper"), says, l)).child(super::picker::lines(rows))
@@ -694,6 +705,22 @@ mod tests {
     use serde_json::json;
 
     use super::{stands, tally};
+
+    #[test]
+    fn who_needs_you_then_who_works_then_the_newest_of_the_rest() {
+        let t = |id: &str, state: &str, status: &str, created: i64, updated: i64| json!({ "id": id, "state": state, "status": status, "createdAt": created, "updatedAt": updated });
+        let mut all = [
+            t("old", "review", "done", 1, 20),
+            t("failed", "review", "failed", 2, 10),
+            t("works", "running", "", 3, 90),
+            t("last", "review", "done", 4, 30),
+            t("works-newer", "running", "", 5, 60),
+            t("asks", "waiting", "", 0, 5),
+        ];
+        all.sort_by_key(super::turn);
+        let order: Vec<&str> = all.iter().map(|x| x["id"].as_str().unwrap()).collect();
+        assert_eq!(order, ["asks", "works-newer", "works", "last", "old", "failed"]);
+    }
 
     #[test]
     fn many_helpers_are_counted_in_words() {

@@ -13,6 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Settings has a page for Secrets and one for Sandboxes.** Secrets stood at the foot of Connectors and sandboxes at the
+  end of Computers. A sandbox now has its task's whole name and opens it, and the page says how many of yours are in use.
+- **A task's helpers: who needs you, then who works, then the rest, the newest first.** The Activity panel had the oldest
+  first, so the ones at work could be behind *Show more*.
 - **The last small controls on a phone are big enough for a finger** (44 points: tabs, switches, a message's own buttons), the line under a page's title stands as far below it on
   every page, and a member with no job yet lines up.
 - **Automations say when they start in words**: "When a pull request is opened", not "On pr.opened".

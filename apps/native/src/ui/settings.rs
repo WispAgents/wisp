@@ -153,8 +153,10 @@ fn mark(p: Part) -> &'static rune::Icon {
         Part::Pulls => &icons::BRANCH,
         Part::Worktrees => &icons::TREE,
         Part::Computers => &icons::PC,
+        Part::Sandboxes => &icons::BOX,
         Part::Grid => &icons::CLOUD,
         Part::Connectors => &icons::PLUG,
+        Part::Secrets => &icons::KEY,
         Part::Messages => &icons::MAIL,
         Part::Plugins => &icons::PIECE,
         Part::Setup => &icons::FILE,
@@ -163,7 +165,7 @@ fn mark(p: Part) -> &'static rune::Icon {
 }
 
 /// What a part's own page has besides wisp's settings, for the search to find.
-const OWN: [(Part, &str, &str); 12] = [
+const OWN: [(Part, &str, &str); 14] = [
     (Part::General, "Look", "Light, dark, or as the system is"),
     (Part::General, "Text size", "Larger or smaller words, zoom"),
     (Part::General, "Check spelling", "As you write"),
@@ -172,7 +174,9 @@ const OWN: [(Part, &str, &str); 12] = [
     (Part::Privacy, "Anonymous usage", "Statistics and errors sent to the people who make wisp: telemetry"),
     (Part::Agents, "Agents and accounts", "Signing in, keys, models, other agents"),
     (Part::Usage, "Usage", "What tasks cost, prices, limits"),
-    (Part::Computers, "Computers", "Other computers, sandboxes, your phone"),
+    (Part::Computers, "Computers", "Other computers, your phone"),
+    (Part::Sandboxes, "Sandboxes", "The ones there are, their variables, Docker or your own cloud"),
+    (Part::Secrets, "Secrets", "API keys, tokens and passwords, environment variables, 1Password"),
     (Part::Plugins, "Plugins", "Yours, and what wisp is made of"),
     (Part::Setup, "Setup file", "wisp.yml, export and apply"),
     (Part::Keys, "Keys", "Keyboard shortcuts, yours to change"),
@@ -242,7 +246,7 @@ fn shows(app: &App, x: &Value) -> bool {
 }
 
 /// Groups a part's own page puts where they belong.
-const PLACED: [&str; 6] = ["New tasks", "Cleaning up", "Learning", "Limits", "When this computer is busy", "How sandboxes run"];
+const PLACED: [&str; 5] = ["New tasks", "Cleaning up", "Learning", "Limits", "When this computer is busy"];
 
 /// The part's own page and its settings, a group after a group.
 fn one_part(app: &App, part: Part, l: &Look) -> Vec<El> {
