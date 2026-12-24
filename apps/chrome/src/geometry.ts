@@ -47,3 +47,23 @@ export function composerAt(near: Rect | undefined, w: number, h: number, vw: num
 
 /** A size like the inspector's: `362×220`. */
 export const sizeLabel = (w: number, h: number): string => `${Math.round(w)}×${Math.round(h)}`;
+
+/** Where a list opens: at what opened it, under the box or over it, whichever holds all of it. When neither does it takes the
+ *  roomier one and scrolls, and only a window too low for that has it over the box. `by` is the left of what opened it; `top`
+ *  and `bottom` are the box's. */
+export function menuAt(by: number, top: number, bottom: number, w: number, h: number, vw: number, vh: number): { x: number; y: number; w: number; h: number } {
+  const m = 12;
+  const gap = 6;
+  const least = 240;
+  const wide = Math.min(w, vw - 2 * m);
+  const x = Math.max(m, Math.min(by, vw - wide - m));
+  const under = vh - m - bottom - gap;
+  const over = top - gap - m;
+  const room = Math.max(under, over);
+  if (h > room && room < least) {
+    const tall = Math.min(h, vh - 2 * m);
+    return { x, y: Math.max(m, Math.min(bottom + gap, vh - m - tall)), w: wide, h: tall };
+  }
+  const tall = Math.min(h, room);
+  return { x, y: tall <= under ? bottom + gap : top - gap - tall, w: wide, h: tall };
+}

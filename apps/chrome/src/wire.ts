@@ -96,12 +96,13 @@ export type PairView =
   | { readonly state: 'none' }
   | { readonly state: 'asking'; readonly id: string; readonly code: string }
   | { readonly state: 'paired'; readonly id: string }
-  | { readonly state: 'refused'; readonly why: string };
+  /** `at`: the same refusal twice is still news (Chrome says nothing of a value that didn't change) */
+  | { readonly state: 'refused'; readonly why: string; readonly at?: number };
 
 /** Messages to the service worker. */
 export type ToWorker =
   | { readonly t: 'point'; readonly mode: PickMode }
-  | { readonly t: 'shot'; readonly rect: readonly [number, number, number, number]; readonly dpr: number }
+  | { readonly t: 'shots'; readonly rects: readonly (readonly [number, number, number, number])[]; readonly dpr: number }
   | { readonly t: 'compose'; readonly draft: Draft }
   | { readonly t: 'draft'; readonly k: string }
   | { readonly t: 'frame'; readonly frame: FrameMsg }

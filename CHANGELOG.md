@@ -21,6 +21,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **wisp for Chrome looks like the app** (ADR-0235). The popup, the box beside what you point at and the card in the corner have
+  its colours, icons and words, in light and dark, with the same pickers for the agent and its model, for Plan, Edits or Full
+  auto, and for the project. Picks show their screenshot, and are numbered on the page when there are several. The popup says
+  when wisp isn't running. It works over pages it couldn't before: ones whose styles hid it, and ones with a dialog open.
+  *Connect* after *Cancel* asks again; it did nothing. Several picks take one screenshot between them, so the box opens at once
+  and none goes without its picture. The extension takes 0.1 MB instead of 2.2 MB.
 - **Tab looks like a key after the words the app suggests** in the prompt box. It was written in the same grey, as if it were
   the sentence's last word. It stays there while you type the start of the suggestion too.
 - **The conversation fades out before the prompt box** in the app, on computers and phones, instead of being cut through a line
