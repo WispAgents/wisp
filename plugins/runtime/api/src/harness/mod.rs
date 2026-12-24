@@ -169,6 +169,13 @@ pub trait Harness: Send + Sync + 'static {
         Box::pin(async { None })
     }
 
+    /// Just before a run's [`Harness::launch`]: looks again at what the launch depends on, for a CLI that another program
+    /// can swap after the last detect. Its probes are the detect's (kept while the program's file is the same one), so
+    /// it costs nothing on most runs. Additive (2026-12-24).
+    fn before_launch<'a>(&'a self, _sys: &'a dyn HarnessSys, _run: &'a HarnessRun) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
     /// What to spawn for this run. Refuse (`invalid`) a run it can't do (a fork without `info().fork`).
     fn launch(&self, run: &HarnessRun) -> Result<Launch>;
 

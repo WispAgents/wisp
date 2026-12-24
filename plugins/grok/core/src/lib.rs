@@ -77,6 +77,18 @@ pub fn args(a: &GrokArgs<'_>) -> Vec<String> {
     out
 }
 
+/// Whether `grok --version` is Grok's "unified" build (`grok 2.0.25 (d45bc0d81417, public 1.0.116) [unified]`): it runs a
+/// headless prompt on Grok's background service, which refuses `--agent` ("Couldn't start session: Grok's background
+/// service does not support --agent yet"). The Cursor CLI installs it over `grok` by itself, so it can appear between
+/// two runs.
+pub fn is_unified(version_line: &str) -> bool {
+    version_line.contains("[unified]")
+}
+
+/// What the agent hears when its CLI can't take the run's MCP servers: the protocol it was given names tools it won't
+/// find.
+pub const NO_TOOLS_RULE: &str = "In this run the wisp MCP tools (ask_user, delegate and every other tool named above) are not available: this build of Grok can't load them. Don't look for them or wait on them. When you need the user to decide something, end your answer with a \"question\" block.";
+
 /// An agent definition that keeps grok's stock prompt (`prompt_mode: full`) and adds the servers.
 pub fn agent_definition(mcp_servers: &BTreeMap<String, Value>) -> String {
     let servers: Vec<Value> = mcp_servers

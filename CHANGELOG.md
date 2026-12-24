@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Grok works again after the Cursor CLI replaces it.** Cursor's CLI installs its own build of Grok (2.x, "unified") as
+  `grok`, and every Grok task then stopped at once with *Grok's background service does not support --agent yet*. wisp now
+  looks at which build it is about to run and starts it the way that build takes. That build can't load wisp's tools for a
+  task yet, so Grok asks its questions at the end of its answer there, and connectors aren't available to it.
+
 ## [1.0.0-alpha.47] - 2026-12-24
 
 ### Added
