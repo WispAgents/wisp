@@ -5,7 +5,7 @@ import { Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import type { client } from '../api.ts';
 import { ext } from '../chrome.ts';
 import { t } from '../i18n.ts';
-import { Button, Icon, IconButton, Ring } from '../ui.tsx';
+import { AtWork, Button, Icon, IconButton } from '../ui.tsx';
 import type { FrameMsg, TaskCard, ToWorker } from '../wire.ts';
 import { Mark } from './lists.tsx';
 import { ended, statusOf } from './model.ts';
@@ -55,7 +55,7 @@ export function CardView(props: { readonly sent: Sent; readonly base: string; re
     <div data-ui="card">
       <div data-ui="top">
         <span data-ui="state" data-tone={status().tone}>
-          <Show when={status().tone !== 'run'} fallback={<Show when={!lost()} fallback={<i />}>{<Ring />}</Show>}>
+          <Show when={status().tone !== 'run'} fallback={<Show when={!lost()} fallback={<i />}>{<AtWork />}</Show>}>
             <Show when={status().tone !== 'ask'} fallback={<i />}>
               <Icon name={status().tone === 'fin' ? 'check' : 'x'} />
             </Show>
