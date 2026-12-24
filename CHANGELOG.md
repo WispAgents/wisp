@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **The last things the older app had are in the native one**: *End answers with a report* for one task (its ⋯ menu), your
+  recipes in the + menu, an agent's name finds its tasks in Search, `.md` files dropped on a crew member's page join what they
+  know, and an agent with no key says it has free models only. `docs/native-parity.md` lists where everything went.
+
+### Changed
+
+- **The last small controls on a phone are big enough for a finger** (44 points: tabs, switches, a message's own buttons), the line under a page's title stands as far below it on
+  every page, and a member with no job yet lines up.
+- **Automations say when they start in words**: "When a pull request is opened", not "On pr.opened".
+- A menu in the browser no longer shows a key as "super+f".
+
 ## [1.0.0-alpha.47] - 2026-12-24
 
 ### Added

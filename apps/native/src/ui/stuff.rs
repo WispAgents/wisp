@@ -56,18 +56,8 @@ fn top(app: &App, all: usize, l: &Look) -> El {
         1 => format!("{sub}. One more on its way"),
         n => format!("{sub}. {n} more on their way"),
     };
-    row()
-        .w_full()
-        .gap(12.0)
-        .mb(16.0)
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .child(words("line", "My Stuff", theme::title(), l.t.ink))
-                .child(words("sub", sub, theme::body(), l.t.mut_).mt(4.0)),
-        )
-        .child(button("stuff-add", "Add", true, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.add_stuff(tx)))
+    let add = button("stuff-add", "Add", true, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.add_stuff(tx));
+    super::titled("My Stuff".to_owned(), sub, add, l).mb(16.0)
 }
 
 /// The kinds there are, the words looked for, and how it's laid out.
@@ -80,6 +70,7 @@ fn sieve(app: &App, w: f32, l: &Look) -> El {
             .role("tab")
             .checked(on)
             .focusable(true)
+            .min_w(if l.finger { 44.0 } else { 0.0 })
             .px(4.0)
             .mx(-4.0)
             .py(if l.finger { 12.0 } else { 8.0 })

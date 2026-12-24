@@ -106,6 +106,8 @@ pub enum Pop {
     Ways,
     /// other folders it may work in
     Folders,
+    /// a kept prompt to run
+    Recipes,
     When,
     Issue,
     /// what it works until, and who says so

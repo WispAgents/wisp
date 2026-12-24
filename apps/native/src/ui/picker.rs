@@ -31,7 +31,7 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         Pop::Mode => ("pick-mode", 320.0),
         Pop::Project => ("pick-project", 340.0),
         Pop::Place => ("pick-place", 360.0),
-        Pop::Team | Pop::Also | Pop::Folders => ("plus", 380.0),
+        Pop::Team | Pop::Also | Pop::Folders | Pop::Recipes => ("plus", 380.0),
         Pop::Goal | Pop::Issue | Pop::Ways => ("plus", 460.0),
         Pop::Plus | Pop::When => ("plus", 330.0),
         Pop::Aim => ("goal-chip", 520.0),
@@ -48,6 +48,7 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         Pop::Also => super::ways::also(app, l),
         Pop::Ways => super::ways::ways(app, l),
         Pop::Folders => super::ways::folders(app, l),
+        Pop::Recipes => super::autos::kept(app, l),
         Pop::When => whens(app, l),
         Pop::Issue => issues(app, l),
         Pop::Goal => goal(app, id, l),
@@ -128,7 +129,7 @@ pub fn head(name: &str, l: &Look) -> El {
 
 /// What you type to find something in the list.
 fn search(app: &App, hint: &str, l: &Look) -> El {
-    row().w_full().h(40.0).px(6.0 + 12.0).gap(8.0).center_y().child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
+    row().w_full().h(40.0).px(16.0).gap(8.0).center_y().child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
         text_input(&app.pop_q, theme::row())
             .single_line()
             .key("pop-q")
@@ -191,6 +192,7 @@ impl App {
             }
             Pop::Place => self.read("dests", "sandbox.dest.list", json!({})),
             Pop::Issue => self.read_issues(),
+            Pop::Recipes => self.read_recipes(),
             Pop::Goal if self.extra.goal.is_none() => {
                 let had = id.and_then(|id| self.goal_of(&id));
                 self.extra.judged = had.is_some();
@@ -610,7 +612,7 @@ pub fn foot(key: &str, i: &'static Icon, name: &str, l: &Look) -> El {
         .w_full()
         .h(40.0)
         // where the rows over it start: their own room and the list's
-        .px(6.0 + 12.0)
+        .px(16.0)
         .gap(8.0)
         .center_y()
         .child(ic(i, 16.0, l.t.mut_))
@@ -940,8 +942,12 @@ fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
             one(&icons::LATER, "add-issue", "From an issue", "From GitHub, Linear or Jira", false)
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Issue, tx)),
         );
+        rows.push(
+            one(&icons::PLAY, "add-recipe", "Run a recipe", "A prompt you keep, with its blanks", false)
+                .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Recipes, tx)),
+        );
     }
-    lines(rows).max_h(520.0)
+    lines(rows).max_h(660.0)
 }
 
 /// A judge as people read it: "Claude Code, Opus, high", or a crew member's name.

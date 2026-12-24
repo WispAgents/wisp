@@ -705,6 +705,16 @@ pub fn asks(l: &Look) -> El {
     el().size(16.0, 16.0).center().shrink_by(0.0).child(mark(l.t.ask))
 }
 
+/// A page's name, a line on what's there, and what to add: the line stands as far under the name on every page.
+fn titled(name: String, sub: impl Into<String>, end: El, l: &Look) -> El {
+    let said = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(words("line", name, theme::title(), l.t.ink))
+        .child(words("sub", sub.into(), theme::body(), l.t.mut_).mt(4.0));
+    row().w_full().gap(16.0).items_start().child(said).child(end)
+}
+
 /// A box to type in that grows with its words up to `most`, then scrolls: a field alone would draw past its edge.
 pub fn tall(key: &str, most: f32, field: El) -> El {
     col().key(key.to_owned()).w_full().max_h(most).shrink_by(0.0).scroll(rune::ScrollSpec::default()).child(field)

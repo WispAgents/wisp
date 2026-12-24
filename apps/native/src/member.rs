@@ -107,6 +107,19 @@ pub fn more(list: &[Value], one: Value) -> Value {
     json!(v)
 }
 
+/// Files dropped on a member that are all Markdown: what they know. Anything else goes with the message.
+pub fn kit_of(paths: &[std::path::PathBuf]) -> Option<Vec<Value>> {
+    let md = |p: &std::path::PathBuf| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("md"));
+    if paths.is_empty() || !paths.iter().all(md) {
+        return None;
+    }
+    let one = |p: &std::path::PathBuf| {
+        let words = std::fs::read_to_string(p).ok()?;
+        Some(kit_file(&p.file_name()?.to_string_lossy(), &words))
+    };
+    paths.iter().map(one).collect()
+}
+
 /// A file someone wrote for an agent: a SKILL.md with its name and when to read it on top, or plain instructions.
 #[must_use]
 pub fn kit_file(name: &str, words: &str) -> Value {
@@ -422,7 +435,7 @@ impl App {
         });
     }
 
-    fn join_kit(&mut self, id: &str, files: Vec<Value>) {
+    pub fn join_kit(&mut self, id: &str, files: Vec<Value>) {
         let Some(m) = self.member(id) else { return };
         let kit = joined(all(m, "kit"), files);
         if kit.len() > KIT_MOST {
@@ -930,6 +943,19 @@ mod tests {
         assert_eq!(k, json!({ "kind": "skill", "name": "release-notes", "description": "Writing notes", "body": "1. Read", "on": true }));
         assert_eq!(kit_file("AGENTS.md", " Run tests\n"), json!({ "kind": "rules", "name": "AGENTS.md", "body": "Run tests", "on": true }));
         assert_eq!(kit_file("skill.md", "go")["description"], "Use for skill.");
+    }
+
+    #[test]
+    fn markdown_dropped_on_a_member_is_what_they_know_and_nothing_else_is() {
+        let at = std::env::temp_dir().join(format!("wisp-kit-{}", std::process::id()));
+        std::fs::create_dir_all(&at).unwrap();
+        let (md, png) = (at.join("AGENTS.md"), at.join("a.png"));
+        std::fs::write(&md, "Run tests").unwrap();
+        std::fs::write(&png, "x").unwrap();
+        let kit = super::kit_of(std::slice::from_ref(&md)).unwrap();
+        assert_eq!((kit.len(), kit[0]["name"].as_str(), kit[0]["body"].as_str()), (1, Some("AGENTS.md"), Some("Run tests")));
+        assert!(super::kit_of(&[md, png]).is_none() && super::kit_of(&[]).is_none());
+        std::fs::remove_dir_all(&at).unwrap();
     }
 
     #[test]

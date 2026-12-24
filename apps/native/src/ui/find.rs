@@ -23,7 +23,7 @@ pub fn view(app: &App, l: &Look) -> El {
             row()
                 .w_full()
                 .h(52.0)
-                .px(6.0 + 12.0)
+                .px(16.0)
                 .gap(12.0)
                 .center_y()
                 .child(el().w(18.0).center().child(ic(&icons::SEARCH, 16.0, l.t.mut_)))

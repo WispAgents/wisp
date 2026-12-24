@@ -129,6 +129,9 @@ fn agent(app: &App, a: &Value, l: &Look) -> El {
         1 => says.push("1 model".to_owned()),
         n => says.push(format!("{n} models")),
     }
+    if set.and_then(|x| x.get("hasKey")) == Some(&Value::Bool(false)) {
+        says.push("Free models only".to_owned());
+    }
     says.retain(|x| !x.is_empty());
     let says = if bad.is_empty() || out { says.join(", ") } else { bad.to_owned() };
     let mut right = vec![stand(word, c, l)];

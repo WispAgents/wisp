@@ -1,19 +1,18 @@
 //! Automations: everything that starts by itself or at a press. What's coming up, the triggers, the recipes, the
 //! workflows and the factories, each a line with what you can do with it.
 
-use rune::{El, PopupItem, PopupMenu, Tx, col, el, row};
+use rune::{El, PopupItem, PopupMenu, Tx, col, el};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
 use super::desk::{act, line, part, quiet};
-use super::{Look, button, column, header, icon_button, words};
+use super::{Look, button, column, header, icon_button};
 use crate::autos::{APP, GITHUB, KINDS, TIME, WISP, asks, filters_of, flat, key_of, kind_of, prompt_of, recipe_key, said, slug, spec_of};
 use crate::desk::{Field, Kind, Sheet, field};
 use crate::find::{Hit, To};
 use crate::icons;
 use crate::settings::capital;
 use crate::state::{App, Page, now_ms};
-use crate::theme;
 
 const TRIGGERS: &str = "triggers";
 const RECIPES: &str = "recipes";
@@ -557,6 +556,10 @@ impl App {
         self.open_sheet(sheet, tx);
     }
 
+    pub fn read_recipes(&mut self) {
+        self.read(RECIPES, "automations.tasks", json!({}));
+    }
+
     fn recipe_menu(&self, name: &str, tx: &mut Tx, at: impl Into<rune::PopupAnchor>) {
         let blanks = rows(self, RECIPES).find(|r| s(r, "name") == name).is_some_and(|r| !blanks(r).is_empty());
         let m = PopupMenu::new()
@@ -826,15 +829,9 @@ pub fn view(app: &App, l: &Look) -> El {
         1 => "One thing starts by itself".to_owned(),
         n => format!("{} things start by themselves", super::home::number(n)),
     };
-    let head = row()
-        .w_full()
-        .gap(16.0)
-        .items_start()
-        .child(words("line", "Automations", theme::title(), l.t.ink).grow(1.0).min_w(0.0))
-        .child(button("new-auto", "New", true, l).on_press(|s: &mut App, tx: &mut Tx| s.new_menu("new-auto", tx)));
-    let mut c = col().w_full().child(head).child(
-        words("sub", format!("{title}: on a schedule, when something happens, or when you press Run."), theme::body(), l.t.mut_).mt(4.0),
-    );
+    let add = button("new-auto", "New", true, l).on_press(|s: &mut App, tx: &mut Tx| s.new_menu("new-auto", tx));
+    let sub = format!("{title}: on a schedule, when something happens, or when you press Run.");
+    let mut c = col().w_full().child(super::titled("Automations".to_owned(), sub, add, l));
     if !soon.is_empty() {
         c = c.child(part("Coming up", Vec::new(), soon.into_iter().map(|x| super::lists::soon_line(x, l)).collect(), l));
     }
@@ -902,6 +899,24 @@ fn trigger(app: &App, t: &Value, l: &Look) -> El {
     end.push(super::settings::switch(&format!("on-{name}"), &name, on, l).on_press(move |s: &mut App| s.flip(&c, !on)));
     let mark = bad.then(|| el().w(12.0).child(super::mark(l.t.ask)));
     line(&format!("t-{name}"), mark, &name, &under, end, l)
+}
+
+/// The recipes, to pick one where you write.
+pub fn kept(app: &App, l: &Look) -> El {
+    let out: Vec<El> = rows(app, RECIPES)
+        .map(|r| {
+            let name = s(r, "name").to_owned();
+            let says = super::home::first_line(s(r, "prompt"));
+            super::prompt::option(&format!("kept-{name}"), title(r), Some(says.as_str()), false, l).on_press(
+                move |s: &mut App, tx: &mut Tx| {
+                    s.pop = None;
+                    s.run_recipe(&name, tx);
+                },
+            )
+        })
+        .collect();
+    let out = if out.is_empty() { none(app, RECIPES, "None yet. Save a task's prompt, or make one in Automations.", l) } else { out };
+    super::picker::lines(out)
 }
 
 fn recipes(app: &App, l: &Look) -> Vec<El> {

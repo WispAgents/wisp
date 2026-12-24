@@ -89,7 +89,7 @@ pub fn goal_list(app: &App, id: &str, l: &Look) -> El {
     let Some(g) = app.task(id).and_then(aim) else { return el() };
     // its own scroll: a goal of a page leaves the conversation its room
     let list =
-        col().key("goal").w_full().min_h(0.0).shrink().max_h((l.height * 0.5).max(180.0)).px(6.0 + 4.0).scroll(rune::ScrollSpec::default());
+        col().key("goal").w_full().min_h(0.0).shrink().max_h((l.height * 0.5).max(180.0)).px(8.0).scroll(rune::ScrollSpec::default());
     col().w_full().child(headed("Goal", aimed(g), l)).child(list.child(goal_open(app, id, g, l)))
 }
 
@@ -97,7 +97,7 @@ pub fn goal_list(app: &App, id: &str, l: &Look) -> El {
 fn headed(name: &str, says: String, l: &Look) -> El {
     row()
         .w_full()
-        .px(6.0 + 12.0)
+        .px(16.0)
         .pt(12.0)
         .pb(4.0)
         .gap(8.0)
@@ -277,7 +277,7 @@ fn chip(key: &str, mark: El, name: &str, shown: &str, says: String, open: Option
         .role("button")
         .label(if says.is_empty() { name.to_owned() } else { format!("{name}, {says}") })
         .focusable(true)
-        .h(if l.finger { 40.0 } else { 28.0 })
+        .h(l.tall(28.0))
         .px(8.0)
         .gap(6.0)
         .center_y()
@@ -543,7 +543,7 @@ pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, act: bool, l: &Look)
                 .label(words.clone())
                 .expanded(open)
                 .focusable(true)
-                .h(if l.finger { 40.0 } else { 28.0 })
+                .h(l.tall(28.0))
                 .px(8.0)
                 .center_y()
                 .radius(theme::round(8.0))
