@@ -106,11 +106,21 @@ pub struct Shape {
     pub order: Vec<String>,
     /// the line at the top of New task
     pub title: String,
+    /// the prompt box
+    pub prompt: crate::box_shape::BoxShape,
 }
 
 impl Default for Shape {
     fn default() -> Self {
-        Self { font: String::new(), rows: 0.0, corners: 8.0, hide: Vec::new(), order: Vec::new(), title: String::new() }
+        Self {
+            font: String::new(),
+            rows: 0.0,
+            corners: 8.0,
+            hide: Vec::new(),
+            order: Vec::new(),
+            title: String::new(),
+            prompt: crate::box_shape::BoxShape::default(),
+        }
     }
 }
 
@@ -136,6 +146,9 @@ impl Shape {
         if let Some(c) = look.get("corners").and_then(Value::as_f64) {
             s.corners = c.clamp(0.0, 16.0) as f32;
         }
+        if let Some(b) = look.get("box") {
+            s.prompt.wear(b);
+        }
         let list = |k: &str| {
             let v = look.get(k)?.as_array()?;
             Some(v.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect::<Vec<_>>())
@@ -151,13 +164,40 @@ impl Shape {
 
     #[must_use]
     pub fn letters(&self) -> rune::Family {
-        match self.font.as_str() {
-            "" | "system" => rune::Family::Sans,
-            "serif" => rune::Family::Named("New York, Iowan Old Style, Georgia, Cambria, Noto Serif, serif"),
-            "mono" => rune::Family::Mono,
-            own => rune::Family::intern(own),
-        }
+        family(&self.font)
     }
+}
+
+/// The letters a look names.
+#[must_use]
+pub fn family(font: &str) -> rune::Family {
+    match font {
+        "" | "system" => rune::Family::Sans,
+        "serif" => rune::Family::Named("New York, Iowan Old Style, Georgia, Cambria, Noto Serif, serif"),
+        "mono" => rune::Family::Mono,
+        own => rune::Family::intern(own),
+    }
+}
+
+/// One of the app's colours by the name a look has for it, or one of its own.
+#[must_use]
+pub fn named(t: &Theme, name: &str) -> Option<Color> {
+    Some(match name {
+        "background" => t.bg,
+        "sidebar" => t.side,
+        "raised" => t.up,
+        "hover" => t.hov,
+        "line" => t.line,
+        "text" => t.ink,
+        "quiet" => t.mut_,
+        "accent" => t.main,
+        "onAccent" => t.on_main,
+        "working" => t.run,
+        "good" => t.fin,
+        "bad" => t.bad,
+        "waiting" => t.ask,
+        own => return rune::hex(own).filter(|_| own.starts_with('#')),
+    })
 }
 
 /// The app's colours with what these plugins set, one after the other.
@@ -221,8 +261,11 @@ impl App {
             if let Ok(Value::Array(v)) = r {
                 a.change.drawn = v;
                 // what was turned off stops: its page then says so
-                let on: Vec<String> =
-                    ["shell.side", "shell.toolbar"].iter().flat_map(|p| a.pieces_in(p)).map(|u| s(u, "id").to_owned()).collect();
+                let on: Vec<String> = ["shell.side", "shell.toolbar", "shell.box"]
+                    .iter()
+                    .flat_map(|p| a.pieces_in(p))
+                    .map(|u| s(u, "id").to_owned())
+                    .collect();
                 let places = [crate::state::Page::Settings(crate::settings::Part::Plugins), crate::state::Page::New];
                 if !places.contains(&a.page) && a.pieces.iter().any(|p| !on.contains(&p.id)) {
                     a.pieces.clear();
@@ -254,6 +297,7 @@ impl App {
         self.worn = [worn(false, &all), worn(true, &all)];
         self.set_scenes(&all);
         self.home_pieces();
+        self.stop_box();
     }
 }
 

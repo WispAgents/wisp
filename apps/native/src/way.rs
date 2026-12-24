@@ -25,6 +25,7 @@ impl App {
         self.watching.is_some()
             || self.zoom.is_some()
             || self.pop.is_some()
+            || self.change.open.is_some()
             || !self.lens.offers.is_empty()
             || self.voice.is_some()
             || self.back.is_some()

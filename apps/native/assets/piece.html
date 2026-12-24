@@ -18,11 +18,13 @@ const PRELUDE = `(() => {
     }
   };
   const call = (cmd, args) => new Promise((ok, no) => { n += 1; waits.set(n, [ok, no]); postMessage({ t: 'call', id: n, cmd: String(cmd), args: args === undefined ? {} : args }); });
+  const box = (what, text) => new Promise((ok, no) => { n += 1; waits.set(n, [ok, no]); postMessage({ t: 'box', id: n, do: what, text }); });
   self.wisp = Object.freeze({
     render: (tree) => postMessage({ t: 'render', tree }),
     call,
     on: (id, fn) => { handlers.set(String(id), fn); },
     open: (to) => postMessage({ t: 'open', to }),
+    box: Object.freeze({ insert: (text) => box('insert', String(text)), read: () => box('read') }),
   });
 })();
 `;

@@ -49,7 +49,7 @@ impl Report {
 }
 
 /// Where a page in plain HTML may be drawn (ADR-0234). A Settings pane is a module's.
-pub const HTML_PLACES: [&str; 3] = ["shell.side", "shell.toolbar", "shell.home"];
+pub const HTML_PLACES: [&str; 4] = ["shell.side", "shell.toolbar", "shell.home", "shell.box"];
 
 /// What a plugin draws in one place, and the file it draws it from.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -64,6 +64,9 @@ pub struct Entry {
     pub bottom: bool,
     /// how tall its page is, where wisp doesn't give it the whole one
     pub height: Option<f64>,
+    /// a button in the prompt box: its icon, and that a press only runs its code
+    pub icon: Option<Value>,
+    pub silent: bool,
 }
 
 /// Each `contributes.ui` entry an untrusted UI may have (a place it may show, a `.js` module or an `.html` page in its
@@ -87,12 +90,14 @@ pub fn entries(contributes: &BTreeMap<String, Value>) -> Vec<Entry> {
                 html,
                 bottom: s(x, "at") == "bottom",
                 height: x.get("height").and_then(Value::as_f64),
+                icon: x.get("icon").cloned(),
+                silent: !crate::box_button::has_card(x),
             })
         })
         .collect()
 }
 
-fn place_of(x: &Value) -> String {
+pub(crate) fn place_of(x: &Value) -> String {
     match x.get("attachTo") {
         Some(Value::String(s)) => s.rsplit_once(':').map_or(s.as_str(), |(id, _)| id).to_owned(),
         Some(a) => a.get("id").and_then(Value::as_str).unwrap_or_default().to_owned(),
@@ -178,7 +183,7 @@ pub fn code_only(text: &str) -> String {
 }
 
 /// What its code can't do in its Worker, and the wisp API it reaches for that isn't there.
-fn code_problems(path: &str, code: &str, r: &mut Report) {
+fn code_problems(path: &str, code: &str, card: bool, r: &mut Report) {
     for (re, why) in BLOCKED.iter() {
         if re.is_match(code) {
             r.problems.push(format!("{path} {why}"));
@@ -188,14 +193,14 @@ fn code_problems(path: &str, code: &str, r: &mut Report) {
     if let Some(re) = caps(&API) {
         let mut seen: Vec<&str> = Vec::new();
         for name in re.captures_iter(code).filter_map(|c| c.get(1)).map(|m| m.as_str()) {
-            if !api.iter().any(|a| a == name) && !seen.contains(&name) {
+            if !api.iter().any(|a| a == name) && name != "box" && !seen.contains(&name) {
                 seen.push(name);
                 let have = api.iter().map(|a| format!("wisp.{a}")).collect::<Vec<_>>().join(", ");
                 r.problems.push(format!("{path} uses wisp.{name}: its wisp has only {have}"));
             }
         }
     }
-    if !caps(&RENDER).is_some_and(|re| re.is_match(code)) {
+    if card && !caps(&RENDER).is_some_and(|re| re.is_match(code)) {
         r.problems.push(format!("{path} never calls wisp.render: it shows nothing"));
     }
     if caps(&TAKEN_APART).is_some_and(|re| re.is_match(code)) {
@@ -252,12 +257,17 @@ fn calls(path: &str, text: &str, m: &Manifest, commands: &[CommandInfo], r: &mut
 }
 
 /// Everything wrong with a module, and the commands it calls.
-fn module(path: &str, text: &str, m: &Manifest, commands: &[CommandInfo], r: &mut Report) {
+fn module(path: &str, text: &str, (place, card): (&str, bool), m: &Manifest, commands: &[CommandInfo], r: &mut Report) {
     let limit = kit().limits.module;
     if text.len() as u64 > limit {
         r.problems.push(format!("{path} is {} bytes: a module is {limit} bytes ({} KB) at most", text.len(), limit / 1024));
     }
-    code_problems(path, &code_only(text), r);
+    let code = code_only(text);
+    code_problems(path, &code, card, r);
+    crate::box_button::code(path, &code, place, m, r);
+    if !card {
+        crate::box_button::silent(path, &code, r);
+    }
     components(path, text, r);
     calls(path, text, m, commands, r);
 }
@@ -273,6 +283,7 @@ fn html(at: &str, x: &Value, place: &str, files: &BTreeMap<String, String>, m: &
         None => r.problems.push(format!("{at}: {path} isn't given: pass its text in files[\"{path}\"]")),
         Some(text) => {
             r.problems.extend(crate::page::problems(text).into_iter().map(|p| format!("{path} {p}")));
+            crate::box_button::code(&path, text, place, m, r);
             calls(&path, text, m, commands, r);
         }
     }
@@ -325,13 +336,14 @@ fn ui(m: &Manifest, files: &BTreeMap<String, String>, commands: &[CommandInfo], 
         }
         match files.get(&path) {
             None => r.problems.push(format!("{at}: {path} isn't given: pass its text in files[\"{path}\"]")),
-            Some(text) => module(&path, text, m, commands, r),
+            Some(text) => module(&path, text, (&place, crate::box_button::has_card(x)), m, commands, r),
         }
     }
     let home = entries(&m.contributes).iter().filter(|e| e.place == "shell.home").count();
     if home > HOME {
         r.problems.push(format!("contributes.ui: {home} sections on New task: {HOME} at most, or its own lists are pushed away"));
     }
+    crate::box_button::all(m, files, r);
 }
 
 /// The pictures its folder has, by their way there: what's wrong with one, or nothing.
@@ -397,7 +409,9 @@ fn named(v: &Value) -> String {
 fn permissions(m: &Manifest, commands: &[CommandInfo], r: &mut Report) {
     for g in &m.permissions {
         let n = commands.iter().filter(|c| perm::covers(g, &c.permission)).count();
-        if n == 0 {
+        if g == crate::box_button::READ {
+            r.does.push("reads what the user typed in the prompt box when they press its button".into());
+        } else if n == 0 {
             r.notes.push(format!("permission \"{g}\" lets it run none of wisp's commands"));
         } else {
             r.does.push(format!("may run {n} command{} with \"{g}\"", if n == 1 { "" } else { "s" }));

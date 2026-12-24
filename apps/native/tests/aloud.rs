@@ -15,6 +15,15 @@ use wisp_protocol::Row;
 
 const OPEN: &str = "t0";
 
+/// What a plugin puts in every prompt box (ADR-0236): one button that opens a card, and one that doesn't.
+fn buttons(rt: &mut Runtime<App>) {
+    rt.update(|s, _| {
+        s.change.drawn = (0..2).map(|n| json!({ "plugin": "user.a", "id": format!("user.a.{n}"), "place": "shell.box", "title": if n == 0 { "Checklist" } else { "Count words" },
+            "icon": "clock", "module": "1", "silent": n == 0, "reads": n == 1 })).collect();
+        s.dress();
+    });
+}
+
 fn task(i: usize, state: &str) -> Value {
     let agent = if i.is_multiple_of(2) { "claude" } else { "codex" };
     json!({ "id": format!("t{i}"), "agent": agent, "state": state, "title": format!("Task {i}: draw only what's on screen"),
@@ -71,6 +80,7 @@ fn walk(dark: bool, size: (f32, f32), mut look: impl FnMut(&mut Runtime<App>, &s
     rt.update(|s, _| {
         s.hear(vec![News::Snapshot("list".to_owned(), list())]);
     });
+    buttons(&mut rt);
     for page in pages() {
         let name = format!("{page:?}");
         rt.update(|s, _| {
@@ -91,6 +101,12 @@ fn walk(dark: bool, size: (f32, f32), mut look: impl FnMut(&mut Runtime<App>, &s
     };
     rt.update(App::open_find);
     over(&mut rt, "Search");
+    rt.update(|s, _| {
+        s.find = None;
+        s.go(Page::New);
+        s.press_box("user.a.1", false);
+    });
+    over(&mut rt, "The card of a plugin's button");
     rt.update(|s, tx| {
         s.find = None;
         s.go(Page::Crew);
@@ -128,6 +144,7 @@ fn lists(size: (f32, f32), mut look: impl FnMut(&mut Runtime<App>, &str)) {
     use wisp_native::state::Pop;
     let mut rt = Runtime::new(App::with(Link::offline()), ui::view, size, Env::new(true, 2.0));
     rt.frame(0.02);
+    buttons(&mut rt);
     let queue: Vec<Value> = ["Then the docs", "Then ship it"].iter().map(|x| json!({ "id": x, "text": x })).collect();
     let mut busy = task(0, "running");
     busy["queue"] = json!(queue);
@@ -185,11 +202,13 @@ fn touching(rt: &Runtime<App>, name: &str, out: &mut Vec<String>) {
             None => return false,
         }
     };
+    let over: Vec<usize> =
+        (0..all.len()).filter(|i| all[*i].role == "dialog" || matches!(all[*i].key.as_deref(), Some("pop" | "offered" | "find" | "box-card"))).collect();
     let each: Vec<usize> = (0..all.len()).filter(|i| lights(&all[*i]) && all[*i].visible[3] > 1.0).collect();
     for (n, &a) in each.iter().enumerate() {
         for &b in &each[n + 1..] {
-            // a list that floats over the page touches nothing on it
-            let floats = |i: usize| all[i].key.as_deref().is_some_and(|k| k.starts_with("hit-") || k.starts_with("add-"));
+            // what floats over the page (a list, a menu, a form) touches nothing on it
+            let floats = |i: usize| over.iter().any(|o| inside(i, *o));
             if floats(a) != floats(b) || inside(a, b) || inside(b, a) || all[a].raised != all[b].raised {
                 continue;
             }

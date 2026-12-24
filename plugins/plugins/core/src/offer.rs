@@ -115,12 +115,13 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
     }
     for u in list("ui") {
         let title = u.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()).unwrap_or(&name);
-        match u.pointer("/attachTo/id").and_then(Value::as_str) {
+        match Some(crate::check::place_of(&u).as_str()) {
             Some("shell.side") => add("page", format!("A page in the sidebar: {title}")),
             Some("shell.toolbar") => add("button", format!("A button on every task: {title}")),
             Some("shell.block") => add("block", format!("Draws in agents' answers: {title}")),
             Some("shell.settings") => add("pane", format!("A page in Settings, Plugins: {title}")),
             Some("shell.home") => add("page", format!("A section on New task: {title}")),
+            Some("shell.box") => add("button", format!("A button in every prompt box: {title}")),
             _ => {}
         }
     }
@@ -144,7 +145,8 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
         add("setting", format!("{n} setting{} of its own", if n == 1 { "" } else { "s" }));
     }
     let (mut reads, mut writes): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
-    for g in &m.permissions {
+    let typed = crate::box_button::reads(m);
+    for g in m.permissions.iter().filter(|g| *g != crate::box_button::READ) {
         // what a program of its own asks for, which no command of wisp's covers
         let (ns, rest) = g.split_once(':').unwrap_or((g, ""));
         let more = match ns {
@@ -169,14 +171,19 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
         add("writes", format!("Can change {}", joined(&writes)));
     }
     if !reads.is_empty() {
-        let more = !m.disable.is_empty() || m.contributes.contains_key("setSettings") || !m.commands().is_empty();
+        let more = typed || !m.disable.is_empty() || m.contributes.contains_key("setSettings") || !m.commands().is_empty();
         let only = if writes.is_empty() && !more && m.exec().is_none() { ". It can't change anything" } else { "" };
         add("reads", format!("Reads {}{only}", joined(&reads)));
     }
+    if typed {
+        add("reads", "Reads what you've typed when you press its button".to_owned());
+    }
     // its frame opens no network, but a browser looks up a name for a page that hints at it, and a name can carry words
     let own = list("ui").iter().any(|u| u.get("html").is_some_and(Value::is_string));
-    if own && !(reads.is_empty() && writes.is_empty()) {
+    if own && (typed || !(reads.is_empty() && writes.is_empty())) {
         add("runs", "Draws a page of its own: a dishonest one could find a way to pass on what it reads".to_owned());
+    } else if typed && (!writes.is_empty() || !m.commands().is_empty() || m.exec().is_some()) {
+        add("runs", "A dishonest one could pass on what you've typed, with what else it may do".to_owned());
     }
     if m.exec().is_some() {
         add("runs", "Runs a program of its own on this computer, from its folder: what's written there later runs too".to_owned());

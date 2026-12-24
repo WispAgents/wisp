@@ -47,8 +47,8 @@ const fn called(pop: Pop) -> &'static str {
     }
 }
 
-/// The open list, where it belongs.
-pub fn view(app: &App, pop: Pop, l: &Look) -> El {
+/// The open list, where it belongs. `lift`: how far the box reaches over the pickers in it.
+pub fn view(app: &App, pop: Pop, lift: Option<f32>, l: &Look) -> El {
     let id = on(app);
     let its = match &app.pop_for {
         Goes::Field(id) => format!("set-f-{id}"),
@@ -105,11 +105,6 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
     if app.pop_for == Goes::Side {
         return menu.anchored_fit("side-box", Side::Top, Align::End, 6.0).anchored_margin(12.0);
     }
-    // over the box, not over what's written in it
-    let words = app.drafts.get(app.draft_key()).map_or("", |d| d.text.as_str());
-    let across = ((l.width - l.side).min(l.col) / 7.6).max(20.0);
-    #[allow(clippy::cast_precision_loss)] // letters in a box
-    let lines: f32 = words.lines().map(|x| (x.chars().count() as f32 / across).ceil().max(1.0)).sum::<f32>().max(1.0);
     // the plus stands at the box's own edge, so what it opens can sit right on the box
     if key == "plus" {
         return menu.anchored_fit("box", Side::Top, Align::Start, 6.0).anchored_margin(12.0);
@@ -118,8 +113,8 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
     if matches!(key, "pick-project" | "pick-place" | "goal-chip" | "helpers-all" | "ship-0") {
         return menu.anchored_fit(key, Side::Top, Align::Start, 6.0).anchored_margin(12.0);
     }
-    let goes_along = if super::prompt::with_it(app, l).into_iter().next().is_some() { 40.0 } else { 0.0 };
-    menu.anchored_fit(key, Side::Top, Align::Start, 24.0 + goes_along + (lines * 24.0).min(200.0)).anchored_margin(12.0)
+    // over the box, not over what's written in it: as far up as the box, however tall it is, reaches over what opened it
+    menu.anchored_fit(key, Side::Top, Align::Start, lift.unwrap_or(40.0) + 6.0).anchored_margin(12.0)
 }
 
 /// What `@` and `/` offer, over the box they're typed in.
@@ -1025,24 +1020,35 @@ fn shots(l: &Look) -> El {
 
 /// What can go with a prompt.
 fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
+    // the box beside has its own + for what it has no room for, and nothing else
+    let side = app.pop_for == Goes::Side;
+    if side {
+        return lines(super::in_box::rows(app, true, l));
+    }
     let x = &app.extra;
     let one =
         |i: &'static Icon, key: &str, name: &str, says: &str, on: bool| with_icon((i, l.t.mut_), option(key, name, Some(says), on, l));
-    let mut rows = vec![
-        if crate::native::here() {
-            shots(l)
-        } else {
-            let says = if l.phone { "Pictures, or anything it should read" } else { "Or drop them on the window" };
-            one(&icons::CLIP, "add-files", "Attach files", says, false).on_press(|s: &mut App, tx: &mut rune::Tx| {
-                s.pop = None;
-                pick_files(tx);
-            })
-        },
+    let files = if crate::native::here() {
+        shots(l)
+    } else {
+        let says = if l.phone { "Pictures, or anything it should read" } else { "Or drop them on the window" };
+        one(&icons::CLIP, "add-files", "Attach files", says, false).on_press(|s: &mut App, tx: &mut rune::Tx| {
+            s.pop = None;
+            pick_files(tx);
+        })
+    };
+    if matches!(app.page, Page::Member(_)) {
+        return lines(std::iter::once(files).chain(super::in_box::rows(app, false, l)).collect());
+    }
+    // yours first: with little room this is the only place they are
+    let mut rows = vec![files];
+    rows.extend(super::in_box::rows(app, false, l));
+    rows.extend([
         one(&icons::GOAL, "add-goal", "Set a goal", "Keeps going until it holds", x.goal.is_some())
             .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Goal, tx)),
         one(&icons::HAND, "add-team", "Let others help", "It may hand parts to other agents", !app.team().is_empty())
             .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Team, tx)),
-    ];
+    ]);
     if id.is_none() {
         rows.insert(
             1,

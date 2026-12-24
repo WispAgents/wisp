@@ -32,6 +32,10 @@ pub struct Change {
     pub by: String,
     /// how many of the plugins' buttons a task's header had room for: the others are in its menu
     pub fits: std::cell::Cell<usize>,
+    /// the same of a prompt box, and of the one beside: the others are in its + menu
+    pub in_box: [std::cell::Cell<usize>; 2],
+    /// the icons those buttons brought, by their path; none for one that can't be drawn
+    pub icons: std::cell::RefCell<BTreeMap<String, Option<rune::OwnedIcon>>>,
     /// being kept or turned off
     pub busy: bool,
     /// the button pressed on a task: what it shows is open
@@ -108,6 +112,7 @@ impl App {
     pub fn try_change(&mut self, task: &str, offer: Option<Value>) {
         task.clone_into(&mut self.change.by);
         let left = self.change.tried.take().is_some() && matches!(self.page, Page::Piece(_));
+        self.shut_box();
         self.change.tried = offer;
         self.change.open = None;
         if left {
@@ -188,9 +193,7 @@ impl App {
         let Some(u) = ["shell.side", "shell.toolbar"].iter().find_map(|p| self.pieces_in(p).find(|u| s(u, "id") == id)).cloned() else {
             return;
         };
-        let about = task.and_then(|t| self.task(t)).map(|t| {
-            json!({ "id": s(t, "id"), "title": s(t, "title"), "project": s(t, "project"), "branch": s(t, "branch"), "folder": s(t, "cwd") })
-        });
+        let about = task.and_then(|t| self.task(t)).map(about);
         self.pieces.push(crate::piece::Piece::of(&u, trying, about));
     }
 
@@ -202,6 +205,12 @@ impl App {
         self.start_piece(id, Some(task));
         self.change.open = Some(id.to_owned());
     }
+}
+
+/// The task a button is on, as its code is told.
+#[must_use]
+pub fn about(t: &Value) -> Value {
+    json!({ "id": s(t, "id"), "title": s(t, "title"), "project": s(t, "project"), "branch": s(t, "branch"), "folder": s(t, "cwd") })
 }
 
 /// Whether a place shows in the sidebar, and which comes first, as the looks that are worn say.
