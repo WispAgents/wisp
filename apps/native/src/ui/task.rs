@@ -195,6 +195,9 @@ fn latest(app: &App, id: &str, l: &Look) -> Option<El> {
     }))
 }
 
+/// How far over the prompt box the conversation starts to fade.
+const FADE: f32 = 48.0;
+
 /// The task's turns, one a row, built only while it's on screen; what follows the last turn is the last row.
 fn feed(app: &App, id: &str, l: &Look) -> El {
     let pad = if l.phone { 16.0 } else { 24.0 };
@@ -215,7 +218,9 @@ fn feed(app: &App, id: &str, l: &Look) -> El {
     );
     let here = matches!(&app.page, Page::Task(p) if p == id);
     let follow = rune::ScrollSpec { stick_bottom: !(here && app.spot.still) };
-    let mut all = col().key(crate::spot::feed(id)).grow(1.0).min_h(0.0).w_full().scroll(follow);
+    // what goes on below fades out before what stands over the box; at the end nothing does, and the last line is whole
+    let fade = rune::ScrollFade::feather(FADE).end_only();
+    let mut all = col().key(crate::spot::feed(id)).grow(1.0).min_h(0.0).w_full().scroll(follow).scroll_fade(fade);
     if here {
         let of = id.to_owned();
         all = all.on_scroll_offset_state(move |s: &mut App, at, tx| s.scrolled(&of, at, tx));
