@@ -1,7 +1,7 @@
 // Whether New task's harness is signed out (grid first run, 2026-12-01): a fresh box's Claude Code reads signed out
 // only in wisp.accounts' rows (its detect never says), so Home reads those too.
 import { expect, test } from 'vitest';
-import { signedOutOf, type HarnessTopicRow } from '../src/frame/runner.ts';
+import { signInBefore, signedOutOf, type HarnessTopicRow } from '../src/frame/runner.ts';
 
 const rt = (id: string, signedIn?: boolean): HarnessTopicRow => ({ id, ord: 0, state: 'installed', agent: { id, name: id, available: true, models: [], efforts: [], ...(signedIn !== undefined && { signedIn }) } });
 
@@ -14,4 +14,13 @@ test('a login that came back signed in clears it; an account’s own login never
   expect(signedOutOf([{ id: 'claude', signedIn: false }], [{ agent: 'claude', account: '', signedIn: true }], []).has('claude')).toBe(false);
   expect(signedOutOf([], [{ agent: 'codex', account: 'w1', signedIn: false }], []).has('codex')).toBe(false);
   expect(signedOutOf([], [{ agent: 'claude', account: '', signedIn: null }], []).size).toBe(0);
+});
+
+test('a follow-up moved to a signed-out harness offers its sign-in first, once', () => {
+  const out = new Set(['claude']);
+  expect(signInBefore('claude', out, { agent: 'opencode' })).toBe('claude');
+  expect(signInBefore('opencode', out, { agent: 'opencode' })).toBe('');
+  const failed = { 'wisp.runtime': { authFailed: true } };
+  expect(signInBefore('claude', out, { agent: 'claude', ext: failed })).toBe('');
+  expect(signInBefore('claude', out, { agent: 'codex', ext: failed })).toBe('claude');
 });

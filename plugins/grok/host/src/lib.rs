@@ -228,6 +228,11 @@ impl Harness for GrokHarness {
             None
         }
     }
+    /// A signed-out run (1.0.116 and 2.0.25): "Not signed in. To authenticate without a browser, run: …".
+    fn auth_failed(&self, text: &str) -> bool {
+        let t = text.to_lowercase();
+        text.len() <= 1200 && ["not signed in", "you are not authenticated"].iter().any(|w| t.contains(w))
+    }
     fn vendor(&self) -> Option<&str> {
         Some("xai")
     }

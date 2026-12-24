@@ -540,6 +540,31 @@ impl App {
         self.sign_in(&agent, &account);
     }
 
+    /// Signs in from the list, where its turns aren't at hand: its last one runs again, as from its own card.
+    pub fn sign_in_again(&mut self, id: &str, agent: &str) {
+        let (me, agent) = (id.to_owned(), agent.to_owned());
+        self.then(id, "runtime.turns", json!({ "id": id }), move |a, r| {
+            let last = r.ok().and_then(|v| v.as_array().and_then(|l| l.last()).cloned()).unwrap_or_default();
+            let account = s(&last, "account").to_owned();
+            if !s(&last, "id").is_empty() {
+                a.on(&me).cmd("runtime.signIn", json!({ "id": me, "turnId": s(&last, "id") }), For::Quiet);
+            }
+            a.sign_in(&agent, if account == "default" { "" } else { &account });
+        });
+    }
+
+    /// The agent your next message goes to is signed out: said before it fails. Only for the wisp this app reads its
+    /// agents from, and never beside the card that already says it.
+    #[must_use]
+    pub fn out_before(&self, id: Option<&str>) -> Option<String> {
+        let (run, place) = id.map_or_else(|| (self.pick.clone(), self.place.clone()), |id| (self.run_of(id), self.goes_on(id)));
+        if place != crate::compose::Place::Here || !self.agents.iter().any(|a| a.id == run.agent && a.out) {
+            return None;
+        }
+        let said = id.is_some() && self.turns.last().is_some_and(|t| t.by.agent == run.agent && t.ends.halt == Some(Halt::SignedOut));
+        (!said).then_some(run.agent)
+    }
+
     /// Goes on from where its wisp left it.
     pub fn carry_on(&mut self, id: &str) {
         self.set_going(id, "runtime.followUp", json!({ "id": id, "text": GO_ON }));
@@ -765,7 +790,7 @@ mod tests {
     use serde_json::json;
 
     use super::{Asks, Cli, Halt, carried, ends, held, moved, quiet, room, takers, vendor};
-    use crate::state::Agent;
+    use crate::state::{Agent, App};
 
     fn agent(id: &str, models: &[&str]) -> Agent {
         Agent {
@@ -881,5 +906,30 @@ mod tests {
         assert!(super::went(&json!({ "queued": "q1" })));
         // it wasn't a sign-in that stopped it: the wisp starts nothing and refuses nothing
         assert!(!super::went(&json!({})));
+    }
+
+    fn two(out: bool) -> App {
+        let mut app = App::with(crate::link::Link::offline());
+        app.agents = vec![Agent { out, ..agent("claude", &[]) }, agent("codex", &[])];
+        app.pick.agent = "claude".into();
+        app
+    }
+
+    #[test]
+    fn the_box_says_its_agent_is_signed_out_before_a_message_fails() {
+        assert_eq!(two(true).out_before(None).as_deref(), Some("claude"));
+        assert_eq!(two(false).out_before(None), None);
+        let mut other = two(true);
+        other.pick.agent = "codex".into();
+        assert_eq!(other.out_before(None), None, "the agent picked is the one that counts");
+        let mut far = two(true);
+        far.place = crate::compose::Place::Far("m".into());
+        assert_eq!(far.out_before(None), None, "another computer has logins of its own");
+        // a follow-up, on the agent it was moved to
+        let mut a = two(true);
+        a.run_on(Some("t"), "claude", "", "");
+        assert_eq!(a.out_before(Some("t")).as_deref(), Some("claude"));
+        a.run_on(Some("t"), "codex", "", "");
+        assert_eq!(a.out_before(Some("t")), None);
     }
 }

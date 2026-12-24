@@ -275,7 +275,7 @@ async fn finish(ctx: &Ctx, st: &State, id: &str, agent: &str, acc: &str, state: 
     };
     // done is signed in (v1 agent-login): the row says Signed in at once, before the next status asks the CLI
     if state == LoginState::Done {
-        lock(&st.statuses).insert(id.to_owned(), Some(true));
+        crate::signed_out::note(st, id, Some(true));
     }
     put_or_warn(st, id.to_owned(), v).await;
     if state != LoginState::Done {
@@ -428,7 +428,7 @@ async fn signed_out(st: &State, agent: &str, acc: &str) -> Result<(), WireError>
         lock(&st.flows.0).remove(&id);
     }
     // signed out as last known, at once (the row's Signed in goes before the next status asks)
-    lock(&st.statuses).insert(id.clone(), Some(false));
+    crate::signed_out::note(st, &id, Some(false));
     let changed = {
         let mut map = lock(&st.accounts);
         map.get_mut(agent).filter(|l| accounts::multi(l)).map(|list| {
@@ -496,6 +496,8 @@ mod tests {
             flows: Flows::default(),
             installing: Mutex::default(),
             statuses: Mutex::default(),
+            asked: Mutex::default(),
+            asking: Mutex::default(),
             latest: Mutex::default(),
             changed: tokio::sync::Notify::new(),
             publishing: tokio::sync::Mutex::new(()),

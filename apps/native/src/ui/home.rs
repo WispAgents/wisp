@@ -629,7 +629,7 @@ pub fn way_on(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
         vec![b("on", "Carry on", true).on_press(move |s: &mut App| s.carry_on(&me))]
     } else if s(t, "halt") == "signedOut" {
         let agent = s(t, "agent").to_owned();
-        vec![b("in", "Sign in", true).on_press(move |s: &mut App| s.sign_in(&agent, ""))]
+        vec![b("in", "Sign in", true).on_press(move |s: &mut App| s.sign_in_again(&me, &agent))]
     } else if matches!(s(t, "halt"), "limit" | "refused") {
         return None;
     } else {

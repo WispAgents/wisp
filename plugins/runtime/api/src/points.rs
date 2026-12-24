@@ -21,7 +21,16 @@ pub const RUN: Point<dyn RunPart> = Point::new("runtime.run", 1);
 pub const OUTCOME: Point<dyn TurnOutcome> = Point::new("runtime.outcome", 1);
 pub const DELEGATE: Point<dyn DelegateTarget> = Point::new("runtime.delegate", 1);
 pub const ACCOUNTS: Point<dyn AccountsProvider> = Point::new("runtime.accounts", 1);
+pub const SIGNED_OUT: Point<dyn SignedOut> = Point::new("runtime.signedOut", 1);
 pub const REDACT: Point<dyn Redact> = Point::new("runtime.redact", 1);
+
+/// `runtime.signedOut@1`: whether a run you start on `h` now would find it signed out, for `runtime.agents` (each picker
+/// then offers Sign in instead of a turn that fails). Asked at every detection, beside the detect: answer from what's
+/// known where you can, in a few seconds at most, and only true when sure; `fresh`: a Re-check, ask again. Additive
+/// (2026-12-24).
+pub trait SignedOut: Send + Sync + 'static {
+    fn signed_out(&self, h: std::sync::Arc<dyn crate::Harness>, fresh: bool) -> BoxFuture<'static, bool>;
+}
 
 /// `runtime.redact@1` (ADR-0190): a line a task's harness wrote (stdout or stderr), before anything in wisp reads it.
 /// Returns the line with what must never be kept (a secret the task was given) replaced, or None when it has none.

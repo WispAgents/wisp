@@ -143,11 +143,16 @@ fn models_in(v: &Value) -> Option<Vec<Value>> {
 
 /// The top-level `model = "…"` in config.toml (before any [table]).
 fn configured_model(config: &str) -> Option<String> {
+    configured(config, "model")
+}
+
+/// A top-level `key = "…"` in config.toml (before any [table]).
+fn configured(config: &str, key: &str) -> Option<String> {
     let top = config.split("\n[").next().unwrap_or("");
     top.lines().find_map(|l| {
         let (k, v) = l.split_once('=')?;
         // the value, not a comment after it (`model = "gpt-5" # note`)
-        (k.trim() == "model").then(|| v.split('#').next().unwrap_or("").trim().trim_matches(['"', '\'']).to_owned())
+        (k.trim() == key).then(|| v.split('#').next().unwrap_or("").trim().trim_matches(['"', '\'']).to_owned())
     })
 }
 
@@ -386,6 +391,14 @@ impl Harness for CodexHarness {
         }
     }
 
+    /// A `model_provider` of your own (a local model, another company's endpoint) brings its own key, or needs none.
+    fn login_optional<'a>(&'a self, sys: &'a dyn HarnessSys) -> BoxFuture<'a, bool> {
+        Box::pin(async move {
+            let config = sys.read_file(&format!("{}/config.toml", codex_home(sys))).await.unwrap_or_default();
+            configured(&config, "model_provider").is_some_and(|p| !p.is_empty() && p != "openai")
+        })
+    }
+
     fn auth_failed(&self, text: &str) -> bool {
         text.len() <= 1200 && AUTH_FAILED.is_match(text)
     }
@@ -521,6 +534,13 @@ mod tests {
         );
         assert!(h.auth_failed("Your access token could not be refreshed"));
         assert_eq!(h.accounts().map(|a| a.env.as_str()), Some("CODEX_HOME"));
+    }
+
+    #[test]
+    fn a_provider_of_your_own_is_read_from_the_top_of_config_toml() {
+        let p = |c: &str| configured(c, "model_provider");
+        assert_eq!(p("model = \"x\"\nmodel_provider = \"ollama\" # local\n\n[model_providers.ollama]\n").as_deref(), Some("ollama"));
+        assert_eq!(p("model = \"x\"\n\n[profiles.local]\nmodel_provider = \"ollama\"\n"), None, "a profile wisp doesn't run");
     }
 
     #[test]

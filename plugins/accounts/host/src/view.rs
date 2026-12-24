@@ -343,16 +343,10 @@ pub async fn probe(ctx: &Ctx, st: &std::sync::Arc<State>) {
         }
         let (c, s) = (ctx.clone(), st.clone());
         asks.spawn(async move {
-            let agent = h.info().id.clone();
-            crate::signin::status(&c, &s, h.as_ref(), "").await.ok().map(|x| (agent, x.signed_in))
+            crate::signed_out::ask(&c, &s, h.as_ref(), true).await;
         });
     }
-    while let Some(r) = asks.join_next().await {
-        // an answer only: a timeout or an output it can't read keeps what's known (a sign-in that ended done)
-        if let Ok(Some((agent, Some(on)))) = r {
-            lock(&st.statuses).insert(agent, Some(on));
-        }
-    }
+    while asks.join_next().await.is_some() {}
 }
 
 /// Writes the rows again whenever something changed outside a command (`State::changed`), for as long as the plugin

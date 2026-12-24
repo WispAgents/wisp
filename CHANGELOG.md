@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **An agent that isn't signed in says so before your message fails.** Moving a task to Claude or Codex on a computer where
+  neither had signed in, a fresh cloud box above all, looked fine until the turn ended with an error. The agent menu now
+  shows *Signed out* with *Sign in* (Claude, Codex, Cursor, Grok and Antigravity), and so does the box you type in.
+- **Grok and Cursor turns that failed signed out offer *Sign in*,** which then runs them again. So does *Sign in* on the
+  list in the app: it signed you in and left the turn failed.
+
 ## [1.0.0-alpha.47] - 2026-12-24
 
 ### Added

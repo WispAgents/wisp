@@ -278,6 +278,11 @@ pub trait Harness: Send + Sync + 'static {
     fn signed_in(&self, _out: &str, _code: Option<i32>) -> Option<bool> {
         None
     }
+    /// Runs work without this CLI's own login, as its settings say (codex on another provider): it is never shown signed
+    /// out. Additive (2026-12-24).
+    fn login_optional<'a>(&'a self, _sys: &'a dyn HarnessSys) -> BoxFuture<'a, bool> {
+        Box::pin(async { false })
+    }
     /// What a run says when it is signed out (from real runs on an empty HOME).
     fn auth_failed(&self, _text: &str) -> bool {
         false

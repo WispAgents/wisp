@@ -5,7 +5,7 @@ use std::sync::Arc;
 use wisp_kernel::{BoxFuture, Ctx, Result as WireResult, WireError};
 use wisp_runtime_api::Harness;
 use wisp_runtime_api::hooks::{BeforeRun, BeforeRunCtx};
-use wisp_runtime_api::points::{AFTER, BLOCK, OUTCOME, PROMPT, REDACT, RUN, SUMMARY};
+use wisp_runtime_api::points::{AFTER, BLOCK, OUTCOME, PROMPT, REDACT, RUN, SIGNED_OUT, SUMMARY};
 
 use super::{Slot, rt};
 use crate::host::{Emitted, Host};
@@ -84,6 +84,9 @@ impl Host for CtxHost {
     }
     fn outcomes(&self) -> Vec<Arc<dyn wisp_runtime_api::points::TurnOutcome>> {
         self.ctx.contributions(&OUTCOME)
+    }
+    fn signed_out(&self) -> Vec<Arc<dyn wisp_runtime_api::points::SignedOut>> {
+        self.ctx.contributions(&SIGNED_OUT)
     }
     fn redactors(&self) -> Vec<Arc<dyn wisp_runtime_api::points::Redact>> {
         self.ctx.contributions(&REDACT)

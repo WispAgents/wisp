@@ -4,7 +4,7 @@
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
 import { Show, createMemo, lazy, type JSX } from 'solid-js';
-import { OverlapNote, ReplyBox, type ReplyCap, type Act, type LauncherTool } from '@wisp/ui';
+import { Callout, OverlapNote, ReplyBox, type ReplyCap, type Act, type LauncherTool } from '@wisp/ui';
 import { usePlanRing } from './plan-ring.ts';
 import { aheadLabel, startsAt, waitable } from './hold.ts';
 import { modelWords } from './run-words.ts';
@@ -18,7 +18,7 @@ import { dismiss, shownOverlaps, type Dismissed } from './overlap-dismiss.ts';
 import { setSetting, setMode } from './commands.ts';
 import { attachAct } from './capture.ts';
 const RunnerPicker = lazy(() => import('./RunnerPicker.tsx').then((m) => ({ default: m.RunnerPicker })));
-import { runWords, taskRunner, type Runner } from './runner.ts';
+import { runWords, signInBefore, taskRunner, useHarnessRows, useSignedOut, type Runner } from './runner.ts';
 import { MODE_ICON, modeMenu, whenAt, whenMenu, type Mode, type When } from './pickers.ts';
 import { useReplyTools } from './reply-tools.tsx';
 import { capOf } from './cap.ts';
@@ -59,6 +59,9 @@ export function TaskDock(props: { readonly p: TaskPage; readonly s: () => Sessio
   const h = (): { name: string; logo?: string } => (factory() ? { name: factoryWords() } : harnessView(replyRun()?.agent ?? s().agent));
   // the run a follow-up takes: the reply box's pick, else the task's own harness, model and thinking (QA desktop r3 #1)
   const shownRun = (): Runner => replyRun() ?? taskRunner(s());
+  // the follow-up's harness signed out: its sign-in over the reply box, before the message fails for it (2026-12-24)
+  const signedOut = useSignedOut(shell.client, () => peer, useHarnessRows(shell.client.entities, () => peer));
+  const signInFor = (): string => (peer !== shellHome || factory() ? '' : signInBefore(shownRun().agent, signedOut(), lastTurn()));
   // the reply's harness past 80% of a plan window: Home's ring on the reply box's chip (UX 2026-11-18 #8)
   // the account the follow-up runs on: the task's own (its row's `account`; the harness's own login is budget's
   // 'default'), or every account of another harness picked for the reply (it runs on that one's saved account)
@@ -113,6 +116,13 @@ export function TaskDock(props: { readonly p: TaskPage; readonly s: () => Sessio
       </Show>
       {/* what waits on you, over the reply box (shell-task's question and queue): `shell.task:foot` */}
       <Slot input="shell.task:foot" layout="stack" id={key} session={() => s() as never} />
+      <Show when={signInFor()}>
+        {(id) => (
+          <Callout part="task.signin" tone="warn" icon="lock">
+            <Slot input="shell.runner:signin" id={id()} layout="stack" />
+          </Callout>
+        )}
+      </Show>
       <ReplyBox
         hold={((hd) =>
           hd && {
