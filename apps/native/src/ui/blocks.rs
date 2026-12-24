@@ -150,7 +150,7 @@ fn file(n: usize, path: &str, change: &str, end: El, l: &Look) -> El {
         .label(format!("Show {path} in Review"))
         .focusable(true)
         .w_full()
-        .h(if l.finger { 40.0 } else { 28.0 })
+        .h(l.tall(28.0))
         .gap(8.0)
         .center_y();
     if !mark.is_empty() {

@@ -112,6 +112,12 @@ impl App {
         if self.page == crate::state::Page::Stuff {
             return self.keep_files(paths);
         }
+        if let crate::state::Page::Member(id) = &self.page
+            && let Some(kit) = crate::member::kit_of(paths)
+        {
+            let id = id.clone();
+            return self.join_kit(&id, kit);
+        }
         for p in paths.iter().filter(|p| p.is_file()) {
             let name = p.file_name().map_or_else(|| "file".to_owned(), |n| n.to_string_lossy().into_owned());
             if self.starts() && crate::pick::is_recipe(&name) {

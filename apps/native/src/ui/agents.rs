@@ -20,8 +20,8 @@ fn stand(word: &str, c: rune::Color, l: &Look) -> El {
 }
 
 pub fn view(app: &App, l: &Look) -> Vec<El> {
-    if let Some(say) = app.unread("agents") {
-        return vec![quiet(&say, l)];
+    if app.unread("agents").is_some() {
+        return super::desk::instead(app, "agents", "", l);
     }
     let all: Vec<&Value> = app.got("agents").as_array().into_iter().flatten().collect();
     let here = |a: &Value| a.get("available") == Some(&Value::Bool(true)) || a.get("signedIn") == Some(&Value::Bool(false));
@@ -128,6 +128,9 @@ fn agent(app: &App, a: &Value, l: &Look) -> El {
         0 => {}
         1 => says.push("1 model".to_owned()),
         n => says.push(format!("{n} models")),
+    }
+    if set.and_then(|x| x.get("hasKey")) == Some(&Value::Bool(false)) {
+        says.push("Free models only".to_owned());
     }
     says.retain(|x| !x.is_empty());
     let says = if bad.is_empty() || out { says.join(", ") } else { bad.to_owned() };

@@ -78,7 +78,7 @@ pub fn mini(app: &App, l: &Look) -> El {
     if !m.offer.is_empty() {
         c = c.child(el().w_full().h(1.0).fill(l.t.line)).child(offer(m, l).px(20.0));
     }
-    el().key("mini-over")
+    super::holds(el().key("mini-over"))
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

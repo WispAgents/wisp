@@ -50,7 +50,7 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
         }
         Ask::Keys => keys(app, l),
     };
-    el().key("ask-over")
+    super::holds(el().key("ask-over"))
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
