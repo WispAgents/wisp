@@ -32,6 +32,8 @@ const OLD_TRUST: &str = ".wisp-trusted";
 const MANIFEST_MAX: u64 = 1024 * 1024;
 /// A program's file larger than this is told apart by its stamp, not read.
 const CODE_MAX: u64 = 32 * 1024 * 1024;
+/// The most of a program's code read in all: what's over is told apart by its stamp.
+const CODE_ALL: u64 = 128 * 1024 * 1024;
 /// The most files a program's folder may hold: all of them are looked at before it's kept.
 const FILES: usize = 50_000;
 /// The files a program is made of, as their names end: what it writes for itself rarely ends so.
@@ -60,15 +62,20 @@ fn failed(e: &io::Error) -> WireError {
 }
 
 /// A file's bytes, if it's a real file of `max` at most: a pipe would never end, and a device might not either.
-fn bytes(at: &Path, max: u64) -> io::Result<Vec<u8>> {
+pub(crate) fn bytes(at: &Path, max: u64) -> io::Result<Vec<u8>> {
     use std::io::Read as _;
     let no = |why: &str| io::Error::new(io::ErrorKind::InvalidData, why.to_owned());
-    let m = std::fs::metadata(at)?;
-    if !m.is_file() {
+    let mut how = std::fs::OpenOptions::new();
+    how.read(true);
+    // a pipe opens at once, and what was opened is what's looked at: it may take the file's place at any moment
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut how, if cfg!(target_os = "linux") { 0o4000 } else { 4 });
+    let file = how.open(at)?;
+    if !file.metadata()?.is_file() {
         return Err(no("it isn't a file"));
     }
     let mut out = Vec::new();
-    std::fs::File::open(at)?.take(max + 1).read_to_end(&mut out)?;
+    file.take(max + 1).read_to_end(&mut out)?;
     if out.len() as u64 > max { Err(no("it's too large")) } else { Ok(out) }
 }
 
@@ -111,12 +118,16 @@ impl Shot {
         let mut outside = Vec::new();
         if let Some(command) = manifest.exec() {
             let its = files(dir, &command)?;
+            let mut left = CODE_ALL;
             for (path, code) in its.list {
                 let name = path.strip_prefix(dir).unwrap_or(&path).to_string_lossy().into_owned();
                 let stamp = stamp(&path);
                 if code {
                     add(&mut h, name.as_bytes());
-                    add(&mut h, &bytes(&path, CODE_MAX).unwrap_or_else(|_| stamp.clone().into_bytes()));
+                    let what = bytes(&path, CODE_MAX.min(left)).unwrap_or_else(|_| stamp.clone().into_bytes());
+                    // one too large was read up to there all the same
+                    left = left.saturating_sub(std::fs::metadata(&path).map_or(0, |m| m.len().min(CODE_MAX)));
+                    add(&mut h, &what);
                 }
                 add(&mut all, name.as_bytes());
                 add(&mut all, stamp.as_bytes());

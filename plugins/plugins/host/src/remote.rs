@@ -40,11 +40,7 @@ pub async fn list(ctx: &Ctx) -> Result<Vec<RemoteUi>> {
 fn module(dir: &std::path::Path, path: &str) -> Option<String> {
     let file = wisp_proc::canonical_blocking(dir.join(path)).ok()?;
     let inside = file.starts_with(wisp_proc::canonical_blocking(dir).ok()?);
-    let meta = std::fs::metadata(&file).ok()?;
-    if !inside || !meta.is_file() || meta.len() > MAX_MODULE {
-        return None;
-    }
-    std::fs::read_to_string(&file).ok()
+    if inside { String::from_utf8(crate::kept::bytes(&file, MAX_MODULE).ok()?).ok() } else { None }
 }
 
 /// The modules of the plugin in `dir`, each with its path there, each read once. It blocks.

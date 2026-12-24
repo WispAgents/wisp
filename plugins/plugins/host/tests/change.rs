@@ -445,6 +445,10 @@ async fn a_pipe_or_a_file_elsewhere_in_a_program() {
     put(&home, "q", &m, &[("a.txt", "one")]);
     pipe(home.join("plugins/q/x.js"));
     std::os::unix::fs::symlink("/usr/share", home.join("plugins/q/share")).unwrap();
+    // many large files with nothing in them: not all of it is read
+    for i in 0..400 {
+        std::fs::File::create(home.join(format!("plugins/q/big{i}.js"))).unwrap().set_len(32 * 1024 * 1024).unwrap();
+    }
     let ends = async {
         assert_eq!(wisp_plugins::user_plugins(&home.join("plugins")).len(), 1);
         assert!(offer("user.pipe").await.is_err());
