@@ -13,6 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Your projects go in the order you want in the sidebar.** Drag one by its name: the list folds to the projects, a line shows
+  where it lands, and Escape puts it back. ⌥↑ and ⌥↓ move the one the keyboard is on, *Move up* and *Move down* are in its
+  menu, on a phone too, and a folder you never added to wisp moves like the rest. Every window and phone follows at once.
 - **`wisp tui` looks and works like the app** (ADR-0233). It opens on Home: what needs you, each question answered with a number
   without opening its task, then what works, waits and finished. Tasks sit under their project in the sidebar, a line each. The
   box says which agent, model and computer it goes to, and the keys that work where you are are under it. Every key you know
@@ -32,6 +35,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A setting changed in one window reached the others only when they were opened again.** They follow at once.
 - **The *Last used* tag no longer covers "Apple" on the grid's sign-in page.** The way you used last has a row of its own.
 - **On a tablet, For later and Settle were drawn over the agent's mark and the time.** They stand beside them.
 - **Behind an open list, form or side list, a screen reader still reached the page.** It stays in what's open, and Back on

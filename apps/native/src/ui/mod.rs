@@ -30,6 +30,7 @@ pub(crate) mod hint;
 pub mod home;
 mod leaves;
 mod lens;
+mod lift;
 pub mod lists;
 mod machine;
 mod member;

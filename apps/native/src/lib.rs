@@ -337,6 +337,12 @@ fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
             }
             escape(s)
         }
+        Key::Up | Key::Down if e.mods.alt && !typing && s.on_heading(tx.focused()).is_some() => {
+            if let Some(p) = s.on_heading(tx.focused()) {
+                s.shift_project(&p, e.key == Key::Down);
+            }
+            true
+        }
         Key::Up | Key::Down if e.mods.alt && !typing && matches!(s.page, Page::Task(_)) => {
             if let Page::Task(id) = s.page.clone() {
                 s.shift(&id, e.key == Key::Down);
@@ -481,7 +487,9 @@ fn spec() -> AppSpec<App> {
                 s.reveal = s.reveal.take().or_else(|| Some(format!("tasks/{}", s.draft_key())));
             }
             // a task you just started isn't in the list yet: it's shown once it is
-            if let Some(key) = s.reveal.take_if(|k| k.strip_prefix("tasks/").is_none_or(|id| s.tasks.rows.contains_key(id))) {
+            if let Some(key) =
+                s.reveal.take_if(|k| k.strip_prefix("tasks/").is_none_or(|id| id.starts_with("p:") || s.tasks.rows.contains_key(id)))
+            {
                 tx.scroll_into_view(key);
             }
             s.form_came(tx);
