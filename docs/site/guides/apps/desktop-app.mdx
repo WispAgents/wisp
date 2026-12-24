@@ -32,12 +32,12 @@ window once, checks it against the release, and opens it. On Linux it opens a br
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
 Open **wisp** from your Applications folder, Start menu or app launcher. It starts its server and shows your tasks.
-Open it again and you get the same window: there is only ever one. **⌘K** (Ctrl-K on Windows and Linux) finds any
-task, command or setting.
+Open it again and you get the same window. A task can have a window of its own: its **⋯** → **Open in its own window**.
+**⌘K** (Ctrl-K on Windows and Linux) finds any task, command or page of Settings.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
-<Shot name="palette" alt="The ⌘K search and commands box open over the desktop app, listing tasks and commands" />
+<Shot name="palette" alt="The ⌘K box open over the app: one search field, and the latest tasks under it" />
 </TabItem>
 <TabItem label="Phone app">
 The phone app doesn't start Wisp Agents on a computer. Open the **Computers** tab and tap a computer that is on: you see
@@ -61,19 +61,19 @@ wisp --browser    # a browser tab instead: http://localhost:4477
 - **System notifications** when a task finishes or asks. Click one to go straight to that task.
 - **Your shell's `PATH`.** Started from the Dock or Finder, the app still finds `claude`, `codex` and the rest.
 - **Links open in your browser**, and the window keeps wisp.
-- **Menus and keys:** Reload (**Cmd/Ctrl-R**), zoom (**Cmd/Ctrl-=**, **-**, **0**), full screen.
+- **Keys:** larger and smaller (**Cmd/Ctrl-=**, **-**, **0**). Settings → **Keys** lists them all, yours to change.
 - **Closing the window:** on macOS your agents keep running and the app stays in the Dock. On Windows and Linux,
   closing the window quits Wisp Agents and stops its server.
 
 ## Updates
 
-The app updates itself. When a new version is out, its top bar shows **Update to …**.
+The app updates itself. When a new version is out, its sidebar shows **Update to …**.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Press **Update to …** in the top bar, or open the person button → **Settings** → **Updates**: pick a channel
-(**Stable**, **Beta** or **Nightly**), **Check now**, then **Update now**. Wisp Agents restarts; running tasks are stopped,
-and it says how many first.
+Press **Update to …** in the sidebar, or open **Settings** → **General** → **Updates**: **Which ones** picks the channel
+(**Stable**, **Beta** or **Nightly**), **Look again** checks, and **Update** installs. Wisp Agents restarts; running tasks
+are stopped, and it says how many first.
 </TabItem>
 <TabItem label="Phone app">
 Updating Wisp Agents on a computer is done on that computer: see the Desktop app tab.

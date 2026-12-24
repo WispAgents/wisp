@@ -16,7 +16,7 @@ list.
 | **SSH** | A computer you can already `ssh` to. Wisp Agents runs over that connection. |
 | **Local** | This computer. |
 
-Add one in the app (your avatar → Machines), or declare it:
+Add one in the app (Settings → Computers → **Add a computer**), or declare it:
 
 ```yaml
 machines:

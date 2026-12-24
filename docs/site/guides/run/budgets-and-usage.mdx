@@ -24,16 +24,14 @@ in turns and outcomes, not in spend.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-- Home shows each window's use beside your tasks. Click it to open **Settings** → **Usage** (or **⌘K** →
-  **Settings** → Agents → **Usage**).
-- **Usage** has **Plan budget** (each account's windows, when they reset, and **Where the window went**, task by
-  task), then **Spend**, **Turns**, **Worked** and **Questions** over the last 7 days, with charts **By project**
-  and **By harness · model**.
-- The harness picker in New task's footer shows how much of each account's window is used.
+- **Settings** → **Usage and limits** has **Your plans** (each account's windows, how full they are and when they
+  reset), then **What it went on**, **By project** and **By agent and model**.
+- A task's **⋯** → **Resources** shows what that task took of your plan.
+- The agent picker in New task shows how much of each plan is used.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
-<Shot name="settings-usage" alt="Settings → Usage: spend over the last 7 days, each account's plan budget, and Automations stop at" />
+<Shot name="settings-usage" alt="Settings → Usage and limits: Your plans, where automations stop for each agent, and the limits you can set" />
 </TabItem>
 <TabItem label="Phone app">
 - Tap the person button at the top of **Tasks** → **Settings** → Agents → **Usage**. It holds the same **Plan
@@ -62,8 +60,9 @@ Each yes moves that window's line up a step until it resets.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**⌘K** → **Settings** → **Usage** → **Ask near the limit**: Off, 80%, 90% or 95%. When it asks, the New task box
-says how far the task may take the window, with **Start anyway**, **Wait until …** the reset, and **Keep editing**.
+**Settings** → **Usage and limits** → **Ask before a plan runs out**: Off, 80%, 90% or 95%. When it asks, the New task
+box says how far the task may take the window, with **Wait until …** the reset and **Start anyway**. Your words stay in
+the box, so you can also change them.
 </TabItem>
 <TabItem label="Phone app">
 Person button → **Settings** → **Usage** → **Ask near the limit**. When it asks, New task shows **Start anyway**,
@@ -82,14 +81,14 @@ wisp "refactor the parser" --yes      # go ahead past the line this once
 
 ## Keep automations off your limit
 
-**Automations stop at** sets where check-ins, triggers, goal rounds and agents' own follow-ups stop on a window.
+**Automations stop** sets where check-ins, triggers, goal rounds and agents' own follow-ups stop on a window.
 They go on by themselves after it resets. What you start yourself always runs. Claude Code and Codex can each have
 their own line; Codex's leaves room for your ChatGPT chats on a shared plan.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**⌘K** → **Settings** → **Usage** → **Automations stop at**: Off, 50%, 75% or 90%. Under it, each harness's line is
-**Same** or its own.
+**Settings** → **Usage and limits** → **Automations stop** → **Every agent**: Never, At 50%, At 75% or At 90%. Under
+it, each agent is **Like the rest** or has its own.
 </TabItem>
 <TabItem label="Phone app">
 Person button → **Settings** → **Usage** → **Automations stop at**, with each harness's own line under it.
@@ -118,28 +117,29 @@ budget:
 
 ## At the limit
 
-When a run hits its limit, **Wait for the reset** decides what happens. On, the task waits under **Scheduled** and
+When a run hits its limit, **Carry on after the reset** decides what happens. On, the task waits and
 carries on in the same conversation when the window resets. Off (the default), it stops and asks you.
 `wisp settings set runtime.limitWait true` turns it on.
 
 With [several accounts](../../agents/claude-code/), a task you start skips an account at its limit. Wisp Agents never
 switches accounts to get around a limit on its own.
 
-## More in Settings → Usage
+## More about limits
 
-- **Check Codex while work waits:** while work waits on a Codex plan, Wisp Agents asks Codex every 10 minutes how its
+In Settings → Usage and limits, unless it says otherwise.
+
+- **Check Codex and Antigravity while waiting:** while work waits on a Codex plan, Wisp Agents asks Codex every 10 minutes how its
   windows stand. A reset that comes early lets the work go at once. Nothing is spent.
-- **Drain watch:** warns, here and on your phone, when an account's last two hours took twice its usual share for
-  the same work. **Copy report** puts the numbers in words for a support ticket.
-- **Burn-rate watch:** for each harness version, Settings → Usage shows how much of each window it took per 1M
-  tokens. When an update takes 1.5 times the plan per token of the version before it, on the same model and window,
-  a card says so: "Antigravity 1.5.17 uses 4.0x the plan per token of 1.5.16". **Copy report** puts the numbers in
-  words for the vendor's issue tracker. Set the multiple (1.5×, 2×, 3×) or turn it off. A version needs 2M tokens
+- **A plan going faster than usual** (Settings → Notifications): warns, here and on your phone, when an account's last two hours took twice its usual share for
+  the same work.
+- **Warn when tokens cost more:** when an update takes 1.5 times the plan per token of the version before it, on the same model and window,
+  a line says so: "Version 1.5.17 takes 4.0 times the plan 1.5.16 did". Set the multiple (1.5×, 2×, 3×) or turn it off. A version needs 2M tokens
   before it's compared.
-  **Pin 1.5.16** installs the earlier version again, after you confirm, the way the harness was installed. For a
-  self-updating or Homebrew install, it gives you the command to run instead. **Update** in Settings → Agents brings
+  **Go back to 1.5.16** installs the earlier version again, after you confirm, the way the harness was installed. For a
+  self-updating or Homebrew install, it gives you the command to run instead. **Update it** in Settings → Agents brings
   the latest back.
-- **Spare allowance:** when a weekly window resets within a day with a fifth or more left, home says so.
-- **Stop a run silent for:** a run with no output for 30 minutes while its plan still moves is told to your phone.
+- **Usage about to go unused** (Settings → Notifications): when a weekly window resets within a day with a fifth or
+  more left, New task says so.
+- **Stop a silent run after:** a run with no output for 30 minutes while its plan still moves is told to your phone.
   Pick a time to stop such a run by itself.
-- **Subagents run on:** the model Claude Code's own subagents use.
+- **Claude Code's own helpers use** (Settings → Agents): the model Claude Code's own subagents use.

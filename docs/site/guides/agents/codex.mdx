@@ -23,12 +23,12 @@ npm i -g @openai/codex
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Open **Settings** (the person button in the top bar, or **⌘K** → Settings) → **Agents** → **Sign in** next to Codex. Open the sign-in page, enter the code Wisp Agents shows,
-and wait: Wisp Agents sees when you're done. A key instead? Press **Keys** and paste it.
+Open **Settings** (**⌘,**, or its button at the bottom of the sidebar) → **Agents** → **Sign in** next to Codex. Open the sign-in page, enter the code Wisp Agents shows,
+and wait: Wisp Agents sees when you're done. A key instead? Its **⋯** → **API keys…**.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
-<Shot name="settings-agents" alt="Settings → Agents: each harness with its accounts and sign-in state, and an Add key button" />
+<Shot name="settings-agents" alt="Settings → Agents: Claude Code and Codex on this computer, both Ready, and under them the agents you can install" />
 </TabItem>
 <TabItem label="Phone app">
 Tap the person button at the top of **Tasks** → **Settings** → **Agents** → **Sign in** next to Codex. Open the sign-in page,
@@ -52,7 +52,7 @@ Wisp Agents reads Codex's own model list. Effort: `minimal`, `low`, `medium`, `h
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Click the harness chip in the New task footer (**N**), pick **Codex**, then a model and a thinking level. On a running task, the same chip in the reply box changes it for the next follow-up.
+In **New task** (**N**), click the agent's name under your words, pick **Codex**, then a model and a thinking level. On a running task, the same button in the reply box changes it for the next follow-up.
 </TabItem>
 <TabItem label="Phone app">
 Tap **New task** (on iPhone, the compose button at the top right), then the harness chip under the box. Pick **Codex**, then a model and a thinking level. On a running task, tap the options chip in the reply bar, then the agent.
@@ -73,18 +73,19 @@ Modes work as everywhere: **Plan** changes nothing, **Edits** asks before comman
 
 ## What Wisp Agents adds for Codex
 
-- **Several accounts:** Settings → Agents → **Add another Codex account**. Each keeps its own limits.
-- **Usage windows:** Wisp Agents reads Codex's 5-hour and weekly windows, and any banked resets. Settings → Usage →
-  **Check Codex while work waits** asks Codex every 10 minutes how they stand, so held work goes as soon as a
+- **Several accounts:** Settings → Agents → Codex's **⋯** → **Add another account…**. Each keeps its own limits.
+- **Usage windows:** Wisp Agents reads Codex's 5-hour and weekly windows, and any banked resets. Settings → Usage and limits →
+  **Check Codex and Antigravity while waiting** asks Codex every 10 minutes how they stand, so held work goes as soon as a
   window resets. Nothing is spent.
-- **Automations stop at:** Codex can have its own line, so your ChatGPT chats keep room on a shared plan.
+- **Automations stop:** Codex can have its own line, so your ChatGPT chats keep room on a shared plan.
 - **Questions** from Codex reach you in Wisp Agents and the run waits.
 
 ## Open in Codex
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Open the task's **⋯** at its top right → **Open in › Open in Codex** (key **T**). Codex opens in a terminal in the side panel.
+Open the task's **⋯** at its top right → **Go on in a terminal** (key **T**). Codex opens in the **Shell** tab beside the task, or in the
+terminal app you pick in Settings → General → **Go on in a terminal**.
 </TabItem>
 <TabItem label="Phone app">
 Open the task, then **⋯** (iPhone) or **⋮** (Android) → **This task › Open in Codex**. Codex's own screen opens in a terminal on the phone.

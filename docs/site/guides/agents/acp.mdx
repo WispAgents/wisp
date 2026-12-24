@@ -18,11 +18,11 @@ ACP agents are off until you turn them on.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Open **Settings** (the person button in the top bar, or **⌘K** → Settings) → **Agents** → **Add an agent**, at the end
-of the list. Turn on **Use ACP agents**, search ACP's registry and press **Add**. One that isn't on this computer yet
-has **Get it**, which opens its install page.
+Open **Settings** (**⌘,**, or its button at the bottom of the sidebar) → **Agents**. Under **What agents may
+use**, turn on **Other agents**. Then, in the **Other agents** list, press **Add one**, search ACP's registry and press
+**Add**.
 
-Not in the registry? Under **Not in the registry?**, give the command line that starts it speaking ACP
+Not in the registry? Press **Add one by its command** and give the command line that starts it speaking ACP
 (`kimi acp`, `my-agent --acp`).
 </TabItem>
 <TabItem label="Phone app">
@@ -97,7 +97,7 @@ to ask about, so check them for commands it runs without asking.
 ## What only the built-ins have
 
 ACP doesn't carry usage limits, several accounts, a model list or a terminal take-over. An ACP agent runs on the model
-its own settings pick, and has no **Open in**. For those, use a built-in:
+its own settings pick, and can't go on in a terminal. For those, use a built-in:
 [Claude Code](/docs/guides/agents/claude-code/), [Codex](/docs/guides/agents/codex/),
 [Cursor](/docs/guides/agents/cursor/), [opencode](/docs/guides/agents/opencode/),
 [Copilot](/docs/guides/agents/copilot/), [Grok Build](/docs/guides/agents/grok/) or

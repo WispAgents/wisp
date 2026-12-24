@@ -32,13 +32,12 @@ Subagents read their lead's Notes, so they share its decisions.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Open **⋯** at the task's top right → **Task options › Thread**. The **Thread** tab opens in the side panel (**]**
-shows or hides the panel). Each section shows who wrote it and when; **Edit** rewrites it, and its history shows
-earlier versions.
+Open **⋯** at the task's top right → **Show › Notes**. The **Notes** tab opens in the side panel (**]** shows or hides
+the panel). Each section shows who wrote it; **Change it** rewrites it, and **Earlier versions** keeps the ones before.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
-<Shot name="task-menu" alt="The task's ⋯ menu open on Task options, with Thread among its entries" />
+<Shot name="task-menu" alt="The task's ⋯ menu open at its top right: Settle, For later, Run again, Fork, Show, Copy, Go on in a terminal and more" />
 </TabItem>
 <TabItem label="Phone app">
 Tap **⋯** (iPhone) or **⋮** (Android) in the task's top bar → **Show › Thread**. The Notes open as a sheet; tap a
@@ -74,8 +73,8 @@ tasks:
 ## How worn is the thread
 
 The thread's health comes from what Wisp Agents already sees, with no extra model calls: how full the context is, how many
-compactions and turns, and the same error coming back. When it's worn, the Thread tab says so and offers **Fresh
-thread**.
+compactions and turns, and the same error coming back. When it's worn, the Notes tab says so and offers **Start it
+fresh**.
 
 After a compaction, Wisp Agents asks a throwaway copy of the conversation what it still remembers of the goal, constraints,
 decisions and failures. The answer shows as a line in the task ("Kept 6 of 8"), and what was lost goes in front of
@@ -83,8 +82,8 @@ your next follow-up, so the agent gets it back.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-The top of the **Thread** tab: *Fresh*, *Worn* and the facts behind it ("context 85% full · 3 compactions · same
-error 4×"). **Compactions** lists what each one kept and lost.
+The top of the **Notes** tab says when *This conversation is getting long* or *worn*. **When it was shortened** lists what
+each compaction kept and forgot.
 </TabItem>
 <TabItem label="Phone app">
 The top of the **Thread** sheet (**⋯** / **⋮** → **Show › Thread**) shows the same health line and **Compactions**.
@@ -107,7 +106,7 @@ the last turns. You can read and edit the brief first. The old conversation stay
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**Thread** tab → **Fresh thread**. Read the brief, change it if you like, then **Start fresh thread**.
+**Notes** tab → **Start it fresh**. Read the brief, change it if you like, then **Start**.
 </TabItem>
 <TabItem label="Phone app">
 **Thread** sheet → **Fresh thread**. Read the brief, change it if you like, then **Start fresh thread**.
