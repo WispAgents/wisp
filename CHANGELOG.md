@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **The prompt box can be yours too** (ADR-0237). Ask for square corners, no shadow, one line or six, larger letters, or hints in
+  your language, and every prompt box has them. A plugin can also add its own button beside the agent and the mode: one that puts
+  your checklist in, or counts your words. Reading what you typed is a permission the card says in plain words, and works only
+  just after you press. No plugin can press Send, pick an agent or hear your keys.
 - **A plugin can draw almost anything** (ADR-0234). A look can put a gradient that moves, a picture or a shader under New task,
   every page, the sidebar, the prompt box or its button, and words stay readable on all of them. A plugin can have a section on
   New task and set its title, and can write its page, card or section in plain HTML. Nothing moves while you're in another

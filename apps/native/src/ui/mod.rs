@@ -28,6 +28,7 @@ mod flip;
 pub mod here;
 pub(crate) mod hint;
 pub mod home;
+mod in_box;
 mod leaves;
 mod lens;
 mod lift;
@@ -348,9 +349,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         base = base.children(remarks::writer(app, &look));
     }
     if let Some(p) = app.pop.filter(|_| app.field_for().is_none()) {
-        base = base.child(over("pop-over").child(scrim(App::close_pop)).child(picker::view(app, p, &look)));
+        let top = |key: &str| cx.window_layout(key).map(|r| r[1]);
+        let lift = top("pick-agent").zip(top("box")).map(|(a, b)| a - b);
+        base = base.child(over("pop-over").child(scrim(App::close_pop)).child(picker::view(app, p, lift, &look)));
     } else if let Some(x) = &app.suggest {
         base = base.child(picker::offered(x, &look));
+    } else if let Some(c) = in_box::card(app, &look) {
+        base = base.child(c);
     }
     if let Some(id) = app.back.as_ref().filter(|_| !look.finger) {
         let bar = phone || app.page != Page::Task(id.clone()) || !works(app, id);

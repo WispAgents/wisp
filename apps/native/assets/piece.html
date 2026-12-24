@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"></head><body><script>
+<html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"></head><body><script>
 // Holds what a plugin of yours draws with (ADR-0048): its module runs in a Worker inside a sandboxed frame that can load
 // nothing and reach nothing. It only sends what it would like drawn and what it asks wisp; the app checks both.
 const PRELUDE = `(() => {
@@ -18,11 +18,13 @@ const PRELUDE = `(() => {
     }
   };
   const call = (cmd, args) => new Promise((ok, no) => { n += 1; waits.set(n, [ok, no]); postMessage({ t: 'call', id: n, cmd: String(cmd), args: args === undefined ? {} : args }); });
+  const box = (what, text) => new Promise((ok, no) => { n += 1; waits.set(n, [ok, no]); postMessage({ t: 'box', id: n, do: what, text }); });
   self.wisp = Object.freeze({
     render: (tree) => postMessage({ t: 'render', tree }),
     call,
     on: (id, fn) => { handlers.set(String(id), fn); },
     open: (to) => postMessage({ t: 'open', to }),
+    box: Object.freeze({ insert: (text) => box('insert', String(text)), read: () => box('read') }),
   });
 })();
 `;
