@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **⌘1 to ⌘9 open the first nine tasks of the sidebar**, top to bottom, while you type too (Ctrl on Windows and Linux). Hold ⌘
+  and each row shows its number where its time was. What's folded away isn't counted. In `wisp tui` it's Alt-1 to Alt-9. ⌘1
+  used to open New task, which is ⌘N.
 - **The last things the older app had are in the native one**: *End answers with a report* for one task (its ⋯ menu), your
   recipes in the + menu, an agent's name finds its tasks in Search, `.md` files dropped on a crew member's page join what they
   know, and an agent with no key says it has free models only. `docs/native-parity.md` lists where everything went.
