@@ -13,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A shared task's page reads like the chat in the app.** What was asked stands on the right, the answers on the left as plain
+  text, and the work between them is one line you can open. Diffs, tests, checklists, tables and code are drawn instead of
+  listed, the header says who shared it, with which agent and model, and when, and one button opens it in wisp. It was a grey
+  box for each answer, with its markdown as typed. The page runs no script, follows light and dark, and links shared before
+  open the same way. The pages of a locked link, one taken back and a guest link match.
 - **`wisp tui` looks and works like the app** (ADR-0233). It opens on Home: what needs you, each question answered with a number
   without opening its task, then what works, waits and finished. Tasks sit under their project in the sidebar, a line each. The
   box says which agent, model and computer it goes to, and the keys that work where you are are under it. Every key you know

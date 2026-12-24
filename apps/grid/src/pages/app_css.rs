@@ -206,9 +206,3 @@ a.r.link{color:inherit;text-decoration:none;cursor:pointer}a.r.link:hover{backgr
 .chk{display:flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;padding-top:6px}.chk input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
 @media (max-width:720px){.two{grid-template-columns:1fr}.sso-f .r{flex-direction:column;gap:6px}.sso-f .lab{width:auto;padding:0}.cp code{white-space:normal;overflow-wrap:anywhere}.stp i{display:none}}
 "#;
-
-/// What a locked share adds to it.
-pub(super) const SHARE_CSS: &str = r"
-.sh-head{display:flex;align-items:flex-start;gap:14px}.sh-head .av{width:36px;height:36px;font-size:14px;flex:none}
-.sh-lock{margin-top:18px;display:flex;gap:8px}.sh-lock .input{text-transform:none;letter-spacing:0;font:15px var(--sans)}
-";

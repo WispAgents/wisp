@@ -11,7 +11,6 @@
 #![allow(clippy::format_collect, clippy::format_push_string)]
 
 mod account;
-mod answer;
 mod app_css;
 mod device;
 mod home;
@@ -44,7 +43,7 @@ pub use hub::{ShareCard, Tried, gallery_page, gone_page, locked_page, share_page
 pub use in_app::{InApp, Os, browser_name, in_app_browser, open_outside};
 pub use machines::{MachineView, Wish};
 pub use oauth::{ConsentPage, consent_page};
-pub use share::{SharePassPage, ShareViewPage, WebLook, share_pass_page, share_view_page};
+pub use share::csp as share_csp;
 pub use signin::{Seats, SignInPage, dev_sign_in_page, sign_in_page};
 pub use teams::{
     DeployRow, GithubRow, HookRow, HubKeyRow, InviteRow, MemberRow, Section as HubSection, TeamPage, TeamRow, TeamsPage, team_page,
