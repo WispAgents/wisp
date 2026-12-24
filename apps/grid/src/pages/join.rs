@@ -64,7 +64,9 @@ fn buttons(j: &Join<'_>, wl: bool) -> String {
             if pair { format!(r#"<span><span class="cw">Continue with </span>{label}</span>"#) } else { format!("Continue with {label}") };
         // with one way in there's nothing to tell apart
         let tag = if list.len() > 1 && !j.last.is_empty() && p.id == j.last { r#"<span class="last">Last used</span>"# } else { "" };
-        out += &format!(r#"<a class="btn{first}" href="/auth/{}/start{q}">{}{text}{tag}</a>"#, encode_component(&p.id), logo(&p.id));
+        // the tagged one takes a whole row: half of one has no room for the tag beside "Continue with Apple"
+        let used = if pair && !tag.is_empty() { " used" } else { "" };
+        out += &format!(r#"<a class="btn{first}{used}" href="/auth/{}/start{q}">{}{text}{tag}</a>"#, encode_component(&p.id), logo(&p.id));
     }
     if pair { format!(r#"<div class="ways">{out}</div>"#) } else { out }
 }
