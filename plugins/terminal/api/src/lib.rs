@@ -22,8 +22,8 @@ pub use model::{
 };
 pub use points::{FOLDER, FolderSource};
 pub use preview::{
-    AgentPreview, AgentPreviewArgs, AgentText, DESIGN_SETTING, PreviewAttach, PreviewAttachArgs, PreviewAttached, PreviewState,
-    PreviewSuggest, Viewport,
+    AgentPreview, AgentPreviewArgs, AgentText, DESIGN_SETTING, PreviewAnswered, PreviewAnsweredArgs, PreviewAttach, PreviewAttachArgs,
+    PreviewAttached, PreviewState, PreviewSuggest, Viewport,
 };
 pub use service::{PERMISSIONS, TerminalService, TerminalServiceV1, permission};
 

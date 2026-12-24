@@ -457,6 +457,8 @@ impl App {
             }
             return true;
         }
+        // you wrote back: its ask to look at the page is behind you
+        self.page_answered(id);
         let back = For::Sent(self.past.n, id.to_owned(), text.to_owned());
         let ask = self.open_of(id).and_then(Transcript::ask);
         if let Some(ask) = ask.filter(|_| files.is_empty()) {
