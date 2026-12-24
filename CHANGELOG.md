@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **The conversation fades out before the prompt box** in the app, on computers and phones, instead of being cut through a line
+  of text. What stands over the box stays clear, and at the end of the conversation the last line is whole.
 - **Your projects go in the order you want in the sidebar.** Drag one by its name: the list folds to the projects, a line shows
   where it lands, and Escape puts it back. ⌥↑ and ⌥↓ move the one the keyboard is on, *Move up* and *Move down* are in its
   menu, on a phone too, and a folder you never added to wisp moves like the rest. Every window and phone follows at once.
