@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **⌘1 to ⌘9 open the first nine tasks of the sidebar**, top to bottom, while you type too (Ctrl on Windows and Linux). Hold ⌘
+  and each row shows its number where its time was. What's folded away isn't counted. In `wisp tui` it's Alt-1 to Alt-9. ⌘1
+  used to open New task, which is ⌘N.
 - **The last things the older app had are in the native one**: *End answers with a report* for one task (its ⋯ menu), your
   recipes in the + menu, an agent's name finds its tasks in Search, `.md` files dropped on a crew member's page join what they
   know, and an agent with no key says it has free models only. `docs/native-parity.md` lists where everything went.
@@ -16,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Nothing spins any more.** A task or a step at work has a still, half-full blue dot, and only the line that says what the
   agent does now moves: a light passes over its words. Short waits say what they wait for, and a pressed button on the web page
   keeps its words, dimmed. The same in the app, on the phone, in the browser and in `wisp tui` (ADR-0236).
+- **Tab looks like a key after the words the app suggests** in the prompt box. It was written in the same grey, as if it were
+  the sentence's last word. It stays there while you type the start of the suggestion too.
+- **The conversation fades out before the prompt box** in the app, on computers and phones, instead of being cut through a line
+  of text. What stands over the box stays clear, and at the end of the conversation the last line is whole.
 - **Your projects go in the order you want in the sidebar.** Drag one by its name: the list folds to the projects, a line shows
   where it lands, and Escape puts it back. ⌥↑ and ⌥↓ move the one the keyboard is on, *Move up* and *Move down* are in its
   menu, on a phone too, and a folder you never added to wisp moves like the rest. Every window and phone follows at once.
@@ -61,6 +68,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- A task that works with no step to show yet says *Thinking*. It said "Reading your message", long after it had read it.
+- **An agent's own terminal shows in the app.** A task started with `/terminal`, and *Go on in a terminal*, opened a black
+  page while the agent waited behind it. While it starts, the page says so.
 - **A pull request that was just opened is no longer forgotten.** When the task's row changed at the same moment, *Merge* or a
   factory could say there was no pull request to merge.
 - **A setting changed in one window reached the others only when they were opened again.** They follow at once.

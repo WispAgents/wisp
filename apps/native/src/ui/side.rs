@@ -435,6 +435,20 @@ fn others(id: &str, runs: bool, n: usize, open: bool, l: &Look) -> El {
         .on_press(move |s: &mut App| s.fold_same(&id))
 }
 
+/// When something last came of it; while ⌘ is held, the key that opens it, in the same room so nothing moves.
+fn ends(app: &App, i: usize, t: &serde_json::Value, l: &Look) -> El {
+    let Some(n) = app.number_of(i) else { return when(t, l) };
+    el().child(when(t, l).opacity(0.0)).child(
+        row()
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .center_y()
+            .justify_end()
+            .child(key_hint(&format!("\u{2318}{n}"), l).nowrap().shrink_by(0.0)),
+    )
+}
+
 fn line(app: &App, i: usize, l: &Look) -> El {
     let h = l.line(46.0, TASK_H);
     match app.side.get(i) {
@@ -517,7 +531,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .children(began(t).map(|(i, says)| ic(i, 14.0, l.t.mut_).key("began").label(says.clone()).help(says)))
                 .children(super::work::aims(t).then(|| ic(&icons::GOAL, 14.0, l.t.mut_).key("aims").label("Works until its goal holds")))
                 .children(app.doer(t).map(|m| super::crew::face(m, 16.0)))
-                .child(when(t, l));
+                .child(ends(app, i, t, l));
             // why it stopped, and who does it where: more than one line holds
             let whose = app.doer(t).map_or(String::new(), |m| s(m, "name").to_owned());
             let says = [super::home::failure(app, t).unwrap_or_default(), whose, super::home::by(app, id, t)];

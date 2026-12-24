@@ -2033,6 +2033,27 @@ fn all_computers_shows_every_linked_machine_and_routes_to_each() {
     assert!(!a.all && a.tasks.rows.is_empty() && a.machine_of("b1").is_none());
 }
 
+/// Alt-1 to Alt-9 open the task at that place in the sidebar, as ⌘1 to ⌘9 do in the app: from the box too, whose
+/// draft stays with its own task; a digit alone still answers.
+#[test]
+fn alt_and_a_number_open_the_task_at_that_place() {
+    let mut a = app();
+    let o = a.task_order();
+    assert!(o.len() > 1, "{o:?}");
+    let at = |n: char| KeyEvent::new(KeyCode::Char(n), KeyModifiers::ALT);
+    a.key(at('2'));
+    assert_eq!((a.sel.as_ref(), a.focus), (Some(&o[1]), Zone::Task));
+    a.key(ch('i'));
+    a.key(ch('x'));
+    a.key(at('1'));
+    assert_eq!((a.sel.as_ref(), a.focus), (Some(&o[0]), Zone::Task));
+    assert_eq!(a.composer.text(), "", "no digit typed, and the draft is the other task's");
+    a.key(at('9'));
+    assert_eq!(a.sel.as_ref(), Some(&o[0]), "no ninth task: you stay");
+    a.key(at('2'));
+    assert_eq!(a.composer.text(), "x");
+}
+
 /// Manual task ordering (`runtime.taskOrder`) puts tasks first in Needs you, Working, Scheduled and For later
 /// via T (top), K/J or Alt-↑/↓ (up/down), U (reset), and Ctrl-K palette — while Done and Archived ignore it.
 #[test]

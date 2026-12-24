@@ -627,6 +627,11 @@ fn follow(url: String, key: u64, stop: Stop, out: Arc<Mutex<Out>>, wait: u64) {
             if fine {
                 wait = 250;
             }
+            // the wisp has no such screen: said, not asked for again and again behind an empty page
+            if s == 404 {
+                put(&out, News::Term(key, Said::Ended));
+                over = true;
+            }
             fine
         }
         Piece::Bytes(b) => {

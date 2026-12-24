@@ -172,7 +172,14 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
                     )),
             );
     }
-    screen(Some(lines(term, cell, true, l)), l).child(rule)
+    // its agent takes a moment to draw anything
+    let quiet = term.kind == Kind::Cli && term.screen().contents().trim().is_empty();
+    let name = app.task(id).map_or_else(String::new, |t| app.named(wisp_view::model::s(t, "agent"), "").0);
+    let starts = quiet.then(|| {
+        let says = text(format!("Starting {name}")).font(theme::row()).color(l.t.mut_);
+        row().key("starts").absolute(20.0, 20.0).child(says)
+    });
+    screen(Some(lines(term, cell, !quiet, l)), l).child(rule).children(starts)
 }
 
 /// The box a screen sits in: it takes the keys, the wheel and what's pasted.
