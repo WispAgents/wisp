@@ -126,6 +126,7 @@ fn index(app: &App, part: Part, l: &Look) -> El {
                 .px(12.0)
                 .center_y()
                 .radius(theme::round(8.0))
+                .my(1.0)
                 .hover_fill(l.t.up)
                 .gap(8.0)
                 .child(ic(mark(p), 16.0, if on { l.t.ink } else { l.t.mut_ }))
@@ -295,7 +296,7 @@ pub fn segments(key: &str, list: &[(String, String)], now: &str, l: &Look, pick:
     if l.phone && wide as f32 > l.width * 0.45 {
         return chooses(key, list.to_vec(), now, l, pick);
     }
-    let mut r = row().key(format!("set-{key}")).role("radiogroup").padding(2.0).radius(theme::round(8.0)).fill(l.t.up);
+    let mut r = row().key(format!("set-{key}")).role("radiogroup").padding(2.0).gap(2.0).radius(theme::round(8.0)).fill(l.t.up);
     for (v, name) in list {
         let (on, v2, pick) = (*v == now, v.clone(), pick.clone());
         let mut b = el()
@@ -318,39 +319,44 @@ pub fn segments(key: &str, list: &[(String, String)], now: &str, l: &Look, pick:
     r
 }
 
-/// One of many: what it is now, and a list of the rest.
-pub fn chooses(key: &str, list: Vec<(String, String)>, now: &str, l: &Look, pick: impl Fn(&mut App, &str) + Clone + 'static) -> El {
-    let shown = list.iter().find(|x| x.0 == now).map_or_else(|| "Not set".to_owned(), |x| x.1.clone());
-    let (k, now) = (format!("set-{key}"), now.to_owned());
-    let open = k.clone();
+/// What something is now, on a button that opens the rest.
+pub fn shown(key: &str, mark: Option<(&'static rune::Icon, rune::Color)>, says: String, l: &Look) -> El {
     row()
-        .key(k)
+        .key(key.to_owned())
         .role("button")
-        .label(shown.clone())
+        .label(says.clone())
         .focusable(true)
         .h(l.tall(32.0))
-        .pl(12.0)
+        .pl(if mark.is_some() { 8.0 } else { 12.0 })
         .pr(8.0)
         .gap(8.0)
         .center_y()
         .radius(theme::round(8.0))
         .fill(l.t.up)
         .hover_fill(l.t.hov)
-        .max_w(260.0)
-        .child(text(shown).font(theme::row()).color(l.t.ink).truncate().shrink().min_w(0.0))
+        .max_w(if mark.is_some() { 300.0 } else { 260.0 })
+        .children(mark.map(|m| ic(m.0, 16.0, m.1).shrink_by(0.0)))
+        .child(text(says).font(theme::row()).color(l.t.ink).truncate().shrink().min_w(0.0))
         .child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(std::f32::consts::FRAC_PI_2))
-        .on_press(move |_: &mut App, tx: &mut rune::Tx| {
-            let mut m = rune::PopupMenu::new();
-            for (v, name) in &list {
-                m = m.item(rune::PopupItem::new(format!("v-{v}"), name.clone()).checked(*v == now));
+}
+
+/// One of many: what it is now, and a list of the rest.
+pub fn chooses(key: &str, list: Vec<(String, String)>, now: &str, l: &Look, pick: impl Fn(&mut App, &str) + Clone + 'static) -> El {
+    let shown = list.iter().find(|x| x.0 == now).map_or_else(|| "Not set".to_owned(), |x| x.1.clone());
+    let (k, now) = (format!("set-{key}"), now.to_owned());
+    let open = k.clone();
+    self::shown(&k, None, shown, l).on_press(move |_: &mut App, tx: &mut rune::Tx| {
+        let mut m = rune::PopupMenu::new();
+        for (v, name) in &list {
+            m = m.item(rune::PopupItem::new(format!("v-{v}"), name.clone()).checked(*v == now));
+        }
+        let pick = pick.clone();
+        tx.popup_menu(m, open.as_str(), move |s: &mut App, picked, _| {
+            if let Some(v) = picked.and_then(|p| p.strip_prefix("v-")) {
+                pick(s, v);
             }
-            let pick = pick.clone();
-            tx.popup_menu(m, open.as_str(), move |s: &mut App, picked, _| {
-                if let Some(v) = picked.and_then(|p| p.strip_prefix("v-")) {
-                    pick(s, v);
-                }
-            });
-        })
+        });
+    })
 }
 
 fn one(app: &App, x: &Value, l: &Look) -> El {

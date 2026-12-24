@@ -267,6 +267,7 @@ pub fn ideas(l: &Look) -> El {
             .py(4.0)
             .center_y()
             .radius(theme::round(8.0))
+            .my(1.0)
             .hover_fill(l.t.up)
             .child(text(*i).font(theme::row()).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
             .on_press(move |a: &mut App, tx: &mut rune::Tx| {

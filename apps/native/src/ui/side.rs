@@ -23,6 +23,7 @@ fn place(key: &str, i: &'static Icon, label: &str, on: bool, tail: Option<El>, l
         .gap(8.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.hov);
     // where you are is a step over what's only pointed at
     if on {
@@ -194,6 +195,7 @@ fn foot(app: &App, row_h: f32, l: &Look) -> El {
             .gap(8.0)
             .center_y()
             .radius(theme::round(8.0))
+            .my(1.0)
             .hover_fill(l.t.hov)
             .child(ic(i, 16.0, l.t.mut_))
             .child(text(name).font(theme::row()).color(l.t.mut_).truncate().min_w(0.0).shrink())
@@ -224,6 +226,7 @@ fn foot(app: &App, row_h: f32, l: &Look) -> El {
                 .w_full()
                 // their marks end where the keys and times above them do
                 .pr(4.0)
+                .gap(2.0)
                 .center_y()
                 .child(you.on_press(move |s: &mut App, tx: &mut rune::Tx| if on { s.show_pocket(true) } else { s.grid_menu(tx) }))
                 .child(
@@ -535,7 +538,9 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 })
                 .focusable(true)
                 .w_full()
-                .h(h)
+                // each stands apart from the next: the one you're on and the one you point at never run together
+                .h(h - 2.0)
+                .my(1.0)
                 .px(12.0)
                 .gap(8.0)
                 .center_y()

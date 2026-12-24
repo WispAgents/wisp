@@ -15,8 +15,6 @@ use crate::state::App;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
-    /// the task at a glance, in a slim list
-    Activity,
     Review,
     Preview,
     Shell,
@@ -114,6 +112,10 @@ pub struct Columns {
 #[derive(Debug, Default)]
 pub struct Panel {
     pub tab: Option<Tab>,
+    /// Activity, in the conversation's own page: a switch of its own, whatever the panel does
+    pub activity: bool,
+    /// how wide you dragged it
+    pub list: Option<f32>,
     /// the pinned app its tab shows
     pub app: String,
     /// its width once dragged
@@ -253,7 +255,16 @@ impl Panel {
     /// The same tab at the same width, with nothing read yet.
     #[must_use]
     pub fn next(&self) -> Self {
-        Self { app: self.app.clone(), tab: self.tab, w: self.w, wide: self.wide, look: self.look, ..Self::default() }
+        Self {
+            app: self.app.clone(),
+            tab: self.tab,
+            activity: self.activity,
+            list: self.list,
+            w: self.w,
+            wide: self.wide,
+            look: self.look,
+            ..Self::default()
+        }
     }
 
     /// Which files show their lines from the start: a few whole, or the first of many.
@@ -474,7 +485,7 @@ impl App {
 
     /// The button in the header, and `]`: open where there's something to see, or put it away.
     pub fn toggle_panel(&mut self) {
-        self.show(if self.panel.tab.is_some_and(|t| t != Tab::Activity) { None } else { Some(Tab::Review) });
+        self.show(if self.panel.tab.is_some() { None } else { Some(Tab::Review) });
     }
 
     /// Asks again when what it shows has moved since; called after every batch of news.
@@ -493,7 +504,7 @@ impl App {
                     self.read_preview(&id);
                 }
             }
-            Tab::Activity | Tab::Shell | Tab::Side | Tab::Notes | Tab::Uses | Tab::Watch | Tab::App => {}
+            Tab::Shell | Tab::Side | Tab::Notes | Tab::Uses | Tab::Watch | Tab::App => {}
             Tab::Review => {
                 let ship = t.get("toShip").cloned().unwrap_or(Value::Null);
                 let files = json!(["c", get("changed"), get("state"), get("turnCount"), ship, self.panel.pr]);

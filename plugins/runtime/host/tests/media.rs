@@ -9,7 +9,7 @@ use wisp_runtime::Recorder;
 use wisp_runtime_api::commands::StartArgs;
 
 /// A PNG's first bytes: enough for the content check on a file outside the folder.
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x05\x0a\0\0\x0a\xec";
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_picture_in_the_tasks_folder_loads_and_nothing_outside_it_does_v1_media_host() {
@@ -62,6 +62,7 @@ async fn a_screenshot_in_tmp_is_copied_into_shots_and_still_shows_once_its_gone_
     let copy = shots.join(&id).join(format!("{}-1.png", t.id.as_str()));
     assert_eq!(block["path"], copy.display().to_string());
     assert_eq!(block["source"], shot.display().to_string());
+    assert_eq!(block["size"], serde_json::json!([1290, 2796]), "its place is known before it loads");
     assert_eq!(std::fs::read(&copy).unwrap(), PNG);
     // /tmp cleared: the page still gets the picture, by either path
     std::fs::remove_file(&shot).unwrap();

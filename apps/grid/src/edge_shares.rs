@@ -19,6 +19,11 @@ const GUESSES_PER_SHARE: usize = 60;
 const TOO_MANY: &str = "Too many tries. Wait a minute and try again.";
 const BUSY: &str = "The grid is busy checking passwords. Try again in a second.";
 
+/// The header that lets a page run no script; `avatars` are the pictures on it from somewhere else.
+fn no_script(avatars: &[Option<&str>]) -> Vec<(&'static str, String)> {
+    vec![("content-security-policy", pages::share_csp(avatars))]
+}
+
 impl Grid {
     #[allow(clippy::too_many_arguments)] // the request's parts, and what to read
     pub(super) async fn read_share(
@@ -221,9 +226,9 @@ impl Grid {
             }
             other => other?,
         };
+        let mine = viewer.as_ref().and_then(|u| u.avatar.as_deref());
         match read {
             Ok((s, c)) => {
-                let content: Value = serde_json::from_slice(&c.body).unwrap_or(Value::Null);
                 let card = ShareCard {
                     id: s.id.clone(),
                     kind: s.kind.clone(),
@@ -233,14 +238,29 @@ impl Grid {
                     version: c.version,
                     source: crate::shares::Shares::source(&s),
                     access: s.access.clone(),
+                    avatar: self.accounts.user_by_id(&s.user_id)?.and_then(|u| u.avatar),
+                    at: Some(s.updated_at),
+                    published: s.published,
                     signed_in: matches!(who, Who::Session(_)),
                 };
-                Ok(html(200, pages::share_page(&self.page, &card, &content, viewer.as_ref()), &[]))
+                // a task's page runs no script, and says so (pages/share.rs); the other kinds' still have the grid's own
+                let rules = if card.kind == "task" { no_script(&[card.avatar.as_deref(), mine]) } else { Vec::new() };
+                // up to 8 MB of conversation to read and draw: never on a request's worker
+                let (cfg, seen) = (self.page.clone(), viewer.clone());
+                let page = tokio::task::spawn_blocking(move || {
+                    let content: Value = serde_json::from_slice(&c.body).unwrap_or(Value::Null);
+                    pages::share_page(&cfg, &card, &content, seen.as_ref())
+                });
+                let page = page.await.map_err(|e| bad(format!("The page couldn't be drawn: {e}"), 500))?;
+                Ok(html(200, page, &rules))
             }
-            Err(Refused::Gone(why)) => Ok(html(410, pages::gone_page(&self.page, why, viewer.as_ref()), &[])),
-            Err(Refused::Locked(how)) => Ok(html(403, pages::locked_page(&self.page, id, &how, tried, version, viewer.as_ref()), &[])),
+            Err(Refused::Gone(why)) => Ok(html(410, pages::gone_page(&self.page, why, viewer.as_ref()), &no_script(&[mine]))),
+            Err(Refused::Locked(how)) => {
+                Ok(html(403, pages::locked_page(&self.page, id, &how, tried, version, viewer.as_ref()), &no_script(&[mine])))
+            }
             Err(Refused::TooMany) => {
-                Ok(html(429, pages::locked_page(&self.page, id, "password", Tried::TooMany, version, viewer.as_ref()), &[]))
+                let page = pages::locked_page(&self.page, id, "password", Tried::TooMany, version, viewer.as_ref());
+                Ok(html(429, page, &no_script(&[mine])))
             }
             Err(Refused::Busy) => {
                 let m = MessagePage { title: "One moment".into(), text: BUSY.into(), link: None, tone: Tone::Plain, user: viewer.clone() };

@@ -31,6 +31,7 @@ pub mod formula;
 #[cfg(target_arch = "wasm32")]
 mod frame;
 pub mod ghost;
+pub mod goes;
 pub mod here;
 pub mod icons;
 pub mod keeps;
@@ -241,6 +242,7 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     // a box over the page has the keyboard: a letter isn't a shortcut under it
     if s.sheet.is_some() || s.login.is_some() || s.keys_of.is_some() || s.card.is_some() {
         match &e.key {
+            Key::Escape if s.pop.is_some() => s.close_pop(),
             Key::Escape if s.sheet.is_some() => s.shut_sheet(),
             Key::Escape if s.login.is_some() => s.end_login(),
             Key::Escape if s.card == Some(ui::Card::Grid) => s.end_grid(),
@@ -301,14 +303,19 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         s.new_task(tx);
         return true;
     }
+    shown_key(s, e).unwrap_or_else(|| loose_key(s, e, typing, tx))
+}
+
+/// A film or a picture that's open has these keys.
+fn shown_key(s: &mut App, e: &KeyEvent) -> Option<bool> {
     if s.watching.is_some() && matches!(&e.key, Key::Text(t) if t == " ") {
-        return s.play_watched();
+        return Some(s.play_watched());
     }
-    if s.zoom.is_some() && matches!(e.key, Key::Left | Key::Right) {
+    if (s.zoom.is_some() || s.watching.is_some()) && matches!(e.key, Key::Left | Key::Right) {
         s.next_pic(if e.key == Key::Left { -1 } else { 1 });
-        return true;
+        return Some(true);
     }
-    loose_key(s, e, typing, tx)
+    None
 }
 
 /// Escape, over what floats above the page.
@@ -380,6 +387,7 @@ fn escape(s: &mut App) -> bool {
         () if s.panel.file.is_some() => s.close_file(),
         () if s.panel.wide => s.panel.wide = false,
         () if s.panel.tab.is_some() => s.show(None),
+        () if s.panel.activity && s.narrow.get() => s.panel.activity = false,
         () if s.drawer => s.drawer = false,
         () if matches!(s.page, Page::Settings(_)) && !s.setting_q.text.is_empty() => s.setting_q = rune::TextEdit::new(""),
         () if s.leave_versus() => {}

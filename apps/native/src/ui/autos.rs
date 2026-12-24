@@ -45,6 +45,12 @@ pub fn blanks(r: &Value) -> Vec<String> {
     out
 }
 
+/// Which agent does it, on which model, thinking how hard.
+fn run_field(was: &Value) -> Field {
+    let now = crate::goes::run_text(s(was, "agent"), s(was, "model"), s(was, "effort"));
+    field("run", "Runs on", Kind::Run(crate::goes::Runs { usual: "Same as usual".to_owned(), not: String::new() })).is(&now)
+}
+
 impl App {
     pub fn ask_autos(&mut self) {
         self.link.cmd("later.plans", json!({}), crate::link::For::Plans);
@@ -112,26 +118,6 @@ impl App {
     /// The project the next prompt goes to, as its folder.
     pub fn this_folder(&self) -> String {
         self.projects().list.iter().find(|p| p.id == self.pick.project).map_or_default(|p| p.path.clone())
-    }
-
-    /// Which agent, and which of its models.
-    fn agent_fields(&self, was: &Value) -> Vec<Field> {
-        let mut l = vec![(String::new(), "Same as usual".to_owned())];
-        l.extend(self.agents.iter().map(|a| (a.id.clone(), a.name.clone())));
-        let mut out = vec![field("agent", "Agent", Kind::Pick(l)).is(s(was, "agent"))];
-        for a in self.agents.iter().filter(|a| a.models.len() > 1) {
-            let mut m = vec![(String::new(), "Its usual model".to_owned())];
-            m.extend(a.models.iter().filter(|x| !x.0.is_empty()).cloned());
-            let now = if s(was, "agent") == a.id { s(was, "model") } else { "" };
-            out.push(field(&format!("m.{}", a.id), "Model", Kind::Pick(m)).is(now).when("agent", &[&a.id]));
-        }
-        for a in self.agents.iter().filter(|a| a.efforts.len() > 1) {
-            let mut e = vec![(String::new(), "Its usual effort".to_owned())];
-            e.extend(a.efforts.iter().filter(|x| !x.is_empty()).map(|x| (x.clone(), super::prompt::effort_name(x))));
-            let now = if s(was, "agent") == a.id { s(was, "effort") } else { "" };
-            out.push(field(&format!("e.{}", a.id), "Effort", Kind::Pick(e)).is(now).when("agent", &[&a.id]));
-        }
-        out
     }
 
     /// The form of one kind of trigger: a new one, or one to change.
@@ -287,16 +273,12 @@ impl App {
         out.push(field("project", "Project", Kind::Pick(self.folders(none, &place))).is(&place));
         let outside = kind_of(key).outside;
         let mode = if s(was, "mode").is_empty() { if outside { "plan" } else { "auto" } } else { s(was, "mode") };
-        let mut m =
-            field("mode", "How freely", Kind::Pick(super::prompt::MODES.iter().map(|x| (x.0.to_owned(), x.1.to_owned())).collect()))
-                .is(mode);
+        let mut m = field("mode", "How freely", Kind::Mode(String::new())).is(mode);
         if outside {
             m = m.hint("Others write what comes in, so it can steer the agent. Plan only reads; Full auto runs commands without asking.");
         }
-        let mut rest = vec![m];
-        rest.extend(self.agent_fields(was));
         let one = self.crew.is_empty();
-        out.extend(rest.into_iter().map(|f| if one || f.when.is_some() { f } else { f.when("crew", &[""]) }));
+        out.extend([m, run_field(was)].into_iter().map(|f| if one || f.when.is_some() { f } else { f.when("crew", &[""]) }));
         out
     }
 
@@ -500,17 +482,13 @@ impl App {
             if title != key {
                 out["title"] = json!(title);
             }
-            for k in ["project", "mode", "agent"] {
+            for k in ["project", "mode"] {
                 if !s(&v, k).is_empty() {
                     out[k] = v[k].clone();
                 }
             }
-            if let Some(m) = v.pointer(&format!("/m/{}", s(&v, "agent"))) {
-                out["model"] = m.clone();
-            }
-            let effort = crate::autos::effort_of(&v, s(&base, "effort"));
-            if !effort.is_empty() {
-                out["effort"] = json!(effort);
+            for (k, x) in crate::autos::run_parts(&v, s(&base, "effort")).into_iter().filter(|x| !x.1.is_empty()) {
+                out[k] = json!(x);
             }
             // a new name is a new prompt: the old one goes once this one is in
             if let Some(b) = before.as_ref().filter(|b| **b != key) {
@@ -522,12 +500,7 @@ impl App {
         .with(field("name", "Name", Kind::Line).hint("Release notes").must().is(title_of(&was)))
         .with(field("prompt", "Prompt", Kind::Area).hint("Write the release notes for {version}").must().is(s(&was, "prompt")))
         .with(field("project", "Project", Kind::Pick(self.folders("Any project", s(&was, "project")))).is(s(&was, "project")));
-        let mut m = pairs(&[("", "As usual")]);
-        m.extend(super::prompt::MODES.iter().map(|x| (x.0.to_owned(), x.1.to_owned())));
-        sheet = sheet.with(field("mode", "How freely", Kind::Pick(m)).is(s(&was, "mode")));
-        for f in self.agent_fields(&was) {
-            sheet = sheet.with(f);
-        }
+        sheet = sheet.with(field("mode", "How freely", Kind::Mode("As usual".to_owned())).is(s(&was, "mode"))).with(run_field(&was));
         self.open_sheet(sheet, tx);
     }
 

@@ -302,7 +302,11 @@ mod tests {
         assert!(g < back.find("/auth/github/start").unwrap_or(0), "the last way first");
         // three ways share one row (ADR-0172), so "Continue with" is its own span that drops on phones
         assert!(back.contains(r#"<span class="cw">Continue with </span>Google</span><span class="last">Last used</span>"#), "{back}");
-        assert!(back.contains(r#"<a class="btn first" href="/auth/google/start">"#));
+        assert!(
+            back.contains(r#"<a class="btn first used" href="/auth/google/start">"#),
+            "a row of its own, so the tag never covers the label"
+        );
+        assert!(!fresh.contains(" used\""));
     }
 
     #[test]

@@ -136,6 +136,7 @@ pub fn goal_part(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
                 .py(4.0)
                 .mx(-8.0)
                 .radius(theme::round(8.0))
+                .my(1.0)
                 .hover_fill(l.t.up)
                 .child(text(words).font(theme::row()).color(l.t.ink).wrap().max_lines(3).w_full())
                 .on_press(move |s: &mut App| s.toggle_open(&key)),
@@ -143,19 +144,26 @@ pub fn goal_part(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
     )
 }
 
-/// The Activity panel says the goal, the helpers and the pull request right beside: once is enough.
+/// Activity says the goal, the helpers and the pull request right beside: once is enough.
 pub fn told(app: &App, l: &Look) -> bool {
-    !l.phone && app.panel.tab == Some(crate::panel::Tab::Activity)
+    !l.phone && app.panel.activity
 }
 
 /// Who helps, a line each, for the Activity panel.
 pub fn helper_rows(app: &App, id: &str, l: &Look) -> Vec<El> {
-    let one = |(k, t): (&String, &Value)| {
-        let end = text(ago(wisp_view::model::updated(t))).font(theme::small()).color(l.t.mut_).shrink_by(0.0);
-        let name = text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0);
-        way_in(k, t, l).h(if l.finger { 44.0 } else { 32.0 }).px(8.0).mx(-8.0).child(name).child(end).help(says(t))
-    };
-    kids(app, id).into_iter().map(one).collect()
+    kids(app, id).into_iter().map(|(k, t)| task_row(k, t, l)).collect()
+}
+
+/// The task that handed this one its work, while it's still there.
+pub fn caller_row(app: &App, t: &Value, l: &Look) -> Option<El> {
+    let lead = s(t, "parentId");
+    app.task(lead).map(|t| task_row(lead, t, l))
+}
+
+fn task_row(k: &str, t: &Value, l: &Look) -> El {
+    let end = text(ago(wisp_view::model::updated(t))).font(theme::small()).color(l.t.mut_).shrink_by(0.0);
+    let name = text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0);
+    way_in(k, t, l).h(if l.finger { 44.0 } else { 32.0 }).px(8.0).mx(-8.0).child(name).child(end).help(says(t))
 }
 
 /// How far along the last check said it is.
@@ -375,6 +383,7 @@ fn way_in(k: &str, t: &Value, l: &Look) -> El {
         .gap(12.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.up)
         .hover_group()
         .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(its_mark(t, l)))
@@ -642,6 +651,7 @@ fn item(it: &Item, i: usize, l: &Look) -> El {
         .gap(8.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.hov)
         .child(name)
 }
