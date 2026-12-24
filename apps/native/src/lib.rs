@@ -381,6 +381,7 @@ fn escape(s: &mut App) -> bool {
         () if s.panel.wide => s.panel.wide = false,
         () if s.panel.tab.is_some() => s.show(None),
         () if s.drawer => s.drawer = false,
+        () if matches!(s.page, Page::Settings(_)) && !s.setting_q.text.is_empty() => s.setting_q = rune::TextEdit::new(""),
         () if s.leave_versus() => {}
         () if s.page != Page::New && !s.solo => s.go(Page::New),
         () => return false,

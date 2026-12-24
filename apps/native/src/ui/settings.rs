@@ -27,7 +27,7 @@ pub fn view(app: &App, part: Part, l: &Look) -> El {
     );
     let bar = header(None, None, Vec::new(), l);
     if snug(l) {
-        return col().w_full().h_full().child(bar).child(chooser(part, l)).child(page);
+        return col().w_full().h_full().child(bar).child(chooser(app, part, l)).child(page);
     }
     col().w_full().h_full().child(bar).child(row().w_full().grow(1.0).min_h(0.0).child(index(app, part, l)).child(page))
 }
@@ -37,59 +37,80 @@ fn snug(l: &Look) -> bool {
     l.phone || l.width - l.side < 760.0
 }
 
-/// A phone has no room beside the page: the parts are over it, to push along.
-fn chooser(part: Part, l: &Look) -> El {
-    let mut r = row().key("parts").w_full().h(44.0).px(8.0).gap(4.0).center_y().shrink_by(0.0).scroll_x();
-    // no keyboard, no keys to change
-    for (p, name) in PARTS.iter().flat_map(|g| g.iter()).filter(|x| x.0 != Part::Keys) {
-        let (p, on) = (*p, *p == part);
-        r = r.child(
-            text(*name)
-                .key(format!("part-{name}"))
-                .role("tab")
-                .checked(on)
-                .focusable(true)
-                .font(if on { theme::row_b() } else { theme::row() })
-                .color(if on { l.t.ink } else { l.t.mut_ })
-                .px(8.0)
-                .py(if l.finger { 12.0 } else { 8.0 })
-                .shrink_by(0.0)
-                .nowrap()
-                .on_press(move |s: &mut App| s.go(Page::Settings(p))),
-        );
-    }
-    r
+/// A phone has no keyboard, so no keys to change. A tablet may have one.
+fn has_keys(l: &Look) -> bool {
+    !(l.phone && l.finger)
+}
+
+/// No room beside the page: the open part's name is over it, for the list of them, and the search beside it.
+fn chooser(app: &App, part: Part, l: &Look) -> El {
+    let keys = has_keys(l);
+    let name = row()
+        .key("parts")
+        .role("button")
+        .label(format!("{}. Choose another part", name_of(part)))
+        .focusable(true)
+        .h(l.tall(32.0))
+        .px(12.0)
+        .gap(8.0)
+        .center_y()
+        .shrink_by(0.0)
+        .radius(theme::round(8.0))
+        .fill(l.t.up)
+        .hover_fill(l.t.hov)
+        .child(text(name_of(part)).font(theme::row_b()).color(l.t.ink).nowrap())
+        .child(ic(&icons::CHEV, 12.0, l.t.mut_))
+        .on_press(move |_: &mut App, tx: &mut rune::Tx| {
+            let mut m = rune::PopupMenu::new();
+            for (i, g) in PARTS.iter().enumerate() {
+                if i > 0 {
+                    m = m.separator();
+                }
+                for (p, name) in g.iter().filter(|x| keys || x.0 != Part::Keys) {
+                    m = m.item(rune::PopupItem::new(*name, *name).checked(*p == part));
+                }
+            }
+            tx.popup_menu(m, "parts", |s: &mut App, picked, _| {
+                if let Some((p, _)) = PARTS.iter().flat_map(|g| g.iter()).find(|x| Some(x.1) == picked) {
+                    s.setting_q = rune::TextEdit::new("");
+                    s.go(Page::Settings(*p));
+                }
+            });
+        });
+    row().key("choose").w_full().px(16.0).py(4.0).gap(8.0).center_y().shrink_by(0.0).child(name).child(seek(app, l).grow(1.0).min_w(0.0))
+}
+
+/// What finds a setting by its words.
+fn seek(app: &App, l: &Look) -> El {
+    row()
+        .key("setting-search")
+        .w_full()
+        .h(l.tall(32.0))
+        .px(12.0)
+        .gap(8.0)
+        .center_y()
+        .radius(theme::round(8.0))
+        .fill(l.t.up)
+        .shrink_by(0.0)
+        .child(ic(&icons::SEARCH, 16.0, l.t.mut_))
+        .child(
+            text_input(&app.setting_q, theme::row())
+                .single_line()
+                .key("setting-q")
+                .py(2.0)
+                .label("Search settings")
+                .placeholder("Search", l.t.mut_)
+                .color(l.t.ink)
+                .grow(1.0)
+                .min_w(0.0)
+                .on_edit(|s: &mut App| &mut s.setting_q),
+        )
 }
 
 fn index(app: &App, part: Part, l: &Look) -> El {
     let searching = !app.setting_q.text.trim().is_empty();
     let mut c = col().key("index").w(212.0).shrink_by(0.0).h_full().pl(24.0).pr(8.0).pt(24.0).pb(20.0).scroll(rune::ScrollSpec::default());
-    c = c.child(
-        row()
-            .key("setting-search")
-            .w_full()
-            .h(32.0)
-            .px(12.0)
-            .gap(8.0)
-            .center_y()
-            .radius(theme::round(8.0))
-            .fill(l.t.up)
-            .mb(8.0)
-            .shrink_by(0.0)
-            .child(ic(&icons::SEARCH, 16.0, l.t.mut_))
-            .child(
-                text_input(&app.setting_q, theme::row())
-                    .single_line()
-                    .key("setting-q")
-                    .py(2.0)
-                    .label("Search settings")
-                    .placeholder("Search", l.t.mut_)
-                    .color(l.t.ink)
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .on_edit(|s: &mut App| &mut s.setting_q),
-            ),
-    );
+    c = c.child(seek(app, l).mb(8.0));
     for (i, g) in PARTS.iter().enumerate() {
         let mut list = col().key(format!("g-{i}")).w_full().mb(12.0).shrink_by(0.0);
         for (p, name) in *g {
@@ -137,8 +158,10 @@ fn mark(p: Part) -> &'static rune::Icon {
         Part::Pulls => &icons::BRANCH,
         Part::Worktrees => &icons::TREE,
         Part::Computers => &icons::PC,
+        Part::Sandboxes => &icons::BOX,
         Part::Grid => &icons::CLOUD,
         Part::Connectors => &icons::PLUG,
+        Part::Secrets => &icons::KEY,
         Part::Messages => &icons::MAIL,
         Part::Plugins => &icons::PIECE,
         Part::Setup => &icons::FILE,
@@ -147,7 +170,7 @@ fn mark(p: Part) -> &'static rune::Icon {
 }
 
 /// What a part's own page has besides wisp's settings, for the search to find.
-const OWN: [(Part, &str, &str); 12] = [
+const OWN: [(Part, &str, &str); 14] = [
     (Part::General, "Look", "Light, dark, or as the system is"),
     (Part::General, "Text size", "Larger or smaller words, zoom"),
     (Part::General, "Check spelling", "As you write"),
@@ -156,7 +179,9 @@ const OWN: [(Part, &str, &str); 12] = [
     (Part::Privacy, "Anonymous usage", "Statistics and errors sent to the people who make wisp: telemetry"),
     (Part::Agents, "Agents and accounts", "Signing in, keys, models, other agents"),
     (Part::Usage, "Usage", "What tasks cost, prices, limits"),
-    (Part::Computers, "Computers", "Other computers, sandboxes, your phone"),
+    (Part::Computers, "Computers", "Other computers, your phone"),
+    (Part::Sandboxes, "Sandboxes", "The ones there are, their variables, Docker or your own cloud"),
+    (Part::Secrets, "Secrets", "API keys, tokens and passwords, environment variables, 1Password"),
     (Part::Plugins, "Plugins", "Yours, and what wisp is made of"),
     (Part::Setup, "Setup file", "wisp.yml, export and apply"),
     (Part::Keys, "Keys", "Keyboard shortcuts, yours to change"),
@@ -171,7 +196,7 @@ fn found(app: &App, q: &str, l: &Look) -> Vec<El> {
             rows.push((p, one(app, x, l)));
         }
     }
-    for (p, name, says) in OWN {
+    for (p, name, says) in OWN.into_iter().filter(|x| has_keys(l) || x.0 != Part::Keys) {
         let all = format!("{name} {says} {}", name_of(p)).to_lowercase();
         if q.split(' ').all(|w| all.contains(w)) {
             let go = button(&format!("to-{name}"), "Show", false, l).on_press(move |s: &mut App| {
@@ -226,7 +251,7 @@ fn shows(app: &App, x: &Value) -> bool {
 }
 
 /// Groups a part's own page puts where they belong.
-const PLACED: [&str; 6] = ["New tasks", "Cleaning up", "Learning", "Limits", "When this computer is busy", "How sandboxes run"];
+const PLACED: [&str; 5] = ["New tasks", "Cleaning up", "Learning", "Limits", "When this computer is busy"];
 
 /// The part's own page and its settings, a group after a group.
 fn one_part(app: &App, part: Part, l: &Look) -> Vec<El> {
@@ -279,7 +304,8 @@ pub fn segments(key: &str, list: &[(String, String)], now: &str, l: &Look, pick:
             .checked(on)
             .label(name.clone())
             .focusable(true)
-            .h(if l.finger { 40.0 } else { 28.0 })
+            .h(l.tall(28.0))
+            .min_w(l.tall(0.0))
             .px(12.0)
             .center()
             .radius(theme::round(8.0))
@@ -390,6 +416,7 @@ fn typed(app: &App, key: &str, name: &str, now: &Value, number: bool, l: &Look) 
             .role("button")
             .label(format!("{name}: {}", if none { empty(key) } else { shown.as_str() }))
             .focusable(true)
+            .min_w(l.tall(0.0))
             .max_w(260.0)
             .h(l.tall(32.0))
             .px(12.0)
@@ -447,6 +474,7 @@ pub fn switch(key: &str, name: &str, on: bool, l: &Look) -> El {
         .checked(on)
         .focusable(true)
         .h(l.tall(24.0))
+        .min_w(l.tall(40.0))
         .center_y()
         .radius(theme::round(12.0))
         .child(look)

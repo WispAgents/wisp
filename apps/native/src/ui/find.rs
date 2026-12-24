@@ -23,7 +23,7 @@ pub fn view(app: &App, l: &Look) -> El {
             row()
                 .w_full()
                 .h(52.0)
-                .px(6.0 + 12.0)
+                .px(16.0)
                 .gap(12.0)
                 .center_y()
                 .child(el().w(18.0).center().child(ic(&icons::SEARCH, 16.0, l.t.mut_)))
@@ -88,10 +88,9 @@ pub fn view(app: &App, l: &Look) -> El {
         c = c.child(el().w_full().h(1.0).fill(l.t.line)).child(list);
     }
     // while it's open the page behind it is out of reach, for who listens to it too
-    el().key("find-over")
+    super::holds(el().key("find-over"))
         .role("dialog")
         .label("Search")
-        .modal_trap()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

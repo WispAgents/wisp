@@ -147,6 +147,7 @@ fn sentence(app: &App) -> String {
     };
     let (asks, works) = (of(Doing::Asks), of(Doing::Works));
     match (asks.len(), works.len()) {
+        _ if app.crew.is_empty() && !app.crew_bad.is_empty() => "The crew couldn\u{2019}t be read".to_owned(),
         _ if app.crew.is_empty() => "Nobody works for you yet".to_owned(),
         (1, _) => format!("{} needs you", asks[0]),
         (n, _) if n > 1 => format!("{} need you", join(&asks)),
@@ -164,6 +165,7 @@ pub fn view(app: &App, l: &Look) -> El {
             .role("tab")
             .checked(on)
             .focusable(true)
+            .min_w(if l.finger { 44.0 } else { 0.0 })
             .px(4.0)
             .mx(-4.0)
             .py(if l.finger { 12.0 } else { 8.0 })
@@ -177,7 +179,9 @@ pub fn view(app: &App, l: &Look) -> El {
             })
     };
     let n = app.crew.len();
+    let lost = n == 0 && !app.crew_bad.is_empty();
     let sub = match n {
+        0 if lost => app.crew_bad.clone(),
         0 => "A member has a name, one kind of work and a memory.".to_owned(),
         1 => "One member, with one kind of work".to_owned(),
         n => format!("{n} members, each with one kind of work"),
@@ -189,13 +193,13 @@ pub fn view(app: &App, l: &Look) -> El {
             .child(tab("crew-map", if l.phone { "Map" } else { "Who hands work to whom" }, 1))
             .child(tab("crew-record", "How they did", 2));
     }
-    let head =
-        row().w_full().gap(16.0).items_start().child(words("line", sentence(app), theme::title(), l.t.ink).grow(1.0).min_w(0.0)).child(
-            button("crew-add", "Add", true, l).label("Add a member").on_press(|s: &mut App, tx: &mut rune::Tx| {
-                s.add_member("crew-add", tx);
-            }),
-        );
-    let mut c = col().w_full().child(head).child(words("sub", sub, theme::body(), l.t.mut_).mt(4.0)).children((n > 0).then_some(bar));
+    let add = button("crew-add", "Add", true, l).label("Add a member").on_press(|s: &mut App, tx: &mut rune::Tx| {
+        s.add_member("crew-add", tx);
+    });
+    let mut c = col().w_full().child(super::titled(sentence(app), sub, add, l)).children((n > 0).then_some(bar));
+    if lost {
+        c = c.child(super::desk::act("try-crew", "Try again", l).ml(-8.0).mt(12.0).self_start().on_press(App::ask_crew));
+    }
     if app.crew_tab == 2 && n > 0 {
         c = c.child(super::member::record(app, l));
     } else if app.crew_tab == 1 && n > 0 {
@@ -265,8 +269,8 @@ fn member_line(app: &App, m: &Value, l: &Look) -> El {
         .shrink_by(if l.phone { 1.0 } else { 0.0 })
         .gap(8.0)
         .center_y()
-        // its room is there with nothing to mark, so the words line up
-        .child(el().size(16.0, 16.0).center().shrink_by(0.0).children(mark))
+        // beside them its room is there with nothing to mark, so the words line up; under their name nothing stands before it
+        .children((mark.is_some() || !l.phone).then(|| el().size(16.0, 16.0).center().shrink_by(0.0).children(mark)))
         .child(text(first_line(&says)).font(theme::row()).color(l.t.mut_).truncate());
     let of = id.clone();
     let heard = [s(m, "name").to_owned(), role(m), first_line(&says)];
@@ -439,7 +443,7 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
                 .role("button")
                 .label(log_line(x))
                 .focusable(true)
-                .h(40.0)
+                .h(l.tall(40.0))
                 .px(12.0)
                 .mx(-12.0)
                 .gap(12.0)

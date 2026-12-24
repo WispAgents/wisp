@@ -5,6 +5,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **The last things the older app had are in the native one**: *End answers with a report* for one task (its ⋯ menu), your
+  recipes in the + menu, an agent's name finds its tasks in Search, `.md` files dropped on a crew member's page join what they
+  know, and an agent with no key says it has free models only. `docs/native-parity.md` lists where everything went.
+
+### Changed
+
+- **Settings has a page for Secrets and one for Sandboxes.** Secrets stood at the foot of Connectors and sandboxes at the
+  end of Computers. A sandbox now has its task's whole name and opens it, and the page says how many of yours are in use.
+- **A task's helpers: who needs you, then who works, then the rest, the newest first.** The Activity panel had the oldest
+  first, so the ones at work could be behind *Show more*.
+- **The last small controls on a phone are big enough for a finger** (44 points: tabs, switches, a message's own buttons), the line under a page's title stands as far below it on
+  every page, and a member with no job yet lines up.
+- **Automations say when they start in words**: "When a pull request is opened", not "On pr.opened".
+- **Settings on a phone** opens its parts from one list, with the search beside it, instead of a strip of 17 names to push along.
+- **What couldn't be read says so and offers *Try again*.** The crew said "Nobody works for you yet" when its list hadn't come.
+- The wisp mark no longer sits between two settings, above *Updates*.
+- A menu in the browser no longer shows a key as "super+f".
+
+### Fixed
+
+- **On a tablet, For later and Settle were drawn over the agent's mark and the time.** They stand beside them.
+- **Behind an open list, form or side list, a screen reader still reached the page.** It stays in what's open, and Back on
+  Android closes that first, search included.
+- *Commit and push it* and the plugins' buttons ran off a narrow phone, or a wider one with large text.
+- **Automations no longer moves under your finger as it loads**, and one that couldn't be read doesn't say "Nothing starts by
+  itself".
+- Tab stayed in a form but walked out of the other boxes (add a project, share, sign in) into the page behind.
+- Escape in the settings search clears it before it leaves Settings; a letter for the prompt closes the list over it; a list
+  longer than the screen fades where it goes on; *Computers* has *Try again*.
 ### Fixed
 
 - **Grok works again after the Cursor CLI replaces it.** Cursor's CLI installs its own build of Grok (2.x, "unified") as
