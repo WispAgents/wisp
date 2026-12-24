@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A plugin can draw almost anything** (ADR-0234). A look can put a gradient that moves, a picture or a shader under New task,
+  every page, the sidebar, the prompt box or its button, and words stay readable on all of them. A plugin can have a section on
+  New task and set its title, and can write its page, card or section in plain HTML. Nothing moves while you're in another
+  window or asked for less motion. Asking for a change now tells the agent exactly what the app draws, and the check says what
+  would be ignored instead of dropping it.
 - **The last things the older app had are in the native one**: *End answers with a report* for one task (its ⋯ menu), your
   recipes in the + menu, an agent's name finds its tasks in Search, `.md` files dropped on a crew member's page join what they
   know, and an agent with no key says it has free models only. `docs/native-parity.md` lists where everything went.
