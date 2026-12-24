@@ -49,7 +49,7 @@ async fn a_change_is_offered_tried_kept_and_changed_again() {
     write(&home, "1.0.0", &json!(["plugins:read"]), &json!({ "rows": "roomy" }));
     keep(&o["mark"]).await.unwrap();
     let worn = k.call(me(), "plugins.styles", json!({})).await.unwrap();
-    assert_eq!(worn, json!([{ "plugin": "user.calm", "partStyles": {}, "look": { "rows": "roomy" } }]));
+    assert_eq!(worn, json!([{ "plugin": "user.calm", "partStyles": {}, "look": { "rows": "roomy" }, "mark": worn[0]["mark"] }]));
 
     // only its code changed: what runs is still what was kept, now and after a start
     std::fs::write(home.join("plugins/calm/ui.js"), "wisp.render('new');").unwrap();
@@ -107,6 +107,10 @@ async fn a_module_that_leads_out_of_the_folder_is_never_read() {
     let o = k.call(Caller::user(), "plugins.offer", json!({ "id": "user.calm" })).await.unwrap();
     assert_eq!(o["ui"], json!([]));
     let _ = std::fs::remove_dir_all(&home);
+}
+
+fn temp_dir(name: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("{name}-{}", wisp_kernel::ids::uuid7()))
 }
 
 async fn wisp(home: &std::path::Path) -> wisp_kernel::Kernel {
@@ -460,5 +464,117 @@ async fn a_pipe_or_a_file_elsewhere_in_a_program() {
         assert!(e.message.contains("changed since"), "{}", e.message);
     };
     tokio::time::timeout(std::time::Duration::from_secs(20), ends).await.unwrap();
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+const WAVES: &str = "// up and down\nfn scene(s: Scene) -> vec3<f32> { return mix(ground(), accent(), s.uv.y); }";
+
+fn png(side: u32) -> Vec<u8> {
+    [b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".as_slice(), &side.to_be_bytes(), &side.to_be_bytes(), &[8, 6, 0, 0, 0]].concat()
+}
+
+#[tokio::test]
+async fn a_looks_files_come_from_what_was_kept_and_a_shader_waits_for_trust() {
+    let home = temp_dir("wisp-scene");
+    let k = wisp(&home).await;
+    let scenes = json!({ "home": { "shader": "waves.wgsl" }, "sidebar": { "image": "art/paper.png", "fit": "tile" } });
+    let sky = json!({ "wispPlugin": 1, "id": "user.sky", "name": "Sky", "version": "1.0.0", "api": "^1", "contributes": { "look": { "scenes": scenes } } });
+    let dir = home.join("plugins/sky");
+    std::fs::create_dir_all(dir.join("art")).unwrap();
+    std::fs::write(dir.join("art/paper.png"), png(64)).unwrap();
+    std::fs::write(dir.join("notes.txt"), "mine").unwrap();
+    put(&home, "sky", &sky, &[("waves.wgsl", WAVES)]);
+    let get = |path: &'static str, trying: bool| {
+        k.call(Caller::user(), "plugins.file", json!({ "id": "user.sky", "path": path, "trying": trying }))
+    };
+
+    // tried: its picture, never its shader; and not for a window that isn't trying it
+    let o = k.call(Caller::user(), "plugins.offer", json!({ "id": "user.sky" })).await.unwrap();
+    assert_eq!(
+        (o["problems"].clone(), o["does"][0]["text"].clone()),
+        (json!([]), json!("A picture drawn by its own code on New task, once you trust it in Settings, Plugins")),
+        "{o}"
+    );
+    assert_eq!(get("art/paper.png", true).await.unwrap()["type"], "image/png");
+    assert!(get("waves.wgsl", true).await.unwrap_err().message.contains("once you trust"));
+    assert!(get("art/paper.png", false).await.is_err());
+    for no in ["notes.txt", "wisp-plugin.json", "../sky/notes.txt", "/etc/hosts", "art/../notes.txt"] {
+        assert!(get(no, true).await.unwrap_err().message.contains("isn't one of the files"), "{no}");
+    }
+
+    // kept: from the copy, whatever its folder says since
+    keep(&k, "user.sky").await.unwrap();
+    std::fs::write(dir.join("art/paper.png"), png(32)).unwrap();
+    std::fs::write(dir.join("waves.wgsl"), "fn scene(s: Scene) -> vec3<f32> { loop { } }").unwrap();
+    let kept = get("art/paper.png", false).await.unwrap();
+    assert_ne!(kept, get("art/paper.png", true).await.unwrap(), "the copy, not the folder");
+    assert!(get("waves.wgsl", false).await.unwrap_err().message.contains("once you trust"));
+    let worn = k.call(Caller::user(), "plugins.styles", json!({})).await.unwrap();
+    assert!(worn[0]["look"]["scenes"].get("home").is_none() && worn[0]["mark"].is_string(), "{worn}");
+
+    k.call(Caller::user(), "plugins.trust", json!({ "id": "user.sky", "trusted": true })).await.unwrap();
+    let got = get("waves.wgsl", false).await.unwrap();
+    assert!(
+        got["type"] == "wgsl"
+            && got["data"].as_str().unwrap().contains("fn scene")
+            && !got["data"].as_str().unwrap().contains("up and down")
+    );
+    let worn = k.call(Caller::user(), "plugins.styles", json!({})).await.unwrap();
+    assert_eq!(worn[0]["look"]["scenes"], scenes);
+
+    // its folder has another picture and a shader that never ends: said, and not kept
+    let o = k.call(Caller::user(), "plugins.offer", json!({ "id": "user.sky" })).await.unwrap();
+    assert!(o["newer"] == true && o["problems"][0].as_str().unwrap().contains("uses `loop`"), "{o}");
+
+    k.call(Caller::user(), "plugins.setEnabled", json!({ "id": "user.sky", "enabled": false })).await.unwrap();
+    assert!(get("art/paper.png", false).await.is_err(), "it's off");
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_picture_that_isnt_one_or_leads_out_is_said_on_the_card_and_never_sent() {
+    let home = temp_dir("wisp-pictures");
+    let k = wisp(&home).await;
+    let scene = |path: &str| json!({ "home": { "image": path } });
+    std::fs::write(home.join("secret.png"), png(64)).unwrap();
+    for (name, bytes, why) in [
+        ("svg", b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>".to_vec(), "isn't a PNG, JPEG or WebP picture"),
+        ("huge", png(60_000), "60000 by 60000"),
+        ("heavy", vec![0; 5 * 1024 * 1024], "4 MB"),
+        ("link", Vec::new(), "can't be read"),
+        ("none", Vec::new(), "isn't in its folder"),
+    ] {
+        let id = format!("user.{name}");
+        let m =
+            json!({ "wispPlugin": 1, "id": id, "version": "1.0.0", "api": "^1", "contributes": { "look": { "scenes": scene("a.png") } } });
+        put(&home, name, &m, &[]);
+        let at = home.join("plugins").join(name).join("a.png");
+        match name {
+            "link" => std::os::unix::fs::symlink(home.join("secret.png"), &at).unwrap(),
+            "none" => {}
+            _ => std::fs::write(&at, bytes).unwrap(),
+        }
+        let o = k.call(Caller::user(), "plugins.offer", json!({ "id": id })).await.unwrap();
+        assert!(o["problems"][0].as_str().unwrap().contains(why), "{name}: {}", o["problems"]);
+        assert!(k.call(Caller::user(), "plugins.file", json!({ "id": id, "path": "a.png", "trying": true })).await.is_err(), "{name}");
+    }
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[tokio::test]
+async fn a_page_in_html_is_kept_and_served_with_where_it_stands() {
+    let home = temp_dir("wisp-html");
+    let k = wisp(&home).await;
+    let ui = |n: u8| json!({ "id": format!("user.day.{n}"), "attachTo": { "id": "shell.home", "input": "pane" }, "html": "page.html", "at": "bottom", "title": "Day" });
+    let m = json!({ "wispPlugin": 1, "id": "user.day", "version": "1.0.0", "api": "^1", "contributes": { "ui": [ui(1)] } });
+    put(&home, "day", &m, &[("page.html", "<h1>Day</h1>")]);
+    keep(&k, "user.day").await.unwrap();
+    let got = k.call(Caller::user(), "plugins.ui", json!({})).await.unwrap();
+    assert_eq!((got[0]["html"].clone(), got[0]["module"].clone()), (json!("<h1>Day</h1>"), json!("")), "{got}");
+    assert_eq!((got[0]["bottom"].clone(), got[0]["height"].clone()), (json!(true), json!(240.0)));
+    std::fs::write(home.join("plugins/day/page.html"), "<h1>Night</h1>").unwrap();
+    let got = k.call(Caller::user(), "plugins.ui", json!({})).await.unwrap();
+    assert_eq!(got[0]["html"], "<h1>Day</h1>", "what was kept");
     let _ = std::fs::remove_dir_all(&home);
 }

@@ -1,217 +1,323 @@
 [
- {
-  "ask": "A Settings pane that lists my plugins and which are on",
-  "manifest": {
-   "wispPlugin": 1,
-   "id": "user.my-plugins",
-   "name": "My plugins",
-   "version": "1.0.0",
-   "api": "^1",
-   "description": "Lists the plugins this wisp has and which are on.",
-   "permissions": [
-    "plugins:read"
-   ],
-   "activation": [
-    "onView:user.my-plugins.pane"
-   ],
-   "contributes": {
-    "ui": [
-     {
-      "id": "user.my-plugins.pane",
-      "attachTo": {
-       "id": "shell.settings",
-       "input": "pane"
-      },
-      "component": "./ui.js#default",
-      "title": "My plugins"
-     }
-    ]
-   }
-  },
-  "files": {
-   "ui.js": "// runs in a Worker: no DOM, no network. It only describes kit components and calls wisp as itself.\nconst show = (rows, error) => wisp.render({ c: 'Stack', p: { gap: '2' }, k: [\n  { c: 'Inline', p: { justify: 'between' }, k: [\n    { c: 'Text', p: { weight: 'semibold' }, k: [`${rows.length} plugins`] },\n    { c: 'Button', p: { label: 'Refresh', size: 'sm', variant: 'ghost' }, on: 'refresh' },\n  ] },\n  ...(error ? [{ c: 'Callout', p: { tone: 'bad', title: error } }] : []),\n  ...rows.map((r) => ({ c: 'ListRow', p: { title: r.id, sub: `${r.version} · ${r.enabled ? 'on' : 'off'}` } })),\n] });\nconst load = () => wisp.call('plugins.list', {}).then((rows) => show(rows), (e) => show([], e.message));\nwisp.on('refresh', load);\nshow([]);\nload();\n"
-  }
- },
- {
-  "ask": "A pane with a note I can type and a switch, that remembers nothing outside itself",
-  "manifest": {
-   "wispPlugin": 1,
-   "id": "user.scratch",
-   "name": "Scratch",
-   "version": "1.0.0",
-   "api": "^1",
-   "description": "A note and a switch, kept while the pane is open.",
-   "permissions": [],
-   "contributes": {
-    "ui": [
-     {
-      "id": "user.scratch.pane",
-      "attachTo": {
-       "id": "shell.settings",
-       "input": "pane"
-      },
-      "component": "./ui.js#default",
-      "title": "Scratch"
-     }
-    ]
-   }
-  },
-  "files": {
-   "ui.js": "let note = '';\nlet loud = false;\nconst draw = () => wisp.render({ c: 'Stack', p: { gap: '3' }, k: [\n  { c: 'SettingsRow', p: { title: 'Loud', description: 'Shows the note as a callout', control: { c: 'Switch', p: { checked: loud }, on: 'loud' } } },\n  { c: 'Input', p: { value: note, placeholder: 'A note', label: 'Note' }, on: 'note' },\n  loud ? { c: 'Callout', p: { tone: 'info', title: note || 'Nothing yet' } } : { c: 'Text', p: { tone: 'muted', size: 'sm' }, k: [note || 'Nothing yet'] },\n] });\nwisp.on('note', (v) => { note = String(v); draw(); });\nwisp.on('loud', (v) => { loud = v === true; draw(); });\ndraw();\n"
-  }
- },
- {
-  "ask": "A setting of my own that other things can read, with no UI",
-  "manifest": {
-   "wispPlugin": 1,
-   "id": "user.focus",
-   "name": "Focus",
-   "version": "1.0.0",
-   "api": "^1",
-   "description": "A focus-mode switch in Settings.",
-   "permissions": [],
-   "contributes": {
-    "settings": [
-     {
-      "key": "user.focus.on",
-      "type": "bool",
-      "default": false,
-      "title": "Focus mode"
-     }
-    ]
-   }
-  },
-  "files": {}
- },
- {
-  "ask": "A theme: a pink send button, a warmer accent, and its own shade in dark mode",
-  "manifest": {
-   "wispPlugin": 1,
-   "id": "user.pink",
-   "name": "Pink",
-   "version": "1.0.0",
-   "api": "^1",
-   "description": "A pink send button and a warmer accent. A theme applies once you trust it: wisp plugin trust user.pink.",
-   "permissions": [],
-   "contributes": {
-    "partStyles": {
-     ":root": {
-      "--accent": "#d6336c"
-     },
-     "composer.send": {
-      "background": "#d6336c",
-      "color": "#ffffff",
-      "border-radius": "999px"
-     },
-     "@dark": {
-      ":root": {
-       "--accent": "#ff7aa8"
-      },
-      "composer.send": {
-       "background": "#ff7aa8",
-       "color": "#1a1a1a"
+  {
+    "ask": "A Settings pane that lists my plugins and which are on",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.my-plugins",
+      "name": "My plugins",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "Lists the plugins this wisp has and which are on.",
+      "permissions": [
+        "plugins:read"
+      ],
+      "activation": [
+        "onView:user.my-plugins.pane"
+      ],
+      "contributes": {
+        "ui": [
+          {
+            "id": "user.my-plugins.pane",
+            "attachTo": {
+              "id": "shell.settings",
+              "input": "pane"
+            },
+            "component": "./ui.js#default",
+            "title": "My plugins"
+          }
+        ]
       }
-     }
+    },
+    "files": {
+      "ui.js": "// runs in a Worker: no DOM, no network. It only describes kit components and calls wisp as itself.\nconst show = (rows, error) => wisp.render({ c: 'Stack', p: { gap: '2' }, k: [\n  { c: 'Inline', p: { justify: 'between' }, k: [\n    { c: 'Text', p: { weight: 'semibold' }, k: [`${rows.length} plugins`] },\n    { c: 'Button', p: { label: 'Refresh', size: 'sm', variant: 'ghost' }, on: 'refresh' },\n  ] },\n  ...(error ? [{ c: 'Callout', p: { tone: 'bad', title: error } }] : []),\n  ...rows.map((r) => ({ c: 'ListRow', p: { title: r.id, sub: `${r.version} · ${r.enabled ? 'on' : 'off'}` } })),\n] });\nconst load = () => wisp.call('plugins.list', {}).then((rows) => show(rows), (e) => show([], e.message));\nwisp.on('refresh', load);\nshow([]);\nload();\n"
     }
-   }
   },
-  "files": {}
- },
- {
-  "ask": "Deep blue in the evening, with roomier rows, and My Stuff first",
-  "manifest": {
-   "wispPlugin": 1,
-   "id": "user.evening",
-   "name": "Evening",
-   "version": "1.0.0",
-   "api": "^1",
-   "description": "A deep blue dark side, roomier rows and My Stuff first.",
-   "permissions": [],
-   "contributes": {
-    "look": {
-     "dark": {
-      "background": "#0d1420",
-      "sidebar": "#090e18",
-      "raised": "#162032",
-      "hover": "#1a263b",
-      "line": "#23304a",
-      "text": "#dfe8f5",
-      "quiet": "#93a4be",
-      "accent": "#7cc4ff",
-      "onAccent": "#0d1420",
-      "working": "#7cc4ff"
-     },
-     "rows": "roomy",
-     "order": [
-      "stuff",
-      "crew"
-     ]
+  {
+    "ask": "A pane with a note I can type and a switch, that remembers nothing outside itself",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.scratch",
+      "name": "Scratch",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "A note and a switch, kept while the pane is open.",
+      "permissions": [],
+      "contributes": {
+        "ui": [
+          {
+            "id": "user.scratch.pane",
+            "attachTo": {
+              "id": "shell.settings",
+              "input": "pane"
+            },
+            "component": "./ui.js#default",
+            "title": "Scratch"
+          }
+        ]
+      }
+    },
+    "files": {
+      "ui.js": "let note = '';\nlet loud = false;\nconst draw = () => wisp.render({ c: 'Stack', p: { gap: '3' }, k: [\n  { c: 'SettingsRow', p: { title: 'Loud', description: 'Shows the note as a callout', control: { c: 'Switch', p: { checked: loud }, on: 'loud' } } },\n  { c: 'Input', p: { value: note, placeholder: 'A note', label: 'Note' }, on: 'note' },\n  loud ? { c: 'Callout', p: { tone: 'info', title: note || 'Nothing yet' } } : { c: 'Text', p: { tone: 'muted', size: 'sm' }, k: [note || 'Nothing yet'] },\n] });\nwisp.on('note', (v) => { note = String(v); draw(); });\nwisp.on('loud', (v) => { loud = v === true; draw(); });\ndraw();\n"
     }
-   }
   },
-  "files": {}
- },
- {
-  "ask": "Show my running tasks: a page, a button on every task, and a block when an agent deploys",
-  "manifest": {
-   "wispPlugin": 1,
-   "id": "user.running",
-   "name": "Running",
-   "version": "1.0.0",
-   "api": "^1",
-   "description": "What is running now, and where an agent deployed.",
-   "permissions": [
-    "runtime:list"
-   ],
-   "contributes": {
-    "ui": [
-     {
-      "id": "user.running.page",
-      "attachTo": {
-       "id": "shell.side",
-      "input": "pane"
-      },
-      "component": "./ui.js",
-      "title": "Running"
-     },
-     {
-      "id": "user.running.button",
-      "attachTo": {
-       "id": "shell.toolbar",
-      "input": "pane"
-      },
-      "component": "./ui.js",
-      "title": "Running"
-     }
-    ],
-    "blocks": [
-     {
-      "type": "deployed",
-      "doc": "{\"type\":\"deployed\",\"env\":\"staging\",\"url\":\"https://…\"} after you deploy something",
-      "view": {
-       "c": "Callout",
-       "p": {
-        "tone": "good",
-        "title": "Live on {env}"
-       },
-       "k": [
-        {
-         "c": "Text",
-         "p": {
-          "tone": "muted"
-         },
-         "k": [
-          "{url}"
-         ]
+  {
+    "ask": "A setting of my own that other things can read, with no UI",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.focus",
+      "name": "Focus",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "A focus-mode switch in Settings.",
+      "permissions": [],
+      "contributes": {
+        "settings": [
+          {
+            "key": "user.focus.on",
+            "type": "bool",
+            "default": false,
+            "title": "Focus mode"
+          }
+        ]
+      }
+    },
+    "files": {}
+  },
+  {
+    "ask": "Deep blue in the evening, with roomier rows, and My Stuff first",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.evening",
+      "name": "Evening",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "A deep blue dark side, roomier rows and My Stuff first.",
+      "permissions": [],
+      "contributes": {
+        "look": {
+          "dark": {
+            "background": "#0d1420",
+            "sidebar": "#090e18",
+            "raised": "#162032",
+            "hover": "#1a263b",
+            "line": "#23304a",
+            "text": "#dfe8f5",
+            "quiet": "#93a4be",
+            "accent": "#7cc4ff",
+            "onAccent": "#0d1420",
+            "working": "#7cc4ff"
+          },
+          "rows": "roomy",
+          "order": [
+            "stuff",
+            "crew"
+          ]
         }
-       ]
       }
-     }
-    ]
-   }
+    },
+    "files": {}
   },
-  "files": {
-   "ui.js": "const say = (text, tone) => ({ c: 'Text', p: { tone: tone || 'ink' }, k: [text] });\nasync function show() {\n  try {\n    const tasks = await wisp.call('runtime.list', {});\n    const now = tasks.filter((t) => t.status === 'running');\n    for (const t of now) wisp.on(`open.${t.id}`, () => wisp.open({ task: t.id }));\n    wisp.render({ c: 'Stack', p: { gap: '2' }, k: now.length ? now.map((t) => ({ c: 'ListRow', p: { title: t.title, sub: t.agent }, on: `open.${t.id}` })) : [say('Nothing is running.', 'muted')] });\n  } catch (e) {\n    wisp.render(say(`Couldn't read your tasks: ${e.message}`, 'bad'));\n  }\n}\nshow();\n"
+  {
+    "ask": "Show my running tasks: a page, a button on every task, and a block when an agent deploys",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.running",
+      "name": "Running",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "What is running now, and where an agent deployed.",
+      "permissions": [
+        "runtime:list"
+      ],
+      "contributes": {
+        "ui": [
+          {
+            "id": "user.running.page",
+            "attachTo": {
+              "id": "shell.side",
+              "input": "pane"
+            },
+            "component": "./ui.js",
+            "title": "Running"
+          },
+          {
+            "id": "user.running.button",
+            "attachTo": {
+              "id": "shell.toolbar",
+              "input": "pane"
+            },
+            "component": "./ui.js",
+            "title": "Running"
+          }
+        ],
+        "blocks": [
+          {
+            "type": "deployed",
+            "doc": "{\"type\":\"deployed\",\"env\":\"staging\",\"url\":\"https://…\"} after you deploy something",
+            "view": {
+              "c": "Callout",
+              "p": {
+                "tone": "good",
+                "title": "Live on {env}"
+              },
+              "k": [
+                {
+                  "c": "Text",
+                  "p": {
+                    "tone": "muted"
+                  },
+                  "k": [
+                    "{url}"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "files": {
+      "ui.js": "const say = (text, tone) => ({ c: 'Text', p: { tone: tone || 'ink' }, k: [text] });\nasync function show() {\n  try {\n    const tasks = await wisp.call('runtime.list', {});\n    const now = tasks.filter((t) => t.status === 'running');\n    for (const t of now) wisp.on(`open.${t.id}`, () => wisp.open({ task: t.id }));\n    wisp.render({ c: 'Stack', p: { gap: '2' }, k: now.length ? now.map((t) => ({ c: 'ListRow', p: { title: t.title, sub: t.agent }, on: `open.${t.id}` })) : [say('Nothing is running.', 'muted')] });\n  } catch (e) {\n    wisp.render(say(`Couldn't read your tasks: ${e.message}`, 'bad'));\n  }\n}\nshow();\n"
+    }
+  },
+  {
+    "ask": "A soft gradient on New task that moves slowly",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.dawn",
+      "name": "Dawn",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "A slow gradient on New task, light and dark.",
+      "permissions": [],
+      "contributes": {
+        "look": {
+          "title": "What's next?",
+          "scenes": {
+            "home": {
+              "light": {
+                "gradient": "linear",
+                "angle": 150,
+                "stops": [
+                  [
+                    "#dbe7ff",
+                    0
+                  ],
+                  [
+                    "#ffffff",
+                    0.45
+                  ],
+                  [
+                    "#ffe3ec",
+                    1
+                  ]
+                ],
+                "motion": "drift",
+                "period": 40
+              },
+              "dark": {
+                "gradient": "linear",
+                "angle": 150,
+                "stops": [
+                  [
+                    "#1b2350",
+                    0
+                  ],
+                  [
+                    "#0d0d10",
+                    0.5
+                  ],
+                  [
+                    "#3a1734",
+                    1
+                  ]
+                ],
+                "motion": "drift",
+                "period": 40
+              }
+            },
+            "send": {
+              "gradient": "linear",
+              "angle": 90,
+              "stops": [
+                [
+                  "#6a3de8",
+                  0
+                ],
+                [
+                  "#c0307a",
+                  1
+                ]
+              ]
+            }
+          },
+          "light": {
+            "accent": "#7a35c8",
+            "onAccent": "#ffffff"
+          },
+          "dark": {
+            "accent": "#7a35c8",
+            "onAccent": "#ffffff"
+          }
+        }
+      }
+    },
+    "files": {}
+  },
+  {
+    "ask": "Waves that move behind New task",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.waves",
+      "name": "Waves",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "Waves behind New task, drawn by a shader.",
+      "permissions": [],
+      "contributes": {
+        "look": {
+          "scenes": {
+            "home": {
+              "shader": "waves.wgsl"
+            }
+          }
+        }
+      }
+    },
+    "files": {
+      "waves.wgsl": "fn wave(x: f32, t: f32, n: f32) -> f32 {\n  return 0.5 + 0.12 * sin(x * (2.0 + n) + t * (0.12 + 0.05 * n)) + 0.09 * n;\n}\n\nfn scene(s: Scene) -> vec3<f32> {\n  var c = ground();\n  for (var i = 0; i < 4; i++) {\n    let n = f32(i);\n    let far = s.uv.y - wave(s.uv.x * 3.0, s.time, n);\n    c = mix(c, mix(accent(), vec3<f32>(0.2, 0.7, 0.9), n / 3.0), 0.35 * smoothstep(0.0, 0.25, far));\n  }\n  return c;\n}\n"
+    }
+  },
+  {
+    "ask": "A bar of my tasks by state on New task, drawn my own way",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.today",
+      "name": "Today",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "Your tasks by state, on New task.",
+      "permissions": [
+        "runtime:list"
+      ],
+      "contributes": {
+        "ui": [
+          {
+            "id": "user.today.bar",
+            "attachTo": {
+              "id": "shell.home",
+              "input": "pane"
+            },
+            "html": "page.html",
+            "at": "top",
+            "height": 60,
+            "title": "Today"
+          }
+        ]
+      }
+    },
+    "files": {
+      "page.html": "<!doctype html>\n<style>\n  body { margin: 0; font: 14px var(--sans); color: var(--ink); }\n  p { margin: 0 0 8px; color: var(--muted); }\n  .bar { display: flex; gap: 2px; height: 10px; }\n  .bar i { border-radius: 2px; background: var(--accent); transition: flex 0.4s; }\n</style>\n<p id=\"say\">Reading your tasks…</p>\n<div class=\"bar\" id=\"bar\"></div>\n<script>\n  const show = async () => {\n    const rows = await wisp.call('runtime.list', {});\n    const count = {};\n    for (const t of rows) count[t.status] = (count[t.status] || 0) + 1;\n    say.textContent = Object.entries(count).map(([k, n]) => `${n} ${k}`).join(', ') || 'No tasks yet.';\n    bar.replaceChildren(...Object.values(count).map((n) => {\n      const i = document.createElement('i');\n      i.style.flex = n;\n      return i;\n    }));\n  };\n  show().catch((e) => { say.textContent = e.message; });\n</script>\n"
+    }
   }
- }
 ]

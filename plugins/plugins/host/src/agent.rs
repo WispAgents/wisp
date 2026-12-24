@@ -92,9 +92,25 @@ pub(crate) fn register(s: &mut Setup) {
     s.command::<AgentData, _, _>(|ctx, call, a| async move {
         Ok(data(&ctx, &call, &a.command, a.args.unwrap_or_else(|| serde_json::json!({}))).await)
     });
-    s.command::<AgentCheck, _, _>(
-        |ctx, _call, a| async move { Ok(AgentText::text(check::check(&a.manifest, &a.files, &all(&ctx)).text())) },
-    );
+    s.command::<AgentCheck, _, _>(|ctx, _call, a| async move {
+        let pictures = pictures(&ctx, &a.manifest).await;
+        Ok(AgentText::text(check::check(&a.manifest, &a.files, pictures.as_ref(), &all(&ctx)).text()))
+    });
+}
+
+/// The pictures of the plugin being written, which no tool can be given as text: from its folder, when that's this one's.
+async fn pictures(ctx: &Ctx, manifest: &serde_json::Value) -> Option<check::Pictures> {
+    let m: wisp_kernel::Manifest = serde_json::from_value(manifest.clone()).ok()?;
+    if !wisp_plugins_core::offer::is_yours(&m.id) {
+        return None;
+    }
+    let dir = ctx.service::<wisp_kernel::services::Paths>().ok()?.join("plugins").join(wisp_plugins_core::slug(&m.id));
+    let there = crate::kept::manifest(&dir).await.ok()?;
+    if wisp_kernel::Manifest::parse(&there).ok()?.id != m.id {
+        return None;
+    }
+    let read = move || crate::remote::pictures(&dir, &m).into_iter().map(|(path, p)| (path, p.map(|_| ()))).collect();
+    tokio::task::spawn_blocking(read).await.ok()
 }
 
 /// `wisp_plugin_data`: only a command that reads, that the caller may run, sampled.

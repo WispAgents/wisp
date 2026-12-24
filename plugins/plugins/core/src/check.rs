@@ -15,6 +15,9 @@ use wisp_kernel::{CommandInfo, Manifest, perm};
 
 use crate::kit::kit;
 
+/// The most sections one plugin has on New task.
+pub const HOME: usize = 3;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
     pub ok: bool,
@@ -45,9 +48,27 @@ impl Report {
     }
 }
 
-/// `(id, place, title, module path)` of each `contributes.ui` entry an untrusted UI may have (a place it may show,
-/// a `.js` module in its own folder): what `plugins.ui` serves. `attachTo` as `{id, input}` or `"id:input"`.
-pub fn entries(contributes: &BTreeMap<String, Value>) -> Vec<(String, String, String, String)> {
+/// Where a page in plain HTML may be drawn (ADR-0234). A Settings pane is a module's.
+pub const HTML_PLACES: [&str; 3] = ["shell.side", "shell.toolbar", "shell.home"];
+
+/// What a plugin draws in one place, and the file it draws it from.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Entry {
+    pub id: String,
+    pub place: String,
+    pub title: String,
+    pub path: String,
+    /// the file is a page of its own, not a module
+    pub html: bool,
+    /// on New task: under its lists, not over them
+    pub bottom: bool,
+    /// how tall its page is, where wisp doesn't give it the whole one
+    pub height: Option<f64>,
+}
+
+/// Each `contributes.ui` entry an untrusted UI may have (a place it may show, a `.js` module or an `.html` page in its
+/// own folder): what `plugins.ui` serves. `attachTo` as `{id, input}` or `"id:input"`.
+pub fn entries(contributes: &BTreeMap<String, Value>) -> Vec<Entry> {
     let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
     contributes
         .get("ui")
@@ -56,8 +77,17 @@ pub fn entries(contributes: &BTreeMap<String, Value>) -> Vec<(String, String, St
         .flatten()
         .filter_map(|x| {
             let place = place_of(x);
-            let path = crate::module_path(&s(x, "component"))?;
-            kit().places.contains_key(&place).then(|| (s(x, "id"), place, s(x, "title"), path))
+            let html = x.get("html").is_some() && HTML_PLACES.contains(&place.as_str());
+            let path = if html { crate::html_path(&s(x, "html"))? } else { crate::module_path(&s(x, "component"))? };
+            kit().places.contains_key(&place).then(|| Entry {
+                id: s(x, "id"),
+                place,
+                title: s(x, "title"),
+                path,
+                html,
+                bottom: s(x, "at") == "bottom",
+                height: x.get("height").and_then(Value::as_f64),
+            })
         })
         .collect()
 }
@@ -232,6 +262,36 @@ fn module(path: &str, text: &str, m: &Manifest, commands: &[CommandInfo], r: &mu
     calls(path, text, m, commands, r);
 }
 
+/// The page of its own an entry is drawn from.
+fn html(at: &str, x: &Value, place: &str, files: &BTreeMap<String, String>, m: &Manifest, commands: &[CommandInfo], r: &mut Report) {
+    if !HTML_PLACES.contains(&place) {
+        r.problems.push(format!("{at}.html: {place} is drawn from a component (html pages show in {})", HTML_PLACES.join(", ")));
+        return;
+    }
+    let Some(path) = x.get("html").and_then(Value::as_str).and_then(crate::html_path) else { return };
+    match files.get(&path) {
+        None => r.problems.push(format!("{at}: {path} isn't given: pass its text in files[\"{path}\"]")),
+        Some(text) => {
+            r.problems.extend(crate::page::problems(text).into_iter().map(|p| format!("{path} {p}")));
+            calls(&path, text, m, commands, r);
+        }
+    }
+    r.notes.push(format!(
+        "{at}: an html page isn't drawn on Android phones: there it says where it can be seen. A component is drawn everywhere"
+    ));
+}
+
+/// Keys only one place reads, said where another would drop them.
+fn only_there(at: &str, x: &Value, place: &str, r: &mut Report) {
+    if x.get("at").is_some() && place != "shell.home" {
+        r.notes.push(format!("{at}.at: only shell.home reads it"));
+    }
+    if x.get("height").is_some() && (x.get("html").is_none() || place == "shell.side") {
+        let why = if place == "shell.side" { "a page has the whole height" } else { "a component is as tall as what it draws" };
+        r.notes.push(format!("{at}.height is ignored: {why}"));
+    }
+}
+
 fn ui(m: &Manifest, files: &BTreeMap<String, String>, commands: &[CommandInfo], r: &mut Report) {
     let list = m.contributes.get("ui").and_then(Value::as_array).cloned().unwrap_or_default();
     let places = kit().places.keys().map(String::as_str).collect::<Vec<_>>().join(", ");
@@ -242,6 +302,13 @@ fn ui(m: &Manifest, files: &BTreeMap<String, String>, commands: &[CommandInfo], 
             r.problems.push(format!("{at}.attachTo: {place:?} isn't where an untrusted plugin may show (only {places})"));
             continue;
         };
+        only_there(&at, x, &place, r);
+        let title = x.get("title").and_then(Value::as_str).map(|t| format!(" “{t}”")).unwrap_or_default();
+        if x.get("html").is_some() {
+            r.does.push(format!("shows {}{title}, a page of its own", p.words));
+            html(&at, x, &place, files, m, commands, r);
+            continue;
+        }
         let component = x.get("component").and_then(Value::as_str).unwrap_or_default();
         let Some(path) = crate::module_path(component) else {
             let why = if x.get("kit").is_some() && component.is_empty() {
@@ -252,7 +319,6 @@ fn ui(m: &Manifest, files: &BTreeMap<String, String>, commands: &[CommandInfo], 
             r.problems.push(format!("{at}: {why}"));
             continue;
         };
-        let title = x.get("title").and_then(Value::as_str).map(|t| format!(" “{t}”")).unwrap_or_default();
         r.does.push(format!("shows {}{title}, drawn from {path}", p.words));
         if !p.drawn {
             r.notes.push(format!("{at}: wisp doesn't draw {} from a module: give contributes.blocks a `view` instead", p.words));
@@ -262,12 +328,45 @@ fn ui(m: &Manifest, files: &BTreeMap<String, String>, commands: &[CommandInfo], 
             Some(text) => module(&path, text, m, commands, r),
         }
     }
+    let home = entries(&m.contributes).iter().filter(|e| e.place == "shell.home").count();
+    if home > HOME {
+        r.problems.push(format!("contributes.ui: {home} sections on New task: {HOME} at most, or its own lists are pushed away"));
+    }
+}
+
+/// The pictures its folder has, by their way there: what's wrong with one, or nothing.
+pub type Pictures = BTreeMap<String, Result<(), String>>;
+
+/// The files its scenes are drawn from.
+fn scenes(look: &Value, files: &BTreeMap<String, String>, pictures: Option<&Pictures>, r: &mut Report) {
+    for path in wisp_kernel::scene::files(look) {
+        if wisp_kernel::scene::is_shader(&path) {
+            match files.get(&path).map(|t| crate::shader::read(t)) {
+                None => r.problems.push(format!("contributes.look: {path} isn't given: pass its text in files[\"{path}\"]")),
+                Some(Err(why)) => r.problems.push(format!("{path} {why}")),
+                Some(Ok(_)) => r.notes.push(format!(
+                    "{path} is drawn once the user trusts the plugin (Settings, Plugins), and not while they try it. The app compiles it then: if it can't, it isn't drawn and Settings says why"
+                )),
+            }
+            continue;
+        }
+        match pictures.map(|p| p.get(&path)) {
+            Some(Some(Ok(()))) => {}
+            Some(Some(Err(why))) => r.problems.push(format!("{path} {why}")),
+            Some(None) => r.problems.push(format!("{path} isn't in the plugin's folder")),
+            None => r.notes.push(format!("{path} wasn't looked at: put the plugin in its folder in the plugins folder, and check again")),
+        }
+    }
 }
 
 /// Its look and the blocks it adds, in words; a name one of wisp's own blocks has is refused.
-fn looks(m: &Manifest, r: &mut Report) {
+fn looks(m: &Manifest, files: &BTreeMap<String, String>, pictures: Option<&Pictures>, r: &mut Report) {
     if let Some(l) = m.contributes.get("look") {
         r.does.extend(wisp_kernel::look::words(l));
+        scenes(l, files, pictures, r);
+    }
+    if let Some(p) = m.contributes.get("partStyles") {
+        r.notes.extend(crate::part_styles::ignored(p));
     }
     for (i, b) in m.contributes.get("blocks").and_then(Value::as_array).into_iter().flatten().enumerate() {
         let Some(ty) = b.get("type").and_then(Value::as_str) else { continue };
@@ -312,7 +411,7 @@ fn rest(m: &Manifest, r: &mut Report) {
     }
     let ui = crate::check::entries(&m.contributes);
     let long = |t: &str| t.chars().count() > crate::offer::NAME;
-    for t in m.name.iter().map(String::as_str).chain(ui.iter().map(|u| u.2.as_str())).filter(|t| long(t)) {
+    for t in m.name.iter().map(String::as_str).chain(ui.iter().map(|u| u.title.as_str())).filter(|t| long(t)) {
         r.problems.push(format!("\"{t}\" is too long for a name: {} characters at most", crate::offer::NAME));
     }
     if let Some(exec) = m.exec() {
@@ -338,8 +437,8 @@ fn rest(m: &Manifest, r: &mut Report) {
 }
 
 /// The check. `manifest`: the plugin's `wisp-plugin.json` as JSON; `files`: its other files by path (`ui.js`);
-/// `commands`: the commands wisp has (the catalogue).
-pub fn check(manifest: &Value, files: &BTreeMap<String, String>, commands: &[CommandInfo]) -> Report {
+/// `pictures`: those in its folder, when someone looked; `commands`: the commands wisp has (the catalogue).
+pub fn check(manifest: &Value, files: &BTreeMap<String, String>, pictures: Option<&Pictures>, commands: &[CommandInfo]) -> Report {
     let mut r = Report { name: manifest.get("id").and_then(Value::as_str).unwrap_or("the plugin").to_owned(), ..Report::default() };
     if !manifest.is_object() {
         r.problems.push("manifest must be the whole wisp-plugin.json, as a JSON object".into());
@@ -361,7 +460,7 @@ pub fn check(manifest: &Value, files: &BTreeMap<String, String>, commands: &[Com
             r.name = format!("{n} ({})", m.id);
         }
         ui(&m, files, commands, &mut r);
-        looks(&m, &mut r);
+        looks(&m, files, pictures, &mut r);
         permissions(&m, commands, &mut r);
         rest(&m, &mut r);
         if m.exec().is_none()
