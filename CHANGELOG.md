@@ -58,6 +58,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **An agent's own terminal shows in the app.** A task started with `/terminal`, and *Go on in a terminal*, opened a black
+  page while the agent waited behind it. While it starts, the page says so.
 - **A setting changed in one window reached the others only when they were opened again.** They follow at once.
 - **The *Last used* tag no longer covers "Apple" on the grid's sign-in page.** The way you used last has a row of its own.
 - **On a tablet, For later and Settle were drawn over the agent's mark and the time.** They stand beside them.
