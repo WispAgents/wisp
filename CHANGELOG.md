@@ -13,6 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Your projects go in the order you want in the sidebar.** Drag one by its name: the list folds to the projects, a line shows
+  where it lands, and Escape puts it back. ⌥↑ and ⌥↓ move the one the keyboard is on, *Move up* and *Move down* are in its
+  menu, on a phone too, and a folder you never added to wisp moves like the rest. Every window and phone follows at once.
 - **A shared task's page reads like the chat in the app.** What was asked stands on the right, the answers on the left as plain
   text, and the work between them is one line you can open. Diffs, tests, checklists, tables and code are drawn instead of
   listed, the header says who shared it, with which agent and model, and when, and one button opens it in wisp. It was a grey
@@ -55,6 +58,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A setting changed in one window reached the others only when they were opened again.** They follow at once.
 - **The *Last used* tag no longer covers "Apple" on the grid's sign-in page.** The way you used last has a row of its own.
 - **On a tablet, For later and Settle were drawn over the agent's mark and the time.** They stand beside them.
 - **Behind an open list, form or side list, a screen reader still reached the page.** It stays in what's open, and Back on

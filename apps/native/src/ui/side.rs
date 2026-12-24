@@ -67,6 +67,12 @@ fn kept(app: &App, l: &Look) -> Vec<El> {
 }
 
 pub fn view(app: &App, l: &Look) -> El {
+    // with a project in hand nothing here is about to be pressed
+    let mut calm = *l;
+    if app.lifted().is_some() {
+        calm.t.hov = l.t.side;
+    }
+    let l = &calm;
     let need = super::home::needs(app).len();
     let count = (need > 0).then(|| text(need.to_string()).font(theme::small_b()).color(l.t.ask));
     let hint = row().gap(8.0).center_y().children(count).children((!l.finger).then(|| key_hint(crate::keys::NEW, l)));
@@ -127,9 +133,10 @@ pub fn view(app: &App, l: &Look) -> El {
     let first = if low { over.take() } else { None };
     let list = col().key("tasks").grow(1.0).min_h(0.0).w_full().mt(8.0).scroll(rune::ScrollSpec::default());
     // it opens at the top, not at the tasks that came first: what you see is held in place only once you've scrolled
-    let list = if low || !app.nav.down { list.no_scroll_anchor() } else { list };
+    let list = if low || !app.nav.down || app.lifted().is_some() { list.no_scroll_anchor() } else { list };
     let list = list.on_scroll_offset_state(|s: &mut App, at, _| s.nav.down = at.offset[1] > 1.0);
-    let list = list.children(first).child(
+    let list = list.children(first).child(super::lift::onto(
+        app,
         col()
             .w_full()
             .growth(rune::GrowthSpec::default())
@@ -138,12 +145,16 @@ pub fn view(app: &App, l: &Look) -> El {
                 move |s: &App, i| {
                     let r = line(s, i, &l);
                     // whose tasks these are stays in sight as they scroll
-                    if matches!(s.side.get(i), Some(Side::Project(_))) { r.fill(l.t.side).sticky_top(0.0) } else { r }
+                    if matches!(s.side.get(i), Some(Side::Project(_))) && s.lifted().is_none() {
+                        r.fill(l.t.side).sticky_top(0.0)
+                    } else {
+                        r
+                    }
                 }
             })
             .virtual_sticky_headers(app.side.iter().enumerate().filter(|x| matches!(x.1, Side::Project(_))).map(|x| x.0)),
-    );
-    col()
+    ));
+    let side = col()
         .key("side")
         .w(if l.phone { (l.width * 0.86).min(330.0) } else { l.side })
         .h_full()
@@ -157,7 +168,14 @@ pub fn view(app: &App, l: &Look) -> El {
         .children(lost(app, l))
         .children(newer(app, row_h, l))
         .child(foot(app, row_h, l))
-        .children((!l.phone).then(|| grip(l)))
+        .child(told(app))
+        .children((!l.phone).then(|| grip(l)));
+    super::lift::around(side)
+}
+
+/// Where a project went, for who can't see it move.
+fn told(app: &App) -> El {
+    el().key("told").role("status").label(app.moved_to.clone()).absolute(0.0, 0.0).size(1.0, 1.0)
 }
 
 /// A newer wisp is out.
@@ -344,56 +362,8 @@ fn side_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
 /// A task in hand, over the list.
 struct Held(String);
 
-/// A project in hand.
-struct HeldProject(String);
-
-/// Going down the list it lands under the one it's let go on, going up over it.
-fn goes_below(s: &App, moved: &str, on: &str) -> bool {
-    let at = |x: &str| s.side.iter().position(|y| matches!(y, Side::Project(p) if p == x));
-    at(moved) < at(on)
-}
-
-/// A project's heading you can drag over another's: it lands above it going up, below it going down.
-fn moves_project(app: &App, id: &str, h: f32, r: El, l: &Look) -> El {
-    let (me, name, on, over, to) = (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned());
-    let (ink, bg, line, w) = (l.t.ink, l.t.up, l.t.line, l.side - 16.0);
-    let mut r = r
-        .draggable(move |_: &App| Some(rune::DragPayload::new(HeldProject(me.clone()))))
-        .drag_preview(move |_: &App| {
-            // short, so where it lands shows beside it
-            row()
-                .max_w(w * 0.6)
-                .h(28.0)
-                .px(12.0)
-                .center_y()
-                .radius(theme::round(8.0))
-                .fill(bg)
-                .border(1.0, line)
-                .child(text(name.clone()).font(theme::small_b()).color(ink).truncate())
-        })
-        .accepts_payload(move |_: &App, p: &rune::DragPayload| p.downcast_ref::<HeldProject>().is_some_and(|x| x.0 != on))
-        .on_payload_hover(move |s: &mut App, p: &rune::PayloadHover, _: &mut rune::Tx| {
-            s.over = p.point().map(|_| (format!("in-{over}"), false));
-        })
-        .on_payload_drop(move |s: &mut App, p: &rune::DragPayload, _: rune::PointerEvent, _: &mut rune::Tx| {
-            s.over = None;
-            if let Some(x) = p.downcast_ref::<HeldProject>() {
-                let after = goes_below(s, &x.0, &to);
-                s.land_project(&x.0, &to, after);
-            }
-        })
-        .on_payload_drag_end(|s: &mut App, _: rune::PayloadDragOutcome, _: &mut rune::Tx| s.over = None);
-    if app.over.as_ref().is_some_and(|x| x.0 == format!("in-{id}")) {
-        r = r.child(el().key("lands").absolute(0.0, h - 28.0).w(l.side - 16.0).h(28.0).radius(theme::round(8.0)).border(1.5, l.t.run));
-    }
-    r
-}
-
 /// A row you can drag to another place in its list, with a line where it would land.
 fn moves(app: &App, id: &str, title: &str, h: f32, r: El, l: &Look) -> El {
-    // a project let go over another's tasks lands by that project
-    let of = app.task(id).map(|t| app.project(t)).filter(|p| app.projects().list.iter().any(|x| x.id == *p)).unwrap_or_default();
-    let (of2, of3) = (of.clone(), of.clone());
     let (me, on, over, to, look, title) = (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned(), *l, title.to_owned());
     let mut r = r
         .draggable(move |_: &App| Some(rune::DragPayload::new(Held(me.clone()))))
@@ -410,21 +380,14 @@ fn moves(app: &App, id: &str, title: &str, h: f32, r: El, l: &Look) -> El {
                 .shadow(4.0, 16.0, l.t.shade)
                 .child(text(title.clone()).font(theme::row()).color(l.t.ink).truncate())
         })
-        .accepts_payload(move |s: &App, p: &rune::DragPayload| {
-            p.downcast_ref::<Held>().is_some_and(|x| s.may_land(&x.0, &on))
-                || p.downcast_ref::<HeldProject>().is_some_and(|x| !of.is_empty() && x.0 != of)
-        })
+        .accepts_payload(move |s: &App, p: &rune::DragPayload| p.downcast_ref::<Held>().is_some_and(|x| s.may_land(&x.0, &on)))
         .on_payload_hover(move |s: &mut App, p: &rune::PayloadHover, _: &mut rune::Tx| {
-            let whole = p.payload().downcast_ref::<HeldProject>().is_some();
-            s.over = p.point().map(|at| if whole { (format!("in-{of2}"), false) } else { (over.clone(), at.y > h / 2.0) });
+            s.over = p.point().map(|at| (over.clone(), at.y > h / 2.0));
         })
         .on_payload_drop(move |s: &mut App, p: &rune::DragPayload, at: rune::PointerEvent, _: &mut rune::Tx| {
             s.over = None;
             if let Some(x) = p.downcast_ref::<Held>() {
                 s.land(&x.0, &to, at.y > h / 2.0);
-            } else if let Some(x) = p.downcast_ref::<HeldProject>() {
-                let after = goes_below(s, &x.0, &of3);
-                s.land_project(&x.0, &of3, after);
             }
         })
         .on_payload_drag_end(|s: &mut App, _: rune::PayloadDragOutcome, _: &mut rune::Tx| s.over = None);
@@ -476,7 +439,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
     let h = l.line(46.0, TASK_H);
     match app.side.get(i) {
         Some(Side::Project(p)) => {
-            let shut = app.folded.contains(p);
+            let shut = app.folded.contains(p) || app.lifted().is_some();
             let of = p.clone();
             let turn = if shut { 0.0 } else { std::f32::consts::FRAC_PI_2 };
             let chev = el().group_opacity(if shut { 1.0 } else { 0.0 }, 1.0).child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(turn));
@@ -486,7 +449,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .get(p)
                 .map(|(n, asks)| text(n.to_string()).font(theme::small()).color(if *asks { l.t.ask } else { l.t.mut_ }).shrink_by(0.0));
             let name = row()
-                .key("fold")
+                .key(crate::order::heading(p))
                 .role("button")
                 .label(p.clone())
                 .expanded(!shut)
@@ -501,28 +464,24 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .children(holds)
                 .child(chev)
                 .on_press(move |s: &mut App| s.fold_project(&of));
-            if !app.projects().list.iter().any(|x| x.id == *p) {
-                return row().key(format!("in-{p}")).w_full().h(h).pl(12.0).pr(4.0).items_end().hover_group().child(name);
-            }
             let (add, menu) = (p.clone(), p.clone());
-            let r = row()
-                .key(format!("in-{p}"))
-                .w_full()
-                .h(h)
-                .pl(12.0)
-                .pr(4.0)
-                .items_end()
-                .hover_group()
+            let r = row().key(format!("in-{p}")).w_full().h(h).pl(12.0).pr(4.0).items_end().hover_group();
+            // what's pinned and what's in no project stay first
+            if crate::order::stays(p) {
+                return super::lift::mark(app, p, r.child(name), l);
+            }
+            let known = app.projects().list.iter().any(|x| x.id == *p);
+            let r = r
                 .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.project_menu(&menu, at, tx))
-                .child(name)
+                .child(super::lift::grip(name, p, l))
                 // a finger can't find it by pointing: it's in the menu a long press opens
-                .children((!l.finger).then(|| {
+                .children((known && !l.finger && app.lifted().is_none()).then(|| {
                     super::icon_button("add", &crate::icons::PLUS, "New task in it", l)
                         .size(24.0, 24.0)
                         .group_opacity(0.0, 1.0)
                         .on_press(move |s: &mut App, tx: &mut rune::Tx| s.new_in(&add, tx))
                 }));
-            if l.phone { r } else { moves_project(app, p, h, r, l) }
+            super::lift::mark(app, p, r, l)
         }
         Some(Side::Task(id)) => {
             let Some(t) = app.task(id) else { return el().h(h) };
@@ -540,7 +499,6 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .w_full()
                 // each stands apart from the next: the one you're on and the one you point at never run together
                 .h(h - 2.0)
-                .my(1.0)
                 .px(12.0)
                 .gap(8.0)
                 .center_y()
@@ -568,7 +526,9 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 r = r.fill(l.t.line).hover_fill(l.t.line);
             }
             let r = super::with_menu(r, id).on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
-            if l.phone { r } else { moves(app, id, s(t, "title"), h, r, l) }
+            let r = if l.phone { r } else { moves(app, id, s(t, "title"), h - 2.0, r, l) };
+            // the list counts on every row being as tall: the space around it is inside
+            row().w_full().h(h).py(1.0).child(r)
         }
         None => el().h(h),
     }
