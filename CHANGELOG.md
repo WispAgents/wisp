@@ -58,6 +58,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A pull request that was just opened is no longer forgotten.** When the task's row changed at the same moment, *Merge* or a
+  factory could say there was no pull request to merge.
 - **A setting changed in one window reached the others only when they were opened again.** They follow at once.
 - **The *Last used* tag no longer covers "Apple" on the grid's sign-in page.** The way you used last has a row of its own.
 - **On a tablet, For later and Settle were drawn over the agent's mark and the time.** They stand beside them.

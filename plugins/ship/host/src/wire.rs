@@ -55,15 +55,14 @@ pub fn follow_session(ship: &Ship, known: &Known, s: &Session) {
     let id = s.id.as_str();
     let kept = s.ext_of(PLUGIN);
     known.set(id, kept.clone());
-    let had = ship.tasks.get(id);
-    let fresh = had.is_none();
-    match slot::sync(had.or_else(|| slot::restore(id, kept)), &facts_of(s)) {
-        Some(t) => ship.tasks.put(t),
-        // a task already followed keeps its (now empty) state: dropped, the next event would restore it from the
-        // slot, which still held what it had before (B56: a detached PR came back, so detaching it twice worked twice)
-        None if !fresh => {}
-        None => ship.tasks.remove(id),
-    }
+    let mut fresh = false;
+    // in one step: a pull request opened while this looked at the row was lost, and merging said there was none.
+    // A task already followed keeps its (now empty) state: dropped, the next event would restore it from the
+    // slot, which still held what it had before (B56: a detached PR came back, so detaching it twice worked twice)
+    ship.tasks.follow(id, |had| {
+        fresh = had.is_none();
+        slot::sync(had.or_else(|| slot::restore(id, kept)), &facts_of(s))
+    });
     // running comes from turn.started / turn.ended once followed: a read taken mid-turn that lands after
     // the turn's end must not mark an idle task running again
     if fresh {

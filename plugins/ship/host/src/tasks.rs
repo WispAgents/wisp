@@ -59,6 +59,22 @@ impl Tasks {
         }
     }
 
+    /// What a task becomes, read and written in one step: what another call writes meanwhile is never lost. `f` gets
+    /// None when it isn't there, and leaves it as it was by answering None.
+    pub fn follow(&self, id: &str, f: impl FnOnce(Option<ShipTask>) -> Option<ShipTask>) {
+        let differs = {
+            let mut rows = lock(&self.rows);
+            let was = rows.get(id).cloned();
+            let Some(now) = f(was.clone()) else { return };
+            let differs = was.as_ref() != Some(&now);
+            rows.insert(id.to_owned(), now);
+            differs
+        };
+        if differs {
+            self.changed(id);
+        }
+    }
+
     /// Changes a task in place; None when it's gone.
     pub fn update<R>(&self, id: &str, f: impl FnOnce(&mut ShipTask) -> R) -> Option<R> {
         let (out, differs) = {
