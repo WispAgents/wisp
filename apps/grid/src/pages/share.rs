@@ -239,6 +239,8 @@ struct Frame<'a> {
     act: &'a str,
     menu: &'a str,
     body: &'a str,
+    /// what the page holds, for the link that skips to it
+    holds: &'a str,
 }
 
 fn frame(cfg: &PageCfg, f: &Frame<'_>, viewer: Option<&PageUser>) -> String {
@@ -256,7 +258,7 @@ fn frame(cfg: &PageCfg, f: &Frame<'_>, viewer: Option<&PageUser>) -> String {
     format!(
         r##"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark">
 <title>{title}</title><meta name="referrer" content="same-origin">{head}<link rel="icon" href="{ASSETS}/icon.svg"><style>{css}</style></head><body>
-{icons}<a class="skip" href="#talk">Skip to the conversation</a>
+{icons}<a class="skip" href="#talk">Skip to the {holds}</a>
 <header><a class="home" href="{url}/" aria-label="{name}"><img src="{ASSETS}/icon.svg" alt="" width="28" height="28"></a>{top}{act}{me}</header>
 <main id="talk" tabindex="-1">{body}</main>
 {menu}{you}</body></html>"##,
@@ -270,6 +272,7 @@ fn frame(cfg: &PageCfg, f: &Frame<'_>, viewer: Option<&PageUser>) -> String {
         act = f.act,
         body = f.body,
         menu = f.menu,
+        holds = f.holds,
     )
 }
 
@@ -279,7 +282,15 @@ pub(super) fn plain_page(cfg: &PageCfg, title: &str, body: &str, viewer: Option<
     let head = r#"<meta name="robots" content="noindex">"#;
     frame(
         cfg,
-        &Frame { title: &format!("{title} · wisp"), head, top: r#"<span class="names"></span>"#, act: "", menu: "", body: &body },
+        &Frame {
+            title: &format!("{title} · wisp"),
+            head,
+            top: r#"<span class="names"></span>"#,
+            act: "",
+            menu: "",
+            body: &body,
+            holds: "page",
+        },
         viewer,
     )
 }
@@ -315,23 +326,44 @@ pub(super) fn task_page(cfg: &PageCfg, c: &ShareCard, v: &Value, ways: &str, vie
     }
 
     let when = v.get("createdAt").and_then(Value::as_i64).filter(|t| *t > 0).or(c.at).map(day).unwrap_or_default();
-    let by: Vec<String> = [if known.is_empty() { String::new() } else { agent }, model, when]
-        .iter()
-        .filter(|x| !x.is_empty())
-        .map(|x| format!(", {}", esc(x)))
-        .collect();
+    let by = [if known.is_empty() { String::new() } else { agent }, model, when];
+    shared_page(cfg, c, &by, &talk, "conversation", ways, viewer)
+}
+
+/// A share of another kind (a crew, a setup, a doc): the same page, `body` what it holds.
+pub(super) fn kind_page(cfg: &PageCfg, c: &ShareCard, body: &str, ways: &str, viewer: Option<&PageUser>) -> String {
+    let summary = c.summary.trim();
+    let summary = if summary.is_empty() { String::new() } else { format!(r#"<p class="muted summary">{}</p>"#, esc(summary)) };
+    let by = [format!("a {}", c.kind), c.at.map(day).unwrap_or_default()];
+    shared_page(cfg, c, &by, &format!("{summary}{body}"), "page", ways, viewer)
+}
+
+/// Something written, read as the app shows it.
+pub(super) fn written(text: &str) -> String {
+    format!(r#"<div class="part">{}</div>"#, md::html(text))
+}
+
+/// A file's words as they are, in a box that scrolls sideways.
+pub(super) fn code_box(text: &str) -> String {
+    md::pre(text, "code")
+}
+
+/// A share under its title and who shared it, with the ways to open it. `by` is what else to say of it, "" for nothing.
+fn shared_page(cfg: &PageCfg, c: &ShareCard, by: &[String], body: &str, holds: &str, ways: &str, viewer: Option<&PageUser>) -> String {
+    let from = if c.from.is_empty() { "Someone" } else { &c.from };
+    let by: String = by.iter().filter(|x| !x.is_empty()).map(|x| format!(", {}", esc(x))).collect();
     let top = format!(
         r#"<div class="names"><h1 title="{t}">{t}</h1><p class="by">{av}<span>Shared by <b>{f}</b>{by}</span></p></div>"#,
         t = esc(&c.title),
         av = avatar(c.avatar.as_deref(), from),
         f = esc(from),
-        by = by.concat()
     );
     let head = format!(
-        r#"{}<meta property="og:title" content="{}"><meta property="og:description" content="A task shared by {} with wisp">"#,
+        r#"{}<meta property="og:title" content="{}"><meta property="og:description" content="A {} shared by {} with wisp">"#,
         // an unlisted link is for who was given it, not for a search engine
         if c.published { "" } else { r#"<meta name="robots" content="noindex">"# },
         esc(&c.title),
+        esc(&c.kind),
         esc(from)
     );
     frame(
@@ -342,7 +374,8 @@ pub(super) fn task_page(cfg: &PageCfg, c: &ShareCard, v: &Value, ways: &str, vie
             top: &top,
             act: r#"<button type="button" class="open" popovertarget="ways">Open in wisp</button>"#,
             menu: &format!(r#"<div class="menu" id="ways" popover>{ways}</div>"#),
-            body: &talk,
+            body,
+            holds,
         },
         viewer,
     )

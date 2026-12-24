@@ -85,6 +85,10 @@ Say what should look or work differently, in your own words: "deep blue in the e
 what is running now, and a button for it on every task". An agent makes it as a plugin of yours. It never touches Wisp
 Agents' code or your project.
 
+It can also draw: "a slow gradient on New task", "this picture behind every page", "a ring of my tasks by state on New task".
+Words stay readable whatever is under them, and nothing moves while you're in another window or have asked your computer for
+less motion.
+
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
 Type `/wisp` and your words in any prompt box, or press <kbd>⌘K</kbd> and pick **Change wisp**.
@@ -128,7 +132,8 @@ A plugin is a folder with a `wisp-plugin.json`:
 | Kind | What's in the folder | Good for |
 | --- | --- | --- |
 | Declarative | the manifest only | settings, a theme, commands it calls on events |
-| With UI | the manifest and a `ui.js` | a Settings page, a pane, a button, a card in an answer |
+| A look | the manifest, and maybe a picture or a shader | colours, spacing, a gradient, a picture or a moving scene under New task, every page, the sidebar or the prompt box |
+| With UI | the manifest and a `ui.js` or an `.html` page | a section on New task, a page in the sidebar, a button on every task, a Settings page, a card in an answer |
 | Exec | the manifest and a program in any language | new commands, reacting to events, talking to other tools |
 
 [Your first plugin](../first-plugin/) builds an exec plugin step by step.
@@ -173,7 +178,8 @@ it in.
 ## Safe by default
 
 - A plugin reaches only what its `permissions` name. A call outside them is refused.
-- An untrusted plugin runs fenced in: no page, no network, no storage. It draws with Wisp Agents' components only, so it
-  can't look like something it isn't.
+- An untrusted plugin runs fenced in: no network, no storage. It draws with Wisp Agents' components, or in a closed frame of
+  its own. One that draws its own page and reads something says on its card that a dishonest one could pass it on.
+- A shader is drawn only once you trust its plugin. Gradients and pictures need no trust.
 - A plugin talks to the rest of Wisp Agents only through public commands and events, so the built-ins it uses can change
   inside without breaking it.

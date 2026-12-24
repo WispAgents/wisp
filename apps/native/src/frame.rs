@@ -27,12 +27,13 @@ pub struct Frame {
 
 impl Frame {
     /// `stage` in the place, kept to what `only` lets it load. One that's `theirs` (an agent's page) gets no origin: it
-    /// never reaches this page, its keys or what it stores.
+    /// never reaches this page, its keys or what it stores. What's behind one that's `clear` shows.
     pub fn new(
         place: &NativeView,
         stage: &str,
         only: &str,
         theirs: bool,
+        clear: bool,
         said: Rc<RefCell<Vec<Value>>>,
         waker: Option<Waker>,
     ) -> Option<Self> {
@@ -40,7 +41,9 @@ impl Frame {
         let at: HtmlIFrameElement = page.document()?.create_element("iframe").ok()?.dyn_into().ok()?;
         at.set_title("The app");
         at.set_attribute("allow", "clipboard-write; fullscreen; gamepad").ok()?;
-        at.set_attribute("style", STYLE).ok()?;
+        // one in another scheme than the page in it is given a ground of its own, white or black
+        let scheme = if clear { ";color-scheme:light" } else { "" };
+        at.set_attribute("style", &format!("{STYLE}{scheme}")).ok()?;
         if theirs {
             at.set_attribute("sandbox", "allow-scripts allow-forms allow-pointer-lock").ok()?;
         }

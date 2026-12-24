@@ -2,7 +2,7 @@
 //! sign in, sign out, and delete.
 
 use super::home::{ComputerView, flash, hidden};
-use super::icons::{GLOBE, KEY, LAPTOP, PHONE, SHIELD, TRASH};
+use super::icons::{CHEV, GLOBE, KEY, LAPTOP, PHONE, SHIELD, TRASH};
 use super::join::logo;
 use super::layout::{AppPage, Tab, app_page, avatar};
 use super::scripts::{COPY_JS, LIVE};
@@ -284,7 +284,7 @@ pub fn account_page(cfg: &PageCfg, p: &AccountPage) -> String {
         r##"{flash}<div class="acct">
       <aside class="a-side">
         <div class="a-who">{av}<div><b title="{shown}">{shown}</b><small title="{sub}">{sub}</small></div></div>
-        <nav class="a-nav" aria-label="Account"><a href="#devices">Signed-in devices</a><a href="#keys">API keys</a>{route_link}<a href="#ways">How you sign in</a><a href="#out">Sign out</a><a href="#delete">Danger zone</a></nav>
+        <nav class="a-nav" aria-label="Account"><a href="#devices">Signed-in devices</a><a href="#keys">API keys</a>{route_link}<a href="#ways">How you sign in</a><a href="#out">Sign out</a><a href="#delete">Delete your account</a></nav>
       </aside>
       <div class="a-main">
       <h1 class="h1">Account</h1>
@@ -306,7 +306,7 @@ pub fn account_page(cfg: &PageCfg, p: &AccountPage) -> String {
         <div class="r wrap"><span class="ic">{SHIELD}</span><div class="tx"><b>Every browser</b><small>Signs this account out of the grid in every browser. Devices stay signed in: remove them above.</small></div><form class="inline" method="post" action="/signout?all=1">{hidden}<button class="ghost line">Sign out everywhere</button></form></div>
       </div>
 
-      <details class="danger-zone" id="delete"><summary><h2 class="sec">Danger zone</h2><small>Delete your account</small></summary>
+      <details class="danger-zone" id="delete"><summary><h2 class="sec">Delete your account</h2>{CHEV}</summary>
       <div class="group"><form class="r del" method="post" action="/account/delete"><span class="ic">{TRASH}</span><div class="tx"><b>Delete your account and your cloud wisp</b><small>Your cloud wisp, its files and your agents’ sign-ins there are deleted for good. Your computers keep their own wisp.</small></div>
         {hidden}<input class="input" name="confirm" placeholder="Type {handle}" aria-label="Type {handle} to confirm" autocomplete="off" autocapitalize="none" spellcheck="false" required pattern="{handle}"><button class="ghost line danger">Delete</button></form></div>
       </details>
@@ -321,7 +321,7 @@ pub fn account_page(cfg: &PageCfg, p: &AccountPage) -> String {
         keys = keys(p, &hidden),
         ways = ways(p, &hidden),
     );
-    app_page(&AppPage { user: Some(u), csrf: &p.csrf, tab: Tab::Account, ..AppPage::new(cfg, "Account", &body) })
+    app_page(&AppPage { user: Some(u), csrf: &p.csrf, tab: Tab::Account, wide: true, ..AppPage::new(cfg, "Account", &body) })
 }
 
 #[cfg(test)]

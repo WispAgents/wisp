@@ -262,6 +262,8 @@ pub struct App {
     pub pieces: Vec<crate::piece::Piece>,
     /// the window is dark right now, whoever decided it
     pub dark_now: std::cell::Cell<bool>,
+    /// this window is the one in use, as far as a plugin's page need know
+    pub looked_at: std::cell::Cell<bool>,
     /// which wisp this is, and how getting to it goes
     pub here: crate::here::Here,
     /// Settings has notifications on
@@ -398,6 +400,9 @@ pub struct App {
     pub worn: [crate::theme::Theme; 2],
     /// its letters, corners, rows and places, and the change to wisp being asked for or tried
     pub shape: crate::worn::Shape,
+    /// what they draw under its words
+    pub scenes: crate::scene::Scenes,
+    pub scenes_failed: std::cell::RefCell<Vec<rune::ShaderSpec>>,
     pub change: crate::change::Change,
     pub reveal: Option<String>,
     /// comments waiting to go with each task's next message
@@ -759,6 +764,7 @@ impl App {
             pane: None,
             pieces: Vec::new(),
             dark_now: std::cell::Cell::new(true),
+            looked_at: std::cell::Cell::new(true),
             pics: crate::pics::Pics::default(),
             covers: crate::cover::Covers::default(),
             films: crate::films::Films::default(),
@@ -828,6 +834,8 @@ impl App {
             glide: None,
             worn: [crate::theme::Theme::of(false), crate::theme::Theme::of(true)],
             shape: crate::worn::Shape::default(),
+            scenes: crate::scene::Scenes::default(),
+            scenes_failed: std::cell::RefCell::default(),
             change: crate::change::Change::default(),
             reveal: None,
             comments: BTreeMap::new(),
@@ -1080,6 +1088,7 @@ impl App {
             Page::Settings(p) => self.open_part(*p),
             Page::Stuff | Page::App(_) => self.open_stuff(),
             Page::Piece(id) => self.start_piece(id, None),
+            Page::New => self.home_pieces(),
             _ => {}
         }
         if let Page::Task(id) = &page {
@@ -1094,6 +1103,7 @@ impl App {
             }
         }
         self.turn_to(page);
+        self.home_pieces();
         self.past.versus.clear();
         self.read_runs();
         self.read_trace();
@@ -1140,6 +1150,7 @@ impl App {
         let web = self.poll_web()
             | self.poll_app()
             | self.poll_pieces()
+            | self.poll_scenes()
             | self.poll_mini()
             | self.poll_live()
             | self.poll_watch()

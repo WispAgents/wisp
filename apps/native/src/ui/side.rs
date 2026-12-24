@@ -6,6 +6,7 @@ use wisp_view::model::s;
 
 use super::{Look, dot, ic, icon_button, key_hint, when};
 use crate::icons;
+use crate::scene::On;
 use crate::state::{App, Page, Side};
 use crate::theme;
 
@@ -130,6 +131,9 @@ pub fn view(app: &App, l: &Look) -> El {
     let low = l.finger && l.height < 520.0;
     let mut over = Some(col().w_full().child(top).children(super::boxes::lines(app, row_h, l)).children(only(app, row_h, l)));
     let first = if low { over.take() } else { None };
+    // over a scene a heading that stayed would need a ground of its own: it goes up with its tasks
+    let under = app.scenes.under(On::Side, l.t.dark, 0.0);
+    let stays = under.is_none();
     let list = col().key("tasks").grow(1.0).min_h(0.0).w_full().mt(8.0).scroll(rune::ScrollSpec::default());
     // it opens at the top, not at the tasks that came first: what you see is held in place only once you've scrolled
     let list = if low || !app.nav.down || app.lifted().is_some() { list.no_scroll_anchor() } else { list };
@@ -144,20 +148,18 @@ pub fn view(app: &App, l: &Look) -> El {
                 move |s: &App, i| {
                     let r = line(s, i, &l);
                     // whose tasks these are stays in sight as they scroll
-                    if matches!(s.side.get(i), Some(Side::Project(_))) && s.lifted().is_none() {
-                        r.fill(l.t.side).sticky_top(0.0)
-                    } else {
-                        r
-                    }
+                    let head = stays && s.lifted().is_none() && matches!(s.side.get(i), Some(Side::Project(_)));
+                    if head { r.fill(l.t.side).sticky_top(0.0) } else { r }
                 }
             })
-            .virtual_sticky_headers(app.side.iter().enumerate().filter(|x| matches!(x.1, Side::Project(_))).map(|x| x.0)),
+            .virtual_sticky_headers(app.side.iter().enumerate().filter(|x| stays && matches!(x.1, Side::Project(_))).map(|x| x.0)),
     ));
     let side = col()
         .key("side")
         .w(if l.phone { (l.width * 0.86).min(330.0) } else { l.side })
         .h_full()
         .fill(l.t.side)
+        .children(under)
         .px(8.0)
         .pt(if l.phone { l.top + 12.0 } else { super::BAR + l.clock })
         .pb(8.0 + if l.phone { l.bottom } else { 0.0 })

@@ -38,7 +38,7 @@ fn pane(id: &str, perms: &Value) -> Value {
 #[test]
 fn a_good_plugin_checks_ok_and_says_what_it_does_in_plain_words() {
     let ui = "wisp.on('go', () => wisp.call('plugins.list', {}).then((r) => wisp.render({ c: 'Text', k: [String(r.length)] })));\nwisp.render({ c: 'Button', p: { label: 'Go' }, on: 'go' });";
-    let r = check(&pane("user.mine", &json!(["plugins:read"])), &files(&[("ui.js", ui)]), &catalogue());
+    let r = check(&pane("user.mine", &json!(["plugins:read"])), &files(&[("ui.js", ui)]), None, &catalogue());
     assert!(r.ok, "{}", r.text());
     let t = r.text();
     assert!(t.starts_with("ok: Mine (user.mine) would install. What it does:"), "{t}");
@@ -60,7 +60,7 @@ fn a_check_lists_every_problem_at_once() {
         .unwrap()
         .push(json!({ "id": "acme.mine.side", "attachTo": { "id": "shell.side", "input": "view" }, "component": "./side.js#default" }));
     let ui = "document.body.innerHTML = '<b>hi</b>';\nfetch('https://x.test');\nlocalStorage.x = 1;\nwisp.watch('t');\nwisp.render({ c: 'div', k: [{ c: 'Stack' }] });\nwisp.call('plugins.setEnabled', { id: 'x' });\nwisp.call('nope.cmd');";
-    let r = check(&m, &files(&[("ui.js", ui)]), &catalogue());
+    let r = check(&m, &files(&[("ui.js", ui)]), None, &catalogue());
     assert!(!r.ok);
     let t = r.text();
     let want = [
@@ -89,28 +89,28 @@ fn a_look_and_blocks_are_checked_and_said() {
         json!({ "wispPlugin": 1, "id": "user.b", "name": "B", "version": "1.0.0", "api": "^1",
             "contributes": { "look": { "rows": "roomy" }, "blocks": [block] } })
     };
-    let r = check(&m(&json!({ "type": "deploy", "view": { "c": "Text", "k": ["{url}"] } })), &BTreeMap::new(), &catalogue());
+    let r = check(&m(&json!({ "type": "deploy", "view": { "c": "Text", "k": ["{url}"] } })), &BTreeMap::new(), None, &catalogue());
     assert!(r.ok && r.does.contains(&"Rows with more room".to_owned()), "{}", r.text());
     for (bad, why) in [
         (json!({ "type": "diff", "view": { "c": "Text" } }), "a block of wisp's own"),
         (json!({ "type": "deploy", "view": { "c": "Stack", "k": [{ "c": "Iframe" }] } }), "names `Iframe`"),
         (json!({ "type": "deploy" }), "give it a view"),
     ] {
-        let r = check(&m(&bad), &BTreeMap::new(), &catalogue());
+        let r = check(&m(&bad), &BTreeMap::new(), None, &catalogue());
         assert!(!r.ok && r.text().contains(why), "{why}: {}", r.text());
     }
 }
 
 #[test]
 fn a_plugin_that_does_nothing_or_isnt_a_manifest_is_refused() {
-    let r = check(&json!({ "wispPlugin": 1, "id": "user.empty", "version": "1.0.0", "api": "^1" }), &BTreeMap::new(), &catalogue());
+    let r = check(&json!({ "wispPlugin": 1, "id": "user.empty", "version": "1.0.0", "api": "^1" }), &BTreeMap::new(), None, &catalogue());
     assert!(r.problems.iter().any(|p| p == "it does nothing: no UI, no server and no contributions"), "{}", r.text());
-    let r = check(&json!("not json"), &BTreeMap::new(), &catalogue());
+    let r = check(&json!("not json"), &BTreeMap::new(), None, &catalogue());
     assert_eq!(r.problems, vec!["manifest must be the whole wisp-plugin.json, as a JSON object".to_owned()]);
     let mut kit_only = pane("user.k", &json!([]));
     kit_only["contributes"]["ui"][0].as_object_mut().unwrap().remove("component");
     kit_only["contributes"]["ui"][0]["kit"] = json!({ "c": "Text", "k": ["hi"] });
-    let r = check(&kit_only, &BTreeMap::new(), &catalogue());
+    let r = check(&kit_only, &BTreeMap::new(), None, &catalogue());
     assert!(r.text().contains("a kit descriptor in the manifest isn't drawn for an untrusted plugin"), "{}", r.text());
 }
 
@@ -119,7 +119,7 @@ fn trust_in_the_manifest_is_only_a_note_and_a_server_is_said_in_words() {
     let mut m = pane("user.srv", &json!([]));
     m["trust"] = json!("trusted");
     m["server"] = json!({ "exec": ["node", "server.js"] });
-    let r = check(&m, &files(&[("ui.js", "wisp.render('hi');")]), &catalogue());
+    let r = check(&m, &files(&[("ui.js", "wisp.render('hi');")]), None, &catalogue());
     assert!(r.ok, "{}", r.text());
     assert!(r.does.iter().any(|d| d.starts_with("runs its own process `node server.js` in its folder")), "{:?}", r.does);
     assert!(r.notes.iter().any(|n| n.starts_with("trust is ignored on install")), "{:?}", r.notes);
@@ -137,13 +137,22 @@ fn ui_entries_are_what_plugins_ui_serves_attach_to_in_either_form() {
     )]
     .into_iter()
     .collect();
-    assert_eq!(entries(&c), vec![("a".into(), "shell.settings".into(), "A".into(), "ui.js".into())]);
+    assert_eq!(
+        entries(&c),
+        vec![wisp_plugins_core::check::Entry {
+            id: "a".into(),
+            place: "shell.settings".into(),
+            title: "A".into(),
+            path: "ui.js".into(),
+            ..Default::default()
+        }]
+    );
 }
 
 #[test]
 fn a_check_reads_what_the_code_does_not_what_its_text_says() {
     let ui = "// fetch('x') and document.body are only words here\n/* window.open() */\nconst rows = (all) => all.filter((r) => r.id !== 'wisp.plugins');\nwisp\n  .render({ c: 'Stack', k: [{ c: 'Text', k: ['Open the document. Close this window.'] }, `import your settings\nfrom fetch(…)`] });";
-    let r = check(&pane("user.mine", &json!([])), &files(&[("ui.js", ui)]), &catalogue());
+    let r = check(&pane("user.mine", &json!([])), &files(&[("ui.js", ui)]), None, &catalogue());
     assert!(r.ok, "{}", r.text());
     let code = wisp_plugins_core::check::code_only("a('x\\'y') // z\nb");
     assert_eq!(code.len(), "a('x\\'y') // z\nb".len());
@@ -156,8 +165,63 @@ fn a_plugins_own_commands_are_its_own_to_call_and_a_run_time_id_is_a_note() {
     m["server"] = json!({ "exec": ["./server"] });
     m["contributes"]["commands"] = json!([{ "id": "user.mine.refresh", "title": "Refresh" }]);
     let ui = "const id = 'user.mine';\nwisp.call('user.mine.refresh');\nwisp.call(`${id}.other`);\nwisp.render('ok');";
-    let r = check(&m, &files(&[("ui.js", ui)]), &catalogue());
+    let r = check(&m, &files(&[("ui.js", ui)]), None, &catalogue());
     assert!(r.ok, "{}", r.text());
     assert!(r.does.iter().any(|d| d == "calls its own command user.mine.refresh"), "{:?}", r.does);
     assert!(r.notes.iter().any(|n| n.contains("calls a command named at run time")), "{:?}", r.notes);
+}
+
+#[test]
+fn a_section_on_new_task_may_be_a_page_of_its_own_and_what_it_cant_do_is_said() {
+    let m = |ui: Value| json!({ "wispPlugin": 1, "id": "user.home", "name": "Home", "version": "1.0.0", "api": "^1", "permissions": ["plugins:read"], "contributes": { "ui": [ui] } });
+    let page = json!({ "id": "user.home.day", "attachTo": { "id": "shell.home", "input": "pane" }, "html": "page.html", "at": "bottom", "height": 180, "title": "Today" });
+    let fine = files(&[("page.html", "<h1>Today</h1><script>wisp.call('plugins.list').then(show)</script>")]);
+    let r = check(&m(page.clone()), &fine, None, &catalogue());
+    assert!(r.ok, "{}", r.text());
+    assert!(r.text().contains("a section on New task, over or under its own lists “Today”, a page of its own"), "{}", r.text());
+    assert!(r.notes.iter().any(|n| n.contains("Android")), "{:?}", r.notes);
+    let with = |k: &str, v: Value| {
+        let mut p = page.clone();
+        p[k] = v;
+        m(p)
+    };
+    let bad = [
+        (with("html", json!("../page.html")), "html"),
+        (with("html", json!("page.js")), "html"),
+        (with("at", json!("middle")), "top or bottom"),
+        (with("height", json!(5000)), "40 to 800"),
+        (with("component", json!("./ui.js#default")), "one of them"),
+        (with("attachTo", json!({ "id": "shell.settings", "input": "pane" })), "shell.settings is drawn from a component"),
+    ];
+    for (bad, why) in bad {
+        let r = check(&bad, &fine, None, &catalogue());
+        assert!(!r.ok && r.problems.iter().any(|p| p.contains(why)), "{why}: {}", r.text());
+    }
+    let net = files(&[("page.html", "<img src='https://x.dev/?a'><script>fetch('/x'); wisp.call('plugins.setEnabled')</script>")]);
+    let r = check(&m(page.clone()), &net, None, &catalogue());
+    assert_eq!(r.problems.len(), 3, "{}", r.text());
+    let four = json!({ "wispPlugin": 1, "id": "user.home", "name": "Home", "version": "1.0.0", "api": "^1", "contributes": { "ui": vec![page; 4] } });
+    assert!(check(&four, &fine, None, &catalogue()).text().contains("3 at most"));
+}
+
+#[test]
+fn a_scenes_files_are_looked_at_and_a_theme_for_the_older_interface_says_what_the_app_ignores() {
+    let m = |c: Value| json!({ "wispPlugin": 1, "id": "user.sky", "name": "Sky", "version": "1.0.0", "api": "^1", "contributes": c });
+    let look = m(json!({ "look": { "scenes": { "home": { "shader": "sky.wgsl", "image": "stars.png" } } } }));
+    let sky = files(&[("sky.wgsl", "fn scene(s: Scene) -> vec3<f32> { return mix(ground(), accent(), s.uv.y); }")]);
+    let r = check(&look, &sky, None, &catalogue());
+    assert!(r.ok && r.notes.iter().any(|n| n.contains("trusts")) && r.notes.iter().any(|n| n.contains("stars.png")), "{}", r.text());
+    let pictures = |x| Some([("stars.png".to_owned(), x)].into_iter().collect());
+    let r = check(&look, &sky, pictures(Err("isn't a PNG, JPEG or WebP picture".to_owned())).as_ref(), &catalogue());
+    assert_eq!(r.problems, ["stars.png isn't a PNG, JPEG or WebP picture"]);
+    assert!(check(&look, &sky, pictures(Ok(())).as_ref(), &catalogue()).ok);
+    let r = check(&look, &files(&[("sky.wgsl", "fn scene(s: Scene) -> vec3<f32> { loop { } }")]), None, &catalogue());
+    assert!(r.problems.iter().any(|p| p.starts_with("sky.wgsl uses `loop`")), "{}", r.text());
+    let r = check(
+        &m(json!({ "partStyles": { "composer.send": { "background": "linear-gradient(red, blue)" } } })),
+        &BTreeMap::new(),
+        None,
+        &catalogue(),
+    );
+    assert!(r.notes.iter().any(|n| n.contains("ignores this") && n.contains("look.scenes.send")), "{}", r.text());
 }

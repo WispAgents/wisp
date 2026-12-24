@@ -71,6 +71,7 @@ mod remarks;
 pub mod review;
 pub mod route;
 pub mod saved;
+pub mod scene;
 pub mod sealed;
 pub mod seek;
 pub mod sender;

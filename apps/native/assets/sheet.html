@@ -1,0 +1,102 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}iframe{display:block;width:100%;height:100%;border:0;background:transparent}</style></head><body><script>
+// Holds the page a plugin of yours wrote itself (ADR-0234): in a sandboxed frame with no origin, that loads nothing,
+// reaches nothing and goes nowhere. It only asks wisp, through here; the app holds each ask to what you let it do.
+const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'";
+const BASE = `html,body{margin:0;background:transparent}*,*::before,*::after{box-sizing:border-box}body{font:14px/1.5 var(--sans);color:var(--ink);overflow-wrap:break-word}button,input,select,textarea{font:inherit;color:inherit;color-scheme:var(--scheme)}*{scrollbar-color:var(--line) transparent}html.wisp-still *,html.wisp-still *::before,html.wisp-still *::after{animation-play-state:paused!important}`;
+const BRIDGE = `(() => {
+  for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel']) { try { delete window[k]; Object.defineProperty(window, k, { value: undefined }); } catch { /* it has none */ } }
+  // a frame inside would have what was just taken from this one: it's gone before it starts
+  const { apply } = Reflect, gone = Element.prototype.remove;
+  const live = ['iframe', 'frame', 'object', 'embed'].map((t) => document.getElementsByTagName(t));
+  const watch = (x) => new MutationObserver(() => { for (let i = 0; i < 4; i += 1) while (live[i][0]) apply(gone, live[i][0], []); }).observe(x, { childList: true, subtree: true });
+  watch(document);
+  // what's in a shadow can't be watched from outside
+  Object.defineProperty(Element.prototype, 'attachShadow', { value: () => { throw new Error('not in a plugin\\'s page'); } });
+  for (const k of ['setHTMLUnsafe']) for (const x of [Element, ShadowRoot]) if (x.prototype[k]) Object.defineProperty(x.prototype, k, { value: undefined });
+  let n = 0, still = false, held = [];
+  const waits = new Map(), handlers = new Map(), early = new Map(), root = document.documentElement;
+  const up = (m) => parent.postMessage(m, '*');
+  const wear = (look) => { for (const [k, v] of Object.entries(look.vars)) root.style.setProperty(k, v); };
+  const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window);
+  // a page that draws by the frame waits while the window isn't the one in use
+  window.requestAnimationFrame = (fn) => { if (!still) return raf(fn); n += 1; held.push([-n, fn]); return -n; };
+  window.cancelAnimationFrame = (id) => { if (id < 0) held = held.filter((h) => h[0] !== id); else caf(id); };
+  addEventListener('message', (e) => {
+    if (e.source !== parent) return;
+    const m = e.data || {};
+    if (m.t === 'result') {
+      const w = waits.get(m.id);
+      if (!w) return;
+      waits.delete(m.id);
+      if (m.ok) w[0](m.value); else w[1](new Error(String(m.error || 'refused')));
+    } else if (m.t === 'theme') {
+      wear(m.look);
+      const h = handlers.get('theme');
+      if (h) h({ dark: m.look.dark });
+    } else if (m.t === 'still') {
+      still = m.on;
+      root.classList.toggle('wisp-still', still);
+      if (!still) { const go = held; held = []; for (const [, fn] of go) raf(fn); }
+    } else if (m.t === 'event') {
+      const h = handlers.get(m.on);
+      if (h) h(m.value); else early.set(m.on, m.value);
+    }
+  });
+  window.wisp = Object.freeze({
+    call: (cmd, args) => new Promise((ok, no) => { n += 1; waits.set(n, [ok, no]); up({ t: 'call', id: n, cmd: String(cmd), args: args === undefined ? {} : args }); }),
+    // what was said before it listened is said again
+    on: (id, fn) => { const k = String(id); handlers.set(k, fn); if (early.has(k)) { const v = early.get(k); early.delete(k); queueMicrotask(() => fn(v)); } },
+    open: (to) => up({ t: 'open', to }),
+  });
+  window.alert = window.confirm = window.prompt = () => {};
+  addEventListener('error', (e) => up({ t: 'error', message: String(e.message || 'It failed') }));
+  addEventListener('unhandledrejection', (e) => up({ t: 'error', message: String((e.reason && e.reason.message) || e.reason || 'It failed') }));
+  // a link would leave an empty frame behind
+  addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a[href]'); if (a && !a.getAttribute('href').startsWith('#')) e.preventDefault(); }, true);
+  // what this page has no use for moves the one it's in
+  const moves = (at, by) => {
+    for (let x = at; x && x.nodeType === 1; x = x.parentElement) {
+      const own = x === document.scrollingElement || /auto|scroll/.test(getComputedStyle(x).overflowY);
+      if (own && x.scrollHeight > x.clientHeight + 1 && (by < 0 ? x.scrollTop > 0 : x.scrollTop + x.clientHeight < x.scrollHeight - 1)) return true;
+    }
+    return false;
+  };
+  const on = (at, by) => { if (by && !moves(at, by)) up({ t: 'wheel', by }); };
+  addEventListener('wheel', (e) => on(e.target, e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY), { passive: true });
+  let y = 0;
+  addEventListener('touchstart', (e) => { y = e.touches[0].screenY; }, { passive: true });
+  addEventListener('touchmove', (e) => { const now = e.touches[0].screenY; on(e.target, y - now); y = now; }, { passive: true });
+  wear(INIT);
+  up({ t: 'up' });
+})()`;
+const f = document.createElement('iframe');
+f.sandbox = 'allow-scripts';
+let look, first, still = false, soon = [];
+const say = (m) => window.ipc.postMessage(JSON.stringify(m));
+const post = (m) => f.contentWindow && f.contentWindow.postMessage(m, '*');
+addEventListener('message', (e) => {
+  if (e.source !== f.contentWindow) return;
+  const m = e.data || {};
+  try {
+    if (m.t === 'call') say({ t: 'call', id: m.id, cmd: String(m.cmd), args: m.args });
+    // whether you pressed something in it is the browser's to say, not the page's
+    else if (m.t === 'open') say({ t: 'open', to: m.to, pressed: !!(navigator.userActivation && navigator.userActivation.isActive) });
+    else if (m.t === 'error') say({ t: 'error', message: String(m.message) });
+    else if (m.t === 'wheel') say({ t: 'wheel', by: Number(m.by) });
+    else if (m.t === 'up' && soon) { const all = soon; soon = null; all.forEach(post); if (look !== first) post({ t: 'theme', look }); if (still) post({ t: 'still', on: true }); }
+  } catch { /* not something that can be written down */ }
+});
+window.stage = {
+  load: (html, worn, rests) => {
+    if (first) return;
+    look = first = worn;
+    still = rests;
+    const init = JSON.stringify(worn).replace(/</g, '\\u003c');
+    f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${BASE}</style><script>${BRIDGE.replace('INIT', () => init)}<\/script>${html.replace(/shadowrootmode/gi, 'data-shadow')}`;
+    document.body.append(f);
+  },
+  post: (m) => { if (m.t === 'theme') look = m.look; if (m.t === 'still') still = m.on; if (soon && m.t === 'event') soon.push(m); else post(m); },
+};
+say({ t: 'ready' });
+</script></body></html>

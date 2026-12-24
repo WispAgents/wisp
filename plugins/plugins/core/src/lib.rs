@@ -6,17 +6,30 @@
 pub mod check;
 pub mod kit;
 pub mod offer;
+pub mod page;
+pub mod part_styles;
+pub mod picture;
 pub mod reference;
 pub mod sample;
+pub mod shader;
 pub mod summary;
 
 /// A module's path inside its plugin's folder, from `component` (`./ui.js#default`): relative, a `.js` file, no way
 /// out. None: not one.
 pub fn module_path(component: &str) -> Option<String> {
+    inside(component, "js")
+}
+
+/// The same for a page of its own (`page.html`).
+pub fn html_path(html: &str) -> Option<String> {
+    inside(html, "html")
+}
+
+fn inside(component: &str, ends: &str) -> Option<String> {
     let path = component.split('#').next().unwrap_or_default();
     let path = path.strip_prefix("./").unwrap_or(path);
     let p = std::path::Path::new(path);
-    let ok = p.extension().is_some_and(|e| e == "js")
+    let ok = p.extension().is_some_and(|e| e == ends)
         && !path.starts_with('/')
         && !path.contains('\\')
         && p.components().all(|c| matches!(c, std::path::Component::Normal(_)));

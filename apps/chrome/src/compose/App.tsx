@@ -1,45 +1,28 @@
-// The composer (ADR-0191 §1): wisp's own New task box (`Launcher`, the kit's CSS and tokens) beside what was picked,
-// with its project selector (the palette's list), its harness pill (the harness picker) and its mode, then the corner
-// card that follows the task. A frame of the extension's own over the page; its page is the whole window, transparent,
-// so the box sits where the picks are and the pickers open as they do in wisp.
+// The composer (ADR-0191 §1, ADR-0235): the app's prompt box beside what was picked, with its project, its agent and its mode,
+// then the corner card that follows the task. A frame of the extension's own over the page; its page is the whole window,
+// transparent, so the box sits where the picks are and its lists open around it.
 
-import { Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
-import {
-  Button,
-  Callout,
-  Dialog,
-  Float,
-  HarnessPicker,
-  Inline,
-  Launcher,
-  PaletteSheet,
-  Stack,
-  TaskCard,
-  Text,
-  matchesQuery,
-  type HarnessPickerPane,
-  type LauncherProps,
-  type PaletteRow,
-} from '@wisp/ui';
-import type { ProjectColor } from '@wisp/tokens';
-import { client, type Kept } from '../api.ts';
+import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
+import { DEFAULT_WISP, client, hostOf, isHere, type Kept } from '../api.ts';
 import { ext } from '../chrome.ts';
 import { composerAt } from '../geometry.ts';
 import { t } from '../i18n.ts';
-import type { Compose, Draft, FrameMsg, PagePick, TaskCard as Card, ToWorker } from '../wire.ts';
-import { MODE_ICON, asMode, chipOf, ended, levelWord, modeMenu, projectOf, runnerWords, statusOf, whyLine, type Mode } from './model.ts';
-import { logoOf } from './logos.ts';
+import { Button, Icon, IconButton, Ring } from '../ui.tsx';
+import type { Compose, Draft, FrameMsg, PagePick, ToWorker } from '../wire.ts';
+import { CardView, type Sent } from './Card.tsx';
+import { Agents, Mark, Modes, Projects, type Run } from './lists.tsx';
+import { asMode, chipOf, fits, nextMode, projectOf, runnerWords, whyLine, type Mode } from './model.ts';
 
 const chrome = ext();
 const send = <T,>(m: ToWorker): Promise<T> => chrome.runtime.sendMessage<T>(m);
 const frame = (f: FrameMsg): Promise<unknown> => send({ t: 'frame', frame: f });
 
 const WIDTH = 560;
-const NO_FOLDER = '';
+const NO_PROJECT = '';
 
 async function kept(): Promise<Kept> {
   const v = await chrome.storage.local.get(['wisp', 'key']);
-  return { wisp: typeof v['wisp'] === 'string' && v['wisp'] ? v['wisp'] : 'http://127.0.0.1:4477', ...(typeof v['key'] === 'string' && { key: v['key'] }) };
+  return { wisp: typeof v['wisp'] === 'string' && v['wisp'] ? v['wisp'] : DEFAULT_WISP, ...(typeof v['key'] === 'string' && { key: v['key'] }) };
 }
 
 export function App(): JSX.Element {
@@ -49,13 +32,13 @@ export function App(): JSX.Element {
     const c = await kept();
     return { c, api: client(c) };
   });
-  const [started, setStarted] = createSignal<{ id: string; base: string; names: ReadonlyMap<string, string>; color: string } | undefined>();
+  const [sent, setSent] = createSignal<Sent | undefined>();
   // a draft already used (the frame reloaded) or never made: nothing to compose
   createEffect(() => draft.state === 'ready' && !draft() && void frame({ t: 'close' }));
 
   // Esc anywhere: the composer goes (the draft with it); the card stays until closed
   const onKey = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape' && !started() && !e.defaultPrevented) void frame({ t: 'close' });
+    if (e.key === 'Escape' && !sent() && !e.defaultPrevented) void frame({ t: 'close' });
   };
   onMount(() => window.addEventListener('keydown', onKey));
   onCleanup(() => window.removeEventListener('keydown', onKey));
@@ -63,64 +46,87 @@ export function App(): JSX.Element {
   return (
     <Show when={conn()} keyed>
       {(cn) => (
-        <Show when={started()} keyed fallback={<Show when={draft()} keyed>{(d) => <Composer draft={d} conn={cn} onStarted={(id, names, color) => setStarted({ id, base: cn.c.wisp, names, color })} />}</Show>}>
-          {(s) => <CardView id={s.id} base={s.base} api={cn.api} names={s.names} color={s.color} />}
+        <Show when={sent()} keyed fallback={<Show when={draft()} keyed>{(d) => <Composer draft={d} conn={cn} onSent={setSent} />}</Show>}>
+          {(s) => <CardView sent={s} base={cn.c.wisp} api={cn.api} />}
         </Show>
       )}
     </Show>
   );
 }
 
-function Composer(props: { readonly draft: Draft; readonly conn: { c: Kept; api: ReturnType<typeof client> }; readonly onStarted: (id: string, names: ReadonlyMap<string, string>, color: string) => void }): JSX.Element {
-  const api = props.conn.api;
+type List = 'project' | 'agent' | 'mode';
+
+/** What went wrong, and the one thing that may help. */
+interface Wrong {
+  readonly says: string;
+  readonly act?: { readonly name: string; readonly go: () => void };
+}
+
+function Composer(props: { readonly draft: Draft; readonly conn: { c: Kept; api: ReturnType<typeof client> }; readonly onSent: (s: Sent) => void }): JSX.Element {
+  const { api, base } = { api: props.conn.api, base: props.conn.c.wisp };
   const [c, setC] = createSignal<Compose | undefined>();
-  const [error, setError] = createSignal<string | undefined>(props.conn.c.key ? undefined : t('compose.unpaired'));
+  const [wrong, setWrong] = createSignal<Wrong | undefined>();
   const [text, setText] = createSignal('');
   const [picks, setPicks] = createSignal<readonly PagePick[]>(props.draft.picks);
-  const [cwd, setCwd] = createSignal(NO_FOLDER);
-  const [agent, setAgent] = createSignal('');
-  const [model, setModel] = createSignal('');
-  const [effort, setEffort] = createSignal('');
+  const [cwd, setCwd] = createSignal(NO_PROJECT);
+  const [moved, setMoved] = createSignal(false);
+  const [run, setRun] = createSignal<Run>({ agent: '', model: '', effort: '' });
   const [mode, setMode] = createSignal<Mode>('auto');
   const [sending, setSending] = createSignal(false);
-  const [picker, setPicker] = createSignal(false);
-  const [focused, setFocused] = createSignal('');
-  const [palette, setPalette] = createSignal(false);
-  let pill: Element | undefined;
-  let input: HTMLTextAreaElement | undefined;
-  let box: HTMLDivElement | undefined;
-  const [height, setHeight] = createSignal(200);
+  const [gone, setGone] = createSignal(false);
+  const [list, setList] = createSignal<List | undefined>();
+  const [height, setHeight] = createSignal(180);
+  const by: Partial<Record<List, HTMLButtonElement>> = {};
+  let input!: HTMLTextAreaElement;
+  let box!: HTMLDivElement;
 
-  onMount(() => {
-    if (!props.conn.c.key) return;
+  const settings = (): void => void chrome.tabs.create({ url: `${base}/settings/agents` });
+  const load = (): void => {
+    setWrong(undefined);
     api.compose(props.draft.url).then(
       (got) => {
         setC(got);
-        setCwd(got.matched?.path ?? got.projects[0]?.path ?? NO_FOLDER);
-        setAgent(got.pick.agent);
-        setModel(got.pick.model);
-        setEffort(got.pick.effort);
+        setCwd(got.matched?.path ?? got.projects[0]?.path ?? NO_PROJECT);
+        setRun({ agent: got.pick.agent, model: got.pick.model, effort: got.pick.effort });
         setMode(asMode(got.pick.mode));
-        if (!got.harnesses.length) setError(t('compose.noHarness'));
+        if (!got.harnesses.length) setWrong({ says: t('compose.noAgent'), act: { name: t('compose.getAgent'), go: settings } });
       },
-      (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+      (e: unknown) => setWrong({ says: said(e), act: { name: t('compose.again'), go: load } }),
     );
-    if (box && typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(() => setHeight(box?.offsetHeight ?? 200));
-      ro.observe(box);
-      onCleanup(() => ro.disconnect());
-    }
+  };
+  onMount(() => {
+    if (props.conn.c.key) load();
+    else setWrong({ says: t('compose.unpaired') });
+    const ro = new ResizeObserver(() => setHeight(box.offsetHeight));
+    ro.observe(box);
+    onCleanup(() => ro.disconnect());
+    requestAnimationFrame(() => input.focus());
   });
 
-  const width = (): number => Math.min(WIDTH, innerWidth - 24);
-  const at = createMemo(() => composerAt(props.draft.near, width(), height(), innerWidth, innerHeight));
-  const harness = createMemo(() => c()?.harnesses.find((h) => h.id === agent()));
-  const project = createMemo(() => (c() ? projectOf(c() as Compose, cwd()) : undefined));
+  const [view, setView] = createSignal<readonly [number, number]>([innerWidth, innerHeight]);
+  const onSize = (): void => void setView([innerWidth, innerHeight]);
+  window.addEventListener('resize', onSize);
+  onCleanup(() => window.removeEventListener('resize', onSize));
+  const width = (): number => Math.min(WIDTH, view()[0] - 24);
+  const at = createMemo(() => composerAt(props.draft.near, width(), height(), view()[0], view()[1]));
+  const harness = createMemo(() => c()?.harnesses.find((h) => h.id === run().agent));
+  const project = createMemo(() => ((x) => x && projectOf(x, cwd()))(c()));
+  // said while it's wisp's own guess: once you pick, there's nothing to explain
+  const why = createMemo(() => ((x) => (x && !moved() ? whyLine(x, props.draft.url) : undefined))(c()));
+  const empty = (): boolean => text().trim() === '' && picks().length === 0;
+  const ready = (): boolean => !empty() && (c()?.harnesses.length ?? 0) > 0;
+
+  const back = (): void => {
+    setList(undefined);
+    input.focus();
+  };
+  const toggle = (l: List): void => void setList((x) => (x === l ? undefined : l));
 
   async function start(): Promise<void> {
-    if (sending() || !c() || (text().trim() === '' && picks().length === 0)) return;
+    if (sending() || !ready()) return;
     setSending(true);
-    setError(undefined);
+    setWrong(undefined);
+    setList(undefined);
     try {
       const attachments = [];
       for (const p of picks()) {
@@ -128,291 +134,181 @@ function Composer(props: { readonly draft: Draft; readonly conn: { c: Kept; api:
         const blob = await (await fetch(p.image)).blob();
         attachments.push(await api.upload(p.shot, blob));
       }
+      const r = run();
       const s = await api.start({
         url: props.draft.url,
         title: props.draft.title,
         prompt: text(),
         picks: picks().map(({ id: _id, image: _image, ...p }) => p),
         ...(cwd() && { cwd: cwd() }),
-        ...(agent() && { agent: agent() }),
-        ...(model() && { model: model() }),
-        ...(effort() && { effort: effort() }),
+        ...(r.agent && { agent: r.agent }),
+        ...(r.model && { model: r.model }),
+        ...(r.effort && { effort: r.effort }),
         mode: mode(),
         attachments,
       });
+      // out of sight while the frame shrinks to the corner
+      setGone(true);
       await frame({ t: 'card' });
-      props.onStarted(s.id, new Map((c()?.harnesses ?? []).map((h) => [h.id, h.name])), cwd() ? project()?.color || 'slate' : '');
+      props.onSent({ id: s.id, names: new Map((c()?.harnesses ?? []).map((h) => [h.id, h.name])) });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setWrong({ says: said(e) });
       setSending(false);
+      input.focus();
     }
   }
 
-  const runner = createMemo((): LauncherProps['runner'] => {
-    const w = runnerWords(harness(), model(), effort());
-    const logo = logoOf(agent());
-    return {
-      label: w.label,
-      title: t('runner.title'),
-      auto: false,
-      pick: w.pick,
-      pickTitle: t('runner.title'),
-      compare: '',
-      compareInMenu: true,
-      ...(logo && { logo }),
-      act: { onClick: () => (setFocused(agent()), setPicker(!picker())) },
-      open: picker(),
-    };
-  });
+  const grow = (): void => {
+    input.style.height = 'auto';
+    input.style.height = `${input.scrollHeight}px`;
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      void start();
+    } else if (e.key === 'Tab' && e.shiftKey) {
+      e.preventDefault();
+      setMode(nextMode);
+    }
+  };
 
-  const pane = createMemo((): HarnessPickerPane => {
-    const h = c()?.harnesses.find((x) => x.id === focused());
-    const mine = focused() === agent();
-    const levels = h?.efforts ?? [];
-    return {
-      label: t('runner.model'),
-      groups: [{ head: t('runner.model'), items: [{ id: '', label: t('runner.default') }, ...(h?.models ?? []).filter((m) => m.id !== '' && m.id !== 'default').map((m) => ({ id: m.id, label: m.label }))] }],
-      value: mine ? model() : '',
-      onPick: (id) => {
-        if (!h) return;
-        if (!mine) (setAgent(h.id), setEffort(''));
-        setModel(id);
-        setPicker(false);
-        input?.focus();
-      },
-      empty: t('runner.none'),
-      ...(levels.length > 0 && {
-        thinking: {
-          heading: t('runner.thinking'),
-          stops: ['', ...levels],
-          value: mine ? effort() : '',
-          onChange: (e: string) => {
-            if (!mine && h) (setAgent(h.id), setModel(''));
-            setEffort(e);
-          },
-          label: (e: string) => (e ? levelWord(e) : t('runner.default')),
-          hint: (e: string) => (e in HINTS ? t(HINTS[e] ?? 'runner.hint.default') : ''),
-          aria: { label: t('runner.thinkingLevel'), valueText: (e: string) => t('runner.thinkingIs', { level: levelWord(e) }) },
-        },
-      }),
-    };
-  });
-
-  const extras = createMemo(() =>
-    picks().map((p) => {
-      const chip = chipOf(p);
-      return {
-        id: p.id,
-        icon: chip.icon,
-        label: chip.label,
-        removeLabel: t('home.remove', { what: chip.label }),
-        onRemove: () => setPicks((ps) => ps.filter((x) => x.id !== p.id)),
-      };
-    }),
-  );
-
-  const why = (): string => (c() ? whyLine(c() as Compose, props.draft.url) : t('compose.loading'));
+  const opens = (l: List) => ({ by: () => by[l], box: () => box, onClose: () => list() === l && back() });
+  const agentWords = (): string => fits(runnerWords(harness(), run().model, run().effort), t(`mode.${mode()}`), width() - 48);
 
   return (
     <>
-      <Float x={at()[0]} y={at()[1]} width={width()} part="chrome.composer" ref={(el) => (box = el)}>
-        <Stack gap="2">
-          <Launcher
-            inLabel={t('home.in')}
-            place={{
-              label: project()?.name ?? t('home.noFolder'),
-              colors: project() ? [project()?.color || 'slate'] : [],
-              ...(!project() && { icon: 'folder' as const }),
-              title: t('home.project'),
-              onOpen: () => setPalette(true),
-            }}
-            placeholder={t('home.placeholder')}
-            value={text()}
-            onInput={(v) => setText(v)}
-            onSend={() => void start()}
-            onKey={(e) => {
-              if (e.key === 'Tab' && e.shiftKey) {
-                setMode((m) => MODES_NEXT[m]);
-                return true;
-              }
-              return false;
-            }}
-            inputRef={(el) => {
-              input = el;
-              requestAnimationFrame(() => el.focus());
-            }}
-            mode={{ label: t(`mode.${mode()}`), title: t('mode.title'), icon: MODE_ICON[mode()], act: { menu: { title: t('mode.sheet'), items: modeMenu(mode()), onSelect: (v) => setMode(asMode(v)) } } }}
-            runner={runner()}
-            lead={[]}
-            mid={[]}
-            tail={[]}
-            sendLabel={t('home.send')}
-            {...(sending() && { sendAct: { pending: true } })}
-            {...(text().trim() === '' && picks().length === 0 && { sendOff: true })}
-            extras={extras()}
-            recipes={{ label: '', empty: '', add: '', issue: '', issueTitle: '', inMore: true }}
-          />
-          <Show when={error()} fallback={<Text size="sm" tone="muted">{why()}</Text>}>
-            {(e) => <Callout tone="warn">{e()}</Callout>}
+      <div ref={box} data-ui="box" data-gone={gone() ? '' : undefined} role="dialog" aria-label="wisp" style={{ '--x': `${at()[0]}px`, '--y': `${at()[1]}px`, '--w': `${width()}px` }}>
+        <div data-ui="line">
+          <button ref={(el) => (by.project = el)} type="button" data-ui="pick" aria-haspopup="menu" aria-expanded={list() === 'project'} aria-label={`${t('home.project')}: ${project()?.name ?? t('home.noProject')}`} disabled={!c() || sending()} onClick={() => toggle('project')}>
+            <Icon name="folder" />
+            <Loaded when={c() !== undefined || wrong() !== undefined}>{c() ? (project()?.name ?? t('home.noProject')) : t('home.project')}</Loaded>
+          </button>
+          <span data-ui="pick" title={hostOf(base)}>
+            <Icon name={isHere(base) ? 'pc' : 'cloud'} />
+            <span data-ui="cut">{isHere(base) ? t('home.here') : hostOf(base)}</span>
+          </span>
+          <Show when={why()}>
+            {(w) => (
+              <span data-ui="small" data-why="" title={w().whole}>
+                {w().short}
+              </span>
+            )}
           </Show>
-        </Stack>
-      </Float>
-      <Show when={picker() && c()}>
-        <HarnessPicker
-          anchor={() => pill ?? document.querySelector('[data-kit="runners"]')}
-          label={t('runner.title')}
-          head={t('runner.harness')}
-          rows={(c()?.harnesses ?? []).map((h) => ({
-            id: h.id,
-            name: h.name,
-            logo: logoOf(h.id),
-            sub: h.signedIn ? runnerWords(h, h.id === agent() ? model() : '', h.id === agent() ? effort() : '').pick : t('runner.signedOut'),
-            off: !h.signedIn,
-          }))}
-          inUse={agent()}
-          inUseLabel={t('runner.inUse')}
-          focused={focused() || agent()}
-          onPreview={setFocused}
-          onUse={(id) => {
-            setFocused(id);
-            if (id !== agent()) (setAgent(id), setModel(''), setEffort(''));
+          <span data-ui="grow" />
+          <IconButton name="x" small label={t('home.close')} onPress={() => void frame({ t: 'close' })} />
+        </div>
+        <textarea
+          ref={input}
+          data-ui="words"
+          rows={2}
+          aria-label={t('home.placeholder')}
+          placeholder={t('home.placeholder')}
+          value={text()}
+          readOnly={sending()}
+          onInput={(e) => {
+            setText(e.currentTarget.value);
+            grow();
           }}
-          pane={pane()}
-          onClose={() => (setPicker(false), input?.focus())}
+          onKeyDown={onKey}
+        />
+        <Show when={picks().length > 0}>
+          <div data-ui="shots" role="list" aria-label={t('home.picked')}>
+            <For each={picks()}>
+              {(p) => {
+                const chip = chipOf(p);
+                const n = props.draft.picks.indexOf(p) + 1;
+                return (
+                  <div data-ui="shot" role="listitem" title={p.selector || chip.label}>
+                    <Show when={p.image} fallback={<Icon name={chip.icon} />}>
+                      {(src) => <img src={src()} alt="" />}
+                    </Show>
+                    <Show when={props.draft.picks.length > 1}>
+                      <b>{n}</b>
+                    </Show>
+                    <span data-ui="cut">{chip.label}</span>
+                    <IconButton
+                      name="x"
+                      small
+                      label={t('home.remove', { what: chip.label })}
+                      onPress={() => {
+                        setPicks((ps) => ps.filter((x) => x.id !== p.id));
+                        input.focus();
+                      }}
+                    />
+                  </div>
+                );
+              }}
+            </For>
+          </div>
+        </Show>
+        <Show when={wrong()}>
+          {(w) => (
+            <div data-ui="wrong">
+              <p data-ui="alert" role="alert">
+                {w().says}
+              </p>
+              <Show when={w().act}>{(a) => <Button onPress={a().go}>{a().name}</Button>}</Show>
+            </div>
+          )}
+        </Show>
+        <div data-ui="line" data-bar="">
+          <button ref={(el) => (by.agent = el)} type="button" data-ui="pick" title={t('runner.title')} aria-haspopup="menu" aria-expanded={list() === 'agent'} disabled={!c()?.harnesses.length || sending()} onClick={() => toggle('agent')}>
+            <Mark agent={run().agent} />
+            <Loaded when={c() !== undefined || wrong() !== undefined}>{agentWords()}</Loaded>
+          </button>
+          <button ref={(el) => (by.mode = el)} type="button" data-ui="pick" title={`${t('mode.sheet')}. ${t('mode.next')}`} aria-haspopup="menu" aria-expanded={list() === 'mode'} disabled={sending()} onClick={() => toggle('mode')}>
+            <Icon name="shield" />
+            <span data-ui="cut">{t(`mode.${mode()}`)}</span>
+          </button>
+          <button type="button" data-ui="send" data-off={ready() ? undefined : ''} aria-label={sending() ? t('home.sending') : t('home.send')} title={sending() ? t('home.sending') : t('home.send')} aria-busy={sending()} onClick={() => void start()}>
+            <Show when={sending()} fallback={<Icon name="up" />}>
+              <Ring />
+            </Show>
+          </button>
+        </div>
+      </div>
+      <Show when={c()} keyed>
+        {(x) => (
+          <>
+            <Show when={list() === 'project'}>
+              <Projects
+                {...opens('project')}
+                compose={x}
+                value={cwd()}
+                onPick={(p) => {
+                  setCwd(p);
+                  setMoved(true);
+                  back();
+                }}
+              />
+            </Show>
+            <Show when={list() === 'agent'}>
+              <Agents {...opens('agent')} compose={x} run={run()} onRun={setRun} onDone={back} onSettings={settings} />
+            </Show>
+          </>
+        )}
+      </Show>
+      <Show when={list() === 'mode'}>
+        <Modes
+          {...opens('mode')}
+          value={mode()}
+          onPick={(m) => {
+            setMode(m);
+            back();
+          }}
         />
       </Show>
-      <ProjectPalette open={palette()} compose={c()} value={cwd()} onPick={(p) => (setCwd(p), setPalette(false), input?.focus())} onClose={() => (setPalette(false), input?.focus())} />
     </>
   );
 }
 
-/** The card's third line: the harness's mark and name, and the project. */
-function runOf(c: Card, name: string): { logo?: string; harness: string; where: string; title: string } {
-  const logo = logoOf(c.agent);
-  return { harness: name, where: c.project, title: name, ...(logo !== undefined && { logo }) };
-}
+const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-const MODES_NEXT: Readonly<Record<Mode, Mode>> = { plan: 'edits', edits: 'auto', auto: 'plan' };
-const HINTS: Readonly<Record<string, Parameters<typeof t>[0]>> = {
-  '': 'runner.hint.default',
-  low: 'runner.hint.low',
-  medium: 'runner.hint.medium',
-  high: 'runner.hint.high',
-  xhigh: 'runner.hint.xhigh',
-  max: 'runner.hint.max',
-};
-
-/** The project list, as ⌘P's: the projects, then No folder; type to narrow, ↑ ↓, Enter. */
-function ProjectPalette(props: { readonly open: boolean; readonly compose: Compose | undefined; readonly value: string; readonly onPick: (path: string) => void; readonly onClose: () => void }): JSX.Element {
-  const [q, setQ] = createSignal('');
-  const [sel, setSel] = createSignal(0);
-  const all = createMemo(() => [...(props.compose?.projects ?? []).map((p) => ({ value: p.path, label: p.name, hint: p.path, color: p.color })), { value: NO_FOLDER, label: t('home.noFolder'), hint: '', color: '' }]);
-  const shown = createMemo(() => all().filter((r) => matchesQuery(r, q())));
-  const rows = createMemo((): PaletteRow[] =>
-    shown().map((r, i) => ({
-      id: r.value || 'none',
-      ...(i === 0 && { head: t('home.projects') }),
-      label: [[r.label, false]],
-      ...(r.hint && { sub: r.hint }),
-      ...(r.value ? { dot: `pc-${r.color || 'slate'}` as ProjectColor, dotName: r.label } : { icon: 'folder' as const }),
-    })),
-  );
-  const pick = (i: number): void => {
-    const r = shown()[i];
-    if (r) props.onPick(r.value);
-  };
+/** A word, or while wisp is asked for it a line as long as one: nothing moves when it comes. */
+function Loaded(props: { readonly when: boolean; readonly children: JSX.Element }): JSX.Element {
   return (
-    <Dialog open={props.open} title={t('home.projects')} place="top" bare onOpenChange={(o) => !o && props.onClose()} part="chrome.projects">
-      <PaletteSheet
-        value={q()}
-        placeholder={t('home.findProject')}
-        label={t('home.projects')}
-        rows={rows()}
-        selected={sel()}
-        empty={t('home.noProject', { q: q().trim() })}
-        foot={{ navigate: t('pick.navigate'), open: t('pick.open'), close: t('pick.close') }}
-        onInput={(v) => (setQ(v), setSel(0))}
-        onKeyDown={(e) => {
-          const n = shown().length;
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault();
-            if (n) setSel((s) => (s + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);
-          } else if (e.key === 'Enter' && !e.isComposing) {
-            e.preventDefault();
-            pick(sel());
-          }
-        }}
-        onPick={pick}
-        onHover={setSel}
-        inputRef={(el) => requestAnimationFrame(() => el.focus())}
-      />
-    </Dialog>
-  );
-}
-
-/** The corner card: the task's title, what it's doing, Open in wisp, Reload when done. One long poll open at a time. */
-function CardView(props: { readonly id: string; readonly base: string; readonly api: ReturnType<typeof client>; readonly names: ReadonlyMap<string, string>; readonly color: string }): JSX.Element {
-  const [card, setCard] = createSignal<Card | undefined>();
-  const [lost, setLost] = createSignal(false);
-  const [reload, setReload] = createSignal(false);
-  const stop = new AbortController();
-  onCleanup(() => stop.abort());
-  onMount(() => {
-    void (async () => {
-      let after: string | undefined;
-      let misses = 0;
-      while (!stop.signal.aborted) {
-        try {
-          const c = await props.api.task(props.id, after, stop.signal);
-          misses = 0;
-          after = c.key;
-          setCard(c);
-          if (ended(c)) {
-            if (reload()) void frame({ t: 'reload' });
-            return;
-          }
-        } catch {
-          if (stop.signal.aborted) return;
-          misses += 1;
-          if (misses > 5) return void setLost(true);
-          await new Promise((r) => setTimeout(r, 2000 * misses));
-        }
-      }
-    })();
-  });
-  const open = (): void => void chrome.tabs.create({ url: `${props.base}/task/${encodeURIComponent(props.id)}` });
-  return (
-    <Float x={0} y={0} part="chrome.card">
-      <Stack gap="2" pad="3" surface="surface" border="line" radius="lg" shadow="2">
-        <TaskCard
-          id={props.id}
-          title={card()?.title ?? t('card.starting')}
-          sub={lost() ? t('card.lost') : (card()?.doing ?? '')}
-          color={props.color}
-          status={card() ? statusOf(card() as Card) : { label: t('card.starting'), tone: 'info' }}
-          {...((c) => c && { run: runOf(c, props.names.get(c.agent) ?? c.agent) })(card())}
-          time=""
-          timeTitle=""
-          laterLabel=""
-          doneLabel=""
-          onOpen={open}
-        />
-        <Inline gap="2" justify="between">
-          <Inline gap="2">
-            <Button size="sm" variant="secondary" onClick={open}>
-              {t('card.open')}
-            </Button>
-            <Show when={!card() || !ended(card() as Card)}>
-              <Button size="sm" variant="secondary" pressed={reload()} onClick={() => setReload(!reload())}>
-                {reload() ? t('card.reloadOn') : t('card.reload')}
-              </Button>
-            </Show>
-          </Inline>
-          <Button size="sm" variant="ghost" icon="x" onClick={() => void frame({ t: 'close' })}>
-            {t('card.close')}
-          </Button>
-        </Inline>
-      </Stack>
-    </Float>
+    <Show when={props.when} fallback={<span data-ui="bone" />}>
+      <span data-ui="cut">{props.children}</span>
+    </Show>
   );
 }

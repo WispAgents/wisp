@@ -297,6 +297,5 @@ async fn the_sign_in_page_puts_apple_first_on_an_apple_device_and_the_last_way_f
     assert_eq!(first(&text(page(windows, "")).await), "github");
     assert_eq!(first(&text(page(iphone, "github")).await), "github", "the way used last still comes first");
     let html = text(page(windows, "")).await;
-    assert!(html.contains(r#"<span class="cw">Continue with </span>Apple</span>"#), "three ways share the row");
-    assert!(html.contains("With Apple or GitHub."), "the steps name the ways, as grid.json lists them");
+    assert!(html.contains(r#"<span class="cw">Continue with </span>Apple</span>"#), "each way names itself");
 }

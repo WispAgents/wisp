@@ -2,7 +2,7 @@
 //! Getting-started checklist (#2: three steps that tick themselves, gone once done or dismissed), and what else the
 //! grid does, folded (every idea a link to the exact place, #3).
 use super::super::esc;
-use super::super::icons::{ARROW, CHECK, CLOUD, CODE, GLOBE, KEY, LAPTOP, MOON, PHONE, SHARE, STACK, TRASH};
+use super::super::icons::{ARROW, CHECK, CHEV, CODE, GLOBE, KEY, LAPTOP, MOON, PHONE, SHARE, STACK, TRASH};
 use super::super::time::ago;
 use super::{HomePage, SiteView, bare, more_menu, wisp_at, wisp_settings};
 
@@ -132,11 +132,17 @@ pub(super) fn checklist(p: &HomePage) -> String {
     let Some(next) = steps.iter().find(|s| !s.done).filter(|_| !p.start.dismissed) else { return String::new() };
     let marks: String = steps
         .iter()
-        .map(|s| format!(r#"<li class="{}">{}{}</li>"#, if s.done { "done" } else { "" }, if s.done { CHECK } else { "" }, s.title))
+        .map(|s| {
+            let (li, mark) = if s.done {
+                ("done", format!(r#"<span class="disc y">{CHECK}</span>"#))
+            } else {
+                ("", r#"<span class="disc"></span>"#.into())
+            };
+            format!(r#"<li class="{li}">{mark}{}</li>"#, s.title)
+        })
         .collect();
     format!(
-        r#"<section class="start" aria-label="Getting started"><div class="s-head"><b>Getting started · {done} of 3 done</b><div class="bar" aria-hidden="true"><i style="--p:{pct}%"></i></div><span class="s-next hide-sm">Next: {next_title}</span><a class="ghost line" href="{href}" data-step="{key}">Continue{ARROW}</a><button class="m-x" type="button" data-step="x" aria-label="Hide Getting started" title="Hide">{X}</button></div><ol class="s-steps">{marks}</ol></section>"#,
-        pct = done * 100 / 3,
+        r#"<section class="start" aria-label="Getting started"><div class="s-head"><b>Getting started · {done} of 3 done</b><a class="ghost line" href="{href}" data-step="{key}">Continue<span class="sr">. Next: {next_title}</span></a><button class="m-x" type="button" data-step="x" aria-label="Hide Getting started" title="Hide">{X}</button></div><ol class="s-steps">{marks}</ol></section>"#,
         next_title = next.title.to_lowercase(),
         href = esc(&next.href),
         key = next.key,
@@ -170,7 +176,7 @@ fn idea(i: &Idea<'_>) -> String {
 /// What else the grid does (#2): folded at the end, every idea still one click from where it happens.
 pub(super) fn ideas(p: &HomePage, host: &str) -> String {
     let rows: String = idea_list(p, host).iter().map(idea).collect();
-    format!(r#"<details class="ideas" id="ideas"><summary>{CLOUD}What else can I do?</summary><ul>{rows}</ul></details>"#)
+    format!(r#"<details class="ideas" id="ideas"><summary>What else can I do?{CHEV}</summary><ul>{rows}</ul></details>"#)
 }
 
 fn idea_list(p: &HomePage, host: &str) -> Vec<Idea<'static>> {

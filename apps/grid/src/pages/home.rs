@@ -4,7 +4,7 @@
 //! does sits folded at the end, each idea linking to the exact place in the wisp (`wisp_at`).
 
 use super::account::DeviceView;
-use super::icons::{ARROW, CLOUD, CODE, COPY, LAPTOP, MOON, PLUS};
+use super::icons::{CLOUD, CODE, COPY, LAPTOP, MOON, PLUS};
 use super::layout::{AppPage, Tab, app_page, state_label};
 use super::machines::{MachineView, add_machine_row, machines_dialog, machines_js, spec};
 use super::scripts::{COPY_JS, HOME_JS, LIVE};
@@ -177,7 +177,7 @@ fn cloud_row(p: &HomePage, hidden: &str) -> String {
         when = next.map_or_else(|| "nothing scheduled".to_owned(), |t| esc(&locale_string(t))),
     );
     format!(
-        r#"<div class="mrow" data-row="cloud"><span class="w-ic cloud">{CLOUD}</span><div class="m-tx"><b>Cloud wisp</b><small class="st"><span class="dot {cls}"></span>{label} · {line}{sched}</small></div><div class="m-acts"><a class="primary" href="/go"{wake}>Open{ARROW}</a>{more}</div></div>"#,
+        r#"<div class="mrow" data-row="cloud"><span class="w-ic">{CLOUD}</span><div class="m-tx"><b>Cloud wisp</b><small class="st"><span class="dot {cls}"></span>{label} · {line}{sched}</small></div><div class="m-acts"><a class="primary" href="/go"{wake}>Open</a>{more}</div></div>"#,
         cls = esc(st),
         wake = wake_attr(st),
         line = esc(&cloud_line(&p.instance, p.now_ms)),
@@ -195,7 +195,7 @@ fn computer_row(c: &ComputerView, hidden: &str, now: i64) -> String {
             .to_owned()
     };
     // offline, Open still goes: the computer's page waits for it and opens it once it connects (#7)
-    let (cls, title) = if c.online { ("primary", "") } else { ("ghost line", r#" title="It opens as soon as that computer connects""#) };
+    let title = if c.online { "" } else { r#" title="It opens as soon as that computer connects""# };
     let items = format!(
         r#"{copy}<form method="post" action="/computers/{id}/remove" data-confirm="Remove it?">{hidden}<button class="mi danger" title="Take it off the grid. wisp on it keeps running.">{X}<div><span>Remove</span><small>wisp on it keeps running</small></div></button></form>"#,
         copy = copy_item(&c.url, "Copy address"),
@@ -203,7 +203,7 @@ fn computer_row(c: &ComputerView, hidden: &str, now: i64) -> String {
         X = super::icons::TRASH,
     );
     format!(
-        r#"<div class="mrow" data-row="computer"><span class="w-ic">{LAPTOP}</span><div class="m-tx"><b title="{name}">{name}</b><small class="st">{status}</small></div><div class="m-acts"><a class="{cls}" href="/go?computer={id}"{title}>Open{ARROW}</a>{more}</div></div>"#,
+        r#"<div class="mrow" data-row="computer"><span class="w-ic">{LAPTOP}</span><div class="m-tx"><b title="{name}">{name}</b><small class="st">{status}</small></div><div class="m-acts"><a class="ghost line" href="/go?computer={id}"{title}>Open</a>{more}</div></div>"#,
         name = esc(&c.name),
         id = esc(&c.id),
         more = more_menu(&c.name, &items),
@@ -224,7 +224,7 @@ fn add_how(cli: &str, host: &str) -> String {
         <div class="how" id="addHow">
           <div class="how-head"><b>Add a computer of yours</b><button class="m-x" type="button" data-add-close aria-label="Close">{X}</button></div>
           <input type="radio" name="addHow" id="addCli" checked><input type="radio" name="addHow" id="addApp">
-          <div class="seg" role="presentation"><label for="addCli">{CODE}In a terminal</label><label for="addApp">{LAPTOP}With the app</label></div>
+          <div class="seg" role="presentation"><label for="addCli">In a terminal</label><label for="addApp">With the app</label></div>
           <ol class="steps p-cli">
             <li><span class="n">1</span><div><b>Run this on that computer</b><p>Node 20 or later. It starts wisp in the background if it isn’t running. Have wisp already? <code>wisp computer on</code> does the same.</p>{cli}</div></li>
             <li><span class="n">2</span><div><b>Allow it here</b><p>It prints a code and opens a page from this grid; on a server, open the link it prints in any browser, even your phone’s. Check the code matches and press <i>Allow</i>. The computer then shows up in this list, and in the phone app.</p></div></li>
@@ -268,7 +268,7 @@ pub fn home_page(cfg: &PageCfg, p: &HomePage) -> String {
     };
     let body = format!(
         r#"{flash}
-      <h1 class="h1 hi" id="hi">Hi {first}</h1>
+      <h1 class="h1" id="hi">Hi {first}</h1>
       <section class="block" aria-labelledby="mach">
         <div class="sec-row"><h2 class="sec" id="mach">Your machines <span class="n" data-live="online">{up} of {all} up</span></h2>{add}</div>
         <div class="ml" data-live="machines">{rows}</div>
