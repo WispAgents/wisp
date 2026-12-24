@@ -153,9 +153,9 @@ pub fn dress(app: rune::App<App>) -> rune::App<App> {
         .menu_item(item("Search\u{2026}", "cmd+k", App::open_find).menu("File"))
         .menu_item(item("Show or Hide the Sidebar", "cmd+b", |s, _| s.toggle_side()).menu("View"))
         .menu_item(MenuItem::separator().menu("View"))
-        .menu_item(item("Actual Size", "cmd+0", |s, _| s.larger(0)).menu("View"))
-        .menu_item(item("Zoom In", "cmd+=", |s, _| s.larger(1)).menu("View"))
-        .menu_item(item("Zoom Out", "cmd+-", |s, _| s.larger(-1)).menu("View"))
+        .menu_item(item("Actual Size", "cmd+0", |s, _| s.size_key(0)).menu("View"))
+        .menu_item(item("Zoom In", "cmd+=", |s, _| s.size_key(1)).menu("View"))
+        .menu_item(item("Zoom Out", "cmd+-", |s, _| s.size_key(-1)).menu("View"))
         .menu_item(MenuItem::separator().menu("View"))
         .menu_item(item("Enter Full Screen", "ctrl+cmd+f", |_, tx| tx.toggle_full_screen()).menu("View"))
 }

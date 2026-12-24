@@ -287,6 +287,8 @@ pub struct App {
     pub under: BTreeMap<String, (usize, bool)>,
     pub zoom: Option<String>,
     pub near: crate::near::Near,
+    /// how it's laid out, for the keys and the buttons
+    pub framed: std::cell::Cell<crate::near::Frame>,
     /// the video playing over the page: its address and its name
     pub watching: Option<(String, String)>,
     /// notes made on a page, by task, until they're sent
@@ -772,6 +774,7 @@ impl App {
             under: BTreeMap::new(),
             zoom: None,
             near: crate::near::Near::default(),
+            framed: std::cell::Cell::default(),
             watching: None,
             to_run: None,
             ran_here: BTreeMap::new(),
@@ -1171,7 +1174,7 @@ impl App {
         if self.page == Page::New {
             self.look_spare();
         }
-        let flip = self.flip_waited() | self.numbers_waited();
+        let flip = self.flip_waited() | self.numbers_waited() | self.pics.read();
         let late = self.past.gone_late(now_ms());
         self.hear(news) || far || web || old || flip || late || carded || uses
     }
