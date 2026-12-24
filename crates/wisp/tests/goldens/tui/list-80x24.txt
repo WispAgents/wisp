@@ -1,17 +1,12 @@
- wisp                                                                   3 tasks
- All projects · this computer
+  New task                                                                   n
+  Search                                                                    ^K
+  Home                                                                      go
 
- NEEDS YOU  1
- Fix the login                                                              12m
- ● claude · api
+  api
+  ✓ Fix the login                                                  claude  12m
 
- WORKING  1
-▌Add dark mode                                                               2m
-▌⠋ codex · web
-
- ▸ DONE  1
-
- ▸ ARCHIVED  1
+  web
+  ⠋ Add dark mode                                                    codex  2m
 
 
 
@@ -21,4 +16,9 @@
 
 
 
-  auto   codex · gpt-5                           ● live   ? keys  ^K go  q quit
+
+
+
+  Settled ›                                                                  1
+  Archived ›                                                                 1
+  j k move   ↵ open   n new   / find   go home   e settle   ? keys

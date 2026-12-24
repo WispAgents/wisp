@@ -13,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **`wisp tui` looks and works like the app** (ADR-0233). It opens on Home: what needs you, each question answered with a number
+  without opening its task, then what works, waits and finished. Tasks sit under their project in the sidebar, a line each. The
+  box says which agent, model and computer it goes to, and the keys that work where you are are under it. Every key you know
+  still does what it did; `g o` is Home and `L` saves a task for later. A task that runs no longer keeps the TUI drawing
+  60 times a second.
 - **Settings has a page for Secrets and one for Sandboxes.** Secrets stood at the foot of Connectors and sandboxes at the
   end of Computers. A sandbox now has its task's whole name and opens it, and the page says how many of yours are in use.
 - **A task's helpers: who needs you, then who works, then the rest, the newest first.** The Activity panel had the oldest

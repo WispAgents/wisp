@@ -18,7 +18,15 @@ pub struct Composer {
     pub attachments: Vec<String>,
     history: Vec<String>,
     walk: Option<usize>,
-    drafts: BTreeMap<String, Vec<String>>,
+    drafts: BTreeMap<String, Draft>,
+}
+
+/// What was written for one task and not sent: its text, and what its pastes and images stand for.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+struct Draft {
+    lines: Vec<String>,
+    pastes: BTreeMap<String, String>,
+    attachments: Vec<String>,
 }
 
 /// What a key did to the composer.
@@ -29,6 +37,17 @@ pub enum Edit {
     At,
     /// `/` typed in an empty box: the command menu opens
     Slash,
+}
+
+/// Two texts as one, with their images: `[image 1]` of the second is `[image 2]` after a first that has one.
+pub fn joined(first: (&str, Vec<String>), second: (&str, Vec<String>)) -> (String, Vec<String>) {
+    let (start, mut images) = first;
+    let n = images.len();
+    // from the last, or a number just given is given again
+    let text =
+        (1..=second.1.len()).rev().fold(second.0.to_owned(), |t, i| t.replace(&format!("[image {i}]"), &format!("[image {}]", i + n)));
+    images.extend(second.1);
+    (format!("{start}\n{text}"), images)
 }
 
 fn byte_at(s: &str, col: usize) -> usize {
@@ -253,18 +272,44 @@ impl Composer {
         before.rsplit_once(lead).map(|(_, w)| w.to_owned()).unwrap_or_default()
     }
 
+    /// Keeps `text` as the draft of `of`, which isn't what the box writes to now. A draft already there goes before it:
+    /// neither is lost.
+    pub fn keep_for(&mut self, of: &str, text: &str, attachments: Vec<String>) {
+        let mut draft = self.drafts.remove(of).unwrap_or_default();
+        let (text, attachments) = if draft.lines.is_empty() {
+            (text.to_owned(), attachments)
+        } else {
+            joined((&draft.lines.join("\n"), draft.attachments), (text, attachments))
+        };
+        draft.lines = text.split('\n').map(str::to_owned).collect();
+        draft.attachments = attachments;
+        self.drafts.insert(of.to_owned(), draft);
+    }
+
+    /// The draft kept for `of`, whole (its pastes put back), and its attachments; it's gone from here.
+    pub fn take_draft(&mut self, of: &str) -> Option<(String, Vec<String>)> {
+        let d = self.drafts.remove(of)?;
+        let text = d.pastes.iter().fold(d.lines.join("\n"), |t, (token, whole)| t.replace(token, whole));
+        Some((text, d.attachments))
+    }
+
     /// Switching tasks: this one's draft kept, that one's back.
     pub fn switch(&mut self, from: &str, to: &str) {
         let walk = self.walk;
         if self.is_empty() {
             self.drafts.remove(from);
         } else {
-            self.drafts.insert(from.to_owned(), self.lines.clone());
+            let draft = Draft {
+                lines: std::mem::take(&mut self.lines),
+                pastes: std::mem::take(&mut self.pastes),
+                attachments: std::mem::take(&mut self.attachments),
+            };
+            self.drafts.insert(from.to_owned(), draft);
         }
         self.clear();
         self.walk = walk;
         if let Some(d) = self.drafts.remove(to) {
-            self.lines = d;
+            (self.lines, self.pastes, self.attachments) = (d.lines, d.pastes, d.attachments);
             let last = self.lines.len() - 1;
             self.cur = (last, self.lines[last].chars().count());
         }

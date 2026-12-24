@@ -1,0 +1,48 @@
+
+  New task                       n                 Three tasks need you
+  Search                        ^K                 2 working, 1 waiting, 2 finished
+  Home                       3  go
+  Crew                          gc                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+  Automations                   ga                   Can I use your Developer ID key to sign this build?
+  My Stuff                      gs                   ● Sign the macOS build                                                                  2m
+
+  api                                                 1 Allow once   2 Don't sign
+  ✓ Fix the login              12m                 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ◆ Rate limit /login    #213  12m                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+                                                     The new image won't start. Pin the old version, or patch it?
+  grid                                               ● Migrate the box image                                                                 5h
+  ● Migrate the box image       5h
+                                                      1 Pin the old version   2 Patch the image
+  mobile                                           ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ⠋ Bump the Android app to SD… 4m                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+                                                     #213 is ready to merge
+  web                                                ◆ Rate limit /login                                                                    12m
+  ⠋ Add dark mode               2m
+                                                      1 Merge   2 Look first
+  wisp                                             ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ● Sign the macOS build        2m
+  ✓ Why is the list query slow 40m                 Working
+  ○ Ship the parser       #77  20m                 ⠋ Bump the Android app to SDK 36                                                            4m
+                                                     Building the debug app, one helper
+                                                   ⠋ Add dark mode                                                                             2m
+                                                     Starting
+
+                                                   Waiting
+                                                   ○ Ship the parser                                                                          20m
+                                                     #77 checks are running, 2 of 5 passed
+
+                                                   Finished
+                                                   ✓ Fix the login                                                                            12m
+                                                   ✓ Why is the list query slow                                                               40m
+                                                     A missing index on state: 41 ms is 3 ms.
+
+
+
+
+
+                                                   ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+                                                     What should we work on?
+
+  Settled ›                      1                   Auto   This computer   Full auto                                                   i write
+  Archived ›                     1                 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                     j k move   1 2 answer   ↵ open   n new   e settle   L for later   esc tasks   ? keys
