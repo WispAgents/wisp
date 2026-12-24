@@ -76,6 +76,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .gap(12.0)
                 .center_y()
                 .radius(theme::round(8.0))
+                .my(1.0)
                 .hover_fill(l.t.hov)
                 .child(el().size(18.0, 18.0).center().child(mark))
                 .child(text(h.title.clone()).font(theme::row()).color(l.t.ink).max_w(w * 0.6).truncate())

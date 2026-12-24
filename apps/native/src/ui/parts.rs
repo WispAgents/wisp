@@ -248,17 +248,9 @@ fn dictation(app: &App, l: &Look) -> Vec<El> {
     let mut v =
         vec![setting("dictate", "Dictate into the prompt", "Your words are heard on the computer wisp runs on, nowhere else", on, l)];
     if app.mic {
-        let mut list = vec![(String::new(), "Nobody, as you said it".to_owned())];
-        for a in app.agents.iter().filter(|a| !a.out) {
-            for (id, name) in &a.models {
-                let v = if id.is_empty() { a.id.clone() } else { format!("{}:{id}", a.id) };
-                list.push((v, format!("{}, {name}", a.name)));
-            }
-        }
-        let who = super::settings::chooses("cleans", list, &app.cleans, l, |s: &mut App, v: &str| {
-            v.clone_into(&mut s.cleans);
-            s.keep();
-        });
+        let now = crate::goes::cleaner(&app.cleans);
+        let who = super::settings::shown("set-cleans", super::picker::face_of(&now.agent, l), app.run_named(&now, crate::goes::NOBODY), l)
+            .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_for(crate::goes::Goes::Cleans, crate::state::Pop::Agent, tx));
         v.push(setting("cleaner", "Cleaned up by", "Takes out the ums and fixes names, once you stop", who, l));
     }
     v

@@ -37,6 +37,7 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
         .center_y()
         .radius(theme::round(8.0))
         .hover_group()
+        .my(1.0)
         .hover_fill(l.t.up)
         .child(
             col()
@@ -288,6 +289,7 @@ pub fn soon_line(x: Soon, l: &Look) -> El {
         .gap(12.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.up)
         .child(words)
         .children((!under).then(|| text(time).font(theme::row()).color(l.t.mut_).shrink_by(0.0)));

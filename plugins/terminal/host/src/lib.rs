@@ -435,6 +435,7 @@ impl Plugin for TerminalPlugin {
         // Design mode (ADR-0182): the agent's hold on its task's preview, and a running server shown in it
         on!(s, slot, wisp_terminal_api::AgentPreview, |r, ctx, call, a| Ok(preview::agent(&ctx, &call, &r, &a).await));
         on!(s, slot, wisp_terminal_api::PreviewAttach, |r, ctx, call, a| preview::attach(&ctx, &r, &a).await);
+        on!(s, slot, wisp_terminal_api::PreviewAnswered, |r, ctx, call, a| preview::answered(&ctx, &r, &a).await);
         s.command::<c::Apps, _, _>(|_ctx, _call, _a| async move { Ok(apps_here(std::env::consts::OS, &|k| std::env::var(k).ok())) });
         routes(s, &slot);
         let gone = slot.clone();

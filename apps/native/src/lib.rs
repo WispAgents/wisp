@@ -31,6 +31,7 @@ pub mod formula;
 #[cfg(target_arch = "wasm32")]
 mod frame;
 pub mod ghost;
+pub mod goes;
 pub mod here;
 pub mod icons;
 pub mod keeps;
@@ -242,6 +243,7 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     // a box over the page has the keyboard: a letter isn't a shortcut under it
     if s.sheet.is_some() || s.login.is_some() || s.keys_of.is_some() || s.card.is_some() {
         match &e.key {
+            Key::Escape if s.pop.is_some() => s.close_pop(),
             Key::Escape if s.sheet.is_some() => s.shut_sheet(),
             Key::Escape if s.login.is_some() => s.end_login(),
             Key::Escape if s.card == Some(ui::Card::Grid) => s.end_grid(),
@@ -302,14 +304,19 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         s.new_task(tx);
         return true;
     }
+    shown_key(s, e).unwrap_or_else(|| loose_key(s, e, typing, tx))
+}
+
+/// A film or a picture that's open has these keys.
+fn shown_key(s: &mut App, e: &KeyEvent) -> Option<bool> {
     if s.watching.is_some() && matches!(&e.key, Key::Text(t) if t == " ") {
-        return s.play_watched();
+        return Some(s.play_watched());
     }
-    if s.zoom.is_some() && matches!(e.key, Key::Left | Key::Right) {
+    if (s.zoom.is_some() || s.watching.is_some()) && matches!(e.key, Key::Left | Key::Right) {
         s.next_pic(if e.key == Key::Left { -1 } else { 1 });
-        return true;
+        return Some(true);
     }
-    loose_key(s, e, typing, tx)
+    None
 }
 
 /// Escape, over what floats above the page.
@@ -337,6 +344,12 @@ fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
                 tx.focus("prompt", false);
             }
             escape(s)
+        }
+        Key::Up | Key::Down if e.mods.alt && !typing && s.on_heading(tx.focused()).is_some() => {
+            if let Some(p) = s.on_heading(tx.focused()) {
+                s.shift_project(&p, e.key == Key::Down);
+            }
+            true
         }
         Key::Up | Key::Down if e.mods.alt && !typing && matches!(s.page, Page::Task(_)) => {
             if let Page::Task(id) = s.page.clone() {
@@ -381,6 +394,7 @@ fn escape(s: &mut App) -> bool {
         () if s.panel.file.is_some() => s.close_file(),
         () if s.panel.wide => s.panel.wide = false,
         () if s.panel.tab.is_some() => s.show(None),
+        () if s.panel.activity && s.narrow.get() => s.panel.activity = false,
         () if s.drawer => s.drawer = false,
         () if matches!(s.page, Page::Settings(_)) && !s.setting_q.text.is_empty() => s.setting_q = rune::TextEdit::new(""),
         () if s.leave_versus() => {}
@@ -482,7 +496,9 @@ fn spec() -> AppSpec<App> {
                 s.reveal = s.reveal.take().or_else(|| Some(format!("tasks/{}", s.draft_key())));
             }
             // a task you just started isn't in the list yet: it's shown once it is
-            if let Some(key) = s.reveal.take_if(|k| k.strip_prefix("tasks/").is_none_or(|id| s.tasks.rows.contains_key(id))) {
+            if let Some(key) =
+                s.reveal.take_if(|k| k.strip_prefix("tasks/").is_none_or(|id| id.starts_with("p:") || s.tasks.rows.contains_key(id)))
+            {
                 tx.scroll_into_view(key);
             }
             s.form_came(tx);

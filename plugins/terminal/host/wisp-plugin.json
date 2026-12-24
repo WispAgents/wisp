@@ -73,6 +73,11 @@
         "uiOnly": "My Stuff's Edit in Design mode; an agent attaches through wisp_preview"
       },
       {
+        "id": "terminal.preview.answered",
+        "title": "The user answered the agent's ask to look at the page: it's shown nowhere again",
+        "uiOnly": "only the user can answer an ask made to them"
+      },
+      {
         "id": "terminal.apps",
         "title": "This computer's terminal apps",
         "readOnly": true,

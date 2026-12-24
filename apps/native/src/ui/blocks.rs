@@ -110,7 +110,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
         })),
         "image" => {
             let (key, caption) = (crate::pics::file_of(id, s(b, "path")), s(b, "caption"));
-            let c = c.child(super::pics::view(app, &key, caption, wide(l), l));
+            let c = c.child(super::pics::view(app, &key, caption, wide(l), serde_json::from_value(b["size"].clone()).ok(), l));
             if caption.is_empty() { c } else { c.child(words("caption", caption, theme::small(), l.t.mut_)) }
         }
         _ => more(app, id, b, c, l),

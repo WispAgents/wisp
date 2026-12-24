@@ -5,7 +5,6 @@ use rune::{ScrollAnchor, Tx};
 use serde_json::Value;
 use wisp_view::model::s;
 
-use crate::panel::Tab;
 use crate::state::{App, Turn};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,9 +103,15 @@ pub fn called(command: &str) -> String {
 }
 
 impl App {
-    /// The list button in the header: the panel on Activity, or away.
+    /// The list button in the header: Activity beside the conversation, or away. The panel stays as it is.
     pub fn toggle_activity(&mut self) {
-        self.show(if self.panel.tab == Some(Tab::Activity) { None } else { Some(Tab::Activity) });
+        self.panel.activity = !self.panel.activity;
+        // on a phone it covers the task: a page running in an answer would go on drawing with nobody to see it
+        if self.panel.activity && self.narrow.get() {
+            self.covers.end();
+            self.end_mini();
+        }
+        self.keep();
     }
 
     /// Opens something an answer gave you; a doc is read where it was given.

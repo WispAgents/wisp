@@ -140,6 +140,8 @@ impl Bench {
     /// New task with a gradient that moves under it, by hand: beside the same page without.
     fn scene(&mut self) {
         self.rt.window_focus(true);
+        self.rt.update(|s, _| s.go(Page::New));
+        self.rt.frame(TICK);
         let again = |b: &mut Self| (0..60).map(|_| b.time(|rt| rt.update(|s, _| s.dress()))).collect();
         let took = again(self);
         self.say("New task made again", 4.0, took);
@@ -157,11 +159,6 @@ impl Bench {
             })
             .collect();
         self.say("a frame in which only the gradient moved", 2.0, took);
-        self.rt.update(|s, _| {
-            s.change.styles = Value::Null;
-            s.dress();
-        });
-        self.rt.frame(TICK);
     }
 
     fn task(&mut self) {
@@ -215,6 +212,7 @@ impl Bench {
 fn main() -> ExitCode {
     let room = std::env::var("WISP_SPEED_ROOM").ok().and_then(|x| x.parse().ok()).unwrap_or(1.0);
     let mut over = false;
+    let mut done = vec![];
     // as the app does at its start, and it's long done by the time a hand opens a task
     rune::text::prewarm_system_fonts();
     println!("{} font families here", rune::text::installed_families().len());
@@ -223,9 +221,14 @@ fn main() -> ExitCode {
         let rt = Runtime::new(App::with(Link::offline()), ui::view, size, Env::new(true, scale));
         let mut b = Bench { rt, over: false, room, size };
         b.home();
-        b.scene();
         b.task();
         b.hands();
+        done.push((name, b));
+    }
+    // last: it waits between frames, and what's timed after a wait is slower for it
+    for (name, b) in &mut done {
+        println!("{name}, with a gradient");
+        b.scene();
         over |= b.over;
     }
     if over { ExitCode::FAILURE } else { ExitCode::SUCCESS }

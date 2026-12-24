@@ -7,4 +7,8 @@ export type PreviewSuggest = {
 /**
  * bumps with each ask, so a card dismissed for one ask shows again for the next
  */
-seq: number, path?: string, note?: string, };
+seq: number, path?: string, note?: string, 
+/**
+ * the user opened it, said not now, or wrote back: no app shows this ask again, on any of their devices
+ */
+answered?: boolean, };

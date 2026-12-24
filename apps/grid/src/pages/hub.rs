@@ -3,7 +3,7 @@
 //! wrote is ever markup.
 //!
 //! What a share's content is, by kind (the JSON wisp signs and sends):
-//! - `task`: a `.wisp-task` bundle (`title`, `spec.prompt`, `report.answers[].text|blocks`, `report.files`);
+//! - `task`: a `.wisp-task` bundle, shown as its conversation (share.rs);
 //! - `setup`, `module`, `crew`, `workflow`, `agent`: `{ resources: [{kind, name, summary}], files: [{name, text}] }`;
 //! - `doc`, `report`: `{ markdown }`;
 //! - anything else: shown as its JSON.
@@ -28,11 +28,17 @@ pub struct ShareCard {
     pub source: String,
     /// who may open it: `anyone` | `people` | `teams` | `password`
     pub access: String,
+    /// the sharer's picture, when their account has one
+    pub avatar: Option<String>,
+    /// when this version was shared, for content that doesn't say when it was made
+    pub at: Option<i64>,
+    /// listed in the gallery: a search engine may keep it
+    pub published: bool,
     /// the reader is signed in to this grid, so has a cloud wisp to open it in
     pub signed_in: bool,
 }
 
-const STYLE: &str = "<style>.hub-meta{color:var(--muted,#666);font-size:13px;margin:4px 0 16px}.hub-list{list-style:none;padding:0;margin:0 0 16px}.hub-list li{padding:6px 0;border-bottom:1px solid rgba(127,127,127,.18)}.hub-pre{white-space:pre-wrap;word-break:break-word;font:13px/1.5 ui-monospace,Menlo,monospace;background:rgba(127,127,127,.08);padding:12px;border-radius:8px;overflow:auto}.hub-k{font:12px ui-monospace,Menlo,monospace;opacity:.7;margin-right:6px}.hub-open{margin:14px 0 24px}.hub-acts{display:flex;flex-wrap:wrap;gap:8px}.hub-alt{margin-top:8px;color:var(--muted,#666);font-size:12.5px}.hub-alt a{color:var(--accent)}.hub-alt code,.hub-open code{font:12px ui-monospace,Menlo,monospace}.hub-prose{white-space:pre-wrap;word-break:break-word;font:14px/1.55 var(--sans,system-ui);background:rgba(127,127,127,.06);border:1px solid rgba(127,127,127,.16);padding:12px 14px;border-radius:10px}.main h2.h2{margin:22px 0 8px;font-size:15px;font-weight:600}.hub-list code{font:13px ui-monospace,Menlo,monospace}.hub-n{font-weight:400;color:var(--muted,#666);font-size:12.5px;margin-left:4px}.hub-src{word-break:keep-all;overflow-wrap:normal}.hub-alt code{overflow-wrap:anywhere}.hub-hero{margin:10px 0 2px;font-weight:600;font-size:14.5px}.hub-sum{margin:2px 0 8px;color:var(--ink-2,#3d3d3d)}.hub-prose+.hub-hero{margin-top:14px}.hub-list li code{margin-right:6px}.hub-answer{background:rgba(127,127,127,.06);border:1px solid rgba(127,127,127,.16);padding:12px 14px;border-radius:10px}.hub-answer+.hub-answer{margin-top:10px}.hub-answer .hub-prose{background:none;border:0;padding:0;border-radius:0}.hub-answer>.hub-hero:first-child{margin-top:0}.hub-answer .hub-list{margin:6px 0 4px}.hub-answer .hub-list li:last-child{border-bottom:0}.hub-answer>:last-child{margin-bottom:0}</style>";
+const STYLE: &str = "<style>.hub-meta{color:var(--muted,#666);font-size:13px;margin:4px 0 16px}.hub-list{list-style:none;padding:0;margin:0 0 16px}.hub-list li{padding:6px 0;border-bottom:1px solid rgba(127,127,127,.18)}.hub-pre{white-space:pre-wrap;word-break:break-word;font:13px/1.5 ui-monospace,Menlo,monospace;background:rgba(127,127,127,.08);padding:12px;border-radius:8px;overflow:auto}.hub-k{font:12px ui-monospace,Menlo,monospace;opacity:.7;margin-right:6px}.hub-open{margin:14px 0 24px}.hub-acts{display:flex;flex-wrap:wrap;gap:8px}.hub-alt{margin-top:8px;color:var(--muted,#666);font-size:12.5px}.hub-alt a{color:var(--accent)}.hub-alt code,.hub-open code{font:12px ui-monospace,Menlo,monospace}.main h2.h2{margin:22px 0 8px;font-size:15px;font-weight:600}.hub-list code{font:13px ui-monospace,Menlo,monospace}.hub-n{font-weight:400;color:var(--muted,#666);font-size:12.5px;margin-left:4px}.hub-src{word-break:keep-all;overflow-wrap:normal}.hub-alt code{overflow-wrap:anywhere}.hub-list li code{margin-right:6px}</style>";
 
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or("")
@@ -65,6 +71,33 @@ fn open_in_wisp(c: &ShareCard, public_url: &str) -> String {
     )
 }
 
+/// The same ways for a shared task's "Open in wisp" menu, then what this link is: its name on the grid, its version,
+/// who may open it.
+fn ways(c: &ShareCard, public_url: &str) -> String {
+    let link = format!("{public_url}/s/{}", c.id);
+    let cloud = if c.signed_in {
+        format!(
+            r#"<a href="{}">Open in your cloud wisp</a><p class="small">It waits in New task there. Press Send to import it.</p>"#,
+            esc(&super::home::wisp_at(&format!("/?share={}", crate::http::encode_component(&link))))
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        r#"{cloud}<a href="{local}">Open in wisp on this computer</a><a href="https://trywisp.dev" target="_blank" rel="noopener">Get wisp</a><hr><p class="small">Or in a terminal: <code>wisp open {link}</code></p><p class="small">Version {v}. {who} Its name: <code>{src}</code></p>"#,
+        local = esc(&local_wisp_at(&link)),
+        link = esc(&link),
+        v = c.version,
+        who = match c.access.as_str() {
+            "people" => "Only the people named can open it.",
+            "teams" => "Only its teams can open it.",
+            "password" => "It opens with its password.",
+            _ => "Anyone with the link can open it.",
+        },
+        src = src_breaks(&esc(&c.source)),
+    )
+}
+
 /// wisp on the reader's computer, at its default address (`wisp serve`, the desktop app: 127.0.0.1:4477), with New
 /// task holding `link` (`?share=`, packages/client nav-url.ts `shareLinkOf`): pressing Send imports it.
 fn local_wisp_at(link: &str) -> String {
@@ -87,37 +120,6 @@ fn access_words(a: &str) -> &'static str {
         "password" => "with its passkey",
         _ => "anyone with the link",
     }
-}
-
-fn task_body(v: &Value) -> String {
-    let mut out = String::new();
-    let prompt = v.pointer("/spec/prompt").and_then(Value::as_str).unwrap_or_default();
-    if !prompt.is_empty() {
-        out.push_str(&format!(r#"<h2 class="h2">The ask</h2><div class="hub-prose">{}</div>"#, esc(prompt)));
-    }
-    let answers = v.pointer("/report/answers").and_then(Value::as_array).cloned().unwrap_or_default();
-    if !answers.is_empty() {
-        out.push_str(r#"<h2 class="h2">What it did</h2>"#);
-        for a in &answers {
-            out.push_str(&super::answer::answer_html(a));
-        }
-    }
-    let files: Vec<String> = v
-        .pointer("/report/files")
-        .and_then(Value::as_array)
-        .map(|f| f.iter().filter_map(|x| x.as_str().map(esc)).collect())
-        .unwrap_or_default();
-    if !files.is_empty() {
-        out.push_str(&format!(
-            r#"<h2 class="h2">Files it changed <span class="hub-n">{}</span></h2><ul class="hub-list">{}</ul>"#,
-            files.len(),
-            files.iter().map(|f| format!("<li><code>{f}</code></li>")).collect::<String>()
-        ));
-    }
-    if out.is_empty() {
-        out.push_str(r#"<p class="sub">The ask and its setup, to run on your own code.</p>"#);
-    }
-    out
 }
 
 fn setup_body(v: &Value) -> String {
@@ -145,7 +147,7 @@ fn setup_body(v: &Value) -> String {
 /// A share's page: what it is, who shared it, how to open it in wisp, and its content in plain words.
 pub fn share_page(cfg: &PageCfg, c: &ShareCard, content: &Value, viewer: Option<&PageUser>) -> String {
     let what = match c.kind.as_str() {
-        "task" => task_body(content),
+        "task" => return super::share::task_page(cfg, c, content, &ways(c, &cfg.public_url), viewer),
         "setup" | "module" | "crew" | "workflow" | "agent" => setup_body(content),
         "doc" | "report" => format!(r#"<div class="hub-pre">{}</div>"#, esc(s(content, "markdown"))),
         _ => format!(r#"<div class="hub-pre">{}</div>"#, esc(&serde_json::to_string_pretty(content).unwrap_or_default())),
@@ -180,28 +182,26 @@ pub enum Tried {
 pub fn locked_page(cfg: &PageCfg, id: &str, access: &str, tried: Tried, version: Option<i64>, viewer: Option<&PageUser>) -> String {
     let body = match access {
         "password" => format!(
-            r#"<h1 class="h1">This share has a password</h1><p class="sub">Ask whoever shared it for the password.</p>{}<form method="post" action="/s/{}{}" style="margin-top:16px;display:flex;gap:10px"><input class="input" type="password" name="password" autocomplete="off" autofocus required><button class="primary tall">Open</button></form>"#,
+            r#"<h1>This share has a password</h1><p>Ask whoever shared it for the password.</p>{}<form method="post" action="/s/{}{}"><input type="password" name="password" aria-label="Password" autocomplete="off" autofocus required><button class="go">Open</button></form>"#,
             match tried {
                 Tried::Not => "",
-                Tried::Wrong => r#"<div class="flash bad">That password isn’t right.</div>"#,
-                Tried::TooMany => r#"<div class="flash bad">Too many tries. Wait a minute and try again.</div>"#,
+                Tried::Wrong => r#"<p class="wrong" role="alert">That password isn’t right.</p>"#,
+                Tried::TooMany => r#"<p class="wrong" role="alert">Too many tries. Wait a minute and try again.</p>"#,
             },
             esc(id),
             version.map(|v| format!("?ref=v{v}")).unwrap_or_default()
         ),
-        "people" => {
-            r#"<h1 class="h1">This share is for some people only</h1><p class="sub">Sign in as one of them to open it.</p>"#.to_owned()
-        }
-        _ => r#"<h1 class="h1">This share is for a team</h1><p class="sub">Sign in as a member of that team to open it.</p>"#.to_owned(),
+        "people" => "<h1>This share is for some people only</h1><p>Sign in as one of them to open it.</p>".to_owned(),
+        _ => "<h1>This share is for a team</h1><p>Sign in as a member of that team to open it.</p>".to_owned(),
     };
-    app_page(&AppPage { narrow: true, ..AppPage::new(cfg, "A locked share", &body) }.signed(viewer))
+    super::share::plain_page(cfg, "A locked share", &body, viewer)
 }
 
 /// Revoked or expired.
 pub fn gone_page(cfg: &PageCfg, why: &str, viewer: Option<&PageUser>) -> String {
     let text = if why == "expired" { "This link has expired." } else { "Whoever shared this stopped sharing it." };
-    let body = format!(r#"<h1 class="h1">This share is gone</h1><p class="sub">{text}</p>"#);
-    app_page(&AppPage { narrow: true, ..AppPage::new(cfg, "A share that's gone", &body) }.signed(viewer))
+    let body = format!("<h1>This share is gone</h1><p>{text}</p>");
+    super::share::plain_page(cfg, "A share that’s gone", &body, viewer)
 }
 
 /// The gallery: what people published, searchable.
@@ -284,7 +284,7 @@ mod tests {
     fn a_locked_share_s_form_keeps_its_version() {
         let v2 = locked_page(&cfg(), "abc", "password", Tried::Not, Some(2), None);
         assert!(v2.contains(r#"action="/s/abc?ref=v2""#), "{v2}");
-        assert!(locked_page(&cfg(), "abc", "password", Tried::Not, None, None).contains(r#"action="/s/abc" "#));
+        assert!(locked_page(&cfg(), "abc", "password", Tried::Not, None, None).contains(r#"action="/s/abc">"#));
         let many = locked_page(&cfg(), "abc", "password", Tried::TooMany, Some(2), None);
         assert!(many.contains("Too many tries. Wait a minute and try again.") && !many.contains("isn’t right"));
         assert!(many.contains(r#"action="/s/abc?ref=v2""#));
@@ -297,9 +297,9 @@ mod tests {
         let out = share_page(&cfg(), &c, &json!({}), None);
         // signed out: wisp on this computer is the way, with where to get wisp
         let here = "http://127.0.0.1:4477/?share=http%3A%2F%2Fwisp.localhost%3A8080%2Fs%2Fabc";
-        assert!(out.contains(&format!(r#"<a class="primary tall" href="{}">Open in wisp on this computer</a>"#, esc(here))), "{out}");
+        assert!(out.contains(&format!(r#"<a href="{}">Open in wisp on this computer</a>"#, esc(here))), "{out}");
         assert!(!out.contains("wisp://"), "no wisp registers wisp://: the button did nothing");
-        assert!(out.contains("No wisp? <a href=\"https://trywisp.dev\"") && out.contains("with its passkey"));
+        assert!(out.contains("<a href=\"https://trywisp.dev\"") && out.contains("It opens with its password."));
         assert!(!out.contains("Open in your cloud wisp"));
         // signed in to the grid: the cloud wisp first, New task there filled with this link (never sent), this computer second
         c.signed_in = true;
@@ -309,8 +309,8 @@ mod tests {
             super::super::home::wisp_at(&format!("/?share={}", crate::http::encode_component("http://wisp.localhost:8080/s/abc"))),
             to
         );
-        assert!(inn.contains(&format!(r#"<a class="primary tall" href="{}">Open in your cloud wisp</a>"#, esc(to))), "{inn}");
-        assert!(inn.contains(&format!(r#"<a class="ghost line tall" href="{}">"#, esc(here))) && inn.contains("press Send to import it"));
+        assert!(inn.contains(&format!(r#"<a href="{}">Open in your cloud wisp</a>"#, esc(to))), "{inn}");
+        assert!(inn.contains(&format!(r#"<a href="{}">Open in wisp on this"#, esc(here))) && inn.contains("Press Send to import it"));
         assert!(!inn.contains("data-copy") && !inn.contains("paste the link"));
     }
 
@@ -331,12 +331,12 @@ mod tests {
             "All done.",
             "Fake claude finished",
             "No question asked.",
-            "Fixed **math**",
+            "Fixed <strong>math</strong>",
             "math.js",
             "the off-by-one",
             "Ran the tests",
             "12 pass",
-            "npm test: 12 passed, 0 failed",
+            "<span>12 passed</span> <code class=\"cmd\">npm test</code>",
             "Heads up",
             "&#60;script&#62;x",
         ] {
@@ -361,13 +361,15 @@ mod tests {
         // QA round 6 #16: never mid-word
         let c = ShareCard {
             id: "abc".into(),
-            kind: "task".into(),
+            kind: "setup".into(),
             source: "grid://qa-tester/01a1ed71d7bd751cbe6bb7f04e889d28".into(),
             ..ShareCard::default()
         };
         let page = share_page(&cfg(), &c, &json!({}), None);
         assert!(page.contains(r#"<code class="hub-src">grid://<wbr>qa-tester/<wbr>01a1ed71d7bd751cbe6bb7f04e889d28</code>"#), "{page}");
         assert!(page.contains(".hub-src{") && page.contains("word-break:keep-all"));
+        let task = share_page(&cfg(), &ShareCard { kind: "task".into(), ..c }, &json!({}), None);
+        assert!(task.contains("<code>grid://<wbr>qa-tester/<wbr>01a1ed71d7bd751cbe6bb7f04e889d28</code>"), "{task}");
     }
 
     #[test]

@@ -7,8 +7,9 @@ use wisp_view::model::s;
 use super::picker::{foot, head, lines, marked, rule, with_icon};
 use super::prompt::option;
 use super::{Look, ic, icon_button};
+use crate::goes::Goes;
 use crate::icons;
-use crate::state::App;
+use crate::state::{App, Pop};
 use crate::team::Helper;
 use crate::theme;
 
@@ -83,6 +84,7 @@ fn picked(app: &App, i: usize, h: &Helper, l: &Look) -> El {
         .gap(8.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.hov)
         .child(mark(app, h, l).ml(-1.0).mr(-1.0))
         .child(
@@ -109,17 +111,10 @@ pub fn view(app: &App, l: &Look) -> El {
     }
     rows.extend(kept(app, l));
     rows.push(head(if team.is_empty() { "It may hand parts of the work to" } else { "Add another" }, l));
-    for a in &app.agents {
-        let logo = crate::logos::of(&a.id, &l.t).unwrap_or((&icons::CREW, l.t.mut_));
-        for (m, name) in &a.models {
-            let label = if m.is_empty() { a.name.clone() } else { format!("{}, {name}", a.name) };
-            let who = Helper { agent: a.id.clone(), model: m.clone(), count: 1, ..Helper::default() };
-            rows.push(
-                with_icon(logo, option(&format!("team-{}:{m}", a.id), &label, None, false, l))
-                    .on_press(move |s: &mut App| s.add_helper(who.clone())),
-            );
-        }
-    }
+    rows.push(
+        with_icon((&icons::PLUS, l.t.mut_), option("team-agent", "An agent and its model", None, false, l))
+            .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_for(Goes::Helper, Pop::Agent, tx)),
+    );
     for m in app.crew.iter().filter(|m| !team.iter().any(|h| h.crew == s(m, "id"))) {
         let of = |k: &str| s(m, k).to_owned();
         let who = Helper {
