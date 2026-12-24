@@ -499,7 +499,6 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .w_full()
                 // each stands apart from the next: the one you're on and the one you point at never run together
                 .h(h - 2.0)
-                .my(1.0)
                 .px(12.0)
                 .gap(8.0)
                 .center_y()
@@ -527,7 +526,9 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 r = r.fill(l.t.line).hover_fill(l.t.line);
             }
             let r = super::with_menu(r, id).on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
-            if l.phone { r } else { moves(app, id, s(t, "title"), h, r, l) }
+            let r = if l.phone { r } else { moves(app, id, s(t, "title"), h - 2.0, r, l) };
+            // the list counts on every row being as tall: the space around it is inside
+            row().w_full().h(h).py(1.0).child(r)
         }
         None => el().h(h),
     }
