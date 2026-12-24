@@ -45,6 +45,15 @@ export const previewAttach = defineCommand<{ key: EntityKey; port: number; path?
   pending: 'the stage says Starting',
 });
 
+/** The agent's ask to look at the page, answered: no app of yours shows it again. */
+export const previewAnswered = defineCommand<{ key: EntityKey; seq: number }>({
+  id: 'terminal.preview.answered',
+  owner: (a) => a.key,
+  wire: (a) => ({ id: bare(a.key), seq: a.seq }),
+  optimistic: 'none',
+  pending: 'the card goes at once (seenOf)',
+});
+
 /** The notes as the task's follow-up (Send notes): the task shows it's starting at once. */
 export const followUp = defineCommand<{ id: EntityKey; text: string; turnId: EntityKey; idx: number; at: number; attachments?: readonly { id: string; name: string; mime: string; size: number }[] }>({
   id: 'runtime.followUp',

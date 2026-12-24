@@ -2069,6 +2069,30 @@ mod tests {
     }
 
     #[test]
+    fn an_ask_to_look_is_over_once_you_open_the_page_write_back_or_answer_elsewhere() {
+        let ask = |a: &mut App, seq: u64, answered: bool| {
+            let ask = json!({ "preview": { "suggest": { "seq": seq, "path": "/", "note": "Look", "answered": answered } } });
+            let t = json!({ "id": "t", "state": "review", "created_at": 1, "updated_at": seq, "ext": { "wisp.terminal": ask } });
+            a.hear(vec![News::Snapshot("list".to_owned(), vec![row("session", "t", t)])]);
+        };
+        let mut a = app(&[("t", 1)]);
+        a.go(Page::Task("t".to_owned()));
+        ask(&mut a, 1, false);
+        assert!(a.page_ask("t").is_some());
+        a.show(Some(crate::panel::Tab::Preview));
+        a.show(None);
+        assert_eq!(a.page_ask("t"), None, "you opened the page yourself");
+        ask(&mut a, 2, false);
+        assert!(a.page_ask("t").is_some());
+        a.send_on("t", "Make it smaller", None, &[]);
+        assert_eq!(a.page_ask("t"), None, "you wrote back");
+        ask(&mut a, 3, true);
+        assert_eq!(a.page_ask("t"), None, "answered on another of your devices");
+        ask(&mut a, 4, false);
+        assert!(a.page_ask("t").is_some(), "a new one is asked");
+    }
+
+    #[test]
     fn a_step_reads_its_own_turn_and_leaves_the_others_as_they_were() {
         let mut a = app(&[("t", 1)]);
         a.go(Page::Task("t".to_owned()));

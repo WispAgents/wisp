@@ -30,6 +30,10 @@ pub struct PreviewSuggest {
     pub path: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// the user opened it, said not now, or wrote back: no app shows this ask again, on any of their devices
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub answered: bool,
 }
 
 /// The task's preview as its agent (or a My Stuff app) left it, on the task's row: every page showing the preview
@@ -169,6 +173,31 @@ impl Command for PreviewAttach {
         ))
     }
     type Out = PreviewAttached;
+}
+
+/// The agent's ask to look at the page, answered (`seq`: which one, so a newer ask stays).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "terminal/")]
+pub struct PreviewAnsweredArgs {
+    pub id: String,
+    #[ts(type = "number")]
+    pub seq: u64,
+}
+
+/// `terminal.preview.answered`: the user opened the page, said not now, or wrote back.
+#[derive(Debug)]
+pub struct PreviewAnswered;
+impl Command for PreviewAnswered {
+    const ID: &'static str = "terminal.preview.answered";
+    type Args = PreviewAnsweredArgs;
+    fn args_ts() -> Option<String> {
+        Some(format!(
+            "{}{}",
+            <PreviewAnsweredArgs as ::ts_rs::TS>::docs().unwrap_or_default(),
+            <PreviewAnsweredArgs as ::ts_rs::TS>::inline(&::ts_rs::Config::default())
+        ))
+    }
+    type Out = ();
 }
 
 #[cfg(test)]
