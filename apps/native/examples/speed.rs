@@ -186,6 +186,25 @@ impl Bench {
     }
 
     fn hands(&mut self) {
+        self.keys("a key typed, to its frame");
+        // the same with the box a plugin shaped, and two buttons of plugins in it
+        self.rt.update(|s, _| {
+            s.change.styles = json!([{ "plugin": "user.a", "look": { "box": { "corners": 4, "border": { "width": 2 }, "shadow": "deep", "padding": "roomy", "lines": 3,
+                "letters": { "size": 17, "font": "serif" }, "hints": { "new": "What now?", "follow": "And then?" } } } }]);
+            s.change.drawn = (0..2).map(|n| json!({ "plugin": "user.a", "id": format!("user.a.{n}"), "place": "shell.box", "title": "Checklist", "icon": "clock", "module": "1" })).collect();
+            s.dress();
+        });
+        self.keys("the same in a plugin's box, with two buttons");
+        self.rt.update(|s, _| {
+            s.change.styles = json!([]);
+            s.change.drawn = Vec::new();
+            s.dress();
+        });
+        self.switch();
+    }
+
+    fn keys(&mut self, said: &str) {
+        self.rt.update(|s, _| s.write(""));
         self.rt.update(|_, tx| tx.focus("prompt", false));
         self.rt.frame(TICK);
         let took = (0..100)
@@ -196,7 +215,10 @@ impl Bench {
                 })
             })
             .collect();
-        self.say("a key typed, to its frame", 4.0, took);
+        self.say(said, 4.0, took);
+    }
+
+    fn switch(&mut self) {
         let took = (0..60)
             .map(|i| {
                 let to = format!("t{:05}", i % 2);

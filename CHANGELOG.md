@@ -7,14 +7,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **How wisp compares, on the site**: [Conductor alternatives](https://trywisp.dev/guides/conductor-alternatives.html), and wisp
-  next to Orca, Paradev, Paseo, T3 Code, cmux, Multica and Claude Code Projects. Each says where the other is the better pick
-  and links to where its facts come from. Their old addresses had been sending readers to the home page.
+- **The prompt box can be yours too** (ADR-0237). Ask for square corners, no shadow, one line or six, larger letters, or hints in
+  your language, and every prompt box has them. A plugin can also add its own button beside the agent and the mode: one that puts
+  your checklist in, or counts your words. Reading what you typed is a permission the card says in plain words, and works only
+  just after you press. No plugin can press Send, pick an agent or hear your keys.
 - **A plugin can draw almost anything** (ADR-0234). A look can put a gradient that moves, a picture or a shader under New task,
   every page, the sidebar, the prompt box or its button, and words stay readable on all of them. A plugin can have a section on
   New task and set its title, and can write its page, card or section in plain HTML. Nothing moves while you're in another
   window or asked for less motion. Asking for a change now tells the agent exactly what the app draws, and the check says what
   would be ignored instead of dropping it.
+- **How wisp compares, on the site**: [Conductor alternatives](https://trywisp.dev/guides/conductor-alternatives.html), and wisp
+  next to Orca, Paradev, Paseo, T3 Code, cmux, Multica and Claude Code Projects. Each says where the other is the better pick
+  and links to where its facts come from. Their old addresses had been sending readers to the home page.
 - **⌘1 to ⌘9 open the first nine tasks of the sidebar**, top to bottom, while you type too (Ctrl on Windows and Linux). Hold ⌘
   and each row shows its number where its time was. What's folded away isn't counted. In `wisp tui` it's Alt-1 to Alt-9. ⌘1
   used to open New task, which is ⌘N.

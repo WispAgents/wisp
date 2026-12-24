@@ -14,6 +14,15 @@ const BRIDGE = `(() => {
   // what's in a shadow can't be watched from outside
   Object.defineProperty(Element.prototype, 'attachShadow', { value: () => { throw new Error('not in a plugin\\'s page'); } });
   for (const k of ['setHTMLUnsafe']) for (const x of [Element, ShadowRoot]) if (x.prototype[k]) Object.defineProperty(x.prototype, k, { value: undefined });
+  // it hears keys from your press in it until you press elsewhere: a page that takes the keyboard back gives it back unheard
+  let yours = false;
+  const reach = window.focus.bind(window), took = () => { if (!yours) up({ t: 'took' }); };
+  for (const k of ['pointerdown', 'mousedown', 'touchend']) addEventListener(k, (e) => { if (e.isTrusted) yours = true; }, true);
+  for (const k of ['keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'paste']) {
+    addEventListener(k, (e) => { if (yours || !e.isTrusted) return; e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault(); took(); }, true);
+  }
+  addEventListener('blur', (e) => { if (e.target === window) yours = false; }, true);
+  addEventListener('focus', (e) => { if (e.target === window) took(); }, true);
   let n = 0, still = false, held = [];
   const waits = new Map(), handlers = new Map(), early = new Map(), root = document.documentElement;
   const up = (m) => parent.postMessage(m, '*');
@@ -30,6 +39,9 @@ const BRIDGE = `(() => {
       if (!w) return;
       waits.delete(m.id);
       if (m.ok) w[0](m.value); else w[1](new Error(String(m.error || 'refused')));
+    } else if (m.t === 'tab') {
+      yours = true;
+      reach();
     } else if (m.t === 'theme') {
       wear(m.look);
       const h = handlers.get('theme');
@@ -43,11 +55,13 @@ const BRIDGE = `(() => {
       if (h) h(m.value); else early.set(m.on, m.value);
     }
   });
+  const box = (what, text) => new Promise((ok, no) => { n += 1; waits.set(n, [ok, no]); up({ t: 'box', id: n, do: what, text }); });
   window.wisp = Object.freeze({
     call: (cmd, args) => new Promise((ok, no) => { n += 1; waits.set(n, [ok, no]); up({ t: 'call', id: n, cmd: String(cmd), args: args === undefined ? {} : args }); }),
     // what was said before it listened is said again
     on: (id, fn) => { const k = String(id); handlers.set(k, fn); if (early.has(k)) { const v = early.get(k); early.delete(k); queueMicrotask(() => fn(v)); } },
     open: (to) => up({ t: 'open', to }),
+    box: Object.freeze({ insert: (text) => box('insert', String(text)), read: () => box('read') }),
   });
   window.alert = window.confirm = window.prompt = () => {};
   addEventListener('error', (e) => up({ t: 'error', message: String(e.message || 'It failed') }));
@@ -82,11 +96,15 @@ addEventListener('message', (e) => {
     if (m.t === 'call') say({ t: 'call', id: m.id, cmd: String(m.cmd), args: m.args });
     // whether you pressed something in it is the browser's to say, not the page's
     else if (m.t === 'open') say({ t: 'open', to: m.to, pressed: !!(navigator.userActivation && navigator.userActivation.isActive) });
+    else if (m.t === 'box') say({ t: 'box', id: m.id, do: String(m.do), text: String(m.text ?? ''), pressed: !!(navigator.userActivation && navigator.userActivation.isActive) });
     else if (m.t === 'error') say({ t: 'error', message: String(m.message) });
+    else if (m.t === 'took') say({ t: 'took' });
     else if (m.t === 'wheel') say({ t: 'wheel', by: Number(m.by) });
     else if (m.t === 'up' && soon) { const all = soon; soon = null; all.forEach(post); if (look !== first) post({ t: 'theme', look }); if (still) post({ t: 'still', on: true }); }
   } catch { /* not something that can be written down */ }
 });
+// Tab goes on into it: that's yours too
+addEventListener('keydown', (e) => { if (e.isTrusted && e.key === 'Tab') { e.preventDefault(); post({ t: 'tab' }); } });
 window.stage = {
   load: (html, worn, rests) => {
     if (first) return;

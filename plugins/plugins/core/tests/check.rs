@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 use wisp_kernel::CommandInfo;
-use wisp_plugins_core::check::{check, entries};
+use wisp_plugins_core::check::{Report, check, entries};
 
 fn cmd(id: &str, permission: &str, read_only: bool) -> CommandInfo {
     CommandInfo {
@@ -224,4 +224,78 @@ fn a_scenes_files_are_looked_at_and_a_theme_for_the_older_interface_says_what_th
         &catalogue(),
     );
     assert!(r.notes.iter().any(|n| n.contains("ignores this") && n.contains("look.scenes.send")), "{}", r.text());
+}
+
+fn button(id: &str, more: &Value) -> Value {
+    let mut x =
+        json!({ "id": id, "attachTo": { "id": "shell.box", "input": "pane" }, "component": "./b.js", "icon": "list", "title": "Go" });
+    for (k, v) in more.as_object().unwrap() {
+        x[k] = v.clone();
+    }
+    x
+}
+
+fn boxed(perms: &Value, ui: &[Value], text: &str) -> Report {
+    let m = json!({ "wispPlugin": 1, "id": "user.b", "version": "1.0.0", "api": "^1", "permissions": perms, "contributes": { "ui": ui } });
+    check(&m, &files(&[("b.js", text), ("b.html", text)]), None, &catalogue())
+}
+
+#[test]
+fn a_button_in_the_box_is_held_to_what_it_asked_for_and_is_told_what_no_plugin_does() {
+    let silent = json!({ "card": false });
+    let fine = boxed(&json!([]), &[button("user.b.1", &silent)], "wisp.box.insert('x')");
+    assert!(fine.ok && fine.does.iter().any(|d| d.contains("a button in the prompt box")), "{}", fine.text());
+    let reads = boxed(&json!(["box:read"]), &[button("user.b.1", &silent)], "wisp.box.read().then(() => wisp.box.insert('x'))");
+    assert!(reads.ok && reads.notes.is_empty() && reads.does.iter().any(|d| d.contains("reads what the user typed")), "{}", reads.text());
+    for (perms, ui, text, why) in [
+        (json!([]), vec![button("user.b.1", &silent)], "wisp.box.read()", "needs \"box:read\""),
+        (json!([]), vec![button("user.b.1", &silent)], "wisp.box.send()", "Nothing sends"),
+        (json!([]), vec![button("user.b.1", &silent)], "wisp.keys(1); wisp.call('runtime.list', {})", "uses wisp.keys"),
+        (json!([]), vec![button("user.b.1", &silent)], "let a = 1;", "does nothing"),
+        (json!([]), vec![button("user.b.1", &json!({}))], "wisp.box.insert('x')", "never calls wisp.render"),
+        (
+            json!([]),
+            vec![button("user.b.1", &json!({ "attachTo": { "id": "shell.side", "input": "pane" } }))],
+            "wisp.render('x'); wisp.box.insert('x')",
+            "only a button in the prompt box",
+        ),
+        (json!([]), (1..4).map(|n| button(&format!("user.b.{n}"), &silent)).collect(), "wisp.box.insert('x')", "2 at most"),
+    ] {
+        let r = boxed(&perms, &ui, text);
+        assert!(r.problems.iter().any(|p| p.contains(why)), "{text}: {}", r.text());
+    }
+    let idle = boxed(&json!(["box:read"]), &[button("user.b.1", &silent)], "wisp.box.insert('x')");
+    assert!(idle.ok && idle.notes.iter().any(|n| n.contains("never used")), "{}", idle.text());
+    // a page of its own reaches for the same
+    let mut page = button("user.b.1", &json!({ "html": "b.html" }));
+    page.as_object_mut().unwrap().remove("component");
+    let r = boxed(&json!([]), &[page.clone()], "<script>wisp.box.read()</script>");
+    assert!(r.problems.iter().any(|p| p.contains("needs \"box:read\"")), "{}", r.text());
+    assert!(boxed(&json!([]), &[page], "<button onclick=\"wisp.box.insert('x')\">x</button>").ok);
+}
+
+#[test]
+fn the_card_says_who_reads_what_you_typed_and_who_could_pass_it_on() {
+    let say = |perms: Value, more: Value, file: &str| {
+        let mut x = button("user.b.1", &more);
+        if file == "html" {
+            x.as_object_mut().unwrap().remove("component");
+            x["html"] = json!("b.html");
+        }
+        let m =
+            json!({ "wispPlugin": 1, "id": "user.b", "version": "1.0.0", "api": "^1", "permissions": perms, "contributes": { "ui": [x] } });
+        let m = serde_json::from_value(m).unwrap();
+        wisp_plugins_core::offer::does(&m, &catalogue()).into_iter().map(|d| d.text).collect::<Vec<_>>()
+    };
+    let reads = "Reads what you've typed when you press its button";
+    assert_eq!(say(json!([]), json!({}), "js"), ["A button in every prompt box: Go"]);
+    assert_eq!(say(json!(["box:read"]), json!({}), "js"), ["A button in every prompt box: Go", reads]);
+    // the older way to write where it stands is said as well
+    assert_eq!(say(json!(["box:read"]), json!({ "attachTo": "shell.box:pane" }), "js").len(), 2);
+    let page = say(json!(["box:read"]), json!({}), "html");
+    assert!(page.contains(&reads.to_owned()) && page.last().unwrap().contains("pass on what it reads"), "{page:?}");
+    let both = say(json!(["box:read", "plugins:write"]), json!({}), "js");
+    assert!(both.contains(&reads.to_owned()) && both.last().unwrap().contains("could pass on what you've typed"), "{both:?}");
+    // everything in wisp is this too
+    assert!(say(json!(["*"]), json!({}), "js").contains(&reads.to_owned()));
 }

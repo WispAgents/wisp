@@ -205,7 +205,12 @@ fn ui(v: Option<&Value>, p: &mut Problems) {
             p.add(at, "must be {id, attachTo, …}");
             continue;
         };
-        unknown_keys(x, &["id", "attachTo", "component", "html", "at", "height", "kit", "config", "if", "priority", "title"], &at, p);
+        unknown_keys(
+            x,
+            &["id", "attachTo", "component", "html", "at", "height", "kit", "config", "if", "priority", "title", "icon", "card"],
+            &at,
+            p,
+        );
         // any id: reusing another plugin's extension id is how an override replaces it (plan §6.0.3)
         if x.get("id").and_then(Value::as_str).is_none_or(str::is_empty) {
             p.add(format!("{at}.id"), "id must be a non-empty string");
@@ -220,6 +225,7 @@ fn ui(v: Option<&Value>, p: &mut Problems) {
             p.add(&at, "an extension has a component, a page of its own (html) or a kit descriptor");
         }
         drawn_as_html(x, &at, p);
+        crate::look_box::button(x, &at, p);
         if x.get("if").is_some_and(|v| !v.is_string()) {
             p.add(format!("{at}.if"), "must be an expression string");
         }

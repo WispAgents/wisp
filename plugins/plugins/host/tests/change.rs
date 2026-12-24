@@ -578,3 +578,42 @@ async fn a_page_in_html_is_kept_and_served_with_where_it_stands() {
     assert_eq!(got[0]["html"], "<h1>Day</h1>", "what was kept");
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[tokio::test]
+async fn a_button_in_the_prompt_box_is_served_with_its_icon_and_what_it_may_read() {
+    let home = temp_dir("wisp-box");
+    let k = wisp(&home).await;
+    let ui = |id: &str, n: u8, more: Value| {
+        let mut e = json!({ "id": format!("{id}.{n}"), "attachTo": { "id": "shell.box", "input": "pane" }, "component": "./b.js", "icon": "clock", "title": "Day" });
+        e.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        e
+    };
+    let m = |id: &str, may: Value, ui: Value| json!({ "wispPlugin": 1, "id": id, "version": "1.0.0", "api": "^1", "permissions": may, "contributes": { "ui": ui } });
+    let js = [("b.js", "wisp.box.insert('x')")];
+    let day = "user.day";
+    put(
+        &home,
+        "day",
+        &m(day, json!([]), json!([ui(day, 1, json!({ "card": false })), ui(day, 2, json!({ "icon": { "path": "M4 12h16" } }))])),
+        &js,
+    );
+    keep(&k, day).await.unwrap();
+    let got = k.call(Caller::user(), "plugins.ui", json!({})).await.unwrap();
+    assert_eq!((&got[0]["icon"], &got[0]["silent"], &got[0]["reads"]), (&json!("clock"), &json!(true), &Value::Null), "{got}");
+    assert_eq!((&got[1]["icon"]["path"], &got[1]["silent"]), (&json!("M4 12h16"), &Value::Null), "{got}");
+    // one that reads says so before you keep it, and only then may it
+    let count = "user.count";
+    put(&home, "count", &m(count, json!(["box:read"]), json!([ui(count, 1, json!({}))])), &js);
+    let offer = k.call(Caller::user(), "plugins.offer", json!({ "id": count })).await.unwrap();
+    assert!(offer.to_string().contains("Reads what you've typed when you press its button"), "{offer}");
+    keep(&k, count).await.unwrap();
+    let got = k.call(Caller::user(), "plugins.ui", json!({})).await.unwrap();
+    let row = got.as_array().unwrap().iter().find(|u| u["plugin"] == count).unwrap().clone();
+    assert_eq!(row["reads"], json!(true));
+    // three in one plugin are too many, and nothing of it is kept
+    let many = "user.many";
+    put(&home, "many", &m(many, json!([]), json!([ui(many, 1, json!({})), ui(many, 2, json!({})), ui(many, 3, json!({}))])), &js);
+    let offer = k.call(Caller::user(), "plugins.offer", json!({ "id": many })).await.unwrap();
+    assert!(!offer["problems"].as_array().unwrap().is_empty(), "{offer}");
+    let _ = std::fs::remove_dir_all(&home);
+}

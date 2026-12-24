@@ -201,6 +201,10 @@
     "shell.home": {
       "words": "a section on New task, over or under its own lists",
       "drawn": true
+    },
+    "shell.box": {
+      "words": "a button in the prompt box, which opens a card over it or runs at once",
+      "drawn": true
     }
   }
 }
