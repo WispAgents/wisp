@@ -1,7 +1,7 @@
 # wisp as a native app (ADR-0226): one Rune app for the desktop, iPhone and Android, a sync client of any wisp like the
 # TUI. Its own workspace, as desktop/src-tauri is: Rune is a large, pinned git dependency the server's build never needs.
 [workspace]
-members = ["phone"]
+members = ["mac", "phone"]
 
 [package]
 name = "wisp-native"
@@ -42,6 +42,10 @@ vt100 = "0.18.1"
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))'.dependencies]
 wry = "0.57.1"
 
+# the lines AppKit needs, in a crate of their own because they're `unsafe` (ADR-0238)
+[target.'cfg(target_os = "macos")'.dependencies]
+wisp-mac = { path = "mac" }
+
 # the microphone (Dictate). On Linux a program every desktop has (PipeWire's, PulseAudio's or ALSA's own) records instead,
 # so building needs no sound headers there.
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
@@ -62,7 +66,7 @@ getrandom = { version = "0.4", features = ["wasm_js"] }
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["AbortController", "AbortSignal", "AudioBuffer", "AudioContext", "AudioDestinationNode", "AudioNode", "AudioProcessingEvent", "BaseAudioContext", "Document", "Element", "EventTarget", "Headers", "HtmlIFrameElement", "Location", "MediaDevices", "MediaQueryList", "MediaStream", "MediaStreamAudioSourceNode", "MediaStreamConstraints", "MediaStreamTrack", "MessageEvent", "Navigator", "ReadableStream", "ReadableStreamDefaultReader", "RequestCache", "RequestInit", "Response", "ScriptProcessorNode", "Storage", "Window"] }
+web-sys = { version = "0.3", features = ["AbortController", "AbortSignal", "AudioBuffer", "AudioContext", "AudioDestinationNode", "AudioNode", "AudioProcessingEvent", "BaseAudioContext", "Document", "Element", "EventTarget", "FocusEvent", "Headers", "HtmlElement", "HtmlIFrameElement", "Location", "MediaDevices", "MediaQueryList", "MediaStream", "MediaStreamAudioSourceNode", "MediaStreamConstraints", "MediaStreamTrack", "MessageEvent", "Navigator", "ReadableStream", "ReadableStreamDefaultReader", "RequestCache", "RequestInit", "Response", "ScriptProcessorNode", "Storage", "Window"] }
 web-time = "1"
 
 [lints.rust]

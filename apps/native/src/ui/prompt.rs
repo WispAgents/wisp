@@ -4,6 +4,7 @@ use rune::{El, Icon, col, el, row, text, text_input};
 use wisp_view::model::s;
 
 use super::{Look, ic, icon_button};
+use crate::box_shape::Hint;
 use crate::compose::Place;
 use crate::icons;
 use crate::scene::On;
@@ -26,6 +27,7 @@ pub fn mode_name(m: &str) -> &'static str {
 pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     // a new task's box is as wide as the page around it, whatever width answers have
     let l = &if id.is_none() { Look { col: super::COLUMN, ..*l } } else { *l };
+    let l = &Look { col: app.shape.prompt.col(l.col, l.width - l.side), ..*l };
     let t = &l.t;
     let task = id.and_then(|id| app.task(id));
     let run = id.map_or_else(|| app.pick.clone(), |id| app.run_of(id));
@@ -33,15 +35,17 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let (agent, model) = app.named(&agent_id, &run.model);
     let working = app.open.as_ref().and_then(wisp_view::model::Transcript::running).is_some_and(|t| s(&t, "status") != "held");
     let asked = app.open.as_ref().is_some_and(|o| o.ask().is_some());
+    // no name is cut: with less room it's said in fewer words, then by its mark
+    let has = box_room(app, id, l);
     let hint = match (id, asked, working) {
         (None, ..) => match &app.page {
-            Page::Crew => "Give the crew a job. @ picks who",
+            Page::Crew => "Give the crew a job. @ picks who".to_owned(),
             Page::Member(m) => return for_member(app, m, over, l),
-            Page::New if app.change.asking => "Say what wisp should look like or do",
-            Page::New => "Say it in your own words",
-            _ => "What should get done?",
+            Page::New if app.change.asking => "Say what wisp should look like or do".to_owned(),
+            Page::New => app.shape.prompt.hint(Hint::New, has).unwrap_or_else(|| "Say it in your own words".to_owned()),
+            _ => "What should get done?".to_owned(),
         },
-        (Some(id), ..) => follow_hint(asked, working, app.queues(id)),
+        (Some(id), ..) => follow_hint(app, asked, working, app.queues(id), has),
     };
     let empty = empty(app);
     let mut above = over;
@@ -56,7 +60,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     }
     above.extend(super::ways::held(app, l));
     above.extend(app.out_before(id).filter(|_| !l.tight()).map(|a| signed_out(app, a, l)));
-    let field = field(app, hint, !above.is_empty(), l);
+    let field = field(app, &hint, !above.is_empty(), l);
     let agent = if agent.is_empty() { "Agent".to_owned() } else { agent };
     let place = match (id, &app.place) {
         (Some(id), _) => app.where_is(id),
@@ -73,12 +77,12 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         |p: &str| if p.chars().count() > 30 { format!("{}…", p.chars().take(28).collect::<String>().trim_end()) } else { p.to_owned() };
     let project = if id.is_some() { String::new() } else { cut(&app.pick.project) };
     let mode = task.map_or_else(|| app.pick.mode.clone(), |t| s(t, "mode").to_owned());
-    // no name is cut: with less room it's said in fewer words, then by its mark
-    let has = box_room(app, id, l);
     let others = [mode_name(&mode)];
     let shown = if l.phone { brief } else { [whole, named].into_iter().find(|x| bar_needs(x, &others) <= has).unwrap_or(brief) };
     let mode_named = bar_needs(&shown, &others) <= has;
     let room = mode_named || bar_needs(&shown, &[]) + MARK <= has;
+    let taken = [if room { bar_needs(&shown, &[]) } else { 120.0 + MARK }, if mode_named { letters_of(others[0]) } else { MARK }];
+    let theirs = super::in_box::buttons(app, has - taken.iter().sum::<f32>(), false, l);
     let bar = row()
         .key("bar")
         .w_full()
@@ -88,6 +92,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         .child(plus(l))
         .child(picker("pick-agent", crate::logos::of(&agent_id, t).unwrap_or((&icons::CREW, t.mut_)), shown, room, Pop::Agent, l))
         .child(picker("pick-mode", (&icons::SHIELD, t.mut_), mode_name(&mode).to_owned(), mode_named, Pop::Mode, l))
+        .children(theirs)
         .child(el().grow(1.0));
     // where it's done stands over the box: a task's own page names its project, and its computer when that's another one
     let at = row().key("where").w_full().px(8.0).pb(4.0).gap(4.0).center_y();
@@ -127,7 +132,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         }
         _ => go.on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
     });
-    let dock = dock(l).children(stood(above, l)).children(at.filter(|_| !l.tight()));
+    let dock = dock(l).children(stood(app, above, l)).children(at.filter(|_| !l.tight()));
     row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, l)))
 }
 
@@ -138,7 +143,7 @@ pub fn beside_it(app: &App, id: &str, place: Option<(&dyn Fn(bool) -> El, f32)>,
     let r = row().key("where").w_full().min_w(0.0).pb(4.0).px(if place.is_none() { 0.0 } else { 8.0 }).gap(4.0).center_y();
     let t = app.task(id);
     let need = super::work::Room::of(app, id, t, l);
-    let fold = need.fold(box_room(app, Some(id), l) + 12.0 - kept, place.map_or(0.0, |p| p.1));
+    let fold = need.fold(line_room(app, Some(id), l) + 12.0 - kept, place.map_or(0.0, |p| p.1));
     // the numbers and names come first: what's left is for how it stands, whole or not at all
     let left = fold.left;
     let ship = t.map_or_default(|t| super::work::ship_chip(app, id, t, left, fold.act, l));
@@ -181,10 +186,15 @@ fn signed_out(app: &App, agent: String, l: &Look) -> El {
 }
 
 /// A mark with no name beside it.
-const MARK: f32 = 48.0;
+pub const MARK: f32 = 48.0;
 
-/// The width the line under the words has.
+/// The width the line under the words has, in a box with the room around it that the look gives it.
 fn box_room(app: &App, id: Option<&str>, l: &Look) -> f32 {
+    line_room(app, id, l) - app.shape.prompt.more()
+}
+
+/// The same over the box.
+fn line_room(app: &App, id: Option<&str>, l: &Look) -> f32 {
     let page = l.width - l.side;
     let taken = if id.is_some() { super::panel::taken(app, page, l) } else { 0.0 };
     (page - taken).min(l.col + 48.0) - 48.0 - 28.0
@@ -192,9 +202,12 @@ fn box_room(app: &App, id: Option<&str>, l: &Look) -> f32 {
 
 /// What the line needs with these names in it: each its mark and its letters, then the plus, the microphone and Send.
 #[allow(clippy::cast_precision_loss)] // a line of words
+fn letters_of(x: &str) -> f32 {
+    if x.is_empty() { 0.0 } else { x.chars().count() as f32 * 7.2 + 42.0 }
+}
+
 fn bar_needs(agent: &str, others: &[&str]) -> f32 {
-    let one = |x: &&str| if x.is_empty() { 0.0 } else { x.chars().count() as f32 * 7.2 + 42.0 };
-    std::iter::once(&agent).chain(others).map(one).sum::<f32>() + 120.0
+    std::iter::once(&agent).chain(others).map(|x| letters_of(x)).sum::<f32>() + 120.0
 }
 
 fn empty(app: &App) -> bool {
@@ -217,6 +230,8 @@ fn tab_key(l: &Look) -> El {
 
 fn field(app: &App, hint: &str, crowded: bool, l: &Look) -> Option<El> {
     let offer = app.offered_words();
+    let font = app.shape.prompt.typed();
+    let most = most(app, crowded, l);
     app.drafts.get(app.draft_key()).map(|d| {
         // an empty box says it whole; past the caret goes what's left of it. Its key follows, where there is a keyboard
         let empty = d.text.is_empty();
@@ -226,19 +241,19 @@ fn field(app: &App, hint: &str, crowded: bool, l: &Look) -> Option<El> {
             let over = row().key("offer").absolute(0.0, 0.0).w_full().inert();
             let over = if empty {
                 // the box writes these words itself: here they only hold the key's place after them
-                over.child(text(left).font(theme::body()).color(l.t.ink.alpha(0.0)).a11y_hidden().shrink().min_w(0.0))
+                over.child(text(left).font(font).color(l.t.ink.alpha(0.0)).a11y_hidden().shrink().min_w(0.0))
             } else {
-                over.child(text(d.text.clone()).font(theme::body()).color(l.t.ink.alpha(0.0)).nowrap())
-                    .child(text(left).font(theme::body()).color(l.t.mut_).nowrap().truncate().shrink())
+                over.child(text(d.text.clone()).font(font).color(l.t.ink.alpha(0.0)).nowrap())
+                    .child(text(left).font(font).color(l.t.mut_).nowrap().truncate().shrink())
             };
             over.children((!l.finger).then(|| tab_key(l)))
         });
         let room = if empty && rest.is_some() && !l.finger { TAB_KEY } else { 0.0 };
         super::tall(
             "prompt-box",
-            most(crowded, l),
+            most,
             el().w_full().children(rest).child(
-                text_input(d, theme::body())
+                text_input(d, font)
                     .key("prompt")
                     .spellcheck(app.spells)
                     .label(hint.clone())
@@ -247,7 +262,7 @@ fn field(app: &App, hint: &str, crowded: bool, l: &Look) -> Option<El> {
                     .w_full()
                     .pr(room)
                     .wrap()
-                    .min_h(24.0)
+                    .min_h(app.shape.prompt.least().min(most))
                     .on_edit_opt(|s: &mut App| s.draft())
                     .on_input_change(|s: &mut App, _: &mut rune::Tx| s.suggest())
                     .on_input_paste(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| s.pasted(c))
@@ -372,18 +387,19 @@ fn send_button(app: &App, stop: bool, empty: bool, l: &Look) -> El {
 }
 
 /// How tall your words get before they scroll: on a phone held sideways, what the keyboard and the bars leave.
-fn most(crowded: bool, l: &Look) -> f32 {
+fn most(app: &App, crowded: bool, l: &Look) -> f32 {
+    let more = app.shape.prompt.more();
     // something stands over the box, a card or what waits its turn: it needs room as well
     if crowded && l.finger {
-        return (l.free() - 350.0).clamp(if l.tight() { 46.0 } else { 92.0 }, 200.0).min(most(false, l));
+        return (l.free() - 350.0 - more).clamp(if l.tight() { 46.0 } else { 92.0 }, 200.0).min(most(app, false, l));
     }
     let under = if l.phone { l.bottom } else { 0.0 };
-    (l.height - l.top - under - if l.tight() { 74.0 } else { 160.0 }).clamp(46.0, 200.0)
+    (l.height - l.top - under - more - if l.tight() { 74.0 } else { 160.0 }).clamp(46.0, 200.0)
 }
 
 /// What stands over the box. On a phone it gets what the page's bar and the box leave, and scrolls in that: Send stays
 /// in sight whatever comes, and however long your words are.
-fn stood(above: Vec<El>, l: &Look) -> Option<El> {
+fn stood(app: &App, above: Vec<El>, l: &Look) -> Option<El> {
     if above.is_empty() {
         return None;
     }
@@ -392,8 +408,8 @@ fn stood(above: Vec<El>, l: &Look) -> Option<El> {
         return Some(c);
     }
     // the bar, the line over the box, and the box around its words
-    let kept = if l.tight() { 0.0 } else { super::BAR + 44.0 } + 80.0;
-    let room = (l.free() - kept - most(true, l)).max(0.0);
+    let kept = if l.tight() { 0.0 } else { super::BAR + 44.0 } + 80.0 + app.shape.prompt.more();
+    let room = (l.free() - kept - most(app, true, l)).max(0.0);
     Some(c.max_h(room).scroll(rune::ScrollSpec::default()))
 }
 
@@ -422,21 +438,17 @@ fn changing(l: &Look) -> El {
         .on_press(App::ask_task)
 }
 
-/// What every box you write in looks like.
+/// What every box you write in looks like, as the look that's worn has it.
 fn shell(app: &App, key: &'static str, l: &Look) -> El {
-    let t = &l.t;
-    col()
-        .key(key)
-        .w_full()
-        .pt(12.0)
-        .pb(8.0)
-        .px(8.0)
-        .gap(4.0)
-        .radius(theme::round(16.0))
-        .fill(t.up)
-        .border(1.0, t.line)
-        .shadow(6.0, 24.0, t.shade)
-        .children(app.scenes.under(On::Box, t.dark, theme::round(16.0)))
+    let (t, b) = (&l.t, &app.shape.prompt);
+    let (round, (thick, line)) = (b.round(), b.line(t));
+    let c = col().key(key).w_full().pt(b.pad + 4.0).pb(b.pad).px(b.pad).gap(4.0).radius(round).fill(t.up);
+    let c = if thick > 0.0 { c.border(thick, line) } else { c };
+    let c = match b.shadow() {
+        Some((down, out)) => c.shadow(down, out, t.shade),
+        None => c,
+    };
+    c.children(app.scenes.under(On::Box, t.dark, round))
 }
 
 /// The box itself: what you type, what goes with it, and the bar.
@@ -445,6 +457,8 @@ fn inside(app: &App, field: Option<El>, bar: El, l: &Look) -> El {
         .children(field.map(|f| row().w_full().px(8.0).child(f)))
         .children(with_it(app, l).into_iter().map(|x| row().w_full().px(8.0).child(x)))
         .child(bar)
+        // a button with no card runs its code in here, where there's nothing to see
+        .children(app.pieces.iter().filter(|p| p.silent()).map(super::piece::hidden))
 }
 
 /// The box of a task beside another: the same one, narrower. What's picked in it is for that task.
@@ -454,26 +468,29 @@ pub fn small(app: &App, id: &str, l: &Look) -> El {
     let (t, empty) = (&l.t, d.text.trim().is_empty());
     let o = app.open_of(id);
     let (working, asked) = (o.is_some_and(|o| o.running().is_some()), o.is_some_and(|o| o.ask().is_some()));
-    let hint = follow_hint(asked, working, app.queues(id));
-    let words = text_input(d, theme::body())
+    // the panel is as wide as you pull it: with less room each is said by its mark
+    let has = l.width - l.side - 48.0 - app.shape.prompt.more();
+    let hint = follow_hint(app, asked, working, app.queues(id), has);
+    let words = text_input(d, app.shape.prompt.typed())
         .key("side-prompt")
         .spellcheck(app.spells)
-        .label(hint)
+        .label(hint.clone())
         .placeholder(hint, t.mut_)
         .color(t.ink)
         .grow(1.0)
         .min_w(0.0)
         .wrap()
-        .min_h(24.0)
+        .min_h(app.shape.prompt.least().min(160.0))
         .on_edit_opt(move |s: &mut App| s.drafts.get_mut(&of))
         .on_submit(|s: &mut App, _: &mut rune::Tx| s.send_beside());
     let run = app.run_of(id);
     let (agent, model) = app.named(&run.agent, &run.model);
     let mode = mode_name(app.task(id).map_or("", |t| s(t, "mode")));
-    // the panel is as wide as you pull it: with less room each is said by its mark
-    let has = l.width - l.side - 48.0;
     let named = if model.is_empty() { agent } else { model };
     let (model_named, mode_named) = (bar_needs(&named, &[]) + MARK <= has, bar_needs(&named, &[mode]) <= has);
+    let taken = [if model_named { bar_needs(&named, &[]) } else { 120.0 + MARK }, if mode_named { letters_of(mode) } else { MARK }];
+    // no + and no microphone in this one
+    let theirs = super::in_box::buttons(app, has + 72.0 - taken.iter().sum::<f32>(), true, l);
     let logo = crate::logos::of(&run.agent, t).unwrap_or((&icons::CREW, t.mut_));
     let open = |pop: Pop| move |s: &mut App, tx: &mut rune::Tx| s.open_for(crate::goes::Goes::Side, pop, tx);
     let bar = row()
@@ -484,6 +501,11 @@ pub fn small(app: &App, id: &str, l: &Look) -> El {
         .center_y()
         .child(picker("side-agent", logo, named, model_named, Pop::Agent, l).on_press(open(Pop::Agent)))
         .child(picker("side-mode", (&icons::SHIELD, t.mut_), mode.to_owned(), mode_named, Pop::Mode, l).on_press(open(Pop::Mode)))
+        .children(theirs)
+        .children(
+            super::in_box::more(app, true)
+                .then(|| icon_button("side-plus", &icons::PLUS, "More for this box", l).on_press(open(Pop::Plus))),
+        )
         .child(el().grow(1.0))
         .child(
             send_button(app, working && empty, empty, l)
@@ -495,14 +517,24 @@ pub fn small(app: &App, id: &str, l: &Look) -> El {
     col().w_full().children(how).child(shell(app, "side-box", l).child(row().w_full().px(8.0).child(field)).child(bar))
 }
 
-/// What a box says before you write in it, on a task that's there already.
-fn follow_hint(asked: bool, working: bool, queues: bool) -> &'static str {
-    match (asked, working) {
+/// What a box says before you write in it, on a task that's there already. An agent that asks something is answered: no
+/// look has other words for that.
+fn follow_hint(app: &App, asked: bool, working: bool, queues: bool, room: f32) -> String {
+    let at = match (working, queues) {
+        (true, true) => Hint::Queue,
+        (true, false) => Hint::Working,
+        _ => Hint::Follow,
+    };
+    if let Some(own) = app.shape.prompt.hint(at, room).filter(|_| !asked) {
+        return own;
+    }
+    let own = match (asked, working) {
         (true, _) => "Answer in your own words",
         (_, true) if queues => "Add something for when it finishes this",
         (_, true) => "Say something, it reads it now",
         _ => "Follow up",
-    }
+    };
+    own.to_owned()
 }
 
 fn plus(l: &Look) -> El {
@@ -519,19 +551,28 @@ fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
         row().h(32.0).px(8.0).gap(8.0).center_y().child(ic(i.0, 16.0, i.1)).child(text(w).font(theme::row()).color(l.t.mut_).truncate())
     };
     let logo = crate::logos::of(s(m, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
+    let (whom, mode) = (if model.is_empty() { agent } else { format!("{agent}, {model}") }, mode_name(s(m, "mode")));
+    let theirs = super::in_box::buttons(app, box_room(app, None, l) - bar_needs(&whom, &[mode]), false, l);
+    // with no room for a plugin's button the + that has it stands where the paper clip does, and has the files too
+    let attach = if super::in_box::more(app, false) {
+        icon_button("plus", &icons::PLUS, "Add files, and more", l).on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Plus, tx))
+    } else {
+        icon_button("attach", &icons::CLIP, "Attach files", l).on_press(|_: &mut App, tx: &mut rune::Tx| pick_files(tx))
+    };
     let bar = row()
         .key("bar")
         .w_full()
         .h(32.0)
         .gap(4.0)
         .center_y()
-        .child(icon_button("attach", &icons::CLIP, "Attach files", l).on_press(|_: &mut App, tx: &mut rune::Tx| pick_files(tx)))
-        .child(fixed(logo, if model.is_empty() { agent } else { format!("{agent}, {model}") }))
-        .child(fixed((&icons::SHIELD, l.t.mut_), mode_name(s(m, "mode")).to_owned()))
+        .child(attach)
+        .child(fixed(logo, whom))
+        .child(fixed((&icons::SHIELD, l.t.mut_), mode.to_owned()))
+        .children(theirs)
         .child(el().grow(1.0))
         .children(voice(app, l))
         .child(send_button(app, false, empty(app), l).on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)));
-    row().key("dock").w_full().justify_center().child(dock(l).children(stood(over, l)).children(on_way(app, l)).child(inside(
+    row().key("dock").w_full().justify_center().child(dock(l).children(stood(app, over, l)).children(on_way(app, l)).child(inside(
         app,
         Some(field),
         bar,

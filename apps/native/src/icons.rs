@@ -9,7 +9,14 @@ macro_rules! line {
             view: 24.0,
             body: concat!(r#"<path d=""#, $d, r#"" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#),
         };
-    )*};
+    )*
+        /// One by its name, as a plugin says it: `clock`.
+        #[must_use]
+        pub fn named(name: &str) -> Option<&'static Icon> {
+            let all: &[(&str, &'static Icon)] = &[$((stringify!($name), &$name)),*];
+            all.iter().find(|i| i.0.eq_ignore_ascii_case(name)).map(|i| i.1)
+        }
+    };
 }
 
 line! {
@@ -103,4 +110,17 @@ pub static STARRED: Icon = Icon {
 pub fn mark() -> &'static Icon {
     static MARK: std::sync::LazyLock<Icon> = std::sync::LazyLock::new(|| Icon::svg("wisp-mark", include_str!("../assets/mark.svg")));
     &MARK
+}
+
+#[cfg(test)]
+mod tests {
+    /// The names a plugin's button may give (the kernel's box-icons.json) are icons the app has.
+    #[test]
+    fn every_icon_a_plugin_may_name_is_here() {
+        let all: Vec<String> = serde_json::from_str(include_str!("../../../crates/wisp-kernel/src/box-icons.json")).unwrap_or_default();
+        assert!(all.len() > 40);
+        for name in &all {
+            assert!(super::named(name).is_some(), "{name}");
+        }
+    }
 }

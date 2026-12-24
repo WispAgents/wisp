@@ -9,6 +9,8 @@ pub mod autos;
 pub mod ax;
 pub mod bar;
 pub mod beside;
+pub mod box_piece;
+pub mod box_shape;
 pub mod boxes;
 pub mod change;
 pub mod clock;
@@ -381,6 +383,11 @@ fn escape(s: &mut App) -> bool {
         () if s.watching.is_some() => s.end_watching(),
         () if s.zoom.is_some() => s.zoom = None,
         () if s.pop.is_some() => s.close_pop(),
+        () if s.change.open.is_some() => {
+            s.pieces.clear();
+            s.change.open = None;
+            s.home_pieces();
+        }
         () if !s.lens.offers.is_empty() => s.no_offers(),
         () if s.voice.is_some() => s.dictate(),
         () if s.back.is_some() => s.back = None,

@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **A blog on the site**, starting with [what git worktrees don't isolate](https://trywisp.dev/blog/what-git-worktrees-dont-isolate.html)
   between coding agents: ports, databases, `git stash`, and a clean merge that was wrong. With commands to try.
+- **The prompt box can be yours too** (ADR-0237). Ask for square corners, no shadow, one line or six, larger letters, or hints in
+  your language, and every prompt box has them. A plugin can also add its own button beside the agent and the mode: one that puts
+  your checklist in, or counts your words. Reading what you typed is a permission the card says in plain words, and works only
+  just after you press. No plugin can press Send, pick an agent or hear your keys.
 - **A plugin can draw almost anything** (ADR-0234). A look can put a gradient that moves, a picture or a shader under New task,
   every page, the sidebar, the prompt box or its button, and words stay readable on all of them. A plugin can have a section on
   New task and set its title, and can write its page, card or section in plain HTML. Nothing moves while you're in another
@@ -93,6 +97,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A menu no longer vanishes as it opens beside a second display.** With wisp against the edge between two screens on a Mac, a
+  pull request's ⋯ menu (*Open on GitHub*) was gone at once: macOS moved it off the screen. Every menu is now wide enough to stay
+  (ADR-0238).
 - **Signing in to wisp Cloud from the sidebar says so when it's done.** The dialog went on waiting until you closed it, though
   you were signed in. The sidebar also follows your account after you change page.
 - A task that works with no step to show yet says *Thinking*. It said "Reading your message", long after it had read it.

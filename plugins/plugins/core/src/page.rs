@@ -46,7 +46,7 @@ pub fn problems(text: &str) -> Vec<String> {
     out.extend(BLOCKED.iter().filter(|(re, _)| re.is_match(text)).map(|(_, why)| (*why).to_owned()));
     for name in NAMES.as_ref().into_iter().flat_map(|re| re.captures_iter(text)).filter_map(|c| c.get(1)).map(|m| m.as_str()) {
         let line = format!("uses wisp.{name}: an html page's wisp has only wisp.{}", API.join(", wisp."));
-        if !API.contains(&name) && name != "render" && !out.contains(&line) {
+        if !API.contains(&name) && !["render", "box"].contains(&name) && !out.contains(&line) {
             out.push(line);
         }
     }

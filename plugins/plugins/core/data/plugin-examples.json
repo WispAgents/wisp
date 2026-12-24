@@ -319,5 +319,82 @@
     "files": {
       "page.html": "<!doctype html>\n<style>\n  body { margin: 0; font: 14px var(--sans); color: var(--ink); }\n  p { margin: 0 0 8px; color: var(--muted); }\n  .bar { display: flex; gap: 2px; height: 10px; }\n  .bar i { border-radius: 2px; background: var(--accent); transition: flex 0.4s; }\n</style>\n<p id=\"say\">Reading your tasks…</p>\n<div class=\"bar\" id=\"bar\"></div>\n<script>\n  const show = async () => {\n    const rows = await wisp.call('runtime.list', {});\n    const count = {};\n    for (const t of rows) count[t.status] = (count[t.status] || 0) + 1;\n    say.textContent = Object.entries(count).map(([k, n]) => `${n} ${k}`).join(', ') || 'No tasks yet.';\n    bar.replaceChildren(...Object.values(count).map((n) => {\n      const i = document.createElement('i');\n      i.style.flex = n;\n      return i;\n    }));\n  };\n  show().catch((e) => { say.textContent = e.message; });\n</script>\n"
     }
+  },
+  {
+    "ask": "A prompt box with one line, square corners and no shadow, that speaks Spanish",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.slim",
+      "name": "Slim",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "A slim prompt box, in Spanish.",
+      "permissions": [],
+      "contributes": {
+        "look": {
+          "box": {
+            "corners": 0,
+            "border": {
+              "width": 1,
+              "light": "text",
+              "dark": "quiet"
+            },
+            "shadow": "none",
+            "padding": "tight",
+            "lines": 1,
+            "hints": {
+              "new": "¿Qué hacemos?",
+              "follow": "¿Algo más?",
+              "working": "Dilo, lo lee ahora",
+              "queue": "Para cuando termine"
+            }
+          }
+        }
+      }
+    },
+    "files": {}
+  },
+  {
+    "ask": "A button that puts my checklist in the prompt box, and one that counts my words",
+    "manifest": {
+      "wispPlugin": 1,
+      "id": "user.helpers",
+      "name": "Box helpers",
+      "version": "1.0.0",
+      "api": "^1",
+      "description": "A checklist to start from, and how long your prompt is.",
+      "permissions": [
+        "box:read"
+      ],
+      "contributes": {
+        "ui": [
+          {
+            "id": "user.helpers.list",
+            "attachTo": {
+              "id": "shell.box",
+              "input": "pane"
+            },
+            "component": "./box.js",
+            "icon": "settled",
+            "title": "Checklist",
+            "card": false
+          },
+          {
+            "id": "user.helpers.count",
+            "attachTo": {
+              "id": "shell.box",
+              "input": "pane"
+            },
+            "component": "./count.js",
+            "icon": "lines",
+            "title": "Count words"
+          }
+        ]
+      }
+    },
+    "files": {
+      "box.js": "// no card: the press runs this, and the words go where the cursor is\nwisp.box.insert('Before you say it is finished:\\n- the tests pass\\n- the docs say it\\n- nothing else changed\\n');\n",
+      "count.js": "const say = (text, sub) => wisp.render({ c: 'Stack', p: { gap: '1' }, k: [\n  { c: 'Text', p: { weight: 'semibold' }, k: [text] },\n  { c: 'Text', p: { tone: 'muted', size: 'sm' }, k: [sub] },\n  { c: 'Button', p: { label: 'Count again' }, on: 'again' },\n] });\n// reading works only just after a press: the button's own, then Count again\nconst count = () => wisp.box.read().then(({ text, files }) => {\n  const n = text.split(/\\s+/).filter(Boolean).length;\n  say(`${n} ${n === 1 ? 'word' : 'words'}`, `${text.length} characters, ${files.length} ${files.length === 1 ? 'file' : 'files'} with it`);\n}, (e) => say('Not counted', e.message));\nwisp.on('again', count);\ncount();\n"
+    }
   }
 ]

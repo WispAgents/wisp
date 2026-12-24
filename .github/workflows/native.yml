@@ -50,6 +50,9 @@ jobs:
       # every page read aloud and pressed, without a window
       - if: runner.os == 'macOS'
         run: cargo test -p wisp-native --test aloud --locked
+      # a menu that opens is wide enough to stay on its screen (ADR-0238)
+      - if: runner.os == 'macOS'
+        run: cargo test -p wisp-mac --locked
 
   # The budgets of ADR-0226 and ADR-0229: the app's own work to a frame, a desktop window's and a phone's, without a GPU.
   # A shared runner's clock is noisy, so each has three times its room here.

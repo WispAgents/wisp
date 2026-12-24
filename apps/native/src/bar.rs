@@ -142,6 +142,8 @@ pub fn dress(app: rune::App<App>) -> rune::App<App> {
     if !cfg!(target_os = "macos") {
         return app;
     }
+    #[cfg(target_os = "macos")]
+    wisp_mac::widen_menus();
     if !part_of_another() {
         app = app.keep_running();
     }

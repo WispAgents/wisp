@@ -30,18 +30,21 @@ pub fn own(p: &Piece, high: Option<f32>, l: &Look) -> El {
     c.child(words("piece-wrong", format!("Something in it stopped: {}", p.wrong), theme::small(), l.t.bad).selectable(true))
 }
 
+/// Where its code runs, with nothing to see.
+pub fn hidden(p: &Piece) -> El {
+    el().key("piece-page").absolute(0.0, 0.0).size(1.0, 1.0).native_view(&p.web.slot).on_layout(|s: &mut App, _: [f32; 4]| {
+        if let Some(w) = &s.waker {
+            w();
+        }
+    })
+}
+
 pub fn view(app: &App, p: &Piece, l: &Look) -> El {
     if p.html.is_some() {
         return own(p, Some(p.tall), l);
     }
     let c = col().key(format!("piece-{}", p.id)).w_full().pt(4.0).pb(12.0).gap(8.0);
-    // its code runs in here, where there's nothing to see
-    let c =
-        c.child(el().key("piece-page").absolute(0.0, 0.0).size(1.0, 1.0).native_view(&p.web.slot).on_layout(|s: &mut App, _: [f32; 4]| {
-            if let Some(w) = &s.waker {
-                w();
-            }
-        }));
+    let c = c.child(hidden(p));
     if !p.wrong.is_empty() {
         return c.child(words("piece-wrong", format!("What it shows stopped: {}", p.wrong), theme::row(), l.t.bad).selectable(true));
     }

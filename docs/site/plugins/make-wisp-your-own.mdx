@@ -88,6 +88,9 @@ It can also draw: "a slow gradient on New task", "this picture behind every page
 Words stay readable whatever is under them, and nothing moves while you're in another window or have asked your computer for
 less motion.
 
+The prompt box is yours too: "one line, square corners, no shadow", "larger letters when I type", "hints in Spanish", "a button
+that puts my checklist in". A plugin's buttons stand beside the agent and the mode, or in the **+** menu when there's little room.
+
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
 Type `/wisp` and your words in any prompt box, or press <kbd>⌘K</kbd> and pick **Change wisp**.
@@ -116,9 +119,9 @@ The task ends with a card. It says what the change does, read from the plugin it
   itself: run it again after you change the manifest.
 
 What it can change: colours for light and dark, the letters, how tall rows are, how round corners are, and which places
-the sidebar shows and in what order. It can also add a page to the sidebar, a button to every task, a page in Settings, and a
-block agents can show in their answers. A page or a button of a plugin doesn't run in the Android app yet; everything else
-does.
+the sidebar shows and in what order. It can also add a page to the sidebar, a button to every task or to the prompt box,
+a page in Settings, and a block agents can show in their answers. A page or a button of a plugin doesn't run in the
+Android app yet; everything else does.
 
 The agent gets four extra tools for it: `wisp_plugins` (what you have), `wisp_plugin_schema` (the whole reference, with
 examples), `wisp_plugin_data` (a sample of real data, so it reads the right fields) and `wisp_plugin_check` (the same check
@@ -132,7 +135,7 @@ A plugin is a folder with a `wisp-plugin.json`:
 | --- | --- | --- |
 | Declarative | the manifest only | settings, a theme, commands it calls on events |
 | A look | the manifest, and maybe a picture or a shader | colours, spacing, a gradient, a picture or a moving scene under New task, every page, the sidebar or the prompt box |
-| With UI | the manifest and a `ui.js` or an `.html` page | a section on New task, a page in the sidebar, a button on every task, a Settings page, a card in an answer |
+| With UI | the manifest and a `ui.js` or an `.html` page | a section on New task, a page in the sidebar, a button on every task or in the prompt box, a Settings page, a card in an answer |
 | Exec | the manifest and a program in any language | new commands, reacting to events, talking to other tools |
 
 [Your first plugin](../first-plugin/) builds an exec plugin step by step.
@@ -180,5 +183,8 @@ it in.
 - An untrusted plugin runs fenced in: no network, no storage. It draws with Wisp Agents' components, or in a closed frame of
   its own. One that draws its own page and reads something says on its card that a dishonest one could pass it on.
 - A shader is drawn only once you trust its plugin. Gradients and pictures need no trust.
+- A plugin's button in the prompt box can put words where your cursor is, and Undo takes them out. Reading what you typed needs
+  the `box:read` permission, which its card says, and works only for a few seconds after you press it.
+- No plugin can press Send, pick an agent or a mode, or hear what you type as you type it.
 - A plugin talks to the rest of Wisp Agents only through public commands and events, so the built-ins it uses can change
   inside without breaking it.
