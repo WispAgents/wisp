@@ -1,48 +1,48 @@
- wisp                     3 tasks │ Crew  2                     n new member  a give a job  c check in  w wake  p pause  u resume  x remove  r reload  Esc back
- All projects · this computer     │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                  │
- NEEDS YOU  1                     │  NAME                ROLE                    RUNNING   JOBS    MACHINE
- Fix the login                12m │ ▌Ada                 reviewer                1         4
- ● claude · api                   │  Lin                 docs                    0         2       box
-                                  │
- WORKING  1                       │
-▌Add dark mode                 2m │
-▌⠋ codex · web                    │
-                                  │
- ▸ DONE  1                        │
-                                  │
- ▸ ARCHIVED  1                    │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                  │ id: m1
-                                  │ jobs: 4
-                                  │ name: Ada
-                                  │ role: reviewer
-                                  │ running: 1
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │ ╭ Follow-up · queued while it runs ───────────────────────────────────────────────────────────────────────────────────────╮
-                                  │ │ i write  ? keys                                                                                                         │
-                                  │ ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  auto   codex · gpt-5                                                                                                           ● live   ? keys  ^K go  q quit
+
+  New task                       n    Crew  2          n new member   a give a job   c check in   w wake   p pause   u resume   x remove   r reload   Esc back
+  Search                        ^K
+  Home                          go     Name                Role                    Running   Jobs    Machine
+  Crew                          gc    ▌Ada                 reviewer                1         4
+  Automations                   ga     Lin                 docs                    0         2       box
+  My Stuff                      gs
+
+  api
+  ✓ Fix the login              12m
+
+  web
+  ⠋ Add dark mode               2m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                      ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                                      id: m1
+                                      jobs: 4
+                                      name: Ada
+                                      role: reviewer
+                                      running: 1
+
+
+
+
+
+
+
+
+
+                                                   ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+                                                     Add something for when it finishes this
+
+  Settled ›                      1                   codex gpt-5   This computer   Full auto                                            i write
+  Archived ›                     1                 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                     j k move   esc back   ^K search   ? keys

@@ -11,13 +11,16 @@
 pub mod app;
 pub mod commands;
 pub mod composer;
+mod dock;
 pub mod draw;
 mod feed_draw;
 pub mod follow;
+pub mod home;
 pub mod keys;
 pub mod mention;
 pub use wisp_view::{model, sections};
 pub mod palette;
+mod rail;
 pub mod sandbox;
 pub mod thread;
 pub mod views;
@@ -344,6 +347,8 @@ async fn first_list(c: &Client, cwd: &str) -> Result<(App, Conn, Conn, Vec<Effec
     let mut app = App::new(views::registry(), th, cwd);
     // `--on box`: the TUI starts there (named as typed until `machines.list` says its name)
     app.machine = c.on().map(|m| (m.to_owned(), m.to_owned()));
+    // on Home, as the app opens: what needs you before anything else
+    (app.screen, app.focus) = (Some(app::HOME.to_owned()), app::Zone::Task);
     let (mut list, mut config) = streams(c);
     fold_list(&mut app, list.start().await?);
     let mut fx = moved_to(&mut app, &mut list, &mut config, false).await;
@@ -385,7 +390,7 @@ pub async fn run(c: &Client, cwd: &str) -> Result<i32> {
                 }
                 // a command on a task (its `id`) goes to the machine the task runs on
                 Effect::Cmd { id, args, then } => {
-                    let to = client_for(&c, &followers, &app, args.get("id").and_then(Value::as_str));
+                    let to = client_for(&c, &followers, &app, task_of(&args));
                     spawn_cmd(to, id, args, then, done_tx.clone());
                 }
                 Effect::Send { task: t, text, attachments, mode, queue, local, agent } => {
@@ -484,15 +489,23 @@ pub fn needs_terminal() -> Result<()> {
     terminal_guard(std::io::stdin().is_terminal(), std::io::stdout().is_terminal())
 }
 
-/// A frame went by: the clock and the spinners move. → whether something animates (a redraw is due anyway).
+/// The task a command is about: its `id`, or the `session` a pull request's commands name.
+fn task_of(args: &Value) -> Option<&str> {
+    args.get("id").or_else(|| args.get("session")).and_then(Value::as_str)
+}
+
+/// A frame went by: the clock and the spinners move. → whether what's on the screen changed by it: a spinner's turn is
+/// [`draw::SPIN_TICKS`] frames, and drawing the same picture on the ones between took a third of a core for as long as
+/// any task ran.
 fn ticked(app: &mut App) -> bool {
     app.frame();
     app.now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0));
     // and once a minute, so the list's "5m" ages while nothing happens
     app.tick.is_multiple_of(3750)
-        || app.running()
-        || !app.toasts.is_empty()
-        || app.tasks.rows.values().any(|t| matches!(model::s(t, "state"), "running" | "starting"))
+        || app.tick.is_multiple_of(draw::SPIN_TICKS)
+            && (app.running()
+                || !app.toasts.is_empty()
+                || app.tasks.rows.values().any(|t| matches!(model::s(t, "state"), "running" | "starting" | "queued")))
 }
 
 /// The open task's topic, watched (a task still being created has none yet).

@@ -55,6 +55,13 @@ pub struct Tasks {
 /// The settings the transcript reads (ADR-0221: the feed's density and whether a finished turn keeps its thoughts).
 pub const CHAT_KEYS: [&str; 2] = ["settings.chatFeed", "settings.chatThinking"];
 
+/// The setting that keeps the order of your projects, kept with the chat's keys.
+pub const PROJECT_ORDER: &str = "runtime.projectOrder";
+
+fn kept(id: &str) -> bool {
+    id == PROJECT_ORDER || CHAT_KEYS.contains(&id)
+}
+
 /// A task's section, whether it's another's helper, its project, and where it sorts in the section.
 pub type Place = (Section, bool, Option<String>, (usize, i64, i64));
 
@@ -96,6 +103,15 @@ impl Tasks {
         v
     }
 
+    /// Row `id` as the server last sent it: a change shown before it was accepted, and turned down, comes off, and what
+    /// came in the meantime stays.
+    pub fn reset(&mut self, id: &str) {
+        match self.raw.get(id) {
+            Some(v) => self.rows.insert(id.to_owned(), list_row(v)),
+            None => self.rows.remove(id),
+        };
+    }
+
     /// Fold `runtime.taskOrder` from the home machine's `config` topic (`setting` rows).
     pub fn fold_task_order(&mut self, rows: Option<&[Row]>, ops: &[EntityOp]) {
         self.fold_chat(rows, ops);
@@ -130,13 +146,9 @@ impl Tasks {
     /// Fold Settings → Chat's feed keys ([`CHAT_KEYS`]) from the same `setting` rows.
     fn fold_chat(&mut self, rows: Option<&[Row]>, ops: &[EntityOp]) {
         if let Some(rows) = rows {
-            self.chat = rows
-                .iter()
-                .filter(|r| r.e == "setting" && CHAT_KEYS.contains(&r.id.as_str()))
-                .map(|r| (r.id.clone(), r.v.clone()))
-                .collect();
+            self.chat = rows.iter().filter(|r| r.e == "setting" && kept(&r.id)).map(|r| (r.id.clone(), r.v.clone())).collect();
         }
-        for op in ops.iter().filter(|o| o.e == "setting" && CHAT_KEYS.contains(&o.id.as_str())) {
+        for op in ops.iter().filter(|o| o.e == "setting" && kept(&o.id)) {
             match &op.change {
                 Change::Upsert { v } => {
                     self.chat.insert(op.id.clone(), v.clone());
@@ -164,6 +176,12 @@ impl Tasks {
             thinking,
             opened: Vec::new(),
         }
+    }
+
+    /// Your projects' names in the order you put them; the ones you never moved aren't in it.
+    pub fn project_order(&self) -> Vec<String> {
+        let v = self.chat.get(PROJECT_ORDER).map(|v| v.get("value").unwrap_or(v));
+        v.and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
     }
 
     /// The project a task is in (None: none of them).
