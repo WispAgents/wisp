@@ -218,6 +218,7 @@ fn went(x: &Value, l: &Look) -> El {
         .gap(8.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.up)
         .child(text(title).font(theme::row()).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
         .child(note(&used, l))

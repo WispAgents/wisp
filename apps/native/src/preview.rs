@@ -157,7 +157,7 @@ pub fn row_of(t: &Value) -> Value {
 
 /// The agent's last ask to look at the page: its number, where to open it, and why.
 fn asked(t: &Value) -> Option<(u64, String, String)> {
-    let a = Preview::slot(t)?.pointer("/preview/suggest")?;
+    let a = Preview::slot(t)?.pointer("/preview/suggest").filter(|a| a.get("answered") != Some(&Value::Bool(true)))?;
     let seq = a.get("seq").and_then(Value::as_u64).filter(|n| *n > 0)?;
     Some((seq, s(a, "path").to_owned(), s(a, "note").trim().to_owned()))
 }
@@ -423,11 +423,23 @@ impl App {
         (news && self.panel.tab != Some(crate::panel::Tab::Preview)).then_some(if note.is_empty() { path } else { note })
     }
 
-    /// Yes: the page beside the task, to use as it is. Nothing runs yet: its app is started. No: gone until it asks again.
-    pub fn answer_page(&mut self, id: &str, yes: bool) {
-        let Some((seq, path, _)) = self.task(id).and_then(asked) else { return };
+    /// It has your answer: a press, its page opened some other way, or a message to it. Said to its wisp too, so your
+    /// other apps don't ask it again.
+    pub fn page_answered(&mut self, id: &str) {
+        let Some((seq, ..)) = self.task(id).and_then(asked) else { return };
+        if self.page_asks.get(id).is_some_and(|was| seq <= *was) {
+            return;
+        }
         self.page_asks.insert(id.to_owned(), seq);
         self.keep();
+        // an older wisp doesn't know the word: this app remembers all the same
+        self.on(id).cmd("terminal.preview.answered", json!({ "id": id, "seq": seq }), For::Quiet);
+    }
+
+    /// Yes: the page beside the task, to use as it is. Nothing runs yet: its app is started. No: gone until it asks again.
+    pub fn answer_page(&mut self, id: &str, yes: bool) {
+        let Some((_, path, _)) = self.task(id).and_then(asked) else { return };
+        self.page_answered(id);
         if !yes {
             return;
         }

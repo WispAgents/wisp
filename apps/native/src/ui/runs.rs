@@ -83,6 +83,7 @@ fn step(x: Step, l: &Look) -> El {
         .gap(8.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.up)
         .hover_group()
         .child(open)
@@ -358,6 +359,7 @@ fn fan_line(on: &str, run: &str, fold: &(String, u64), runs: &[&Value], open: bo
         .gap(8.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.up)
         .hover_group()
         .child(

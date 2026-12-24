@@ -54,6 +54,18 @@ impl App {
     pub fn project_menu(&mut self, name: &str, at: PointerPress, tx: &mut Tx) {
         self.pop = None;
         let me = name.to_owned();
+        let ways = |m: PopupMenu| {
+            m.item(PopupItem::new("up", "Move up").enabled(self.project_by(name, false).is_some()))
+                .item(PopupItem::new("down", "Move down").enabled(self.project_by(name, true).is_some()))
+        };
+        // a folder that only its tasks name has a place in the list and nothing else to change
+        if !self.projects().list.iter().any(|p| p.id == name) {
+            return tx.popup_menu(ways(PopupMenu::new()), at, move |s: &mut Self, picked, _| {
+                if let Some(way) = picked {
+                    s.shift_project(&me, way == "down");
+                }
+            });
+        }
         let m = PopupMenu::new()
             .item(PopupItem::new("new", "New task in it"))
             .separator()
@@ -63,20 +75,13 @@ impl App {
             .item(PopupItem::new("editor", self.editor().map_or_else(|| "Copy its path".to_owned(), |n| format!("Open in {n}"))))
             .item(PopupItem::new("folder", "Show its folder"))
             .item(PopupItem::new("copy", "Copy its path"))
-            .separator()
-            .item(PopupItem::new("up", "Move up").enabled(self.project_by(name, false).is_some()))
-            .item(PopupItem::new("down", "Move down").enabled(self.project_by(name, true).is_some()))
-            .separator()
-            .item(PopupItem::new("remove", "Remove from wisp\u{2026}").destructive(true));
+            .separator();
+        let m = ways(m).separator().item(PopupItem::new("remove", "Remove from wisp\u{2026}").destructive(true));
         tx.popup_menu(m, at, move |s: &mut Self, picked, tx| {
             let path = s.projects().list.iter().find(|p| p.id == me).map_or_else(String::new, |p| p.path.clone());
             match picked {
                 Some("new") => s.new_in(&me, tx),
-                Some(way @ ("up" | "down")) => {
-                    if let Some(on) = s.project_by(&me, way == "down") {
-                        s.land_project(&me, &on, way == "down");
-                    }
-                }
+                Some(way @ ("up" | "down")) => s.shift_project(&me, way == "down"),
                 Some("edit") => s.edit_project(&me, tx),
                 Some("rename") => s.rename_project(&me, tx),
                 Some("repo") => s.go(crate::state::Page::Repo(me)),

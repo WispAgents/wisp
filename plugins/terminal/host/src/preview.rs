@@ -100,6 +100,32 @@ pub async fn restore(ctx: &Ctx, r: &Arc<Registry>, id: &str, slot: &Value) {
     }
 }
 
+/// The same, reading the row itself: before a state this wisp hasn't seen since it started is changed, or an ask would
+/// count from 1 again and look like one already answered.
+async fn known(ctx: &Ctx, r: &Arc<Registry>, id: &str) {
+    if r.previews.knows(id) {
+        return;
+    }
+    if let Ok(s) = ctx.run::<rt::Get>(&ctx.root_call(), rt::IdArgs { id: SessionId(id.to_owned()) }).await {
+        restore(ctx, r, id, s.ext_of("wisp.terminal")).await;
+    }
+}
+
+/// The user answered ask `seq`. One made since stays.
+///
+/// # Errors
+/// The row couldn't be written.
+pub async fn answered(ctx: &Ctx, r: &Arc<Registry>, a: &api::PreviewAnsweredArgs) -> Result<()> {
+    known(ctx, r, &a.id).await;
+    let mut new = false;
+    r.previews.update(&a.id, |s| {
+        if let Some(x) = s.suggest.as_mut().filter(|x| x.seq <= a.seq && !x.answered) {
+            (x.answered, new) = (true, true);
+        }
+    });
+    if new { remark(ctx, r, &a.id).await } else { Ok(()) }
+}
+
 /// Something listens on this port on this computer (a quick connect, given up after a moment).
 async fn answers(port: u16) -> bool {
     let connect = tokio::net::TcpStream::connect(("127.0.0.1", port));
@@ -245,6 +271,7 @@ pub async fn agent(ctx: &Ctx, call: &wisp_kernel::Call, r: &Arc<Registry>, a: &a
         return refused(OFF);
     }
     let id = a.session.as_str();
+    known(ctx, r, id).await;
     let action = if a.action.trim().is_empty() { "status" } else { a.action.trim() };
     match action {
         "status" => said(status(r, id)),
@@ -271,7 +298,7 @@ pub async fn agent(ctx: &Ctx, call: &wisp_kernel::Call, r: &Arc<Registry>, a: &a
             let note: String = a.note.trim().chars().take(200).collect();
             r.previews.update(id, |s| {
                 let seq = s.suggest.as_ref().map_or(0, |x| x.seq) + 1;
-                s.suggest = Some(PreviewSuggest { seq, path: t.path.clone(), note });
+                s.suggest = Some(PreviewSuggest { seq, path: t.path.clone(), note, answered: false });
             });
             if let Err(e) = remark(ctx, r, id).await {
                 return refused(e.message);

@@ -120,7 +120,7 @@ pub enum Pop {
     Ships,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Agent {
     pub id: String,
     pub name: String,
@@ -333,6 +333,11 @@ pub struct App {
     pub setup: crate::setup::Setup,
     /// a task dragged over another: which, and whether it lands after it
     pub over: Option<(String, bool)>,
+    /// a project in hand, and where it went last, in words
+    pub lift: Option<crate::order::Lift>,
+    pub moved_to: String,
+    /// the orders of your projects on their way to the wisp, and whether it said one meanwhile
+    pub(crate) moving: (usize, bool),
     /// what settled tasks leave, while it asks
     pub leaving: Option<crate::leaves::Leaving>,
     /// settled here, until the wisp has it too
@@ -347,6 +352,8 @@ pub struct App {
     pub settings: Vec<Value>,
     /// each setting's row, as the wisp keeps it
     pub conf: BTreeMap<String, Value>,
+    /// the settings as the wisp last said them: what changed in one is a change to this, not to what's shown here first
+    said: BTreeMap<String, Value>,
     pub setting_q: TextEdit,
     /// how many days back Usage looks
     pub span: u32,
@@ -465,6 +472,8 @@ pub struct App {
     /// its project was set, by you or from your last task
     pub picked: bool,
     pub pop: Option<Pop>,
+    /// what that list picks for
+    pub pop_for: crate::goes::Goes,
     /// what's typed to find something in it
     pub pop_q: TextEdit,
     /// the agent whose models it shows
@@ -661,6 +670,11 @@ impl App {
         self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(kept, "cleans").clone_into(&mut self.cleans);
         self.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        self.panel.activity = kept.pointer("/activity/0") == Some(&Value::Bool(true)) && !crate::pocket::is();
+        #[allow(clippy::cast_possible_truncation)] // a width in points
+        let list = kept.pointer("/activity/1").and_then(Value::as_f64).map(|w| w as f32);
+        self.panel.list = list;
+        self.pics.shapes = kept.get("shapes").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.page_asks = kept.get("pageAsks").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
         self.nav.w = kept.get("side").and_then(Value::as_i64);
@@ -693,6 +707,7 @@ impl App {
             lens: crate::lens::Lens::default(),
             dropping: 0,
             conf: BTreeMap::new(),
+            said: BTreeMap::new(),
             pop_q: TextEdit::new(""),
             pop_agent: String::new(),
             pop_more: false,
@@ -778,6 +793,9 @@ impl App {
             offers: BTreeMap::new(),
             setup: crate::setup::Setup::default(),
             over: None,
+            lift: None,
+            moved_to: String::new(),
+            moving: (0, false),
             leaving: None,
             settling: BTreeSet::new(),
             untick: BTreeSet::new(),
@@ -838,6 +856,7 @@ impl App {
             pick_kept: false,
             picked: false,
             pop: None,
+            pop_for: crate::goes::Goes::Box,
             drafts: BTreeMap::from([(String::new(), TextEdit::new(""))]),
             files: BTreeMap::new(),
             files_made: 0,
@@ -1189,6 +1208,7 @@ impl App {
                     "config" => {
                         self.tasks.fold_task_order(Some(&rows), &[]);
                         self.conf = rows.iter().filter(|r| r.e == "setting").map(|r| (r.id.clone(), r.v.clone())).collect();
+                        self.said.clone_from(&self.conf);
                         self.notify = rows.iter().any(|r| r.e == "setting" && r.id == NOTIFY && on(&r.v));
                         self.pair_push();
                         self.tasks.projects.fold_on(None, Some(rows), Vec::new());
@@ -1275,6 +1295,46 @@ impl App {
         }
     }
 
+    /// Shows a setting as the wisp has it.
+    pub(crate) fn as_said(&mut self, key: &str) {
+        match self.said.get(key) {
+            Some(v) => self.conf.insert(key.to_owned(), v.clone()),
+            None => self.conf.remove(key),
+        };
+    }
+
+    /// A setting changed somewhere: here, in another window, or by the wisp itself. One that was there comes as what
+    /// changed in it.
+    fn setting_came(&mut self, op: &EntityOp) {
+        match &op.change {
+            Change::Upsert { v } => {
+                self.said.insert(op.id.clone(), v.clone());
+            }
+            Change::Patch { ops } => {
+                let _ = wisp_protocol::apply_patch(self.said.entry(op.id.clone()).or_default(), ops);
+            }
+            Change::Del => {
+                self.said.remove(&op.id);
+            }
+            Change::Append { .. } => return,
+        }
+        // moved again since: the last move stays on the screen until the wisp has it
+        if op.id == crate::order::PROJECTS && self.moving.0 > 0 {
+            self.moving.1 = true;
+            return;
+        }
+        self.as_said(&op.id);
+        if op.id == NOTIFY {
+            self.notify = self.conf.get(NOTIFY).is_some_and(on);
+            if self.notify {
+                self.pair_push();
+            } else {
+                self.unpair_push();
+            }
+        }
+        self.redraws(&op.id);
+    }
+
     fn ops(&mut self, ops: Vec<EntityOp>) -> bool {
         let (mut list, mut config, mut mine) = (Vec::new(), Vec::new(), Vec::new());
         self.open_hears(&ops);
@@ -1315,19 +1375,8 @@ impl App {
             }
         }
         if !config.is_empty() {
-            for op in config.iter().filter(|o| o.e == "setting" && o.id == NOTIFY) {
-                self.notify = matches!(&op.change, Change::Upsert { v } if on(v));
-                if self.notify {
-                    self.pair_push();
-                } else {
-                    self.unpair_push();
-                }
-            }
             for op in config.iter().filter(|o| o.e == "setting") {
-                if let Change::Upsert { v } = &op.change {
-                    self.conf.insert(op.id.clone(), v.clone());
-                    self.redraws(&op.id);
-                }
+                self.setting_came(op);
             }
             self.tasks.fold_task_order(None, &config);
             self.tasks.projects.fold_on(None, None, config);
@@ -1677,8 +1726,10 @@ impl App {
         let mut projects: Vec<(String, Vec<String>)> = projects.into_iter().collect();
         let at: std::collections::HashMap<&str, usize> =
             self.tasks.projects.list.iter().enumerate().map(|(i, p)| (p.id.as_str(), i)).collect();
-        // your own order, with what's in no project first
-        projects.sort_by_key(|(p, _)| at.get(p.as_str()).map_or((p != "No project", usize::MAX), |i| (true, *i)));
+        // your own order, with what's in no project first; a folder you never added has its place in it too
+        let put: std::collections::HashMap<String, usize> = self.project_order().into_iter().enumerate().map(|(i, x)| (x, i)).collect();
+        let place = |of: Option<&usize>| of.copied().unwrap_or(usize::MAX);
+        projects.sort_by_key(|(p, _)| (p != "No project", place(put.get(p)), place(at.get(p.as_str()))));
         let pinned = (!pinned.is_empty()).then(|| ("Pinned".to_owned(), pinned));
         self.by = by;
         self.back_later = crate::ui::lists::settled_until(self);
@@ -1687,7 +1738,8 @@ impl App {
         self.side.clear();
         self.same.clear();
         for (p, ids) in pinned.into_iter().chain(projects) {
-            let shut = self.folded.contains(&p);
+            // with one in hand only the headings matter
+            let shut = self.folded.contains(&p) || self.lifted().is_some();
             if shut {
                 self.under.insert(p.clone(), (ids.len(), ids.iter().any(|id| self.need.contains(id))));
             }
@@ -2066,6 +2118,30 @@ mod tests {
         assert!(!a.designing() && a.panel.tab == Some(crate::panel::Tab::Preview), "off again, the page stays");
         a.show(None);
         assert_eq!(a.page_ask("t"), None);
+    }
+
+    #[test]
+    fn an_ask_to_look_is_over_once_you_open_the_page_write_back_or_answer_elsewhere() {
+        let ask = |a: &mut App, seq: u64, answered: bool| {
+            let ask = json!({ "preview": { "suggest": { "seq": seq, "path": "/", "note": "Look", "answered": answered } } });
+            let t = json!({ "id": "t", "state": "review", "created_at": 1, "updated_at": seq, "ext": { "wisp.terminal": ask } });
+            a.hear(vec![News::Snapshot("list".to_owned(), vec![row("session", "t", t)])]);
+        };
+        let mut a = app(&[("t", 1)]);
+        a.go(Page::Task("t".to_owned()));
+        ask(&mut a, 1, false);
+        assert!(a.page_ask("t").is_some());
+        a.show(Some(crate::panel::Tab::Preview));
+        a.show(None);
+        assert_eq!(a.page_ask("t"), None, "you opened the page yourself");
+        ask(&mut a, 2, false);
+        assert!(a.page_ask("t").is_some());
+        a.send_on("t", "Make it smaller", None, &[]);
+        assert_eq!(a.page_ask("t"), None, "you wrote back");
+        ask(&mut a, 3, true);
+        assert_eq!(a.page_ask("t"), None, "answered on another of your devices");
+        ask(&mut a, 4, false);
+        assert!(a.page_ask("t").is_some(), "a new one is asked");
     }
 
     #[test]

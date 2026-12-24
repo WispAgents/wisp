@@ -11,6 +11,7 @@ import { whereWords } from './where.ts';
 import { designOpen, openDesign } from './open.ts';
 import { pinsOf, seenOf } from './pins.ts';
 import { keyOf, taskView } from './row.ts';
+import { previewAnswered } from './commands.ts';
 import { sendNotes } from './send.ts';
 import { designOn } from './setting.ts';
 import { t } from './i18n.ts';
@@ -35,7 +36,11 @@ export default function Foot(props: ExtensionProps): JSX.Element {
     const dismissed = Number((seenNow() as Record<string, unknown>)[k] ?? 0);
     return s.seq > dismissed && !designOpen(nav(), k) ? s : undefined;
   });
-  const dismiss = (k: string, seq: number): void => seen.set((cur) => ({ ...(cur as Record<string, Json>), [k]: seq }));
+  const dismiss = (k: string, seq: number): void => {
+    seen.set((cur) => ({ ...(cur as Record<string, Json>), [k]: seq }));
+    // a wisp too old to know the word: this browser remembers all the same
+    void shell.client.commands.run(previewAnswered, { key: k as EntityKey, seq }).catch(() => undefined);
+  };
   const pins = pinsOf(props.client);
   const all = useSignal(pins.store.value);
   const drafts = createMemo((): readonly Pin[] => {

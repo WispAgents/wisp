@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use wisp_view::model::s;
 
 use crate::desk::{Kind, Sheet, field};
+use crate::goes::{Places, Runs, run_from, run_text};
 use crate::state::{App, now_ms};
 
 /// The most copies of one helper.
@@ -146,14 +147,9 @@ impl App {
     pub fn edit_helper(&mut self, i: usize, tx: &mut Tx) {
         let team = self.team();
         let Some(h) = team.get(i).cloned() else { return };
-        let run = format!("{}|{}", h.agent, h.model);
+        let run = run_text(&h.agent, &h.model, &h.effort);
         let copies = (1..=COPIES).map(|n| (n.to_string(), if n == 1 { "Just one".to_owned() } else { n.to_string() })).collect();
-        let mut at = vec![(String::new(), "Beside the task".to_owned()), ("sandbox".to_owned(), "A sandbox".to_owned())];
-        at.extend(self.machines.iter().filter(|m| !crate::boxes::is_box(m)).map(|m| (s(m, "id").to_owned(), s(m, "name").to_owned())));
-        if !at.iter().any(|x| x.0 == h.machine) {
-            at.push((h.machine.clone(), if h.machine == "here" { "This computer".to_owned() } else { h.machine.clone() }));
-        }
-        let (runs, hard) = (self.runs(&run), self.how_hard(&h.agent, &h.effort));
+        let hard = self.how_hard(&h.agent, &h.effort);
         let who = h.clone();
         let mut sheet = Sheet::new("What this helper is for", "Done", move |a, v| {
             let mut t = a.team();
@@ -161,8 +157,9 @@ impl App {
             let of = |k: &str| s(&v, k).trim().to_owned();
             *x = Helper { name: of("name"), job: of("use"), count: of("count").parse().unwrap_or(1), effort: of("effort"), ..who.clone() };
             x.machine = of("machine");
-            if let Some((agent, model)) = s(&v, "run").split_once('|') {
-                (x.agent, x.model) = (agent.to_owned(), model.to_owned());
+            if !s(&v, "run").is_empty() {
+                let p = run_from(s(&v, "run"));
+                (x.agent, x.model, x.effort) = (p.agent, p.model, p.effort);
             }
             a.extra.team = Some(t);
             a.sheet = None;
@@ -170,12 +167,15 @@ impl App {
         .with(field("name", "Name", Kind::Line).hint(&h.agent).is(&h.name))
         .with(field("use", "Give it", Kind::Area).hint("Tests, and anything that needs a browser").is(&h.job));
         if h.crew.is_empty() {
-            sheet = sheet.with(field("run", "Runs on", Kind::Pick(runs)).is(&run));
+            sheet = sheet.with(field("run", "Runs on", Kind::Run(Runs::default())).is(&run));
+        } else {
+            // a crew member has its own agent
+            sheet = sheet.with(field("effort", "How hard it thinks", Kind::Pick(hard)).is(&h.effort));
         }
+        let at = Places { usual: "Beside the task".to_owned(), sandbox: true };
         sheet = sheet
-            .with(field("effort", "How hard it thinks", Kind::Pick(hard)).is(&h.effort))
             .with(field("count", "Copies, side by side", Kind::Pick(copies)).is(&h.count.to_string()))
-            .with(field("machine", "Works", Kind::Pick(at)).is(&h.machine));
+            .with(field("machine", "Works", Kind::Place(at)).is(&h.machine));
         self.pop = None;
         self.open_sheet(sheet, tx);
     }

@@ -302,10 +302,14 @@ impl App {
             "recipe" => self.keep_prompt(id),
             "again" => self.on(id).cmd("runtime.spec", json!({ "id": id }), For::Again(id.to_owned())),
             "fork" => self.on(id).cmd("runtime.fork", json!({ "id": id }), self.created()),
-            "activity" | "changes" | "shell" | "preview" | "notes" => {
+            "activity" => {
+                self.go(Page::Task(id.to_owned()));
+                self.panel.activity = false;
+                self.toggle_activity();
+            }
+            "changes" | "shell" | "preview" | "notes" => {
                 self.go(Page::Task(id.to_owned()));
                 self.show(Some(match what {
-                    "activity" => Tab::Activity,
                     "changes" => Tab::Review,
                     "shell" => Tab::Shell,
                     "notes" => Tab::Notes,
