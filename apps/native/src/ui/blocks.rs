@@ -597,7 +597,7 @@ fn step(n: usize, x: &Value, left: bool, l: &Look) -> El {
     let (mark, name) = match at {
         Stood::Done => (disc().fill(l.t.fin.alpha(0.18)).child(ic(&icons::CHECK, 12.0, l.t.fin)), "Done"),
         Stood::Failed => (disc().fill(l.t.bad.alpha(0.18)).child(ic(&icons::X, 10.0, l.t.bad)), "Failed"),
-        Stood::Now => (disc().child(super::ring(14.0, l)), "Being done"),
+        Stood::Now => (disc().child(super::at_work(14.0, l)), "Being done"),
         Stood::Skipped => (disc().border(1.5, l.t.mut_.alpha(0.45)).child(el().size(6.0, 1.5).radius(0.75).fill(l.t.mut_)), "Skipped"),
         Stood::Open => (disc().border(1.5, l.t.mut_.alpha(0.6)), "To do"),
     };

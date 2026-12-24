@@ -207,12 +207,13 @@
     background: revert-layer;
   }
 
-  /* Busy: the content keeps its box (so the width holds) and the Liquid (ADR-0140) sits over it, in the control's ink. */
+  /* Busy (ADR-0236): the control keeps its words or its icon, dimmed, at the same width. What's busy is named by the
+     spinner's label over it, which draws nothing there. */
   [data-loading] {
     cursor: progress;
   }
   [data-loading] > [data-kit='button-content'] {
-    visibility: hidden;
+    opacity: 0.45;
   }
   [data-kit='spinner'] {
     position: absolute;
@@ -221,7 +222,9 @@
     width: var(--size-icon-md);
     height: var(--size-icon-md);
   }
-  [data-kit='spinner'] > [data-kit='liquid'] { width: 100%; height: 100%; color: currentColor; }
+  [data-kit='spinner'] > [data-kit='at-work'] { width: 100%; height: 100%; }
+  [data-loading] > [data-kit='spinner'] { inset: 0; width: auto; height: auto; }
+  [data-loading] > [data-kit='spinner'] > [data-kit='at-work'] { display: none; }
 
   /* Touch: a press state as the finger goes down, and 44px hit areas round small buttons. */
   @media (pointer: coarse) {

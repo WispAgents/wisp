@@ -69,7 +69,7 @@ fn strip(app: &App, w: usize) -> Option<Line<'static>> {
     if let Some((n, stand, words)) = home::pr(&session) {
         let (m, tone) = match stand {
             Stand::Bad => (gl.no(), th.bad),
-            Stand::Runs => (gl.spin(app.tick), th.info),
+            Stand::Runs => (gl.half(), th.info),
             Stand::Ready => (gl.ok(), th.good),
             Stand::Open => (gl.pick("○", "o"), th.muted),
             Stand::Over => (gl.ok(), th.muted),

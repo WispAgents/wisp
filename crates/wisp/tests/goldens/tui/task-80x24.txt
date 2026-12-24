@@ -3,7 +3,7 @@
 
     ✓ Read 1 file  ⋯
   Reading the theme tokens first.
-    ⠋ Working · 1 action
+    ◐ Working · 1 action
 
   ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
     Use the system theme by default?

@@ -128,5 +128,5 @@ pub fn screen(app: &App, l: &Look) -> El {
             .child(row().child(button("dev-again", "Try again", false, l).on_press(move |s: &mut App| s.open_device(&id))));
     }
     let says = if x.phase == Phase::Booting { format!("Starting {name}. It takes up to a minute") } else { format!("Opening {name}") };
-    c.child(row().h(32.0).gap(8.0).center_y().child(super::ring(12.0, l)).child(text(says).font(theme::row()).color(l.t.mut_)))
+    c.child(row().h(32.0).gap(8.0).center_y().child(text(says).font(theme::row()).color(l.t.mut_)))
 }

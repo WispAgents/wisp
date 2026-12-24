@@ -21,6 +21,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Nothing spins any more.** A task or a step at work has a still, half-full blue dot, and only the line that says what the
+  agent does now moves: a light passes over its words. Short waits say what they wait for, and a pressed button on the web page
+  keeps its words, dimmed. The same in the app, on the phone, in the browser and in `wisp tui` (ADR-0236).
 - **What an answer suggests next is easier to read and press.** The next step is one solid button, other steps are quiet
   buttons beside it, and further ideas are plain sentences under them. One that runs a command says which on the button. They
   were rows that all looked alike, in the app, the browser and on phones; `wisp tui` and the CLI set the first step apart too.

@@ -10,7 +10,7 @@
   ✓ Fix the login    │   Ctrl-C  q                 quit (q outside the composer)                                                          │
                      │                                                                                                                    │
   web                │ Home                                                                                                               │
-  ⠋ Add dark mode    │   j k  ↑ ↓                  move between the tasks it lists                                                        │ the
+  ◐ Add dark mode    │   j k  ↑ ↓                  move between the tasks it lists                                                        │ the
                      │   1-9                       answer the question the cursor is on, or merge its pull request (asks first)           │
                      │   Enter  n  Esc             open the task · start one · go to the tasks (s, e, L and / as there)                   │
                      │                                                                                                                    │▄▄▄▄▄▄

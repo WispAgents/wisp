@@ -227,7 +227,7 @@ fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
     }
     let busy = app.panel.asking == "now";
     let again = if busy {
-        el().size(28.0, 28.0).center().child(super::ring(13.0, l))
+        el().size(28.0, 28.0).center().child(super::at_work(13.0, l))
     } else {
         icon_button("check-now", &icons::AGAIN, "Ask GitHub now", l).size(l.tall(28.0), l.tall(28.0)).on_press(App::check_now)
     };
@@ -398,7 +398,7 @@ fn line(app: &App, x: &Line, f: &review::Facts, l: &Look) -> El {
     let kept = matches!(x.act, Some(Act::Check | Act::Conflict | Act::Changes)) && f.pr.is_some_and(|p| kept_fixing(app, p));
     let may = f.pr.is_some_and(|p| s(p, "state") == "OPEN") && !kept && (w.asks || x.act == Some(Act::Review));
     if asking {
-        r = r.child(el().size(28.0, 28.0).center().child(super::ring(13.0, l)));
+        r = r.child(el().size(28.0, 28.0).center().child(super::at_work(13.0, l)));
     } else if let Some(a) = x.act.filter(|_| may) {
         let name = if a == Act::Review { "Review it" } else { "Fix" };
         let me = x.clone();
@@ -1079,7 +1079,7 @@ fn foot(app: &App, id: &str, l: &Look) -> Option<El> {
             .child(button("commit-no", "Cancel", false, l).on_press(|s: &mut App| s.panel.commit = None))
             .child(button("commit-go", "Commit", true, l).on_press(App::commit))
     } else if let Some(say) = app.task(id).and_then(crate::ship::shipping) {
-        bar(l).child(super::ring(13.0, l)).child(text(say).font(theme::row()).color(l.t.mut_))
+        bar(l).child(text(say).font(theme::row()).color(l.t.mut_))
     } else {
         let by = app.reviewer();
         let facts = app.facts(&by);

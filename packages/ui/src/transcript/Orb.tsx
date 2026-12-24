@@ -1,9 +1,8 @@
-// Orb: live work. It draws the kit's Liquid (ADR-0140, which replaced v1's 3×3 ripple grid): the one "busy" signal
-// (design/ui.md: don't invent another). Amber and slower while it waits on you; still when not live, and under reduced
-// motion.
+// Orb: live work. It draws the kit's AtWork (ADR-0236, which replaced v1's 3×3 ripple grid): the one "busy" signal
+// (design/ui.md: don't invent another). Amber while it waits on you; empty when not live.
 import type { JSX } from 'solid-js';
 import { flag, type KitProps } from '../core/props.ts';
-import { Liquid } from '../content/Liquid.tsx';
+import { AtWork } from '../content/AtWork.tsx';
 import '../css/transcript.css';
 
 export interface OrbProps extends KitProps {
@@ -25,7 +24,7 @@ export function Orb(props: OrbProps): JSX.Element {
       aria-label={props.label}
       aria-hidden={props.label ? undefined : 'true'}
     >
-      <Liquid waiting={props.waiting ?? false} still={!props.live} />
+      <AtWork waiting={props.waiting ?? false} still={!props.live} />
     </span>
   );
 }

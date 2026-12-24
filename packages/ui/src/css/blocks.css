@@ -41,8 +41,10 @@
   [data-kit='step'][data-status='done'] [data-kit='step-mark'] { border-color: var(--good); color: var(--good); }
   [data-kit='step'][data-status='failed'] [data-kit='step-mark'] { border-color: var(--bad); color: var(--bad); }
   [data-kit='step'][data-status='current'] [data-kit='step-mark'] { border-color: var(--accent); color: var(--accent); }
-  /* the current step: the kit's Liquid (ADR-0140) */
-  [data-kit='step-mark'] > [data-kit='liquid'] { width: var(--size-icon-sm); height: var(--size-icon-sm); }
+  /* the current step: its own circle, half full as the kit's AtWork is (ADR-0236) */
+  [data-kit='step-mark'] > [data-kit='at-work'] { width: 100%; height: 100%; }
+  [data-kit='step-mark'] > [data-kit='at-work'] > [data-kit='at-work-ring'] { display: none; }
+  [data-kit='step-mark'] > [data-kit='at-work'] > [data-kit='at-work-half'] { transform: scale(1.6); transform-box: view-box; transform-origin: 50% 50%; }
   /* numbered (instructions to follow): the number in the mark, and the titles in full ink, not muted as undone */
   [data-kit='steps'][data-numbered] [data-kit='step'][data-status='pending'] [data-kit='step-mark'] {
     border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-xs); font-weight: var(--fw-semibold);

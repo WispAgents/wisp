@@ -10,7 +10,7 @@
   ✓ Fix the login              12m
 
   web
-  ⠋ Add dark mode               2m
+  ◐ Add dark mode               2m
 
 
 

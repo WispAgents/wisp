@@ -25,12 +25,33 @@ use super::model::{Transcript, s};
 
 /// Narrower than this, one zone shows at a time.
 pub const ONE_ZONE: u16 = 100;
-const SPIN: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-const SPIN_ASCII: [&str; 4] = ["|", "/", "-", "\\"];
-/// The frames a spinner stays on one glyph.
-pub(super) const SPIN_TICKS: u64 = 6;
+/// The frames the light on the live line stays where it is.
+pub(super) const LIGHT_TICKS: u64 = 6;
+/// How far it goes each time, how wide it is, and how long it stays away, in letters.
+const LIGHT: (u64, u64, u64) = (3, 8, 12);
 
-/// The glyphs (docs/v2-tui-design.md: `◆ ● ○ ✓ ✗ › ⋯ ↳` and braille), or ASCII when `$TERM` is dumb.
+/// A line being worked on: its words in the muted ink, with a light passing over them (ADR-0236). One a screen.
+pub(super) fn shine(line: Line<'static>, app: &App) -> Line<'static> {
+    let th = &app.th;
+    let long = line.spans.iter().map(|s| s.content.chars().count()).sum::<usize>() as u64;
+    let at = app.tick / LIGHT_TICKS * LIGHT.0 % (long + LIGHT.1 + LIGHT.2);
+    let mut n = 0;
+    let mut out = Vec::new();
+    for s in line.spans {
+        for c in s.content.chars() {
+            let lit = n < at && n + LIGHT.1 >= at;
+            n += 1;
+            let st = s.style.fg(if lit { th.ink } else { th.muted });
+            match out.last_mut() {
+                Some(Span { content, style }) if *style == st => content.to_mut().push(c),
+                _ => out.push(Span::styled(c.to_string(), st)),
+            }
+        }
+    }
+    Line::from(out).style(line.style)
+}
+
+/// The glyphs (docs/v2-tui-design.md: `◆ ● ◐ ○ ✓ ✗ › ⋯ ↳`), or ASCII when `$TERM` is dumb.
 pub(super) struct G {
     ascii: bool,
 }
@@ -63,12 +84,9 @@ impl G {
     fn rule(&self) -> &'static str {
         self.pick("─", "-")
     }
-    pub(super) fn spin(&self, tick: u64) -> &'static str {
-        if self.ascii {
-            SPIN_ASCII[usize::try_from(tick / SPIN_TICKS % 4).unwrap_or(0)]
-        } else {
-            SPIN[usize::try_from(tick / SPIN_TICKS % 10).unwrap_or(0)]
-        }
+    /// At work: it holds still, however many there are.
+    pub(super) fn half(&self) -> &'static str {
+        self.pick("◐", "~")
     }
 }
 
@@ -390,7 +408,7 @@ fn header(app: &App, session: &Value, w: usize) -> Line<'static> {
     // its state in words: with the sidebar away, nothing else says it
     // (the list's row, so the sidebar and this line can't differ)
     let row = app.sel.as_ref().and_then(|id| app.tasks.rows.get(id)).unwrap_or(session);
-    let (_, tone) = super::rail::mark(&g(app), th, row, app.tick);
+    let (_, tone) = super::rail::mark(&g(app), th, row);
     let word = super::rail::word(row);
     if !word.is_empty() {
         right.push(Span::styled(word, Style::default().fg(tone)));
@@ -455,7 +473,7 @@ pub(super) fn tool_line(app: &App, b: &Value, state: Mark, open: bool, at: bool,
         None => (label.to_owned(), String::new()),
     };
     let (mark, mark_st) = match state {
-        Mark::Running => (gl.spin(app.tick), Style::default().fg(th.info)),
+        Mark::Running => (gl.half(), Style::default().fg(th.info)),
         Mark::Failed => (gl.no(), Style::default().fg(th.bad)),
         Mark::Interrupted => (gl.pick("○", "o"), th.dim()),
         _ => (gl.ok(), th.faint()),
@@ -606,10 +624,7 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
                 Span::styled(error.to_owned(), th.text()),
             ])]
         } else if s(&e, "answer").is_empty() {
-            vec![Line::from(vec![
-                Span::styled(format!("    {} ", gl.spin(app.tick)), Style::default().fg(th.info)),
-                Span::styled("answering on the side", th.dim()),
-            ])]
+            vec![Line::from(vec![Span::raw("    "), Span::styled("answering on the side", th.dim())])]
         } else {
             wisp_tui_api::blocks::markdown(s(&e, "answer"), th)
                 .into_iter()
@@ -623,14 +638,7 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
         out.extend(ask_card(app, &ask, wu).into_iter().map(|l| (l, None)));
     }
     if turns.is_empty() && t.ask().is_none() {
-        add(
-            vec![Line::from(vec![
-                Span::styled(format!("{} ", gl.spin(app.tick)), Style::default().fg(th.info)),
-                Span::styled("Starting", th.dim()),
-            ])],
-            None,
-            &mut out,
-        );
+        add(vec![Line::from(Span::styled("Starting", th.dim()))], None, &mut out);
     }
     if let Some(q) = mark {
         for (l, _) in &mut out {

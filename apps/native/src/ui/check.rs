@@ -44,7 +44,7 @@ pub fn view(app: &App, l: &Look) -> El {
     let round = r.get("round").and_then(Value::as_i64).unwrap_or(0);
     let mut c = col().key("check").w_full().gap(16.0);
     let (mark, says) = match s(&r, "verdict") {
-        "" if busy => (super::ring(14.0, l), "Checking"),
+        "" if busy => (super::at_work(14.0, l), "Checking"),
         "met" => (ic(&icons::CHECK, 16.0, l.t.fin), "It holds"),
         "impossible" => (ic(&icons::X, 16.0, l.t.bad), "It can't be done"),
         v => (ic(&icons::X, 16.0, l.t.ask), verdict(v)),

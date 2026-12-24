@@ -256,7 +256,7 @@ fn running(app: &App, id: &str, l: &Look) -> Option<El> {
     rows.extend(ran.map(|(i, r)| {
         let first = r.command.lines().next().unwrap_or_default();
         let name = if r.what.is_empty() { first } else { &r.what };
-        way(&format!("act-ran-{i}"), super::ring(12.0, l), name, &App::since(r.at), l)
+        way(&format!("act-ran-{i}"), super::at_work(12.0, l), name, &App::since(r.at), l)
             .help(r.command.clone())
             .on_press(|s: &mut App| s.show(Some(Tab::Uses)))
     }));

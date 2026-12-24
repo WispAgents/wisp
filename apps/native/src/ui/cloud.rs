@@ -163,7 +163,6 @@ pub fn waiting(app: &App, l: &Look) -> El {
                     row()
                         .gap(8.0)
                         .center_y()
-                        .child(super::ring(12.0, l))
                         .child(note("Waiting for you there", l))
                         .child(act("page", "Open the page again", l).on_press(move |s: &mut App| s.visit = Some(url.clone()))),
                 )

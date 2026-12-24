@@ -65,7 +65,7 @@ pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> 
         stage = stage.children(match &x.phase {
             Phase::Up => None,
             Phase::Gone(why) => Some(gone(why, id, &at, &url, x.size, l)),
-            _ => Some(centre(super::ring(22.0, l))),
+            _ => Some(centre(text("Loading").font(theme::row()).color(l.t.mut_))),
         });
         let name = app.covers.look(&url).map(|p| p.title.as_str()).filter(|t| *t != title).unwrap_or_default();
         c.child(card(stage, under(&url, name, &x.phase, x.size, l), wide, l))

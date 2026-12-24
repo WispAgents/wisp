@@ -128,9 +128,7 @@ pub fn holding(app: &App, id: &str, turn: &Turn, l: &Look) -> Option<El> {
         );
     }
     if h.busy {
-        return Some(c.child(
-            row().mt(8.0).gap(8.0).center_y().child(super::ring(12.0, l)).child(text("Setting up").font(theme::row()).color(l.t.mut_)),
-        ));
+        return Some(c.child(row().mt(8.0).gap(8.0).center_y().child(text("Setting up").font(theme::row()).color(l.t.mut_))));
     }
     let go = |key: &str, name: &str, what: &'static str, main: bool| {
         let of = id.to_owned();

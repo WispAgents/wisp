@@ -1,0 +1,9 @@
+/* At work (ADR-0236): a circle half full in the accent. Waiting on you: full, amber. Stopped: empty. It never moves. */
+@layer kit {
+  [data-kit='at-work'] { display: block; flex: none; width: var(--size-icon-md); height: var(--size-icon-md); color: var(--accent); }
+  [data-kit='at-work'][data-waiting] { color: var(--warn); }
+  [data-kit='at-work-ring'] { fill: none; stroke: currentColor; stroke-width: 3; }
+  [data-kit='at-work'][data-waiting] [data-kit='at-work-ring'] { fill: currentColor; }
+  [data-kit='at-work-half'] { fill: currentColor; }
+  [data-kit='at-work'][data-still] [data-kit='at-work-half'] { display: none; }
+}

@@ -77,7 +77,7 @@ pub fn view(app: &App, l: &Look) -> El {
     foot = foot.child(el().grow(1.0));
     if let Some(what) = &a.busy {
         let say = if crate::projects::is_repo(what) { "Cloning it" } else { "Adding it" };
-        foot = foot.child(super::ring(13.0, l)).child(text(say).font(theme::row()).color(l.t.mut_));
+        foot = foot.child(text(say).font(theme::row()).color(l.t.mut_));
     }
     foot = foot.child(button("add-no", "Cancel", false, l).on_press(|s: &mut App| s.card = None));
     let go = button("add-go", "Add", true, l);

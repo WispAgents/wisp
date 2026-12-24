@@ -262,10 +262,10 @@
     background: var(--bg-2); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere;
   }
 
-  /* ---- live: the orb (the kit's Liquid, ADR-0140) and the working panel ---- */
+  /* ---- live: the orb (the kit's AtWork, ADR-0236) and the working panel ---- */
   [data-kit='orb'] { display: inline-flex; flex: none; }
-  [data-kit='orb'] > [data-kit='liquid'] { width: var(--size-avatar-sm); height: var(--size-avatar-sm); }
-  [data-kit='orb']:not([data-live]) > [data-kit='liquid'] { color: var(--muted); }
+  [data-kit='orb'] > [data-kit='at-work'] { width: var(--size-avatar-sm); height: var(--size-avatar-sm); }
+  [data-kit='orb']:not([data-live]) > [data-kit='at-work'] { color: var(--muted); }
 
   [data-kit='working'] {
     position: relative; display: flex; gap: var(--space-7); min-width: 0; padding: var(--space-7) var(--space-7); overflow: clip;
@@ -279,7 +279,7 @@
   [data-kit='working'][data-inline] [data-kit='working-actions'] { flex: none; }
   /* the orb at the timeline's icon size, centred in the icon column */
   [data-kit='working'][data-inline] [data-kit='working-orb'] { justify-content: center; width: var(--size-avatar-sm); }
-  [data-kit='working'][data-inline] [data-kit='orb'] > [data-kit='liquid'] { width: var(--size-icon-md); height: var(--size-icon-md); }
+  [data-kit='working'][data-inline] [data-kit='orb'] > [data-kit='at-work'] { width: var(--size-icon-md); height: var(--size-icon-md); }
   [data-kit='working'][data-inline] [data-kit='working-title'] { font-weight: var(--fw-medium); }
   [data-kit='working'][data-waiting] { border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); }
   /* the orb sits on the status line (v1 .tx-panel .w-orb): both are one line box tall, the orb centred in it */
@@ -294,7 +294,7 @@
   [data-kit='working-title'] { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--fw-semibold); color: var(--ink); }
   [data-kit='working']:not([data-waiting]) [data-kit='working-title'] {
     color: transparent; -webkit-background-clip: text; background-clip: text;
-    background-image: linear-gradient(100deg, var(--ink) 40%, color-mix(in srgb, var(--ink) 30%, transparent) 50%, var(--ink) 60%);
+    background-image: linear-gradient(100deg, var(--muted) 40%, var(--ink) 50%, var(--muted) 60%);
     background-size: 250% 100%; animation: kit-shine 2.8s linear infinite;
   }
   @keyframes kit-shine { from { background-position: 100% 0; } to { background-position: 0% 0; } }

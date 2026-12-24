@@ -41,7 +41,7 @@ fn state(s: &str, l: &Look) -> El {
     let m = match s {
         "done" => ic(&icons::CHECK, 14.0, l.t.fin),
         "failed" => ic(&icons::X, 14.0, l.t.bad),
-        "running" => super::ring(12.0, l),
+        "running" => super::at_work(12.0, l),
         "asking" => super::mark(l.t.ask),
         "skipped" | "stopped" => el().size(9.0, 1.5).fill(l.t.mut_),
         _ => el().size(8.0, 8.0).radius(4.0).border(1.5, l.t.mut_),
