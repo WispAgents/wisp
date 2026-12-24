@@ -185,6 +185,7 @@ fn first(app: &App, l: &Look) -> El {
                 .mx(-12.0)
                 .py(8.0)
                 .radius(theme::round(8.0))
+                .my(1.0)
                 .hover_fill(l.t.up)
                 .child(
                     col()
@@ -405,6 +406,7 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
         .gap(12.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.up)
         .child(dot(t, l).help(by(app, id, t)))
         .child(words);
@@ -465,7 +467,7 @@ fn quick(id: &str, l: &Look) -> El {
             .hover_fill(l.t.hov)
             .child(ic(i, 16.0, l.t.mut_))
     };
-    let place = row().key("quick");
+    let place = row().key("quick").gap(2.0);
     let place = if l.finger { place } else { place.absolute(0.0, 0.0).w_full().justify_end().group_opacity(0.0, 1.0) };
     place
         .child(one(format!("later-{id}"), &icons::LATER, "For later").on_press(move |s: &mut App| s.back = Some(a.clone())))
@@ -660,6 +662,7 @@ fn alike(app: &App, why: &str, list: &[(&String, &Value)], l: &Look) -> El {
             .gap(8.0)
             .center_y()
             .radius(theme::round(8.0))
+            .my(1.0)
             .hover_fill(l.t.line)
             .child(dot(t, l))
             .child(text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())

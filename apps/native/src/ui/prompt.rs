@@ -40,10 +40,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
             Page::New => "Say it in your own words",
             _ => "What should get done?",
         },
-        (_, true, _) => "Answer in your own words",
-        (Some(id), _, true) if app.queues(id) => "Add something for when it finishes this",
-        (_, _, true) => "Say something, it reads it now",
-        _ => "Follow up",
+        (Some(id), ..) => follow_hint(asked, working, app.queues(id)),
     };
     let empty = empty(app);
     let mut above = over;
@@ -186,8 +183,8 @@ const MARK: f32 = 48.0;
 /// The width the line under the words has.
 fn box_room(app: &App, id: Option<&str>, l: &Look) -> f32 {
     let page = l.width - l.side;
-    let panel = if id.is_some() && !l.phone && app.panel.tab.is_some() { super::panel::width(app, page) } else { 0.0 };
-    (page - panel).min(l.col + 48.0) - 48.0 - 28.0
+    let taken = if id.is_some() { super::panel::taken(app, page, l) } else { 0.0 };
+    (page - taken).min(l.col + 48.0) - 48.0 - 28.0
 }
 
 /// What the line needs with these names in it: each its mark and its letters, then the plus, the microphone and Send.
@@ -375,7 +372,7 @@ fn stood(above: Vec<El>, l: &Look) -> Option<El> {
     if above.is_empty() {
         return None;
     }
-    let c = col().key("above").w_full().children(above);
+    let c = col().key("above").w_full().pb(4.0).children(above);
     if !l.finger {
         return Some(c);
     }
@@ -410,11 +407,11 @@ fn changing(l: &Look) -> El {
         .on_press(|s: &mut App| s.change.asking = false)
 }
 
-/// The box itself: what you type, what goes with it, and the bar.
-fn inside(app: &App, field: Option<El>, bar: El, l: &Look) -> El {
+/// What every box you write in looks like.
+fn shell(key: &'static str, l: &Look) -> El {
     let t = &l.t;
     col()
-        .key("box")
+        .key(key)
         .w_full()
         .pt(12.0)
         .pb(8.0)
@@ -424,54 +421,72 @@ fn inside(app: &App, field: Option<El>, bar: El, l: &Look) -> El {
         .fill(t.up)
         .border(1.0, t.line)
         .shadow(6.0, 24.0, t.shade)
+}
+
+/// The box itself: what you type, what goes with it, and the bar.
+fn inside(app: &App, field: Option<El>, bar: El, l: &Look) -> El {
+    shell("box", l)
         .children(field.map(|f| row().w_full().px(8.0).child(f)))
         .children(with_it(app, l).into_iter().map(|x| row().w_full().px(8.0).child(x)))
         .child(bar)
 }
 
-/// The box of a task beside another: words, and Send.
+/// The box of a task beside another: the same one, narrower. What's picked in it is for that task.
 pub fn small(app: &App, id: &str, l: &Look) -> El {
     let Some(d) = app.drafts.get(id) else { return el() };
-    let of = id.to_owned();
-    let me = id.to_owned();
-    let ready = !d.text.trim().is_empty();
-    let stop = !ready && app.open_of(id).is_some_and(|o| o.running().is_some());
-    row()
-        .key("side-box")
+    let (of, me) = (id.to_owned(), id.to_owned());
+    let (t, empty) = (&l.t, d.text.trim().is_empty());
+    let o = app.open_of(id);
+    let (working, asked) = (o.is_some_and(|o| o.running().is_some()), o.is_some_and(|o| o.ask().is_some()));
+    let hint = follow_hint(asked, working, app.queues(id));
+    let words = text_input(d, theme::body())
+        .key("side-prompt")
+        .spellcheck(app.spells)
+        .label(hint)
+        .placeholder(hint, t.mut_)
+        .color(t.ink)
+        .grow(1.0)
+        .min_w(0.0)
+        .wrap()
+        .min_h(24.0)
+        .on_edit_opt(move |s: &mut App| s.drafts.get_mut(&of))
+        .on_submit(|s: &mut App, _: &mut rune::Tx| s.send_beside());
+    let run = app.run_of(id);
+    let (agent, model) = app.named(&run.agent, &run.model);
+    let mode = mode_name(app.task(id).map_or("", |t| s(t, "mode")));
+    // the panel is as wide as you pull it: with less room each is said by its mark
+    let has = l.width - l.side - 48.0;
+    let named = if model.is_empty() { agent } else { model };
+    let (model_named, mode_named) = (bar_needs(&named, &[]) + MARK <= has, bar_needs(&named, &[mode]) <= has);
+    let logo = crate::logos::of(&run.agent, t).unwrap_or((&icons::CREW, t.mut_));
+    let open = |pop: Pop| move |s: &mut App, tx: &mut rune::Tx| s.open_for(crate::goes::Goes::Side, pop, tx);
+    let bar = row()
+        .key("side-bar")
         .w_full()
-        .items_end()
-        .gap(8.0)
-        .pl(16.0)
-        .pr(8.0)
-        .py(8.0)
-        .radius(theme::round(12.0))
-        .fill(l.t.bg)
-        .border(1.0, l.t.line)
+        .h(32.0)
+        .gap(4.0)
+        .center_y()
+        .child(picker("side-agent", logo, named, model_named, Pop::Agent, l).on_press(open(Pop::Agent)))
+        .child(picker("side-mode", (&icons::SHIELD, t.mut_), mode.to_owned(), mode_named, Pop::Mode, l).on_press(open(Pop::Mode)))
+        .child(el().grow(1.0))
         .child(
-            super::tall(
-                "side-in",
-                160.0,
-                text_input(d, theme::body())
-                    .key("side-prompt")
-                    .spellcheck(app.spells)
-                    .label("Ask or say something")
-                    .placeholder("Ask or say something", l.t.mut_)
-                    .color(l.t.ink)
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .wrap()
-                    .min_h(24.0)
-                    .py(4.0)
-                    .on_edit_opt(move |s: &mut App| s.drafts.get_mut(&of))
-                    .on_submit(|s: &mut App, _: &mut rune::Tx| s.send_beside()),
-            )
-            .shrink_by(1.0)
-            .grow(1.0)
-            .min_w(0.0),
-        )
-        .child(
-            send_button(stop, !ready, l).key("side-send").on_press(move |s: &mut App| if stop { s.ask_stop(&me) } else { s.send_beside() }),
-        )
+            send_button(working && empty, empty, l)
+                .key("side-send")
+                .on_press(move |s: &mut App| if working && empty { s.ask_stop(&me) } else { s.send_beside() }),
+        );
+    let field = super::tall("side-in", 160.0, words).w_full();
+    let how = (working && !asked).then(|| row().w_full().justify_end().pb(4.0).child(steers(app, id, l)));
+    col().w_full().children(how).child(shell("side-box", l).child(row().w_full().px(8.0).child(field)).child(bar))
+}
+
+/// What a box says before you write in it, on a task that's there already.
+fn follow_hint(asked: bool, working: bool, queues: bool) -> &'static str {
+    match (asked, working) {
+        (true, _) => "Answer in your own words",
+        (_, true) if queues => "Add something for when it finishes this",
+        (_, true) => "Say something, it reads it now",
+        _ => "Follow up",
+    }
 }
 
 fn plus(l: &Look) -> El {
@@ -725,6 +740,7 @@ pub fn option(key: &str, name: &str, says: Option<&str>, picked: bool, l: &Look)
         .gap(8.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.hov)
         .child(w);
     if picked {

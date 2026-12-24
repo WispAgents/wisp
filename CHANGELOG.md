@@ -18,6 +18,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   box says which agent, model and computer it goes to, and the keys that work where you are are under it. Every key you know
   still does what it did; `g o` is Home and `L` saves a task for later. A task that runs no longer keeps the TUI drawing
   60 times a second.
+- **One way to pick an agent, a computer, and Plan, Edits or Full auto.** The prompt box's lists, with search, stars, how
+  hard it thinks and which computers are free, open everywhere one of them is asked for: a crew member, a helper, several
+  agents on one job, a recipe, an automation, handing a task on, and who cleans up dictation. An open task's *Continue on* is
+  the same list of computers.
+- **Activity is part of the conversation.** It no longer takes the side panel's place: each has its own button, and opening or
+  closing one leaves the other alone. It has no frame, its edge drags to the width you like, and it says how much memory the
+  task's programs take and how big its folder is.
+- **An open picture has ways back and on**, through every picture and video of the conversation, yours too, or of My Stuff.
+  The arrow keys go through them as well.
+- **The box of a task beside another is the same as the main one**, with its agent, its mode, and *Steer* or *Queue* while it works.
+- **What lights up under the pointer stands apart from what's next to it**, on every page and in every list. A check in CI
+  measures it.
+- **Activity starts with where the task works**, and a helper's says which task called it; a press goes there.
 - **Settings has a page for Secrets and one for Sandboxes.** Secrets stood at the foot of Connectors and sandboxes at the
   end of Computers. A sandbox now has its task's whole name and opens it, and the page says how many of yours are in use.
 - **A task's helpers: who needs you, then who works, then the rest, the newest first.** The Activity panel had the oldest

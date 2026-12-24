@@ -7,6 +7,7 @@ use wisp_view::model::s;
 
 use crate::crew::of;
 use crate::desk::{Field, Kind, Sheet, field};
+use crate::goes::{Places, Runs, run_from, run_text};
 use crate::link::{For, Then};
 use crate::spirit;
 use crate::state::{App, Page};
@@ -223,26 +224,6 @@ impl App {
         self.link.cmd("crew.update", a, For::CrewMoved);
     }
 
-    /// Every agent and model there is, as one choice: `claude|opus`.
-    pub(crate) fn runs(&self, now: &str) -> Vec<(String, String)> {
-        let mut v: Vec<(String, String)> = Vec::new();
-        for a in &self.agents {
-            if !a.models.iter().any(|m| m.0.is_empty()) {
-                v.push((format!("{}|", a.id), a.name.clone()));
-            }
-            for (m, name) in &a.models {
-                let label = if m.is_empty() { a.name.clone() } else { format!("{}, {name}", a.name) };
-                v.push((format!("{}|{m}", a.id), label));
-            }
-        }
-        if !now.is_empty() && !v.iter().any(|x| x.0 == now) {
-            let (a, m) = now.split_once('|').unwrap_or((now, ""));
-            let (a, m) = self.named(a, m);
-            v.insert(0, (now.to_owned(), if m.is_empty() { a } else { format!("{a}, {m}") }));
-        }
-        v
-    }
-
     pub(crate) fn how_hard(&self, agent: &str, now: &str) -> Vec<(String, String)> {
         let mut v = vec![(String::new(), "As usual".to_owned())];
         let own = self.agents.iter().find(|a| a.id == agent).map_or_default(|a| a.efforts.clone());
@@ -254,8 +235,7 @@ impl App {
     }
 
     fn fields_of(&self, m: &Value) -> Vec<Field> {
-        let run = format!("{}|{}", s(m, "agent"), s(m, "model"));
-        let modes = crate::ui::prompt::MODES.iter().map(|x| (x.0.to_owned(), x.1.to_owned())).collect();
+        let run = run_text(s(m, "agent"), s(m, "model"), s(m, "effort"));
         let place = [("", "The project itself"), ("job", "A copy for each job"), ("own", "A copy of their own")];
         let or = |v: &str, d: &str| if v.is_empty() { d.to_owned() } else { v.to_owned() };
         let mut v = vec![
@@ -267,16 +247,13 @@ impl App {
             field("cron", "When they start by themselves", Kind::Line)
                 .hint("Never. Or: every weekday at 9:00")
                 .is(&said_when(s(m, "cron"))),
-            field("run", "Runs on", Kind::Pick(self.runs(&run))).is(&run),
-            field("effort", "How hard they think", Kind::Pick(self.how_hard(s(m, "agent"), s(m, "effort")))).is(s(m, "effort")),
-            field("mode", "How far they go", Kind::Pick(modes)).is(&or(s(m, "mode"), "auto")),
+            field("run", "Runs on", Kind::Run(Runs::default())).is(&run),
+            field("mode", "How far they go", Kind::Mode(String::new())).is(&or(s(m, "mode"), "auto")),
             field("cwd", "Project", Kind::Pick(self.folders("No project", s(m, "cwd")))).is(s(m, "cwd")),
             field("sandbox", "Works in", Kind::Pick(place.iter().map(|x| (x.0.to_owned(), x.1.to_owned())).collect())).is(s(m, "sandbox")),
         ];
         if !self.machines.is_empty() {
-            let mut l = vec![(String::new(), "This computer".to_owned())];
-            l.extend(self.machines.iter().map(|x| (s(x, "id").to_owned(), s(x, "name").to_owned())));
-            v.push(field("machine", "Computer", Kind::Pick(l)).is(s(m, "machine")));
+            v.push(field("machine", "Computer", Kind::Place(Places::default())).is(s(m, "machine")));
         }
         let n = m.get("parallel").and_then(Value::as_i64).unwrap_or(2).to_string();
         let at_once = (1..=5).map(|i| (i.to_string(), i.to_string())).collect();
@@ -287,7 +264,7 @@ impl App {
     /// What a form's words are as a member's: every field said, so an emptied one is emptied.
     fn member_body(v: &Value, cron: &str) -> Value {
         let mut b = json!({});
-        for k in ["name", "role", "brief", "cron", "effort", "mode", "cwd", "sandbox"] {
+        for k in ["name", "role", "brief", "cron", "mode", "cwd", "sandbox"] {
             b[k] = json!(s(v, k));
         }
         // words nobody changed are the schedule that was there, whatever it was
@@ -297,8 +274,8 @@ impl App {
         if v.get("machine").is_some() {
             b["machine"] = json!(s(v, "machine"));
         }
-        let (a, m) = s(v, "run").split_once('|').unwrap_or_default();
-        (b["agent"], b["model"]) = (json!(a), json!(m));
+        let p = run_from(s(v, "run"));
+        (b["agent"], b["model"], b["effort"]) = (json!(p.agent), json!(p.model), json!(p.effort));
         b["parallel"] = json!(s(v, "parallel").parse::<i64>().unwrap_or(2));
         b
     }

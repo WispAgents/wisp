@@ -77,6 +77,7 @@ fn pressed_row(id: String, on: &str, (title, sub): (&str, &str), at: &str, l: &L
         .label(title.to_owned())
         .focusable(true)
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.up)
         .cursor(rune::Cursor::Pointer)
         .on_press(move |s: &mut App| s.piece_event(&id, &ev, None))

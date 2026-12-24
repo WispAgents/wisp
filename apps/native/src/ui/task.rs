@@ -40,7 +40,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     };
     let room = l.width - l.side;
     // what the panel takes isn't there for a picture or your words
-    let taken = if l.phone || app.panel.tab.is_none() || super::panel::wide(app, room) { 0.0 } else { super::panel::width(app, room) };
+    let taken = super::panel::taken(app, room, l);
     let look = Look { width: l.width - taken, ..*l };
     let feed = feed(app, id, &look);
     let tight = tight(app, l);
@@ -97,20 +97,24 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .chain(super::preview::notes(app, l))
         .chain(super::vault::asks(app, id, l))
         .collect();
-    let mid = col().grow(1.0).min_w(0.0).h_full().child(head);
     // a run's own task has no agent to write to: the wisp would refuse it
     let foot = if super::runs::only(t) {
         row().key("dock").w_full().justify_center().child(prompt::dock(l).children(over).child(prompt::beside_it(app, id, None, 0.0, l)))
     } else {
         prompt::view(app, Some(id), over, l)
     };
-    let mid = if crate::term::in_terminal(t) {
-        mid.child(super::shell::view(app, id, l))
+    let talk = col().grow(1.0).min_w(0.0).h_full();
+    let talk = if crate::term::in_terminal(t) {
+        talk.child(super::shell::view(app, id, l))
     } else {
-        mid.children(super::seek::view(app, l)).child(feed).children(latest(app, id, l)).child(foot)
+        talk.children(super::seek::view(app, l)).child(feed).children(latest(app, id, l)).child(foot)
     };
-    let mid = mid.children(super::change::opened(app, l));
+    let mid = col().grow(1.0).min_w(0.0).h_full().child(head);
+    let mid = mid.child(super::activity::beside(app, id, talk, room, l)).children(super::change::opened(app, l));
     if app.panel.tab.is_none() {
+        if l.phone && app.panel.activity {
+            return super::activity::page(app, id, l);
+        }
         return mid.w_full();
     }
     if l.phone || super::panel::wide(app, room) {
@@ -252,7 +256,7 @@ pub fn beside(app: &App, l: &Look) -> El {
         .w_full()
         .child(head)
         .child(feed(app, id, &look))
-        .child(col().w_full().px(16.0).pb(16.0).gap(8.0).children(now).child(prompt::small(app, id, l)))
+        .child(col().w_full().px(16.0).pb(16.0).gap(8.0).children(now).child(prompt::small(app, id, &look)))
 }
 
 /// Out of the way, whatever still waits in it: settled with a time to come back at counts too.
@@ -273,12 +277,12 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
     let idv = id.to_owned();
     let mut acts: Vec<El> = Vec::new();
     if !l.phone {
-        let listed = app.panel.tab == Some(crate::panel::Tab::Activity);
+        let listed = app.panel.activity;
         let list =
             icon_button("activity-open", &icons::LIST, "Activity", l).help("Activity").expanded(listed).on_press(App::toggle_activity);
         acts.push(if listed { list.fill(l.t.up) } else { list });
         let side = icon_button("panel-open", &icons::SIDE, "Side panel", l).help("Side panel").on_press(App::toggle_panel);
-        acts.push(if app.panel.tab.is_some() && !listed { side.fill(l.t.up) } else { side });
+        acts.push(if app.panel.tab.is_some() { side.fill(l.t.up) } else { side });
     }
     acts.splice(0..0, super::share::watched(app, id, l));
     acts.splice(0..0, super::change::buttons(app, id, l));

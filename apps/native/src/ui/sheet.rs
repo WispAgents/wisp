@@ -128,6 +128,7 @@ pub fn line(key: &str, l: &Look) -> El {
         .gap(12.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.hov)
         .shrink_by(0.0)
 }

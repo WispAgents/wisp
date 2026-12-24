@@ -56,7 +56,7 @@ pub fn lines(app: &App, row_h: f32, l: &Look) -> Option<El> {
                     _ => {}
                 });
             });
-        r = if on { r.fill(l.t.hov) } else { r.hover_fill(l.t.hov) };
+        r = if on { r.fill(l.t.hov) } else { r.my(1.0).hover_fill(l.t.hov) };
         c = c.child(r);
     }
     Some(c)

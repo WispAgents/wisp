@@ -7,6 +7,8 @@ use wisp_view::model::s;
 use super::prompt::{MODES, effort_name, option, pick_files};
 use super::{Look, ic, words};
 use crate::compose::Place;
+use crate::desk::Kind;
+use crate::goes::{Goes, Places};
 use crate::icons;
 use crate::link::For;
 use crate::state::{Agent, App, Page, Pop};
@@ -15,9 +17,11 @@ use crate::theme;
 /// The most judges a goal can have, as the wisp has it.
 const JUDGES: usize = 5;
 
-/// What the box is for: the open task, or a new one.
+/// What the list is for: the open task, or something new.
 fn on(app: &App) -> Option<&str> {
     match &app.page {
+        _ if app.pop_for == Goes::Side => app.beside.as_ref().map(|b| b.t.task.as_str()),
+        _ if app.pop_for != Goes::Box => None,
         Page::Task(id) => Some(id),
         _ => None,
     }
@@ -46,12 +50,18 @@ const fn called(pop: Pop) -> &'static str {
 /// The open list, where it belongs.
 pub fn view(app: &App, pop: Pop, l: &Look) -> El {
     let id = on(app);
+    let its = match &app.pop_for {
+        Goes::Field(id) => format!("set-f-{id}"),
+        Goes::Cleans => "set-cleans".to_owned(),
+        Goes::Box | Goes::Side | Goes::Helper | Goes::Also => String::new(),
+    };
     let (key, w): (&str, f32) = match pop {
-        Pop::Agent => ("pick-agent", 560.0),
+        Pop::Also | Pop::Agent if app.pop_for != Goes::Box && app.pop_for != Goes::Side => ("plus", 560.0),
+        Pop::Agent | Pop::Also => ("pick-agent", 560.0),
         Pop::Mode => ("pick-mode", 320.0),
         Pop::Project => ("pick-project", 340.0),
         Pop::Place => ("pick-place", 360.0),
-        Pop::Team | Pop::Also | Pop::Folders | Pop::Recipes => ("plus", 380.0),
+        Pop::Team | Pop::Folders | Pop::Recipes => ("plus", 380.0),
         Pop::Goal | Pop::Issue | Pop::Ways => ("plus", 460.0),
         Pop::Plus | Pop::When => ("plus", 330.0),
         Pop::Aim => ("goal-chip", 520.0),
@@ -59,13 +69,13 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         Pop::Ships => ("ship-0", 560.0),
     };
     let body = match pop {
-        Pop::Agent => agents(app, id, l),
+        Pop::Agent | Pop::Also => agents(app, id, l),
         Pop::Mode => modes(app, id, l),
         Pop::Project => projects(app, l),
+        Pop::Place if !its.is_empty() => spots(app, l),
         Pop::Place => id.map_or_else(|| places(app, l), |id| goes_on(app, id, l)),
         Pop::Plus => pluses(app, id, l),
         Pop::Team => super::team::view(app, l),
-        Pop::Also => super::ways::also(app, l),
         Pop::Ways => super::ways::ways(app, l),
         Pop::Folders => super::ways::folders(app, l),
         Pop::Recipes => super::autos::kept(app, l),
@@ -87,6 +97,14 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         .shadow(12.0, 36.0, l.t.shade)
         .hit()
         .child(body.shrink().min_h(0.0));
+    // under what opened it, in a form or among settings
+    if !its.is_empty() {
+        return menu.anchored_fit(its, Side::Bottom, Align::End, 6.0).anchored_margin(12.0);
+    }
+    // over the box beside, whole: its panel is narrow
+    if app.pop_for == Goes::Side {
+        return menu.anchored_fit("side-box", Side::Top, Align::End, 6.0).anchored_margin(12.0);
+    }
     // over the box, not over what's written in it
     let words = app.drafts.get(app.draft_key()).map_or("", |d| d.text.as_str());
     let across = ((l.width - l.side).min(l.col) / 7.6).max(20.0);
@@ -128,6 +146,7 @@ pub fn offered(x: &crate::suggest::Suggest, l: &Look) -> El {
             .gap(8.0)
             .center_y()
             .radius(theme::round(8.0))
+            .my(1.0)
             .hover_fill(l.t.hov)
             .child(text(it.label.clone()).font(theme::row()).color(l.t.ink).shrink().truncate())
             .child(text(it.detail.clone()).font(theme::small()).color(l.t.mut_).grow(1.0).min_w(40.0).truncate());
@@ -185,9 +204,12 @@ fn has(q: &str, words: &str) -> bool {
 
 /// Every model whose name or agent has these words, in the agents' order.
 fn found<'a>(app: &'a App, q: &str) -> Vec<(&'a Agent, &'a (String, String))> {
+    let not = app.asks_runs().not;
     app.agents
         .iter()
+        .filter(|a| a.id != not)
         .flat_map(|a| a.models.iter().map(move |m| (a, m)))
+        .filter(|(a, m)| app.offers_run(&a.id, &m.0))
         .filter(|(a, m)| has(q, &format!("{} {} {}", a.name, m.1, m.0)))
         .collect()
 }
@@ -206,11 +228,12 @@ impl App {
             return;
         }
         self.pop = Some(pop);
+        self.pop_for = if pop == Pop::Also { Goes::Also } else { Goes::Box };
         self.pop_q = rune::TextEdit::new("");
         self.pop_more = false;
         let id = on(self).map(str::to_owned);
         match pop {
-            Pop::Agent => {
+            Pop::Agent | Pop::Also => {
                 self.pop_agent = id.map_or_else(|| self.pick.agent.clone(), |id| self.run_of(&id).agent);
                 if self.pop_agent.is_empty() {
                     self.pop_agent = self.agents.first().map_or_else(String::new, |a| a.id.clone());
@@ -234,7 +257,7 @@ impl App {
             _ => {}
         }
         match pop {
-            Pop::Agent | Pop::Project => tx.focus_when_shown("pop-q", true),
+            Pop::Agent | Pop::Also | Pop::Project => tx.focus_when_shown("pop-q", true),
             Pop::Goal => tx.focus_when_shown("goal-in", false),
             _ => {}
         }
@@ -295,10 +318,11 @@ impl App {
                     None => self.read_issues(),
                 }
             }
-            Some(Pop::Agent) => {
+            Some(Pop::Agent | Pop::Also) => {
                 if let Some((a, m)) = found(self, &q).first().map(|(a, m)| (a.id.clone(), m.0.clone())) {
                     self.choose(&a, &m);
                 }
+                return self.picked_one(tx);
             }
             Some(Pop::Project) => {
                 let mine = self.only_here().into_iter().map(|p| p.0);
@@ -313,6 +337,11 @@ impl App {
     }
 
     fn choose(&mut self, agent: &str, model: &str) {
+        if !self.pop_for.is_box() {
+            let effort = self.run_there().effort;
+            self.give_run(agent, model, &effort);
+            return self.picked_before(agent, model);
+        }
         let id = on(self).map(str::to_owned);
         let effort = id.as_deref().map_or_else(|| self.pick.effort.clone(), |id| self.run_of(id).effort);
         self.run_on(id.as_deref(), agent, model, &effort);
@@ -339,7 +368,8 @@ fn missing(app: &App) -> Vec<&Value> {
 
 /// Agents beside their models; how hard it thinks under both.
 fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
-    let now = id.map_or_else(|| app.pick.clone(), |id| app.run_of(id));
+    let own = !app.pop_for.is_box();
+    let (asks, now) = (app.asks_runs(), if own { app.run_there() } else { id.map_or_else(|| app.pick.clone(), |id| app.run_of(id)) });
     let q = app.pop_q.text.trim().to_owned();
     let mut c = col().w_full().child(search(app, "Search agents and models", l)).child(rule(l));
     if app.agents.is_empty() {
@@ -359,7 +389,10 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
         if !app.picks("recent").is_empty() || !app.picks("favourites").is_empty() {
             left = left.child(agent_row(RECENT, "Recent", None, (&icons::CLOCK, l.t.mut_), app.pop_agent == RECENT, false, l));
         }
-        if id.is_none() && app.conf("runtime.auto") == &Value::Bool(true) {
+        if !asks.usual.is_empty() {
+            left = left.child(usual(&asks.usual, now.agent.is_empty(), l));
+        }
+        if !own && id.is_none() && app.conf("runtime.auto") == &Value::Bool(true) {
             let open = app.pop_agent == AUTO;
             left = left.child(agent_row(
                 AUTO,
@@ -371,12 +404,13 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
                 l,
             ));
         }
-        for a in &app.agents {
+        for a in app.agents.iter().filter(|a| a.id != asks.not) {
             let logo = crate::logos::of(&a.id, &l.t).unwrap_or((&icons::CREW, l.t.mut_));
             let gone = if a.out { Some("Signed out".to_owned()) } else { used(app, &a.id).map(plan_used) };
             left = left.child(agent_row(&a.id, &a.name, gone, logo, app.pop_agent == a.id, now.agent == a.id, l));
         }
-        if !missing(app).is_empty() {
+        // a form left for another page would close
+        if !own && !missing(app).is_empty() {
             let logo = (&icons::PLUS, l.t.mut_);
             left = left.child(agent_row(MISSING, "Get another", None, logo, app.pop_agent == MISSING, false, l));
         }
@@ -392,7 +426,7 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
             if a.out {
                 right = right.child(signed_out(a, l));
             } else {
-                for m in &a.models {
+                for m in a.models.iter().filter(|m| app.offers_run(&a.id, &m.0)) {
                     right = right.child(model(app, a, m, None, &now, l));
                 }
             }
@@ -409,12 +443,16 @@ fn agents(app: &App, id: Option<&str>, l: &Look) -> El {
         };
         c = c.child(lines(rows).h(300.0));
     }
-    let levels = thinking(app, id, &now, l);
+    let levels = thinking(app, id, &now, l).filter(|_| app.pop_for.is_box() || matches!(app.pop_for, Goes::Field(_)));
+    let thinks = app.pop_for.is_box() || matches!(app.pop_for, Goes::Field(_));
     // its room is always there: a list that grew or shrank would move under the pointer
     let none = if app.pop_agent == AUTO { "Auto decides how hard it thinks" } else { "" };
     let none = || row().key("thinking").w_full().h(44.0).px(12.0).center_y().child(text(none).font(theme::small()).color(l.t.mut_));
-    if !matches!(app.pop_agent.as_str(), RECENT | MISSING) || levels.is_some() {
+    if thinks && !matches!(app.pop_agent.as_str(), RECENT | MISSING) || levels.is_some() {
         c = c.child(rule(l)).child(levels.unwrap_or_else(none));
+    }
+    if own {
+        return if app.pop_for == Goes::Also { c.child(rule(l)).child(super::ways::also_says(l)) } else { c };
     }
     if let Some(t) = whose(app, id, &now, l) {
         c = c.child(t.mt(-4.0));
@@ -429,9 +467,23 @@ const RECENT: &str = "recent";
 /// The agents that aren't on this computer yet.
 const MISSING: &str = "missing";
 
+/// The mark of an agent; none while there's no agent.
+pub fn face_of(agent: &str, l: &Look) -> Option<(&'static Icon, rune::Color)> {
+    (!agent.is_empty()).then(|| crate::logos::of(agent, &l.t).unwrap_or((&icons::CREW, l.t.mut_)))
+}
+
+/// Naming no agent: whoever asked says what comes of that.
+fn usual(name: &str, on: bool, l: &Look) -> El {
+    option("agent-usual", name, None, on, l).py(8.0).on_press(|s: &mut App, tx: &mut rune::Tx| {
+        s.give_run("", "", "");
+        s.picked_one(tx);
+    })
+}
+
 fn recent(app: &App, now: &crate::state::Pick, l: &Look) -> Vec<El> {
     let of = |which: &str| -> Vec<El> {
-        let found = app.picks(which).into_iter().filter_map(|(a, m)| {
+        let not = app.asks_runs().not;
+        let found = app.picks(which).into_iter().filter(|x| x.0 != not && app.offers_run(&x.0, &x.1)).filter_map(|(a, m)| {
             let a = app.agents.iter().find(|x| x.id == a)?;
             let m = a.models.iter().find(|x| x.0 == m)?;
             Some(model(app, a, m, crate::logos::of(&a.id, &l.t), now, l))
@@ -466,6 +518,7 @@ fn agent_row(id: &str, name: &str, says: Option<String>, logo: (&'static Icon, r
         .gap(8.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.hov)
         .child(ic(logo.0, 20.0, logo.1))
         .child(names)
@@ -490,7 +543,8 @@ fn agent_row(id: &str, name: &str, says: Option<String>, logo: (&'static Icon, r
 
 fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon, rune::Color)>, now: &crate::state::Pick, l: &Look) -> El {
     let (agent, id) = (a.id.clone(), m.0.clone());
-    let picked = now.agent == a.id && now.model == m.0;
+    let also = app.pop_for == Goes::Also && app.extra.also.iter().any(|x| x.0 == a.id && x.1 == m.0);
+    let picked = also || now.agent == a.id && now.model == m.0;
     let starred = app.picks("favourites").iter().any(|x| x.0 == a.id && x.1 == m.0);
     let (sa, sm) = (a.id.clone(), m.0.clone());
     let star = el()
@@ -520,6 +574,7 @@ fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon
         .gap(if l.phone { 4.0 } else { 8.0 })
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.hov)
         .hover_group()
         .children(logo.map(|x| ic(x.0, 16.0, x.1)))
@@ -533,8 +588,7 @@ fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon
         .children(picked.then(|| ic(&icons::CHECK, 14.0, l.t.fin)))
         .on_press(move |s: &mut App, tx: &mut rune::Tx| {
             s.choose(&agent, &id);
-            s.pop = None;
-            tx.focus("prompt", false);
+            s.picked_one(tx);
         })
 }
 
@@ -549,8 +603,13 @@ fn thinking(app: &App, id: Option<&str>, now: &crate::state::Pick, l: &Look) -> 
     let each = std::iter::once(String::new()).chain(a.efforts.iter().cloned()).map(|e| {
         let (id, now) = (id.map(str::to_owned), now.clone());
         let name = if e.is_empty() { "Default".to_owned() } else { effort_name(&e) };
-        one_of(format!("think-{e}"), name, picked && now.effort == e, l)
-            .on_press(move |s: &mut App| s.run_on(id.as_deref(), &now.agent, &now.model, &e))
+        one_of(format!("think-{e}"), name, picked && now.effort == e, l).on_press(move |s: &mut App| {
+            if s.pop_for.is_box() {
+                s.run_on(id.as_deref(), &now.agent, &now.model, &e);
+            } else {
+                s.give_run(&now.agent, &now.model, &e);
+            }
+        })
     });
     Some(choice("Thinking", "levels", each.collect(), l).key("thinking"))
 }
@@ -560,11 +619,11 @@ fn choice(name: &str, key: &'static str, each: Vec<El>, l: &Look) -> El {
     let name = text(name.to_owned()).font(theme::small_b()).color(l.t.mut_).shrink_by(0.0);
     if l.phone {
         // a line of its own, two where the phone is too narrow for one
-        let r = row().key(key).w_full().padding(2.0).radius(theme::round(8.0)).fill(l.t.up).flex_wrap();
+        let r = row().key(key).w_full().padding(2.0).gap(2.0).radius(theme::round(8.0)).fill(l.t.up).flex_wrap();
         let r = r.children(each.into_iter().map(|e| e.px(6.0).grow(1.0)));
         return col().w_full().px(12.0).py(8.0).gap(8.0).child(name).child(r);
     }
-    let r = row().key(key).padding(2.0).radius(theme::round(8.0)).fill(l.t.up).shrink().flex_wrap().children(each);
+    let r = row().key(key).padding(2.0).gap(2.0).radius(theme::round(8.0)).fill(l.t.up).shrink().flex_wrap().children(each);
     row().w_full().px(12.0).py(8.0).gap(12.0).center_y().justify_between().child(name).child(r)
 }
 
@@ -643,16 +702,31 @@ pub fn foot(key: &str, i: &'static Icon, name: &str, l: &Look) -> El {
 }
 
 fn modes(app: &App, id: Option<&str>, l: &Look) -> El {
-    let now = id.and_then(|id| app.task(id)).map_or(app.pick.mode.as_str(), |t| s(t, "mode")).to_owned();
-    let now = if now.is_empty() { "auto".to_owned() } else { now };
+    let field = app.field_for();
+    let usual = field.map(|f| &f.kind).and_then(|k| if let Kind::Mode(x) = k { Some(x.as_str()) } else { None }).filter(|x| !x.is_empty());
+    let now = match field {
+        Some(f) => f.text.text.as_str(),
+        None => id.and_then(|id| app.task(id)).map_or(app.pick.mode.as_str(), |t| s(t, "mode")),
+    };
+    let now = if now.is_empty() && usual.is_none() { "auto" } else { now };
     let rows = MODES.iter().map(|(m, name, says)| {
         let (on, m) = (id.map(str::to_owned), *m);
-        option(m, name, Some(says), now == m, l).on_press(move |s: &mut App| {
-            s.pop = None;
-            s.set_mode(on.as_deref(), m);
+        option(m, name, Some(says), now == m, l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
+            if s.pop_for.is_box() {
+                s.pop = None;
+                return s.set_mode(on.as_deref(), m);
+            }
+            s.set_field(m);
+            s.picked_one(tx);
         })
     });
-    let mut rows: Vec<El> = rows.collect();
+    let none = usual.map(|x| {
+        option("mode-usual", x, None, now.is_empty(), l).on_press(|s: &mut App, tx: &mut rune::Tx| {
+            s.set_field("");
+            s.picked_one(tx);
+        })
+    });
+    let mut rows: Vec<El> = none.into_iter().chain(rows).collect();
     // a task a chat started asks before it acts, until you say more
     if let Some(cap) = id.and_then(|id| app.task(id)).map(|t| s(t, "capped")).filter(|c| !c.is_empty()) {
         let says = format!("A message from a chat started this, so it stays at {} until you pick more here", super::prompt::mode_name(cap));
@@ -793,20 +867,20 @@ fn shown_issues<'a>(app: &'a App, q: &'a str) -> impl Iterator<Item = (usize, &'
 fn goes_on(app: &App, id: &str, l: &Look) -> El {
     let (now, on) = (app.place_of(id), app.goes_on(id));
     let mut rows = vec![head("Continue on", l)];
-    let far =
-        app.machines.iter().filter(|m| !crate::boxes::is_box(m)).map(|m| (Place::Far(s(m, "id").to_owned()), s(m, "state") == "online"));
-    for (i, (p, up)) in std::iter::once((Place::Here, true)).chain(far).enumerate() {
-        let says = match (p == now, up) {
-            (true, _) => "It's here now",
-            (_, true) => "From what's pushed, told what was said here",
-            _ => "Not connected, picking it tries again",
-        };
-        let (me, to) = (id.to_owned(), p.clone());
-        let icon = if p == Place::Here { &icons::PC } else { &icons::CLOUD };
-        rows.push(
-            with_icon((icon, l.t.mut_), option(&format!("goes-{i}"), &app.name_of(&p), Some(says), on == p, l))
-                .on_press(move |s: &mut App| s.move_to(&me, to.clone())),
-        );
+    let to = |r: El, p: Place| {
+        let me = id.to_owned();
+        r.on_press(move |s: &mut App| s.move_to(&me, p.clone()))
+    };
+    // the one it's on says so; the others how busy they are, as for a new task
+    let here = |p: &Place| (*p == now).then_some("It's here now");
+    rows.push(to(home_row(app, here(&Place::Here), on == Place::Here, l), Place::Here));
+    for m in app.machines.iter().filter(|m| !crate::boxes::is_box(m)) {
+        let p = Place::Far(s(m, "id").to_owned());
+        rows.push(to(computer_row(m, "Asleep, picking it wakes it", here(&p), on == p, l), p));
+    }
+    if rows.len() > 2 {
+        let says = "It starts from what's pushed, and is told what was said here.";
+        rows.push(words("goes-says", says, theme::small(), l.t.mut_).px(12.0).py(8.0));
     }
     col().w_full().child(lines(rows)).child(rule(l)).child(
         foot("add-computer", &icons::PLUS, "Add a computer", l)
@@ -814,48 +888,86 @@ fn goes_on(app: &App, id: &str, l: &Look) -> El {
     )
 }
 
-/// Where a new task runs: here, one of your computers, or a sandbox.
-fn places(app: &App, l: &Look) -> El {
-    let busy = app.list(wisp_view::sections::Section::Working).len();
-    let says = |n: usize| match n {
+fn busy(n: usize) -> String {
+    match n {
         0 => "Free".to_owned(),
         1 => "1 task working".to_owned(),
         n => format!("{n} tasks working"),
+    }
+}
+
+/// A computer in a list, with how it is before its name.
+fn dotted(c: rune::Color, r: El, l: &Look) -> El {
+    let mark = el().size(16.0, 16.0).center().child(el().size(8.0, 8.0).radius(4.0).fill(c));
+    r.pl(36.0).child(mark.absolute(12.0, if l.phone { 16.0 } else { 12.0 }))
+}
+
+/// `now`: said instead of how busy it is.
+fn home_row(app: &App, now: Option<&str>, on: bool, l: &Look) -> El {
+    let says = now.map_or_else(|| busy(app.list(wisp_view::sections::Section::Working).len()), str::to_owned);
+    dotted(l.t.fin, option("place-here", &app.home_name(), Some(&says), on, l), l)
+}
+
+fn computer_row(m: &Value, asleep: &str, now: Option<&str>, on: bool, l: &Look) -> El {
+    let (c, words) = match s(m, "state") {
+        "online" => (l.t.fin, busy(m.get("working").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0))),
+        "asleep" => (l.t.mut_, asleep.to_owned()),
+        "connecting" | "reconnecting" => (l.t.ask, "Connecting".to_owned()),
+        _ => (l.t.line, "Not connected".to_owned()),
     };
-    let mark = |c: rune::Color| el().size(16.0, 16.0).center().child(el().size(8.0, 8.0).radius(4.0).fill(c));
-    let dot = |c: rune::Color, r: El| r.pl(36.0).child(mark(c).absolute(12.0, if l.phone { 16.0 } else { 12.0 }));
-    let mut rows = vec![
-        head("Runs on", l),
-        dot(l.t.fin, option("place-here", &app.home_name(), Some(&says(busy)), app.place == Place::Here, l))
-            .on_press(|s: &mut App| s.pick_place(Place::Here)),
-    ];
+    dotted(c, option(&format!("place-{}", s(m, "id")), s(m, "name"), Some(now.unwrap_or(&words)), on, l), l)
+}
+
+fn sandbox_row(on: bool, l: &Look) -> El {
+    let r = option("place-sandbox", "A new sandbox", Some("Nothing it does touches your computers"), on, l);
+    with_icon((&icons::CLOUD, l.t.mut_), r)
+}
+
+/// The same computers for a form: none is woken for being named.
+fn spots(app: &App, l: &Look) -> El {
+    let Some(f) = app.field_for() else { return el() };
+    let p = if let Kind::Place(p) = &f.kind { p.clone() } else { Places::default() };
+    let now = f.text.text.as_str();
+    let gives = |r: El, v: &str| {
+        let v = v.to_owned();
+        r.on_press(move |s: &mut App, tx: &mut rune::Tx| {
+            s.set_field(&v);
+            s.picked_one(tx);
+        })
+    };
+    let mut rows = vec![head(&f.name, l)];
+    if p.usual.is_empty() {
+        rows.push(gives(home_row(app, None, now.is_empty(), l), ""));
+    } else {
+        rows.push(gives(with_icon((&icons::BRANCH, l.t.mut_), option("place-usual", &p.usual, None, now.is_empty(), l)), ""));
+        // named by a file, never offered
+        if now == "here" {
+            rows.push(gives(home_row(app, None, true, l), "here"));
+        }
+    }
+    for m in app.machines.iter().filter(|m| !crate::boxes::is_box(m) || s(m, "id") == now) {
+        rows.push(gives(computer_row(m, "Asleep until it's needed", None, s(m, "id") == now, l), s(m, "id")));
+    }
+    if p.sandbox {
+        rows.push(gives(sandbox_row(now == "sandbox", l), "sandbox"));
+    }
+    lines(rows)
+}
+
+/// Where a new task runs: here, one of your computers, or a sandbox.
+fn places(app: &App, l: &Look) -> El {
+    let mut rows =
+        vec![head("Runs on", l), home_row(app, None, app.place == Place::Here, l).on_press(|s: &mut App| s.pick_place(Place::Here))];
     for m in app.machines.iter().filter(|m| !crate::boxes::is_box(m)) {
-        let id = s(m, "id").to_owned();
-        let (c, words) = match s(m, "state") {
-            "online" => (l.t.fin, says(m.get("working").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0))),
-            "asleep" => (l.t.mut_, "Asleep, picking it wakes it".to_owned()),
-            "connecting" | "reconnecting" => (l.t.ask, "Connecting".to_owned()),
-            _ => (l.t.line, "Not connected".to_owned()),
-        };
-        let place = Place::Far(id.clone());
+        let place = Place::Far(s(m, "id").to_owned());
         rows.push(
-            dot(c, option(&format!("place-{id}"), s(m, "name"), Some(&words), app.place == place, l))
+            computer_row(m, "Asleep, picking it wakes it", None, app.place == place, l)
                 .on_press(move |s: &mut App| s.pick_place(place.clone())),
         );
     }
     let cloud = (&icons::CLOUD, l.t.mut_);
     rows.push(
-        with_icon(
-            cloud,
-            option(
-                "place-sandbox",
-                "A new sandbox",
-                Some("Nothing it does touches your computers"),
-                app.place == Place::Sandbox(String::new()),
-                l,
-            ),
-        )
-        .on_press(|s: &mut App| s.pick_place(Place::Sandbox(String::new()))),
+        sandbox_row(app.place == Place::Sandbox(String::new()), l).on_press(|s: &mut App| s.pick_place(Place::Sandbox(String::new()))),
     );
     // your own accounts: one that isn't set up can't take a task
     let own = app.got("dests").get("destinations").and_then(Value::as_array).into_iter().flatten();
