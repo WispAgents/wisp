@@ -115,8 +115,10 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
             Some(if steering { c.child(steers(app, id, l)) } else { c })
         }
     };
-    // on a desktop Stop is in the header: once is enough
-    let stop = working && empty && l.phone;
+    // with nothing written the button stops the run: Stop is nowhere else on the page. The list knows a task runs
+    // before its conversation is here
+    let runs = |id: &str| app.wants.contains_key(id) || app.task(id).is_some_and(|t| s(t, "state") == "running");
+    let stop = empty && (working || id.is_some_and(runs));
     let go = send_button(app, stop, empty, l);
     let bar = bar.children(voice(app, l)).child(match (stop, id) {
         (true, Some(id)) => {
@@ -363,6 +365,7 @@ fn send_button(app: &App, stop: bool, empty: bool, l: &Look) -> El {
     el().key("send")
         .role("button")
         .label(if stop { "Stop" } else { "Send" })
+        .help(if stop { "Stop" } else { "Send" })
         .focusable(true)
         .size(side, side)
         .mx(out)

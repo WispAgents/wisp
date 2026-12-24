@@ -21,6 +21,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Stop is the follow-up box's own button.** While a task works and you've written nothing, the round Send button is Stop, on
+  computers as it was on phones, and the header no longer has one. Write something and it's Send again; *Stop* stays in the
+  task's ⋯ menu and in Search. In `wisp tui` the hint moved from the header to the box too (`s`, or `/stop` while you write).
 - **wisp for Chrome looks like the app** (ADR-0235). The popup, the box beside what you point at and the card in the corner have
   its colours, icons and words, in light and dark, with the same pickers for the agent and its model, for Plan, Edits or Full
   auto, and for the project. Picks show their screenshot, and are numbered on the page when there are several. The popup says
