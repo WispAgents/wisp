@@ -19,7 +19,7 @@ interface ButtonBase extends KitProps, Labelled {
   readonly size?: ButtonSize;
   readonly disabled?: boolean;
   /** Busy: a ring replaces the content in place; clicks are ignored; the width holds. */
-  readonly loading?: boolean;
+  readonly loading?: boolean | undefined;
   readonly type?: 'button' | 'submit' | 'reset';
   readonly onClick?: (e: MouseEvent) => void;
   /** A toggle button's state (aria-pressed). */
@@ -28,7 +28,7 @@ interface ButtonBase extends KitProps, Labelled {
   readonly expanded?: boolean;
   readonly controls?: string;
   readonly haspopup?: 'menu' | 'dialog' | 'listbox';
-  readonly title?: string;
+  readonly title?: string | undefined;
   readonly t?: Translate;
   readonly ref?: (el: HTMLButtonElement) => void;
 }
@@ -37,7 +37,7 @@ export interface ButtonProps extends ButtonBase, WithChildren {
   readonly variant?: ButtonVariant;
   /** Colours a ghost button's text: green for Mark done, red for a quiet destructive action. */
   readonly tone?: 'good' | 'bad' | undefined;
-  readonly icon?: IconName;
+  readonly icon?: IconName | undefined;
   /** a short mark before the label instead of an icon (v1 .vs-mark: "vs" on Compare). Additive (2026-11-12). */
   readonly mark?: string;
   readonly iconEnd?: IconName;

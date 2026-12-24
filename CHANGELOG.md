@@ -21,6 +21,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **What an answer suggests next is easier to read and press.** The next step is one solid button, other steps are quiet
+  buttons beside it, and further ideas are plain sentences under them. One that runs a command says which on the button. They
+  were rows that all looked alike, in the app, the browser and on phones; `wisp tui` and the CLI set the first step apart too.
 - **Stop is the follow-up box's own button.** While a task works and you've written nothing, the round Send button is Stop, on
   computers as it was on phones, and the header no longer has one. Write something and it's Send again; *Stop* stays in the
   task's ⋯ menu and in Search. In `wisp tui` the hint moved from the header to the box too (`s`, or `/stop` while you write).

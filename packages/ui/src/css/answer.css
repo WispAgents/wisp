@@ -13,8 +13,8 @@
   [data-kit='answer'][data-still] [data-kit='cb-compare-list'] > li,
   [data-kit='answer'][data-still] [data-kit='cb-file'],
   [data-kit='answer'][data-still] [data-kit='cb-commit'],
-  [data-kit='answer'][data-still] [data-kit='rb-chip'],
-  [data-kit='answer'][data-still] [data-kit='rb-act'] { animation: none; }
+  [data-kit='answer'][data-still] [data-kit='rb-idea'],
+  [data-kit='answer'][data-still] [data-kit='rb-act'] > [data-kit='button'] { animation: none; }
   [data-kit='answer-note'] { font-size: var(--fs-sm); color: var(--muted); }
   [data-kit='answer-unknown'] { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
   [data-kit='answer-unknown-note'] { font-size: var(--fs-sm); color: var(--muted); }

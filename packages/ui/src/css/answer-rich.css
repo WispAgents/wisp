@@ -1,15 +1,20 @@
 /* Rich and interactive answer blocks (flow … app): v1 blocks.css and feed.css (.b-question, .b-blocked), on tokens. */
 @layer kit {
-  /* next (v1 .b-next): Follow up, then a chip per suggestion */
-  [data-kit='rb-next'] { padding-top: var(--space-3); }
-  [data-kit='rb-next-head'] { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
-  [data-kit='rb-next-head'] > [data-kit='icon'] { color: var(--muted); }
-  [data-kit='rb-chip'] {
-    padding: var(--space-3) var(--space-6); border-radius: var(--radius-md); background: var(--surface); border: var(--size-hairline) solid var(--line-2); font-size: var(--fs-md); color: var(--ink-2); text-align: left;
-    transition: border-color var(--dur-fast), background var(--dur-fast), color var(--dur-fast); animation: kit-rise 0.4s var(--ease) calc(200ms + var(--k, 0) * 50ms) both;
+  /* next: other things to ask for, sentences lined up with the answer; the arrow comes with the pointer */
+  [data-kit='rb-next'] { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-0) calc(var(--space-4) * -1); }
+  [data-kit='rb-idea'] {
+    display: flex; align-items: center; gap: var(--space-6); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); font-size: var(--fs-md); line-height: var(--lh-snug); color: var(--muted); text-align: left;
+    transition: background var(--dur-fast), color var(--dur-fast); animation: kit-rise 0.4s var(--ease) calc(200ms + var(--k, 0) * 50ms) both;
   }
-  [data-kit='rb-chip']:hover:not(:disabled) { border-color: var(--faint); color: var(--ink); background: var(--surface-2); }
-  [data-kit='rb-chip']:disabled { cursor: default; }
+  [data-kit='rb-idea'] > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  [data-kit='rb-idea'] > [data-kit='icon'] { flex: none; opacity: 0; }
+  [data-kit='rb-idea']:hover:not(:disabled), [data-kit='rb-idea']:focus-visible { background: var(--bg-2); color: var(--ink); }
+  [data-kit='rb-idea']:hover:not(:disabled) > [data-kit='icon'], [data-kit='rb-idea']:focus-visible > [data-kit='icon'] { opacity: 1; }
+  [data-kit='rb-idea']:disabled { cursor: default; }
+  @media (pointer: coarse) {
+    [data-kit='rb-idea'] { padding-block: var(--space-6); }
+    [data-kit='rb-act'] > [data-kit='button'] { height: var(--size-touch); }
+  }
 
   /* question (v1 .b-question): the agent's call, its numbered options; greyed once answered */
   [data-kit='rb-question'], [data-kit='rb-blocked'] { padding: var(--space-7) calc(var(--space-7) + var(--space-1)); border-radius: var(--radius); background: var(--surface); border: var(--size-hairline) solid color-mix(in srgb, var(--accent) 60%, var(--line)); }
@@ -61,21 +66,19 @@
   [data-kit='rb-btn'][data-primary]:hover { background: color-mix(in srgb, var(--ink) 85%, var(--bg)); }
 
   /* actions (v1 .b-actions): one-click steps, each with its result under it */
-  [data-kit='rb-actions'] { padding: var(--space-7) calc(var(--space-7) + var(--space-1)) var(--space-6); }
-  [data-kit='rb-act-list'] { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); }
-  [data-kit='rb-act'] { border-radius: var(--radius); border: var(--size-hairline) solid var(--line); background: var(--surface-2); overflow: hidden; transition: border-color var(--dur-fast); animation: kit-rise 0.45s var(--ease) calc(150ms + var(--k, 0) * 70ms) both; }
-  [data-kit='rb-act'][data-ok] { border-color: color-mix(in srgb, var(--good) 35%, var(--line)); }
-  [data-kit='rb-act'][data-bad] { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
-  [data-kit='rb-act'] [data-kit='cb-run-out'] { margin-top: 0; border-radius: 0; }
-  [data-kit='rb-act-bar'] { display: flex; align-items: center; justify-content: space-between; gap: var(--space-6); padding: 9px var(--space-6); }
-  [data-kit='rb-act-info'] { min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
-  [data-kit='rb-act-info'] > b { font-weight: var(--fw-semibold); font-size: var(--fs-md); color: var(--ink); }
-  [data-kit='rb-act-cmd'] { font: var(--fs-xs) var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  [data-kit='rb-actions'] { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--space-4); }
+  /* a step's button stands in the row; what it says or ran goes under the whole row */
+  [data-kit='rb-act'] { display: contents; }
+  [data-kit='rb-act'] > [data-kit='button'] { animation: kit-rise 0.45s var(--ease) calc(150ms + var(--k, 0) * 70ms) both; }
+  [data-kit='rb-act-under'] { order: 1; flex: 1 0 100%; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+  [data-kit='rb-act-under'] [data-kit='cb-run-out'] { margin-top: 0; }
+  [data-kit='rb-act-cmd'] { margin-inline-start: var(--space-4); font: var(--fs-sm) var(--mono); opacity: 0.7; }
+  [data-kit='rb-act-plain'] { font-size: var(--fs-md); color: var(--muted); }
   [data-kit='rb-act-detail'] { font-size: var(--fs-sm); color: var(--muted); }
-  [data-kit='rb-act-side'] { display: inline-flex; align-items: center; gap: var(--space-4); flex: none; }
-  [data-kit='rb-act-side'] [data-kit='cb-exit'] { background: var(--bg-2); color: var(--muted); }
-  [data-kit='rb-act-side'] [data-kit='cb-exit'][data-ok] { background: var(--add-bg); color: var(--good); }
-  [data-kit='rb-act-side'] [data-kit='cb-exit'][data-bad] { background: var(--del-bg); color: var(--bad); }
+  [data-kit='rb-act-ask'] { display: flex; align-items: center; gap: var(--space-4); font-size: var(--fs-md); color: var(--ink-2); }
+  @media (max-width: 520px) {
+    [data-kit='rb-act'] > [data-kit='button'] { flex: 1 0 100%; min-width: 0; }
+  }
 
   /* task and stuff (v1 .b-task): another task, or something in My Stuff, as a card that opens it */
   [data-kit='rb-task'] { display: flex; align-items: center; gap: var(--space-6); width: 100%; padding: var(--space-5) var(--space-6); text-align: left; font: inherit; color: var(--ink); cursor: pointer; transition: border-color var(--dur-fast), background var(--dur-fast); }
