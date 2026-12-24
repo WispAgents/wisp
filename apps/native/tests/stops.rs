@@ -42,7 +42,7 @@ fn settle(rt: &mut Runtime<App>) {
 fn says(rt: &mut Runtime<App>) -> (String, bool) {
     let all = rt.elements();
     let on = |k: &str| all.iter().find(|e| e.key.as_deref() == Some(k) && !e.exiting);
-    (on("send").and_then(|e| e.label.clone()).unwrap_or_default().to_string(), on("stop").is_some())
+    (on("send").and_then(|e| e.label.clone()).unwrap_or_default(), on("stop").is_some())
 }
 
 #[test]
