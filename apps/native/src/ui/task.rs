@@ -605,7 +605,7 @@ fn note(i: usize, (on, words): &(String, String), l: &Look) -> El {
         .key(format!("note-{i}"))
         .gap(8.0)
         .center_y()
-        .child(super::preview::number(n.parse().unwrap_or(1), l))
+        .child(super::preview::number(n.parse().unwrap_or(1)))
         .child(text(name.to_owned()).font(theme::strong()).color(l.t.ink).max_w(200.0).truncate().shrink())
         .child(text(words.clone()).font(theme::body()).color(l.t.ink).truncate().shrink())
 }
@@ -799,7 +799,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
     };
     // steps are quieter than what the agent says, the one it's on too: its ring says it runs
     let tone = l.t.mut_;
-    let mut line = row().key("line").w_full().min_h(if l.finger { 40.0 } else { 28.0 }).gap(8.0).center_y();
+    let mut line = row().key("line").w_full().min_h(l.tall(28.0)).gap(8.0).center_y();
     if !folded {
         line = line.child(el().size(16.0, 16.0).center().child(mark));
     }
@@ -950,7 +950,7 @@ fn fallen(app: &App, turn: &Turn, reducer: &Reducer, rows: &mut Vec<&Row>, l: &L
         .expanded(open)
         .focusable(true)
         .w_full()
-        .min_h(if l.finger { 40.0 } else { 28.0 })
+        .min_h(l.tall(28.0))
         .gap(8.0)
         .center_y()
         .child(el().size(16.0, 16.0).center().child(ic(&icons::X, 14.0, l.t.mut_)))

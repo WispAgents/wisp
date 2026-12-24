@@ -5,7 +5,7 @@ use rune::{El, PopupItem, PopupMenu, col, el, row, text};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use super::desk::{act, line, meter, part, quiet};
+use super::desk::{act, line, meter, part};
 use super::parts::note;
 use super::trees::{bytes, many, size};
 use super::{Look, button};
@@ -262,8 +262,8 @@ fn part_of(x: f64) -> f32 {
 pub fn view(app: &App, l: &Look) -> El {
     let v = app.got("load");
     let name = "This computer".to_owned();
-    if let Some(say) = app.unread("load") {
-        return part(&name, Vec::new(), vec![quiet(&say, l)], l).mt(12.0);
+    if app.unread("load").is_some() {
+        return part(&name, Vec::new(), super::desk::instead(app, "load", "", l), l).mt(12.0);
     }
     let at = |p: &str| v.pointer(p).and_then(Value::as_f64).unwrap_or(0.0);
     let (free, total) = (at("/disk/free"), at("/disk/total").max(1.0));

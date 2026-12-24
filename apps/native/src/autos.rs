@@ -384,7 +384,7 @@ pub fn said(spec: &Value, project: &str, who: &str) -> String {
         if s(m, k).is_empty() { String::new() } else { format!("{before}{}{after}", s(m, k)) }
     };
     match key_of(spec) {
-        Some("schedule") => format!("{}{at}", crate::crew::cron_said(s(spec, "cron"))),
+        Some("schedule") => format!("{}{at}", crate::settings::capital(&crate::crew::cron_said(s(spec, "cron")))),
         Some("ci") if s(spec, "branch").is_empty() => format!("When CI fails{at}"),
         Some("ci") => format!("When CI fails on {}{at}", s(spec, "branch")),
         Some("issues") => format!("When {} gets the label {}{}{at}", whose(m, "an issue"), s(spec, "label"), narrowed("issues", m)),
@@ -400,8 +400,25 @@ pub fn said(spec: &Value, project: &str, who: &str) -> String {
         Some("pagerduty") => format!("When PagerDuty opens an incident{at}"),
         Some("mcp") => format!("When {} sends {}{at}", s(m, "connector"), s(m, "event")),
         Some("webhook") => format!("When its web address is called{at}"),
-        _ => format!("On {}{at}", s(spec, "on")),
+        _ => format!("{}{at}", event(s(spec, "on"))),
     }
+}
+
+/// An event the form has no kind for, as people say it: a setup file and a plugin can name any.
+fn event(on: &str) -> String {
+    if let Some(x) = crate::member::EVENTS.iter().find(|x| x.0 == on) {
+        return x.1.to_owned();
+    }
+    let (what, how) = on.split_once('.').unwrap_or((on, "happens"));
+    let what = match what {
+        "pr" => "a pull request",
+        "issue" => "an issue",
+        "task" => "a task",
+        "workflow" => "a workflow",
+        _ => return format!("When {} happens", on.replace(['.', '_'], " ")),
+    };
+    let been = if matches!(how, "ended" | "finished" | "failed") { "has" } else { "is" };
+    format!("When {what} {been} {}", how.replace('_', " "))
 }
 
 fn whose(m: &Value, any: &str) -> String {
@@ -442,6 +459,14 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{KINDS, asks, filters_of, key_of, recipe_key, said, slug, spec_of};
+
+    #[test]
+    fn an_event_no_form_makes_is_said_in_words_too() {
+        assert_eq!(said(&json!({ "on": "pr.opened" }), "shop", ""), "When a pull request is opened in shop");
+        assert_eq!(said(&json!({ "on": "workflow.ended" }), "", ""), "When a workflow has ended");
+        assert_eq!(said(&json!({ "on": "acme.thing_made" }), "", ""), "When acme thing made happens");
+        assert!(said(&json!({ "on": "schedule", "cron": "0 2 * * *" }), "", "").starts_with("Every day"));
+    }
 
     #[test]
     fn a_schedule_is_edited_in_words_that_mean_the_same() {

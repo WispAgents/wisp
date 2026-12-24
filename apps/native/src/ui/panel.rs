@@ -101,6 +101,7 @@ fn place(p: Place, on: bool, l: &Look) -> El {
         .role("tab")
         .checked(on)
         .focusable(true)
+        .min_w(l.tall(0.0))
         .py(if l.finger { 12.0 } else { 8.0 })
         .font(if on { theme::row_b() } else { theme::row() })
         .color(if on { l.t.ink } else { l.t.mut_ })

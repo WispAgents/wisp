@@ -387,6 +387,10 @@ impl App {
     }
 
     fn begin(&mut self, words: &str, tx: &mut Tx) {
+        // you write on: the list over the box is done with
+        if self.pop.is_some() {
+            self.close_pop();
+        }
         let all = format!("{}{words}", self.draft().map_or("", |d| d.text.as_str()));
         self.write(&all);
         self.held = Some(Held { key: String::new(), at: Instant::now(), then: Then::Writes });
