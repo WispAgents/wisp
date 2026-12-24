@@ -8,7 +8,7 @@ import { DEFAULT_WISP, client, hostOf, isHere, wispAddress } from '../api.ts';
 import { ext } from '../chrome.ts';
 import { t } from '../i18n.ts';
 import type { IconName } from '../icons.ts';
-import { Button, Icon, Ring } from '../ui.tsx';
+import { AtWork, Button, Icon } from '../ui.tsx';
 import type { PairView, PickMode, ToWorker } from '../wire.ts';
 
 const chrome = ext();
@@ -92,7 +92,7 @@ export function Popup(): JSX.Element {
             <p data-ui="say">{t('popup.asking')}</p>
             <p data-ui="code">{(pair() as { code?: string }).code}</p>
             <p data-ui="wait" data-tone="mut">
-              <Ring />
+              <AtWork />
               {t('popup.waiting')}
             </p>
             <div data-ui="two">
@@ -117,7 +117,7 @@ export function Popup(): JSX.Element {
               }}
             >
               <Show when={asked()} fallback={is('refused') ? t('popup.tryAgain') : t('popup.connect')}>
-                <Ring />
+                <AtWork />
                 {t('popup.connecting')}
               </Show>
             </Button>

@@ -7,7 +7,7 @@ import { logoOf } from '../src/compose/logos.ts';
 import { MODES, levelWord } from '../src/compose/model.ts';
 import { t } from '../src/i18n.ts';
 import { ICONS } from '../src/icons.ts';
-import { TOKENS } from '../src/look.ts';
+import { CONTROLS, PAGES, TOKENS } from '../src/look.ts';
 
 const app = (f: string): string => readFileSync(join(import.meta.dirname, '../../native/src', f), 'utf8');
 
@@ -26,6 +26,10 @@ describe('the app’s look', () => {
       expect(of(lightOnes), theirs).toBeDefined();
       expect([ours, token(ours, false), token(ours, true)]).toEqual([ours, of(lightOnes), of(darkOnes)]);
     }
+  });
+
+  it('holds still: nothing in it turns (ADR-0236)', () => {
+    expect(TOKENS + CONTROLS + PAGES).not.toMatch(/@keyframes|animation:/);
   });
 
   it('has its icons, and its agents’ marks', () => {

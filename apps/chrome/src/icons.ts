@@ -14,7 +14,6 @@ export const ICONS = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
   chev: 'M9 6l6 6-6 6',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
-  ring: 'M12 2.5a9.5 9.5 0 1 1-9.5 9.5',
   pointer: 'M5 4l14.500 6-6.300 2.300L10.700 19z',
   area: 'M4 8V4h4M12 4h.01M16 4h4v4M20 12v.01M20 16v4h-4M12 20h.01M8 20H4v-4M4 12v.01',
   open: 'M13 5h6v6M19 5l-9 9M11 5H5v14h14v-6',
