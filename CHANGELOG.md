@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.48] - 2026-12-25
+
 ### Added
 
 - **Every picture you open can be zoomed, and stays sharp.** On a computer: − and + under it, ⌘+ and ⌘− (or just + and −, 0 to

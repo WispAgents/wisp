@@ -3975,7 +3975,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-automations-api"
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 dependencies = [
  "regex",
  "schemars",
@@ -3988,7 +3988,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-devices-api"
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 dependencies = [
  "serde",
  "serde_json",
@@ -3998,7 +3998,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-devices-core"
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 dependencies = [
  "quick-xml",
  "serde",
@@ -4008,7 +4008,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-envmask"
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 dependencies = [
  "regex",
  "serde_json",
@@ -4016,7 +4016,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-git-api"
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 dependencies = [
  "serde",
  "serde_json",
@@ -4026,7 +4026,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-git-core"
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 dependencies = [
  "wisp-envmask",
  "wisp-git-api",
@@ -4034,7 +4034,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-kernel"
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 dependencies = [
  "futures",
  "serde",
@@ -4096,7 +4096,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-protocol"
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 dependencies = [
  "serde",
  "serde_json",
@@ -4106,7 +4106,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-runtime-api"
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 dependencies = [
  "schemars",
  "serde",
@@ -4117,7 +4117,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-stuff-api"
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 dependencies = [
  "serde",
  "serde_json",
@@ -4127,7 +4127,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-sync"
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 dependencies = [
  "serde",
  "serde_json",
@@ -4138,7 +4138,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-threads-api"
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 dependencies = [
  "schemars",
  "serde",
@@ -4149,7 +4149,7 @@ dependencies = [
 
 [[package]]
 name = "wisp-view"
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 dependencies = [
  "serde_json",
  "wisp-protocol",
