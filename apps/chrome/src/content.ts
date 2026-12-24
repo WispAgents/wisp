@@ -3,17 +3,21 @@
 // Esc leaves. Then the composer opens beside the picks: wisp's own New task box, in a frame of the extension's own
 // (compose.html), which becomes the corner card once the task starts.
 //
-// This is the one place wisp for Chrome draws without the kit: it draws over someone else's page, so its few rules
-// live here, in its own shadow root, with the kit's values (tokens' --accent, the toolbar's radius and shadow).
+// Its look is look.ts's, as the popup's and the prompt box's is (ADR-0235), with the few rules below for what only stands on a
+// page: they have to be read on any ground, light or dark, so an outline is ink between two light lines, and words stand on a
+// surface of their own.
 
 import { ext } from './chrome.ts';
 import { around, dragBox, sizeLabel, type Rect } from './geometry.ts';
+import { onPage } from './i18n.ts';
+import { icon, type IconName } from './icons.ts';
+import { CONTROLS, TOKENS, wear } from './look.ts';
 import { htmlOf, selectorOf, shortName, stylesOf, wordsOf } from './pick.ts';
 import type { Draft, FrameMsg, PagePick, PickMode, ToPage, ToWorker } from './wire.ts';
 
 interface Picker {
   start(mode: PickMode): void;
-  open(k: string, picked?: readonly Rect[]): void;
+  open(k: string): void;
   frame(m: FrameMsg): void;
 }
 
@@ -22,49 +26,41 @@ declare global {
   var __wispPicker: Picker | undefined;
 }
 
-const SHEET = `
-:host { all: initial; }
-* { box-sizing: border-box; }
-.layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483646; font: 500 12px/1.3 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; --accent: #2f5bea; --soft: rgba(47, 91, 234, .10); --surface: #fff; --ink: #24242a; --muted: #6b6b76; --line: rgba(0, 0, 0, .12); }
-@media (prefers-color-scheme: dark) { .layer { --accent: #6d8dff; --soft: rgba(109, 141, 255, .14); --surface: #1c1c21; --ink: #ececf1; --muted: #9a9aa6; --line: rgba(255, 255, 255, .12); } }
-.catch { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; }
-.box { position: absolute; border: 2px solid var(--accent); background: var(--soft); border-radius: 4px; transition: all 60ms ease-out; }
-.box.drag { transition: none; }
-.box.kept { border-style: solid; background: transparent; box-shadow: 0 0 0 2px var(--surface) inset; }
-.tag { position: absolute; background: var(--accent); color: #fff; font: 600 11px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 4px 6px; border-radius: 4px; white-space: nowrap; }
-.bar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); pointer-events: auto; }
-.bar button { all: unset; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; color: inherit; }
-.bar button:hover { background: var(--line); }
-.bar button[aria-pressed="true"] { background: var(--accent); color: #fff; }
-.bar button.go { width: auto; padding: 0 10px; background: var(--accent); color: #fff; font-weight: 600; }
-.bar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
-.bar .hint { color: var(--muted); padding: 0 8px; white-space: nowrap; }
-svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+// The host stands in the browser's top layer, where a page's z-index and transforms don't reach; a page's own `!important`
+// loses to one said in here.
+const PAGE = `
+:host { all: initial !important; display: block !important; position: fixed !important; inset: 0 auto auto 0 !important; width: 0 !important; height: 0 !important; overflow: visible !important; }
+[data-ui="layer"] { position: fixed; inset: 0; pointer-events: none; color: var(--ink); }
+[data-ui="catch"] { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; }
+[data-ui="outline"] { position: absolute; border-radius: 4px; outline: 2px solid #1b1b1b; box-shadow: 0 0 0 3px rgba(255, 255, 255, .85), inset 0 0 0 1px rgba(255, 255, 255, .85); transition: left 60ms ease-out, top 60ms ease-out, width 60ms ease-out, height 60ms ease-out; }
+[data-ui="outline"][data-over] { background: rgba(127, 127, 127, .14); }
+[data-ui="outline"][data-drag] { transition: none; background: rgba(127, 127, 127, .14); }
+[data-ui="outline"] b { position: absolute; top: -9px; left: -9px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #1b1b1b; box-shadow: 0 0 0 1px rgba(255, 255, 255, .85); color: #fff; font: 560 12px/20px system-ui, -apple-system, "Segoe UI", sans-serif; text-align: center; }
+[data-ui="tag"] { position: absolute; max-width: min(360px, calc(100vw - 8px)); padding: 3px 8px; border-radius: 6px; background: #1b1b1b; box-shadow: 0 0 0 1px rgba(255, 255, 255, .25); color: #fff; font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-ui="tag"] span { margin-inline-start: 8px; opacity: .7; }
+[data-ui="bar"] { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 12px 36px var(--shade), 0 1px 3px var(--shade); pointer-events: auto; }
+[data-ui="bar"] > [data-ui="small"] { padding: 0 12px 0 8px; white-space: nowrap; }
+[data-ui="bar"] > [data-ui="btn"] { margin-inline-end: 4px; }
+@media (max-width: 480px) { [data-ui="bar"] > [data-ui="small"] { display: none; } }
 /* Chrome paints a frame opaque when its page's color scheme differs from its element's (a white sheet over the whole site
    in dark mode). compose.html says light dark; the element says the same, whatever the site declares. */
-.frame { position: fixed; border: 0; z-index: 2147483647; background: transparent; color-scheme: light dark; }
-.frame.full { inset: 0; width: 100vw; height: 100vh; }
-.frame.card { right: 16px; bottom: 16px; width: 380px; height: 176px; }
+[data-ui="frame"] { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: light dark; }
+[data-ui="frame"][data-card] { inset: auto 16px 16px auto; width: min(380px, calc(100% - 32px)); height: 142px; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 36px var(--shade), 0 1px 3px var(--shade); }
 `;
 
-const ICON = {
-  point: '<svg viewBox="0 0 16 16"><path d="M3 2.5l9.5 4.2-4.1 1.4-1.6 4.4z"/></svg>',
-  area: '<svg viewBox="0 0 16 16"><path d="M2.5 5V2.5H5M11 2.5h2.5V5M13.5 11v2.5H11M5 13.5H2.5V11"/></svg>',
-  page: '<svg viewBox="0 0 16 16"><rect x="3" y="2" width="10" height="12" rx="1.5"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg>',
-};
-const HINT: Record<PickMode, string> = {
-  point: 'Click to pick · Shift adds more · Esc',
-  area: 'Drag over what to pick · Esc',
-  page: 'The whole page',
-};
+const MODES: readonly { mode: PickMode; icon: IconName }[] = [
+  { mode: 'point', icon: 'pointer' },
+  { mode: 'area', icon: 'area' },
+  { mode: 'page', icon: 'app' },
+];
 
 const chrome = ext();
 const send = <T>(m: ToWorker): Promise<T> => chrome.runtime.sendMessage<T>(m);
 const nextFrame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
-function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: Node): HTMLElementTagNameMap[K] {
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, ui: string, parent?: Node): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
-  el.className = cls;
+  if (ui) el.dataset['ui'] = ui;
   parent?.appendChild(el);
   return el;
 }
@@ -93,22 +89,40 @@ const rectOf = (el: Element): Rect => {
 function makePicker(): Picker {
   const host = document.createElement('wisp-for-chrome');
   const root = host.attachShadow({ mode: 'closed' });
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(SHEET);
-  root.adoptedStyleSheets = [sheet];
+  wear(root, TOKENS, CONTROLS, PAGE);
 
   let layer: HTMLDivElement | undefined;
   let frame: HTMLIFrameElement | undefined;
   /** what was picked, outlined under the composer while you write (mock A), gone when it closes or becomes the card */
   let marks: HTMLDivElement | undefined;
+  let unfollow: (() => void) | undefined;
   let mode: PickMode = 'point';
   let hover: Element | undefined;
   let kept: { el?: Element; rect: Rect; kind: 'element' | 'area' | 'page' }[] = [];
   const off: (() => void)[] = [];
 
+  /** On the page, above everything on it. While the page has a dialog open everything outside that can't be pressed, so it
+   *  goes inside. */
   const mount = (): void => {
-    if (!host.isConnected) document.documentElement.appendChild(host);
+    const dialogs = document.querySelectorAll('dialog:modal');
+    const to = dialogs[dialogs.length - 1] ?? document.documentElement;
+    if (host.parentNode !== to) to.appendChild(host);
+    try {
+      host.popover = 'manual';
+      if (host.matches(':popover-open')) host.hidePopover();
+      host.showPopover();
+    } catch {
+      // a document with no top layer (a bare SVG or XML): it stands last on the page instead
+    }
   };
+
+  /** One outline, numbered when there are several. */
+  function outline(r: Rect, n?: number, on: Node | undefined = layer): HTMLDivElement {
+    const el = make('div', 'outline', on);
+    place(el, r);
+    if (n !== undefined) make('b', '', el).textContent = String(n);
+    return el;
+  }
 
   const listen = <K extends keyof WindowEventMap>(type: K, f: (e: WindowEventMap[K]) => void): void => {
     const g = f as EventListener;
@@ -128,36 +142,54 @@ function makePicker(): Picker {
 
   function draw(): void {
     if (!layer) return;
-    for (const x of [...layer.querySelectorAll('.box:not(.drag), .tag')]) x.remove();
-    for (const k of kept) place(make('div', 'box kept', layer), k.el ? rectOf(k.el) : k.rect);
+    for (const x of [...layer.querySelectorAll('[data-ui="outline"]:not([data-drag]), [data-ui="tag"]')]) x.remove();
+    const before = layer.firstChild;
+    const below = (el: HTMLElement): void => void layer?.insertBefore(el, before);
+    kept.forEach((k, i) => below(outline(k.el ? rectOf(k.el) : k.rect, i + 1)));
     if (hover && mode === 'point') {
       const r = rectOf(hover);
-      place(make('div', 'box', layer), r);
+      const el = outline(r);
+      el.dataset['over'] = '';
+      below(el);
       const tag = make('div', 'tag', layer);
-      tag.textContent = `${shortName(hover)} · ${sizeLabel(r[2], r[3])}`;
-      tag.style.left = `${Math.max(4, r[0])}px`;
-      tag.style.top = `${r[1] > 26 ? r[1] - 24 : r[1] + r[3] + 4}px`;
+      tag.textContent = shortName(hover);
+      make('span', '', tag).textContent = sizeLabel(r[2], r[3]);
+      const [w, h] = [tag.offsetWidth, tag.offsetHeight];
+      // over it, or under it when there's no room; inside the window either way
+      const over = r[1] - h - 6;
+      tag.style.left = `${Math.max(4, Math.min(r[0], innerWidth - w - 4))}px`;
+      tag.style.top = `${over >= 4 ? over : Math.max(4, Math.min(r[1] + r[3] + 6, innerHeight - h - 4))}px`;
+      below(tag);
     }
   }
 
   function bar(): void {
     if (!layer) return;
-    layer.querySelector('.bar')?.remove();
+    layer.querySelector('[data-ui="bar"]')?.remove();
     const b = make('div', 'bar', layer);
-    for (const m of ['point', 'area', 'page'] as const) {
-      const btn = make('button', '', b);
-      btn.innerHTML = ICON[m];
-      btn.title = m === 'point' ? 'Point (an element)' : m === 'area' ? 'Area (drag a box)' : 'Page (all of it)';
-      btn.setAttribute('aria-pressed', String(m === mode));
-      btn.addEventListener('click', () => (m === 'page' ? void finish([{ rect: [0, 0, innerWidth, innerHeight], kind: 'page' }]) : start(m)));
+    b.setAttribute('role', 'toolbar');
+    const button = (name: IconName, label: string, press: () => void): HTMLButtonElement => {
+      const btn = make('button', 'icon', b);
+      btn.type = 'button';
+      btn.append(icon(name));
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      btn.addEventListener('click', press);
+      return btn;
+    };
+    for (const m of MODES) {
+      const btn = button(m.icon, onPage(m.mode), () => start(m.mode));
+      btn.setAttribute('aria-pressed', String(m.mode === mode));
     }
-    make('span', 'sep', b);
-    make('span', 'hint', b).textContent = HINT[mode];
+    make('span', 'small', b).textContent = onPage(mode === 'area' ? 'hint.area' : 'hint.point');
     if (kept.length) {
-      const go = make('button', 'go', b);
-      go.textContent = `Ask about ${kept.length} ⏎`;
+      const go = make('button', 'btn', b);
+      go.type = 'button';
+      go.dataset['main'] = '';
+      go.textContent = onPage('ask', { n: kept.length });
       go.addEventListener('click', () => void finish(kept));
     }
+    button('x', onPage('stop'), stop);
   }
 
   function start(m: PickMode): void {
@@ -173,7 +205,8 @@ function makePicker(): Picker {
     if (m === 'area') {
       const c = make('div', 'catch', layer);
       let from: [number, number] | undefined;
-      const box = make('div', 'box drag', layer);
+      const box = make('div', 'outline', layer);
+      box.dataset['drag'] = '';
       box.hidden = true;
       c.addEventListener('pointerdown', (e) => {
         from = [e.clientX, e.clientY];
@@ -222,9 +255,12 @@ function makePicker(): Picker {
           bar();
         } else void finish(kept);
       });
-      listen('scroll', () => draw());
     }
+    listen('scroll', () => draw());
+    listen('resize', () => draw());
     listen('keydown', (e) => {
+      // on the toolbar Enter presses the button it's on
+      if (ours(e) && e.key !== 'Escape') return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -238,8 +274,8 @@ function makePicker(): Picker {
     draw();
   }
 
-  /** Each pick described, its screenshot taken with the picker hidden, then the composer beside them. */
-  /** a failure says so in the page's console, never silently leaves you with nothing */
+  /** Each pick described, its screenshot taken with the picker hidden, then the composer beside them. A failure says so in the
+   *  page's console, never silently leaves you with nothing. */
   async function finish(picks: { el?: Element; rect: Rect; kind: 'element' | 'area' | 'page' }[]): Promise<void> {
     try {
       await compose(picks);
@@ -253,13 +289,16 @@ function makePicker(): Picker {
     const chosen = picks.map((p) => ({ ...p, rect: p.el ? rectOf(p.el) : p.rect }));
     stop();
     await nextFrame();
+    const seen = chosen.map((p) => visible(p.rect));
+    const shown = seen.filter((b) => b[2] >= 2 && b[3] >= 2);
+    const taken = shown.length ? await send<string[] | { error: string }>({ t: 'shots', rects: shown, dpr: devicePixelRatio }).catch(() => undefined) : undefined;
     const out: PagePick[] = [];
     let n = 0;
     for (const p of chosen) {
       n += 1;
-      const box = visible(p.rect);
-      const image = box[2] >= 2 && box[3] >= 2 ? await send<string | { error: string }>({ t: 'shot', rect: box, dpr: devicePixelRatio }).catch(() => undefined) : undefined;
-      const shot = typeof image === 'string' ? `pick-${n}.png` : '';
+      const at = shown.indexOf(seen[n - 1] ?? [0, 0, 0, 0]);
+      const image = Array.isArray(taken) ? taken[at] : undefined;
+      const shot = image ? `pick-${n}.png` : '';
       const el = p.el;
       out.push({
         id: crypto.randomUUID(),
@@ -271,16 +310,18 @@ function makePicker(): Picker {
         styles: el ? stylesOf(getComputedStyle(el)) : '',
         rect: [Math.round(p.rect[0] + scrollX), Math.round(p.rect[1] + scrollY), Math.round(p.rect[2]), Math.round(p.rect[3])],
         shot,
-        ...(typeof image === 'string' && { image }),
+        ...(image && { image }),
       });
     }
-    const near = chosen[0]?.kind === 'page' ? undefined : around(chosen.map((p) => visible(p.rect)));
+    const near = chosen[0]?.kind === 'page' ? undefined : around(seen);
     const draft: Draft = { url: location.href, title: document.title, picks: out, ...(near && { near }) };
     const k = await send<string>({ t: 'compose', draft });
-    open(k, chosen.filter((p) => p.kind !== 'page').map((p) => visible(p.rect)));
+    open(k, chosen.filter((p) => p.kind !== 'page'));
   }
 
   function unmark(): void {
+    unfollow?.();
+    unfollow = undefined;
     marks?.remove();
     marks = undefined;
   }
@@ -291,16 +332,22 @@ function makePicker(): Picker {
     unmark();
   }
 
-  function open(k: string, picked: readonly Rect[] = []): void {
+  function open(k: string, picked: readonly { el?: Element; rect: Rect }[] = []): void {
     stop();
     closeFrame();
     mount();
     if (picked.length) {
-      marks = make('div', 'layer', root);
-      for (const r of picked) place(make('div', 'box kept', marks), r);
+      const on = make('div', 'layer', root);
+      marks = on;
+      const all = picked.map((p, i) => outline(visible(p.rect), picked.length > 1 ? i + 1 : undefined, on));
+      // the page can still scroll under the composer: an element's outline goes with it
+      const follow = (): void => picked.forEach((p, i) => p.el && all[i] && place(all[i], visible(rectOf(p.el))));
+      window.addEventListener('scroll', follow, true);
+      unfollow = () => window.removeEventListener('scroll', follow, true);
     }
     frame = document.createElement('iframe');
-    frame.className = 'frame full';
+    frame.dataset['ui'] = 'frame';
+    frame.title = 'wisp';
     frame.setAttribute('allowtransparency', 'true');
     frame.src = `${chrome.runtime.getURL('compose.html')}#${encodeURIComponent(k)}`;
     root.appendChild(frame);
@@ -312,7 +359,7 @@ function makePicker(): Picker {
     frame(m) {
       if (m.t === 'close') closeFrame();
       else if (m.t === 'card' && frame) {
-        frame.className = 'frame card';
+        frame.dataset['card'] = '';
         unmark();
       }
       else if (m.t === 'reload') location.reload();

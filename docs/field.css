@@ -1,11 +1,11 @@
 /* The home page (scripts/site-home.mjs): the field and the words over it. Inlined after site.css, scoped to body.home. */
-@font-face { font-family: Archivo; src: url(/assets/field/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
 :root { color-scheme: dark; --ink: #f3efe2; --soft: #d3dcd6; --btn: #f3efe2; --btn-ink: #0c2226; --hair: rgb(243 239 226 / .38); --panel: #0b2024; --panel-ink: #dfe9e2; --panel-soft: #93aaa6; --key: #7fdcc6; --peat: #0c1d1c; --peat-ink: #e9ebdf; --peat-soft: #9db3ac; --peat-line: #24403d;
   --sans: Archivo, system-ui, sans-serif; --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; --pad: clamp(20px, 5vw, 76px); }
 :root[data-theme=light] { color-scheme: light; --panel: #fffaec; --panel-ink: #1b3a33; --panel-soft: #5c766d; --key: #0f7561; --peat: #eef0da; --peat-ink: #17352c; --peat-soft: #4f6b60; --peat-line: #cbd3b0; }
 :root[data-sky=light], :root[data-theme=light]:not([data-sky]) { --ink: #0f2f33; --soft: #163a3c; --btn: #0f2f33; --btn-ink: #fdf6e0; --hair: rgb(15 47 51 / .4); }
 html { background: #0a2233; }
 html[data-theme=light] { background: #cbe5dd; }
+body { background: var(--bg); }
 :root body.home { font: 400 17px/1.55 var(--sans); color: var(--ink); overflow-x: clip; }
 .home #field { position: absolute; inset: 0 0 auto; width: 100%; height: var(--field); opacity: 0; transition: opacity 1.4s; }
 .ready .home #field { opacity: 1; }
@@ -35,7 +35,7 @@ html[data-theme=light] { background: #cbe5dd; }
 .home h1 { font-size: clamp(40px, 5.4vw, 76px); }
 .home .top > p { margin: 16px auto 0; max-width: 34em; color: var(--soft); font-size: clamp(18px, 1.5vw, 20px); line-height: 1.5; text-wrap: balance; transition: color .5s; }
 .home .cta { gap: 8px 16px; margin-top: 24px; justify-content: center; }
-.home .stage { width: 100%; max-width: var(--col); margin: 40px auto 0; position: relative; z-index: 6; }
+.home .stage { width: 100%; max-width: var(--col); margin: 40px auto 0; padding-bottom: 40px; position: relative; z-index: 6; }
 
 /* the switch sits on the window's edge, spirits on both sides */
 .home .rim { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; padding: 0 40px; }

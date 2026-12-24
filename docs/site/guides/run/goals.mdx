@@ -28,10 +28,8 @@ In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same windo
 <Shot name="task-menu" alt="The task's ⋯ menu open at its top right: Settle, For later, Run again, Fork, Show, Copy, Go on in a terminal and more" />
 </TabItem>
 <TabItem label="Phone app">
-- **A new task:** tap **New task**, write `/goal all tests pass`, and send.
-- **A running task:** open it, type `/goal all tests pass` in the reply bar, or tap the options chip in the reply bar
-  and choose **Goal**.
-- **⋯** (iPhone) or **⋮** (Android) in the task's top bar → **This task › Set goal…** works too.
+- **A new task:** in **New task**, write `/goal all tests pass`, and send.
+- **A running task:** open it and type `/goal all tests pass` in the reply box, or tap **+** → **Set a goal**.
 </TabItem>
 <TabItem label="TUI">
 Run `wisp tui`, open the task (**Enter**), press **i** to write, and send `/goal set --text "all tests pass"`.
@@ -63,7 +61,8 @@ In New task or a task's reply box, **+** → **Set a goal**. Under **Who checks 
 pick how many are **Enough to agree**. **Always check like this** keeps your choice for your next goals.
 </TabItem>
 <TabItem label="Phone app">
-Open the task, then **⋯** / **⋮** → **This task › Goal checks…** → **Judges** → **Add judge**, and pick how they vote.
+In New task or a task's reply box, **+** → **Set a goal**. Under **Who checks it**, tap **Add someone to check**, and pick
+how many are **Enough to agree**.
 </TabItem>
 <TabItem label="TUI">
 With the task open, press **i** and send:
@@ -115,8 +114,8 @@ Pick one (`/goal green-build`), or write your own words.
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
 <TabItem label="Phone app">
-Tap **New task**, then **+** → **Goal…** and pick a declared goal by name, or **New goal…**. In a task, the reply
-bar's **+** → **Goal…** does the same.
+In New task or a task's reply box, type `/goal ` and the declared goals are listed by name. Pick one, or write your own
+words.
 </TabItem>
 <TabItem label="TUI">
 Start a task with a declared goal by sending `wisp "Make the build pass" --goal green-build` from any reply box
@@ -141,7 +140,7 @@ Click the **Goal** line above the reply box: **Pause**, **Carry on**, **Check it
 goal**. What each judge said is in the same place.
 </TabItem>
 <TabItem label="Phone app">
-Tap the **Goal** band at the top of the task for **Pause goal**, **Resume goal**, **Edit goal…** and **Drop goal**.
+Tap the **Goal** line above the reply box: **Pause**, **Carry on**, **Check it now**, **Change it** and **Drop the goal**.
 </TabItem>
 <TabItem label="TUI">
 With the task open, send `/goal pause`, `/goal resume`, `/goal check` or `/goal drop`. **Ctrl-K** finds any of

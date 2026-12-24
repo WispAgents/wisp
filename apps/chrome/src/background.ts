@@ -39,10 +39,14 @@ async function askAboutText(tab: Tab | undefined, text: string): Promise<void> {
   await chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 });
 }
 
-/** The visible tab, cropped to `rect` (CSS px) at the screen's scale. */
-async function shot(tab: Tab, rect: readonly [number, number, number, number], dpr: number): Promise<string> {
+/** The visible tab, cropped to each of `rects` (CSS px) at the screen's scale. Taken once: Chrome allows two a second. */
+async function shots(tab: Tab, rects: readonly (readonly [number, number, number, number])[], dpr: number): Promise<string[]> {
   const url = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
   const img = await createImageBitmap(await (await fetch(url)).blob());
+  return Promise.all(rects.map((rect) => crop(url, img, rect, dpr)));
+}
+
+async function crop(url: string, img: ImageBitmap, rect: readonly [number, number, number, number], dpr: number): Promise<string> {
   const [x, y, w, h] = cropBox(rect, dpr, img.width, img.height);
   const canvas = new OffscreenCanvas(w, h);
   const g = canvas.getContext('2d');
@@ -62,7 +66,7 @@ async function keep(draft: Draft): Promise<string> {
   return k;
 }
 
-let pairing: Promise<void> | undefined;
+let pairing: { readonly done: Promise<void>; readonly stop: AbortController } | undefined;
 
 interface Asking {
   readonly id: string;
@@ -72,36 +76,58 @@ interface Asking {
 }
 
 /** Asks wisp to pair (or, `resume`, goes on waiting on the request a stopped worker left), then waits for the person
- *  at wisp to allow it, 10 minutes at most. The request's secret sits in storage.session, never on disk. */
+ *  at wisp to allow it, 10 minutes at most. The request's secret sits in storage.session, never on disk. Asking again, or
+ *  Cancel in the popup, ends the wait there was: what's shown is then somebody else's to say. */
 function pair(resume = false): Promise<void> {
-  pairing ??= (async () => {
-    const c = client(await kept());
-    try {
-      let a = (await chrome.storage.session.get('asking'))['asking'] as Asking | undefined;
-      if (!resume || !a) {
-        const asked = await c.ask(`Chrome on ${navigator.platform || 'this computer'}`);
-        a = { ...asked, until: Date.now() + PAIR_FOR_MS };
-        await chrome.storage.session.set({ asking: a });
-        await show({ state: 'asking', id: a.id, code: a.code });
-      }
-      while (Date.now() < a.until) {
-        const r = await c.claim(a.id, a.secret);
-        if (r.state === 'paired' && r.key) {
-          await chrome.storage.local.set({ key: r.key, pairId: a.id });
-          return show({ state: 'paired', id: a.id });
-        }
-        if (r.state === 'denied') return show({ state: 'refused', why: 'wisp said no.' });
-        if (r.state === 'expired' || r.state === 'gone') return show({ state: 'refused', why: 'The request ran out. Ask again.' });
-      }
-      await show({ state: 'refused', why: 'The request ran out. Ask again.' });
-    } catch (e) {
-      await show({ state: 'refused', why: e instanceof WispError ? e.message : String(e) });
-    } finally {
-      await chrome.storage.session.remove('asking');
-    }
-  })().finally(() => (pairing = undefined));
-  return pairing;
+  if (resume && pairing) return pairing.done;
+  pairing?.stop.abort();
+  const stop = new AbortController();
+  const done = wait(resume, stop).finally(() => {
+    if (pairing?.stop === stop) pairing = undefined;
+  });
+  pairing = { done, stop };
+  return done;
 }
+
+async function wait(resume: boolean, stop: AbortController): Promise<void> {
+  const says = async (v: PairView): Promise<void> => {
+    if (!stop.signal.aborted) await show(v);
+  };
+  try {
+    const c = client(await kept());
+    let a = (await chrome.storage.session.get('asking'))['asking'] as Asking | undefined;
+    if (!resume || !a) {
+      const asked = await c.ask(`Chrome on ${navigator.platform || 'this computer'}`);
+      if (stop.signal.aborted) return;
+      a = { ...asked, until: Date.now() + PAIR_FOR_MS };
+      await chrome.storage.session.set({ asking: a });
+      await show({ state: 'asking', id: a.id, code: a.code });
+    }
+    while (Date.now() < a.until) {
+      const r = await c.claim(a.id, a.secret, stop.signal);
+      if (stop.signal.aborted) return;
+      if (r.state === 'paired' && r.key) {
+        await chrome.storage.local.set({ key: r.key, pairId: a.id });
+        return await show({ state: 'paired', id: a.id });
+      }
+      if (r.state === 'denied') return await show({ state: 'refused', why: 'wisp said no.', at: Date.now() });
+      if (r.state === 'expired' || r.state === 'gone') break;
+    }
+    await says({ state: 'refused', why: 'The request ran out. Ask again.', at: Date.now() });
+  } catch (e) {
+    await says({ state: 'refused', why: e instanceof WispError ? e.message : String(e), at: Date.now() });
+  } finally {
+    if (!stop.signal.aborted) await chrome.storage.session.remove('asking');
+  }
+}
+
+// Cancel in the popup puts `none` where `asking` was
+chrome.storage.onChanged.addListener((changes) => {
+  const [was, now] = [changes['pair']?.oldValue, changes['pair']?.newValue] as (PairView | undefined)[];
+  if (was?.state !== 'asking' || now?.state !== 'none') return;
+  pairing?.stop.abort();
+  void chrome.storage.session.remove('asking');
+});
 
 /** Disconnect: wisp forgets this browser first (best effort: wisp may be down; Settings → Chrome still lists it then),
  *  then the key goes from Chrome. */
@@ -137,8 +163,8 @@ chrome.runtime.onMessage.addListener((raw, sender, respond) => {
   switch (msg.t) {
     case 'point':
       return answer(chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => point(tab, msg.mode)));
-    case 'shot':
-      return sender.tab ? answer(shot(sender.tab, msg.rect, msg.dpr)) : undefined;
+    case 'shots':
+      return sender.tab ? answer(shots(sender.tab, msg.rects, msg.dpr)) : undefined;
     case 'compose':
       return answer(keep(msg.draft));
     case 'draft':

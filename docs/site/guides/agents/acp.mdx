@@ -26,8 +26,8 @@ Not in the registry? Press **Add one by its command** and give the command line 
 (`kimi acp`, `my-agent --acp`).
 </TabItem>
 <TabItem label="Phone app">
-Tap the person button at the top of **Tasks** → **Settings** → **Agents** → **Add an agent**. It adds the agent on the
-computer the phone is working on.
+Tap **☰** at the top left → **Settings** → **Agents**. Under **What agents may use**, turn on **Other agents**, then tap
+**Add one** in the **Other agents** list. It adds the agent on the computer the phone is working on.
 </TabItem>
 <TabItem label="TUI">
 ```
@@ -73,7 +73,7 @@ login and shows the code), **Add key** keeps its key in `secrets.json`. No termi
 
 ## Run a task on it
 
-Pick it like any agent: the harness chip in New task, or `--agent`:
+Pick it like any agent: its name under the box in New task, or `--agent`:
 
 ```sh
 wisp "fix the flaky test" --agent goose

@@ -3,7 +3,7 @@
 //! a page for each concern (people, deploys, access, secrets, GitHub, sign-in, settings). Members see the overview,
 //! people and deploys; the rest is an owner's or admin's. The sections' rows are in `teams_hub` and `teams_admin`.
 use super::home::{flash, hidden};
-use super::icons::{ARROW, PLUS, STACK};
+use super::icons::{CHEV, STACK};
 use super::layout::{AppPage, Tab, app_page, state_label};
 use super::scripts::{COPY_JS, LIVE};
 use super::{PageCfg, PageUser, Tone, esc};
@@ -226,7 +226,7 @@ pub fn teams_page(cfg: &PageCfg, p: &TeamsPage) -> String {
         .map(|t| {
             let sub = if t.url.is_empty() { "No hub yet".to_owned() } else { super::home::bare(&t.url).to_owned() };
             format!(
-                r#"<a class="r link" href="/teams/{slug}"><span class="ic">{STACK}</span><div class="tx"><b>{name} {pill}</b><small>{sub} · you’re {role}</small></div><span class="ic">{ARROW}</span></a>"#,
+                r#"<a class="r link" href="/teams/{slug}"><span class="ic">{STACK}</span><div class="tx"><b>{name} {pill}</b><small>{sub} · you’re {role}</small></div><span class="ic">{CHEV}</span></a>"#,
                 slug = esc(&t.slug),
                 name = esc(&t.name),
                 pill = state_pill(&t.state),
@@ -243,14 +243,13 @@ pub fn teams_page(cfg: &PageCfg, p: &TeamsPage) -> String {
         String::new()
     };
     let body = format!(
-        r#"{flash}<div class="acct"><div class="a-main solo">
+        r#"{flash}
       <h1 class="h1">Teams</h1>
-      <p class="hint">A team’s hub is a wisp the team owns, at its own address: its people open it, and its agents, projects and triggers deploy to it from a folder (<code>wisp grid init</code>), from your terminal or CI.</p>
+      <p class="sub">A team’s hub is a wisp the team owns, at its own address: its people open it, and its agents, projects and triggers deploy to it from a folder (<code>wisp grid init</code>), from your terminal or CI.</p>
       <div class="group">{rows}{none}</div>
       <h2 class="sec" id="new">New team</h2>
-      <div class="group"><form class="r key-f" method="post" action="/teams">{hidden}<span class="ic">{PLUS}</span><input class="input" name="slug" placeholder="its name, like acme" aria-label="The team's name (its address)" pattern="[a-z0-9][a-z0-9-]{{1,39}}" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required><input class="input" name="name" placeholder="shown as (optional)" aria-label="What it shows as" maxlength="60" autocomplete="off"><button class="primary">Make the team</button></form></div>
-      <p class="hint">Or from a terminal: <code>wisp team new acme</code>.</p>
-      </div></div>"#,
+      <div class="group"><form class="r key-f" method="post" action="/teams">{hidden}<input class="input" name="slug" placeholder="its name, like acme" aria-label="The team's name (its address)" pattern="[a-z0-9][a-z0-9-]{{1,39}}" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required><input class="input" name="name" placeholder="shown as (optional)" aria-label="What it shows as" maxlength="60" autocomplete="off"><button class="primary">Make the team</button></form></div>
+      <p class="hint">Or from a terminal: <code>wisp team new acme</code>.</p>"#,
         flash = flash(&p.flash, p.tone),
     );
     app_page(&AppPage { user: Some(&p.user), csrf: &p.csrf, tab: Tab::Teams, ..AppPage::new(cfg, "Teams", &body) })
@@ -276,8 +275,7 @@ pub fn team_page(cfg: &PageCfg, p: &TeamPage) -> String {
     let head = if sec == Section::Overview {
         format!(
             r#"<p class="crumb"><a href="/teams">Teams</a></p>
-      <div class="h-head" id="hub"><span class="av">{init}</span><div class="tx"><h1 class="h1">{name}</h1><small>{pill}<span>{bare} · you’re {role}</span></small></div><button class="ghost line" type="button" data-copy="{url}"><span>Copy address</span></button><a class="primary" href="/go?hub={slug}">Open the hub</a></div>"#,
-            init = esc(&p.name.chars().next().unwrap_or('?').to_uppercase().to_string()),
+      <div class="h-head" id="hub"><div class="tx"><h1 class="h1">{name}</h1><small>{pill}<span>{bare} · you’re {role}</span></small></div><button class="ghost line" type="button" data-copy="{url}"><span>Copy address</span></button><a class="primary" href="/go?hub={slug}">Open the hub</a></div>"#,
             pill = state_pill(&p.state),
             bare = esc(super::home::bare(&p.url)),
             role = esc(&p.role),
@@ -308,7 +306,7 @@ pub fn team_page(cfg: &PageCfg, p: &TeamPage) -> String {
         <nav class="a-nav" aria-label="{name}">{links}</nav>
       </aside>
       <div class="a-main">
-      <nav class="h-chips" aria-label="{name}">{links}</nav>
+      <nav class="h-chips" aria-label="{name}">{links}</nav><script>(()=>{{const a=document.querySelector('.h-chips [aria-current]');const n=a&&a.parentNode,x=n?a.offsetLeft-n.offsetLeft:0;if(n&&x+a.offsetWidth>n.clientWidth)n.scrollLeft=x-16}})()</script>
       {head}
       {main}
       </div></div>
@@ -318,7 +316,7 @@ pub fn team_page(cfg: &PageCfg, p: &TeamPage) -> String {
         role = esc(&p.role),
     );
     let title = if sec == Section::Overview { p.name.clone() } else { format!("{} · {}", sec.title(), p.name) };
-    app_page(&AppPage { user: Some(&p.user), csrf: &p.csrf, tab: Tab::Teams, ..AppPage::new(cfg, &title, &body) })
+    app_page(&AppPage { user: Some(&p.user), csrf: &p.csrf, tab: Tab::Teams, wide: true, ..AppPage::new(cfg, &title, &body) })
 }
 
 #[cfg(test)]

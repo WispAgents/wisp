@@ -1,66 +1,150 @@
-/* The docs look like wisp: its tokens (packages/tokens/tokens/color.json, font.json) on Starlight's variables. */
-:root {
-  --sl-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', system-ui, sans-serif;
-  --sl-font-mono: 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
-}
-
-/* scrollbars: one thin grey thumb on no track, everywhere (page, sidebar, code blocks, search), in both themes.
-   The standard properties win over the ::-webkit-scrollbar styles the code blocks bring. */
-* { scrollbar-width: thin; scrollbar-color: var(--sl-color-gray-4) transparent; }
+/* trywisp.dev's look for reading (docs/site.css): its type, its ink and cream, its hairlines, on a lighter page.
+   Starlight's own CSS is in layers, so a plain rule here wins. Every colour pair that carries text is 4.5:1 or more. */
+@font-face { font-family: Archivo; src: url('/assets/field/archivo.woff2') format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: fallback; }
+/* asked for first (Astro's head), and Arial takes the same room until it's here, text and headings each: words don't move */
+@font-face { font-family: 'Near text'; src: local('Arial'), local('Helvetica'), local('Liberation Sans'); size-adjust: 97.6%; ascent-override: 90%; descent-override: 21.5%; line-gap-override: 0%; }
+@font-face { font-family: 'Near head'; src: local('Arial Bold'), local('Arial-BoldMT'), local('Helvetica Bold'), local('Liberation Sans Bold'); font-weight: 600 700; size-adjust: 110.8%; ascent-override: 79.2%; descent-override: 19%; line-gap-override: 0%; }
 
 /* dark (Starlight's default theme) */
 :root {
-  --sl-color-accent-low: #1c2550;
-  --sl-color-accent: #6d8dff;
-  --sl-color-accent-high: #94adff;
-  --sl-color-white: #ededed;
-  --sl-color-gray-1: #c7c7c7;
-  --sl-color-gray-2: #a3a3a3;
-  --sl-color-gray-3: #858585;
-  --sl-color-gray-4: #333333;
-  --sl-color-gray-5: #262626;
-  --sl-color-gray-6: #171717;
-  --sl-color-black: #111111;
+  --sl-font: Archivo, 'Near text';
+  --sl-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --wisp-head: Archivo, 'Near head', system-ui, sans-serif;
+  --wisp-sky: #0a2233;
+  --wisp-btn: #f3efe2;
+  --wisp-btn-ink: #0c2226;
+  --wisp-tint: rgb(233 235 223 / 0.09);
+  --sl-color-accent-low: #17423d;
+  --sl-color-accent: #7fdcc6;
+  --sl-color-accent-high: #a5ead9;
+  --sl-color-white: #e9ebdf;
+  --sl-color-gray-1: #dce1d6;
+  --sl-color-gray-2: #c5cfc6;
+  --sl-color-gray-3: #9db3ac;
+  --sl-color-gray-4: #3d5a55;
+  --sl-color-gray-5: #24403d;
+  --sl-color-gray-6: #132827;
+  --sl-color-black: #0c1d1c;
+  --sl-color-text-invert: #0c1d1c;
+  --sl-color-bg-nav: var(--sl-color-black);
+  --sl-color-bg-sidebar: var(--sl-color-black);
+  --sl-color-hairline-light: var(--sl-color-gray-5);
+  --sl-color-hairline-shade: var(--sl-color-gray-5);
+  --sl-color-backdrop-overlay: rgb(4 14 14 / 0.6);
+  --sl-text-h1: 2.5rem;
+  --sl-text-h2: 1.75rem;
+  --sl-text-h3: 1.3rem;
+  --sl-text-h4: 1.1rem;
+  --sl-line-height-headings: 1.15;
+  --sl-nav-height: 3.75rem;
+  --sl-nav-pad-y: 0.5rem;
 }
 
 :root[data-theme='light'] {
-  --sl-color-accent-low: #dfe6fc;
-  --sl-color-accent: #2f5bea;
-  --sl-color-accent-high: #2149cc;
-  --sl-color-white: #171717;
-  --sl-color-gray-1: #3d3d3d;
-  --sl-color-gray-2: #575757;
-  --sl-color-gray-3: #6e6e6e;
-  --sl-color-gray-4: #dcdcda;
-  --sl-color-gray-5: #ebebea;
-  --sl-color-gray-6: #f7f7f6;
-  --sl-color-gray-7: #f9f9f8;
-  --sl-color-black: #ffffff;
+  --wisp-sky: #cbe5dd;
+  --wisp-btn: #0f2f33;
+  --wisp-btn-ink: #fdf6e0;
+  --wisp-tint: rgb(23 53 44 / 0.08);
+  --sl-color-accent-low: #d2e9dc;
+  --sl-color-accent: #0f7561;
+  --sl-color-accent-high: #0a5a4a;
+  --sl-color-white: #17352c;
+  --sl-color-gray-1: #1f3f35;
+  --sl-color-gray-2: #2b4a40;
+  --sl-color-gray-3: #4f6b60;
+  --sl-color-gray-4: #b4c09a;
+  --sl-color-gray-5: #d9dfc4;
+  --sl-color-gray-6: #eceed9;
+  --sl-color-gray-7: #f1f3e2;
+  --sl-color-black: #f9faf0;
+  --sl-color-text-invert: #f9faf0;
+  --sl-color-bg-nav: var(--sl-color-black);
+  --sl-color-hairline-light: var(--sl-color-gray-5);
+  --sl-color-hairline-shade: var(--sl-color-gray-5);
 }
 
-/* the header: the search box sits in the page's centre (Starlight lines it up with the content column, which put it
-   off to the left of centre), the title and the right-hand icons in equal columns either side of it */
-@media (min-width: 50rem) {
-  .header { grid-template-columns: 1fr minmax(0, 22rem) 1fr !important; }
-  .header > .right-group { justify-self: end; }
-}
+/* scrollbars: one thin thumb on no track, everywhere (page, sidebar, code blocks, search), in both themes.
+   The standard properties win over the ::-webkit-scrollbar styles the code blocks bring. */
+* { scrollbar-width: thin; scrollbar-color: var(--sl-color-gray-4) transparent; }
 
-/* Shot.astro: the desktop app as the reader's theme is (the other picture never loads: it's lazy and hidden) */
-.wisp-shot { margin: 1rem 0 0; }
+/* headings: the site's, wide and tight */
+h1, h2, h3, h4, .sl-markdown-content :is(h1, h2, h3, h4) { font-family: var(--wisp-head); font-stretch: 114%; font-weight: 640; letter-spacing: -0.025em; text-wrap: balance; }
+@media (max-width: 49.99rem) { :root { --sl-text-h1: 2rem; --sl-text-h2: 1.5rem; --sl-text-h3: 1.2rem; } }
+.content-panel + .content-panel { border-top: 0; padding-top: 0; }
+.sl-markdown-content a:not(:where(.not-content *)) { color: var(--sl-color-white); text-decoration-color: var(--sl-color-accent); text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+.sl-markdown-content a:hover:not(:where(.not-content *)) { text-decoration-thickness: 2px; }
+
+/* the sidebar and On this page: words, and a quiet tint on where you are */
+.sidebar-content a { border-radius: 0.5rem; }
+.sidebar-content a:hover { background: var(--wisp-tint); }
+.sidebar-content a[aria-current='page'], .sidebar-content a[aria-current='page']:is(:hover, :focus) { background: var(--wisp-tint); color: var(--sl-color-white); font-weight: 600; }
+.sidebar-content .large { font-size: 1rem; }
+.sidebar-content ul ul li { border-inline-start: 0; }
+.right-sidebar-panel h2 { font-size: 0.95rem; }
+
+/* a phone's bar: the menu and On this page as plain buttons */
+.sl-menu-button.sl-menu-button { width: 2.75rem; height: 2.75rem; top: calc((var(--sl-nav-height) - 2.75rem) / 2); inset-inline-end: 0.25rem; padding: 0.75rem; border: 0; border-radius: 0.75rem; box-shadow: none; background: none; color: var(--sl-color-white); }
+mobile-starlight-toc .toggle { border: 0; border-radius: 0.6rem; background: var(--wisp-tint); }
+
+/* the site's search box */
+.header button[data-open-modal] { border-radius: 0.75rem; }
+@media (min-width: 50rem) { .header button[data-open-modal] { height: 2.5rem; border: 0; background: var(--wisp-tint); color: var(--sl-color-gray-3); max-width: 16rem; } .header button[data-open-modal] kbd { background: none; } }
+site-search dialog { background: var(--sl-color-black); }
+
+/* code, tables, notes: tints and hairlines, no boxes in boxes, no coloured edges */
+.sl-markdown-content code:not(:where(.not-content *)) { border-radius: 0.3rem; }
+.sl-markdown-content table:not(:where(.not-content *)) :is(th, td) { border-color: var(--sl-color-gray-5); padding: 0.65rem 1.25rem 0.65rem 0; }
+.sl-markdown-content table:not(:where(.not-content *)) tr:nth-child(2n) { background: none; }
+.sl-markdown-content table:not(:where(.not-content *)) th { color: var(--sl-color-gray-3); font-weight: 400; }
+.sl-markdown-content blockquote:not(:where(.not-content *)) { border: 0; padding-inline-start: 0; color: var(--sl-color-gray-3); }
+.sl-markdown-content details:not(:where(.not-content *)) { border: 0; padding-inline-start: 0.5rem; }
+.starlight-aside { border: 0; border-radius: 0.75rem; background: var(--sl-color-gray-6); padding: 1rem 1.25rem; }
+.starlight-aside__title { color: var(--sl-color-white); }
+
+/* the docs' first page: a still bit of the site's sky, then rows between hairlines, like the home page's */
+:root:not([data-has-sidebar]) body { background: linear-gradient(var(--wisp-sky), var(--sl-color-black)) 0 0 / 100% 30rem no-repeat, var(--sl-color-black); }
+:root:not([data-has-sidebar]) .header { background: none; border: 0; position: absolute; }
+.hero h1 { font-size: clamp(2.25rem, 5vw, 4rem); line-height: 1.08; }
+@media (max-width: 49.99rem) { .hero .tagline { text-wrap: balance; } }
+.hero .tagline { color: var(--sl-color-gray-1); font-size: clamp(1.1rem, 1.5vw, 1.25rem); }
+.sl-link-button.primary { min-height: 3.25rem; padding-inline: 1.6rem; border: 0; border-radius: 0.875rem; background: var(--wisp-btn); color: var(--wisp-btn-ink); font-size: 1.05rem; font-weight: 600; }
+.sl-link-button.minimal { color: var(--sl-color-white); font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+.card-grid { display: block; border-top: 1px solid var(--sl-color-gray-5); }
+.card-grid > * { margin: 0 !important; }
+.card { display: grid; grid-template-columns: 4fr 8fr; gap: 0 2.5rem; align-items: baseline; padding: 1.5rem 0; border: 0; border-bottom: 1px solid var(--sl-color-gray-5); background: none; }
+.card .title { font-family: var(--wisp-head); font-stretch: 114%; font-weight: 640; letter-spacing: -0.025em; font-size: 1.5rem; }
+.card .body { font-size: 1rem; }
+.sl-link-card { align-items: baseline; padding: 1.25rem 0; border: 0; border-bottom: 1px solid var(--sl-color-gray-5); border-radius: 0; background: none; box-shadow: none; }
+.sl-link-card:hover { background: none; }
+.sl-link-card:hover .title { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 49.99rem) { .card { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; } }
+
+/* the page's end: before and after, as two lines of text */
+.pagination-links a { border: 0; border-radius: 0; box-shadow: none; padding: 1rem 0; background: none; }
+.pagination-links a:hover .link-title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.pagination-links .link-title { font-size: 1.2rem; font-weight: 600; }
+
+/* Shot.astro: the app as the reader's theme is (the other picture never loads: it's lazy and hidden) */
+.wisp-shot { margin: 1.25rem 0 0; }
 .wisp-shot picture, .wisp-shot img { display: block; width: 100%; height: auto; }
-.wisp-shot img { border: 1px solid var(--sl-color-gray-5); border-radius: 0.6rem; box-shadow: 0 8px 28px -14px rgb(0 0 0 / 0.35); }
+.wisp-shot img { border-radius: 0.75rem; box-shadow: 0 0 0 1px rgb(128 140 130 / 0.28), 0 16px 40px -12px rgb(15 47 51 / 0.24); }
 :root[data-theme='light'] .wisp-shot-dark, :root:not([data-theme='light']) .wisp-shot-light { display: none; }
 /* only while Desktop app is the tab shown (the head's script keeps html[data-way]): a phone never fetches them */
 :root[data-way]:not([data-way='desktop']) .wisp-shot { display: none; }
 .wisp-shot figcaption { font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); margin-top: 0.4rem; }
 
-/* how-to tabs: a tab's name stays on one line; on a narrow screen the row scrolls rather than wrap (design/layout.md) */
-starlight-tabs [role='tab'] { white-space: nowrap; }
-starlight-tabs .tablist-wrapper { overflow-x: auto; scrollbar-width: none; }
-@media (max-width: 30rem) { starlight-tabs [role='tab'] { padding-inline: 0.7rem; } }
+/* how-to tabs: the site's switch, tinted rather than inked, as a page has several. A tab's name stays on one line; on a
+   narrow screen the row scrolls rather than wrap (design/layout.md) */
+starlight-tabs .tablist-wrapper { width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 4px; border-radius: 0.75rem; background: var(--wisp-tint); }
+starlight-tabs [role='tablist'] { border: 0; gap: 2px; }
+starlight-tabs .tab { margin: 0; }
+starlight-tabs .tab > [role='tab'] { min-height: 2.25rem; padding: 0 0.875rem; border: 0; border-radius: 0.5rem; box-shadow: none; color: var(--sl-color-gray-2); font-size: 0.95rem; font-weight: 500; white-space: nowrap; }
+starlight-tabs .tab > [role='tab'][aria-selected='true'] { background: var(--sl-color-black); color: var(--sl-color-white); font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+@media (max-width: 30rem) { starlight-tabs .tablist-wrapper { width: 100%; } starlight-tabs [role='tablist'] { width: 100%; } starlight-tabs .tab { flex: 1 0 auto; } starlight-tabs .tab > [role='tab'] { justify-content: center; min-height: 2.75rem; padding-inline: 0.4rem; } }
 
 /* ```mermaid (ADR-0118): src/mermaid.ts draws the diagram beside its code block, centred, and hides the code. */
-.wisp-mermaid { display: flex; justify-content: center; overflow-x: auto; margin-block: 1rem; padding: 1rem; border: 1px solid var(--sl-color-gray-5); border-radius: 0.5rem; }
+.wisp-mermaid { display: flex; justify-content: center; overflow-x: auto; margin-block: 1rem; padding: 1.5rem 0; border-block: 1px solid var(--sl-color-gray-5); }
 .wisp-mermaid[hidden] { display: none; }
 .wisp-mermaid > svg { max-width: 100%; height: auto; }
 .expressive-code[hidden] { display: none; }
+site-search .pagefind-ui .pagefind-ui__search-input:focus { outline: 2px solid var(--sl-color-text-accent); outline-offset: 1px; }

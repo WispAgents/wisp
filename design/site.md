@@ -29,14 +29,25 @@ the seven-scene walk through the field (2026-12-21), which was too much.
   it, draws only while it's on screen, and lowers its resolution when a device is slow.
 - Questions and answers are on `/app.html#faq`.
 
+## Every other page: the same field, seen from far away
+
+Get the app, Cloud, the agents, changelog, privacy, 404 (`scripts/site.mjs`, `docs/site.css`) and the docs (`apps/docs`).
+
+- **Home's type, colours and buttons, nothing that moves.** A page starts in the sky and is on paper within 460px. The field,
+  WebGL and `field.js` are home's only. A few spirits may stand still on a picture's edge.
+- **Headline, one sentence, the thing itself.** Then rows between hairlines. No cards, pills, labels in capitals, coloured edges.
+- **Switching moves nothing.** App, Phone, Terminal and CLI steps share one grid cell, as tall as the tallest.
+- **The docs are for reading:** lighter paper, no sky past the first page, the site's header, Starlight for the rest.
+  The colours are in `apps/docs/src/styles/wisp.css`; change them with `site.css`'s tokens.
+- **The type never moves the words.** Archivo is asked for first; until it's here, Arial takes the same room (`Near text`,
+  `Near head`: measured, don't guess them).
+- **Pictures of the app are of the native app** (`native-*`), light and dark, with their size set.
+- **The phone app is the desktop app on a phone.** Its steps start at ☰ and use the same names as the Desktop app tab.
+
 ## Rules
 
-- **Bust the cache.** When you change `style.css`, `main.js` or `spells.js` (or another script it
-  loads), bump its `?v=` in `docs/index.html`, or visitors keep the old file.
 - **Install text must work as pasted.** Env vars go on the shell side of a pipe
   (`curl -fsSL … | WISP_VERSION=x bash`). Run every command you change.
-- **Download comes last** among the install tabs until the apps are signed, with a per-OS hint
-  (on a Mac, the `curl … | bash -s -- --app` install and *Open Anyway*). npx is first.
 - Download links use `releases/latest/download/<name>`; never put a version in an asset name.
 - A CTA pointing at a form scrolls to the form's `id` and focuses its input; `#top` does nothing
   when the page is already at the top.

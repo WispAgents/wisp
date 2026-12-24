@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A plugin can draw almost anything** (ADR-0234). A look can put a gradient that moves, a picture or a shader under New task,
+  every page, the sidebar, the prompt box or its button, and words stay readable on all of them. A plugin can have a section on
+  New task and set its title, and can write its page, card or section in plain HTML. Nothing moves while you're in another
+  window or asked for less motion. Asking for a change now tells the agent exactly what the app draws, and the check says what
+  would be ignored instead of dropping it.
 - **⌘1 to ⌘9 open the first nine tasks of the sidebar**, top to bottom, while you type too (Ctrl on Windows and Linux). Hold ⌘
   and each row shows its number where its time was. What's folded away isn't counted. In `wisp tui` it's Alt-1 to Alt-9. ⌘1
   used to open New task, which is ⌘N.
@@ -19,6 +24,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **What an answer suggests next is easier to read and press.** The next step is one solid button, other steps are quiet
   buttons beside it, and further ideas are plain sentences under them. One that runs a command says which on the button. They
   were rows that all looked alike, in the app, the browser and on phones; `wisp tui` and the CLI set the first step apart too.
+- **wisp for Chrome looks like the app** (ADR-0235). The popup, the box beside what you point at and the card in the corner have
+  its colours, icons and words, in light and dark, with the same pickers for the agent and its model, for Plan, Edits or Full
+  auto, and for the project. Picks show their screenshot, and are numbered on the page when there are several. The popup says
+  when wisp isn't running. It works over pages it couldn't before: ones whose styles hid it, and ones with a dialog open.
+  *Connect* after *Cancel* asks again; it did nothing. Several picks take one screenshot between them, so the box opens at once
+  and none goes without its picture. The extension takes 0.1 MB instead of 2.2 MB.
 - **Tab looks like a key after the words the app suggests** in the prompt box. It was written in the same grey, as if it were
   the sentence's last word. It stays there while you type the start of the suggestion too.
 - **The conversation fades out before the prompt box** in the app, on computers and phones, instead of being cut through a line
@@ -31,6 +42,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   listed, the header says who shared it, with which agent and model, and when, and one button opens it in wisp. It was a grey
   box for each answer, with its markdown as typed. The page runs no script, follows light and dark, and links shared before
   open the same way. The pages of a locked link, one taken back and a guest link match.
+- **wisp Cloud's pages look like the app too.** Sign-in, connecting a device, Home, your account, teams and their sign-in, shared
+  crews and docs, the gallery, and the waking and error pages share one look: one column, thin lines instead of boxes, one filled
+  button a view, light and dark. Sign-in is the ways in and what you get, without the screenshots. On a phone nothing scrolls
+  sideways, menus open from the bottom, a computer's state is read whole, and what you press is large enough for a thumb.
 - **`wisp tui` looks and works like the app** (ADR-0233). It opens on Home: what needs you, each question answered with a number
   without opening its task, then what works, waits and finished. Tasks sit under their project in the sidebar, a line each. The
   box says which agent, model and computer it goes to, and the keys that work where you are are under it. Every key you know

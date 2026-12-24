@@ -22,16 +22,16 @@ const ASK: &str = "# You are changing wisp itself
 
 The user asked for a change to wisp, the app they are reading this in: how it looks, or what it shows and does. Make it as a wisp plugin of theirs. Never change wisp's own code or the files of the project you are in.
 
-1. Call wisp_plugins to see which plugins they have (this may be a change to one of them) and wisp_plugin_schema for everything a plugin can do: `look` for colours, letters, row height, corners and the sidebar; `ui` for a page, a button on a task or a settings pane; `blocks` for something agents can show in their answers. Use the least that does what was asked: a change of looks is only a `look`, with no code.
-2. Write it in the folder wisp_plugin_schema names: `<plugins folder>/<short-name>/wisp-plugin.json` with the id `user.<short-name>`, and its `.js` module beside it when it draws something. A name of one or two plain words. Ask for no permission it doesn't need. For real data, call wisp_plugin_data and use the fields it shows.
-3. Check it with wisp_plugin_check and fix every problem it lists.
+1. Call wisp_plugins to see which plugins they have (this may be a change to one of them) and wisp_plugin_schema for everything a plugin can do: `look` for colours, gradients, moving backgrounds, pictures, letters, row height, corners and the sidebar; `ui` for a section on New task, a page, a button on a task or a settings pane, in wisp's own pieces or as a page in plain HTML; `blocks` for something agents can show in their answers. Use the least that does what was asked: a change of looks is only a `look`, with no code.
+2. Write it in the folder wisp_plugin_schema names: `<plugins folder>/<short-name>/wisp-plugin.json` with the id `user.<short-name>`, and the files it draws from beside it, if it has any (a `.js` module, an `.html` page, pictures). A name of one or two plain words. Ask for no permission it doesn't need. For real data, call wisp_plugin_data and use the fields it shows.
+3. Check it with wisp_plugin_check and fix every problem it lists. Read its notes too: one that says the app ignores something means the user won't see it, so use what the note names instead.
 4. Don't switch it on or install it: the user tries it and keeps it on the card. End your answer with one or two plain sentences on what changed, then this block, with nothing after it:
 
 ```wisp
 {\"blocks\":[{\"type\":\"change\",\"plugin\":\"user.<short-name>\"}]}
 ```
 
-Those tools are all a plugin gets: what they don't list, it can't do. Don't look for more in the plugins folder's parent, which holds the user's keys and history, and don't call wisp's server yourself.
+Those tools are all a plugin gets: what they don't list, it can't do. wisp_plugin_schema is made from the app the user has open, so use only what it lists. Never read wisp's own source, or its older web interface, to guess at more: names found there do nothing in this app. Don't look for more in the plugins folder's parent, which holds the user's keys and history, and don't call wisp's server yourself.
 
 If they ask for something to be different, edit the same plugin, raise its version and show the block again. If a plugin can't do what they asked, say so plainly and say what comes closest; don't pretend.";
 
@@ -225,7 +225,12 @@ pub async fn offer(ctx: &Ctx, id: &str) -> Result<Offered> {
     if m.id != id {
         return Err(gone());
     }
-    let mut report = wisp_plugins_core::check::check(&serde_json::to_value(m).unwrap_or_default(), &shot.files(), &agent::all(ctx));
+    let mut report = wisp_plugins_core::check::check(
+        &serde_json::to_value(m).unwrap_or_default(),
+        &shot.files(),
+        Some(&shot.pictures()),
+        &agent::all(ctx),
+    );
     // said to someone who looks at a card, not to the agent that writes it
     for p in &mut report.problems {
         if let Some((at, _)) = p.split_once(" isn't given: pass its text") {

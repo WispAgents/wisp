@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { around, composerAt, cropBox, dragBox, sizeLabel } from '../src/geometry.ts';
+import { around, composerAt, cropBox, dragBox, menuAt, sizeLabel } from '../src/geometry.ts';
 
 describe('the picker geometry', () => {
   it('crops a CSS box at the screen scale, inside the capture', () => {
@@ -27,5 +27,19 @@ describe('the picker geometry', () => {
     expect(composerAt([1200, 100, 40, 40], 560, 200, 1280, 800)[0]).toBe(1280 - 560 - 12);
     // the whole page: the bottom centre
     expect(composerAt(undefined, 560, 200, 1280, 800)).toEqual([360, 552]);
+  });
+
+  it('opens a list under the box, else over it, and never over the words while there’s room', () => {
+    // the box is from 200 to 380
+    expect(menuAt(120, 200, 380, 320, 180, 1280, 800)).toEqual({ x: 120, y: 386, w: 320, h: 180 });
+    // no room under it: over it
+    expect(menuAt(120, 500, 680, 320, 180, 1280, 800)).toEqual({ x: 120, y: 314, w: 320, h: 180 });
+    // neither holds all of it: the roomier one, and it scrolls
+    expect(menuAt(120, 200, 380, 560, 500, 1280, 800)).toEqual({ x: 120, y: 386, w: 560, h: 402 });
+    // a window at 200%: too low for either, so it covers the box, whole and on screen
+    expect(menuAt(120, 150, 330, 560, 360, 640, 400)).toEqual({ x: 68, y: 28, w: 560, h: 360 });
+    // near the right edge, and wider than the window
+    expect(menuAt(1200, 200, 380, 320, 180, 1280, 800).x).toBe(948);
+    expect(menuAt(20, 200, 300, 560, 100, 360, 640)).toEqual({ x: 12, y: 306, w: 336, h: 100 });
   });
 });

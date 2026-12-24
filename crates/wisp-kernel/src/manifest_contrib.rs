@@ -205,7 +205,7 @@ fn ui(v: Option<&Value>, p: &mut Problems) {
             p.add(at, "must be {id, attachTo, …}");
             continue;
         };
-        unknown_keys(x, &["id", "attachTo", "component", "kit", "config", "if", "priority", "title"], &at, p);
+        unknown_keys(x, &["id", "attachTo", "component", "html", "at", "height", "kit", "config", "if", "priority", "title"], &at, p);
         // any id: reusing another plugin's extension id is how an override replaces it (plan §6.0.3)
         if x.get("id").and_then(Value::as_str).is_none_or(str::is_empty) {
             p.add(format!("{at}.id"), "id must be a non-empty string");
@@ -216,15 +216,43 @@ fn ui(v: Option<&Value>, p: &mut Problems) {
         {
             p.add(format!("{at}.component"), "must be \"./path#Export\" inside the plugin’s ui package");
         }
-        if x.get("component").is_none() && x.get("kit").is_none() {
-            p.add(&at, "an extension has a component or a kit descriptor");
+        if x.get("component").is_none() && x.get("kit").is_none() && x.get("html").is_none() {
+            p.add(&at, "an extension has a component, a page of its own (html) or a kit descriptor");
         }
+        drawn_as_html(x, &at, p);
         if x.get("if").is_some_and(|v| !v.is_string()) {
             p.add(format!("{at}.if"), "must be an expression string");
         }
         if x.get("priority").is_some_and(|v| !v.is_number()) {
             p.add(format!("{at}.priority"), "must be a number");
         }
+    }
+}
+
+/// How tall a plugin's own page may be on New task or in a card, in points.
+pub const TALL: (f64, f64) = (40.0, 800.0);
+
+/// A page of its own in plain HTML (ADR-0234), where it stands on New task, and how tall it is.
+fn drawn_as_html(x: &Map<String, Value>, at: &str, p: &mut Problems) {
+    if let Some(h) = x.get("html") {
+        let ok = h.as_str().is_some_and(|h| {
+            let h = h.strip_prefix("./").unwrap_or(h);
+            std::path::Path::new(h).extension().is_some_and(|e| e == "html")
+                && h.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'/' | b'-'))
+                && std::path::Path::new(h).components().all(|c| matches!(c, std::path::Component::Normal(_)))
+        });
+        if !ok {
+            p.add(format!("{at}.html"), "must be a .html file in the plugin’s own folder, like \"page.html\"");
+        }
+        if x.get("component").is_some() {
+            p.add(at, "has a component and an html page: it’s drawn from one of them");
+        }
+    }
+    if x.get("at").is_some_and(|v| !matches!(v.as_str(), Some("top" | "bottom"))) {
+        p.add(format!("{at}.at"), "must be top or bottom: over or under New task’s own lists");
+    }
+    if x.get("height").is_some_and(|v| v.as_f64().is_none_or(|n| !(TALL.0..=TALL.1).contains(&n))) {
+        p.add(format!("{at}.height"), format!("must be a number from {} to {}", TALL.0, TALL.1));
     }
 }
 

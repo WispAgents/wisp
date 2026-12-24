@@ -37,13 +37,13 @@ pub fn consent_page(cfg: &PageCfg, user: &PageUser, p: &ConsentPage) -> String {
         r#"<h1 class="h1">Let “{client}” use {place}?</h1>
       <p class="sub">“{client}” asks to use <b>{address}</b> {as_whom} through MCP: start and follow tasks there, and read and change what you may there. Allow it only if you just connected it yourself.</p>
       <p class="sub">The answer goes back to {back}. Take it away any time on Account, under Signed-in devices.</p>
-      <form method="post" action="/oauth/authorize" style="display:flex;gap:10px;margin-top:16px">
+      <form class="two" method="post" action="/oauth/authorize">
         <input type="hidden" name="csrf" value="{csrf}">{hidden}
-        <button class="ghost line tall" style="flex:1;justify-content:center" name="answer" value="deny">Don’t allow</button>
-        <button class="primary tall" style="flex:1" name="answer" value="allow">Allow</button>
+        <button class="ghost line tall" name="answer" value="deny">Don’t allow</button>
+        <button class="primary tall" name="answer" value="allow">Allow</button>
       </form>
-      <form method="post" action="/signout?return={ret}" style="margin-top:16px;text-align:center">
-        <input type="hidden" name="csrf" value="{csrf}"><span class="sub">Not {handle}?</span> <button class="ghost">Use another account</button>
+      <form class="other" method="post" action="/signout?return={ret}">
+        <input type="hidden" name="csrf" value="{csrf}"><span>Not {handle}?</span><button class="ghost">Use another account</button>
       </form>"#,
         client = esc(&p.client),
         place = esc(&p.place),

@@ -31,6 +31,14 @@ for (const pre of document.querySelectorAll<HTMLElement>('pre[data-language="mer
   found.push({ block, source, view });
 }
 
+/** The docs' own ink and paper (styles/wisp.css), in both themes: mermaid can't read CSS variables. */
+const look = (page: string, box: string, ink: string, line: string): Record<string, string> => ({
+  fontFamily: "Archivo, 'Near text', system-ui, sans-serif", fontSize: '15px', background: page, primaryColor: box, primaryTextColor: ink, primaryBorderColor: line, lineColor: line, textColor: ink,
+  secondaryColor: box, tertiaryColor: page, tertiaryTextColor: ink, tertiaryBorderColor: line, clusterBkg: page, clusterBorder: line, edgeLabelBackground: page, noteBkgColor: box, noteTextColor: ink, noteBorderColor: line,
+});
+const LIGHT = look('#f9faf0', '#eceed9', '#17352c', '#7f927c');
+const DARK = look('#0c1d1c', '#132827', '#e9ebdf', '#6d8a83');
+
 if (found.length > 0) {
   let seq = 0;
   const dark = (): boolean => {
@@ -39,7 +47,7 @@ if (found.length > 0) {
   };
   const draw = async (api: Api): Promise<void> => {
     const d = dark();
-    api.initialize({ startOnLoad: false, securityLevel: 'strict', theme: d ? 'dark' : 'default', darkMode: d, suppressErrorRendering: true, htmlLabels: false, flowchart: { htmlLabels: false } });
+    api.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', themeVariables: d ? DARK : LIGHT, darkMode: d, suppressErrorRendering: true, htmlLabels: false, flowchart: { htmlLabels: false } });
     for (const f of found) {
       try {
         const { svg } = await api.render(`wisp-docs-mermaid-${++seq}`, f.source);

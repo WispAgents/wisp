@@ -17,6 +17,10 @@ use crate::feed::{Feed, Tap};
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
 const SCROLLED: &str = "if (window.parent !== window) { const say = () => window.parent.postMessage({ wisp: 'scroll', x: scrollX, y: scrollY }, '*'); addEventListener('scroll', say, { passive: true, capture: true }); }";
 
+/// The one way out a page's own rules don't close: gone from every frame, one inside another too, before any script runs.
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
+const NO_CALLS: &str = "for (const k of ['RTCPeerConnection','webkitRTCPeerConnection']) { try { delete window[k]; Object.defineProperty(window, k, { value: undefined }) } catch {} }";
+
 /// Lays a page out `across` points wide, whatever it asks for: a phone then draws it to fit its place.
 #[cfg(any(target_os = "ios", test))]
 fn wide(across: u16) -> String {
@@ -38,6 +42,8 @@ pub struct Web {
     /// the page around what's shown, and what it may load (none said for a task's page)
     stage: Cow<'static, str>,
     only: Option<String>,
+    /// what's behind it shows where its page draws nothing
+    clear: bool,
     /// a page of the web, shown as itself: no stage around it
     site: Option<String>,
     /// how wide that page is laid out, where its place can't be zoomed
@@ -85,6 +91,7 @@ impl Web {
             slot: NativeView::new(),
             stage: Cow::Borrowed(STAGE),
             only: None,
+            clear: false,
             site: None,
             across: 0,
             said: Rc::default(),
@@ -108,6 +115,12 @@ impl Web {
     #[must_use]
     pub fn page(html: String, only: String) -> Self {
         Self { stage: Cow::Owned(html), only: Some(only), ..Self::new() }
+    }
+
+    /// The same over what's behind it, for a page a plugin wrote (`assets/sheet.html`).
+    #[must_use]
+    pub fn sheet(html: String, only: String) -> Self {
+        Self { clear: true, ..Self::page(html, only) }
     }
 
     /// A page of the web, at its own address. It says `loaded` once it's there, and `out` for what it opens elsewhere.
@@ -207,7 +220,8 @@ impl Web {
                 .with_url("tauri://localhost/")
                 // asked for the frame inside too, where a plugin's code runs: that one is written here, not loaded
                 .with_navigation_handler(move |to| !own || to.starts_with("tauri://") || to == "about:srcdoc" || to == "about:blank")
-                .with_initialization_script_for_main_only(SCROLLED, false),
+                .with_initialization_script_for_main_only(if self.clear { NO_CALLS } else { SCROLLED }, false)
+                .with_transparent(self.clear),
         };
         let view = build
             .with_asynchronous_custom_protocol("tauri".to_owned(), move |_, asked, answer| {
@@ -253,7 +267,15 @@ impl Web {
             return Ok(false);
         }
         let only = self.only.as_deref().unwrap_or("default-src 'none'");
-        self.view = crate::frame::Frame::new(&self.slot, &self.stage, only, matches!(self.stage, Cow::Owned(_)), self.said.clone(), waker);
+        self.view = crate::frame::Frame::new(
+            &self.slot,
+            &self.stage,
+            only,
+            matches!(self.stage, Cow::Owned(_)),
+            self.clear,
+            self.said.clone(),
+            waker,
+        );
         if self.view.is_some() { Ok(true) } else { Err("This browser couldn't make room for it.".to_owned()) }
     }
 

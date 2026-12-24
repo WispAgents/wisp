@@ -26,8 +26,8 @@ In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same windo
 <Shot name="settings-agents" alt="Settings → Agents: Claude Code and Codex on this computer, both Ready, and under them the agents you can install" />
 </TabItem>
 <TabItem label="Phone app">
-Tap the person button at the top of **Tasks** → **Settings** → **Agents** → **Sign in** next to Grok. Open the sign-in page and
-enter the code Wisp Agents shows. Or tap **Keys** and paste an xAI key.
+Tap **☰** at the top left → **Settings** → **Agents** → **Sign in** next to Grok. Open the sign-in page and enter the code Wisp
+Agents shows. Or open its **⋯** → **API keys…** and paste an xAI key.
 </TabItem>
 <TabItem label="TUI">
 Send `/accounts login start grok default` and follow the link it gives.
@@ -50,7 +50,8 @@ Wisp Agents reads `grok models` and the levels each model takes. Effort: `low`, 
 In **New task** (**N**), click the agent's name under your words, pick **Grok**, then a model and a thinking level. On a running task, the same button in the reply box changes it for the next follow-up.
 </TabItem>
 <TabItem label="Phone app">
-Tap **New task** (on iPhone, the compose button at the top right), then the harness chip under the box. Pick **Grok**, then a model and a thinking level. On a running task, tap the options chip in the reply bar, then the agent.
+Tap **☰** at the top left → **New task**, then the agent's name under the box. Pick **Grok**, then a model and a thinking level. On a
+running task, the same button under the reply box changes it for the next follow-up.
 </TabItem>
 <TabItem label="TUI">
 Send `/runtime set-agent --agent grok` to move the open task to Grok.
@@ -79,7 +80,7 @@ Open the task's **⋯** at its top right → **Go on in a terminal** (key **T**)
 terminal app you pick in Settings → General → **Go on in a terminal**.
 </TabItem>
 <TabItem label="Phone app">
-Open the task, then **⋯** (iPhone) or **⋮** (Android) → **This task › Open in Grok**. Grok's own screen opens in a terminal on the phone.
+Open the task, then **⋯** at the top → **Go on in a terminal**. Grok opens in the app's own **Shell**.
 </TabItem>
 <TabItem label="TUI">
 Press **o** in the open task. Grok's own screen takes no first prompt, so Wisp Agents types it in for you.

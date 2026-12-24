@@ -17,6 +17,8 @@ pub const CONTRIBUTES: &[&str] = crate::manifest_check::CONTRIB;
 pub const ACTIVATIONS: &[&str] = crate::manifest_check::ACTIVATION_KINDS;
 /// The types a `contributes.settings` entry may have. Additive (2026-11-13).
 pub const SETTING_TYPES: &[&str] = crate::manifest_check::SETTING_TYPES;
+/// How tall a page of a plugin's own may be, at least and at most.
+pub const TALL: (f64, f64) = crate::manifest_contrib::TALL;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
