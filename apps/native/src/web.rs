@@ -46,6 +46,9 @@ pub struct Web {
     said: Rc<RefCell<Vec<Value>>>,
     /// what its page gets at `/next`
     tap: Arc<Mutex<Option<Tap>>>,
+    /// how often its place was looked for
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32"))]
+    looks: u8,
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     view: Option<wry::WebView>,
     #[cfg(target_arch = "wasm32")]
@@ -86,6 +89,8 @@ impl Web {
             across: 0,
             said: Rc::default(),
             tap: Arc::default(),
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32"))]
+            looks: 0,
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32"))]
             view: None,
         }
@@ -143,10 +148,24 @@ impl Web {
         *self.tap.lock().unwrap_or_else(PoisonError::into_inner) = Some(f.tap());
     }
 
+    /// Its place is laid out before it's in the window, and nothing else may happen in between (no mouse, no news): looked
+    /// at again for two seconds, then once a second for some minutes (a window under others isn't drawn until it's seen).
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32"))]
+    fn placed(&mut self, waker: Option<&Waker>) -> bool {
+        if self.slot.in_window() {
+            return true;
+        }
+        if let Some(w) = waker.filter(|_| self.looks < u8::MAX).cloned() {
+            self.looks += 1;
+            crate::net::later(if self.looks <= 40 { 50 } else { 1_000 }, move || w());
+        }
+        false
+    }
+
     /// Puts the page in its place, once; true when it did.
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     pub fn fill(&mut self, waker: Option<Waker>) -> Result<bool, String> {
-        if self.view.is_some() || !self.slot.in_window() {
+        if self.view.is_some() || !self.placed(waker.as_ref()) {
             return Ok(false);
         }
         let heard = self.said.clone();
@@ -186,7 +205,8 @@ impl Web {
             }
             None => wry::WebViewBuilder::new()
                 .with_url("tauri://localhost/")
-                .with_navigation_handler(move |to| !own || to.starts_with("tauri://"))
+                // asked for the frame inside too, where a plugin's code runs: that one is written here, not loaded
+                .with_navigation_handler(move |to| !own || to.starts_with("tauri://") || to == "about:srcdoc" || to == "about:blank")
                 .with_initialization_script_for_main_only(SCROLLED, false),
         };
         let view = build
@@ -229,7 +249,7 @@ impl Web {
     /// Puts the page in its place, once; true when it did.
     #[cfg(target_arch = "wasm32")]
     pub fn fill(&mut self, waker: Option<Waker>) -> Result<bool, String> {
-        if self.view.is_some() || !self.slot.in_window() {
+        if self.view.is_some() || !self.placed(waker.as_ref()) {
             return Ok(false);
         }
         let only = self.only.as_deref().unwrap_or("default-src 'none'");

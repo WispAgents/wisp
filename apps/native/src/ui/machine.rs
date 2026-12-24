@@ -17,7 +17,7 @@ const LOAD: [&str; 1] = ["load"];
 const DAY: i64 = 86_400_000;
 
 fn head(name: &str, l: &Look) -> El {
-    text(name.to_owned()).key(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).mt(20.0).mb(2.0)
+    text(name.to_owned()).key(name.to_owned()).font(theme::small_b()).color(l.t.mut_).mt(20.0).mb(2.0)
 }
 
 /// What the day's history comes to: memory in use per slice (0 to 1, none where nothing was read) and whether
@@ -106,7 +106,7 @@ fn day(v: &Value, l: &Look) -> Vec<El> {
             .gap(8.0)
             .pt(6.0)
             .child(row().key("bars").role("img").label(d.says.clone()).w_full().h(TALL).gap(1.0).items_end().children(bars))
-            .child(super::words("says", d.says, theme::SMALL, l.t.mut_)),
+            .child(super::words("says", d.says, theme::small(), l.t.mut_)),
     ]
 }
 
@@ -119,7 +119,7 @@ fn waits(v: &Value, l: &Look) -> Option<El> {
         "cpu" => "the processor is busy",
         _ => "enough tasks are running",
     };
-    Some(super::words("waits", format!("Automations wait while {why}. What you start always runs."), theme::ROW, l.t.ask).pt(4.0))
+    Some(super::words("waits", format!("Automations wait while {why}. What you start always runs."), theme::row(), l.t.ask).pt(4.0))
 }
 
 fn cost(x: &Value, l: &Look) -> [El; 2] {
@@ -244,7 +244,11 @@ fn gauge(name: &str, says: &str, used: f32, l: &Look) -> El {
         .min_w(150.0)
         .gap(8.0)
         .child(
-            row().w_full().gap(8.0).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).nowrap().grow(1.0)).child(note(says, l)),
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).nowrap().grow(1.0))
+                .child(note(says, l)),
         )
         .child(meter(used, l))
 }
@@ -306,7 +310,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .w_full()
                 .mt(16.0)
                 .center_y()
-                .child(text("Still running after their task ended").font(theme::SMALL_B).color(l.t.mut_).grow(1.0))
+                .child(text("Still running after their task ended").font(theme::small_b()).color(l.t.mut_).grow(1.0))
                 .child(act("stop-all", "Stop all", l).mr(-8.0).on_press(move |s: &mut App| {
                     let pids = all.clone();
                     s.sure(

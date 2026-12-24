@@ -20,10 +20,11 @@ pub fn asks(app: &App, id: &str, l: &Look) -> Vec<El> {
             .w_full()
             .gap(8.0)
             .center_y()
-            .child(text(format!("{name} asks for")).font(theme::ROW_B).color(l.t.ink).nowrap())
+            .child(text(format!("{name} asks for")).font(theme::row_b()).color(l.t.ink).nowrap())
             .child(text(s(&r, "name").to_owned()).font(theme::CODE).color(l.t.ink).truncate().min_w(0.0));
         let said = col().grow(1.0).min_w(0.0).gap(4.0).child(head).children(
-            (!s(&r, "reason").is_empty()).then(|| text(s(&r, "reason").to_owned()).font(theme::SMALL).color(l.t.mut_).wrap().max_lines(3)),
+            (!s(&r, "reason").is_empty())
+                .then(|| text(s(&r, "reason").to_owned()).font(theme::small()).color(l.t.mut_).wrap().max_lines(3)),
         );
         let no = me.clone();
         let acts = row()
@@ -37,7 +38,7 @@ pub fn asks(app: &App, id: &str, l: &Look) -> Vec<El> {
         } else {
             row().center_y().py(8.0).child(said).child(acts)
         };
-        c.key(format!("secret-{me}")).w_full().pl(16.0).pr(8.0).mb(6.0).gap(8.0).radius(12.0).fill(l.t.up)
+        c.key(format!("secret-{me}")).w_full().pl(16.0).pr(8.0).mb(6.0).gap(8.0).radius(theme::round(12.0)).fill(l.t.up)
     };
     app.asked_secrets(id).into_iter().filter(|r| s(r, "state") == "waiting").map(one).collect()
 }
@@ -73,7 +74,7 @@ pub fn answered(app: &App, id: &str, turn: &Turn, l: &Look) -> Vec<El> {
                 .gap(8.0)
                 .center_y()
                 .child(mark)
-                .child(text(said).font(theme::ROW).color(l.t.mut_).truncate()),
+                .child(text(said).font(theme::row()).color(l.t.mut_).truncate()),
         )
     };
     asked.iter().filter(mine).filter_map(line).collect()
@@ -92,10 +93,10 @@ pub fn pick(app: &App, l: &Look) -> El {
     };
     let mut c = col().key("vault-rows").w_full();
     match app.secret_choices() {
-        Err(say) => c = c.child(words("wait", say, theme::ROW, l.t.mut_).px(12.0).py(8.0)),
+        Err(say) => c = c.child(words("wait", say, theme::row(), l.t.mut_).px(12.0).py(8.0)),
         Ok(list) if list.is_empty() => {
             let say = if p.q.text.trim().is_empty() { none } else { "Nothing by that name" };
-            c = c.child(words("none", say.to_owned(), theme::ROW, l.t.mut_).px(12.0).py(8.0));
+            c = c.child(words("none", say.to_owned(), theme::row(), l.t.mut_).px(12.0).py(8.0));
         }
         Ok(list) => {
             for (i, x) in list.into_iter().enumerate() {
@@ -109,11 +110,11 @@ pub fn pick(app: &App, l: &Look) -> El {
                     .px(12.0)
                     .gap(8.0)
                     .center_y()
-                    .radius(8.0)
+                    .radius(theme::round(8.0))
                     .fill(if i == p.at { l.t.up } else { rune::Color::TRANSPARENT })
                     .hover_fill(l.t.hov)
-                    .child(text(x.name).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
-                    .child(text(x.says).font(theme::SMALL).color(l.t.mut_).nowrap());
+                    .child(text(x.name).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
+                    .child(text(x.says).font(theme::small()).color(l.t.mut_).nowrap());
                 let r = if p.item.is_none() { r.child(ic(&icons::CHEV, 14.0, l.t.mut_)) } else { r };
                 c = c.child(r.on_press(move |s: &mut App| s.choose_secret(i)));
             }
@@ -125,11 +126,11 @@ pub fn pick(app: &App, l: &Look) -> El {
         .px(12.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .fill(l.t.up)
         .child(ic(&icons::SEARCH, 16.0, l.t.mut_))
         .child(
-            text_input(&p.q, theme::ROW)
+            text_input(&p.q, theme::row())
                 .single_line()
                 .key("vault-q")
                 .label(hint)
@@ -154,7 +155,7 @@ pub fn pick(app: &App, l: &Look) -> El {
                 .child(icon_button("vault-back", &icons::BACK, "Back", l).on_press(|s: &mut App| {
                     s.secret_back();
                 }))
-                .child(text(way).font(theme::ROW).color(l.t.mut_).truncate()),
+                .child(text(way).font(theme::row()).color(l.t.mut_).truncate()),
         );
     }
     body = body.child(find).child(
@@ -168,7 +169,7 @@ pub fn pick(app: &App, l: &Look) -> El {
     );
     if p.busy || !p.bad.is_empty() {
         let (say, tone) = if p.busy { ("One moment", l.t.mut_) } else { (p.bad.as_str(), l.t.bad) };
-        body = body.child(words("vault-said", say.to_owned(), theme::ROW, tone));
+        body = body.child(words("vault-said", say.to_owned(), theme::row(), tone));
     }
     card(&title, 460.0, body, |s| (s.picking, s.card) = (None, None), l)
 }

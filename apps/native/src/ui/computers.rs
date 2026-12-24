@@ -234,11 +234,11 @@ fn computer(app: &App, m: &Value, l: &Look) -> El {
 fn trouble(id: &str, name: &str, bad: &str, hint: Option<&Value>, l: &Look) -> El {
     let mut c = col().key("trouble").w_full().pl(36.0).pb(8.0).gap(6.0);
     if !bad.is_empty() {
-        c = c.child(words("bad", bad.to_owned(), theme::ROW, l.t.bad).selectable(true));
+        c = c.child(words("bad", bad.to_owned(), theme::row(), l.t.bad).selectable(true));
     }
     let Some(h) = hint else { return c };
     if !s(h, "text").is_empty() {
-        c = c.child(words("hint", s(h, "text").to_owned(), theme::ROW, l.t.mut_).selectable(true));
+        c = c.child(words("hint", s(h, "text").to_owned(), theme::row(), l.t.mut_).selectable(true));
     }
     let mut r = row().key("ways").gap(8.0).center_y();
     if h.get("letIn") == Some(&Value::Bool(true)) || h.get("let_in") == Some(&Value::Bool(true)) {
@@ -306,7 +306,7 @@ pub fn qr(rows: &[&str], w: f32) -> El {
             c = c.child(el().absolute(left, top).size(wide + 0.3, cell + 0.3).fill(rune::Color::BLACK));
         }
     }
-    el().padding(16.0).radius(12.0).fill(rune::Color::WHITE).child(c)
+    el().padding(16.0).radius(theme::round(12.0)).fill(rune::Color::WHITE).child(c)
 }
 
 /// The code the phone app scans to reach this computer.
@@ -324,7 +324,7 @@ pub fn phone(app: &App, l: &Look) -> El {
         } else {
             "Open wisp on your phone, tap Add computer, then scan this. Both have to be on the same Wi-Fi."
         };
-        c = c.child(qr(&rows, 220.0)).child(words("how", how, theme::ROW, l.t.mut_));
+        c = c.child(qr(&rows, 220.0)).child(words("how", how, theme::row(), l.t.mut_));
         let copy = s(x, "code").to_owned();
         c = c.child(
             act("copy", "Copy the code instead", l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(copy.clone(), "the code", tx)),
@@ -340,7 +340,7 @@ pub fn phone(app: &App, l: &Look) -> El {
             } else {
                 "This computer's key can't be read. On the phone, choose Add computer and type its address."
             },
-            theme::ROW,
+            theme::row(),
             l.t.mut_,
         ));
         c = c.child(button("again", "Look again", false, l).on_press(App::show_phone));

@@ -62,10 +62,11 @@ const PLACES: [(&str, Page); 9] = [
 ];
 
 /// What can be done from anywhere: its name, what does it, and other words people look for it by.
-const DOES: [(&str, &str, &str); 15] = [
+const DOES: [(&str, &str, &str); 16] = [
     ("Light", "light", "theme look appearance white day"),
     ("Dark", "dark", "theme look appearance black night"),
     ("Light or dark, as the system", "system", "theme look appearance auto"),
+    ("Change wisp", "change", "customize customise theme look plugin ask colours own make yours"),
     ("Show or hide the list", "side", "sidebar left collapse expand toggle"),
     ("Show or hide Activity", "activity", "overview outputs pictures servers goal helpers where"),
     ("Show or hide the panel", "panel", "right review shell preview notes toggle"),
@@ -374,6 +375,10 @@ impl App {
                 self.dark = (what != "system").then_some(what == "dark");
                 self.keep();
             }
+            "change" => {
+                self.ask_change();
+                tx.focus("prompt", false);
+            }
             "side" => self.toggle_side(),
             "activity" if matches!(self.page, Page::Task(_)) => self.toggle_activity(),
             "panel" if matches!(self.page, Page::Task(_)) => self.toggle_panel(),
@@ -489,6 +494,6 @@ mod tests {
         assert_eq!(a.find.as_ref().unwrap().hits.iter().map(|h| &h.to).collect::<Vec<_>>(), [&To::Task("settle")]);
         a.find.as_mut().unwrap().q = rune::TextEdit::new("theme");
         a.look_up();
-        assert_eq!(a.find.as_ref().unwrap().hits.len(), 3);
+        assert_eq!(a.find.as_ref().unwrap().hits.len(), 4);
     }
 }

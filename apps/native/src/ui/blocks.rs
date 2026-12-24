@@ -26,7 +26,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
     let c = col().key(format!("block-{i}")).w_full().mt(16.0).gap(6.0);
     let titled = |c: El| {
         let t = s(b, "title");
-        if t.is_empty() { c } else { c.child(words("title", t, theme::ROW_B, l.t.ink)) }
+        if t.is_empty() { c } else { c.child(words("title", t, theme::row_b(), l.t.ink)) }
     };
     match s(b, "type") {
         "markdown" => c.child(
@@ -45,8 +45,8 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
         ),
         "hero" => {
             let sum = s(b, "summary");
-            let c = c.child(words("title", s(b, "title"), theme::HEAD, l.t.ink).selectable(true));
-            if sum.is_empty() { c } else { c.child(words("sum", sum, theme::BODY, l.t.ink).selectable(true)) }
+            let c = c.child(words("title", s(b, "title"), theme::head(), l.t.ink).selectable(true));
+            if sum.is_empty() { c } else { c.child(words("sum", sum, theme::body(), l.t.ink).selectable(true)) }
         }
         "callout" => {
             let tone = match s(b, "tone") {
@@ -61,7 +61,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                     .gap(8.0)
                     .items_start()
                     .child(el().mt(8.0).size(7.0, 7.0).radius(3.5).fill(tone))
-                    .child(words("text", s(b, "text"), theme::ROW, l.t.ink).grow(1.0).min_w(0.0)),
+                    .child(words("text", s(b, "text"), theme::row(), l.t.ink).grow(1.0).min_w(0.0)),
             )
         }
         "checklist" | "steps" => list_of(b, c, l),
@@ -72,7 +72,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                 n,
                 inside(dir, s(x, "path")),
                 s(x, "change"),
-                text(s(x, "note").to_owned()).font(theme::SMALL).color(l.t.mut_).truncate(),
+                text(s(x, "note").to_owned()).font(theme::small()).color(l.t.mut_).truncate(),
                 l,
             )
         })),
@@ -84,7 +84,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                 r = r
                     .child(super::choice(&format!("o{n}"), s(o, "label"), false, l).on_press(move |s: &mut App| s.answer(&id, None, &say)));
             }
-            c.gap(12.0).child(words("q", s(b, "question"), theme::STRONG, l.t.ink)).child(r)
+            c.gap(12.0).child(words("q", s(b, "question"), theme::strong(), l.t.ink)).child(r)
         }
         "next" | "actions" => c.children(items(b).filter(|_| last).enumerate().filter_map(|(n, x)| {
             let run = s(x, "command").to_owned();
@@ -104,14 +104,14 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                     .gap(8.0)
                     .center_y()
                     .child(ic(&icons::CHEV, 14.0, l.t.mut_))
-                    .child(text(label.to_owned()).font(theme::ROW).color(l.t.mut_).wrap().max_lines(3).shrink().min_w(0.0))
+                    .child(text(label.to_owned()).font(theme::row()).color(l.t.mut_).wrap().max_lines(3).shrink().min_w(0.0))
                     .on_press(move |s: &mut App| s.answer(&id, None, &say2))
             })
         })),
         "image" => {
             let (key, caption) = (crate::pics::file_of(id, s(b, "path")), s(b, "caption"));
             let c = c.child(super::pics::view(app, &key, caption, wide(l), l));
-            if caption.is_empty() { c } else { c.child(words("caption", caption, theme::SMALL, l.t.mut_)) }
+            if caption.is_empty() { c } else { c.child(words("caption", caption, theme::small(), l.t.mut_)) }
         }
         _ => more(app, id, b, c, l),
     }
@@ -129,7 +129,7 @@ fn command(n: usize, label: &str, run: String, l: &Look) -> El {
         .gap(8.0)
         .center_y()
         .child(ic(&icons::CHEV, 14.0, l.t.mut_))
-        .child(text(label.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap())
+        .child(text(label.to_owned()).font(theme::row()).color(l.t.mut_).nowrap())
         .child(text(run.clone()).font(theme::CODE).color(l.t.mut_).truncate().shrink().min_w(0.0))
         .on_press(move |s: &mut App| s.run_here(&run))
 }
@@ -195,7 +195,7 @@ pub fn changed(app: &App, turn: &Turn, l: &Look) -> El {
             .focusable(true)
             .h(l.tall(28.0))
             .center_y()
-            .child(text(format!("{left} more")).font(theme::ROW).color(l.t.mut_))
+            .child(text(format!("{left} more")).font(theme::row()).color(l.t.mut_))
             .on_press(|s: &mut App| s.show(Some(crate::panel::Tab::Review))),
     )
 }
@@ -209,7 +209,7 @@ pub fn wide(l: &Look) -> f32 {
 /// What numbers and records an answer carries.
 fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
     let title = s(b, "title");
-    let c = if title.is_empty() { c } else { c.child(words("title", title, theme::ROW_B, l.t.ink)) };
+    let c = if title.is_empty() { c } else { c.child(words("title", title, theme::row_b(), l.t.ink)) };
     match s(b, "type") {
         "stats" => c.child(row().key("stats").w_full().gap(24.0).flex_wrap().children(items(b).enumerate().map(|(n, x)| stat(n, x, l)))),
         "chart" => chart(b, c, l),
@@ -246,7 +246,7 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
             let larger = url.clone();
             let c = c.child(super::films::view(app, &url, &name, wide(l), l, move |s| s.watch_film(&larger, &title)));
             // its words under it, as a picture has them; one with none keeps its file's name
-            c.child(words("caption", &name, theme::SMALL, l.t.mut_))
+            c.child(words("caption", &name, theme::small(), l.t.mut_))
         }
         "stuff" => {
             let of = s(b, "id").to_owned();
@@ -263,6 +263,12 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
                 },
             )
         }
+        "change" => super::change::card(app, id, b, c, l),
+        // one a plugin of yours adds: its fields are in what it's drawn as
+        _ if b.get("view").is_some_and(Value::is_object) => match crate::piece::clean(&b["view"]) {
+            Some(n) => c.child(super::piece::still(app, &n, l)),
+            None => elsewhere(app, id, b, c, l),
+        },
         _ => elsewhere(app, id, b, c, l),
     }
 }
@@ -275,9 +281,9 @@ fn elsewhere(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
 }
 
 fn open_row(c: El, name: &str, under: &str, l: &Look, go: impl Fn(&mut App, &mut rune::Tx) + 'static) -> El {
-    let mut names = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate());
+    let mut names = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).truncate());
     if !under.is_empty() {
-        names = names.child(text(under.to_owned()).font(theme::SMALL).color(l.t.mut_).truncate());
+        names = names.child(text(under.to_owned()).font(theme::small()).color(l.t.mut_).truncate());
     }
     c.child(
         row()
@@ -290,7 +296,7 @@ fn open_row(c: El, name: &str, under: &str, l: &Look, go: impl Fn(&mut App, &mut
             .py(8.0)
             .gap(12.0)
             .center_y()
-            .radius(12.0)
+            .radius(theme::round(12.0))
             .fill(l.t.up)
             .hover_fill(l.t.hov)
             .child(names)
@@ -317,11 +323,11 @@ fn stat(n: usize, x: &Value, l: &Look) -> El {
     let unit = s(x, "unit");
     let v = shown(x.get("value").unwrap_or(&Value::Null));
     let big = if unit.is_empty() { v } else { format!("{v} {unit}") };
-    let mut top = row().gap(8.0).items_baseline().child(text(big).font(theme::HEAD).color(tone).nowrap());
+    let mut top = row().gap(8.0).items_baseline().child(text(big).font(theme::head()).color(tone).nowrap());
     if !s(x, "delta").is_empty() {
-        top = top.child(text(s(x, "delta").to_owned()).font(theme::SMALL).color(l.t.mut_).nowrap());
+        top = top.child(text(s(x, "delta").to_owned()).font(theme::small()).color(l.t.mut_).nowrap());
     }
-    col().key(format!("stat{n}")).child(top).child(text(s(x, "label").to_owned()).font(theme::SMALL).color(l.t.mut_).nowrap())
+    col().key(format!("stat{n}")).child(top).child(text(s(x, "label").to_owned()).font(theme::small()).color(l.t.mut_).nowrap())
 }
 
 /// One bar an item, against the largest, its number beside it.
@@ -339,15 +345,15 @@ fn chart(b: &Value, c: El, l: &Look) -> El {
             .h(24.0)
             .gap(12.0)
             .center_y()
-            .child(text(s(x, "label").to_owned()).font(theme::ROW).color(l.t.mut_).w(150.0).shrink_by(0.0).truncate())
+            .child(text(s(x, "label").to_owned()).font(theme::row()).color(l.t.mut_).w(150.0).shrink_by(0.0).truncate())
             .child(row().grow(1.0).min_w(0.0).child(el().h(8.0).radius(4.0).fill(l.t.run).w_frac(part.max(0.004))))
-            .child(text(said).font(theme::ROW).color(l.t.ink).min_w(64.0).shrink_by(0.0).nowrap())
+            .child(text(said).font(theme::row()).color(l.t.ink).min_w(64.0).shrink_by(0.0).nowrap())
     }))
 }
 
 /// What somebody said beside the work: the size of the panel's own words.
 pub fn note(key: &'static str, body: &str, l: &Look) -> El {
-    let style = crate::reading(&l.t).body_font(theme::ROW);
+    let style = crate::reading(&l.t).body_font(theme::row());
     Markdown::new(body.to_owned())
         .key(key)
         .selectable(true)
@@ -359,6 +365,10 @@ pub fn note(key: &'static str, body: &str, l: &Look) -> El {
 }
 
 pub fn md(key: &'static str, body: &str, l: &Look) -> El {
+    prose(key, body, l).on_link_tx(App::follow_url).build(&crate::kit(&l.t)).w_full()
+}
+
+fn prose(key: &'static str, body: &str, l: &Look) -> Markdown {
     Markdown::new(body.to_owned())
         .highlights(crate::seek::marks(body))
         .key(key)
@@ -366,9 +376,34 @@ pub fn md(key: &'static str, body: &str, l: &Look) -> El {
         .scroll_wide(true)
         .wrap_anywhere(true)
         .style(crate::reading(&l.t))
-        .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
+}
+
+/// What a plugin's links start with. A browser, a menu and a screen reader follow an address they know by themselves,
+/// and nobody would be asked: this one only the app knows.
+const ASK: &str = "ask:";
+
+/// A plugin's words: its links ask before they go anywhere, and an address that isn't written as a link is only words.
+pub fn md_asks(key: &'static str, body: &str, l: &Look) -> El {
+    prose(key, &asking(body), l)
+        .link_targets(|to| to.starts_with(ASK))
+        .link_menu(false)
+        .on_link_tx(|s: &mut App, to, _| s.follow_piece(to.strip_prefix(ASK).unwrap_or(to)))
         .build(&crate::kit(&l.t))
         .w_full()
+}
+
+fn asking(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(i) = rest.find("](") {
+        let after = &rest[i + 2..];
+        let skip = after.len() - after.trim_start().len();
+        let skip = skip + usize::from(after[skip..].starts_with('<'));
+        out.push_str(&rest[..i + 2 + skip]);
+        out.push_str(ASK);
+        rest = &after[skip..];
+    }
+    out + rest
 }
 
 /// Code and a command's output read as code does in the prose around them.
@@ -413,16 +448,16 @@ fn diff(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
             move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.file_menu(&path, at, tx)
         })
         .on_press(move |s: &mut App| s.show_file(&open));
-    let c = if s(b, "caption").is_empty() { c } else { c.child(words("caption", s(b, "caption"), theme::ROW, l.t.ink)) };
+    let c = if s(b, "caption").is_empty() { c } else { c.child(words("caption", s(b, "caption"), theme::row(), l.t.ink)) };
     if rows.is_empty() {
         return c.child(head);
     }
     let left = rows.len().saturating_sub(DIFF_ROWS);
-    let body = col().key("diff").w_full().py(8.0).radius(12.0).fill(l.t.up).clip_rounded(12.0).children(
+    let body = col().key("diff").w_full().py(8.0).radius(theme::round(12.0)).fill(l.t.up).clip_rounded(12.0).children(
         rows.into_iter().take(DIFF_ROWS).enumerate().map(|(n, (op, t))| super::review::plain_row(op, file, &t, l).key(format!("d{n}"))),
     );
     let c = c.child(head).child(body);
-    if left == 0 { c } else { c.child(words("left", format!("{left} more lines in Review"), theme::SMALL, l.t.mut_)) }
+    if left == 0 { c } else { c.child(words("left", format!("{left} more lines in Review"), theme::small(), l.t.mut_)) }
 }
 
 fn commit(n: usize, x: &Value, l: &Look) -> El {
@@ -434,7 +469,7 @@ fn commit(n: usize, x: &Value, l: &Look) -> El {
         .gap(12.0)
         .center_y()
         .child(text(s(x, "hash").chars().take(8).collect::<String>()).font(theme::CODE).color(l.t.mut_).nowrap())
-        .child(text(s(x, "message").to_owned()).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0));
+        .child(text(s(x, "message").to_owned()).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0));
     if count("additions") + count("deletions") == 0 { r } else { r.child(super::counts(count("additions"), count("deletions"), l)) }
 }
 
@@ -446,8 +481,8 @@ fn side(b: &Value, key: &str, l: &Look) -> El {
         .flex_basis(0.0)
         .min_w(0.0)
         .gap(6.0)
-        .child(text(label.to_owned()).font(theme::SMALL_B).color(l.t.mut_))
-        .children(items(b).enumerate().map(|(n, x)| words("i", x.as_str().unwrap_or_default(), theme::ROW, l.t.ink).key(format!("i{n}"))))
+        .child(text(label.to_owned()).font(theme::small_b()).color(l.t.mut_))
+        .children(items(b).enumerate().map(|(n, x)| words("i", x.as_str().unwrap_or_default(), theme::row(), l.t.ink).key(format!("i{n}"))))
 }
 
 /// Where things go, one step a line.
@@ -481,10 +516,10 @@ fn flow(b: &Value, c: El, l: &Look) -> El {
             .min_h(28.0)
             .gap(8.0)
             .center_y()
-            .child(text(a).font(theme::ROW).color(l.t.ink).nowrap())
+            .child(text(a).font(theme::row()).color(l.t.ink).nowrap())
             .child(ic(&icons::CHEV, 14.0, l.t.mut_))
-            .child(text(z).font(theme::ROW).color(l.t.ink).nowrap())
-            .child(text(why).font(theme::ROW).color(l.t.mut_).truncate().shrink().min_w(0.0))
+            .child(text(z).font(theme::row()).color(l.t.ink).nowrap())
+            .child(text(why).font(theme::row()).color(l.t.mut_).truncate().shrink().min_w(0.0))
     }))
 }
 
@@ -523,8 +558,8 @@ fn list_of(b: &Value, c: El, l: &Look) -> El {
             .w_full()
             .gap(8.0)
             .mb(2.0)
-            .child(text(title.to_owned()).key("title").font(theme::ROW_B).color(l.t.ink).wrap().shrink().min_w(0.0))
-            .children(counted(b).map(|n| text(n).font(theme::ROW).color(l.t.mut_).nowrap().shrink_by(0.0)))
+            .child(text(title.to_owned()).key("title").font(theme::row_b()).color(l.t.ink).wrap().shrink().min_w(0.0))
+            .children(counted(b).map(|n| text(n).font(theme::row()).color(l.t.mut_).nowrap().shrink_by(0.0)))
     });
     let left = items(b).any(|x| matches!(stood(x), Stood::Open | Stood::Now));
     c.gap(8.0).children(head).children(items(b).enumerate().map(|(n, x)| step(n, x, left, l)))
@@ -534,7 +569,7 @@ fn step(n: usize, x: &Value, left: bool, l: &Look) -> El {
     let at = stood(x);
     let label = if s(x, "text").is_empty() { s(x, "title") } else { s(x, "text") };
     // every mark is as wide, so the words start in one line down the list
-    let disc = || el().size(16.0, 16.0).radius(8.0).center();
+    let disc = || el().size(16.0, 16.0).radius(theme::round(8.0)).center();
     let (mark, name) = match at {
         Stood::Done => (disc().fill(l.t.fin.alpha(0.18)).child(ic(&icons::CHECK, 12.0, l.t.fin)), "Done"),
         Stood::Failed => (disc().fill(l.t.bad.alpha(0.18)).child(ic(&icons::X, 10.0, l.t.bad)), "Failed"),
@@ -543,9 +578,9 @@ fn step(n: usize, x: &Value, left: bool, l: &Look) -> El {
         Stood::Open => (disc().border(1.5, l.t.mut_.alpha(0.6)), "To do"),
     };
     let quiet = at == Stood::Skipped || at == Stood::Done && left;
-    let mut said = col().grow(1.0).min_w(0.0).child(words("t", label, theme::ROW, if quiet { l.t.mut_ } else { l.t.ink }));
+    let mut said = col().grow(1.0).min_w(0.0).child(words("t", label, theme::row(), if quiet { l.t.mut_ } else { l.t.ink }));
     if !s(x, "detail").is_empty() {
-        said = said.child(words("d", s(x, "detail"), theme::SMALL, l.t.mut_));
+        said = said.child(words("d", s(x, "detail"), theme::small(), l.t.mut_));
     }
     let mark = el().size(16.0, 20.0).center().shrink_by(0.0).child(mark.role("img").label(name));
     row().key(format!("i{n}")).w_full().gap(8.0).items_start().child(mark).child(said)
@@ -554,6 +589,13 @@ fn step(n: usize, x: &Value, left: bool, l: &Look) -> El {
 #[cfg(test)]
 mod tests {
     use super::inside;
+
+    #[test]
+    fn a_plugins_links_are_ones_only_the_app_follows() {
+        let of = super::asking;
+        assert_eq!(of("[a](https://a.test) b [c]( <mailto:x>)"), "[a](ask:https://a.test) b [c]( <ask:mailto:x>)");
+        assert_eq!(of("no link, https://a.test [a]"), "no link, https://a.test [a]");
+    }
 
     #[test]
     fn a_list_counts_what_is_done_while_something_is_left() {

@@ -75,7 +75,7 @@ fn kit_section() -> String {
         .join("\n");
     let l = &k.limits;
     format!(
-        "## The UI module\n\nA `contributes.ui` entry's `component` is a `.js` file in the plugin's folder. It runs in a Worker inside a sandboxed frame: no DOM, no network, no storage, no imports (one file, {} KB at most). Its `wisp` has only:\n\n- `wisp.render(tree)`: draw this descriptor tree (call it again to update; nodes update in place).\n- `wisp.call(command, args)` → Promise: run a wisp command as the plugin itself, checked against its own permissions (never the user's).\n- `wisp.on(event, fn)`: `fn(value)` runs when a node with `on: event` fires.\n\n### Descriptors\n\n`Node = string | {{ c: '<Component>', p?: {{ …props }}, k?: Node[], on?: '<event>' }}`. Text only: no HTML, no `class`, no `style`. Anything not listed here (an unknown component, a prop it doesn't take, a value of the wrong kind) is dropped. A string is drawn as text. Children (`k`) only on {parents}; the others take their text from props. `on` matches `{}`.\n\n{comps}\n\n### Parts, tokens and icons\n\nTokens: the values above are wisp's tokens (`gap` is the space scale, `tone` the colour roles, `size` the type scale); the kit maps them, so the plugin looks like wisp in light and dark. Parts: every component is drawn by the kit with its own `data-part`; an untrusted plugin can't restyle them (`partStyles` never apply to it). Icons: none (a `Button` has a `label`).\n\n### Where it may show (`attachTo.id`)\n\n{places}\n\nLimits: {} characters per text, {} nodes, {} levels, {} items per Select.",
+        "## The UI module\n\nA `contributes.ui` entry's `component` is a `.js` file in the plugin's folder. It runs in a Worker inside a sandboxed frame: no DOM, no network, no storage, no imports (one file, {} KB at most). Its `wisp` has only:\n\n- `wisp.render(tree)`: draw this descriptor tree (call it again to update; nodes update in place).\n- `wisp.call(command, args)` → Promise: run a wisp command as the plugin itself, checked against its own permissions (never the user's).\n- `wisp.on(event, fn)`: `fn(value)` runs when a node with `on: event` fires. A button on a task is also told which one: `wisp.on('task', t => …)` with `{{ id, title, project, branch, folder }}`, once, as it opens.\n- `wisp.open(to)`: take the user to one of their tasks (`{{ task: '<id>' }}`) or to a page on the web (`{{ url: 'https://…' }}`; they see the whole address and say yes first). Only within 5 seconds of a press in the plugin's own UI, once per press.\n\n### Descriptors\n\n`Node = string | {{ c: '<Component>', p?: {{ …props }}, k?: Node[], on?: '<event>' }}`. Text only: no HTML, no `class`, no `style`. Anything not listed here (an unknown component, a prop it doesn't take, a value of the wrong kind) is dropped. A string is drawn as text. Children (`k`) only on {parents}; the others take their text from props. `on` matches `{}`.\n\n{comps}\n\n### Parts, tokens and icons\n\nTokens: the values above are wisp's tokens (`gap` is the space scale, `tone` the colour roles, `size` the type scale); the kit maps them, so the plugin looks like wisp in light and dark. Parts: every component is drawn by the kit with its own `data-part`; an untrusted plugin can't restyle them (`partStyles` never apply to it). Icons: none (a `Button` has a `label`).\n\n### Where it may show (`attachTo.id`)\n\n{places}\n\nLimits: {} characters per text, {} nodes, {} levels, {} items per Select.",
         l.module / 1024,
         l.event,
         l.text,
@@ -110,6 +110,21 @@ fn commands_section(commands: &[CommandInfo]) -> String {
     )
 }
 
+fn look_section() -> String {
+    use wisp_kernel::look::{COLOURS, PLACES, ROUNDEST, ROWS, base};
+    let own = |side: &str| {
+        let b = base(side);
+        COLOURS.iter().filter_map(|k| Some(format!("{k} {}", b.get(*k)?))).collect::<Vec<_>>().join(", ")
+    };
+    format!(
+        "## Look\n\n`contributes.look` changes how the app looks while the plugin is on. Values only, and every key is optional: say only what changes.\n\n- `light`, `dark`: colours as `#rrggbb`. Give both sides unless the user asked for one. `background` is the page, `sidebar` the list on the left, `raised` cards and the prompt box, `hover` what's under the mouse, `accent` the main button and `onAccent` the words on it, `quiet` second-hand words, `working`, `good`, `bad`, `waiting` a task's state.\n  - wisp's own, light: {}\n  - wisp's own, dark: {}\n  - Words must be readable (4.5:1) on every surface, wisp's own colours included when you set only some: the check says which pair fails.\n- `font`: `system`, `serif`, `mono`, or the name of a font on the user's computer.\n- `rows`: {}.\n- `corners`: 0 to {ROUNDEST} (wisp's own is 8).\n- `hide`: places to leave out of the sidebar ({}). They stay in Search.\n- `order`: the same places, in the order to show them.",
+        own("light"),
+        own("dark"),
+        ROWS.map(|r| format!("`{r}`")).join(", "),
+        PLACES.join(", ")
+    )
+}
+
 fn examples_section() -> String {
     let body = examples()
         .iter()
@@ -126,8 +141,9 @@ fn examples_section() -> String {
 /// The reference. `commands`: the commands wisp has (the catalogue).
 pub fn reference(commands: &[CommandInfo]) -> String {
     format!(
-        "# Writing a wisp plugin (the untrusted tier)\n\nA plugin is a folder with a `wisp-plugin.json` and, for UI, a `.js` module. Whatever the user installs is untrusted until they trust it: its UI is described with kit components, never drawn by its own code, and every call it makes is checked against its own permissions. Write it in a folder, check it with wisp_plugin_check (pass the manifest and each file's text), then the user installs it from Settings → Plugins (or `wisp plugins install <folder>`) and switches it on.\n\n{}\n\n{}\n\n{}\n\n{}",
+        "# Writing a wisp plugin (the untrusted tier)\n\nA plugin is a folder with a `wisp-plugin.json` and, for UI, a `.js` module. Whatever the user installs is untrusted until they trust it: its UI is described with kit components, never drawn by its own code, and every call it makes is checked against its own permissions. Write it in a folder, check it with wisp_plugin_check (pass the manifest and each file's text), then hand it to the user, who tries it and switches it on (a `change` block in a task that changes wisp; else Settings → Plugins, or `wisp plugins install <folder>`).\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
         manifest_section(),
+        look_section(),
         kit_section(),
         commands_section(commands),
         examples_section()
@@ -154,6 +170,7 @@ mod tests {
     fn catalogue() -> Vec<CommandInfo> {
         vec![
             cmd("plugins.list", "plugins:read", true),
+            cmd("runtime.list", "runtime:list", true),
             cmd("plugins.setEnabled", "plugins:write", false),
             cmd("plugins.agent.list", "plugins:agent.list", true),
         ]

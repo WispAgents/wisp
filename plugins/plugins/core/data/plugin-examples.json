@@ -116,5 +116,102 @@
    }
   },
   "files": {}
+ },
+ {
+  "ask": "Deep blue in the evening, with roomier rows, and My Stuff first",
+  "manifest": {
+   "wispPlugin": 1,
+   "id": "user.evening",
+   "name": "Evening",
+   "version": "1.0.0",
+   "api": "^1",
+   "description": "A deep blue dark side, roomier rows and My Stuff first.",
+   "permissions": [],
+   "contributes": {
+    "look": {
+     "dark": {
+      "background": "#0d1420",
+      "sidebar": "#090e18",
+      "raised": "#162032",
+      "hover": "#1a263b",
+      "line": "#23304a",
+      "text": "#dfe8f5",
+      "quiet": "#93a4be",
+      "accent": "#7cc4ff",
+      "onAccent": "#0d1420",
+      "working": "#7cc4ff"
+     },
+     "rows": "roomy",
+     "order": [
+      "stuff",
+      "crew"
+     ]
+    }
+   }
+  },
+  "files": {}
+ },
+ {
+  "ask": "Show my running tasks: a page, a button on every task, and a block when an agent deploys",
+  "manifest": {
+   "wispPlugin": 1,
+   "id": "user.running",
+   "name": "Running",
+   "version": "1.0.0",
+   "api": "^1",
+   "description": "What is running now, and where an agent deployed.",
+   "permissions": [
+    "runtime:list"
+   ],
+   "contributes": {
+    "ui": [
+     {
+      "id": "user.running.page",
+      "attachTo": {
+       "id": "shell.side",
+      "input": "pane"
+      },
+      "component": "./ui.js",
+      "title": "Running"
+     },
+     {
+      "id": "user.running.button",
+      "attachTo": {
+       "id": "shell.toolbar",
+      "input": "pane"
+      },
+      "component": "./ui.js",
+      "title": "Running"
+     }
+    ],
+    "blocks": [
+     {
+      "type": "deployed",
+      "doc": "{\"type\":\"deployed\",\"env\":\"staging\",\"url\":\"https://…\"} after you deploy something",
+      "view": {
+       "c": "Callout",
+       "p": {
+        "tone": "good",
+        "title": "Live on {env}"
+       },
+       "k": [
+        {
+         "c": "Text",
+         "p": {
+          "tone": "muted"
+         },
+         "k": [
+          "{url}"
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "files": {
+   "ui.js": "const say = (text, tone) => ({ c: 'Text', p: { tone: tone || 'ink' }, k: [text] });\nasync function show() {\n  try {\n    const tasks = await wisp.call('runtime.list', {});\n    const now = tasks.filter((t) => t.status === 'running');\n    for (const t of now) wisp.on(`open.${t.id}`, () => wisp.open({ task: t.id }));\n    wisp.render({ c: 'Stack', p: { gap: '2' }, k: now.length ? now.map((t) => ({ c: 'ListRow', p: { title: t.title, sub: t.agent }, on: `open.${t.id}` })) : [say('Nothing is running.', 'muted')] });\n  } catch (e) {\n    wisp.render(say(`Couldn't read your tasks: ${e.message}`, 'bad'));\n  }\n}\nshow();\n"
+  }
  }
 ]

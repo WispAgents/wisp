@@ -77,10 +77,10 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     let full: Vec<_> = PARTS.iter().filter_map(|p| Some((p, row_of(p.0)?))).collect();
     if full.is_empty() {
         c = c.child(
-            col().key("none").w_full().gap(6.0).child(text("Nothing noted yet").font(theme::STRONG).color(l.t.ink)).child(words(
+            col().key("none").w_full().gap(6.0).child(text("Nothing noted yet").font(theme::strong()).color(l.t.ink)).child(words(
                 "none-says",
                 if lead { "Its lead keeps the notes." } else { "The agent writes down the goal, what was decided and what didn't work. It reads them again with each message, so they outlast a long conversation." },
-                theme::ROW,
+                theme::row(),
                 l.t.mut_,
             )),
         );
@@ -89,7 +89,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         c = c.child(section(id, p, r, lead, l));
     }
     if unread(o) && !lead {
-        c = c.child(words("unread", "It reads what you changed with your next message.", theme::SMALL, l.t.mut_));
+        c = c.child(words("unread", "It reads what you changed with your next message.", theme::small(), l.t.mut_));
     }
     let empty: Vec<_> = PARTS.iter().filter(|p| row_of(p.0).is_none()).collect();
     if !lead && !empty.is_empty() {
@@ -105,14 +105,14 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
 fn health(id: &str, h: &Value, busy: bool, l: &Look) -> Option<El> {
     let (bad, why) = worn(h)?;
     let mut top = col().key("health").w_full().gap(4.0).child(
-        text(if bad { "This conversation is worn" } else { "This conversation is getting long" }).font(theme::STRONG).color(l.t.ink),
+        text(if bad { "This conversation is worn" } else { "This conversation is getting long" }).font(theme::strong()).color(l.t.ink),
     );
     if !why.is_empty() {
         let mut why = why;
         if let Some(c) = why.get(0..1).map(str::to_uppercase) {
             why.replace_range(0..1, &c);
         }
-        top = top.child(words("why", format!("{why}."), theme::ROW, l.t.mut_));
+        top = top.child(words("why", format!("{why}."), theme::row(), l.t.mut_));
     }
     if !busy {
         let of = id.to_owned();
@@ -130,8 +130,13 @@ fn health(id: &str, h: &Value, busy: bool, l: &Look) -> Option<El> {
 fn section(id: &str, p: &'static (&'static str, &'static str, &'static str), r: &Value, lead: bool, l: &Look) -> El {
     let who = if s(r, "by") == "you" { "you" } else { "its agent" };
     let at = r.get("at").and_then(Value::as_i64).unwrap_or(0);
-    let mut head = row().w_full().h(28.0).gap(8.0).center_y().child(text(p.1).font(theme::ROW_B).color(l.t.ink)).child(
-        text(format!("{who}, {}", crate::ui::ago(at))).font(theme::SMALL).color(l.t.mut_).grow(1.0).truncate().group_opacity(l.kept(), 1.0),
+    let mut head = row().w_full().h(28.0).gap(8.0).center_y().child(text(p.1).font(theme::row_b()).color(l.t.ink)).child(
+        text(format!("{who}, {}", crate::ui::ago(at)))
+            .font(theme::small())
+            .color(l.t.mut_)
+            .grow(1.0)
+            .truncate()
+            .group_opacity(l.kept(), 1.0),
     );
     if !lead {
         let (a, b) = (id.to_owned(), id.to_owned());
@@ -177,7 +182,7 @@ pub fn after(o: &Transcript, turn: &str, l: &Look) -> Option<El> {
     } else {
         format!("The conversation was shortened, and it remembered {} of {}.", n("kept"), n("total"))
     };
-    let line = words("shortened", says, theme::SMALL, l.t.mut_).mt(8.0);
+    let line = words("shortened", says, theme::small(), l.t.mut_).mt(8.0);
     Some(if lost.is_empty() { line } else { line.help(format!("It forgot: {}", lost.join("; "))) })
 }
 
@@ -206,8 +211,8 @@ fn kept(o: &Transcript, l: &Look) -> Option<El> {
                 .gap(8.0)
                 .center_y()
                 .child(mark)
-                .child(text(says).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).wrap())
-                .child(text(crate::ui::ago(at(a))).font(theme::SMALL).color(l.t.mut_)),
+                .child(text(says).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).wrap())
+                .child(text(crate::ui::ago(at(a))).font(theme::small()).color(l.t.mut_)),
         );
         if !lost.is_empty() {
             let told = a.get("told") == Some(&Value::Bool(true));
@@ -215,13 +220,13 @@ fn kept(o: &Transcript, l: &Look) -> Option<El> {
                 words(
                     "lost",
                     if told { "It forgot these, and was told again:" } else { "It forgot these, and hears them with your next message:" },
-                    theme::SMALL,
+                    theme::small(),
                     l.t.mut_,
                 )
                 .pl(24.0),
             );
             c = c.children(
-                lost.iter().map(|x| text((*x).to_owned()).font(theme::ROW).color(l.t.ink).wrap().w_full().pl(24.0)).collect::<Vec<_>>(),
+                lost.iter().map(|x| text((*x).to_owned()).font(theme::row()).color(l.t.ink).wrap().w_full().pl(24.0)).collect::<Vec<_>>(),
             );
         }
         c
@@ -231,7 +236,7 @@ fn kept(o: &Transcript, l: &Look) -> Option<El> {
             .key("kept")
             .w_full()
             .gap(8.0)
-            .child(text("When it was shortened").font(theme::ROW_B).color(l.t.ink))
+            .child(text("When it was shortened").font(theme::row_b()).color(l.t.ink))
             .children(rows.collect::<Vec<_>>()),
     )
 }

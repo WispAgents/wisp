@@ -22,7 +22,7 @@ fn big_face(m: &Value, l: &Look) -> El {
         .px(4.0)
         .py(4.0)
         .mx(-4.0)
-        .radius(16.0)
+        .radius(theme::round(16.0))
         .hover_fill(l.t.up)
         .child(face(m, 62.0))
         .on_press(move |app: &mut App| app.open_face(&id))
@@ -40,7 +40,7 @@ pub fn did(m: &Value, l: &Look) -> El {
         .center_y()
         .shrink_by(0.0)
         .child(face(m, 18.0))
-        .child(text(s(m, "name").to_owned()).font(theme::SMALL).color(l.t.mut_).max_w(96.0).truncate())
+        .child(text(s(m, "name").to_owned()).font(theme::small()).color(l.t.mut_).max_w(96.0).truncate())
 }
 
 /// The same beside the task's own title: it opens them.
@@ -56,10 +56,10 @@ pub fn doer(m: &Value, l: &Look) -> El {
         .px(8.0)
         .gap(6.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
         .child(face(m, 20.0))
-        .children((!l.phone).then(|| text(name.to_owned()).font(theme::SMALL).color(l.t.ink).max_w(140.0).truncate()))
+        .children((!l.phone).then(|| text(name.to_owned()).font(theme::small()).color(l.t.ink).max_w(140.0).truncate()))
         .on_press(move |s: &mut App| s.go(Page::Member(id.clone())))
 }
 
@@ -69,9 +69,9 @@ pub fn beside(app: &App, l: &Look) -> Option<El> {
     let m = app.member(id)?;
     let (over, go, only) = (id.to_owned(), id.to_owned(), id.to_owned());
     let role = first_line(s(m, "role"));
-    let mut names = col().grow(1.0).min_w(0.0).child(text(s(m, "name").to_owned()).font(theme::STRONG).color(l.t.ink).truncate());
+    let mut names = col().grow(1.0).min_w(0.0).child(text(s(m, "name").to_owned()).font(theme::strong()).color(l.t.ink).truncate());
     if !role.is_empty() {
-        names = names.child(text(role.clone()).font(theme::SMALL).color(l.t.mut_).truncate());
+        names = names.child(text(role.clone()).font(theme::small()).color(l.t.mut_).truncate());
     }
     let head = row()
         .key("card-open")
@@ -84,7 +84,7 @@ pub fn beside(app: &App, l: &Look) -> Option<El> {
         .py(8.0)
         .gap(12.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.hov)
         .child(face(m, 34.0))
         .child(names)
@@ -97,7 +97,7 @@ pub fn beside(app: &App, l: &Look) -> Option<El> {
     let jobs = app.jobs(id);
     let mut c = super::menu("crew-card", 320.0, l).child(head);
     if jobs.is_empty() {
-        c = c.child(text(says).font(theme::ROW).color(tone).px(12.0).pb(8.0).wrap().max_lines(3));
+        c = c.child(text(says).font(theme::row()).color(tone).px(12.0).pb(8.0).wrap().max_lines(3));
     }
     c = c.children(jobs.iter().take(6).map(|(id, t)| {
         let to = (*id).clone();
@@ -111,11 +111,11 @@ pub fn beside(app: &App, l: &Look) -> Option<El> {
             .px(12.0)
             .gap(8.0)
             .center_y()
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .hover_fill(l.t.hov)
             .child(dot(t, l))
-            .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
-            .child(text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_).nowrap().shrink_by(0.0))
+            .child(text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
+            .child(text(ago(wisp_view::model::updated(t))).font(theme::small()).color(l.t.mut_).nowrap().shrink_by(0.0))
             .on_press(move |s: &mut App| {
                 (s.nav.card, s.nav.want) = (None, None);
                 s.go(Page::Task(to.clone()));
@@ -167,7 +167,7 @@ pub fn view(app: &App, l: &Look) -> El {
             .px(4.0)
             .mx(-4.0)
             .py(if l.finger { 12.0 } else { 8.0 })
-            .font(if on { theme::ROW_B } else { theme::ROW })
+            .font(if on { theme::row_b() } else { theme::row() })
             .color(if on { l.t.ink } else { l.t.mut_ })
             .on_press(move |s: &mut App| {
                 s.crew_tab = to;
@@ -190,12 +190,12 @@ pub fn view(app: &App, l: &Look) -> El {
             .child(tab("crew-record", "How they did", 2));
     }
     let head =
-        row().w_full().gap(16.0).items_start().child(words("line", sentence(app), theme::TITLE, l.t.ink).grow(1.0).min_w(0.0)).child(
+        row().w_full().gap(16.0).items_start().child(words("line", sentence(app), theme::title(), l.t.ink).grow(1.0).min_w(0.0)).child(
             button("crew-add", "Add", true, l).label("Add a member").on_press(|s: &mut App, tx: &mut rune::Tx| {
                 s.add_member("crew-add", tx);
             }),
         );
-    let mut c = col().w_full().child(head).child(words("sub", sub, theme::BODY, l.t.mut_).mt(4.0)).children((n > 0).then_some(bar));
+    let mut c = col().w_full().child(head).child(words("sub", sub, theme::body(), l.t.mut_).mt(4.0)).children((n > 0).then_some(bar));
     if app.crew_tab == 2 && n > 0 {
         c = c.child(super::member::record(app, l));
     } else if app.crew_tab == 1 && n > 0 {
@@ -235,10 +235,10 @@ fn named(app: &App, l: &Look) -> Vec<El> {
                 .px(12.0)
                 .gap(8.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.hov)
                 .child(face(x, 22.0))
-                .child(text(name.clone()).font(theme::ROW).color(l.t.ink))
+                .child(text(name.clone()).font(theme::row()).color(l.t.ink))
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| {
                     let words = format!("@{name} ");
                     let end = words.len();
@@ -267,7 +267,7 @@ fn member_line(app: &App, m: &Value, l: &Look) -> El {
         .center_y()
         // its room is there with nothing to mark, so the words line up
         .child(el().size(16.0, 16.0).center().shrink_by(0.0).children(mark))
-        .child(text(first_line(&says)).font(theme::ROW).color(l.t.mut_).truncate());
+        .child(text(first_line(&says)).font(theme::row()).color(l.t.mut_).truncate());
     let of = id.clone();
     let heard = [s(m, "name").to_owned(), role(m), first_line(&says)];
     let heard = heard.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". ");
@@ -282,15 +282,15 @@ fn member_line(app: &App, m: &Value, l: &Look) -> El {
         .mx(-12.0)
         .gap(16.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
         .child(face(m, 36.0).opacity(if off { 0.45 } else { 1.0 }))
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(text(s(m, "name").to_owned()).font(theme::ROW_B).color(if off { l.t.mut_ } else { l.t.ink }).truncate())
-                .child(text(role(m)).font(theme::ROW).color(l.t.mut_).truncate())
+                .child(text(s(m, "name").to_owned()).font(theme::row_b()).color(if off { l.t.mut_ } else { l.t.ink }).truncate())
+                .child(text(role(m)).font(theme::row()).color(l.t.mut_).truncate())
                 // a phone has no room for it beside them
                 .children(l.phone.then(|| now.clone())),
         )
@@ -314,7 +314,7 @@ fn who_hands(app: &App, l: &Look) -> El {
         return words(
             "nobody",
             "Nobody hands work on yet. Add someone under Hand work to on a member's page, or start one when another reports.",
-            theme::ROW,
+            theme::row(),
             l.t.mut_,
         )
         .mt(12.0);
@@ -368,11 +368,11 @@ fn who_hands(app: &App, l: &Look) -> El {
                 .px(16.0)
                 .gap(12.0)
                 .center_y()
-                .radius(12.0)
+                .radius(theme::round(12.0))
                 .fill(l.t.up)
                 .hover_fill(l.t.hov)
                 .child(face(m, 32.0))
-                .child(text(s(m, "name").to_owned()).font(theme::ROW_B).color(l.t.ink).truncate())
+                .child(text(s(m, "name").to_owned()).font(theme::row_b()).color(l.t.ink).truncate())
                 .on_press(move |s: &mut App| s.go(Page::Member(go.clone()))),
         );
     }
@@ -382,13 +382,13 @@ fn who_hands(app: &App, l: &Look) -> El {
         [one] => Some(format!("{one} works alone")),
         [head @ .., last] => Some(format!("{} and {last} work alone", head.join(", "))),
     };
-    let alone = says.map(|x| words("alone", x, theme::ROW, l.t.mut_).mt(16.0));
+    let alone = says.map(|x| words("alone", x, theme::row(), l.t.mut_).mt(16.0));
     col().w_full().child(el().w_full().scroll_x().child(c)).children(alone)
 }
 
 pub fn member(app: &App, id: &str, l: &Look) -> El {
     let Some(m) = app.member(id) else {
-        let c = words("gone", if app.crew.is_empty() { "Opening" } else { "They're not in the crew any more." }, theme::BODY, l.t.mut_);
+        let c = words("gone", if app.crew.is_empty() { "Opening" } else { "They're not in the crew any more." }, theme::body(), l.t.mut_);
         return col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column("member", c, l));
     };
     let name = s(m, "name");
@@ -407,10 +407,10 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
         button("pause", if paused(m) { "Resume" } else { "Pause" }, false, l).on_press(move |s: &mut App| s.pause_member(&i)),
     ];
     let mut c = col().w_full().child(row().w_full().gap(16.0).center_y().child(big_face(m, l)).child(
-        col().grow(1.0).min_w(0.0).child(words("line", title, theme::TITLE, l.t.ink)).child(words(
+        col().grow(1.0).min_w(0.0).child(words("line", title, theme::title(), l.t.ink)).child(words(
             "sub",
             format!("Starts {}", crate::compose::lower(&starts(m))),
-            theme::BODY,
+            theme::body(),
             l.t.mut_,
         )),
     ));
@@ -444,11 +444,11 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
                 .mx(-12.0)
                 .gap(12.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.up)
                 .child(ic(&icons::CHECK, 14.0, l.t.mut_))
-                .child(text(format!("One it did, gone since: {}", log_line(x))).font(theme::ROW).color(l.t.mut_).grow(1.0).truncate())
-                .child(text(ago(x.get("at").and_then(Value::as_i64).unwrap_or(0))).font(theme::SMALL).color(l.t.mut_))
+                .child(text(format!("One it did, gone since: {}", log_line(x))).font(theme::row()).color(l.t.mut_).grow(1.0).truncate())
+                .child(text(ago(x.get("at").and_then(Value::as_i64).unwrap_or(0))).font(theme::small()).color(l.t.mut_))
                 .on_press(move |s: &mut App| {
                     if !go.is_empty() {
                         s.go(Page::Task(go.clone()));

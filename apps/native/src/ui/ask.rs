@@ -13,8 +13,8 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
     let c = match ask {
         Ask::Rename(_, e) => card("Rename", 420.0, l)
             .child(
-                el().w_full().px(12.0).py(8.0).radius(8.0).fill(l.t.up).child(
-                    text_input(e, theme::BODY)
+                el().w_full().px(12.0).py(8.0).radius(theme::round(8.0)).fill(l.t.up).child(
+                    text_input(e, theme::body())
                         .single_line()
                         .select_all_on_focus(true)
                         .key("ask-name")
@@ -30,7 +30,7 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
             .child(words(
                 "why",
                 "Its conversation and its worktree go for good. To only put it out of sight, settle it.",
-                theme::ROW,
+                theme::row(),
                 l.t.mut_,
             ))
             .child(answers("Delete", true, l)),
@@ -38,14 +38,14 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
             .child(words(
                 "why",
                 "The task's folder goes back to how it was before this message: every change made in it since goes.",
-                theme::ROW,
+                theme::row(),
                 l.t.mut_,
             ))
             .child(answers("Undo them", true, l)),
         Ask::Remove(id) => {
             let name = app.member(id).map_or_else(String::new, |m| s(m, "name").to_owned());
             card(&format!("Remove {name} from the crew?"), 420.0, l)
-                .child(words("why", "Their brief, hours and memory go for good. The tasks they did stay.", theme::ROW, l.t.mut_))
+                .child(words("why", "Their brief, hours and memory go for good. The tasks they did stay.", theme::row(), l.t.mut_))
                 .child(answers("Remove", true, l))
         }
         Ask::Keys => keys(app, l),
@@ -76,18 +76,18 @@ fn card(title: &str, w: f32, l: &Look) -> El {
         .w(w)
         .padding(24.0)
         .gap(12.0)
-        .radius(12.0)
+        .radius(theme::round(12.0))
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .shadow(16.0, 60.0, l.t.shade)
         // a press on the card isn't one on what's under it
         .hit()
-        .child(text(title.to_owned()).font(theme::HEAD).color(l.t.ink).wrap().w_full())
+        .child(text(title.to_owned()).font(theme::head()).color(l.t.ink).wrap().w_full())
 }
 
 fn answers(yes: &str, gone: bool, l: &Look) -> El {
     let go = if gone {
-        super::pressable("ask-yes", yes, true, l).fill(l.t.bad).child(text(yes.to_owned()).font(theme::ROW_B).color(l.t.bg))
+        super::pressable("ask-yes", yes, true, l).fill(l.t.bad).child(text(yes.to_owned()).font(theme::row_b()).color(l.t.bg))
     } else {
         button("ask-yes", yes, true, l)
     };
@@ -109,14 +109,14 @@ fn keys(app: &App, l: &Look) -> El {
             .h(28.0)
             .gap(8.0)
             .center_y()
-            .child(text(what.to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
-            .child(text(key.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap())
+            .child(text(what.to_owned()).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+            .child(text(key.to_owned()).font(theme::row()).color(l.t.mut_).nowrap())
     };
     let part = |name: &str, rows: Vec<El>| {
         col()
             .key(name.to_owned())
             .w(if l.phone { l.width - 76.0 } else { 270.0 })
-            .child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).mb(4.0))
+            .child(text(name.to_owned()).font(theme::small_b()).color(l.t.mut_).mb(4.0))
             .children(rows)
     };
     let of =

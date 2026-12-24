@@ -30,6 +30,7 @@ export const PRELUDE = `(() => {
     render: (tree) => postMessage({ t: 'render', tree }),
     call,
     on: (id, fn) => { handlers.set(String(id), fn); },
+    open: (to) => postMessage({ t: 'open', to }),
   });
 })();
 `;

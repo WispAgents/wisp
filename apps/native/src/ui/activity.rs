@@ -28,7 +28,7 @@ fn part(name: &str, right: Option<El>, rows: Vec<El>, l: &Look) -> Option<El> {
             .w_full()
             .min_h(28.0)
             .center_y()
-            .child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).grow(1.0))
+            .child(text(name.to_owned()).font(theme::small_b()).color(l.t.mut_).grow(1.0))
             .children(right);
         col().key(format!("act-{name}")).w_full().child(head).children(rows)
     })
@@ -43,10 +43,10 @@ fn line(key: &str, mark: El, name: &str, end: &str, l: &Look) -> El {
         .mx(-8.0)
         .gap(12.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(mark))
-        .child(text(name.to_owned()).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
-        .children((!end.is_empty()).then(|| text(end.to_owned()).font(theme::SMALL).color(l.t.mut_).nowrap().shrink_by(0.0)))
+        .child(text(name.to_owned()).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
+        .children((!end.is_empty()).then(|| text(end.to_owned()).font(theme::small()).color(l.t.mut_).nowrap().shrink_by(0.0)))
 }
 
 /// The same, to press.
@@ -81,7 +81,7 @@ fn shots(app: &App, id: &str, all: &[&Made], w: f32, l: &Look) -> Vec<El> {
     let one = |m: &Made, i: usize| {
         let key = crate::pics::file_of(id, &m.at);
         let (it, more) = (m.clone(), all.len() - shown);
-        let base = el().key(format!("shot-{i}")).size(side, 72.0).radius(8.0).fill(l.t.up);
+        let base = el().key(format!("shot-{i}")).size(side, 72.0).radius(theme::round(8.0)).fill(l.t.up);
         let base = match app.pics.get(&key) {
             Some(Pic::Here(p)) if p.error().is_none() => base.clip_rounded(8.0).pixels_fit(p.pixels(), SurfaceFit::Fill),
             Some(Pic::Here(_) | Pic::Gone(_)) => base.center().child(ic(&icons::PICTURE, 16.0, l.t.mut_)),
@@ -89,8 +89,8 @@ fn shots(app: &App, id: &str, all: &[&Made], w: f32, l: &Look) -> Vec<El> {
         };
         if more > 0 && i + 1 == shown {
             // the last one says how many there are behind it
-            let veil = el().absolute(0.0, 0.0).size(side, 72.0).radius(8.0).fill(rune::Color::BLACK.alpha(0.6)).center();
-            let n = text(format!("+{more}")).font(theme::ROW_B).color(rune::Color::WHITE);
+            let veil = el().absolute(0.0, 0.0).size(side, 72.0).radius(theme::round(8.0)).fill(rune::Color::BLACK.alpha(0.6)).center();
+            let n = text(format!("+{more}")).font(theme::row_b()).color(rune::Color::WHITE);
             return base
                 .child(veil.child(n))
                 .role("button")
@@ -99,7 +99,7 @@ fn shots(app: &App, id: &str, all: &[&Made], w: f32, l: &Look) -> Vec<El> {
                 .on_press(move |s: &mut App| s.toggle_open(&all_key("pictures")));
         }
         // over the picture: a white one on a white page still has an edge
-        base.child(el().absolute(0.0, 0.0).size(side, 72.0).radius(8.0).border(1.0, l.t.line).inert())
+        base.child(el().absolute(0.0, 0.0).size(side, 72.0).radius(theme::round(8.0)).border(1.0, l.t.line).inert())
             .role("button")
             .label(format!("Show whole: {}", m.name))
             .help(m.name.clone())
@@ -162,7 +162,7 @@ fn changes(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
         let mut r = way(&format!("act-pr-{i}"), super::panel::stand_mark(x.stand, l), &name, "", l)
             .on_press(|s: &mut App| s.show(Some(Tab::Review)));
         if !says.is_empty() {
-            r = r.child(text(says).font(theme::SMALL).color(l.t.mut_).truncate().shrink().min_w(0.0));
+            r = r.child(text(says).font(theme::small()).color(l.t.mut_).truncate().shrink().min_w(0.0));
         }
         if let Some((label, go)) =
             work::keeps(x.stand, &x.keep).filter(|_| x.number > 0 && matches!(x.stand, Stand::Failed | Stand::Conflict))

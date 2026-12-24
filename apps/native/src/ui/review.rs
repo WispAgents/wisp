@@ -75,10 +75,9 @@ fn one(app: &App, i: usize, l: &Look) -> El {
         At::Row(f, r) => files.get(f).map_or_else(el, |x| code_row(x, r, None, l)),
         At::Same(f, r) => files.get(f).map_or_else(el, |x| code_row(x, r, Some(' '), l)),
         At::Pair(f, a, b) => files.get(f).map_or_else(el, |x| pair_row(x, (a, b), app.panel.look.quiet, l)),
-        At::Rest(f, r) => files
-            .get(f)
-            .and_then(|x| x.d.rows.get(r))
-            .map_or_else(el, |x| row().h(24.0).pl(SIDE + NUM_W + 16.0).center_y().child(text(same(x)).font(theme::SMALL).color(l.t.mut_))),
+        At::Rest(f, r) => files.get(f).and_then(|x| x.d.rows.get(r)).map_or_else(el, |x| {
+            row().h(24.0).pl(SIDE + NUM_W + 16.0).center_y().child(text(same(x)).font(theme::small()).color(l.t.mut_))
+        }),
         At::Say(f) => files.get(f).map_or_else(el, |x| {
             let r = row().min_h(28.0).pl(SIDE + 20.0).pr(12.0).gap(6.0).center_y();
             if x.is_pic() && app.panel.of.is_empty() {
@@ -88,10 +87,10 @@ fn one(app: &App, i: usize, l: &Look) -> El {
             }
             let bare = app.panel.bare.contains(&x.d.path);
             if !x.d.masked && !bare {
-                return r.child(text(x.why()).font(theme::SMALL).color(l.t.mut_).wrap());
+                return r.child(text(x.why()).font(theme::small()).color(l.t.mut_).wrap());
             }
             let path = x.d.path.clone();
-            r.child(text(if bare { "Its values are shown" } else { "Its values are hidden" }).font(theme::SMALL).color(l.t.mut_))
+            r.child(text(if bare { "Its values are shown" } else { "Its values are hidden" }).font(theme::small()).color(l.t.mut_))
                 .child(act("bare", if bare { "Hide them" } else { "Show them" }, l).on_press(move |s: &mut App| s.bare_file(&path)))
         }),
         At::Note(k) => note(app, k, l),
@@ -122,11 +121,11 @@ fn top(app: &App, l: &Look) -> El {
                 .mb(4.0)
                 .gap(6.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.hov)
-                .child(text(format!("{} pull requests", prs.len())).font(theme::ROW_B).color(l.t.ink).nowrap())
+                .child(text(format!("{} pull requests", prs.len())).font(theme::row_b()).color(l.t.ink).nowrap())
                 .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(std::f32::consts::FRAC_PI_2))
-                .child(text(says).font(theme::ROW).color(if bad { l.t.bad } else { l.t.mut_ }).truncate().shrink())
+                .child(text(says).font(theme::row()).color(if bad { l.t.bad } else { l.t.mut_ }).truncate().shrink())
                 .on_press(|s: &mut App, tx: &mut rune::Tx| pick_menu(s, tx)),
         );
     }
@@ -148,7 +147,7 @@ fn top(app: &App, l: &Look) -> El {
         c = c.child(b);
     }
     match &app.panel.files {
-        None => c.child(words("reading", "Reading the changes".to_owned(), theme::ROW, l.t.mut_).mt(16.0)),
+        None => c.child(words("reading", "Reading the changes".to_owned(), theme::row(), l.t.mut_).mt(16.0)),
         Some(files) if files.is_empty() => {
             let say = if !app.panel.none.is_empty() {
                 app.panel.none.clone()
@@ -157,9 +156,9 @@ fn top(app: &App, l: &Look) -> El {
             } else {
                 "Nothing has changed yet.".to_owned()
             };
-            c.child(words("none", say, theme::ROW, l.t.mut_).mt(16.0))
+            c.child(words("none", say, theme::row(), l.t.mut_).mt(16.0))
         }
-        Some(_) => c.children(l.finger.then(|| words("how", "Press a line to comment on it".to_owned(), theme::ROW, l.t.mut_).mt(8.0))),
+        Some(_) => c.children(l.finger.then(|| words("how", "Press a line to comment on it".to_owned(), theme::row(), l.t.mut_).mt(8.0))),
     }
 }
 
@@ -217,7 +216,7 @@ fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
         if !theirs {
             return el();
         }
-        return words("title", "What its agent changed in the project's own folder".to_owned(), theme::ROW, l.t.mut_);
+        return words("title", "What its agent changed in the project's own folder".to_owned(), theme::row(), l.t.mut_);
     };
     let number = n(p, "number");
     let (url, name) = (s(p, "url").to_owned(), s(p, "title"));
@@ -245,7 +244,7 @@ fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
                 .key("pr-name")
                 .role("link")
                 .focusable(true)
-                .font(theme::HEAD)
+                .font(theme::head())
                 .color(l.t.ink)
                 .wrap()
                 .w_full()
@@ -259,15 +258,16 @@ fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
                 .w_full()
                 .gap(6.0)
                 .center_y()
-                .child(text(format!("#{number}")).font(theme::ROW_B).color(l.t.ink))
-                .child(text(meta.join(", ")).font(theme::ROW).color(l.t.mut_).truncate().shrink())
+                .child(text(format!("#{number}")).font(theme::row_b()).color(l.t.ink))
+                .child(text(meta.join(", ")).font(theme::row()).color(l.t.mut_).truncate().shrink())
                 .child(el().grow(1.0))
                 .child(again)
                 .child(more),
         )
         // one that's merged or closed has nothing left to ask GitHub about
         .children(
-            (!error.is_empty() && matches!(s(p, "state"), "" | "OPEN")).then(|| words("pr-error", error.to_owned(), theme::SMALL, l.t.ask)),
+            (!error.is_empty() && matches!(s(p, "state"), "" | "OPEN"))
+                .then(|| words("pr-error", error.to_owned(), theme::small(), l.t.ask)),
         )
 }
 
@@ -298,8 +298,8 @@ fn kept(app: &App, pr: Option<&Value>, l: &Look) -> Option<El> {
             .pt(8.0)
             .gap(8.0)
             .center_y()
-            .child(text("Fix what fails").font(theme::ROW).color(l.t.ink).nowrap().shrink_by(0.0))
-            .child(text(says.clone()).font(theme::ROW).color(l.t.mut_).grow(1.0).min_w(0.0).truncate().help(says))
+            .child(text("Fix what fails").font(theme::row()).color(l.t.ink).nowrap().shrink_by(0.0))
+            .child(text(says.clone()).font(theme::row()).color(l.t.mut_).grow(1.0).min_w(0.0).truncate().help(says))
             .child(
                 super::settings::switch("keep-fixing", "Fix what fails", on, l).on_press(move |s: &mut App| s.keep_fixing(&id, &url, !on)),
             ),
@@ -366,8 +366,10 @@ fn line(app: &App, x: &Line, f: &review::Facts, l: &Look) -> El {
         .min_w(0.0)
         .gap(6.0)
         .center_y()
-        .child(text(x.words.clone()).font(theme::ROW).color(l.t.ink).truncate().shrink())
-        .children((!x.also.is_empty()).then(|| text(x.also.clone()).font(theme::ROW).color(l.t.mut_).truncate().shrink_by(3.0).min_w(0.0)));
+        .child(text(x.words.clone()).font(theme::row()).color(l.t.ink).truncate().shrink())
+        .children(
+            (!x.also.is_empty()).then(|| text(x.also.clone()).font(theme::row()).color(l.t.mut_).truncate().shrink_by(3.0).min_w(0.0)),
+        );
     if x.more.is_some() {
         say = say
             .role("button")
@@ -451,8 +453,8 @@ fn checks(p: &Value, which: &[&str], l: &Look) -> El {
                 .min_h(l.tall(28.0))
                 .gap(12.0)
                 .center_y()
-                .child(text(s(x, "name").to_owned()).font(theme::ROW).color(l.t.mut_).grow(1.0).truncate())
-                .child(text(time).font(theme::SMALL).color(l.t.mut_).nowrap())
+                .child(text(s(x, "name").to_owned()).font(theme::row()).color(l.t.mut_).grow(1.0).truncate())
+                .child(text(time).font(theme::small()).color(l.t.mut_).nowrap())
                 .on_press(move |_: &mut App, tx: &mut rune::Tx| {
                     if !url.is_empty() {
                         let _ = tx.open_url(&url);
@@ -477,12 +479,12 @@ fn findings(app: &App, f: &review::Facts, l: &Look) -> El {
             row()
                 .w_full()
                 .gap(8.0)
-                .child(text(sev.0).font(theme::SMALL_B).color(sev.1))
-                .child(text(review::spot(x, "file")).font(theme::SMALL).color(l.t.mut_).truncate_head().shrink()),
+                .child(text(sev.0).font(theme::small_b()).color(sev.1))
+                .child(text(review::spot(x, "file")).font(theme::small()).color(l.t.mut_).truncate_head().shrink()),
         );
-        b = b.child(words("what", s(x, "text").to_owned(), theme::ROW, l.t.ink));
+        b = b.child(words("what", s(x, "text").to_owned(), theme::row(), l.t.ink));
         if !s(x, "rule").is_empty() {
-            b = b.child(words("rule", format!("Breaks: {}", s(x, "rule")), theme::SMALL, l.t.mut_));
+            b = b.child(words("rule", format!("Breaks: {}", s(x, "rule")), theme::small(), l.t.mut_));
         }
         if !file.is_empty() {
             b = b.role("button").focusable(true).on_press(move |s: &mut App| s.show_file(&file));
@@ -506,17 +508,17 @@ fn risk(app: &App, f: &review::Facts, l: &Look) -> El {
         _ => "Couldn't judge the merge risk",
     };
     let score = v.get("score").and_then(Value::as_i64).filter(|_| at != "stale").map_or(String::new(), |x| format!(", {x} of 100"));
-    let mut c = col().key("risk").w_full().gap(4.0).child(text(format!("{say}{score}")).font(theme::ROW_B).color(l.t.ink));
+    let mut c = col().key("risk").w_full().gap(4.0).child(text(format!("{say}{score}")).font(theme::row_b()).color(l.t.ink));
     if !s(v, "summary").is_empty() {
-        c = c.child(words("summary", s(v, "summary").to_owned(), theme::ROW, l.t.ink));
+        c = c.child(words("summary", s(v, "summary").to_owned(), theme::row(), l.t.ink));
     }
     for (i, r) in list(v, "reasons").filter_map(Value::as_str).enumerate() {
-        c = c.child(words("why", r.to_owned(), theme::ROW, l.t.mut_).key(format!("why-{i}")));
+        c = c.child(words("why", r.to_owned(), theme::row(), l.t.mut_).key(format!("why-{i}")));
     }
     let who = v.pointer("/by/agent").and_then(Value::as_str).unwrap_or_default();
     if !who.is_empty() {
         let part = if yes(v, "partial") { ", from the start of a long change" } else { "" };
-        c = c.child(text(format!("Judged by {}{part}", app.named(who, "").0)).font(theme::SMALL).color(l.t.mut_));
+        c = c.child(text(format!("Judged by {}{part}", app.named(who, "").0)).font(theme::small()).color(l.t.mut_));
     }
     c
 }
@@ -535,8 +537,8 @@ fn talk(app: &App, p: &Value, l: &Look) -> El {
             row()
                 .key(format!("by-{i}"))
                 .w_full()
-                .child(text(s(r, "author").to_owned()).font(theme::ROW_B).color(l.t.ink).grow(1.0).truncate())
-                .child(text(say).font(theme::ROW).color(colour)),
+                .child(text(s(r, "author").to_owned()).font(theme::row_b()).color(l.t.ink).grow(1.0).truncate())
+                .child(text(say).font(theme::row()).color(colour)),
         );
     }
     let old = if has("old") { t.old.as_slice() } else { &[] };
@@ -584,14 +586,14 @@ fn said(key: &str, x: &Value, l: &Look) -> El {
             row()
                 .w_full()
                 .gap(8.0)
-                .child(text(s(x, "author").to_owned()).key("who").font(theme::ROW_B).color(l.t.ink).truncate().on_press(
+                .child(text(s(x, "author").to_owned()).key("who").font(theme::row_b()).color(l.t.ink).truncate().on_press(
                     move |_: &mut App, tx: &mut rune::Tx| {
                         if !url.is_empty() {
                             let _ = tx.open_url(&url);
                         }
                     },
                 ))
-                .child(text(when).font(theme::SMALL).color(l.t.mut_)),
+                .child(text(when).font(theme::small()).color(l.t.mut_)),
         )
         .child(super::blocks::note("body", &review::gist(s(x, "body")), l))
 }
@@ -617,8 +619,8 @@ fn run(i: usize, u: &Value, l: &Look) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(6.0)
-                .child(text(it.words).font(theme::ROW).color(l.t.ink).truncate().shrink())
-                .child(text(bad.join(", ")).font(theme::ROW).color(l.t.mut_).truncate().shrink_by(3.0))
+                .child(text(it.words).font(theme::row()).color(l.t.ink).truncate().shrink())
+                .child(text(bad.join(", ")).font(theme::row()).color(l.t.mut_).truncate().shrink_by(3.0))
                 .on_press(move |_: &mut App, tx: &mut rune::Tx| {
                     let _ = tx.open_url(&url);
                 }),
@@ -708,7 +710,7 @@ fn files_head(app: &App, files: &[File], l: &Look) -> El {
         .px(SIDE)
         .gap(8.0)
         .center_y()
-        .child(text(format!("{}{of}", count(i64::try_from(files.len()).unwrap_or(0), "file"))).font(theme::ROW).color(l.t.mut_))
+        .child(text(format!("{}{of}", count(i64::try_from(files.len()).unwrap_or(0), "file"))).font(theme::row()).color(l.t.mut_))
         .children(sums(add, del, l))
         .child(el().grow(1.0))
         .child(act("diff-look", "View", l).on_press(|s: &mut App, tx: &mut rune::Tx| s.look_menu(tx)))
@@ -739,14 +741,15 @@ fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
         .min_w(0.0)
         .gap(8.0)
         .center_y()
-        .child(text(name.to_owned()).font(theme::ROW_B).color(ink).truncate().shrink())
+        .child(text(name.to_owned()).font(theme::row_b()).color(ink).truncate().shrink())
         .children(
-            (!dir.is_empty()).then(|| text(dir.to_owned()).font(theme::SMALL).color(l.t.mut_).truncate_head().shrink_by(400.0).min_w(0.0)),
+            (!dir.is_empty())
+                .then(|| text(dir.to_owned()).font(theme::small()).color(l.t.mut_).truncate_head().shrink_by(400.0).min_w(0.0)),
         )
-        .children((!also.is_empty()).then(|| text(also.join(", ")).font(theme::SMALL).color(l.t.mut_).nowrap()));
+        .children((!also.is_empty()).then(|| text(also.join(", ")).font(theme::small()).color(l.t.mut_).nowrap()));
     let tick = el()
         .size(16.0, 16.0)
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .center()
         .border(1.4, if read { l.t.fin } else { l.t.mut_.alpha(0.6) })
         .children(read.then(|| ic(&icons::CHECK, 12.0, l.t.fin)));
@@ -764,7 +767,7 @@ fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
         .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
         .child(names)
         .children(
-            (found > 0).then(|| text(count(i64::try_from(found).unwrap_or(0), "finding")).font(theme::SMALL_B).color(l.t.bad).nowrap()),
+            (found > 0).then(|| text(count(i64::try_from(found).unwrap_or(0), "finding")).font(theme::small_b()).color(l.t.bad).nowrap()),
         )
         .child(
             el().key("read")
@@ -807,7 +810,7 @@ fn hunk_head(f: &File, i: usize, l: &Look) -> El {
         .pr(12.0)
         .gap(2.0)
         .center_y()
-        .child(text(f.d.rows[..h.from].last().map_or_else(String::new, same)).font(theme::SMALL).color(l.t.mut_).grow(1.0));
+        .child(text(f.d.rows[..h.from].last().map_or_else(String::new, same)).font(theme::small()).color(l.t.mut_).grow(1.0));
     if !f.seen && f.dirty() && f.d.more == 0 {
         let (path, back) = (f.d.path.clone(), h.staged && !h.unstaged);
         if h.staged || h.unstaged {
@@ -891,7 +894,7 @@ fn code_row(f: &File, r: usize, as_: Option<char>, l: &Look) -> El {
                 .role("button")
                 .label(if crate::panel::unnumbered(num) { "Comment on this line".to_owned() } else { format!("Comment on line {num}") })
                 .size(20.0, 20.0)
-                .radius(6.0)
+                .radius(theme::round(6.0))
                 .center()
                 .fill(l.t.ink)
                 .group_opacity(0.0, 1.0)
@@ -936,7 +939,7 @@ pub fn diff_row(op: char, num: Option<u32>, words: El, l: &Look) -> El {
 
 /// A box under a line: where its words start, so the code above it and the words line up.
 fn under(key: &str, l: &Look) -> El {
-    col().key(key.to_owned()).grow(1.0).min_w(0.0).px(12.0).py(12.0).gap(6.0).radius(8.0).fill(l.t.up)
+    col().key(key.to_owned()).grow(1.0).min_w(0.0).px(12.0).py(12.0).gap(6.0).radius(theme::round(8.0)).fill(l.t.up)
 }
 
 fn place(inner: El) -> El {
@@ -947,13 +950,13 @@ fn note(app: &App, k: usize, l: &Look) -> El {
     let Some(x) = app.panel.said.get(k) else { return el() };
     let mut said = under("note", l);
     for (i, (who, body)) in x.words.iter().enumerate() {
-        let who = (!who.is_empty()).then(|| text(who.clone()).font(theme::ROW_B).color(l.t.ink));
+        let who = (!who.is_empty()).then(|| text(who.clone()).font(theme::row_b()).color(l.t.ink));
         said = said.child(col().key(format!("said-{i}")).w_full().gap(1.0).children(who).child(super::blocks::note("words", body, l)));
     }
     if x.by.is_empty() {
         return place(said);
     }
-    let mut foot = row().w_full().gap(2.0).center_y().child(text(x.by.clone()).font(theme::SMALL).color(l.t.mut_).grow(1.0).truncate());
+    let mut foot = row().w_full().gap(2.0).center_y().child(text(x.by.clone()).font(theme::small()).color(l.t.mut_).grow(1.0).truncate());
     if !x.finding.is_null() {
         let (a, b) = (x.finding.clone(), x.finding.clone());
         if app.standing().asks {
@@ -975,7 +978,7 @@ fn mine(app: &App, k: usize, l: &Look) -> El {
                 .w_full()
                 .gap(8.0)
                 .child(super::preview::number(u64::try_from(k + 1).unwrap_or(1), l))
-                .child(words("words", c.note.clone(), theme::ROW, l.t.ink).grow(1.0).min_w(0.0))
+                .child(words("words", c.note.clone(), theme::row(), l.t.ink).grow(1.0).min_w(0.0))
                 .child(act("edit", "Edit", l).my(-4.0).group_opacity(l.kept(), 1.0).on_press(edit))
                 .child(
                     icon_button("drop", &icons::X, "Remove this comment", l)
@@ -996,7 +999,7 @@ fn write(app: &App, l: &Look) -> El {
             .child(super::tall(
                 "comment-in",
                 200.0,
-                text_input(&w.text, theme::ROW)
+                text_input(&w.text, theme::row())
                     .key("comment")
                     .label("Your comment")
                     .placeholder("What should change here?", l.t.mut_)
@@ -1008,7 +1011,7 @@ fn write(app: &App, l: &Look) -> El {
                     .on_submit(|s: &mut App, _: &mut rune::Tx| s.keep_comment()),
             ))
             // a phone has no room for it beside the buttons
-            .children(l.phone.then(|| text("It goes with your next message").font(theme::SMALL).color(l.t.mut_)))
+            .children(l.phone.then(|| text("It goes with your next message").font(theme::small()).color(l.t.mut_)))
             .child(
                 row()
                     .w_full()
@@ -1016,7 +1019,7 @@ fn write(app: &App, l: &Look) -> El {
                     .center_y()
                     .child(
                         text(if l.phone { "" } else { "It goes with your next message" })
-                            .font(theme::SMALL)
+                            .font(theme::small())
                             .color(l.t.mut_)
                             .grow(1.0)
                             .truncate(),
@@ -1060,8 +1063,8 @@ fn foot(app: &App, id: &str, l: &Look) -> Option<El> {
             if staged > 0 { format!("{} staged", count(i64::try_from(staged).unwrap_or(0), "file")) } else { "All of it".to_owned() };
         bar(l)
             .child(
-                el().grow(1.0).min_w(0.0).px(12.0).py(8.0).radius(8.0).fill(l.t.up).child(
-                    text_input(m, theme::ROW)
+                el().grow(1.0).min_w(0.0).px(12.0).py(8.0).radius(theme::round(8.0)).fill(l.t.up).child(
+                    text_input(m, theme::row())
                         .key("commit")
                         .label("Commit message")
                         .placeholder(title, l.t.mut_)
@@ -1072,11 +1075,11 @@ fn foot(app: &App, id: &str, l: &Look) -> Option<El> {
                         .on_submit(|s: &mut App, _: &mut rune::Tx| s.commit()),
                 ),
             )
-            .child(text(what).font(theme::SMALL).color(l.t.mut_).nowrap())
+            .child(text(what).font(theme::small()).color(l.t.mut_).nowrap())
             .child(button("commit-no", "Cancel", false, l).on_press(|s: &mut App| s.panel.commit = None))
             .child(button("commit-go", "Commit", true, l).on_press(App::commit))
     } else if let Some(say) = app.task(id).and_then(crate::ship::shipping) {
-        bar(l).child(super::ring(13.0, l)).child(text(say).font(theme::ROW).color(l.t.mut_))
+        bar(l).child(super::ring(13.0, l)).child(text(say).font(theme::row()).color(l.t.mut_))
     } else {
         let by = app.reviewer();
         let facts = app.facts(&by);
@@ -1087,7 +1090,7 @@ fn foot(app: &App, id: &str, l: &Look) -> Option<El> {
         // the buttons beside it say the rest
         let short = [" not committed", " with no pull request", " not pushed"].iter().find_map(|x| say.strip_suffix(x));
         let say = short.filter(|_| l.phone).map_or(say.clone(), str::to_owned);
-        let mut b = bar(l).child(text(say).font(theme::ROW).color(l.t.mut_).grow(1.0).truncate());
+        let mut b = bar(l).child(text(say).font(theme::row()).color(l.t.mut_).grow(1.0).truncate());
         let last = acts.len().saturating_sub(1);
         for (i, a) in acts.into_iter().enumerate() {
             let busy = (a == Step::FixAll && app.panel.asking == "all") || (a == Step::Commit && app.panel.asking == "commit");

@@ -20,17 +20,17 @@ pub fn bar(app: &App, l: &Look) -> Option<El> {
             .px(12.0)
             .gap(8.0)
             .center_y()
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .hover_fill(l.t.hov)
             .child(super::ic(i, 14.0, l.t.mut_))
-            .child(text(name).font(theme::ROW).color(l.t.ink).nowrap())
+            .child(text(name).font(theme::row()).color(l.t.ink).nowrap())
     };
     Some(
         row()
             .key("picked")
             .role("toolbar")
             .padding(4.0)
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .fill(l.t.bg)
             .border(1.0, l.t.line)
             .shadow(8.0, 24.0, l.t.shade)
@@ -56,17 +56,17 @@ pub fn writer(app: &App, l: &Look) -> Option<El> {
         .w(440.0_f32.min(l.width - 24.0))
         .padding(12.0)
         .gap(8.0)
-        .radius(12.0)
+        .radius(theme::round(12.0))
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .shadow(12.0, 36.0, l.t.shade)
         .hit()
         .on_escape(|s: &mut App, _: &mut rune::Tx| s.drop_note())
-        .child(text(about).key("about").font(theme::ROW).color(l.t.mut_).wrap().max_lines(3).w_full())
+        .child(text(about).key("about").font(theme::row()).color(l.t.mut_).wrap().max_lines(3).w_full())
         .child(super::tall(
             "remark-in",
             200.0,
-            text_input(&w.text, theme::BODY)
+            text_input(&w.text, theme::body())
                 .key("remark")
                 .label("Your comment")
                 .placeholder("What about it?", l.t.mut_)
@@ -78,7 +78,7 @@ pub fn writer(app: &App, l: &Look) -> Option<El> {
                 .on_submit(|s: &mut App, tx: &mut rune::Tx| s.keep_note(tx)),
         ))
         // a phone has no room for it beside the buttons
-        .children(l.phone.then(|| text("It goes with your next message").font(theme::SMALL).color(l.t.mut_)))
+        .children(l.phone.then(|| text("It goes with your next message").font(theme::small()).color(l.t.mut_)))
         .child(
             row()
                 .w_full()
@@ -86,7 +86,7 @@ pub fn writer(app: &App, l: &Look) -> Option<El> {
                 .center_y()
                 .child(
                     text(if l.phone { "" } else { "It goes with your next message" })
-                        .font(theme::SMALL)
+                        .font(theme::small())
                         .color(l.t.mut_)
                         .grow(1.0)
                         .truncate(),

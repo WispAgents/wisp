@@ -44,8 +44,16 @@ pub const DATA: &[&str] = &[
 const NOT_DATA: &[&str] = &[".agent."];
 
 /// Every command wisp has, whoever may run it: what a plugin may ask a permission for.
-fn all(ctx: &Ctx) -> Vec<CommandInfo> {
+pub(crate) fn all(ctx: &Ctx) -> Vec<CommandInfo> {
     ctx.catalogue(&Caller::kernel())
+}
+
+/// Is this one of the commands a plugin being written, or tried, may read real data from?
+pub(crate) fn samples(ctx: &Ctx, cmd: &CommandInfo) -> bool {
+    cmd.read_only
+        && !NOT_DATA.iter().any(|x| cmd.id.contains(x))
+        && DATA.iter().any(|g| wisp_kernel::perm::covers(g, &cmd.permission))
+        && ctx.may(&cmd.permission)
 }
 
 /// Which tasks get the four tools (v1 `info.spells`): the one Settings → Plugins' Cast box starts, whose spec carries

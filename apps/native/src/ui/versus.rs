@@ -42,7 +42,12 @@ pub fn view(app: &App, group: &str, l: &Look) -> El {
         )
     };
     if runs.len() < 2 {
-        return page(col().child(words("gone", "You kept one of these runs, so there's nothing left to compare.", theme::BODY, l.t.mut_)));
+        return page(col().child(words(
+            "gone",
+            "You kept one of these runs, so there's nothing left to compare.",
+            theme::body(),
+            l.t.mut_,
+        )));
     }
     let turns: Vec<&[Value]> =
         runs.iter().map(|t| app.got(&format!("run:{}", s(t, "id"))).as_array().map_or(&[][..], Vec::as_slice)).collect();
@@ -50,14 +55,14 @@ pub fn view(app: &App, group: &str, l: &Look) -> El {
     let asked = turns.iter().find_map(|t| t.first()).map_or_default(|t| crate::suggest::decoded(s(t, "prompt")));
     let title = if asked.is_empty() { s(runs[0], "title").to_owned() } else { super::home::first_line(&asked) };
     let mut c = col()
-        .child(words("title", title, theme::TITLE, l.t.ink))
-        .child(words("sub", format!("{} runs of the same job. Keep the one you like best.", runs.len()), theme::BODY, l.t.mut_).mt(4.0));
+        .child(words("title", title, theme::title(), l.t.ink))
+        .child(words("sub", format!("{} runs of the same job. Keep the one you like best.", runs.len()), theme::body(), l.t.mut_).mt(4.0));
     if let Some(d) = runs.iter().find_map(|t| differs(t)) {
-        c = c.child(words("differs", d, theme::ROW, l.t.mut_).mt(6.0));
+        c = c.child(words("differs", d, theme::row(), l.t.mut_).mt(6.0));
     }
     let say = verdict(&nums);
     if !say.is_empty() {
-        c = c.child(words("verdict", say, theme::BODY, l.t.ink).mt(12.0));
+        c = c.child(words("verdict", say, theme::body(), l.t.ink).mt(12.0));
     }
     #[allow(clippy::cast_precision_loss)]
     let w = (l.width - l.side - pad * 2.0).min(1240.0) / runs.len() as f32;
@@ -87,14 +92,14 @@ fn column(app: &App, t: &Value, turns: &[Value], r: &Run, i: usize, l: &Look) ->
         .gap(8.0)
         .center_y()
         .child(ic(logo.0, 20.0, logo.1))
-        .child(text(name).font(theme::HEAD).color(l.t.ink).shrink().min_w(0.0).truncate())
-        .child(text(letter(i).to_string()).font(theme::ROW_B).color(l.t.mut_));
+        .child(text(name).font(theme::head()).color(l.t.ink).shrink().min_w(0.0).truncate())
+        .child(text(letter(i).to_string()).font(theme::row_b()).color(l.t.mut_));
     let under = row()
         .gap(8.0)
         .center_y()
         .mt(4.0)
         .child(if r.live || r.unfinished { el().size(7.0, 7.0).radius(3.5).fill(state.0) } else { ic(&crate::icons::CHECK, 14.0, state.0) })
-        .child(text(state.1).font(theme::ROW).color(l.t.mut_));
+        .child(text(state.1).font(theme::row()).color(l.t.mut_));
     let (keep, open) = (id.clone(), id.clone());
     let acts = row()
         .gap(8.0)
@@ -122,19 +127,19 @@ fn left(app: &App, id: &str, r: &Run) -> Run {
 
 fn numbers(r: &Run, l: &Look) -> El {
     let line = |name: &str, v: El| {
-        row().w_full().h(28.0).center_y().justify_between().child(text(name.to_owned()).font(theme::ROW).color(l.t.mut_)).child(v)
+        row().w_full().h(28.0).center_y().justify_between().child(text(name.to_owned()).font(theme::row()).color(l.t.mut_)).child(v)
     };
-    let plain = |v: String| text(v).font(theme::ROW_B).color(l.t.ink);
-    let some = |v: Option<String>| v.map_or_else(|| text("Not said").font(theme::ROW).color(l.t.mut_), plain);
+    let plain = |v: String| text(v).font(theme::row_b()).color(l.t.ink);
+    let some = |v: Option<String>| v.map_or_else(|| text("Not said").font(theme::row()).color(l.t.mut_), plain);
     let files = row()
         .gap(8.0)
         .child(plain(r.files.to_string()))
-        .children((r.add > 0).then(|| text(format!("+{}", r.add)).font(theme::ROW_B).color(l.t.fin)))
-        .children((r.del > 0).then(|| text(format!("-{}", r.del)).font(theme::ROW_B).color(l.t.bad)));
+        .children((r.add > 0).then(|| text(format!("+{}", r.add)).font(theme::row_b()).color(l.t.fin)))
+        .children((r.del > 0).then(|| text(format!("-{}", r.del)).font(theme::row_b()).color(l.t.bad)));
     let tests = match r.tests {
         None => some(None),
         Some((p, 0)) => plain(format!("{p} passed")),
-        Some((p, f)) => text(format!("{f} failed, {p} passed")).font(theme::ROW_B).color(l.t.bad),
+        Some((p, f)) => text(format!("{f} failed, {p} passed")).font(theme::row_b()).color(l.t.bad),
     };
     col()
         .w_full()
@@ -153,11 +158,11 @@ fn says(app: &App, id: &str, turns: &[Value], r: &Run, l: &Look) -> El {
     if r.live {
         let live = app.task(id).map_or("", |t| s(t, "live"));
         let live = if live.is_empty() { "Its answer comes here once it's done." } else { live };
-        return c.child(words("live", live, theme::ROW, l.t.mut_));
+        return c.child(words("live", live, theme::row(), l.t.mut_));
     }
     let Some(last) = turns.last() else {
         let say = app.unread(&format!("run:{id}")).unwrap_or_else(|| "It said nothing.".to_owned());
-        return c.child(words("none", say, theme::ROW, l.t.mut_));
+        return c.child(words("none", say, theme::row(), l.t.mut_));
     };
     let blocks = last.pointer("/presentation/blocks").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
     c.children(blocks.iter().enumerate().map(|(i, b)| {

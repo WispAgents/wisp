@@ -102,8 +102,8 @@ fn headed(name: &str, says: String, l: &Look) -> El {
         .pb(4.0)
         .gap(8.0)
         .center_y()
-        .child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.ink).nowrap().shrink_by(0.0))
-        .child(text(says).font(theme::SMALL).color(l.t.mut_).truncate().shrink().min_w(0.0))
+        .child(text(name.to_owned()).font(theme::small_b()).color(l.t.ink).nowrap().shrink_by(0.0))
+        .child(text(says).font(theme::small()).color(l.t.mut_).truncate().shrink().min_w(0.0))
 }
 
 /// The goal in the Activity panel: how it stands and its first lines; a press opens it all, there.
@@ -116,8 +116,8 @@ pub fn goal_part(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
         .min_h(28.0)
         .gap(8.0)
         .center_y()
-        .child(text("Goal").font(theme::SMALL_B).color(l.t.mut_).grow(1.0))
-        .child(text(aimed(g)).font(theme::SMALL).color(l.t.mut_).nowrap())
+        .child(text("Goal").font(theme::small_b()).color(l.t.mut_).grow(1.0))
+        .child(text(aimed(g)).font(theme::small()).color(l.t.mut_).nowrap())
         .child(goal_mark(g, l));
     let c = col().key("act-goal").w_full().child(head);
     if open {
@@ -135,9 +135,9 @@ pub fn goal_part(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
                 .px(8.0)
                 .py(4.0)
                 .mx(-8.0)
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.up)
-                .child(text(words).font(theme::ROW).color(l.t.ink).wrap().max_lines(3).w_full())
+                .child(text(words).font(theme::row()).color(l.t.ink).wrap().max_lines(3).w_full())
                 .on_press(move |s: &mut App| s.toggle_open(&key)),
         ),
     )
@@ -151,8 +151,8 @@ pub fn told(app: &App, l: &Look) -> bool {
 /// Who helps, a line each, for the Activity panel.
 pub fn helper_rows(app: &App, id: &str, l: &Look) -> Vec<El> {
     let one = |(k, t): (&String, &Value)| {
-        let end = text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0);
-        let name = text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0);
+        let end = text(ago(wisp_view::model::updated(t))).font(theme::small()).color(l.t.mut_).shrink_by(0.0);
+        let name = text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0);
         way_in(k, t, l).h(if l.finger { 44.0 } else { 32.0 }).px(8.0).mx(-8.0).child(name).child(end).help(says(t))
     };
     kids(app, id).into_iter().map(one).collect()
@@ -167,7 +167,7 @@ fn far(g: &Value) -> Option<i64> {
 /// A line that opens what its judge did.
 fn reads(line: El, id: &str, run: &str, l: &Look) -> El {
     let to = (id.to_owned(), run.to_owned());
-    line.role("button").focusable(true).radius(8.0).hover_fill(l.t.hov).help("What it did").on_press(move |s: &mut App| {
+    line.role("button").focusable(true).radius(theme::round(8.0)).hover_fill(l.t.hov).help("What it did").on_press(move |s: &mut App| {
         s.check = Some(to.clone());
         s.card = Some(super::Card::Check);
     })
@@ -190,12 +190,12 @@ fn goal_open(app: &App, id: &str, g: &Value, l: &Look) -> El {
             .items_start()
             .py(4.0)
             .child(el().size(16.0, 20.0).center().child(mark))
-            .child(text(head).font(theme::ROW_B).color(l.t.ink).shrink_by(0.0))
-            .child(text(rest).font(theme::ROW).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
+            .child(text(head).font(theme::row_b()).color(l.t.ink).shrink_by(0.0))
+            .child(text(rest).font(theme::row()).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
     };
     let list = |k: &str| g.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
     let mut c = col().key("goal-open").w_full().px(8.0).pb(8.0).child(
-        text(s(g, "text").trim().to_owned()).key("goal-words").font(theme::BODY).color(l.t.ink).wrap().w_full().selectable(true).pb(8.0),
+        text(s(g, "text").trim().to_owned()).key("goal-words").font(theme::body()).color(l.t.ink).wrap().w_full().selectable(true).pb(8.0),
     );
     for (i, x) in list("checks").iter().enumerate() {
         let n = x.get("round").and_then(Value::as_i64).unwrap_or(0);
@@ -281,12 +281,12 @@ fn chip(key: &str, mark: El, name: &str, shown: &str, says: String, open: Option
         .px(8.0)
         .gap(6.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.hov)
         .shrink()
         .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(mark))
-        .children((!shown.is_empty()).then(|| text(shown.to_owned()).font(theme::ROW).color(l.t.ink).nowrap().shrink_by(0.0)))
-        .children((!says.is_empty()).then(|| text(says).font(theme::ROW).color(l.t.mut_).truncate().shrink().min_w(0.0)));
+        .children((!shown.is_empty()).then(|| text(shown.to_owned()).font(theme::row()).color(l.t.ink).nowrap().shrink_by(0.0)))
+        .children((!says.is_empty()).then(|| text(says).font(theme::row()).color(l.t.mut_).truncate().shrink().min_w(0.0)));
     match open {
         Some(true) => r.expanded(true).fill(l.t.hov),
         Some(false) => r.expanded(false),
@@ -363,7 +363,7 @@ fn way_in(k: &str, t: &Value, l: &Look) -> El {
         .px(12.0)
         .gap(12.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
         .hover_group()
         .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(its_mark(t, l)))
@@ -385,15 +385,15 @@ fn beside(k: &str, l: &Look) -> Option<El> {
 /// One of many: a single line, its name first and what it says in what's left.
 fn helper_line(k: &str, t: &Value, l: &Look) -> El {
     let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
-    let title = text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).truncate();
-    let said = (!l.phone).then(|| text(says(t)).font(theme::SMALL).color(l.t.mut_).truncate().grow(1.0).flex_basis(0.0).min_w(0.0));
+    let title = text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).truncate();
+    let said = (!l.phone).then(|| text(says(t)).font(theme::small()).color(l.t.mut_).truncate().grow(1.0).flex_basis(0.0).min_w(0.0));
     way_in(k, t, l)
         .h(l.tall(LINE))
         .shrink_by(0.0)
         .child(ic(logo.0, 16.0, logo.1))
         .child(if l.phone { title.grow(1.0).min_w(0.0) } else { title.max_w(330.0).shrink_by(0.0) })
         .children(said)
-        .child(text(ago(wisp_view::model::updated(t))).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0))
+        .child(text(ago(wisp_view::model::updated(t))).font(theme::small()).color(l.t.mut_).shrink_by(0.0))
         .children(beside(k, l))
 }
 
@@ -416,8 +416,8 @@ pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
             .center_y()
             .child(el().size(16.0, 16.0).center().child(super::ring(12.0, l)))
             // the agent's own words are in ink: what it does while you wait is quieter
-            .child(text(words).font(theme::ROW).color(l.t.mut_).shrink().min_w(0.0).truncate())
-            .child(text(steps).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0).nowrap()),
+            .child(text(words).font(theme::row()).color(l.t.mut_).shrink().min_w(0.0).truncate())
+            .child(text(steps).font(theme::small()).color(l.t.mut_).shrink_by(0.0).nowrap()),
     )
 }
 
@@ -546,10 +546,10 @@ pub fn ship_chip(app: &App, id: &str, t: &Value, left: f32, act: bool, l: &Look)
                 .h(if l.finger { 40.0 } else { 28.0 })
                 .px(8.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .shrink_by(0.0)
                 .hover_fill(l.t.hov)
-                .child(text(words).font(theme::SMALL).color(l.t.mut_).nowrap())
+                .child(text(words).font(theme::small()).color(l.t.mut_).nowrap())
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Ships, tx)),
         );
     }
@@ -609,26 +609,35 @@ fn item(it: &Item, i: usize, l: &Look) -> El {
         .center_y()
         .child(el().size(16.0, 16.0).center().child(super::panel::stand_mark(it.stand, l)));
     if it.number > 0 {
-        name = name.child(text(format!("#{}", it.number)).font(theme::ROW_B).color(l.t.ink));
+        name = name.child(text(format!("#{}", it.number)).font(theme::row_b()).color(l.t.ink));
     }
     let tone = if calm { l.t.mut_ } else { l.t.ink };
     let name = if it.title.is_empty() {
-        name.child(text(it.words.clone()).font(theme::ROW).color(tone).truncate())
+        name.child(text(it.words.clone()).font(theme::row()).color(tone).truncate())
     } else {
         // what it is, then how it stands at the end: on a phone its sign says that
-        name.child(text(it.title.clone()).font(theme::ROW).color(tone).truncate().grow(1.0).flex_basis(0.0).min_w(0.0))
-            .children((!l.phone).then(|| text(it.words.clone()).font(theme::SMALL).color(l.t.mut_).nowrap().shrink_by(0.0)))
+        name.child(text(it.title.clone()).font(theme::row()).color(tone).truncate().grow(1.0).flex_basis(0.0).min_w(0.0))
+            .children((!l.phone).then(|| text(it.words.clone()).font(theme::small()).color(l.t.mut_).nowrap().shrink_by(0.0)))
     };
     let name = name.on_press(|s: &mut App| {
         s.pop = None;
         s.show(Some(Tab::Review));
     });
-    row().key(format!("ship-{i}")).w_full().min_h(32.0).px(12.0).gap(8.0).center_y().radius(8.0).hover_fill(l.t.hov).child(name)
+    row()
+        .key(format!("ship-{i}"))
+        .w_full()
+        .min_h(32.0)
+        .px(12.0)
+        .gap(8.0)
+        .center_y()
+        .radius(theme::round(8.0))
+        .hover_fill(l.t.hov)
+        .child(name)
 }
 
 /// A quiet button with its icon.
 fn marked(key: &str, i: &'static rune::Icon, label: &str, l: &Look) -> El {
-    super::pressable(key, label, false, l).child(ic(i, 16.0, l.t.mut_)).child(text(label.to_owned()).font(theme::ROW_B).color(l.t.ink))
+    super::pressable(key, label, false, l).child(ic(i, 16.0, l.t.mut_)).child(text(label.to_owned()).font(theme::row_b()).color(l.t.ink))
 }
 
 /// Settle and For later, under an answer that's in; then the next task that needs you, if any does.
@@ -669,10 +678,10 @@ pub fn away(app: &App, id: &str, l: &Look) -> El {
                 .px(12.0)
                 .gap(8.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.hov)
-                .child(text("Next:").font(theme::ROW).color(l.t.mut_).shrink_by(0.0))
-                .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).shrink().min_w(0.0).truncate())
+                .child(text("Next:").font(theme::row()).color(l.t.mut_).shrink_by(0.0))
+                .child(text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).shrink().min_w(0.0).truncate())
                 .child(ic(&icons::CHEV, 14.0, l.t.mut_))
                 .on_press(move |s: &mut App| s.go(Page::Task(go.clone()))),
         );

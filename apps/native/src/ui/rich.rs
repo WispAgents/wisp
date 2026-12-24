@@ -37,15 +37,15 @@ pub fn offer(m: &crate::mini::Mini, l: &Look) -> El {
         .py(12.0)
         .gap(12.0)
         .shrink_by(0.0)
-        .child(text("It offers to send").font(theme::SMALL_B).color(l.t.mut_))
-        .child(text(m.offer.clone()).font(theme::ROW).color(l.t.ink).wrap_anywhere().w_full().max_lines(5))
+        .child(text("It offers to send").font(theme::small_b()).color(l.t.mut_))
+        .child(text(m.offer.clone()).font(theme::row()).color(l.t.ink).wrap_anywhere().w_full().max_lines(5))
         .child(acts)
 }
 
 pub fn mini(app: &App, l: &Look) -> El {
     let Some(m) = &app.mini else { return el() };
     let mut head = row().w_full().h(52.0).pl(20.0).pr(8.0).gap(4.0).center_y().shrink_by(0.0);
-    head = head.child(text(m.title.clone()).font(theme::HEAD).color(l.t.ink).truncate().grow(1.0).min_w(0.0));
+    head = head.child(text(m.title.clone()).font(theme::head()).color(l.t.ink).truncate().grow(1.0).min_w(0.0));
     if !m.key.is_empty() {
         head = head.child(icon_button("mini-again", &icons::AGAIN, "Start over", l).help("Start over").on_press(App::restart_mini));
     }
@@ -58,7 +58,7 @@ pub fn mini(app: &App, l: &Look) -> El {
         })
     } else {
         let say = if m.wrong.is_empty() { "This can't run inside the window on this computer." } else { &m.wrong };
-        col().grow(1.0).w_full().center().px(32.0).child(text(say.to_owned()).font(theme::BODY).color(l.t.mut_).wrap())
+        col().grow(1.0).w_full().center().px(32.0).child(text(say.to_owned()).font(theme::body()).color(l.t.mut_).wrap())
     };
     let mut c = col()
         .key("mini")
@@ -66,7 +66,7 @@ pub fn mini(app: &App, l: &Look) -> El {
         .label(m.title.clone())
         .w((l.width - 32.0).min(860.0))
         .h((l.height - 80.0).min(660.0))
-        .radius(12.0)
+        .radius(theme::round(12.0))
         .clip_rounded(14.0)
         .fill(l.t.bg)
         .border(1.0, l.t.line)
@@ -98,7 +98,7 @@ pub fn mini(app: &App, l: &Look) -> El {
 /// What the agent wasn't let do. Allowed, those run and the task goes on; it was in Full auto already, or you ruled on
 /// it: only said.
 pub fn refused(id: &str, turn: &Turn, list: &[Value], last: bool, l: &Look) -> El {
-    let mut c = col().key("refused").w_full().mt(16.0).gap(8.0).child(words("title", "It wasn't allowed to", theme::ROW_B, l.t.ink));
+    let mut c = col().key("refused").w_full().mt(16.0).gap(8.0).child(words("title", "It wasn't allowed to", theme::row_b(), l.t.ink));
     for (n, x) in list.iter().enumerate() {
         let why = s(x, "why");
         let mut one = col().key(format!("no{n}")).w_full().gap(2.0).child(
@@ -110,7 +110,7 @@ pub fn refused(id: &str, turn: &Turn, list: &[Value], last: bool, l: &Look) -> E
                 .selectable(true),
         );
         if !why.is_empty() {
-            one = one.child(text(why.to_owned()).font(theme::SMALL).color(l.t.mut_).wrap().w_full());
+            one = one.child(text(why.to_owned()).font(theme::small()).color(l.t.mut_).wrap().w_full());
         }
         c = c.child(one);
     }
@@ -181,9 +181,9 @@ pub fn places(b: &Value, c: El, l: &Look) -> El {
         let name = [s(p, "name"), s(p, "address")].into_iter().find(|t| !t.is_empty()).unwrap_or(&q).to_owned();
         let under: Vec<&str> = [s(p, "address"), s(p, "note")].into_iter().filter(|t| !t.is_empty() && *t != name).collect();
         let url = format!("https://www.google.com/maps/search/?api=1&query={}", encoded(&q));
-        let mut names = col().grow(1.0).min_w(0.0).child(text(name.clone()).font(theme::ROW_B).color(l.t.ink).truncate());
+        let mut names = col().grow(1.0).min_w(0.0).child(text(name.clone()).font(theme::row_b()).color(l.t.ink).truncate());
         if !under.is_empty() {
-            names = names.child(text(under.join(", ")).font(theme::SMALL).color(l.t.mut_).truncate());
+            names = names.child(text(under.join(", ")).font(theme::small()).color(l.t.mut_).truncate());
         }
         c = c.child(
             row()
@@ -198,7 +198,7 @@ pub fn places(b: &Value, c: El, l: &Look) -> El {
                 .py(4.0)
                 .gap(12.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.up)
                 .child(ic(&icons::PLACE, 16.0, l.t.mut_))
                 .child(names)
@@ -278,16 +278,16 @@ pub fn graph(b: &Value, c: El, l: &Look) -> El {
         let first = g.runs.get(&me).is_some_and(|r| r.0 == i);
         let mut r = row().key(format!("g{i}")).w_full().h(H).gap(8.0).center_y().child(art);
         if first && !g.names[me].is_empty() {
-            r = r.child(text(g.names[me].clone()).font(theme::SMALL_B).color(l.t.ink).nowrap().shrink_by(0.0));
+            r = r.child(text(g.names[me].clone()).font(theme::small_b()).color(l.t.ink).nowrap().shrink_by(0.0));
         }
         r = r
             .child(text(s(x, "hash").chars().take(7).collect::<String>()).font(theme::CODE).color(l.t.mut_).nowrap().shrink_by(0.0))
-            .child(text(s(x, "message").to_owned()).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0));
+            .child(text(s(x, "message").to_owned()).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0));
         if bad {
-            r = r.child(text("Conflict").font(theme::SMALL).color(l.t.bad).nowrap());
+            r = r.child(text("Conflict").font(theme::small()).color(l.t.bad).nowrap());
         }
         let end = if s(x, "note").is_empty() { s(x, "when") } else { s(x, "note") };
-        if end.is_empty() || l.phone { r } else { r.child(text(end.to_owned()).font(theme::SMALL).color(l.t.mut_).nowrap()) }
+        if end.is_empty() || l.phone { r } else { r.child(text(end.to_owned()).font(theme::small()).color(l.t.mut_).nowrap()) }
     });
     let head = g.names.get(1).cloned().unwrap_or_default();
     let into = g.names.first().cloned().unwrap_or_default();
@@ -300,8 +300,8 @@ pub fn graph(b: &Value, c: El, l: &Look) -> El {
         _ => String::new(),
     };
     let tone = if s(b, "merge") == "conflict" { l.t.bad } else { l.t.mut_ };
-    let say = (!state.is_empty() && !head.is_empty()).then(|| words("merge", state, theme::ROW, tone));
-    let sum = Some(s(b, "summary")).filter(|x| !x.is_empty()).map(|x| words("sum", x, theme::ROW, l.t.mut_));
+    let say = (!state.is_empty() && !head.is_empty()).then(|| words("merge", state, theme::row(), tone));
+    let sum = Some(s(b, "summary")).filter(|x| !x.is_empty()).map(|x| words("sum", x, theme::row(), l.t.mut_));
     let c = c.children(say).children(sum).child(col().key("graph").w_full().children(rows));
     c.children(all(b, "conflicts").enumerate().map(|(i, x)| clash(i, x, l)))
 }
@@ -312,7 +312,7 @@ fn clash(i: usize, x: &Value, l: &Look) -> El {
     let file = text(open.clone()).key("where").role("link").focusable(true).font(theme::CODE).color(l.t.ink).truncate();
     let mut c = col().key(format!("clash{i}")).w_full().mt(8.0).gap(6.0).child(file.on_press(move |s: &mut App| s.show_file(&open)));
     if !s(x, "detail").is_empty() {
-        c = c.child(words("d", s(x, "detail"), theme::SMALL, l.t.mut_));
+        c = c.child(words("d", s(x, "detail"), theme::small(), l.t.mut_));
     }
     for (k, name, other) in [("ours", "oursLabel", "Theirs"), ("theirs", "theirsLabel", "Yours")] {
         if s(x, k).is_empty() {
@@ -320,11 +320,11 @@ fn clash(i: usize, x: &Value, l: &Look) -> El {
         }
         let label = if s(x, name).is_empty() { if other == "Theirs" { "Yours" } else { "Theirs" } } else { s(x, name) };
         let code = text(s(x, k).to_owned()).font(theme::CODE).color(l.t.ink).wrap_anywhere().w_full().selectable(true);
-        let side = col().key(k).w_full().px(12.0).py(8.0).gap(4.0).radius(8.0).fill(l.t.up);
-        c = c.child(side.child(text(label.to_owned()).font(theme::SMALL_B).color(l.t.mut_)).child(code));
+        let side = col().key(k).w_full().px(12.0).py(8.0).gap(4.0).radius(theme::round(8.0)).fill(l.t.up);
+        c = c.child(side.child(text(label.to_owned()).font(theme::small_b()).color(l.t.mut_)).child(code));
     }
     if !s(x, "resolution").is_empty() {
-        c = c.child(words("r", s(x, "resolution"), theme::ROW, l.t.ink));
+        c = c.child(words("r", s(x, "resolution"), theme::row(), l.t.ink));
     }
     c
 }
@@ -345,12 +345,12 @@ pub fn tests(b: &Value, c: El, l: &Look) -> El {
         .gap(8.0)
         .center_y()
         .child(ic(if fail > 0 { &icons::X } else { &icons::CHECK }, 16.0, if fail > 0 { l.t.bad } else { l.t.fin }))
-        .child(text(said).font(theme::ROW).color(l.t.ink).nowrap().shrink_by(0.0))
+        .child(text(said).font(theme::row()).color(l.t.ink).nowrap().shrink_by(0.0))
         .child(text(s(b, "command").to_owned()).font(theme::CODE).color(l.t.mut_).truncate().shrink().min_w(0.0));
     let failures = all(b, "failures").enumerate().map(|(i, x)| {
         let file = s(x, "file").to_owned();
         let mut one = col().key(format!("fail{i}")).w_full().pl(24.0).py(4.0).gap(2.0);
-        one = one.child(text(s(x, "name").to_owned()).font(theme::ROW_B).color(l.t.ink).wrap().w_full());
+        one = one.child(text(s(x, "name").to_owned()).font(theme::row_b()).color(l.t.ink).wrap().w_full());
         if !s(x, "message").is_empty() {
             one = one.child(text(s(x, "message").to_owned()).font(theme::CODE).color(l.t.mut_).wrap_anywhere().w_full().selectable(true));
         }

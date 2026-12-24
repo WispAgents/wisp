@@ -30,21 +30,41 @@ pub use wisp_plugins_core::module_path;
 pub async fn list(ctx: &Ctx) -> Result<Vec<RemoteUi>> {
     let home = ctx.service::<wisp_kernel::services::Paths>()?;
     let on: Vec<String> = ctx.plugins()?.into_iter().filter(|p| p.state != "off" && !p.builtin).map(|p| p.id).collect();
-    let mut out = Vec::new();
-    for m in ctx.manifests().into_iter().filter(|m| m.id.starts_with("user.") && on.contains(&m.id)) {
-        let dir = home.join("plugins").join(crate::install::slug(&m.id));
-        for (id, place, title, component) in entries(&m.contributes) {
-            let file = dir.join(&component);
-            match tokio::fs::metadata(&file).await {
-                Ok(meta) if meta.is_file() && meta.len() <= MAX_MODULE => {}
-                _ => continue,
-            }
-            let Ok(module) = tokio::fs::read_to_string(&file).await else { continue };
-            let title = if title.is_empty() { m.name.clone().unwrap_or_else(|| m.id.clone()) } else { title };
-            out.push(RemoteUi { plugin: m.id.clone(), id, place, title, module });
+    let all: Vec<_> = ctx.manifests().into_iter().filter(|m| m.id.starts_with("user.") && on.contains(&m.id)).collect();
+    let root = home.join("plugins");
+    let read = move || all.iter().flat_map(|m| ui(m, &modules(&crate::kept::home(&root, &m.id), m))).collect();
+    tokio::task::spawn_blocking(read).await.map_err(|e| wisp_kernel::WireError::internal(e.to_string()))
+}
+
+/// A module's text: a file really inside `dir` (a link that leads out of it isn't), and not too large.
+fn module(dir: &std::path::Path, path: &str) -> Option<String> {
+    let file = wisp_proc::canonical_blocking(dir.join(path)).ok()?;
+    let inside = file.starts_with(wisp_proc::canonical_blocking(dir).ok()?);
+    if inside { String::from_utf8(crate::kept::bytes(&file, MAX_MODULE).ok()?).ok() } else { None }
+}
+
+/// The modules of the plugin in `dir`, each with its path there, each read once. It blocks.
+pub(crate) fn modules(dir: &std::path::Path, m: &wisp_kernel::Manifest) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (_, _, _, path) in entries(&m.contributes) {
+        if !out.iter().any(|x| x.0 == path)
+            && let Some(text) = module(dir, &path)
+        {
+            out.push((path, text));
         }
     }
-    Ok(out)
+    out
+}
+
+/// What a plugin draws with those: a module that isn't there, or is too large, is left out.
+pub(crate) fn ui(m: &wisp_kernel::Manifest, modules: &[(String, String)]) -> Vec<RemoteUi> {
+    let mut out = Vec::new();
+    for (id, place, title, path) in entries(&m.contributes) {
+        let Some((_, module)) = modules.iter().find(|x| x.0 == path) else { continue };
+        let title = if title.is_empty() { m.name.clone().unwrap_or_else(|| m.id.clone()) } else { title };
+        out.push(RemoteUi { plugin: m.id.clone(), id, place, title, module: module.clone() });
+    }
+    out
 }
 
 #[cfg(test)]

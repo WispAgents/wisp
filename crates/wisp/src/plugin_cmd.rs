@@ -43,7 +43,16 @@ pub async fn run(c: &Client, p: &Parsed, args: &[String]) -> Result<()> {
         sub @ ("enable" | "disable" | "on" | "off") => {
             let id = need(args.get(1), "plugin id")?;
             let on = matches!(sub, "enable" | "on");
-            let r = c.cmd("plugins.setEnabled", json!({ "id": id, "enabled": on })).await?;
+            let r = c
+                .cmd(
+                    "plugins.setEnabled",
+                    if on && id.starts_with("user.") {
+                        json!({ "id": id, "enabled": on, "mark": "folder" })
+                    } else {
+                        json!({ "id": id, "enabled": on })
+                    },
+                )
+                .await?;
             out(f, &r, &format!("  ✓ {id} {}", if on { "on" } else { "off" }));
             Ok(())
         }

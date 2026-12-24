@@ -18,7 +18,7 @@ const ON_TASK: [(&str, &str); 10] = [
     ("draft", "Keep it as a draft of a new task"),
     ("after", "Start a new task once another is settled: @ picks it"),
     ("login", "Sign in to this task's agent"),
-    ("plugin", "Have an agent write a plugin that does this"),
+    ("wisp", "Change wisp itself: how it looks, or what it does"),
     ("feedback", "Tell the people who make wisp"),
     ("bug", "Tell them something broke"),
 ];
@@ -28,7 +28,7 @@ const ON_NEW: [(&str, &str); 8] = [
     ("draft", "Keep it as a draft, to start when you like"),
     ("after", "Start once another task is settled: @ picks it"),
     ("terminal", "Work in the agent's own terminal"),
-    ("plugin", "Have an agent write a plugin that does this"),
+    ("wisp", "Change wisp itself: how it looks, or what it does"),
     ("feedback", "Tell the people who make wisp"),
     ("bug", "Tell them something broke"),
 ];
@@ -422,10 +422,12 @@ impl App {
                     self.act("telemetry.feedback", a, "Sent. Thank you", &[]);
                 }
             }
-            ("plugin", _) => {
+            // with words it's sent as any prompt is, marked
+            ("wisp" | "plugin", _) if words.is_empty() => {
                 self.clear_box();
-                if words.is_empty() { self.go(Page::Settings(crate::settings::Part::Plugins)) } else { self.cast_plugin(&words) }
+                self.ask_change();
             }
+            ("wisp" | "plugin", _) => return false,
             ("btw" | "side", false) => self.say("Say what you want to ask after it".to_owned()),
             _ => return self.recipe_said(name, &words, tx),
         }

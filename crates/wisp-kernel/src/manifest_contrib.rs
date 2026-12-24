@@ -246,14 +246,13 @@ fn misc(o: &Map<String, Value>, p: &mut Problems) {
             p.add(format!("contributes.partStyles{at}"), why);
         }
     }
-    if let Some(b) = o.get("blocks")
-        && !b.as_array().is_some_and(|a| {
-            a.iter().all(|x| {
-                x.as_object().is_some_and(|m| m.get("type").is_some_and(Value::is_string) && m.keys().all(|k| k == "type" || k == "schema"))
-            })
-        })
-    {
-        p.add("contributes.blocks", "must be a list of {type, schema?}");
+    if let Some(l) = o.get("look") {
+        for (at, why) in crate::look::check(l) {
+            p.add(format!("contributes.look{at}"), why);
+        }
+    }
+    if let Some(b) = o.get("blocks") {
+        blocks(b, p);
     }
     if o.get("triggerSources").is_some_and(|r| {
         !r.as_array().is_some_and(|a| a.iter().all(|x| x.as_str().is_some_and(|s| !s.is_empty() && !s.contains(char::is_whitespace))))
@@ -262,5 +261,29 @@ fn misc(o: &Map<String, Value>, p: &mut Problems) {
     }
     if o.get("recipes").is_some_and(|r| !r.is_array()) {
         p.add("contributes.recipes", "must be a list of plain JSON recipes");
+    }
+}
+
+/// `contributes.blocks` (ADR-0230): what agents can show in an answer: its type, how they're told to use it (`doc`) and
+/// what it's drawn as (`view`: a kit descriptor with the block's own fields in it, `{url}`).
+fn blocks(v: &Value, p: &mut Problems) {
+    let Some(list) = v.as_array() else { return p.add("contributes.blocks", "must be a list of {type, doc, view}") };
+    for (i, b) in list.iter().enumerate() {
+        let at = format!("contributes.blocks[{i}]");
+        let Some(b) = b.as_object() else {
+            p.add(at, "must be {type, doc, view}");
+            continue;
+        };
+        unknown_keys(b, &["type", "schema", "doc", "view"], &at, p);
+        let ty = b.get("type").and_then(Value::as_str).unwrap_or_default();
+        if ty.is_empty() || ty.len() > 40 || !ty.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') {
+            p.add(format!("{at}.type"), "must be a short name in lowercase (deploy)");
+        }
+        if b.get("doc").is_some_and(|d| d.as_str().is_none_or(|d| d.trim().is_empty() || d.len() > 1_000)) {
+            p.add(format!("{at}.doc"), "must be 1 to 1000 characters: the block as an agent writes it, and when to use it");
+        }
+        if b.get("view").is_some_and(|x| !x.is_object()) {
+            p.add(format!("{at}.view"), "must be one kit descriptor ({ c, p, k })");
+        }
     }
 }

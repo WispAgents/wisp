@@ -20,7 +20,7 @@ pub fn view(app: &App, l: &Look) -> Option<Vec<El>> {
             line("sheet-back", l)
                 .label(format!("Back from {name}"))
                 .child(ic(&icons::BACK, 16.0, l.t.mut_))
-                .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate())
+                .child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).truncate())
                 .on_press(|s: &mut App| drop(s.menu_in.pop())),
         );
     }
@@ -44,7 +44,7 @@ pub fn view(app: &App, l: &Look) -> Option<Vec<El>> {
                 };
                 let on = x.is_checked() || menu.selected_id() == Some(x.id());
                 let r = line(&format!("sheet-{}", x.id()), l)
-                    .child(text(x.title().to_owned()).font(theme::ROW).color(c).grow(1.0).min_w(0.0).truncate())
+                    .child(text(x.title().to_owned()).font(theme::row()).color(c).grow(1.0).min_w(0.0).truncate())
                     .children(on.then(|| ic(&icons::CHECK, 16.0, l.t.ink)));
                 if x.is_enabled() { r.on_press(move |s: &mut App, tx: &mut Tx| s.menu_does(Some(&id), tx)) } else { r }
             }
@@ -53,7 +53,7 @@ pub fn view(app: &App, l: &Look) -> Option<Vec<El>> {
                 let r = line(&format!("sheet-in-{i}"), l)
                     .child(
                         text(title.clone())
-                            .font(theme::ROW)
+                            .font(theme::row())
                             .color(if *enabled { l.t.ink } else { l.t.mut_ })
                             .grow(1.0)
                             .min_w(0.0)
@@ -76,7 +76,7 @@ pub fn around(key: &str, rows: El, close: impl Fn(&mut App, &mut Tx) + 'static, 
         .role("menu")
         .w(w)
         .max_h((l.height - l.top - l.bottom) * 0.72)
-        .radius(16.0)
+        .radius(theme::round(16.0))
         .fill(l.t.bg)
         .shadow(8.0, 32.0, l.t.shade)
         .child(rows);
@@ -125,7 +125,7 @@ pub fn line(key: &str, l: &Look) -> El {
         .px(12.0)
         .gap(12.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.hov)
         .shrink_by(0.0)
 }

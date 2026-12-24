@@ -118,7 +118,7 @@ pub fn view(app: &App, l: &Look) -> El {
         } else {
             crate::compose::sentence(s(v, "why"))
         };
-        return c.child(say("auto-says", why, theme::ROW, l.t.mut_));
+        return c.child(say("auto-says", why, theme::row(), l.t.mut_));
     };
     let why = reason(v);
     let about = facts(v, &why);
@@ -126,12 +126,12 @@ pub fn view(app: &App, l: &Look) -> El {
     let lines = [why, about].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". ");
     let mark = logo(p);
     let mut c = c
-        .child(text("For this it would run").font(theme::SMALL_B).color(l.t.mut_))
-        .child(row().w_full().gap(8.0).center_y().child(ic(mark.0, 16.0, mark.1)).child(text(name(p)).font(theme::ROW_B).color(l.t.ink)))
-        .child(say("auto-why", lines, theme::ROW, l.t.mut_));
+        .child(text("For this it would run").font(theme::small_b()).color(l.t.mut_))
+        .child(row().w_full().gap(8.0).center_y().child(ic(mark.0, 16.0, mark.1)).child(text(name(p)).font(theme::row_b()).color(l.t.ink)))
+        .child(say("auto-why", lines, theme::row(), l.t.mut_));
     let list = others(v);
     if !list.is_empty() {
-        c = c.child(text("Or run").font(theme::SMALL_B).color(l.t.mut_).mt(8.0));
+        c = c.child(text("Or run").font(theme::small_b()).color(l.t.mut_).mt(8.0));
     }
     for (x, best) in list {
         let m = logo(x);
@@ -149,11 +149,11 @@ pub fn view(app: &App, l: &Look) -> El {
                 .mx(-8.0)
                 .gap(8.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.hov)
                 .child(ic(m.0, 16.0, m.1))
-                .child(text(name(x)).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
-                .child(text(odds).font(theme::SMALL).color(l.t.mut_).nowrap())
+                .child(text(name(x)).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+                .child(text(odds).font(theme::small()).color(l.t.mut_).nowrap())
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| {
                     s.auto_shown = true;
                     s.run_on(

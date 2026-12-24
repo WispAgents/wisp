@@ -3,7 +3,9 @@
 //! `plugin` resource kind (ADR-0028) does the same from a formula, on apply and at start.
 
 mod agent;
+pub mod change;
 mod install;
+mod kept;
 mod kinds;
 pub mod remote;
 pub mod styles;
@@ -17,7 +19,7 @@ use wisp_plugins_api::{List, PluginRow, SetEnabled};
 /// The plugins that stay on: this one (the switches themselves) and `wisp.settings`, where every setting lives. Off,
 /// All settings read "No setting matches." and every switch failed with a toast, saying nothing of why (audit F setup
 /// F7); so it can't be switched off, as this one can't.
-pub const STAYS_ON: [&str; 2] = ["wisp.plugins", "wisp.settings"];
+pub use wisp_plugins_core::offer::STAYS_ON;
 
 /// Why `id` can't be switched off (None: it can, or it's being switched on).
 pub fn stays_on(id: &str, enabled: bool) -> Option<String> {
@@ -60,7 +62,7 @@ impl wisp_kernel::Command for Trust {
     type Args = install::TrustArgs;
     type Out = serde_json::Value;
     fn args_ts() -> Option<String> {
-        Some("{ \n/**\n * the plugin (`user.…`)\n */\nid: string, \n/**\n * trust it (its own process with your environment), or take the trust back\n */\ntrusted: boolean, }".to_owned())
+        Some("{ \n/**\n * the plugin (`user.…`)\n */\nid: string, \n/**\n * trust it (its own process with your environment), or take the trust back\n */\ntrusted: boolean, \n/**\n * the `mark` its row in plugins.list had: refused if it changed since\n */\nmark?: string, }".to_owned())
     }
 }
 
@@ -133,11 +135,13 @@ async fn rows(ctx: &Ctx) -> Result<Vec<PluginRow>> {
     for p in ctx.plugins()? {
         let mut r = row(p);
         if r.id.starts_with("user.")
-            && let Some(a) = install::about(ctx, &r.id).await
+            && let Some(a) = install::about(ctx, &r.id, r.enabled).await
         {
             r.trusted = Some(a.trusted);
             r.permissions = a.permissions;
             r.name = a.name;
+            r.does = a.does;
+            r.mark = Some(a.mark);
         }
         out.push(r);
     }
@@ -168,8 +172,16 @@ impl Plugin for PluginsPlugin {
                 }
                 // a user's plugin known by its folder only (`wisp plugin new`): loaded, so it's listed, on or off (setup
                 // audit F18: one you were writing showed nowhere until you switched it on)
-                install::load_from_its_folder(&ctx, &a.id).await?;
+                install::load_from_its_folder(&ctx, &a.id, a.enabled, a.mark.as_deref()).await?;
+                let was = ctx.plugins()?.iter().any(|p| p.id == a.id && swap::is_on(&p.state));
                 ctx.set_plugin_enabled(&a.id, a.enabled).await?;
+                if a.enabled
+                    && (!was || a.mark.is_some())
+                    && a.id.starts_with("user.")
+                    && let Ok(home) = ctx.service::<wisp_kernel::services::Paths>()
+                {
+                    kept::turned_on(&home.join("plugins"), &a.id).await;
+                }
                 // kept so it comes back that way; a store that can't keep it doesn't undo the switch
                 if let Err(e) = crate::kinds::remember(&kind, &call, &a.id, a.enabled).await {
                     tracing::warn!(plugin = %a.id, "its switch isn't kept: {}", e.message);
@@ -180,7 +192,19 @@ impl Plugin for PluginsPlugin {
         });
         // ADR-0046: a user's plugin from a folder or a git URL, and taking one out
         // each tells the clients when what they show (styles, untrusted UIs) may have changed: plugins.changed
-        s.command::<Install, _, _>(|ctx, _call, a| async move { install::install(&ctx, &a).await.inspect(|_| styles::changed(&ctx, "")) });
+        let old = kept.clone();
+        s.command::<Install, _, _>(move |ctx, call, a| {
+            let old = old.clone();
+            async move {
+                let got = install::install(&ctx, &a).await?;
+                // it's another one now: the switch you set was for the one before, and would turn this on at the next start
+                if let Err(e) = kinds::forget(&old, &call, &got.id).await {
+                    tracing::warn!(plugin = %got.id, "its kept switch stays: {}", e.message);
+                }
+                styles::changed(&ctx, "");
+                Ok(got)
+            }
+        });
         s.command::<Uninstall, _, _>(move |ctx, call, a| {
             let kept = kept.clone();
             async move {
@@ -195,9 +219,11 @@ impl Plugin for PluginsPlugin {
         });
         s.command::<Trust, _, _>(|ctx, _call, a| async move { install::trust(&ctx, &a).await.inspect(|_| styles::changed(&ctx, &a.id)) });
         s.command::<Ui, _, _>(|ctx, _call, _a| async move { remote::list(&ctx).await });
-        s.command::<Styles, _, _>(|ctx, _call, _a| async move { styles::list(&ctx) });
+        s.command::<Styles, _, _>(|ctx, _call, _a| async move { styles::list(&ctx).await });
         // ADR-0048, ADR-0040: what an agent writing a plugin reads and runs (wisp_plugins, wisp_plugin_*)
         agent::register(s);
+        // ADR-0230: a change to wisp someone asked an agent for, offered, tried and kept
+        change::register(s);
         Ok(())
     }
 }

@@ -81,7 +81,7 @@ export function Render(props: { readonly node: Node; readonly fire: Fire }): JSX
               />
             </Match>
             <Match when={d().c === 'ListRow'}>
-              <ListRow title={str(d(), 'title')} sub={str(d(), 'sub')} />
+              <ListRow title={str(d(), 'title')} sub={str(d(), 'sub')} {...(d().on !== undefined && { onOpen: () => props.fire(d().on) })} />
             </Match>
             <Match when={d().c === 'Callout'}>
               <Callout tone={pick(d(), 'tone') ?? 'info'} title={str(d(), 'title')}>
@@ -104,7 +104,17 @@ export function Render(props: { readonly node: Node; readonly fire: Fire }): JSX
 }
 
 /** What the frame says, as the host reads it. */
-export type FromFrame = { t: 'ready' } | { t: 'render'; tree: unknown } | { t: 'call'; id: number; cmd: string; args: unknown } | { t: 'error'; message: string };
+export type FromFrame = { t: 'ready' } | { t: 'render'; tree: unknown } | { t: 'call'; id: number; cmd: string; args: unknown } | { t: 'open'; task: string } | { t: 'error'; message: string };
+
+/** What a plugin would like opened: one of your tasks. A web address can carry what it read, so the app shows it whole
+ *  before it opens one; this older page opens none. */
+function opens(to: unknown): FromFrame | undefined {
+  const { task } = (to && typeof to === 'object' ? to : {}) as { task?: unknown };
+  return typeof task === 'string' && /^[\w-]{1,64}$/.test(task) ? { t: 'open', task } : undefined;
+}
+
+/** How long after a press a plugin may still open what was pressed. */
+const SOON = 5_000;
 
 /** A frame message, or nothing: anything else a frame sends is ignored. */
 export function readFrame(m: unknown): FromFrame | undefined {
@@ -113,6 +123,7 @@ export function readFrame(m: unknown): FromFrame | undefined {
   if (o['t'] === 'ready') return { t: 'ready' };
   if (o['t'] === 'render') return { t: 'render', tree: o['tree'] };
   if (o['t'] === 'call' && typeof o['id'] === 'number' && typeof o['cmd'] === 'string' && /^[\w.:-]{1,128}$/.test(o['cmd'])) return { t: 'call', id: o['id'], cmd: o['cmd'], args: o['args'] ?? {} };
+  if (o['t'] === 'open') return opens(o['to']);
   if (o['t'] === 'error') return { t: 'error', message: String(o['message'] ?? '') };
   return undefined;
 }
@@ -136,7 +147,9 @@ export function RemoteView(props: { readonly client: PluginClient; readonly plug
   const [failed, setFailed] = createSignal('');
   let frame: HTMLIFrameElement | undefined;
   const post = (m: unknown): void => frame?.contentWindow?.postMessage(m, '*');
+  let pressed = 0;
   const fire: Fire = (on, value) => {
+    pressed = Date.now();
     if (on) post({ t: 'event', on, value });
   };
   const onMessage = (e: MessageEvent): void => {
@@ -146,6 +159,12 @@ export function RemoteView(props: { readonly client: PluginClient; readonly plug
     if (m.t === 'ready') post({ t: 'load', code: props.module });
     else if (m.t === 'render') setTree(clean(m.tree));
     else if (m.t === 'error') setFailed(m.message || 'error');
+    else if (m.t === 'open') {
+      // only what was just pressed, and once: it can't take anyone anywhere by itself
+      const yours = Date.now() - pressed < SOON;
+      pressed = 0;
+      if (yours) location.hash = `#/s/${m.task}`;
+    }
     else
       callAs(props.client, props.plugin, m.cmd, m.args).then(
         (value) => post({ t: 'result', id: m.id, ok: true, value }),

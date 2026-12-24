@@ -10,6 +10,7 @@ pub mod ax;
 pub mod bar;
 pub mod beside;
 pub mod boxes;
+pub mod change;
 pub mod clock;
 pub mod compose;
 pub mod cover;
@@ -124,7 +125,7 @@ pub fn kit(t: &theme::Theme) -> Kit {
 pub fn reading(t: &theme::Theme) -> rune_kit::markdown::MarkdownStyle {
     let h = |size: f32, lh: f32| rune::TextStyle::new(size, 600.0).lh(lh).tracking(-0.2);
     rune_kit::markdown::MarkdownStyle::from_kit(&kit(t))
-        .body_font(theme::BODY)
+        .body_font(theme::body())
         .heading_font(1, h(20.0, 27.0))
         .heading_font(2, h(18.0, 25.0))
         .heading_font(3, h(16.0, 24.0))
@@ -197,6 +198,9 @@ fn look_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> Option<bool> {
 /// Whether Enter is the open sheet's: what had the keyboard under it doesn't, its own other controls do.
 fn enter_sends(s: &App, at: Option<&str>) -> bool {
     let asks = s.sheet.as_ref().is_some_and(|x| x.fields.is_empty());
+    if s.sheet.as_ref().is_some_and(|x| x.theirs.is_some()) {
+        return at == Some("sheet-go");
+    }
     at.is_none_or(|k| k == "sheet-go" || asks && k != "sheet-no" && k != "sheet-also")
 }
 
@@ -251,6 +255,7 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Up if s.card == Some(ui::Card::Adding) => s.move_adding(-1),
             Key::Enter | Key::Tab if s.card == Some(ui::Card::Adding) => s.enter_adding(e.key == Key::Tab),
             Key::Enter if s.sheet.is_some() && (e.mods.cmd || !typing && enter_sends(s, tx.focused())) => s.send_sheet(),
+            Key::Enter if s.sheet.as_ref().is_some_and(|x| x.theirs.is_some()) && tx.focused() != Some("sheet-no") => {}
             _ => return false,
         }
         return true;

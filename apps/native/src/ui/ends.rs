@@ -18,10 +18,10 @@ fn card(key: &str, title: &str, why: &str, l: &Look) -> El {
         .px(16.0)
         .py(12.0)
         .gap(6.0)
-        .radius(12.0)
+        .radius(theme::round(12.0))
         .fill(l.t.up)
-        .child(text(title.to_owned()).font(theme::STRONG).color(l.t.ink).wrap().w_full());
-    if why.is_empty() { c } else { c.child(words("why", why, theme::ROW, l.t.mut_).selectable(true)) }
+        .child(text(title.to_owned()).font(theme::strong()).color(l.t.ink).wrap().w_full());
+    if why.is_empty() { c } else { c.child(words("why", why, theme::row(), l.t.mut_).selectable(true)) }
 }
 
 fn buttons(list: Vec<El>) -> El {
@@ -57,7 +57,7 @@ pub fn halt(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> Option<El
             let list = takers(agent, vendor, &app.agents);
             if list.is_empty() {
                 let none = "No agent on another company's model is here to take it. Settings can add one, or say it another way.";
-                return Some(c.child(words("none", none, theme::ROW, l.t.mut_)));
+                return Some(c.child(words("none", none, theme::row(), l.t.mut_)));
             }
             let each = list.into_iter().enumerate().map(|(i, (a, m))| {
                 let (task, say) = (task.clone(), turn.prompt.clone());
@@ -81,7 +81,7 @@ fn limit(app: &App, id: &str, turn: &Turn, (until, waiting): (i64, bool), extra:
     let mut list = Vec::new();
     let at = crate::clock::said(until, now_ms()).replacen("Today", "today", 1).replacen("Tomorrow", "tomorrow", 1);
     if waiting && until > 0 {
-        return text(format!("It carries on {at}, once the limit starts over")).font(theme::ROW).color(l.t.ink).wrap();
+        return text(format!("It carries on {at}, once the limit starts over")).font(theme::row()).color(l.t.ink).wrap();
     }
     if until > now_ms() {
         let of = id.to_owned();
@@ -129,7 +129,7 @@ pub fn holding(app: &App, id: &str, turn: &Turn, l: &Look) -> Option<El> {
     }
     if h.busy {
         return Some(c.child(
-            row().mt(8.0).gap(8.0).center_y().child(super::ring(12.0, l)).child(text("Setting up").font(theme::ROW).color(l.t.mut_)),
+            row().mt(8.0).gap(8.0).center_y().child(super::ring(12.0, l)).child(text("Setting up").font(theme::row()).color(l.t.mut_)),
         ));
     }
     let go = |key: &str, name: &str, what: &'static str, main: bool| {
@@ -152,11 +152,11 @@ fn program(app: &App, id: &str, i: usize, a: &Asks, l: &Look) -> El {
         .w_full()
         .gap(8.0)
         .center_y()
-        .child(text(a.kind).font(theme::ROW).color(l.t.mut_).nowrap())
-        .child(text(a.name.clone()).font(theme::ROW_B).color(l.t.ink).truncate().shrink());
+        .child(text(a.kind).font(theme::row()).color(l.t.mut_).nowrap())
+        .child(text(a.name.clone()).font(theme::row_b()).color(l.t.ink).truncate().shrink());
     if !a.file.is_empty() {
         let file = a.file.clone();
-        let mut f = text(a.file.clone()).key("file").font(theme::SMALL).color(l.t.mut_).truncate().shrink();
+        let mut f = text(a.file.clone()).key("file").font(theme::small()).color(l.t.mut_).truncate().shrink();
         if app.is_here(id) {
             f = f.role("button").focusable(true).help("Read it here").on_press(move |s: &mut App| s.edit_file(&file, 0));
         }
@@ -204,13 +204,13 @@ pub fn foot(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     cost.extend(e.plan.first().map(|(w, x)| format!("{} of your {w}", pct(*x))));
     cost.extend(e.inside.clone());
     if let Some((word, why)) = e.over {
-        r = r.child(text(word).key("over").font(theme::SMALL).color(l.t.ask).ml(8.0).nowrap().help(why));
+        r = r.child(text(word).key("over").font(theme::small()).color(l.t.ask).ml(8.0).nowrap().help(why));
     }
     if !cost.is_empty() {
         r = r.child(
             text(cost.join(", "))
                 .key("cost")
-                .font(theme::SMALL)
+                .font(theme::small())
                 .color(l.t.mut_)
                 .ml(8.0)
                 .truncate()
@@ -231,7 +231,7 @@ fn el_button(key: &str, i: &'static rune::Icon, tip: &str, on: bool, l: &Look) -
         .focusable(true)
         .size(side, side)
         .center()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.hov)
         .help(tip.to_owned())
         .child(ic(i, 16.0, if on { l.t.ink } else { l.t.mut_ }))
@@ -244,7 +244,7 @@ pub fn went_on(app: &App, turn: &Turn, l: &Look) -> Option<El> {
     let now = app.named(&turn.by.agent, "").0;
     let was = if m.is_empty() { was } else { format!("{was}, {m}") };
     let got = if *short { "a summary of what came before" } else { "everything that came before" };
-    Some(words("went-on", format!("{now} took over from {was}, with {got}."), theme::SMALL, l.t.mut_).mt(8.0))
+    Some(words("went-on", format!("{now} took over from {was}, with {got}."), theme::small(), l.t.mut_).mt(8.0))
 }
 
 /// One quiet line before an answer: its agent isn't the one that gave the last.
@@ -257,7 +257,7 @@ pub fn since(app: &App, id: &str, turn: &Turn, l: &Look) -> Option<El> {
         .find(|t| t.by.agent == turn.by.agent && t.ends.account == turn.ends.account && !t.ends.cli.version.is_empty())?;
     let says = moved(&before.ends.cli, &turn.ends.cli, &app.named(&turn.by.agent, "").0)?;
     Some(
-        words("since", says, theme::SMALL, l.t.mut_)
+        words("since", says, theme::small(), l.t.mut_)
             .mt(8.0)
             .help("If this answer reads differently, that may be why. A change on its maker's side doesn't show here."),
     )

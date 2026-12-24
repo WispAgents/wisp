@@ -25,6 +25,7 @@ pub fn path_of(page: &Page) -> String {
         Page::Saved(p, t) => format!("{}/{}", id("repo", p), safe(t)),
         Page::Stuff => "/stuff".to_owned(),
         Page::App(a) => id("stuff", a),
+        Page::Piece(p) => id("plugin", p),
         Page::Settings(p) => format!("/settings/{}", word(*p)),
     }
 }
@@ -59,6 +60,7 @@ pub fn page_of(url: &str) -> Option<Page> {
         ("settled", None, _) => Page::Settled,
         ("stuff", None, _) => Page::Stuff,
         ("stuff", Some(Some(id)), None) => Page::App(id),
+        ("plugin", Some(Some(id)), None) => Page::Piece(id),
         ("versus", Some(Some(g)), None) => Page::Versus(g),
         ("run", Some(Some(t)), Some(Some(r))) => Page::Trace(t, r),
         ("repo", Some(Some(p)), None) => Page::Repo(p),
@@ -171,6 +173,7 @@ impl App {
             Page::Settled => "Settled".to_owned(),
             Page::Repo(_) | Page::Saved(..) => "History".to_owned(),
             Page::Stuff | Page::App(_) => "My Stuff".to_owned(),
+            Page::Piece(id) => self.pieces_in("shell.side").find(|u| s(u, "id") == id).map_or("wisp", |u| s(u, "title")).to_owned(),
             Page::Settings(_) => "Settings".to_owned(),
         };
         if name.is_empty() { "wisp".to_owned() } else { format!("{name} \u{b7} wisp") }
@@ -296,6 +299,7 @@ mod tests {
             Page::Saved("/Users/me/my app".to_owned(), id()),
             Page::Stuff,
             Page::App(id()),
+            Page::Piece(id()),
         ];
         all.extend(PARTS.iter().flat_map(|g| g.iter()).map(|p| Page::Settings(p.0)));
         for p in all {

@@ -244,7 +244,10 @@ impl App {
         });
         let new = !self.starts()
             && matches!(crate::launch::start_of(&text, now_ms(), false), crate::launch::Start::Draft(_) | crate::launch::Start::After(..));
-        let sent = if new {
+        let sent = if self.for_wisp(&text).is_some() {
+            let a = self.as_change(&text);
+            self.go_new(&text, a, &files)
+        } else if new {
             // begun from a task's box: where that task works, with its agent
             let p = self.run_of(&key);
             let a = json!({ "agent": p.agent, "model": p.model, "mode": p.mode, "cwd": self.task(&key).map_or("", |t| s(t, "cwd")), "attachments": files });

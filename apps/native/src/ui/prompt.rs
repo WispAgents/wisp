@@ -36,6 +36,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         (None, ..) => match &app.page {
             Page::Crew => "Give the crew a job. @ picks who",
             Page::Member(m) => return for_member(app, m, over, l),
+            Page::New if app.change.asking => "Say what wisp should look like or do",
             Page::New => "Say it in your own words",
             _ => "What should get done?",
         },
@@ -92,6 +93,8 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     // where it's done stands over the box: a task's own page names its project, and its computer when that's another one
     let at = row().key("where").w_full().px(8.0).pb(4.0).gap(4.0).center_y();
     let at = match id {
+        // a change to wisp has no project and no computer to pick: one press and it's a plain task again
+        None if app.change.asking => Some(at.child(changing(l))),
         None => {
             let p = if app.pick.project.is_empty() { "No project".to_owned() } else { project };
             let i = if app.place == Place::Here { &icons::PC } else { &icons::CLOUD };
@@ -164,8 +167,8 @@ fn on_way(app: &App, l: &Look) -> Vec<El> {
 
 fn going(i: usize, how: &'static str, said: &str, l: &Look) -> El {
     let line = row().key(format!("on-way-{i}")).w_full().h(40.0).px(16.0).gap(8.0).center_y().child(super::ring(13.0, l));
-    line.child(text(how).font(theme::ROW_B).color(l.t.ink).shrink_by(0.0))
-        .child(text(said.to_owned()).font(theme::ROW).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
+    line.child(text(how).font(theme::row_b()).color(l.t.ink).shrink_by(0.0))
+        .child(text(said.to_owned()).font(theme::row()).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
 }
 
 /// A mark with no name beside it.
@@ -208,14 +211,14 @@ fn field(app: &App, hint: &str, crowded: bool, l: &Look) -> Option<El> {
                 .absolute(0.0, 0.0)
                 .w_full()
                 .inert()
-                .child(text(d.text.clone()).font(theme::BODY).color(l.t.ink.alpha(0.0)).nowrap())
-                .child(text(left).font(theme::BODY).color(l.t.mut_).nowrap().truncate().shrink())
+                .child(text(d.text.clone()).font(theme::body()).color(l.t.ink.alpha(0.0)).nowrap())
+                .child(text(left).font(theme::body()).color(l.t.mut_).nowrap().truncate().shrink())
         });
         super::tall(
             "prompt-box",
             most(crowded, l),
             el().w_full().children(rest).child(
-                text_input(d, theme::BODY)
+                text_input(d, theme::body())
                     .key("prompt")
                     .spellcheck(app.spells)
                     .label(hint.clone())
@@ -253,7 +256,7 @@ fn voice(app: &App, l: &Look) -> Option<El> {
         return None;
     }
     let t = &l.t;
-    let say = |w: String| text(w).font(theme::SMALL).color(t.mut_).nowrap();
+    let say = |w: String| text(w).font(theme::small()).color(t.mut_).nowrap();
     let press = |i: &'static Icon, name: &str| icon_button("mic", i, name, l).on_press(App::dictate);
     let r = row().key("voice").gap(8.0).center_y().shrink_by(0.0);
     Some(match app.listening().map(|v| (&v.phase, v)) {
@@ -305,10 +308,10 @@ fn steers(app: &App, id: &str, l: &Look) -> El {
             .h(l.tall(28.0))
             .px(8.0)
             .center_y()
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .fill(if on { l.t.hov } else { rune::Color::TRANSPARENT })
             .hover_fill(l.t.hov)
-            .child(text(name).font(if on { theme::ROW_B } else { theme::ROW }).color(if on { l.t.ink } else { l.t.mut_ }).nowrap())
+            .child(text(name).font(if on { theme::row_b() } else { theme::row() }).color(if on { l.t.ink } else { l.t.mut_ }).nowrap())
             .on_press(move |s: &mut App, tx: &mut rune::Tx| {
                 s.queued.insert(id.clone(), q);
                 tx.focus("prompt", false);
@@ -327,7 +330,7 @@ fn steers(app: &App, id: &str, l: &Look) -> El {
 fn send_button(stop: bool, empty: bool, l: &Look) -> El {
     let t = &l.t;
     let own = t.send.unwrap_or((t.main, t.on_main));
-    let look = el().size(32.0, 32.0).radius(16.0).center().fill(if empty && !stop { t.line } else { own.0 }).child(ic(
+    let look = el().size(32.0, 32.0).radius(theme::round(16.0)).center().fill(if empty && !stop { t.line } else { own.0 }).child(ic(
         if stop { &icons::STOP } else { &icons::UP },
         16.0,
         if empty && !stop { t.mut_ } else { own.1 },
@@ -377,6 +380,27 @@ pub fn dock(l: &Look) -> El {
     col().w_full().max_w(l.col + 48.0).px(if l.phone { 12.0 } else { 24.0 }).pb(if l.phone { 8.0 + l.bottom } else { 16.0 })
 }
 
+/// The box asks for a change to wisp: said over it, and one press away from a plain task.
+fn changing(l: &Look) -> El {
+    let t = &l.t;
+    row()
+        .key("changing")
+        .role("button")
+        .label("Change wisp. Start a plain task instead")
+        .help("Start a plain task instead")
+        .focusable(true)
+        .h(l.tall(28.0))
+        .px(8.0)
+        .gap(8.0)
+        .center_y()
+        .radius(theme::round(8.0))
+        .hover_fill(l.t.hov)
+        .child(ic(&icons::SPARK, 14.0, t.mut_))
+        .child(text("Change wisp").font(theme::small()).color(t.mut_).nowrap())
+        .child(ic(&icons::X, 12.0, t.mut_))
+        .on_press(|s: &mut App| s.change.asking = false)
+}
+
 /// The box itself: what you type, what goes with it, and the bar.
 fn inside(app: &App, field: Option<El>, bar: El, l: &Look) -> El {
     let t = &l.t;
@@ -387,7 +411,7 @@ fn inside(app: &App, field: Option<El>, bar: El, l: &Look) -> El {
         .pb(8.0)
         .px(8.0)
         .gap(4.0)
-        .radius(16.0)
+        .radius(theme::round(16.0))
         .fill(t.up)
         .border(1.0, t.line)
         .shadow(6.0, 24.0, t.shade)
@@ -411,14 +435,14 @@ pub fn small(app: &App, id: &str, l: &Look) -> El {
         .pl(16.0)
         .pr(8.0)
         .py(8.0)
-        .radius(12.0)
+        .radius(theme::round(12.0))
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .child(
             super::tall(
                 "side-in",
                 160.0,
-                text_input(d, theme::BODY)
+                text_input(d, theme::body())
                     .key("side-prompt")
                     .spellcheck(app.spells)
                     .label("Ask or say something")
@@ -452,7 +476,7 @@ fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
     let Some(field) = field(app, &hint, !over.is_empty(), l) else { return el() };
     let (agent, model) = app.named(s(m, "agent"), s(m, "model"));
     let fixed = |i: (&'static Icon, rune::Color), w: String| {
-        row().h(32.0).px(8.0).gap(8.0).center_y().child(ic(i.0, 16.0, i.1)).child(text(w).font(theme::ROW).color(l.t.mut_).truncate())
+        row().h(32.0).px(8.0).gap(8.0).center_y().child(ic(i.0, 16.0, i.1)).child(text(w).font(theme::row()).color(l.t.mut_).truncate())
     };
     let logo = crate::logos::of(s(m, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
     let bar = row()
@@ -484,7 +508,9 @@ fn part(key: &str, i: &'static Icon, name: &str, what: El, off: impl Fn(&mut App
         .gap(8.0)
         .center_y()
         .child(ic(i, 16.0, l.t.mut_))
-        .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink_by(0.0).max_w(if l.phone { 120.0 } else { 260.0 }).truncate())
+        .child(
+            text(name.to_owned()).font(theme::row_b()).color(l.t.ink).shrink_by(0.0).max_w(if l.phone { 120.0 } else { 260.0 }).truncate(),
+        )
         .child(what.grow(1.0).min_w(0.0))
         .child(
             icon_button(&format!("off-{key}"), &icons::X, &format!("Remove: {name}"), l)
@@ -509,10 +535,10 @@ fn files(app: &App, l: &Look) -> Option<El> {
                 .pr(4.0)
                 .gap(8.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .fill(t.hov)
                 .child(mark)
-                .child(text(f.name.clone()).font(theme::SMALL).color(t.ink).max_w(220.0).truncate())
+                .child(text(f.name.clone()).font(theme::small()).color(t.ink).max_w(220.0).truncate())
                 .child(
                     el().key("off")
                         .role("button")
@@ -540,7 +566,7 @@ pub fn with_it(app: &App, l: &Look) -> Vec<El> {
                 .role("button")
                 .focusable(true)
                 .help("Change it")
-                .font(theme::ROW)
+                .font(theme::row())
                 .color(t.ink)
                 .truncate()
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.back_to_comment(&c2, tx));
@@ -557,7 +583,7 @@ pub fn with_it(app: &App, l: &Look) -> Vec<El> {
             .key("goal-edit")
             .role("button")
             .focusable(true)
-            .font(theme::ROW)
+            .font(theme::row())
             .color(t.ink)
             .truncate()
             .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Goal, tx));
@@ -569,7 +595,7 @@ pub fn with_it(app: &App, l: &Look) -> Vec<El> {
         for h in &team {
             let name = super::team::title(app, h);
             let name = if h.count > 1 { format!("{name} ×{}", h.count) } else { name };
-            let name = text(name).font(theme::ROW).color(t.mut_).truncate();
+            let name = text(name).font(theme::row()).color(t.mut_).truncate();
             r = r.child(row().gap(6.0).center_y().child(super::team::mark(app, h, l)).child(name));
         }
         let r = r.on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Team, tx));
@@ -579,12 +605,12 @@ pub fn with_it(app: &App, l: &Look) -> Vec<El> {
         v.push(part("also", &icons::WIDE, "Also asks", faces(app, &app.extra.also, l), |s| s.extra.also.clear(), l));
     }
     if app.extra.way.differs() && app.starts() {
-        let what = text(app.extra.way.said()).font(theme::ROW).color(t.mut_).truncate();
+        let what = text(app.extra.way.said()).font(theme::row()).color(t.mut_).truncate();
         v.push(part("way", &icons::AGAIN, "Runs twice, the second", what, |s| s.extra.way = crate::launch::Way::default(), l));
     }
     if !app.extra.dirs.is_empty() && app.starts() {
         let names: Vec<&str> = app.extra.dirs.iter().map(|p| p.rsplit('/').next().unwrap_or(p)).collect();
-        let what = text(names.join(", ")).font(theme::ROW).color(t.mut_).truncate();
+        let what = text(names.join(", ")).font(theme::row()).color(t.mut_).truncate();
         v.push(part("dirs", &icons::FOLDER, "Works in these too", what, |s| s.extra.dirs.clear(), l));
     }
     if let Some(at) = app.extra.when.and_then(|b| crate::clock::back_at(b, crate::state::now_ms())) {
@@ -593,13 +619,13 @@ pub fn with_it(app: &App, l: &Look) -> Vec<El> {
             "when",
             &icons::CLOCK,
             "Sends",
-            text(crate::compose::lower(&said)).font(theme::ROW).color(t.mut_),
+            text(crate::compose::lower(&said)).font(theme::row()).color(t.mut_),
             |s| s.extra.when = None,
             l,
         ));
     }
     if let Some(f) = app.extra.file.as_ref().filter(|_| app.starts()) {
-        let what = text("goes with it").font(theme::ROW).color(l.t.mut_);
+        let what = text("goes with it").font(theme::row()).color(l.t.mut_);
         v.push(part("formula", &icons::FILE, &f.name, what, |s| s.extra.file = None, l));
     }
     if app.extra.in_place && app.starts() {
@@ -616,7 +642,8 @@ fn faces(app: &App, l: &[(String, String)], look: &Look) -> El {
         let (agent, model) = app.named(a, m);
         let logo = crate::logos::of(a, t).unwrap_or((&icons::CREW, t.mut_));
         let name = if model.is_empty() || model == "Default" { agent } else { model };
-        r = r.child(row().gap(6.0).center_y().child(ic(logo.0, 16.0, logo.1)).child(text(name).font(theme::ROW).color(t.mut_).truncate()));
+        r = r
+            .child(row().gap(6.0).center_y().child(ic(logo.0, 16.0, logo.1)).child(text(name).font(theme::row()).color(t.mut_).truncate()));
     }
     r
 }
@@ -648,13 +675,13 @@ fn picker(key: &'static str, i: (&'static Icon, rune::Color), label: String, nam
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .shrink()
         .min_w(0.0)
         .hover_fill(l.t.hov)
         .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(ic(i.0, 16.0, i.1)))
         .on_press(move |s: &mut App, tx: &mut rune::Tx| s.open_pop(pop, tx));
-    if named { r.child(text(label).font(theme::ROW).color(l.t.mut_).truncate()) } else { r.w(44.0).justify_center() }
+    if named { r.child(text(label).font(theme::row()).color(l.t.mut_).truncate()) } else { r.w(44.0).justify_center() }
 }
 
 /// As it stands in the line over the box: that line is the lower one.
@@ -674,9 +701,9 @@ pub fn effort_name(e: &str) -> String {
 
 #[must_use]
 pub fn option(key: &str, name: &str, says: Option<&str>, picked: bool, l: &Look) -> El {
-    let mut w = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::ROW).color(l.t.ink).truncate());
+    let mut w = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::row()).color(l.t.ink).truncate());
     if let Some(x) = says {
-        w = w.child(text(x.to_owned()).font(theme::SMALL).color(l.t.mut_).truncate());
+        w = w.child(text(x.to_owned()).font(theme::small()).color(l.t.mut_).truncate());
     }
     let mut r = row()
         .key(key.to_owned())
@@ -688,7 +715,7 @@ pub fn option(key: &str, name: &str, says: Option<&str>, picked: bool, l: &Look)
         .py(if l.phone { 12.0 } else { 8.0 })
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.hov)
         .child(w);
     if picked {

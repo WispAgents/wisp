@@ -32,7 +32,7 @@ pub fn large(app: &App, l: &Look) -> Option<El> {
     let film = fit(app, url, name, (wide, tall), None, &dark, move |s: &mut App| {
         s.visit = Some(out.clone());
     });
-    let title = text(name.to_owned()).font(theme::ROW_B).color(dark.t.ink).truncate();
+    let title = text(name.to_owned()).font(theme::row_b()).color(dark.t.ink).truncate();
     let c = el()
         .key("watching")
         .role("dialog")
@@ -142,7 +142,7 @@ fn foot(url: &str, p: Option<&rune::Player>, w: f32, open: Option<El>, l: &Look)
         .gap(8.0)
         .center_y()
         .child(track)
-        .child(text(clock).font(theme::SMALL.features("'tnum' 1")).color(l.t.mut_).nowrap().shrink_by(0.0))
+        .child(text(clock).font(theme::small().features("'tnum' 1")).color(l.t.mut_).nowrap().shrink_by(0.0))
         .children(sound)
         .children(open)
 }

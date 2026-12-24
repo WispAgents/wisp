@@ -17,7 +17,7 @@ pub fn view(app: &App, part: Part, l: &Look) -> El {
     let q = app.setting_q.text.trim().to_lowercase();
     let body = if q.is_empty() { one_part(app, part, l) } else { found(app, &q, l) };
     let title = if q.is_empty() { name_of(part) } else { "Settings" };
-    let inner = col().w_full().child(words("line", title, theme::TITLE, l.t.ink).mb(6.0)).children(body);
+    let inner = col().w_full().child(words("line", title, theme::title(), l.t.ink).mb(6.0)).children(body);
     let pad = if snug(l) { 16.0 } else { 24.0 };
     let page = col().key(format!("part-{title}")).grow(1.0).min_w(0.0).h_full().scroll(rune::ScrollSpec::default()).child(
         row()
@@ -49,7 +49,7 @@ fn chooser(part: Part, l: &Look) -> El {
                 .role("tab")
                 .checked(on)
                 .focusable(true)
-                .font(if on { theme::ROW_B } else { theme::ROW })
+                .font(if on { theme::row_b() } else { theme::row() })
                 .color(if on { l.t.ink } else { l.t.mut_ })
                 .px(8.0)
                 .py(if l.finger { 12.0 } else { 8.0 })
@@ -72,13 +72,13 @@ fn index(app: &App, part: Part, l: &Look) -> El {
             .px(12.0)
             .gap(8.0)
             .center_y()
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .fill(l.t.up)
             .mb(8.0)
             .shrink_by(0.0)
             .child(ic(&icons::SEARCH, 16.0, l.t.mut_))
             .child(
-                text_input(&app.setting_q, theme::ROW)
+                text_input(&app.setting_q, theme::row())
                     .single_line()
                     .key("setting-q")
                     .py(2.0)
@@ -104,11 +104,13 @@ fn index(app: &App, part: Part, l: &Look) -> El {
                 .h(l.tall(32.0))
                 .px(12.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.up)
                 .gap(8.0)
                 .child(ic(mark(p), 16.0, if on { l.t.ink } else { l.t.mut_ }))
-                .child(text(*name).font(if on { theme::ROW_B } else { theme::ROW }).color(if on { l.t.ink } else { l.t.mut_ }).truncate());
+                .child(
+                    text(*name).font(if on { theme::row_b() } else { theme::row() }).color(if on { l.t.ink } else { l.t.mut_ }).truncate(),
+                );
             if on {
                 r = r.fill(l.t.up);
             }
@@ -188,7 +190,7 @@ fn found(app: &App, q: &str, l: &Look) -> Vec<El> {
     for (p, r) in rows {
         if at != Some(p) {
             at = Some(p);
-            out.push(text(name_of(p)).font(theme::SMALL_B).color(l.t.mut_).mt(24.0).mb(2.0));
+            out.push(text(name_of(p)).font(theme::small_b()).color(l.t.mut_).mt(24.0).mb(2.0));
         }
         out.push(r);
     }
@@ -253,9 +255,9 @@ fn one_part(app: &App, part: Part, l: &Look) -> Vec<El> {
 /// A name, what it does under it, and what changes it at the end.
 #[must_use]
 pub fn setting(key: &str, name: &str, says: &str, control: El, l: &Look) -> El {
-    let mut words = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).wrap().w_full());
+    let mut words = col().grow(1.0).min_w(0.0).child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).wrap().w_full());
     if !says.is_empty() {
-        words = words.child(text(says.to_owned()).font(theme::ROW).color(l.t.mut_).wrap().w_full());
+        words = words.child(text(says.to_owned()).font(theme::row()).color(l.t.mut_).wrap().w_full());
     }
     row().key(format!("row-{key}")).w_full().min_h(56.0).py(8.0).gap(24.0).center_y().child(words).child(control.shrink_by(0.0))
 }
@@ -268,7 +270,7 @@ pub fn segments(key: &str, list: &[(String, String)], now: &str, l: &Look, pick:
     if l.phone && wide as f32 > l.width * 0.45 {
         return chooses(key, list.to_vec(), now, l, pick);
     }
-    let mut r = row().key(format!("set-{key}")).role("radiogroup").padding(2.0).radius(8.0).fill(l.t.up);
+    let mut r = row().key(format!("set-{key}")).role("radiogroup").padding(2.0).radius(theme::round(8.0)).fill(l.t.up);
     for (v, name) in list {
         let (on, v2, pick) = (*v == now, v.clone(), pick.clone());
         let mut b = el()
@@ -280,8 +282,8 @@ pub fn segments(key: &str, list: &[(String, String)], now: &str, l: &Look, pick:
             .h(if l.finger { 40.0 } else { 28.0 })
             .px(12.0)
             .center()
-            .radius(8.0)
-            .child(text(name.clone()).font(theme::SMALL_B).color(if on { l.t.ink } else { l.t.mut_ }).nowrap());
+            .radius(theme::round(8.0))
+            .child(text(name.clone()).font(theme::small_b()).color(if on { l.t.ink } else { l.t.mut_ }).nowrap());
         if on {
             b = b.fill(if l.t.dark { l.t.line } else { l.t.bg });
         }
@@ -305,11 +307,11 @@ pub fn chooses(key: &str, list: Vec<(String, String)>, now: &str, l: &Look, pick
         .pr(8.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .fill(l.t.up)
         .hover_fill(l.t.hov)
         .max_w(260.0)
-        .child(text(shown).font(theme::ROW).color(l.t.ink).truncate().shrink().min_w(0.0))
+        .child(text(shown).font(theme::row()).color(l.t.ink).truncate().shrink().min_w(0.0))
         .child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(std::f32::consts::FRAC_PI_2))
         .on_press(move |_: &mut App, tx: &mut rune::Tx| {
             let mut m = rune::PopupMenu::new();
@@ -354,13 +356,13 @@ fn one(app: &App, x: &Value, l: &Look) -> El {
                 if long { chooses(&key, list, now, l, set) } else { segments(&key, &list, now, l, set) }
             }
         }
-        _ if d.get("secret") == Some(&Value::Bool(true)) => text("Kept secret").font(theme::ROW).color(l.t.mut_),
+        _ if d.get("secret") == Some(&Value::Bool(true)) => text("Kept secret").font(theme::row()).color(l.t.mut_),
         "json" => text(if now.as_array().is_some_and(|a| !a.is_empty()) || now.as_object().is_some_and(|o| !o.is_empty()) {
             "Set"
         } else {
             "None"
         })
-        .font(theme::ROW)
+        .font(theme::row())
         .color(l.t.mut_),
         _ => typed(app, &key, &name, now, ty != "string", l),
     };
@@ -392,12 +394,12 @@ fn typed(app: &App, key: &str, name: &str, now: &Value, number: bool, l: &Look) 
             .h(l.tall(32.0))
             .px(12.0)
             .center_y()
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .fill(l.t.up)
             .hover_fill(l.t.hov)
             .child(
                 text(if none { empty(key).to_owned() } else { shown })
-                    .font(theme::ROW)
+                    .font(theme::row())
                     .color(if none { l.t.mut_ } else { l.t.ink })
                     .truncate(),
             )
@@ -412,8 +414,8 @@ fn typed(app: &App, key: &str, name: &str, now: &Value, number: bool, l: &Look) 
         .gap(6.0)
         .center_y()
         .child(
-            el().w(190.0).h(l.tall(32.0)).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
-                text_input(e, theme::ROW)
+            el().w(190.0).h(l.tall(32.0)).px(12.0).center_y().radius(theme::round(8.0)).fill(l.t.up).child(
+                text_input(e, theme::row())
                     .single_line()
                     .key(format!("in-{key}"))
                     .label(name.to_owned())
@@ -433,7 +435,7 @@ pub fn switch(key: &str, name: &str, on: bool, l: &Look) -> El {
         .h(24.0)
         .px(4.0)
         .center_y()
-        .radius(12.0)
+        .radius(theme::round(12.0))
         .fill(if on { l.t.fin } else { l.t.line })
         .child(el().w(if on { 16.0 } else { 0.0 }))
         .child(el().size(18.0, 18.0).radius(9.0).fill(if on { l.t.bg } else { l.t.mut_ }));
@@ -446,6 +448,6 @@ pub fn switch(key: &str, name: &str, on: bool, l: &Look) -> El {
         .focusable(true)
         .h(l.tall(24.0))
         .center_y()
-        .radius(12.0)
+        .radius(theme::round(12.0))
         .child(look)
 }

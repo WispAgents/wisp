@@ -164,7 +164,8 @@
     "Button": "a click (no value)",
     "Input": "each edit (its text)",
     "Switch": "a flip (true or false)",
-    "Select": "a pick (the item's value)"
+    "Select": "a pick (the item's value)",
+    "ListRow": "a press (no value); without `on` it isn't pressable"
   },
   "limits": {
     "text": 10000,
@@ -177,7 +178,8 @@
   "api": [
     "render",
     "call",
-    "on"
+    "on",
+    "open"
   ],
   "places": {
     "shell.settings": {
@@ -185,16 +187,16 @@
       "drawn": true
     },
     "shell.side": {
-      "words": "a side view",
-      "drawn": false
+      "words": "a page of its own, with a row in the sidebar",
+      "drawn": true
     },
     "shell.block": {
       "words": "a block renderer",
       "drawn": false
     },
     "shell.toolbar": {
-      "words": "a toolbar button",
-      "drawn": false
+      "words": "a button at the top of a task, which opens a card",
+      "drawn": true
     }
   }
 }

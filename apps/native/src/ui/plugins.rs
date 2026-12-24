@@ -15,27 +15,6 @@ use crate::state::App;
 use crate::theme;
 
 const AGAIN: [&str; 1] = ["plugins"];
-const IDEAS: [&str; 3] = [
-    "When a task finishes with failing tests, send it back once to fix them",
-    "Codex tasks always run the linter before they report",
-    "A \"deploy\" block agents can use to show where they deployed",
-];
-
-/// What a permission lets a plugin do, in words.
-fn may(p: &str) -> String {
-    let (ns, rest) = p.split_once(':').unwrap_or((p, ""));
-    let (verb, args) = rest.split_once('{').map_or((rest, ""), |(v, a)| (v, a.trim_end_matches('}')));
-    let what = args.split(',').find_map(|x| x.split_once(':')).map_or(args, |x| x.1).trim();
-    let any = |x: &str, all: &str| if x.is_empty() || x == "*" { all.to_owned() } else { x.to_owned() };
-    match ns {
-        "proc" => format!("run {} on this computer", any(what, "any program")),
-        "net" => format!("reach {}", any(what, "any address")),
-        "fs" if verb == "write" => format!("change files in {}", any(what, "any folder")),
-        "fs" => format!("read files in {}", any(what, "any folder")),
-        _ if matches!(verb, "read" | "list" | "get") => format!("read your {ns}"),
-        _ => format!("{verb} {ns}"),
-    }
-}
 
 /// "wisp.grid-client" as "Grid client".
 fn called(p: &Value) -> String {
@@ -59,19 +38,8 @@ impl App {
     }
 
     pub fn cast_plugin(&mut self, ask: &str) {
-        let prompt = [
-            &format!("Make a wisp plugin that does this: {ask}"),
-            "",
-            "Write it as a user plugin, not a change to wisp or to this repo: run `wisp plugin new <short-name>` (it makes ~/.wisp/plugins/<short-name>/wisp-plugin.json), build what is asked there, then `wisp plugin install ~/.wisp/plugins/<short-name>`.",
-            "It installs off. End by saying what it asks for, and that it is switched on in Settings, Plugins.",
-        ]
-        .join("\n");
-        let mut a =
-            json!({ "prompt": prompt, "title": ask.chars().take(60).collect::<String>(), "ext": { "wisp.plugins": { "kind": "cast" } } });
-        if !self.pick.agent.is_empty() {
-            a["agent"] = json!(self.pick.agent);
-        }
-        self.act("runtime.create", a, "Its agent is writing it. It comes in off", &[]);
+        let a = self.as_change(ask);
+        self.act("runtime.create", a, "Its agent is on it. You try it before it's kept", &[]);
     }
 }
 
@@ -90,26 +58,26 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         .mt(12.0)
         .padding(12.0)
         .gap(8.0)
-        .radius(12.0)
+        .radius(theme::round(12.0))
         .fill(l.t.up)
         .child(super::tall(
             "cast-box",
             160.0,
-            text_input(e, theme::BODY)
+            text_input(e, theme::body())
                 .wrap()
                 .min_h(44.0)
                 .key("cast-in")
-                .label("What should wisp do?")
-                .placeholder("What should wisp do that it doesn't? An agent writes it as a plugin", l.t.mut_)
+                .label("What should change?")
+                .placeholder("Say what wisp should look like or do. An agent makes it, and you try it first", l.t.mut_)
                 .color(l.t.ink)
                 .w_full()
                 .on_edit(|s: &mut App| s.typing.entry("cast".to_owned()).or_insert_with(|| rune::TextEdit::new("")))
                 .on_submit(|s: &mut App, _: &mut rune::Tx| s.cast()),
         ))
-        .child(row().w_full().justify_end().child(button("cast-go", "Write it", some, l).on_press(App::cast)));
+        .child(row().w_full().justify_end().child(button("cast-go", "Change wisp", some, l).on_press(App::cast)));
     let mut out = vec![ask];
     if !some {
-        out.push(col().key("ideas").w_full().mt(6.0).children(IDEAS.iter().enumerate().map(|(i, x)| {
+        out.push(col().key("ideas").w_full().mt(6.0).children(crate::change::IDEAS.iter().enumerate().map(|(i, x)| {
             act(&format!("idea-{i}"), x, l).ml(4.0).self_start().max_w(700.0).truncate().on_press(move |s: &mut App| {
                 s.typing.insert("cast".to_owned(), rune::TextEdit::new(*x));
             })
@@ -162,9 +130,14 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
 }
 
 fn toggle(p: &Value, l: &Look) -> El {
-    let (id, on) = (s(p, "id").to_owned(), p.get("enabled") == Some(&Value::Bool(true)));
-    switch(&format!("plug-{id}"), &called(p), on, l)
-        .on_press(move |s: &mut App| s.act("plugins.setEnabled", json!({ "id": id, "enabled": !on }), "", &AGAIN))
+    let on = p.get("enabled") == Some(&Value::Bool(true));
+    let mut args = json!({ "id": s(p, "id"), "enabled": !on });
+    // the one its row says, or none
+    if let Some(m) = p.get("mark").filter(|_| !on) {
+        args["mark"] = m.clone();
+    }
+    switch(&format!("plug-{}", s(p, "id")), &called(p), on, l)
+        .on_press(move |s: &mut App| s.act("plugins.setEnabled", args.clone(), "", &AGAIN))
 }
 
 /// What's wrong with it. One that's off has a reason too, which its switch says already.
@@ -180,30 +153,30 @@ fn builtin(p: &Value, l: &Look) -> El {
 fn yours(p: &Value, l: &Look) -> El {
     let (id, name) = (s(p, "id").to_owned(), called(p));
     let trusted = p.get("trusted") == Some(&Value::Bool(true));
-    let list: Vec<String> =
-        p.get("permissions").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(may).collect();
-    let asks = if list.is_empty() { "It asks for nothing beyond showing itself".to_owned() } else { format!("It may {}", list.join(", ")) };
+    // the words its card had
+    let list: Vec<&str> = p.get("does").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+    let asks = if list.is_empty() { "It does nothing yet".to_owned() } else { list.join(". ") };
     let says = if trusted { "Trusted: it runs with your files, keys and network".to_owned() } else { asks };
     let why = why(p);
     let (a, b, n, n2) = (id.clone(), id.clone(), name.clone(), name.clone());
+    let mark = p.get("mark").cloned();
     let trust = act("trust", if trusted { "Take trust back" } else { "Trust it" }, l).on_press(move |s: &mut App| {
         let id = a.clone();
         if trusted {
             return s.act("plugins.trust", json!({ "id": id, "trusted": false }), "It runs fenced in again", &AGAIN);
         }
         let note = "It then runs as a program of its own: it can read and change your files, use your keys and reach the network. Only trust one whose code you know.";
-        s.sure(&format!("Trust {n}?"), note, "Trust it", move |s| s.act("plugins.trust", json!({ "id": id, "trusted": true }), "Trusted", &AGAIN));
+        let mut args = json!({ "id": id, "trusted": true });
+        if let Some(m) = &mark {
+            args["mark"] = m.clone();
+        }
+        s.sure(&format!("Trust {n}?"), note, "Trust it", move |s| s.act("plugins.trust", args.clone(), "Trusted", &AGAIN));
     });
     let off = icon_button("rm", &icons::X, &format!("Remove {name}"), l).on_press(move |s: &mut App| {
         let id = b.clone();
-        s.sure(
-            &format!("Remove {n2}?"),
-            "What it changed goes back to how wisp was. Its own folder stays where it is.",
-            "Remove",
-            move |s| {
-                s.act("plugins.uninstall", json!({ "id": id }), "Removed", &AGAIN);
-            },
-        );
+        s.sure(&format!("Remove {n2}?"), "What it changed goes back to how wisp was. Its folder in wisp is deleted.", "Remove", move |s| {
+            s.act("plugins.uninstall", json!({ "id": id }), "Removed", &AGAIN);
+        });
     });
     let c = col().key(format!("of-{id}")).w_full().child(line(
         &id,
@@ -213,7 +186,7 @@ fn yours(p: &Value, l: &Look) -> El {
         vec![trust, toggle(p, l), off],
         l,
     ));
-    if why.is_empty() { c } else { c.child(words("why", why.to_owned(), theme::ROW, l.t.bad).selectable(true).pb(8.0)) }
+    if why.is_empty() { c } else { c.child(words("why", why.to_owned(), theme::row(), l.t.bad).selectable(true).pb(8.0)) }
 }
 
 pub fn sends(app: &App, l: &Look) -> El {
@@ -241,22 +214,4 @@ pub fn sends(app: &App, l: &Look) -> El {
         ));
     }
     part("What wisp sends", Vec::new(), rows, l)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::may;
-
-    #[test]
-    fn a_permission_is_said_in_words() {
-        let is = [
-            ("proc:exec{bin:gh}", "run gh on this computer"),
-            ("net:connect", "reach any address"),
-            ("fs:write{path:~/notes}", "change files in ~/notes"),
-            ("runtime:read", "read your runtime"),
-        ];
-        for (p, w) in is {
-            assert_eq!(may(p), w);
-        }
-    }
 }

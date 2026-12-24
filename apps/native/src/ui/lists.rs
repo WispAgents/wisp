@@ -19,8 +19,8 @@ pub const SETTLED: usize = 200;
 pub fn page(key: &str, title: &str, sub: &str, rows: Vec<El>, l: &Look) -> El {
     let c = col()
         .w_full()
-        .child(words("line", title, theme::TITLE, l.t.ink))
-        .child(words("sub", sub, theme::BODY, l.t.mut_).mt(4.0).mb(16.0))
+        .child(words("line", title, theme::title(), l.t.ink))
+        .child(words("sub", sub, theme::body(), l.t.mut_).mt(4.0).mb(16.0))
         .children(rows);
     col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column(key, c, l))
 }
@@ -35,7 +35,7 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
         .mx(-12.0)
         .gap(12.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_group()
         .hover_fill(l.t.up)
         .child(
@@ -46,8 +46,8 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
                 .focusable(true)
                 .grow(1.0)
                 .min_w(0.0)
-                .child(text(title.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate())
-                .child(text(under.to_owned()).font(theme::ROW).color(l.t.mut_).truncate())
+                .child(text(title.to_owned()).font(theme::row_b()).color(l.t.ink).truncate())
+                .child(text(under.to_owned()).font(theme::row()).color(l.t.mut_).truncate())
                 .on_press(move |s: &mut App| s.go(Page::Task(go.clone()))),
         );
     let back = super::desk::act(&format!("back-{id}"), back, l).on_press(move |s: &mut App| s.bring_back(&b));
@@ -269,13 +269,13 @@ pub fn soon_line(x: Soon, l: &Look) -> El {
         .key("open")
         .grow(1.0)
         .min_w(0.0)
-        .child(text(x.title).font(theme::ROW_B).color(l.t.ink).truncate())
-        .child(text(x.under).font(theme::ROW).color(l.t.mut_).truncate());
+        .child(text(x.title).font(theme::row_b()).color(l.t.ink).truncate())
+        .child(text(x.under).font(theme::row()).color(l.t.mut_).truncate());
     let time = x.at.map_or_else(String::new, |at| if at > now_ms() { said(at, now_ms()) } else { "In a moment".to_owned() });
     // side by side they'd cut each other short
     let under = l.width < 360.0;
     if under && !time.is_empty() {
-        words = words.child(text(time.clone()).font(theme::ROW).color(l.t.mut_).truncate());
+        words = words.child(text(time.clone()).font(theme::row()).color(l.t.mut_).truncate());
     }
     if let Some(to) = x.to {
         words = words.role("button").label(heard).focusable(true).on_press(move |s: &mut App| s.go(to.clone()));
@@ -287,10 +287,10 @@ pub fn soon_line(x: Soon, l: &Look) -> El {
         .mx(-12.0)
         .gap(12.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
         .child(words)
-        .children((!under).then(|| text(time).font(theme::ROW).color(l.t.mut_).shrink_by(0.0)));
+        .children((!under).then(|| text(time).font(theme::row()).color(l.t.mut_).shrink_by(0.0)));
     if let Some((task, words)) = x.own {
         let (key, timed) = (x.key, x.at.is_some());
         r = r.child(

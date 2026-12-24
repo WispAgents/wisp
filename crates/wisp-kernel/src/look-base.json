@@ -1,0 +1,5 @@
+{
+  "$comment": "The app's own colours, light and dark, under the names a look calls them by (ADR-0230). A look says only what it changes; what it doesn't say is read here, by the check that its words can be read. apps/native/src/theme.rs holds the same (a test there compares them).",
+  "light": { "background": "#ffffff", "sidebar": "#f7f7f6", "raised": "#f3f3f2", "hover": "#ececea", "line": "#e6e6e4", "text": "#1b1b1b", "quiet": "#666666", "accent": "#1b1b1b", "onAccent": "#ffffff", "working": "#2f5bea", "good": "#147a4e", "bad": "#bd3a2c", "waiting": "#8f5400" },
+  "dark": { "background": "#111111", "sidebar": "#0c0c0c", "raised": "#1b1b1b", "hover": "#1e1e1e", "line": "#262626", "text": "#ededed", "quiet": "#a0a0a0", "accent": "#ededed", "onAccent": "#111111", "working": "#7d9bff", "good": "#5fc99a", "bad": "#f08a80", "waiting": "#f0b35a" }
+}
