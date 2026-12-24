@@ -22,17 +22,24 @@ pub fn wide(app: &App, room: f32) -> bool {
     // on a phone it always is
     app.narrow.get() && app.panel.tab.is_some()
         || app.panel.wide && matches!(app.panel.tab, Some(Tab::Review | Tab::Preview))
-        || app.panel.tab.is_some() && room < if app.panel.tab == Some(Tab::Activity) { super::activity::WIDE + 360.0 } else { BOTH }
+        || app.panel.tab.is_some() && room < BOTH
+}
+
+/// What the panel and Activity take of the task's page: that much isn't there for the conversation.
+pub fn taken(app: &App, room: f32, l: &Look) -> f32 {
+    if l.phone {
+        return 0.0;
+    }
+    let panel = if app.panel.tab.is_none() || wide(app, room) { 0.0 } else { width(app, room) };
+    panel + super::activity::takes(app, room - panel)
 }
 
 pub fn width(app: &App, room: f32) -> f32 {
     if wide(app, room) {
         return room;
     }
-    if app.panel.tab == Some(Tab::Activity) {
-        return super::activity::WIDE;
-    }
-    let most = (room - 360.0).max(LEAST);
+    // Activity stands in the conversation's part: the panel leaves room for both
+    let most = (room - 360.0 - if app.panel.activity { super::activity::LEAST } else { 0.0 }).max(LEAST);
     // one width for every tab: going from one to another moves nothing
     app.panel.w.unwrap_or((room * 0.48).min(760.0)).clamp(LEAST, most)
 }
@@ -137,7 +144,7 @@ fn gap(l: &Look) -> f32 {
 /// What the open tab can do, and the way out.
 fn tools(app: &App, tab: Tab, room: f32, l: &Look) -> El {
     let wide = wide(app, room);
-    let mut tools = row().gap(if l.phone { 0.0 } else { 4.0 }).center_y().shrink_by(0.0);
+    let mut tools = row().gap(if l.phone { 2.0 } else { 4.0 }).center_y().shrink_by(0.0);
     if tab == Tab::App
         && let Some(it) = app.thing(&app.panel.app).filter(|x| super::stuff::waits(x))
     {
@@ -172,14 +179,6 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
         .pr(if l.phone { 4.0 } else { 12.0 + l.trail })
         .gap(gap(l))
         .center_y();
-    if tab == Tab::Activity {
-        // a list of its own: what's in it opens the others
-        let bar = bar.child(text("Activity").font(theme::row_b()).color(l.t.ink).grow(1.0));
-        let bar = bar.child(icon_button("panel-close", &icons::X, "Close Activity", l).on_press(|s: &mut App| s.show(None)));
-        let page = row().key("panel").w(w).h_full().shrink_by(0.0);
-        let page = if wide { page } else { page.child(el().w(1.0).h_full().fill(l.t.line)) };
-        return page.child(col().grow(1.0).min_w(0.0).h_full().child(bar).child(super::activity::view(app, id, w, l)));
-    }
     let least = if l.finger { 44.0 } else { 36.0 };
     // the way out, a file to open, the whole page; an app that waits for your word has a button for it
     let mut kept = least;
@@ -195,7 +194,6 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
     let has = w - edge - 12.0 - if l.phone { 0.0 } else { l.trail } - kept - gap(l);
     bar = bar.children(tabs(app, id, tab, has, l)).child(el().grow(1.0)).child(tools(app, tab, room, l));
     let body = match tab {
-        Tab::Activity => el(),
         Tab::Review if app.panel.file.is_some() => app.panel.file.as_ref().map_or_else(el, |f| super::file::view(app, f, l)),
         Tab::Review => super::review::view(app, id, l),
         Tab::Preview => super::preview::view(app, l),

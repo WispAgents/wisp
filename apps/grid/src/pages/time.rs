@@ -62,6 +62,14 @@ pub fn iso_day(t: Option<i64>) -> String {
     }
 }
 
+/// `24 Dec 2026`, the UTC day.
+pub(super) fn day(t: i64) -> String {
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let (y, m, d, ..) = civil(t);
+    let month = usize::try_from(m - 1).ok().and_then(|m| MONTHS.get(m)).unwrap_or(&"");
+    format!("{d} {month} {y}")
+}
+
 /// Epoch ms to (year, month, day, hour, minute, second) in UTC (Howard Hinnant's `days_from_civil`,
 /// inverted).
 #[allow(clippy::many_single_char_names)] // the algorithm's own names

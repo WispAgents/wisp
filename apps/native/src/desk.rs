@@ -34,9 +34,23 @@ pub enum Kind {
     Number,
     /// one of these: what it sends, and its name
     Pick(Vec<(String, String)>),
+    /// an agent, its model and how hard it thinks, from the prompt box's own list: `claude|opus|high`
+    Run(crate::goes::Runs),
+    /// what it may do, from the same; with a name for none, none is a choice
+    Mode(String),
+    /// a computer by its id, from the same
+    Place(crate::goes::Places),
     Switch,
     /// one per line, sent as a list
     List,
+}
+
+impl Kind {
+    /// It's filled in by typing.
+    #[must_use]
+    pub const fn is_typed(&self) -> bool {
+        !matches!(self, Self::Switch | Self::Pick(_) | Self::Run(_) | Self::Mode(_) | Self::Place(_))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -253,7 +267,7 @@ impl Sheet {
                     _ => return Err(format!("{} has to be a number", f.name)),
                 },
                 Kind::List => json!(t.lines().map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>()),
-                Kind::Secret | Kind::Line | Kind::Address | Kind::Area | Kind::Pick(_) => json!(t),
+                _ => json!(t),
             };
             put(&mut out, &f.id, v);
         }
@@ -461,6 +475,7 @@ impl App {
 
     pub fn shut_sheet(&mut self) {
         let Some(sheet) = self.sheet.take() else { return };
+        self.pop = None;
         self.back_to_words();
         if let Some(no) = &sheet.no {
             return no(self);
@@ -480,7 +495,7 @@ impl App {
 
     pub fn open_sheet(&mut self, mut s: Sheet, tx: &mut rune::Tx) {
         s.was = Some(s.typed());
-        let first = s.fields.iter().find(|f| !matches!(f.kind, Kind::Switch | Kind::Pick(_))).map(|f| f.id.clone());
+        let first = s.fields.iter().find(|f| f.kind.is_typed()).map(|f| f.id.clone());
         self.sheet = Some(s);
         if let Some(id) = first {
             tx.focus_when_shown(format!("f-{id}"), true);

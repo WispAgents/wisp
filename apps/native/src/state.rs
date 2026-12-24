@@ -120,7 +120,7 @@ pub enum Pop {
     Ships,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Agent {
     pub id: String,
     pub name: String,
@@ -472,6 +472,8 @@ pub struct App {
     /// its project was set, by you or from your last task
     pub picked: bool,
     pub pop: Option<Pop>,
+    /// what that list picks for
+    pub pop_for: crate::goes::Goes,
     /// what's typed to find something in it
     pub pop_q: TextEdit,
     /// the agent whose models it shows
@@ -668,6 +670,11 @@ impl App {
         self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(kept, "cleans").clone_into(&mut self.cleans);
         self.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        self.panel.activity = kept.pointer("/activity/0") == Some(&Value::Bool(true)) && !crate::pocket::is();
+        #[allow(clippy::cast_possible_truncation)] // a width in points
+        let list = kept.pointer("/activity/1").and_then(Value::as_f64).map(|w| w as f32);
+        self.panel.list = list;
+        self.pics.shapes = kept.get("shapes").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.page_asks = kept.get("pageAsks").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
         self.nav.w = kept.get("side").and_then(Value::as_i64);
@@ -849,6 +856,7 @@ impl App {
             pick_kept: false,
             picked: false,
             pop: None,
+            pop_for: crate::goes::Goes::Box,
             drafts: BTreeMap::from([(String::new(), TextEdit::new(""))]),
             files: BTreeMap::new(),
             files_made: 0,

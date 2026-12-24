@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use wisp_view::model::s;
 
 use crate::desk::{Kind, Sheet, field};
+use crate::goes::{Runs, run_from, run_text};
 use crate::link::{For, Then};
 use crate::state::{Agent, App, now_ms};
 
@@ -680,23 +681,14 @@ impl App {
             self.say("There's no other agent here yet. Settings can add one.".to_owned());
             return;
         };
-        let now = to.map_or_else(|| first.id.clone(), |x| x.0.to_owned());
+        let now = to.map_or_else(|| run_text(&first.id, "", ""), |x| run_text(x.0, x.1, ""));
         for a in &list {
             self.read(&format!("hand:{}", a.id), "runtime.handoffPreview", json!({ "id": id, "agent": a.id }));
         }
         let name = self.named(&from, "").0;
         let of = id.to_owned();
         let mut sheet = Sheet::new(&format!("Hand it on from {name}"), "Hand it on", move |s, v| s.hand(&of, &v))
-            .with(field("agent", "To", Kind::Pick(list.iter().map(|a| (a.id.clone(), a.name.clone())).collect())).is(&now));
-        for a in list.iter().filter(|a| a.models.len() > 1) {
-            let mut f = field(&format!("on.{}", a.id), "Model", Kind::Pick(a.models.clone())).when("agent", &[&a.id]);
-            if let Some((who, m)) = to
-                && who == a.id
-            {
-                f = f.is(m);
-            }
-            sheet = sheet.with(f);
-        }
+            .with(field("run", "To", Kind::Run(Runs { not: from.clone(), ..Runs::default() })).is(&now));
         sheet = sheet
             .with(
                 field(
@@ -710,15 +702,15 @@ impl App {
                 .is("summary"),
             )
             .with(field("text", "What it should do next", Kind::Area).hint(GO_ON).is(say.unwrap_or_default()))
-            .says(|s, v| carried(s.got(&format!("hand:{}", self::s(v, "agent"))), self::s(v, "handoff") == "full"));
+            .says(|s, v| carried(s.got(&format!("hand:{}", run_from(self::s(v, "run")).agent)), self::s(v, "handoff") == "full"));
         self.open_sheet(sheet, tx);
     }
 
     fn hand(&mut self, id: &str, v: &Value) {
-        let agent = s(v, "agent").to_owned();
-        let mut run = json!({ "agent": agent });
-        if let Some(m) = v.pointer(&format!("/on/{agent}")).and_then(Value::as_str).filter(|m| !m.is_empty()) {
-            run["model"] = json!(m);
+        let p = run_from(s(v, "run"));
+        let mut run = json!({ "agent": p.agent });
+        for (k, x) in [("model", &p.model), ("effort", &p.effort)].into_iter().filter(|x| !x.1.is_empty()) {
+            run[k] = json!(x);
         }
         let text = if s(v, "text").is_empty() { GO_ON } else { s(v, "text") };
         let args = json!({ "id": id, "text": text, "run": run, "handoff": s(v, "handoff") });

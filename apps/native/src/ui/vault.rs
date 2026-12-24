@@ -112,6 +112,7 @@ pub fn pick(app: &App, l: &Look) -> El {
                     .center_y()
                     .radius(theme::round(8.0))
                     .fill(if i == p.at { l.t.up } else { rune::Color::TRANSPARENT })
+                    .my(1.0)
                     .hover_fill(l.t.hov)
                     .child(text(x.name).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
                     .child(text(x.says).font(theme::small()).color(l.t.mut_).nowrap());

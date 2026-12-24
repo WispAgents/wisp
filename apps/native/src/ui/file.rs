@@ -145,6 +145,7 @@ pub fn finder(app: &App, l: &Look) -> El {
                 .center_y()
                 .radius(theme::round(8.0))
                 .fill(if i == app.hit { l.t.up } else { rune::Color::TRANSPARENT })
+                .my(1.0)
                 .hover_fill(l.t.hov)
                 .child(text(name).font(theme::row()).color(l.t.ink).nowrap())
                 .child(also.font(theme::small()).color(l.t.mut_).grow(1.0).min_w(0.0))

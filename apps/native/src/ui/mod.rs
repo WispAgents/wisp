@@ -342,7 +342,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     } else {
         base = base.children(remarks::writer(app, &look));
     }
-    if let Some(p) = app.pop {
+    if let Some(p) = app.pop.filter(|_| app.field_for().is_none()) {
         base = base.child(over("pop-over").child(scrim(App::close_pop)).child(picker::view(app, p, &look)));
     } else if let Some(x) = &app.suggest {
         base = base.child(picker::offered(x, &look));
@@ -537,6 +537,7 @@ fn docked(app: &App, l: &Look) -> bool {
     let Page::Task(id) = &app.page else { return false };
     app.task(id).is_some_and(|t| !crate::term::in_terminal(t))
         && !(app.panel.tab.is_some() && (l.phone || panel::wide(app, l.width - l.side)))
+        && !(l.phone && app.panel.activity)
 }
 
 /// Over the box on a phone's open task, the newest nearest to it. Everywhere else at the top, off what you read.

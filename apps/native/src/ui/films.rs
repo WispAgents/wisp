@@ -57,7 +57,8 @@ pub fn large(app: &App, l: &Look) -> Option<El> {
                 .pt(l.top + 12.0)
                 .justify_end()
                 .child(icon_button("watched-away", &icons::X, "Close", &dark).on_press(away)),
-        );
+        )
+        .children(super::pics::steps(app, l.top + super::BAR, l));
     Some(c)
 }
 
