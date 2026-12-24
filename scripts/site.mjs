@@ -521,6 +521,7 @@ ${up ? body.replace('<header class="pg-head">', `<header class="pg-head"><nav cl
     </ul></div>
     <div><h2>Learn</h2><ul>
       <li><a href="/docs/">Docs</a></li>
+      <li><a href="/agents-as-code.html">Agents as code</a></li>
       <li><a href="/docs/guides/">Guides</a></li>
       <li><a href="/docs/reference/cli/">CLI reference</a></li>
       <li><a href="/docs/integrations/your-agent/">Integrations</a></li>
@@ -1012,7 +1013,7 @@ function agentsIndex() {
 
 // ---------- pages from markdown ----------
 
-function mdPage({ path: p, file, title, description, h1, lede = '', base = `${REPO}/blob/main/docs/` }) {
+function mdPage({ path: p, file, title, description, h1, lede = '', base = `${REPO}/blob/main/docs/`, type, schema }) {
   const src = readText(file);
   const html = markdown(src.replace(/^# .+\n/m, ''), base);
   const toc = [...html.matchAll(/<h2 id="([^"]+)">(.*?)<\/h2>/g)].map(([, id, t]) => `<li><a href="#${id}">${t}</a></li>`).join('');
@@ -1020,6 +1021,8 @@ function mdPage({ path: p, file, title, description, h1, lede = '', base = `${RE
     path: p,
     title,
     description,
+    type,
+    schema,
     crumbs: [[h1, p]],
     body: `
 <div class="wrap">
@@ -1121,6 +1124,28 @@ addEventListener('hashchange', openRelease); openRelease();
   });
 }
 
+/** What "agents as code" means, for someone who searched for it (docs/agents-as-code.md). */
+const AS_CODE = {
+  path: '/agents-as-code.html',
+  file: 'docs/agents-as-code.md',
+  description: 'Agents as code means defining AI agents in version-controlled files you can review, plan and roll back. What it means, a working example, and how to start.',
+};
+function agentsAsCodePage() {
+  const url = `${SITE}${AS_CODE.path}`;
+  const org = { '@type': 'Organization', name: 'Wisp Agents', url: `${SITE}/` };
+  return mdPage({
+    path: AS_CODE.path,
+    file: path.join(ROOT, AS_CODE.file),
+    title: 'Agents as code: what it means, with examples',
+    description: AS_CODE.description,
+    h1: 'Agents as code',
+    lede: '<p class="lede">Define your AI agents in files, review them like code, and roll them back when they go wrong.</p>',
+    base: `${SITE}/`,
+    type: 'article',
+    schema: [{ '@type': 'Article', headline: 'Agents as code: what it means, with examples', description: AS_CODE.description, url, mainEntityOfPage: url, image: `${SITE}/assets/og.png`, dateModified: lastmod([AS_CODE.file]), author: org, publisher: org }],
+  });
+}
+
 function notFoundPage() {
   return page({
     path: '/404.html',
@@ -1180,6 +1205,7 @@ Install: \`npm install -g wisp-agents\` (Node.js 18+), \`brew install --cask wis
 ## Pages
 
 - [Home](${SITE}/): what Wisp Agents is, Declare · Run · Track
+- [Agents as code](${SITE}${AS_CODE.path}): what it means, a working example, and how to start
 - [Get the app](${SITE}/app.html): desktop downloads, the iPhone and Android apps
 - [Wisp Agents Cloud](${SITE}/cloud.html): your own instance on a server; self-hosted Grids
 - [Agents](${SITE}/agents/): how Wisp Agents runs each coding agent
@@ -1220,6 +1246,7 @@ export function build(out = DOCS) {
     { path: '/', file: 'index.html', html: landing(field), sources: ['scripts/site.mjs', 'scripts/site-home.mjs', 'scripts/site-demo.json', 'docs/site.css', 'docs/field.css', 'docs/assets/field'], priority: '1.0' },
     { path: '/app.html', file: 'app.html', html: appPage(), sources: ['scripts/site.mjs'], priority: '0.9' },
     { path: '/cloud.html', file: 'cloud.html', html: cloudPage(), sources: ['scripts/site.mjs'], priority: '0.8' },
+    { path: AS_CODE.path, file: 'agents-as-code.html', html: agentsAsCodePage(), sources: [AS_CODE.file], priority: '0.9' },
     { path: '/agents/', file: 'agents/index.html', html: agentsIndex(), sources: ['scripts/site.mjs'], priority: '0.8' },
     ...AGENTS.map((a) => ({ path: `/agents/${a.slug}.html`, file: `agents/${a.slug}.html`, html: agentPage(a), sources: ['scripts/site.mjs', `plugins/${a.id}`], priority: '0.8' })),
     { path: '/agents/acp.html', file: 'agents/acp.html', html: acpPage(), sources: ['scripts/site.mjs', 'plugins/acp'], priority: '0.8' },
