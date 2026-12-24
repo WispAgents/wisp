@@ -391,7 +391,7 @@ pub(super) fn cx(app: &App) -> InputCx {
     }
 }
 
-/// The task's one line: its title, where it works, whose it is; at the right what it changed and how to stop it.
+/// The task's one line: its title, where it works, whose it is; at the right its state and what it changed.
 fn header(app: &App, session: &Value, w: usize) -> Line<'static> {
     let th = &app.th;
     let title = s(session, "title");
@@ -416,9 +416,6 @@ fn header(app: &App, session: &Value, w: usize) -> Line<'static> {
     if a + d > 0 {
         right.push(Span::styled(format!("   +{a}"), Style::default().fg(th.add)));
         right.push(Span::styled(format!(" −{d}"), Style::default().fg(th.del)));
-    }
-    if app.running() {
-        right.extend([Span::styled("   s ", th.faint()), Span::styled("Stop", th.text())]);
     }
     Line::from(split(left, right, w))
 }

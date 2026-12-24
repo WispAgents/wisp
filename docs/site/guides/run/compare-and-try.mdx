@@ -25,9 +25,9 @@ Every run gets its own task and its own worktree, so the runs never touch each o
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
 <TabItem label="Phone app">
-1. Tap the compose button at the top right (iPhone) or **New task** (Android), and write the task.
-2. Tap **⋯** (More options), then **Compare with another agent…**. A second harness joins the one you picked.
-3. Start it. One task per harness starts, grouped in the list under **Compare**.
+1. Tap **☰** at the top left → **New task**, and write the task.
+2. Tap **+**, then **Ask several agents**, and tick the others that should do the same job.
+3. Send it. One task per agent starts, each in its own copy of the project.
 </TabItem>
 <TabItem label="TUI">
 Start the runs from the CLI (next tab). Each run is a task in the TUI's list, and opens like any other task.
@@ -57,9 +57,9 @@ Same harness, same model, same ask. Run B changes one thing:
 <Shot name="harness-picker" alt="The agent picker open over New task: Claude Code and Codex, Claude Code's models, and the thinking level" />
 </TabItem>
 <TabItem label="Phone app">
-1. In New task, tap **⋯** (More options), then **Compare with another agent…**.
-2. Pick the **same** harness for the second run. Its picker then shows **What's different**.
-3. Pick what run B changes (**Subagents** or **Skills**) and start it.
+1. In New task, tap **+**, then **Try it two ways**.
+2. Pick what the second run changes (**Its helpers run on** or **Skills**), then **Done**.
+3. Send it.
 </TabItem>
 <TabItem label="TUI">
 Start the pair from the CLI (next tab). Both runs show in the TUI's list.
@@ -83,8 +83,8 @@ what differed ("used 30% fewer tokens and took 2 min less than A"). One run each
 too.
 </TabItem>
 <TabItem label="Phone app">
-Open any run, then **⋯** (iPhone) or **⋮** (Android) in its top bar → **Show › Compare runs**. You get the same
-numbers per run, and the line that says what differed.
+Open any run. A line there names the other runs: tap **Compare**. You get the same numbers per run, and the line that
+says what differed.
 </TabItem>
 <TabItem label="TUI">
 Open each run with **Enter** and press **d** for its changes.
@@ -108,7 +108,7 @@ Press **Keep this one** on the run you want, then **Keep it**. The others are ar
 are deleted. Ship the kept one when you're ready.
 </TabItem>
 <TabItem label="Phone app">
-In Compare, tap **Keep this** under the run you want, then **Keep this one**. Wisp Agents opens the kept run.
+In Compare, tap **Keep this one** on the run you want, then **Keep it**.
 </TabItem>
 <TabItem label="TUI">
 Open the run you want. For a *Try it two ways* pair, send:

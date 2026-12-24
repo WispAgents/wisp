@@ -23,22 +23,23 @@ From the site: [trywisp.dev/app.html#phone](https://trywisp.dev/app.html#phone).
   it too. On the iPhone, install TestFlight from the App Store, open the link,
   tap *Accept*, then *Install*. If the link isn't ready yet, you're kept on the list and get it by email when it is.
 
-## What the app will do
+<a id="what-the-app-will-do"></a>
 
-The app is built for each phone: Material design on Android, Apple's look on iPhone. Every Wisp Agents feature is in it.
+## What the app does
 
-- **Your computers, anywhere.** On your computer, open **Settings** → **Computers** → **Your phone** → **Show the code**. On the phone,
-  tap **Add computer** → **Scan from your computer** and point it at the QR code. The **Wisp Grid** way (the
-  default) signs the phone in to your Grid account with that one scan: no password, no browser. Your cloud Wisp Agents
-  and every computer you put on the Grid show up. If the computer isn't on a Grid yet, the pane asks you to sign
-  in first. The **Tailscale** and **Same Wi-Fi** ways add the computer over SSH instead, with its host key pinned
-  by the QR code. You can also sign in on the phone with **Continue with GitHub** or **Continue with Google**.
-- **Tasks:** start one, follow it live, answer its questions, and read the report.
-- **Swipe a task:** right to **Mark done**, left to **Save for later**. Each swipe also has a button. Swipe the
-  task's header to go to the next or previous task.
-- **Crew as stories:** a row of faces at the top of Tasks. A ring shows who is working, who has a new report and
-  who is waiting on you. Tap a face to see their story, and reply to it.
-- **Notifications** that let you answer or approve without opening the app.
+It is the desktop app, sized for your hand: the same pages, the same menus, drawn by the phone itself with no web page
+inside. **☰** at the top left has **New task**, **Search**, **Crew**, **Automations**, **My Stuff**, your tasks and, at the
+bottom, **Settings**.
+
+- **Your computers, anywhere.** Sign in with **Continue with GitHub** or **Continue with Google**: your cloud Wisp Agents and
+  every computer you put on the Grid show up. Or on your computer open **Settings** → **Computers** → **Your phone** →
+  **Show the code**, tap **Scan a code** on the phone, and point it at the QR code: no password, no browser. **Connect to a
+  computer over SSH** reaches one that isn't on a Grid.
+- **Tasks:** start one, follow it live, answer its questions, review its changes and open its pull request.
+- **Photos, the camera, files and dictation** go into a prompt from the **+** menu and beside the send button. On Android,
+  share text, links, pictures or a PDF from any app into a new task.
+- **Back** on Android, or a swipe from the left edge on an iPhone, closes what's open, then goes to the page you came from.
+- **Notifications** when a task finishes or needs you.
 
 ## Until then: Wisp Agents in your phone's browser
 
@@ -58,10 +59,9 @@ In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same windo
 <Shot name="settings-machines" alt="Settings → Computers: this computer's memory, processor and disk, what is using it, and when automations wait" />
 </TabItem>
 <TabItem label="Phone app">
-This is switched on at the computer itself (see the Desktop app tab). Then, on the computer, open **Machines** →
-**Add to your phone**, and in the phone app tap **Add computer** → **Scan from your computer**. One scan signs the
-phone in to the same account, and the computer shows in the list. Or sign in to Wisp Agents Cloud on the phone with GitHub
-or Google.
+This is switched on at the computer itself (see the Desktop app tab). Then, on the computer, open **Settings** →
+**Computers** → **Your phone** → **Show the code**, and on the phone tap **Scan a code**. One scan signs the phone in to
+the same account, and the computer shows in the list.
 </TabItem>
 <TabItem label="TUI">
 Send `/grid-client computer --on`.
@@ -94,7 +94,7 @@ Open **Settings** → **Messages**, press **Set up** beside ntfy or Telegram and
 **Send a test**.
 </TabItem>
 <TabItem label="Phone app">
-Tap the person button at the top of **Tasks** → **Settings** → **Phone**, and set it up the same way.
+Tap **☰** at the top left → **Settings** → **Messages**, and set it up the same way.
 </TabItem>
 <TabItem label="TUI">
 Send `/channels setup ntfy --enabled --notify asks,finished`, then `/channels test`.
