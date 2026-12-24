@@ -172,10 +172,15 @@ impl Runtime {
             .iter()
             .enumerate()
             .map(|(ord, h)| -> BoxFuture<'_, AgentStatus> {
-                let sys = ProcSys::probing(self.proc.clone(), self.probes.clone(), fresh_for(&h.info().id));
+                let fresh = fresh_for(&h.info().id);
+                let sys = ProcSys::probing(self.proc.clone(), self.probes.clone(), fresh);
                 let (h, adjust) = (h.clone(), adjust.clone());
                 Box::pin(async move {
-                    let found = h.detect(&sys).await;
+                    // side by side: a CLI that hangs costs its one time limit, not two
+                    let (mut found, out) = futures::join!(h.detect(&sys), self.signed_out(&h, &sys, fresh));
+                    if found.available && found.signed_in.is_none() && out {
+                        found.signed_in = Some(false);
+                    }
                     let checking = found.checking;
                     let mut status = status_of(h.as_ref(), found);
                     adjust(&mut status);
@@ -188,6 +193,16 @@ impl Runtime {
             })
             .collect();
         futures::stream::iter(detects).buffered(DETECTS_AT_ONCE).collect().await
+    }
+
+    /// A turn on `h` would fail signed out, as whoever knows its logins says (`runtime.signedOut`).
+    async fn signed_out(&self, h: &Arc<dyn Harness>, sys: &ProcSys, fresh: bool) -> bool {
+        for p in self.host.signed_out() {
+            if p.signed_out(h.clone(), fresh).await {
+                return !h.login_optional(sys).await;
+            }
+        }
+        false
     }
 
     /// The round's first write: every harness's row, `checking` unless this process settled it and it isn't asked

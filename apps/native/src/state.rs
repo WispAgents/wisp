@@ -1149,6 +1149,7 @@ impl App {
             self.link.cmd("settings.list", json!({}), For::Settings);
             self.ask_declared("project");
             self.follow(crate::boxes::TOPIC, "launches");
+            self.follow(crate::desk::HARNESSES, "agents");
             self.follow("plugin:wisp.telemetry:state", "ratings");
             self.follow("machines", "computers");
             self.follow("plugin:wisp.update:state", "update");

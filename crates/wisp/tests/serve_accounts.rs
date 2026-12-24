@@ -22,6 +22,40 @@ async fn until(what: &str, mut f: impl AsyncFnMut() -> Option<Value>) -> Value {
     }
 }
 
+/// Outside users on a grid box moved a task to an agent that had never signed in (2026-12-24): nothing said so before the
+/// turn failed. `runtime.agents`, which every picker reads, says it as soon as it's asked; a sign-in from wisp clears it;
+/// a codex on a provider of its own needs no login and is never shown signed out.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_nobody_signed_in_to_is_signed_out_in_every_picker_before_a_turn_fails() {
+    let dir = temp("serve-signed-out");
+    let home = dir.join("codex-home");
+    std::fs::create_dir_all(&home).unwrap();
+    let (serve, port) = start_with(&dir, &[]);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    let codex = async || {
+        let all = api.cmd("runtime.agents", json!({})).await;
+        all.as_array().unwrap().iter().find(|a| a["id"] == "codex").cloned().unwrap()
+    };
+    let out = codex().await;
+    assert_eq!((&out["available"], &out["signedIn"]), (&json!(true), &json!(false)), "{out}");
+
+    // its own provider: no login is asked for
+    std::fs::write(home.join("config.toml"), "model_provider = \"ollama\"\n").unwrap();
+    assert_ne!(codex().await["signedIn"], false);
+    std::fs::remove_file(home.join("config.toml")).unwrap();
+    assert_eq!(codex().await["signedIn"], false);
+
+    api.cmd("accounts.login.start", json!({ "agent": "codex" })).await;
+    until("the sign-in finishes", async || {
+        let v = api.cmd("accounts.login", json!({ "agent": "codex" })).await;
+        (v["state"] == "done").then_some(v)
+    })
+    .await;
+    let on = codex().await;
+    assert_ne!(on["signedIn"], false, "signed in from here, at once: {on}");
+    drop(serve);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_second_codex_account_signs_in_and_its_runs_use_its_folder() {
     let dir = temp("serve-accounts");

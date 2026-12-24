@@ -41,6 +41,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Tab stayed in a form but walked out of the other boxes (add a project, share, sign in) into the page behind.
 - Escape in the settings search clears it before it leaves Settings; a letter for the prompt closes the list over it; a list
   longer than the screen fades where it goes on; *Computers* has *Try again*.
+- **An agent that isn't signed in says so before your message fails.** Moving a task to Claude or Codex on a computer where
+  neither had signed in, a fresh cloud box above all, looked fine until the turn ended with an error. The agent menu now
+  shows *Signed out* with *Sign in* (Claude, Codex, Cursor, Grok and Antigravity), and so does the box you type in.
+- **Grok and Cursor turns that failed signed out offer *Sign in*,** which then runs them again. So does *Sign in* on the
+  list in the app: it signed you in and left the turn failed.
 - **Antigravity says what to do when it can't write to its folder.** Where the system refuses `~/.gemini` (wisp started
   inside another app's sandbox, a locked folder), the task ended with Antigravity's log and a stack trace. It now names the
   folder, why it is refused and the way out.

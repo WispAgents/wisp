@@ -70,14 +70,16 @@ interface SignInRow {
 }
 
 /** The harnesses on `peer` known signed out: wisp.accounts' harness rows that say so, and their own (not an account's)
- *  logins as last asked, a later "signed in" winning; plus the runtime's rows that say so. */
+ *  logins as last asked, a later "signed in" winning; plus the runtime's rows that say so. Once the runtime has settled
+ *  a harness, its word stands: it knows a key, a provider of its own or another account runs it without that login. */
 export function signedOutOf(harnessRows: readonly SignInRow[], logins: readonly SignInRow[], runtime: readonly HarnessTopicRow[]): ReadonlySet<string> {
   const out = new Set<string>();
+  const settled = new Set(runtime.filter((r) => r.state === 'installed').map((r) => r.id));
   for (const r of runtime) if (r.agent.signedIn === false) out.add(r.id);
-  for (const h of harnessRows) if (h.id && h.signedIn === false) out.add(h.id);
+  for (const h of harnessRows) if (h.id && h.signedIn === false && !settled.has(h.id)) out.add(h.id);
   for (const l of logins) {
     if (!l.agent || l.account) continue;
-    if (l.signedIn === false) out.add(l.agent);
+    if (l.signedIn === false && !settled.has(l.agent)) out.add(l.agent);
     else if (l.signedIn === true) out.delete(l.agent);
   }
   return out;

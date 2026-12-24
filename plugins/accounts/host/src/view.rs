@@ -332,7 +332,7 @@ async fn publish_with(ctx: &Ctx, st: &State, fresh_tools: bool) {
     }
 }
 
-/// Asks each CLI that signs in by itself whether it's signed in (its status command), for the rows. All at once: one
+/// Asks each CLI that signs in by itself whether it's signed in (its status command, unless it just said), for the rows. All at once: one
 /// slow CLI (up to its 8 s timeout) no longer holds the others' answers, and the rows after a change, back (the
 /// owner's audit: "when I add something it takes time").
 pub async fn probe(ctx: &Ctx, st: &std::sync::Arc<State>) {
@@ -341,18 +341,12 @@ pub async fn probe(ctx: &Ctx, st: &std::sync::Arc<State>) {
         if h.login().is_none() || h.keys().is_some() {
             continue;
         }
-        let (c, s) = (ctx.clone(), st.clone());
+        let s = st.clone();
         asks.spawn(async move {
-            let agent = h.info().id.clone();
-            crate::signin::status(&c, &s, h.as_ref(), "").await.ok().map(|x| (agent, x.signed_in))
+            crate::signed_out::ask(&s, h.as_ref(), false).await;
         });
     }
-    while let Some(r) = asks.join_next().await {
-        // an answer only: a timeout or an output it can't read keeps what's known (a sign-in that ended done)
-        if let Ok(Some((agent, Some(on)))) = r {
-            lock(&st.statuses).insert(agent, Some(on));
-        }
-    }
+    while asks.join_next().await.is_some() {}
 }
 
 /// Writes the rows again whenever something changed outside a command (`State::changed`), for as long as the plugin

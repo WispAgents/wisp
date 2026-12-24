@@ -23,6 +23,7 @@ mod keys;
 mod kinds;
 mod ops;
 mod run;
+mod signed_out;
 mod signin;
 mod store;
 mod sys;
@@ -61,6 +62,10 @@ pub(crate) struct State {
     pub installing: Mutex<std::collections::HashSet<String>>,
     /// each CLI login's last status (`login id` → signed in?), asked at start and after a change
     pub statuses: Mutex<HashMap<String, Option<bool>>>,
+    /// when each harness's default login last said, and what (`signed_out`)
+    pub asked: Mutex<HashMap<String, (Option<bool>, std::time::Instant)>>,
+    /// one ask at a time per harness: the others wait for its answer
+    pub asking: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// each harness's latest version on npm (TRY-17), read at start and twice a day
     pub latest: Mutex<HashMap<String, String>>,
     /// something Settings → Agents shows changed outside a command (a sign-in's output, its end): its rows are written
@@ -133,6 +138,8 @@ impl Plugin for AccountsPlugin {
         // This Mac → Space: the harnesses' own folders and what may go of them (v1 harness-disk.js)
         let d: Arc<dyn wisp_machine_api::this_mac::HarnessDisk> = Arc::new(disk::Disk::new(s.ctx(), slot.clone()));
         s.contribute(&wisp_machine_api::this_mac::HARNESS_DISK, d);
+        let l: Arc<dyn wisp_runtime_api::points::SignedOut> = Arc::new(signed_out::Logins { ctx: s.ctx(), slot: slot.clone() });
+        s.contribute(&wisp_runtime_api::points::SIGNED_OUT, l);
         upgrade::register(s, &slot);
         let hook = slot.clone();
         // before trust (50) and the budget guard: the account and the watch decide first
@@ -166,6 +173,8 @@ impl Plugin for AccountsPlugin {
                 flows: signin::Flows::default(),
                 installing: Mutex::default(),
                 statuses: Mutex::default(),
+                asked: Mutex::default(),
+                asking: Mutex::default(),
                 latest: Mutex::default(),
                 changed: tokio::sync::Notify::new(),
                 publishing: tokio::sync::Mutex::new(()),
