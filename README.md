@@ -15,7 +15,7 @@ Declare them. Run them anywhere, many at once. Track every line they write, righ
 
 [Website](https://trywisp.dev/) · [Docs](https://trywisp.dev/docs/) · [Guides](https://trywisp.dev/docs/guides/) · [Get the app](https://trywisp.dev/app.html) · [Wisp Agents Cloud](https://trywisp.dev/cloud.html) · [Changelog](https://trywisp.dev/changelog.html)
 
-<img src="docs/assets/app/desktop-task-dark-1440.webp" alt="The Wisp Agents desktop app: the task list, and a finished task's report with the steps, the diff and the tests" width="880" />
+<img src="docs/assets/app/desktop-task-dark-1440.webp" alt="The Wisp Agents desktop app: the task list, and a finished task with what changed and its tests" width="880" />
 
 </div>
 

@@ -18,9 +18,8 @@ A recipe is a saved prompt. A `{word}` in it becomes a field you fill in when yo
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-On a task, **⋯** at its top right → **Task options › Save as recipe…**. Or **⌘K** → **Settings** → Agents →
-**Automations** → Recipes → **Manage** → **New recipe**. Run one from **+** → **Recipes** in New task's footer, or
-type `/` and its name in New task's box (`/release 2.1.0`).
+On a task, **⋯** at its top right → **Save its prompt…**. Or open **Automations** in the sidebar → Recipes → **New**.
+Run one with **Run** there, or type `/` and its name in New task's box (`/release 2.1.0`).
 
 In a task's reply box, `/name` runs the recipe as a **subtask of that task**, in its folder, and opens it. Make your
 own `/merge` ("Merge this task's PR once its checks pass") or `/review` ("Review the changes in this folder against
@@ -28,7 +27,7 @@ main"), and send them as a follow-up on any task. A `/word` that names no recipe
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
-<Shot name="settings-automations" alt="Settings → Automations: Recipes, Triggers and Webhook triggers" />
+<Shot name="settings-automations" alt="The Automations page: what starts by itself, each with its switch, then Recipes and Workflows" />
 </TabItem>
 <TabItem label="Phone app">
 On a task, **⋯** (iPhone) or **⋮** (Android) in its top bar → **Keep and copy › Save as recipe…**. Run one from New
@@ -50,10 +49,11 @@ wisp run merge --parent <task>  # as a subtask of that task, in its folder
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**⌘K** → **Settings** → Agents → **Automations** → Triggers → **Manage** → **New trigger**. Pick what starts it:
-**Schedule**, **CI failed**, **Issue labelled**, **Task finished**, **Task marked done**, **Webhook called**,
-**Slack mention**, **Linear issue created** or **Sentry alert**. Say what to **Run** (a prompt or a recipe), where,
-and with which harness, then **Create trigger**. Under **Send to**, pick a crew member to make it their job.
+**Automations** in the sidebar → **New**. Pick what starts it: **On a schedule**, something **On GitHub** (CI fails, an
+issue gets a label, a review is asked for), **In wisp** (a task finishes or is settled) or **From an app** (Slack, Linear,
+Sentry, PagerDuty, a connector, or anything that calls a web address). Say **What it does** (a prompt or a recipe), in
+which project, on which agent and how freely, then **Start watching**. Under **Who takes it**, pick a crew member to make
+it their job.
 </TabItem>
 <TabItem label="Phone app">
 Tap the person button at the top of **Tasks** → **Automations** → Triggers → **Manage** → **New trigger**. The
@@ -125,9 +125,8 @@ issues, so each Wisp Agents works on its teammate's. `me` is the GitHub login th
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**New trigger** → **Issue labelled**, then pick **Issues**: **Anyone's** (the default), **Assigned to me** or
-**Opened by me**. For reviews: **New trigger** → **Review requested**, then **Reviews** → **Asked of me**. The
-trigger's line in the list says "Watches my assigned issues labelled agent …" or "Watches review requests for me …".
+**New** → On GitHub → **An issue gets a label**, then pick **Whose**: **Anyone's** (the default), **Assigned to me** or
+**Mine**. For reviews: **New** → On GitHub → **A review is asked for**, then **Whose** → **Asked of me**.
 </TabItem>
 <TabItem label="CLI">
 ```sh
@@ -202,8 +201,8 @@ open an issue or a PR, and the agent reads what they wrote.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-An **Issue labelled** or **Review requested** trigger has **From** (Anyone, People not bots, People who may push) and
-**Milestone**; a review also has **Drafts**, **Size** (up to 100, 400 or 1000 lines) and **Paths**. A filter the form
+An issue or a review trigger has **Written by** (*Anyone*, *People, not bots* or *Who may push*) and **Only in the milestone**; a
+review also has **Leave drafts alone**, **At most** (100, 400 or 1,000 lines) and **Only touching** (paths). A filter the form
 doesn't show, written in a formula, is kept when you edit the trigger.
 </TabItem>
 <TabItem label="CLI">
@@ -241,7 +240,7 @@ triggers:
 ## Webhooks
 
 Anything that can POST can start a task. Each webhook trigger has its own secret URL, shown on the trigger once you
-create it. Switch on Settings → Agents → Automations → **Webhook triggers** first; while it's off, every URL refuses.
+create it. Switch on Settings → Messages → **Other services may start triggers** first; while it's off, every URL refuses.
 
 ```yaml
 triggers:
@@ -259,7 +258,7 @@ With `header`, each call must be signed with the secret, which is never sent, on
 ### From the internet, through the grid
 
 Your laptop has no public address, so GitHub or Sentry can't reach `POST /api/triggers/<name>` on it. Put the computer
-on the grid (`wisp computer on`), open the saved webhook trigger and press **Make a grid URL**:
+on the grid (`wisp computer on`), open the saved trigger's **⋯** in Automations and pick **Make an address anything can reach**:
 
 ```text
 https://studio--ada.grid.trywisp.dev/_hook/wgh_…
@@ -269,7 +268,7 @@ The address names the computer that runs the trigger (`studio`), and the token i
 alone opens nothing. Wisp Agents shows the URL once, so copy it into the sender then. Calls go through the computer's tunnel
 (no open port), and the trigger's secret or signature is still checked on the computer. While the computer is offline
 the grid holds its calls (encrypted, up to a day, answered `202 {"held": true}`) and delivers them in order when it's
-back. Each live URL is listed by its last four characters; **Revoke** stops one
+back. Each live URL is listed by its last four characters; **Stop an address** stops one
 at once. From a terminal:
 
 ```sh
@@ -295,7 +294,7 @@ tasks:
 
 ## Later, on one task
 
-**Start later** (in New task's **+**, or the reply box's) sends a task or a follow-up at a time you pick. A turn
+**Send it later** (in New task's **+**, or the reply box's) sends a task or a follow-up at a time you pick. A turn
 that hit a usage limit can carry on when the window resets.
 
 ```sh

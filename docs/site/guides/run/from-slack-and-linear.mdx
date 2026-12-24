@@ -26,18 +26,18 @@ computer. Tokens go to `~/.wisp/secrets.json`, never to a formula.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**⌘K** → **Settings** → General → **Phone**. Pick the channel and follow its steps:
+**Settings** → **Messages**. Press **Set up** beside the channel and follow its steps:
 
-- **Slack:** **Copy manifest**, then at api.slack.com/apps **Create New App → From a manifest**. Paste the app
-  token and the bot token. Then **Link yourself**: send the link code to the bot in a DM.
+- **Slack:** **Copy the manifest**, then at api.slack.com/apps **Create New App → From a manifest**. Paste the app
+  token and the bot token. Then send the code it shows to the bot in a DM.
 - **Discord:** in the Developer Portal, **New Application**, then **Bot → Reset Token**. Paste the bot token, then
-  **Add to a server** and send the bot the link code.
-- **Telegram:** create a bot with @BotFather, paste its token, send the bot the link code.
-- **ntfy:** switch it on (Wisp Agents picks a long, random topic), subscribe to it in the ntfy app, **Send a test**.
+  add it to a server and send the bot the code it shows.
+- **Telegram:** create a bot with @BotFather, paste its token, send the bot the code it shows.
+- **ntfy:** turn it on (Wisp Agents picks a long, random topic), subscribe to it in the ntfy app, **Send a test**.
 - **GitHub:** sign in to the GitHub CLI (`gh auth login`) on this computer.
-- **Email:** on a cloud Wisp Agents, add the address you send from, then mail the **Secret address** it shows.
+- **Email:** on a cloud Wisp Agents, add the address you send from, then mail the private address it shows.
 
-**Send me** picks what a channel tells you about: questions, finished tasks or both.
+**Questions** and **Finished tasks** pick what a channel tells you about.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
@@ -101,8 +101,8 @@ in api on studio with opus high plan: why is the cache slow?
 Commands: `/help`, `/projects`, `/models`, `/crew`, `/machines`, `/status`, `/new`, `/stop`, `/done`, and `/btw`
 (ask on the side without interrupting).
 
-A message sent to Wisp Agents Cloud can start a task on one of your computers: Settings → General →
-**Accept tasks from channels**, then write `on laptop fix the login`. It runs in Plan unless you ask, Edits at most.
+A message sent to Wisp Agents Cloud can start a task on one of your computers: Settings → Messages →
+**Messages may start tasks here**, then write `on laptop fix the login`. It runs in Plan unless you ask, Edits at most.
 
 ## From GitHub
 
@@ -115,14 +115,14 @@ With GitHub on, comment on an issue or a pull request in a repo you have as a pr
 ```
 
 Only your own comments count, and Full auto can't be asked for from there. On a public repo, the reply is a short
-fixed line unless you switch on **Full reports on public repos**.
+fixed line unless you switch on **Whole answers on public repositories**.
 
 ## From Linear, Jira or GitHub issues
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-In New task's footer, **+** → **Start from an issue…** lists your project's open GitHub issues and the Linear and Jira
-issues assigned to you. **Connect Linear…** or **Connect Jira…** signs you in the first time. Picking an issue fills
+In New task, **+** → **From an issue** lists your project's open GitHub issues and the Linear and Jira issues
+assigned to you. **Connect Linear** or **Connect Jira** opens Settings → **Connectors** the first time. Picking an issue fills
 the prompt.
 </TabItem>
 <TabItem label="Phone app">
@@ -140,7 +140,7 @@ wisp connectors list            # Linear and Jira come in through connectors
 </Tabs>
 
 **By itself:** a trigger starts a task, or gives a crew member a job, when an issue gets a label or a new Linear
-issue arrives. In the app: Automations → **New trigger** → **Issue labelled** or **Linear issue created**. On a team, set **Issues** to **Assigned to me** so the same trigger
+issue arrives. In the app: Automations → **New** → On GitHub → **An issue gets a label**, or From an app → **A new Linear issue**. On a team, set **Whose** to **Assigned to me** so the same trigger
 doesn't start on every teammate's computer ([Shared with a team](../schedules-and-triggers/#shared-with-a-team)).
 
 ```yaml
@@ -172,5 +172,5 @@ task up. See [Automations, schedules and triggers](../schedules-and-triggers/), 
 ## On your phone
 
 The phone app, or ntfy, tells you when a task finishes, asks you something, or goes silent while it spends your
-plan, with buttons to answer, reply, mark it done or stop it. Set it up in Settings → General → **Phone**, and see
+plan, with buttons to answer, reply, mark it done or stop it. Set it up in Settings → **Messages**, and see
 [Phone app](../../apps/phone-app/).

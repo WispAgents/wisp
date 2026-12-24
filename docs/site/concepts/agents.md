@@ -17,7 +17,7 @@ Settings → Agents lists the harnesses Wisp Agents found, their version and mod
 - **Add another account** (Claude Code, Codex): Wisp Agents picks the account for each run and skips one that's at its
   usage limit.
 - **Update** a harness when a newer version is out, the way you installed it.
-- **Ask before running a changed harness**: Wisp Agents pins each harness's program and holds a run if it changed.
+- **Ask before running a changed agent**: Wisp Agents pins each harness's program and holds a run if it changed.
 
 ## Agent profiles
 
@@ -44,5 +44,5 @@ New task shows what Auto would pick before you send. Tune it with a `router:` in
 ## Teams
 
 A **team** is a lead agent and the subagents it may hand work to: Wisp Agents' own delegates (each a task of its own,
-on any harness) and the harness's own subagents (Claude Code's). The task's **Team** tab shows each one live: what
+on any harness) and the harness's own subagents (Claude Code's). **Activity** beside the task shows each one live: what
 it's doing, then what it came back with.

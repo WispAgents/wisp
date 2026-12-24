@@ -14,13 +14,12 @@ opencode is the quickest way to start: it has free models and needs no account. 
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-With no agent installed, home offers **Install opencode**. Otherwise open **Settings** (the person button in the
-top bar, or **⌘K** → Settings) → **Agents** and press **Install** next to opencode. It goes into
+Open **Settings** (**⌘,**, or its button at the bottom of the sidebar) → **Agents** and press **Install** next to opencode. It goes into
 `~/.wisp/tools`, usually in under a minute.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
-<Shot name="settings-agents" alt="Settings → Agents: each harness with its accounts and sign-in state, and an Add key button" />
+<Shot name="settings-agents" alt="Settings → Agents: Claude Code and Codex on this computer, both Ready, and under them the agents you can install" />
 </TabItem>
 <TabItem label="Phone app">
 Tap the person button at the top of **Tasks** → **Settings** → **Agents** and tap **Install** next to opencode. It installs on
@@ -40,8 +39,8 @@ Or install it yourself: `npm i -g opencode-ai`.
 ## Sign in (optional)
 
 Free models need nothing. For other providers, sign in with opencode's own login in a terminal, then press
-**Re-check** in Settings → Agents (`wisp accounts recheck`). The row says **Free models only** until a provider is
-signed in.
+**Look again** in Settings → Agents (`wisp accounts recheck`). Until a provider is signed in, only
+the free models run.
 
 ## Pick it and its model
 
@@ -49,7 +48,7 @@ Wisp Agents reads opencode's models and their variants. The effort you pick beco
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Click the harness chip in the New task footer (**N**), pick **opencode**, then a model. Type to search a long list. On a running task, the same chip in the reply box changes it for the next follow-up.
+In **New task** (**N**), click the agent's name under your words, pick **opencode**, then a model. Type to search a long list. On a running task, the same button in the reply box changes it for the next follow-up.
 </TabItem>
 <TabItem label="Phone app">
 Tap **New task** (on iPhone, the compose button at the top right), then the harness chip under the box. Pick **opencode**, then a model. Type to search a long list. On a running task, tap the options chip in the reply bar, then the agent.
@@ -71,13 +70,14 @@ to run shows as blocked on the task.
 
 - Wisp Agents' MCP server and your grants go in with each run, merged over your own `OPENCODE_CONFIG_CONTENT`.
 - When a provider rate-limits it, opencode retries in silence. Wisp Agents notices and stops the run, so it doesn't hang.
-- **Update to …** in Settings → Agents runs opencode's own upgrade.
+- **Update it** (opencode's **⋯** in Settings → Agents) runs opencode's own upgrade.
 
 ## Open in opencode
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Open the task's **⋯** at its top right → **Open in › Open in opencode** (key **T**). opencode opens in a terminal in the side panel.
+Open the task's **⋯** at its top right → **Go on in a terminal** (key **T**). opencode opens in the **Shell** tab beside the task, or in the
+terminal app you pick in Settings → General → **Go on in a terminal**.
 </TabItem>
 <TabItem label="Phone app">
 Open the task, then **⋯** (iPhone) or **⋮** (Android) → **This task › Open in opencode**. opencode's own screen opens in a terminal on the phone.

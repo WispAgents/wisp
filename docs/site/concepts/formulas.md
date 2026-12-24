@@ -132,4 +132,4 @@ formula: [./wisp.yml, module.team]
 
 The names in its task (agent, goal, connectors, crew, team, project) are read against those and against what this Wisp Agents
 has; one that names nothing is refused before anything runs. The same works from your harness (`wisp_launch`'s
-`formula`) and in the app (`+` → Formula or task file… in New task).
+`formula`) and in the app (`+` → **A formula or task file** in New task).

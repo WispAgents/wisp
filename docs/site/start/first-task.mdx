@@ -15,19 +15,19 @@ gives it its own copy of your repo (a git worktree), runs the agent there, and s
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Press **New task** (**N** or **⌘L**), pick the project, type what you want, and press **Enter**. The footer under the
-box picks:
+Press **New task** (**N** or **⌘N**), pick the project, type what you want, and press **Enter**. Around the box you
+pick:
 
 - **The mode:** *Plan* only reads and proposes. *Edits* changes files and asks before anything else. *Full auto*
   does the whole job without stopping.
 - **The agent and model:** Claude Code, Codex, Cursor and the rest, each with its own models and thinking level.
   New task keeps your last pick.
-- **Where:** *This computer · Worktree* by default: the task works in its own folder and branch, so your checkout
-  stays as it was and several tasks can run at once.
+- **Where:** *This computer* by default. The task works in its own folder and branch, so your checkout stays as it was
+  and several tasks can run at once.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
-<Shot name="new-task" alt="The New task box with a prompt typed, and its footer: +, the mode, the harness and model, This computer · Worktree, and Send" />
+<Shot name="new-task" alt="New task with a prompt typed: the project and This computer above it, the agent and the mode under it, and your tasks" />
 </TabItem>
 <TabItem label="Phone app">
 Tap **New task** (on iPhone, the compose button at the top right). Pick the project, type what you want, and tap
@@ -57,9 +57,9 @@ diff, the tests it ran, screenshots, what you might do next. The full transcript
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
 The task opens beside the list. Its state shows on its row: working, needs you, finished. **J** and **K** move to
-the next and previous task. **V** opens the full transcript.
+the next and previous task. Click **Worked for …** above the answer to see every step.
 
-<Shot name="task" alt="A finished task: the agent's report as cards, with what changed, the diff and the tests it ran" />
+<Shot name="task" alt="A finished task: what you asked, the agent's answer with the tests it ran and the file it changed, then Settle and For later" />
 </TabItem>
 <TabItem label="Phone app">
 Tap the task in **Tasks** to open it. The list groups tasks by state: *Needs you*, *Working*, and the rest.
@@ -84,8 +84,8 @@ A follow-up sent while the task works interrupts it, or waits its turn if you qu
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
 Press **/** to jump to the reply box under the answer, type, and press **Enter**. If the answer suggested
-follow-ups, the first shows faded in the box: press **Tab** to use it. Switch **Queue** on to send it after the
-current turn.
+follow-ups, the first shows faded in the box: press **Tab** to use it. While it works, **Queue** sends it
+after the current turn.
 </TabItem>
 <TabItem label="Phone app">
 Type in the reply bar at the bottom of the task and tap **Send**. To send it after the current turn, tap the
@@ -109,8 +109,8 @@ and reviews on the task.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**Ship** at the top of the task (**S**). *Write it with …* has the task's agent write the PR title and description
-from the diff, following your repo's pull request template. When you're happy, **Done** (**E**).
+**Open pull request** at the top of the task (**S**). *Have … write it* has the task's agent write the PR title and description
+from the diff, following your repo's pull request template. When you're happy, **Settle** (**E**).
 </TabItem>
 <TabItem label="Phone app">
 Open **⋯** (iPhone) or **⋮** (Android) in the task's top bar → **Ship it…**. When you're happy, **Mark done** in the same

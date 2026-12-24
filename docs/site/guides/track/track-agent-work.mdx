@@ -26,7 +26,7 @@ wisp: 1
 history: { track: ask, inject: true }
 ```
 
-- `track: ask` offers to save each task you ship or mark done; `auto` saves them all; `manual` only what you save
+- `track: ask` offers to save each task you ship or settle; `auto` saves them all; `manual` only what you save
   yourself.
 - `inject: true` starts each new task with the past tasks on the files its prompt names.
 
@@ -38,14 +38,15 @@ never reach the repo.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-On a task Wisp Agents offers to save, press **Save to repo**. Any other task: **⋯** at its top right.
+On a task Wisp Agents offers to save, press **Save it**. Any other task: **⋯** at its top right →
+**Save it in the repo**.
 
-Then **Push** beside what was saved (or ⋯ → **Push to repo**) sends the files to your remote: on the task's branch
-while its work is open, else as a pull request from `wisp/history-<id>`, with **Open PR** to see it.
+Then **Commit and push it** beside what was saved sends the files to your remote: on the task's branch
+while its work is open, else as a pull request from `wisp/history-<id>`, with **Open its pull request** to see it.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
-<Shot name="task-menu" alt="The task's ⋯ menu open at its top right: Transcript, Shell, Rerun, Fork, Open in, Task options and more" />
+<Shot name="task-menu" alt="The task's ⋯ menu open at its top right: Settle, For later, Run again, Fork, Show, Copy, Go on in a terminal and more" />
 </TabItem>
 <TabItem label="Phone app">
 On a task Wisp Agents offers to save, tap **Save to repo**. Any other task: **⋯** (iPhone) or **⋮** (Android) in its top
@@ -100,14 +101,14 @@ Press **⌘K** (Ctrl K on Windows and Linux) and type what you're looking at:
 
 | Type | Finds |
 | --- | --- |
-| `src/auth/login.ts` | the tasks that wrote the file: *Edited this file · 40 lines still there* |
+| `src/auth/login.ts` | the tasks that wrote the file: *Edited it, 40 lines still there* |
 | `src/auth/login.ts:42` or `:40-50` | the task behind those lines: *Wrote line 42* |
-| `#1539` or the PR's link | the task that opened it: *Created PR #1539* |
-| `50c27a7` (a commit) | the task that made it: *Made commit 50c27a7* |
+| `#1539` or the PR's link | the task that opened it: *Opened #1539* |
+| `50c27a7` (a commit) | the task that made it: *Wrote 50c27a7* |
 | `src/auth/` | the tasks that changed files in the folder |
 
-They're under **Who changed it**, each with its project and *on this computer* or *saved in the repo*. Press Enter to
-open the task; one only the repo holds opens its saved report, with **Resume**.
+Each says its project. Press Enter to open the task; one only the repo holds opens its saved report, with **Go on from
+here**.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same.
 </TabItem>
@@ -138,8 +139,8 @@ Your agents ask the same through the `wisp_blame` MCP tool (`wisp skill install`
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**⌘K** → **Repo**. **Repo history** lists the tracked tasks of the project, newest first. Filter by words, a path
-(`src/auth/`) or an agent. Open one to read what was asked and what happened; **Resume** starts a new task that
+**⌘K** → **What agents did in** and the project's name lists its tracked tasks. Filter by words or a folder
+(`src/auth/`). Open one to read what was asked and what happened; **Go on from here** starts a new task that
 carries on from there, on today's code.
 </TabItem>
 <TabItem label="Phone app">

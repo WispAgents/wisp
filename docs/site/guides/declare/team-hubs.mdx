@@ -122,8 +122,8 @@ The hub is a whole Wisp Agents: the same app you know, with the team's tasks.
 On the team's page, **Open the hub**. You're signed in there as yourself, with your role.
 </TabItem>
 <TabItem label="Desktop app">
-Every hub of every team you're in is in **Machines** as *Acme hub*, beside your cloud computer, and its tasks show
-in your list. To start one there, click **This computer** in New task's footer and pick **Acme hub**.
+Every hub of every team you're in is in **Settings** → **Computers** as *Acme hub*, beside your cloud computer, and its tasks show
+in your list. To start one there, click **This computer** above New task's box and pick **Acme hub**.
 </TabItem>
 <TabItem label="CLI">
 ```sh
@@ -347,8 +347,8 @@ URL (shown once):
 
 <Tabs syncKey="way">
 <TabItem label="Grid">
-On the team's page, **Access keys** → **Trigger URLs** → the trigger's name → **Make a URL**. Or in the hub itself: Settings →
-Automations → the trigger → **Make a grid URL**.
+On the team's page, **Access keys** → **Trigger URLs** → the trigger's name → **Make a URL**. Or in the hub itself:
+**Automations** → the trigger's **⋯** → **Make an address anything can reach**.
 </TabItem>
 <TabItem label="CLI">
 ```sh
@@ -419,8 +419,8 @@ printf %s "$LINEAR_WEBHOOK_SECRET" | wisp team secret acme LINEAR_WEBHOOK_SECRET
 wisp team url acme linear-triage            # paste it in Linear: Settings → API → Webhooks
 ```
 
-In Slack's app settings, **Event Subscriptions** → the channel's URL (Settings → General → **Phone** → Slack on the hub
-shows it, with the app's manifest). Open the hub first: Slack checks the URL at once, and an asleep hub can't answer.
+In Slack's app settings, **Event Subscriptions** → the channel's URL. It's the `request_url` in the manifest the hub
+gives you: on the hub, Settings → **Messages** → **Slack** → **Copy the manifest**. Open the hub first: Slack checks the URL at once, and an asleep hub can't answer.
 
 - A message a `chat.message` trigger takes is that trigger's task: the bot answers "On it" in the thread, the task's
   answer follows there, and a reply in the thread follows the task up. With no such trigger, the channel starts its

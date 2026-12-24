@@ -30,7 +30,7 @@ TUI, the CLI or a chat channel.
 
 ## `default` is always there
 
-With no setup, `--factory` (or **Factory** in New task's picker) runs the built-in `default`: a spec you approve, the
+With no setup, `--factory` (or **Automations** → **Factories** → **Start a task**) runs the built-in `default`: a spec you approve, the
 build in its own worktree, the project's `test` command as the checks, one review, and a PR you merge, back to build
 at most 3 rounds. Each station runs on the task's agent, or your default harness. Declare your own under `factories:`;
 one named `default` replaces the built-in one.

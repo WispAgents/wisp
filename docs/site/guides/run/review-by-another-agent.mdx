@@ -26,8 +26,7 @@ possible: Wisp Agents just says when a PR isn't reviewed or the review found iss
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**⌘K** → **Settings** (or the person button in the top bar) → General → **Review by another harness**. Pick
-**Another harness than the author**, or one harness.
+**Settings** → **Pull requests** → **Second look**. Pick **Any other agent**, or one agent.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
@@ -58,12 +57,11 @@ settings:
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Press **P** to open the **PR** tab in the side panel. It shows the review: **Reviewed**, **Reviewing**, or how many
-issues it found, with each finding. A finding goes to the task's agent through the reply box, so you can read it
-before you send. Not reviewed yet, or not since the last push? Click the line to review it now, or use the task's
-**⋯** → **Review PR #n**.
+Press **D** to open the **Review** tab in the side panel. Under the pull request it says what the other agent found, with
+each finding. **Fix** puts a finding in the reply box, so you can read it before you send. Not reviewed yet, or not
+since the last push? Press **Review it**.
 
-<Shot name="side-panel" alt="A task with the side panel open on the right, its tabs Changes, PR, Shell and Preview" />
+<Shot name="side-panel" alt="A task with the side panel open on its Review tab, showing the changed lines, with Preview, Shell and Notes beside it" />
 </TabItem>
 <TabItem label="Phone app">
 Tap the PR pill under the task's title. The PR pane opens as a sheet, with the review and each finding. Tap a finding
@@ -132,8 +130,8 @@ A task can hand parts of its work to other agents and read their reports.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-In New task or the reply box, press **+**, then **Delegate…**. **Add delegate**, pick a harness and model, and
-under **Use for** write `review`. Then ask: "when you're done, have the reviewer check it".
+In New task or the reply box, press **+**, then **Let others help**. Add one, pick what it **Runs on**, and under
+**What this helper is for** write `review`. Then ask: "when you're done, have the reviewer check it".
 </TabItem>
 <TabItem label="Phone app">
 In New task, tap **Delegate**. In a running task, tap the options chip in the reply bar, then **Delegate**. **Add
