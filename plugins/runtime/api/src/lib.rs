@@ -19,6 +19,7 @@ pub mod hooks;
 pub mod model;
 pub mod paths;
 pub mod points;
+pub mod shape;
 pub mod spec;
 #[cfg(feature = "testing")]
 pub mod testing;

@@ -13,28 +13,42 @@ const GUESS: f32 = 0.62;
 /// The tallest one in the conversation: a phone's screen doesn't push the words off.
 const TALL: f32 = 460.0;
 
-pub fn view(app: &App, key: &str, name: &str, wide: f32, l: &Look) -> El {
+/// How big a picture is drawn: never bigger than it is, never taller than the conversation likes.
+fn fitted([w, h]: [f32; 2], wide: f32) -> [f32; 2] {
+    let k = (wide / w).min(TALL / h).min(1.0);
+    [w * k, h * k]
+}
+
+#[allow(clippy::cast_precision_loss)] // a picture's sides
+fn sides([w, h]: [u32; 2]) -> [f32; 2] {
+    [w as f32, h as f32]
+}
+
+/// `size`: what its wisp says of its shape. The place it gets while it loads is the one it has after.
+pub fn view(app: &App, key: &str, name: &str, wide: f32, size: Option<[u32; 2]>, l: &Look) -> El {
+    let known = app.pics.shape(key).or(size).map(sides);
     let want = key.to_owned();
     let base = || el().key("pic").role("img").label(name.to_owned()).radius(theme::round(8.0));
     match app.pics.get(key) {
         Some(Pic::Gone(e)) => super::words("pic", e.clone(), theme::small(), l.t.mut_),
         Some(Pic::Here(i)) if i.error().is_some() => super::words("pic", "This picture can't be shown here.", theme::small(), l.t.mut_),
         Some(Pic::Here(i)) => {
-            let [w, h] = i.intrinsic_size().unwrap_or([wide, wide * GUESS]);
-            // never bigger than it is, never taller than the conversation likes
-            let k = (wide / w).min(TALL / h).min(1.0);
+            let [w, h] = known.or_else(|| i.intrinsic_size()).map_or([wide, wide * GUESS], |x| fitted(x, wide));
             let zoom = key.to_owned();
             base()
                 .role("button")
                 .label(format!("Show whole: {name}"))
                 .focusable(true)
-                .size(w * k, h * k)
+                .size(w, h)
                 .clip_rounded(10.0)
                 .fill(if i.is_ready() { rune::Color::TRANSPARENT } else { l.t.up })
                 .pixels(i.pixels())
                 .on_press(move |s: &mut App| s.zoom = Some(zoom.clone()))
         }
-        _ => base().w(wide).max_w(wide).h(wide * GUESS).fill(l.t.up).on_layout(move |s: &mut App, _: [f32; 4]| s.want_pic(&want)),
+        _ => {
+            let [w, h] = known.map_or([wide, wide * GUESS], |x| fitted(x, wide));
+            base().w(w).max_w(wide).h(h).fill(l.t.up).on_layout(move |s: &mut App, _: [f32; 4]| s.want_pic(&want))
+        }
     }
 }
 
@@ -57,7 +71,7 @@ pub fn changed(app: &App, path: &str, room: f32, l: &Look) -> El {
             Some(Pic::Here(p)) => p.intrinsic_size().map_or_else(String::new, |[w, h]| format!("{w:.0} \u{d7} {h:.0}")),
             _ => String::new(),
         };
-        let mut pic = view(app, &keys[*i], &format!("{name}, {}", what.to_lowercase()), each - 24.0, l);
+        let mut pic = view(app, &keys[*i], &format!("{name}, {}", what.to_lowercase()), each - 24.0, None, l);
         if got(*i).is_none() {
             let p = path.to_owned();
             pic = el().w(each - 24.0).h(120.0).on_layout(move |s: &mut App, _: [f32; 4]| s.want_changed(&p));
@@ -110,13 +124,43 @@ pub fn held(app: &App, id: &str, turn: &str, drawn: El, part: Part, l: &Look) ->
     }
 }
 
+/// How tall a picture sent alone is, and the sides of each when there are several.
+const SENT: f32 = 200.0;
+const SENT_ONE: f32 = 120.0;
+
+/// A picture sent with a message: always as tall, here or not, so the conversation under it never moves. Its edges are
+/// cut when it's much longer than the rest; a press shows it whole.
+fn thumb(app: &App, key: &str, name: &str, many: bool, l: &Look) -> El {
+    let (want, zoom) = (key.to_owned(), key.to_owned());
+    let pic = app.pics.get(key);
+    let shape = app.pics.shape(key).map(sides).or_else(|| match pic {
+        Some(Pic::Here(i)) => i.intrinsic_size(),
+        _ => None,
+    });
+    let [w, h] = if many { [SENT_ONE; 2] } else { [shape.map_or(SENT * 1.3, |[w, h]| (SENT * w / h).clamp(90.0, 320.0)), SENT] };
+    let b = el().key("pic").label(name.to_owned()).size(w, h).clip_rounded(10.0).fill(l.t.up);
+    let says = |e: &str| b.clone().role("img").center().padding(8.0).child(text(e.to_owned()).font(theme::small()).color(l.t.mut_).wrap());
+    match pic {
+        Some(Pic::Gone(e)) => says(e),
+        Some(Pic::Here(i)) if i.error().is_some() => says("This picture can't be shown here."),
+        Some(Pic::Here(i)) => b
+            .role("button")
+            .label(format!("Show whole: {name}"))
+            .focusable(true)
+            .pixels_fit(i.pixels(), SurfaceFit::Fill)
+            .on_press(move |s: &mut App| s.zoom = Some(zoom.clone())),
+        None => b.role("img").on_layout(move |s: &mut App, _: [f32; 4]| s.want_pic(&want)),
+        Some(Pic::Coming) => b.role("img"),
+    }
+}
+
 /// Something sent with a message: a picture as a small one, any other file by its name.
-pub fn sent(app: &App, a: &serde_json::Value, l: &Look) -> El {
+pub fn sent(app: &App, a: &serde_json::Value, many: bool, l: &Look) -> El {
     let s = |k: &str| a.get(k).and_then(serde_json::Value::as_str).unwrap_or_default();
     let (id, name) = (s("id"), s("name"));
     if s("mime").starts_with("image/") {
         let name = if name.is_empty() { "The picture sent" } else { name };
-        return view(app, &format!("/api/uploads/{id}"), name, 200.0, l).key(format!("sent-{id}"));
+        return thumb(app, &format!("/api/uploads/{id}"), name, many, l).key(format!("sent-{id}"));
     }
     row()
         .key(format!("sent-{id}"))
@@ -254,6 +298,60 @@ fn shut(top: f32, l: &Look) -> El {
         .absolute(l.width - side - 12.0, top - side)
         .hover_fill(rune::Color::WHITE.alpha(0.16))
         .on_press(|s: &mut App| s.zoom = None)
+}
+
+#[cfg(test)]
+mod places {
+    #![allow(clippy::unwrap_used, reason = "a test")]
+    use rune::{Env, Runtime};
+    use serde_json::{Value, json};
+    use wisp_protocol::Row;
+
+    use crate::link::{Link, News};
+    use crate::state::{App, Page};
+
+    fn row(e: &str, id: &str, v: Value) -> Row {
+        Row { e: e.to_owned(), id: id.to_owned(), v }
+    }
+
+    /// How tall each picture's place is, before any of them is here.
+    fn places(attachments: &Value, blocks: &Value) -> Vec<f32> {
+        let mut rt = Runtime::new(App::with(Link::offline()), crate::ui::view, (1100.0, 1400.0), Env::default());
+        rt.frame(0.02);
+        let t = json!({ "id": "t", "state": "review", "title": "T", "created_at": 1, "updated_at": 2 });
+        let turn = json!({ "id": "u", "idx": 0, "session_id": "t", "status": "done", "prompt": "Look", "started_at": 1, "ended_at": 2, "answer": "",
+            "body": { "agent": "claude", "attachments": attachments }, "attachments": attachments, "presentation": { "blocks": blocks } });
+        rt.update(move |s, _| {
+            s.hear(vec![News::Snapshot("list".to_owned(), vec![row("session", "t", t.clone())])]);
+            s.go(Page::Task("t".to_owned()));
+            s.hear(vec![News::Snapshot("session:t".to_owned(), vec![row("session", "t", t.clone()), row("turn", "u", turn.clone())])]);
+        });
+        for _ in 0..30 {
+            rt.frame(0.02);
+        }
+        rt.elements().iter().filter(|e| e.role == "img").map(|e| e.rect[3]).collect()
+    }
+
+    #[test]
+    fn a_picture_has_its_place_before_it_loads() {
+        let one = json!({ "id": "a", "name": "a.png", "mime": "image/png" });
+        assert_eq!(places(&json!([one]), &json!([])), [super::SENT]);
+        assert_eq!(places(&json!([one, one]), &json!([])), [super::SENT_ONE; 2]);
+        // a phone's screen in an answer stands as tall as it will be, a banner as low
+        let pic = |w: u32, h: u32| json!([{ "type": "image", "path": "/tmp/x.png", "size": [w, h] }]);
+        assert_eq!(places(&json!([]), &pic(1290, 2796)), [super::TALL]);
+        assert_eq!(places(&json!([]), &pic(400, 100)), [100.0]);
+    }
+
+    #[test]
+    fn a_shape_seen_once_is_known_the_next_time() {
+        let mut a = App::with(Link::offline());
+        let png = [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..], &300_u32.to_be_bytes(), &900_u32.to_be_bytes()].concat();
+        a.want_pic("p");
+        a.pic_came("p", Ok(png));
+        a.pics.clear();
+        assert_eq!(a.pics.shape("p"), Some([300, 900]));
+    }
 }
 
 #[cfg(test)]

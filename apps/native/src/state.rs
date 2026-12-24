@@ -667,6 +667,7 @@ impl App {
         #[allow(clippy::cast_possible_truncation)] // a width in points
         let list = kept.pointer("/activity/1").and_then(Value::as_f64).map(|w| w as f32);
         self.panel.list = list;
+        self.pics.shapes = kept.get("shapes").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.page_asks = kept.get("pageAsks").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
         self.nav.w = kept.get("side").and_then(Value::as_i64);
