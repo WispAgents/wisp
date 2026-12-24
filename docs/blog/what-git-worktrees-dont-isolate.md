@@ -123,4 +123,6 @@ projects:
 
 It doesn't hand out ports or databases, so you still need something like `env.sh` above. [Worktrees and shipping](/docs/guides/run/worktrees-and-shipping/) has the rest.
 
+Next: [what `git worktree remove` deletes without asking](/blog/git-worktree-remove-deletes-files.html), and [what ten worktrees cost](/blog/what-ten-git-worktrees-cost.html).
+
 *We ran everything here on macOS with git 2.56.1 and Node 25.8.1. An AI agent ran the experiments and drafted this post.*

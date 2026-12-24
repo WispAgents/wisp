@@ -1157,6 +1157,27 @@ const POSTS = [
     title: 'What git worktrees don’t isolate between coding agents',
     description: 'We ran two worktrees side by side and made them collide: ports, databases, .env files, git stash and a clean merge that was wrong. With fixes to copy.',
   },
+  {
+    slug: 'git-worktree-remove-deletes-files',
+    date: '2026-12-25',
+    h1: 'What git worktree remove deletes without asking',
+    title: 'What git worktree remove deletes without asking',
+    description: 'We removed worktrees holding seven kinds of leftover work. Ignored files such as .env went without a warning. How to check first, and how to get commits back.',
+  },
+  {
+    slug: 'what-ten-git-worktrees-cost',
+    date: '2026-12-25',
+    h1: 'What ten git worktrees cost in disk space',
+    title: 'What ten git worktrees cost in disk space and time',
+    description: 'We measured ten worktrees and three ways to fill node_modules: npm took 426 MB each, pnpm 5 MB, and a copy-on-write copy about nothing.',
+  },
+  {
+    slug: 'which-prompt-wrote-this-line',
+    date: '2026-12-25',
+    h1: 'Which prompt wrote this line?',
+    title: 'Which prompt wrote this line? git blame and coding agents',
+    description: 'A squash merge erases which prompt wrote which line. We tested commits, trailers and git notes to see what survives, and what to do instead.',
+  },
 ];
 const postDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const postPath = (p) => `/blog/${p.slug}.html`;
