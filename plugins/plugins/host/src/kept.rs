@@ -200,7 +200,7 @@ pub async fn turned_on(root: &Path, id: &str) {
     let at = record(root, id);
     let put = async {
         tokio::fs::create_dir_all(&at).await?;
-        tokio::fs::write(at.join("on"), wisp_kernel::ids::uuid7().to_string()).await
+        tokio::fs::write(at.join("on"), wisp_kernel::ids::uuid7()).await
     };
     if let Err(e) = put.await {
         tracing::warn!(plugin = %id, "when it was turned on isn't kept: {e}");
