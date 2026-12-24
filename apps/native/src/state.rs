@@ -60,6 +60,10 @@ pub struct Nav {
     /// whose card is open beside their face, whose should be, and when that's settled
     pub card: Option<String>,
     pub want: Option<(Option<String>, crate::sys::Instant)>,
+    /// since when ⌘ is held, alone
+    pub held: Option<crate::sys::Instant>,
+    /// long enough that the first tasks say their number
+    pub numbers: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -1156,7 +1160,7 @@ impl App {
         if self.page == Page::New {
             self.look_spare();
         }
-        let flip = self.flip_waited();
+        let flip = self.flip_waited() | self.numbers_waited();
         let late = self.past.gone_late(now_ms());
         self.hear(news) || far || web || old || flip || late || carded || uses
     }

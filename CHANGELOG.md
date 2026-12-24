@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **⌘1 to ⌘9 open the first nine tasks of the sidebar**, top to bottom, while you type too (Ctrl on Windows and Linux). Hold ⌘
+  and each row shows its number where its time was. What's folded away isn't counted. In `wisp tui` it's Alt-1 to Alt-9. ⌘1
+  used to open New task, which is ⌘N.
 - **The last things the older app had are in the native one**: *End answers with a report* for one task (its ⋯ menu), your
   recipes in the + menu, an agent's name finds its tasks in Search, `.md` files dropped on a crew member's page join what they
   know, and an agent with no key says it has free models only. `docs/native-parity.md` lists where everything went.
@@ -19,6 +22,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   when wisp isn't running. It works over pages it couldn't before: ones whose styles hid it, and ones with a dialog open.
   *Connect* after *Cancel* asks again; it did nothing. Several picks take one screenshot between them, so the box opens at once
   and none goes without its picture. The extension takes 0.1 MB instead of 2.2 MB.
+- **The conversation fades out before the prompt box** in the app, on computers and phones, instead of being cut through a line
+  of text. What stands over the box stays clear, and at the end of the conversation the last line is whole.
 - **Your projects go in the order you want in the sidebar.** Drag one by its name: the list folds to the projects, a line shows
   where it lands, and Escape puts it back. ⌥↑ and ⌥↓ move the one the keyboard is on, *Move up* and *Move down* are in its
   menu, on a phone too, and a folder you never added to wisp moves like the rest. Every window and phone follows at once.
@@ -64,6 +69,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A pull request that was just opened is no longer forgotten.** When the task's row changed at the same moment, *Merge* or a
+  factory could say there was no pull request to merge.
 - **A setting changed in one window reached the others only when they were opened again.** They follow at once.
 - **The *Last used* tag no longer covers "Apple" on the grid's sign-in page.** The way you used last has a row of its own.
 - **On a tablet, For later and Settle were drawn over the agent's mark and the time.** They stand beside them.
