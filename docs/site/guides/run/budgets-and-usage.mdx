@@ -34,9 +34,8 @@ In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same windo
 <Shot name="settings-usage" alt="Settings → Usage and limits: Your plans, where automations stop for each agent, and the limits you can set" />
 </TabItem>
 <TabItem label="Phone app">
-- Tap the person button at the top of **Tasks** → **Settings** → Agents → **Usage**. It holds the same **Plan
-  budget**, **Spend**, **Turns** and charts.
-- In New task, tap the harness row: the picker shows how much of each account's window is used.
+- **☰** at the top left → **Settings** → **Usage and limits** has the same **Your plans**, **What it went on** and charts.
+- In New task, tap the agent's name: the picker shows how much of each plan is used.
 </TabItem>
 <TabItem label="TUI">
 Send `/budget view claude --named` for an account's windows, or `/budget plan-windows` for each window this
@@ -65,8 +64,8 @@ box says how far the task may take the window, with **Wait until …** the reset
 the box, so you can also change them.
 </TabItem>
 <TabItem label="Phone app">
-Person button → **Settings** → **Usage** → **Ask near the limit**. When it asks, New task shows **Start anyway**,
-**Wait until …** the reset, and **Keep editing**.
+**☰** at the top left → **Settings** → **Usage and limits** → **Ask before a plan runs out**. When it asks, the New task box shows
+**Wait until …** the reset and **Start anyway**. Your words stay in the box.
 </TabItem>
 <TabItem label="TUI">
 Send `/settings set budget.limitHold 80` (or `off`, `90`, `95`).
@@ -91,7 +90,8 @@ their own line; Codex's leaves room for your ChatGPT chats on a shared plan.
 it, each agent is **Like the rest** or has its own.
 </TabItem>
 <TabItem label="Phone app">
-Person button → **Settings** → **Usage** → **Automations stop at**, with each harness's own line under it.
+**☰** at the top left → **Settings** → **Usage and limits** → **Automations stop** → **Every agent**, with each agent's own line
+under it.
 </TabItem>
 <TabItem label="TUI">
 Send `/budget set-stop autoStop 75`, or `/budget set-stop autoStopCodex 50` for Codex's own line.

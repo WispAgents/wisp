@@ -22,8 +22,8 @@ Edits or Full auto). The **+** button adds files, a goal, helpers, a second agen
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
 <TabItem label="Phone app">
-Tap **New task** (on iPhone, the compose button at the top right), type the task and tap **Send**. The chips under
-the box pick the project, the mode, the harness and model, and where it runs. **+** adds files.
+Tap **☰** at the top left → **New task**, type the task and tap the arrow. Above the box, pick the project and where it
+runs. Under it, pick the agent and model, and the mode. **+** adds files, a goal, helpers or a later start.
 </TabItem>
 <TabItem label="TUI">
 Run `wisp tui` and press **n**. Type the task and press **Enter**. **Tab** cycles the mode: plan, edits, auto.
@@ -56,8 +56,8 @@ previous task. Click **Worked for …** above an answer to see every step behind
 <Shot name="task" alt="A finished task: what you asked, the agent's answer with the tests it ran and the file it changed, then Settle and For later" />
 </TabItem>
 <TabItem label="Phone app">
-Tap a task in **Tasks**. It shows the steps live, then the answer. The pills under the title (*Changes +n −n*,
-the PR) open the changes and the PR as a sheet. **⋯** (iPhone) or **⋮** (Android) → **Show ›** has the full transcript, and **Ledger mode** for the task.
+Tap **☰** at the top left and pick a task. It shows the work live, then the answer. Tap **Worked for …** to see every step.
+**⋯** at the top → **Show** has its **Activity**, **Review**, **Shell**, **Preview** and **Notes**.
 </TabItem>
 <TabItem label="TUI">
 Press **Enter** on a task to open it. **j** and **k** move between steps, **Space** opens one, **G** follows the
@@ -90,8 +90,8 @@ on. `/side` and your words start a longer talk beside it.
 <Shot name="task-menu" alt="The task's ⋯ menu open at its top right: Settle, For later, Run again, Fork, Show, Copy, Go on in a terminal and more" />
 </TabItem>
 <TabItem label="Phone app">
-Type in the reply bar and tap **Send**. The options chip in the reply bar has **Queue** (send it after this
-turn) and **Send later**. To ask on the side without stopping the run, type `/btw is this safe?`.
+Type in the reply box and tap the arrow. While the agent works, **Steer** gives it your words now, and **Queue** keeps
+them until the turn ends. To ask on the side without stopping the run, type `/btw is this safe?`.
 </TabItem>
 <TabItem label="TUI">
 Press **i**, type and press **Enter**. While a turn runs, the follow-up is queued. **Alt-↑** and **Alt-↓**
@@ -121,7 +121,7 @@ You can also schedule a follow-up for later: **Send it later** in the **+** menu
 Press **Stop** in the reply box while it works. Queued follow-ups stay, held until you send one.
 </TabItem>
 <TabItem label="Phone app">
-Tap **Stop** in the reply bar while it works, and confirm. Queued follow-ups stay, held until you send one.
+Tap **Stop** in the reply box while it works. Queued follow-ups stay, held until you send one.
 </TabItem>
 <TabItem label="TUI">
 **Esc** interrupts the running turn. **s** stops the task. Or send `/stop`.
@@ -145,8 +145,7 @@ The held card has **Trust it and start**, **Run without them** (without the repo
 **Skip this run**. A turn held for another reason offers **Start now**.
 </TabItem>
 <TabItem label="Phone app">
-The held card shows in the task with the same buttons: **Trust and start**, **Run without them** and
-**Skip this run**, or **Start now** and **Wait** for a usage window.
+The held card shows in the task with the same buttons: **Trust it and start**, **Run without them** and **Skip this run**.
 </TabItem>
 <TabItem label="TUI">
 With the task open, send `/runtime held --action start` (or `without`, or `skip`).

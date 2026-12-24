@@ -30,9 +30,8 @@ In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same windo
 <Shot name="new-task" alt="New task with a prompt typed: the project and This computer above it, the agent and the mode under it, and your tasks" />
 </TabItem>
 <TabItem label="Phone app">
-Tap **New task** (on iPhone, the compose button at the top right). Pick the project, type what you want, and tap
-**Send**. The chips under the box pick the mode, the agent and model, and where it runs, the same as on the desktop.
-New task keeps your last pick.
+Tap **☰** at the top left → **New task**. Pick the project, type what you want, and tap the arrow. The buttons around the
+box pick the mode, the agent and model, and where it runs, the same as on the desktop. New task keeps your last pick.
 </TabItem>
 <TabItem label="TUI">
 Run `wisp tui` in your repo. Press **n** for a new task, type, and press **Enter**. **Shift-Tab** cycles the mode
@@ -62,8 +61,8 @@ the next and previous task. Click **Worked for …** above the answer to see eve
 <Shot name="task" alt="A finished task: what you asked, the agent's answer with the tests it ran and the file it changed, then Settle and For later" />
 </TabItem>
 <TabItem label="Phone app">
-Tap the task in **Tasks** to open it. The list groups tasks by state: *Needs you*, *Working*, and the rest.
-**⋯** (iPhone) or **⋮** (Android) in the task's top bar → **Show ›** has the full transcript.
+The task opens as you send it, and **☰** at the top left lists them all with their state. Tap **Worked for …** above the
+answer to see every step.
 </TabItem>
 <TabItem label="TUI">
 **Enter** opens the task. **j** and **k** move between its steps, **Space** opens one, **d** shows the diff.
@@ -88,8 +87,7 @@ follow-ups, the first shows faded in the box: press **Tab** to use it. While it 
 after the current turn.
 </TabItem>
 <TabItem label="Phone app">
-Type in the reply bar at the bottom of the task and tap **Send**. To send it after the current turn, tap the
-options chip in the reply bar and switch on **Queue**.
+Type in the box under the answer and tap the arrow. While it works, **Queue** sends it after the current turn.
 </TabItem>
 <TabItem label="TUI">
 Press **i**, type, **Enter**. While a turn runs, **Enter** queues it; **Ctrl-S** sends a queued one now.
@@ -113,8 +111,8 @@ and reviews on the task.
 from the diff, following your repo's pull request template. When you're happy, **Settle** (**E**).
 </TabItem>
 <TabItem label="Phone app">
-Open **⋯** (iPhone) or **⋮** (Android) in the task's top bar → **Ship it…**. When you're happy, **Mark done** in the same
-menu, or swipe the task right in the **Tasks** list.
+Tap **⋯** at the top of the task → **Show** → **Review** → **Open pull request**. When you're happy, tap the tick at the top
+right: **Settle**.
 </TabItem>
 <TabItem label="TUI">
 With the task open, send `/ship ship`. `/ship merge` squash-merges it.
