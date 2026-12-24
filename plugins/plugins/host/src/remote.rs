@@ -30,31 +30,29 @@ pub use wisp_plugins_core::module_path;
 pub async fn list(ctx: &Ctx) -> Result<Vec<RemoteUi>> {
     let home = ctx.service::<wisp_kernel::services::Paths>()?;
     let on: Vec<String> = ctx.plugins()?.into_iter().filter(|p| p.state != "off" && !p.builtin).map(|p| p.id).collect();
-    let mut out = Vec::new();
-    for m in ctx.manifests().into_iter().filter(|m| m.id.starts_with("user.") && on.contains(&m.id)) {
-        let dir = crate::kept::home(&home.join("plugins"), &m.id);
-        out.extend(drawn(&dir, &m).await);
-    }
-    Ok(out)
+    let all: Vec<_> = ctx.manifests().into_iter().filter(|m| m.id.starts_with("user.") && on.contains(&m.id)).collect();
+    let root = home.join("plugins");
+    let read = move || all.iter().flat_map(|m| ui(m, &modules(&crate::kept::home(&root, &m.id), m))).collect();
+    tokio::task::spawn_blocking(read).await.map_err(|e| wisp_kernel::WireError::internal(e.to_string()))
 }
 
 /// A module's text: a file really inside `dir` (a link that leads out of it isn't), and not too large.
-async fn module(dir: &std::path::Path, path: &str) -> Option<String> {
-    let file = wisp_proc::canonical(dir.join(path)).await.ok()?;
-    let inside = file.starts_with(wisp_proc::canonical(dir).await.ok()?);
-    let meta = tokio::fs::metadata(&file).await.ok()?;
+fn module(dir: &std::path::Path, path: &str) -> Option<String> {
+    let file = wisp_proc::canonical_blocking(dir.join(path)).ok()?;
+    let inside = file.starts_with(wisp_proc::canonical_blocking(dir).ok()?);
+    let meta = std::fs::metadata(&file).ok()?;
     if !inside || !meta.is_file() || meta.len() > MAX_MODULE {
         return None;
     }
-    tokio::fs::read_to_string(&file).await.ok()
+    std::fs::read_to_string(&file).ok()
 }
 
-/// The modules of the plugin in `dir`, each with its path there.
-pub(crate) async fn modules(dir: &std::path::Path, m: &wisp_kernel::Manifest) -> Vec<(String, String)> {
+/// The modules of the plugin in `dir`, each with its path there, each read once. It blocks.
+pub(crate) fn modules(dir: &std::path::Path, m: &wisp_kernel::Manifest) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for (_, _, _, path) in entries(&m.contributes) {
         if !out.iter().any(|x| x.0 == path)
-            && let Some(text) = module(dir, &path).await
+            && let Some(text) = module(dir, &path)
         {
             out.push((path, text));
         }
@@ -62,13 +60,13 @@ pub(crate) async fn modules(dir: &std::path::Path, m: &wisp_kernel::Manifest) ->
     out
 }
 
-/// What the plugin in `dir` draws, on or off: a module that isn't there, or is too large, is left out.
-pub async fn drawn(dir: &std::path::Path, m: &wisp_kernel::Manifest) -> Vec<RemoteUi> {
+/// What a plugin draws with those: a module that isn't there, or is too large, is left out.
+pub(crate) fn ui(m: &wisp_kernel::Manifest, modules: &[(String, String)]) -> Vec<RemoteUi> {
     let mut out = Vec::new();
-    for (id, place, title, component) in entries(&m.contributes) {
-        let Some(module) = module(dir, &component).await else { continue };
+    for (id, place, title, path) in entries(&m.contributes) {
+        let Some((_, module)) = modules.iter().find(|x| x.0 == path) else { continue };
         let title = if title.is_empty() { m.name.clone().unwrap_or_else(|| m.id.clone()) } else { title };
-        out.push(RemoteUi { plugin: m.id.clone(), id, place, title, module });
+        out.push(RemoteUi { plugin: m.id.clone(), id, place, title, module: module.clone() });
     }
     out
 }

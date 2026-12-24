@@ -191,7 +191,19 @@ impl Plugin for PluginsPlugin {
         });
         // ADR-0046: a user's plugin from a folder or a git URL, and taking one out
         // each tells the clients when what they show (styles, untrusted UIs) may have changed: plugins.changed
-        s.command::<Install, _, _>(|ctx, _call, a| async move { install::install(&ctx, &a).await.inspect(|_| styles::changed(&ctx, "")) });
+        let old = kept.clone();
+        s.command::<Install, _, _>(move |ctx, call, a| {
+            let old = old.clone();
+            async move {
+                let got = install::install(&ctx, &a).await?;
+                // it's another one now: the switch you set was for the one before, and would turn this on at the next start
+                if let Err(e) = kinds::forget(&old, &call, &got.id).await {
+                    tracing::warn!(plugin = %got.id, "its kept switch stays: {}", e.message);
+                }
+                styles::changed(&ctx, "");
+                Ok(got)
+            }
+        });
         s.command::<Uninstall, _, _>(move |ctx, call, a| {
             let kept = kept.clone();
             async move {

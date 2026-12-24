@@ -198,7 +198,7 @@ impl App {
         let to = plain(url);
         let note = shown(&to);
         let ask = crate::desk::Sheet::new("Open this page?", "Open", move |s, _| s.visit = Some(to.clone())).note(&note);
-        self.sheet = Some(crate::desk::Sheet { theirs: true, ..ask });
+        self.sheet = Some(crate::desk::Sheet { theirs: Some(Instant::now()), ..ask });
         // the key you're still pressing isn't a yes
         self.focus = Some("sheet-no");
     }

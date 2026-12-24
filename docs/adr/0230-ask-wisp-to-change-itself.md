@@ -21,21 +21,25 @@ trust as a program that reads your files; and three of the four places a plugin 
    card says is read from the plugin's own folder by `plugins.offer` and put in wisp's words: never the agent's.
 3. **Try it, then keep it.** *Try it* is this window only: its look is worn and its pages open, and what they ask for goes
    through `plugins.try`, which runs only commands that read, that its manifest asks for, and that `wisp_plugin_data` samples
-   too. *Keep it* is `plugins.setEnabled` with the offer's `mark`, a hash of the manifest, the modules and the files its
-   program is made of: refused if they changed since the card was read. What was kept is copied to `plugins/.kept/<name>`
-   and runs from there, after a restart too, so what the agent writes next runs only once you keep it. The switch in Settings
-   keeps it as it is, unless it does more than Settings said. `mark: "folder"` (what `wisp plugin enable` sends) runs the
-   folder itself, for someone writing their own. A plugin with a program of its own runs from its folder, which holds what the
-   program writes: its card says that what's written there later runs too, and that it changed.
-   Trust (ADR-0048) moves out of the plugin's folder to the same place, since an agent could write it there. What was trusted
-   before is brought over once. Keeping a new version ends it: you trusted the one you had.
+   too. *Keep it* is `plugins.setEnabled` with the offer's `mark`: refused if the folder changed since the card was
+   read. A plugin is read once, whole: what's shown, checked and kept is the same reading. Its manifest and modules are
+   copied to `plugins/.kept/<name>` and run from there, after a restart too, so what the agent writes next runs only once you
+   keep it. The switch in Settings keeps it as it is, unless it asks for more than the one that was listed. `mark: "folder"`
+   (what `wisp plugin enable` sends) runs the folder itself, for someone writing their own.
+   A program of its own runs from its folder, which holds what the program writes: its card says what's written there later
+   runs too. What it may ask of wisp is still what was kept. Before it's on, any file in there that changed refuses *Keep it*;
+   while it's on, its code does.
+   Trust (ADR-0048) moves out of the plugin's folder to the same place, since an agent could write it there. It's trust of what
+   was kept: a new version ends it, from the app or a terminal. What was trusted before is brought over once.
+   A plugin's folder has its name (`user.x` in `x`): one named otherwise isn't loaded, since it could say it's one you trusted.
+   Installing over a plugin leaves the new one off, after a restart too.
 4. **A look is values, so it needs no trust.** `contributes.look` sets colours for light and dark, the letters, row height,
    corners, and which places the sidebar shows and in what order. The kernel checks it (`look.rs`): colours are `#rrggbb`, words
    must reach 4.5:1 on every surface, quiet words 3:1 or more, and only places Search still finds can be hidden. `partStyles` stays behind trust.
 5. **The other places are drawn.** `shell.side` is a page with a row in the sidebar, `shell.toolbar` a button on a task that
    opens a card. A button is told which task it's on (`wisp.on('task', …)`), and a plugin may open a task or an
    `https` page (`wisp.open`), once, within five seconds of a press in its own UI (typing isn't one). An address can carry what it read, so
-   you see it, odd letters written out, and say yes before it opens; *Cancel* has the keyboard. An answer
+   you see it, odd letters written out, and say yes before it opens; a key is never the yes, nor a press that was already on its way. An answer
    block is a template (`contributes.blocks[].view`, a kit descriptor with the block's fields in braces) filled on the server
    when the answer is read: no code runs, it can't be pressed, and it still shows once the plugin is off. A block never takes the name of one of wisp's own.
 

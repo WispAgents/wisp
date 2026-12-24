@@ -95,9 +95,10 @@ pub fn at_start(plugins: &Path) -> Vec<UserPlugin> {
     swap::tidy_blocking(plugins);
     kept::bring_trust_blocking(plugins);
     // one that was kept runs as it was kept, whatever its folder holds since
-    let mut from = kept::copies_blocking(plugins);
-    let Ok(rd) = std::fs::read_dir(plugins) else { return out };
-    let mut dirs: Vec<PathBuf> = rd
+    let mut texts = kept::copies_blocking(plugins);
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(plugins)
+        .into_iter()
+        .flatten()
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.is_dir() && !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')))
@@ -105,14 +106,22 @@ pub fn at_start(plugins: &Path) -> Vec<UserPlugin> {
     dirs.sort();
     for d in dirs {
         let Ok(text) = std::fs::read_to_string(d.join(MANIFEST)) else { continue };
-        let id = Manifest::parse(&text).ok().map(|m| m.id);
-        if id.is_none_or(|id| kept::home(plugins, &id) == plugins.join(slug(&id))) {
-            from.push((d, text));
+        if let Ok(m) = Manifest::parse(&text) {
+            // a plugin's folder has its name: any other could say it's one you switched on
+            if plugins.join(slug(&m.id)) != d {
+                tracing::warn!(folder = %d.display(), "{} isn't loaded from there: its folder is named {}", m.id, slug(&m.id));
+                continue;
+            }
+            if kept::has_copy(plugins, &m.id) {
+                continue;
+            }
         }
+        texts.push(text);
     }
-    for (dir, text) in from {
-        let trusted = Manifest::parse(&text).is_ok_and(|m| kept::trusted_blocking(plugins, &m.id));
-        match read(&dir, &text, trusted) {
+    for text in texts {
+        let m = Manifest::parse(&text).ok();
+        let dir = m.as_ref().map_or_else(|| plugins.to_owned(), |m| kept::place(plugins, m));
+        match read(&dir, &text, m.is_some_and(|m| kept::trusted(plugins, &m.id))) {
             Ok(p) => out.push(p),
             Err(e) => tracing::warn!(folder = %dir.display(), "a plugin there isn't loaded: {}", e.message),
         }
@@ -309,49 +318,50 @@ pub async fn load_from_its_folder(ctx: &Ctx, id: &str, on: bool, shown: Option<&
     let root = ctx.service::<wisp_kernel::services::Paths>()?.join("plugins");
     let was = kept::kept_mark(&root, id).await;
     match shown.filter(|_| on) {
-        Some(kept::FOLDER) => kept::drop_copy(&root, id).await.map_err(|e| WireError::internal(e.to_string()))?,
+        Some(kept::FOLDER) => kept::use_folder(&root, id).await?,
         Some(mark) => kept::keep(&root, id, mark).await?,
-        None if on && !kept::has_copy(&root, id).await => keep_as_is(ctx, &root, id, here.as_ref()).await?,
+        None if on && !kept::has_copy(&root, id) => keep_as_is(ctx, &root, id, here.as_ref()).await?,
         None => {}
     }
-    let dir = kept::home(&root, id);
-    let Ok(text) = tokio::fs::read_to_string(dir.join(MANIFEST)).await else { return Ok(()) };
+    let from = kept::home(&root, id);
+    let Ok(text) = tokio::fs::read_to_string(from.join(MANIFEST)).await else { return Ok(()) };
     let m = Manifest::parse(&text)?;
-    let trusted = kept::trusted(&root, id).await;
+    let trusted = kept::trusted(&root, id);
     // a program that changed starts again, whatever its manifest says
-    let moved = m.exec().is_some() && was != kept::kept_mark(&root, id).await;
+    let moved = m.exec().is_some() && (shown == Some(kept::FOLDER) || was != kept::kept_mark(&root, id).await);
     if here.as_ref().is_some_and(|h| same(h, &m) && !moved && (h.trust.as_deref() == Some("trusted")) == trusted) {
         return Ok(());
     }
     if m.id != id {
-        return Err(WireError::invalid(format!("{} holds {}, not {id}", dir.display(), m.id)));
+        return Err(WireError::invalid(format!("{} holds {}, not {id}", from.display(), m.id)));
     }
-    let plugin = Arc::new(read(&dir, &text, trusted)?);
+    let plugin = Arc::new(read(&kept::place(&root, &m), &text, trusted)?);
     if here.is_some() {
         ctx.uninstall_plugin(id).await?;
     }
     ctx.install_plugin(plugin).await
 }
 
-/// Its switch in Settings: it's kept as its folder has it now, unless that does more than the list said.
+/// Its switch in Settings: it's kept as its folder has it now, unless that asks for more than the one that was listed.
 async fn keep_as_is(ctx: &Ctx, root: &Path, id: &str, here: Option<&Manifest>) -> Result<()> {
     let folder = root.join(slug(id));
-    let Ok(text) = tokio::fs::read_to_string(folder.join(MANIFEST)).await else { return Ok(()) };
-    let m = Manifest::parse(&text)?;
-    if let Some(h) = here.filter(|h| !same(h, &m)) {
+    if !folder.join(MANIFEST).is_file() {
+        return Ok(());
+    }
+    let shot = kept::Shot::read(&folder).await?;
+    let m = &shot.manifest;
+    if let Some(h) = here.filter(|h| m.id == id && !same(h, m)) {
         let all = crate::agent::all(ctx);
         let said = offer::does(h, &all);
-        if m.id == id && offer::does(&m, &all).iter().any(|d| !said.contains(d)) {
-            let plugin = Arc::new(read(&folder, &text, false)?);
-            kept::trust(root, id, false).await.map_err(|e| WireError::internal(e.to_string()))?;
+        if m.permissions.iter().any(|p| !h.permissions.contains(p)) || offer::does(m, &all).iter().any(|d| !said.contains(d)) {
+            let plugin = Arc::new(read(&kept::place(root, m), &shot.text, false)?);
             ctx.uninstall_plugin(id).await?;
             ctx.install_plugin(plugin).await?;
             crate::styles::changed(ctx, id);
             return Err(WireError::conflict("It does more than when wisp last read it. See what it does now, then switch it on."));
         }
     }
-    let now = kept::mark(&folder).await.unwrap_or_default();
-    kept::keep(root, id, &now).await
+    kept::put(root, id, &shot).await
 }
 
 /// The same manifest, whatever wisp made of its trust.
@@ -387,7 +397,7 @@ pub async fn uninstall(ctx: &Ctx, a: &UninstallArgs) -> Result<serde_json::Value
     // its folder may be another's by now: that one's stays
     let text = tokio::fs::read_to_string(dir.join(MANIFEST)).await.unwrap_or_default();
     if Manifest::parse(&text).is_ok_and(|m| m.id != a.id) {
-        kept::forget(&root, &a.id).await.map_err(|e| WireError::internal(e.to_string()))?;
+        kept::forget(&root, &a.id).await?;
         return Ok(serde_json::json!({ "ok": true, "id": a.id }));
     }
     match swap::set_aside(&root, &dir).await {
@@ -423,7 +433,7 @@ pub async fn about(ctx: &Ctx, id: &str) -> Option<About> {
     let root = ctx.service::<wisp_kernel::services::Paths>().ok()?.join("plugins");
     let text = tokio::fs::read_to_string(kept::home(&root, id).join(MANIFEST)).await.ok()?;
     let m = Manifest::parse(&text).ok()?;
-    let trusted = kept::trusted(&root, id).await;
+    let trusted = kept::trusted(&root, id);
     let does = offer::does(&m, &crate::agent::all(ctx)).into_iter().map(|d| d.text).collect();
     Some(About { trusted, does, permissions: m.permissions.clone(), name: m.name.clone() })
 }
@@ -446,13 +456,18 @@ pub async fn trust(ctx: &Ctx, a: &TrustArgs) -> Result<serde_json::Value> {
     }
     let home = ctx.service::<wisp_kernel::services::Paths>()?;
     let root = home.join("plugins");
+    // what you trust is held as it is: with nothing kept yet, that's now
+    if a.trusted && !kept::has_copy(&root, &a.id) {
+        keep_as_is(ctx, &root, &a.id, ctx.manifests().iter().find(|m| m.id == a.id)).await?;
+    }
     let from = kept::home(&root, &a.id);
     let text =
         tokio::fs::read_to_string(from.join(MANIFEST)).await.map_err(|_| WireError::not_found(format!("{} isn't installed.", a.id)))?;
     let was_on = ctx.plugins()?.iter().any(|p| p.id == a.id && p.state != "off");
-    kept::trust(&root, &a.id, a.trusted).await.map_err(|e| WireError::internal(e.to_string()))?;
+    let runs = kept::place(&root, &Manifest::parse(&text)?);
+    kept::trust(&root, &a.id, a.trusted).await?;
     ctx.uninstall_plugin(&a.id).await?;
-    ctx.install_plugin(Arc::new(read(&from, &text, a.trusted)?)).await?;
+    ctx.install_plugin(Arc::new(read(&runs, &text, a.trusted)?)).await?;
     if was_on {
         ctx.set_plugin_enabled(&a.id, true).await?;
     }

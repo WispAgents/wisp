@@ -109,7 +109,8 @@ pub(crate) async fn restore(ctx: &Ctx, dir: &Path, id: &str, on: bool) -> Result
     let root = dir.parent().unwrap_or(dir);
     let from = crate::kept::home(root, id);
     let text = tokio::fs::read_to_string(from.join(MANIFEST)).await.map_err(|e| WireError::internal(format!("its {MANIFEST}: {e}")))?;
-    ctx.install_plugin(Arc::new(read(&from, &text, crate::kept::trusted(root, id).await)?)).await?;
+    let runs = wisp_kernel::Manifest::parse(&text).map_or_else(|_| from.clone(), |m| crate::kept::place(root, &m));
+    ctx.install_plugin(Arc::new(read(&runs, &text, crate::kept::trusted(root, id))?)).await?;
     if on {
         ctx.set_plugin_enabled(id, true).await?;
     }

@@ -198,7 +198,7 @@ fn look_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> Option<bool> {
 /// Whether Enter is the open sheet's: what had the keyboard under it doesn't, its own other controls do.
 fn enter_sends(s: &App, at: Option<&str>) -> bool {
     let asks = s.sheet.as_ref().is_some_and(|x| x.fields.is_empty());
-    if s.sheet.as_ref().is_some_and(|x| x.theirs) {
+    if s.sheet.as_ref().is_some_and(|x| x.theirs.is_some()) {
         return at == Some("sheet-go");
     }
     at.is_none_or(|k| k == "sheet-go" || asks && k != "sheet-no" && k != "sheet-also")
@@ -255,7 +255,7 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Up if s.card == Some(ui::Card::Adding) => s.move_adding(-1),
             Key::Enter | Key::Tab if s.card == Some(ui::Card::Adding) => s.enter_adding(e.key == Key::Tab),
             Key::Enter if s.sheet.is_some() && (e.mods.cmd || !typing && enter_sends(s, tx.focused())) => s.send_sheet(),
-            Key::Enter if s.sheet.as_ref().is_some_and(|x| x.theirs) && tx.focused() != Some("sheet-no") => {}
+            Key::Enter if s.sheet.as_ref().is_some_and(|x| x.theirs.is_some()) && tx.focused() != Some("sheet-no") => {}
             _ => return false,
         }
         return true;

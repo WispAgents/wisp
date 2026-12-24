@@ -60,7 +60,15 @@ impl ResourceKind for PluginKind {
             if let Some(on) = wanted(op) {
                 // the kernel refuses an unknown plugin or wisp.plugins itself: nothing is stored then.
                 crate::find(&self.0.ctx, &op.name)?;
+                let was = self.0.ctx.plugins()?.iter().any(|p| p.id == op.name && crate::swap::is_on(&p.state));
                 self.0.ctx.set_plugin_enabled(&op.name, on).await?;
+                if on
+                    && !was
+                    && op.name.starts_with("user.")
+                    && let Ok(p) = self.0.ctx.service::<wisp_kernel::services::Paths>()
+                {
+                    crate::kept::turned_on(&p.join("plugins"), &op.name).await;
+                }
                 crate::styles::changed(&self.0.ctx, &op.name);
             }
             self.0.apply(call, op).await

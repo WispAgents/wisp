@@ -5,8 +5,6 @@
 //! which runs only commands that read, that its manifest asks for, and that `wisp_plugin_data` samples too. Keeping it is
 //! the switch every plugin has (`plugins.setEnabled`).
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -200,7 +198,7 @@ impl wisp_kernel::Command for Try {
 }
 
 /// A plugin of yours as its folder has it now.
-async fn folder(ctx: &Ctx, id: &str) -> Result<(PathBuf, Manifest)> {
+async fn folder(ctx: &Ctx, id: &str) -> Result<Manifest> {
     if !offer::is_yours(id) {
         return Err(WireError::invalid(format!("{id} isn't a plugin of yours")));
     }
@@ -208,27 +206,26 @@ async fn folder(ctx: &Ctx, id: &str) -> Result<(PathBuf, Manifest)> {
     let gone = || WireError::not_found(format!("{id} isn't on this computer any more"));
     let text = tokio::fs::read_to_string(dir.join(install::MANIFEST)).await.map_err(|_| gone())?;
     let m = Manifest::parse(&text)?;
-    if m.id == id { Ok((dir, m)) } else { Err(gone()) }
+    if m.id == id { Ok(m) } else { Err(gone()) }
 }
 
-/// Read whole: its words, its code and its mark are of one version, though its agent may be writing.
 pub async fn offer(ctx: &Ctx, id: &str) -> Result<Offered> {
-    for _ in 0..5 {
-        let (dir, m) = folder(ctx, id).await?;
-        let before = kept::mark(&dir).await;
-        let got = offered(ctx, &dir, &m, before.clone().unwrap_or_default()).await?;
-        let (_, then) = folder(ctx, id).await?;
-        if before.is_some() && before == kept::mark(&dir).await && install::same(&m, &then) {
-            return Ok(got);
-        }
+    if !offer::is_yours(id) {
+        return Err(WireError::invalid(format!("{id} isn't a plugin of yours")));
     }
-    Err(WireError::conflict("It's still being written. Look again in a moment."))
-}
-
-async fn offered(ctx: &Ctx, dir: &Path, m: &Manifest, mark: String) -> Result<Offered> {
-    let ui = remote::drawn(dir, m).await;
-    let files: BTreeMap<_, _> = ui.iter().filter_map(|u| Some((remote::module_path(&component(m, &u.id)?)?, u.module.clone()))).collect();
-    let mut report = wisp_plugins_core::check::check(&serde_json::to_value(m).unwrap_or_default(), &files, &agent::all(ctx));
+    let gone = || WireError::not_found(format!("{id} isn't on this computer any more"));
+    let root = ctx.service::<wisp_kernel::services::Paths>()?.join("plugins");
+    let folder = root.join(install::slug(id));
+    if !folder.join(install::MANIFEST).is_file() {
+        return Err(gone());
+    }
+    // its words, its code and its mark are of one reading, though its agent may be writing
+    let shot = kept::Shot::read(&folder).await?;
+    let m = &shot.manifest;
+    if m.id != id {
+        return Err(gone());
+    }
+    let mut report = wisp_plugins_core::check::check(&serde_json::to_value(m).unwrap_or_default(), &shot.files(), &agent::all(ctx));
     // said to someone who looks at a card, not to the agent that writes it
     for p in &mut report.problems {
         if let Some((at, _)) = p.split_once(" isn't given: pass its text") {
@@ -238,14 +235,11 @@ async fn offered(ctx: &Ctx, dir: &Path, m: &Manifest, mark: String) -> Result<Of
     // one file two places draw from is missing once
     report.problems.dedup();
     let on = ctx.plugins()?.iter().any(|p| p.id == m.id && p.state != "off");
-    let root = ctx.service::<wisp_kernel::services::Paths>()?.join("plugins");
-    let runs = match kept::kept_mark(&root, &m.id).await {
-        Some(kept) => kept,
-        None => kept::mark(&kept::home(&root, &m.id)).await.unwrap_or_default(),
-    };
-    let newer = on && (runs != mark || ctx.manifests().iter().any(|h| h.id == m.id && !install::same(h, m)));
+    let runs = kept::kept_mark(&root, id).await;
+    let other = runs.as_ref().is_some_and(|r| *r != shot.mark);
+    let newer = on && (other || ctx.manifests().iter().any(|h| h.id == m.id && !install::same(h, m)));
     let mut does = offer::does(m, &agent::all(ctx));
-    if kept::trusted(&root, &m.id).await && runs != mark {
+    if other && kept::trusted(&root, id) {
         does.push(offer::Does {
             kind: "trust".into(),
             text: "You trusted the one before. This one isn't, until you say so in Settings".into(),
@@ -255,23 +249,19 @@ async fn offered(ctx: &Ctx, dir: &Path, m: &Manifest, mark: String) -> Result<Of
         id: m.id.clone(),
         name: m.name.clone().unwrap_or_else(|| m.id.clone()),
         version: m.version.clone(),
-        mark,
+        // while its program runs it may write in there: its code is what counts then
+        mark: if on { shot.mark.clone() } else { shot.whole.clone() },
         does,
         on: on && !newer,
         newer,
         problems: report.problems,
         look: m.contributes.get("look").cloned(),
-        ui,
+        ui: shot.ui(),
     })
 }
 
-fn component(m: &Manifest, id: &str) -> Option<String> {
-    let list = m.contributes.get("ui")?.as_array()?;
-    list.iter().find(|u| u.get("id").and_then(Value::as_str) == Some(id))?.get("component")?.as_str().map(str::to_owned)
-}
-
 async fn reads(ctx: &Ctx, call: &Call, a: TryArgs) -> Result<Value> {
-    let (_, m) = folder(ctx, &a.id).await?;
+    let m = folder(ctx, &a.id).await?;
     let no = |why: String| Err(WireError::forbidden(why));
     let Some(cmd) = agent::all(ctx).into_iter().find(|c| c.id == a.cmd) else {
         return Err(WireError::not_found(format!("{} isn't a command wisp has", a.cmd)));

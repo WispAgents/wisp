@@ -59,15 +59,14 @@ type Send = Rc<dyn Fn(&mut App, Value)>;
 
 /// A form over the page.
 #[derive(Clone)]
-#[allow(clippy::struct_excessive_bools)] // each says one thing of its own
 pub struct Sheet {
     pub title: String,
     pub note: String,
     pub fields: Vec<Field>,
     pub go: String,
     pub danger: bool,
-    /// a plugin asks for this, not you: only a press on its button is a yes
-    pub theirs: bool,
+    /// a plugin asks for this, not you, since then: only a press on its button is a yes, and not one that was on its way
+    pub theirs: Option<crate::sys::Instant>,
     pub busy: bool,
     pub bad: String,
     /// what's wrong is in a field here, not the wisp's answer: it goes as soon as it's right
@@ -86,6 +85,9 @@ pub struct Sheet {
     /// what to do when it's closed without an answer
     pub no: Option<Does>,
 }
+
+/// How long something a plugin asks stands there before a press answers it: longer than between a double click's two.
+const SEEN: std::time::Duration = std::time::Duration::from_millis(700);
 
 type Does = Rc<dyn Fn(&mut App)>;
 type Says = Rc<dyn Fn(&App, &Value) -> String>;
@@ -153,7 +155,7 @@ impl Sheet {
             fields: Vec::new(),
             go: go.to_owned(),
             danger: false,
-            theirs: false,
+            theirs: None,
             busy: false,
             bad: String::new(),
             unfit: false,
@@ -489,7 +491,7 @@ impl App {
 
     pub fn send_sheet(&mut self) {
         let Some(s) = &mut self.sheet else { return };
-        if s.busy {
+        if s.busy || s.theirs.is_some_and(|t| t.elapsed() < SEEN) {
             return;
         }
         match s.values() {

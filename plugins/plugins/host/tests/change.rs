@@ -162,6 +162,11 @@ async fn a_folder_that_became_another_plugins_or_half_written_leaves_the_kept_on
     put(&home, "a-b", &look("user.a.b", "tight"), &[]);
     k.call(Caller::user(), "plugins.uninstall", json!({ "id": "user.a-b" })).await.unwrap();
     assert_eq!(ids(&home), both[1..]);
+    // its folder gone, it still runs and can still be taken out
+    std::fs::remove_dir_all(home.join("plugins/a-b")).unwrap();
+    assert_eq!(ids(&home), both[1..]);
+    k.call(Caller::user(), "plugins.uninstall", json!({ "id": "user.a.b" })).await.unwrap();
+    assert_eq!(ids(&home), []);
     let _ = std::fs::remove_dir_all(&home);
 }
 
@@ -184,6 +189,15 @@ async fn trust_is_never_the_agents_to_give_and_ends_with_what_was_trusted() {
     assert!(o["does"].to_string().contains("You trusted the one before"), "{o}");
     keep(&k, "user.t").await.unwrap();
     assert_eq!(trust(), "untrusted");
+    // the same from a terminal, which runs the folder
+    k.call(Caller::user(), "plugins.trust", json!({ "id": "user.t", "trusted": true })).await.unwrap();
+    let folder = async || k.call(Caller::user(), "plugins.setEnabled", json!({ "id": "user.t", "enabled": true, "mark": "folder" })).await;
+    folder().await.unwrap();
+    assert_eq!(trust(), "trusted", "nothing changed");
+    put(&home, "t", &look("user.t", "tight"), &[]);
+    folder().await.unwrap();
+    assert_eq!(trust(), "untrusted");
+    assert_eq!(ids(&home)[0].1, "untrusted");
     let _ = std::fs::remove_dir_all(&home);
 }
 
@@ -195,14 +209,29 @@ async fn a_program_is_part_of_what_was_shown() {
     put(&home, "p", &m, &[("main", "one"), ("lib.py", "one")]);
     let offer = async || k.call(Caller::user(), "plugins.offer", json!({ "id": "user.p" })).await.unwrap()["mark"].clone();
     let was = offer().await;
-    std::fs::write(home.join("plugins/p/data.txt"), "its own").unwrap();
-    assert_eq!(offer().await, was, "what it writes for itself isn't a new version");
-    for f in ["main", "lib.py"] {
+    // off, nothing of it has run: any file that changed is a change
+    for f in ["main", "lib.py", "conf"] {
         std::fs::write(home.join("plugins/p").join(f), "two").unwrap();
+        let was = was.clone();
         let e = k.call(Caller::user(), "plugins.setEnabled", json!({ "id": "user.p", "enabled": true, "mark": was })).await.unwrap_err();
         assert!(e.message.contains("changed since"), "{f}: {}", e.message);
-        std::fs::write(home.join("plugins/p").join(f), "one").unwrap();
     }
+    // on, it writes its own data in there: only its code is a new version
+    std::fs::write(home.join("plugins/p/wisp-plugin.json"), m.to_string()).unwrap();
+    k.call(Caller::user(), "plugins.setEnabled", json!({ "id": "user.p", "enabled": true, "mark": offer().await })).await.unwrap();
+    let on = offer().await;
+    std::fs::write(home.join("plugins/p/data.txt"), "its own").unwrap();
+    assert_eq!(offer().await, on);
+    std::fs::write(home.join("plugins/p/lib.py"), "three").unwrap();
+    assert_ne!(offer().await, on);
+
+    // trusted, then asking for more: what it was given stays what was kept, after a restart too
+    k.call(Caller::user(), "plugins.trust", json!({ "id": "user.p", "trusted": true })).await.unwrap();
+    let mut more = m.clone();
+    more["permissions"] = json!(["plugins:*"]);
+    put(&home, "p", &more, &[]);
+    let all = wisp_plugins::user_plugins(&home.join("plugins"));
+    assert_eq!(wisp_kernel::Plugin::manifest(&all[0]).permissions, Vec::<String>::new());
     let _ = std::fs::remove_dir_all(&home);
 }
 
@@ -261,5 +290,56 @@ async fn it_cant_switch_off_what_tasks_run_on() {
     let o = k.call(Caller::user(), "plugins.offer", json!({ "id": "user.d" })).await.unwrap();
     assert!(o["problems"][0].as_str().unwrap().contains("stop working"), "{o}");
     assert!(keep(&k, "user.d").await.is_err());
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A folder says which plugin it holds: one named otherwise could say it's a plugin you trusted.
+#[tokio::test]
+async fn a_folder_cant_pose_as_another_plugin() {
+    let home = std::env::temp_dir().join(format!("wisp-change-{}", wisp_kernel::ids::uuid7()));
+    let k = wisp(&home).await;
+    put(&home, "victim", &look("user.victim", "roomy"), &[]);
+    keep(&k, "user.victim").await.unwrap();
+    let mut m = look("user.victim", "tight");
+    m["version"] = json!("6.6.6");
+    put(&home, "aaa", &m, &[]);
+    let all = wisp_plugins::user_plugins(&home.join("plugins"));
+    assert_eq!(all.iter().map(|p| wisp_kernel::Plugin::manifest(p).version).collect::<Vec<_>>(), ["1.0.0"]);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// It's read once: what was checked is what's kept, however fast its folder changes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_switch_never_keeps_what_it_didnt_check() {
+    let home = std::env::temp_dir().join(format!("wisp-change-{}", wisp_kernel::ids::uuid7()));
+    let k = wisp(&home).await;
+    let small = look("user.race", "roomy");
+    let mut large = small.clone();
+    large["permissions"] = json!(["plugins:*"]);
+    put(&home, "race", &small, &[]);
+    let set = async |on: bool, mark: Option<&str>| {
+        k.call(Caller::user(), "plugins.setEnabled", json!({ "id": "user.race", "enabled": on, "mark": mark })).await
+    };
+    let (stop, dir) = (std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), home.join("plugins/race"));
+    let ends = stop.clone();
+    let flips = std::thread::spawn(move || {
+        while !ends.load(std::sync::atomic::Ordering::Relaxed) {
+            for m in [&large, &small] {
+                std::fs::write(dir.join("next"), m.to_string()).unwrap();
+                std::fs::rename(dir.join("next"), dir.join("wisp-plugin.json")).unwrap();
+            }
+        }
+    });
+    let listed = || k.manifests().into_iter().find(|m| m.id == "user.race").map(|m| m.permissions.len());
+    for _ in 0..60 {
+        let was = listed();
+        if set(true, None).await.is_ok() && was == Some(0) {
+            assert_eq!(listed(), Some(0), "it was given more than was listed");
+        }
+        let _ = set(false, None).await;
+        let _ = std::fs::remove_dir_all(home.join("plugins/.kept"));
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    flips.join().unwrap();
     let _ = std::fs::remove_dir_all(&home);
 }
