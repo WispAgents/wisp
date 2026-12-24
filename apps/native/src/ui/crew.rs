@@ -147,6 +147,7 @@ fn sentence(app: &App) -> String {
     };
     let (asks, works) = (of(Doing::Asks), of(Doing::Works));
     match (asks.len(), works.len()) {
+        _ if app.crew.is_empty() && !app.crew_bad.is_empty() => "The crew couldn\u{2019}t be read".to_owned(),
         _ if app.crew.is_empty() => "Nobody works for you yet".to_owned(),
         (1, _) => format!("{} needs you", asks[0]),
         (n, _) if n > 1 => format!("{} need you", join(&asks)),
@@ -178,7 +179,9 @@ pub fn view(app: &App, l: &Look) -> El {
             })
     };
     let n = app.crew.len();
+    let lost = n == 0 && !app.crew_bad.is_empty();
     let sub = match n {
+        0 if lost => app.crew_bad.clone(),
         0 => "A member has a name, one kind of work and a memory.".to_owned(),
         1 => "One member, with one kind of work".to_owned(),
         n => format!("{n} members, each with one kind of work"),
@@ -194,6 +197,9 @@ pub fn view(app: &App, l: &Look) -> El {
         s.add_member("crew-add", tx);
     });
     let mut c = col().w_full().child(super::titled(sentence(app), sub, add, l)).children((n > 0).then_some(bar));
+    if lost {
+        c = c.child(super::desk::act("try-crew", "Try again", l).ml(-8.0).mt(12.0).self_start().on_press(App::ask_crew));
+    }
     if app.crew_tab == 2 && n > 0 {
         c = c.child(super::member::record(app, l));
     } else if app.crew_tab == 1 && n > 0 {

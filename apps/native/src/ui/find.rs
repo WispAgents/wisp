@@ -88,10 +88,9 @@ pub fn view(app: &App, l: &Look) -> El {
         c = c.child(el().w_full().h(1.0).fill(l.t.line)).child(list);
     }
     // while it's open the page behind it is out of reach, for who listens to it too
-    el().key("find-over")
+    super::holds(el().key("find-over"))
         .role("dialog")
         .label("Search")
-        .modal_trap()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

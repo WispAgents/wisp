@@ -25,8 +25,8 @@ pub fn view(app: &App, l: &Look) -> El {
     let w = (l.width - l.side - pad * 2.0).min(WIDE);
     let all = app.kept_things().count();
     let mut c = col().w_full().child(top(app, all, l));
-    if let Some(say) = app.unread("stuff") {
-        c = c.child(super::desk::quiet(&say, l));
+    if app.unread("stuff").is_some() {
+        c = c.children(super::desk::instead(app, "stuff", "", l));
     } else if all == 0 {
         c = c.child(empty(l));
     } else {

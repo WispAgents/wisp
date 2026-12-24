@@ -55,6 +55,20 @@ pub fn quiet(say: &str, l: &Look) -> El {
     words("quiet", say, theme::row(), l.t.mut_).py(8.0)
 }
 
+/// Where a list would be: that it's coming, why it couldn't be read and a way to ask again, or that there's nothing.
+#[must_use]
+pub fn instead(app: &App, key: &str, none: &str, l: &Look) -> Vec<El> {
+    let Some(say) = app.unread(key) else { return vec![quiet(none, l)] };
+    if app.reads.get(key).is_none_or(|r| r.bad.is_empty()) {
+        return vec![quiet(&say, l)];
+    }
+    let of = [key.to_owned()];
+    vec![
+        quiet(&format!("This couldn\u{2019}t be read. {say}"), l),
+        act(&format!("try-{key}"), "Try again", l).ml(-8.0).self_start().on_press(move |s: &mut App| s.reread(&of)),
+    ]
+}
+
 /// Something small to press at the end of a line.
 #[must_use]
 pub fn act(key: &str, name: &str, l: &Look) -> El {
@@ -64,6 +78,7 @@ pub fn act(key: &str, name: &str, l: &Look) -> El {
         .focusable(true)
         .font(theme::row())
         .color(l.t.mut_)
+        .min_w(l.tall(0.0))
         .px(8.0)
         .py(if l.finger { 12.0 } else { 6.0 })
         .radius(theme::round(8.0))
@@ -84,6 +99,8 @@ pub fn part(title: &str, right: Vec<El>, rows: Vec<El>, l: &Look) -> El {
                 .min_h(32.0)
                 .gap(6.0)
                 .center_y()
+                // what doesn't fit beside the name goes under it
+                .flex_wrap()
                 .child(text(title.to_owned()).font(theme::small_b()).color(l.t.mut_).grow(1.0))
                 .children(right),
         )
@@ -234,7 +251,7 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         .children((!s.complaint().is_empty()).then(|| col().w_full().px(20.0).pt(12.0).child(wrong(s, l).w_full())))
         .children(own.map(|b| row().w_full().px(20.0).pt(12.0).child(b)))
         .children((!low).then(|| foot.px(20.0).pt(12.0).pb(20.0)));
-    el().key("sheet-over").absolute(0.0, 0.0).w_full().h_full().pt(top).pb(l.bottom).center().child(veil()).child(card)
+    super::holds(el().key("sheet-over")).absolute(0.0, 0.0).w_full().h_full().pt(top).pb(l.bottom).center().child(veil()).child(card)
 }
 
 /// A box over the page with something of its own in it.

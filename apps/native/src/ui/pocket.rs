@@ -325,8 +325,7 @@ pub fn list(app: &App, l: &Look) -> El {
         c = c.child(words("why", why.clone(), theme::row(), l.t.bad).role("alert").mb(12.0));
     }
     c = c.child(going(app, l).unwrap_or_else(|| ways(l).child(code(l)).child(other_ways(l))));
-    col()
-        .key("pocket-list")
+    super::holds(col().key("pocket-list"))
         .role("dialog")
         .label("Computers")
         .absolute(0.0, 0.0)

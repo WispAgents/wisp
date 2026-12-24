@@ -131,6 +131,28 @@ mod tests {
     }
 
     #[test]
+    fn back_closes_whatever_is_over_the_page() {
+        type Case = (&'static str, fn(&mut App, &mut rune::Tx), fn(&App) -> bool);
+        let open: [Case; 4] = [
+            ("a list over the box", |s, tx| s.open_pop(crate::state::Pop::Plus, tx), |s| s.pop.is_some()),
+            ("search", |s, tx| s.open_find(tx), |s| s.find.is_some()),
+            ("a question", |s, _| s.ask = Some(crate::menus::Ask::Delete("a".to_owned())), |s| s.ask.is_some()),
+            ("the computers", |s, _| s.pocket.open = true, |s| s.pocket.open),
+        ];
+        for (what, does, is) in open {
+            let mut rt = at_work();
+            rt.update(|s, _| {
+                s.pocket.list.push(json!({ "id": "x" }));
+                s.go(Page::Crew);
+            });
+            rt.update(does);
+            assert!(is(&rt.state), "{what}");
+            assert!(back(&mut rt, 0.1), "{what}");
+            assert!(!is(&rt.state) && rt.state.page == Page::Crew, "{what} closes, the page stays");
+        }
+    }
+
+    #[test]
     fn back_skips_a_task_that_is_gone() {
         let mut rt = at_work();
         rt.update(|s, _| s.go(Page::Task("a".to_owned())));

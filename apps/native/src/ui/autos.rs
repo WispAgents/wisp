@@ -5,7 +5,7 @@ use rune::{El, PopupItem, PopupMenu, Tx, col, el};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use super::desk::{act, line, part, quiet};
+use super::desk::{act, line, part};
 use super::{Look, button, column, header, icon_button};
 use crate::autos::{APP, GITHUB, KINDS, TIME, WISP, asks, filters_of, flat, key_of, kind_of, prompt_of, recipe_key, said, slug, spec_of};
 use crate::desk::{Field, Kind, Sheet, field};
@@ -830,7 +830,7 @@ pub fn view(app: &App, l: &Look) -> El {
         n => format!("{} things start by themselves", super::home::number(n)),
     };
     let add = button("new-auto", "New", true, l).on_press(|s: &mut App, tx: &mut Tx| s.new_menu("new-auto", tx));
-    let sub = format!("{title}: on a schedule, when something happens, or when you press Run.");
+    let sub = format!("{title}, on a schedule or when something happens. The rest waits for you to press Run.");
     let mut c = col().w_full().child(super::titled("Automations".to_owned(), sub, add, l));
     if !soon.is_empty() {
         c = c.child(part("Coming up", Vec::new(), soon.into_iter().map(|x| super::lists::soon_line(x, l)).collect(), l));
@@ -838,7 +838,7 @@ pub fn view(app: &App, l: &Look) -> El {
     // each is made where it's listed
     let new = |key: &str, what: &str| act(key, "New", l).label(what.to_owned()).mr(-8.0);
     let when = new("new-when", "New automation").on_press(|s: &mut App, tx: &mut Tx| s.new_menu("new-when", tx));
-    c = c.child(part("When something happens", vec![when], triggers(app, l), l));
+    c = c.child(part("On its own", vec![when], triggers(app, l), l));
     let recipe = new("new-recipe", "New recipe").on_press(|s: &mut App, tx: &mut Tx| s.recipe_form(None, &Value::Null, tx));
     c = c.child(part("Recipes", vec![recipe], recipes(app, l), l));
     let flow = new("new-flow", "New workflow").on_press(|s: &mut App| s.describe_flow(None));
@@ -851,7 +851,7 @@ pub fn view(app: &App, l: &Look) -> El {
 }
 
 fn none(app: &App, key: &str, say: &str, l: &Look) -> Vec<El> {
-    vec![quiet(&app.unread(key).unwrap_or_else(|| say.to_owned()), l)]
+    super::desk::instead(app, key, say, l)
 }
 
 fn triggers(app: &App, l: &Look) -> Vec<El> {

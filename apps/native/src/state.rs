@@ -305,6 +305,8 @@ pub struct App {
     pub stepped: bool,
     pub same: std::collections::HashMap<String, (usize, bool, (String, u64))>,
     pub crew: Vec<Value>,
+    /// why the crew couldn't be read
+    pub crew_bad: String,
     /// who hands work to whom, by member id
     pub hands: Vec<(String, String)>,
     /// the crew page shows that instead of the list
@@ -760,6 +762,7 @@ impl App {
             stepped: false,
             same: std::collections::HashMap::new(),
             crew: Vec::new(),
+            crew_bad: String::new(),
             hands: Vec::new(),
             about: false,
             crew_tab: 0,
@@ -1463,10 +1466,24 @@ impl App {
         }
     }
 
+    pub fn ask_crew(&mut self) {
+        self.link.cmd("crew.list", json!({}), For::Crew);
+    }
+
+    fn crew_came(&mut self, r: Result<Value, String>) {
+        match r {
+            Ok(v) => {
+                self.crew = v.as_array().cloned().unwrap_or_default();
+                self.crew_bad.clear();
+            }
+            Err(e) => self.crew_bad = e,
+        }
+    }
+
     /// What the crew, the plans, the settings and the prompt's lists asked for.
     fn page_came(&mut self, why: For, r: Result<Value, String>) {
         match (why, r) {
-            (For::Crew, Ok(v)) => self.crew = v.as_array().cloned().unwrap_or_default(),
+            (For::Crew, v) => self.crew_came(v),
             (For::Hands, Ok(v)) => {
                 self.hands = v
                     .get("edges")

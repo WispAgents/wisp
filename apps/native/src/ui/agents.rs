@@ -20,8 +20,8 @@ fn stand(word: &str, c: rune::Color, l: &Look) -> El {
 }
 
 pub fn view(app: &App, l: &Look) -> Vec<El> {
-    if let Some(say) = app.unread("agents") {
-        return vec![quiet(&say, l)];
+    if app.unread("agents").is_some() {
+        return super::desk::instead(app, "agents", "", l);
     }
     let all: Vec<&Value> = app.got("agents").as_array().into_iter().flatten().collect();
     let here = |a: &Value| a.get("available") == Some(&Value::Bool(true)) || a.get("signedIn") == Some(&Value::Bool(false));

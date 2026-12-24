@@ -23,6 +23,26 @@ fn on(app: &App) -> Option<&str> {
     }
 }
 
+/// What a list is called, for who hears it.
+const fn called(pop: Pop) -> &'static str {
+    match pop {
+        Pop::Agent => "Agent and model",
+        Pop::Mode => "What it may do",
+        Pop::Project => "Project",
+        Pop::Place => "Computer",
+        Pop::Plus => "Add",
+        Pop::Team | Pop::Helpers => "Helpers",
+        Pop::Also => "Several agents",
+        Pop::Ways => "Two ways",
+        Pop::Folders => "Folders",
+        Pop::Recipes => "Recipes",
+        Pop::When => "When",
+        Pop::Issue => "Issues",
+        Pop::Goal | Pop::Aim => "Goal",
+        Pop::Ships => "Pull requests and runs",
+    }
+}
+
 /// The open list, where it belongs.
 pub fn view(app: &App, pop: Pop, l: &Look) -> El {
     let id = on(app);
@@ -59,6 +79,7 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
     let menu = col()
         .key("pop")
         .role("menu")
+        .label(called(pop))
         .w(w.min(l.width - 24.0))
         .radius(theme::round(12.0))
         .fill(l.t.bg)
@@ -539,15 +560,7 @@ fn choice(name: &str, key: &'static str, each: Vec<El>, l: &Look) -> El {
 }
 
 fn one_of(key: String, name: String, on: bool, l: &Look) -> El {
-    let b = el()
-        .key(key)
-        .role("radio")
-        .checked(on)
-        .focusable(true)
-        .px(8.0)
-        .h(if l.finger { 40.0 } else { 24.0 })
-        .center()
-        .radius(theme::round(8.0));
+    let b = el().key(key).role("radio").checked(on).focusable(true).px(8.0).h(l.tall(24.0)).center().radius(theme::round(8.0));
     let b = b.child(text(name).font(theme::small_b()).color(if on { l.t.ink } else { l.t.mut_ }).nowrap());
     if on { b.fill(l.t.bg) } else { b }
 }
@@ -610,7 +623,7 @@ pub fn foot(key: &str, i: &'static Icon, name: &str, l: &Look) -> El {
         .role("menuitem")
         .focusable(true)
         .w_full()
-        .h(40.0)
+        .h(l.tall(40.0))
         // where the rows over it start: their own room and the list's
         .px(16.0)
         .gap(8.0)

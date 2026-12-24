@@ -686,7 +686,7 @@ fn picker(key: &'static str, i: (&'static Icon, rune::Color), label: String, nam
 
 /// As it stands in the line over the box: that line is the lower one.
 fn low(e: El, l: &Look) -> El {
-    if l.phone { e } else { e.h(28.0) }
+    if l.finger { e } else { e.h(28.0) }
 }
 
 /// The levels as people say them.

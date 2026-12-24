@@ -27,7 +27,7 @@ pub fn view(app: &App, part: Part, l: &Look) -> El {
     );
     let bar = header(None, None, Vec::new(), l);
     if snug(l) {
-        return col().w_full().h_full().child(bar).child(chooser(part, l)).child(page);
+        return col().w_full().h_full().child(bar).child(chooser(app, part, l)).child(page);
     }
     col().w_full().h_full().child(bar).child(row().w_full().grow(1.0).min_h(0.0).child(index(app, part, l)).child(page))
 }
@@ -37,59 +37,75 @@ fn snug(l: &Look) -> bool {
     l.phone || l.width - l.side < 760.0
 }
 
-/// A phone has no room beside the page: the parts are over it, to push along.
-fn chooser(part: Part, l: &Look) -> El {
-    let mut r = row().key("parts").w_full().h(44.0).px(8.0).gap(4.0).center_y().shrink_by(0.0).scroll_x();
-    // no keyboard, no keys to change
-    for (p, name) in PARTS.iter().flat_map(|g| g.iter()).filter(|x| x.0 != Part::Keys) {
-        let (p, on) = (*p, *p == part);
-        r = r.child(
-            text(*name)
-                .key(format!("part-{name}"))
-                .role("tab")
-                .checked(on)
-                .focusable(true)
-                .font(if on { theme::row_b() } else { theme::row() })
-                .color(if on { l.t.ink } else { l.t.mut_ })
-                .px(8.0)
-                .py(if l.finger { 12.0 } else { 8.0 })
-                .shrink_by(0.0)
-                .nowrap()
-                .on_press(move |s: &mut App| s.go(Page::Settings(p))),
-        );
-    }
-    r
+/// No room beside the page: the open part's name is over it, for the list of them, and the search beside it.
+fn chooser(app: &App, part: Part, l: &Look) -> El {
+    let name = row()
+        .key("parts")
+        .role("button")
+        .label(format!("{}. Choose another part", name_of(part)))
+        .focusable(true)
+        .h(l.tall(32.0))
+        .px(12.0)
+        .gap(8.0)
+        .center_y()
+        .shrink_by(0.0)
+        .radius(theme::round(8.0))
+        .fill(l.t.up)
+        .hover_fill(l.t.hov)
+        .child(text(name_of(part)).font(theme::row_b()).color(l.t.ink).nowrap())
+        .child(ic(&icons::CHEV, 12.0, l.t.mut_))
+        .on_press(|_: &mut App, tx: &mut rune::Tx| {
+            let mut m = rune::PopupMenu::new();
+            for (i, g) in PARTS.iter().enumerate() {
+                if i > 0 {
+                    m = m.separator();
+                }
+                // no keyboard, no keys to change
+                for (_, name) in g.iter().filter(|x| x.0 != Part::Keys) {
+                    m = m.item(rune::PopupItem::new(*name, *name));
+                }
+            }
+            tx.popup_menu(m, "parts", |s: &mut App, picked, _| {
+                if let Some((p, _)) = PARTS.iter().flat_map(|g| g.iter()).find(|x| Some(x.1) == picked) {
+                    s.setting_q = rune::TextEdit::new("");
+                    s.go(Page::Settings(*p));
+                }
+            });
+        });
+    row().key("choose").w_full().px(16.0).py(4.0).gap(8.0).center_y().shrink_by(0.0).child(name).child(seek(app, l).grow(1.0).min_w(0.0))
+}
+
+/// What finds a setting by its words.
+fn seek(app: &App, l: &Look) -> El {
+    row()
+        .key("setting-search")
+        .w_full()
+        .h(l.tall(32.0))
+        .px(12.0)
+        .gap(8.0)
+        .center_y()
+        .radius(theme::round(8.0))
+        .fill(l.t.up)
+        .shrink_by(0.0)
+        .child(ic(&icons::SEARCH, 16.0, l.t.mut_))
+        .child(
+            text_input(&app.setting_q, theme::row())
+                .single_line()
+                .key("setting-q")
+                .py(2.0)
+                .label("Search settings")
+                .placeholder("Search", l.t.mut_)
+                .color(l.t.ink)
+                .grow(1.0)
+                .min_w(0.0)
+                .on_edit(|s: &mut App| &mut s.setting_q),
+        )
 }
 
 fn index(app: &App, part: Part, l: &Look) -> El {
     let searching = !app.setting_q.text.trim().is_empty();
     let mut c = col().key("index").w(212.0).shrink_by(0.0).h_full().pl(24.0).pr(8.0).pt(24.0).pb(20.0).scroll(rune::ScrollSpec::default());
-    c = c.child(
-        row()
-            .key("setting-search")
-            .w_full()
-            .h(32.0)
-            .px(12.0)
-            .gap(8.0)
-            .center_y()
-            .radius(theme::round(8.0))
-            .fill(l.t.up)
-            .mb(8.0)
-            .shrink_by(0.0)
-            .child(ic(&icons::SEARCH, 16.0, l.t.mut_))
-            .child(
-                text_input(&app.setting_q, theme::row())
-                    .single_line()
-                    .key("setting-q")
-                    .py(2.0)
-                    .label("Search settings")
-                    .placeholder("Search", l.t.mut_)
-                    .color(l.t.ink)
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .on_edit(|s: &mut App| &mut s.setting_q),
-            ),
-    );
+    c = c.child(seek(app, l).mb(8.0));
     for (i, g) in PARTS.iter().enumerate() {
         let mut list = col().key(format!("g-{i}")).w_full().mb(12.0).shrink_by(0.0);
         for (p, name) in *g {
@@ -280,6 +296,7 @@ pub fn segments(key: &str, list: &[(String, String)], now: &str, l: &Look, pick:
             .label(name.clone())
             .focusable(true)
             .h(l.tall(28.0))
+            .min_w(l.tall(0.0))
             .px(12.0)
             .center()
             .radius(theme::round(8.0))
@@ -390,6 +407,7 @@ fn typed(app: &App, key: &str, name: &str, now: &Value, number: bool, l: &Look) 
             .role("button")
             .label(format!("{name}: {}", if none { empty(key) } else { shown.as_str() }))
             .focusable(true)
+            .min_w(l.tall(0.0))
             .max_w(260.0)
             .h(l.tall(32.0))
             .px(12.0)

@@ -321,25 +321,26 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         base = base.child(side::fold(&look));
     }
     if phone && app.drawer {
-        base = base.child(
-            el().key("veil")
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .fill(rune::Color::BLACK.alpha(0.45))
-                .on_press(|s: &mut App| s.drawer = false),
-        );
-        base = base.child(side::view(app, &look).absolute(0.0, 0.0));
+        let over = over("side-over").role("dialog").label("Tasks and pages");
+        let veil = el()
+            .key("veil")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .fill(rune::Color::BLACK.alpha(0.45))
+            .on_press(|s: &mut App| s.drawer = false);
+        base = base.child(over.child(veil).child(side::view(app, &look).absolute(0.0, 0.0)));
     }
     base = base.children(crew::beside(app, &look));
     base = base.children(app.pocket.open.then(|| pocket::list(app, &look)));
     base = base.children(remarks::bar(app, &look));
     if app.noting.is_some() {
-        base = base.child(scrim(App::drop_note));
+        base = base.child(over("note-over").child(scrim(App::drop_note)).children(remarks::writer(app, &look)));
+    } else {
+        base = base.children(remarks::writer(app, &look));
     }
-    base = base.children(remarks::writer(app, &look));
     if let Some(p) = app.pop {
-        base = base.child(scrim(App::close_pop)).child(picker::view(app, p, &look));
+        base = base.child(over("pop-over").child(scrim(App::close_pop)).child(picker::view(app, p, &look)));
     } else if let Some(x) = &app.suggest {
         base = base.child(picker::offered(x, &look));
     }
@@ -446,6 +447,19 @@ fn card(app: &App, look: &Look) -> Option<El> {
 pub fn with_menu(e: El, id: &str) -> El {
     let id = id.to_owned();
     e.on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.open_task_menu(&id, at, tx))
+}
+
+/// Keeps who listens, the keys and Back inside what's open.
+fn holds(e: El) -> El {
+    e.modal_trap().on_back_gesture(|s: &mut App, ev, tx| match ev {
+        rune::BackGestureEvent::Committed => s.step_back(tx),
+        _ => true,
+    })
+}
+
+/// What holds something open over the page: the page behind is out of reach while it's there, for who listens to it too.
+fn over(key: &'static str) -> El {
+    holds(el().key(key)).absolute(0.0, 0.0).w_full().h_full()
 }
 
 /// Catches the press that closes what's open over the page.

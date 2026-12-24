@@ -98,7 +98,9 @@ pub fn around(key: &str, rows: El, close: impl Fn(&mut App, &mut Tx) + 'static, 
         .h_full()
         .fill(rune::Color::BLACK.alpha(0.45))
         .on_press(move |s: &mut App, tx: &mut Tx| close(s, tx));
-    vec![veil, at]
+    // the page behind is out of reach while it's open, for who listens to it too
+    let over = super::holds(el().key("sheet-over")).role("dialog").label("Menu").absolute(0.0, 0.0).w_full().h_full();
+    vec![over.child(veil).child(at)]
 }
 
 /// The menu you're in: the one asked for, or one it holds.
