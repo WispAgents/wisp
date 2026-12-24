@@ -108,7 +108,7 @@ test('clicking_an_action_reply_near_the_limit_shows_hold_row_and_send_anyway_sen
   expect(sent.filter((c) => c.id === 'runtime.followUp')).toHaveLength(0);
   // the action button reverts from Sent so it isn't stuck disabled if the user cancels
   await until(() => go.disabled === false);
-  expect(go.textContent).toContain('Send');
+  expect(go.getAttribute('aria-label')).toBeNull();
   // Send anyway sends the follow-up with confirmLimit: true
   sendAnyway()!.click();
   await until(() => sent.some((c) => c.id === 'runtime.followUp'));

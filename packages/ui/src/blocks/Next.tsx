@@ -1,8 +1,7 @@
-// The `next` block (v1 R.next): Follow up, and a chip per suggestion. A click puts it in the reply box
+// The `next` block: other things you could ask for, each a plain sentence under the answer's buttons. A click puts it in the reply box
 // (BlockContext.draft) to read first; ⌘/Ctrl-click sends it at once (reply). An item may carry its own reply.
 import { For, Show, type JSX } from 'solid-js';
 import { Icon } from '../content/Icon.tsx';
-import { Wrap } from '../layout/Stack.tsx';
 import { useBlockT, useBlocks } from './context.tsx';
 import { items, opt, str } from './read.ts';
 import type { BlockProps } from './types.ts';
@@ -30,20 +29,15 @@ export function NextBlock(props: BlockProps): JSX.Element {
   };
   return (
     <Show when={chips().length > 0}>
-      <div data-kit="rb-next" data-part="block.next">
-        <div data-kit="rb-next-head">
-          <Icon name="spark" size="sm" />
-          {t('block.next.head')}
-        </div>
-        <Wrap gap="3" part="block.next.chips">
-          <For each={chips()}>
-            {(c, i) => (
-              <button type="button" data-kit="rb-chip" data-part="block.next.chip" style={{ '--k': String(i()) }} disabled={!ctx.reply && !ctx.draft} onClick={(e) => pick(c, e)}>
-                {c.label}
-              </button>
-            )}
-          </For>
-        </Wrap>
+      <div data-kit="rb-next" data-part="block.next" role="group" aria-label={t('block.next.head')}>
+        <For each={chips()}>
+          {(c, i) => (
+            <button type="button" data-kit="rb-idea" data-part="block.next.chip" style={{ '--k': String(i()) }} disabled={!ctx.reply && !ctx.draft} onClick={(e) => pick(c, e)}>
+              <span>{c.label}</span>
+              <Icon name="arrow-up" size="sm" />
+            </button>
+          )}
+        </For>
       </div>
     </Show>
   );

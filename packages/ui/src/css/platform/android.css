@@ -1704,10 +1704,6 @@
   :root[data-platform='android'] [data-kit='turn']:not([data-latest]) [data-kit='trail-bar'] > [data-kit='tb-tools'] { grid-column: 5; grid-row: 1; align-self: center; }
   :root[data-platform='android'] [data-kit='tb-more'] button { min-width: var(--tap-min); min-height: var(--tap-min); color: var(--on-surface-var); }
 
-  /* A report's next steps (Commit and open a PR · Send): each its own tonal card on the page, not an outlined item in
-     an outlined card (boxes in boxes: UI score rounds 1–3) */
-  :root[data-platform='android'] [data-kit='rb-actions'] { padding: var(--space-0); border: 0; background: transparent; }
-  :root[data-platform='android'] [data-kit='rb-act'] { border: 0; border-radius: var(--radius-lg); background: var(--surface-c2); }
 
   /* the harness picker's Android rules load with it: app-picker.css (phone first-screen CSS budget, ADR-0138) */
 
