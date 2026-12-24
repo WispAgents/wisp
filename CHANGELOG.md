@@ -41,6 +41,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Tab stayed in a form but walked out of the other boxes (add a project, share, sign in) into the page behind.
 - Escape in the settings search clears it before it leaves Settings; a letter for the prompt closes the list over it; a list
   longer than the screen fades where it goes on; *Computers* has *Try again*.
+- **Grok works again after the Cursor CLI replaces it.** Cursor's CLI installs its own build of Grok (2.x, "unified") as
+  `grok`, and every Grok task then stopped at once with *Grok's background service does not support --agent yet*. wisp now
+  looks at which build it is about to run and starts it the way that build takes. That build can't load wisp's tools for a
+  task yet, so Grok asks its questions at the end of its answer there, and connectors aren't available to it.
 
 ## [1.0.0-alpha.47] - 2026-12-24
 

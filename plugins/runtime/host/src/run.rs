@@ -705,6 +705,7 @@ impl Runtime {
                 tracing::debug!(task = %s.id, "runtime: the parked process can't run this turn: a new one spawns");
             }
         }
+        h.before_launch(&crate::sys::ProcSys::probing(self.proc.clone(), self.probes.clone(), false), run).await;
         let launch = h.launch(run)?;
         let tmp = write_files(&format!("wisp-run-{}", t.id), &launch).await?;
         // its launch files (an MCP config with the run's token and a connector's secrets, ADR-0116) go on every way out:
