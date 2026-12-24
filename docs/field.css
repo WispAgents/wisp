@@ -87,6 +87,7 @@ html[data-theme=light] { background: #cbe5dd; }
 .home .rows h3 { font-size: clamp(24px, 2.4vw, 32px); } .home .rows a { color: inherit; text-decoration: none; } .home .rows a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .home .rows p { margin: 0; color: var(--peat-soft); font-size: 18px; } .home .rows p:last-child { grid-column: 2 / 4; }
 .home .rows code { font: 500 15px/1.5 var(--mono); background: none; border: 0; padding: 0; color: var(--peat-ink); white-space: nowrap; } .home .rows code i { font-style: normal; color: var(--key); }
+.home .more { margin: 40px 0 0; } .home .more .btn { background: var(--peat-ink); color: var(--peat); }
 .home .foot { position: relative; z-index: 5; margin: 0; padding: 0; border: 0; background: var(--peat); color: var(--peat-ink); } .home .foot-in { padding-block: 40px 64px; position: relative; } .home .foot-in::before { content: ''; position: absolute; inset: 0 var(--pad) auto; border-top: 1px solid var(--peat-line); }
 .home .foot h2 { font: 600 16px/1.4 var(--sans); letter-spacing: 0; text-transform: none; color: var(--peat-soft); margin: 0 0 8px; }
 
