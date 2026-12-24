@@ -12,8 +12,17 @@ use crate::state::App;
 const SEEN: f32 = 1200.0;
 /// My Stuff shows dozens at once, each no wider than a card.
 const CARD: f32 = 480.0;
-/// The one that's opened, alone.
+/// The one that's opened, alone: this many pixels each way, however they're shared between its sides.
 const WHOLE: f32 = 2400.0;
+/// The longest side a picture can be drawn with.
+const LONGEST: f32 = 8192.0;
+
+/// The longest side the opened one is kept at: a long page has few pixels across, and keeps them all.
+#[allow(clippy::cast_precision_loss)] // a picture's sides
+fn opened([w, h]: [u32; 2]) -> f32 {
+    let (long, short) = (w.max(h).max(1) as f32, w.min(h).max(1) as f32);
+    (WHOLE * (long / short).sqrt()).min(LONGEST)
+}
 
 fn whole(key: &str) -> String {
     format!("whole:{key}")
@@ -23,6 +32,8 @@ fn whole(key: &str) -> String {
 pub struct Pics {
     cache: Option<ImageCache>,
     by: BTreeMap<String, Pic>,
+    /// here, and still being read by the decoder
+    raw: Vec<Image>,
     /// the one to copy as soon as all of it is here
     copy: Option<String>,
     /// how wide and tall each picture seen is: the next time, its place is right before it's here
@@ -67,8 +78,16 @@ impl Pics {
         self.shapes.insert(key.to_owned(), two);
     }
 
+    /// Whether one was read since the last time: its shape is known now, and the opened one can take its small one's place.
+    pub fn read(&mut self) -> bool {
+        let was = self.raw.len();
+        self.raw.retain(|i| !i.is_ready());
+        self.raw.len() != was
+    }
+
     pub fn clear(&mut self) {
         self.by.clear();
+        self.raw.clear();
         (self.cache, self.copy) = (None, None);
     }
 }
@@ -105,6 +124,11 @@ pub fn changed(path: &str) -> [String; 2] {
     [format!("was:{path}"), format!("now:{path}")]
 }
 
+/// One side of a changed picture, as git gave both.
+fn side_of(v: &Value, side: &str) -> Result<Vec<u8>, String> {
+    v.get(side).and_then(Value::as_str).and_then(crate::pins::from_base64).ok_or_else(String::new)
+}
+
 impl App {
     /// A changed picture came on screen in Review.
     pub fn want_changed(&mut self, path: &str) {
@@ -123,7 +147,7 @@ impl App {
         self.then(&id, "git.picture", json!({ "dir": dir, "base": base, "path": path }), move |s, r| {
             for (key, side) in changed(&path).iter().zip(["was", "now"]) {
                 let pic = match &r {
-                    Ok(v) => v.get(side).and_then(Value::as_str).and_then(crate::pins::from_base64).ok_or_else(String::new),
+                    Ok(v) => side_of(v, side),
                     Err(e) => Err(e.clone()),
                 };
                 s.pic_came(key, pic);
@@ -158,6 +182,15 @@ impl App {
         self.pics.by.retain(|k, _| !k.starts_with("whole:"));
         self.pics.by.insert(big.clone(), Pic::Coming);
         let task = self.draft_key().to_owned();
+        // one that changed is read from git, not from an address
+        if let Some((side, path)) = key.split_once(':').filter(|x| matches!(x.0, "was" | "now")) {
+            let Some((dir, base)) = self.work() else { return };
+            let side = side.to_owned();
+            self.then(&task, "git.picture", json!({ "dir": dir, "base": base, "path": path }), move |s, r| {
+                s.pic_came(&big, r.and_then(|v| side_of(&v, &side)));
+            });
+            return;
+        }
         self.on(&task).fetch(key.to_owned(), big);
     }
 
@@ -191,19 +224,24 @@ impl App {
         if !self.pics.by.contains_key(key) {
             return;
         }
-        if let Some(two) = r.as_ref().ok().and_then(|b| wisp_runtime_api::shape::shape(b)).filter(|_| !key.starts_with("whole:")) {
+        let shape = r.as_ref().ok().and_then(|b| wisp_runtime_api::shape::shape(b));
+        if let Some(two) = shape.filter(|_| !key.starts_with("whole:")) {
             self.pics.shaped(key, two);
         }
         let Some(at) = self.pics.by.get_mut(key) else { return };
         let Some(waker) = self.waker.clone() else { return };
         let side = match self.page {
-            _ if key.starts_with("whole:") => WHOLE,
+            _ if key.starts_with("whole:") => shape.map_or(WHOLE, opened),
             crate::state::Page::Stuff => CARD,
             _ => SEEN,
         };
         let cache = self.pics.cache.get_or_insert_with(|| ImageCache::new(waker));
         *at = match r {
-            Ok(b) => Pic::Here(cache.load_scaled(b, side, 1.0)),
+            Ok(b) => {
+                let i = cache.load_scaled(b, side, 1.0);
+                self.pics.raw.push(i.clone());
+                Pic::Here(i)
+            }
             Err(e) => Pic::Gone(e),
         };
     }
@@ -211,7 +249,15 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::file_of;
+    use super::{file_of, opened};
+
+    #[test]
+    fn a_long_page_opens_with_the_pixels_it_has_across() {
+        assert!((opened([1000, 1000]) - 2400.0).abs() < 0.1);
+        // 1,000 by 10,000: 759 across instead of 240
+        assert!((opened([1000, 10_000]) - 7589.5).abs() < 1.0);
+        assert!((opened([100, 90_000]) - 8192.0).abs() < 0.1);
+    }
 
     #[test]
     fn a_path_is_read_from_its_task_and_a_link_from_the_web() {
