@@ -462,6 +462,10 @@ impl App {
             self.end_design();
         }
         self.panel.tab = tab;
+        if tab == Some(Tab::Preview) {
+            let id = self.draft_key().to_owned();
+            self.page_answered(&id);
+        }
         // on a phone it covers the task: a page running in an answer would go on drawing with nobody to see it
         if tab.is_some() && self.narrow.get() {
             self.covers.end();

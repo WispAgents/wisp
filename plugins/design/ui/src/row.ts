@@ -50,7 +50,7 @@ function previewOf(v: unknown): PreviewState {
     go: n(p['go']),
     ...str('path'),
     ...(vp && n(vp['width']) > 0 && n(vp['height']) > 0 && { viewport: { width: n(vp['width']), height: n(vp['height']) } }),
-    ...(sg && n(sg['seq']) > 0 && { suggest: { seq: n(sg['seq']), ...str('path', sg), ...str('note', sg) } }),
+    ...(sg && n(sg['seq']) > 0 && sg['answered'] !== true && { suggest: { seq: n(sg['seq']), ...str('path', sg), ...str('note', sg) } }),
     ...(n(p['attached']) > 0 && { attached: n(p['attached']) }),
     ...str('label'),
     ...str('stuff'),
