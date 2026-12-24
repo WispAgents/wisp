@@ -32,6 +32,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The *Last used* tag no longer covers "Apple" on the grid's sign-in page.** The way you used last has a row of its own.
 - **On a tablet, For later and Settle were drawn over the agent's mark and the time.** They stand beside them.
 - **Behind an open list, form or side list, a screen reader still reached the page.** It stays in what's open, and Back on
   Android closes that first, search included.
