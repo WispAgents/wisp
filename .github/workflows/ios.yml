@@ -48,7 +48,8 @@ on:
         default: ''
 
 concurrency:
-  group: ios-${{ github.ref }}
+  # a run by hand uploads: the next merge to main must not cancel it
+  group: ios-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'push' }}
   cancel-in-progress: true
 
 permissions:

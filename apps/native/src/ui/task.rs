@@ -277,7 +277,7 @@ pub fn tight(app: &App, l: &Look) -> bool {
 
 /// What you can do with the task, at the end of its header.
 fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
-    // one that waits for a secret runs all the same
+    // one that waits for a secret runs all the same. Its Stop is the prompt box's button
     let working = s(t, "state") == "running" || app.wants.contains_key(id);
     let idv = id.to_owned();
     let mut acts: Vec<El> = Vec::new();
@@ -312,9 +312,7 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
             );
         }
         acts.push(icon_button("settle", &icons::SETTLED, "Settle", l).on_press(move |s: &mut App| s.settle(&idv)));
-    } else if working {
-        acts.push(button("stop", "Stop", false, l).on_press(move |s: &mut App| s.ask_stop(&idv)));
-    } else if let Some(name) = can_ship(t) {
+    } else if let Some(name) = can_ship(t).filter(|_| !working) {
         // Review has a next step of its own at its foot
         acts.push(button("ship-it", &name, app.panel.tab != Some(crate::panel::Tab::Review), l).on_press(App::ship_sheet));
     }
