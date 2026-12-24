@@ -141,7 +141,16 @@ pub fn offered(x: &crate::suggest::Suggest, l: &Look) -> El {
 
 /// A list that scrolls when it's long.
 pub fn lines(rows: Vec<El>) -> El {
-    col().key("lines").w_full().shrink().min_h(0.0).max_h(360.0).padding(6.0).scroll(rune::ScrollSpec::default()).children(rows)
+    col()
+        .key("lines")
+        .w_full()
+        .shrink()
+        .min_h(0.0)
+        .max_h(360.0)
+        .padding(6.0)
+        .scroll(rune::ScrollSpec::default())
+        .scroll_edge_fade(24.0)
+        .children(rows)
 }
 
 pub fn head(name: &str, l: &Look) -> El {
@@ -923,6 +932,11 @@ fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
             .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Team, tx)),
     ];
     if id.is_none() {
+        rows.insert(
+            1,
+            one(&icons::PLAY, "add-recipe", "Run a recipe", "A prompt you keep, with its blanks", false)
+                .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Recipes, tx)),
+        );
         rows.push(
             one(&icons::WIDE, "add-also", "Ask several agents", "Same job, then keep the best", !x.also.is_empty())
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Also, tx)),
@@ -954,10 +968,6 @@ fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
         rows.push(
             one(&icons::LATER, "add-issue", "From an issue", "From GitHub, Linear or Jira", false)
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Issue, tx)),
-        );
-        rows.push(
-            one(&icons::PLAY, "add-recipe", "Run a recipe", "A prompt you keep, with its blanks", false)
-                .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Recipes, tx)),
         );
     }
     lines(rows).max_h(660.0)

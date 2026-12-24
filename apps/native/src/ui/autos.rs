@@ -824,16 +824,31 @@ fn test_says(v: &Value) -> String {
 pub fn view(app: &App, l: &Look) -> El {
     let soon = super::lists::soon(app);
     let on = rows(app, TRIGGERS).filter(|t| s(t, "from") == "trigger" && s(t, "state") != "off").count();
+    // what couldn't be read isn't nothing
+    let unsure = app.unread(TRIGGERS).is_some();
     let title = match soon.iter().filter(|x| x.at.is_some()).count() + on {
         0 => "Nothing starts by itself".to_owned(),
         1 => "One thing starts by itself".to_owned(),
         n => format!("{} things start by themselves", super::home::number(n)),
     };
     let add = button("new-auto", "New", true, l).on_press(|s: &mut App, tx: &mut Tx| s.new_menu("new-auto", tx));
-    let sub = format!("{title}, on a schedule or when something happens. The rest waits for you to press Run.");
+    let sub = if unsure {
+        "What starts by itself, and what waits for you to press Run.".to_owned()
+    } else {
+        format!("{title}, on a schedule or when something happens. The rest waits for you to press Run.")
+    };
     let mut c = col().w_full().child(super::titled("Automations".to_owned(), sub, add, l));
     if !soon.is_empty() {
         c = c.child(part("Coming up", Vec::new(), soon.into_iter().map(|x| super::lists::soon_line(x, l)).collect(), l));
+    }
+    let shown = |c: El| col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column("scheduled", c, l));
+    // all three at once: one that came in over another would move what you're about to press
+    let three = [TRIGGERS, RECIPES, FLOWS].map(|k| (k, app.unread(k).is_some(), app.reads.get(k).is_some_and(|r| !r.bad.is_empty())));
+    if three.iter().any(|x| x.1 && !x.2) {
+        return shown(c.child(super::desk::quiet("One moment", l)));
+    }
+    if three.iter().all(|x| x.1) {
+        return shown(c.child(super::desk::unread_all(app, &three.map(|x| x.0), l)));
     }
     // each is made where it's listed
     let new = |key: &str, what: &str| act(key, "New", l).label(what.to_owned()).mr(-8.0);
@@ -847,7 +862,7 @@ pub fn view(app: &App, l: &Look) -> El {
     if !f.is_empty() {
         c = c.child(part("Factories", Vec::new(), f, l));
     }
-    col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column("scheduled", c, l))
+    shown(c)
 }
 
 fn none(app: &App, key: &str, say: &str, l: &Look) -> Vec<El> {
@@ -915,7 +930,12 @@ pub fn kept(app: &App, l: &Look) -> El {
             )
         })
         .collect();
-    let out = if out.is_empty() { none(app, RECIPES, "None yet. Save a task's prompt, or make one in Automations.", l) } else { out };
+    let out = if out.is_empty() {
+        // as far in as a row's own words
+        vec![col().w_full().px(12.0).children(none(app, RECIPES, "None yet. Save a task's prompt, or make one in Automations.", l))]
+    } else {
+        out
+    };
     super::picker::lines(out)
 }
 

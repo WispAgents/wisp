@@ -69,6 +69,17 @@ pub fn instead(app: &App, key: &str, none: &str, l: &Look) -> Vec<El> {
     ]
 }
 
+/// A page of which nothing could be read: why, once, and one way to ask for all of it.
+pub fn unread_all(app: &App, keys: &[&str], l: &Look) -> El {
+    let say = keys.iter().find_map(|k| app.unread(k)).unwrap_or_default();
+    let of: Vec<String> = keys.iter().map(|k| (*k).to_owned()).collect();
+    col()
+        .w_full()
+        .mt(16.0)
+        .child(quiet(&format!("This couldn\u{2019}t be read. {say}"), l))
+        .child(act("try-all", "Try again", l).ml(-8.0).self_start().on_press(move |s: &mut App| s.reread(&of)))
+}
+
 /// Something small to press at the end of a line.
 #[must_use]
 pub fn act(key: &str, name: &str, l: &Look) -> El {
@@ -256,7 +267,7 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
 
 /// A box over the page with something of its own in it.
 pub fn card(title: &str, w: f32, inner: El, close: impl Fn(&mut App) + 'static, l: &Look) -> El {
-    el().key("card-over")
+    super::holds(el().key("card-over"))
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

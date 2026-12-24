@@ -31,6 +31,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Behind an open list, form or side list, a screen reader still reached the page.** It stays in what's open, and Back on
   Android closes that first, search included.
 - *Commit and push it* and the plugins' buttons ran off a narrow phone, or a wider one with large text.
+- **Automations no longer moves under your finger as it loads**, and one that couldn't be read doesn't say "Nothing starts by
+  itself".
+- Tab stayed in a form but walked out of the other boxes (add a project, share, sign in) into the page behind.
+- Escape in the settings search clears it before it leaves Settings; a letter for the prompt closes the list over it; a list
+  longer than the screen fades where it goes on; *Computers* has *Try again*.
 
 ## [1.0.0-alpha.47] - 2026-12-24
 

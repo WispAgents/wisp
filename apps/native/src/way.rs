@@ -133,7 +133,8 @@ mod tests {
     #[test]
     fn back_closes_whatever_is_over_the_page() {
         type Case = (&'static str, fn(&mut App, &mut rune::Tx), fn(&App) -> bool);
-        let open: [Case; 4] = [
+        let open: [Case; 5] = [
+            ("a box over the page", |s, _| s.card = Some(crate::ui::Card::Phone), |s| s.card.is_some()),
             ("a list over the box", |s, tx| s.open_pop(crate::state::Pop::Plus, tx), |s| s.pop.is_some()),
             ("search", |s, tx| s.open_find(tx), |s| s.find.is_some()),
             ("a question", |s, _| s.ask = Some(crate::menus::Ask::Delete("a".to_owned())), |s| s.ask.is_some()),
@@ -150,6 +151,38 @@ mod tests {
             assert!(back(&mut rt, 0.1), "{what}");
             assert!(!is(&rt.state) && rt.state.page == Page::Crew, "{what} closes, the page stays");
         }
+    }
+
+    #[test]
+    fn escape_clears_the_settings_search_before_it_leaves() {
+        let mut rt = at_work();
+        let escape = |s: &mut App, tx: &mut rune::Tx| {
+            crate::on_key(s, &rune::KeyEvent { key: rune::Key::Escape, mods: rune::Mods::default() }, tx);
+        };
+        rt.update(|s, _| {
+            s.go(Page::Settings(crate::settings::Part::General));
+            s.setting_q = rune::TextEdit::new("zoom");
+        });
+        rt.update(escape);
+        assert!(in_settings(&rt.state) && rt.state.setting_q.text.is_empty());
+        rt.update(escape);
+        assert_eq!(rt.state.page, Page::New);
+    }
+
+    fn in_settings(s: &App) -> bool {
+        matches!(s.page, Page::Settings(_))
+    }
+
+    #[test]
+    fn a_letter_for_the_box_closes_the_list_over_it() {
+        let mut rt = at_work();
+        rt.update(|s, tx| s.open_pop(crate::state::Pop::Plus, tx));
+        for w in ["q", "z"] {
+            rt.update(|s, tx| {
+                crate::on_key(s, &rune::KeyEvent { key: rune::Key::Text(w.to_owned()), mods: rune::Mods::default() }, tx);
+            });
+        }
+        assert!(rt.state.pop.is_none());
     }
 
     #[test]

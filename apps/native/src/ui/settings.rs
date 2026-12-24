@@ -37,8 +37,14 @@ fn snug(l: &Look) -> bool {
     l.phone || l.width - l.side < 760.0
 }
 
+/// A phone has no keyboard, so no keys to change. A tablet may have one.
+fn has_keys(l: &Look) -> bool {
+    !(l.phone && l.finger)
+}
+
 /// No room beside the page: the open part's name is over it, for the list of them, and the search beside it.
 fn chooser(app: &App, part: Part, l: &Look) -> El {
+    let keys = has_keys(l);
     let name = row()
         .key("parts")
         .role("button")
@@ -54,15 +60,14 @@ fn chooser(app: &App, part: Part, l: &Look) -> El {
         .hover_fill(l.t.hov)
         .child(text(name_of(part)).font(theme::row_b()).color(l.t.ink).nowrap())
         .child(ic(&icons::CHEV, 12.0, l.t.mut_))
-        .on_press(|_: &mut App, tx: &mut rune::Tx| {
+        .on_press(move |_: &mut App, tx: &mut rune::Tx| {
             let mut m = rune::PopupMenu::new();
             for (i, g) in PARTS.iter().enumerate() {
                 if i > 0 {
                     m = m.separator();
                 }
-                // no keyboard, no keys to change
-                for (_, name) in g.iter().filter(|x| x.0 != Part::Keys) {
-                    m = m.item(rune::PopupItem::new(*name, *name));
+                for (p, name) in g.iter().filter(|x| keys || x.0 != Part::Keys) {
+                    m = m.item(rune::PopupItem::new(*name, *name).checked(*p == part));
                 }
             }
             tx.popup_menu(m, "parts", |s: &mut App, picked, _| {
@@ -191,7 +196,7 @@ fn found(app: &App, q: &str, l: &Look) -> Vec<El> {
             rows.push((p, one(app, x, l)));
         }
     }
-    for (p, name, says) in OWN {
+    for (p, name, says) in OWN.into_iter().filter(|x| has_keys(l) || x.0 != Part::Keys) {
         let all = format!("{name} {says} {}", name_of(p)).to_lowercase();
         if q.split(' ').all(|w| all.contains(w)) {
             let go = button(&format!("to-{name}"), "Show", false, l).on_press(move |s: &mut App| {
