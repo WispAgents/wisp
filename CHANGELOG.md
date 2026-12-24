@@ -119,6 +119,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `grok`, and every Grok task then stopped at once with *Grok's background service does not support --agent yet*. wisp now
   looks at which build it is about to run and starts it the way that build takes. That build can't load wisp's tools for a
   task yet, so Grok asks its questions at the end of its answer there, and connectors aren't available to it.
+- **Search engines follow the old guide addresses to the docs.** The pages at `trywisp.dev/guides/…` and `/integrations.html`
+  that send readers on also told search engines to drop them, so what they had earned may not have reached the docs pages.
 
 ## [1.0.0-alpha.47] - 2026-12-24
 

@@ -1138,14 +1138,14 @@ function notFoundPage() {
   });
 }
 
-/** An old address kept alive: the page says where it went, search engines follow the canonical link. */
+/** An old address kept alive: the page says where it went. GitHub Pages can't send a 301, so search engines follow the
+ * instant refresh and the canonical link. No robots noindex here: it would drop the old address instead of moving it. */
 function redirectPage(from, to, title) {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <title>${esc(title)} · Wisp Agents</title>
-<meta name="robots" content="noindex, follow" />
 <link rel="canonical" href="${to.startsWith('http') ? to : `${SITE}${to}`}" />
 <meta http-equiv="refresh" content="0; url=${esc(to)}" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
