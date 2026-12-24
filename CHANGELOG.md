@@ -13,6 +13,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **wisp for Chrome looks like the app** (ADR-0235). The popup, the box beside what you point at and the card in the corner have
+  its colours, icons and words, in light and dark, with the same pickers for the agent and its model, for Plan, Edits or Full
+  auto, and for the project. Picks show their screenshot, and are numbered on the page when there are several. The popup says
+  when wisp isn't running. It works over pages it couldn't before: ones whose styles hid it, and ones with a dialog open.
+  *Connect* after *Cancel* asks again; it did nothing. Several picks take one screenshot between them, so the box opens at once
+  and none goes without its picture. The extension takes 0.1 MB instead of 2.2 MB.
 - **Your projects go in the order you want in the sidebar.** Drag one by its name: the list folds to the projects, a line shows
   where it lands, and Escape puts it back. ⌥↑ and ⌥↓ move the one the keyboard is on, *Move up* and *Move down* are in its
   menu, on a phone too, and a folder you never added to wisp moves like the rest. Every window and phone follows at once.
