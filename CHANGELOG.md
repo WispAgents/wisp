@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Every picture you open can be zoomed, and stays sharp.** On a computer: − and + under it, ⌘+ and ⌘− (or just + and −, 0 to
+  see all of it), the mouse's wheel, a pinch or a double click; two fingers or a drag move it about. On a phone and in its
+  browser: pinch or double tap. Zoom was there with a pinch or a double click only, and ⌘+ made the app's words larger behind
+  the picture. A long screenshot goes to its real size and more, where it stopped at four times a sliver. An opened picture
+  is drawn from the full one as soon as it's read; it could stay the small blurred copy until you touched something. One you
+  open in Review is the full one too.
 - **The prompt box can be yours too** (ADR-0237). Ask for square corners, no shadow, one line or six, larger letters, or hints in
   your language, and every prompt box has them. A plugin can also add its own button beside the agent and the mode: one that puts
   your checklist in, or counts your words. Reading what you typed is a permission the card says in plain words, and works only
@@ -43,6 +49,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   when wisp isn't running. It works over pages it couldn't before: ones whose styles hid it, and ones with a dialog open.
   *Connect* after *Cancel* asks again; it did nothing. Several picks take one screenshot between them, so the box opens at once
   and none goes without its picture. The extension takes 0.1 MB instead of 2.2 MB.
+  What's at work has the app's still, half-full dot (ADR-0236).
 - **Tab looks like a key after the words the app suggests** in the prompt box. It was written in the same grey, as if it were
   the sentence's last word. It stays there while you type the start of the suggestion too.
 - **The conversation fades out before the prompt box** in the app, on computers and phones, instead of being cut through a line
@@ -96,6 +103,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A picture is never drawn stretched.** One whose shape wasn't known yet filled a guessed place for a moment, then shrank to
+  its own size. It is drawn once its shape is known, and always in it.
+- **A menu no longer vanishes as it opens beside a second display.** With wisp against the edge between two screens on a Mac, a
+  pull request's ⋯ menu (*Open on GitHub*) was gone at once: macOS moved it off the screen. Every menu is now wide enough to stay
+  (ADR-0238).
 - **Signing in to wisp Cloud from the sidebar says so when it's done.** The dialog went on waiting until you closed it, though
   you were signed in. The sidebar also follows your account after you change page.
 - A task that works with no step to show yet says *Thinking*. It said "Reading your message", long after it had read it.
