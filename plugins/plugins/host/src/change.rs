@@ -204,7 +204,7 @@ async fn folder(ctx: &Ctx, id: &str) -> Result<Manifest> {
     }
     let dir = ctx.service::<wisp_kernel::services::Paths>()?.join("plugins").join(install::slug(id));
     let gone = || WireError::not_found(format!("{id} isn't on this computer any more"));
-    let text = tokio::fs::read_to_string(dir.join(install::MANIFEST)).await.map_err(|_| gone())?;
+    let text = kept::manifest(&dir).await.map_err(|_| gone())?;
     let m = Manifest::parse(&text)?;
     if m.id == id { Ok(m) } else { Err(gone()) }
 }
@@ -238,7 +238,7 @@ pub async fn offer(ctx: &Ctx, id: &str) -> Result<Offered> {
     let runs = kept::kept_mark(&root, id).await;
     let other = runs.as_ref().is_some_and(|r| *r != shot.mark);
     let newer = on && (other || ctx.manifests().iter().any(|h| h.id == m.id && !install::same(h, m)));
-    let mut does = offer::does(m, &agent::all(ctx));
+    let mut does = shot.does(&agent::all(ctx));
     if other && kept::trusted(&root, id) {
         does.push(offer::Does {
             kind: "trust".into(),

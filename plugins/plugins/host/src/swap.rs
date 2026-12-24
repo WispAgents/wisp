@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use wisp_kernel::{Ctx, Manifest, PluginStatus, Result, WireError};
 
-use crate::install::{MANIFEST, read};
+use crate::install::{MANIFEST, load};
 
 /// Where a replaced or removed plugin's folder waits to be deleted: `<plugins>/.old/` (hidden, so never loaded),
 /// tidied at the next start when something still held it (`tidy_blocking`).
@@ -108,9 +108,8 @@ pub(crate) async fn discard(aside: Option<PathBuf>) {
 pub(crate) async fn restore(ctx: &Ctx, dir: &Path, id: &str, on: bool) -> Result<()> {
     let root = dir.parent().unwrap_or(dir);
     let from = crate::kept::home(root, id);
-    let text = tokio::fs::read_to_string(from.join(MANIFEST)).await.map_err(|e| WireError::internal(format!("its {MANIFEST}: {e}")))?;
-    let runs = wisp_kernel::Manifest::parse(&text).map_or_else(|_| from.clone(), |m| crate::kept::place(root, &m));
-    ctx.install_plugin(Arc::new(read(&runs, &text, crate::kept::trusted(root, id))?)).await?;
+    let text = crate::kept::manifest(&from).await.map_err(|e| WireError::internal(format!("its {MANIFEST}: {e}")))?;
+    ctx.install_plugin(Arc::new(load(root, &text, crate::kept::trusted(root, id)).await?)).await?;
     if on {
         ctx.set_plugin_enabled(id, true).await?;
     }

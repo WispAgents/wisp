@@ -62,7 +62,7 @@ impl wisp_kernel::Command for Trust {
     type Args = install::TrustArgs;
     type Out = serde_json::Value;
     fn args_ts() -> Option<String> {
-        Some("{ \n/**\n * the plugin (`user.…`)\n */\nid: string, \n/**\n * trust it (its own process with your environment), or take the trust back\n */\ntrusted: boolean, }".to_owned())
+        Some("{ \n/**\n * the plugin (`user.…`)\n */\nid: string, \n/**\n * trust it (its own process with your environment), or take the trust back\n */\ntrusted: boolean, \n/**\n * the `mark` its row in plugins.list had: refused if it changed since\n */\nmark?: string, }".to_owned())
     }
 }
 
@@ -135,12 +135,13 @@ async fn rows(ctx: &Ctx) -> Result<Vec<PluginRow>> {
     for p in ctx.plugins()? {
         let mut r = row(p);
         if r.id.starts_with("user.")
-            && let Some(a) = install::about(ctx, &r.id).await
+            && let Some(a) = install::about(ctx, &r.id, r.enabled).await
         {
             r.trusted = Some(a.trusted);
             r.permissions = a.permissions;
             r.name = a.name;
             r.does = a.does;
+            r.mark = Some(a.mark);
         }
         out.push(r);
     }

@@ -5,6 +5,7 @@
 //!   next *Keep it* replaces it. A program of its own still runs from its folder, which holds what that program writes.
 //! - `mark`: what was kept, as one word.
 //! - `trusted`: you trusted what was kept. In its folder an agent could write that itself.
+//! - `folder`: its folder is what runs (`wisp plugin enable` on one you're writing), so nothing is kept of it.
 //! - `on`: when it was last turned on, so the look you turned on last is the one you see.
 //!
 //! A plugin is read once, whole, as a [`Shot`]: what's shown, checked and kept is the same reading, never a later one.
@@ -16,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 use wisp_kernel::{Manifest, Result, WireError};
+use wisp_plugins_core::offer;
 
 use crate::install::{self, MANIFEST, slug};
 use crate::remote::{self, RemoteUi};
@@ -26,6 +28,12 @@ pub const FOLDER: &str = "folder";
 const KEPT: &str = ".kept";
 /// The mark a trusted plugin had in its own folder before it was kept apart from it.
 const OLD_TRUST: &str = ".wisp-trusted";
+/// The longest manifest wisp reads.
+const MANIFEST_MAX: u64 = 1024 * 1024;
+/// A program's file larger than this is told apart by its stamp, not read.
+const CODE_MAX: u64 = 32 * 1024 * 1024;
+/// The most files a program's folder may hold: all of them are looked at before it's kept.
+const FILES: usize = 50_000;
 /// The files a program is made of, as their names end: what it writes for itself rarely ends so.
 const CODE: [&str; 19] =
     ["js", "mjs", "cjs", "ts", "mts", "tsx", "jsx", "py", "rb", "pl", "php", "lua", "sh", "bash", "zsh", "ps1", "bat", "cmd", "wasm"];
@@ -51,6 +59,29 @@ fn failed(e: &io::Error) -> WireError {
     WireError::internal(format!("It couldn't be kept: {e}"))
 }
 
+/// A file's bytes, if it's a real file of `max` at most: a pipe would never end, and a device might not either.
+fn bytes(at: &Path, max: u64) -> io::Result<Vec<u8>> {
+    use std::io::Read as _;
+    let no = |why: &str| io::Error::new(io::ErrorKind::InvalidData, why.to_owned());
+    let m = std::fs::metadata(at)?;
+    if !m.is_file() {
+        return Err(no("it isn't a file"));
+    }
+    let mut out = Vec::new();
+    std::fs::File::open(at)?.take(max + 1).read_to_end(&mut out)?;
+    if out.len() as u64 > max { Err(no("it's too large")) } else { Ok(out) }
+}
+
+/// The manifest in `dir`, as text.
+pub fn manifest_blocking(dir: &Path) -> io::Result<String> {
+    String::from_utf8(bytes(&dir.join(MANIFEST), MANIFEST_MAX)?).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
+
+pub async fn manifest(dir: &Path) -> io::Result<String> {
+    let dir = dir.to_owned();
+    apart(move || manifest_blocking(&dir)).await?
+}
+
 /// A plugin's folder as it was at one moment.
 #[derive(Debug, Clone)]
 pub struct Shot {
@@ -61,11 +92,13 @@ pub struct Shot {
     pub mark: String,
     /// the same with every file of a program's folder: nothing in there has run yet, so nothing in there may change
     pub whole: String,
+    /// what a program uses that isn't in its folder: a file its command names, a link that leads out
+    outside: Vec<String>,
 }
 
 impl Shot {
     pub fn read_blocking(dir: &Path) -> Result<Self> {
-        let text = std::fs::read_to_string(dir.join(MANIFEST)).map_err(|e| WireError::not_found(format!("{MANIFEST}: {e}")))?;
+        let text = manifest_blocking(dir).map_err(|e| WireError::not_found(format!("{MANIFEST}: {e}")))?;
         let manifest = Manifest::parse(&text)?;
         let modules = remote::modules(dir, &manifest);
         let mut h = Sha256::new();
@@ -75,21 +108,25 @@ impl Shot {
             add(&mut h, module.as_bytes());
         }
         let mut all = h.clone();
+        let mut outside = Vec::new();
         if let Some(command) = manifest.exec() {
-            for (path, code) in files(dir, &command) {
+            let its = files(dir, &command)?;
+            for (path, code) in its.list {
                 let name = path.strip_prefix(dir).unwrap_or(&path).to_string_lossy().into_owned();
+                let stamp = stamp(&path);
                 if code {
                     add(&mut h, name.as_bytes());
-                    add(&mut h, &std::fs::read(&path).unwrap_or_default());
+                    add(&mut h, &bytes(&path, CODE_MAX).unwrap_or_else(|_| stamp.clone().into_bytes()));
                 }
                 add(&mut all, name.as_bytes());
-                add(&mut all, stamp(&path).as_bytes());
+                add(&mut all, stamp.as_bytes());
             }
+            outside = its.outside;
             add(&mut all, hex(h.clone()).as_bytes());
         }
         let mark = hex(h);
         let whole = if manifest.exec().is_some() { hex(all) } else { mark.clone() };
-        Ok(Self { text, manifest, modules, mark, whole })
+        Ok(Self { text, manifest, modules, mark, whole, outside })
     }
 
     pub async fn read(dir: &Path) -> Result<Self> {
@@ -102,35 +139,75 @@ impl Shot {
         remote::ui(&self.manifest, &self.modules)
     }
 
+    /// Everything it would do, one line each: what its manifest says, and what of its program is somewhere else.
+    pub fn does(&self, commands: &[wisp_kernel::CommandInfo]) -> Vec<offer::Does> {
+        let mut out = offer::does(&self.manifest, commands);
+        if let Some(first) = self.outside.first() {
+            let more = if self.outside.len() > 1 { format!(" and {} more", self.outside.len() - 1) } else { String::new() };
+            out.push(offer::Does { kind: "runs".into(), text: format!("Its program uses files outside its folder: {first}{more}") });
+        }
+        out
+    }
+
     pub fn files(&self) -> std::collections::BTreeMap<String, String> {
         self.modules.iter().cloned().collect()
     }
 }
 
-/// Every file under `dir` in order, and whether it's code: what the program's command names, or what reads as code.
-fn files(dir: &Path, command: &[String]) -> Vec<(PathBuf, bool)> {
-    let named: Vec<PathBuf> = command.iter().map(|c| dir.join(c.trim_start_matches("./"))).collect();
-    let (mut out, mut left, mut seen) = (Vec::new(), vec![dir.to_owned()], Vec::new());
-    while let Some(d) = left.pop() {
-        // a link round to a folder above ends here
-        let Ok(real) = wisp_proc::canonical_blocking(&d) else { continue };
-        if seen.contains(&real) {
-            continue;
+/// A program's files in order, each with whether it's code; and what it uses from somewhere else.
+#[derive(Default)]
+struct Files {
+    list: Vec<(PathBuf, bool)>,
+    outside: Vec<String>,
+}
+
+/// Every file under `dir`, and those its command names elsewhere. Code is what the command names, or what reads as code.
+/// A link to a folder isn't followed: in here its files are seen anyway, and elsewhere they aren't its own.
+fn files(dir: &Path, command: &[String]) -> Result<Files> {
+    let whole = wisp_proc::canonical_blocking(dir).map_err(|e| failed(&e))?;
+    let away = |at: &Path| wisp_proc::canonical_blocking(at).ok().filter(|t| !t.starts_with(&whole));
+    let (mut out, mut named) = (Files::default(), Vec::new());
+    for (i, word) in command.iter().enumerate() {
+        // `--import=../x.mjs` names one too
+        for w in [word.as_str(), word.rsplit('=').next().unwrap_or_default()] {
+            let at = dir.join(w.trim_start_matches("./"));
+            if w.is_empty() || named.contains(&at) {
+                continue;
+            }
+            if let Some(real) = away(&at) {
+                out.outside.push(real.display().to_string());
+                if real.is_file() {
+                    // the program itself, when it's one of this computer's, is updated without being another one
+                    out.list.push((real, i > 0));
+                }
+            }
+            named.push(at);
         }
-        seen.push(real);
+    }
+    let mut left = vec![dir.to_owned()];
+    while let Some(d) = left.pop() {
         for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
             let at = e.path();
-            if at.is_dir() {
+            let link = e.file_type().is_ok_and(|t| t.is_symlink());
+            if at.is_dir() && !link {
                 left.push(at);
                 continue;
             }
+            if link && let Some(real) = away(&at) {
+                out.outside.push(real.display().to_string());
+            }
             let ends = at.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
             let code = CODE.contains(&ends.as_str()) || e.file_name() == "package.json" || named.contains(&at);
-            out.push((at, code));
+            out.list.push((at, code));
+            if out.list.len() > FILES {
+                return Err(WireError::invalid(format!("{} holds more than {FILES} files: too many to look at", dir.display())));
+            }
         }
     }
-    out.sort();
-    out
+    out.list.sort();
+    out.outside.sort();
+    out.outside.dedup();
+    Ok(out)
 }
 
 /// Whether a file is the same one, without reading it: how long it is and when it last changed.
@@ -176,6 +253,17 @@ pub fn has_copy(root: &Path, id: &str) -> bool {
 /// Trusted as it was kept: with nothing kept there's nothing you trusted.
 pub fn trusted(root: &Path, id: &str) -> bool {
     record(root, id).join("trusted").is_file() && has_copy(root, id)
+}
+
+/// Whether its folder is what runs, as someone writing it asked.
+pub fn runs_its_folder(root: &Path, id: &str) -> bool {
+    record(root, id).join("folder").is_file()
+}
+
+/// Whether a program's folder is there and its own: another plugin's program would run as this one.
+pub fn has_program_blocking(root: &Path, m: &Manifest) -> bool {
+    let dir = root.join(slug(&m.id));
+    dir.is_dir() && manifest_blocking(&dir).ok().and_then(|t| Manifest::parse(&t).ok()).is_none_or(|h| h.id == m.id)
 }
 
 fn gone_is_fine(r: io::Result<()>) -> io::Result<()> {
@@ -226,6 +314,7 @@ fn write(root: &Path, id: &str, shot: &Shot) -> io::Result<()> {
             std::fs::write(to, module)?;
         }
         drop_copy_blocking(root, id)?;
+        gone_is_fine(std::fs::remove_file(at.join("folder")))?;
         std::fs::rename(&next, copy_of(root, id))?;
         std::fs::write(at.join("mark"), &shot.mark)
     };
@@ -268,7 +357,12 @@ pub async fn use_folder(root: &Path, id: &str) -> Result<()> {
         trust(root, id, false).await?;
     }
     let (root, id) = (root.to_owned(), id.to_owned());
-    apart(move || drop_copy_blocking(&root, &id)).await.and_then(|r| r).map_err(|e| failed(&e))
+    let use_it = move || {
+        std::fs::create_dir_all(record(&root, &id))?;
+        std::fs::write(record(&root, &id).join("folder"), "")?;
+        drop_copy_blocking(&root, &id)
+    };
+    apart(use_it).await.and_then(|r| r).map_err(|e| failed(&e))
 }
 
 fn remove(at: &Path) -> io::Result<()> {
@@ -287,14 +381,14 @@ pub async fn forget(root: &Path, id: &str) -> Result<()> {
 }
 
 /// At start: the manifest of every plugin that was kept. Its folder may be half written, another plugin's or gone by now:
-/// it runs all the same. Only a program needs its folder.
+/// it runs all the same. Only a program needs its folder: without it, it's still listed, so it can be taken out.
 pub fn copies_blocking(root: &Path) -> Vec<String> {
     let mut out = Vec::new();
     for e in std::fs::read_dir(root.join(KEPT)).into_iter().flatten().flatten() {
         let at = e.path().join("plugin");
-        let Ok(text) = std::fs::read_to_string(at.join(MANIFEST)) else { continue };
+        let Ok(text) = manifest_blocking(&at) else { continue };
         let Ok(m) = Manifest::parse(&text) else { continue };
-        if copy_of(root, &m.id) == at && (m.exec().is_none() || root.join(slug(&m.id)).is_dir()) {
+        if copy_of(root, &m.id) == at {
             out.push(text);
         }
     }

@@ -65,3 +65,45 @@ async fn a_formula_switches_a_plugin_off_and_back_on() {
     let row = k.call(Caller::user(), "plugins.setEnabled", json!({ "id": "acme.x", "enabled": false })).await.unwrap();
     assert_eq!((row["state"].clone(), row["enabled"].clone()), (json!("off"), json!(false)));
 }
+
+/// ADR-0230: one switched on by a formula, or on since before wisp kept anything, is given no more than it had then,
+/// whatever its folder asks for at a later start.
+#[tokio::test]
+async fn one_that_is_on_never_gains_permissions_at_a_start() {
+    let home = std::env::temp_dir().join(format!("wisp-kind-{}", wisp_kernel::ids::uuid7()));
+    let folder = home.join("plugins/f");
+    std::fs::create_dir_all(&folder).unwrap();
+    let write = |permissions: Value| {
+        let m = json!({ "wispPlugin": 1, "id": "user.f", "version": "1.0.0", "api": "^1", "permissions": permissions });
+        std::fs::write(folder.join("wisp-plugin.json"), m.to_string()).unwrap();
+    };
+    let db = home.join("wisp.db");
+    let start = async || {
+        let store = Store::open(Location::Path(db.clone()), Arc::new(SystemClock)).unwrap();
+        let mut b = TestApp::new()
+            .service(store)
+            .service(wisp_kernel::services::Paths::new(&home))
+            .with(wisp_resources::ResourcesPlugin)
+            .with(wisp_plugins::PluginsPlugin);
+        for p in wisp_plugins::user_plugins(&home.join("plugins")) {
+            b = b.with(p);
+        }
+        b.start().await
+    };
+    let has = |k: &wisp_kernel::Kernel| k.manifests().into_iter().find(|m| m.id == "user.f").unwrap().permissions;
+    write(json!(["plugins:read"]));
+    let k = start().await;
+    k.call(Caller::user(), "plugins.setEnabled", json!({ "id": "user.f", "enabled": false })).await.unwrap();
+    k.call(Caller::user(), "resources.apply", plugin("user.f", json!({ "enabled": true }))).await.unwrap();
+    write(json!(["*"]));
+    let k2 = start().await;
+    assert_eq!(has(&k2), ["plugins:read"]);
+    // an older home: on, and nothing kept
+    std::fs::remove_dir_all(home.join("plugins/.kept")).unwrap();
+    write(json!(["plugins:read"]));
+    start().await;
+    write(json!(["*"]));
+    let k3 = start().await;
+    assert_eq!(has(&k3), ["plugins:read"]);
+    let _ = std::fs::remove_dir_all(&home);
+}

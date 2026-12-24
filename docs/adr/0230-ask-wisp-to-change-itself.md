@@ -24,8 +24,9 @@ trust as a program that reads your files; and three of the four places a plugin 
    too. *Keep it* is `plugins.setEnabled` with the offer's `mark`: refused if the folder changed since the card was
    read. A plugin is read once, whole: what's shown, checked and kept is the same reading. Its manifest and modules are
    copied to `plugins/.kept/<name>` and run from there, after a restart too, so what the agent writes next runs only once you
-   keep it. The switch in Settings keeps it as it is, unless it asks for more than the one that was listed. `mark: "folder"`
-   (what `wisp plugin enable` sends) runs the folder itself, for someone writing their own.
+   keep it. Settings lists the one that was kept or, with nothing kept, the one wisp loaded, with a `mark` its switch
+   and *Trust it* hand back: refused if it's another by then. One switched on by a formula, or on since before this, is
+   kept too, so no start gives a plugin more than it had. `mark: "folder"` (what `wisp plugin enable` sends) runs the folder itself, for someone writing their own.
    A program of its own runs from its folder, which holds what the program writes: its card says what's written there later
    runs too. What it may ask of wisp is still what was kept. Before it's on, any file in there that changed refuses *Keep it*;
    while it's on, its code does.
@@ -52,6 +53,8 @@ trust as a program that reads your files; and three of the four places a plugin 
 - A plugin changed on disk while it's on: its card says the kept one is still on; keeping loads the new one. A newer one that's
   broken can be fixed, and the kept one turned off, from the same card.
 - Its folder half written, or another plugin's by now (`user.a-b` and `user.a.b` share one): the kept copy runs all the same.
+  A program can't: with its folder gone or another's, it's listed as unable to run, so it can be taken out.
+- A program that uses files outside its folder: its card names them. A pipe or a device in a folder is never read.
 - A look that can't be read: the check refuses it with the pair of colours and their contrast, so the agent fixes it.
 - Turned off while its page is open: the page says so. A folder that's gone: the card says so.
 - Android has no web view to run a plugin's module in: looks and answer blocks work, a page says where it can be seen.

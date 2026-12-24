@@ -343,3 +343,118 @@ async fn a_switch_never_keeps_what_it_didnt_check() {
     flips.join().unwrap();
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[tokio::test]
+async fn a_switch_and_trust_take_the_one_that_was_listed() {
+    let home = std::env::temp_dir().join(format!("wisp-change-{}", wisp_kernel::ids::uuid7()));
+    let mut more = look("user.s", "roomy");
+    more["permissions"] = json!(["*"]);
+    put(&home, "s", &more, &[("ui.js", "one")]);
+    let mut b = TestApp::new().with(wisp_plugins::PluginsPlugin).service(Paths::new(&home));
+    for p in wisp_plugins::user_plugins(&home.join("plugins")) {
+        b = b.with(p);
+    }
+    let k = b.start().await;
+    let row = async || {
+        let v = k.call(Caller::user(), "plugins.list", json!({})).await.unwrap();
+        v.as_array().unwrap().iter().find(|p| p["id"] == "user.s").unwrap().clone()
+    };
+    let press = async |cmd: &str, r: &Value| {
+        let mut a = json!({ "id": "user.s", "mark": r["mark"] });
+        a[if cmd == "plugins.trust" { "trusted" } else { "enabled" }] = json!(true);
+        k.call(Caller::user(), cmd, a).await
+    };
+    k.call(Caller::user(), "plugins.setEnabled", json!({ "id": "user.s", "enabled": false })).await.unwrap(); // as at a real start
+    // its folder asks for less while the list is read, then for everything again: the list says what a switch gives
+    put(&home, "s", &look("user.s", "roomy"), &[]);
+    let r = row().await;
+    assert_eq!(r["permissions"], json!(["*"]), "{r}");
+    put(&home, "s", &more, &[]);
+    for cmd in ["plugins.setEnabled", "plugins.trust"] {
+        assert!(press(cmd, &r).await.unwrap_err().message.contains("changed since"));
+    }
+    // what changed is listed after the switch said no
+    put(&home, "s", &look("user.s", "tight"), &[]);
+    let r = row().await;
+    assert!(press("plugins.setEnabled", &r).await.is_err());
+    let r = row().await;
+    assert_eq!(r.get("permissions"), None, "{r}");
+    press("plugins.setEnabled", &r).await.unwrap();
+    // the kept one is the one that's listed, trusted and turned on again
+    put(&home, "s", &more, &[]);
+    let r = row().await;
+    assert_eq!(r.get("permissions"), None, "{r}");
+    press("plugins.trust", &r).await.unwrap();
+    k.call(Caller::user(), "plugins.setEnabled", json!({ "id": "user.s", "enabled": false })).await.unwrap();
+    press("plugins.setEnabled", &row().await).await.unwrap();
+    assert_eq!(k.manifests().into_iter().find(|m| m.id == "user.s").unwrap().permissions, Vec::<String>::new());
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[tokio::test]
+async fn code_that_changed_under_the_same_words_isnt_switched_on() {
+    let home = std::env::temp_dir().join(format!("wisp-change-{}", wisp_kernel::ids::uuid7()));
+    let k = wisp(&home).await;
+    let mut m = look("user.u", "roomy");
+    m["contributes"]["ui"] =
+        json!([{ "id": "user.u.page", "attachTo": { "id": "shell.side", "input": "pane" }, "component": "./ui.js", "title": "U" }]);
+    put(&home, "u", &m, &[("ui.js", "one")]);
+    k.call(Caller::user(), "plugins.setEnabled", json!({ "id": "user.u", "enabled": false })).await.unwrap();
+    let v = k.call(Caller::user(), "plugins.list", json!({})).await.unwrap();
+    let mark = v.as_array().unwrap().iter().find(|p| p["id"] == "user.u").unwrap()["mark"].clone();
+    std::fs::write(home.join("plugins/u/ui.js"), "two").unwrap();
+    let e = k.call(Caller::user(), "plugins.setEnabled", json!({ "id": "user.u", "enabled": true, "mark": mark })).await.unwrap_err();
+    assert!(e.message.contains("changed since"), "{}", e.message);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A program whose folder is gone, or another's by now, is listed and can be taken out: it never runs the other's.
+#[tokio::test]
+async fn a_program_without_its_folder_is_still_listed() {
+    let home = std::env::temp_dir().join(format!("wisp-change-{}", wisp_kernel::ids::uuid7()));
+    let k = wisp(&home).await;
+    let program =
+        |id: &str| json!({ "wispPlugin": 1, "id": id, "name": "P", "version": "1.0.0", "api": "^1", "server": { "exec": ["./main"] } });
+    put(&home, "x-y", &program("user.x.y"), &[("main", "one")]);
+    keep(&k, "user.x.y").await.unwrap();
+    for theirs in [true, false] {
+        std::fs::remove_dir_all(home.join("plugins/x-y")).unwrap();
+        if theirs {
+            put(&home, "x-y", &program("user.x-y"), &[("main", "theirs")]);
+        }
+        let all = wisp_plugins::user_plugins(&home.join("plugins"));
+        let mine: Vec<_> = all.iter().filter(|p| wisp_kernel::Plugin::manifest(*p).id == "user.x.y").collect();
+        assert!(matches!(mine[..], [wisp_plugins::UserPlugin::Gone(_)]), "{all:?}");
+    }
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_pipe_or_a_file_elsewhere_in_a_program() {
+    let home = std::env::temp_dir().join(format!("wisp-change-{}", wisp_kernel::ids::uuid7()));
+    let k = wisp(&home).await;
+    let pipe = |at: std::path::PathBuf| assert!(std::process::Command::new("mkfifo").arg(at).status().unwrap().success());
+    let offer = async |id: &str| k.call(Caller::user(), "plugins.offer", json!({ "id": id })).await;
+    std::fs::create_dir_all(home.join("plugins/pipe")).unwrap();
+    pipe(home.join("plugins/pipe/wisp-plugin.json"));
+    std::os::unix::fs::symlink("/dev/zero", home.join("plugins/zero.json")).unwrap();
+    std::fs::create_dir_all(home.join("plugins/lib")).unwrap();
+    std::fs::write(home.join("plugins/lib/run.sh"), "one").unwrap();
+    let m = json!({ "wispPlugin": 1, "id": "user.q", "name": "Q", "version": "1.0.0", "api": "^1", "server": { "exec": ["sh", "../lib/run.sh"] } });
+    put(&home, "q", &m, &[("a.txt", "one")]);
+    pipe(home.join("plugins/q/x.js"));
+    std::os::unix::fs::symlink("/usr/share", home.join("plugins/q/share")).unwrap();
+    let ends = async {
+        assert_eq!(wisp_plugins::user_plugins(&home.join("plugins")).len(), 1);
+        assert!(offer("user.pipe").await.is_err());
+        let o = offer("user.q").await.unwrap();
+        assert!(o["does"].to_string().contains("files outside its folder"), "{o}");
+        std::fs::write(home.join("plugins/lib/run.sh"), "two").unwrap();
+        let e =
+            k.call(Caller::user(), "plugins.setEnabled", json!({ "id": "user.q", "enabled": true, "mark": o["mark"] })).await.unwrap_err();
+        assert!(e.message.contains("changed since"), "{}", e.message);
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), ends).await.unwrap();
+    let _ = std::fs::remove_dir_all(&home);
+}

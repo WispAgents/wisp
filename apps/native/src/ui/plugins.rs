@@ -130,9 +130,14 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
 }
 
 fn toggle(p: &Value, l: &Look) -> El {
-    let (id, on) = (s(p, "id").to_owned(), p.get("enabled") == Some(&Value::Bool(true)));
-    switch(&format!("plug-{id}"), &called(p), on, l)
-        .on_press(move |s: &mut App| s.act("plugins.setEnabled", json!({ "id": id, "enabled": !on }), "", &AGAIN))
+    let on = p.get("enabled") == Some(&Value::Bool(true));
+    let mut args = json!({ "id": s(p, "id"), "enabled": !on });
+    // the one its row says, or none
+    if let Some(m) = p.get("mark").filter(|_| !on) {
+        args["mark"] = m.clone();
+    }
+    switch(&format!("plug-{}", s(p, "id")), &called(p), on, l)
+        .on_press(move |s: &mut App| s.act("plugins.setEnabled", args.clone(), "", &AGAIN))
 }
 
 /// What's wrong with it. One that's off has a reason too, which its switch says already.
@@ -154,13 +159,18 @@ fn yours(p: &Value, l: &Look) -> El {
     let says = if trusted { "Trusted: it runs with your files, keys and network".to_owned() } else { asks };
     let why = why(p);
     let (a, b, n, n2) = (id.clone(), id.clone(), name.clone(), name.clone());
+    let mark = p.get("mark").cloned();
     let trust = act("trust", if trusted { "Take trust back" } else { "Trust it" }, l).on_press(move |s: &mut App| {
         let id = a.clone();
         if trusted {
             return s.act("plugins.trust", json!({ "id": id, "trusted": false }), "It runs fenced in again", &AGAIN);
         }
         let note = "It then runs as a program of its own: it can read and change your files, use your keys and reach the network. Only trust one whose code you know.";
-        s.sure(&format!("Trust {n}?"), note, "Trust it", move |s| s.act("plugins.trust", json!({ "id": id, "trusted": true }), "Trusted", &AGAIN));
+        let mut args = json!({ "id": id, "trusted": true });
+        if let Some(m) = &mark {
+            args["mark"] = m.clone();
+        }
+        s.sure(&format!("Trust {n}?"), note, "Trust it", move |s| s.act("plugins.trust", args.clone(), "Trusted", &AGAIN));
     });
     let off = icon_button("rm", &icons::X, &format!("Remove {name}"), l).on_press(move |s: &mut App| {
         let id = b.clone();
