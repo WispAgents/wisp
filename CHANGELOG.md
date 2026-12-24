@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Stop is the follow-up box's own button.** While a task works and you've written nothing, the round Send button is Stop, on
+  computers as it was on phones, and the header no longer has one. Write something and it's Send again; *Stop* stays in the
+  task's ⋯ menu and in Search. In `wisp tui` the hint moved from the header to the box too (`s`, or `/stop` while you write).
 - **The conversation fades out before the prompt box** in the app, on computers and phones, instead of being cut through a line
   of text. What stands over the box stays clear, and at the end of the conversation the last line is whole.
 - **Your projects go in the order you want in the sidebar.** Drag one by its name: the list folds to the projects, a line shows

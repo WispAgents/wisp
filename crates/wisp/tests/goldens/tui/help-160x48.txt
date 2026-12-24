@@ -1,5 +1,5 @@
                      ╭ Keys · j k scroll · any other key closes ──────────────────────────────────────────────────────────────────────────╮
-  New task           │ Everywhere                                                                                                         │   Working   s Stop
+  New task           │ Everywhere                                                                                                         │            Working
   Search             │   Ctrl-K  :                 command palette: tasks, views, commands, settings                                      │
   Home               │   Ctrl-K /                  /task /machine /project: Tab completes, then type to pick a task, computer or project  │▄▄▄▄▄▄
   Crew               │   Alt-1  Alt-9              that task, by its place in the sidebar, while you write too                            │nger

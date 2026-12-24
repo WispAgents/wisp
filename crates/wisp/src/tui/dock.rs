@@ -179,6 +179,10 @@ fn sends(app: &App, focused: bool) -> Vec<Span<'static>> {
             out.push(Span::styled(format!("  ${cost}"), th.faint()));
         }
     }
+    // nothing written while it runs: the box's end stops it, as the app's button does (written in, `s` is a letter)
+    if app.running() && app.screen.is_none() && !app.new_task && app.composer.is_empty() {
+        out.extend([Span::styled(if focused { "  /stop " } else { "  s " }, th.faint()), Span::styled("Stop", th.text())]);
+    }
     let send = g(app).pick("↵", "Enter");
     let word = if focused { format!("  {send} send") } else { "  i write".to_owned() };
     out.push(Span::styled(word, th.faint()));
