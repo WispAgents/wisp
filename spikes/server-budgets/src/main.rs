@@ -1163,11 +1163,27 @@ impl Rounds {
     }
 
     /// Whether one more round could still decide `budget` (ADR-0092): this many rounds taken is at least `min`, under
-    /// `max`, and the rounds so far can't be judged (over budget, most of them on a slowed runner). `usual` is the
-    /// job's fastest calibration so far.
+    /// `max`, and the rounds so far can't be judged (over budget, most of them on a slowed runner), or their clean
+    /// ones are split (ADR-0232). `usual` is the job's fastest calibration so far.
     fn wants_more(&self, usual: f64, budget: f64, min: usize, max: usize) -> bool {
         let n = self.values.len();
-        n < min || (n < max && self.judge(usual, budget).verdict == Verdict::Noisy)
+        n < min
+            || (n < max
+                && match self.judge(usual, budget).verdict {
+                    Verdict::Pass => false,
+                    Verdict::Noisy => true,
+                    Verdict::Miss => self.split(usual, budget),
+                })
+    }
+
+    /// The clean rounds are even in number and their two middle ones are on either side of `budget`: the median is
+    /// whichever of the two is taken, so one more clean round decides (ADR-0232).
+    fn split(&self, usual: f64, budget: f64) -> bool {
+        let n = self.values.len();
+        let mut clean: Vec<f64> = (0..n).filter(|i| !self.disturbed(*i, usual)).map(|i| self.values[i]).collect();
+        clean.sort_by(f64::total_cmp);
+        let half = clean.len() / 2;
+        half > 0 && clean.len() % 2 == 0 && clean[half - 1] <= budget && clean[half] > budget
     }
 
     /// `a · b† · c` in ms, † on a disturbed round
@@ -1723,11 +1739,11 @@ fn run(o: &Opts, dir: &Path) -> Res<Report> {
     // on the same server, once its idle numbers are in: 10 new tasks stream to 4 new clients, each round, the WAL pinned
     let (mut lat, mut expected, mut frames, mut bytes, mut patch_rounds) = (Vec::new(), 0, 0, 0, Rounds::default());
     let mut before = calib(&mut calibrations)?;
-    // PATCH_ROUNDS rounds; more while patch p99 can't be judged yet (ADR-0092)
+    // PATCH_ROUNDS rounds; more while patch p99 can't be judged yet (ADR-0092, ADR-0232): asked after each round, the
+    // third too (every round is pinned since ADR-0231, so none has to be known as the last before it runs)
     let mut r = 0;
     let (mut writes, mut db_before): (Vec<Amp>, Option<u64>) = (Vec::new(), None);
     let st = loop {
-        let last = !patch_rounds.wants_more(fastest(&calibrations), PATCH_P99_MS, PATCH_ROUNDS - 1, MAX_PATCH_ROUNDS - 1);
         if r > 0 {
             // what the earlier rounds' turn ends still write (cursors saved within 1 s, ADR-0088) isn't this one's
             let quiet = wal_quiet(&b.home().join("wisp.db-wal"));
@@ -1754,7 +1770,7 @@ fn run(o: &Opts, dir: &Path) -> Res<Report> {
         (expected, frames, bytes) = (expected + st.expected, frames + st.frames, bytes + st.bytes);
         lat.extend(st.lat.iter().copied());
         r += 1;
-        if last {
+        if !patch_rounds.wants_more(fastest(&calibrations), PATCH_P99_MS, PATCH_ROUNDS, MAX_PATCH_ROUNDS) {
             break st;
         }
     };
@@ -2107,6 +2123,30 @@ mod tests {
         let slow = rounds(&[6.0; ROUNDS], &[], 1.0);
         assert!(!slow.wants_more(1.0, LIST_MS, ROUNDS, MAX_ROUNDS));
         assert_eq!(slow.judge(1.0, LIST_MS).verdict, Verdict::Miss);
+    }
+
+    /// ADR-0232 (main's run on 7dad3349): one of the stream's three rounds was left out, the two others read 102.7 and
+    /// 219.5 ms, and the slower one, a single stalled commit window, was the verdict.
+    #[test]
+    fn two_clean_rounds_on_either_side_of_the_budget_take_another() {
+        let more = |r: &Rounds| r.wants_more(1.0, PATCH_P99_MS, PATCH_ROUNDS, MAX_PATCH_ROUNDS);
+        let verdict = |r: &Rounds| r.judge(1.0, PATCH_P99_MS).verdict;
+        assert!(more(&rounds(&[102.4, 102.7, 219.5], &[0], 1.9)));
+        // the next clean round decides, either way
+        let fine = rounds(&[102.4, 102.7, 219.5, 102.6], &[0], 1.9);
+        assert!(!more(&fine));
+        assert_eq!(verdict(&fine), Verdict::Pass);
+        let slow = rounds(&[102.4, 102.7, 219.5, 218.0], &[0], 1.9);
+        assert!(!more(&slow));
+        assert_eq!(verdict(&slow), Verdict::Miss);
+        // both over: a miss at once
+        let both = rounds(&[102.4, 217.0, 219.5], &[0], 1.9);
+        assert!(!more(&both));
+        assert_eq!(verdict(&both), Verdict::Miss);
+        // still split at the cap: a miss, never a pass
+        let capped = rounds(&[102.4, 102.7, 219.5, 102.5, 218.0, 102.6], &[0, 3], 1.9);
+        assert!(!more(&capped));
+        assert_eq!(verdict(&capped), Verdict::Miss);
     }
 
     #[test]
