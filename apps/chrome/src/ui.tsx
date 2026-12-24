@@ -7,12 +7,8 @@ import { icon, type IconName } from './icons.ts';
 
 export const Icon = (props: { readonly name: IconName }): JSX.Element => <>{icon(props.name)}</>;
 
-/** Something is going on: a ring with a gap, turning. */
-export const Ring = (): JSX.Element => (
-  <span data-ui="ring" aria-hidden="true">
-    <Icon name="ring" />
-  </span>
-);
+/** At work: a circle half full, and still, as the app's own (ADR-0236). */
+export const AtWork = (): JSX.Element => <span data-ui="at-work" aria-hidden="true" />;
 
 export function Button(props: { readonly children: JSX.Element; readonly main?: boolean; readonly title?: string; readonly onPress: () => void }): JSX.Element {
   return (

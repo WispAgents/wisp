@@ -40,6 +40,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   when wisp isn't running. It works over pages it couldn't before: ones whose styles hid it, and ones with a dialog open.
   *Connect* after *Cancel* asks again; it did nothing. Several picks take one screenshot between them, so the box opens at once
   and none goes without its picture. The extension takes 0.1 MB instead of 2.2 MB.
+  What's at work has the app's still, half-full dot (ADR-0236).
 - **Tab looks like a key after the words the app suggests** in the prompt box. It was written in the same grey, as if it were
   the sentence's last word. It stays there while you type the start of the suggestion too.
 - **The conversation fades out before the prompt box** in the app, on computers and phones, instead of being cut through a line

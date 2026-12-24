@@ -216,6 +216,24 @@ pub fn render(b: &Value, width: u16, th: &Theme) -> Vec<Line<'static>> {
     out
 }
 
+/// What to do from here, as the app has it: the next steps stand out, the first most, and other ideas are quiet sentences.
+fn onward(b: &Value, th: &Theme, out: &mut Vec<Line<'static>>) {
+    let steps = s(b, "type") == "actions";
+    for (n, i) in items(b).iter().enumerate() {
+        let label = i.as_str().unwrap_or_else(|| s(i, "label"));
+        if !steps {
+            out.push(Line::from(Span::styled(format!("  {label}"), th.dim())));
+            continue;
+        }
+        let run = s(i, "command");
+        let mut line = vec![Span::styled("→ ", th.dim()), Span::styled(label.to_owned(), if n == 0 { th.strong() } else { th.text() })];
+        if !run.is_empty() {
+            line.push(Span::styled(format!("  $ {run}"), th.dim()));
+        }
+        out.push(Line::from(line));
+    }
+}
+
 /// The rest of [`render`]'s types.
 fn more(b: &Value, th: &Theme, out: &mut Vec<Line<'static>>) {
     match s(b, "type") {
@@ -291,23 +309,7 @@ fn more(b: &Value, th: &Theme, out: &mut Vec<Line<'static>>) {
                 }
             }
         }
-        // as the app has them: what to do next stands out, the first most, and other ideas are quiet sentences
-        "actions" => {
-            for (n, i) in items(b).iter().enumerate() {
-                let (label, run) = (i.as_str().unwrap_or_else(|| s(i, "label")), s(i, "command"));
-                let mut line =
-                    vec![Span::styled("→ ", th.dim()), Span::styled(label.to_owned(), if n == 0 { th.strong() } else { th.text() })];
-                if !run.is_empty() {
-                    line.push(Span::styled(format!("  $ {run}"), th.dim()));
-                }
-                out.push(Line::from(line));
-            }
-        }
-        "next" => {
-            for i in items(b) {
-                out.push(Line::from(Span::styled(format!("  {}", i.as_str().unwrap_or_else(|| s(&i, "label"))), th.dim())));
-            }
-        }
+        "actions" | "next" => onward(b, th, out),
         "blocked" => {
             for i in items(b) {
                 out.push(Line::from(vec![

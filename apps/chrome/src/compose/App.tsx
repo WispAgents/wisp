@@ -7,7 +7,7 @@ import { DEFAULT_WISP, client, hostOf, isHere, type Kept } from '../api.ts';
 import { ext } from '../chrome.ts';
 import { composerAt } from '../geometry.ts';
 import { t } from '../i18n.ts';
-import { Button, Icon, IconButton, Ring } from '../ui.tsx';
+import { AtWork, Button, Icon, IconButton } from '../ui.tsx';
 import type { Compose, Draft, FrameMsg, PagePick, ToWorker } from '../wire.ts';
 import { CardView, type Sent } from './Card.tsx';
 import { Agents, Mark, Modes, Projects, type Run } from './lists.tsx';
@@ -262,7 +262,7 @@ function Composer(props: { readonly draft: Draft; readonly conn: { c: Kept; api:
           </button>
           <button type="button" data-ui="send" data-off={ready() ? undefined : ''} aria-label={sending() ? t('home.sending') : t('home.send')} title={sending() ? t('home.sending') : t('home.send')} aria-busy={sending()} onClick={() => void start()}>
             <Show when={sending()} fallback={<Icon name="up" />}>
-              <Ring />
+              <AtWork />
             </Show>
           </button>
         </div>

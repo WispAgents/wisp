@@ -38,10 +38,7 @@ body { margin: 0; color: var(--ink); -webkit-font-smoothing: antialiased; }
 [data-strong] { font-weight: 560; }
 [data-ui="rule"] { height: 1px; background: var(--line); }
 [data-ui="grow"] { flex: 1; min-width: 0; }
-[data-ui="ring"] { color: var(--run); }
-[data-ui="ring"] svg { width: 12px; height: 12px; animation: turn 1.1s linear infinite; }
-@keyframes turn { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { [data-ui="ring"] svg { animation-duration: 4s; } }
+[data-ui="at-work"] { display: inline-block; box-sizing: border-box; flex: none; width: 10px; height: 10px; color: var(--run); border: 1.6px solid; border-radius: 50%; background: linear-gradient(90deg, transparent 50%, currentColor 50%) border-box; }
 [data-ui="state"] { display: grid; place-items: center; flex: none; width: 16px; height: 16px; }
 [data-ui="state"] svg { width: 14px; height: 14px; }
 [data-ui="state"] i { width: 8px; height: 8px; border-radius: 4px; background: currentColor; }
@@ -71,7 +68,7 @@ button[data-ui="row"]:hover { background: var(--hov); }
 [data-ui="popup"] > [data-ui="rule"] { margin: 12px -12px; }
 [data-ui="popup"] > [data-ui="small"], [data-ui="popup"] > [data-ui="say"], [data-ui="popup"] > [data-ui="alert"] { padding: 0 4px; margin: 8px 0; }
 [data-ui="popup"] > [data-ui="alert"] { margin-bottom: 12px; }
-[data-main] [data-ui="ring"] { color: inherit; }
+[data-main] [data-ui="at-work"] { color: inherit; }
 [data-ui="btn"] [data-key] { font-weight: 400; opacity: .65; }
 [data-ui="row"] [data-key] { color: var(--mut); font-size: 13px; }
 [data-ui="code"] { padding: 4px; font-size: 28px; line-height: 36px; font-weight: 620; letter-spacing: .12em; font-variant-numeric: tabular-nums; user-select: all; }
@@ -117,7 +114,7 @@ textarea[data-ui="words"]:focus-visible { outline: none; }
 [data-ui="wrong"] [data-ui="alert"] { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 [data-ui="send"] { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 16px; background: var(--main); color: var(--on-main); margin-inline-start: auto; }
 [data-ui="send"][data-off] { background: var(--hold); color: var(--mut); }
-[data-ui="send"] [data-ui="ring"] { color: inherit; }
+[data-ui="send"] [data-ui="at-work"] { color: inherit; }
 
 /* the lists that open from it */
 [data-ui="menu"] { position: fixed; left: var(--x); top: var(--y); width: var(--w); height: var(--h); display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 12px 36px var(--shade), 0 1px 3px var(--shade); overflow: hidden; }
