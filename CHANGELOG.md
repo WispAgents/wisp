@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.47] - 2026-12-24
+
 ### Added
 
 - **Ask wisp to change itself** (ADR-0230). Type `/wisp` and what you want: "deep blue in the evening, with roomier rows",
