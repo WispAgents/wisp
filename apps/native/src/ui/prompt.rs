@@ -207,12 +207,12 @@ fn empty(app: &App) -> bool {
 }
 
 /// What the key after offered words takes of the line, the gap before it too.
-const TAB_KEY: f32 = 44.0;
+const TAB_KEY: f32 = 42.0;
 
 /// Tab, drawn as the key it is, so it doesn't read as the last of the words it follows.
 fn tab_key(l: &Look) -> El {
     let cap = row().h(20.0).w_full().center().radius(theme::round(5.0)).border(1.0, l.t.line).fill(l.t.hov);
-    row().key("offer-key").w(TAB_KEY).h(24.0).pl(10.0).center_y().shrink_by(0.0).child(cap.child(super::key_hint("Tab", l).nowrap()))
+    row().key("offer-key").w(TAB_KEY).h(24.0).pl(8.0).center_y().shrink_by(0.0).child(cap.child(super::key_hint("Tab", l).nowrap()))
 }
 
 fn field(app: &App, hint: &str, crowded: bool, l: &Look) -> Option<El> {
