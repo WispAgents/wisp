@@ -86,28 +86,17 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
             }
             c.gap(12.0).child(words("q", s(b, "question"), theme::strong(), l.t.ink)).child(r)
         }
-        "next" | "actions" => c.children(items(b).filter(|_| last).enumerate().filter_map(|(n, x)| {
-            let run = s(x, "command").to_owned();
-            if !run.is_empty() {
-                return Some(command(n, s(x, "label"), run, l));
-            }
-            let (label, say) = x.as_str().map_or_else(|| (s(x, "label"), s(x, "reply")), |t| (t, t));
-            let (id, say2) = (id.to_owned(), say.to_owned());
-            (!say.is_empty()).then(|| {
-                row()
-                    .key(format!("n{n}"))
-                    .role("button")
-                    .label(label.to_owned())
-                    .focusable(true)
+        "actions" => {
+            // a phone's are as wide as the page, one under the other; elsewhere they stand side by side
+            let r = if l.phone { col() } else { row().flex_wrap() };
+            c.child(
+                r.key("steps")
                     .w_full()
-                    .min_h(if l.finger { 44.0 } else { 32.0 })
                     .gap(8.0)
-                    .center_y()
-                    .child(ic(&icons::CHEV, 14.0, l.t.mut_))
-                    .child(text(label.to_owned()).font(theme::row()).color(l.t.mut_).wrap().max_lines(3).shrink().min_w(0.0))
-                    .on_press(move |s: &mut App| s.answer(&id, None, &say2))
-            })
-        })),
+                    .children(items(b).filter(|_| last).enumerate().filter_map(|(n, x)| next_step(id, n, x, l))),
+            )
+        }
+        "next" => c.mt(12.0).gap(2.0).children(items(b).filter(|_| last).enumerate().filter_map(|(n, x)| idea(id, n, x, l))),
         "image" => {
             let (key, caption) = (crate::pics::file_of(id, s(b, "path")), s(b, "caption"));
             let c = c.child(super::pics::view(app, &key, caption, wide(l), serde_json::from_value(b["size"].clone()).ok(), l));
@@ -117,21 +106,56 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
     }
 }
 
-/// A command it offers: the words, and what would run, so it's never pressed blind.
-fn command(n: usize, label: &str, run: String, l: &Look) -> El {
-    row()
-        .key(format!("n{n}"))
-        .role("button")
-        .label(format!("{label}: runs {run}"))
-        .focusable(true)
-        .w_full()
-        .min_h(if l.finger { 44.0 } else { 32.0 })
-        .gap(8.0)
-        .center_y()
-        .child(ic(&icons::CHEV, 14.0, l.t.mut_))
-        .child(text(label.to_owned()).font(theme::row()).color(l.t.mut_).nowrap())
-        .child(text(run.clone()).font(theme::CODE).color(l.t.mut_).truncate().shrink().min_w(0.0))
-        .on_press(move |s: &mut App| s.run_here(&run))
+/// What a suggestion is called, and what pressing it says.
+fn said(x: &Value) -> Option<(&str, &str)> {
+    let (label, say) = x.as_str().map_or_else(|| (s(x, "label"), reply_of(x)), |t| (t, t));
+    (!say.is_empty()).then_some((if label.is_empty() { say } else { label }, say))
+}
+
+/// What to do next, as a button: the first is the one to press. One that runs a command shows what would run, so it's
+/// never pressed blind.
+fn next_step(id: &str, n: usize, x: &Value, l: &Look) -> Option<El> {
+    let (key, main, run) = (format!("n{n}"), n == 0, s(x, "command").to_owned());
+    let b = if run.is_empty() {
+        let (label, say) = said(x)?;
+        let (id, say) = (id.to_owned(), say.to_owned());
+        super::choice(&key, label, main, l).on_press(move |s: &mut App| s.answer(&id, None, &say))
+    } else {
+        let label = s(x, "label");
+        let (ink, soft) = if main { (l.t.on_main, l.t.on_main.alpha(0.7)) } else { (l.t.ink, l.t.mut_) };
+        super::pressable(&key, &format!("{label}: runs {run}"), main, l)
+            .max_w_full()
+            .child(ic(&icons::PLAY, 14.0, ink))
+            .children((!label.is_empty()).then(|| text(label.to_owned()).font(theme::row_b()).color(ink).truncate().shrink().min_w(0.0)))
+            .child(text(run.clone()).font(theme::CODE).color(soft).truncate().shrink_by(400.0).min_w(0.0))
+            .on_press(move |s: &mut App| s.run_here(&run))
+    };
+    Some(if l.phone { b.w_full() } else { b })
+}
+
+/// Something else you could ask for: a sentence, and under the pointer the arrow that says it sends.
+fn idea(id: &str, n: usize, x: &Value, l: &Look) -> Option<El> {
+    let (label, say) = said(x)?;
+    let (id, say) = (id.to_owned(), say.to_owned());
+    Some(
+        row()
+            .key(format!("n{n}"))
+            .role("button")
+            .label(label.to_owned())
+            .focusable(true)
+            .min_h(l.tall(32.0))
+            .mx(-8.0)
+            .px(8.0)
+            .py(if l.finger { 12.0 } else { 6.0 })
+            .gap(12.0)
+            .center_y()
+            .radius(theme::round(8.0))
+            .hover_fill(l.t.hov)
+            .hover_group()
+            .child(text(label.to_owned()).font(theme::row()).color(l.t.mut_).wrap().max_lines(3).grow(1.0).min_w(0.0))
+            .children((!l.finger).then(|| el().group_opacity(0.0, 1.0).child(ic(&icons::UP, 14.0, l.t.ink))))
+            .on_press(move |s: &mut App| s.answer(&id, None, &say)),
+    )
 }
 
 /// A file an answer names: what happened to it, and a press to read its changes.

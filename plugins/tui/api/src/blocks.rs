@@ -291,11 +291,21 @@ fn more(b: &Value, th: &Theme, out: &mut Vec<Line<'static>>) {
                 }
             }
         }
-        "next" | "actions" => {
-            out.extend(title(if s(b, "type") == "next" { "Next" } else { s(b, "title") }, th));
+        // as the app has them: what to do next stands out, the first most, and other ideas are quiet sentences
+        "actions" => {
+            for (n, i) in items(b).iter().enumerate() {
+                let (label, run) = (i.as_str().unwrap_or_else(|| s(i, "label")), s(i, "command"));
+                let mut line =
+                    vec![Span::styled("→ ", th.dim()), Span::styled(label.to_owned(), if n == 0 { th.strong() } else { th.text() })];
+                if !run.is_empty() {
+                    line.push(Span::styled(format!("  $ {run}"), th.dim()));
+                }
+                out.push(Line::from(line));
+            }
+        }
+        "next" => {
             for i in items(b) {
-                let t = i.as_str().map_or_else(|| s(&i, "label").to_owned(), str::to_owned);
-                out.push(Line::from(vec![Span::styled("→ ", th.accent()), Span::styled(t, th.text())]));
+                out.push(Line::from(Span::styled(format!("  {}", i.as_str().unwrap_or_else(|| s(&i, "label"))), th.dim())));
             }
         }
         "blocked" => {
@@ -360,6 +370,11 @@ mod tests {
                 "? Which?\n  1 A\n  2 B",
             ),
             (json!({ "type": "files", "items": [{ "path": "a.rs", "change": "added", "note": "new" }] }), "+ a.rs  new"),
+            (
+                json!({ "type": "actions", "items": [{ "label": "Open a PR", "reply": "do it" }, { "label": "Start", "command": "npm run dev" }] }),
+                "→ Open a PR\n→ Start  $ npm run dev",
+            ),
+            (json!({ "type": "next", "items": ["Add a test", { "label": "Ship it", "reply": "ship" }] }), "  Add a test\n  Ship it"),
             (json!({ "type": "flow", "title": "Data" }), "[flow] Data"),
             (json!({ "type": "terminal", "output": "exit 0" }), "  exit 0"),
         ];

@@ -72,7 +72,10 @@ test('answer_blocks_that_act_draft_reply_run_and_allow_through_the_host_as_v1_di
   click([...(acts[0]?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Send failure to agent'));
   expect(said.at(-1)).toContain('reply:Command `npm run lint` failed (exit 1)');
   click(acts[1]?.querySelector('[data-part="block.actions.go"]'));
-  expect(acts[1]?.textContent).toContain('Sent');
+  expect(acts[1]?.querySelector('[data-part="block.actions.go"]')?.getAttribute('aria-label')).toBe('Ask: Sent');
+  // the first is the one to press; the command it would run is on the button
+  expect([...acts].map((a) => a.querySelector('[data-part="block.actions.go"]')?.getAttribute('data-variant'))).toEqual(['primary', 'secondary', 'secondary']);
+  expect(acts[0]?.querySelector('[data-part="block.actions.go"]')?.textContent).toContain('npm run lint');
   click(acts[2]?.querySelector('[data-part="block.actions.go"]'));
   expect(ran).toEqual(['npm run lint']);
   expect(acts[2]?.textContent).toContain('Run command');
@@ -133,14 +136,14 @@ test('an_actions_reply_held_or_refused_reverts_from_sent_so_it_can_be_tried_agai
   ));
   const btn = (): HTMLButtonElement | null => document.querySelector('[data-part="block.actions.go"]');
   click(btn());
-  expect(btn()?.textContent).toContain('Sent');
+  expect(btn()?.getAttribute('aria-label')).toContain('Sent');
   await tick();
-  expect(btn()?.textContent).toContain('Send');
+  expect(btn()?.getAttribute('aria-label')).toBeNull();
   expect(btn()?.disabled).toBe(false);
   held = false;
   click(btn());
   await tick();
-  expect(btn()?.textContent).toContain('Sent');
+  expect(btn()?.getAttribute('aria-label')).toContain('Sent');
   expect(btn()?.disabled).toBe(true);
 });
 

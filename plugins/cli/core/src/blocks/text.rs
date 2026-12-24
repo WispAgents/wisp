@@ -217,9 +217,11 @@ pub fn actions(b: &Value, st: &Style) -> Vec<String> {
     }
     let labels: Vec<String> = items(b)
         .iter()
-        .map(|i| {
-            let cmd = s(i, "command");
-            if cmd.is_empty() { s(i, "label").to_owned() } else { format!("{}  {}", s(i, "label"), paint(st, DIM, &format!("$ {cmd}"))) }
+        .enumerate()
+        .map(|(n, i)| {
+            // the first is the one to do, as its button says in the app
+            let (cmd, label) = (s(i, "command"), if n == 0 { paint(st, BOLD, s(i, "label")) } else { s(i, "label").to_owned() });
+            if cmd.is_empty() { label } else { format!("{label}  {}", paint(st, DIM, &format!("$ {cmd}"))) }
         })
         .collect();
     out.extend(numbered(st, &labels));
@@ -227,7 +229,7 @@ pub fn actions(b: &Value, st: &Style) -> Vec<String> {
 }
 
 pub fn next(b: &Value, st: &Style) -> Vec<String> {
-    let labels: Vec<String> = items(b).iter().map(|i| i.as_str().map_or_else(|| s(i, "label").to_owned(), str::to_owned)).collect();
+    let labels: Vec<String> = items(b).iter().map(|i| paint(st, DIM, i.as_str().unwrap_or_else(|| s(i, "label")))).collect();
     let mut out = vec![paint(st, BOLD, "Next")];
     out.extend(numbered(st, &labels));
     out
