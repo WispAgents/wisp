@@ -36,8 +36,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Tab stayed in a form but walked out of the other boxes (add a project, share, sign in) into the page behind.
 - Escape in the settings search clears it before it leaves Settings; a letter for the prompt closes the list over it; a list
   longer than the screen fades where it goes on; *Computers* has *Try again*.
-### Fixed
-
 - **An agent that isn't signed in says so before your message fails.** Moving a task to Claude or Codex on a computer where
   neither had signed in, a fresh cloud box above all, looked fine until the turn ended with an error. The agent menu now
   shows *Signed out* with *Sign in* (Claude, Codex, Cursor, Grok and Antigravity), and so does the box you type in.
