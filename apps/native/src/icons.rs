@@ -9,7 +9,14 @@ macro_rules! line {
             view: 24.0,
             body: concat!(r#"<path d=""#, $d, r#"" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#),
         };
-    )*};
+    )*
+        /// One by its name, as a plugin says it: `clock`.
+        #[must_use]
+        pub fn named(name: &str) -> Option<&'static Icon> {
+            let all: &[(&str, &'static Icon)] = &[$((stringify!($name), &$name)),*];
+            all.iter().find(|i| i.0.eq_ignore_ascii_case(name)).map(|i| i.1)
+        }
+    };
 }
 
 line! {
@@ -58,6 +65,7 @@ line! {
     MIC = "M12 4a2.700 2.700 0 0 1 2.700 2.700v4.600a2.700 2.700 0 0 1-5.400 0V6.700A2.700 2.700 0 0 1 12 4zM6.500 11.300a5.500 5.500 0 0 0 11 0M12 16.800V20";
     STOP = "M7 7h10v10H7z";
     PLUS = "M12 5v14M5 12h14";
+    MINUS = "M5 12h14";
     GOAL = "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z";
     SIDE = "M4 5h16v14H4zM14.5 5v14";
     NAV = "M4 5h16v14H4zM9.5 5v14";
@@ -103,4 +111,17 @@ pub static STARRED: Icon = Icon {
 pub fn mark() -> &'static Icon {
     static MARK: std::sync::LazyLock<Icon> = std::sync::LazyLock::new(|| Icon::svg("wisp-mark", include_str!("../assets/mark.svg")));
     &MARK
+}
+
+#[cfg(test)]
+mod tests {
+    /// The names a plugin's button may give (the kernel's box-icons.json) are icons the app has.
+    #[test]
+    fn every_icon_a_plugin_may_name_is_here() {
+        let all: Vec<String> = serde_json::from_str(include_str!("../../../crates/wisp-kernel/src/box-icons.json")).unwrap_or_default();
+        assert!(all.len() > 40);
+        for name in &all {
+            assert!(super::named(name).is_some(), "{name}");
+        }
+    }
 }

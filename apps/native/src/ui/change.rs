@@ -135,7 +135,13 @@ fn small(app: &App, o: &Value, l: &Look) -> El {
     }
     let bubble = row().h(20.0).px(8.0).center_y().radius(8.0 * r).fill(t.up).child(bar(90.0, t.ink));
     let send = el().size(12.0, 12.0).radius(6.0).fill(t.main);
-    let field = row().w_full().h(24.0).px(8.0).center_y().radius(8.0 * r).fill(t.up).border(1.0, t.line);
+    let b = &shape.prompt;
+    let (thick, line_in) = b.line(&t);
+    let (high, wide) = ((20.0 + b.pad * 0.5 + (b.least() - 24.0) * 0.3).min(60.0), b.width == crate::box_shape::Width::Narrow);
+    let round = (b.round() * 0.5).min(12.0);
+    let field = row().w_full().h(high).px(8.0).center_y().radius(round).fill(t.up).border(thick, line_in);
+    let field = if wide { field.w_frac(0.7).self_center() } else { field };
+    let dots = (0..ui("shell.box")).map(|_| el().ml(6.0).size(8.0, 8.0).radius(2.0).fill(t.mut_));
     let page = col()
         .grow(1.0)
         .min_w(0.0)
@@ -149,7 +155,7 @@ fn small(app: &App, o: &Value, l: &Look) -> El {
         .child(bar(130.0, t.ink))
         .child(bar(96.0, t.mut_))
         .child(el().grow(1.0))
-        .child(field.children(under(&[On::Box], 8.0 * r)).child(bar(60.0, t.mut_)).child(el().grow(1.0)).child(send));
+        .child(field.children(under(&[On::Box], round)).child(bar(60.0, t.mut_)).children(dots).child(el().grow(1.0)).child(send));
     row()
         .key("small")
         .role("img")
@@ -164,11 +170,11 @@ fn small(app: &App, o: &Value, l: &Look) -> El {
 }
 
 /// Said where a plugin's own code would run, where it can't: a phone or a Linux window that has no place for it.
-fn elsewhere(l: &Look) -> El {
+pub fn elsewhere(l: &Look) -> El {
     words("no-code", ELSEWHERE, theme::body(), l.t.mut_)
 }
 
-const ELSEWHERE: &str = if cfg!(phone) {
+pub const ELSEWHERE: &str = if cfg!(phone) {
     "This phone can't show it. It's on your computer, and in the browser."
 } else {
     "This window can't show it. It's in the browser."

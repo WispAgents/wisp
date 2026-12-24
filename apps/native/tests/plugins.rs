@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use wisp_native::link::{Link, News};
-use wisp_native::state::{App, Page};
+use wisp_native::state::{App, Page, Pop};
 use wisp_native::ui;
 use wisp_native::web::APPS;
 use wisp_protocol::Row;
@@ -179,4 +179,107 @@ fn the_pages_own_lists_stay_whatever_a_look_says_and_only_its_title_changes() {
     // two tasks wait: that's said first
     assert!(said == "Good evening" || said.contains("need"), "{said}");
     assert!(rt.element_details("asks").is_some() || rt.element_details("new").is_some());
+}
+
+/// Where the web view of a page in HTML goes: what the window is told each frame, which no test here can see drawn.
+#[test]
+fn an_html_sections_web_view_is_in_its_place_and_never_over_what_opens() {
+    let settle = |rt: &mut Runtime<App>| {
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+    };
+    let twice = |r: [f32; 4]| r.map(|x| x * 2.0);
+    for size in [DESK, PHONE] {
+        let mut rt = open(size, true, &json!({}), Page::New);
+        // many of them, and taller than the window: it scrolls
+        rt.update(|s, _| {
+            s.change.drawn = (0..3)
+                .map(|n| section(&format!("user.a.{n}"), &json!({ "module": "", "html": "<p>hi</p>", "bottom": n > 0, "height": 400 })))
+                .collect();
+            s.dress();
+        });
+        settle(&mut rt);
+        let place =
+            |rt: &Runtime<App>, key: &str| rt.elements().iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| e.rect);
+        let right = |rt: &Runtime<App>, when: &str| {
+            let seen: Vec<[f32; 4]> = rt.native_views().iter().map(|d| d.rect).collect();
+            assert!(!seen.is_empty(), "{size:?} {when}: one is in sight");
+            for d in rt.native_views() {
+                let p = rt.state.pieces.iter().find(|p| p.web.slot.id() == d.view_id).unwrap();
+                let whole = twice(place(rt, &format!("piece-{}", p.id)).unwrap());
+                let shown = d.clip.unwrap_or(d.rect);
+                assert!(
+                    (d.rect[0] - whole[0]).abs() < 2.0 && (d.rect[1] - whole[1]).abs() < 2.0 && (d.rect[2] - whole[2]).abs() < 2.0,
+                    "{when}: {:?} in {whole:?}",
+                    d.rect
+                );
+                assert!((d.rect[3] - 800.0).abs() < 2.0, "{when}: {:?}", d.rect);
+                assert!(
+                    shown[1] >= -1.0
+                        && shown[1] + shown[3] <= size.1 * 2.0 + 1.0
+                        && shown[0] >= -1.0
+                        && shown[0] + shown[2] <= size.0 * 2.0 + 1.0,
+                    "{when}: {shown:?}"
+                );
+                assert!((d.opacity - 1.0).abs() < 0.01, "{when}");
+            }
+            seen
+        };
+        let was = right(&rt, "at rest");
+        rt.wheel_xy(size.0 * 0.6, size.1 * 0.5, 0.0, -120.0);
+        settle(&mut rt);
+        assert_ne!(right(&rt, "scrolled"), was, "it went with the page");
+        rt.wheel_xy(size.0 * 0.6, size.1 * 0.5, 0.0, -4000.0);
+        settle(&mut rt);
+        // a web view is drawn over the window: while a menu or Search is open it's taken out, so it can't hide one or take its
+        // press, and it comes back where it was
+        let was = right(&rt, "at the end");
+        for menu in [true, false] {
+            rt.update(|s, tx| if menu { s.open_pop(Pop::Agent, tx) } else { s.open_find(tx) });
+            settle(&mut rt);
+            assert!(place(&rt, if menu { "pop" } else { "find" }).is_some() && rt.native_views().is_empty(), "{size:?}, a menu: {menu}");
+            rt.update(|s, _| {
+                s.pop = None;
+                s.find = None;
+            });
+            settle(&mut rt);
+            assert_eq!(right(&rt, "after"), was);
+        }
+        // the card of a button isn't a menu: its page is whole inside it, and the ones under it have the card cut out of them
+        rt.update(|s, _| {
+            s.change.drawn.push(json!({ "plugin": "user.a", "id": "user.a.b", "place": "shell.box", "title": "Go", "icon": "clock", "module": "", "html": "<p>hi</p>", "height": 200 }));
+            s.dress();
+            s.press_box("user.a.b", false);
+        });
+        settle(&mut rt);
+        let card = twice(place(&rt, "box-card").unwrap());
+        let own = rt.state.pieces.iter().find(|p| p.id == "user.a.b").unwrap().web.slot.id();
+        let mut under = 0;
+        for d in rt.native_views() {
+            let shown = d.clip.unwrap_or(d.rect);
+            if d.view_id == own {
+                assert_eq!((d.clip, d.occluders.len()), (None, 0), "{size:?}: whole");
+                assert!(
+                    shown[0] >= card[0]
+                        && shown[1] >= card[1]
+                        && shown[0] + shown[2] <= card[0] + card[2]
+                        && shown[1] + shown[3] <= card[1] + card[3],
+                    "{shown:?} in {card:?}"
+                );
+                continue;
+            }
+            let (top, end) = (shown[1].max(card[1]), (shown[1] + shown[3]).min(card[1] + card[3]));
+            if end - top > 1.0 {
+                under += 1;
+                let mid = f32::midpoint(top, end);
+                assert!(
+                    d.occluders.iter().any(|o| o.rect[1] <= mid && mid <= o.rect[1] + o.rect[3] && o.rect[2] >= card[2] - 4.0),
+                    "{size:?}: {:?}",
+                    d.occluders
+                );
+            }
+        }
+        assert!(under > 0, "{size:?}: a section lies under the card");
+    }
 }

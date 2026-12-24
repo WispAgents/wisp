@@ -26,14 +26,19 @@ fn sides([w, h]: [u32; 2]) -> [f32; 2] {
 
 /// `size`: what its wisp says of its shape. The place it gets while it loads is the one it has after.
 pub fn view(app: &App, key: &str, name: &str, wide: f32, size: Option<[u32; 2]>, l: &Look) -> El {
-    let known = app.pics.shape(key).or(size).map(sides);
+    let here = match app.pics.get(key) {
+        Some(Pic::Here(i)) => i.intrinsic_size(),
+        _ => None,
+    };
+    let known = app.pics.shape(key).or(size).map(sides).or(here);
     let want = key.to_owned();
     let base = || el().key("pic").role("img").label(name.to_owned()).radius(theme::round(8.0));
     match app.pics.get(key) {
         Some(Pic::Gone(e)) => super::words("pic", e.clone(), theme::small(), l.t.mut_),
         Some(Pic::Here(i)) if i.error().is_some() => super::words("pic", "This picture can't be shown here.", theme::small(), l.t.mut_),
-        Some(Pic::Here(i)) => {
-            let [w, h] = known.or_else(|| i.intrinsic_size()).map_or([wide, wide * GUESS], |x| fitted(x, wide));
+        // drawn once its shape is known: in the guessed place it would be there at another size first
+        Some(Pic::Here(i)) if let Some(shape) = known => {
+            let [w, h] = fitted(shape, wide);
             let zoom = key.to_owned();
             base()
                 .role("button")
@@ -42,7 +47,8 @@ pub fn view(app: &App, key: &str, name: &str, wide: f32, size: Option<[u32; 2]>,
                 .size(w, h)
                 .clip_rounded(10.0)
                 .fill(if i.is_ready() { rune::Color::TRANSPARENT } else { l.t.up })
-                .pixels(i.pixels())
+                // whatever its place turns out to be, it's never stretched to it
+                .pixels_fit(i.pixels(), SurfaceFit::Fit)
                 .on_press(move |s: &mut App| s.zoom = Some(zoom.clone()))
         }
         _ => {
@@ -179,7 +185,7 @@ fn inside([w, h]: [f32; 2], [wide, tall]: [f32; 2]) -> f32 {
 
 /// The one picked, as big as the window lets it be.
 pub fn whole(app: &App, key: &str, l: &Look) -> El {
-    let edge = if l.phone { 12.0 } else { 24.0 };
+    let edge: f32 = if l.phone { 12.0 } else { 24.0 };
     // under the window's own buttons, not behind them
     let top = l.top + super::BAR;
     let c = el()
@@ -200,10 +206,15 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
     match here {
         Some(i) => {
             // all of it in sight, whatever its shape: a phone's screen is as tall as the window lets it be
-            let room = [(l.width - edge * 2.0).max(1.0), (l.height - top - edge.max(l.bottom)).max(1.0)];
-            let [w, h] = i.intrinsic_size().unwrap_or(room);
+            // with a pointer, its sizes stand under it
+            let under = if l.finger { edge.max(l.bottom) } else { 56.0 };
+            let room = [(l.width - edge * 2.0).max(1.0), (l.height - top - under).max(1.0)];
+            // its real size: what's here may be a smaller copy of it
+            let [w, h] = app.pics.shape(key).map(sides).or_else(|| i.intrinsic_size()).unwrap_or(room);
             let k = inside([w, h], room);
-            let (whole, near) = ([w * k, h * k], app.near_in([w * k, h * k], room));
+            let frame = crate::near::Frame { whole: [w * k, h * k], room, fit: k };
+            app.framed.set(frame);
+            let (whole, near) = (frame.whole, app.near_in(&frame));
             let [w, h] = [whole[0] * near.k(), whole[1] * near.k()];
             // from the middle of what there is under the bar
             let mid = [l.width / 2.0, top + room[1] / 2.0];
@@ -218,13 +229,23 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
                     .pixels_fit(i.pixels(), SurfaceFit::Fit)
                     .image_menu(rune::ImageMenu::new(i)),
             );
+            // it can be moved about
+            let c = if near.k() > 1.0 { c.cursor(rune::Cursor::Grab) } else { c };
             c.on_magnify(move |s: &mut App, e: rune::MagnifyEvent, _: &mut rune::Tx| {
-                s.closer(1.0 + e.delta, from(e.x, e.y), whole, room);
+                s.closer(1.0 + e.delta, from(e.x, e.y), &frame);
+                true
+            })
+            .on_smart_magnify(move |s: &mut App, x: f32, y: f32, _: &mut rune::Tx| {
+                s.twice(from(x, y), &frame);
+                true
+            })
+            .on_wheel(move |s: &mut App, e: rune::WheelEvent, _: &mut rune::Tx| {
+                s.wheel_pic(&e, from(e.x, e.y), &frame);
                 true
             })
             .on_drag(move |s: &mut App, d: &mut rune::Drag, _: &mut rune::Tx| match d.phase {
                 rune::Phase::Down => s.hold_pic(),
-                rune::Phase::Move => s.drag_pic([d.dx, d.dy], whole, room),
+                rune::Phase::Move => s.drag_pic([d.dx, d.dy], &frame),
                 // a second finger came: it was the start of a pinch
                 rune::Phase::Up if d.cancelled => {}
                 rune::Phase::Up if d.dx.abs() + d.dy.abs() < 8.0 => {
@@ -232,13 +253,15 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
                     if !on(p, &s.near()) {
                         s.zoom = None;
                     } else if d.clicks == 2 {
-                        s.twice(p, whole, room);
+                        s.twice(p, &frame);
                     }
                 }
                 rune::Phase::Up => s.swiped_pic([d.dx, d.dy]),
             })
             // over the picture, which may be under them by now
             .children(steps(app, top, l))
+            // fingers do it themselves
+            .children((!l.finger).then(|| sizes(k * near.k(), l)))
             .child(shut(top, l))
         }
         None => c.center().on_press(|s: &mut App| s.zoom = None).child(text("It isn't here").font(theme::row()).color(rune::Color::WHITE)),
@@ -283,6 +306,32 @@ fn side_of(l: &Look) -> f32 {
     l.tall(32.0)
 }
 
+/// Closer, further, and how much of its real size it's drawn at: pressed, all of it is seen again.
+fn sizes(now: f32, l: &Look) -> El {
+    let base = |key: &'static str, name: &'static str, wide: f32, by: i32| {
+        el().key(key)
+            .role("button")
+            .label(name)
+            .help(name)
+            .focusable(true)
+            .size(wide, 32.0)
+            .center()
+            .radius(theme::round(8.0))
+            .hover_fill(rune::Color::WHITE.alpha(0.16))
+            .on_press(move |s: &mut App| s.step_pic(by))
+    };
+    let (less, all, more) = (32.0, 64.0, 32.0);
+    let says = text(format!("{:.0}%", now * 100.0)).font(theme::row()).color(rune::Color::WHITE).nowrap();
+    row()
+        .key("pic-size")
+        .radius(theme::round(8.0))
+        .fill(behind())
+        .child(base("pic-less", "Zoom out", less, -1).child(super::ic(&icons::MINUS, 16.0, rune::Color::WHITE)))
+        .child(base("pic-all", "Fit the window", all, 0).child(says))
+        .child(base("pic-more", "Zoom in", more, 1).child(super::ic(&icons::PLUS, 16.0, rune::Color::WHITE)))
+        .absolute((l.width - less - all - more) / 2.0, l.height - 32.0 - 12.0)
+}
+
 /// Puts the open picture away, for a hand that doesn't know to press beside it.
 fn shut(top: f32, l: &Look) -> El {
     let side = side_of(l);
@@ -314,8 +363,8 @@ mod places {
         Row { e: e.to_owned(), id: id.to_owned(), v }
     }
 
-    /// How tall each picture's place is, before any of them is here.
-    fn places(attachments: &Value, blocks: &Value) -> Vec<f32> {
+    /// A task on screen with these in its one turn.
+    fn shown(attachments: &Value, blocks: &Value) -> Runtime<App> {
         let mut rt = Runtime::new(App::with(Link::offline()), crate::ui::view, (1100.0, 1400.0), Env::default());
         rt.frame(0.02);
         let t = json!({ "id": "t", "state": "review", "title": "T", "created_at": 1, "updated_at": 2 });
@@ -329,7 +378,12 @@ mod places {
         for _ in 0..30 {
             rt.frame(0.02);
         }
-        rt.elements().iter().filter(|e| e.role == "img").map(|e| e.rect[3]).collect()
+        rt
+    }
+
+    /// How tall each picture's place is, before any of them is here.
+    fn places(attachments: &Value, blocks: &Value) -> Vec<f32> {
+        shown(attachments, blocks).elements().iter().filter(|e| e.role == "img").map(|e| e.rect[3]).collect()
     }
 
     #[test]
@@ -341,6 +395,37 @@ mod places {
         let pic = |w: u32, h: u32| json!([{ "type": "image", "path": "/tmp/x.png", "size": [w, h] }]);
         assert_eq!(places(&json!([]), &pic(1290, 2796)), [super::TALL]);
         assert_eq!(places(&json!([]), &pic(400, 100)), [100.0]);
+    }
+
+    /// An SVG's first bytes don't say its shape the way a photo's do: it waits for it instead of filling the guess.
+    #[test]
+    fn a_picture_is_never_drawn_in_a_guessed_shape() {
+        let blocks = json!([{ "type": "image", "path": "/tmp/x.svg" }]);
+        let mut rt = shown(&json!([]), &blocks);
+        let svg =
+            br##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="300"><rect width="100" height="300" fill="#f00"/></svg>"##;
+        rt.update(move |s, _| {
+            s.waker = Some(std::sync::Arc::new(|| {}));
+            s.pic_came(&crate::pics::file_of("t", "/tmp/x.svg"), Ok(svg.to_vec()));
+        });
+        let drawn = |rt: &Runtime<App>| {
+            rt.elements()
+                .iter()
+                .find(|e| e.role == "button" && e.label.as_deref().is_some_and(|x| x.starts_with("Show whole")))
+                .map(|e| e.rect)
+        };
+        // decoded on a thread of its own: at every frame until it's there, it's at its shape or not drawn
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let r = loop {
+            rt.update(|_, _| {});
+            rt.frame(0.02);
+            if let Some(r) = drawn(&rt) {
+                break r;
+            }
+            assert!(std::time::Instant::now() < until, "it never came");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        };
+        assert_eq!([r[2], r[3]], [100.0, 300.0]);
     }
 
     #[test]
@@ -366,5 +451,123 @@ mod tests {
         // a wide one fills the width, and a tiny one isn't blown up to it
         assert!((inside([2464.0, 700.0], [1232.0, 744.0]) - 0.5).abs() < 0.001);
         assert!((inside([16.0, 16.0], [1232.0, 744.0]) - 2.0).abs() < 0.001);
+    }
+}
+
+#[cfg(test)]
+mod closer {
+    #![allow(clippy::unwrap_used, reason = "a test")]
+    use rune::{Env, Key, KeyEvent, MagnifyEvent, Mods, Runtime, TouchPhase, WheelEvent};
+
+    use crate::link::Link;
+    use crate::state::App;
+
+    const SIZE: (f32, f32) = (1100.0, 800.0);
+
+    /// A picture open over the page, 500 by 5,000.
+    fn open() -> Runtime<App> {
+        let mut rt = Runtime::new(App::with(Link::offline()), crate::ui::view, SIZE, Env::default());
+        rt.frame(0.02);
+        rt.update(|s, _| {
+            let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="500" height="5000"><rect width="500" height="5000" fill="#f00"/></svg>"##;
+            s.waker = Some(std::sync::Arc::new(|| {}));
+            s.want_pic("p");
+            s.pic_came("p", Ok(svg.to_vec()));
+            s.zoom = Some("p".to_owned());
+        });
+        // decoded on a thread of its own
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while rt.state.framed.get().fit == 0.0 || rt.state.framed.get().whole[0] > 100.0 {
+            assert!(std::time::Instant::now() < until, "it never came");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            // as the window does: the page is drawn again only when there's news
+            if rt.state.pics.read() {
+                rt.update(|_, _| {});
+            }
+            rt.frame(0.02);
+        }
+        rt
+    }
+
+    #[test]
+    fn the_whole_one_takes_the_place_of_its_small_copy_by_itself() {
+        let mut rt = open();
+        rt.update(|s, _| {
+            // what its first bytes said
+            s.pics.shapes.insert("p".to_owned(), [1000, 10_000]);
+        });
+        rt.frame(0.02);
+        // half of what fits the copy: the picture is twice as large as it
+        near(rt.state.framed.get().fit, rt.state.framed.get().whole[0] / 1000.0);
+    }
+
+    fn k(rt: &mut Runtime<App>) -> f32 {
+        rt.frame(0.02);
+        rt.state.near().k()
+    }
+
+    fn near(a: f32, b: f32) {
+        assert!((a - b).abs() < 0.01 * b, "{a}, not {b}");
+    }
+
+    fn press(rt: &mut Runtime<App>, label: &str) {
+        let r = rt.elements().iter().find(|e| e.label.as_deref() == Some(label)).unwrap_or_else(|| panic!("no {label}")).rect;
+        let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+        rt.pointer_move(x, y);
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+    }
+
+    #[test]
+    fn its_buttons_and_keys_go_closer_and_the_words_behind_stay() {
+        let mut rt = open();
+        let was = rt.state.size;
+        press(&mut rt, "Zoom in");
+        near(k(&mut rt), 1.5);
+        press(&mut rt, "Zoom out");
+        near(k(&mut rt), 1.0);
+        for (key, then) in [("+", 1.5), ("=", 2.25), ("-", 1.5), ("0", 1.0)] {
+            rt.update(move |s, tx| {
+                crate::on_key(s, &KeyEvent { key: Key::Text(key.into()), mods: Mods::default() }, tx);
+            });
+            near(k(&mut rt), then);
+        }
+        rt.update(|s, _| s.size_key(1));
+        near(k(&mut rt), 1.5);
+        press(&mut rt, "Fit the window");
+        near(k(&mut rt), 1.0);
+        assert_eq!(rt.state.size, was);
+        assert!(rt.state.zoom.is_some(), "a button doesn't put it away");
+    }
+
+    #[test]
+    fn a_wheel_goes_closer_and_two_fingers_scroll_it() {
+        let mut rt = open();
+        rt.wheel_event(WheelEvent::new(0.0, 40.0).at(550.0, 400.0).ticks(Some(1.0)));
+        near(k(&mut rt), 1.2);
+        rt.magnify_event(MagnifyEvent::new(9.0).at(550.0, 400.0));
+        near(k(&mut rt), 12.0);
+        let at = rt.state.near().at;
+        rt.wheel_event(WheelEvent::new(0.0, -90.0).at(550.0, 400.0).precise(true));
+        near(k(&mut rt), 12.0);
+        near(at[1] - rt.state.near().at[1], 90.0);
+    }
+
+    #[test]
+    fn two_fingers_on_the_screen_pinch_it() {
+        let mut rt = open();
+        rt.touch(1, TouchPhase::Started, 500.0, 400.0, 0.0);
+        rt.touch(2, TouchPhase::Started, 600.0, 400.0, 0.01);
+        for i in 1..=10_u8 {
+            let by = f32::from(i) * 10.0;
+            let at = f64::from(i) * 0.016;
+            rt.touch(1, TouchPhase::Moved, 500.0 - by, 400.0, at);
+            rt.touch(2, TouchPhase::Moved, 600.0 + by, 400.0, at);
+        }
+        rt.touch(2, TouchPhase::Ended, 700.0, 400.0, 0.2);
+        rt.touch(1, TouchPhase::Ended, 400.0, 400.0, 0.21);
+        let k = k(&mut rt);
+        assert!(k > 2.0, "{k}");
+        assert!(rt.state.zoom.is_some(), "letting go doesn't put it away");
     }
 }

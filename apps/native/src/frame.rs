@@ -8,7 +8,7 @@ use rune::{NativeView, Waker};
 use serde_json::Value;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::Closure;
-use web_sys::{HtmlIFrameElement, MessageEvent, Window};
+use web_sys::{FocusEvent, HtmlElement, HtmlIFrameElement, MessageEvent, Window};
 
 /// What the stage calls a web view's `ipc` is this page, and what's run in it comes as a message.
 const LINE: &str = "<script>window.ipc={postMessage:(m)=>parent.postMessage('stage:'+m,'*')};\
@@ -18,6 +18,26 @@ const [name,args]=JSON.parse(e.data.slice(5));window.stage[name](...args)})</scr
 /// The tap that shows it still has its click to come, and that would land in the app: `settle` (web/app.html) lets
 /// presses through a moment later, each time it's shown again.
 const STYLE: &str = "display:block;width:100%;height:100%;border:0;background:transparent;animation:settle .4s";
+
+thread_local! {
+    /// What of this page last had the keyboard before something else did.
+    static HAD: RefCell<Option<HtmlElement>> = const { RefCell::new(None) };
+}
+
+/// Notes, once, what had the keyboard: a page inside that takes it unasked gives it back there.
+fn note_keyboard(page: &Window) {
+    thread_local!(static ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    let Some(doc) = page.document().filter(|_| !ONCE.replace(true)) else { return };
+    let left = Closure::<dyn FnMut(FocusEvent)>::new(|e: FocusEvent| {
+        let was = e.target().and_then(|t| t.dyn_into::<HtmlElement>().ok()).filter(|t| t.tag_name() != "IFRAME");
+        if let Some(was) = was {
+            HAD.with(|h| h.replace(Some(was)));
+        }
+    });
+    let _ = doc.add_event_listener_with_callback_and_bool("blur", left.as_ref().unchecked_ref(), true);
+    // for as long as the page is
+    left.forget();
+}
 
 pub struct Frame {
     at: HtmlIFrameElement,
@@ -38,6 +58,7 @@ impl Frame {
         waker: Option<Waker>,
     ) -> Option<Self> {
         let page = web_sys::window()?;
+        note_keyboard(&page);
         let at: HtmlIFrameElement = page.document()?.create_element("iframe").ok()?.dyn_into().ok()?;
         at.set_title("The app");
         at.set_attribute("allow", "clipboard-write; fullscreen; gamepad").ok()?;
@@ -58,6 +79,11 @@ impl Frame {
                 return;
             }
             let words = e.data().as_string().unwrap_or_default();
+            if words == r#"stage:{"t":"took"}"# {
+                let _ = mine.blur();
+                HAD.with(|h| h.borrow().as_ref().map(HtmlElement::focus));
+                return;
+            }
             if let Some(v) = words.strip_prefix("stage:").and_then(|m| serde_json::from_str(m).ok()) {
                 said.borrow_mut().push(v);
                 if let Some(w) = &waker {

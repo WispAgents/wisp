@@ -9,6 +9,8 @@ pub mod autos;
 pub mod ax;
 pub mod bar;
 pub mod beside;
+pub mod box_piece;
+pub mod box_shape;
 pub mod boxes;
 pub mod change;
 pub mod clock;
@@ -282,7 +284,7 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if let Some(by) = [('=', 1), ('+', 1), ('-', -1), ('0', 0)].iter().find(|k| e.is_command(k.0)).map(|k| k.1) {
-        s.larger(by);
+        s.size_key(by);
         return true;
     }
     // the browser would go to that tab: it's this page's even with fewer tasks
@@ -316,6 +318,17 @@ fn shown_key(s: &mut App, e: &KeyEvent) -> Option<bool> {
     }
     if (s.zoom.is_some() || s.watching.is_some()) && matches!(e.key, Key::Left | Key::Right) {
         s.next_pic(if e.key == Key::Left { -1 } else { 1 });
+        return Some(true);
+    }
+    // the same without Command: there's nothing to write in here
+    if let (Some(_), Key::Text(t)) = (&s.zoom, &e.key) {
+        let by = match t.as_str() {
+            "+" | "=" => 1,
+            "-" => -1,
+            "0" => 0,
+            _ => return None,
+        };
+        s.step_pic(by);
         return Some(true);
     }
     None
@@ -381,6 +394,11 @@ fn escape(s: &mut App) -> bool {
         () if s.watching.is_some() => s.end_watching(),
         () if s.zoom.is_some() => s.zoom = None,
         () if s.pop.is_some() => s.close_pop(),
+        () if s.change.open.is_some() => {
+            s.pieces.clear();
+            s.change.open = None;
+            s.home_pieces();
+        }
         () if !s.lens.offers.is_empty() => s.no_offers(),
         () if s.voice.is_some() => s.dictate(),
         () if s.back.is_some() => s.back = None,

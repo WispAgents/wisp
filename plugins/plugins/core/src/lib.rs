@@ -3,6 +3,7 @@
 //! installing it (`check`), a sample of a data source's answer (`sample`) and the plugins the user has in plain
 //! words (`summary`). v1's spell data (`data/v1-*`, `examples.json`, `fields.json`) stays as the port's record.
 
+pub mod box_button;
 pub mod check;
 pub mod kit;
 pub mod offer;

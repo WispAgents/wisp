@@ -112,9 +112,11 @@ pub struct Piece {
     /// the task whose button it is, as it's told
     about: Option<Value>,
     /// it may open one thing: you just pressed something in it
-    pressed: Option<Instant>,
+    pub(crate) pressed: Option<Instant>,
     /// when its own page last opened something
     left: Option<Instant>,
+    /// a button in the prompt box: which box it was pressed in, and what it may do there
+    pub into: Option<crate::box_piece::Into>,
 }
 
 /// The colours and letters its own page is drawn in, by the names its reference gives.
@@ -132,7 +134,7 @@ fn colours(t: &crate::theme::Theme, font: &str) -> Value {
 }
 
 /// How long after a press it may still open what you pressed: it may ask wisp something first.
-const SOON: Duration = Duration::from_secs(5);
+pub const SOON: Duration = Duration::from_secs(5);
 
 /// The page on the web it would like opened.
 fn page_of(to: &Value) -> Option<&str> {
@@ -190,10 +192,11 @@ impl Piece {
             wrong: String::new(),
             sent: BTreeMap::new(),
             pressed: None,
+            into: None,
         }
     }
 
-    fn post(&self, m: &Value) {
+    pub(crate) fn post(&self, m: &Value) {
         self.web.call(&format!("stage.post({m})"));
     }
 
@@ -226,15 +229,16 @@ impl App {
         if self.page != Page::New {
             return;
         }
-        let mut was = std::mem::take(&mut self.pieces);
+        // what a button in the box opened isn't the page's
+        let (mut now, mut was): (Vec<Piece>, Vec<Piece>) = std::mem::take(&mut self.pieces).into_iter().partition(|p| p.into.is_some());
         if self.change.asking || !crate::web::APPS {
+            self.pieces = now;
             return;
         }
-        let mut now: Vec<Piece> = Vec::new();
         let all: Vec<Value> = self.pieces_in("shell.home").cloned().collect();
         for u in &all {
             let (id, trying) = (s(u, "id"), self.tried_piece(s(u, "id")).is_some());
-            if now.iter().filter(|p| p.plugin == s(u, "plugin")).count() == HOME {
+            if now.iter().filter(|p| p.into.is_none() && p.plugin == s(u, "plugin")).count() == HOME {
                 continue;
             }
             let mut new = Piece::of(u, trying, None);
@@ -311,7 +315,7 @@ impl App {
         }
         for p in self.pieces.iter_mut().filter(|p| p.trying) {
             if let Some(u) = self.change.drawn.iter().find(|u| s(u, "id") == p.id) {
-                *p = Piece::of(u, false, p.about.take());
+                *p = Piece { into: p.into.take(), ..Piece::of(u, false, p.about.take()) };
             }
         }
     }
@@ -350,7 +354,13 @@ impl App {
                     p.post(&json!({ "t": "event", "on": "task", "value": t }));
                 }
             }
+            // one with no card has nowhere of its own to say it
+            "error" if p.silent() => {
+                let said = format!("{} stopped: {}", p.title, s(m, "message").chars().take(200).collect::<String>());
+                self.toast(&said, None);
+            }
             "error" => p.wrong = cut(s(m, "message")),
+            "box" => self.box_asked(i, m),
             "render" => {
                 p.tree = m.get("tree").and_then(clean);
                 let mut fields = Vec::new();
