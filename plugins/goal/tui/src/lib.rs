@@ -27,7 +27,7 @@ impl TuiInput for GoalPill {
             "met" => ("✓", th.good, "goal met"),
             "stalled" => ("✗", th.bad, "goal stalled"),
             "again" => ("◆", th.warn, "goal: again"),
-            _ => ("○", th.accent_ink, "goal: judging"),
+            _ => ("○", th.info, "goal: judging"),
         };
         let text = if round > 0 { format!("{mark} {word} · round {round}") } else { format!("{mark} {word}") };
         Some(Span::styled(text, Style::default().fg(tone).add_modifier(Modifier::BOLD)))

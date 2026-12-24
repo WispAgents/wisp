@@ -1,48 +1,48 @@
- wisp                     3 tasks │ Blame  src/auth.ts                                                                               A file  r reload  Esc back
- All projects · this computer     │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                  │
- NEEDS YOU  1                     │  WHY                         #      LINE
- Fix the login                12m │ ▌Fix the login               1      import { session } from './session';
- ● claude · api                   │  │                           2      export const ttl = 3600;
-                                  │  by hand                     3      // tuned by hand
- WORKING  1                       │  Add dark mode               4      export function login() {}
-▌Add dark mode                 2m │
-▌⠋ codex · web                    │
-                                  │
- ▸ DONE  1                        │
-                                  │
- ▸ ARCHIVED  1                    │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-                                  │ Fix the login  task 01a1bc12ab34  commit a8c8f27e01b2
-                                  │ Asked
-                                  │ Sessions expire too soon; make them last an hour.
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │ ╭ Follow-up · queued while it runs ───────────────────────────────────────────────────────────────────────────────────────╮
-                                  │ │ i write  ? keys                                                                                                         │
-                                  │ ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  auto   codex · gpt-5                                                                                                           ● live   ? keys  ^K go  q quit
+
+  New task                       n    Blame  src/auth.ts                                                                          A file   r reload   Esc back
+  Search                        ^K
+  Home                          go     Why                         #      Line
+  Crew                          gc    ▌Fix the login               1      import { session } from './session';
+  Automations                   ga     │                           2      export const ttl = 3600;
+  My Stuff                      gs     by hand                     3      // tuned by hand
+                                       Add dark mode               4      export function login() {}
+  api
+  ✓ Fix the login              12m
+
+  web
+  ⠋ Add dark mode               2m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                      ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                                      Fix the login  task 01a1bc12ab34  commit a8c8f27e01b2
+                                      Asked
+                                      Sessions expire too soon; make them last an hour.
+
+
+
+
+
+
+
+
+
+
+
+                                                   ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+                                                     Add something for when it finishes this
+
+  Settled ›                      1                   codex gpt-5   This computer   Full auto                                            i write
+  Archived ›                     1                 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                     j k move   esc back   ^K search   ? keys

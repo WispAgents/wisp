@@ -1,8 +1,7 @@
-//! Drawing, in wisp's look (docs/v2-tui-design.md, "The look"): colours from `@wisp/tokens`, few borders (one rule
-//! between the panes, the composer the one framed thing), a column of padding inside every pane, the sidebar's
-//! two-line rows with the selected one on a surface and an accent bar, a state pill in the task header, the
-//! prompt as a band, coloured tool rows, styled answer blocks and a status bar on `bg-2`. Every line is drawn
-//! whole each frame through ratatui's buffer; nothing is printed outside `Terminal::draw`.
+//! Drawing, in the app's calm look (docs/v2-tui-design.md, "The look"; ADR-0233): neutral surfaces instead of rules
+//! and frames, one reading column in the middle, and a colour only where it says a task's state. The sidebar is in
+//! `rail.rs`, Home in `home.rs`, the box with what's around it in `dock.rs`. Every line is drawn whole each frame
+//! through ratatui's buffer; nothing is printed outside `Terminal::draw`.
 //!
 //! Pure: [`draw`] reads the [`App`] and returns where things went, for the mouse ([`Hit`]).
 
@@ -11,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Direction, Layout, Position, Rect};
+use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph};
@@ -20,7 +19,7 @@ use wisp_runtime_api::feed_words::Mark;
 use wisp_tui_api::diff;
 use wisp_tui_api::{InputCx, Slot, Theme, cell};
 
-use super::app::{App, Hit, Mode, Overlay, Side, Zone};
+use super::app::{App, Hit, Overlay, Side, Zone};
 use super::keys::{KEYS, Where};
 use super::model::{Transcript, s};
 
@@ -28,6 +27,8 @@ use super::model::{Transcript, s};
 pub const ONE_ZONE: u16 = 100;
 const SPIN: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const SPIN_ASCII: [&str; 4] = ["|", "/", "-", "\\"];
+/// The frames a spinner stays on one glyph.
+pub(super) const SPIN_TICKS: u64 = 6;
 
 /// The glyphs (docs/v2-tui-design.md: `◆ ● ○ ✓ ✗ › ⋯ ↳` and braille), or ASCII when `$TERM` is dumb.
 pub(super) struct G {
@@ -62,11 +63,12 @@ impl G {
     fn rule(&self) -> &'static str {
         self.pick("─", "-")
     }
-    fn vrule(&self) -> &'static str {
-        self.pick("│", "|")
-    }
     pub(super) fn spin(&self, tick: u64) -> &'static str {
-        if self.ascii { SPIN_ASCII[usize::try_from(tick / 8 % 4).unwrap_or(0)] } else { SPIN[usize::try_from(tick / 6 % 10).unwrap_or(0)] }
+        if self.ascii {
+            SPIN_ASCII[usize::try_from(tick / SPIN_TICKS % 4).unwrap_or(0)]
+        } else {
+            SPIN[usize::try_from(tick / SPIN_TICKS % 10).unwrap_or(0)]
+        }
     }
 }
 
@@ -74,31 +76,35 @@ pub(super) fn g(app: &App) -> G {
     G { ascii: app.ascii }
 }
 
-/// A task state's glyph in the list's tone (the GUI's dots).
-pub fn glyph(state: &str) -> &'static str {
-    match state {
-        "waiting" | "asking" => "◆",
-        "done" => "✓",
-        "error" => "✗",
-        "stopped" => "○",
-        _ => "●",
-    }
-}
-
-/// A state's tone colour.
-fn tone(th: &Theme, state: &str) -> Color {
-    match state {
-        "running" | "starting" | "queued" => th.accent,
-        "waiting" | "asking" => th.warn,
-        "review" => th.info,
-        "done" => th.good,
-        "error" | "failed" => th.bad,
-        _ => th.muted,
-    }
-}
+/// The words' widest column, as the app's: past it a line is hard to read back to its start.
+const COLUMN: u16 = 94;
+/// From this many lines a page has an empty one over it.
+const TALL: u16 = 28;
 
 fn width(l: &Line<'_>) -> usize {
     l.width()
+}
+
+/// The columns `t` takes: a CJK letter or an emoji takes two.
+pub(super) fn cols(t: &str) -> usize {
+    if t.is_ascii() { t.len() } else { Span::raw(t).width() }
+}
+
+/// How much of `t` fits in `w` columns, in bytes.
+fn fits(t: &str, w: usize) -> usize {
+    let mut used = 0;
+    for (i, c) in t.char_indices() {
+        used += cols(&t[i..i + c.len_utf8()]);
+        if used > w {
+            return i;
+        }
+    }
+    t.len()
+}
+
+/// The mark on the picked row where no surface can show it: 16 colours have none between the page and a card.
+pub(super) fn chosen(app: &App) -> Option<&'static str> {
+    (app.th.sel == app.th.bg2).then(|| g(app).bar())
 }
 
 /// A line wrapped at `w` columns, at spaces where it can (a word longer than the line is cut). The line's own
@@ -115,22 +121,23 @@ pub fn wrap(line: Line<'static>, w: usize) -> Vec<Line<'static>> {
         let st = span.style;
         let mut word = String::new();
         let push = |word: &mut String, cur: &mut Vec<Span<'static>>, n: &mut usize, out: &mut Vec<Line<'static>>| {
-            let len = word.chars().count();
+            let len = cols(word);
             if *n + len > w && *n > 0 {
                 out.push(Line::from(std::mem::take(cur)).style(base));
                 *n = 0;
                 let t = word.trim_start().to_owned();
                 *word = t;
             }
-            while word.chars().count() > w {
-                let head: String = word.chars().take(w - *n).collect();
-                let rest: String = word.chars().skip(w - *n).collect();
-                cur.push(Span::styled(head, st));
+            while cols(word) > w {
+                // at least a letter a line, however narrow
+                let at = fits(word, w - *n).max(if *n == 0 { word.chars().next().map_or(0, char::len_utf8) } else { 0 });
+                let rest = word.split_off(at);
+                cur.push(Span::styled(std::mem::take(word), st));
                 out.push(Line::from(std::mem::take(cur)).style(base));
                 *n = 0;
                 *word = rest;
             }
-            *n += word.chars().count();
+            *n += cols(word);
             if !word.is_empty() {
                 cur.push(Span::styled(std::mem::take(word), st));
             }
@@ -155,10 +162,10 @@ pub(super) fn wrap_all(lines: Vec<Line<'static>>, w: usize) -> Vec<Line<'static>
 
 /// At most `w` columns, ending in `…` when cut.
 pub(super) fn cut(t: &str, w: usize) -> String {
-    if t.chars().count() <= w {
+    if cols(t) <= w {
         return t.to_owned();
     }
-    let mut s: String = t.chars().take(w.saturating_sub(1)).collect();
+    let mut s = t[..fits(t, w.saturating_sub(1))].to_owned();
     s.push('…');
     s
 }
@@ -175,7 +182,7 @@ pub(super) fn band(mut spans: Vec<Span<'static>>, w: usize, bg: Color) -> Line<'
 }
 
 /// `left` and `right` on one line of `w` columns, `right` flush to the edge (`left` cut to make room).
-fn split(left: Vec<Span<'static>>, right: Vec<Span<'static>>, w: usize) -> Vec<Span<'static>> {
+pub(super) fn split(left: Vec<Span<'static>>, right: Vec<Span<'static>>, w: usize) -> Vec<Span<'static>> {
     let rw: usize = right.iter().map(Span::width).sum();
     let room = w.saturating_sub(rw + 1);
     let mut out: Vec<Span<'static>> = Vec::new();
@@ -187,7 +194,7 @@ fn split(left: Vec<Span<'static>>, right: Vec<Span<'static>>, w: usize) -> Vec<S
             out.push(sp);
         } else {
             let t = cut(&sp.content, room.saturating_sub(used));
-            used += t.chars().count();
+            used += cols(&t);
             out.push(Span::styled(t, sp.style));
             break;
         }
@@ -198,7 +205,7 @@ fn split(left: Vec<Span<'static>>, right: Vec<Span<'static>>, w: usize) -> Vec<S
 }
 
 /// "now", "5m", "2h", "3d" (the list's times).
-fn ago(now: i64, at: i64) -> String {
+pub(super) fn ago(now: i64, at: i64) -> String {
     if now <= 0 || at <= 0 || at > now + 60_000 {
         return String::new();
     }
@@ -213,9 +220,28 @@ fn ago(now: i64, at: i64) -> String {
     }
 }
 
-/// A rect less a column of padding each side.
+/// A rect less its padding: two columns each side, one in a narrow one.
 fn padded(r: Rect) -> Rect {
-    Rect { x: r.x + 1, width: r.width.saturating_sub(2), ..r }
+    let n = if r.width < 60 { 1 } else { 2 };
+    Rect { x: r.x + n, width: r.width.saturating_sub(n * 2), ..r }
+}
+
+/// The reading column in the middle of a pane.
+fn column(r: Rect) -> Rect {
+    let w = r.width.saturating_sub(if r.width < 60 { 2 } else { 4 }).min(COLUMN);
+    Rect { x: r.x + (r.width - w) / 2, width: w, ..r }
+}
+
+/// A surface `w` columns wide with half a line of padding over and under it, as the app's cards.
+pub(super) fn card(app: &App, body: Vec<Vec<Span<'static>>>, w: usize, bg: Color) -> Vec<Line<'static>> {
+    // without half blocks, or without a colour of its own to draw them in, the padding is a whole line
+    let edge = |half: &'static str| {
+        if app.ascii { band(Vec::new(), w, bg) } else { Line::from(Span::styled(half.repeat(w), Style::default().fg(bg))) }
+    };
+    let mut out = vec![edge("▄")];
+    out.extend(body.into_iter().map(|l| band([vec![Span::raw("  ")], l].concat(), w, bg)));
+    out.push(edge("▀"));
+    out
 }
 
 /// The whole screen.
@@ -226,27 +252,11 @@ pub fn draw(f: &mut Frame<'_>, app: &App) -> Hit {
     f.render_widget(Clear, area);
     f.render_widget(Block::default().style(Style::default().bg(th.bg).fg(th.ink)), area);
     let mut hit = Hit::default();
-    let banner = u16::from(!app.online);
-    let rows = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Length(banner), Constraint::Min(3), Constraint::Length(1)])
-        .split(area);
-    if banner > 0 {
-        let w = usize::from(rows[0].width);
-        f.render_widget(
-            Paragraph::new(band(
-                vec![Span::styled(
-                    // nothing is queued while it's down: a send fails and its text comes back to the box
-                    " ○ Connection lost. Reconnecting; a send now won't go through, and its text stays in the box.",
-                    Style::default().fg(th.on_accent).add_modifier(Modifier::BOLD),
-                )],
-                w,
-                th.warn,
-            )),
-            rows[0],
-        );
+    let mut main = area;
+    if !app.online && area.height > 0 {
+        offline(f, th, Rect { height: 1, ..area });
+        main = Rect { y: area.y + 1, height: area.height - 1, ..area };
     }
-    let main = rows[1];
     let one = main.width < ONE_ZONE;
     hit.narrow = one;
     // one zone at a time, a focused side pane takes the whole width, as the focused list does
@@ -256,46 +266,57 @@ pub fn draw(f: &mut Frame<'_>, app: &App) -> Hit {
         _ => 0,
     };
     let list_w = if one { if app.focus == Zone::List { main.width } else { 0 } } else { app.widths.0.min(main.width / 3) };
-    let rule = |w: u16| u16::from(!(one || w == 0));
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Length(list_w),
-            Constraint::Length(rule(list_w)),
-            Constraint::Min(0),
-            Constraint::Length(rule(side_w)),
-            Constraint::Length(side_w),
-        ])
-        .split(main);
-    let gl = g(app);
-    for i in [1, 3] {
-        if cols[i].width > 0 {
-            let lines: Vec<Line<'static>> =
-                (0..cols[i].height).map(|_| Line::from(Span::styled(gl.vrule(), Style::default().fg(th.line2)))).collect();
-            f.render_widget(Paragraph::new(lines), cols[i]);
+    let list = Rect { width: list_w, ..main };
+    let side_r = Rect { x: main.x + main.width - side_w, width: side_w, ..main };
+    let mid = Rect { x: main.x + list_w, width: main.width.saturating_sub(list_w + side_w), ..main };
+    if list_w > 0 {
+        hit.list = list;
+        // alone on the screen, the list has the keys' line under it
+        let foot = u16::from(one && main.height > 1);
+        hit.rows = super::rail::draw(f, app, Rect { height: list.height - foot, ..list });
+        if foot > 0 {
+            let r = Rect { x: list.x + 2, y: list.y + list.height - 1, width: list.width.saturating_sub(4), height: 1 };
+            f.render_widget(Paragraph::new(super::dock::keys(app, usize::from(r.width))), r);
         }
     }
-    if list_w > 0 {
-        hit.list = cols[0];
-        hit.rows = sidebar(f, app, cols[0]);
-    }
-    if cols[2].width > 0 {
-        let (body, comp) = task_column(f, app, cols[2]);
-        hit.task = body;
+    if mid.width > 0 {
+        let col = column(mid);
+        let (page, comp) = super::dock::draw(f, app, mid, col);
+        hit.task = page;
         hit.composer = comp;
-        match &app.screen {
-            Some(v) => view(f, app, v, body),
-            None => hit.tools = task(f, app, body, &mut hit),
+        let pad = u16::from(area.height >= TALL);
+        let below = |r: Rect, n: u16| Rect { y: r.y + n.min(r.height), height: r.height.saturating_sub(n), ..r };
+        let col = below(Rect { height: page.height, ..col }, pad);
+        match app.screen.as_deref() {
+            _ if app.new_task => new_task(f, app, col),
+            Some(super::app::HOME) => hit.home = super::home::draw(f, app, col),
+            Some(v) => view(f, app, v, below(page, pad)),
+            None => hit.tools = task(f, app, below(page, pad), col, &mut hit),
         }
     }
     if side_w > 0 {
-        hit.side = cols[4];
-        let (max, page) = side(f, app, cols[4]);
+        hit.side = side_r;
+        f.render_widget(Block::default().style(Style::default().bg(th.rail)), side_r);
+        let (max, page) = side(f, app, side_r);
         hit.side_max = Some(max);
         hit.side_page = page;
     }
-    status(f, app, rows[2]);
     toasts(f, app, main);
+    overlay(f, app, area);
+    hit
+}
+
+fn offline(f: &mut Frame<'_>, th: &Theme, r: Rect) {
+    // nothing is queued while it's down: a send fails and its text comes back to the box
+    let say = "  ○ Connection lost. Reconnecting; a send now won't go through, and its text stays in the box.";
+    let st = Style::default().fg(th.on_accent).add_modifier(Modifier::BOLD);
+    f.render_widget(Paragraph::new(band(vec![Span::styled(say, st)], usize::from(r.width), th.warn)), r);
+}
+
+/// What's over the screen: the help, the palette, a question.
+fn overlay(f: &mut Frame<'_>, app: &App, area: Rect) {
+    let th = &app.th;
+
     match &app.overlay {
         Some(Overlay::Help) => help(f, th, &app.reg, area, app.help_scroll),
         Some(Overlay::Context) => went_in(f, app, area, app.help_scroll),
@@ -303,217 +324,47 @@ pub fn draw(f: &mut Frame<'_>, app: &App) -> Hit {
         Some(Overlay::AskAct(label, _, _, text)) => ask_box(f, app, area, label, text, "go"),
         Some(Overlay::Ask(_, label, text)) => ask_box(f, app, area, label, text, "show"),
         Some(Overlay::Confirm(q, _, _)) => {
-            let r = centered(area, 56, 3);
-            f.render_widget(Clear, r);
-            f.render_widget(
-                Paragraph::new(Line::from(vec![
-                    Span::styled(q.clone(), th.strong()),
-                    Span::styled("   y", th.text()),
+            // a question longer than its line takes the lines it needs, its keys under it
+            const KEYS: usize = "   y yes  any key no".len();
+            // what's left of it inside its edge and its padding
+            let inner = usize::from(56.min(area.width.saturating_sub(2)).saturating_sub(4));
+            let mut body = wrap(Line::from(Span::styled(q.clone(), th.strong())), inner);
+            if body.len() > 1 || cols(q) + KEYS > inner {
+                body.push(Line::from(""));
+            }
+            if let Some(l) = body.last_mut() {
+                let gap = if l.width() > 0 { "   " } else { "" };
+                l.spans.extend([
+                    Span::styled(format!("{gap}y"), th.text()),
                     Span::styled(" yes  ", th.dim()),
                     Span::styled("any key", th.text()),
                     Span::styled(" no", th.dim()),
-                ]))
-                .block(frame(th, "Sure?", true)),
-                r,
-            );
+                ]);
+            }
+            let r = centered(area, 56, u16::try_from(body.len()).unwrap_or(1) + 2);
+            f.render_widget(Clear, r);
+            f.render_widget(Paragraph::new(body).block(frame(th, "Sure?")), r);
         }
         None => {}
     }
-    hit
 }
 
-/// The one framed thing's frame: rounded, `accent` when focused, `line-2` when not, on the page's colour.
-fn frame<'a>(th: &Theme, title: &str, focused: bool) -> Block<'a> {
+/// What floats over the page: a card with a thin edge, or it would run into what's under it.
+fn frame<'a>(th: &Theme, title: &str) -> Block<'a> {
     Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(if focused { th.accent } else { th.line2 }))
-        .style(Style::default().bg(th.bg).fg(th.ink))
-        .title(Span::styled(
-            format!(" {title} "),
-            if focused { Style::default().fg(th.accent_ink).add_modifier(Modifier::BOLD) } else { th.dim() },
-        ))
+        .border_style(Style::default().fg(th.line2))
+        .style(Style::default().bg(th.bg2).fg(th.ink))
+        .title(Span::styled(format!(" {title} "), th.strong()))
         .padding(Padding::horizontal(1))
 }
 
-/// The task column: the body (header and transcript, or a view), the queue, and the composer under them.
-/// → (the body's rect, the composer's rect)
-fn task_column(f: &mut Frame<'_>, app: &App, r: Rect) -> (Rect, Rect) {
-    // the queue is the open task's: a view hides it; a blank line keeps it off the transcript
-    let mut queue = if app.screen.is_some() { Vec::new() } else { queue_lines(app, usize::from(r.width.saturating_sub(4))) };
-    if !queue.is_empty() {
-        queue.insert(0, Line::from(""));
-    }
-    let qh = u16::try_from(queue.len()).unwrap_or(0).min(5);
-    let ch = u16::try_from(app.composer.rows()).unwrap_or(1) + 2;
-    let parts = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Min(3), Constraint::Length(qh), Constraint::Length(ch)])
-        .split(r);
-    if qh > 0 {
-        f.render_widget(Paragraph::new(queue), Rect { x: r.x + 2, width: r.width.saturating_sub(4), ..parts[1] });
-    }
-    let comp = Rect { x: r.x + 1, width: r.width.saturating_sub(2), ..parts[2] };
-    composer(f, app, comp);
-    (parts[0], comp)
-}
-
-/// The sidebar: "wisp" and the count, the project and machine shown, then the tasks in the GUI's sections, two lines
-/// each (Done and Archived fold to their heading). → screen row → task (or a heading's `§key`).
-fn sidebar(f: &mut Frame<'_>, app: &App, r: Rect) -> BTreeMap<u16, String> {
-    let th = &app.th;
-    let gl = g(app);
-    let focused = app.focus == Zone::List && app.screen.is_none();
-    let inner = padded(r);
-    let w = usize::from(inner.width);
-    let full = usize::from(r.width);
-    let sections = app.sections();
-    let order: Vec<&String> = sections.iter().flat_map(|x| &x.1).collect();
-    let cur = app.cur();
-    let mut head = vec![Span::styled("wisp", Style::default().fg(th.accent_ink).add_modifier(Modifier::BOLD))];
-    if let Some(q) = app.search.as_ref().filter(|_| app.focus == Zone::List) {
-        head = vec![Span::styled("/", th.accent()), Span::styled(q.clone(), th.text()), Span::styled("▏", th.accent())];
-    }
-    // archived ones aren't counted, as before the sections came
-    let n = sections.iter().filter(|x| x.0 != super::model::Section::Archived).map(|x| x.1.len()).sum::<usize>();
-    let count = format!("{n} task{}", if n == 1 { "" } else { "s" });
-    // where the list is: the project shown and the machine (Ctrl-K, /project or /machine, changes them)
-    let wh = format!(
-        "{} · {}",
-        app.project.as_deref().unwrap_or("All projects"),
-        if app.all { "All computers" } else { app.machine.as_ref().map_or("this computer", |m| m.1.as_str()) }
-    );
-    let mut top = vec![
-        Line::from(split(head, vec![Span::styled(count, th.dim())], w)),
-        Line::from(split(vec![Span::styled(wh, th.dim())], Vec::new(), w)),
-    ];
-    // the rows: (line, the row it belongs to: a task's id or a heading's key)
-    let mut body: Vec<(Line<'static>, Option<String>)> = vec![(Line::from(""), None)];
-    let bar = |sel: bool| Span::styled(if sel { gl.bar() } else { " " }, Style::default().fg(if focused { th.accent } else { th.muted }));
-    for (i, (sec, ids, folded)) in sections.iter().enumerate() {
-        if i > 0 {
-            body.push((Line::from(""), None));
-        }
-        let key = sec.key().to_owned();
-        let selected = cur.as_deref() == Some(key.as_str());
-        let arrow = match (sec.folded_at_first(), folded, gl.ascii) {
-            (false, ..) => "",
-            (true, true, false) => "▸ ",
-            (true, false, false) => "▾ ",
-            (true, true, true) => "> ",
-            (true, false, true) => "v ",
-        };
-        let mut row = vec![
-            bar(selected),
-            Span::styled(format!("{arrow}{}", sec.title().to_uppercase()), th.dim().add_modifier(Modifier::BOLD)),
-            Span::styled(format!("  {}", ids.len()), th.dim()),
-        ];
-        if *folded && selected {
-            row.push(Span::styled("  Enter opens", th.dim()));
-        }
-        let mapped = sec.folded_at_first().then(|| key.clone());
-        body.push((if selected { band(row, full, th.bg2) } else { Line::from(row) }, mapped));
-        if *folded {
-            continue;
-        }
-        for id in ids {
-            body.extend(task_row(app, id, w, full, focused).into_iter().map(|l| (l, Some(id.clone()))));
-        }
-    }
-    if order.is_empty() {
-        // a search that matches nothing says so, not that there are no tasks
-        let empty = match app.search.as_ref().filter(|q| !q.is_empty() && app.focus == Zone::List) {
-            Some(q) => format!(" No task matches \"{q}\""),
-            None if app.project.is_some() => " No tasks in this project. n starts one.".to_owned(),
-            None => " No tasks yet. n starts one.".to_owned(),
-        };
-        body.push((Line::from(Span::styled(empty, th.dim())), None));
-    }
-    // the selected row stays in sight
-    let h = usize::from(r.height).saturating_sub(top.len());
-    let sel_end = body.iter().rposition(|(_, id)| id.is_some() && *id == cur).map_or(0, |i| i + 1);
-    let skip = sel_end.saturating_sub(h);
-    let mut map = BTreeMap::new();
-    for (i, (line, id)) in body.into_iter().skip(skip).take(h).enumerate() {
-        if let Some(id) = id {
-            map.insert(r.y + 2 + u16::try_from(i).unwrap_or(0), id);
-        }
-        top.push(line);
-    }
-    // the header lines take the padding; the rows run edge to edge so the bar and the band reach the rule
-    let header: Vec<Line<'static>> = top.drain(..2).collect();
-    f.render_widget(Paragraph::new(header), Rect { height: 2.min(r.height), ..inner });
-    f.render_widget(Paragraph::new(top), Rect { y: r.y + 2, height: r.height.saturating_sub(2), ..r });
-    map
-}
-
-/// A task's two lines in the sidebar: its title and age; its state's dot, the agent, its project (when every project
-/// shows) and its PR's number.
-fn task_row(app: &App, id: &String, w: usize, full: usize, focused: bool) -> Vec<Line<'static>> {
-    let th = &app.th;
-    let gl = g(app);
-    let t = &app.tasks.rows[id];
-    let state = s(t, "state");
-    let selected = Some(id) == app.sel.as_ref();
-    let unread = t.get("unread").and_then(Value::as_bool) == Some(true);
-    let title_st = if unread || selected { th.strong() } else { th.text() };
-    let mut title = s(t, "title").to_owned();
-    if title.is_empty() {
-        title = "Untitled task".into();
-    }
-    if app.stopping.contains(id) {
-        title = format!("{title} (stopping)");
-    }
-    let time = ago(app.now, super::model::updated(t));
-    let line1 = split(vec![Span::styled(title, title_st)], vec![Span::styled(time, th.dim())], w);
-    let dot = if matches!(state, "running" | "starting") {
-        gl.spin(app.tick)
-    } else if gl.ascii {
-        gl.dot()
-    } else {
-        glyph(state)
-    };
-    let project = if app.project.is_some() {
-        String::new()
-    } else {
-        app.tasks.project_of(t).map_or_else(|| project_label(s(t, "cwd")), |p| p.id.clone())
-    };
-    // All computers: a task on another machine says which, first (the app's row)
-    let machine = if app.all { app.tasks.on.get(id).map(|m| app.machine_name(m)).unwrap_or_default() } else { String::new() };
-    let meta = [machine, s(t, "agent").to_owned(), project].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
-    // the PR's number, and why it wants you when it does ("#412 · Conflicts", in the bad tone)
-    let pr = t.pointer("/pr/number").and_then(Value::as_i64).map(|n| format!("#{n}")).unwrap_or_default();
-    let why = if pr.is_empty() { None } else { super::sections::pr_why(t) };
-    let pr_st = if why.is_some() { Style::default().fg(th.bad) } else { th.dim() };
-    let pr = match why {
-        Some(w) => format!("{pr} · {w}"),
-        None => pr,
-    };
-    let line2 = split(
-        vec![
-            Span::styled(format!("{dot} "), Style::default().fg(tone(th, state))),
-            Span::styled(if meta.is_empty() { state.to_owned() } else { meta }, th.dim()),
-        ],
-        vec![Span::styled(pr, pr_st)],
-        w,
-    );
-    [line1, line2]
-        .into_iter()
-        .map(|spans| {
-            // a column of bar (the selected row's accent), the padding, the text, filled to the pane's width
-            let mut row =
-                vec![Span::styled(if selected { gl.bar() } else { " " }, Style::default().fg(if focused { th.accent } else { th.muted }))];
-            row.extend(spans);
-            if selected { band(row, full, th.bg2) } else { Line::from(row) }
-        })
-        .collect()
-}
-
-fn inputs(app: &App, slot: Slot, cx: &InputCx) -> Vec<Span<'static>> {
+pub(super) fn inputs(app: &App, slot: Slot, cx: &InputCx) -> Vec<Span<'static>> {
     app.reg.inputs.iter().filter(|i| i.slot() == slot).filter_map(|i| i.render(cx, &app.th)).flat_map(|sp| [Span::raw("  "), sp]).collect()
 }
 
-fn cx(app: &App) -> InputCx {
+pub(super) fn cx(app: &App) -> InputCx {
     let t = app.open.as_ref();
     InputCx {
         task: t.map(Transcript::session).unwrap_or_default(),
@@ -522,37 +373,57 @@ fn cx(app: &App) -> InputCx {
     }
 }
 
-/// The task header: the title bold with its state pill, then `project · branch · harness model` and the inputs,
-/// then a rule.
-fn header(app: &App, session: &Value, w: usize) -> Vec<Line<'static>> {
+/// The task's one line: its title, where it works, whose it is; at the right what it changed and how to stop it.
+fn header(app: &App, session: &Value, w: usize) -> Line<'static> {
     let th = &app.th;
-    let state = s(session, "state");
-    let pill = format!(" {state} ");
-    let mut first = vec![Span::styled(cut(s(session, "title"), w.saturating_sub(pill.chars().count() + 2)), th.strong())];
-    if !state.is_empty() {
-        first.push(Span::raw("  "));
-        first.push(Span::styled(pill, Style::default().bg(tone(th, state)).fg(th.on_accent).add_modifier(Modifier::BOLD)));
+    let title = s(session, "title");
+    let mut left = vec![Span::styled(if title.is_empty() { "Untitled task" } else { title }.to_owned(), th.strong())];
+    let project = app.tasks.project_of(session).map_or_else(|| project_label(s(session, "cwd")), |p| p.id.clone());
+    let place = [project, cell(session, "/branch")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" / ");
+    let crew = cell(session, "/crew");
+    for x in [place, if crew.is_empty() { crew } else { format!("@{crew}") }].into_iter().filter(|x| !x.is_empty()) {
+        left.push(Span::styled(format!("   {x}"), th.dim()));
     }
-    let project = project_label(s(session, "cwd"));
-    let run = [cell(session, "/agent"), cell(session, "/model")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
-    let mut meta: Vec<String> = [project, cell(session, "/branch"), run].into_iter().filter(|x| !x.is_empty()).collect();
-    // the goal comes from wisp.goal's own tui crate (a TaskHeader input), as the GUI's band does
-    for (label, v) in [("PR #", cell(session, "/pr/number")), ("@", cell(session, "/crew"))] {
-        if !v.is_empty() {
-            meta.push(format!("{label}{v}"));
-        }
+    let n = |k: &str| session.pointer(k).and_then(Value::as_i64).unwrap_or(0);
+    let (a, d) = (n("/changed/plus"), n("/changed/minus"));
+    let mut right = Vec::new();
+    // its state in words: with the sidebar away, nothing else says it
+    // (the list's row, so the sidebar and this line can't differ)
+    let row = app.sel.as_ref().and_then(|id| app.tasks.rows.get(id)).unwrap_or(session);
+    let (_, tone) = super::rail::mark(&g(app), th, row, app.tick);
+    let word = super::rail::word(row);
+    if !word.is_empty() {
+        right.push(Span::styled(word, Style::default().fg(tone)));
     }
-    let mut second = vec![Span::styled(cut(&meta.join(" · "), w), th.dim())];
-    // how worn the thread is, when it isn't Fine (the GUI's Thread tab tip; `t` opens the pane)
-    if let Some((line, level)) = app.open.as_ref().and_then(|t| super::thread::health_line(&t.thread_health())) {
-        second.push(Span::styled(format!("  {line}"), Style::default().fg(if level == "worn" { th.bad } else { th.warn })));
+    if a + d > 0 {
+        right.push(Span::styled(format!("   +{a}"), Style::default().fg(th.add)));
+        right.push(Span::styled(format!(" −{d}"), Style::default().fg(th.del)));
     }
-    second.extend(inputs(app, Slot::TaskHeader, &cx(app)));
-    vec![Line::from(first), Line::from(second), Line::from(Span::styled(g(app).rule().repeat(w), Style::default().fg(th.line)))]
+    if app.running() {
+        right.extend([Span::styled("   s ", th.faint()), Span::styled("Stop", th.text())]);
+    }
+    Line::from(split(left, right, w))
 }
 
-/// A tool step's one line: `✓ Edit src/auth.ts +12 −3` (a spinner while it runs), the verb in `ink-2`, the target
-/// in `ink`; the cursor's row on a band with the accent bar.
+/// What you said: a card at the right, as in the app.
+fn bubble(app: &App, text: &str, w: usize) -> Vec<Line<'static>> {
+    let th = &app.th;
+    // it stops short of the left edge, so whose words they are shows without a mark
+    let most = if w > 60 { w * 4 / 5 } else { w };
+    let body: Vec<Line<'static>> =
+        text.lines().flat_map(|l| wrap(Line::from(Span::styled(l.to_owned(), th.text())), most.saturating_sub(4))).collect();
+    let n = body.iter().map(width).max().unwrap_or(0) + 4;
+    let lead = " ".repeat(w.saturating_sub(n));
+    let body = body.into_iter().map(|l| l.spans).collect();
+    card(app, body, n, th.bg2).into_iter().map(|l| Line::from([vec![Span::raw(lead.clone())], l.spans].concat())).collect()
+}
+
+/// A quiet line at the right, over or under what you said.
+fn aside(t: &str, w: usize, st: Style) -> Line<'static> {
+    let t = cut(t, w.saturating_sub(2));
+    Line::from(Span::styled(format!("{}{t}", " ".repeat(w.saturating_sub(cols(&t) + 2))), st))
+}
+
 /// The project a task works in, by its folder's name: a wisp worktree (`…/worktrees/<project>-<12 or 32 hex>`) is its
 /// project's, as the app names it, never `wisp-01a1e9…` (TRY-7).
 pub fn project_label(cwd: &str) -> String {
@@ -587,10 +458,10 @@ pub(super) fn tool_line(app: &App, b: &Value, state: Mark, open: bool, at: bool,
         None => (label.to_owned(), String::new()),
     };
     let (mark, mark_st) = match state {
-        Mark::Running => (gl.spin(app.tick), Style::default().fg(th.accent)),
+        Mark::Running => (gl.spin(app.tick), Style::default().fg(th.info)),
         Mark::Failed => (gl.no(), Style::default().fg(th.bad)),
         Mark::Interrupted => (gl.pick("○", "o"), th.dim()),
-        _ => (gl.ok(), Style::default().fg(th.good)),
+        _ => (gl.ok(), th.faint()),
     };
     let mut spans = vec![
         Span::styled(if at { gl.bar() } else { " " }, Style::default().fg(th.accent)),
@@ -610,7 +481,7 @@ pub(super) fn tool_line(app: &App, b: &Value, state: Mark, open: bool, at: bool,
     if more && !open {
         spans.push(Span::styled(format!("  {}", gl.more()), th.dim()));
     }
-    if at { band(spans, w, th.bg2) } else { Line::from(spans) }
+    if at { band(spans, w, th.sel) } else { Line::from(spans) }
 }
 
 /// The task's transcript, top to bottom, wrapped at `w`. → lines, and the tool seq each line is (for clicks).
@@ -675,25 +546,13 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
         let prompt = if checks[k].is_some() { String::new() } else { prompt };
         if let Some(m) = message_from(app, s(turn, "by")) {
             // a message another task sent (ADR-0184): who sent it, over its words
-            out.push((Line::from(Span::styled(format!(" {}", cut(&m, wu.saturating_sub(1))), Style::default().fg(th.accent_ink))), None));
+            out.push((aside(&m, wu, th.dim()), None));
         }
         if !prompt.is_empty() {
-            // the prompt as a band: `›` and the text on bg-2, the full width, wrapped inside the band
-            let inner = wu.saturating_sub(3);
-            let mut lines = vec![band(Vec::new(), wu, th.bg2)];
-            for (i, l) in prompt.lines().enumerate() {
-                for (j, piece) in wrap(Line::from(Span::styled(l.to_owned(), th.text())), inner).into_iter().enumerate() {
-                    let lead = if i == 0 && j == 0 { format!(" {} ", gl.prompt()) } else { "   ".to_owned() };
-                    let mut spans = vec![Span::styled(lead, Style::default().fg(th.accent_ink).add_modifier(Modifier::BOLD))];
-                    spans.extend(piece.spans);
-                    lines.push(band(spans, wu, th.bg2));
-                }
-            }
-            lines.push(band(Vec::new(), wu, th.bg2));
-            out.extend(lines.into_iter().map(|l| (l, None)));
+            out.extend(bubble(app, &prompt, wu).into_iter().map(|l| (l, None)));
             // what went into the first request (ADR-0208), as the GUI's chip under it
             if let Some(c) = crate::context_text::context_line(turn) {
-                out.push((Line::from(Span::styled(format!(" {}", cut(&c, wu.saturating_sub(1))), th.dim())), None));
+                out.push((aside(&c, wu, th.faint()), None));
             }
             out.push((Line::from(""), None));
         }
@@ -751,7 +610,7 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
             ])]
         } else if s(&e, "answer").is_empty() {
             vec![Line::from(vec![
-                Span::styled(format!("    {} ", gl.spin(app.tick)), Style::default().fg(th.accent)),
+                Span::styled(format!("    {} ", gl.spin(app.tick)), Style::default().fg(th.info)),
                 Span::styled("answering on the side", th.dim()),
             ])]
         } else {
@@ -764,33 +623,12 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
     }
     if let Some(ask) = t.ask() {
         out.push((Line::from(""), None));
-        let mut lines = vec![Line::from(vec![
-            Span::styled("◆ ", Style::default().fg(th.warn).add_modifier(Modifier::BOLD)),
-            Span::styled(ask.question.clone(), th.strong()),
-        ])];
-        lines.extend(ask.options.iter().enumerate().map(|(i, o)| {
-            Line::from(vec![
-                Span::styled(format!("  {} ", i + 1), Style::default().fg(th.accent_ink).add_modifier(Modifier::BOLD)),
-                Span::styled(o.clone(), th.text()),
-            ])
-        }));
-        let keys: &[(&str, &str)] = if ask.is_approval() {
-            &[("y", "allow"), ("a", "always"), ("n", "deny")]
-        } else {
-            &[("1-9", "choose"), ("i", "write an answer")]
-        };
-        let mut hint = vec![Span::raw("  ")];
-        for (k, word) in keys {
-            hint.push(Span::styled((*k).to_owned(), th.text().add_modifier(Modifier::BOLD)));
-            hint.push(Span::styled(format!(" {word}   "), th.dim()));
-        }
-        lines.push(Line::from(hint));
-        add(lines, None, &mut out);
+        out.extend(ask_card(app, &ask, wu).into_iter().map(|l| (l, None)));
     }
     if turns.is_empty() && t.ask().is_none() {
         add(
             vec![Line::from(vec![
-                Span::styled(format!("{} ", gl.spin(app.tick)), Style::default().fg(th.accent)),
+                Span::styled(format!("{} ", gl.spin(app.tick)), Style::default().fg(th.info)),
                 Span::styled("Starting", th.dim()),
             ])],
             None,
@@ -808,7 +646,31 @@ pub fn transcript(app: &App, t: &Transcript, w: u16) -> (Vec<Line<'static>>, Vec
     out.into_iter().unzip()
 }
 
-/// The task: its header and transcript, a column of padding each side. → screen row → tool seq.
+/// What the agent asks: a card with its choices, each by its number.
+fn ask_card(app: &App, ask: &super::model::Ask, w: usize) -> Vec<Line<'static>> {
+    let th = &app.th;
+    let inner = w.saturating_sub(4);
+    let mut lines: Vec<Line<'static>> =
+        ask.question.lines().flat_map(|l| wrap(Line::from(Span::styled(l.to_owned(), th.strong())), inner)).collect();
+    lines.push(Line::from(""));
+    lines.extend(ask.options.iter().enumerate().flat_map(|(i, o)| {
+        let num = Span::styled(format!("{}  ", i + 1), th.dim());
+        wrap(Line::from(vec![num, Span::styled(o.clone(), th.text())]), inner)
+    }));
+    let keys: &[(&str, &str)] = if ask.is_approval() {
+        &[("y", "allow"), ("a", "always"), ("n", "deny")]
+    } else if ask.options.is_empty() {
+        &[("i", "write an answer")]
+    } else {
+        &[("1-9", "choose"), ("i", "write an answer")]
+    };
+    if !ask.options.is_empty() {
+        lines.push(Line::from(""));
+    }
+    lines.push(Line::from(hints(th, keys)));
+    card(app, lines.into_iter().map(|l| l.spans).collect(), w, th.bg2)
+}
+
 /// A one-line question over the screen (a view's file to blame, a new member's name): what's typed, Enter does `enter`.
 fn ask_box(f: &mut Frame<'_>, app: &App, area: Rect, label: &str, text: &str, enter: &str) {
     let th = &app.th;
@@ -819,7 +681,7 @@ fn ask_box(f: &mut Frame<'_>, app: &App, area: Rect, label: &str, text: &str, en
         Span::styled(text.to_owned(), th.text()),
         Span::styled("▏", Style::default().fg(th.accent)),
     ]);
-    let b = frame(th, label, true).title_bottom(Line::from(hints(th, &[("Enter", enter), ("Esc", "back")])).right_aligned());
+    let b = frame(th, label).title_bottom(Line::from(hints(th, &[("Enter", enter), ("Esc", "back")])).right_aligned());
     f.render_widget(Paragraph::new(line).block(b), r);
 }
 
@@ -848,8 +710,7 @@ fn new_task(f: &mut Frame<'_>, app: &App, r: Rect) {
         ])
     };
     let mut lines = vec![
-        Line::from(""),
-        Line::from(Span::styled("What should wisp do next?", Style::default().fg(th.accent_ink).add_modifier(Modifier::BOLD))),
+        Line::from(Span::styled("What should get done?", th.strong())),
         Line::from(""),
         Line::from(vec![Span::styled(format!("{:<8}", "in"), th.dim()), Span::styled(project_label(&app.cwd), th.strong())]),
         row("agent", agent, "Ctrl-A", "changes it"),
@@ -873,37 +734,21 @@ fn new_task(f: &mut Frame<'_>, app: &App, r: Rect) {
             Span::styled(" back", th.dim()),
         ]),
     ]);
-    f.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }), padded(r));
+    f.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }), r);
 }
-
-fn task(f: &mut Frame<'_>, app: &App, r: Rect, hit: &mut Hit) -> BTreeMap<u16, i64> {
+/// The task: its line over the pane, its transcript in the column. → screen row → tool seq.
+fn task(f: &mut Frame<'_>, app: &App, r: Rect, col: Rect, hit: &mut Hit) -> BTreeMap<u16, i64> {
     let th = &app.th;
-    let inner = Rect { x: r.x + 1, y: r.y, width: r.width.saturating_sub(2), height: r.height };
-    if app.new_task {
-        new_task(f, app, inner);
-        return BTreeMap::new();
-    }
     let Some(t) = &app.open else {
-        f.render_widget(
-            Paragraph::new(vec![
-                Line::from(""),
-                Line::from(Span::styled("No task open.", th.strong())),
-                Line::from(vec![
-                    Span::styled("n", th.text().add_modifier(Modifier::BOLD)),
-                    Span::styled(" starts one · ", th.dim()),
-                    Span::styled("Ctrl-K", th.text().add_modifier(Modifier::BOLD)),
-                    Span::styled(" finds anything", th.dim()),
-                ]),
-            ]),
-            padded(inner),
-        );
+        let mut keys = vec![Line::from(Span::styled("No task open", th.strong())), Line::from("")];
+        keys.push(Line::from(hints(th, &[("n", "starts one"), ("^K", "finds anything")])));
+        f.render_widget(Paragraph::new(keys), col);
         return BTreeMap::new();
     };
-    let session = t.session();
-    let session = if session.is_null() { app.tasks.rows.get(&t.task).cloned().unwrap_or_default() } else { session };
-    let head = header(app, &session, usize::from(inner.width));
-    f.render_widget(Paragraph::new(head), Rect { height: 3.min(inner.height), ..inner });
-    let body = Rect { y: inner.y + 4, height: inner.height.saturating_sub(4), ..inner };
+    let top = Rect { height: 1.min(r.height), ..padded(r) };
+    f.render_widget(Paragraph::new(header(app, &app.session(), usize::from(top.width))), top);
+    let inner = col;
+    let body = Rect { y: inner.y + 2.min(inner.height), height: inner.height.saturating_sub(2), ..inner };
     let (lines, seqs) = transcript(app, t, body.width);
     let h = usize::from(body.height);
     // the lines the search matches, for its jumps (the same lines `transcript` marks)
@@ -917,8 +762,8 @@ fn task(f: &mut Frame<'_>, app: &App, r: Rect, hit: &mut Hit) -> BTreeMap<u16, i
             .collect()
     });
     (hit.lines, hit.body_h) = (lines.len(), h);
-    if let Some(q) = app.search.as_ref().filter(|_| app.focus == Zone::Task && inner.height > 4) {
-        search_line(f, app, q, hit.matches.len(), Rect { y: inner.y + 3, height: 1, ..inner });
+    if let Some(q) = app.search.as_ref().filter(|_| app.focus == Zone::Task && inner.height > 2) {
+        search_line(f, app, q, hit.matches.len(), Rect { y: inner.y + 1, height: 1, ..inner });
     }
     let end = lines.len().saturating_sub(usize::from(app.scroll)).max(h.min(lines.len()));
     let start = end.saturating_sub(h);
@@ -1006,25 +851,22 @@ pub fn changes(t: &Transcript) -> Vec<(String, Vec<diff::Row>)> {
     out
 }
 
-/// A pane's title line: the title bold (accent when focused), hints at the right, a rule under it.
+/// A pane's title line: the title, quieter while the keys go elsewhere, and hints at the right.
 fn pane_head(app: &App, title: &str, right: Vec<Span<'static>>, focused: bool, w: usize) -> Vec<Line<'static>> {
     let th = &app.th;
-    let st = if focused { Style::default().fg(th.accent_ink).add_modifier(Modifier::BOLD) } else { th.strong() };
-    vec![
-        Line::from(split(vec![Span::styled(title.to_owned(), st)], right, w)),
-        Line::from(Span::styled(g(app).rule().repeat(w), Style::default().fg(th.line))),
-    ]
+    let st = if focused { th.strong() } else { th.dim().add_modifier(Modifier::BOLD) };
+    vec![Line::from(split(vec![Span::styled(title.to_owned(), st)], right, w))]
 }
 
-/// Keys and what they do: the key in `ink`, the word in `muted`.
-fn hints(th: &Theme, keys: &[(&str, &str)]) -> Vec<Span<'static>> {
+/// Keys and what they do, in small: the key a shade over its word.
+pub(super) fn hints(th: &Theme, keys: &[(&str, &str)]) -> Vec<Span<'static>> {
     let mut out = Vec::new();
     for (i, (k, word)) in keys.iter().enumerate() {
         if i > 0 {
-            out.push(Span::raw("  "));
+            out.push(Span::raw("   "));
         }
-        out.push(Span::styled((*k).to_owned(), th.text().add_modifier(Modifier::BOLD)));
-        out.push(Span::styled(format!(" {word}"), th.dim()));
+        out.push(Span::styled((*k).to_owned(), th.dim()));
+        out.push(Span::styled(format!(" {word}"), th.faint()));
     }
     out
 }
@@ -1033,7 +875,8 @@ fn hints(th: &Theme, keys: &[(&str, &str)]) -> Vec<Span<'static>> {
 fn side(f: &mut Frame<'_>, app: &App, r: Rect) -> (usize, usize) {
     let th = &app.th;
     let which = app.side.unwrap_or(Side::Changes);
-    let inner = padded(r);
+    let pad = u16::from(f.area().height >= TALL);
+    let inner = padded(Rect { y: r.y + pad, height: r.height.saturating_sub(pad), ..r });
     let w = usize::from(inner.width);
     let cwd = app.open.as_ref().map(|t| s(&t.session(), "cwd").to_owned()).filter(|c| !c.is_empty()).unwrap_or_else(|| app.cwd.clone());
     let rel = |file: &str| wisp_runtime_api::feed_words::relative(file, &cwd);
@@ -1177,9 +1020,7 @@ fn view(f: &mut Frame<'_>, app: &App, id: &str, r: Rect) {
         spans
     };
     let mut head = vec![Span::raw(" ")];
-    head.extend(cols.iter().zip(&widths).map(|(c, cw)| {
-        Span::styled(format!("{:<cw$}  ", cut(&c.title.to_uppercase(), *cw), cw = *cw), th.dim().add_modifier(Modifier::BOLD))
-    }));
+    head.extend(cols.iter().zip(&widths).map(|(c, cw)| Span::styled(format!("{:<cw$}  ", cut(&c.title, *cw), cw = *cw), th.faint())));
     lines.push(Line::from(head));
     let detail_h = usize::from(r.height / 3);
     let list_h = usize::from(r.height).saturating_sub(lines.len() + detail_h + 2);
@@ -1188,7 +1029,7 @@ fn view(f: &mut Frame<'_>, app: &App, id: &str, r: Rect) {
         let sel = i == rows.sel;
         let mut spans = vec![Span::styled(if sel { gl.bar() } else { " " }, Style::default().fg(th.accent))];
         spans.extend(row_of(row, if sel { th.strong() } else { th.text() }));
-        lines.push(if sel { band(spans, w, th.bg2) } else { Line::from(spans) });
+        lines.push(if sel { band(spans, w, th.sel) } else { Line::from(spans) });
     }
     if rows.rows.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -1248,7 +1089,7 @@ fn message_from(app: &App, by: &str) -> Option<String> {
     Some(format!("Message from {}", title.unwrap_or_else(|| id.chars().take(8).collect())))
 }
 
-fn queue_lines(app: &App, w: usize) -> Vec<Line<'static>> {
+pub(super) fn queue_lines(app: &App, w: usize) -> Vec<Line<'static>> {
     let th = &app.th;
     let mut out: Vec<Line<'static>> = Vec::new();
     let queued = app.open.as_ref().map(Transcript::queue).unwrap_or_default();
@@ -1263,7 +1104,7 @@ fn queue_lines(app: &App, w: usize) -> Vec<Line<'static>> {
         spans.push(Span::styled(cut(text.lines().next().unwrap_or_default(), left), th.text()));
         out.push(Line::from(spans));
     }
-    for (_, text) in &app.sending {
+    for super::app::Sending { text, .. } in app.sending.iter().filter(|x| Some(&x.task) == app.sel.as_ref()) {
         out.push(Line::from(vec![
             Span::styled("↑ sending  ", Style::default().fg(th.accent_ink)),
             Span::styled(cut(text.lines().next().unwrap_or_default(), w.saturating_sub(12)), th.text()),
@@ -1274,129 +1115,6 @@ fn queue_lines(app: &App, w: usize) -> Vec<Line<'static>> {
     }
     out
 }
-
-fn composer(f: &mut Frame<'_>, app: &App, r: Rect) {
-    let th = &app.th;
-    let focused = app.focus == Zone::Composer;
-    let title = if app.new_task || app.sel.is_none() {
-        "New task".to_owned()
-    } else if app.running() {
-        "Follow-up · queued while it runs".to_owned()
-    } else {
-        "Reply".to_owned()
-    };
-    let inner_w = usize::from(r.width.saturating_sub(4));
-    let rows = app.composer.rows();
-    let top = app.composer.cur.0.saturating_sub(rows - 1);
-    let mut lines: Vec<Line<'static>> =
-        app.composer.lines.iter().skip(top).take(rows).map(|l| Line::from(Span::styled(l.clone(), th.text()))).collect();
-    if app.composer.is_empty() {
-        lines = vec![Line::from(if focused {
-            let mut h = vec![Span::styled("Write… ", th.dim())];
-            h.extend(hints(th, &[("Enter", "send"), ("Alt-Enter", "new line"), ("@", "mention"), ("/", "command")]));
-            h
-        } else {
-            hints(th, &[("i", "write"), ("?", "keys")])
-        })];
-    }
-    let mut b = frame(th, &title, focused);
-    // a `/command` being typed: how to use it, under the box (TRY-7)
-    let typed = app.composer.lines.join("\n");
-    if typed.starts_with('/')
-        && let Some(u) = super::commands::usage(&app.cat, &typed)
-    {
-        let room = usize::from(r.width.saturating_sub(6));
-        let u: String = if u.chars().count() > room { u.chars().take(room.saturating_sub(1)).chain(['…']).collect() } else { u };
-        b = b.title_bottom(Line::from(Span::styled(format!(" {u} "), th.dim())));
-    }
-    if !app.composer.attachments.is_empty() {
-        b = b.title_top(
-            Line::from(Span::styled(format!(" {} attached ", app.composer.attachments.len()), Style::default().fg(th.accent_ink)))
-                .right_aligned(),
-        );
-    }
-    if focused && app.running() && app.composer.is_empty() {
-        b = b.title_bottom(
-            Line::from(vec![Span::styled(" Esc", th.text().add_modifier(Modifier::BOLD)), Span::styled(" interrupts ", th.dim())])
-                .right_aligned(),
-        );
-    }
-    f.render_widget(Paragraph::new(lines).block(b), r);
-    if focused && app.overlay.is_none() {
-        let (row, col) = app.composer.cur;
-        let x = r.x + 2 + u16::try_from(col.min(inner_w)).unwrap_or(0);
-        let y = r.y + 1 + u16::try_from(row - top).unwrap_or(0);
-        f.set_cursor_position(Position { x, y });
-    }
-}
-
-/// The status bar, one line on `bg-2`: the mode pill, harness, model and machine at the left; the connection,
-/// tokens and cost, and the key hints at the right.
-fn status(f: &mut Frame<'_>, app: &App, r: Rect) {
-    let th = &app.th;
-    // on New task the bar says what the new task will run on, not the last task's (TRY-7)
-    let session = if app.new_task {
-        serde_json::json!({ "agent": if app.launch_agent.is_empty() { "Auto" } else { app.launch_agent.as_str() } })
-    } else {
-        app.open.as_ref().map(Transcript::session).unwrap_or_default()
-    };
-    let turn = app.open.as_ref().and_then(Transcript::running).unwrap_or_default();
-    let c = cx(app);
-    // the open task's own mode (or New task's), never the last one picked elsewhere
-    let mode = app.shown_mode();
-    let mode_bg = match mode {
-        Mode::Plan => th.info,
-        Mode::Edits => th.warn,
-        Mode::Auto => th.good,
-    };
-    let mut left: Vec<Span<'static>> = vec![
-        Span::raw(" "),
-        Span::styled(format!(" {} ", mode.wire()), Style::default().fg(th.on_accent).bg(mode_bg).add_modifier(Modifier::BOLD)),
-        Span::raw(" "),
-    ];
-    if let Some(cap) = app.cap().filter(|_| !app.new_task) {
-        left.push(Span::styled(format!(" capped at {}", cap.wire()), Style::default().fg(th.warn)));
-    }
-    let run = [cell(&session, "/agent"), cell(&session, "/model"), cell(&session, "/effort")]
-        .into_iter()
-        .filter(|x| !x.is_empty())
-        .collect::<Vec<_>>();
-    if !run.is_empty() {
-        left.push(Span::styled(format!(" {}", run.join(" · ")), th.text()));
-    }
-    // a task from another wisp has no machine of its own: it's on the one the TUI is on (a sandbox says Sandbox)
-    let machine = Some(cell(&session, "/machine"))
-        .filter(|m| !m.is_empty())
-        .or_else(|| app.machine.as_ref().filter(|_| !app.new_task).map(|m| m.1.clone()))
-        .unwrap_or_default();
-    if !machine.is_empty() {
-        left.push(Span::styled(format!(" · on {machine}"), th.dim()));
-    }
-    let hold = cell(&session, "/budget/hold");
-    if !hold.is_empty() {
-        left.push(Span::styled(format!("  held: {hold}"), Style::default().fg(th.warn)));
-    }
-    left.extend(inputs(app, Slot::StatusLeft, &c));
-    let gl = g(app);
-    let mut right: Vec<Span<'static>> = inputs(app, Slot::StatusRight, &c);
-    let (tokens, cost) = (cell(&turn, "/stats/tokens"), cell(&turn, "/stats/cost"));
-    if !tokens.is_empty() {
-        right.push(Span::styled(format!("{tokens} tok  "), th.dim()));
-    }
-    if !cost.is_empty() {
-        right.push(Span::styled(format!("${cost}  "), th.dim()));
-    }
-    right.push(if app.online {
-        Span::styled(format!("{} live", gl.dot()), Style::default().fg(th.good).add_modifier(Modifier::BOLD))
-    } else {
-        Span::styled("○ offline", Style::default().fg(th.bad).add_modifier(Modifier::BOLD))
-    });
-    right.push(Span::raw("   "));
-    right.extend(hints(th, &[("?", "keys"), ("^K", "go"), ("q", "quit")]));
-    right.push(Span::raw(" "));
-    f.render_widget(Paragraph::new(band(split(left, right, usize::from(r.width)), usize::from(r.width), th.bg2)), r);
-}
-
 fn toasts(f: &mut Frame<'_>, app: &App, r: Rect) {
     let th = &app.th;
     for (i, t) in app.toasts.iter().rev().take(3).enumerate() {
@@ -1406,18 +1124,18 @@ fn toasts(f: &mut Frame<'_>, app: &App, r: Rect) {
             break;
         }
         f.render_widget(Clear, a);
-        let edge = Style::default().fg(if t.bad { th.bad } else { th.good });
+        let tone = Style::default().fg(if t.bad { th.bad } else { th.good });
         let mark = if t.bad { "✗ " } else { "✓ " };
         f.render_widget(
             Paragraph::new(Line::from(vec![
-                Span::styled(mark, edge.add_modifier(Modifier::BOLD)),
+                Span::styled(mark, tone),
                 Span::styled(cut(&t.text, usize::from(w.saturating_sub(6))), th.text()),
             ]))
             .block(
                 Block::default()
                     .borders(Borders::ALL)
                     .border_type(BorderType::Rounded)
-                    .border_style(edge)
+                    .border_style(Style::default().fg(th.line2))
                     .style(Style::default().bg(th.bg2))
                     .padding(Padding::horizontal(1)),
             ),
@@ -1441,15 +1159,12 @@ fn help(f: &mut Frame<'_>, th: &Theme, reg: &wisp_tui_api::Registry, area: Rect,
         // the goto row's letters are the registered views', so it's built here, not kept in the table
         let (k, what) = if *k == super::keys::GOTO { (goto.0.as_str(), goto.1.as_str()) } else { (*k, *what) };
         if last != Some(*w) {
-            sections.push(vec![Line::from(Span::styled(
-                w.title().to_uppercase(),
-                Style::default().fg(th.accent_ink).add_modifier(Modifier::BOLD),
-            ))]);
+            sections.push(vec![Line::from(Span::styled(w.title(), th.dim().add_modifier(Modifier::BOLD)))]);
             last = Some(*w);
         }
         if let Some(sec) = sections.last_mut() {
             sec.push(Line::from(vec![
-                Span::styled(format!("  {k:<24}"), th.text().add_modifier(Modifier::BOLD)),
+                Span::styled(format!("  {k:<26}"), th.text().add_modifier(Modifier::BOLD)),
                 Span::styled(what.to_owned(), Style::default().fg(th.ink2)),
             ]));
         }
@@ -1460,7 +1175,7 @@ fn help(f: &mut Frame<'_>, th: &Theme, reg: &wisp_tui_api::Registry, area: Rect,
     let all = join(&sections);
     let tall = u16::try_from(all.len()).unwrap_or(u16::MAX) + 2 > area.height.saturating_sub(2);
     // wide enough for the goto row, which names every registered view
-    let col_w: u16 = 104;
+    let col_w: u16 = 114;
     if tall && area.width >= col_w * 2 + 4 {
         let half = all.len() / 2;
         let mut n = 0;
@@ -1473,7 +1188,7 @@ fn help(f: &mut Frame<'_>, th: &Theme, reg: &wisp_tui_api::Registry, area: Rect,
         let h = u16::try_from(left.len().max(right.len())).unwrap_or(u16::MAX) + 2;
         let r = centered(area, col_w * 2 + 2, h);
         f.render_widget(Clear, r);
-        let b = frame(th, "Keys · any key closes", true);
+        let b = frame(th, "Keys · any key closes");
         let inner = b.inner(r);
         f.render_widget(b, r);
         let cols = Layout::default()
@@ -1490,7 +1205,7 @@ fn help(f: &mut Frame<'_>, th: &Theme, reg: &wisp_tui_api::Registry, area: Rect,
     let shown = usize::from(r.height.saturating_sub(2));
     let top = usize::from(scroll).min(all.len().saturating_sub(shown));
     let title = if all.len() > shown { "Keys · j k scroll · any other key closes" } else { "Keys · any key closes" };
-    let mut b = frame(th, title, true);
+    let mut b = frame(th, title);
     if top + shown < all.len() {
         b = b.title_bottom(
             Line::from(Span::styled(format!(" ↓ {} more ", all.len() - top - shown), Style::default().fg(th.accent_ink))).right_aligned(),
@@ -1547,7 +1262,7 @@ fn went_in(f: &mut Frame<'_>, app: &App, area: Rect, scroll: u16) {
     } else {
         format!("{} · any key closes", crate::context_text::TITLE)
     };
-    let mut b = frame(th, &title, true);
+    let mut b = frame(th, &title);
     if top + shown < all.len() {
         b = b.title_bottom(
             Line::from(Span::styled(format!(" ↓ {} more ", all.len() - top - shown), Style::default().fg(th.accent_ink))).right_aligned(),
@@ -1582,11 +1297,11 @@ fn palette(f: &mut Frame<'_>, app: &App, p: &super::palette::Palette, area: Rect
             vec![Span::styled(cut(&it.kind, 16), th.dim())],
             w,
         );
-        lines.push(if sel { band(row, w, th.bg2) } else { Line::from(row) });
+        lines.push(if sel { band(row, w, th.sel) } else { Line::from(row) });
     }
     if shown.is_empty() {
         lines.push(Line::from(Span::styled(" No match.", th.dim())));
     }
     f.render_widget(Clear, r);
-    f.render_widget(Paragraph::new(lines).block(frame(th, &p.title, true)), r);
+    f.render_widget(Paragraph::new(lines).block(frame(th, &p.title)), r);
 }

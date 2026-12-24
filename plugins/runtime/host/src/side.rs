@@ -142,6 +142,7 @@ impl Runtime {
         } else {
             run
         };
+        h.before_launch(&crate::sys::ProcSys::probing(self.proc.clone(), self.probes.clone(), false), run).await;
         let launch = h.launch(run)?;
         // the files it asked for (codex's base instructions, grok's prompt file, copilot's usage file) in a folder of
         // its own, and `{tmp}` in its argv and env pointing there, as a turn's launch has them
