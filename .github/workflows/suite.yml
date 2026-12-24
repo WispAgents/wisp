@@ -32,7 +32,8 @@ on:
       timeout:
         description: Minutes the rust job may take (Windows gets at least 90); the other jobs have their own
         type: number
-        default: 45
+        # macOS takes 42 min with a cold cache (clippy, a cold build, the spikes); at 45 it was cut off on 2026-12-24
+        default: 60
 
 permissions:
   contents: read
