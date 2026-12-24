@@ -109,15 +109,40 @@ impl App {
         Some(Part { name, at, keep: of(task, turn, b), path: path.map(str::to_owned), pic })
     }
 
-    /// Every picture of the open task's answers, in the order they came.
-    fn gallery(&self) -> Vec<String> {
+    /// Every picture and video there is where you are, in the order they came: what you sent and what answers show, or
+    /// what's in My Stuff.
+    fn gallery(&self) -> Vec<Seen> {
+        let mut out: Vec<Seen> = Vec::new();
+        let mut add = |x: Seen| {
+            if !out.iter().any(|y| y.key() == x.key()) {
+                out.push(x);
+            }
+        };
+        if self.page == crate::state::Page::Stuff {
+            for it in self.got("stuff").as_array().into_iter().flatten() {
+                match s(it, "kind") {
+                    "image" => add(Seen::Pic(crate::stuff::file_of(it))),
+                    "video" => add(Seen::Film(self.link.address(&crate::stuff::file_of(it)), s(it, "title").to_owned())),
+                    _ => {}
+                }
+            }
+            return out;
+        }
         let id = self.draft_key();
-        let all = self.turns.iter().flat_map(|t| &t.blocks).filter(|b| s(b, "type") == "image");
-        let mut out: Vec<String> = Vec::new();
-        for b in all {
-            let k = file_of(id, s(b, "path"));
-            if !out.contains(&k) {
-                out.push(k);
+        for t in &self.turns {
+            for a in t.sent.iter().filter(|a| s(a, "mime").starts_with("image/")) {
+                add(Seen::Pic(format!("/api/uploads/{}", s(a, "id"))));
+            }
+            for b in &t.blocks {
+                match s(b, "type") {
+                    "image" => add(Seen::Pic(file_of(id, s(b, "path")))),
+                    "video" if !s(b, "path").is_empty() => {
+                        let name = [s(b, "caption"), s(b, "source"), s(b, "path")].into_iter().find(|x| !x.is_empty()).unwrap_or_default();
+                        let name = if s(b, "caption").is_empty() { name.rsplit('/').next().unwrap_or(name) } else { name };
+                        add(Seen::Film(self.on(id).address(&file_of(id, s(b, "path"))), name.to_owned()));
+                    }
+                    _ => {}
+                }
             }
         }
         out
@@ -126,16 +151,40 @@ impl App {
     /// Where the open one is among them: its place and how many there are.
     #[must_use]
     pub fn zoomed(&self) -> Option<(usize, usize)> {
-        let (key, all) = (self.zoom.as_ref()?, self.gallery());
-        Some((all.iter().position(|k| k == key)?, all.len())).filter(|x| x.1 > 1)
+        let open = self.zoom.as_deref().or_else(|| self.watching.as_ref().map(|w| w.0.as_str()))?;
+        let all = self.gallery();
+        Some((all.iter().position(|k| k.key() == open)?, all.len())).filter(|x| x.1 > 1)
     }
 
+    /// The one after it or before it, picture or video; from the last it goes round to the first.
     pub fn next_pic(&mut self, by: isize) {
         let Some((at, _)) = self.zoomed() else { return };
-        let all = self.gallery();
-        let to = all[(at.cast_signed() + by).rem_euclid(all.len().cast_signed()).cast_unsigned()].clone();
-        self.want_pic(&to);
-        self.zoom = Some(to);
+        let mut all = self.gallery();
+        let to = all.swap_remove((at.cast_signed() + by).rem_euclid(all.len().cast_signed()).cast_unsigned());
+        self.end_watching();
+        self.zoom = None;
+        match to {
+            Seen::Pic(key) => {
+                self.want_pic(&key);
+                self.zoom = Some(key);
+            }
+            Seen::Film(url, name) => self.watch_film(&url, &name),
+        }
+    }
+}
+
+/// Something that opens over the page.
+enum Seen {
+    Pic(String),
+    /// where it plays from, and its name
+    Film(String, String),
+}
+
+impl Seen {
+    fn key(&self) -> &str {
+        match self {
+            Self::Pic(k) | Self::Film(k, _) => k,
+        }
     }
 }
 
@@ -143,6 +192,32 @@ impl App {
 mod tests {
     use super::{hash, of};
     use serde_json::json;
+    use wisp_protocol::Row;
+
+    use crate::link::{Link, News};
+    use crate::state::{App, Page};
+
+    #[test]
+    fn an_open_picture_goes_on_to_the_next_picture_or_video() {
+        let mut a = App::with(Link::offline());
+        let row = |e: &str, id: &str, v: serde_json::Value| Row { e: e.to_owned(), id: id.to_owned(), v };
+        let t = json!({ "id": "t", "state": "review", "created_at": 1, "updated_at": 2 });
+        let sent = json!([{ "id": "up", "name": "me.png", "mime": "image/png" }, { "id": "doc", "name": "a.txt", "mime": "text/plain" }]);
+        let blocks = json!([{ "type": "video", "path": "/tmp/a.mp4", "caption": "The film" }, { "type": "image", "path": "/tmp/b.png" }]);
+        let turn = json!({ "id": "u", "idx": 0, "session_id": "t", "status": "done", "prompt": "Look", "answer": "",
+            "body": { "attachments": sent }, "attachments": sent, "presentation": { "blocks": blocks } });
+        a.hear(vec![News::Snapshot("list".to_owned(), vec![row("session", "t", t.clone())])]);
+        a.go(Page::Task("t".to_owned()));
+        a.hear(vec![News::Snapshot("session:t".to_owned(), vec![row("session", "t", t), row("turn", "u", turn)])]);
+        a.zoom = Some("/api/uploads/up".to_owned());
+        assert_eq!(a.zoomed(), Some((0, 3)));
+        a.next_pic(1);
+        assert_eq!((a.zoom.as_deref(), a.watching.as_ref().map(|w| w.1.as_str())), (None, Some("The film")));
+        a.next_pic(1);
+        assert!(a.watching.is_none() && a.zoom.as_deref().is_some_and(|z| z.contains("b.png")));
+        a.next_pic(1);
+        assert_eq!(a.zoomed(), Some((0, 3)), "round to the first");
+    }
 
     #[test]
     fn a_thing_is_kept_under_the_name_every_app_gives_it() {

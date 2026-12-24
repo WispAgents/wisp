@@ -1,11 +1,12 @@
-//! The Activity panel: a task at a glance, in a slim list beside its conversation. Its goal, who helps, what comes
-//! next, what it made, its changes, what it left running and where it works. A part with nothing in it isn't there.
+//! The Activity panel: a task at a glance, in a slim list beside its conversation. Where it works, who called
+//! it, its goal, who helps, what comes next, what it made, its changes and what it left running. A part with nothing in it isn't there.
 
 use rune::{El, SurfaceFit, col, el, row, text};
 use serde_json::Value;
 use wisp_view::model::s;
 
 use super::desk::act;
+use super::trees::size;
 use super::{Look, ic, icon_button, work};
 use crate::activity::{Kind, Made, called, made};
 use crate::icons;
@@ -14,8 +15,59 @@ use crate::pics::Pic;
 use crate::state::{App, Page};
 use crate::theme;
 
-/// Slim: the conversation keeps its room.
-pub const WIDE: f32 = 320.0;
+/// Slim: the conversation keeps its room. Yours once you've dragged its edge.
+const WIDE: f32 = 320.0;
+pub const LEAST: f32 = 240.0;
+const MOST: f32 = 560.0;
+/// The least the conversation is left with: with less, it stands over it instead of beside it.
+const TALK: f32 = 340.0;
+
+/// How wide it is when it and the conversation share `room`: it gives way first.
+fn width(app: &App, room: f32) -> f32 {
+    app.panel.list.unwrap_or(WIDE).clamp(LEAST, (room - TALK).clamp(LEAST, MOST))
+}
+
+/// What it takes of the conversation's part (`room`): nothing when it's away or stands over it.
+pub fn takes(app: &App, room: f32) -> f32 {
+    let w = width(app, room);
+    if app.panel.activity && room - w >= TALK { w } else { 0.0 }
+}
+
+/// The conversation with Activity at its side, on the same page: no line, no bar of its own. `room` is all of the page's.
+pub fn beside(app: &App, id: &str, talk: El, room: f32, l: &Look) -> El {
+    let page = row().key("talk").w_full().grow(1.0).min_h(0.0).child(talk);
+    if !app.panel.activity || l.phone {
+        return page;
+    }
+    let room = room - if app.panel.tab.is_some() { super::panel::width(app, room) } else { 0.0 };
+    let w = width(app, room);
+    // nothing shows where its edge is but the pointer: it's part of the page
+    let grip = el().key("list-grip").w(9.0).h_full().absolute(-4.0, 0.0).cursor(rune::Cursor::ResizeColumn).on_drag(
+        move |s: &mut App, d: &mut rune::Drag, _: &mut rune::Tx| {
+            if d.phase == rune::Phase::Down {
+                d.data = w;
+            }
+            s.panel.list = Some((d.data - d.dx).clamp(LEAST, MOST));
+            if d.phase == rune::Phase::Up {
+                s.keep();
+            }
+        },
+    );
+    let list = col().key("activity-side").w(w).h_full().shrink_by(0.0).child(view(app, id, w, l)).child(grip);
+    if takes(app, room) > 0.0 {
+        return page.child(list);
+    }
+    page.child(list.absolute(room - w, 0.0).fill(l.t.bg).shadow(8.0, 28.0, l.t.shade).hit())
+}
+
+/// On a phone it has the page, with its way back.
+pub fn page(app: &App, id: &str, l: &Look) -> El {
+    let top = l.over();
+    let bar = row().w_full().h(52.0 + top).pt(top).pl(20.0).pr(4.0).center_y();
+    let bar = bar.child(text("Activity").font(theme::row_b()).color(l.t.ink).grow(1.0));
+    let bar = bar.child(icon_button("panel-close", &icons::X, "Close Activity", l).on_press(App::toggle_activity));
+    col().key("panel").w_full().h_full().child(bar).child(view(app, id, l.width, l))
+}
 /// The rows of a part before you ask for all of them.
 const FEW: usize = 5;
 /// The pictures in its strip.
@@ -44,6 +96,7 @@ fn line(key: &str, mark: El, name: &str, end: &str, l: &Look) -> El {
         .gap(12.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(mark))
         .child(text(name.to_owned()).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
         .children((!end.is_empty()).then(|| text(end.to_owned()).font(theme::small()).color(l.t.mut_).nowrap().shrink_by(0.0)))
@@ -218,6 +271,28 @@ fn running(app: &App, id: &str, l: &Look) -> Option<El> {
     part("Running", None, few(app, "running", rows, l), l)
 }
 
+/// What it has running takes this much memory, and its folder this much of the disk. Their lines are there while it's
+/// first measured, so nothing moves when it is.
+fn weighs(app: &App, id: &str, l: &Look) -> Vec<El> {
+    let read = &app.uses;
+    if read.task == id && !read.bad.is_empty() {
+        return Vec::new();
+    }
+    let now = read.now.as_ref().filter(|_| read.task == id);
+    let of = |has: f64, all: f64| if all > 0.0 { format!("{} of {}", size(has), size(all)) } else { size(has) };
+    let memory = now.map_or_else(String::new, |u| {
+        if u.count == 0 && u.left.is_empty() { "Nothing runs".to_owned() } else { of(u.memory, u.all_memory) }
+    });
+    let disk = now.map_or_else(String::new, |u| u.folder.map_or_else(|| "Not measured".to_owned(), size));
+    let one = |key: &str, i: &'static rune::Icon, name: &str, says: &str| {
+        way(key, ic(i, 16.0, l.t.mut_), name, says, l).on_press(|s: &mut App| s.show(Some(Tab::Uses)))
+    };
+    vec![
+        one("act-memory", &icons::CHIP, "Memory", &memory).help("What it has running now"),
+        one("act-disk", &icons::DISK, "Disk", &disk).help("Its folder"),
+    ]
+}
+
 fn place(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
     let quiet = |i| ic(i, 16.0, l.t.mut_);
     let mut rows = vec![line("act-pc", quiet(&icons::PC), &app.where_is(id), "", l)];
@@ -248,6 +323,7 @@ fn place(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
         let r = way("act-context", quiet(&icons::GAUGE), &format!("Context {}", crate::ends::pct(p)), &says, l);
         rows.push(r.on_press(|s: &mut App| s.show(Some(Tab::Uses))));
     }
+    rows.extend(weighs(app, id, l));
     part("Where", None, rows, l)
 }
 
@@ -260,15 +336,93 @@ pub fn view(app: &App, id: &str, w: f32, l: &Look) -> El {
     });
     let help: Vec<El> = help.into_iter().chain(few(app, "helpers", work::helper_rows(app, id, l), l)).collect();
     let parts = [
+        place(app, id, t, l),
+        part("Called by", None, work::caller_row(app, t, l).into_iter().collect(), l),
         work::goal_part(app, id, t, l),
         part("Helpers", None, help, l),
         part("Next", None, few(app, "next", super::ways::next_rows(app, id, l), l), l),
         outputs(app, id, w - 40.0, l),
         changes(app, id, t, l),
         running(app, id, l),
-        place(app, id, t, l),
     ];
     col().key("activity").grow(1.0).min_h(0.0).w_full().scroll(rune::ScrollSpec::default()).child(
         col().w_full().px(20.0).pt(4.0).pb(24.0 + if l.phone { l.bottom } else { 0.0 }).gap(20.0).children(parts.into_iter().flatten()),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Env, Runtime};
+    use serde_json::json;
+    use wisp_protocol::Row;
+
+    use crate::link::{Link, News};
+    use crate::panel::Tab;
+    use crate::state::{App, Page};
+
+    fn open(wide: f32) -> Runtime<App> {
+        let mut rt = Runtime::new(App::with(Link::offline()), crate::ui::view, (wide, 800.0), Env::default());
+        rt.frame(0.02);
+        rt.update(|s, _| {
+            let t = json!({ "id": "t", "state": "review", "title": "T", "cwd": "/code/web", "created_at": 1, "updated_at": 2 });
+            s.hear(vec![News::Snapshot("list".to_owned(), vec![Row { e: "session".to_owned(), id: "t".to_owned(), v: t }])]);
+            s.go(Page::Task("t".to_owned()));
+        });
+        rt
+    }
+
+    /// Where something is, across: from and to.
+    fn at(rt: &mut Runtime<App>, key: &str) -> Option<[f32; 2]> {
+        for _ in 0..40 {
+            rt.frame(0.02);
+        }
+        rt.elements().iter().find(|e| e.key.as_deref() == Some(key) && !e.exiting).map(|e| [e.rect[0], e.rect[0] + e.rect[2]])
+    }
+
+    #[test]
+    fn activity_and_the_panel_open_and_close_on_their_own() {
+        let mut rt = open(1500.0);
+        rt.update(|s, _| s.toggle_activity());
+        assert!(at(&mut rt, "activity-side").is_some());
+        rt.update(|s, _| s.toggle_panel());
+        let (list, panel) = (at(&mut rt, "activity-side").expect("still there"), at(&mut rt, "panel").expect("beside it"));
+        assert!(list[1] <= panel[0] + 1.0, "{list:?} then {panel:?}");
+        rt.update(|s, _| s.toggle_activity());
+        assert!(at(&mut rt, "activity-side").is_none() && at(&mut rt, "panel").is_some(), "the panel stays");
+        rt.update(|s, _| {
+            s.toggle_activity();
+            s.toggle_panel();
+        });
+        assert!(at(&mut rt, "activity-side").is_some() && at(&mut rt, "panel").is_none(), "Activity stays");
+        assert_eq!(rt.state.panel.tab, None::<Tab>);
+    }
+
+    #[test]
+    fn it_gives_way_to_the_conversation_and_is_never_lost() {
+        for wide in [1500.0, 1280.0, 1000.0, 820.0] {
+            let mut rt = open(wide);
+            rt.update(|s, _| {
+                s.toggle_activity();
+                s.panel.list = Some(560.0);
+            });
+            let alone = at(&mut rt, "activity-side").expect("there");
+            assert!(alone[1] <= wide + 1.0 && alone[1] - alone[0] >= super::LEAST - 1.0, "{wide}: {alone:?}");
+            rt.update(|s, _| s.toggle_panel());
+            // the panel has the whole page where there's no room for two
+            if let (Some(list), Some(panel)) = (at(&mut rt, "activity-side"), at(&mut rt, "panel")) {
+                assert!(list[1] <= panel[0] + 1.0, "{wide}: {list:?} then {panel:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn on_a_phone_it_has_the_page_and_back_closes_it() {
+        let mut rt = open(390.0);
+        rt.update(|s, _| s.toggle_activity());
+        assert!(at(&mut rt, "panel-close").is_some() && at(&mut rt, "prompt").is_none());
+        rt.update(|s, tx| {
+            s.step_back(tx);
+        });
+        assert!(!rt.state.panel.activity && at(&mut rt, "prompt").is_some());
+    }
 }

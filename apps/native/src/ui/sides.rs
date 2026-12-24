@@ -71,6 +71,7 @@ fn file(app: &App, path: &str, lists: &[Option<&Vec<File>>], stacked: bool, l: &
         .gap(8.0)
         .center_y()
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.up)
         .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
         .child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).shrink().min_w(0.0).truncate())

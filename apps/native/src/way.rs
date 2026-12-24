@@ -35,6 +35,7 @@ impl App {
             || self.panel.file.is_some()
             || self.panel.wide
             || self.panel.tab.is_some()
+            || self.panel.activity && self.narrow.get()
             || self.drawer
             || self.flip.is_some()
             || self.suggest.is_some()

@@ -147,6 +147,7 @@ pub(super) fn spent(app: &App, t: &Value, l: &Look) -> El {
                 .px(8.0)
                 .mx(-8.0)
                 .radius(theme::round(8.0))
+                .my(1.0)
                 .hover_fill(l.t.up)
                 .on_press(move |s: &mut App| s.go(Page::Task(to.clone())))
         }));

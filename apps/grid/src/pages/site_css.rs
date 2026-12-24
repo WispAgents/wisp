@@ -30,7 +30,7 @@ h1.big{font-size:clamp(40px,5.4vw,64px);line-height:1.02;font-weight:700}h1.big 
 .join .btn:hover{border-color:var(--faint);transform:translateY(-1px)}.join .btn svg,.join .btn img{width:19px;height:19px}
 .join .btn.first{background:var(--ink);color:var(--bg);border-color:var(--ink)}.btn{position:relative}.btn .last{position:absolute;right:12px;top:50%;transform:translateY(-50%);padding:2px 7px;border-radius:99px;background:color-mix(in srgb,currentColor 14%,transparent);font:550 11px var(--sans);letter-spacing:0}
 .join .btn+.btn,.join .btn+.ways{margin-top:10px}
-.join .ways{display:grid;grid-template-columns:1fr 1fr;gap:10px}.join .ways .btn{gap:8px;white-space:nowrap}.join .ways .btn+.btn{margin-top:0}
+.join .ways{display:grid;grid-template-columns:1fr 1fr;gap:10px}.join .ways .btn{gap:8px;white-space:nowrap}.join .ways .btn+.btn{margin-top:0}.join .ways .used,.join .ways .used+.btn:last-child{grid-column:1/-1}
 @media (max-width:480px){.join .ways .cw{display:none}}
 .join .fine{margin-top:12px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 14px}.join .fine span{display:inline-flex;align-items:center;gap:5px}.join .fine svg{width:14px;height:14px;color:var(--good)}
 .join .full{margin:0 0 14px;font-size:14.5px;color:var(--ink-2)}.join .full b{color:var(--ink)}.final .join .full{text-align:center}

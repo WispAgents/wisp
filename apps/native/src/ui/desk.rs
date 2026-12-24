@@ -4,7 +4,9 @@ use rune::{El, col, el, row, text, text_input};
 
 use super::{Look, button, words};
 use crate::desk::{Field, Kind, Sheet};
-use crate::state::App;
+use crate::goes::Goes;
+use crate::icons;
+use crate::state::{App, Pop};
 use crate::theme;
 
 /// A thing with a name, what's known about it, and what you can do with it at its end.
@@ -28,6 +30,7 @@ pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El
         .py(8.0)
         .gap(12.0)
         .radius(theme::round(8.0))
+        .my(1.0)
         .hover_fill(l.t.up)
         .children(mark)
         .child(names)
@@ -199,8 +202,8 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         );
     }
     for (i, f) in s.fields.iter().enumerate().filter(|(_, f)| s.asks(f)) {
-        let next = s.fields.iter().skip(i + 1).find(|x| cfg!(phone) && s.asks(x) && !matches!(x.kind, Kind::Switch | Kind::Pick(_)));
-        c = c.child(one(i, f, next.map(|x| format!("f-{}", x.id)), l));
+        let next = s.fields.iter().skip(i + 1).find(|x| cfg!(phone) && s.asks(x) && x.kind.is_typed());
+        c = c.child(one(app, i, f, next.map(|x| format!("f-{}", x.id)), l));
     }
     // under what scrolls, so it's seen from any field
     let says = s.says.as_ref().map(|f| f(app, &s.typed())).filter(|x| !x.is_empty() && s.complaint().is_empty());
@@ -262,7 +265,22 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         .children((!s.complaint().is_empty()).then(|| col().w_full().px(20.0).pt(12.0).child(wrong(s, l).w_full())))
         .children(own.map(|b| row().w_full().px(20.0).pt(12.0).child(b)))
         .children((!low).then(|| foot.px(20.0).pt(12.0).pb(20.0)));
-    super::holds(el().key("sheet-over")).absolute(0.0, 0.0).w_full().h_full().pt(top).pb(l.bottom).center().child(veil()).child(card)
+    super::holds(el().key("sheet-over"))
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .pt(top)
+        .pb(l.bottom)
+        .center()
+        .child(veil())
+        .child(card)
+        .children(list(app, l))
+}
+
+/// The list one of its fields opened, over the form.
+fn list(app: &App, l: &Look) -> Vec<El> {
+    let Some(p) = app.pop.filter(|_| app.field_for().is_some()) else { return Vec::new() };
+    vec![super::scrim(App::close_pop), super::picker::view(app, p, l)]
 }
 
 /// A box over the page with something of its own in it.
@@ -309,8 +327,48 @@ fn at(s: &mut App, i: usize) -> Option<&mut Field> {
     s.sheet.as_mut().and_then(|x| x.fields.get_mut(i))
 }
 
+/// A field that opens one of the prompt box's own lists, saying what it is now.
+fn opens(app: &App, key: &str, f: &Field, l: &Look) -> Option<El> {
+    let now = f.text.text.as_str();
+    let (pop, mark, says) = match &f.kind {
+        Kind::Run(r) => {
+            let p = crate::goes::run_from(now);
+            (Pop::Agent, super::picker::face_of(&p.agent, l), app.run_named(&p, &r.usual))
+        }
+        Kind::Mode(usual) => {
+            let says = if now.is_empty() && !usual.is_empty() { usual.as_str() } else { super::prompt::mode_name(now) };
+            (Pop::Mode, Some((&icons::SHIELD, l.t.mut_)), says.to_owned())
+        }
+        Kind::Place(p) => {
+            let i = if matches!(now, "" | "here") { &icons::PC } else { &icons::CLOUD };
+            (Pop::Place, Some((i, l.t.mut_)), app.spot_said(now, p))
+        }
+        _ => return None,
+    };
+    let (to, heard) = (Goes::Field(f.id.clone()), format!("{}: {says}", f.name));
+    let b = super::settings::shown(&format!("set-{key}"), mark, says, l).label(heard);
+    Some(b.on_press(move |s: &mut App, tx: &mut rune::Tx| s.open_for(to.clone(), pop, tx)))
+}
+
+/// A field's name and what it is on one line.
+fn beside(f: &Field, pick: El, l: &Look) -> El {
+    col()
+        .key(format!("w-{}", f.id))
+        .w_full()
+        .gap(6.0)
+        .child(
+            row()
+                .w_full()
+                .gap(16.0)
+                .center_y()
+                .child(text(f.name.clone()).font(theme::row()).color(l.t.ink).grow(1.0).shrink_by(0.0).nowrap())
+                .child(pick),
+        )
+        .children((!f.hint.is_empty()).then(|| words("hint", f.hint.clone(), theme::small(), l.t.mut_)))
+}
+
 /// `next`: the field Enter goes to on a phone, whose keyboard covers the button.
-fn one(i: usize, f: &Field, next: Option<String>, l: &Look) -> El {
+fn one(app: &App, i: usize, f: &Field, next: Option<String>, l: &Look) -> El {
     let key = format!("f-{}", f.id);
     if f.kind == Kind::Switch {
         return row()
@@ -343,19 +401,10 @@ fn one(i: usize, f: &Field, next: Option<String>, l: &Look) -> El {
         } else {
             super::settings::segments(&key, list, &f.text.text, l, set)
         };
-        return col()
-            .key(format!("w-{}", f.id))
-            .w_full()
-            .gap(6.0)
-            .child(
-                row()
-                    .w_full()
-                    .gap(16.0)
-                    .center_y()
-                    .child(text(f.name.clone()).font(theme::row()).color(l.t.ink).grow(1.0).shrink_by(0.0).nowrap())
-                    .child(pick),
-            )
-            .children((!f.hint.is_empty()).then(|| words("hint", f.hint.clone(), theme::small(), l.t.mut_)));
+        return beside(f, pick, l);
+    }
+    if let Some(opens) = opens(app, &key, f, l) {
+        return beside(f, opens, l);
     }
     let c = col()
         .key(format!("w-{}", f.id))

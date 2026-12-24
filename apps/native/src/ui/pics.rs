@@ -238,21 +238,40 @@ pub fn whole(app: &App, key: &str, l: &Look) -> El {
                 rune::Phase::Up => s.swiped_pic([d.dx, d.dy]),
             })
             // over the picture, which may be under them by now
-            .children(app.zoomed().map(|(at, n)| {
-                let say = format!("{} of {n}", at + 1);
-                let say = text(say).font(theme::row()).color(rune::Color::WHITE);
-                el().key("place")
-                    .px(8.0)
-                    .py(4.0)
-                    .radius(theme::round(8.0))
-                    .fill(behind())
-                    .child(say)
-                    .absolute(16.0, top - side_of(l) / 2.0 - 14.0)
-            }))
+            .children(steps(app, top, l))
             .child(shut(top, l))
         }
         None => c.center().on_press(|s: &mut App| s.zoom = None).child(text("It isn't here").font(theme::row()).color(rune::Color::WHITE)),
     }
+}
+
+/// Which of them the open one is, and the ways to the one before and the one after.
+pub(super) fn steps(app: &App, top: f32, l: &Look) -> Vec<El> {
+    let Some((at, n)) = app.zoomed() else { return Vec::new() };
+    let say = text(format!("{} of {n}", at + 1)).font(theme::row()).color(rune::Color::WHITE);
+    let place = el().key("place").px(8.0).py(4.0).radius(theme::round(8.0)).fill(behind()).child(say);
+    let side = l.tall(40.0);
+    let edge = if l.phone { 8.0 } else { 16.0 };
+    let way = |key: &'static str, name: &'static str, x: f32, turned: f32, by: isize| {
+        el().key(key)
+            .role("button")
+            .label(name)
+            .help(name)
+            .focusable(true)
+            .size(side, side)
+            .center()
+            .radius(side / 2.0)
+            .fill(behind())
+            .hover_fill(rune::Color::srgb(0x5a_5a5a))
+            .child(super::ic(&icons::CHEV, 18.0, rune::Color::WHITE).rotate(turned))
+            .absolute(x, top + (l.height - top - side) / 2.0)
+            .on_press(move |s: &mut App| s.next_pic(by))
+    };
+    vec![
+        place.absolute(16.0, top - side_of(l) / 2.0 - 14.0),
+        way("pic-back", "The one before", edge, std::f32::consts::PI, -1),
+        way("pic-next", "The next one", l.width - side - edge, 0.0, 1),
+    ]
 }
 
 /// Under what's written over a picture, which may be white.
