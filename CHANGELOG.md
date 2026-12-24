@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **How wisp compares, on the site**: [Conductor alternatives](https://trywisp.dev/guides/conductor-alternatives.html), and wisp
+  next to Orca, Paradev, Paseo, T3 Code, cmux, Multica and Claude Code Projects. Each says where the other is the better pick
+  and links to where its facts come from. Their old addresses had been sending readers to the home page.
 - **A plugin can draw almost anything** (ADR-0234). A look can put a gradient that moves, a picture or a shader under New task,
   every page, the sidebar, the prompt box or its button, and words stay readable on all of them. A plugin can have a section on
   New task and set its title, and can write its page, card or section in plain HTML. Nothing moves while you're in another
