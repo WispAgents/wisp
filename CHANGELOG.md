@@ -83,6 +83,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Signing in to wisp Cloud from the sidebar says so when it's done.** The dialog went on waiting until you closed it, though
+  you were signed in. The sidebar also follows your account after you change page.
 - A task that works with no step to show yet says *Thinking*. It said "Reading your message", long after it had read it.
 - **An agent's own terminal shows in the app.** A task started with `/terminal`, and *Go on in a terminal*, opened a black
   page while the agent waited behind it. While it starts, the page says so.

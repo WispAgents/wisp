@@ -118,6 +118,8 @@ impl App {
         let id = s(v, "id").to_owned();
         self.visit = Some(s(v, "verifyUrl").to_owned()).filter(|u| !u.is_empty());
         self.card = Some(super::Card::Grid);
+        // from the sidebar's foot this is any page, and only Settings hears how the sign-in goes
+        self.follow("plugin:wisp.grid-client:cloud", "grid");
         self.read("grid-in", "grid-client.signinStatus", json!({ "id": id }));
     }
 
@@ -359,6 +361,33 @@ fn keys(app: &App, l: &Look) -> El {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
+    use crate::link::{Link, News};
+    use crate::state::{App, Page};
+
+    /// An account signed in to from the sidebar's foot, on a page that isn't Settings: the dialog said "Waiting for you
+    /// there" until it was closed.
+    #[test]
+    fn a_grid_sign_in_hears_its_end_on_any_page() {
+        let mut a = App::with(Link::offline());
+        a.grid_began(&json!({ "id": "f1", "state": "waiting" }));
+        a.read_came("grid-in", Ok(json!({ "id": "f1", "state": "waiting" })));
+        assert!(!a.reads["grid-in"].busy);
+        a.hear(vec![News::Snapshot("plugin:wisp.grid-client:cloud".to_owned(), Vec::new())]);
+        assert!(a.reads["grid-in"].busy, "how it goes is asked again");
+    }
+
+    #[test]
+    fn whose_wisp_it_is_is_heard_after_a_page_change() {
+        let mut a = App::with(Link::offline());
+        a.ask_account();
+        a.read_came("grid", Ok(json!({ "signedIn": false })));
+        a.go(Page::Crew);
+        a.hear(vec![News::Snapshot("plugin:wisp.grid-client:account".to_owned(), Vec::new())]);
+        assert!(a.reads["grid"].busy);
+    }
+
     #[test]
     fn a_cloud_computer_says_whose_it_is() {
         assert_eq!(super::whose("https://ada.grid.example/", "https://grid.example"), Some("ada"));
