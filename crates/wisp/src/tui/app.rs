@@ -350,7 +350,7 @@ pub struct App {
     pub now: i64,
     /// `$TERM` is dumb: ASCII glyphs only
     pub ascii: bool,
-    /// the frame count (spinners, toasts)
+    /// the frame count (the live line, toasts)
     pub tick: u64,
     /// `g` was pressed: the next key is a goto
     pub goto: bool,

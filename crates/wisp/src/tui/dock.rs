@@ -69,7 +69,7 @@ fn strip(app: &App, w: usize) -> Option<Line<'static>> {
     if let Some((n, stand, words)) = home::pr(&session) {
         let (m, tone) = match stand {
             Stand::Bad => (gl.no(), th.bad),
-            Stand::Runs => (gl.spin(app.tick), th.info),
+            Stand::Runs => (gl.half(), th.info),
             Stand::Ready => (gl.ok(), th.good),
             Stand::Open => (gl.pick("○", "o"), th.muted),
             Stand::Over => (gl.ok(), th.muted),
@@ -178,6 +178,10 @@ fn sends(app: &App, focused: bool) -> Vec<Span<'static>> {
         if !cost.is_empty() {
             out.push(Span::styled(format!("  ${cost}"), th.faint()));
         }
+    }
+    // nothing written while it runs: the box's end stops it, as the app's button does (written in, `s` is a letter)
+    if app.running() && app.screen.is_none() && !app.new_task && app.composer.is_empty() {
+        out.extend([Span::styled(if focused { "  /stop " } else { "  s " }, th.faint()), Span::styled("Stop", th.text())]);
     }
     let send = g(app).pick("↵", "Enter");
     let word = if focused { format!("  {send} send") } else { "  i write".to_owned() };

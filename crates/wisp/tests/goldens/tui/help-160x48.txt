@@ -1,5 +1,5 @@
                      ╭ Keys · j k scroll · any other key closes ──────────────────────────────────────────────────────────────────────────╮
-  New task           │ Everywhere                                                                                                         │   Working   s Stop
+  New task           │ Everywhere                                                                                                         │            Working
   Search             │   Ctrl-K  :                 command palette: tasks, views, commands, settings                                      │
   Home               │   Ctrl-K /                  /task /machine /project: Tab completes, then type to pick a task, computer or project  │▄▄▄▄▄▄
   Crew               │   Alt-1  Alt-9              that task, by its place in the sidebar, while you write too                            │nger
@@ -10,7 +10,7 @@
   ✓ Fix the login    │   Ctrl-C  q                 quit (q outside the composer)                                                          │
                      │                                                                                                                    │
   web                │ Home                                                                                                               │
-  ⠋ Add dark mode    │   j k  ↑ ↓                  move between the tasks it lists                                                        │ the
+  ◐ Add dark mode    │   j k  ↑ ↓                  move between the tasks it lists                                                        │ the
                      │   1-9                       answer the question the cursor is on, or merge its pull request (asks first)           │
                      │   Enter  n  Esc             open the task · start one · go to the tasks (s, e, L and / as there)                   │
                      │                                                                                                                    │▄▄▄▄▄▄

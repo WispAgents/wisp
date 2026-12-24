@@ -1,9 +1,9 @@
-  Add dark mode   api / wisp/dark                             Working   s Stop
+  Add dark mode   api / wisp/dark                                      Working
 
 
     ✓ Read 1 file  ⋯
   Reading the theme tokens first.
-    ⠋ Working · 1 action
+    ◐ Working · 1 action
 
   ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
     Use the system theme by default?
@@ -19,6 +19,6 @@
     ○ goal: judging · round 1
   ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
     Add something for when it finishes this
-    codex gpt-5   This computer   Full auto                          i write
+    codex gpt-5   This computer   Full auto                  s Stop  i write
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
     esc tasks   i write   j k steps   d changes   t thread   ? keys

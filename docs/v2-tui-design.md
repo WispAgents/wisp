@@ -21,7 +21,7 @@ words), never a copy of their screens. It mirrors the GUI (ADR-0024): anything t
 - **Under it:** the keys that work where you are.
 
 ## The conversation (opencode / Claude Code bar)
-- **Live streaming:** text appears as it arrives; tool calls stream as rows with a spinner, then collapse to one
+- **Live streaming:** text appears as it arrives; tool calls stream as rows marked `◐`, then collapse to one
   line (`✓ Edit src/auth.ts +12 −3`), expandable with Enter or a click.
 - **Diffs inline and in the side pane:** syntax-highlighted, side-by-side when wide, unified when narrow; jump
   between hunks, open the file in `$EDITOR`.
@@ -64,7 +64,7 @@ verification (tmux or expect) at desktop terminal sizes, dark and light.
 The app's, in cells. `design/mockups/tui-calm/` has the pick (`a-task`, `a-home`, `narrow`).
 
 - **Colour says how a task stands, and nothing else.** `●` amber asks, `◆` green has a pull request ready to merge, a blue
-  spinner works, `✓` green finished, `✗` red failed, `○` grey waits by itself. Selection, focus, keys and headings are shades of
+  `◐` works, `✓` green finished, `✗` red failed, `○` grey waits by itself. Selection, focus, keys and headings are shades of
   grey. Diffs keep their two colours.
 - **The palette is the native app's** (`plugins/tui/api/src/theme.rs`; a test compares it with `apps/native/src/theme.rs`): `bg`,
   `rail` a shade under it (the sidebar, the side pane), `bg2` a shade over it (the box, a card, what you said), `sel` (the
@@ -77,7 +77,7 @@ The app's, in cells. `design/mockups/tui-calm/` has the pick (`a-task`, `a-home`
 - **Nothing is too faint to read:** every glyph is at 3:1 or better on its own surface, in both themes
   (`no_ghost_text_every_glyph_reads_against_its_background`).
 - **No leftovers:** every line is drawn whole each frame through ratatui's buffer; nothing prints outside `Terminal::draw`.
-- **Glyphs:** `● ◆ ○ ✓ ✗ ■ › ⌄ ⋯ ↳ ▄ ▀` and the braille spinner. No Nerd Font; ASCII when `$TERM` is dumb. 256 and 16 colours are
+- **Glyphs:** `● ◆ ◐ ○ ✓ ✗ ■ › ⌄ ⋯ ↳ ▄ ▀`. No Nerd Font; ASCII when `$TERM` is dumb. 256 and 16 colours are
   mapped by nearest, but for the surfaces: 256 colours give each its own grey, and with 16 the picked row has a `▌`.
 
 **Visual check every round:** render each view to PNG (TestBackend buffer → styled HTML → playwright-core with

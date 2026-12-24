@@ -16,7 +16,7 @@ use crate::theme;
 fn round_mark(v: &str, l: &Look) -> El {
     match v {
         "met" => ic(&icons::CHECK, 16.0, l.t.fin),
-        "" => super::ring(13.0, l),
+        "" => super::at_work(13.0, l),
         _ => ic(&icons::X, 16.0, l.t.bad),
     }
 }
@@ -61,7 +61,7 @@ fn goal_mark(g: &Value, l: &Look) -> El {
     match s(g, "status") {
         "met" => ic(&icons::CHECK, 16.0, l.t.fin),
         "out" | "impossible" => ic(&icons::GOAL, 16.0, l.t.ask),
-        "checking" => super::ring(12.0, l),
+        "checking" => super::at_work(12.0, l),
         _ => ic(&icons::GOAL, 16.0, l.t.mut_),
     }
 }
@@ -322,7 +322,7 @@ pub fn helpers_chip(app: &App, id: &str, named: bool, words: bool, l: &Look) -> 
     let worst = kids.iter().map(|(_, t)| stands(t)).min()?;
     let mark = match worst {
         ASKS => super::mark(l.t.ask),
-        1 => super::ring(12.0, l),
+        1 => super::at_work(12.0, l),
         2 => ic(&icons::X, 14.0, l.t.bad),
         _ => ic(&icons::CREW, 16.0, l.t.mut_),
     };
@@ -434,9 +434,8 @@ pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
             .mt(16.0)
             .gap(8.0)
             .center_y()
-            .child(el().size(16.0, 16.0).center().child(super::ring(12.0, l)))
-            // the agent's own words are in ink: what it does while you wait is quieter
-            .child(text(words).font(theme::row()).color(l.t.mut_).shrink().min_w(0.0).truncate())
+            // the agent's own words are in ink: what it does while you wait is quieter, with a light passing over it
+            .child(super::shine(&words, theme::row(), l))
             .child(text(steps).font(theme::small()).color(l.t.mut_).shrink_by(0.0).nowrap()),
     )
 }

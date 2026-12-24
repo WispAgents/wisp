@@ -91,7 +91,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         },
         |c| {
             let n = |k: &str| c.get(k).and_then(Value::as_i64).unwrap_or(0);
-            row().gap(8.0).center_y().child(super::ring(12.0, l)).child(note(&format!("Removing {} of {}", n("done") + 1, n("total")), l))
+            row().gap(8.0).center_y().child(note(&format!("Removing {} of {}", n("done") + 1, n("total")), l))
         },
     );
     out.push(row().key("sum").w_full().mt(12.0).min_h(32.0).center_y().child(note(&says.join(", "), l).grow(1.0)).child(head));

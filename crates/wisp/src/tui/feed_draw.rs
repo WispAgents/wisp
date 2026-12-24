@@ -17,7 +17,7 @@ use wisp_runtime_api::feed_words::{Mark, Said, SubagentInfo, handoff_records, sa
 use wisp_tui_api::diff;
 
 use super::app::App;
-use super::draw::{G, band, cut, g, tool_line, wrap_all};
+use super::draw::{G, band, cut, g, shine, tool_line, wrap_all};
 use super::model::{OUTPUT_LINES, Transcript, s};
 
 type Out = Vec<(Line<'static>, Option<i64>)>;
@@ -134,7 +134,7 @@ impl Cx<'_> {
     fn mark(&self, m: Mark) -> (String, Style) {
         let (th, gl) = (&self.app.th, &self.gl);
         match m {
-            Mark::Running => (gl.spin(self.app.tick).to_owned(), Style::default().fg(th.info)),
+            Mark::Running => (gl.half().to_owned(), Style::default().fg(th.info)),
             Mark::Done => (gl.ok().to_owned(), th.faint()),
             Mark::Failed => (gl.no().to_owned(), Style::default().fg(th.bad)),
             Mark::Interrupted => (gl.pick("○", "o").to_owned(), th.dim()),
@@ -480,6 +480,7 @@ pub fn turn_feed(app: &App, t: &Transcript, turn: &Value, live: bool, w: usize) 
         }
     }
     if let Some(r) = now {
+        let first = out.len();
         // words being written live, with no call under way: it writes (or thinks), not the last call it ran (QA #6)
         let open_call = r.items.first().and_then(|n| feed.get(*n)).is_some_and(|i| i.kind.is_call() && i.status.open());
         match t.live.as_ref().filter(|b| !open_call && b.turn() == id && !b.ended && b.showing(last_seq)) {
@@ -490,6 +491,12 @@ pub fn turn_feed(app: &App, t: &Transcript, turn: &Value, live: bool, w: usize) 
                 out.push((cx.line(&said, None, false, 0), None));
             }
             None => cx.row(&r, 0, &mut out),
+        }
+        // the one line that moves: its bar and mark stay as they are
+        if let Some((l, _)) = out.get_mut(first) {
+            let at = l.spans.len().min(4);
+            let words = Line::from(l.spans.split_off(at));
+            l.spans.extend(shine(words, app).spans);
         }
     }
     out

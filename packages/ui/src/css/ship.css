@@ -72,7 +72,6 @@
   [data-kit='tone-chip']:hover { background: var(--bg-2); border-color: var(--line-2); }
   [data-kit='tone-chip'][data-pressed] { background: var(--surface); border-color: var(--line-2); color: var(--ink); box-shadow: var(--shadow-1); }
   [data-kit='tone-chip-dot'] { flex: none; width: var(--size-dot); height: var(--size-dot); margin-inline-end: var(--space-1); border-radius: var(--radius-pill); background: var(--k-tone); }
-  [data-kit='tone-chip-dot'][data-live] { animation: kit-pulse 1.6s ease-in-out infinite; }
   [data-kit='tone-chip-label'] { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   [data-kit='tone-chip-suffix'] { flex: none; font-variant-numeric: tabular-nums; }
 
@@ -184,8 +183,5 @@
   @container pane not ((min-width: 860px) and (min-height: 520px)) {
     [data-kit='it-extra'] [data-part~='ship.runs'] { display: none; }
     [data-part~='ship.runDock.narrow'] { display: flex; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    [data-kit='tone-chip-dot'][data-live] { animation: none; }
   }
 }

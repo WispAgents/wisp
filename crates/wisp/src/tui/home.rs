@@ -293,7 +293,7 @@ fn asks(app: &App, id: &str, w: usize) -> Vec<Line<'static>> {
     let on = app.sel.as_deref() == Some(id);
     let bg = if on { th.sel } else { th.bg2 };
     let inner = w.saturating_sub(4);
-    let (m, tone) = super::rail::mark(&gl, th, t, app.tick);
+    let (m, tone) = super::rail::mark(&gl, th, t);
     let merging = app.merging.contains(id);
     let say = if merging { "Merging".to_owned() } else { question(t) };
     let mut said: Vec<Line<'static>> = say.lines().flat_map(|l| wrap(Line::from(Span::styled(l.to_owned(), th.strong())), inner)).collect();
@@ -355,7 +355,7 @@ fn two(app: &App, id: &str, t: &Value, say: &str, w: usize) -> Vec<Line<'static>
     let on = app.sel.as_deref() == Some(id);
     let bar = super::draw::chosen(app).filter(|_| on);
     let room = w - usize::from(bar.is_some()).min(w);
-    let (m, tone) = super::rail::mark(&g(app), th, t, app.tick);
+    let (m, tone) = super::rail::mark(&g(app), th, t);
     let unread = t.get("unread").and_then(Value::as_bool) == Some(true);
     let name = if unread || on || s(t, "state") == "running" { th.strong() } else { th.text() };
     let first = split(

@@ -39,7 +39,11 @@ fn talk() -> Vec<Row> {
             "turn",
             "u1",
             json!({ "id": "u1", "idx": 0, "session_id": OPEN, "status": "done", "prompt": "Make it faster", "started_at": 1, "ended_at": 9000, "body": { "agent": "claude" },
-            "answer": "## It is faster\n\nThe sort ran on every key. Now [`src/list.rs`](src/list.rs) sorts once.\n\n```rust\nlist.sort();\n```" }),
+            "answer": "## It is faster\n\nThe sort ran on every key. Now [`src/list.rs`](src/list.rs) sorts once.\n\n```rust\nlist.sort();\n```",
+            "presentation": { "blocks": [
+                { "type": "actions", "items": [{ "label": "Commit and open a PR", "reply": "Commit this and open a PR" }, { "label": "Start the app", "command": "npm run dev" }] },
+                { "type": "next", "items": ["Always show the numbers, not only while ⌘ is held", { "label": "Ctrl on Windows and Linux", "reply": "Show Ctrl there" }] },
+            ] } }),
         ),
         row("event", "1", json!({ "id": 1, "seq": 1, "t": 2, "kind": "tool", "turn_id": "u1", "session_id": OPEN, "body": step })),
     ]

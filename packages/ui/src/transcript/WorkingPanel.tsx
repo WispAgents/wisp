@@ -29,9 +29,12 @@ export function WorkingPanel(props: WorkingPanelProps): JSX.Element {
   const part = (): PartName => props.part ?? 'ui.working';
   return (
     <div id={props.id} data-kit="working" data-part={part()} data-waiting={flag(props.waiting)} data-inline={flag(props.inline)} role="status" aria-live="polite">
-      <span data-kit="working-orb">
-        <Orb live waiting={props.waiting ?? false} />
-      </span>
+      {/* at work, the light on its words says so (ADR-0236); waiting on you has its mark */}
+      <Show when={props.waiting}>
+        <span data-kit="working-orb">
+          <Orb live waiting />
+        </span>
+      </Show>
       <div data-kit="working-body">
         {/* a Wrap in a one-line box: what doesn't fit after the status drops out of sight whole (audit-B #9) */}
         <div data-kit="working-status" data-layout="wrap" data-part={sub(part(), 'status')}>

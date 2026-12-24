@@ -37,7 +37,7 @@ pub fn view(app: &App, l: &Look) -> El {
     };
     let mut top = row().w_full().min_h(32.0).px(20.0).gap(8.0).center_y();
     if busy {
-        top = top.child(super::ring(13.0, l));
+        top = top.child(super::at_work(13.0, l));
     }
     top = top.child(text(said.to_owned()).key("said").font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0));
     let url = s(w, "url").to_owned();

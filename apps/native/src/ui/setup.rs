@@ -104,7 +104,7 @@ pub fn plan(app: &App, l: &Look) -> El {
     let say = if n == 1 { "Use it".to_owned() } else { format!("Use these {n}") };
     let mut foot = row().w_full().gap(8.0).center_y().child(el().grow(1.0));
     if p.busy {
-        foot = foot.child(super::ring(13.0, l));
+        foot = foot.child(text("Setting it up").font(theme::row()).color(l.t.mut_));
     }
     foot = foot.child(button("plan-no", "Close", false, l).on_press(|s: &mut App| (s.card, s.setup.plan) = (None, None)));
     if n > 0 && p.problems.is_empty() {

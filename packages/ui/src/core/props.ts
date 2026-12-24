@@ -43,7 +43,7 @@ export interface WithChildren {
 
 /** Accessible name and description, for components whose text isn't their name. */
 export interface Labelled {
-  readonly 'aria-label'?: string;
+  readonly 'aria-label'?: string | undefined;
   readonly 'aria-labelledby'?: string;
   readonly 'aria-describedby'?: string;
 }

@@ -1,5 +1,5 @@
 
-  New task                       n    Add dark mode   api / wisp/dark                 Working   s Stop   Changes                               p next   d close
+  New task                       n    Add dark mode   api / wisp/dark                          Working   Changes                               p next   d close
   Search                        ^K
   Home                          go                                       ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄   src/auth.ts  +1 −1
   Crew                          gc                                         Make sessions last longer       import { session } from './session';
@@ -10,7 +10,7 @@
   ✓ Fix the login              12m    ▌ ✓ Sessions last an hour
                                       ▌ ttl 60 → 3600
   web
-  ⠋ Add dark mode               2m    The session cookie now lives for an hour instead of a minute,
+  ◐ Add dark mode               2m    The session cookie now lives for an hour instead of a minute,
                                       and the refresh path reads the same constant, so the two can't
                                       drift again.
 
@@ -20,7 +20,7 @@
 
                                         ✓ Read 1 file  ⋯
                                       Reading the theme tokens first.
-                                        ⠋ Working · 1 action
+                                        ◐ Working · 1 action
 
                                       ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
                                         Use the system theme by default?
@@ -43,6 +43,6 @@
                                       ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
                                         Add something for when it finishes this
 
-  Settled ›                      1      codex gpt-5   This computer   Full auto              i write
+  Settled ›                      1      codex gpt-5   This computer   Full auto      s Stop  i write
   Archived ›                     1    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
                                         j k move   ↵ open   n new   / find   go home   ? keys

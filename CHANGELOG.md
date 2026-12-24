@@ -21,6 +21,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Nothing spins any more.** A task or a step at work has a still, half-full blue dot, and only the line that says what the
+  agent does now moves: a light passes over its words. Short waits say what they wait for, and a pressed button on the web page
+  keeps its words, dimmed. The same in the app, on the phone, in the browser and in `wisp tui` (ADR-0236).
+- **What an answer suggests next is easier to read and press.** The next step is one solid button, other steps are quiet
+  buttons beside it, and further ideas are plain sentences under them. One that runs a command says which on the button. They
+  were rows that all looked alike, in the app, the browser and on phones; `wisp tui` and the CLI set the first step apart too.
+- **Stop is the follow-up box's own button.** While a task works and you've written nothing, the round Send button is Stop, on
+  computers as it was on phones, and the header no longer has one. Write something and it's Send again; *Stop* stays in the
+  task's ⋯ menu and in Search. In `wisp tui` the hint moved from the header to the box too (`s`, or `/stop` while you write).
 - **wisp for Chrome looks like the app** (ADR-0235). The popup, the box beside what you point at and the card in the corner have
   its colours, icons and words, in light and dark, with the same pickers for the agent and its model, for Plan, Edits or Full
   auto, and for the project. Picks show their screenshot, and are numbered on the page when there are several. The popup says
@@ -82,6 +91,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **A picture is never drawn stretched.** One whose shape wasn't known yet filled a guessed place for a moment, then shrank to
   its own size. It is drawn once its shape is known, and always in it.
+- **Signing in to wisp Cloud from the sidebar says so when it's done.** The dialog went on waiting until you closed it, though
+  you were signed in. The sidebar also follows your account after you change page.
 - A task that works with no step to show yet says *Thinking*. It said "Reading your message", long after it had read it.
 - **An agent's own terminal shows in the app.** A task started with `/terminal`, and *Go on in a terminal*, opened a black
   page while the agent waited behind it. While it starts, the page says so.

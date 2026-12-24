@@ -8,9 +8,9 @@ Next
   2. Add it to /reset-password
 ── 80 colour
 ␛[1mNext␛[0m
-  ␛[1m1.␛[0m Make the limit configurable
-  ␛[1m2.␛[0m Add it to /reset-password
+  ␛[1m1.␛[0m ␛[2mMake the limit configurable␛[0m
+  ␛[1m2.␛[0m ␛[2mAdd it to /reset-password␛[0m
 ── 40 colour
 ␛[1mNext␛[0m
-  ␛[1m1.␛[0m Make the limit configurable
-  ␛[1m2.␛[0m Add it to /reset-password
+  ␛[1m1.␛[0m ␛[2mMake the limit configurable␛[0m
+  ␛[1m2.␛[0m ␛[2mAdd it to /reset-password␛[0m

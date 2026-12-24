@@ -394,14 +394,6 @@ test('a_touch_long_press_on_an_answer_opens_its_menu', async () => {
   expect(hits).toEqual(['fork']);
 });
 
-// R3-02: a Working row's live dot and a PR chip's pulsed every frame: the emulator composited the page 60 times a second
-// (~540 CPU ticks per 10 s against ~85 still). On a phone they pulse in steps (~120).
-for (const look of ['android', 'ios'] as const) {
-  test(`on_${look}_live_dots_pulse_in_steps_not_every_frame`, () => {
-    expect(sheet(look)).toContain(`[data-live][data-kit$='dot'] { animation-timing-function: steps(5, jump-none); }`);
-  });
-}
-
 // R3-11: once a follow-up was sent, the older answer's row (its ⋯ alone, the icons folded in) sat on a line of its own.
 for (const look of ['android', 'ios'] as const) {
   test(`on_${look}_an_older_answers_dots_end_the_line_of_what_it_took`, () => {

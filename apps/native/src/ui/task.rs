@@ -251,9 +251,8 @@ pub fn beside(app: &App, l: &Look) -> El {
     let w = super::panel::width(app, l.width - l.side);
     // inside the panel the room is the panel's
     let look = Look { width: w + l.side, trail: 0.0, col: COLUMN, ..*l };
-    let now = b.turns.last().filter(|_| b.t.running().is_some()).map(|_| {
-        row().gap(8.0).center_y().px(4.0).child(super::ring(12.0, l)).child(text("Working on it").font(theme::row()).color(l.t.mut_))
-    });
+    let now =
+        b.turns.last().filter(|_| b.t.running().is_some()).map(|_| row().px(4.0).child(super::shine("Working on it", theme::row(), l)));
     col()
         .key("beside")
         .grow(1.0)
@@ -277,7 +276,7 @@ pub fn tight(app: &App, l: &Look) -> bool {
 
 /// What you can do with the task, at the end of its header.
 fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
-    // one that waits for a secret runs all the same
+    // one that waits for a secret runs all the same. Its Stop is the prompt box's button
     let working = s(t, "state") == "running" || app.wants.contains_key(id);
     let idv = id.to_owned();
     let mut acts: Vec<El> = Vec::new();
@@ -312,9 +311,7 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
             );
         }
         acts.push(icon_button("settle", &icons::SETTLED, "Settle", l).on_press(move |s: &mut App| s.settle(&idv)));
-    } else if working {
-        acts.push(button("stop", "Stop", false, l).on_press(move |s: &mut App| s.ask_stop(&idv)));
-    } else if let Some(name) = can_ship(t) {
+    } else if let Some(name) = can_ship(t).filter(|_| !working) {
         // Review has a next step of its own at its foot
         acts.push(button("ship-it", &name, app.panel.tab != Some(crate::panel::Tab::Review), l).on_press(App::ship_sheet));
     }
@@ -329,7 +326,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
         c = c.child(match app.away(id) {
             Some((name, true)) => {
                 let say = text(format!("Waking {name}")).font(theme::body()).color(l.t.mut_);
-                row().key("waking").gap(8.0).center_y().child(super::ring(13.0, l)).child(say)
+                row().key("waking").gap(8.0).center_y().child(say)
             }
             Some((name, false)) => {
                 super::words("away", format!("{name} can't be reached. This task shows once it can."), theme::body(), l.t.mut_)
@@ -422,12 +419,7 @@ fn proposals(app: &App, id: &str, l: &Look) -> Vec<El> {
 fn aside(id: &str, x: &Value, l: &Look) -> El {
     let (task, me) = (id.to_owned(), s(x, "id").to_owned());
     let said = match (s(x, "answer"), s(x, "error")) {
-        ("", "") => row()
-            .gap(8.0)
-            .center_y()
-            .mt(8.0)
-            .child(super::ring(12.0, l))
-            .child(text("Asking on the side").font(theme::row()).color(l.t.mut_)),
+        ("", "") => row().gap(8.0).center_y().mt(8.0).child(text("Asking on the side").font(theme::row()).color(l.t.mut_)),
         ("", e) => super::words("aside-failed", e, theme::row(), l.t.bad).mt(6.0),
         // the wisp marks a report's state with a sign and a word: here it's only the answer
         (a, _) => prose(&format!("aside-{me}"), &a.replace("✅ **Done** — ", ""), false, l),
@@ -800,7 +792,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
     let call = (r.kind == RowKind::Tool).then(|| reducer.get(r.id)).flatten().filter(|_| opens(reducer, r.id));
     let more = !r.children.is_empty() || w.body.is_some() || call.is_some() || holds;
     let mark = match w.mark {
-        Mark::Running => super::ring(12.0, l),
+        Mark::Running => super::at_work(12.0, l),
         Mark::Done => ic(&icons::CHECK, 14.0, l.t.mut_),
         Mark::Failed | Mark::Warn => ic(&icons::X, 14.0, l.t.bad),
         Mark::Interrupted => ic(&icons::STOP, 14.0, l.t.mut_),

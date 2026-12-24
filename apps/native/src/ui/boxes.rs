@@ -26,7 +26,7 @@ pub fn lines(app: &App, row_h: f32, l: &Look) -> Option<El> {
         let (mark, says) = match s(v, "state") {
             "failed" => (dot(l.t.bad), "Didn't start"),
             "signin" => (dot(l.t.ask), "Sign in"),
-            _ => (el().size(16.0, 16.0).center().child(super::ring(12.0, l)), "Sandbox"),
+            _ => (el().size(16.0, 16.0).center().child(super::at_work(12.0, l)), "Sandbox"),
         };
         let mut r = row()
             .key(format!("start-{id}"))
@@ -135,7 +135,7 @@ fn output(key: &str, words: &str, l: &Look) -> El {
 fn step(name: &str, at: At, l: &Look) -> El {
     let mark = match at {
         At::Done => ic(&icons::CHECK, 16.0, l.t.fin),
-        At::Now => super::ring(13.0, l),
+        At::Now => super::at_work(13.0, l),
         At::Failed => ic(&icons::X, 14.0, l.t.bad),
         At::Next => el().size(7.0, 7.0).radius(3.5).fill(l.t.line),
     };
@@ -155,8 +155,8 @@ fn sign_in(app: &App, l: &Look) -> El {
     let v = app.box_login().cloned().unwrap_or(Value::Null);
     let c = col().key("box-login").w_full().gap(12.0);
     match s(&v, "state") {
-        "waiting" => c.child(row().gap(8.0).center_y().child(super::ring(13.0, l)).child(small("Starting Claude's sign-in", l))),
-        "saving" => c.child(row().gap(8.0).center_y().child(super::ring(13.0, l)).child(small("Signing in", l))),
+        "waiting" => c.child(row().gap(8.0).center_y().child(small("Starting Claude's sign-in", l))),
+        "saving" => c.child(row().gap(8.0).center_y().child(small("Signing in", l))),
         "link" => {
             let url = s(&v, "link").to_owned();
             let none = rune::TextEdit::new("");

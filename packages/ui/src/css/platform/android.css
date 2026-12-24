@@ -409,10 +409,6 @@
   :root[data-platform='android'] [data-kit='list-row'][data-layout='feed'][data-time] { --k-time-w: 2.25rem; }
   /* R3-04: where a fling outruns the rows drawn, the list's spacers show rows to come (a title and a line under it,
      at the planned row height, --k-vl-row) instead of an empty page; drawn by the compositor, no script */
-  /* R3-02: a live dot (a Working row's, a PR chip's) pulses in five steps a way, not every frame: a smooth pulse had the
-     phone composite the page 60 times a second while a task ran (~540 CPU ticks per 10 s on the emulator, ~120 stepped,
-     ~85 still). Off screen and in the background nothing is drawn anyway; reduced motion stills it (motion.css). */
-  :root[data-platform='android'] [data-live][data-kit$='dot'] { animation-timing-function: steps(5, jump-none); }
   :root[data-platform='android'] [data-kit='virtual-list'][data-part~='feed'] > [data-kit='virtual-spacer'] {
     background:
       linear-gradient(var(--surface-c2) 0 0.75rem, transparent 0) 2.875rem 1.25rem / 55% var(--k-vl-row) repeat-y,
@@ -1039,9 +1035,6 @@
   :root[data-platform='android'] [data-kit='icon-button']:disabled { opacity: var(--state-disabled); cursor: not-allowed; }
   :root[data-platform='android'] [data-kit='button'][data-loading]::after,
   :root[data-platform='android'] [data-kit='icon-button'][data-loading]::after { background-size: 0% 0%; }
-  /* the busy mark (the kit's Liquid, ADR-0140) at the icon's size, in the content colour */
-  :root[data-platform='android'] [data-kit='button'] > [data-kit='spinner'],
-  :root[data-platform='android'] [data-kit='icon-button'] > [data-kit='spinner'] { width: var(--size-icon-lg); height: var(--size-icon-lg); }
 
   /* Switch: the M3 switch, 52 × 32. Off: the outline track, a 16 dp handle in outline; on: the primary track, a 24 dp
      handle in on-primary with its check icon; held: 28 dp. The 40 dp state layer rings the handle; 48 dp target. */
@@ -1711,10 +1704,6 @@
   :root[data-platform='android'] [data-kit='turn']:not([data-latest]) [data-kit='trail-bar'] > [data-kit='tb-tools'] { grid-column: 5; grid-row: 1; align-self: center; }
   :root[data-platform='android'] [data-kit='tb-more'] button { min-width: var(--tap-min); min-height: var(--tap-min); color: var(--on-surface-var); }
 
-  /* A report's next steps (Commit and open a PR · Send): each its own tonal card on the page, not an outlined item in
-     an outlined card (boxes in boxes: UI score rounds 1–3) */
-  :root[data-platform='android'] [data-kit='rb-actions'] { padding: var(--space-0); border: 0; background: transparent; }
-  :root[data-platform='android'] [data-kit='rb-act'] { border: 0; border-radius: var(--radius-lg); background: var(--surface-c2); }
 
   /* the harness picker's Android rules load with it: app-picker.css (phone first-screen CSS budget, ADR-0138) */
 

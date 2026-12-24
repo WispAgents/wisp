@@ -1,5 +1,5 @@
 //! The sidebar (ADR-0233), the app's: a darker surface with where you can go, then your tasks under their project, a
-//! line each, and Settled at the bottom. A mark says a task's state (`●` asks, a spinner works, `✓` finished, `✗`
+//! line each, and Settled at the bottom. A mark says a task's state (`●` asks, `◐` works, `✓` finished, `✗`
 //! failed, `○` waits by itself), and it's the only thing with a colour.
 
 use std::collections::BTreeMap;
@@ -36,9 +36,9 @@ const TALL: u16 = 30;
 const WIDE: usize = 60;
 
 /// A task's mark and its tone: what the app's dot says.
-pub fn mark(gl: &G, th: &Theme, t: &Value, tick: u64) -> (&'static str, Color) {
+pub fn mark(gl: &G, th: &Theme, t: &Value) -> (&'static str, Color) {
     match s(t, "state") {
-        "running" | "starting" | "queued" => (gl.spin(tick), th.info),
+        "running" | "starting" | "queued" => (gl.half(), th.info),
         "waiting" | "asking" => (gl.dot(), th.warn),
         "error" => (gl.no(), th.bad),
         // a pull request ready to merge waits for you, though it finished
@@ -210,7 +210,7 @@ fn task(app: &App, id: &str, w: usize, focused: bool) -> Line<'static> {
     let null = Value::Null;
     let t = app.tasks.rows.get(id).unwrap_or(&null);
     let on = app.sel.as_deref() == Some(id) && app.screen.is_none() && !app.new_task;
-    let (m, tone) = mark(&g(app), th, t, app.tick);
+    let (m, tone) = mark(&g(app), th, t);
     let unread = t.get("unread").and_then(Value::as_bool) == Some(true);
     let left = vec![
         Span::styled(format!("{m} "), Style::default().fg(tone)),

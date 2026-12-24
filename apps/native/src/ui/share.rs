@@ -297,9 +297,7 @@ pub fn watched(app: &App, id: &str, l: &Look) -> Option<El> {
 pub fn sent(app: &App, x: &Sent, l: &Look) -> El {
     let c = col().key("sent").w_full().px(16.0).py(12.0).mb(8.0).gap(8.0).radius(theme::round(12.0)).fill(l.t.up).border(1.0, l.t.line);
     if x.busy && x.got.is_none() {
-        return c.child(
-            row().gap(8.0).center_y().child(super::ring(12.0, l)).child(text("Opening the link").font(theme::row()).color(l.t.mut_)),
-        );
+        return c.child(row().gap(8.0).center_y().child(text("Opening the link").font(theme::row()).color(l.t.mut_)));
     }
     if x.locked {
         let field = text_input(&x.key, theme::row())

@@ -325,7 +325,6 @@ fn before(app: &App, l: &Look) -> El {
                     .h(32.0)
                     .gap(8.0)
                     .center_y()
-                    .child(super::ring(12.0, l))
                     .child(
                         text("Starting. The page shows once the app says where it is")
                             .font(theme::row())

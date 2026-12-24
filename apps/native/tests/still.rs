@@ -32,7 +32,9 @@ fn a_still_screen_asks_for_no_frames() {
     let pages = [Page::New, Page::Task("t".to_owned()), Page::Crew, Page::Scheduled, Page::Stuff];
     let mut bad = Vec::new();
     for p in &pages {
-        for (size, other) in [((1280.0, 820.0), "review"), ((390.0, 844.0), "review"), ((390.0, 844.0), "running")] {
+        for (size, other) in
+            [((1280.0, 820.0), "review"), ((1280.0, 820.0), "running"), ((390.0, 844.0), "review"), ((390.0, 844.0), "running")]
+        {
             if !rests(size, p, other) {
                 bad.push(format!("{p:?} at {size:?} beside a {other} task"));
             }
