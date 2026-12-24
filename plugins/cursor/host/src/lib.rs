@@ -215,7 +215,7 @@ impl Harness for CursorHarness {
     fn signed_in(&self, out: &str, _code: Option<i32>) -> Option<bool> {
         said(out)
     }
-    /// A signed-out run: "Error: Authentication required. Please run 'agent login' first, or set CURSOR_API_KEY …".
+    /// A signed-out run: "Error: Authentication required. Please run 'agent login' first, or set `CURSOR_API_KEY` …".
     fn auth_failed(&self, text: &str) -> bool {
         let t = text.to_lowercase();
         text.len() <= 1200 && t.contains("authentication required") && (t.contains("agent login") || t.contains("cursor_api_key"))
