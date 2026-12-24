@@ -11,7 +11,29 @@ use crate::piece::{Node, Piece};
 use crate::state::App;
 use crate::theme;
 
+/// The page it wrote itself, in its place, with what went wrong in it under it. `high`: how tall, or all the room there is.
+pub fn own(p: &Piece, high: Option<f32>, l: &Look) -> El {
+    let page = el().key("piece-page").w_full().role("group").label(p.title.clone()).native_view(&p.web.slot);
+    let page = page.on_layout(|s: &mut App, _: [f32; 4]| {
+        if let Some(w) = &s.waker {
+            w();
+        }
+    });
+    let (c, page) = match high {
+        Some(h) => (col(), page.h(h).shrink_by(0.0)),
+        None => (col().grow(1.0).min_h(0.0), page.grow(1.0).min_h(0.0)),
+    };
+    let c = c.key(format!("piece-{}", p.id)).w_full().gap(8.0).child(page);
+    if p.wrong.is_empty() {
+        return c;
+    }
+    c.child(words("piece-wrong", format!("Something in it stopped: {}", p.wrong), theme::small(), l.t.bad).selectable(true))
+}
+
 pub fn view(app: &App, p: &Piece, l: &Look) -> El {
+    if p.html.is_some() {
+        return own(p, Some(p.tall), l);
+    }
     let c = col().key(format!("piece-{}", p.id)).w_full().pt(4.0).pb(12.0).gap(8.0);
     // its code runs in here, where there's nothing to see
     let c =
@@ -25,6 +47,8 @@ pub fn view(app: &App, p: &Piece, l: &Look) -> El {
     }
     match &p.tree {
         Some(n) => c.child(draw(app, Some(p), n, "0", l)),
+        // a section of New task comes when it's there, as the page's own do
+        None if p.place == "shell.home" => c,
         None => c.child(super::desk::quiet("One moment", l)),
     }
 }

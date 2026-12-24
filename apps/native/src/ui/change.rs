@@ -7,6 +7,7 @@ use wisp_view::model::s;
 
 use super::{Look, button, header, ic, icon_button, words};
 use crate::icons;
+use crate::scene::On;
 use crate::state::App;
 use crate::theme::{self, Theme};
 
@@ -116,7 +117,18 @@ fn small(app: &App, o: &Value, l: &Look) -> El {
     let ui = |place: &str| o.get("ui").and_then(Value::as_array).into_iter().flatten().filter(|u| s(u, "place") == place).count();
     let list = (0..places + ui("shell.side")).map(|n| line([44.0, 36.0, 30.0, 52.0, 40.0][n % 5], false, &t));
     let tasks = (0..3).map(|n| line([56.0, 48.0, 60.0][n], n == 0, &t));
-    let side = col().w(112.0).h_full().px(6.0).py(8.0).fill(t.side).children(list).child(el().h(8.0)).children(tasks);
+    // its gradients are there too, New task's under the page that stands for all of them
+    let under = |on: &[On], round: f32| on.iter().find_map(|on| app.scenes.small(&look, *on, &t, round));
+    let side = col()
+        .w(112.0)
+        .h_full()
+        .px(6.0)
+        .py(8.0)
+        .fill(t.side)
+        .children(under(&[On::Side], 0.0))
+        .children(list)
+        .child(el().h(8.0))
+        .children(tasks);
     let mut top = row().w_full().h(16.0).center_y().child(bar(70.0, t.ink)).child(el().grow(1.0));
     for _ in 0..ui("shell.toolbar") {
         top = top.child(el().w(36.0).h(12.0).radius(4.0 * r).fill(t.up));
@@ -131,12 +143,13 @@ fn small(app: &App, o: &Value, l: &Look) -> El {
         .px(12.0)
         .py(8.0)
         .gap(8.0)
+        .children(under(&[On::Home, On::Page], 0.0))
         .child(top)
         .child(row().w_full().justify_end().child(bubble))
         .child(bar(130.0, t.ink))
         .child(bar(96.0, t.mut_))
         .child(el().grow(1.0))
-        .child(field.child(bar(60.0, t.mut_)).child(el().grow(1.0)).child(send));
+        .child(field.children(under(&[On::Box], 8.0 * r)).child(bar(60.0, t.mut_)).child(el().grow(1.0)).child(send));
     row()
         .key("small")
         .role("img")
@@ -150,15 +163,46 @@ fn small(app: &App, o: &Value, l: &Look) -> El {
         .child(page)
 }
 
-/// Said where a plugin's own code would run, on a phone that can't run it.
+/// Said where a plugin's own code would run, where it can't: a phone or a Linux window that has no place for it.
 fn elsewhere(l: &Look) -> El {
-    words("no-code", "This phone can't show it. It's on your computer, and in the browser.", theme::body(), l.t.mut_)
+    words("no-code", ELSEWHERE, theme::body(), l.t.mut_)
+}
+
+const ELSEWHERE: &str = if cfg!(phone) {
+    "This phone can't show it. It's on your computer, and in the browser."
+} else {
+    "This window can't show it. It's in the browser."
+};
+
+/// The sections plugins put on New task, over its lists or under them.
+pub fn sections(app: &App, bottom: bool, l: &Look) -> Option<El> {
+    if !crate::web::APPS {
+        // once, by name, and out of the way
+        let all: Vec<&str> = app.pieces_in("shell.home").map(|u| s(u, "title")).collect();
+        let said = || words("no-code", format!("{}: {ELSEWHERE}", all.join(", ")), theme::small(), l.t.mut_).mt(24.0);
+        return (bottom && !all.is_empty()).then(said);
+    }
+    let mut list = app.pieces.iter().filter(|p| p.place == "shell.home" && p.bottom == bottom).peekable();
+    list.peek()?;
+    let first = app.pieces.iter().find(|p| app.tried_piece(&p.id).is_some()).map(|p| p.id.as_str());
+    let each = list.map(|p| {
+        let c = col().key(format!("of-{}", p.id)).w_full().child(super::piece::view(app, p, l));
+        c.children((first == Some(&p.id)).then(|| only_here(app, &p.id, l)).flatten())
+    });
+    Some(col().key(if bottom { "sections-under" } else { "sections-over" }).w_full().mt(16.0).gap(16.0).children(each))
 }
 
 /// A plugin's page.
 pub fn page(app: &App, id: &str, l: &Look) -> El {
     let title = app.pieces_in("shell.side").find(|u| s(u, "id") == id).map(|u| s(u, "title").to_owned());
-    let inner = match (&title, app.pieces.iter().find(|p| p.id == id)) {
+    let one = app.pieces.iter().find(|p| p.id == id).filter(|_| title.is_some());
+    if let Some(p) = one.filter(|p| p.html.is_some()) {
+        // its own from edge to edge
+        let bar = only_here(app, id, l).map(|b| col().w_full().px(if l.phone { 16.0 } else { 24.0 }).pb(8.0).child(b));
+        let c = col().w_full().h_full().child(header(None, None, Vec::new(), l)).children(bar);
+        return c.child(super::piece::own(p, None, l)).pb(l.bottom);
+    }
+    let inner = match (&title, one) {
         (Some(_), Some(p)) => super::piece::view(app, p, l),
         (Some(_), None) if !crate::web::APPS => elsewhere(l),
         (Some(_), None) => super::desk::quiet("One moment", l),

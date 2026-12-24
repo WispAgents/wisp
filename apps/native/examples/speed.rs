@@ -137,6 +137,33 @@ impl Bench {
         self.say("a working task says something, on Home", 4.0, took);
     }
 
+    /// New task with a gradient that moves under it, by hand: beside the same page without.
+    fn scene(&mut self) {
+        self.rt.window_focus(true);
+        let again = |b: &mut Self| (0..60).map(|_| b.time(|rt| rt.update(|s, _| s.dress()))).collect();
+        let took = again(self);
+        self.say("New task made again", 4.0, took);
+        self.rt.update(|s, _| {
+            let g = json!({ "gradient": "linear", "stops": [["#17203f", 0], ["#111111", 0.5], ["#33182c", 1]], "motion": "drift" });
+            s.change.styles = json!([{ "plugin": "user.a", "look": { "scenes": { "home": g } } }]);
+            s.dress();
+        });
+        let took = again(self);
+        self.say("the same over a moving gradient", 4.0, took);
+        let took = (0..60)
+            .map(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(35));
+                self.time(|_| ())
+            })
+            .collect();
+        self.say("a frame in which only the gradient moved", 2.0, took);
+        self.rt.update(|s, _| {
+            s.change.styles = Value::Null;
+            s.dress();
+        });
+        self.rt.frame(TICK);
+    }
+
     fn task(&mut self) {
         let rows = transcript();
         let t = self.time(|rt| {
@@ -196,6 +223,7 @@ fn main() -> ExitCode {
         let rt = Runtime::new(App::with(Link::offline()), ui::view, size, Env::new(true, scale));
         let mut b = Bench { rt, over: false, room, size };
         b.home();
+        b.scene();
         b.task();
         b.hands();
         over |= b.over;

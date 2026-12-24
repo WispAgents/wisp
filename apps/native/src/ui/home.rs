@@ -32,6 +32,11 @@ pub fn sentence(asking: usize) -> String {
     }
 }
 
+/// The same as a look may say it: what needs you is said as it is.
+fn titled(app: &App, asking: usize) -> String {
+    if asking == 0 && !app.shape.title.is_empty() { app.shape.title.clone() } else { sentence(asking) }
+}
+
 /// Finished, with a pull request nothing stands in the way of: it waits for you, as a question does.
 #[must_use]
 pub fn to_merge(t: &Value) -> Option<Item> {
@@ -106,7 +111,7 @@ pub fn view(app: &App, l: &Look) -> El {
     if app.loaded && app.tasks.rows.is_empty() {
         c = c.child(first(app, l));
     } else if app.loaded {
-        c = c.child(words("line", sentence(ask.len()), theme::title(), l.t.ink));
+        c = c.child(words("line", titled(app, ask.len()), theme::title(), l.t.ink));
         let sub: Vec<String> = [(work.len(), "working"), (wait.len(), "waiting"), (done.len(), "finished"), (stop.len(), "stopped")]
             .iter()
             .filter(|x| x.0 > 0)
@@ -124,6 +129,7 @@ pub fn view(app: &App, l: &Look) -> El {
     if !spare.is_empty() {
         c = c.child(col().key("spare").w_full().mt(16.0).children(spare.iter().map(|x| spares(app, x, l))));
     }
+    c = c.children(super::change::sections(app, false, l));
     if !ask.is_empty() {
         // the ones stuck on an agent that isn't answering are in its card
         let held: Vec<String> = app.outage().map(|o| app.stuck_on(o)).into_iter().flatten().map(|x| x.0).collect();
@@ -142,12 +148,13 @@ pub fn view(app: &App, l: &Look) -> El {
     if !stop.is_empty() {
         c = c.child(over(app, "Stopped", &stop, l));
     }
-    col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column("new", c, l)).child(prompt::view(
-        app,
-        None,
-        Vec::new(),
-        l,
-    ))
+    c = c.children(super::change::sections(app, true, l));
+    let mut page = column("new", c, l);
+    // a wheel over a plugin's own page moves this one from where it is
+    if app.pieces.iter().any(|p| p.html.is_some()) {
+        page = page.on_scroll_offset_state(|s: &mut App, at, _| s.change.down = at.offset[1]);
+    }
+    col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(page).child(prompt::view(app, None, Vec::new(), l))
 }
 
 /// Before the first task: what this is, and a few to begin with.
@@ -169,7 +176,7 @@ fn first(app: &App, l: &Look) -> El {
     col()
         .key("first")
         .w_full()
-        .child(words("line", "What should get done?", theme::title(), l.t.ink))
+        .child(words("line", titled(app, 0), theme::title(), l.t.ink))
         .child(
             words("sub", "Write it below. An agent works on it, and this page says when it needs you.", theme::body(), l.t.mut_)
                 .mt(4.0)
