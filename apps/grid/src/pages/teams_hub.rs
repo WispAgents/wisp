@@ -115,17 +115,14 @@ fn setup(p: &TeamPage) -> String {
     if done == steps.len() {
         return String::new();
     }
-    let mut first = true;
     let rows: String = steps
         .iter()
         .map(|(ok, title, sub, to, act)| {
-            let mark = if *ok { format!(r#"<span class="h-ok y">{CHECK}</span>"#) } else { r#"<span class="h-ok n"></span>"#.to_owned() };
+            let mark = if *ok { format!(r#"<span class="disc y">{CHECK}</span>"#) } else { r#"<span class="disc"></span>"#.to_owned() };
             let go = if *ok || act.is_empty() {
                 String::new()
             } else {
-                let cls = if first { "primary" } else { "ghost line" };
-                first = false;
-                format!(r#"<a class="{cls}" href="{}">{act}</a>"#, to.href(&p.slug))
+                format!(r#"<a class="ghost line" href="{}">{act}</a>"#, to.href(&p.slug))
             };
             format!(r#"<div class="r"><span class="ic">{mark}</span><div class="tx"><b>{title}</b><small>{sub}</small></div>{go}</div>"#)
         })
@@ -175,7 +172,7 @@ pub(super) fn deploy_table(p: &TeamPage, max: usize) -> String {
 
 pub(super) fn overview(p: &TeamPage) -> String {
     let all = if p.deploys.len() > RECENT {
-        format!(r#"<a href="{}">All {} →</a>"#, Section::Deploys.href(&p.slug), p.deploys.len())
+        format!(r#"<a href="{}">All {}</a>"#, Section::Deploys.href(&p.slug), p.deploys.len())
     } else {
         String::new()
     };
@@ -268,7 +265,7 @@ fn members(p: &TeamPage, hidden: &str) -> String {
         String::new()
     };
     format!(
-        r#"<div class="group"><table class="h-tbl"><thead><tr><th>Person</th><th>Role</th><th></th></tr></thead><tbody>{rows}</tbody></table>{add}</div>"#
+        r#"<div class="group"><table class="h-tbl"><thead><tr><th>Person</th><th>Role</th><th aria-label="What you can do"></th></tr></thead><tbody>{rows}</tbody></table>{add}</div>"#
     )
 }
 

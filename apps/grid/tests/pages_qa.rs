@@ -220,7 +220,7 @@ async fn the_pages_keep_what_people_type_and_say_the_right_things() {
     let ada = g.session("ada");
     let home = g.page("/", &ada).await;
     // inputs show what was typed; only the device code is capitals
-    assert!(home.contains(".input.code{font:15px var(--mono);letter-spacing:.08em;text-transform:uppercase}"));
+    assert!(home.contains(".input.code{") && home.contains("letter-spacing:.08em;text-transform:uppercase}"));
     let activate = g.page("/activate", &ada).await;
     assert!(activate.contains(r#"<input class="input code" name="code""#), "{activate}");
     // keys are on Account (docs/ux/2026-11-18-grid.md #6), and Home's links lead there
@@ -239,8 +239,8 @@ async fn the_pages_keep_what_people_type_and_say_the_right_things() {
         ),
         "{activate}"
     );
-    // one Grid badge everywhere: the landing's look
-    assert!(home.contains(r#"<span class="chipx">Grid</span>"#) && home.contains("background:var(--accent-soft)"), "{home}");
+    // the grid's name beside the mark, the same everywhere
+    assert!(home.contains(r#"<span class="chipx">Grid</span>"#), "{home}");
     g.done();
 }
 

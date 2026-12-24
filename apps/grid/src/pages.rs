@@ -1,8 +1,7 @@
-//! The grid's own pages, ported from v1 `grid/pages.js` look for look. Signed out, it's the site
-//! (trywisp.dev's paper, ink and one blue): what a grid gives you, the real app, and the way in.
-//! Signed in, it's the app (wisp's own tokens and rows): your cloud computer, where to use it, your
-//! devices and sign-ins. Server-rendered, no build: every form posts with a CSRF token, images come
-//! from `apps/grid/assets` (served at `/_grid/a/<name>`).
+//! The grid's own pages, in the native app's look (`css.rs`, one stylesheet for all of them; ADR-0226).
+//! Signed out, the way in and what a grid gives you. Signed in, your cloud computer, where to use it,
+//! your devices and sign-ins. Server-rendered, no build: every form posts with a CSRF token, images
+//! come from `apps/grid/assets` (served at `/_grid/a/<name>`).
 //!
 //! Every page is a pure function, plain data in and an HTML string out: no IO and no clock (a page
 //! that says "5 min ago" is handed `now_ms`). Every interpolated value goes through [`esc`], which is
@@ -11,7 +10,7 @@
 #![allow(clippy::format_collect, clippy::format_push_string)]
 
 mod account;
-mod app_css;
+mod css;
 mod device;
 mod home;
 mod hub;
@@ -25,7 +24,6 @@ mod scripts;
 mod share;
 mod signin;
 mod site;
-mod site_css;
 mod teams;
 mod teams_admin;
 mod teams_hub;
