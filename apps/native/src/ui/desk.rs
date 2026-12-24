@@ -280,7 +280,7 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
 /// The list one of its fields opened, over the form.
 fn list(app: &App, l: &Look) -> Vec<El> {
     let Some(p) = app.pop.filter(|_| app.field_for().is_some()) else { return Vec::new() };
-    vec![super::scrim(App::close_pop), super::picker::view(app, p, l)]
+    vec![super::scrim(App::close_pop), super::picker::view(app, p, None, l)]
 }
 
 /// A box over the page with something of its own in it.

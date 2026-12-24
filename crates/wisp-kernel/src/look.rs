@@ -1,8 +1,8 @@
 //! `contributes.look` (ADR-0230): how the app looks while a plugin is on: colours, the letters, how tall rows are, how
-//! round corners are, what is drawn behind its words ([`crate::scene`]), and which places the sidebar shows and in what order. It is values
-//! only, checked here, so it needs no trust (but for a scene's shader): it runs nothing, reads nothing and fetches
-//! nothing. What it can't do is make the app unusable: words that can't be read on what's under them are refused, and
-//! only places that are also found in Search can be hidden.
+//! round corners are, the prompt box ([`crate::look_box`]), what is drawn behind its words ([`crate::scene`]), and which
+//! places the sidebar shows and in what order. It is values only, checked here, so it needs no trust (but for a scene's
+//! shader): it runs nothing, reads nothing and fetches nothing. What it can't do is make the app unusable: words that
+//! can't be read on what's under them are refused, and only places that are also found in Search can be hidden.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use serde_json::{Map, Value};
 
 /// What a look may set.
-pub const KEYS: [&str; 9] = ["light", "dark", "scenes", "title", "font", "rows", "corners", "hide", "order"];
+pub const KEYS: [&str; 10] = ["light", "dark", "scenes", "title", "font", "rows", "corners", "box", "hide", "order"];
 /// The colours it may set, for light and for dark.
 pub const COLOURS: [&str; 13] =
     ["background", "sidebar", "raised", "hover", "line", "text", "quiet", "accent", "onAccent", "working", "good", "bad", "waiting"];
@@ -127,8 +127,14 @@ fn mixed(look: &Value, side: &str) -> Colours {
 }
 
 /// One line of words, as the top of a page holds it.
-fn title_ok(v: &Value) -> bool {
-    v.as_str().is_some_and(|t| !t.trim().is_empty() && t.chars().count() <= TITLE && !t.chars().any(|c| c.is_control() || turns(c)))
+pub(crate) fn line_ok(v: &Value, most: usize) -> bool {
+    v.as_str().is_some_and(|t| !t.trim().is_empty() && t.chars().count() <= most && !t.chars().any(|c| c.is_control() || turns(c)))
+}
+
+pub(crate) const FONT: &str = "must be \"system\", \"serif\", \"mono\" or the name of a font";
+
+pub(crate) fn font_ok(v: &Value) -> bool {
+    v.as_str().is_some_and(|s| (1..=60).contains(&s.len()) && s.chars().all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '.')))
 }
 
 /// Letters that aren't seen, or turn the line round: a title says what it looks like.
@@ -146,15 +152,9 @@ pub fn check(v: &Value) -> Vec<(String, String)> {
         match k.as_str() {
             "light" | "dark" => colours(v, k, &mut out),
             "scenes" => crate::scene::check(v, &|side| mixed(&Value::Object(o.clone()), side), &mut out),
-            "title" if !title_ok(v) => out.push((".title".into(), format!("must be one line of 1 to {TITLE} letters"))),
-            "font" => {
-                let ok = v
-                    .as_str()
-                    .is_some_and(|s| (1..=60).contains(&s.len()) && s.chars().all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '.')));
-                if !ok {
-                    out.push((".font".into(), "must be \"system\", \"serif\", \"mono\" or the name of a font".into()));
-                }
-            }
+            "title" if !line_ok(v, TITLE) => out.push((".title".into(), format!("must be one line of 1 to {TITLE} letters"))),
+            "font" if !font_ok(v) => out.push((".font".into(), FONT.into())),
+            "box" => crate::look_box::check(v, &mut out),
             "rows" if v.as_str().is_none_or(|s| !ROWS.contains(&s)) => {
                 out.push((".rows".into(), format!("must be one of {}", ROWS.join(", "))));
             }
@@ -162,7 +162,7 @@ pub fn check(v: &Value) -> Vec<(String, String)> {
                 out.push((".corners".into(), format!("must be a number from 0 (square) to {ROUNDEST}; wisp's own is 8")));
             }
             "hide" | "order" => places(v, k, &mut out),
-            "rows" | "corners" | "title" => {}
+            "rows" | "corners" | "title" | "font" => {}
             _ => out.push((format!(".{k}"), format!("isn't part of a look (it has {})", KEYS.join(", ")))),
         }
     }
@@ -211,6 +211,7 @@ pub fn words(v: &Value) -> Vec<String> {
         Some(n) if n > 8.0 => out.push("Rounder corners".to_owned()),
         _ => {}
     }
+    out.extend(v.get("box").map(crate::look_box::words).unwrap_or_default());
     let hide = list("hide");
     if !hide.is_empty() {
         out.push(format!("Hides {} from the sidebar", hide.join(" and ")));

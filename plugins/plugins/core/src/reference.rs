@@ -117,11 +117,33 @@ fn look_section() -> String {
         COLOURS.iter().filter_map(|k| Some(format!("{k} {}", b.get(*k)?))).collect::<Vec<_>>().join(", ")
     };
     format!(
-        "## Look\n\n`contributes.look` changes how the app looks while the plugin is on. Values only, and every key is optional: say only what changes.\n\n- `light`, `dark`: colours as `#rrggbb`. Give both sides unless the user asked for one. `background` is the page, `sidebar` the list on the left, `raised` cards and the prompt box, `hover` what's under the mouse, `accent` the main button and `onAccent` the words on it, `quiet` second-hand words, `working`, `good`, `bad`, `waiting` a task's state.\n  - wisp's own, light: {}\n  - wisp's own, dark: {}\n  - Words must be readable (4.5:1) on every surface, wisp's own colours included when you set only some: the check says which pair fails.\n- `font`: `system`, `serif`, `mono`, or the name of a font on the user's computer.\n- `rows`: {}.\n- `corners`: 0 to {ROUNDEST} (wisp's own is 8).\n- `hide`: places to leave out of the sidebar ({}). They stay in Search.\n- `order`: the same places, in the order to show them.",
+        "## Look\n\n`contributes.look` changes how the app looks while the plugin is on. Values only, and every key is optional: say only what changes.\n\n- `light`, `dark`: colours as `#rrggbb`. Give both sides unless the user asked for one. `background` is the page, `sidebar` the list on the left, `raised` cards and the prompt box, `hover` what's under the mouse, `accent` the main button and `onAccent` the words on it, `quiet` second-hand words, `working`, `good`, `bad`, `waiting` a task's state.\n  - wisp's own, light: {}\n  - wisp's own, dark: {}\n  - Words must be readable (4.5:1) on every surface, wisp's own colours included when you set only some: the check says which pair fails.\n- `font`: `system`, `serif`, `mono`, or the name of a font on the user's computer.\n- `rows`: {}.\n- `corners`: 0 to {ROUNDEST} (wisp's own is 8).\n- `box`: the prompt box, below.\n- `hide`: places to leave out of the sidebar ({}). They stay in Search.\n- `order`: the same places, in the order to show them.",
         own("light"),
         own("dark"),
         ROWS.map(|r| format!("`{r}`")).join(", "),
         PLACES.join(", ")
+    )
+}
+
+/// `contributes.look.box` and a button in the box (ADR-0237).
+fn box_section() -> String {
+    use wisp_kernel::look_box::{BUTTONS, HINT, LETTERS, LINES, PADDING, PADDINGS, ROUNDEST, SHADOWS, THICKEST, WIDTHS, icons};
+    let one = |l: &[&str]| l.iter().map(|x| format!("`{x}`")).collect::<Vec<_>>().join(", ");
+    format!(
+        "### The prompt box\n\n`look.box` changes every prompt box: New task's, a task's, a member's and the one of a task beside another. Values only, each optional:\n\n- `corners`: 0 to {ROUNDEST} (wisp's own is 16), apart from the look's `corners`.\n- `border`: `{{ \"width\": 0 to {THICKEST}, \"light\": <colour>, \"dark\": <colour> }}`, each colour `#rrggbb` or one of the app's by name (`line`, `accent`, …).\n- `shadow`: {}.\n- `padding`: {}, or {} to {} points (wisp's own is 8).\n- `width`: {} (as wide as answers are; `narrow` is less, `full` is the page's). On a phone it's always the phone's width.\n- `lines`: {} to {}, how tall it is while it's empty. It still grows with what's typed.\n- `letters`: `{{ \"size\": {} to {}, \"font\": <as font above> }}` for what is typed, and nothing else (wisp's own is 15).\n- `hints`: what the empty box says, one line of {HINT} letters at most each: `new` on New task, `follow` on a finished task, `working` while the agent works (it reads a message now), `queue` while it works (a message waits its turn). They say what the box is for, in the user's words or language. When an agent asks something the box keeps wisp's own words.\n\nIts colours are the look's `raised`, `text` and `quiet`; `scenes.box` draws behind it. Example: `\"box\": {{ \"corners\": 0, \"shadow\": \"none\", \"padding\": \"tight\", \"lines\": 1 }}`.\n\n### A button in the prompt box\n\n`\"attachTo\": {{ \"id\": \"shell.box\", \"input\": \"pane\" }}` with an `icon` and a `title`: it stands after the mode, and in the + menu when there's little room. {BUTTONS} per plugin at most, and the app shows 4 in all. `icon` is one of the app's by name ({}) or `{{ \"path\": \"M4 12h16\" }}`, lines on a square of 24. A press opens a card over the box, drawn from the entry's `component` or `html` as anywhere else; with `\"card\": false` it runs the component's code and draws nothing. Its code starts at the press and gets `wisp.on('task', fn)`: `{{ id, title, project, branch, folder }}`, or null when the box starts a new task. Its `wisp` has two more, and only there:\n\n- `wisp.box.insert(text)` → Promise: puts words where the cursor is ({} characters at most). The user sees them, and Undo takes them out. No permission.\n- `wisp.box.read()` → Promise of `{{ text, files }}`: what's typed, and the names of the files with it, never what's in them. Needs the permission `{}`, and the card tells the user so: ask only when the button is about what they wrote.\n\nBoth work only within {} seconds of a press on the button or in its card, once per press (a page in html: once more for each press in it), and are refused otherwise. Nothing sends the message, picks an agent or a mode, or hears what's typed as it's typed: there is no such call, so don't promise it.",
+        one(&SHADOWS),
+        one(&PADDINGS),
+        PADDING.0,
+        PADDING.1,
+        one(&WIDTHS),
+        LINES.0,
+        LINES.1,
+        LETTERS.0,
+        LETTERS.1,
+        icons().iter().map(|i| format!("`{i}`")).collect::<Vec<_>>().join(", "),
+        crate::box_button::LONGEST,
+        crate::box_button::READ,
+        crate::box_button::SOON,
     )
 }
 
@@ -190,13 +212,14 @@ fn examples_section() -> String {
 /// The reference. `commands`: the commands wisp has (the catalogue).
 pub fn reference(commands: &[CommandInfo]) -> String {
     format!(
-        "# Writing a wisp plugin (the untrusted tier)\n\nA plugin is a folder with a `wisp-plugin.json` and what it draws from: a `.js` module, an `.html` page, pictures, a shader. Everything the app takes is on this page: what isn't here does nothing. Whatever the user installs is untrusted until they trust it: its UI is described with kit components or drawn in a closed frame, and every call it makes is checked against its own permissions. Write it in a folder, check it with wisp_plugin_check (pass the manifest and each file's text), then hand it to the user, who tries it and switches it on (a `change` block in a task that changes wisp; else Settings → Plugins, or `wisp plugins install <folder>`).\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
+        "# Writing a wisp plugin (the untrusted tier)\n\nA plugin is a folder with a `wisp-plugin.json` and what it draws from: a `.js` module, an `.html` page, pictures, a shader. Everything the app takes is on this page: what isn't here does nothing. Whatever the user installs is untrusted until they trust it: its UI is described with kit components or drawn in a closed frame, and every call it makes is checked against its own permissions. Write it in a folder, check it with wisp_plugin_check (pass the manifest and each file's text), then hand it to the user, who tries it and switches it on (a `change` block in a task that changes wisp; else Settings → Plugins, or `wisp plugins install <folder>`).\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
         manifest_section(),
         look_section(),
         scenes_section(),
         older_section(),
         kit_section(),
         html_section(),
+        box_section(),
         commands_section(commands),
         examples_section()
     )
@@ -286,6 +309,20 @@ mod tests {
             assert!(r.contains(&names.join(", ")));
         }
         assert!(r.contains("```wgsl") && r.contains("```html"));
+    }
+
+    #[test]
+    fn the_reference_says_everything_the_prompt_box_takes() {
+        use wisp_kernel::look_box::{HINTS, KEYS, icons};
+        let r = reference(&catalogue());
+        let its = r.split("### The prompt box").nth(1).unwrap().split("\n## ").next().unwrap();
+        for k in KEYS.iter().chain(&HINTS).copied().chain(icons().iter().map(String::as_str)) {
+            assert!(its.contains(&format!("`{k}`")), "{k}");
+        }
+        for a in crate::box_button::API {
+            assert!(its.contains(&format!("`wisp.box.{a}(")), "{a}");
+        }
+        assert!(its.contains(&format!("`{}`", crate::box_button::READ)));
     }
 
     #[test]

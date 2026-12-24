@@ -2,8 +2,8 @@
 //! `contributes.ui` entries whose `component` is a `.js` file in its own folder comes back with that file's text: the
 //! app runs it in a Worker inside a sandboxed frame, where it can only send kit descriptors and call wisp as itself.
 //! Only plugins that are on, installed by you (`user.`); only where an untrusted UI may show (a Settings pane, a side
-//! view, a block renderer, a toolbar button, a section on New task); a module is 256 KB at most and never read from
-//! outside its folder. An entry may have a page in plain HTML in the module's place (ADR-0234), drawn in a closed frame.
+//! view, a block renderer, a toolbar button, a section on New task, a button in the prompt box); a module is 256 KB at
+//! most and never read from outside its folder. An entry may have a page in plain HTML in the module's place (ADR-0234), drawn in a closed frame.
 //!
 //! `plugins.file` (ADR-0234) gives the app one file a look is drawn from: a picture or a shader its scenes name, from
 //! what was kept, and nothing else of its folder.
@@ -15,7 +15,7 @@ use wisp_kernel::{Ctx, Result};
 /// The largest module the app runs.
 pub const MAX_MODULE: u64 = 256 * 1024;
 /// Where an untrusted UI may show (ADR-0048 §5): `attachTo.id` of its `contributes.ui` entry.
-pub const PLACES: [&str; 5] = ["shell.settings", "shell.side", "shell.block", "shell.toolbar", "shell.home"];
+pub const PLACES: [&str; 6] = ["shell.settings", "shell.side", "shell.block", "shell.toolbar", "shell.home", "shell.box"];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoteUi {
@@ -35,6 +35,15 @@ pub struct RemoteUi {
     /// how tall its page is, on New task and in a card
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<f64>,
+    /// a button in the prompt box: one of the app's icons by name, or `{path}`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<serde_json::Value>,
+    /// a press runs its code and opens no card
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
+    /// it may read what you've typed, when you press it (`box:read`)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reads: bool,
 }
 
 /// A module's path inside its plugin's folder (`./ui.js#default` → `ui.js`); and the `contributes.ui` entries an
@@ -117,13 +126,21 @@ pub(crate) fn ui(m: &wisp_kernel::Manifest, modules: &[(String, String)]) -> Vec
     let mut out: Vec<RemoteUi> = Vec::new();
     for e in entries(&m.contributes) {
         let Some((_, text)) = modules.iter().find(|x| x.0 == e.path) else { continue };
-        if e.place == "shell.home" && out.iter().filter(|u| u.place == e.place).count() == wisp_plugins_core::check::HOME {
+        let most = match e.place.as_str() {
+            "shell.home" => wisp_plugins_core::check::HOME,
+            "shell.box" => wisp_kernel::look_box::BUTTONS,
+            _ => usize::MAX,
+        };
+        if out.iter().filter(|u| u.place == e.place).count() >= most {
             continue;
         }
         let title = if e.title.is_empty() { m.name.clone().unwrap_or_else(|| m.id.clone()) } else { e.title };
         let (module, html) = if e.html { (String::new(), Some(text.clone())) } else { (text.clone(), None) };
         let height = html.is_some().then(|| e.height.unwrap_or(wisp_plugins_core::page::TALL));
-        out.push(RemoteUi { plugin: m.id.clone(), id: e.id, place: e.place, title, module, html, bottom: e.bottom, height });
+        let reads = e.place == "shell.box" && wisp_plugins_core::box_button::reads(m);
+        let (icon, silent) = (e.icon, e.silent);
+        let (plugin, id, place, bottom) = (m.id.clone(), e.id, e.place, e.bottom);
+        out.push(RemoteUi { plugin, id, place, title, module, html, bottom, height, icon, silent, reads });
     }
     out
 }

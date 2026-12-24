@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **The prompt box can be yours too** (ADR-0237). Ask for square corners, no shadow, one line or six, larger letters, or hints in
+  your language, and every prompt box has them. A plugin can also add its own button beside the agent and the mode: one that puts
+  your checklist in, or counts your words. Reading what you typed is a permission the card says in plain words, and works only
+  just after you press. No plugin can press Send, pick an agent or hear your keys.
 - **A plugin can draw almost anything** (ADR-0234). A look can put a gradient that moves, a picture or a shader under New task,
   every page, the sidebar, the prompt box or its button, and words stay readable on all of them. A plugin can have a section on
   New task and set its title, and can write its page, card or section in plain HTML. Nothing moves while you're in another
@@ -91,6 +95,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **A picture is never drawn stretched.** One whose shape wasn't known yet filled a guessed place for a moment, then shrank to
   its own size. It is drawn once its shape is known, and always in it.
+- **A menu no longer vanishes as it opens beside a second display.** With wisp against the edge between two screens on a Mac, a
+  pull request's ⋯ menu (*Open on GitHub*) was gone at once: macOS moved it off the screen. Every menu is now wide enough to stay
+  (ADR-0238).
 - **Signing in to wisp Cloud from the sidebar says so when it's done.** The dialog went on waiting until you closed it, though
   you were signed in. The sidebar also follows your account after you change page.
 - A task that works with no step to show yet says *Thinking*. It said "Reading your message", long after it had read it.
@@ -121,6 +128,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `grok`, and every Grok task then stopped at once with *Grok's background service does not support --agent yet*. wisp now
   looks at which build it is about to run and starts it the way that build takes. That build can't load wisp's tools for a
   task yet, so Grok asks its questions at the end of its answer there, and connectors aren't available to it.
+- **Search engines follow the old guide addresses to the docs.** The pages at `trywisp.dev/guides/…` and `/integrations.html`
+  that send readers on also told search engines to drop them, so what they had earned may not have reached the docs pages.
 
 ## [1.0.0-alpha.47] - 2026-12-24
 
