@@ -26,14 +26,19 @@ fn sides([w, h]: [u32; 2]) -> [f32; 2] {
 
 /// `size`: what its wisp says of its shape. The place it gets while it loads is the one it has after.
 pub fn view(app: &App, key: &str, name: &str, wide: f32, size: Option<[u32; 2]>, l: &Look) -> El {
-    let known = app.pics.shape(key).or(size).map(sides);
+    let here = match app.pics.get(key) {
+        Some(Pic::Here(i)) => i.intrinsic_size(),
+        _ => None,
+    };
+    let known = app.pics.shape(key).or(size).map(sides).or(here);
     let want = key.to_owned();
     let base = || el().key("pic").role("img").label(name.to_owned()).radius(theme::round(8.0));
     match app.pics.get(key) {
         Some(Pic::Gone(e)) => super::words("pic", e.clone(), theme::small(), l.t.mut_),
         Some(Pic::Here(i)) if i.error().is_some() => super::words("pic", "This picture can't be shown here.", theme::small(), l.t.mut_),
-        Some(Pic::Here(i)) => {
-            let [w, h] = known.or_else(|| i.intrinsic_size()).map_or([wide, wide * GUESS], |x| fitted(x, wide));
+        // drawn once its shape is known: in the guessed place it would be there at another size first
+        Some(Pic::Here(i)) if let Some(shape) = known => {
+            let [w, h] = fitted(shape, wide);
             let zoom = key.to_owned();
             base()
                 .role("button")
@@ -42,7 +47,8 @@ pub fn view(app: &App, key: &str, name: &str, wide: f32, size: Option<[u32; 2]>,
                 .size(w, h)
                 .clip_rounded(10.0)
                 .fill(if i.is_ready() { rune::Color::TRANSPARENT } else { l.t.up })
-                .pixels(i.pixels())
+                // whatever its place turns out to be, it's never stretched to it
+                .pixels_fit(i.pixels(), SurfaceFit::Fit)
                 .on_press(move |s: &mut App| s.zoom = Some(zoom.clone()))
         }
         _ => {
@@ -314,8 +320,8 @@ mod places {
         Row { e: e.to_owned(), id: id.to_owned(), v }
     }
 
-    /// How tall each picture's place is, before any of them is here.
-    fn places(attachments: &Value, blocks: &Value) -> Vec<f32> {
+    /// A task on screen with these in its one turn.
+    fn shown(attachments: &Value, blocks: &Value) -> Runtime<App> {
         let mut rt = Runtime::new(App::with(Link::offline()), crate::ui::view, (1100.0, 1400.0), Env::default());
         rt.frame(0.02);
         let t = json!({ "id": "t", "state": "review", "title": "T", "created_at": 1, "updated_at": 2 });
@@ -329,7 +335,12 @@ mod places {
         for _ in 0..30 {
             rt.frame(0.02);
         }
-        rt.elements().iter().filter(|e| e.role == "img").map(|e| e.rect[3]).collect()
+        rt
+    }
+
+    /// How tall each picture's place is, before any of them is here.
+    fn places(attachments: &Value, blocks: &Value) -> Vec<f32> {
+        shown(attachments, blocks).elements().iter().filter(|e| e.role == "img").map(|e| e.rect[3]).collect()
     }
 
     #[test]
@@ -341,6 +352,37 @@ mod places {
         let pic = |w: u32, h: u32| json!([{ "type": "image", "path": "/tmp/x.png", "size": [w, h] }]);
         assert_eq!(places(&json!([]), &pic(1290, 2796)), [super::TALL]);
         assert_eq!(places(&json!([]), &pic(400, 100)), [100.0]);
+    }
+
+    /// An SVG's first bytes don't say its shape the way a photo's do: it waits for it instead of filling the guess.
+    #[test]
+    fn a_picture_is_never_drawn_in_a_guessed_shape() {
+        let blocks = json!([{ "type": "image", "path": "/tmp/x.svg" }]);
+        let mut rt = shown(&json!([]), &blocks);
+        let svg =
+            br##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="300"><rect width="100" height="300" fill="#f00"/></svg>"##;
+        rt.update(move |s, _| {
+            s.waker = Some(std::sync::Arc::new(|| {}));
+            s.pic_came(&crate::pics::file_of("t", "/tmp/x.svg"), Ok(svg.to_vec()));
+        });
+        let drawn = |rt: &Runtime<App>| {
+            rt.elements()
+                .iter()
+                .find(|e| e.role == "button" && e.label.as_deref().is_some_and(|x| x.starts_with("Show whole")))
+                .map(|e| e.rect)
+        };
+        // decoded on a thread of its own: at every frame until it's there, it's at its shape or not drawn
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let r = loop {
+            rt.update(|_, _| {});
+            rt.frame(0.02);
+            if let Some(r) = drawn(&rt) {
+                break r;
+            }
+            assert!(std::time::Instant::now() < until, "it never came");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        };
+        assert_eq!([r[2], r[3]], [100.0, 300.0]);
     }
 
     #[test]

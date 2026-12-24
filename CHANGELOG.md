@@ -94,6 +94,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A picture is never drawn stretched.** One whose shape wasn't known yet filled a guessed place for a moment, then shrank to
+  its own size. It is drawn once its shape is known, and always in it.
 - **A menu no longer vanishes as it opens beside a second display.** With wisp against the edge between two screens on a Mac, a
   pull request's ⋯ menu (*Open on GitHub*) was gone at once: macOS moved it off the screen. Every menu is now wide enough to stay
   (ADR-0238).
