@@ -4,7 +4,7 @@
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
 import { Show, createMemo, lazy, type JSX } from 'solid-js';
-import { Callout, OverlapNote, ReplyBox, type ReplyCap, type Act, type LauncherTool } from '@wisp/ui';
+import { Callout, OverlapNote, ReplyBox, Stack, type ReplyCap, type Act, type LauncherTool } from '@wisp/ui';
 import { usePlanRing } from './plan-ring.ts';
 import { aheadLabel, startsAt, waitable } from './hold.ts';
 import { modelWords } from './run-words.ts';
@@ -118,9 +118,11 @@ export function TaskDock(props: { readonly p: TaskPage; readonly s: () => Sessio
       <Slot input="shell.task:foot" layout="stack" id={key} session={() => s() as never} />
       <Show when={signInFor()}>
         {(id) => (
-          <Callout part="task.signin" tone="warn" icon="lock">
-            <Slot input="shell.runner:signin" id={id()} layout="stack" />
-          </Callout>
+          <Stack padY="3">
+            <Callout part="task.signin" tone="warn" icon="lock">
+              <Slot input="shell.runner:signin" id={id()} layout="stack" />
+            </Callout>
+          </Stack>
         )}
       </Show>
       <ReplyBox
