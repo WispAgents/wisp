@@ -96,6 +96,14 @@ pub fn forget(st: &State, agent: &str, acc: &str) {
 
 /// Signed in or not, and as whom; kept on the account for the page.
 pub async fn status(ctx: &Ctx, st: &State, h: &dyn Harness, acc: &str) -> Result<LoginStatus, WireError> {
+    let out = ask_status(st, h, acc).await?;
+    keep_status(st, &out).await;
+    let _ = ctx;
+    Ok(out)
+}
+
+/// What the CLI's own status command says, kept nowhere.
+pub(crate) async fn ask_status(st: &State, h: &dyn Harness, acc: &str) -> Result<LoginStatus, WireError> {
     let l = spec(h)?;
     let agent = h.info().id.clone();
     let mut out = LoginStatus { agent: agent.clone(), account: account_key(acc).to_owned(), signed_in: None, email: None, plan: None };
@@ -126,22 +134,27 @@ pub async fn status(ctx: &Ctx, st: &State, h: &dyn Harness, acc: &str) -> Result
         out.email = email;
         out.plan = plan;
     }
-    if out.signed_in.is_some() {
-        let changed = {
-            let mut map = lock(&st.accounts);
-            map.get_mut(&agent).filter(|l| accounts::multi(l)).map(|list| {
-                accounts::identify(list, account_key(acc), out.email.as_deref(), out.plan.as_deref(), out.signed_in);
-            })
-        };
-        // the status is right either way and the pane asks again: a save that failed is logged, not the answer
-        if changed.is_some()
-            && let Err(e) = put_accounts(st, &agent).await
-        {
-            tracing::warn!(%agent, account = account_key(acc), "couldn't save who the account is signed in as: {}", e.message);
-        }
-    }
-    let _ = ctx;
     Ok(out)
+}
+
+/// Kept on the account, when there are several. Saved only when it says something new: a save publishes the rows, which
+/// asks again.
+pub(crate) async fn keep_status(st: &State, s: &LoginStatus) {
+    if s.signed_in.is_none() {
+        return;
+    }
+    let changed = {
+        let mut map = lock(&st.accounts);
+        map.get_mut(&s.agent).filter(|l| accounts::multi(l)).is_some_and(|list| {
+            let had = list.clone();
+            accounts::identify(list, &s.account, s.email.as_deref(), s.plan.as_deref(), s.signed_in);
+            *list != had
+        })
+    };
+    // the status is right either way and the pane asks again: a save that failed is logged, not the answer
+    if changed && let Err(e) = put_accounts(st, &s.agent).await {
+        tracing::warn!(agent = s.agent, account = s.account, "couldn't save who the account is signed in as: {}", e.message);
+    }
 }
 
 /// The login's command line on this OS (see [`argv_for`]).

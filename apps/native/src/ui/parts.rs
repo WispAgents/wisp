@@ -83,7 +83,7 @@ impl App {
             }
             Part::Agents => {
                 self.follow("plugin:wisp.accounts:harnesses", "accounts");
-                self.follow("plugin:wisp.runtime:harnesses", "agents");
+                self.follow(crate::desk::HARNESSES, "agents");
                 self.ask_agents();
                 self.ask_auto();
             }

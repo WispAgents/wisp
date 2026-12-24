@@ -30,6 +30,8 @@ pub const REDACT: Point<dyn Redact> = Point::new("runtime.redact", 1);
 /// (2026-12-24).
 pub trait SignedOut: Send + Sync + 'static {
     fn signed_out(&self, h: std::sync::Arc<dyn crate::Harness>, fresh: bool) -> BoxFuture<'static, bool>;
+    /// A turn on `agent` just failed signed out: what's known about its login no longer stands.
+    fn turn_failed(&self, _agent: &str) {}
 }
 
 /// `runtime.redact@1` (ADR-0190): a line a task's harness wrote (stdout or stderr), before anything in wisp reads it.

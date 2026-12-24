@@ -38,7 +38,7 @@ pub(crate) fn note(st: &State, agent: &str, on: Option<bool>) {
 }
 
 /// Is the default login signed in: the kept answer, else its CLI asked now (once, however many ask).
-pub(crate) async fn ask(ctx: &Ctx, st: &State, h: &dyn Harness, fresh: bool) -> Option<bool> {
+pub(crate) async fn ask(st: &State, h: &dyn Harness, fresh: bool) -> Option<bool> {
     let agent = h.info().id.clone();
     let kept = |after: Option<Instant>| {
         let (on, at) = lock(&st.asked).get(&agent).copied()?;
@@ -54,18 +54,22 @@ pub(crate) async fn ask(ctx: &Ctx, st: &State, h: &dyn Harness, fresh: bool) -> 
     if let Some(on) = kept(Some(came)) {
         return on;
     }
-    let on = crate::signin::status(ctx, st, h, "").await.ok().and_then(|s| s.signed_in);
+    let said = crate::signin::ask_status(st, h, "").await.ok();
+    let on = said.as_ref().and_then(|s| s.signed_in);
     // a sign-in or sign-out from here that ended while the CLI was answering is the newer word
     if let Some(on) = kept(Some(came)) {
         return on;
+    }
+    if let Some(s) = &said {
+        crate::signin::keep_status(st, s).await;
     }
     note(st, &agent, on);
     on
 }
 
-/// A key in wisp's environment signs the CLI in without a login.
+/// A key in wisp's environment (a sandbox's are handed to it, not in the process's own) signs the CLI in without a login.
 fn has_key(keys: &[String]) -> bool {
-    keys.iter().any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()))
+    keys.iter().any(|k| wisp_proc::var(k).is_some_and(|v| !v.is_empty()))
 }
 
 pub(crate) struct Logins {
@@ -74,6 +78,12 @@ pub(crate) struct Logins {
 }
 
 impl SignedOut for Logins {
+    fn turn_failed(&self, agent: &str) {
+        if let Some(st) = self.slot.get() {
+            lock(&st.asked).remove(agent);
+        }
+    }
+
     fn signed_out(&self, h: Arc<dyn Harness>, fresh: bool) -> BoxFuture<'static, bool> {
         let (ctx, st) = (self.ctx.clone(), self.slot.get().cloned());
         Box::pin(async move {
@@ -87,7 +97,7 @@ impl SignedOut for Logins {
             if !matches!(accounts::pick(&list, "", true, now(&ctx)).as_str(), "" | accounts::DEFAULT) {
                 return false;
             }
-            ask(&ctx, &st, h.as_ref(), fresh).await == Some(false)
+            ask(&st, h.as_ref(), fresh).await == Some(false)
         })
     }
 }
@@ -106,5 +116,8 @@ mod tests {
     fn only_a_key_that_says_something_counts() {
         assert!(!has_key(&["WISP_TEST_NO_SUCH_KEY".to_owned()]));
         assert!(has_key(&["WISP_TEST_NO_SUCH_KEY".to_owned(), "PATH".to_owned()]));
+        // a sandbox's keys are handed to its wisp, never in the process's own environment
+        wisp_proc::set_env(vec![("WISP_TEST_HANDED_KEY".to_owned(), "k".to_owned())]);
+        assert!(has_key(&["WISP_TEST_HANDED_KEY".to_owned()]));
     }
 }

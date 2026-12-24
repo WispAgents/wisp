@@ -341,9 +341,9 @@ pub async fn probe(ctx: &Ctx, st: &std::sync::Arc<State>) {
         if h.login().is_none() || h.keys().is_some() {
             continue;
         }
-        let (c, s) = (ctx.clone(), st.clone());
+        let s = st.clone();
         asks.spawn(async move {
-            crate::signed_out::ask(&c, &s, h.as_ref(), false).await;
+            crate::signed_out::ask(&s, h.as_ref(), false).await;
         });
     }
     while asks.join_next().await.is_some() {}

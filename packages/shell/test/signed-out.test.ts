@@ -24,3 +24,10 @@ test('a follow-up moved to a signed-out harness offers its sign-in first, once',
   expect(signInBefore('claude', out, { agent: 'claude', ext: failed })).toBe('');
   expect(signInBefore('claude', out, { agent: 'codex', ext: failed })).toBe('claude');
 });
+
+test("the runtime's settled word stands over a login's own status: a key or another provider runs it", () => {
+  const login = [{ agent: 'codex', account: '', signedIn: false }];
+  expect(signedOutOf([], login, [rt('codex')]).has('codex')).toBe(false);
+  expect(signedOutOf([], login, [rt('codex', false)]).has('codex')).toBe(true);
+  expect(signedOutOf([], login, [{ ...rt('codex'), state: 'checking' }]).has('codex')).toBe(true);
+});
