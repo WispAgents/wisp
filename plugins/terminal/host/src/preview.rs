@@ -278,7 +278,7 @@ pub async fn agent(ctx: &Ctx, call: &wisp_kernel::Call, r: &Arc<Registry>, a: &a
             }
             let nothing = !r.live(TermKind::Run, id) && r.previews.get(id).attached.is_none();
             said(format!(
-                "The user sees a card on this task with Open in Design mode{}. They can point at things on the page; their notes come back to you as the next message.{}",
+                "The user sees your ask on this task with Open{}. They can point at things on the page; their notes come back to you as the next message.{}",
                 if t.path.is_empty() { String::new() } else { format!(" at {}", t.path) },
                 if nothing { " Nothing runs yet: opening it starts the app with the folder's dev command (or call `run`)." } else { "" }
             ))

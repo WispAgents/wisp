@@ -273,7 +273,7 @@ fn more(a: &'static AppOf, c: &Value, on: bool, l: &Look) -> El {
                 row()
                     .key(format!("tell-{k}"))
                     .w_full()
-                    .h(32.0)
+                    .h(l.tall(32.0))
                     .center_y()
                     .child(text(name).font(theme::ROW).color(l.t.ink).grow(1.0))
                     .child(switch(&format!("tell-{}-{k}", a.id), name, has, l).on_press(move |s: &mut App| {

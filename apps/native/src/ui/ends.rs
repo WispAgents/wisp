@@ -42,12 +42,12 @@ pub fn halt(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> Option<El
                 c
             })
         }
-        Halt::Limit { says, until, extra, waiting, others } => {
+        Halt::Limit { says, until, extra, waiting } => {
             // you chose to wait: it goes on by itself then
             let set = app.task(id).into_iter().flat_map(wisp_view::sections::later).find(|x| s(x, "text") == crate::ends::AFTER_LIMIT);
             let at = set.and_then(|x| x.get("at")).and_then(serde_json::Value::as_i64);
             let c = card("halt", &format!("{name} is at its usage limit"), if at.is_some() && last { "" } else { says }, l);
-            Some(if last { c.child(limit(app, id, turn, (at.unwrap_or(*until), *waiting || at.is_some()), others, extra, l)) } else { c })
+            Some(if last { c.child(limit(app, id, turn, (at.unwrap_or(*until), *waiting || at.is_some()), extra, l)) } else { c })
         }
         Halt::Refused { says, agent, vendor } => {
             let c = card("halt", &format!("{name} turned this down"), says, l);
@@ -77,7 +77,7 @@ pub fn halt(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> Option<El
     }
 }
 
-fn limit(app: &App, id: &str, turn: &Turn, (until, waiting): (i64, bool), others: &[(String, String)], extra: &str, l: &Look) -> El {
+fn limit(app: &App, id: &str, turn: &Turn, (until, waiting): (i64, bool), extra: &str, l: &Look) -> El {
     let mut list = Vec::new();
     let at = crate::clock::said(until, now_ms()).replacen("Today", "today", 1).replacen("Tomorrow", "tomorrow", 1);
     if waiting && until > 0 {
@@ -88,15 +88,7 @@ fn limit(app: &App, id: &str, turn: &Turn, (until, waiting): (i64, bool), others
         list.push(button("halt-wait", &format!("Wait until {at}"), true, l).on_press(move |s: &mut App| s.wait_for_reset(&of, until)));
     } else {
         let (of, me) = (id.to_owned(), turn.id.clone());
-        list.push(button("halt-again", "Run it again", true, l).on_press(move |s: &mut App| s.rerun(&of, &me, None)));
-    }
-    for (a, label) in others {
-        let (of, me, a) = (id.to_owned(), turn.id.clone(), a.clone());
-        list.push(
-            button(&format!("halt-on-{a}"), &format!("Use {label}"), false, l)
-                .help("The same words, on your other account")
-                .on_press(move |s: &mut App| s.rerun(&of, &me, Some(&a))),
-        );
+        list.push(button("halt-again", "Run it again", true, l).on_press(move |s: &mut App| s.rerun(&of, &me)));
     }
     if let Some((a, left)) = app.roomiest(&turn.by.agent) {
         let of = id.to_owned();
@@ -182,16 +174,16 @@ fn program(app: &App, id: &str, i: usize, a: &Asks, l: &Look) -> El {
 /// past the plan doesn't wait for the pointer.
 pub fn foot(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
     let e = &turn.ends;
-    let rest = if l.phone { 1.0 } else { 0.0 };
+    let rest = if l.finger { 1.0 } else { 0.0 };
     let small = |key: &str, i: &'static rune::Icon, tip: &str, on: bool| el_button(key, i, tip, on, l);
     let mut r = row().key("foot").w_full().h(28.0).mt(6.0).ml(-8.0).gap(2.0).center_y();
     let mut acts = row().key("foot-do").gap(2.0).center_y().shrink_by(0.0);
-    if !turn.answer.is_empty() {
-        let words = turn.answer.clone();
-        acts = acts.child(
-            small("copy", &icons::COPY, "Copy the answer", false)
-                .on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(words.clone(), "the answer", tx)),
-        );
+    if !turn.answer.is_empty() || !turn.blocks.is_empty() {
+        let (of, me) = (id.to_owned(), turn.id.clone());
+        acts = acts.child(small("copy", &icons::COPY, "Copy the answer", false).on_press(move |s: &mut App, tx: &mut rune::Tx| {
+            let words = s.turns_of(&of).iter().find(|t| t.id == me).map(|t| crate::remarks::whole(&t.answer, &t.blocks));
+            s.copied(words.unwrap_or_default(), "the answer", tx);
+        }));
     }
     // off where the wisp was started with feedback off
     let rates = app.rows_of("telemetry.state").all(|(_, v)| v.get("feedback").and_then(serde_json::Value::as_bool) != Some(false));
@@ -231,7 +223,7 @@ pub fn foot(app: &App, id: &str, turn: &Turn, l: &Look) -> El {
 }
 
 fn el_button(key: &str, i: &'static rune::Icon, tip: &str, on: bool, l: &Look) -> El {
-    let side = if l.phone { 40.0 } else { 28.0 };
+    let side = l.tall(28.0);
     rune::el()
         .key(key.to_owned())
         .role("button")

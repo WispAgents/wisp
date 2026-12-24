@@ -138,6 +138,14 @@ pub fn on(place: &str) -> String {
     if place == "Sandbox" { "in the sandbox".to_owned() } else { format!("on {place}") }
 }
 
+impl crate::App {
+    /// Another computer's wisp says "this computer" of itself: here it goes by its name.
+    #[must_use]
+    pub fn as_there(&self, id: &str, said: String) -> String {
+        if self.machine_of(id).is_some() { said.replace("on this computer", &on(&self.where_is(id))) } else { said }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{plain, step};

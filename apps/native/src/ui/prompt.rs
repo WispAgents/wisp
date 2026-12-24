@@ -45,11 +45,22 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         _ => "Follow up",
     };
     let empty = empty(app);
-    let field = field(app, hint, l);
+    let mut above = over;
+    above.extend(on_way(app, l));
+    if id.is_none() {
+        above.extend(app.sent.as_ref().map(|x| super::share::sent(app, x, l)));
+    }
+    if let Some(id) = id.filter(|_| !l.tight()) {
+        above.extend(super::ways::due(app, id, l));
+        above.extend(super::ways::queue(app, id, l));
+        above.extend(super::ways::cold(app, id, l));
+    }
+    above.extend(super::ways::held(app, l));
+    let field = field(app, hint, !above.is_empty(), l);
     let agent = if agent.is_empty() { "Agent".to_owned() } else { agent };
     let place = match (id, &app.place) {
         (Some(id), _) => app.where_is(id),
-        (_, Place::Here) => "This computer".to_owned(),
+        (_, Place::Here) => app.home_name(),
         (_, Place::Far(m)) => app.place_name(m),
         (_, Place::Sandbox(to)) if to.is_empty() => "A new sandbox".to_owned(),
         (_, Place::Sandbox(to)) => format!("Sandbox on {to}"),
@@ -94,11 +105,12 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
             let i = if to == Place::Here { &icons::PC } else { &icons::CLOUD };
             let name = if app.crosses(id) { format!("Continues on {}", said_inside(&app.name_of(&to))) } else { place };
             // "This computer" is the usual one: with little room its mark says it
-            let named = !l.phone || to != Place::Here;
-            let place = picker("pick-place", (i, t.mut_), name, named, Pop::Place, l);
-            let c = beside_it(app, id, vec![low(place, l).shrink_by(0.0)], l).child(el().grow(1.0));
+            let steering = working && !asked && !app.crosses(id);
+            let long = letters(&name) + 44.0;
+            let place = |named: bool| low(picker("pick-place", (i, t.mut_), name.clone(), named, Pop::Place, l), l).shrink_by(0.0);
+            let c = beside_it(app, id, Some((&place, long)), if steering { 150.0 } else { 0.0 }, l).child(el().grow(1.0));
             // while it works: into what it's doing now, or after it
-            Some(if working && !asked && !app.crosses(id) { c.child(steers(app, id, l)) } else { c })
+            Some(if steering { c.child(steers(app, id, l)) } else { c })
         }
     };
     // on a desktop Stop is in the header: once is enough
@@ -111,35 +123,48 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         }
         _ => go.on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)),
     });
-    let mut dock = dock(l).children(over).children(on_way(app, l));
-    if id.is_none() {
-        dock = dock.children(app.sent.as_ref().map(|x| super::share::sent(app, x, l)));
-    }
-    if let Some(id) = id {
-        dock = dock.children(super::ways::due(app, id, l)).children(super::ways::queue(app, id, l)).children(super::ways::cold(app, id, l));
-    }
-    dock = dock.children(super::ways::held(app, l)).children(at);
+    let dock = dock(l).children(stood(above, l)).children(at.filter(|_| !l.tight()));
     row().key("dock").w_full().justify_center().child(dock.child(inside(app, field, bar, l)))
 }
 
 /// The line over a task's box: where it's done, its pull request and its helpers, each in a word.
-pub fn beside_it(app: &App, id: &str, first: Vec<El>, l: &Look) -> El {
-    let r = row().key("where").w_full().min_w(0.0).pb(4.0).px(if first.is_empty() { 0.0 } else { 8.0 }).gap(4.0).center_y();
-    // the computer, the numbers and Steer or Queue come first: what's left is for how it stands, whole or not at all
-    let left = if l.phone { 0.0 } else { box_room(app, Some(id), l) - 480.0 };
-    let ship = app.task(id).map_or_default(|t| super::work::ship_chip(app, id, t, left, l));
-    r.children(first).children(ship).children(super::work::helpers_chip(app, id, left > 160.0, l))
+///
+/// `place` is the computer, with its name or as its mark, and what it takes with one; `kept` is for what follows the line.
+pub fn beside_it(app: &App, id: &str, place: Option<(&dyn Fn(bool) -> El, f32)>, kept: f32, l: &Look) -> El {
+    let r = row().key("where").w_full().min_w(0.0).pb(4.0).px(if place.is_none() { 0.0 } else { 8.0 }).gap(4.0).center_y();
+    let t = app.task(id);
+    let need = super::work::Room::of(app, id, t, l);
+    let fold = need.fold(box_room(app, Some(id), l) + 12.0 - kept, place.map_or(0.0, |p| p.1));
+    // the numbers and names come first: what's left is for how it stands, whole or not at all
+    let left = fold.left;
+    let ship = t.map_or_default(|t| super::work::ship_chip(app, id, t, left, fold.act, l));
+    let goal = t.and_then(|t| super::work::goal_chip(app, t, fold.goal, left > 40.0, l));
+    r.children(place.map(|p| (p.0)(fold.place))).children(goal).children(ship).children(super::work::helpers_chip(
+        app,
+        id,
+        fold.helpers,
+        left > 160.0,
+        l,
+    ))
+}
+
+/// About what these letters take, as the line's own font has them.
+#[allow(clippy::cast_precision_loss)] // a line of words
+pub fn letters(x: &str) -> f32 {
+    x.chars().count() as f32 * 7.6
 }
 
 /// What you sent, while the wisp takes its time to answer.
 fn on_way(app: &App, l: &Look) -> Vec<El> {
     let late = |x: &&crate::launch::OnWay| x.key == app.draft_key() && crate::state::now_ms() - x.at >= crate::launch::MOMENT;
-    app.past.on_way.iter().filter(late).enumerate().map(|(i, x)| going(i, &x.words, l)).collect()
+    let sends = app.past.on_way.iter().filter(late).map(|x| ("Sending", &x.words));
+    let steers = app.past.steered.iter().filter(|x| x.0 == app.draft_key()).map(|x| ("Not read yet", &x.1));
+    sends.chain(steers).enumerate().map(|(i, (how, words))| going(i, how, words, l)).collect()
 }
 
-fn going(i: usize, said: &str, l: &Look) -> El {
+fn going(i: usize, how: &'static str, said: &str, l: &Look) -> El {
     let line = row().key(format!("on-way-{i}")).w_full().h(40.0).px(16.0).gap(8.0).center_y().child(super::ring(13.0, l));
-    line.child(text("Sending").font(theme::ROW_B).color(l.t.ink).shrink_by(0.0))
+    line.child(text(how).font(theme::ROW_B).color(l.t.ink).shrink_by(0.0))
         .child(text(said.to_owned()).font(theme::ROW).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
 }
 
@@ -169,12 +194,13 @@ fn empty(app: &App) -> bool {
         && (app.starts() || app.extra.goal.as_ref().is_none_or(|g| g.text.trim().is_empty()))
 }
 
-fn field(app: &App, hint: &str, l: &Look) -> Option<El> {
+fn field(app: &App, hint: &str, crowded: bool, l: &Look) -> Option<El> {
     let offer = app.offered_words();
     app.drafts.get(app.draft_key()).map(|d| {
         // an empty box says it whole; past the caret goes what's left of it
         let empty = d.text.is_empty();
-        let hint = offer.as_ref().filter(|_| empty).map_or_else(|| hint.to_owned(), |o| format!("{o}   Tab"));
+        let hint =
+            offer.as_ref().filter(|_| empty).map_or_else(|| hint.to_owned(), |o| if l.finger { o.clone() } else { format!("{o}   Tab") });
         let rest = offer.as_ref().filter(|_| !empty && d.focus == d.text.len()).map(|o| {
             let left: String = o.chars().skip(d.text.chars().count()).collect();
             row()
@@ -187,7 +213,7 @@ fn field(app: &App, hint: &str, l: &Look) -> Option<El> {
         });
         super::tall(
             "prompt-box",
-            200.0,
+            most(crowded, l),
             el().w_full().children(rest).child(
                 text_input(d, theme::BODY)
                     .key("prompt")
@@ -276,7 +302,7 @@ fn steers(app: &App, id: &str, l: &Look) -> El {
             .help(help)
             .checked(on)
             .focusable(true)
-            .h(if l.phone { 40.0 } else { 28.0 })
+            .h(l.tall(28.0))
             .px(8.0)
             .center_y()
             .radius(8.0)
@@ -301,15 +327,50 @@ fn steers(app: &App, id: &str, l: &Look) -> El {
 fn send_button(stop: bool, empty: bool, l: &Look) -> El {
     let t = &l.t;
     let own = t.send.unwrap_or((t.main, t.on_main));
+    let look = el().size(32.0, 32.0).radius(16.0).center().fill(if empty && !stop { t.line } else { own.0 }).child(ic(
+        if stop { &icons::STOP } else { &icons::UP },
+        16.0,
+        if empty && !stop { t.mut_ } else { own.1 },
+    ));
+    // a finger gets more to press than it sees
+    let side = l.tall(32.0);
+    let out = (32.0 - side) / 2.0;
     el().key("send")
         .role("button")
         .label(if stop { "Stop" } else { "Send" })
         .focusable(true)
-        .size(32.0, 32.0)
-        .radius(16.0)
+        .size(side, side)
+        .mx(out)
+        .my(out)
+        .radius(side / 2.0)
         .center()
-        .fill(if empty && !stop { t.line } else { own.0 })
-        .child(ic(if stop { &icons::STOP } else { &icons::UP }, 16.0, if empty && !stop { t.mut_ } else { own.1 }))
+        .child(look)
+}
+
+/// How tall your words get before they scroll: on a phone held sideways, what the keyboard and the bars leave.
+fn most(crowded: bool, l: &Look) -> f32 {
+    // something stands over the box, a card or what waits its turn: it needs room as well
+    if crowded && l.finger {
+        return (l.free() - 350.0).clamp(if l.tight() { 46.0 } else { 92.0 }, 200.0).min(most(false, l));
+    }
+    let under = if l.phone { l.bottom } else { 0.0 };
+    (l.height - l.top - under - if l.tight() { 74.0 } else { 160.0 }).clamp(46.0, 200.0)
+}
+
+/// What stands over the box. On a phone it gets what the page's bar and the box leave, and scrolls in that: Send stays
+/// in sight whatever comes, and however long your words are.
+fn stood(above: Vec<El>, l: &Look) -> Option<El> {
+    if above.is_empty() {
+        return None;
+    }
+    let c = col().key("above").w_full().children(above);
+    if !l.finger {
+        return Some(c);
+    }
+    // the bar, the line over the box, and the box around its words
+    let kept = if l.tight() { 0.0 } else { super::BAR + 44.0 } + 80.0;
+    let room = (l.free() - kept - most(true, l)).max(0.0);
+    Some(c.max_h(room).scroll(rune::ScrollSpec::default()))
 }
 
 pub fn dock(l: &Look) -> El {
@@ -388,7 +449,7 @@ fn plus(l: &Look) -> El {
 fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
     let Some(m) = app.member(id) else { return el() };
     let hint = format!("Give {} a job", s(m, "name"));
-    let Some(field) = field(app, &hint, l) else { return el() };
+    let Some(field) = field(app, &hint, !over.is_empty(), l) else { return el() };
     let (agent, model) = app.named(s(m, "agent"), s(m, "model"));
     let fixed = |i: (&'static Icon, rune::Color), w: String| {
         row().h(32.0).px(8.0).gap(8.0).center_y().child(ic(i.0, 16.0, i.1)).child(text(w).font(theme::ROW).color(l.t.mut_).truncate())
@@ -406,7 +467,7 @@ fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
         .child(el().grow(1.0))
         .children(voice(app, l))
         .child(send_button(false, empty(app), l).on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)));
-    row().key("dock").w_full().justify_center().child(dock(l).children(over).children(on_way(app, l)).child(inside(
+    row().key("dock").w_full().justify_center().child(dock(l).children(stood(over, l)).children(on_way(app, l)).child(inside(
         app,
         Some(field),
         bar,
@@ -427,7 +488,7 @@ fn part(key: &str, i: &'static Icon, name: &str, what: El, off: impl Fn(&mut App
         .child(what.grow(1.0).min_w(0.0))
         .child(
             icon_button(&format!("off-{key}"), &icons::X, &format!("Remove: {name}"), l)
-                .size(28.0, 28.0)
+                .size(l.tall(28.0), l.tall(28.0))
                 .on_press(move |s: &mut App| off(s)),
         )
 }
@@ -561,10 +622,19 @@ fn faces(app: &App, l: &[(String, String)], look: &Look) -> El {
 }
 
 pub fn pick_files(tx: &mut rune::Tx) {
-    tx.open_files(rune::FileDialogOptions::default(), |s: &mut App, r, _: &mut rune::Tx| {
-        if let Ok(Some(paths)) = r {
-            s.attach_paths(&paths);
-        }
+    let files = |tx: &mut rune::Tx| crate::pick::files(tx, rune::FileDialogOptions::default(), |s, l, _| s.attach_picked(l));
+    if !crate::native::here() {
+        return files(tx);
+    }
+    let menu = rune::PopupMenu::new()
+        .item(rune::PopupItem::new("photos", "Photos"))
+        .item(rune::PopupItem::new("camera", "Take a picture"))
+        .item(rune::PopupItem::new("files", "Files"));
+    tx.popup_menu(menu, "attach", move |a: &mut App, picked, tx| match picked {
+        Some("photos") => crate::pick::photos(tx),
+        Some("camera") => a.take_picture(),
+        Some("files") => files(tx),
+        _ => {}
     });
 }
 
@@ -574,7 +644,7 @@ fn picker(key: &'static str, i: (&'static Icon, rune::Color), label: String, nam
         .role("button")
         .label(label.clone())
         .focusable(true)
-        .h(if l.phone { 40.0 } else { 32.0 })
+        .h(l.tall(32.0))
         .px(8.0)
         .gap(8.0)
         .center_y()

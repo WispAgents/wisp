@@ -1,7 +1,8 @@
 //! The single keys and what each does. Yours to change in Settings; a key means one thing.
 
+use crate::sys::Instant;
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rune::Tx;
 
@@ -64,6 +65,7 @@ pub enum Do {
     Rename,
     Menu,
     Panel,
+    Activity,
     Changes,
     Preview,
     Ship,
@@ -90,7 +92,7 @@ const fn k(what: Do, id: &'static str, name: &'static str, key: &'static str, ta
     Known { what, id, name, key, task }
 }
 
-pub const KNOWN: [Known; 22] = [
+pub const KNOWN: [Known; 23] = [
     k(Do::New, "new", "New task", "n", false),
     k(Do::Down, "down", "Next task", "j", false),
     k(Do::Up, "up", "Previous task", "k", false),
@@ -101,6 +103,7 @@ pub const KNOWN: [Known; 22] = [
     k(Do::Later, "later", "Save for later", "l", true),
     k(Do::Rename, "rename", "Rename", "r", true),
     k(Do::Menu, "menu", "Everything it can do", "m", true),
+    k(Do::Activity, "activity", "Show or hide Activity", "a", true),
     k(Do::Panel, "panel", "Show or hide the panel", "]", true),
     k(Do::Changes, "changes", "Review", "d", true),
     k(Do::Preview, "preview", "Preview", "v", true),
@@ -116,7 +119,8 @@ pub const KNOWN: [Known; 22] = [
 ];
 
 /// The two the sidebar shows, one way: they work while you type too, and a letter of your own still does.
-pub const NEW: &str = "\u{2318}N";
+/// A browser keeps ⌘N to itself: there it's the letter alone.
+pub const NEW: &str = if cfg!(target_arch = "wasm32") { "N" } else { "\u{2318}N" };
 pub const SEARCH: &str = "\u{2318}K";
 
 /// The ones that are always the same.
@@ -129,7 +133,7 @@ pub const FIXED: [(&str, &str); 17] = [
     ("Pick an answer it offers", "1 to 9"),
     ("Move a task up or down", "\u{2325}\u{2191} \u{2325}\u{2193}"),
     ("Delete a task", "\u{232b}"),
-    ("New task, while you type too", NEW),
+    (if cfg!(target_arch = "wasm32") { "New task" } else { "New task, while you type too" }, NEW),
     ("The sidebar, while you type too", "\u{2318}B"),
     ("Larger, smaller", "\u{2318}+ \u{2318}\u{2212}"),
     ("The size it came with", "\u{2318}0"),
@@ -164,6 +168,18 @@ pub fn shown(key: &str) -> String {
 /// The sizes everything can be drawn at, in percent.
 pub const SIZES: [i64; 9] = [80, 90, 100, 110, 125, 140, 150, 175, 200];
 
+/// The narrowest a page still has room at, in its own points: 140% on a phone, everything on a desktop.
+const LEAST: f32 = 278.0;
+
+/// The lowest one: a phone on its side keeps room for an answer between its header and its box.
+const LOWEST: f32 = 300.0;
+
+/// How much larger everything may get in a window of `w` by `h`, and how large it is: your size on top of the system's.
+fn fit(w: f32, h: f32, system: f32, size: f32) -> (f32, f32) {
+    let most = (w / LEAST).min(h / LOWEST).max(1.0);
+    (most, (size * system).clamp(0.8, most))
+}
+
 /// The size after this one, or before it; `0` is the one it came with.
 fn size_by(now: i64, by: i32) -> i64 {
     match by {
@@ -176,16 +192,47 @@ fn size_by(now: i64, by: i32) -> i64 {
 impl App {
     /// Everything a size larger or smaller, words and all.
     pub fn larger(&mut self, by: i32) {
-        self.size = size_by(self.size, by);
+        // from the size it's drawn at: one kept from a wider screen is more than this one shows
+        let all = self.sizes();
+        let most = all.last().copied().unwrap_or(100);
+        self.size = size_by(self.size.min(most), by).min(most);
         self.say(format!("Text size {}%", self.size));
         self.keep();
     }
 
     /// The same, as what everything is multiplied by.
     #[must_use]
-    #[allow(clippy::cast_precision_loss)] // 80 to 200
     pub fn drawn_at(&self) -> f32 {
+        self.most.get().1
+    }
+
+    /// The window is this big as it's drawn now: how much larger everything may get before a page has no room.
+    pub fn room_for(&self, (width, height): (f32, f32), system: f32) {
+        let k = self.most.get().1;
+        let (w, mut h) = (width * k, height * k);
+        // a phone's keyboard can take its height from the window, and the words must not shrink as you start to type
+        if crate::sys::finger() {
+            let was = self.tallest.get();
+            if (was.0 - w).abs() < 1.0 {
+                h = h.max(was.1);
+            }
+            self.tallest.set((w, h));
+        }
+        self.system.set(system);
+        self.most.set(fit(w, h, system, self.size_k()));
+    }
+
+    #[allow(clippy::cast_precision_loss)] // 80 to 200
+    fn size_k(&self) -> f32 {
         self.size as f32 / 100.0
+    }
+
+    /// The sizes this window has room for.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)] // 80 to 200
+    pub fn sizes(&self) -> Vec<i64> {
+        let (most, system) = (self.most.get().0, self.system.get());
+        SIZES.into_iter().filter(|n| *n == SIZES[0] || *n as f32 / 100.0 * system <= most + 0.005).collect()
     }
 
     /// The key as it's bound: `e`, or `R` for Shift and R.
@@ -367,6 +414,7 @@ impl App {
             (Do::Later, Some(id)) => self.back = if self.back.is_some() { None } else { Some(id) },
             (Do::Rename, Some(id)) => self.ask_rename(&id, tx),
             (Do::Menu, Some(id)) => self.open_task_menu(&id, "more", tx),
+            (Do::Activity, Some(_)) => self.toggle_activity(),
             (Do::Panel, Some(_)) => self.toggle_panel(),
             (Do::Changes, Some(id)) => {
                 if self.panel.tab == Some(Tab::Review) {
@@ -401,7 +449,20 @@ impl App {
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use super::{Do, KNOWN, does, size_by};
+    use super::{Do, KNOWN, does, fit, size_by};
+
+    #[test]
+    fn words_grow_with_the_system_and_never_take_the_answers_room() {
+        // a phone on its side at 200%: held where an answer still shows
+        assert!((fit(844.0, 390.0, 1.0, 2.0).1 - 1.3).abs() < 0.01);
+        // upright its width holds it, a desktop has room for all
+        assert!((fit(390.0, 844.0, 1.0, 2.0).1 - 1.4).abs() < 0.01);
+        assert!((fit(1280.0, 800.0, 1.0, 2.0).1 - 2.0).abs() < 0.01);
+        // the system's larger words count, on top of yours
+        assert!((fit(1280.0, 800.0, 1.5, 1.0).1 - 1.5).abs() < 0.01);
+        assert!((fit(320.0, 568.0, 3.0, 1.0).1 - 1.15).abs() < 0.01);
+        assert!((fit(390.0, 844.0, 1.0, 1.0).1 - 1.0).abs() < 0.01);
+    }
 
     #[test]
     fn a_size_goes_up_and_down_and_back() {

@@ -55,7 +55,7 @@ Still different:
 
 | What | Why |
 |---|---|
-| Swipes, camera, share sheet, notifications on a phone | With the phone apps, which aren't out |
+| What only a phone or a browser has | `phones.md` beside this file (ADR-0229) |
 | On Linux, a page in an answer, Preview and My Stuff's apps open in the browser | A web view there needs GTK in the window's process |
 
 ## Not tried

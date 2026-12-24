@@ -9,5 +9,6 @@
   { "name": "quiet.delegate.running", "steps": ["turn.delegate.steps.json"], "prefs": {} },
   { "name": "detailed.delegate.running", "steps": ["turn.delegate.steps.json"], "prefs": { "density": "detailed" } },
   { "name": "quiet.delegate.done", "steps": ["turn.delegate.steps.json", "turn.delegate.done.steps.json"], "end": { "how": "finished", "at": 12000 }, "prefs": {} },
-  { "name": "detailed.delegate.done", "steps": ["turn.delegate.steps.json", "turn.delegate.done.steps.json"], "end": { "how": "finished", "at": 12000 }, "prefs": { "density": "detailed" } }
+  { "name": "detailed.delegate.done", "steps": ["turn.delegate.steps.json", "turn.delegate.done.steps.json"], "end": { "how": "finished", "at": 12000 }, "prefs": { "density": "detailed" } },
+  { "name": "quiet.added.stopped", "steps": ["turn.added.steps.json"], "end": { "how": "cut", "at": 60000 }, "prefs": {} }
 ]

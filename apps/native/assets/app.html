@@ -4,19 +4,32 @@
 <style>
   :root { color-scheme: light dark; }
   html, body { height: 100%; margin: 0; overflow: hidden; background: transparent; }
+  /* said only when it takes a moment, so a quick one doesn't blink */
+  #wait { position: absolute; inset: 0; display: grid; place-items: center; font: 15px/1.5 system-ui, sans-serif; color: GrayText; animation: late 0s 0.3s both; }
+  @keyframes late { from { visibility: hidden; } }
   #app { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 </style>
+<div id="wait" role="status">Opening</div>
 <iframe id="app" title="The app" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals allow-downloads" allow="clipboard-write; fullscreen; gamepad"></iframe>
 <script>
 // The stage around an app of My Stuff (ADR-0226): the app on its own address, in a frame that can't leave it (this
 // page's CSP names that address alone). It speaks to wisp only through what its `/_wisp/pane.js` posts here: each call
 // goes to the app around this page, which checks it against what you allowed and answers with `stage.post`.
 const app = document.getElementById('app');
+app.addEventListener('load', () => at && document.getElementById('wait')?.remove());
 const tell = (m) => window.ipc.postMessage(JSON.stringify(m));
 let at = '';
+let late = 0;
+const go = () => {
+  app.src = at;
+  clearTimeout(late);
+  // a frame that can't reach its address says nothing at all
+  late = setTimeout(() => { const w = document.getElementById('wait'); if (w) w.textContent = "It isn't answering. Load it again to retry."; }, 12000);
+};
 window.stage = {
-  open(url) { if (url !== at) { at = url; app.src = url; } },
-  reload() { app.src = at; },
+  open(url) { if (url !== at) { at = url; go(); } },
+  reload() { go(); },
+  tone(color) { document.documentElement.style.background = color; },
   post(m) { app.contentWindow && app.contentWindow.postMessage(m, '*'); },
 };
 addEventListener('message', (e) => {

@@ -16,16 +16,17 @@ pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El
     }
     // a phone has no room for both: what you can press goes under what it says
     let mut right: Vec<El> = right.into_iter().map(|x| x.shrink_by(0.0)).collect();
-    if stacks(right.len(), under, l) {
-        names = names.child(row().gap(8.0).mt(8.0).center_y().children(std::mem::take(&mut right)));
+    let stacked = stacks(right.len(), under, l);
+    if stacked {
+        names = names.child(row().w_full().gap(8.0).mt(4.0).center_y().justify_end().children(std::mem::take(&mut right)));
     }
-    row()
-        .key(format!("line-{key}"))
+    let r = row();
+    let r = if stacked { r.items_start() } else { r.center_y() };
+    r.key(format!("line-{key}"))
         .px(12.0)
         .mx(-12.0)
         .py(8.0)
         .gap(12.0)
-        .center_y()
         .radius(8.0)
         .hover_fill(l.t.up)
         .children(mark)
@@ -36,7 +37,11 @@ pub fn line(key: &str, mark: Option<El>, title: &str, under: &str, right: Vec<El
 /// Whether what you can press goes under the words, not beside them.
 #[must_use]
 pub fn stacks(n: usize, under: &str, l: &Look) -> bool {
-    l.phone && n > 1 && under.chars().count() > 32
+    // what's left for the words beside two of them, by their letters
+    #[allow(clippy::cast_precision_loss)] // a line of words
+    let tight = under.chars().count() as f32 * 7.6 > l.width - 210.0;
+    // three have a line of their own whatever it says, so a list of them lines up
+    l.phone && (n > 2 || n > 1 && (tight || l.width < 360.0))
 }
 
 /// [`act`] as the first of a line's: under the words it starts where they do.
@@ -60,7 +65,7 @@ pub fn act(key: &str, name: &str, l: &Look) -> El {
         .font(theme::ROW)
         .color(l.t.mut_)
         .px(8.0)
-        .py(6.0)
+        .py(if l.finger { 12.0 } else { 6.0 })
         .radius(8.0)
         .hover_fill(l.t.hov)
         .nowrap()
@@ -121,8 +126,28 @@ pub fn meter(part_gone: f32, l: &Look) -> El {
     el().w_full().h(6.0).radius(3.0).fill(l.t.line).child(el().w_frac(p).h(6.0).radius(3.0).fill(c))
 }
 
+/// Less room than this over the keyboard, and a title, a field and the buttons don't fit one under the other.
+const LOW: f32 = 280.0;
+
 fn wrong(s: &Sheet, l: &Look) -> El {
-    text(s.bad.clone()).key("sheet-bad").font(theme::ROW).color(l.t.bad).wrap().max_lines(4)
+    text(s.complaint()).key("sheet-bad").font(theme::ROW).color(l.t.bad).wrap().max_lines(4)
+}
+
+/// What's dimmed behind a form.
+fn veil() -> El {
+    el().key("sheet-veil")
+        .label("Close")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(rune::Color::BLACK.alpha(0.3))
+        .cursor(rune::Cursor::Default)
+        .on_press(|s: &mut App| {
+            // words typed into a form aren't lost to a press beside it
+            if s.sheet.as_ref().is_some_and(|x| x.fields.is_empty()) {
+                s.shut_sheet();
+            }
+        })
 }
 
 pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
@@ -146,10 +171,11 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         );
     }
     for (i, f) in s.fields.iter().enumerate().filter(|(_, f)| s.asks(f)) {
-        c = c.child(one(i, f, l));
+        let next = s.fields.iter().skip(i + 1).find(|x| cfg!(phone) && s.asks(x) && !matches!(x.kind, Kind::Switch | Kind::Pick(_)));
+        c = c.child(one(i, f, next.map(|x| format!("f-{}", x.id)), l));
     }
     // under what scrolls, so it's seen from any field
-    let says = s.says.as_ref().map(|f| f(app, &s.typed())).filter(|x| !x.is_empty());
+    let says = s.says.as_ref().map(|f| f(app, &s.typed())).filter(|x| !x.is_empty() && s.complaint().is_empty());
     let says = says.map(|x| el().w_full().px(20.0).pt(12.0).child(words("says", x, theme::ROW, l.t.mut_)));
     let go = if s.danger {
         super::pressable("sheet-go", &s.go, true, l).fill(l.t.bad).child(text(s.go.clone()).font(theme::ROW_B).color(l.t.bg))
@@ -162,12 +188,17 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
     });
     // three buttons don't fit a phone: the third has a line of its own
     let (own, also) = if l.phone { (also, None) } else { (None, also) };
+    // a phone on its side with its keyboard up: the buttons go beside the title, so a field has room under them
+    let low = l.height - l.top - l.bottom < LOW;
+    let top = if low { 8.0 } else { l.top };
+    let title = text(s.title.clone()).font(theme::HEAD).color(l.t.ink);
+    let (title, beside) = if low { (None, title.truncate()) } else { (Some(title.wrap().w_full().px(20.0).pt(20.0).pb(12.0)), el()) };
     let foot = row()
         .w_full()
         .gap(8.0)
         .center_y()
         .children(also)
-        .child(el().grow(1.0))
+        .child(beside.grow(1.0).min_w(0.0))
         .children((!s.go.is_empty()).then(|| button("sheet-no", "Cancel", false, l).on_press(|s: &mut App| s.shut_sheet())))
         .child(if s.go.is_empty() {
             button("sheet-no", "Close", false, l).on_press(|s: &mut App| s.shut_sheet())
@@ -180,39 +211,30 @@ pub fn view(app: &App, s: &Sheet, l: &Look) -> El {
         .label(s.title.clone())
         .w(if s.fields.is_empty() { 440.0 } else { 520.0 })
         .max_w(l.width - 32.0)
-        .max_h(l.height - 80.0)
+        .max_h(if low { l.height - top - l.bottom - 8.0 } else { (l.height - 80.0).min(l.height - l.top - l.bottom - 24.0) })
         .radius(12.0)
         .fill(l.t.bg)
         .border(1.0, l.t.line)
         .shadow(16.0, 60.0, l.t.shade)
         .hit()
-        .child(text(s.title.clone()).font(theme::HEAD).color(l.t.ink).wrap().w_full().px(20.0).pt(20.0).pb(12.0))
-        .child(col().key("sheet-body").w_full().shrink().min_h(0.0).px(20.0).scroll(rune::ScrollSpec::default()).child(c))
-        .children(says)
-        .children((!s.bad.is_empty()).then(|| col().w_full().px(20.0).pt(12.0).child(wrong(s, l).w_full())))
-        .children(own.map(|b| row().w_full().px(20.0).pt(12.0).child(b)))
-        .child(foot.px(20.0).pt(12.0).pb(20.0));
-    el().key("sheet-over")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .center()
+        .children(title)
+        .children(low.then(|| foot.clone().px(20.0).pt(8.0)))
         .child(
-            el().key("sheet-veil")
-                .label("Close")
-                .absolute(0.0, 0.0)
+            col()
+                .key("sheet-body")
                 .w_full()
-                .h_full()
-                .fill(rune::Color::BLACK.alpha(0.3))
-                .cursor(rune::Cursor::Default)
-                .on_press(|s: &mut App| {
-                    // words typed into a form aren't lost to a press beside it
-                    if s.sheet.as_ref().is_some_and(|x| x.fields.is_empty()) {
-                        s.shut_sheet();
-                    }
-                }),
+                .shrink()
+                .min_h(0.0)
+                .px(20.0)
+                .pb(if low { 8.0 } else { 0.0 })
+                .scroll(rune::ScrollSpec::default())
+                .child(c),
         )
-        .child(card)
+        .children(says)
+        .children((!s.complaint().is_empty()).then(|| col().w_full().px(20.0).pt(12.0).child(wrong(s, l).w_full())))
+        .children(own.map(|b| row().w_full().px(20.0).pt(12.0).child(b)))
+        .children((!low).then(|| foot.px(20.0).pt(12.0).pb(20.0)));
+    el().key("sheet-over").absolute(0.0, 0.0).w_full().h_full().pt(top).pb(l.bottom).center().child(veil()).child(card)
 }
 
 /// A box over the page with something of its own in it.
@@ -259,7 +281,8 @@ fn at(s: &mut App, i: usize) -> Option<&mut Field> {
     s.sheet.as_mut().and_then(|x| x.fields.get_mut(i))
 }
 
-fn one(i: usize, f: &Field, l: &Look) -> El {
+/// `next`: the field Enter goes to on a phone, whose keyboard covers the button.
+fn one(i: usize, f: &Field, next: Option<String>, l: &Look) -> El {
     let key = format!("f-{}", f.id);
     if f.kind == Kind::Switch {
         return row()
@@ -270,7 +293,7 @@ fn one(i: usize, f: &Field, l: &Look) -> El {
                 col()
                     .grow(1.0)
                     .min_w(0.0)
-                    .child(text(f.name.clone()).font(theme::ROW).color(l.t.ink))
+                    .child(text(f.name.clone()).font(theme::ROW).color(l.t.ink).wrap())
                     .children((!f.hint.is_empty()).then(|| words("hint", f.hint.clone(), theme::SMALL, l.t.mut_))),
             )
             .child(super::settings::switch(&key, &f.name, f.on, l).on_press(move |s: &mut App| {
@@ -311,6 +334,7 @@ fn one(i: usize, f: &Field, l: &Look) -> El {
         .w_full()
         .gap(6.0)
         .children((!f.name.is_empty()).then(|| text(f.name.clone()).font(theme::SMALL_B).color(l.t.mut_)));
+    let last = next.is_none();
     let many = matches!(f.kind, Kind::Area | Kind::List);
     let mut t = text_input(&f.text, theme::ROW)
         .key(key)
@@ -322,8 +346,18 @@ fn one(i: usize, f: &Field, l: &Look) -> El {
     t = if many {
         t.wrap().min_h(80.0)
     } else {
-        t.single_line().py(2.0).select_all_on_focus(true).on_submit(|s: &mut App, _: &mut rune::Tx| s.send_sheet())
+        t.single_line().py(2.0).select_all_on_focus(true).on_submit(move |s: &mut App, tx: &mut rune::Tx| match next.clone() {
+            Some(key) => tx.focus(key, true),
+            None => s.send_sheet(),
+        })
     };
+    if cfg!(phone) && !many {
+        t = t.enter_key_hint(if last { rune::EnterKeyHint::Go } else { rune::EnterKeyHint::Next });
+    }
+    if f.kind == Kind::Address {
+        let mode = if f.hint.contains('@') { rune::InputMode::Email } else { rune::InputMode::Url };
+        t = t.input_mode(mode).autocapitalize(rune::Autocapitalize::None).autocorrect(false);
+    }
     if f.kind == Kind::Secret {
         t = t.secure();
     }

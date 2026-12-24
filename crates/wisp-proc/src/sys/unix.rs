@@ -232,6 +232,27 @@ pub fn tune_heap(_arenas: i32, _mmap_at: i32) -> bool {
     false
 }
 
+/// Lets this process hold up to `most` files and connections, as far as its hard limit allows; a limit that is already
+/// higher stays. What it is now.
+pub fn raise_open_files(most: u64) -> io::Result<u64> {
+    let mut l = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: `l` is a valid rlimit this call fills in.
+    #[allow(unsafe_code)]
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &raw mut l) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let want = most.min(l.rlim_max);
+    if l.rlim_cur < want {
+        l.rlim_cur = want;
+        // SAFETY: `l` is a valid rlimit, only read; the soft limit is within the hard one.
+        #[allow(unsafe_code)]
+        if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &raw const l) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(l.rlim_cur)
+}
+
 /// Unix has no job to be born in: the guard (guard.rs) ends each child's group with this process.
 #[allow(clippy::unnecessary_wraps, reason = "Windows' can fail")]
 pub fn nursery() -> io::Result<()> {

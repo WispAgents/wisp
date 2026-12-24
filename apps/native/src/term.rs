@@ -2,8 +2,7 @@
 //! the screen, and turns keys into what a terminal sends.
 
 use std::num::NonZeroU16;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{Key, KeyEvent, WheelEvent};
 use serde_json::{Value, json};
@@ -11,6 +10,7 @@ use vt100::{Callbacks, MouseProtocolEncoding, MouseProtocolMode, Parser, Screen}
 use wisp_view::model::s;
 
 use crate::link::{For, Said};
+use crate::net::Stop;
 use crate::panel::Tab;
 use crate::state::{App, Page};
 
@@ -71,7 +71,7 @@ pub struct Term {
     pub task: String,
     pub key: u64,
     screen: Parser<Asked>,
-    stop: Arc<AtomicBool>,
+    stop: Stop,
     pub started: bool,
     pub ended: bool,
     /// why it isn't running
@@ -86,7 +86,7 @@ pub struct Term {
 
 impl Drop for Term {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.stop.leave();
     }
 }
 
@@ -112,7 +112,7 @@ impl Term {
             task: task.to_owned(),
             key: KEYS.fetch_add(1, Ordering::Relaxed),
             screen: Parser::new_with_callbacks(some(rows), some(cols), BACK, Asked::default()),
-            stop: Arc::default(),
+            stop: Stop::default(),
             started: false,
             ended: false,
             wrong: String::new(),
@@ -250,6 +250,11 @@ pub fn pasted(text: &str, bracketed: bool) -> String {
     if bracketed { format!("\x1b[200~{}\x1b[201~", body.replace("\x1b[200~", "").replace("\x1b[201~", "")) } else { body }
 }
 
+/// The line a shell waits at, or the last a program wrote.
+fn last_line(all: &str) -> String {
+    all.lines().rfind(|x| !x.trim().is_empty()).unwrap_or_default().trim().to_owned()
+}
+
 /// The room a screen has, and one cell of it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Room {
@@ -307,7 +312,14 @@ impl App {
                 return self.say(BUSY.to_owned());
             }
             let key = t.key;
+            // asked for again while it still runs there: that's what you want to see, not its command typed into it
+            let now = last_line(&t.screen().contents());
+            let runs = self.ran_here.get(&id).is_some_and(|(c, prompt)| c == cmd && *prompt != now);
             self.show(Some(Tab::Shell));
+            if runs {
+                return;
+            }
+            self.ran_here.insert(id, (cmd.to_owned(), now));
             return self.type_in(key, &format!("{cmd}\r"));
         }
         let over = self.shell.as_ref().is_some_and(|t| t.task == id && t.ended);
@@ -361,9 +373,15 @@ impl App {
         }
         if up && self.to_run.as_ref().is_some_and(|r| r.0 == task) {
             let cmd = self.to_run.take().map_or_else(String::new, |r| r.1);
-            if self.by_key(key).is_some_and(|t| t.screen().alternate_screen()) {
+            let Some(t) = self.by_key(key) else { return };
+            let (busy, now) = (t.screen().alternate_screen(), last_line(&t.screen().contents()));
+            let runs = self.ran_here.get(&task).is_some_and(|(c, prompt)| *c == cmd && *prompt != now);
+            if runs {
+                // you left it running and came back to it
+            } else if busy {
                 self.say(BUSY.to_owned());
             } else {
+                self.ran_here.insert(task, (cmd.clone(), now));
                 self.type_in(key, &format!("{cmd}\r"));
             }
         }
@@ -376,7 +394,7 @@ impl App {
     pub fn type_in(&mut self, key: u64, data: &str) {
         let Some(t) = self.by_key(key).filter(|t| !data.is_empty() && !t.ended) else { return };
         t.screen.screen_mut().set_scrollback(0);
-        let a = json!({ "kind": t.kind.id(), "id": t.task, "data": data, "seq": t.sent, "from": format!("native-{}-{key}", std::process::id()) });
+        let a = json!({ "kind": t.kind.id(), "id": t.task, "data": data, "seq": t.sent, "from": format!("native-{}-{key}", crate::sys::pid()) });
         t.sent += 1;
         let id = t.task.clone();
         self.on(&id).cmd("terminal.input", a, For::Quiet);
@@ -417,6 +435,26 @@ mod tests {
 
     fn key(k: Key, mods: rune::Mods) -> Option<String> {
         key_bytes(&KeyEvent { key: k, mods }, false)
+    }
+
+    #[test]
+    fn a_command_still_running_in_the_shell_is_shown_and_not_typed_again() {
+        let mut a = App::at("http://127.0.0.1:9");
+        a.page = Page::Task("t".into());
+        let mut t = Term::new(Kind::Shell, "t", (80, 24));
+        t.started = true;
+        t.screen.process(b"me@mac web % ");
+        a.shell = Some(t);
+        let typed = |a: &App| a.shell.as_ref().map_or(0, |t| t.sent);
+        a.run_here("claude --resume 1");
+        assert_eq!((typed(&a), a.focus), (1, Some("screen")));
+        a.shell.as_mut().unwrap().screen.process(b"claude --resume 1\r\nWelcome back\r\n> ");
+        a.run_here("claude --resume 1");
+        assert_eq!(typed(&a), 1);
+        // it ended, and the shell waits at its prompt
+        a.shell.as_mut().unwrap().screen.process(b"\r\nme@mac web % ");
+        a.run_here("claude --resume 1");
+        assert_eq!(typed(&a), 2);
     }
 
     #[test]

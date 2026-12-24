@@ -33,6 +33,36 @@ pub fn face(m: &Value, size: f32) -> El {
     rune::icon(crate::spirit::face(s(m, "avatar"), s(m, "name")), size)
 }
 
+/// Who did a task, at the end of its line: the face and the name.
+pub fn did(m: &Value, l: &Look) -> El {
+    row()
+        .gap(6.0)
+        .center_y()
+        .shrink_by(0.0)
+        .child(face(m, 18.0))
+        .child(text(s(m, "name").to_owned()).font(theme::SMALL).color(l.t.mut_).max_w(96.0).truncate())
+}
+
+/// The same beside the task's own title: it opens them.
+pub fn doer(m: &Value, l: &Look) -> El {
+    let (id, name) = (s(m, "id").to_owned(), s(m, "name"));
+    row()
+        .key("doer")
+        .role("button")
+        .label(format!("{name} did this. Open {name}"))
+        .focusable(true)
+        .shrink_by(0.0)
+        .h(if l.finger { 44.0 } else { 28.0 })
+        .px(8.0)
+        .gap(6.0)
+        .center_y()
+        .radius(8.0)
+        .hover_fill(l.t.up)
+        .child(face(m, 20.0))
+        .children((!l.phone).then(|| text(name.to_owned()).font(theme::SMALL).color(l.t.ink).max_w(140.0).truncate()))
+        .on_press(move |s: &mut App| s.go(Page::Member(id.clone())))
+}
+
 /// Beside a face in the sidebar: who they are, what they're at, and their jobs, what asks you first.
 pub fn beside(app: &App, l: &Look) -> Option<El> {
     let id = app.nav.card.as_deref().filter(|_| l.side > 0.0 && !l.phone)?;
@@ -77,7 +107,7 @@ pub fn beside(app: &App, l: &Look) -> Option<El> {
             .label(super::aloud(t, s(t, "title")))
             .focusable(true)
             .w_full()
-            .h(32.0)
+            .h(l.tall(32.0))
             .px(12.0)
             .gap(8.0)
             .center_y()
@@ -136,7 +166,7 @@ pub fn view(app: &App, l: &Look) -> El {
             .focusable(true)
             .px(4.0)
             .mx(-4.0)
-            .py(8.0)
+            .py(if l.finger { 12.0 } else { 8.0 })
             .font(if on { theme::ROW_B } else { theme::ROW })
             .color(if on { l.t.ink } else { l.t.mut_ })
             .on_press(move |s: &mut App| {
@@ -201,7 +231,7 @@ fn named(app: &App, l: &Look) -> Vec<El> {
                 .label(name.clone())
                 .focusable(true)
                 .w_full()
-                .h(36.0)
+                .h(l.tall(36.0))
                 .px(12.0)
                 .gap(8.0)
                 .center_y()
@@ -231,7 +261,7 @@ fn member_line(app: &App, m: &Value, l: &Look) -> El {
         _ => task.and_then(|id| app.task(id)).filter(|t| s(t, "state") != "done").map(|t| dot(t, l)),
     };
     let now = row()
-        .w(if l.phone { l.width - 100.0 } else { 330.0 })
+        .w(if l.phone { l.width - 100.0 } else { ((l.width - l.side - 48.0).min(l.col) * 0.47).min(330.0) })
         .shrink_by(if l.phone { 1.0 } else { 0.0 })
         .gap(8.0)
         .center_y()
@@ -439,6 +469,8 @@ pub fn member(app: &App, id: &str, l: &Look) -> El {
                 .child(
                     icon_button("to-crew", &icons::BACK, "Back to the crew", l)
                         .ml(8.0 + l.inset())
+                        // the bar beside it leaves the clock its room by itself
+                        .mt(l.over())
                         .on_press(|s: &mut App| s.go(Page::Crew)),
                 )
                 .child(header(Some(name), Some(role(m)), acts, &l.led()).shrink()),

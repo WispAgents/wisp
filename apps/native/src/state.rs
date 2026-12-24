@@ -1,9 +1,10 @@
 //! What the app holds and what happens to it. Server data only changes when the wisp says so ([`App::poll`]); the one
 //! exception is a task you settle or save for later, which leaves at once and comes back if the wisp refuses.
 
+use crate::sys::{Instant, SystemTime, UNIX_EPOCH};
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use rune::{TextEdit, Waker};
 use serde_json::{Value, json};
@@ -26,6 +27,16 @@ use crate::panel::Panel;
 const NOTIFY: &str = "settings.notify";
 
 /// A setting's row says on.
+/// Whether this holds the step that says your message was taken into the turn (ADR-0217).
+fn took(v: &Value, words: &str) -> bool {
+    match v {
+        Value::String(x) => x.strip_prefix("You added: ").is_some_and(|x| x.starts_with(words)),
+        Value::Array(x) => x.iter().any(|v| took(v, words)),
+        Value::Object(x) => x.values().any(|v| took(v, words)),
+        _ => false,
+    }
+}
+
 fn on(v: &Value) -> bool {
     let v = v.get("value").unwrap_or(v);
     *v == true || *v == "on"
@@ -38,17 +49,17 @@ pub(crate) const TOAST: Duration = Duration::from_secs(6);
 #[derive(Debug, Default)]
 pub struct Nav {
     pub shut: bool,
+    /// scrolled away from its top
+    pub down: bool,
     /// as wide as it was dragged
     pub w: Option<i64>,
-    /// shown while pointing at a page, which puts it away by itself
-    pub peek: bool,
     /// the panel before pointing began
     pub before: Option<(Option<crate::panel::Tab>, Option<f32>)>,
     /// the crew member whose tasks alone are in the sidebar
     pub only: Option<String>,
     /// whose card is open beside their face, whose should be, and when that's settled
     pub card: Option<String>,
-    pub want: Option<(Option<String>, std::time::Instant)>,
+    pub want: Option<(Option<String>, crate::sys::Instant)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -97,6 +108,12 @@ pub enum Pop {
     Issue,
     /// what it works until, and who says so
     Goal,
+    /// that goal as it stands: its rounds, its judges
+    Aim,
+    /// who helps
+    Helpers,
+    /// its pull requests and runs
+    Ships,
 }
 
 #[derive(Debug, Clone)]
@@ -189,6 +206,10 @@ pub struct App {
     pub conn: Conn,
     /// the first list came: before it, nothing is said about there being no tasks
     pub loaded: bool,
+    /// the words in the box as they were last looked at, and when to keep them: a moment after you stop typing
+    pub writing: (String, Option<crate::sys::Instant>),
+    /// what another app shared with this one while no computer was there to take it
+    pub shared: Option<Value>,
     /// the judge's run on screen: its task and its id
     pub check: Option<(String, String)>,
     /// the minute the words on screen were written in
@@ -204,6 +225,13 @@ pub struct App {
     pub beside: Option<crate::beside::Seat>,
     /// the window has room for one page at a time
     pub narrow: std::cell::Cell<bool>,
+    pub was_narrow: bool,
+    /// how large everything may be drawn in this window, and how large it was
+    pub most: std::cell::Cell<(f32, f32)>,
+    /// how much larger the system asks for its words
+    pub system: std::cell::Cell<f32>,
+    /// a phone's width, and the tallest it was at that width: without its keyboard
+    pub tallest: std::cell::Cell<(f32, f32)>,
     pub panel: Panel,
     /// the open task's shell, and the app it runs
     pub shell: Option<crate::term::Term>,
@@ -237,6 +265,8 @@ pub struct App {
     pub badge: u32,
     /// a command waiting for its task's shell to start
     pub to_run: Option<(String, String)>,
+    /// by task: the command last run in its shell, and the prompt it was typed at
+    pub ran_here: BTreeMap<String, (String, String)>,
     /// pictures in the open task's answers, and the one shown whole
     pub pics: crate::pics::Pics,
     pub covers: crate::cover::Covers,
@@ -246,6 +276,7 @@ pub struct App {
     /// under each of those, how many tasks there are and whether one needs you
     pub under: BTreeMap<String, (usize, bool)>,
     pub zoom: Option<String>,
+    pub near: crate::near::Near,
     /// the video playing over the page: its address and its name
     pub watching: Option<(String, String)>,
     /// notes made on a page, by task, until they're sent
@@ -261,6 +292,13 @@ pub struct App {
     /// the check-ins that share a line, by the task that stands for them: how many, whether they show, and their key
     /// the task this window was left on, until the first list says whether it's still there
     pub back_to: Option<String>,
+    /// a phone's own computers
+    pub pocket: crate::pocket::Pocket,
+    /// what the browser's address bar says
+    pub addressed: String,
+    /// the browser has a step for what's over the page, and one more step back is our own doing (route.rs)
+    pub step_over: bool,
+    pub stepped: bool,
     pub same: std::collections::HashMap<String, (usize, bool, (String, u64))>,
     pub crew: Vec<Value>,
     /// who hands work to whom, by member id
@@ -355,6 +393,10 @@ pub struct App {
     pub visit: Option<String>,
     /// the task you were on before this page
     pub before: Option<String>,
+    /// the pages you came through, for a phone's Back
+    pub way: Vec<Page>,
+    /// the iPhone's edge was swiped: back, with the next frame
+    pub swiped: bool,
     /// the tasks you were on, the newest first, and the list ⌃Tab steps through
     pub visited: Vec<String>,
     pub flip: Option<crate::flip::Flip>,
@@ -452,7 +494,7 @@ pub struct App {
     /// a field has the keyboard, so a letter is one of its words and not a key
     pub typing_now: bool,
     /// the task whose use is being looked at
-    pub used_of: String,
+    pub uses: crate::uses::Tally,
     /// words waiting to go on the clipboard
     pub clip: Option<String>,
     /// phones: the list slides over the page
@@ -473,10 +515,14 @@ pub struct App {
     pub told: crate::bar::Asked,
     /// a menu the system can't draw (Linux), drawn here
     pub menu: Option<rune::PopupMenuRequest>,
+    /// which of its own menus you're in, by name (a phone opens one in place of the other)
+    pub menu_in: Vec<String>,
     /// Only one with a wisp behind it remembers anything: a test's or a bench's never writes over the real app's file.
     pub keeps: bool,
     /// when Home last asked what plans have left, and the ones put away with their reset
     pub spared: (i64, Vec<(String, i64)>),
+    /// the last ask of each task's agent to look at its page that you answered
+    pub page_asks: std::collections::BTreeMap<String, u64>,
     /// a dictation going on
     pub voice: Option<crate::voice::Voice>,
     pub nav: Nav,
@@ -522,6 +568,13 @@ pub fn now_ms() -> i64 {
 
 /// The wisp this app talks to: `WISP_URL`, or this computer's own.
 /// The wisp to show: the one this was started with, the one last picked here, or this computer's.
+#[cfg(target_arch = "wasm32")]
+fn url(_: &Value) -> String {
+    // the wisp that serves this page
+    web_sys::window().and_then(|w| w.location().origin().ok()).unwrap_or_default()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn url(kept: &Value) -> String {
     let set = std::env::var("WISP_URL").ok().filter(|u| !u.is_empty());
     // `wisp --port 5000` opened this app: that one, whatever it showed last
@@ -551,37 +604,63 @@ fn alike(t: &Value) -> Option<&str> {
 impl App {
     pub fn start() -> Self {
         let kept = crate::here::kept();
-        let mut me = Self::at(&url(&kept));
-        me.dark = kept.get("dark").and_then(Value::as_bool);
-        let keys = kept.get("keys").and_then(Value::as_object).into_iter().flatten();
-        me.keys = keys.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect();
-        me.take_up(kept.get("middle").unwrap_or(&Value::Null));
-        me.past.prompts = kept.get("sent").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
-        let looks = |i: usize| kept.pointer(&format!("/lines/{i}")) == Some(&Value::Bool(true));
-        (me.stuff.lines, me.stuff.by_task) = (looks(0), looks(1));
-        me.mic = kept.get("mic") == Some(&Value::Bool(true));
-        me.size = kept.get("size").and_then(Value::as_i64).unwrap_or(100).clamp(80, 200);
-        me.spells = kept.get("spells") != Some(&Value::Bool(false));
-        (me.panel.look.sided, me.panel.look.quiet) = (looks(2), looks(3));
-        me.back_to = kept.get("open").and_then(Value::as_str).map(str::to_owned);
-        me.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
-        s(&kept, "cleans").clone_into(&mut me.cleans);
-        me.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
-        me.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
-        me.nav.w = kept.get("side").and_then(Value::as_i64);
-        me.folded = kept.get("folded").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        let pocket = crate::pocket::is().then(crate::pocket::Pocket::load);
+        // a phone shows the computer it showed last; an address said by hand (a test) goes first
+        let own = pocket.as_ref().filter(|_| std::env::var_os("WISP_URL").is_none()).map(|p| {
+            p.current().map_or_else(String::new, |c| {
+                crate::pocket::let_in(c);
+                s(c, "url").to_owned()
+            })
+        });
+        let mut me = Self::at(&own.unwrap_or_else(|| url(&kept)));
+        me.pocket = pocket.unwrap_or_default();
+        if std::env::var_os("WISP_URL").is_none() && me.pocket.current().is_some_and(crate::tunnel::is) {
+            me.pocket_again();
+        }
+        me.as_kept(&kept);
         if let Some(id) = std::env::var(crate::here::ONE).ok().filter(|x| !x.is_empty()) {
             (me.solo, me.nav.shut) = (true, true);
             if let Ok(mut c) = me.clicked.lock() {
                 c.push(id);
             }
         }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(at) = web_sys::window().and_then(|w| w.location().href().ok())
+            && crate::route::page_of(&at).is_some_and(|p| p != Page::New)
+        {
+            me.come_from(&at);
+        }
         me
+    }
+
+    /// This window's own ways: how it looks, your keys, what you were in the middle of. From the last run, or from the
+    /// computer it showed before this one.
+    pub fn as_kept(&mut self, kept: &Value) {
+        self.dark = kept.get("dark").and_then(Value::as_bool);
+        let keys = kept.get("keys").and_then(Value::as_object).into_iter().flatten();
+        self.keys = keys.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect();
+        self.take_up(kept.get("middle").unwrap_or(&Value::Null));
+        self.past.prompts = kept.get("sent").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        let looks = |i: usize| kept.pointer(&format!("/lines/{i}")) == Some(&Value::Bool(true));
+        (self.stuff.lines, self.stuff.by_task) = (looks(0), looks(1));
+        self.mic = kept.get("mic") == Some(&Value::Bool(true));
+        self.size = kept.get("size").and_then(Value::as_i64).unwrap_or(100).clamp(80, 200);
+        self.spells = kept.get("spells") != Some(&Value::Bool(false));
+        (self.panel.look.sided, self.panel.look.quiet) = (looks(2), looks(3));
+        // in a browser the address says where to be
+        self.back_to = kept.get("open").and_then(Value::as_str).filter(|_| cfg!(not(target_arch = "wasm32"))).map(str::to_owned);
+        self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
+        s(kept, "cleans").clone_into(&mut self.cleans);
+        self.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        self.page_asks = kept.get("pageAsks").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        self.nav.shut = kept.get("shut") == Some(&Value::Bool(true));
+        self.nav.w = kept.get("side").and_then(Value::as_i64);
+        self.folded = kept.get("folded").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
     }
 
     #[must_use]
     pub fn at(url: &str) -> Self {
-        let link = Link::open(url, &["list", "config"]);
+        let link = if url.is_empty() { Link::offline() } else { Link::open(url, &["list", "config"]) };
         let mut me = Self::with(link);
         me.here = crate::here::Here::new(url);
         me.keeps = true;
@@ -611,6 +690,10 @@ impl App {
             sheet: None,
             reads: BTreeMap::new(),
             narrow: std::cell::Cell::new(false),
+            was_narrow: false,
+            most: std::cell::Cell::new((f32::MAX, 1.0)),
+            system: std::cell::Cell::new(1.0),
+            tallest: std::cell::Cell::new((0.0, 0.0)),
             link,
             here: crate::here::Here::new(&crate::own::home()),
             notify: false,
@@ -625,6 +708,8 @@ impl App {
             far: BTreeMap::new(),
             conn: Conn::Connecting,
             loaded: false,
+            shared: None,
+            writing: (String::new(), None),
             tasks: Tasks::default(),
             by: BTreeMap::new(),
             side: Vec::new(),
@@ -652,14 +737,20 @@ impl App {
             folded: BTreeSet::new(),
             under: BTreeMap::new(),
             zoom: None,
+            near: crate::near::Near::default(),
             watching: None,
             to_run: None,
+            ran_here: BTreeMap::new(),
             pins: BTreeMap::new(),
             marked: BTreeMap::new(),
             devices: crate::devices::Devices::default(),
             kids: BTreeMap::new(),
             agents: Vec::new(),
             back_to: None,
+            pocket: crate::pocket::Pocket::default(),
+            addressed: String::new(),
+            step_over: false,
+            stepped: false,
             same: std::collections::HashMap::new(),
             crew: Vec::new(),
             hands: Vec::new(),
@@ -712,6 +803,8 @@ impl App {
             hit: 0,
             visit: None,
             before: None,
+            way: Vec::new(),
+            swiped: false,
             typing: BTreeMap::new(),
             issues: Vec::new(),
             issues_say: String::new(),
@@ -757,7 +850,7 @@ impl App {
             toasts: Vec::new(),
             toast_n: 0,
             typing_now: false,
-            used_of: String::new(),
+            uses: crate::uses::Tally::default(),
             clip: None,
             drawer: false,
             dark: None,
@@ -767,10 +860,12 @@ impl App {
             cleans: String::new(),
             voice: None,
             spared: (0, Vec::new()),
+            page_asks: std::collections::BTreeMap::new(),
             solo: false,
             make_way: None,
             told: crate::bar::Asked::default(),
             menu: None,
+            menu_in: Vec::new(),
             keeps: false,
             nav: Nav::default(),
             dirty: Dirty::No,
@@ -882,6 +977,7 @@ impl App {
             self.drawer = false;
             return;
         }
+        self.left_page();
         // what a face said while you pointed at it goes with the page you left
         (self.nav.card, self.nav.want) = (None, None);
         if let Page::Task(id) = &self.page {
@@ -889,6 +985,8 @@ impl App {
         }
         if let Page::Task(id) = &page {
             crate::flip::visit(&mut self.visited, id);
+            // its note has been answered
+            crate::native::tell("removeDelivered", &json!({ "notifications": [{ "id": id }] }));
         }
         self.pieces.clear();
         self.leave_beside();
@@ -1000,8 +1098,8 @@ impl App {
 
     /// Everything that came since the last frame. True: something to draw.
     pub fn poll(&mut self) -> bool {
+        let far = self.poll_native() | self.poll_pocket() | self.poll_far();
         let news = self.link.take();
-        let far = self.poll_far();
         let web = self.poll_web()
             | self.poll_app()
             | self.poll_pieces()
@@ -1011,7 +1109,9 @@ impl App {
             | self.poll_device()
             | self.look_launch();
         self.stuff_due();
+        self.words_due();
         self.skip_due();
+        let uses = self.uses_due();
         let carded = self.card_due();
         self.lens_due();
         // "12 min ago" is true for a minute
@@ -1025,7 +1125,7 @@ impl App {
         }
         let flip = self.flip_waited();
         let late = self.past.gone_late(now_ms());
-        self.hear(news) || far || web || old || flip || late || carded
+        self.hear(news) || far || web || old || flip || late || carded || uses
     }
 
     fn conn_is(&mut self, c: Conn) {
@@ -1043,7 +1143,11 @@ impl App {
             self.link.cmd("crew.list", json!({}), For::Crew);
             self.link.cmd("machines.list", json!({}), For::Machines);
         }
-        if c != Conn::Live && self.conn == Conn::Live {
+        if c == Conn::Live {
+            self.pocket.since = None;
+        } else if self.conn == Conn::Live {
+            self.pocket.since = Some(crate::sys::Instant::now());
+            self.link.wake_in(3);
             self.went_quiet();
         }
         self.conn = c;
@@ -1062,6 +1166,7 @@ impl App {
                         self.tasks.fold(Some(rows), Vec::new());
                         self.join_all();
                         self.loaded = true;
+                        self.take_shared();
                         self.wants.clear();
                         self.look_wants();
                         list = true;
@@ -1070,6 +1175,7 @@ impl App {
                         self.tasks.fold_task_order(Some(&rows), &[]);
                         self.conf = rows.iter().filter(|r| r.e == "setting").map(|r| (r.id.clone(), r.v.clone())).collect();
                         self.notify = rows.iter().any(|r| r.e == "setting" && r.id == NOTIFY && on(&r.v));
+                        self.pair_push();
                         self.tasks.projects.fold_on(None, Some(rows), Vec::new());
                         // the sidebar and answers name what's kept there
                         self.read("stuff", "stuff.list", json!({}));
@@ -1157,6 +1263,10 @@ impl App {
     fn ops(&mut self, ops: Vec<EntityOp>) -> bool {
         let (mut list, mut config, mut mine) = (Vec::new(), Vec::new(), Vec::new());
         self.open_hears(&ops);
+        if !self.past.steered.is_empty() {
+            let news: Vec<Value> = ops.iter().filter_map(|o| serde_json::to_value(&o.change).ok()).collect();
+            self.past.steered.retain(|(_, words)| !news.iter().any(|v| took(v, words)));
+        }
         for op in ops {
             match op.topic.as_str() {
                 "list" => list.push(op),
@@ -1174,11 +1284,29 @@ impl App {
             self.tasks.fold(None, list);
             self.rewant(ids.iter());
             self.heard(was);
-            moved |= before != places(&self.tasks);
+            // it's over: what it didn't take goes on as a message of its own
+            let rows = &self.tasks.rows;
+            self.past.steered.retain(|(id, _)| rows.get(id).is_some_and(|t| matches!(s(t, "state"), "running" | "starting")));
+            let after = places(&self.tasks);
+            moved |= before != after;
+            // the task you're on goes down the list as it finishes: it stays in sight
+            if let Page::Task(on) = &self.page
+                && ids
+                    .iter()
+                    .zip(before.iter().zip(&after))
+                    .any(|(id, (was, now))| id == on && was.is_some() && was.as_ref().map(|p| p.0) != now.as_ref().map(|p| p.0))
+            {
+                self.reveal = Some(format!("tasks/{on}"));
+            }
         }
         if !config.is_empty() {
             for op in config.iter().filter(|o| o.e == "setting" && o.id == NOTIFY) {
                 self.notify = matches!(&op.change, Change::Upsert { v } if on(v));
+                if self.notify {
+                    self.pair_push();
+                } else {
+                    self.unpair_push();
+                }
             }
             for op in config.iter().filter(|o| o.e == "setting") {
                 if let Change::Upsert { v } = &op.change {
@@ -1195,6 +1323,19 @@ impl App {
             self.moved(&topics);
         }
         moved
+    }
+
+    /// The wisp took it. On its way into a working turn it's kept in sight: an agent may not take it at once.
+    fn went(&mut self, n: u64, id: &str, text: &str, v: &Value) {
+        self.past.took(n);
+        if v.get("joins") != Some(&Value::Bool(true)) {
+            return;
+        }
+        let words = text.lines().next().unwrap_or_default().to_owned();
+        let there = self.open_of(id).is_some_and(|t| t.of("event").chain(t.of("turn")).any(|v| took(v, &words)));
+        if !there {
+            self.past.steered.push((id.to_owned(), words));
+        }
     }
 
     /// The tasks on screen take in what's theirs.
@@ -1271,6 +1412,7 @@ impl App {
             (For::Uploaded(key, n), r) => self.attached(&key, n, r),
             (For::Created(n, from), Ok(v)) => {
                 self.past.took(n);
+                self.ask_notes();
                 self.came(n, &from, v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")));
             }
             (For::Read(key), r) => self.read_came(&key, r),
@@ -1279,7 +1421,7 @@ impl App {
                 let id = v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")).to_owned();
                 self.open_beside(&id);
             }
-            (For::Sent(n, ..), Ok(_)) => drop(self.past.took(n)),
+            (For::Sent(n, id, text), Ok(v)) => self.went(n, &id, &text, &v),
             (For::Sent(n, id, text), Err(e)) => {
                 if self.past.sent.iter().any(|x| x.n == n) {
                     return self.sent_back(n, e);
@@ -1298,9 +1440,12 @@ impl App {
             }
             (For::Moved(id, was), Err(e)) => {
                 self.settling.remove(&id);
+                // it didn't happen, so there's nothing to take back
+                self.toasts.retain(|t| !matches!(&t.undo, Some(Undo::Task(of, _)) if *of == id));
+                let name: String = s(&was, "title").chars().take(48).collect();
                 self.tasks.rows.insert(id, *was);
                 self.arrange();
-                self.say(e);
+                self.say(if e == crate::link::GONE { format!("“{name}” is as it was: can't reach {}", self.home_said()) } else { e });
             }
             (For::Side | For::Other, Err(e)) => self.refused(e),
             (why, r) => self.page_came(why, r),
@@ -1674,16 +1819,12 @@ impl App {
 
     /// Whether the sidebar is out of the way.
     pub fn side_shut(&self) -> bool {
-        if self.designing() { !self.nav.peek } else { self.nav.shut }
+        self.nav.shut
     }
 
     pub fn toggle_side(&mut self) {
-        if self.designing() {
-            self.nav.peek = !self.nav.peek;
-        } else {
-            self.nav.shut = !self.nav.shut;
-            self.keep();
-        }
+        self.nav.shut = !self.nav.shut;
+        self.keep();
     }
 
     /// Back into view from For later or Settled.
@@ -1872,6 +2013,33 @@ mod tests {
     }
 
     #[test]
+    fn a_page_opens_when_its_agent_asks_and_point_is_a_switch() {
+        let mut a = app(&[("t", 1)]);
+        a.go(Page::Task("t".to_owned()));
+        assert_eq!(a.page_ask("t"), None);
+        let asks = |a: &mut App, seq: u64| {
+            let ask = json!({ "preview": { "suggest": { "seq": seq, "path": "/pricing", "note": "Is this right?" } } });
+            let t = json!({ "id": "t", "state": "review", "created_at": 1, "updated_at": seq, "ext": { "wisp.terminal": ask } });
+            a.hear(vec![News::Snapshot("list".to_owned(), vec![row("session", "t", t)])]);
+        };
+        asks(&mut a, 1);
+        assert_eq!(a.page_ask("t").as_deref(), Some("Is this right?"));
+        a.answer_page("t", false);
+        assert!(a.page_ask("t").is_none() && a.panel.tab.is_none(), "put away");
+        asks(&mut a, 2);
+        assert!(a.page_ask("t").is_some(), "it asked again");
+        a.answer_page("t", true);
+        assert_eq!((a.panel.tab, a.preview.want.as_str()), (Some(crate::panel::Tab::Preview), "/pricing"));
+        assert!(!a.designing(), "the page is yours until you ask to point");
+        a.point();
+        assert!(a.designing());
+        a.point();
+        assert!(!a.designing() && a.panel.tab == Some(crate::panel::Tab::Preview), "off again, the page stays");
+        a.show(None);
+        assert_eq!(a.page_ask("t"), None);
+    }
+
+    #[test]
     fn a_step_reads_its_own_turn_and_leaves_the_others_as_they_were() {
         let mut a = app(&[("t", 1)]);
         a.go(Page::Task("t".to_owned()));
@@ -1920,6 +2088,26 @@ mod tests {
     }
 
     #[test]
+    fn a_message_that_steers_is_shown_until_the_agent_takes_it() {
+        let mut a = app(&[("t", 1), ("u", 2)]);
+        a.tasks.rows.get_mut("t").unwrap()["state"] = json!("running");
+        let sent = || crate::link::For::Sent(0, "t".to_owned(), "use tabs\nplease".to_owned());
+        a.answered(sent(), Ok(json!({ "joins": true })));
+        assert_eq!(a.past.steered, [("t".to_owned(), "use tabs".to_owned())]);
+        let step = |x: &str| op("session:t", "event", "1", Change::Upsert { v: json!({ "ev": { "label": x } }) });
+        a.ops(vec![step("Ran tests")]);
+        assert_eq!(a.past.steered.len(), 1);
+        a.ops(vec![step("You added: use tabs\nplease")]);
+        assert_eq!(a.past.steered, []);
+        // the turn ended without it: it's a message of its own by then
+        a.answered(sent(), Ok(json!({ "joins": true })));
+        a.ops(vec![op("list", "session", "t", Change::Upsert { v: json!({ "id": "t", "state": "done" }) })]);
+        assert_eq!(a.past.steered, []);
+        a.answered(sent(), Ok(json!({ "joins": false })));
+        assert_eq!(a.past.steered, []);
+    }
+
+    #[test]
     fn the_list_is_sorted_again_only_when_a_task_changes_place() {
         let mut a = app(&[("t", 1), ("u", 2)]);
         let patch = |path: &str, v: Value| {
@@ -1930,8 +2118,12 @@ mod tests {
                 Change::Patch { ops: serde_json::from_value(json!([{ "op": "add", "path": path, "value": v }])).unwrap() },
             )
         };
+        a.go(Page::Task("t".to_owned()));
+        a.reveal = None;
         assert!(!a.ops(vec![patch("/preview", json!("Reading a file"))]));
+        assert!(a.reveal.is_none());
         assert!(a.ops(vec![patch("/state", json!("done"))]));
+        assert_eq!(a.reveal.as_deref(), Some("tasks/t"), "the one you're on is followed to its new place");
     }
 
     #[test]

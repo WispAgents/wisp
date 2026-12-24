@@ -7,13 +7,24 @@ use serde_json::{Value, json};
 
 use crate::state::App;
 
-/// The most a picture's side is kept at: twice the widest it's shown in a window.
-const SIDE: f32 = 1200.0;
+/// The most pixels a side is kept at. Rune holds 48 MB of pictures for one screen, and a screen that needs more draws
+/// them in turns, for good: they flicker and the processor never rests. A side of 1,200 is 6 MB at most.
+const SEEN: f32 = 1200.0;
+/// My Stuff shows dozens at once, each no wider than a card.
+const CARD: f32 = 480.0;
+/// The one that's opened, alone.
+const WHOLE: f32 = 2400.0;
+
+fn whole(key: &str) -> String {
+    format!("whole:{key}")
+}
 
 #[derive(Default)]
 pub struct Pics {
     cache: Option<ImageCache>,
     by: BTreeMap<String, Pic>,
+    /// the one to copy as soon as all of it is here
+    copy: Option<String>,
 }
 
 pub enum Pic {
@@ -28,9 +39,18 @@ impl Pics {
         self.by.get(key)
     }
 
+    /// The opened one with all its pixels, once they're here.
+    #[must_use]
+    pub fn whole(&self, key: &str) -> Option<&Image> {
+        match self.by.get(&whole(key)) {
+            Some(Pic::Here(i)) if i.intrinsic_size().is_some() => Some(i),
+            _ => None,
+        }
+    }
+
     pub fn clear(&mut self) {
         self.by.clear();
-        self.cache = None;
+        (self.cache, self.copy) = (None, None);
     }
 }
 
@@ -110,13 +130,55 @@ impl App {
         self.on(&task).fetch(key.to_owned(), key.to_owned());
     }
 
+    /// All the pixels of the one that's opened or copied; the one before it lets go of its own.
+    pub fn want_whole(&mut self, key: &str) {
+        let big = whole(key);
+        if self.pics.by.contains_key(&big) {
+            return;
+        }
+        self.pics.by.retain(|k, _| !k.starts_with("whole:"));
+        self.pics.by.insert(big.clone(), Pic::Coming);
+        let task = self.draft_key().to_owned();
+        self.on(&task).fetch(key.to_owned(), big);
+    }
+
+    pub fn copy_pic(&mut self, key: &str) {
+        self.want_whole(key);
+        self.pics.copy = Some(key.to_owned());
+    }
+
+    /// Copies the picture that was asked for, once it's here.
+    pub fn copy_due(&mut self, tx: &mut rune::Tx) {
+        let Some(key) = self.pics.copy.as_deref() else { return };
+        if let Some(i) = self.pics.whole(key) {
+            tx.copy_image_then(i, |s: &mut Self, r, _| {
+                s.say(if r.is_ok() { "Copied the picture" } else { "The picture couldn't be copied" }.to_owned());
+            });
+        } else if self
+            .pics
+            .by
+            .get(&whole(key))
+            .is_some_and(|p| matches!(p, Pic::Coming) || matches!(p, Pic::Here(i) if i.error().is_none()))
+        {
+            return;
+        } else {
+            self.say("The picture couldn't be copied".to_owned());
+        }
+        self.pics.copy = None;
+    }
+
     pub fn pic_came(&mut self, key: &str, r: Result<Vec<u8>, String>) {
         // the task was left while it was on its way
         let Some(at) = self.pics.by.get_mut(key) else { return };
         let Some(waker) = self.waker.clone() else { return };
+        let side = match self.page {
+            _ if key.starts_with("whole:") => WHOLE,
+            crate::state::Page::Stuff => CARD,
+            _ => SEEN,
+        };
         let cache = self.pics.cache.get_or_insert_with(|| ImageCache::new(waker));
         *at = match r {
-            Ok(b) => Pic::Here(cache.load_scaled(b, SIDE, 2.0)),
+            Ok(b) => Pic::Here(cache.load_scaled(b, side, 1.0)),
             Err(e) => Pic::Gone(e),
         };
     }

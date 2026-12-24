@@ -9,7 +9,7 @@ export type HistoryLine = { round: number,
  */
 station: string, 
 /**
- * running | asking | done | failed | skipped | back | ended
+ * running | asking | answered | done | failed | skipped | back | ended
  */
 what: string, 
 /**

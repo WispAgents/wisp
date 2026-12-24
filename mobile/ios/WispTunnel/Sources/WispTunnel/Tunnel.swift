@@ -291,7 +291,10 @@ public final class Tunnel: @unchecked Sendable {
             s = try bootstrap.bind(host: bindHost, port: port).wait()
         } catch {
             guard anyLocalPort else { throw Closed("Port \(port) is already in use on this phone.") }
-            s = try bootstrap.bind(host: bindHost, port: 0).wait() // another computer holds it: any free port
+            // another computer holds it: the one this had before it dropped (the app's page is at it), else any free one
+            let had = localPort
+            if had > 0, had != port, let again = try? bootstrap.bind(host: bindHost, port: had).wait() { s = again }
+            else { s = try bootstrap.bind(host: bindHost, port: 0).wait() }
         }
         locked {
             server = s

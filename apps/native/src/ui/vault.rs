@@ -104,7 +104,7 @@ pub fn pick(app: &App, l: &Look) -> El {
                     .role("option")
                     .label(x.name.clone())
                     .w_full()
-                    .h(32.0)
+                    .h(l.tall(32.0))
                     .shrink_by(0.0)
                     .px(12.0)
                     .gap(8.0)
@@ -119,8 +119,16 @@ pub fn pick(app: &App, l: &Look) -> El {
             }
         }
     }
-    let find =
-        row().w_full().h(36.0).px(12.0).gap(8.0).center_y().radius(8.0).fill(l.t.up).child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
+    let find = row()
+        .w_full()
+        .h(l.tall(36.0))
+        .px(12.0)
+        .gap(8.0)
+        .center_y()
+        .radius(8.0)
+        .fill(l.t.up)
+        .child(ic(&icons::SEARCH, 16.0, l.t.mut_))
+        .child(
             text_input(&p.q, theme::ROW)
                 .single_line()
                 .key("vault-q")

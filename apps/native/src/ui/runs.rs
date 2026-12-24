@@ -86,7 +86,7 @@ fn step(x: Step, l: &Look) -> El {
         .child(open)
         .children(x.acts.into_iter().map(|a| {
             let a = a.shrink_by(0.0);
-            if asks { a } else { a.group_opacity(0.0, 1.0) }
+            if asks { a } else { a.group_opacity(l.kept(), 1.0) }
         }))
         .child(text(x.end).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0).nowrap())
 }
@@ -375,7 +375,7 @@ fn fan_line(on: &str, run: &str, fold: &(String, u64), runs: &[&Value], open: bo
                 .child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
                 .on_press(move |s: &mut App| s.toggle_open(&f)),
         )
-        .children(acts.into_iter().map(|a| a.shrink_by(0.0).group_opacity(0.0, 1.0)))
+        .children(acts.into_iter().map(|a| a.shrink_by(0.0).group_opacity(l.kept(), 1.0)))
 }
 
 fn one(on: &str, run: &str, x: &Value, all: &[&Value], l: &Look) -> El {

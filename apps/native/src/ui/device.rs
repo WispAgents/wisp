@@ -20,7 +20,7 @@ pub fn target(app: &App, l: &Look) -> El {
         .role("button")
         .label(format!("Showing: {name}"))
         .focusable(true)
-        .h(32.0)
+        .h(l.tall(32.0))
         .pl(12.0)
         .pr(8.0)
         .gap(8.0)

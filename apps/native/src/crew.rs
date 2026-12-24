@@ -31,6 +31,11 @@ fn by_name(x: &str, crew: &[Value]) -> String {
 
 /// A member's page's form: everything you can change about them.
 impl App {
+    /// The crew member whose job this task is.
+    pub fn doer(&self, t: &Value) -> Option<&Value> {
+        self.member(t.pointer("/ext/wisp.crew/id").and_then(Value::as_str)?)
+    }
+
     pub fn member(&self, id: &str) -> Option<&Value> {
         self.crew.iter().find(|m| s(m, "id") == id)
     }
@@ -88,12 +93,12 @@ impl App {
     /// The pointer came to a face or to its card, or left it: the way from one to the other isn't leaving.
     pub fn point_at(&mut self, id: Option<&str>) {
         let wait = if self.nav.card.is_some() && id.is_some() { 90 } else { 180 };
-        self.nav.want = Some((id.map(str::to_owned), std::time::Instant::now() + std::time::Duration::from_millis(wait)));
+        self.nav.want = Some((id.map(str::to_owned), crate::sys::Instant::now() + std::time::Duration::from_millis(wait)));
         self.link.wake_ms(wait + 5);
     }
 
     pub fn card_due(&mut self) -> bool {
-        let Some((id, _)) = self.nav.want.take_if(|(_, at)| *at <= std::time::Instant::now()) else { return false };
+        let Some((id, _)) = self.nav.want.take_if(|(_, at)| *at <= crate::sys::Instant::now()) else { return false };
         let moved = self.nav.card != id;
         self.nav.card = id;
         moved

@@ -268,7 +268,7 @@ fn test_of(app: &App, p: &Value, l: &Look) -> El {
         row()
             .gap(6.0)
             .child(
-                el().w(260.0).h(32.0).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
+                el().w(260.0).h(l.tall(32.0)).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
                     text_input(e, theme::ROW)
                         .single_line()
                         .key(format!("in-{key}"))
@@ -414,7 +414,7 @@ fn signing(app: &App, id: &str, g: &Value, l: &Look) -> El {
         let e = app.typing.get(&key).unwrap_or(&none);
         let (k, me) = (key.clone(), id.to_owned());
         c = c.child(
-            el().w(300.0).h(32.0).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
+            el().w(300.0).h(l.tall(32.0)).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
                 text_input(e, theme::ROW)
                     .single_line()
                     .key(format!("in-{key}"))
@@ -459,7 +459,7 @@ pub fn registry(app: &App, l: &Look) -> El {
     if let Some(e) = v.get("error").and_then(Value::as_str) {
         c = c.child(quiet(e, l));
     }
-    let find = el().w_full().h(32.0).px(12.0).center_y().radius(8.0).fill(l.t.up).shrink_by(0.0).child(
+    let find = el().w_full().h(l.tall(32.0)).px(12.0).center_y().radius(8.0).fill(l.t.up).shrink_by(0.0).child(
         text_input(&app.pop_q, theme::ROW)
             .single_line()
             .key("registry-q")

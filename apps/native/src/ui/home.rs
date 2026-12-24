@@ -221,8 +221,8 @@ fn quiet(key: &str, name: &str, l: &Look) -> El {
         .key(key.to_owned())
         .role("button")
         .focusable(true)
-        .py(4.0)
-        .my(-4.0)
+        .py(if l.finger { 12.0 } else { 4.0 })
+        .my(if l.finger { -12.0 } else { -4.0 })
         .font(theme::SMALL_B)
         .color(l.t.mut_)
         .hover_group()
@@ -248,7 +248,7 @@ fn spares(app: &App, x: &crate::spare::Spare, l: &Look) -> El {
         .child(super::desk::act("use", &format!("Use {name}"), l).on_press(move |s: &mut App| s.use_spare(&go)))
         .child(
             super::icon_button("hide", &icons::X, "Hide until it resets", l)
-                .size(28.0, 28.0)
+                .size(l.tall(28.0), l.tall(28.0))
                 .on_press(move |s: &mut App| s.hide_spare(&no)),
         )
 }
@@ -277,7 +277,7 @@ fn outage(app: &App, o: &Value, l: &Look) -> Option<El> {
             .checked(on)
             .focusable(true)
             .w_full()
-            .h(28.0)
+            .h(l.tall(28.0))
             .gap(8.0)
             .center_y()
             .child(mark)
@@ -330,7 +330,11 @@ pub fn waits(t: &Value) -> String {
         return if i.number > 0 { format!("#{}: {}", i.number, i.words) } else { i.words.clone() };
     }
     let next = wisp_view::sections::later(t).iter().filter_map(|x| x.get("at").and_then(Value::as_i64)).min();
-    next.map_or_else(|| first_line(s(t, "preview")), |at| format!("Carries on {}", lower(&said(at, now_ms()))))
+    match next {
+        None => first_line(s(t, "preview")),
+        Some(at) if at <= now_ms() => "Carries on in a moment".to_owned(),
+        Some(at) => format!("Carries on {}", lower(&said(at, now_ms()))),
+    }
 }
 
 #[must_use]
@@ -376,7 +380,8 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
         words = words.child(text(under.to_owned()).font(theme::ROW).color(l.t.mut_).truncate());
     }
     let lines = super::lines_said(t).filter(|_| !l.phone).unwrap_or_default();
-    let heard = [super::aloud(t, title), under.to_owned(), lines];
+    let whose = app.doer(t).map_or(String::new(), |m| s(m, "name").to_owned());
+    let heard = [super::aloud(t, title), whose, under.to_owned(), lines];
     let heard = heard.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". ");
     let mut r = row()
         .key(format!("line-{id}"))
@@ -399,7 +404,8 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
     // the same columns on every line, whatever it can do: the agent's mark, then the time
     let time = row().min_w(30.0).justify_end().shrink_by(0.0).child(when(t, l));
     let end = if l.phone {
-        time
+        // the face alone: a name would take the title's room
+        row().gap(8.0).center_y().children(app.doer(t).map(|m| super::crew::face(m, 18.0))).child(time)
     } else {
         let seen = row().h(28.0).center_y().gap(12.0).child(who(app, id, t, l)).child(time);
         if s(t, "state") == "running" {
@@ -419,14 +425,14 @@ pub fn by(app: &App, id: &str, t: &Value) -> String {
     all.join(", ")
 }
 
-/// The agent's mark, and the computer when it isn't this one.
+/// Who did it: the crew member, or the agent's mark; and the computer when it isn't this one.
 fn who(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
     let mut r = row().gap(8.0).center_y().help(by(app, id, t));
     if app.machine_of(id).is_some() {
         r = r.child(ic(&icons::CLOUD, 16.0, l.t.mut_)).child(text(app.where_is(id)).font(theme::SMALL).color(l.t.mut_));
     }
-    r.child(ic(logo.0, 16.0, logo.1))
+    r.child(app.doer(t).map_or_else(|| ic(logo.0, 16.0, logo.1), |m| super::crew::did(m, l)))
 }
 
 /// Two buttons side by side.
@@ -440,7 +446,7 @@ fn quick(id: &str, l: &Look) -> El {
             .role("button")
             .label(name.to_owned())
             .help(name.to_owned())
-            .size(28.0, 28.0)
+            .size(l.tall(28.0), l.tall(28.0))
             .center()
             .radius(8.0)
             .hover_fill(l.t.hov)
@@ -451,7 +457,7 @@ fn quick(id: &str, l: &Look) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .justify_end()
-        .group_opacity(0.0, 1.0)
+        .group_opacity(l.kept(), 1.0)
         .child(one(format!("later-{id}"), &icons::LATER, "For later").on_press(move |s: &mut App| s.back = Some(a.clone())))
         .child(one(format!("settle-{id}"), &icons::SETTLED, "Settle").on_press(move |s: &mut App| s.settle(&b)))
 }
@@ -513,26 +519,18 @@ fn step_failed(t: &Value) -> Option<String> {
     Some([s(x, "title"), why].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(": "))
 }
 
-/// The crew member whose job this is.
-fn whose<'a>(app: &'a App, t: &Value) -> Option<&'a Value> {
-    let id = t.pointer("/ext/wisp.crew/id").and_then(Value::as_str)?;
-    app.crew.iter().find(|m| s(m, "id") == id)
-}
-
 /// A task that needs you, big enough to read, with what you can say right there.
 pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let ready = to_merge(t);
-    // another computer's wisp says "this computer" of itself
-    let there =
-        |x: String| if app.machine_of(id).is_some() { x.replace("on this computer", &crate::plain::on(&app.where_is(id))) } else { x };
-    let said = ready
-        .as_ref()
-        .map_or_else(|| there(halted(app, t).unwrap_or_else(|| app.plainly(&asks(t)))), |i| format!("#{} is ready to merge", i.number));
+    let said = ready.as_ref().map_or_else(
+        || app.as_there(id, halted(app, t).unwrap_or_else(|| app.plainly(&asks(t)))),
+        |i| format!("#{} is ready to merge", i.number),
+    );
     let secret = app.wants.get(id).filter(|_| ready.is_none());
     let said = secret.map_or(said, |r| format!("{} asks for {}", app.named(s(t, "agent"), "").0, s(r, "name")));
     let go = id.to_owned();
     let mark = if ready.is_some() { super::asks(l) } else { dot(t, l) };
-    let who = whose(app, t).map_or(String::new(), |m| format!(" {}.", s(m, "name")));
+    let who = app.doer(t).map_or(String::new(), |m| format!(" {}.", s(m, "name")));
     let heard = format!("{said}{who} {}", super::aloud(t, s(t, "title")));
     let head = col()
         .key("open")
@@ -548,8 +546,8 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(mark)
-                .children(whose(app, t).map(|m| super::crew::face(m, 16.0).help(s(m, "name").to_owned())))
                 .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
+                .children(app.doer(t).map(|m| super::crew::did(m, l)))
                 .child(when(t, l)),
         )
         .on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
@@ -646,7 +644,7 @@ fn alike(app: &App, why: &str, list: &[(&String, &Value)], l: &Look) -> El {
             .role("button")
             .label(super::aloud(t, s(t, "title")))
             .focusable(true)
-            .h(if l.phone { 44.0 } else { 32.0 })
+            .h(if l.finger { 44.0 } else { 32.0 })
             .px(12.0)
             .mx(-12.0)
             .gap(8.0)

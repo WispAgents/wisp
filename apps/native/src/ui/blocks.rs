@@ -6,7 +6,7 @@ use rune_kit::markdown::Markdown;
 use serde_json::Value;
 use wisp_view::model::s;
 
-use super::{Look, button, ic, reads as words};
+use super::{Look, ic, reads as words};
 use crate::edits::lines_of;
 use crate::icons;
 use crate::state::{App, Turn};
@@ -39,12 +39,14 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                 .style(crate::reading(&l.t))
                 .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
                 .build(&crate::kit(&l.t))
+                // the turn it's in is one: a drag goes on past this block
+                .selection_group(false)
                 .w_full(),
         ),
         "hero" => {
             let sum = s(b, "summary");
-            let c = c.child(words("title", s(b, "title"), theme::HEAD, l.t.ink));
-            if sum.is_empty() { c } else { c.child(words("sum", sum, theme::BODY, l.t.ink)) }
+            let c = c.child(words("title", s(b, "title"), theme::HEAD, l.t.ink).selectable(true));
+            if sum.is_empty() { c } else { c.child(words("sum", sum, theme::BODY, l.t.ink).selectable(true)) }
         }
         "callout" => {
             let tone = match s(b, "tone") {
@@ -62,7 +64,7 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                     .child(words("text", s(b, "text"), theme::ROW, l.t.ink).grow(1.0).min_w(0.0)),
             )
         }
-        "checklist" | "steps" => titled(c).children(items(b).enumerate().map(|(n, x)| step(n, x, l))),
+        "checklist" | "steps" => list_of(b, c, l),
         "tests" => super::rich::tests(b, c, l),
         "files" | "tree" => titled(c).children(items(b).enumerate().map(|(n, x)| {
             let dir = app.task(id).map_or("", |t| s(t, "cwd"));
@@ -79,7 +81,8 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
             for (n, o) in b.get("options").and_then(Value::as_array).into_iter().flatten().enumerate().filter(|_| last) {
                 let say = reply_of(o).to_owned();
                 let id = id.to_owned();
-                r = r.child(button(&format!("o{n}"), s(o, "label"), false, l).on_press(move |s: &mut App| s.answer(&id, None, &say)));
+                r = r
+                    .child(super::choice(&format!("o{n}"), s(o, "label"), false, l).on_press(move |s: &mut App| s.answer(&id, None, &say)));
             }
             c.gap(12.0).child(words("q", s(b, "question"), theme::STRONG, l.t.ink)).child(r)
         }
@@ -97,11 +100,11 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                     .label(label.to_owned())
                     .focusable(true)
                     .w_full()
-                    .min_h(if l.phone { 44.0 } else { 32.0 })
+                    .min_h(if l.finger { 44.0 } else { 32.0 })
                     .gap(8.0)
                     .center_y()
                     .child(ic(&icons::CHEV, 14.0, l.t.mut_))
-                    .child(text(label.to_owned()).font(theme::ROW).color(l.t.mut_).truncate())
+                    .child(text(label.to_owned()).font(theme::ROW).color(l.t.mut_).wrap().max_lines(3).shrink().min_w(0.0))
                     .on_press(move |s: &mut App| s.answer(&id, None, &say2))
             })
         })),
@@ -122,7 +125,7 @@ fn command(n: usize, label: &str, run: String, l: &Look) -> El {
         .label(format!("{label}: runs {run}"))
         .focusable(true)
         .w_full()
-        .min_h(if l.phone { 44.0 } else { 32.0 })
+        .min_h(if l.finger { 44.0 } else { 32.0 })
         .gap(8.0)
         .center_y()
         .child(ic(&icons::CHEV, 14.0, l.t.mut_))
@@ -147,7 +150,7 @@ fn file(n: usize, path: &str, change: &str, end: El, l: &Look) -> El {
         .label(format!("Show {path} in Review"))
         .focusable(true)
         .w_full()
-        .h(if l.phone { 40.0 } else { 28.0 })
+        .h(if l.finger { 40.0 } else { 28.0 })
         .gap(8.0)
         .center_y();
     if !mark.is_empty() {
@@ -190,7 +193,7 @@ pub fn changed(app: &App, turn: &Turn, l: &Look) -> El {
             .role("button")
             .label("Show every changed file")
             .focusable(true)
-            .h(28.0)
+            .h(l.tall(28.0))
             .center_y()
             .child(text(format!("{left} more")).font(theme::ROW).color(l.t.mut_))
             .on_press(|s: &mut App| s.show(Some(crate::panel::Tab::Review))),
@@ -400,7 +403,7 @@ fn diff(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
         .label(format!("Show {file} in Changes"))
         .focusable(true)
         .w_full()
-        .h(32.0)
+        .h(l.tall(32.0))
         .gap(8.0)
         .center_y()
         .child(text(file.to_owned()).font(theme::CODE).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
@@ -485,25 +488,85 @@ fn flow(b: &Value, c: El, l: &Look) -> El {
     }))
 }
 
-/// A line of a checklist, or of the steps a turn says it took.
-fn step(n: usize, x: &Value, l: &Look) -> El {
-    let done = x.get("done").and_then(Value::as_bool).unwrap_or(s(x, "status") == "done");
+/// How a line of a list stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stood {
+    Done,
+    Now,
+    Open,
+    Skipped,
+    Failed,
+}
+
+fn stood(x: &Value) -> Stood {
+    match s(x, "status") {
+        "failed" => Stood::Failed,
+        "skipped" => Stood::Skipped,
+        "running" | "doing" | "in_progress" => Stood::Now,
+        st if x.get("done").and_then(Value::as_bool).unwrap_or(st == "done") => Stood::Done,
+        _ => Stood::Open,
+    }
+}
+
+/// "3 of 7", once a list is long enough to lose count of.
+fn counted(b: &Value) -> Option<String> {
+    let all = items(b).count();
+    let done = items(b).filter(|x| stood(x) == Stood::Done).count();
+    (all > 2 && items(b).any(|x| matches!(stood(x), Stood::Open | Stood::Now))).then(|| format!("{done} of {all}"))
+}
+
+/// A checklist, or the steps a turn says it took. While something is left, what's done steps back.
+fn list_of(b: &Value, c: El, l: &Look) -> El {
+    let title = s(b, "title");
+    let head = (!title.is_empty()).then(|| {
+        row()
+            .w_full()
+            .gap(8.0)
+            .mb(2.0)
+            .child(text(title.to_owned()).key("title").font(theme::ROW_B).color(l.t.ink).wrap().shrink().min_w(0.0))
+            .children(counted(b).map(|n| text(n).font(theme::ROW).color(l.t.mut_).nowrap().shrink_by(0.0)))
+    });
+    let left = items(b).any(|x| matches!(stood(x), Stood::Open | Stood::Now));
+    c.gap(8.0).children(head).children(items(b).enumerate().map(|(n, x)| step(n, x, left, l)))
+}
+
+fn step(n: usize, x: &Value, left: bool, l: &Look) -> El {
+    let at = stood(x);
     let label = if s(x, "text").is_empty() { s(x, "title") } else { s(x, "text") };
-    let mark = match s(x, "status") {
-        "failed" => ic(&icons::X, 16.0, l.t.bad),
-        _ if done => ic(&icons::CHECK, 16.0, l.t.fin),
-        _ => el().size(9.0, 9.0).radius(4.5).border(1.5, l.t.mut_),
+    // every mark is as wide, so the words start in one line down the list
+    let disc = || el().size(16.0, 16.0).radius(8.0).center();
+    let (mark, name) = match at {
+        Stood::Done => (disc().fill(l.t.fin.alpha(0.18)).child(ic(&icons::CHECK, 12.0, l.t.fin)), "Done"),
+        Stood::Failed => (disc().fill(l.t.bad.alpha(0.18)).child(ic(&icons::X, 10.0, l.t.bad)), "Failed"),
+        Stood::Now => (disc().child(super::ring(14.0, l)), "Being done"),
+        Stood::Skipped => (disc().border(1.5, l.t.mut_.alpha(0.45)).child(el().size(6.0, 1.5).radius(0.75).fill(l.t.mut_)), "Skipped"),
+        Stood::Open => (disc().border(1.5, l.t.mut_.alpha(0.6)), "To do"),
     };
-    let mut said = col().grow(1.0).min_w(0.0).child(words("t", label, theme::ROW, l.t.ink));
+    let quiet = at == Stood::Skipped || at == Stood::Done && left;
+    let mut said = col().grow(1.0).min_w(0.0).child(words("t", label, theme::ROW, if quiet { l.t.mut_ } else { l.t.ink }));
     if !s(x, "detail").is_empty() {
         said = said.child(words("d", s(x, "detail"), theme::SMALL, l.t.mut_));
     }
-    row().key(format!("i{n}")).w_full().gap(8.0).items_start().child(el().size(18.0, 20.0).center().child(mark)).child(said)
+    let mark = el().size(16.0, 20.0).center().shrink_by(0.0).child(mark.role("img").label(name));
+    row().key(format!("i{n}")).w_full().gap(8.0).items_start().child(mark).child(said)
 }
 
 #[cfg(test)]
 mod tests {
     use super::inside;
+
+    #[test]
+    fn a_list_counts_what_is_done_while_something_is_left() {
+        use super::{Stood, counted, stood};
+        use serde_json::json;
+        let mut b =
+            json!({ "items": [{ "text": "a", "done": true }, { "text": "b", "done": false }, { "text": "c", "status": "skipped" }] });
+        assert_eq!(counted(&b).as_deref(), Some("1 of 3"));
+        assert_eq!(stood(&json!({ "status": "in_progress" })), Stood::Now);
+        assert_eq!(stood(&json!({ "status": "done" })), Stood::Done);
+        b["items"] = json!([{ "done": true }, { "done": true }, { "done": true }]);
+        assert_eq!(counted(&b), None);
+    }
 
     #[test]
     fn a_file_is_named_from_its_folder_a_forks_too() {

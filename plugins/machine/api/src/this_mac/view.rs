@@ -29,6 +29,22 @@ pub struct MachineView {
     /// each task's folder as Settings → Worktrees last sized it: the task's Resources line reads its own
     #[serde(default)]
     pub folders: Vec<FolderUse>,
+    /// what the tasks have listening, while someone reads (the Activity panel's Servers)
+    #[serde(default)]
+    pub servers: Vec<Serving>,
+}
+
+/// A process of a task that listens on a port of this computer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "machine/")]
+pub struct Serving {
+    pub task: String,
+    pub pid: u32,
+    pub port: u16,
+    pub command: String,
+    /// ms since the epoch
+    #[ts(type = "number")]
+    pub since: i64,
 }
 
 /// A task's worktree folder: its size and, of it, the build output (`target/`, `node_modules/`, …).

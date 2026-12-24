@@ -12,10 +12,17 @@ futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+
+# a browser has no sockets, files or processes: there only what the contract's own types need (ADR-0229)
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "sync", "time", "io-util"] }
+uuid = { version = "1", features = ["js"] }
 
 [lints]
 workspace = true

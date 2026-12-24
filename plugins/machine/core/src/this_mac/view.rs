@@ -351,6 +351,7 @@ pub fn build(v: ViewInput<'_>, mut reclaim: Vec<ReclaimGroup>) -> MachineView {
                     .collect()
             })
             .unwrap_or_default(),
+        servers: Vec::new(),
     }
 }
 

@@ -1,20 +1,13 @@
 [
   {
     "id": 201,
-    "kind": "worked",
+    "kind": "prose",
     "status": "done",
     "items": [
-      201,
-      212
-    ],
-    "counts": [
-      {
-        "tool": "run",
-        "n": 1
-      }
+      201
     ],
     "t": 1000,
-    "end": 10000
+    "end": 1000
   },
   {
     "id": 202,
@@ -69,6 +62,22 @@
     ],
     "t": 6000,
     "end": 6000
+  },
+  {
+    "id": 212,
+    "kind": "worked",
+    "status": "done",
+    "items": [
+      212
+    ],
+    "counts": [
+      {
+        "tool": "run",
+        "n": 1
+      }
+    ],
+    "t": 9500,
+    "end": 10000
   },
   {
     "id": 214,

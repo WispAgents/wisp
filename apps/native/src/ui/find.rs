@@ -13,10 +13,8 @@ pub fn view(app: &App, l: &Look) -> El {
     let w = (l.width - 32.0).min(620.0);
     let mut c = col()
         .key("find")
-        .role("dialog")
-        .label("Search")
         .w(w)
-        .max_h(l.height * 0.7)
+        .max_h((l.height * 0.7).min(l.height - l.bottom - find_top(l) - 12.0))
         .radius(12.0)
         .fill(l.t.bg)
         .border(1.0, l.t.line)
@@ -73,7 +71,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .role("button")
                 .label(if h.under.is_empty() { h.title.clone() } else { format!("{}, {}", h.title, h.under) })
                 .w_full()
-                .h(36.0)
+                .h(if l.finger { 44.0 } else { 36.0 })
                 .px(12.0)
                 .gap(12.0)
                 .center_y()
@@ -89,7 +87,11 @@ pub fn view(app: &App, l: &Look) -> El {
         }
         c = c.child(el().w_full().h(1.0).fill(l.t.line)).child(list);
     }
+    // while it's open the page behind it is out of reach, for who listens to it too
     el().key("find-over")
+        .role("dialog")
+        .label("Search")
+        .modal_trap()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -102,5 +104,10 @@ pub fn view(app: &App, l: &Look) -> El {
                 .fill(rune::Color::BLACK.alpha(0.3))
                 .on_press(|s: &mut App| s.find = None),
         )
-        .child(row().absolute(0.0, (l.height * 0.14).max(l.top + 12.0)).w_full().justify_center().child(c))
+        .child(row().absolute(0.0, find_top(l)).w_full().justify_center().child(c))
+}
+
+/// How far down it stands: with a keyboard up there's none to give away.
+fn find_top(l: &Look) -> f32 {
+    if l.phone { l.top + 12.0 } else { (l.height * 0.14).max(l.top + 12.0) }
 }

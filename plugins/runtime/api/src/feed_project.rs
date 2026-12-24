@@ -13,7 +13,9 @@
 //!   the harness's call that asked for it (one delegation, one row);
 //! - Quiet: a running turn ends with a `now` line; a finished one folds its work and commentary into one `worked`
 //!   line, its edits into one `edits` line, and keeps the prose after its last call as the `answer`. A turn the
-//!   reader opened something in never folds under them.
+//!   reader opened something in never folds under them;
+//! - what you added while it ran stays in its place: each stretch between folds by itself, and the agent's reply to it
+//!   (the first words after yours, the last before your next) is on its own row.
 
 use std::collections::HashMap;
 
@@ -94,7 +96,7 @@ impl Projection<'_> {
         if !running
             && !opened
             && self.prefs.density == Density::Quiet
-            && let Some(rows) = self.folded(items, nest)
+            && let Some(rows) = self.stretches(items, nest).or_else(|| self.folded(items, nest))
         {
             return rows;
         }
@@ -164,6 +166,39 @@ impl Projection<'_> {
             r.children = self.rows(kids, i.status.open(), false);
         }
         r
+    }
+
+    /// A finished Quiet turn you wrote into while it ran: what you added stays where you said it, each stretch between
+    /// folds by itself, and what the agent answered you with is never in a fold: the first thing it said after your
+    /// words, and the last thing before your next ones. `None`: you added nothing.
+    fn stretches(&self, items: &[&Item], nest: bool) -> Option<Vec<Row>> {
+        items.iter().any(|i| added(i)).then_some(())?;
+        let mut out = Vec::new();
+        let mut after_you = false;
+        let mut left = items;
+        loop {
+            let next = left.iter().position(|i| added(i));
+            let part = &left[..next.unwrap_or(left.len())];
+            let says = |i: &&Item| i.kind == ItemKind::Text;
+            let call = |i: &&Item| matches!(i.kind, ItemKind::Tool | ItemKind::Subagent);
+            // the one thing it said before it set to work stays above that work
+            let only = part.iter().filter(|i| says(i)).count() == 1;
+            let first = part.iter().position(says).filter(|n| (after_you || only) && !part[..*n].iter().any(call));
+            // the turn's own answer is after its last call already
+            let last = part.iter().rposition(says).filter(|n| Some(*n) != first && (next.is_some() || part[*n..].iter().any(call)));
+            let work: Vec<&Item> =
+                part.iter().enumerate().filter(|(n, _)| Some(*n) != first && Some(*n) != last).map(|(_, i)| *i).collect();
+            out.extend(first.map(|n| row(RowKind::Prose, part[n])));
+            match self.folded(&work, nest) {
+                Some(rows) => out.extend(rows),
+                None => out.extend(work.iter().filter(|i| i.kind != ItemKind::Thinking || self.prefs.thinking).map(|i| self.own(i, nest))),
+            }
+            out.extend(last.map(|n| row(RowKind::Prose, part[n])));
+            let Some(n) = next else { return Some(out) };
+            out.push(self.own(left[n], nest));
+            after_you = true;
+            left = &left[n + 1..];
+        }
     }
 
     /// A finished Quiet turn: its work and commentary as one `worked` line, its edits as one `edits` line, what must
@@ -251,6 +286,11 @@ impl Projection<'_> {
         }));
         Some(out)
     }
+}
+
+/// What you added while it worked (the runtime's `join`), not an answer to something it asked.
+fn added(i: &Item) -> bool {
+    i.kind == ItemKind::Ask && i.label.as_deref().is_some_and(|l| l.starts_with("You added: "))
 }
 
 /// A call a fold may hide: not failed, not cut.

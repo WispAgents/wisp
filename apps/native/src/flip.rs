@@ -1,7 +1,8 @@
 //! ⌃Tab: a tap goes to the task you were on before, and holding Control shows the last ones to step through, as an
 //! operating system's own switcher does.
 
-use std::time::{Duration, Instant};
+use crate::sys::Instant;
+use std::time::Duration;
 
 use rune::{KeyEvent, Mods, Tx};
 

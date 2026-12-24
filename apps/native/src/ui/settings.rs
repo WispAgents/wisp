@@ -18,7 +18,7 @@ pub fn view(app: &App, part: Part, l: &Look) -> El {
     let body = if q.is_empty() { one_part(app, part, l) } else { found(app, &q, l) };
     let title = if q.is_empty() { name_of(part) } else { "Settings" };
     let inner = col().w_full().child(words("line", title, theme::TITLE, l.t.ink).mb(6.0)).children(body);
-    let pad = if l.phone { 16.0 } else { 24.0 };
+    let pad = if snug(l) { 16.0 } else { 24.0 };
     let page = col().key(format!("part-{title}")).grow(1.0).min_w(0.0).h_full().scroll(rune::ScrollSpec::default()).child(
         row()
             .w_full()
@@ -26,16 +26,22 @@ pub fn view(app: &App, part: Part, l: &Look) -> El {
             .child(inner.w_full().max_w(super::COLUMN + pad * 2.0).px(pad).pt(if l.phone { 8.0 } else { 24.0 }).pb(48.0)),
     );
     let bar = header(None, None, Vec::new(), l);
-    if l.phone {
+    if snug(l) {
         return col().w_full().h_full().child(bar).child(chooser(part, l)).child(page);
     }
     col().w_full().h_full().child(bar).child(row().w_full().grow(1.0).min_h(0.0).child(index(app, part, l)).child(page))
 }
 
+/// No room for the parts beside the page: a phone, a tablet held upright, a narrow window.
+fn snug(l: &Look) -> bool {
+    l.phone || l.width - l.side < 760.0
+}
+
 /// A phone has no room beside the page: the parts are over it, to push along.
 fn chooser(part: Part, l: &Look) -> El {
-    let mut r = row().key("parts").w_full().h(44.0).px(12.0).gap(4.0).center_y().shrink_by(0.0).scroll_x();
-    for (p, name) in PARTS.iter().flat_map(|g| g.iter()) {
+    let mut r = row().key("parts").w_full().h(44.0).px(8.0).gap(4.0).center_y().shrink_by(0.0).scroll_x();
+    // no keyboard, no keys to change
+    for (p, name) in PARTS.iter().flat_map(|g| g.iter()).filter(|x| x.0 != Part::Keys) {
         let (p, on) = (*p, *p == part);
         r = r.child(
             text(*name)
@@ -46,7 +52,7 @@ fn chooser(part: Part, l: &Look) -> El {
                 .font(if on { theme::ROW_B } else { theme::ROW })
                 .color(if on { l.t.ink } else { l.t.mut_ })
                 .px(8.0)
-                .py(8.0)
+                .py(if l.finger { 12.0 } else { 8.0 })
                 .shrink_by(0.0)
                 .nowrap()
                 .on_press(move |s: &mut App| s.go(Page::Settings(p))),
@@ -95,7 +101,7 @@ fn index(app: &App, part: Part, l: &Look) -> El {
                 .label(*name)
                 .focusable(true)
                 .w_full()
-                .h(32.0)
+                .h(l.tall(32.0))
                 .px(12.0)
                 .center_y()
                 .radius(8.0)
@@ -207,7 +213,10 @@ pub fn line_of(app: &App, key: &str, l: &Look) -> Option<El> {
 
 /// It's a line here, and what it hangs on is on.
 fn shows(app: &App, x: &Value) -> bool {
+    // an editor and a terminal open where the files are
+    let elsewhere = ["settings.editor", "terminal.terminal", "terminal.command"];
     about(x).is_some()
+        && (app.is_local() || !elsewhere.contains(&s(x, "key")))
         && needs(s(x, "key")).is_none_or(|(k, v)| {
             let now = app.conf(k);
             now.as_str().map_or_else(|| now == v, |t| t == v)
@@ -253,6 +262,12 @@ pub fn setting(key: &str, name: &str, says: &str, control: El, l: &Look) -> El {
 
 /// One of a few, side by side.
 pub fn segments(key: &str, list: &[(String, String)], now: &str, l: &Look, pick: impl Fn(&mut App, &str) + Clone + 'static) -> El {
+    // side by side they'd leave the words beside them no room
+    let wide: usize = list.iter().map(|x| x.1.chars().count() * 7 + 24).sum();
+    #[allow(clippy::cast_precision_loss)] // a few hundred
+    if l.phone && wide as f32 > l.width * 0.45 {
+        return chooses(key, list.to_vec(), now, l, pick);
+    }
     let mut r = row().key(format!("set-{key}")).role("radiogroup").padding(2.0).radius(8.0).fill(l.t.up);
     for (v, name) in list {
         let (on, v2, pick) = (*v == now, v.clone(), pick.clone());
@@ -262,7 +277,7 @@ pub fn segments(key: &str, list: &[(String, String)], now: &str, l: &Look, pick:
             .checked(on)
             .label(name.clone())
             .focusable(true)
-            .h(28.0)
+            .h(if l.finger { 40.0 } else { 28.0 })
             .px(12.0)
             .center()
             .radius(8.0)
@@ -285,7 +300,7 @@ pub fn chooses(key: &str, list: Vec<(String, String)>, now: &str, l: &Look, pick
         .role("button")
         .label(shown.clone())
         .focusable(true)
-        .h(32.0)
+        .h(l.tall(32.0))
         .pl(12.0)
         .pr(8.0)
         .gap(8.0)
@@ -334,7 +349,7 @@ fn one(app: &App, x: &Value, l: &Look) -> El {
             } else {
                 let named = |v: &str| app.agents.iter().find(|a| a.id == v).map_or_else(|| choice(&key, v), |a| a.name.clone());
                 let list: Vec<(String, String)> = vals.iter().map(|v| ((*v).to_owned(), named(v))).collect();
-                let long = list.iter().map(|x| x.1.chars().count() + 3).sum::<usize>() > IN_A_ROW || l.phone;
+                let long = list.iter().map(|x| x.1.chars().count() + 3).sum::<usize>() > IN_A_ROW || snug(l);
                 let set = move |s: &mut App, v: &str| s.set(&k, &json!(v));
                 if long { chooses(&key, list, now, l, set) } else { segments(&key, &list, now, l, set) }
             }
@@ -374,7 +389,7 @@ fn typed(app: &App, key: &str, name: &str, now: &Value, number: bool, l: &Look) 
             .label(format!("{name}: {}", if none { empty(key) } else { shown.as_str() }))
             .focusable(true)
             .max_w(260.0)
-            .h(32.0)
+            .h(l.tall(32.0))
             .px(12.0)
             .center_y()
             .radius(8.0)
@@ -397,7 +412,7 @@ fn typed(app: &App, key: &str, name: &str, now: &Value, number: bool, l: &Look) 
         .gap(6.0)
         .center_y()
         .child(
-            el().w(190.0).h(32.0).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
+            el().w(190.0).h(l.tall(32.0)).px(12.0).center_y().radius(8.0).fill(l.t.up).child(
                 text_input(e, theme::ROW)
                     .single_line()
                     .key(format!("in-{key}"))
@@ -413,12 +428,7 @@ fn typed(app: &App, key: &str, name: &str, now: &Value, number: bool, l: &Look) 
 
 #[must_use]
 pub fn switch(key: &str, name: &str, on: bool, l: &Look) -> El {
-    row()
-        .key(key.to_owned())
-        .role("switch")
-        .label(name.to_owned())
-        .checked(on)
-        .focusable(true)
+    let look = row()
         .w(40.0)
         .h(24.0)
         .px(4.0)
@@ -426,5 +436,16 @@ pub fn switch(key: &str, name: &str, on: bool, l: &Look) -> El {
         .radius(12.0)
         .fill(if on { l.t.fin } else { l.t.line })
         .child(el().w(if on { 16.0 } else { 0.0 }))
-        .child(el().size(18.0, 18.0).radius(9.0).fill(if on { l.t.bg } else { l.t.mut_ }))
+        .child(el().size(18.0, 18.0).radius(9.0).fill(if on { l.t.bg } else { l.t.mut_ }));
+    // a finger gets more to press than it sees
+    row()
+        .key(key.to_owned())
+        .role("switch")
+        .label(name.to_owned())
+        .checked(on)
+        .focusable(true)
+        .h(l.tall(24.0))
+        .center_y()
+        .radius(12.0)
+        .child(look)
 }

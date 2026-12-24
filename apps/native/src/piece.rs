@@ -121,7 +121,7 @@ impl App {
     /// The panes of the plugins that are on, each run while Settings shows them.
     pub fn open_pieces(&mut self) {
         self.pieces.clear();
-        if !crate::web::CAN {
+        if !crate::web::APPS {
             return;
         }
         let then = Then::new(|a: &mut Self, r| {

@@ -18,6 +18,8 @@ use crate::theme;
 
 /// The least a line of code takes; a long one wraps.
 const ROW_H: f32 = 20.0;
+/// A line is what you press there.
+const FINGER_H: f32 = 28.0;
 const HEAD_H: f32 = 40.0;
 /// Room for a line's number.
 const NUM_W: f32 = 44.0;
@@ -106,31 +108,27 @@ fn top(app: &App, l: &Look) -> El {
     let mut c = col().w_full().px(SIDE).pt(4.0).pb(8.0);
     let prs = app.panel.prs.as_deref().unwrap_or_default();
     if prs.len() > 1 {
-        let mut r = row().key("prs").role("tablist").w_full().flex_wrap().gap(16.0).pb(12.0);
-        for (i, p) in prs.iter().enumerate() {
-            let on = i == app.panel.pr;
-            let repo = s(p, "repo").rsplit('/').next().unwrap_or_default().to_owned();
-            r = r.child(
-                row()
-                    .key(format!("pr-{i}"))
-                    .role("tab")
-                    .checked(on)
-                    .label(format!("{repo} #{}", n(p, "number")))
-                    .focusable(true)
-                    .h(28.0)
-                    .gap(8.0)
-                    .center_y()
-                    .child(el().size(7.0, 7.0).radius(3.5).fill(stand_colour(pr_item(p).stand, l)))
-                    .child(
-                        text(format!("{repo} #{}", n(p, "number")))
-                            .font(if on { theme::ROW_B } else { theme::ROW })
-                            .color(if on { l.t.ink } else { l.t.mut_ })
-                            .nowrap(),
-                    )
-                    .on_press(move |s: &mut App| s.pick_pr(i)),
-            );
-        }
-        c = c.child(r);
+        let (says, bad) = stands(prs);
+        c = c.child(
+            row()
+                .key("prs")
+                .role("button")
+                .label(format!("{} pull requests: {says}. Pick one", prs.len()))
+                .focusable(true)
+                .self_start()
+                .h(if l.finger { 44.0 } else { 32.0 })
+                .ml(-8.0)
+                .px(8.0)
+                .mb(4.0)
+                .gap(6.0)
+                .center_y()
+                .radius(8.0)
+                .hover_fill(l.t.hov)
+                .child(text(format!("{} pull requests", prs.len())).font(theme::ROW_B).color(l.t.ink).nowrap())
+                .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(std::f32::consts::FRAC_PI_2))
+                .child(text(says).font(theme::ROW).color(if bad { l.t.bad } else { l.t.mut_ }).truncate().shrink())
+                .on_press(|s: &mut App, tx: &mut rune::Tx| pick_menu(s, tx)),
+        );
     }
     c = c.child(title(app, f.pr, l)).children(kept(app, f.pr, l));
     let lines = f.lines();
@@ -141,7 +139,7 @@ fn top(app: &App, l: &Look) -> El {
         }
         c = c.child(b);
     }
-    let runs: Vec<&Value> = list(f.task, "runs").collect();
+    let runs: Vec<&Value> = crate::panel::runs_now(f.task);
     if !runs.is_empty() {
         let mut b = col().key("runs").w_full().pt(if lines.is_empty() { 8.0 } else { 2.0 }).gap(2.0);
         for (i, u) in runs.into_iter().enumerate() {
@@ -161,17 +159,55 @@ fn top(app: &App, l: &Look) -> El {
             };
             c.child(words("none", say, theme::ROW, l.t.mut_).mt(16.0))
         }
-        Some(_) => c,
+        Some(_) => c.children(l.finger.then(|| words("how", "Press a line to comment on it".to_owned(), theme::ROW, l.t.mut_).mt(8.0))),
     }
 }
 
-fn stand_colour(st: Stand, l: &Look) -> rune::Color {
-    match st {
-        Stand::Conflict | Stand::Failed => l.t.bad,
-        Stand::Running | Stand::Open => l.t.ask,
-        Stand::Ready => l.t.fin,
-        Stand::Ran | Stand::Merged | Stand::Closed => l.t.mut_,
+/// What several pull requests come to: what's wrong first, else how many are open and how many are in.
+fn stands(prs: &[Value]) -> (String, bool) {
+    let count = |f: fn(Stand) -> bool| prs.iter().filter(|p| f(pr_item(p).stand)).count();
+    let bad = count(|x| matches!(x, Stand::Failed | Stand::Conflict));
+    let merged = count(|x| x == Stand::Merged);
+    let closed = count(|x| x == Stand::Closed);
+    let open = prs.len() - merged - closed;
+    let mut says = Vec::new();
+    for (n, word) in [(bad, "to fix"), (open - bad, "open"), (merged, "merged"), (closed, "closed")] {
+        if n > 0 {
+            says.push(if n == prs.len() { format!("all {word}") } else { format!("{n} {word}") });
+        }
     }
+    (says.join(", "), bad > 0)
+}
+
+/// Each by its number and title: the open ones first with where they stand, then those that are in. The repository is said
+/// when they aren't all in one.
+fn pick_menu(app: &App, tx: &mut rune::Tx) {
+    let prs = app.panel.prs.as_deref().unwrap_or_default();
+    let many = prs.iter().any(|p| s(p, "repo") != s(&prs[0], "repo"));
+    let item = |i: usize, p: &Value| {
+        let it = pr_item(p);
+        let mut name = format!("#{}  {}", it.number, crate::pins::cut(s(p, "title"), 52));
+        if many {
+            name = format!("{} {name}", s(p, "repo").rsplit('/').next().unwrap_or_default());
+        }
+        if !matches!(it.stand, Stand::Merged | Stand::Closed) {
+            name = format!("{name}  ({})", crate::compose::lower(&it.words));
+        }
+        PopupItem::new(i.to_string(), name).checked(i == app.panel.pr)
+    };
+    // the newest first, among the open ones and among the rest
+    let (over, open): (Vec<_>, Vec<_>) =
+        prs.iter().enumerate().rev().partition(|(_, p)| matches!(pr_item(p).stand, Stand::Merged | Stand::Closed));
+    let mut m = open.iter().fold(PopupMenu::new(), |m, (i, p)| m.item(item(*i, p)));
+    if !open.is_empty() && !over.is_empty() {
+        m = m.separator();
+    }
+    m = over.iter().fold(m, |m, (i, p)| m.item(item(*i, p)));
+    tx.popup_menu(m, "prs", |s: &mut App, picked, _| {
+        if let Some(i) = picked.and_then(|x| x.parse().ok()) {
+            s.pick_pr(i);
+        }
+    });
 }
 
 fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
@@ -194,10 +230,10 @@ fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
     let again = if busy {
         el().size(28.0, 28.0).center().child(super::ring(13.0, l))
     } else {
-        icon_button("check-now", &icons::AGAIN, "Ask GitHub now", l).size(28.0, 28.0).on_press(App::check_now)
+        icon_button("check-now", &icons::AGAIN, "Ask GitHub now", l).size(l.tall(28.0), l.tall(28.0)).on_press(App::check_now)
     };
     let more = icon_button("pr-more", &icons::MORE, "More for this pull request", l)
-        .size(28.0, 28.0)
+        .size(l.tall(28.0), l.tall(28.0))
         .on_press(|s: &mut App, tx: &mut rune::Tx| pr_menu(s, tx));
     let error = s(p, "error");
     col()
@@ -349,7 +385,7 @@ fn line(app: &App, x: &Line, f: &review::Facts, l: &Look) -> El {
     r = r.child(say);
     let log = s(&x.check, "url").to_owned();
     if !log.is_empty() {
-        r = r.child(icon_button(&format!("log-{}", x.id), &icons::OPEN, "See its log", l).size(28.0, 28.0).on_press(
+        r = r.child(icon_button(&format!("log-{}", x.id), &icons::OPEN, "See its log", l).size(l.tall(28.0), l.tall(28.0)).on_press(
             move |_: &mut App, tx: &mut rune::Tx| {
                 let _ = tx.open_url(&log);
             },
@@ -412,7 +448,7 @@ fn checks(p: &Value, which: &[&str], l: &Look) -> El {
                 .label(s(x, "name").to_owned())
                 .focusable(true)
                 .w_full()
-                .min_h(28.0)
+                .min_h(l.tall(28.0))
                 .gap(12.0)
                 .center_y()
                 .child(text(s(x, "name").to_owned()).font(theme::ROW).color(l.t.mut_).grow(1.0).truncate())
@@ -589,7 +625,7 @@ fn run(i: usize, u: &Value, l: &Look) -> El {
         )
         .child(
             icon_button(&key.clone(), &icons::MORE, "More for this run", l)
-                .size(28.0, 28.0)
+                .size(l.tall(28.0), l.tall(28.0))
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| run_menu(s, &u2, &key, tx)),
         )
 }
@@ -736,16 +772,16 @@ fn head(app: &App, i: usize, f: &File, l: &Look) -> El {
                 .label(if read { "Read" } else { "Mark as read" })
                 .help(if read { "Read. It opens again when it changes" } else { "Mark as read" })
                 .focusable(true)
-                .size(28.0, 28.0)
+                .size(l.tall(28.0), l.tall(28.0))
                 .center()
-                .group_opacity(if read { 1.0 } else { 0.0 }, 1.0)
+                .group_opacity(if read { 1.0 } else { l.kept() }, 1.0)
                 .child(tick)
                 .on_press(move |s: &mut App| s.view_file(i)),
         )
         .child(
             icon_button(&key, &icons::MORE, "More for this file", l)
-                .size(28.0, 28.0)
-                .group_opacity(0.0, 1.0)
+                .size(l.tall(28.0), l.tall(28.0))
+                .group_opacity(l.kept(), 1.0)
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.file_menu(&path, at.as_str(), tx)),
         )
         // last, so they line up with the panel's edge and with each other
@@ -777,7 +813,7 @@ fn hunk_head(f: &File, i: usize, l: &Look) -> El {
         if h.staged || h.unstaged {
             r = r.child(
                 act(&format!("stage-{i}"), if back { "Unstage" } else { "Stage" }, l)
-                    .group_opacity(0.0, 1.0)
+                    .group_opacity(l.kept(), 1.0)
                     .on_press(move |s: &mut App| s.stage_file(&path, Some(i), back)),
             );
         }
@@ -787,7 +823,7 @@ fn hunk_head(f: &File, i: usize, l: &Look) -> El {
         r = r.child(
             act(&format!("revert-{i}"), "Put back", l)
                 .help("Puts these lines back as they were before the task")
-                .group_opacity(0.0, 1.0)
+                .group_opacity(l.kept(), 1.0)
                 .on_press(move |s: &mut App| s.revert(&path, Some(i))),
         );
     }
@@ -831,15 +867,29 @@ fn code_row(f: &File, r: usize, as_: Option<char>, l: &Look) -> El {
     let words = x.text().replace('\t', "    ");
     let old = x.op == '-';
     let at = if old { x.a } else { x.b };
-    let mut e = diff_row(as_.unwrap_or(x.op), at, code(&f.d.path, &words, l), l).key(format!("r{r}"));
+    let shown = at.filter(|n| !crate::panel::unnumbered(i64::from(*n)));
+    let mut e = diff_row(as_.unwrap_or(x.op), shown, code(&f.d.path, &words, l), l).key(format!("r{r}"));
     let Some(num) = at.map(i64::from) else { return e };
     let (path, quote) = (f.d.path.clone(), x.text().to_owned());
     let (p2, q2) = (path.clone(), quote.clone());
+    if l.finger {
+        // a mark on every line would be all you see: the line itself is what you press
+        e = e.role("button").label(if crate::panel::unnumbered(num) {
+            format!("Comment on: {quote}")
+        } else {
+            format!("Comment on line {num}: {quote}")
+        });
+        e = e.on_press(move |s: &mut App, tx: &mut rune::Tx| s.write_on(&path, (old, num), &quote, tx));
+        return e
+            .min_h(FINGER_H)
+            .center_y()
+            .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.line_menu(&p2, (old, num), &q2, at, tx));
+    }
     e = e
         .child(
             el().key("add")
                 .role("button")
-                .label(format!("Comment on line {num}"))
+                .label(if crate::panel::unnumbered(num) { "Comment on this line".to_owned() } else { format!("Comment on line {num}") })
                 .size(20.0, 20.0)
                 .radius(6.0)
                 .center()
@@ -926,12 +976,12 @@ fn mine(app: &App, k: usize, l: &Look) -> El {
                 .gap(8.0)
                 .child(super::preview::number(u64::try_from(k + 1).unwrap_or(1), l))
                 .child(words("words", c.note.clone(), theme::ROW, l.t.ink).grow(1.0).min_w(0.0))
-                .child(act("edit", "Edit", l).my(-4.0).group_opacity(0.0, 1.0).on_press(edit))
+                .child(act("edit", "Edit", l).my(-4.0).group_opacity(l.kept(), 1.0).on_press(edit))
                 .child(
                     icon_button("drop", &icons::X, "Remove this comment", l)
-                        .size(28.0, 28.0)
+                        .size(l.tall(28.0), l.tall(28.0))
                         .my(-4.0)
-                        .group_opacity(0.0, 1.0)
+                        .group_opacity(l.kept(), 1.0)
                         .on_press(move |s: &mut App| s.drop_comment(k)),
                 ),
         ),
@@ -957,12 +1007,20 @@ fn write(app: &App, l: &Look) -> El {
                     .on_edit_opt(|s: &mut App| s.panel.writing.as_mut().map(|w| &mut w.text))
                     .on_submit(|s: &mut App, _: &mut rune::Tx| s.keep_comment()),
             ))
+            // a phone has no room for it beside the buttons
+            .children(l.phone.then(|| text("It goes with your next message").font(theme::SMALL).color(l.t.mut_)))
             .child(
                 row()
                     .w_full()
                     .gap(8.0)
                     .center_y()
-                    .child(text("It goes with your next message").font(theme::SMALL).color(l.t.mut_).grow(1.0).truncate())
+                    .child(
+                        text(if l.phone { "" } else { "It goes with your next message" })
+                            .font(theme::SMALL)
+                            .color(l.t.mut_)
+                            .grow(1.0)
+                            .truncate(),
+                    )
                     .child(button("comment-no", "Cancel", false, l).on_press(|s: &mut App| {
                         s.panel.writing = None;
                         s.relay();
@@ -1047,4 +1105,19 @@ fn foot(app: &App, id: &str, l: &Look) -> Option<El> {
 #[must_use]
 pub fn plain_row(op: char, path: &str, words: &str, l: &Look) -> El {
     diff_row(op, None, code(path, &words.replace('\t', "    "), l), l)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stands;
+    use serde_json::json;
+
+    #[test]
+    fn several_pull_requests_say_what_they_come_to() {
+        let pr = |state: &str, fail: i64| json!({ "number": 1, "state": state, "checks": { "pass": 1, "fail": fail, "pending": 0 } });
+        let says = |all: &[serde_json::Value]| stands(all);
+        assert_eq!(says(&[pr("MERGED", 0), pr("MERGED", 0)]), ("all merged".to_owned(), false));
+        assert_eq!(says(&[pr("OPEN", 0), pr("MERGED", 0), pr("MERGED", 0)]), ("1 open, 2 merged".to_owned(), false));
+        assert_eq!(says(&[pr("OPEN", 2), pr("OPEN", 0), pr("CLOSED", 0)]), ("1 to fix, 1 open, 1 closed".to_owned(), true));
+    }
 }

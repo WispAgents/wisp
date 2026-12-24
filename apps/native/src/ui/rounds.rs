@@ -28,6 +28,7 @@ fn told(line: &str) -> (String, String) {
         x => return (crate::settings::capital(&format!("{x} {how}")), what),
     };
     let how = match (stage, how) {
+        (_, "answered") => return ("You asked for a change".to_owned(), what),
         (_, "asking" | "waiting") => "waited for you",
         ("checks", "done") => "passed",
         ("review", "done") => "approved it",
@@ -85,6 +86,7 @@ mod tests {
     fn a_factorys_record_reads_as_sentences() {
         assert_eq!(told("build done: All done."), ("The build finished".to_owned(), "All done.".to_owned()));
         assert_eq!(told("review asking").0, "The review waited for you");
+        assert_eq!(told("spec answered: make it one line"), ("You asked for a change".to_owned(), "make it one line".to_owned()));
         let back = told("loop back: the review asked for changes: back to build for round 2");
         assert_eq!(back, ("Went back to fix it".to_owned(), String::new()));
         assert_eq!(told("deploy done").0, "Deploy done");

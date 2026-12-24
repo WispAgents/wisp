@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
     namespace = "dev.trywisp.mobile"
@@ -11,11 +12,16 @@ android {
         versionCode((project.findProperty('versionCode') ?: '1') as Integer)
         versionName((project.findProperty('versionName') ?: '1.0') as String)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        aaptOptions {
-             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
-             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
-        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    // The app itself: Rune's Kotlin host and wisp's library, put there by ../rune.sh.
+    sourceSets.main {
+        java.srcDir 'rune/java'
+        kotlin.srcDir 'rune/java'
+        jniLibs.srcDir 'rune/jniLibs'
     }
     packagingOptions {
         // sshj brings BouncyCastle, whose jars each carry these.
@@ -41,7 +47,7 @@ android {
     buildTypes {
         release {
             if (keystoreFile.exists()) signingConfig signingConfigs.release
-            minifyEnabled false
+            minifyEnabled false // the app finds its methods by name (Phone.java)
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
@@ -71,18 +77,19 @@ def wispBootstrap = tasks.register('wispBootstrap') {
 android.sourceSets.main.assets.srcDir(wispAssets)
 preBuild.dependsOn(wispBootstrap)
 
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+// An app without its library would install and close at once: say what is missing here instead.
+def wispLibrary = tasks.register('wispLibrary') {
+    def libs = file('rune/jniLibs')
+    doLast {
+        if (!libs.exists()) throw new GradleException('Run mobile/android/rune.sh first: it builds the app itself (apps/native) for Android.')
     }
 }
+android.applicationVariants.all { v -> v.preBuildProvider.configure { dependsOn(wispLibrary) } }
+
+kotlin.compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
 
 dependencies {
-    implementation fileTree(include: ['*.jar'], dir: 'libs')
-    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
-    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
-    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
-    implementation project(':capacitor-android')
+    implementation "androidx.core:core:$androidxCoreVersion"
     // SSH: connect, run wisp's bootstrap script, forward its port (see WispSshPlugin).
     implementation "com.hierynomus:sshj:0.41.2"
     implementation "org.bouncycastle:bcprov-jdk18on:1.84" // registered first: Android's own BC lacks Ed25519
@@ -96,16 +103,4 @@ dependencies {
     testImplementation "org.json:json:20250517"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    implementation project(':capacitor-cordova-android-plugins')
-}
-
-apply from: 'capacitor.build.gradle'
-
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }

@@ -82,7 +82,7 @@ fn sieve(app: &App, w: f32, l: &Look) -> El {
             .focusable(true)
             .px(4.0)
             .mx(-4.0)
-            .py(8.0)
+            .py(if l.finger { 12.0 } else { 8.0 })
             .font(if on { theme::ROW_B } else { theme::ROW })
             .color(if on { l.t.ink } else { l.t.mut_ })
             .nowrap()
@@ -95,7 +95,7 @@ fn sieve(app: &App, w: f32, l: &Look) -> El {
             tabs = tabs.child(one(id, many));
         }
     }
-    let q = row().h(32.0).px(12.0).gap(8.0).center_y().radius(8.0).fill(l.t.up).child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
+    let q = row().h(l.tall(32.0)).px(12.0).gap(8.0).center_y().radius(8.0).fill(l.t.up).child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
         text_input(&f.q, theme::ROW)
             .single_line()
             .key("stuff-q")
@@ -158,7 +158,7 @@ fn groups(app: &App, w: f32, l: &Look) -> Vec<El> {
             }),
         ];
     }
-    let cols = (((w + GAP) / (TILE + GAP)).floor() as usize).max(if l.phone { 2 } else { 1 });
+    let cols = (((w + GAP) / (TILE + GAP)).floor() as usize).max(if l.phone || l.finger { 2 } else { 1 });
     let wide = ((w - GAP * (cols - 1) as f32) / cols as f32).floor();
     let mut left = if app.whole { usize::MAX } else { FIRST };
     let total: usize = groups.iter().map(|g| g.1.len()).sum();
@@ -222,13 +222,13 @@ fn tile(app: &App, it: &Value, w: f32, l: &Look) -> El {
     let title = s(it, "title");
     let h = (w * 0.64).round();
     let face = el().w(w).h(h).radius(8.0).clip_rounded(8.0).fill(l.t.up).child(picture(app, it, w, h, l)).a11y_hidden();
-    let side = if l.phone { 44.0 } else { 34.0 };
+    let side = if l.finger { 44.0 } else { 34.0 };
     // on a phone it's always there, so it stands beside the name and not over the picture
     let at_y = if l.phone { h + 1.0 } else { 6.0 };
     let over = if l.phone { rune::Color::TRANSPARENT } else { l.t.bg };
     let more = el()
         .absolute(if l.phone { w - side + 8.0 } else { w - side - 6.0 }, at_y)
-        .group_opacity(if l.phone { 1.0 } else { 0.0 }, 1.0)
+        .group_opacity(if l.finger { 1.0 } else { 0.0 }, 1.0)
         .child(
             icon_button(&menu, &icons::MORE, &format!("More for {title}"), l)
                 .fill(over)
@@ -312,7 +312,7 @@ fn picture(app: &App, it: &Value, w: f32, h: f32, l: &Look) -> El {
         let t = if kind == "code" {
             super::review::code(s(it, "name"), &open, l).font(theme::CODE)
         } else {
-            text(plain(&open)).font(theme::SMALL).color(l.t.mut_).wrap()
+            text(plain(&open)).font(theme::SMALL).color(l.t.mut_).wrap_anywhere().w(w - 24.0)
         };
         return el().size(w, h).px(12.0).pt(12.0).child(t);
     }
@@ -381,7 +381,7 @@ fn line(app: &App, it: &Value, l: &Look) -> El {
         )
         .child(text(when).font(theme::SMALL).color(l.t.mut_))
         .child(
-            el().group_opacity(if l.phone { 1.0 } else { 0.0 }, 1.0).child(
+            el().group_opacity(if l.finger { 1.0 } else { 0.0 }, 1.0).child(
                 icon_button(&menu, &icons::MORE, &format!("More for {title}"), l)
                     .on_press(move |s: &mut App, tx: &mut rune::Tx| open_menu(s, &own, at.as_str(), tx)),
             ),
@@ -450,11 +450,7 @@ pub fn run(p: &Pane, l: &Look) -> El {
             }
         }),
         None if p.url.is_empty() => say("Starting it"),
-        None => {
-            let url = p.url.clone();
-            say("It opens in the browser on this computer.")
-                .child(button("app-tab", "Open it", true, l).mt(12.0).on_press(move |s: &mut App| s.visit = Some(url.clone())))
-        }
+        None => say("It opens in your browser.").child(button("app-tab", "Open it", true, l).mt(12.0).on_press(App::app_tab)),
     }
 }
 

@@ -1,6 +1,6 @@
 //! What the app says over the page: a few at once, each with its own Undo, the newest nearest the prompt box.
 
-use std::time::Instant;
+use crate::sys::Instant;
 
 use crate::state::{App, TOAST, Undo};
 
@@ -19,6 +19,7 @@ impl App {
     pub fn say(&mut self, text: String) {
         // a refusal by its code: what it means, in words
         let text = if text == crate::launch::HOLD { "Its plan is past the limit you set, so nothing was sent".to_owned() } else { text };
+        let text = if text == crate::link::GONE { format!("Can't reach {}", self.home_said()) } else { text };
         self.toast(&text, None);
     }
 

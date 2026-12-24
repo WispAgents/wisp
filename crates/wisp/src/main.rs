@@ -1558,6 +1558,11 @@ async fn already_serving(home: &Path, port: u16) -> Option<String> {
 
 /// Runs wisp here until a signal; `open`: then show it in the browser at `path`.
 pub(crate) async fn serve_here(home: &Path, port: u16, host: Option<&str>, open: bool, path: Option<&str>) -> Result<()> {
+    // a limit that can't be raised is no reason not to serve
+    #[cfg(feature = "proc")]
+    if let Err(e) = wisp_proc::raise_open_files() {
+        tracing::warn!("the open-file limit stays as it was: {e}");
+    }
     let r = serve::boot(home, port, host).await?;
     let url = r.server.url();
     tracing::info!("listening at {url} after {} ms", r.started.elapsed().as_millis());

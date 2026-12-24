@@ -65,7 +65,7 @@ fn file(app: &App, path: &str, lists: &[Option<&Vec<File>>], stacked: bool, l: &
         .label(aloud(path, name, &of, alike))
         .expanded(open)
         .focusable(true)
-        .min_h(if l.phone { 44.0 } else { 32.0 })
+        .min_h(if l.finger { 44.0 } else { 32.0 })
         .px(12.0)
         .mx(-12.0)
         .gap(8.0)

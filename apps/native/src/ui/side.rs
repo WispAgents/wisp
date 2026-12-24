@@ -18,7 +18,7 @@ fn place(key: &str, i: &'static Icon, label: &str, on: bool, tail: Option<El>, l
         .label(label)
         .focusable(true)
         .w_full()
-        .h(if l.phone { 44.0 } else { 32.0 })
+        .h(if l.finger { 44.0 } else { 32.0 })
         .px(12.0)
         .gap(8.0)
         .center_y()
@@ -58,9 +58,9 @@ fn lost(app: &App, l: &Look) -> Option<El> {
 pub fn view(app: &App, l: &Look) -> El {
     let need = super::home::needs(app).len();
     let count = (need > 0).then(|| text(need.to_string()).font(theme::SMALL_B).color(l.t.ask));
-    let hint = row().gap(8.0).center_y().children(count).children((!l.phone).then(|| key_hint(crate::keys::NEW, l)));
+    let hint = row().gap(8.0).center_y().children(count).children((!l.finger).then(|| key_hint(crate::keys::NEW, l)));
     let later = super::lists::for_later(app).len();
-    let row_h = if l.phone { 46.0 } else { TASK_H };
+    let row_h = if l.finger { 46.0 } else { TASK_H };
     let mut top = col()
         .key("places")
         .w_full()
@@ -74,7 +74,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 }),
         )
         .child(
-            place("go-find", &icons::SEARCH, "Search", app.find.is_some(), (!l.phone).then(|| key_hint(crate::keys::SEARCH, l)), l)
+            place("go-find", &icons::SEARCH, "Search", app.find.is_some(), (!l.finger).then(|| key_hint(crate::keys::SEARCH, l)), l)
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_find(tx)),
         )
         .child(
@@ -103,7 +103,15 @@ pub fn view(app: &App, l: &Look) -> El {
                 .on_press(|s: &mut App| s.go(Page::Later)),
         );
     }
-    let list = col().key("tasks").grow(1.0).min_h(0.0).w_full().mt(8.0).scroll(rune::ScrollSpec::default()).child(
+    // a phone on its side is too low for all of this over a list: it scrolls with it
+    let low = l.finger && l.height < 520.0;
+    let mut over = Some(col().w_full().child(top).children(super::boxes::lines(app, row_h, l)).children(only(app, row_h, l)));
+    let first = if low { over.take() } else { None };
+    let list = col().key("tasks").grow(1.0).min_h(0.0).w_full().mt(8.0).scroll(rune::ScrollSpec::default());
+    // it opens at the top, not at the tasks that came first: what you see is held in place only once you've scrolled
+    let list = if low || !app.nav.down { list.no_scroll_anchor() } else { list };
+    let list = list.on_scroll_offset_state(|s: &mut App, at, _| s.nav.down = at.offset[1] > 1.0);
+    let list = list.children(first).child(
         col()
             .w_full()
             .growth(rune::GrowthSpec::default())
@@ -123,11 +131,10 @@ pub fn view(app: &App, l: &Look) -> El {
         .h_full()
         .fill(l.t.side)
         .px(8.0)
-        .pt(if l.phone { l.top + 12.0 } else { super::BAR })
+        .pt(if l.phone { l.top + 12.0 } else { super::BAR + l.clock })
         .pb(8.0 + if l.phone { l.bottom } else { 0.0 })
-        .child(top)
-        .children(super::boxes::lines(app, row_h, l))
-        .children(only(app, row_h, l))
+        .children((!l.phone).then(|| el().key("side-bar").window_drag().absolute(0.0, 0.0).w_full().h(super::BAR + l.clock)))
+        .children(over)
         .child(list)
         .children(lost(app, l))
         .children(newer(app, row_h, l))
@@ -175,10 +182,17 @@ fn foot(app: &App, row_h: f32, l: &Look) -> El {
             .child(text(name).font(theme::ROW).color(l.t.mut_).truncate().min_w(0.0).shrink())
     };
     let v = app.got("grid");
-    let who = if v.get("signedIn") == Some(&serde_json::Value::Bool(true)) { wisp_view::model::s(v, "handle") } else { "" };
+    let who = if v.get("signedIn") == Some(&serde_json::Value::Bool(true)) {
+        wisp_view::model::s(v, "handle")
+    } else {
+        app.on_cloud().map_or("", |g| g.1)
+    };
     let who = if who.is_empty() { "Sign in".to_owned() } else { who.to_owned() };
     let settled = said("go-settled", &icons::SETTLED, "Settled".to_owned());
-    let you = said("go-account", &icons::PERSON, who).grow(1.0).min_w(0.0);
+    // a phone is on one of several computers: which, and the way to another
+    let on = crate::pocket::is();
+    let you =
+        if on { said("go-pocket", &icons::PC, app.home_name()) } else { said("go-account", &icons::PERSON, who) }.grow(1.0).min_w(0.0);
     col()
         .w_full()
         .pt(8.0)
@@ -194,7 +208,7 @@ fn foot(app: &App, row_h: f32, l: &Look) -> El {
                 // their marks end where the keys and times above them do
                 .pr(4.0)
                 .center_y()
-                .child(you.on_press(|s: &mut App, tx: &mut rune::Tx| s.grid_menu(tx)))
+                .child(you.on_press(move |s: &mut App, tx: &mut rune::Tx| if on { s.show_pocket(true) } else { s.grid_menu(tx) }))
                 .child(
                     icon_button("go-settings", &icons::GEAR, "Settings", l)
                         .fill(if matches!(app.page, Page::Settings(_)) { l.t.line } else { rune::Color::TRANSPARENT })
@@ -222,7 +236,10 @@ pub fn wide(app: &App) -> f32 {
 pub fn fold(l: &Look) -> El {
     let x = if l.side > 0.0 { l.side - 44.0 } else { l.lead };
     let name = if l.side > 0.0 { "Hide the sidebar" } else { "Show the sidebar" };
-    icon_button("fold", &icons::NAV, name, l).help(format!("{name} ([)")).absolute(x, (super::BAR - 32.0) / 2.0).on_press(App::toggle_side)
+    icon_button("fold", &icons::NAV, name, l)
+        .help(format!("{name} ([)"))
+        .absolute(x, l.clock + (super::BAR - if l.finger { 44.0 } else { 32.0 }) / 2.0)
+        .on_press(App::toggle_side)
 }
 
 /// The sidebar's edge, to drag.
@@ -424,7 +441,7 @@ fn others(id: &str, runs: bool, n: usize, open: bool, l: &Look) -> El {
         .help(says)
         .expanded(open)
         .focusable(true)
-        .h(24.0)
+        .h(l.tall(24.0))
         .px(4.0)
         .gap(4.0)
         .center_y()
@@ -436,7 +453,7 @@ fn others(id: &str, runs: bool, n: usize, open: bool, l: &Look) -> El {
 }
 
 fn line(app: &App, i: usize, l: &Look) -> El {
-    let h = if l.phone { 46.0 } else { TASK_H };
+    let h = if l.finger { 46.0 } else { TASK_H };
     match app.side.get(i) {
         Some(Side::Project(p)) => {
             let shut = app.folded.contains(p);
@@ -454,9 +471,10 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .label(p.clone())
                 .expanded(!shut)
                 .focusable(true)
-                .h(24.0)
+                .h(l.tall(24.0))
                 .gap(6.0)
                 .center_y()
+                .pt(if l.finger { 20.0 } else { 0.0 })
                 .grow(1.0)
                 .min_w(0.0)
                 .child(text(p.clone()).font(theme::SMALL_B).color(l.t.mut_).truncate().shrink().min_w(0.0))
@@ -477,12 +495,13 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .hover_group()
                 .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.project_menu(&menu, at, tx))
                 .child(name)
-                .child(
+                // a finger can't find it by pointing: it's in the menu a long press opens
+                .children((!l.finger).then(|| {
                     super::icon_button("add", &crate::icons::PLUS, "New task in it", l)
                         .size(24.0, 24.0)
                         .group_opacity(0.0, 1.0)
-                        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.new_in(&add, tx)),
-                );
+                        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.new_in(&add, tx))
+                }));
             if l.phone { r } else { moves_project(app, p, h, r, l) }
         }
         Some(Side::Task(id)) => {
@@ -516,9 +535,12 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 )
                 .children(app.same.get(id).map(|(n, open, _)| others(id, !s(t, "title").ends_with("Check-in"), *n, *open, l)))
                 .children(began(t).map(|(i, says)| ic(i, 14.0, l.t.mut_).key("began").label(says.clone()).help(says)))
+                .children(super::work::aims(t).then(|| ic(&icons::GOAL, 14.0, l.t.mut_).key("aims").label("Works until its goal holds")))
+                .children(app.doer(t).map(|m| super::crew::face(m, 16.0)))
                 .child(when(t, l));
             // why it stopped, and who does it where: more than one line holds
-            let says = [super::home::failure(app, t).unwrap_or_default(), super::home::by(app, id, t)];
+            let whose = app.doer(t).map_or(String::new(), |m| s(m, "name").to_owned());
+            let says = [super::home::failure(app, t).unwrap_or_default(), whose, super::home::by(app, id, t)];
             r = r.help(says.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". "));
             if app.page == Page::Task(id.clone()) {
                 r = r.fill(l.t.line).hover_fill(l.t.line);

@@ -71,7 +71,8 @@ impl App {
     /// Whether the wisp this window shows runs on this computer.
     #[must_use]
     pub fn is_local(&self) -> bool {
-        ["//127.0.0.1", "//localhost", "//[::1]"].iter().any(|h| self.here.url.contains(h))
+        // a phone's own address is a tunnel's end
+        !crate::pocket::is() && crate::here::near(&self.here.url)
     }
 
     /// Whether this task's files are on the computer this window is on.
@@ -88,7 +89,7 @@ impl App {
                 m = m.item(item("beside", "Open beside this one"));
             }
         }
-        if self.solo || self.narrow.get() { m } else { m.item(item("window", "Open in its own window")) }
+        if self.solo || self.narrow.get() || cfg!(phone) { m } else { m.item(item("window", "Open in its own window")) }
     }
 
     /// The key, as a menu takes it: a capital is Shift and the letter.
@@ -99,6 +100,7 @@ impl App {
 
     fn shows(&self) -> PopupMenu {
         PopupMenu::new()
+            .item(keyed("activity", "Activity", &self.key_of(crate::keys::Do::Activity)))
             .item(keyed("changes", "Review", &self.key_of(crate::keys::Do::Changes)))
             .item(item("shell", "Shell"))
             .item(keyed("preview", "Preview", &self.key_of(crate::keys::Do::Preview)))
@@ -151,9 +153,7 @@ impl App {
         if !working && t.get("turnCount").and_then(Value::as_i64).unwrap_or(0) > 0 {
             m = m.item(item("compact", "Compact now"));
         }
-        if t.get("usage").is_some() || t.get("context").is_some() {
-            m = m.item(item("used", "What it used"));
-        }
+        m = m.item(item("used", "Resources"));
         m = m.item(item("recipe", "Save its prompt…"));
         let now = s(t, "agent");
         if self.agents.iter().any(|a| a.id != now) && !working {
@@ -231,7 +231,7 @@ impl App {
         match what {
             "open" => self.go(Page::Task(id.to_owned())),
             "compact" => self.compact(id),
-            "used" => self.show_used(id),
+            "used" => self.show_resources(id),
             "hand" => self.hand_on(id, None, None, tx),
             "beside" => self.open_beside(id),
             "window" => self.own_window(id),
@@ -258,9 +258,10 @@ impl App {
             "recipe" => self.keep_prompt(id),
             "again" => self.on(id).cmd("runtime.spec", json!({ "id": id }), For::Again(id.to_owned())),
             "fork" => self.on(id).cmd("runtime.fork", json!({ "id": id }), self.created()),
-            "changes" | "shell" | "preview" | "notes" => {
+            "activity" | "changes" | "shell" | "preview" | "notes" => {
                 self.go(Page::Task(id.to_owned()));
                 self.show(Some(match what {
+                    "activity" => Tab::Activity,
                     "changes" => Tab::Review,
                     "shell" => Tab::Shell,
                     "notes" => Tab::Notes,
@@ -481,7 +482,8 @@ impl App {
         let id = task.to_owned();
         tx.popup_menu(m, at, move |s: &mut Self, picked, tx| {
             let Some(t) = s.turns_of(&id).iter().find(|t| t.id == turn) else { return };
-            let (answer, prompt) = (crate::state::without_blocks(&t.answer), crate::suggest::decoded(&t.prompt));
+            let (answer, prompt) =
+                (crate::remarks::whole(&crate::state::without_blocks(&t.answer), &t.blocks), crate::suggest::decoded(&t.prompt));
             match picked {
                 Some("answer") => s.copied(answer, "the answer", tx),
                 Some("prompt") => s.copied(prompt, "your message", tx),
@@ -506,7 +508,7 @@ impl App {
                 }
                 Some("pic") => {
                     if let Some(k) = block.as_ref().and_then(|b| b.pic.as_deref()) {
-                        s.copy_pic(k, tx);
+                        s.copy_pic(k);
                     }
                 }
                 Some("folder") => {
@@ -586,7 +588,7 @@ impl App {
     /// A changed line.
     pub fn line_menu(&self, path: &str, line: (bool, i64), quote: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
         let mut m = PopupMenu::new().item(item("say", "Comment on this line")).item(item("copy", "Copy line"));
-        if !line.0 {
+        if !line.0 && !crate::panel::unnumbered(line.1) {
             m = m.item(item("edit", "Edit here"));
             if let Some(name) = self.editor().filter(|_| self.is_here(self.draft_key())) {
                 m = m.item(item("editor", format!("Open in {name}")));

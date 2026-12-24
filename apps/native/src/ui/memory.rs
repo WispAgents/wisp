@@ -191,7 +191,7 @@ fn one(app: &App, list: &List, i: usize, x: &str, l: &Look) -> El {
                     tx.focus_when_shown(format!("in-{k}"), false);
                 }),
         )
-        .child(icon_button("off", &icons::X, "Forget it", l).my(-4.0).group_opacity(0.0, 1.0).on_press(move |s: &mut App| {
+        .child(icon_button("off", &icons::X, "Forget it", l).my(-4.0).group_opacity(l.kept(), 1.0).on_press(move |s: &mut App| {
             let mut items = words_of(s, &a);
             let Some(at) = items.iter().position(|x| *x == off) else { return };
             let was = items.clone();
@@ -214,7 +214,7 @@ fn add(app: &App, list: &List, hint: &'static str, l: &Look) -> El {
             .role("button")
             .label(hint)
             .focusable(true)
-            .h(32.0)
+            .h(l.tall(32.0))
             .gap(8.0)
             .center_y()
             .child(ic(&icons::PLUS, 14.0, l.t.mut_))

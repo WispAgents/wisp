@@ -34,6 +34,9 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         Pop::Team | Pop::Also | Pop::Folders => ("plus", 380.0),
         Pop::Goal | Pop::Issue | Pop::Ways => ("plus", 460.0),
         Pop::Plus | Pop::When => ("plus", 330.0),
+        Pop::Aim => ("goal-chip", 520.0),
+        Pop::Helpers => ("helpers-all", 560.0),
+        Pop::Ships => ("ship-0", 560.0),
     };
     let body = match pop {
         Pop::Agent => agents(app, id, l),
@@ -48,6 +51,9 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
         Pop::When => whens(app, l),
         Pop::Issue => issues(app, l),
         Pop::Goal => goal(app, id, l),
+        Pop::Aim => id.map_or_else(el, |id| super::work::goal_list(app, id, l)),
+        Pop::Helpers => id.map_or_else(el, |id| super::work::helpers_list(app, id, l)),
+        Pop::Ships => id.map_or_else(el, |id| super::work::ship_list(app, id, l)),
     };
     let menu = col()
         .key("pop")
@@ -68,8 +74,8 @@ pub fn view(app: &App, pop: Pop, l: &Look) -> El {
     if key == "plus" {
         return menu.anchored_fit("box", Side::Top, Align::Start, 6.0).anchored_margin(12.0);
     }
-    // these two stand over the box, so nothing typed comes between them and what they open
-    if matches!(key, "pick-project" | "pick-place") {
+    // these stand over the box, so nothing typed comes between them and what they open
+    if matches!(key, "pick-project" | "pick-place" | "goal-chip" | "helpers-all" | "ship-0") {
         return menu.anchored_fit(key, Side::Top, Align::Start, 6.0).anchored_margin(12.0);
     }
     let goes_along = if super::prompt::with_it(app, l).into_iter().next().is_some() { 40.0 } else { 0.0 };
@@ -95,7 +101,7 @@ pub fn offered(x: &crate::suggest::Suggest, l: &Look) -> El {
             .role("menuitem")
             .label(format!("{} {}", it.label, it.detail))
             .w_full()
-            .h(32.0)
+            .h(l.tall(32.0))
             .px(12.0)
             .gap(8.0)
             .center_y()
@@ -422,7 +428,7 @@ fn agent_row(id: &str, name: &str, says: Option<String>, logo: (&'static Icon, r
         .label(heard)
         .focusable(true)
         .w_full()
-        .min_h(36.0)
+        .min_h(l.tall(36.0))
         .py(4.0)
         .px(12.0)
         .gap(8.0)
@@ -461,9 +467,9 @@ fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon
         .label(if starred { "Take the star away" } else { "Star it" })
         .help(if starred { "Take the star away" } else { "Star it" })
         .focusable(true)
-        .size(24.0, 24.0)
+        .size(l.tall(24.0), l.tall(24.0))
         .center()
-        .group_opacity(if starred || l.phone { 1.0 } else { 0.0 }, 1.0)
+        .group_opacity(if starred || l.finger { 1.0 } else { 0.0 }, 1.0)
         .child(ic(if starred { &icons::STARRED } else { &icons::STAR }, 14.0, if starred { l.t.ink } else { l.t.mut_ }))
         .on_press(move |s: &mut App| s.star(&sa, &sm));
     let hint = a.models.iter().position(|x| x.0 == m.0).and_then(|i| a.hints.get(i)).cloned().unwrap_or_default();
@@ -477,16 +483,20 @@ fn model(app: &App, a: &Agent, m: &(String, String), logo: Option<(&'static Icon
         .label(if hint.is_empty() { named.clone() } else { format!("{named}. {hint}") })
         .focusable(true)
         .w_full()
-        .min_h(if l.phone { 44.0 } else { 32.0 })
-        .px(12.0)
-        .gap(8.0)
+        .min_h(if l.finger { 44.0 } else { 32.0 })
+        .px(if l.phone { 8.0 } else { 12.0 })
+        .gap(if l.phone { 4.0 } else { 8.0 })
         .center_y()
         .radius(8.0)
         .hover_fill(l.t.hov)
         .hover_group()
         .children(logo.map(|x| ic(x.0, 16.0, x.1)))
-        .child(text(named).font(theme::ROW).color(l.t.ink).shrink_by(0.0))
-        .child(text(hint).font(theme::SMALL).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
+        .child(if l.phone {
+            text(named).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0)
+        } else {
+            text(named).font(theme::ROW).color(l.t.ink).shrink_by(0.0)
+        })
+        .children((!l.phone).then(|| text(hint).font(theme::SMALL).color(l.t.mut_).grow(1.0).min_w(0.0).truncate()))
         .child(star)
         .children(picked.then(|| ic(&icons::CHECK, 14.0, l.t.fin)))
         .on_press(move |s: &mut App, tx: &mut rune::Tx| {
@@ -517,9 +527,9 @@ fn thinking(app: &App, id: Option<&str>, now: &crate::state::Pick, l: &Look) -> 
 fn choice(name: &str, key: &'static str, each: Vec<El>, l: &Look) -> El {
     let name = text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_).shrink_by(0.0);
     if l.phone {
-        // a line of its own: the choices stay on one
-        let r =
-            row().key(key).w_full().padding(2.0).radius(8.0).fill(l.t.up).justify_between().children(each.into_iter().map(|e| e.px(6.0)));
+        // a line of its own, two where the phone is too narrow for one
+        let r = row().key(key).w_full().padding(2.0).radius(8.0).fill(l.t.up).flex_wrap();
+        let r = r.children(each.into_iter().map(|e| e.px(6.0).grow(1.0)));
         return col().w_full().px(12.0).py(8.0).gap(8.0).child(name).child(r);
     }
     let r = row().key(key).padding(2.0).radius(8.0).fill(l.t.up).shrink().flex_wrap().children(each);
@@ -527,7 +537,7 @@ fn choice(name: &str, key: &'static str, each: Vec<El>, l: &Look) -> El {
 }
 
 fn one_of(key: String, name: String, on: bool, l: &Look) -> El {
-    let b = el().key(key).role("radio").checked(on).focusable(true).px(8.0).h(24.0).center().radius(8.0);
+    let b = el().key(key).role("radio").checked(on).focusable(true).px(8.0).h(if l.finger { 40.0 } else { 24.0 }).center().radius(8.0);
     let b = b.child(text(name).font(theme::SMALL_B).color(if on { l.t.ink } else { l.t.mut_ }).nowrap());
     if on { b.fill(l.t.bg) } else { b }
 }
@@ -706,7 +716,7 @@ fn issues(app: &App, l: &Look) -> El {
                 .role("button")
                 .label(name)
                 .focusable(true)
-                .h(28.0)
+                .h(l.tall(28.0))
                 .px(12.0)
                 .center_y()
                 .radius(8.0)
@@ -784,7 +794,7 @@ fn places(app: &App, l: &Look) -> El {
     let dot = |c: rune::Color, r: El| r.pl(36.0).child(mark(c).absolute(12.0, if l.phone { 16.0 } else { 12.0 }));
     let mut rows = vec![
         head("Runs on", l),
-        dot(l.t.fin, option("place-here", "This computer", Some(&says(busy)), app.place == Place::Here, l))
+        dot(l.t.fin, option("place-here", &app.home_name(), Some(&says(busy)), app.place == Place::Here, l))
             .on_press(|s: &mut App| s.pick_place(Place::Here)),
     ];
     for m in app.machines.iter().filter(|m| !crate::boxes::is_box(m)) {
@@ -834,23 +844,56 @@ fn places(app: &App, l: &Look) -> El {
     )
 }
 
+/// A phone's three ways to a picture or a file, side by side.
+fn shots(l: &Look) -> El {
+    let one = |i: &'static Icon, key: &'static str, name: &'static str, does: fn(&mut App, &mut rune::Tx)| {
+        col()
+            .key(key)
+            .role("menuitem")
+            .label(name)
+            .focusable(true)
+            .grow(1.0)
+            .flex_basis(0.0)
+            .h(72.0)
+            .gap(6.0)
+            .center()
+            .radius(8.0)
+            .fill(l.t.hov)
+            .child(ic(i, 20.0, l.t.ink))
+            .child(text(name).font(theme::SMALL).color(l.t.ink).nowrap())
+            .on_press(move |s: &mut App, tx: &mut rune::Tx| {
+                s.pop = None;
+                does(s, tx);
+            })
+    };
+    row()
+        .key("shots")
+        .w_full()
+        .gap(8.0)
+        .px(8.0)
+        .py(8.0)
+        .child(one(&icons::PHOTO, "add-photos", "Photos", |_, tx| crate::pick::photos(tx)))
+        .child(one(&icons::CAMERA, "add-camera", "Camera", |s, _| s.take_picture()))
+        .child(one(&icons::CLIP, "add-files", "Files", |_, tx| {
+            crate::pick::files(tx, rune::FileDialogOptions::default(), |s, l, _| s.attach_picked(l));
+        }))
+}
+
 /// What can go with a prompt.
 fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
     let x = &app.extra;
     let one =
         |i: &'static Icon, key: &str, name: &str, says: &str, on: bool| with_icon((i, l.t.mut_), option(key, name, Some(says), on, l));
     let mut rows = vec![
-        one(
-            &icons::CLIP,
-            "add-files",
-            "Attach files",
-            if l.phone { "Pictures, or anything it should read" } else { "Or drop them on the window" },
-            false,
-        )
-        .on_press(|s: &mut App, tx: &mut rune::Tx| {
-            s.pop = None;
-            pick_files(tx);
-        }),
+        if crate::native::here() {
+            shots(l)
+        } else {
+            let says = if l.phone { "Pictures, or anything it should read" } else { "Or drop them on the window" };
+            one(&icons::CLIP, "add-files", "Attach files", says, false).on_press(|s: &mut App, tx: &mut rune::Tx| {
+                s.pop = None;
+                pick_files(tx);
+            })
+        },
         one(&icons::GOAL, "add-goal", "Set a goal", "Keeps going until it holds", x.goal.is_some())
             .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_pop(Pop::Goal, tx)),
         one(&icons::HAND, "add-team", "Let others help", "It may hand parts to other agents", !app.team().is_empty())
@@ -989,7 +1032,7 @@ fn goal(app: &App, id: Option<&str>, l: &Look) -> El {
                 .child(text(judge_name(app, j)).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
                 .child(
                     super::icon_button("judge-off", &icons::X, "Remove", l)
-                        .size(28.0, 28.0)
+                        .size(l.tall(28.0), l.tall(28.0))
                         .on_press(move |s: &mut App| drop(s.extra.judges.remove(i))),
                 ),
         );

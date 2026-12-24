@@ -17,7 +17,7 @@ use serde_json::Value;
 use wisp_kernel::{Call, Ctx, Result, Setup, WireError};
 use wisp_machine_api::this_mac::commands::{self as c, Cleaned, FixFiled, Stopped};
 use wisp_machine_api::this_mac::{
-    FACTS, FIXER, HARNESS_DISK, HistoryPoint, LeftoverGroup, LiveRun, MachineView, MemoryPer, RECLAIM, RUNS, WispUse,
+    FACTS, FIXER, HARNESS_DISK, HistoryPoint, LeftoverGroup, LiveRun, MachineView, MemoryPer, RECLAIM, RUNS, Serving, WispUse,
 };
 use wisp_machine_core::this_mac::attribute::{Attributor, Placed};
 use wisp_machine_core::this_mac::history::History;
@@ -109,6 +109,33 @@ pub fn live_runs(
         }
     }
     out
+}
+
+/// What the tasks have listening: asked of the system only while someone reads (55 ms on a Mac with 600 processes).
+async fn serving(
+    proc: &wisp_proc::Proc,
+    platform: Platform,
+    placed: &Placed,
+    tag: &(dyn Fn(u32) -> Option<String> + Sync),
+) -> Vec<Serving> {
+    let of = |pid: u32| {
+        let run = placed.trees.iter().find(|(_, set)| set.contains(&pid)).map(|(id, _)| id.clone());
+        // one a finished run left up says whose it is itself
+        run.or_else(|| tag(pid))
+    };
+    // both exit 1 when some process is another user's: read what they printed
+    let text = match platform {
+        Platform::Mac => run_any(proc, "lsof", &["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"]).await,
+        Platform::Linux => run_any(proc, "ss", &["-ltnpH"]).await,
+        Platform::Windows => return Vec::new(),
+    };
+    let all = parse::listening(&text.unwrap_or_default());
+    all.into_iter()
+        .filter_map(|(pid, port)| {
+            let p = placed.get(pid)?;
+            Some(Serving { task: of(pid)?, pid, port, command: p.command.clone(), since: p.since })
+        })
+        .collect()
 }
 
 /// Windows' table as `ps` would give it, without what Toolhelp doesn't say (memory, CPU, start, command): pids and parents.
@@ -287,10 +314,16 @@ impl Procs {
             }
             h.points()
         };
-        let stoppable: HashSet<u32> = placed.trees.values().flatten().copied().chain(leftovers.iter().map(|l| l.pid)).collect();
+        let servers = if now - *lock(&self.read_at) < READ_MS {
+            serving(proc, platform, &placed, &|pid| lock(&self.attr).environ_task(pid).filter(|t| tasks.contains_key(t))).await
+        } else {
+            Vec::new()
+        };
+        let stoppable: HashSet<u32> =
+            placed.trees.values().flatten().copied().chain(leftovers.iter().map(|l| l.pid)).chain(servers.iter().map(|x| x.pid)).collect();
         // each one's start as it is now: Stop comes up to IDLE_MS later, when the pid may be another process's
         let stoppable = if stoppable.is_empty() { HashMap::new() } else { starts(stoppable).await };
-        let v = view::build(
+        let mut v = view::build(
             ViewInput {
                 now,
                 mem_total: *lock(&g.total),
@@ -312,6 +345,7 @@ impl Procs {
             },
             reclaim,
         );
+        v.servers = servers;
         *lock(&self.last) = Some((v.clone(), stoppable, placed.ancestors));
         *lock(&self.last_at) = now;
         v

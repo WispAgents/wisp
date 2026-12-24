@@ -330,10 +330,18 @@ jobs:
           if-no-files-found: error
           path: plugins/voice/engine/target/${{ matrix.triple }}/release/${{ matrix.bin }}
 
+  # What a browser gets, the app for it included: built once, carried by the npm launcher and the desktop apps.
+  web:
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
+    uses: ./.github/workflows/web-app.yml
+    with:
+      ref: ${{ needs.plan.outputs.sha }}
+
   # The npm tarballs, built once and tested here; the npm job publishes these same files. No `npm`
   # environment here, so a dry run from a branch gets this far.
   packages:
-    needs: [plan, binaries]
+    needs: [plan, binaries, web]
     if: needs.plan.outputs.go == 'true'
     runs-on: ubuntu-latest
     defaults:
@@ -350,7 +358,10 @@ jobs:
           node-version: 22
       - run: npm ci
       # apps/web/dist: the launcher carries it in web/ and sets WISP_WEB_DIR to it (wisp serve's web_dir())
-      - run: npm run build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wisp-web
+          path: apps/web/dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: wisp-bin-*
@@ -413,7 +424,7 @@ jobs:
   # The same build for every channel. A nightly's version is stamped into npm/wisp-agents/package.json
   # first: the app reads it from there, and it has to say it's a nightly to update from it.
   desktop:
-    needs: plan
+    needs: [plan, web]
     if: needs.plan.outputs.go == 'true'
     uses: ./.github/workflows/tauri-package.yml
     with:

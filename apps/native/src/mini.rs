@@ -71,7 +71,7 @@ pub fn framed(html: &str, state: &Value, dark: bool, bridge: &str) -> String {
 impl App {
     /// Runs the small app of an answer, where you left it.
     pub fn run_mini(&mut self, task: &str, turn: &str, i: usize, b: &Value) {
-        if !crate::web::CAN {
+        if !crate::web::APPS {
             self.visit = Some(self.link.address(&format!("/#/s/{task}")));
             return;
         }
@@ -92,7 +92,7 @@ impl App {
             html: html.to_owned(),
             here: true,
             tall: b.get("height").and_then(Value::as_f64).map_or(0.0, tall),
-            web: crate::web::CAN.then(|| Web::page(page(html, &state, self.dark_now.get()), CLOSED.to_owned())),
+            web: crate::web::APPS.then(|| Web::page(page(html, &state, self.dark_now.get()), CLOSED.to_owned())),
             offer: String::new(),
             wrong: String::new(),
         });
@@ -102,9 +102,18 @@ impl App {
 
     /// The same one, going on in a card with more room.
     pub fn mini_larger(&mut self) {
+        // what it saved last counts, down to the tap just before this one
+        self.poll_mini();
+        let dark = self.dark_now.get();
+        let Some(m) = &self.mini else { return };
+        let kept = self.turns.iter().find(|t| t.id == m.turn).and_then(|t| t.apps.get(&m.key)).cloned();
         if let Some(m) = &mut self.mini {
             m.here = false;
             self.card = Some(crate::ui::Card::Mini);
+            // a browser starts a frame again when it's moved: from what it saved, not from how it began
+            if let (true, false, Some(state)) = (cfg!(target_arch = "wasm32"), m.key.is_empty(), kept) {
+                m.web = Some(Web::page(page(&m.html, &state, dark), CLOSED.to_owned()));
+            }
         }
     }
 
@@ -143,6 +152,10 @@ impl App {
         let (task, words) = (m.task.clone(), std::mem::take(&mut m.offer));
         if send {
             self.answer(&task, None, &words);
+            // the card would hide what comes of it
+            if self.mini.as_ref().is_some_and(|m| !m.here) {
+                self.end_mini();
+            }
             return;
         }
         self.end_mini();

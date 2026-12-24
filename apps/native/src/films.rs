@@ -16,7 +16,7 @@ pub struct Films {
     /// the ones that are only a picture yet, and whether they've gone to it: a film's first frame is mostly black
     stills: BTreeMap<String, bool>,
     /// the clock is already set for the next beat
-    beats: Option<std::time::Instant>,
+    beats: Option<crate::sys::Instant>,
 }
 
 impl Films {
@@ -133,7 +133,7 @@ impl App {
         if self.films.beats.is_some_and(|t| t.elapsed() < rest) {
             return false;
         }
-        self.films.beats = Some(std::time::Instant::now());
+        self.films.beats = Some(crate::sys::Instant::now());
         self.link.wake_ms(BEAT + 5);
         true
     }

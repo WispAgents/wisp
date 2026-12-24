@@ -32,8 +32,9 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
         .child(text(dir.to_owned()).font(theme::SMALL).color(l.t.mut_).truncate_head().shrink_by(4.0).min_w(0.0))
         .child(el().grow(1.0))
         .child(text(say).font(theme::SMALL).color(l.t.mut_).nowrap())
-        .child(act("file-ask", "Ask about it", l).on_press(App::ask_about_file))
-        .child(button("file-save", "Save", f.changed() && !f.busy, l).on_press(App::save_file));
+        // one that isn't here has nothing to save or ask about
+        .children(f.bad.is_empty().then(|| act("file-ask", "Ask about it", l).on_press(App::ask_about_file)))
+        .children(f.bad.is_empty().then(|| button("file-save", "Save", f.changed() && !f.busy, l).on_press(App::save_file)));
     if !f.bad.is_empty() {
         return col().grow(1.0).min_h(0.0).w_full().child(head).child(col().px(20.0).py(12.0).child(words(
             "bad",
@@ -50,7 +51,7 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
             .label(format!("Written in {title}"))
             .focusable(true)
             .w_full()
-            .h(32.0)
+            .h(l.tall(32.0))
             .px(20.0)
             .gap(6.0)
             .center_y()
@@ -137,7 +138,7 @@ pub fn finder(app: &App, l: &Look) -> El {
                 .role("option")
                 .label(path.clone())
                 .w_full()
-                .h(32.0)
+                .h(l.tall(32.0))
                 .shrink_by(0.0)
                 .px(12.0)
                 .gap(8.0)
@@ -150,8 +151,16 @@ pub fn finder(app: &App, l: &Look) -> El {
                 .on_press(move |s: &mut App| s.pick_hit(i)),
         );
     }
-    let find =
-        row().w_full().h(36.0).px(12.0).gap(8.0).center_y().radius(8.0).fill(l.t.up).child(ic(&icons::SEARCH, 16.0, l.t.mut_)).child(
+    let find = row()
+        .w_full()
+        .h(l.tall(36.0))
+        .px(12.0)
+        .gap(8.0)
+        .center_y()
+        .radius(8.0)
+        .fill(l.t.up)
+        .child(ic(&icons::SEARCH, 16.0, l.t.mut_))
+        .child(
             text_input(q, theme::ROW)
                 .single_line()
                 .key("files-q")

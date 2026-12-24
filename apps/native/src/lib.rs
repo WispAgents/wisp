@@ -2,6 +2,7 @@
 //! TUI: every row comes from the sync stream, every change is a command.
 
 pub mod accounts;
+pub mod activity;
 pub mod adding;
 pub mod apps;
 pub mod autos;
@@ -26,6 +27,8 @@ pub mod find;
 pub mod flip;
 pub mod follow;
 pub mod formula;
+#[cfg(target_arch = "wasm32")]
+mod frame;
 pub mod ghost;
 pub mod here;
 pub mod icons;
@@ -40,24 +43,32 @@ pub mod member;
 pub mod menus;
 pub mod mic;
 pub mod mini;
+pub mod native;
+pub mod near;
+pub mod net;
 pub mod notice;
 pub mod order;
 pub mod outage;
 pub mod own;
 pub mod pairs;
 pub mod panel;
+pub mod pick;
 pub mod pics;
 pub mod piece;
 pub mod pins;
 pub mod plain;
+pub mod pocket;
 pub mod portrait;
 pub mod preview;
 pub mod projects;
+pub mod push;
 pub mod reach;
 mod remake;
 mod remarks;
 pub mod review;
+pub mod route;
 pub mod saved;
+pub mod sealed;
 pub mod seek;
 pub mod sender;
 pub mod settings;
@@ -70,17 +81,21 @@ pub mod spot;
 pub mod state;
 pub mod stuff;
 pub mod suggest;
+pub mod sys;
 pub mod team;
 pub mod term;
 pub mod theme;
 pub mod toasts;
 pub mod trace;
+pub mod tunnel;
 pub mod ui;
+pub mod uses;
 pub mod vault;
 pub mod versus;
 pub mod voice;
 pub mod wants;
 pub mod watch;
+pub mod way;
 pub mod web;
 pub mod worn;
 
@@ -185,7 +200,7 @@ fn enter_sends(s: &App, at: Option<&str>) -> bool {
     at.is_none_or(|k| k == "sheet-go" || asks && k != "sheet-no" && k != "sheet-also")
 }
 
-fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
+pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     // the same key takes you to the shell and back
     if e.mods.ctrl && matches!(&e.key, Key::Text(t) if t == "`") {
         if let Page::Task(id) = s.page.clone() {
@@ -198,9 +213,7 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let typing = tx.text_focused();
-    // letting go of Control would go there
-    if s.flip.is_some() && e.key == Key::Escape {
-        s.flip = None;
+    if e.key == Key::Escape && let_go(s, tx) {
         return true;
     }
     if let Some(done) = look_key(s, e, tx) {
@@ -293,6 +306,17 @@ fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     loose_key(s, e, typing, tx)
 }
 
+/// Escape, over what floats above the page.
+fn let_go(s: &mut App, tx: &mut Tx) -> bool {
+    // the sheet of a phone or a tablet; elsewhere the menu hears it itself
+    if s.menu.is_some() && sys::finger() {
+        s.menu_does(None, tx);
+        return true;
+    }
+    // letting go of Control would go there
+    s.flip.take().is_some()
+}
+
 /// A key with nothing of its own open to take it.
 fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
     // a field undoes its own words
@@ -316,7 +340,12 @@ fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
         }
         Key::Backspace | Key::Delete if !typing && matches!(s.page, Page::Task(_)) => {
             if let Page::Task(id) = s.page.clone() {
-                s.task_do(&id, "delete", tx);
+                // you were writing, and a menu took the keyboard: it's a letter you mean
+                if s.drafts.get(&id).is_some_and(|d| !d.text.is_empty()) {
+                    tx.focus("prompt", false);
+                } else {
+                    s.task_do(&id, "delete", tx);
+                }
             }
             true
         }
@@ -355,14 +384,34 @@ fn escape(s: &mut App) -> bool {
 }
 
 pub fn app() -> rune::App<App> {
-    bar::dress(rune::App::new(spec()))
+    // on Linux the first task with a sign its font lacks would wait for all of the system's to be read
+    rune::text::prewarm_system_fonts();
+    let app = bar::dress(rune::App::new(spec()))
         .titlebar(rune::Titlebar::new(ui::BAR))
         .on_key_capture(on_key)
         .on_modifiers(flip::mods)
+        // a link to a task, or the code a computer shows, opened from another app
+        .on_open_url(|s, url, _| s.opened_by(url))
+        // Back and Forward in a browser
+        .on_url_change(|s, url, _| s.come_from(url))
         // however it ends: the menu, the Dock, the window's close where that quits, the computer shutting down
         .on_quit(|s, _| {
             s.let_go();
             s.keep_now();
+        })
+        // a phone may end an app that's behind without a word: what's half written is kept as it goes there
+        .on_visibility(|s, seen, _| {
+            s.pocket.behind = !seen;
+            native::behind(!seen);
+            if seen {
+                // being away isn't news to someone who was away themselves: it has its moment to come back first
+                s.pocket.since = s.pocket.since.map(|_| crate::sys::Instant::now());
+                s.link.try_now();
+                s.link.wake_in(3);
+            }
+            if !seen {
+                s.keep_now();
+            }
         })
         .on_ime(|s, i, tx| {
             // dead keys and the input method, for the shell: a text field takes its own
@@ -370,7 +419,16 @@ pub fn app() -> rune::App<App> {
             let Some(key) = s.shell.as_ref().map(|t| t.key).filter(|_| tx.focused() == Some("screen")) else { return false };
             s.type_in(key, t);
             true
-        })
+        });
+    let behind = app.handle();
+    native::while_behind(move || {
+        behind.update_if(|s, _| {
+            let news = s.poll();
+            s.post();
+            news
+        });
+    });
+    app
 }
 
 fn spec() -> AppSpec<App> {
@@ -378,10 +436,15 @@ fn spec() -> AppSpec<App> {
         min_size: Some((360.0, 480.0)),
         families: ("system-ui", "ui-monospace"),
         setup: Some(|s, waker| {
+            let waker = native::seen_or_not(waker);
             s.link.waker(&waker);
             s.waker = Some(waker.clone());
+            crate::native::wake_by(s.waker.clone());
             let waker2 = waker.clone();
+            #[cfg(not(phone))]
             let clicked = s.clicked.clone();
+            // a phone's own side hears its notes pressed (`native.rs`)
+            #[cfg(not(phone))]
             rune_notify::on_click(move |c| {
                 if let (Some((_, id)), Ok(mut list)) = (c.info.iter().find(|x| x.0 == "task"), clicked.lock()) {
                     list.push(id.clone());
@@ -407,7 +470,12 @@ fn spec() -> AppSpec<App> {
             if let Some((key, y)) = s.glide.take() {
                 tx.scroll_to_instant(key, 0.0, y);
             }
-            if let Some(key) = s.reveal.take() {
+            // the sidebar is back, at its top: where you are is shown again
+            if std::mem::replace(&mut s.was_narrow, s.narrow.get()) && !s.narrow.get() && matches!(s.page, Page::Task(_)) {
+                s.reveal = s.reveal.take().or_else(|| Some(format!("tasks/{}", s.draft_key())));
+            }
+            // a task you just started isn't in the list yet: it's shown once it is
+            if let Some(key) = s.reveal.take_if(|k| k.strip_prefix("tasks/").is_none_or(|id| s.tasks.rows.contains_key(id))) {
                 tx.scroll_into_view(key);
             }
             s.form_came(tx);
@@ -415,12 +483,14 @@ fn spec() -> AppSpec<App> {
                 tx.copy(words);
             }
             if let Some((name, words)) = s.to_save.take() {
-                s.save_words(name, words, tx);
+                App::save_words(name, words, tx);
             }
             if std::mem::take(&mut s.wants_file) {
                 s.took_file(tx);
             }
+            s.copy_due(tx);
             s.app_here();
+            s.told_address(tx);
             s.go_for_newer(tx);
             bar::obey(s, tx);
             let pressed = s.letter_due(tx);
@@ -428,10 +498,14 @@ fn spec() -> AppSpec<App> {
             let typing = tx.text_focused();
             let moved = std::mem::replace(&mut s.typing_now, typing) != typing || moved;
             let drew = s.poll() || pressed || moved;
+            let swiped = std::mem::take(&mut s.swiped);
+            if swiped {
+                s.swiped_back(tx);
+            }
             // after the answers are in
             let found = s.seek_late(tx);
             s.post();
-            drew || found
+            drew || found || swiped
         }),
         ..AppSpec::new("wisp", (1280.0, 820.0), App::start, ui::view)
     }
