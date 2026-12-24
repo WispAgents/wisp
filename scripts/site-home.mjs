@@ -116,6 +116,7 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, 
       ${line('Track', 'Ask any line why it’s there.', 'wisp blame src/sync.ts:118', '/docs/guides/track/track-agent-work/')}
       ${line('Any agent', 'Claude Code, Codex, Cursor, opencode, Copilot, Grok Build, Antigravity and any ACP agent.', '', '/agents/')}
     </ul>
+    <p class="more"><a class="btn" href="/docs/" data-cta="docs-home">Go to docs</a></p>
   </section>
 </div>`;
 }

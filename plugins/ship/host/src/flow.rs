@@ -74,12 +74,13 @@ impl Ship {
         self.save(task.clone());
         self.emit(Out::Step { session: session.into(), shipping: task.shipping.clone() });
         let result = self.ship_each(call, &task, &todo, title, &body, draft).await;
-        let mut task = self.task(session)?;
-        task.shipping = None;
-        if result.is_ok() {
-            task.pushed_at = self.shipper.now(); // polled fast for a while, so its checks show as they start
-        }
-        self.save(task.clone());
+        let now = self.shipper.now();
+        self.change(session, |t| {
+            t.shipping = None;
+            if result.is_ok() {
+                t.pushed_at = now; // polled fast for a while, so its checks show as they start
+            }
+        })?;
         self.emit(Out::Step { session: session.into(), shipping: None });
         let prs = result?;
         self.recheck(call, session, false).await.ok();

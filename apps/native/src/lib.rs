@@ -49,6 +49,7 @@ pub mod native;
 pub mod near;
 pub mod net;
 pub mod notice;
+pub mod nth;
 pub mod order;
 pub mod outage;
 pub mod own;
@@ -284,8 +285,9 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         s.larger(by);
         return true;
     }
-    if e.is_command('1') {
-        s.go(Page::New);
+    // the browser would go to that tab: it's this page's even with fewer tasks
+    if let Some(n) = ('1'..='9').position(|c| e.is_command(c)) {
+        s.go_nth(n);
         return true;
     }
     if e.is_command('b') {
@@ -410,7 +412,10 @@ pub fn app() -> rune::App<App> {
     let app = bar::dress(rune::App::new(spec()))
         .titlebar(rune::Titlebar::new(ui::BAR))
         .on_key_capture(on_key)
-        .on_modifiers(flip::mods)
+        .on_modifiers(|s: &mut App, m, tx| {
+            flip::mods(s, m, tx);
+            s.hold(m);
+        })
         // a link to a task, or the code a computer shows, opened from another app
         .on_open_url(|s, url, _| s.opened_by(url))
         // Back and Forward in a browser

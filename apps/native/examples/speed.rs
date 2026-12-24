@@ -209,6 +209,18 @@ impl Bench {
     }
 }
 
+/// Letters no font of ours has, laid out before anything is timed. A window draws at once and puts them right when the
+/// system's fonts are read; without one, whatever is laid out first waits for them, and was timed with it: opening a task
+/// took 21 ms in one run and 98 in the next.
+fn fonts_first() {
+    let view = |(): &(), _: &mut rune::Cx<()>| {
+        let odd = "\u{2318}\u{2713}\u{2192}\u{1f600}\u{6f22}\u{0e01}";
+        rune::col().child(rune::text(odd)).child(rune::text(odd).font(wisp_native::theme::CODE))
+    };
+    let mut rt = Runtime::new((), view, (400.0, 200.0), Env::new(true, 2.0));
+    rt.frame(TICK);
+}
+
 fn main() -> ExitCode {
     let room = std::env::var("WISP_SPEED_ROOM").ok().and_then(|x| x.parse().ok()).unwrap_or(1.0);
     let mut over = false;
@@ -216,6 +228,7 @@ fn main() -> ExitCode {
     // as the app does at its start, and it's long done by the time a hand opens a task
     rune::text::prewarm_system_fonts();
     println!("{} font families here", rune::text::installed_families().len());
+    fonts_first();
     for (name, size, scale) in [("a desktop window", (1280.0, 820.0), 2.0), ("a phone", (390.0, 844.0), 3.0)] {
         println!("{name}");
         let rt = Runtime::new(App::with(Link::offline()), ui::view, size, Env::new(true, scale));

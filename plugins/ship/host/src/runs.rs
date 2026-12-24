@@ -110,9 +110,7 @@ impl Ship {
         if run.is_done() {
             run.woke = run.attempt;
         }
-        let mut task = self.task(session)?;
-        runs::attach(&mut task, run.clone())?;
-        self.tasks.put(task);
+        self.tasks.update(session, |t| runs::attach(t, run.clone())).transpose()?;
         self.emit(Out::RunChanged { session: session.into(), run: run.clone() });
         Ok(run)
     }

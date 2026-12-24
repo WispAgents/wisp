@@ -124,11 +124,12 @@ pub const NEW: &str = if cfg!(target_arch = "wasm32") { "N" } else { "\u{2318}N"
 pub const SEARCH: &str = "\u{2318}K";
 
 /// The ones that are always the same.
-pub const FIXED: [(&str, &str); 18] = [
+pub const FIXED: [(&str, &str); 19] = [
     ("Search everything", SEARCH),
     ("Find in a task", "\u{2318}F"),
     ("Find or replace in its files", "\u{21e7}\u{2318}F"),
     ("Start in another project", "\u{2318}P"),
+    ("A task, by its place in the sidebar", "\u{2318}1 to \u{2318}9"),
     ("Settings", "\u{2318},"),
     ("Pick an answer it offers", "1 to 9"),
     ("Move a task up or down", "\u{2325}\u{2191} \u{2325}\u{2193}"),
