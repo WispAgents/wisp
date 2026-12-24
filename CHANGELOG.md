@@ -63,6 +63,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- A task that works with no step to show yet says *Thinking*. It said "Reading your message", long after it had read it.
+- **An agent's own terminal shows in the app.** A task started with `/terminal`, and *Go on in a terminal*, opened a black
+  page while the agent waited behind it. While it starts, the page says so.
 - **A pull request that was just opened is no longer forgotten.** When the task's row changed at the same moment, *Merge* or a
   factory could say there was no pull request to merge.
 - **A setting changed in one window reached the others only when they were opened again.** They follow at once.

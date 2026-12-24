@@ -42,6 +42,13 @@ impl Kind {
             Self::Cli => "takeover",
         }
     }
+
+    /// Where the wisp streams it: an agent's own terminal has another name there than in its commands.
+    #[must_use]
+    pub fn stream(self, task: &str) -> String {
+        let at = if self == Self::Cli { "term" } else { self.id() };
+        format!("/api/sessions/{task}/{at}")
+    }
 }
 
 /// What a program asked the terminal, answered as one (fish waits ten seconds for it).
@@ -290,6 +297,8 @@ impl App {
         let t = Term::new(Kind::Cli, id, size);
         self.on(id).cmd("runtime.terminal", json!({ "id": id, "cols": size.0, "rows": size.1 }), For::Started(t.key));
         self.shell = Some(t);
+        // what you type next is for the terminal you opened
+        self.focus = Some("screen");
     }
 
     pub fn start_shell(&mut self, id: &str, restart: bool) {
@@ -349,8 +358,8 @@ impl App {
                 // one opened a moment ago still asks what it's in; one that was open asked then
                 let new = v.get("startedAt").and_then(Value::as_i64).is_some_and(|at| crate::state::now_ms() - at < 5_000);
                 t.old = v.get("started").and_then(Value::as_bool) != Some(true) && !(t.kind == Kind::Cli && new);
-                let (task, kind, stop) = (t.task.clone(), t.kind.id(), t.stop.clone());
-                self.on(&task).follow(format!("/api/sessions/{task}/{kind}"), key, stop);
+                let (task, at, stop) = (t.task.clone(), t.kind.stream(&t.task), t.stop.clone());
+                self.on(&task).follow(at, key, stop);
                 // its room may have changed while it started
                 self.tell_size();
             }
@@ -435,6 +444,17 @@ mod tests {
 
     fn key(k: Key, mods: rune::Mods) -> Option<String> {
         key_bytes(&KeyEvent { key: k, mods }, false)
+    }
+
+    /// CI never saw it: the app asked for an agent's terminal where the wisp has none, and its page stayed black.
+    #[test]
+    fn every_screen_is_followed_where_the_wisp_streams_it() {
+        let wisp = include_str!("../../../plugins/terminal/host/src/lib.rs");
+        for kind in [Kind::Shell, Kind::Run, Kind::Cli] {
+            let at = kind.stream(":id");
+            let at = at.strip_prefix("/api").unwrap();
+            assert!(wisp.contains(&format!("(\"GET\", \"{at}\"")), "{at}");
+        }
     }
 
     #[test]
