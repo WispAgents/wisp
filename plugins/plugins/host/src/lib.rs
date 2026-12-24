@@ -220,6 +220,7 @@ impl Plugin for PluginsPlugin {
         s.command::<Trust, _, _>(|ctx, _call, a| async move { install::trust(&ctx, &a).await.inspect(|_| styles::changed(&ctx, &a.id)) });
         s.command::<Ui, _, _>(|ctx, _call, _a| async move { remote::list(&ctx).await });
         s.command::<Styles, _, _>(|ctx, _call, _a| async move { styles::list(&ctx).await });
+        s.command::<remote::File, _, _>(|ctx, _call, a| async move { remote::file(&ctx, a).await });
         // ADR-0048, ADR-0040: what an agent writing a plugin reads and runs (wisp_plugins, wisp_plugin_*)
         agent::register(s);
         // ADR-0230: a change to wisp someone asked an agent for, offered, tried and kept

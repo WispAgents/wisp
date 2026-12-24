@@ -1,7 +1,8 @@
 //! `contributes.look` (ADR-0230): how the app looks while a plugin is on: colours, the letters, how tall rows are, how
-//! round corners are, and which places the sidebar shows and in what order. It is values only, checked here, so it needs
-//! no trust: it runs nothing, reads nothing and fetches nothing. What it can't do is make the app unusable: words that
-//! can't be read on what's under them are refused, and only places that are also found in Search can be hidden.
+//! round corners are, what is drawn behind its words ([`crate::scene`]), and which places the sidebar shows and in what order. It is values
+//! only, checked here, so it needs no trust (but for a scene's shader): it runs nothing, reads nothing and fetches
+//! nothing. What it can't do is make the app unusable: words that can't be read on what's under them are refused, and
+//! only places that are also found in Search can be hidden.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -9,7 +10,7 @@ use std::sync::OnceLock;
 use serde_json::{Map, Value};
 
 /// What a look may set.
-pub const KEYS: [&str; 7] = ["light", "dark", "font", "rows", "corners", "hide", "order"];
+pub const KEYS: [&str; 9] = ["light", "dark", "scenes", "title", "font", "rows", "corners", "hide", "order"];
 /// The colours it may set, for light and for dark.
 pub const COLOURS: [&str; 13] =
     ["background", "sidebar", "raised", "hover", "line", "text", "quiet", "accent", "onAccent", "working", "good", "bad", "waiting"];
@@ -17,12 +18,14 @@ pub const COLOURS: [&str; 13] =
 pub const ROWS: [&str; 3] = ["tight", "normal", "roomy"];
 /// The sidebar's places it may hide or move. Each stays in Search; New task, Search, your tasks and Settings always show.
 pub const PLACES: [&str; 4] = ["crew", "automations", "stuff", "later"];
+/// The longest title New task can have: a line of it on a phone.
+pub const TITLE: usize = 48;
 /// The roundest corners, in points (8 is wisp's own).
 pub const ROUNDEST: f64 = 16.0;
 
 const BASE_JSON: &str = include_str!("look-base.json");
 
-type Colours = BTreeMap<String, String>;
+pub(crate) type Colours = BTreeMap<String, String>;
 
 /// The app's own colours for `light` or `dark`.
 pub fn base(side: &str) -> Colours {
@@ -37,13 +40,13 @@ pub fn base(side: &str) -> Colours {
 }
 
 /// `#rrggbb` as three numbers.
-fn rgb(s: &str) -> Option<[u8; 3]> {
+pub(crate) fn rgb(s: &str) -> Option<[u8; 3]> {
     let h = s.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))?;
     let at = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok();
     Some([at(0)?, at(2)?, at(4)?])
 }
 
-fn light(c: [u8; 3]) -> f64 {
+pub(crate) fn light(c: [u8; 3]) -> f64 {
     let l = |x: u8| {
         let x = f64::from(x) / 255.0;
         if x <= 0.040_45 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
@@ -58,7 +61,7 @@ pub fn contrast(a: &str, b: &str) -> Option<f64> {
 }
 
 /// What must be read on what, and how well.
-const READ: [(&str, &str, f64); 16] = [
+pub(crate) const READ: [(&str, &str, f64); 16] = [
     ("text", "background", 4.5),
     ("text", "sidebar", 4.5),
     ("text", "raised", 4.5),
@@ -112,6 +115,27 @@ fn places(v: &Value, key: &str, out: &mut Vec<(String, String)>) {
     }
 }
 
+/// The app's colours on `side` with the look's own over them; one that isn't a colour is left as wisp's.
+fn mixed(look: &Value, side: &str) -> Colours {
+    let mut all = base(side);
+    for (k, c) in look.get(side).and_then(Value::as_object).into_iter().flatten() {
+        if let Some(c) = c.as_str().filter(|c| rgb(c).is_some() && COLOURS.contains(&k.as_str())) {
+            all.insert(k.clone(), c.to_owned());
+        }
+    }
+    all
+}
+
+/// One line of words, as the top of a page holds it.
+fn title_ok(v: &Value) -> bool {
+    v.as_str().is_some_and(|t| !t.trim().is_empty() && t.chars().count() <= TITLE && !t.chars().any(|c| c.is_control() || turns(c)))
+}
+
+/// Letters that aren't seen, or turn the line round: a title says what it looks like.
+fn turns(c: char) -> bool {
+    matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+}
+
 /// Every problem with a look, as (where, why).
 pub fn check(v: &Value) -> Vec<(String, String)> {
     let mut out = Vec::new();
@@ -121,6 +145,8 @@ pub fn check(v: &Value) -> Vec<(String, String)> {
     for (k, v) in o {
         match k.as_str() {
             "light" | "dark" => colours(v, k, &mut out),
+            "scenes" => crate::scene::check(v, &|side| mixed(&Value::Object(o.clone()), side), &mut out),
+            "title" if !title_ok(v) => out.push((".title".into(), format!("must be one line of 1 to {TITLE} letters"))),
             "font" => {
                 let ok = v
                     .as_str()
@@ -136,7 +162,7 @@ pub fn check(v: &Value) -> Vec<(String, String)> {
                 out.push((".corners".into(), format!("must be a number from 0 (square) to {ROUNDEST}; wisp's own is 8")));
             }
             "hide" | "order" => places(v, k, &mut out),
-            "rows" | "corners" => {}
+            "rows" | "corners" | "title" => {}
             _ => out.push((format!(".{k}"), format!("isn't part of a look (it has {})", KEYS.join(", ")))),
         }
     }
@@ -164,6 +190,10 @@ pub fn words(v: &Value) -> Vec<String> {
         (true, false) => out.push("New colours when it's light".to_owned()),
         (false, true) => out.push("New colours when it's dark".to_owned()),
         _ => {}
+    }
+    out.extend(v.get("scenes").map(crate::scene::words).unwrap_or_default());
+    if let Some(t) = v.get("title").and_then(Value::as_str) {
+        out.push(format!("New task says \u{201c}{t}\u{201d}"));
     }
     match v.get("font").and_then(Value::as_str) {
         Some("system") | None => {}
@@ -198,6 +228,16 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn new_tasks_title_is_one_line_that_fits_a_phone() {
+        assert_eq!(check(&json!({ "title": "What's next, café?" })), []);
+        for bad in [json!(""), json!("   "), json!("two\nlines"), json!("a".repeat(TITLE + 1)), json!("turned \u{202e}round"), json!(3)] {
+            let got = check(&json!({ "title": bad }));
+            assert!(got.len() == 1 && got[0].0 == ".title", "{bad}: {got:?}");
+        }
+        assert_eq!(words(&json!({ "title": "Go" })), ["New task says \u{201c}Go\u{201d}"]);
+    }
 
     #[test]
     fn the_apps_own_colours_pass_their_own_check() {

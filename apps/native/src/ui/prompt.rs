@@ -6,6 +6,7 @@ use wisp_view::model::s;
 use super::{Look, ic, icon_button};
 use crate::compose::Place;
 use crate::icons;
+use crate::scene::On;
 use crate::state::{App, Page, Pop};
 use crate::theme;
 use crate::voice::Phase;
@@ -116,7 +117,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     };
     // on a desktop Stop is in the header: once is enough
     let stop = working && empty && l.phone;
-    let go = send_button(stop, empty, l);
+    let go = send_button(app, stop, empty, l);
     let bar = bar.children(voice(app, l)).child(match (stop, id) {
         (true, Some(id)) => {
             let id = id.to_owned();
@@ -203,23 +204,34 @@ fn empty(app: &App) -> bool {
         && (app.starts() || app.extra.goal.as_ref().is_none_or(|g| g.text.trim().is_empty()))
 }
 
+/// What the key after offered words takes of the line, the gap before it too.
+const TAB_KEY: f32 = 44.0;
+
+/// Tab, drawn as the key it is, so it doesn't read as the last of the words it follows.
+fn tab_key(l: &Look) -> El {
+    let cap = row().h(20.0).w_full().center().radius(theme::round(5.0)).border(1.0, l.t.line).fill(l.t.hov);
+    row().key("offer-key").w(TAB_KEY).h(24.0).pl(10.0).center_y().shrink_by(0.0).child(cap.child(super::key_hint("Tab", l).nowrap()))
+}
+
 fn field(app: &App, hint: &str, crowded: bool, l: &Look) -> Option<El> {
     let offer = app.offered_words();
     app.drafts.get(app.draft_key()).map(|d| {
-        // an empty box says it whole; past the caret goes what's left of it
+        // an empty box says it whole; past the caret goes what's left of it. Its key follows, where there is a keyboard
         let empty = d.text.is_empty();
-        let hint =
-            offer.as_ref().filter(|_| empty).map_or_else(|| hint.to_owned(), |o| if l.finger { o.clone() } else { format!("{o}   Tab") });
-        let rest = offer.as_ref().filter(|_| !empty && d.focus == d.text.len()).map(|o| {
+        let hint = offer.clone().filter(|_| empty).unwrap_or_else(|| hint.to_owned());
+        let rest = offer.as_ref().filter(|_| empty || d.focus == d.text.len()).map(|o| {
             let left: String = o.chars().skip(d.text.chars().count()).collect();
-            row()
-                .key("offer")
-                .absolute(0.0, 0.0)
-                .w_full()
-                .inert()
-                .child(text(d.text.clone()).font(theme::body()).color(l.t.ink.alpha(0.0)).nowrap())
-                .child(text(left).font(theme::body()).color(l.t.mut_).nowrap().truncate().shrink())
+            let over = row().key("offer").absolute(0.0, 0.0).w_full().inert();
+            let over = if empty {
+                // the box writes these words itself: here they only hold the key's place after them
+                over.child(text(left).font(theme::body()).color(l.t.ink.alpha(0.0)).a11y_hidden().shrink().min_w(0.0))
+            } else {
+                over.child(text(d.text.clone()).font(theme::body()).color(l.t.ink.alpha(0.0)).nowrap())
+                    .child(text(left).font(theme::body()).color(l.t.mut_).nowrap().truncate().shrink())
+            };
+            over.children((!l.finger).then(|| tab_key(l)))
         });
+        let room = if empty && rest.is_some() && !l.finger { TAB_KEY } else { 0.0 };
         super::tall(
             "prompt-box",
             most(crowded, l),
@@ -231,6 +243,7 @@ fn field(app: &App, hint: &str, crowded: bool, l: &Look) -> Option<El> {
                     .placeholder(hint, l.t.mut_)
                     .color(l.t.ink)
                     .w_full()
+                    .pr(room)
                     .wrap()
                     .min_h(24.0)
                     .on_edit_opt(|s: &mut App| s.draft())
@@ -333,14 +346,17 @@ fn steers(app: &App, id: &str, l: &Look) -> El {
         .child(one("queue", "Queue", "It reads this once it has finished what it's doing", true))
 }
 
-fn send_button(stop: bool, empty: bool, l: &Look) -> El {
+fn send_button(app: &App, stop: bool, empty: bool, l: &Look) -> El {
     let t = &l.t;
     let own = t.send.unwrap_or((t.main, t.on_main));
-    let look = el().size(32.0, 32.0).radius(theme::round(16.0)).center().fill(if empty && !stop { t.line } else { own.0 }).child(ic(
-        if stop { &icons::STOP } else { &icons::UP },
-        16.0,
-        if empty && !stop { t.mut_ } else { own.1 },
-    ));
+    let under = if empty && !stop { None } else { app.scenes.under(On::Send, t.dark, theme::round(16.0)) };
+    let look = el()
+        .size(32.0, 32.0)
+        .radius(theme::round(16.0))
+        .center()
+        .fill(if empty && !stop { t.line } else { own.0 })
+        .children(under)
+        .child(ic(if stop { &icons::STOP } else { &icons::UP }, 16.0, if empty && !stop { t.mut_ } else { own.1 }));
     // a finger gets more to press than it sees
     let side = l.tall(32.0);
     let out = (32.0 - side) / 2.0;
@@ -404,11 +420,11 @@ fn changing(l: &Look) -> El {
         .child(ic(&icons::SPARK, 14.0, t.mut_))
         .child(text("Change wisp").font(theme::small()).color(t.mut_).nowrap())
         .child(ic(&icons::X, 12.0, t.mut_))
-        .on_press(|s: &mut App| s.change.asking = false)
+        .on_press(App::ask_task)
 }
 
 /// What every box you write in looks like.
-fn shell(key: &'static str, l: &Look) -> El {
+fn shell(app: &App, key: &'static str, l: &Look) -> El {
     let t = &l.t;
     col()
         .key(key)
@@ -421,11 +437,12 @@ fn shell(key: &'static str, l: &Look) -> El {
         .fill(t.up)
         .border(1.0, t.line)
         .shadow(6.0, 24.0, t.shade)
+        .children(app.scenes.under(On::Box, t.dark, theme::round(16.0)))
 }
 
 /// The box itself: what you type, what goes with it, and the bar.
 fn inside(app: &App, field: Option<El>, bar: El, l: &Look) -> El {
-    shell("box", l)
+    shell(app, "box", l)
         .children(field.map(|f| row().w_full().px(8.0).child(f)))
         .children(with_it(app, l).into_iter().map(|x| row().w_full().px(8.0).child(x)))
         .child(bar)
@@ -470,13 +487,13 @@ pub fn small(app: &App, id: &str, l: &Look) -> El {
         .child(picker("side-mode", (&icons::SHIELD, t.mut_), mode.to_owned(), mode_named, Pop::Mode, l).on_press(open(Pop::Mode)))
         .child(el().grow(1.0))
         .child(
-            send_button(working && empty, empty, l)
+            send_button(app, working && empty, empty, l)
                 .key("side-send")
                 .on_press(move |s: &mut App| if working && empty { s.ask_stop(&me) } else { s.send_beside() }),
         );
     let field = super::tall("side-in", 160.0, words).w_full();
     let how = (working && !asked).then(|| row().w_full().justify_end().pb(4.0).child(steers(app, id, l)));
-    col().w_full().children(how).child(shell("side-box", l).child(row().w_full().px(8.0).child(field)).child(bar))
+    col().w_full().children(how).child(shell(app, "side-box", l).child(row().w_full().px(8.0).child(field)).child(bar))
 }
 
 /// What a box says before you write in it, on a task that's there already.
@@ -514,7 +531,7 @@ fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
         .child(fixed((&icons::SHIELD, l.t.mut_), mode_name(s(m, "mode")).to_owned()))
         .child(el().grow(1.0))
         .children(voice(app, l))
-        .child(send_button(false, empty(app), l).on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)));
+        .child(send_button(app, false, empty(app), l).on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)));
     row().key("dock").w_full().justify_center().child(dock(l).children(stood(over, l)).children(on_way(app, l)).child(inside(
         app,
         Some(field),
@@ -753,4 +770,63 @@ pub fn option(key: &str, name: &str, says: Option<&str>, picked: bool, l: &Look)
 #[must_use]
 pub fn back(l: &Look) -> El {
     icon_button("back", &icons::BACK, "Back", l).on_press(|s: &mut App| s.go(Page::New))
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Env, Runtime};
+    use serde_json::json;
+    use wisp_protocol::Row;
+
+    use crate::link::{Link, News};
+    use crate::state::{App, Page};
+
+    /// Where Tab's key stands once an answer suggested `words` and you typed `typed`, and the box it stands in.
+    fn key(words: &str, typed: &str) -> (Option<[f32; 4]>, [f32; 4]) {
+        let mut rt = Runtime::new(App::with(Link::offline()), crate::ui::view, (1200.0, 800.0), Env::default());
+        rt.frame(0.02);
+        let row = |e: &str, id: &str, v| Row { e: e.to_owned(), id: id.to_owned(), v };
+        let t = row(
+            "session",
+            "t",
+            json!({ "id": "t", "state": "review", "title": "T", "cwd": "/code/web", "created_at": 1, "updated_at": 2 }),
+        );
+        let turn = json!({ "id": "u", "idx": 0, "session_id": "t", "status": "done", "prompt": "Go", "answer": "Done.", "started_at": 1,
+            "ended_at": 2, "body": { "agent": "claude" }, "presentation": { "blocks": [{ "type": "next", "items": [words] }] } });
+        let turn = row("turn", "u", turn);
+        rt.update(move |s, _| {
+            s.hear(vec![News::Snapshot("list".to_owned(), vec![t.clone()])]);
+            s.go(Page::Task("t".to_owned()));
+            s.hear(vec![News::Snapshot("session:t".to_owned(), vec![t, turn])]);
+        });
+        rt.frame(0.02);
+        let typed = typed.to_owned();
+        rt.update(move |s, _| {
+            if !typed.is_empty() {
+                s.write(&typed);
+            }
+        });
+        for _ in 0..40 {
+            rt.frame(0.02);
+        }
+        let all = rt.elements();
+        let at = |k: &str| all.iter().find(|e| e.key.as_deref() == Some(k) && !e.exiting).map(|e| e.rect);
+        (at("offer-key"), at("prompt-box").expect("the box"))
+    }
+
+    #[test]
+    fn tab_is_a_key_after_the_words_it_would_write() {
+        let long = "Then read every page again and write down what a new person would trip over ".repeat(4);
+        for (words, typed) in [("Ship it", ""), ("Ship it", "Sh"), (long.trim(), ""), (long.trim(), "Then")] {
+            let (k, b) = key(words, typed);
+            let k = k.unwrap_or_else(|| panic!("no key after {typed:?}"));
+            assert!(k[0] > b[0] + 30.0 && k[0] + k[2] <= b[0] + b[2] + 0.5, "{typed:?}: {k:?} in {b:?}");
+            assert!((k[1] - b[1]).abs() < 2.0, "on the first line: {k:?} in {b:?}");
+        }
+        // short words: right after them, not at the far side
+        let (k, b) = key("Ship it", "");
+        assert!(k.expect("a key")[0] < b[0] + 90.0);
+        // all of it typed, or something else
+        assert!(key("Ship it", "Ship it").0.is_none() && key("Ship it", "no").0.is_none());
+    }
 }

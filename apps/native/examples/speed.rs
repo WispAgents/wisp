@@ -137,6 +137,30 @@ impl Bench {
         self.say("a working task says something, on Home", 4.0, took);
     }
 
+    /// New task with a gradient that moves under it, by hand: beside the same page without.
+    fn scene(&mut self) {
+        self.rt.window_focus(true);
+        self.rt.update(|s, _| s.go(Page::New));
+        self.rt.frame(TICK);
+        let again = |b: &mut Self| (0..60).map(|_| b.time(|rt| rt.update(|s, _| s.dress()))).collect();
+        let took = again(self);
+        self.say("New task made again", 4.0, took);
+        self.rt.update(|s, _| {
+            let g = json!({ "gradient": "linear", "stops": [["#17203f", 0], ["#111111", 0.5], ["#33182c", 1]], "motion": "drift" });
+            s.change.styles = json!([{ "plugin": "user.a", "look": { "scenes": { "home": g } } }]);
+            s.dress();
+        });
+        let took = again(self);
+        self.say("the same over a moving gradient", 4.0, took);
+        let took = (0..60)
+            .map(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(35));
+                self.time(|_| ())
+            })
+            .collect();
+        self.say("a frame in which only the gradient moved", 2.0, took);
+    }
+
     fn task(&mut self) {
         let rows = transcript();
         let t = self.time(|rt| {
@@ -185,12 +209,26 @@ impl Bench {
     }
 }
 
+/// Letters no font of ours has, laid out before anything is timed. A window draws at once and puts them right when the
+/// system's fonts are read; without one, whatever is laid out first waits for them, and was timed with it: opening a task
+/// took 21 ms in one run and 98 in the next.
+fn fonts_first() {
+    let view = |(): &(), _: &mut rune::Cx<()>| {
+        let odd = "\u{2318}\u{2713}\u{2192}\u{1f600}\u{6f22}\u{0e01}";
+        rune::col().child(rune::text(odd)).child(rune::text(odd).font(wisp_native::theme::CODE))
+    };
+    let mut rt = Runtime::new((), view, (400.0, 200.0), Env::new(true, 2.0));
+    rt.frame(TICK);
+}
+
 fn main() -> ExitCode {
     let room = std::env::var("WISP_SPEED_ROOM").ok().and_then(|x| x.parse().ok()).unwrap_or(1.0);
     let mut over = false;
+    let mut done = vec![];
     // as the app does at its start, and it's long done by the time a hand opens a task
     rune::text::prewarm_system_fonts();
     println!("{} font families here", rune::text::installed_families().len());
+    fonts_first();
     for (name, size, scale) in [("a desktop window", (1280.0, 820.0), 2.0), ("a phone", (390.0, 844.0), 3.0)] {
         println!("{name}");
         let rt = Runtime::new(App::with(Link::offline()), ui::view, size, Env::new(true, scale));
@@ -198,6 +236,12 @@ fn main() -> ExitCode {
         b.home();
         b.task();
         b.hands();
+        done.push((name, b));
+    }
+    // last: it waits between frames, and what's timed after a wait is slower for it
+    for (name, b) in &mut done {
+        println!("{name}, with a gradient");
+        b.scene();
         over |= b.over;
     }
     if over { ExitCode::FAILURE } else { ExitCode::SUCCESS }

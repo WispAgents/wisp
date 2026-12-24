@@ -99,7 +99,10 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
                 let shows = app.pieces.iter().filter(|x| x.plugin == s(p, "id"));
                 let own = app.settings.iter().filter(|x| s(x, "owner") == s(p, "id")).map(|x| s(x, "key"));
                 let own: Vec<El> = own.filter_map(|k| super::settings::line_of(app, k, l)).collect();
+                // a scene that isn't drawn says why, where its switch is
+                let dark = app.scenes.wrong(s(p, "id"));
                 yours(p, l)
+                    .children(dark.map(|w| words("scene-wrong", w, theme::row(), l.t.bad).selectable(true).pb(8.0)))
                     .children((!own.is_empty()).then(|| col().key("own").w_full().pb(8.0).children(own)))
                     .children(shows.map(|x| super::piece::view(app, x, l)))
             })

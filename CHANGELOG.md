@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A plugin can draw almost anything** (ADR-0234). A look can put a gradient that moves, a picture or a shader under New task,
+  every page, the sidebar, the prompt box or its button, and words stay readable on all of them. A plugin can have a section on
+  New task and set its title, and can write its page, card or section in plain HTML. Nothing moves while you're in another
+  window or asked for less motion. Asking for a change now tells the agent exactly what the app draws, and the check says what
+  would be ignored instead of dropping it.
 - **⌘1 to ⌘9 open the first nine tasks of the sidebar**, top to bottom, while you type too (Ctrl on Windows and Linux). Hold ⌘
   and each row shows its number where its time was. What's folded away isn't counted. In `wisp tui` it's Alt-1 to Alt-9. ⌘1
   used to open New task, which is ⌘N.
@@ -22,6 +27,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   when wisp isn't running. It works over pages it couldn't before: ones whose styles hid it, and ones with a dialog open.
   *Connect* after *Cancel* asks again; it did nothing. Several picks take one screenshot between them, so the box opens at once
   and none goes without its picture. The extension takes 0.1 MB instead of 2.2 MB.
+- **Tab looks like a key after the words the app suggests** in the prompt box. It was written in the same grey, as if it were
+  the sentence's last word. It stays there while you type the start of the suggestion too.
 - **The conversation fades out before the prompt box** in the app, on computers and phones, instead of being cut through a line
   of text. What stands over the box stays clear, and at the end of the conversation the last line is whole.
 - **Your projects go in the order you want in the sidebar.** Drag one by its name: the list folds to the projects, a line shows
@@ -69,6 +76,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- A task that works with no step to show yet says *Thinking*. It said "Reading your message", long after it had read it.
+- **An agent's own terminal shows in the app.** A task started with `/terminal`, and *Go on in a terminal*, opened a black
+  page while the agent waited behind it. While it starts, the page says so.
 - **A pull request that was just opened is no longer forgotten.** When the task's row changed at the same moment, *Merge* or a
   factory could say there was no pull request to merge.
 - **A setting changed in one window reached the others only when they were opened again.** They follow at once.

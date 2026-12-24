@@ -425,7 +425,7 @@ pub fn now(t: &Value, doing: Option<(String, String)>, l: &Look) -> Option<El> {
         return None;
     }
     let (words, steps) = doing.unwrap_or_else(|| (super::home::first_line(s(t, "live")), String::new()));
-    let words = if words.is_empty() { "Reading your message".to_owned() } else { words };
+    let words = if words.is_empty() { "Thinking".to_owned() } else { words };
     Some(
         row()
             .key("now")

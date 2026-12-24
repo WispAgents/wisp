@@ -82,6 +82,7 @@ use serde_json::Value;
 use wisp_view::model::{s, updated};
 
 use crate::icons;
+use crate::scene::On;
 use crate::state::{App, Page, now_ms};
 use crate::theme::{self, Theme};
 
@@ -245,6 +246,8 @@ fn page(app: &App, l: &Look) -> El {
 #[allow(clippy::too_many_lines)] // one page after another
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     app.read_clock();
+    app.scenes.begin();
+    app.look_scenes(cx);
     // a row that left with the focus must not hand it to the prompt box: E, L and N would be typed instead
     cx.no_focus_rescue();
     // a hand over what can be pressed; text and fields bring their own beam
@@ -263,6 +266,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let width = whole - start - end;
     let t = app.worn[usize::from(app.dark.unwrap_or_else(|| cx.system_dark()))];
     app.shown_dark(t.dark);
+    app.rests_pieces(cx);
     theme::shaped(app.shape.letters(), app.shape.corners / 8.0);
     let side = if phone || app.side_shut() { 0.0 } else { side::wide(app) };
     let own = cx.chrome_insets();
@@ -319,7 +323,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if look.side > 0.0 {
         base = base.child(side::view(app, &look));
     }
-    base = base.child(col().key("page").grow(1.0).min_w(0.0).h_full().pb(keys).child(page));
+    let under = app.scenes.under(if app.page == Page::New { On::Home } else { On::Page }, t.dark, 0.0);
+    base = base.child(col().key("page").grow(1.0).min_w(0.0).h_full().pb(keys).children(under).child(page));
     if !phone {
         base = base.child(side::fold(&look));
     }
@@ -384,6 +389,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             _ => true,
         });
     }
+    app.scenes.end(cx);
     root.children(films::large(app, &look))
         .children(app.zoom.as_ref().map(|k| pics::whole(app, k, &look)))
         .children(lens::offers(app, || cx.caret("editor"), &look))

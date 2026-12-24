@@ -104,11 +104,13 @@ pub struct Shape {
     pub corners: f32,
     pub hide: Vec<String>,
     pub order: Vec<String>,
+    /// the line at the top of New task
+    pub title: String,
 }
 
 impl Default for Shape {
     fn default() -> Self {
-        Self { font: String::new(), rows: 0.0, corners: 8.0, hide: Vec::new(), order: Vec::new() }
+        Self { font: String::new(), rows: 0.0, corners: 8.0, hide: Vec::new(), order: Vec::new(), title: String::new() }
     }
 }
 
@@ -119,6 +121,9 @@ impl Shape {
         let mut s = self.clone();
         if let Some(f) = look.get("font").and_then(Value::as_str) {
             f.clone_into(&mut s.font);
+        }
+        if let Some(t) = look.get("title").and_then(Value::as_str) {
+            t.trim().clone_into(&mut s.title);
         }
         if let Some(r) = look.get("rows").and_then(Value::as_str) {
             s.rows = match r {
@@ -207,6 +212,7 @@ impl App {
         let then = Then::new(|a: &mut Self, r: Result<Value, String>| {
             if let Ok(v) = r {
                 a.change.styles = v;
+                a.scenes_again();
                 a.dress();
             }
         });
@@ -217,11 +223,13 @@ impl App {
                 // what was turned off stops: its page then says so
                 let on: Vec<String> =
                     ["shell.side", "shell.toolbar"].iter().flat_map(|p| a.pieces_in(p)).map(|u| s(u, "id").to_owned()).collect();
-                if a.page != crate::state::Page::Settings(crate::settings::Part::Plugins) && a.pieces.iter().any(|p| !on.contains(&p.id)) {
+                let places = [crate::state::Page::Settings(crate::settings::Part::Plugins), crate::state::Page::New];
+                if !places.contains(&a.page) && a.pieces.iter().any(|p| !on.contains(&p.id)) {
                     a.pieces.clear();
                     a.change.open = None;
                 }
                 a.pieces_kept();
+                a.home_pieces();
                 // a page opened by its address comes before what it draws
                 if let crate::state::Page::Piece(id) = &a.page
                     && a.pieces.is_empty()
@@ -239,11 +247,13 @@ impl App {
         let mut all = self.change.styles.as_array().cloned().unwrap_or_default();
         if let Some(t) = self.change.tried.as_ref() {
             all.retain(|p| s(p, "plugin") != s(t, "id"));
-            all.push(json!({ "plugin": s(t, "id"), "look": t.get("look") }));
+            all.push(json!({ "plugin": s(t, "id"), "look": t.get("look"), "mark": t.get("mark"), "trying": true }));
         }
         self.shape = all.iter().filter_map(|p| p.get("look")).fold(Shape::default(), |s, l| s.with(l));
         let all = Value::Array(all);
         self.worn = [worn(false, &all), worn(true, &all)];
+        self.set_scenes(&all);
+        self.home_pieces();
     }
 }
 
@@ -292,6 +302,35 @@ mod tests {
         assert_eq!(color(&json!("rgba(0, 0, 0, 0.5)")), Some(Color::BLACK.alpha(0.5)));
         for none in [json!(null), json!([]), json!([{ "plugin": "user.x" }]), json!([{ "partStyles": { ":root": 3 } }])] {
             assert_eq!(worn(true, &none).main, Theme::of(true).main);
+        }
+    }
+
+    /// The check says which names of the older interface's themes this app reads: it does read each, and those only.
+    #[test]
+    fn it_reads_the_names_the_check_says() {
+        let read: serde_json::Value = serde_json::from_str(include_str!("../../../plugins/plugins/core/data/read-styles.json")).unwrap();
+        let all = |t: &Theme| {
+            let send = t.send.map(|s| (s.0.hex(), s.1.hex()));
+            let own = [t.bg, t.side, t.up, t.hov, t.line, t.ink, t.mut_, t.ask, t.run, t.fin, t.bad, t.main, t.on_main];
+            format!("{send:?} {:?}", own.map(Color::hex))
+        };
+        for (part, names) in read.as_object().unwrap() {
+            for n in names.as_array().unwrap() {
+                // the words on a colour are read with the colour
+                let base = [("--on-accent", "--accent"), ("color", "background")].into_iter().find(|b| n == b.0);
+                let with = |more: &str| {
+                    let mut own = json!({ (part.as_str()): { (n.as_str().unwrap()): more } });
+                    if let Some((_, base)) = base {
+                        own[part][base] = json!("#777777");
+                    }
+                    all(&worn(true, &json!([{ "plugin": "user.x", "partStyles": own }])))
+                };
+                assert_ne!(with("#123456"), with("#654321"), "{part} {n}");
+            }
+        }
+        for (part, n) in [(":root", "--space-3"), (":root", "--side"), ("composer.send", "border-radius"), ("row", "background")] {
+            let t = worn(true, &json!([{ "plugin": "user.x", "partStyles": { (part): { (n): "#123456" } } }]));
+            assert_eq!(all(&t), all(&Theme::of(true)), "{part} {n}");
         }
     }
 
