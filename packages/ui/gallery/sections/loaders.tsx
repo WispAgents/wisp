@@ -1,6 +1,6 @@
-// Every loader in the kit, side by side: they all draw the one Liquid (ADR-0140).
+// Work under way in the kit, side by side: one still mark, and one line that moves (ADR-0236).
 import type { JSX } from 'solid-js';
-import { BtwList, Button, FileChip, IconButton, LauncherSetup, Liquid, Orb, Steps, Text, WorkingPanel } from '../../src/index.ts';
+import { AtWork, BtwList, Button, FileChip, IconButton, LauncherSetup, Orb, Steps, Text, WorkingPanel } from '../../src/index.ts';
 import { Area, Specimen, State } from '../frame.tsx';
 
 const noop = (): void => {};
@@ -8,11 +8,11 @@ const noop = (): void => {};
 export function LoadersGallery(): JSX.Element {
   return (
     <Area id="loaders" title="Loaders">
-      <Specimen title="Liquid" note="The one busy mark: working, waiting on you (amber), still (failed, idle).">
+      <Specimen title="AtWork" note="A sign among signs, still: at work, waiting on you (amber), stopped.">
         <State label="working · waiting · still">
-          <Liquid />
-          <Liquid waiting />
-          <Liquid still />
+          <AtWork />
+          <AtWork waiting />
+          <AtWork still />
         </State>
       </Specimen>
       <Specimen title="Working">

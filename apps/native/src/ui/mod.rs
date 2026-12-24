@@ -77,7 +77,7 @@ pub mod watch;
 mod ways;
 pub mod work;
 
-use rune::{Beat, Cx, Easing, El, Icon, Sequence, Spring, TextStyle, col, el, icon, row, text};
+use rune::{Cx, Easing, El, Icon, LoopSpec, Spring, TextStyle, col, el, icon, row, text};
 use serde_json::Value;
 use wisp_view::model::{s, updated};
 
@@ -666,7 +666,7 @@ pub fn aloud(t: &Value, title: &str) -> String {
     format!("{title}, {}, {}", stands(t), ago(updated(t)))
 }
 
-/// The one mark a task has, a shape of its own for each as well as a colour: a full dot asks, a turning ring works, a tick
+/// The one mark a task has, a shape of its own for each as well as a colour: a full dot asks, a half-full one works, a tick
 /// finished, a cross failed, a square you stopped, a hollow ring waits by itself.
 #[must_use]
 pub fn dot(t: &Value, l: &Look) -> El {
@@ -676,7 +676,7 @@ pub fn dot(t: &Value, l: &Look) -> El {
 
 fn state(t: &Value, l: &Look) -> El {
     match s(t, "state") {
-        "running" | "starting" | "queued" => ring(12.0, l),
+        "running" | "starting" | "queued" => at_work(12.0, l),
         "waiting" | "asking" => mark(l.t.ask),
         "error" if home::halted_by_you(t) => halted(l),
         "error" => sign(&icons::X, l.t.bad),
@@ -690,12 +690,43 @@ fn state(t: &Value, l: &Look) -> El {
     }
 }
 
-/// Something is going on: a ring with a gap, turning.
+/// At work: a circle half full. It holds still, however many there are (ADR-0236): what moves is [`shine`], once.
 #[must_use]
-pub fn ring(size: f32, l: &Look) -> El {
-    static TURN: [Beat; 2] = [Beat::new(0.0).easing(Easing::LINEAR), Beat::new(1.1).rotate(std::f32::consts::TAU).easing(Easing::LINEAR)];
-    el().size(size, size)
-        .child(ic(&icons::RING, size, l.t.run).key("ring").sequence(Sequence::new(&TURN).repeating().fps(24.0)).a11y_hidden())
+pub fn at_work(size: f32, l: &Look) -> El {
+    // as wide as the hollow one that waits by itself
+    let (d, half) = (size * 0.75, size * 0.375);
+    let right = el().absolute(half, 0.0).size(half, d).fill(l.t.run);
+    let disc = el()
+        .size(d, d)
+        .radius(half)
+        .clip_rounded(half)
+        .child(right)
+        .child(el().absolute(0.0, 0.0).size(d, d).radius(half).border(1.6, l.t.run));
+    el().size(size, size).center().a11y_hidden().child(disc)
+}
+
+/// How long the light takes over a line, and how soft its edges are.
+const SWEEP: (f64, f32) = (2.2, 40.0);
+
+/// What's being done right now, with a light passing over the words. One a view: the line that says it.
+///
+/// A copy in ink slides back inside a window that slides on, both as wide as the words, so it never leaves them.
+#[must_use]
+pub fn shine(words: &str, font: TextStyle, l: &Look) -> El {
+    let slide = |from: f32| LoopSpec::slide(SWEEP.0, [from, 0.0], [-from, 0.0]).easing(Easing::LINEAR).fps(30.0);
+    let line = |c: rune::Color| text(words.to_owned()).font(font).color(c).truncate();
+    let lit = el().key("lit").absolute(0.0, 0.0).w_full().h_full().looping(slide(1.0)).child(line(l.t.ink).absolute(0.0, 0.0).w_full());
+    let window = el()
+        .key("light")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .clip_fade(SWEEP.1, 0.0, SWEEP.1, 0.0)
+        .looping(slide(-1.0))
+        .pixel_snap(false)
+        .a11y_hidden()
+        .child(lit);
+    row().key("shine").shrink().min_w(0.0).clip_rounded(0.0).child(line(l.t.mut_).key("words").shrink().min_w(0.0)).child(window)
 }
 
 /// wisp's handwritten w, `w` points wide.

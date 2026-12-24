@@ -8,7 +8,7 @@ use serde_json::Value;
 use wisp_sync::client::State as Conn;
 use wisp_view::model::s;
 
-use super::{Look, button, ic, icon_button, ring, words};
+use super::{Look, button, ic, icon_button, words};
 use crate::desk::{Kind, Sheet, field};
 use crate::here::Stage;
 use crate::icons;
@@ -120,7 +120,6 @@ fn going(app: &App, l: &Look) -> Option<El> {
             .gap(8.0)
             .center_y()
             .role("status")
-            .child(ring(16.0, l))
             .child(text(says.to_owned()).font(theme::body()).color(l.t.ink).wrap().grow(1.0).min_w(0.0))
     };
     let c = match &app.pocket.flow {
@@ -147,11 +146,7 @@ fn waits(app: &App, now: &Value, l: &Look) -> Vec<El> {
         return tunnel(app, now, w, l);
     }
     let Stage::Gone(_) = &app.here.stage else {
-        return vec![
-            super::hand(64.0).mb(16.0),
-            words("line", format!("Connecting to {name}"), theme::title(), l.t.ink),
-            row().mt(12.0).child(ring(16.0, l)),
-        ];
+        return vec![super::hand(64.0).mb(16.0), words("line", format!("Connecting to {name}"), theme::title(), l.t.ink)];
     };
     let mut v = vec![
         super::hand(64.0).mb(16.0),
@@ -184,11 +179,7 @@ fn tunnel(app: &App, now: &Value, w: &Way, l: &Look) -> Vec<El> {
     };
     let c = now.clone();
     let mut v = match &w.why {
-        None => {
-            let mut v = head(format!("Connecting to {name}"), w.step);
-            v.push(row().mt(12.0).child(ring(16.0, l)));
-            return v;
-        }
+        None => return head(format!("Connecting to {name}"), w.step),
         Some(why @ (Why::Password | Why::Wrong)) => {
             let mut v = if *why == Why::Wrong {
                 head("That password didn't work".to_owned(), &format!("Try the one you sign in to {name} with."))
@@ -363,7 +354,6 @@ pub fn away(app: &App, l: &Look) -> Option<El> {
         .px(20.0)
         .gap(8.0)
         .center_y()
-        .child(ring(14.0, l))
         .child(text(says).font(theme::row()).color(l.t.ink).wrap().grow(1.0).min_w(0.0));
     Some(if app.pocket.list.len() > 1 {
         r.child(button("switch-pc", "Switch", false, l).on_press(|s: &mut App| s.show_pocket(true)))

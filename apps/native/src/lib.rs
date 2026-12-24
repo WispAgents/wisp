@@ -106,7 +106,7 @@ use rune_kit::Kit;
 
 use state::{App, Page};
 
-/// The kit's own components (markdown, the spinner) in wisp's colours.
+/// The kit's own components (markdown) in wisp's colours.
 #[must_use]
 pub fn kit(t: &theme::Theme) -> Kit {
     let mut k = Kit::neutral(t.dark);

@@ -3,7 +3,7 @@
 import { Show, type JSX } from 'solid-js';
 import { flag } from '../core/props.ts';
 import { Button } from '../controls/Button.tsx';
-import { Liquid } from '../content/Liquid.tsx';
+import { AtWork } from '../content/AtWork.tsx';
 import { Icon } from '../content/Icon.tsx';
 
 export interface LauncherSetupProps {
@@ -37,7 +37,7 @@ export function LauncherSetup(props: LauncherSetupProps): JSX.Element {
         onClick={() => props.recheck.onClick()}
       >
         <Show when={props.recheck.busy} fallback={<Icon name="replay" />}>
-          <Liquid />
+          <AtWork />
         </Show>
       </button>
       <Button variant="primary" size="sm" part="launcher.setup.install" loading={props.busy} disabled={props.busy} onClick={() => props.install.onClick()}>

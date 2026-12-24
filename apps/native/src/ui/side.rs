@@ -51,7 +51,6 @@ fn lost(app: &App, l: &Look) -> Option<El> {
             .py(6.0)
             .gap(8.0)
             .center_y()
-            .child(super::ring(12.0, l))
             .child(text(say).font(theme::small()).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
     })
 }
@@ -188,7 +187,8 @@ fn newer(app: &App, row_h: f32, l: &Look) -> Option<El> {
     let says = if on { "Updating wisp".to_owned() } else { format!("Update to {}", s(u, "latest")) };
     let r = row().key("newer").w_full().mt(6.0).h(row_h).px(12.0).gap(8.0).center_y().radius(theme::round(8.0));
     Some(if on {
-        r.child(el().size(16.0, 16.0).center().child(super::ring(12.0, l))).child(text(says).font(theme::row()).color(l.t.mut_).truncate())
+        r.child(el().size(16.0, 16.0).center().child(super::at_work(12.0, l)))
+            .child(text(says).font(theme::row()).color(l.t.mut_).truncate())
     } else {
         r.role("button")
             .label(says.clone())

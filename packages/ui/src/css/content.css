@@ -94,7 +94,6 @@
   [data-kit='pill'][data-truncate] { flex: 0 1 auto; min-width: 0; max-width: 100%; }
   [data-kit='pill-label'] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   [data-kit='pill-dot'] { flex: none; width: var(--size-dot); height: var(--size-dot); border-radius: 50%; background: var(--k-tone); }
-  [data-kit='pill-dot'][data-live] { animation: kit-pulse 1.6s ease-in-out infinite; }
 
   /* Times: faint, tabular, and in lists a fixed right-aligned column so rows line up. */
   /* a time is never cut (design/layout.md §1): the words beside it give way first, inline as in its column */

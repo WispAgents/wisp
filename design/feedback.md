@@ -21,11 +21,11 @@ these ways (in order of preference):
    state before the server has answered; a queued follow-up shows in the queue with its count; an upload
    shows its chip with progress.
 4. **The control shows it's working.** When none of the above is possible (a sign-in, an export, a check
-   that must ask the server), the control that was pressed switches to its pending state at once: a spinner
-   in place of its icon, the same width, disabled against a second press, and the action can be cancelled
+   that must ask the server), the control that was pressed switches to its pending state at once: its
+   words or icon dimmed (ADR-0236), the same width, disabled against a second press, and the action can be cancelled
    if it can take more than 2 s. Past 10 s, say what it's waiting for.
 
-**Never:** a click with no visible change; a spinner somewhere other than where the user acted; a page that
+**Never:** a click with no visible change; a pending state somewhere other than where the user acted; a page that
 stays on the old view while the new one loads; a button that can be pressed twice because nothing changed;
 silent failure.
 

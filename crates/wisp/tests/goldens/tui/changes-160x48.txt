@@ -10,7 +10,7 @@
   ✓ Fix the login              12m    ▌ ✓ Sessions last an hour
                                       ▌ ttl 60 → 3600
   web
-  ⠋ Add dark mode               2m    The session cookie now lives for an hour instead of a minute,
+  ◐ Add dark mode               2m    The session cookie now lives for an hour instead of a minute,
                                       and the refresh path reads the same constant, so the two can't
                                       drift again.
 
@@ -20,7 +20,7 @@
 
                                         ✓ Read 1 file  ⋯
                                       Reading the theme tokens first.
-                                        ⠋ Working · 1 action
+                                        ◐ Working · 1 action
 
                                       ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
                                         Use the system theme by default?

@@ -10,7 +10,7 @@
   ✓ Fix the login    │                                                                                                                    │
                      │ Home                                                                                                               │
   web                │   j k  ↑ ↓                  move between the tasks it lists                                                        │
-  ⠋ Add dark mode    │   1-9                       answer the question the cursor is on, or merge its pull request (asks first)           │ the
+  ◐ Add dark mode    │   1-9                       answer the question the cursor is on, or merge its pull request (asks first)           │ the
                      │   Enter  n  Esc             open the task · start one · go to the tasks (s, e, L and / as there)                   │
                      │                                                                                                                    │
                      │ Tasks                                                                                                              │▄▄▄▄▄▄

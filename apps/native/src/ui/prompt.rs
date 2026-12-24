@@ -164,7 +164,7 @@ fn on_way(app: &App, l: &Look) -> Vec<El> {
 }
 
 fn going(i: usize, how: &'static str, said: &str, l: &Look) -> El {
-    let line = row().key(format!("on-way-{i}")).w_full().h(40.0).px(16.0).gap(8.0).center_y().child(super::ring(13.0, l));
+    let line = row().key(format!("on-way-{i}")).w_full().h(40.0).px(16.0).gap(8.0).center_y();
     line.child(text(how).font(theme::row_b()).color(l.t.ink).shrink_by(0.0))
         .child(text(said.to_owned()).font(theme::row()).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
 }
@@ -271,9 +271,7 @@ fn voice(app: &App, l: &Look) -> Option<El> {
             let part = (p * 100.0).round();
             r.child(say(format!("Getting the voice, {part}%"))).child(press(&icons::X, "Don't dictate"))
         }
-        Some((Phase::Coming(_), _)) => {
-            r.child(super::ring(12.0, l)).child(say("Starting".to_owned())).child(press(&icons::X, "Don't dictate"))
-        }
+        Some((Phase::Coming(_), _)) => r.child(say("Starting".to_owned())).child(press(&icons::X, "Don't dictate")),
         Some((Phase::Listening, v)) => {
             let secs = v.since.elapsed().as_secs();
             // the newest at the end: a quiet room is a row of dots
@@ -285,12 +283,10 @@ fn voice(app: &App, l: &Look) -> Option<El> {
                 .child(say(format!("{}:{:02}", secs / 60, secs % 60)))
                 .child(press(&icons::STOP, "Stop dictating"))
         }
-        Some((Phase::Ending, _)) => r.child(super::ring(12.0, l)).child(press(&icons::X, "Keep it as it is")),
-        Some((Phase::Cleaning(by), _)) => r
-            .help(format!("{by} takes out the ums"))
-            .child(super::ring(12.0, l))
-            .child(say("Cleaning up".to_owned()))
-            .child(press(&icons::X, "Keep it as you said it")),
+        Some((Phase::Ending, _)) => r.child(say("Finishing".to_owned())).child(press(&icons::X, "Keep it as it is")),
+        Some((Phase::Cleaning(by), _)) => {
+            r.help(format!("{by} takes out the ums")).child(say("Cleaning up".to_owned())).child(press(&icons::X, "Keep it as you said it"))
+        }
     })
 }
 
@@ -550,7 +546,7 @@ fn files(app: &App, l: &Look) -> Option<El> {
     let mut r = row().key("files").w_full().gap(6.0).flex_wrap();
     for f in files {
         let n = f.n;
-        let mark = if f.sent.is_some() { ic(&icons::CLIP, 14.0, t.mut_) } else { super::ring(12.0, l) };
+        let mark = if f.sent.is_some() { ic(&icons::CLIP, 14.0, t.mut_) } else { super::at_work(12.0, l) };
         r = r.child(
             row()
                 .key(format!("file-{n}"))

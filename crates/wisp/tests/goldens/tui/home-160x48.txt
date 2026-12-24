@@ -14,17 +14,17 @@
   ● Migrate the box image       5h
                                                       1 Pin the old version   2 Patch the image
   mobile                                           ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-  ⠋ Bump the Android app to SD… 4m                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+  ◐ Bump the Android app to SD… 4m                 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
                                                      #213 is ready to merge
   web                                                ◆ Rate limit /login                                                                    12m
-  ⠋ Add dark mode               2m
+  ◐ Add dark mode               2m
                                                       1 Merge   2 Look first
   wisp                                             ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
   ● Sign the macOS build        2m
   ✓ Why is the list query slow 40m                 Working
-  ○ Ship the parser       #77  20m                 ⠋ Bump the Android app to SDK 36                                                            4m
+  ○ Ship the parser       #77  20m                 ◐ Bump the Android app to SDK 36                                                            4m
                                                      Building the debug app, one helper
-                                                   ⠋ Add dark mode                                                                             2m
+                                                   ◐ Add dark mode                                                                             2m
                                                      Starting
 
                                                    Waiting

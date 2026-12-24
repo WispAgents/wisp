@@ -6,7 +6,7 @@
   ✓ Fix the login                                                  claude  12m
 
   web
-  ⠋ Add dark mode                                                    codex  2m
+  ◐ Add dark mode                                                    codex  2m
 
 
 

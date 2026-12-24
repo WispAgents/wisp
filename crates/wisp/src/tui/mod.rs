@@ -494,18 +494,14 @@ fn task_of(args: &Value) -> Option<&str> {
     args.get("id").or_else(|| args.get("session")).and_then(Value::as_str)
 }
 
-/// A frame went by: the clock and the spinners move. → whether what's on the screen changed by it: a spinner's turn is
-/// [`draw::SPIN_TICKS`] frames, and drawing the same picture on the ones between took a third of a core for as long as
-/// any task ran.
+/// A frame went by: the clock and the light on the open task's live line move. → whether what's on the screen changed by
+/// it: the light stays [`draw::LIGHT_TICKS`] frames where it is, and drawing the same picture on the ones between took a
+/// third of a core for as long as the task ran. Other tasks at work hold still, and cost nothing (ADR-0236).
 fn ticked(app: &mut App) -> bool {
     app.frame();
     app.now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0));
     // and once a minute, so the list's "5m" ages while nothing happens
-    app.tick.is_multiple_of(3750)
-        || app.tick.is_multiple_of(draw::SPIN_TICKS)
-            && (app.running()
-                || !app.toasts.is_empty()
-                || app.tasks.rows.values().any(|t| matches!(model::s(t, "state"), "running" | "starting" | "queued")))
+    app.tick.is_multiple_of(3750) || app.tick.is_multiple_of(draw::LIGHT_TICKS) && (app.running() || !app.toasts.is_empty())
 }
 
 /// The open task's topic, watched (a task still being created has none yet).

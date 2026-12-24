@@ -399,7 +399,7 @@ fn signing(app: &App, id: &str, g: &Value, l: &Look) -> El {
     let mut r = row().gap(8.0).center_y();
     let link = s(g, "link").to_owned();
     if link.is_empty() {
-        r = r.child(super::ring(12.0, l)).child(note("Waiting for it", l));
+        r = r.child(note("Waiting for it", l));
     } else {
         r = r.child(button("page", "Open the sign-in page", true, l).on_press(move |s: &mut App| s.visit = Some(link.clone())));
     }

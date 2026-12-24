@@ -199,7 +199,7 @@ fn kept(o: &Transcript, l: &Look) -> Option<El> {
         let (mark, says) = match s(a, "status") {
             "done" if lost.is_empty() => (ic(&icons::CHECK, 14.0, l.t.fin), "It remembered everything".to_owned()),
             "done" => (ic(&icons::X, 14.0, l.t.ask), format!("It remembered {} of {}", n("kept"), n("total"))),
-            "running" if now_ms() - at(a) < CUT => (super::ring(12.0, l), "Asking what it still remembers".to_owned()),
+            "running" if now_ms() - at(a) < CUT => (super::at_work(12.0, l), "Asking what it still remembers".to_owned()),
             _ => (
                 ic(&icons::X, 14.0, l.t.mut_),
                 if s(a, "why").is_empty() { "Not checked".to_owned() } else { format!("Not checked. {}", s(a, "why")) },

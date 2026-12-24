@@ -287,13 +287,7 @@ pub fn login(app: &App, who: &crate::accounts::Login, l: &Look) -> El {
             c = c.child(words("why", why, theme::row(), l.t.bad).selectable(true));
         }
         _ if url.is_empty() => {
-            c = c.child(
-                row()
-                    .gap(8.0)
-                    .center_y()
-                    .child(super::ring(13.0, l))
-                    .child(text("Starting the sign-in").font(theme::row()).color(l.t.mut_)),
-            );
+            c = c.child(row().gap(8.0).center_y().child(text("Starting the sign-in").font(theme::row()).color(l.t.mut_)));
         }
         _ => {
             let open = url.clone();
@@ -337,7 +331,7 @@ pub fn login(app: &App, who: &crate::accounts::Login, l: &Look) -> El {
                 c = c.child(step(2, "Bring back the code it shows you.", b, l));
             }
             let wait = if v.get("checking") == Some(&Value::Bool(true)) { "Checking the code" } else { "Waiting for you there" };
-            c = c.child(row().gap(8.0).center_y().child(super::ring(12.0, l)).child(text(wait).font(theme::row()).color(l.t.mut_)));
+            c = c.child(row().gap(8.0).center_y().child(text(wait).font(theme::row()).color(l.t.mut_)));
         }
     }
     let over = matches!(state, "done" | "failed" | "cancelled");

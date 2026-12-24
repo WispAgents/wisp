@@ -2421,12 +2421,32 @@ fn wide_letters_keep_the_columns() {
     assert_eq!(draw::wrap(ratatui::text::Line::from("漢字"), 1).len(), 2, "one a line where none fits");
 }
 
-/// While a task runs, a frame is drawn when its spinner turns, and not on the ones between: the picture is the same.
+/// Tasks at work beside the one you're on hold still: nothing is drawn for them (ADR-0236).
 #[test]
-fn a_running_task_draws_only_when_its_spinner_turns() {
+fn tasks_at_work_hold_still() {
     let mut a = home();
-    let drawn = (0..60).filter(|_| super::ticked(&mut a)).count();
-    assert_eq!(drawn, 10);
+    assert!(a.tasks.rows.values().any(|t| t["state"] == "running"));
+    assert_eq!((0..60).filter(|_| super::ticked(&mut a)).count(), 0);
+}
+
+/// The light passes over the live line's words and leaves them as they are.
+#[test]
+fn the_light_passes_over_the_words() {
+    use ratatui::text::{Line, Span};
+    let mut a = home();
+    let lit = |a: &App| {
+        let l = draw::shine(Line::from(vec![Span::raw("Running "), Span::raw("the login tests")]), a);
+        let words: String = l.spans.iter().map(|s| s.content.as_ref()).collect();
+        assert_eq!(words, "Running the login tests");
+        l.spans.iter().filter(|s| s.style.fg == Some(a.th.ink)).map(|s| s.content.to_string()).collect::<String>()
+    };
+    let mut seen = Vec::new();
+    for _ in 0..240 {
+        a.frame();
+        seen.push(lit(&a));
+    }
+    seen.dedup();
+    assert!(seen.len() > 8 && seen.contains(&String::new()), "it comes, passes and goes: {seen:?}");
 }
 
 /// A task sent from New task, and what's written while it has no id yet: `local`, then the answer.

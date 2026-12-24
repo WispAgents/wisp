@@ -224,7 +224,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
 pub fn stand_mark(st: Stand, l: &Look) -> El {
     match st {
         Stand::Conflict | Stand::Failed => ic(&icons::X, 16.0, l.t.bad),
-        Stand::Running => super::ring(13.0, l),
+        Stand::Running => super::at_work(13.0, l),
         Stand::Ready => ic(&icons::CHECK, 16.0, l.t.fin),
         Stand::Open => el().size(13.0, 13.0).radius(6.5).border(1.6, l.t.mut_),
         Stand::Ran | Stand::Merged | Stand::Closed => ic(&icons::CHECK, 16.0, l.t.mut_),

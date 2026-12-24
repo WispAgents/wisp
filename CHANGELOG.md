@@ -13,6 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Nothing spins any more.** A task or a step at work has a still, half-full blue dot, and only the line that says what the
+  agent does now moves: a light passes over its words. Short waits say what they wait for, and a pressed button on the web page
+  keeps its words, dimmed. The same in the app, on the phone, in the browser and in `wisp tui` (ADR-0236).
 - **Your projects go in the order you want in the sidebar.** Drag one by its name: the list folds to the projects, a line shows
   where it lands, and Escape puts it back. ⌥↑ and ⌥↓ move the one the keyboard is on, *Move up* and *Move down* are in its
   menu, on a phone too, and a folder you never added to wisp moves like the rest. Every window and phone follows at once.

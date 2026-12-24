@@ -103,8 +103,8 @@
   [data-kit='run-mark'][data-state='failed'] { border-color: var(--bad); background: var(--bad); color: var(--on-accent); }
   [data-kit='run-mark'][data-state='running'] { border-color: var(--accent); }
   [data-kit='run-mark'][data-state='skipped'] { border-style: dashed; }
-  /* running: the kit's Liquid in the mark (ADR-0140) */
-  [data-kit='run-mark'] > [data-kit='liquid'] { width: var(--size-icon-sm); height: var(--size-icon-sm); }
+  /* running: the kit's AtWork in the mark (ADR-0236) */
+  [data-kit='run-mark'] > [data-kit='at-work'] { width: var(--size-icon-sm); height: var(--size-icon-sm); }
 
   /* a fan-out: one dot per item, in a grid that fills the card */
   [data-kit='run-dots'] {
@@ -124,7 +124,7 @@
   button[data-kit='run-dot'] { cursor: pointer; }
   button[data-kit='run-dot']:hover { transform: scale(1.25); }
   button[data-kit='run-dot']:focus-visible { outline: var(--size-ring) solid var(--accent); outline-offset: var(--size-hairline); }
-  [data-kit='run-dot'][data-state='running'] { border: none; background: var(--accent); animation: kit-pulse 1.2s ease-in-out infinite; }
+  [data-kit='run-dot'][data-state='running'] { border: none; background: var(--accent); }
   [data-kit='run-dot'][data-state='done'] { border: none; background: var(--good); }
   [data-kit='run-dot'][data-state='failed'] { border: none; background: var(--bad); }
   [data-kit='run-dot'][data-state='skipped'] { border-style: solid; background: var(--bg-2); }
@@ -140,7 +140,7 @@
   [data-kit='run-chip']:focus-visible { outline: var(--size-ring) solid var(--accent); outline-offset: var(--size-hairline); }
   [data-kit='run-chip-row'] { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
   [data-kit='run-chip-mark'] { flex: none; display: inline-flex; color: var(--muted); }
-  [data-kit='run-chip'][data-state='running'] [data-kit='run-chip-mark'] { color: var(--accent); animation: kit-pulse 1.6s ease-in-out infinite; }
+  [data-kit='run-chip'][data-state='running'] [data-kit='run-chip-mark'] { color: var(--accent); }
   [data-kit='run-chip'][data-state='failed'] [data-kit='run-chip-mark'] { color: var(--bad); }
   [data-kit='run-chip'][data-state='done'] [data-kit='run-chip-mark'] { color: var(--good); }
   [data-kit='run-chip-name'] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
@@ -155,7 +155,7 @@
   [data-kit='run-chip-seg'] { flex: 1; min-width: var(--size-hairline); background: var(--line-2); }
   [data-kit='run-chip-seg'][data-state='done'] { background: var(--good); }
   [data-kit='run-chip-seg'][data-state='failed'] { background: var(--bad); }
-  [data-kit='run-chip-seg'][data-state='running'] { background: var(--accent); animation: kit-pulse 1.2s ease-in-out infinite; }
+  [data-kit='run-chip-seg'][data-state='running'] { background: var(--accent); }
   [data-kit='run-chip-seg'][data-state='skipped'] { background: var(--line); }
 
   @media (prefers-reduced-motion: reduce) {

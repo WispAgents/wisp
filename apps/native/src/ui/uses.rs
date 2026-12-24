@@ -138,7 +138,7 @@ fn folder(app: &App, u: &Uses, l: &Look) -> Option<El> {
     }
     let says = if u.busy { "It can go once the task is finished" } else { "The next build makes it again" };
     let right = if app.uses.clearing {
-        vec![super::ring(13.0, l)]
+        vec![text("Deleting").font(theme::row()).color(l.t.mut_)]
     } else if u.busy {
         Vec::new()
     } else {
