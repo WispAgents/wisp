@@ -2,33 +2,34 @@
   New task           │ Everywhere                                                                                                         │   Working   s Stop
   Search             │   Ctrl-K  :                 command palette: tasks, views, commands, settings                                      │
   Home               │   Ctrl-K /                  /task /machine /project: Tab completes, then type to pick a task, computer or project  │▄▄▄▄▄▄
-  Crew               │   ?                         this help (j k scroll it on a small screen)                                            │nger
-  Automations        │   Tab  Shift-Tab            next zone · in the composer: cycle mode plan → edits → auto                            │▀▀▀▀▀▀
-  My Stuff           │   g then c a m s , b h o t  Crew, Automations, Machines, My Stuff, Settings, Blame, Repo history, Home, tasks      │
-                     │   [  ]                      narrow or widen the focused zone (or drag its border)                                  │
-  api                │   Ctrl-C  q                 quit (q outside the composer)                                                          │
-  ✓ Fix the login    │                                                                                                                    │
-                     │ Home                                                                                                               │
-  web                │   j k  ↑ ↓                  move between the tasks it lists                                                        │
-  ⠋ Add dark mode    │   1-9                       answer the question the cursor is on, or merge its pull request (asks first)           │ the
-                     │   Enter  n  Esc             open the task · start one · go to the tasks (s, e, L and / as there)                   │
+  Crew               │   Alt-1  Alt-9              that task, by its place in the sidebar, while you write too                            │nger
+  Automations        │   ?                         this help (j k scroll it on a small screen)                                            │▀▀▀▀▀▀
+  My Stuff           │   Tab  Shift-Tab            next zone · in the composer: cycle mode plan → edits → auto                            │
+                     │   g then c a m s , b h o t  Crew, Automations, Machines, My Stuff, Settings, Blame, Repo history, Home, tasks      │
+  api                │   [  ]                      narrow or widen the focused zone (or drag its border)                                  │
+  ✓ Fix the login    │   Ctrl-C  q                 quit (q outside the composer)                                                          │
                      │                                                                                                                    │
-                     │ Tasks                                                                                                              │▄▄▄▄▄▄
-                     │   j k  ↑ ↓                  move                                                                                   │mode
-                     │   Enter  l  →               open the task · on Settled or Archived: fold it open or shut                           │▀▀▀▀▀▀
+  web                │ Home                                                                                                               │
+  ⠋ Add dark mode    │   j k  ↑ ↓                  move between the tasks it lists                                                        │ the
+                     │   1-9                       answer the question the cursor is on, or merge its pull request (asks first)           │
+                     │   Enter  n  Esc             open the task · start one · go to the tasks (s, e, L and / as there)                   │
+                     │                                                                                                                    │▄▄▄▄▄▄
+                     │ Tasks                                                                                                              │mode
+                     │   j k  ↑ ↓                  move                                                                                   │▀▀▀▀▀▀
+                     │   Enter  l  →               open the task · on Settled or Archived: fold it open or shut                           │
                      │   n                         new task                                                                               │
                      │   i                         reply to the selected task (none: start one)                                           │
                      │   /                         search: ↑ ↓ between the matches, Enter opens one                                       │
                      │   s                         stop the running task (asks first)                                                     │
-                     │   e                         settle the task · a settled one: reopen it                                             │
-                     │   L                         save the task for later · one saved: bring it back                                     │▄▄▄▄▄▄
+                     │   e                         settle the task · a settled one: reopen it                                             │▄▄▄▄▄▄
+                     │   L                         save the task for later · one saved: bring it back                                     │
                      │   K J  Alt-↑ ↓              move the task up or down (Needs you, Working, Waiting, For later)                      │
                      │   T  U                      move the task to top of its section · reset its order                                  │
                      │                                                                                                                    │
                      │ The task                                                                                                           │
                      │   i  Enter                  write (the composer)                                                                   │
-                     │   j k  Space                move · Space opens a step, again shows a cut output whole, again closes                │
-                     │   o                         open in its harness (Claude Code, Codex…), back here after                             │▀▀▀▀▀▀
+                     │   j k  Space                move · Space opens a step, again shows a cut output whole, again closes                │▀▀▀▀▀▀
+                     │   o                         open in its harness (Claude Code, Codex…), back here after                             │
                      │   1-9                       answer the question with that choice                                                   │
                      │   y  a  n                   allow · always allow · deny a tool (approvals only, never a question)                  │
                      │   Esc  h  ←                 back to the list                                                                       │
@@ -39,10 +40,9 @@
                      │   e  L                      settle the task, or reopen it · save it for later, or bring it back                    │
                      │   /                         search the transcript: matches are marked, ↓ ↑ Enter jump between them                 │
                      │   PgUp PgDn  G End Home     scroll · to the end (and follow) · the focused side pane: j k g g too                  │
-                     │                                                                                                                    │
-                     │ Composer                                                                                                           │▄▄▄▄▄▄
+                     │                                                                                                                    │▄▄▄▄▄▄
+                     │ Composer                                                                                                           │
                      │   Enter                     send (queued while a turn runs)                                                        │
-                     │   Alt-Enter  Ctrl-J         new line                                                                               │
-  Settled ›          ╰───────────────────────────────────────────────────────────────────────────────────────────────────────── ↓ 11 more ╯rite
+  Settled ›          ╰───────────────────────────────────────────────────────────────────────────────────────────────────────── ↓ 12 more ╯rite
   Archived ›                     1                 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
                                                      esc tasks   i write   j k steps   d changes   t thread   ^K search   e settle   ? keys

@@ -696,8 +696,7 @@ impl App {
 
     /// The task before or after the open one, in the sidebar's order.
     pub fn step(&mut self, by: isize) {
-        let ids: Vec<&String> =
-            self.side.iter().filter_map(|x| if let crate::state::Side::Task(id) = x { Some(id) } else { None }).collect();
+        let ids: Vec<&String> = self.listed().collect();
         let at = ids.iter().position(|id| self.page == Page::Task((*id).clone()));
         let to = match at {
             Some(i) => i.checked_add_signed(by),

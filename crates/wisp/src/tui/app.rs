@@ -621,6 +621,13 @@ impl App {
         if self.screen.as_deref() == Some(HOME) { super::home::parts(self).order() } else { Vec::new() }
     }
 
+    /// That task on the screen, the keys on it.
+    fn open_task(&mut self, id: String) -> Vec<Effect> {
+        self.screen = None;
+        self.focus = Zone::Task;
+        self.go_row(Some(id))
+    }
+
     fn select(&mut self, id: Option<String>) -> Vec<Effect> {
         if id == self.sel {
             return Vec::new();
@@ -760,6 +767,14 @@ impl App {
         }
         if ctrl(&k, 'k') || (k.code == KeyCode::Char(':') && self.focus != Zone::Composer) {
             return self.palette();
+        }
+        // from the box too; a digit alone answers a question
+        if alt(&k)
+            && let KeyCode::Char(c @ '1'..='9') = k.code
+        {
+            self.goto = false;
+            let nth = usize::from(u8::try_from(c).unwrap_or(b'1') - b'1');
+            return self.task_order().into_iter().nth(nth).map_or_else(Vec::new, |id| self.open_task(id));
         }
         if self.goto && self.focus != Zone::Composer {
             self.goto = false;
@@ -2053,11 +2068,7 @@ impl App {
 
     fn picked(&mut self, it: Item, f: For, lead: char) -> Vec<Effect> {
         match it.pick {
-            Pick::OpenTask(id) => {
-                self.screen = None;
-                self.focus = Zone::Task;
-                self.select(Some(id))
-            }
+            Pick::OpenTask(id) => self.open_task(id),
             Pick::View(v) if v == HOME => self.go_home(),
             Pick::View(v) => self.open_view(&v),
             Pick::Setting(_) => self.open_view("settings"),
