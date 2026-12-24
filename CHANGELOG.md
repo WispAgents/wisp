@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Antigravity says what to do when it can't write to its folder.** Where the system refuses `~/.gemini` (wisp started
+  inside another app's sandbox, a locked folder), the task ended with Antigravity's log and a stack trace. It now names the
+  folder, why it is refused and the way out.
+
 ## [1.0.0-alpha.47] - 2026-12-24
 
 ### Added

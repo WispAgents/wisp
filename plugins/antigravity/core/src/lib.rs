@@ -24,6 +24,8 @@ pub const PRINT_TIMEOUT: &str = "24h";
 static EDIT_TOOL: Re = Re::new(r"(?i)write|replace|edit|delete");
 static PERMISSION: Re = Re::new(r"(?i)PERMISSION");
 static EFFORT_SUFFIX: Re = Re::new(r"^(.+)-(low|medium|high|xhigh|max)$");
+/// agy making its own folder (`~/.gemini/antigravity-cli`) at start, and the system's refusal.
+static NO_FOLDER: Re = Re::new(r"mkdir (\S.*?): (operation not permitted|read-only file system|permission denied|Access is denied)");
 /// agy's levels, lowest first: a folded model lists its own in this order.
 const LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 static MODEL_LINE: Re = Re::new(r"^([\w.\-]+)(?:\t|\s{2,})\s*(.+)$");
@@ -54,6 +56,26 @@ pub fn args(mode: &str, model: &str, effort: &str, resume_id: Option<&str>, atta
         }
     }
     a
+}
+
+/// agy that couldn't make its own folder prints its log and a stack trace that say neither what is wrong nor what to do:
+/// this says both. "operation not permitted" is macOS refusing the program (a sandbox wisp itself was started in, a locked
+/// folder), not the folder's mode, which answers "permission denied". None: it stopped for something else.
+fn cannot_write(stderr: &str) -> Option<String> {
+    const FATAL: &str = "CLI failed to start";
+    // agy goes on without its log file, so when it says why it stopped, only that line counts
+    let fatal = stderr.lines().find(|l| l.contains(FATAL));
+    let line = fatal.or_else(|| stderr.lines().find(|l| l.contains("creating log directory") || l.contains("create crash directory")))?;
+    let found = NO_FOLDER.captures(line)?;
+    let (path, why) = (found.get(1)?.as_str(), found.get(2)?.as_str());
+    let todo = if matches!(why, "permission denied" | "Access is denied") {
+        "Your user has no write access there: check who owns that folder, then send this again."
+    } else {
+        "The system blocks it, whatever the folder's permissions are. That happens when wisp was started inside another app's \
+         sandbox, such as a coding agent's terminal: quit wisp, start it from the app or your own terminal, then send this \
+         again. If it still fails, check that the folder isn't locked."
+    };
+    Some(format!("Antigravity couldn't start: it needs to write to its own folder and can't make {path} ({why}). {todo}"))
 }
 
 /// The run's own agy plugin, under its private folder (`{tmp}`): agy reads `.agents/plugins/<name>/` in every workspace
@@ -386,7 +408,11 @@ impl LineParser for AgyParser {
         if self.saw_result {
             return;
         }
-        let text = if exit.stderr.is_empty() { exit_text("agy", exit.code, exit.signal.as_deref()) } else { exit.stderr.clone() };
+        let text = if exit.stderr.is_empty() {
+            exit_text("agy", exit.code, exit.signal.as_deref())
+        } else {
+            cannot_write(&exit.stderr).unwrap_or_else(|| exit.stderr.clone())
+        };
         out.push(HarnessEvent::Result(TurnResult { stopped: Some(exit.stopped), ..TurnResult::error(text) }).into());
     }
 }
@@ -458,6 +484,48 @@ mod tests {
         assert_eq!(call("wisp_wisp", "delegate", json!({})).kind, ToolKind::Agent);
         assert_eq!(call("wisp_wisp", "wisp_blocks", json!({ "types": ["app"] })).label, "Reading block formats");
         assert_eq!(call("wisp_docs", "search", json!({})).label, "Using docs · search");
+    }
+
+    /// What a run that ends without a result says, from its stderr.
+    fn ends_with(stderr: &str) -> String {
+        let mut out = Vec::new();
+        AgyParser::new(RunPaths::same("/w")).close(&Exit { code: Some(1), stderr: stderr.into(), ..Exit::default() }, 0, &mut out);
+        match out.pop() {
+            Some(Out::Event(HarnessEvent::Result(r))) if r.is_error => r.text,
+            o => format!("not an error result: {o:?}"),
+        }
+    }
+
+    #[test]
+    fn a_folder_agy_cannot_write_says_what_to_do_not_its_log() {
+        // agy 1.6.4 run where writes to ~/.gemini are refused by a macOS sandbox (2026-12-24)
+        let log = |why: &str| {
+            format!(
+                "ERROR: logging before google.Init: E1224 13:56:11.907994       1 main.go:903] Failed to redirect output for CLI: \
+                 creating log file: creating log directory: mkdir /Users/me/.gemini/antigravity-cli: {why}\n\
+                 I1224 13:56:11.909811      21 server.go:4119] Starting language server process with pid 8053\n\
+                 E1224 13:56:11.911190      21 server.go:3749] Failed to initialize crash reporter: failed to create crash directory: \
+                 mkdir /Users/me/.gemini/antigravity-cli: {why}"
+            )
+        };
+        let fatal = |why: &str| {
+            format!(
+                "{}\nE1224 13:56:11.911792      21 main.go:1134] CLI failed to start - {why}\n(1) attached stack trace",
+                log("operation not permitted")
+            )
+        };
+
+        for stderr in [log("operation not permitted"), fatal("mkdir /Users/me/.gemini/antigravity-cli: operation not permitted")] {
+            let said = ends_with(&stderr);
+            assert!(said.starts_with("Antigravity couldn't start") && said.contains("/Users/me/.gemini/antigravity-cli"), "{said}");
+            assert!(said.contains("sandbox") && !said.contains("main.go") && !said.contains("stack trace"), "{said}");
+        }
+        // the folder's own permissions are another cause, with another way out
+        let mode = ends_with(&log("permission denied"));
+        assert!(mode.contains("who owns that folder") && !mode.contains("sandbox"), "{mode}");
+        // stopped for something else: its own words, whatever its log file did
+        let other = fatal("listen tcp 127.0.0.1:0: address in use");
+        assert_eq!(ends_with(&other), other);
     }
 
     #[test]
