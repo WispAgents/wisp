@@ -45,18 +45,23 @@ impl Ship {
         }
         let now = self.shipper.now();
         let got = join_all(open.iter().map(|(dir, r, _)| self.shipper.gh.pr_view(dir, r, now))).await;
-        let mut task = self.task(session)?;
-        for ((_, _, prev), pr) in open.into_iter().zip(got) {
-            let mut pr = pr.unwrap_or_else(|_| PrSummary { checked_at: now, ..prev.clone() });
-            // the Steward reads a head with no checks listed yet as waiting for them, not green
-            if task.prs.iter().any(|x| x.pr.url == pr.url && x.steward.is_some()) {
-                follow::mark_waiting(&mut pr, task.pushed_at, now);
+        let changed = self.change(session, |task| {
+            let mut out = Vec::new();
+            for ((_, _, prev), pr) in open.into_iter().zip(got) {
+                let mut pr = pr.unwrap_or_else(|_| PrSummary { checked_at: now, ..prev.clone() });
+                // the Steward reads a head with no checks listed yet as waiting for them, not green
+                if task.prs.iter().any(|x| x.pr.url == pr.url && x.steward.is_some()) {
+                    follow::mark_waiting(&mut pr, task.pushed_at, now);
+                }
+                let news = is_also_news(&prev, &pr);
+                set_pr(task, &prev, pr.clone());
+                out.push((pr, news));
             }
-            let news = is_also_news(&prev, &pr);
-            set_pr(&mut task, &prev, pr.clone());
+            out
+        })?;
+        for (pr, news) in changed {
             self.emit(Out::PrChanged { session: session.into(), pr, news });
         }
-        self.save(task);
         Ok(())
     }
 
@@ -124,12 +129,14 @@ impl Ship {
         };
         let now = self.shipper.now();
         let mut pr = self.shipper.gh.pr_view(&Shipper::dir_of(&wt).await, &prev.number.to_string(), now).await?;
-        let mut task = self.task(session)?;
-        // just pushed and no checks listed yet: waiting for them, not passed (news and the Steward read it so)
-        follow::mark_waiting(&mut pr, task.pushed_at, now);
-        task.repos[0].pr = Some(pr.clone());
-        clear_fix(&mut task);
-        self.save(task);
+        self.change(session, |task| {
+            // just pushed and no checks listed yet: waiting for them, not passed (news and the Steward read it so)
+            follow::mark_waiting(&mut pr, task.pushed_at, now);
+            if let Some(r) = task.repos.first_mut() {
+                r.pr = Some(pr.clone());
+            }
+            clear_fix(task);
+        })?;
         self.emit(Out::PrChanged { session: session.into(), pr: pr.clone(), news: is_news(&prev, &pr) });
         self.fix_conflicts(call, session, false).await.ok();
         if let Err(e) = self.steward_look(call, session).await {

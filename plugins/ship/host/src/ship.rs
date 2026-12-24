@@ -151,6 +151,17 @@ impl Ship {
         self.tasks.put(task);
     }
 
+    /// Changes a task as it is at this moment, marked as a save marks it. What was read before a wait is old by now.
+    pub(crate) fn change<R>(&self, session: &str, f: impl FnOnce(&mut ShipTask) -> R) -> Result<R> {
+        let now = self.shipper.now();
+        let done = self.tasks.update(session, |t| {
+            let out = f(t);
+            wisp_ship_core::follow::mark_task(t, now);
+            out
+        });
+        done.ok_or_else(|| ShipError::NotFound(format!("no such session: {session}")))
+    }
+
     /// Where gh runs for a task's PRs: its first worktree, else its folder, else the home folder (v1 ghDir).
     pub(crate) async fn gh_dir(task: &ShipTask) -> String {
         if let Some(r) = task.repos.first()
