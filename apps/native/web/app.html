@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>wisp</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<!-- the app's program: named here so the service worker keeps this one and lets the one before go (sw.ts) -->
+<link rel="program" href="APP/app_bg.wasm">
+<style>
+  html { --bg: #fff; --ink: #1b1b1b; --mut: #666; }
+  html[data-dark] { --bg: #111; --ink: #ededed; --mut: #a0a0a0; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: pinch-zoom; background: var(--bg); }
+  #start { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; font: 15px/22px system-ui, sans-serif; color: var(--mut); }
+  #start img { width: 72px; }
+  /* said only when it's worth reading: a second visit is there before */
+  #start p { margin: 0; opacity: 0; animation: say .2s .6s forwards; }
+  @keyframes say { to { opacity: 1; } }
+  /* a menu is Rune's own in a browser: it starts with a word, not a line, and under a finger it's a sheet */
+  [data-rune-menu] > [role=separator]:first-child, [data-rune-menu] > [role=separator]:last-child { display: none; }
+  @media (pointer: coarse) {
+    [data-rune-menu] { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: 100% !important; max-width: 560px !important; max-height: 75% !important; margin: 0 auto !important; border-radius: 16px 16px 0 0 !important; border-width: 0 !important; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)) !important; font-size: 16px !important; box-shadow: 0 0 0 200vmax rgb(0 0 0 / .3) !important; }
+    [data-rune-menu] > [role^=menuitem] { min-height: 48px; padding: 0 16px 0 40px !important; border-radius: 8px !important; }
+    [data-rune-menu] > [role^=menuitem] > [aria-hidden=true] { left: 14px !important; }
+    [data-rune-menu][data-under] { visibility: hidden !important; box-shadow: none !important; }
+  }
+  /* an app shown under your finger takes no press until the tap that opened it is over */
+  @keyframes settle { 0%, 99% { pointer-events: none } 100% { pointer-events: auto } }
+</style>
+<script>
+  // the last look, before anything is drawn
+  try {
+    var kept = JSON.parse(localStorage.getItem('wisp.app.window') || '{}');
+    var dark = typeof kept.dark === 'boolean' ? kept.dark : matchMedia('(prefers-color-scheme: dark)').matches;
+    if (dark) document.documentElement.setAttribute('data-dark', '');
+  } catch (e) {}
+</script>
+</head>
+<body>
+<div id="start" role="status"><img src="/favicon.svg" alt=""><p>Getting wisp ready. Only the first time takes a moment.</p></div>
+<script>
+  // Rune's menus on this page: keys written as this computer writes them, and Back shuts one before it goes anywhere
+  {
+    const mac = /^(Mac|iP)/.test(navigator.platform), finger = matchMedia('(pointer: coarse)');
+    const signs = mac ? { super: '\u2318', cmd: '\u2318', mod: '\u2318', shift: '\u21e7', alt: '\u2325', ctrl: '\u2303' } : { super: 'Ctrl', cmd: 'Ctrl', mod: 'Ctrl', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl' };
+    const said = (k) => k.split('+').map((x) => signs[x.toLowerCase()] ?? (x.length === 1 ? x.toUpperCase() : x[0].toUpperCase() + x.slice(1))).join(mac ? '' : '+');
+    const open = () => [...document.body.querySelectorAll(':scope > [data-rune-menu]')];
+    let at = '';
+    new MutationObserver((all) => {
+      const list = open();
+      list.forEach((m, i) => m.toggleAttribute('data-under', i < list.length - 1));
+      for (const m of all.flatMap((x) => [...x.addedNodes])) {
+        if (!m.matches?.('[data-rune-menu]')) continue;
+        at = location.href;
+        for (const hint of m.querySelectorAll('[role=menuitem] > [aria-hidden=true]:last-of-type')) {
+          if (hint.textContent === '\u203a' || hint.textContent === '\u2713') continue;
+          if (finger.matches) hint.remove();
+          else hint.textContent = said(hint.textContent);
+        }
+      }
+    }).observe(document.body, { childList: true });
+    // a menu that opened under a held finger: letting go there picks nothing
+    let down = 0;
+    addEventListener('pointerdown', (e) => { down = e.pointerType === 'touch' ? e.timeStamp : 0; }, true);
+    addEventListener('click', (e) => {
+      if (!down || e.timeStamp - down < 450 || !e.isTrusted) return;
+      down = 0;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    // before the app hears of it: the step back is given back
+    addEventListener('popstate', (e) => {
+      if (!open().length) return;
+      e.stopImmediatePropagation();
+      history.pushState(null, '', at);
+      document.dispatchEvent(new PointerEvent('pointerdown'));
+    }, true);
+  }
+</script>
+<script type="module">
+  // The app is a program drawn on the graphics card (ADR-0229). A browser that can't run it gets the page before it, whole:
+  // a cookie tells wisp which one to send, and what the service worker kept goes, or it would answer with this one again.
+  const classic = async (why) => {
+    console.warn('wisp: this browser gets the classic page:', why);
+    document.cookie = 'wisp_classic=1;path=/;max-age=2592000;samesite=lax';
+    try { await caches.delete('wisp-v2'); } catch {}
+    location.reload();
+  };
+  const able = async () => {
+    if (window.__TAURI__ || window.__TAURI_INTERNALS__ || window.wispAndroid || window.Capacitor?.isNativePlatform?.()) return 'an older app of wisp';
+    if (typeof WebAssembly !== 'object' || !WebAssembly.instantiateStreaming) return 'no WebAssembly';
+    if (!navigator.gpu) return 'no WebGPU';
+    const a = await navigator.gpu.requestAdapter().catch(() => null);
+    return !a ? 'no graphics card for WebGPU' : a.info?.isFallbackAdapter || a.isFallbackAdapter ? 'WebGPU without a graphics card' : '';
+  };
+  const no = await able();
+  if (no) await classic(no);
+  else {
+    performance.mark('wisp:able');
+    let drawn = false;
+    // the graphics card gave up before the app was seen
+    addEventListener('runegpufallback', (e) => { if (!drawn) { e.preventDefault(); void classic(`the graphics card: ${e.detail?.reason ?? ''}`); } }, true);
+    try {
+      const program = fetch('APP/app_bg.wasm');
+      const { default: init } = await import('APP/app.js');
+      await init({ module_or_path: program });
+      performance.mark('wisp:started');
+      // two frames on: it's on the screen
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        drawn = true;
+        performance.mark('wisp:first-screen');
+        document.getElementById('start')?.remove();
+      }));
+      navigator.serviceWorker?.register('/sw.js').catch(() => {});
+    } catch (e) {
+      // a page kept from before an update names files that are gone: once more with a fresh one, then the classic page
+      if (!sessionStorage.getItem('wisp.again')) {
+        sessionStorage.setItem('wisp.again', '1');
+        try { await caches.delete('wisp-v2'); } catch {}
+        location.reload();
+      } else await classic(e);
+    }
+  }
+</script>
+</body>
+</html>

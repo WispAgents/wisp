@@ -15,9 +15,8 @@ to the build with what failed, up to a limit. `default` works with no setup.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-In **New task** (**N**), open the harness pill under the box. The last row is **Factory**: its pane lists the
-factories by name, **default** first, with their stations. Pick one, write the task and send. Any other row is one
-agent, as before.
+Open **Automations** in the sidebar. **Factories** lists them by name, the built-in one as **Factory**, with their
+stations. Press **Start a task** beside one, say what it should make, pick the project, then **Start**.
 </TabItem>
 <TabItem label="Phone app">
 Tap **New task**, then the harness pill. The row of harnesses ends with **Factory**; pick a factory in the list under
@@ -48,8 +47,8 @@ change. The spec is written again and you're asked again.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Press **Approve** on the card, or type what to change in the reply box. The band over the task shows the spec's first
-lines; **⋯ → Open Spec** opens the spec station's task to read all of it.
+Press **Approve** on the card, or type what to change in the reply box. **Read it** beside
+**Write the spec** opens the spec station's task to read all of it.
 </TabItem>
 <TabItem label="Phone app">
 The run's task shows the band and the card; tap **Approve**. A notification says when the run waits on you.
@@ -76,8 +75,8 @@ The checks run the built code in the build's worktree, without Wisp Agents' own 
 and what they print is masked as a task's `.env` values are. If the build didn't run in Full auto (its commands needed
 your yes), the run asks first: **Run `npm test` on the built code?** with **Run**, **Skip** or **Stop**.
 
-**⋯ → Open Build** (or any station) opens that station's task: its transcript, its diff, its worktree. You can't
-follow up the run's own task: it has no agent of its own; follow up a station's task instead. **⋯ → Stop the run**
+Click a station to open its task: its transcript, its diff, its worktree. You can't
+follow up the run's own task: it has no agent of its own; follow up a station's task instead. **Stop** on the run
 stops its stations and kills a check that's running. If Wisp Agents restarts meanwhile, the run picks up where it was.
 
 ## 4. Merge

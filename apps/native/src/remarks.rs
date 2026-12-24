@@ -3,6 +3,9 @@
 
 use rune::{SelectionChange, TextEdit, Tx};
 
+use serde_json::Value;
+use wisp_view::model::s;
+
 use crate::review::Comment;
 use crate::state::App;
 
@@ -60,6 +63,63 @@ pub fn block_name(b: &serde_json::Value) -> Option<String> {
     };
     let title = [s("title"), s("file"), s("caption")].into_iter().find(|x| !x.trim().is_empty());
     Some(title.map_or_else(|| kind.to_owned(), |t| t.chars().take(60).collect()))
+}
+
+/// An answer to paste elsewhere: its words, then what its blocks say. What's only to press stays out.
+#[must_use]
+pub fn whole(answer: &str, blocks: &[Value]) -> String {
+    let mut out = vec![answer.trim().to_owned()];
+    // a block can say again what the words before it did
+    for b in blocks.iter().map(said) {
+        if !out.iter().any(|x| x.contains(b.trim())) {
+            out.push(b);
+        }
+    }
+    out.retain(|x| !x.trim().is_empty());
+    out.join("\n\n")
+}
+
+fn said(b: &Value) -> String {
+    let g = |k: &str| s(b, k).trim().to_owned();
+    if matches!(s(b, "type"), "next" | "actions" | "app" | "blocked") {
+        return String::new();
+    }
+    let mut out = vec![g("title"), g("question")];
+    for k in ["summary", "text", "caption", "command", "output"] {
+        out.push(g(k));
+    }
+    if !g("code").is_empty() {
+        out.push(format!("```{}\n{}\n```", s(b, "language"), s(b, "code").trim_end()));
+    }
+    for k in ["path", "file", "url"] {
+        out.push(g(k));
+    }
+    if s(b, "type") == "tests" {
+        let n = |k: &str| b.get(k).and_then(Value::as_i64).unwrap_or(0);
+        out.push(format!("{} passed, {} failed", n("passed"), n("failed")));
+    }
+    for (k, list) in ["items", "options", "nodes", "places", "failures"].iter().filter_map(|k| Some((*k, b.get(*k)?.as_array()?))) {
+        let lines = list.iter().map(|x| {
+            let done = x.get("done").and_then(Value::as_bool).map(|d| if d { "[x]" } else { "[ ]" });
+            let value = x.get("value").map_or_default(|v| v.as_str().map_or_else(|| v.to_string(), str::to_owned));
+            // an option goes by its label: the reply is what's sent for you
+            let keys: &[&str] = if k == "options" { &["label"] } else { &["hash", "name", "label", "title", "path", "text", "message"] };
+            let mut w: Vec<String> = x.as_str().map(str::to_owned).into_iter().chain(keys.iter().map(|k| s(x, k).to_owned())).collect();
+            w.push(value);
+            let head = w.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
+            let more = ["detail", "note", "address"].iter().map(|k| s(x, k)).find(|x| !x.is_empty()).map(|x| format!(": {x}"));
+            format!("- {}{head}{}", done.map_or_default(|d| format!("{d} ")), more.unwrap_or_default())
+        });
+        out.push(lines.collect::<Vec<_>>().join("\n"));
+    }
+    for k in ["before", "after"] {
+        let Some(x) = b.get(k) else { continue };
+        let items = x.get("items").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+        let list: Vec<String> = items.map(|i| format!("- {i}")).collect();
+        out.push(x.as_str().map_or_else(|| format!("{}\n{}", s(x, "label"), list.join("\n")), str::to_owned));
+    }
+    out.retain(|x| !x.trim().is_empty());
+    out.join("\n")
 }
 
 impl App {
@@ -126,7 +186,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{block_name, quoted};
+    use super::{block_name, quoted, whole};
     use serde_json::json;
 
     #[test]
@@ -141,5 +201,18 @@ mod tests {
         assert_eq!(quoted("  one  \n\n two \n"), "one\n two");
         let long = quoted(&"word ".repeat(400));
         assert!(long.chars().count() <= 601 && long.ends_with('\u{2026}'), "{}", long.len());
+    }
+
+    #[test]
+    fn a_copied_answer_has_what_its_blocks_say() {
+        let blocks = [
+            json!({ "type": "steps", "title": "What I did", "items": [{ "title": "Read it", "detail": "all" }, { "text": "Ship", "done": false }] }),
+            json!({ "type": "code", "language": "sh", "code": "ls\n" }),
+            json!({ "type": "stats", "items": [{ "label": "tests", "value": 42 }] }),
+            json!({ "type": "next", "items": ["Do more"] }),
+        ];
+        let is = "All done.\n\nWhat I did\n- Read it: all\n- [ ] Ship\n\n```sh\nls\n```\n\n- tests 42";
+        assert_eq!(whole(" All done. ", &blocks), is);
+        assert_eq!(whole("", &[]), "");
     }
 }

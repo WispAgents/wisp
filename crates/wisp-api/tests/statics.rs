@@ -181,3 +181,48 @@ async fn previews_off_unless_configured() {
     assert_eq!(r.status, 404);
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_big_program_goes_out_as_the_build_compressed_it() {
+    let mut cfg = config();
+    let d = web();
+    // the build leaves it packed only: twenty megabytes twice is a lot to install
+    let program = vec![7u8; 4_200_000];
+    let mut packed = Vec::new();
+    brotli::BrotliCompress(&mut program.as_slice(), &mut packed, &brotli::enc::BrotliEncoderParams { quality: 5, ..Default::default() })
+        .unwrap();
+    std::fs::write(d.join("assets/app-AbCdEf12.wasm.br"), &packed).unwrap();
+    cfg.web_dir = Some(d);
+    let (s, _) = start(cfg).await;
+    let p = s.addr.port();
+    let r = send(p, "GET", "/assets/app-AbCdEf12.wasm", &[("accept-encoding", "gzip, br")], b"").await;
+    assert_eq!((r.status, r.h("content-encoding"), r.h("content-type")), (200, Some("br"), Some("application/wasm")));
+    assert_eq!((r.h("cache-control"), r.body.as_slice()), (Some("public, max-age=31536000, immutable"), packed.as_slice()));
+    // a client that can't read it gets the program itself
+    let r = send(p, "GET", "/assets/app-AbCdEf12.wasm", &[], b"").await;
+    assert_eq!((r.status, r.h("content-encoding"), r.body == program), (200, None, true));
+}
+
+#[tokio::test]
+async fn a_browser_gets_the_app_and_whoever_cannot_run_it_the_page_before() {
+    let mut cfg = config();
+    let d = web();
+    cfg.web_dir = Some(d.clone());
+    let (s, _) = start(cfg).await;
+    let p = s.addr.port();
+    let (is_app, sent) = (|b: &[u8]| String::from_utf8_lossy(b).contains("the app"), |h| send(p, "GET", "/task/abc", h, b""));
+    assert!(!is_app(&sent(&[]).await.body), "no app in this build");
+    std::fs::write(d.join("app.html"), "<html><head></head><body>the app</body></html>").unwrap();
+    std::fs::create_dir_all(d.join("assets/native-0123456789abcdef")).unwrap();
+    std::fs::write(d.join("assets/native-0123456789abcdef/app.js"), "export default 1;").unwrap();
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    let app = sent(&[]).await;
+    assert!(is_app(&app.body) && app.h("x-wisp-build").unwrap().ends_with("-app"));
+    // the phone apps' windows, and a browser that said it can't
+    assert!(!is_app(&sent(&[("user-agent", "Mozilla/5.0 wispMobile/2")]).await.body));
+    assert!(!is_app(&sent(&[("cookie", "a=b; wisp_classic=1")]).await.body));
+    assert!(!is_app(&send(p, "GET", "/?classic", &[], b"").await.body));
+    // its files hold their build in their folder's name, so a browser keeps them for good
+    let js = send(p, "GET", "/assets/native-0123456789abcdef/app.js", &[], b"").await;
+    assert_eq!(js.h("cache-control"), Some("public, max-age=31536000, immutable"));
+}

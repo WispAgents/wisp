@@ -14,11 +14,17 @@ use crate::theme;
 /// The tallest a page is in the conversation: a phone's is taller, or nothing on it could be read.
 const TALL: f32 = 440.0;
 const TALLER: f32 = 600.0;
-/// How tall one is while it's covered: a look, not a page of the conversation.
-const SHUT: f32 = 220.0;
 /// How soft the look at it is.
 const SOFT: f32 = 9.0;
 const ROUND: f32 = 12.0;
+/// A page over its bar is round at its top alone.
+const TOP: [f32; 4] = [ROUND, ROUND, 0.0, 0.0];
+
+/// The bar at a page's foot, in one card with it: its name and what you can do with it. A cover has the same bar, so
+/// opening one moves nothing.
+fn foot(l: &Look) -> f32 {
+    8.0 + l.tall(32.0)
+}
 
 /// The room a page of `size` takes: the whole box, and the page's own part of it.
 fn room(size: (u16, u16), wide: f32) -> ([f32; 2], [f32; 2]) {
@@ -35,7 +41,7 @@ pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> 
     let title = s(b, "title");
     let mut c = col().key(format!("block-{i}")).w_full().mt(16.0).gap(8.0);
     if !title.is_empty() {
-        c = c.child(super::reads("title", title, theme::ROW_B, l.t.ink));
+        c = c.child(super::reads("title", title, theme::row_b(), l.t.ink));
     }
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return c.child(super::reads("path", &url, theme::CODE, l.t.mut_));
@@ -45,7 +51,7 @@ pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> 
     let c = if let Some(x) = app.covers.live.as_ref().filter(|x| x.at == at) {
         let (whole, own) = room(x.size, wide);
         let up = x.phase == Phase::Up;
-        let mut stage = el().key("live").size(whole[0], whole[1]).radius(ROUND).clip_rounded(ROUND).fill(l.t.up).center();
+        let mut stage = el().key("live").size(whole[0], whole[1]).clip_corners(TOP).fill(l.t.up).center();
         if own[0] < whole[0] - 1.0 || !up {
             stage = stage.child(blurred(app, turn, &url, whole, l));
         }
@@ -61,18 +67,22 @@ pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> 
             Phase::Gone(why) => Some(gone(why, id, &at, &url, x.size, l)),
             _ => Some(centre(super::ring(22.0, l))),
         });
-        c.child(stage).child(under(id, &url, &x.phase, x.size, wide, l))
+        let name = app.covers.look(&url).map(|p| p.title.as_str()).filter(|t| *t != title).unwrap_or_default();
+        c.child(card(stage, under(&url, name, &x.phase, x.size, l), wide, l))
     } else {
         let sz = size(b);
-        let whole = [wide, SHUT];
+        let whole = [wide, room(sz, wide).0[1] + foot(l)];
         let look = app.covers.look(&url);
         // its title is over it already: here it's what the page calls itself
         let name = look.map(|p| p.title.as_str()).filter(|t| !t.is_empty() && *t != title).unwrap_or_default().to_owned();
         let says = if app.covers.dead(&url) { format!("Nothing answers at {} now", short(&url)) } else { short(&url).to_owned() };
         let (task, to) = (id.to_owned(), url.clone());
         let (want, task2) = (url.clone(), id.to_owned());
+        let of = if title.is_empty() { &url } else { title };
+        // a browser opens it in a tab of its own
+        let press = if crate::web::CAN { format!("Show {of} here") } else { format!("Open {of} in a new tab") };
         c.child(
-            shut(blurred(app, turn, &url, whole, l), whole, &name, &says, if title.is_empty() { &url } else { title }, l)
+            shut(blurred(app, turn, &url, whole, l), whole, &name, &says, &press, l)
                 .on_visible(move |s: &mut App, seen: bool, _: &mut rune::Tx| {
                     if seen {
                         s.want_cover(&task2, &want);
@@ -82,7 +92,7 @@ pub fn page(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look) -> 
         )
     };
     let caption = s(b, "caption");
-    if caption.is_empty() { c } else { c.child(super::reads("caption", caption, theme::SMALL, l.t.mut_)) }
+    if caption.is_empty() { c } else { c.child(super::reads("caption", caption, theme::small(), l.t.mut_)) }
 }
 
 /// A small app its agent made: it runs where it stands, from where you left it.
@@ -90,50 +100,40 @@ pub fn small_app(app: &App, id: &str, turn: &Turn, b: &Value, i: usize, l: &Look
     let name = if s(b, "title").is_empty() { "A small app" } else { s(b, "title") };
     let wide = blocks::wide(l);
     let c = col().key(format!("block-{i}")).w_full().mt(16.0).gap(8.0);
-    let c = if s(b, "title").is_empty() { c } else { c.child(super::reads("title", name, theme::ROW_B, l.t.ink)) };
+    let c = if s(b, "title").is_empty() { c } else { c.child(super::reads("title", name, theme::row_b(), l.t.ink)) };
     let key = format!("app:{i}");
     let asked = b.get("height").and_then(Value::as_f64).unwrap_or(320.0).clamp(160.0, 700.0);
     #[allow(clippy::cast_possible_truncation)] // held above
     let asked = asked as f32;
     if let Some(m) = app.mini.as_ref().filter(|m| m.here && m.turn == turn.id && m.key == key) {
-        let h = if m.tall > 0.0 { m.tall.clamp(80.0, 700.0) } else { asked };
-        let stage = el().key("live").size(wide, h).radius(ROUND).clip_rounded(ROUND).fill(l.t.bg).border(1.0, l.t.line);
+        // as tall as its cover was, or more when it needs it
+        let h = m.tall.clamp(asked, 700.0);
+        let stage = el().key("live").size(wide, h).clip_corners(TOP).fill(l.t.bg);
         let stage = match &m.web {
             Some(w) => stage.child(host(el().key("mini-here").size(wide, h), &w.slot).on_layout(|s: &mut App, _: [f32; 4]| {
                 if let Some(w) = &s.waker {
                     w();
                 }
             })),
-            None => stage.center().px(24.0).child(text(m.wrong.clone()).font(theme::ROW).color(l.t.mut_).wrap()),
+            None => stage.center().px(24.0).child(text(m.wrong.clone()).font(theme::row()).color(l.t.mut_).wrap()),
         };
-        let mut feet = row().key("live-foot").w(wide).h(32.0).gap(2.0).center_y();
-        feet = if m.offer.is_empty() {
-            feet.child(text("It can't reach the network or your files").font(theme::SMALL).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
-        } else {
-            feet.child(
-                text(format!("It offers to send: {}", m.offer.replace('\n', " ")))
-                    .font(theme::SMALL)
-                    .color(l.t.ink)
-                    .truncate()
-                    .grow(1.0)
-                    .min_w(0.0),
-            )
-            .child(super::desk::act("offer-send", "Send it", l).on_press(|s: &mut App, tx: &mut rune::Tx| s.take_offer(true, tx)))
-            .child(super::desk::act("offer-edit", "Change it first", l).on_press(|s: &mut App, tx: &mut rune::Tx| s.take_offer(false, tx)))
-        };
+        let feet = bar(l)
+            .child(text("It can't reach the network or your files").font(theme::small()).color(l.t.mut_).truncate().grow(1.0).min_w(0.0));
         let feet = feet
             .child(tool("mini-again", &icons::AGAIN, "Start over", l).on_press(App::restart_mini))
             .child(tool("mini-grow", &icons::GROW, "Give it more room", l).on_press(App::mini_larger))
+            .child(apart(l))
             .child(tool("live-shut", &icons::X, "Put it away", l).on_press(App::end_mini));
-        return c.child(stage).child(feet);
+        let offers = (!m.offer.is_empty()).then(|| super::rich::offer(m, l));
+        return c.child(card(stage, col().w_full().children(offers).child(feet), wide, l));
     }
     let look = format!("{}:{key}", turn.id);
     let (task, of, own) = (id.to_owned(), turn.id.clone(), b.clone());
     let (want, html) = (look.clone(), s(b, "html").to_owned());
-    let size = [wide, asked.min(SHUT)];
-    let says = if crate::web::CAN { "Made for this answer" } else { "Opens in your browser" };
+    let size = [wide, asked + foot(l)];
+    let says = if crate::web::APPS { "Made for this answer" } else { "Opens in your browser" };
     c.child(
-        shut(blurred(app, turn, &look, size, l), size, "", says, name, l)
+        shut(blurred(app, turn, &look, size, l), size, "", says, &format!("Show {name} here"), l)
             .on_visible(move |s: &mut App, seen: bool, _: &mut rune::Tx| {
                 if seen {
                     s.want_app_cover(&want, &html);
@@ -153,26 +153,42 @@ fn centre(x: El) -> El {
 }
 
 fn tool(key: &str, i: &'static rune::Icon, says: &str, l: &Look) -> El {
-    icon_button(key, i, says, l).size(28.0, 28.0).help(says.to_owned())
+    icon_button(key, i, says, l).size(l.tall(28.0), l.tall(28.0)).help(says.to_owned())
 }
 
-/// What stands under a live page.
-fn under(id: &str, url: &str, phase: &Phase, size: (u16, u16), wide: f32, l: &Look) -> El {
+/// A live page and its bar, held together.
+fn card(stage: El, bar: El, wide: f32, l: &Look) -> El {
+    col().key("live-card").w(wide).radius(ROUND).clip_rounded(ROUND).fill(l.t.up).child(stage).child(bar).child(edge(l))
+}
+
+/// A thin line around it all, over what's in it: a white page on a white one still has an end.
+fn edge(l: &Look) -> El {
+    el().absolute(0.0, 0.0).w_full().h_full().radius(ROUND).border(1.0, l.t.line).inert()
+}
+
+fn bar(l: &Look) -> El {
+    row().key("live-foot").w_full().h(foot(l)).pl(12.0).pr(4.0).gap(2.0).center_y().fill(l.t.up)
+}
+
+/// Between what changes the page and what puts it away.
+fn apart(l: &Look) -> El {
+    el().size(1.0, 16.0).mx(4.0).fill(l.t.line).shrink_by(0.0)
+}
+
+/// A live page's bar.
+fn under(url: &str, name: &str, phase: &Phase, size: (u16, u16), l: &Look) -> El {
     let (to, beside) = (url.to_owned(), url.to_owned());
-    let _ = id;
     let up = matches!(phase, Phase::Up | Phase::Opening);
     let next = match size {
         PHONE => "See it on a desk",
         s if s.1 > s.0 => "See it on a phone",
         _ => "See it on a tablet",
     };
-    row()
-        .key("live-foot")
-        .w(wide)
-        .h(32.0)
-        .gap(2.0)
-        .center_y()
-        .child(text(short(url).to_owned()).font(theme::SMALL).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
+    // beside five buttons under a finger there's room for one of the two
+    let named = !name.is_empty() && !l.phone;
+    bar(l)
+        .children(named.then(|| text(name.to_owned()).font(theme::row_b()).color(l.t.ink).mr(6.0).truncate().shrink().min_w(0.0)))
+        .child(text(short(url).to_owned()).font(theme::small()).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
         .children(up.then(|| tool("live-size", if size == DESK { &icons::PC } else { &icons::PHONE }, next, l).on_press(App::live_size)))
         .children(up.then(|| tool("live-again", &icons::AGAIN, "Load it again", l).on_press(App::live_again)))
         .children((up && crate::preview::address_in(url).is_some()).then(|| {
@@ -184,6 +200,7 @@ fn under(id: &str, url: &str, phase: &Phase, size: (u16, u16), wide: f32, l: &Lo
         .child(tool("live-out", &icons::OPEN, "Open it in your browser", l).on_press(move |_: &mut App, tx: &mut rune::Tx| {
             let _ = tx.open_url(&to);
         }))
+        .child(apart(l))
         .child(tool("live-shut", &icons::X, "Put it away", l).on_press(|s: &mut App| s.covers.end()))
 }
 
@@ -198,27 +215,27 @@ fn gone(why: &str, id: &str, at: &str, url: &str, size: (u16, u16), l: &Look) ->
             .py(16.0)
             .radius(ROUND)
             .fill(l.t.bg)
-            .child(text(why.to_owned()).font(theme::ROW).color(l.t.ink).wrap())
+            .child(text(why.to_owned()).font(theme::row()).color(l.t.ink).wrap())
             .child(super::button("live-retry", "Try again", false, l).on_press(move |s: &mut App| s.show_live(&id, &at, &url, size))),
     )
 }
 
 /// The cover itself: its look, a sign that it opens, and what it is.
-fn shut(look: El, [w, h]: [f32; 2], name: &str, says: &str, label: &str, l: &Look) -> El {
+fn shut(look: El, [w, h]: [f32; 2], name: &str, says: &str, press: &str, l: &Look) -> El {
     let sign = el().size(56.0, 56.0).radius(28.0).center().fill(Color::BLACK.alpha(0.6)).group_scale(1.08).child(ic(
         &icons::POINTER,
         24.0,
         Color::WHITE,
     ));
     // a plate under the words: they stay readable on a page of any colour
-    let mut words = row().absolute(0.0, h - 40.0).w(w).h(40.0).px(12.0).gap(8.0).center_y().fill(l.t.up);
+    let mut words = row().absolute(0.0, h - foot(l)).w(w).h(foot(l)).px(12.0).gap(8.0).center_y().fill(l.t.up);
     if !name.is_empty() {
-        words = words.child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink().min_w(0.0).truncate());
+        words = words.child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).shrink().min_w(0.0).truncate());
     }
-    words = words.child(text(says.to_owned()).font(theme::SMALL).color(l.t.mut_).shrink().min_w(0.0).truncate());
+    words = words.child(text(says.to_owned()).font(theme::small()).color(l.t.mut_).shrink().min_w(0.0).truncate());
     el().key("cover")
         .role("button")
-        .label(format!("{name} {says}. Show {label} here").trim_start().to_owned())
+        .label(format!("{name} {says}. {press}").trim_start().to_owned())
         .focusable(true)
         .size(w, h)
         .radius(ROUND)
@@ -227,8 +244,9 @@ fn shut(look: El, [w, h]: [f32; 2], name: &str, says: &str, label: &str, l: &Loo
         .hover_group()
         .press_scale(0.99)
         .child(look)
-        .child(centre(sign))
+        .child(el().absolute(0.0, 0.0).size(w, h - foot(l)).center().child(sign))
         .child(words)
+        .child(edge(l))
 }
 
 fn on(c: Rgb) -> Color {

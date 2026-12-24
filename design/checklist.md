@@ -9,7 +9,8 @@ Copy this into your notes and tick it off. A UI change isn't verified until it h
 - [ ] In **light and dark**.
 - [ ] In split view **side by side and stacked** (under 900px: the list, the task's page, Back; and
   home, if you touched the launcher or Needs you).
-- [ ] In the **phone app's** page if it shows there (`node qa/platform.mjs`, `qa/layout.mjs --phone`,
+- [ ] In the **phone apps** if it's `apps/native` you changed: 390 and 320 px wide, under a finger
+      (`cd mobile/ios && ./rune.sh sim --debug`). In the page before it, while that ships (`node qa/platform.mjs`, `qa/layout.mjs --phone`,
       `qa/feedback.mjs --phone`; `cd mobile/web && npm run dev` for a look).
 - [ ] A screenshot of the result goes in the reply / PR.
 - [ ] `node qa/ui-audit.mjs` (every view, five sizes, light and dark) and `QUICK=1 node qa/buttons.mjs`

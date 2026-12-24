@@ -185,6 +185,9 @@ impl Renderers {
     pub fn block(&self, b: &Value, st: &Style) -> Vec<String> {
         match self.by_type.get(s(b, "type")) {
             Some(r) => r.render(b, st),
+            // a plugin of theirs an agent made, and a block such a plugin adds (ADR-0230)
+            None if s(b, "type") == "change" => rich::wisp_change(b, st),
+            None if b.get("view").is_some_and(Value::is_object) => rich::viewed(&b["view"], st),
             None => unknown(b, st),
         }
     }

@@ -30,12 +30,12 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
                 .label(format!("{}, {n}", called(&kind).1))
                 .focusable(true)
                 .w_full()
-                .h(32.0)
+                .h(l.tall(32.0))
                 .gap(12.0)
                 .center_y()
                 .child(tick(on, l))
-                .child(text(called(&kind).1.to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
-                .child(text(n.to_string()).font(theme::SMALL).color(l.t.mut_))
+                .child(text(called(&kind).1.to_owned()).font(theme::row()).color(l.t.ink).grow(1.0).truncate())
+                .child(text(n.to_string()).font(theme::small()).color(l.t.mut_))
                 .on_press(move |s: &mut App| {
                     if !s.setup.out.remove(&kind) {
                         s.setup.out.insert(kind.clone());
@@ -56,7 +56,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
         .child(button("setup-paste", "Paste one", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.paste_setup(tx)));
     vec![
         part("Yours", acts, rows, l),
-        words("setup-note", "The file never holds a password or a key, only its name.", theme::SMALL, l.t.mut_).mt(8.0),
+        words("setup-note", "The file never holds a password or a key, only its name.", theme::small(), l.t.mut_).mt(8.0),
         part("Use someone else's", Vec::new(), vec![quiet("You see what it would change before anything does.", l), bring], l),
     ]
 }
@@ -65,24 +65,29 @@ pub fn plan(app: &App, l: &Look) -> El {
     let Some(p) = &app.setup.plan else { return el() };
     let mut c = col().w_full().gap(16.0);
     if p.ops.is_empty() {
-        c = c.child(words("same", "You already have everything in it.", theme::ROW, l.t.mut_));
+        c = c.child(words("same", "You already have everything in it.", theme::row(), l.t.mut_));
     }
     let say = |id: &str, title: &str, list: &[String], bad: bool| {
         let ink = if bad { l.t.bad } else { l.t.ink };
         (!list.is_empty()).then(|| {
-            col().key(id.to_owned()).w_full().gap(4.0).child(text(title.to_owned()).font(theme::ROW_B).color(ink).wrap().w_full()).children(
-                list.iter()
-                    .enumerate()
-                    .map(|(i, x)| words("w", crate::settings::capital(x), theme::SMALL, l.t.mut_).key(format!("{id}-{i}")))
-                    .collect::<Vec<_>>(),
-            )
+            col()
+                .key(id.to_owned())
+                .w_full()
+                .gap(4.0)
+                .child(text(title.to_owned()).font(theme::row_b()).color(ink).wrap().w_full())
+                .children(
+                    list.iter()
+                        .enumerate()
+                        .map(|(i, x)| words("w", crate::settings::capital(x), theme::small(), l.t.mut_).key(format!("{id}-{i}")))
+                        .collect::<Vec<_>>(),
+                )
         })
     };
     c = c.children(say("wrong", "This file has mistakes, so it can't be used", &p.problems, true));
     for (op, title) in [("create", "Adds"), ("update", "Changes"), ("delete", "Removes")] {
         let list: Vec<El> = p.ops.iter().filter(|o| s(o, "op") == op).map(|o| one(p, o, l)).collect();
         if !list.is_empty() {
-            c = c.child(col().w_full().child(text(title).font(theme::SMALL_B).color(l.t.mut_).mb(4.0)).children(list));
+            c = c.child(col().w_full().child(text(title).font(theme::small_b()).color(l.t.mut_).mb(4.0)).children(list));
         }
     }
     c = c.children(say("power", "This lets something act that couldn't before", &p.power, false)).children(say(
@@ -92,7 +97,7 @@ pub fn plan(app: &App, l: &Look) -> El {
         false,
     ));
     if !p.bad.is_empty() {
-        c = c.child(words("bad", p.bad.clone(), theme::ROW, l.t.bad));
+        c = c.child(words("bad", p.bad.clone(), theme::row(), l.t.bad));
     }
     let n = p.count();
     let ready = n > 0 && p.problems.is_empty() && !p.busy;
@@ -119,11 +124,11 @@ fn one(p: &Planned, o: &Value, l: &Look) -> El {
     let mut said = col().grow(1.0).min_w(0.0).child(
         row()
             .gap(8.0)
-            .child(text(name).font(theme::ROW).color(l.t.ink).truncate())
-            .child(text(called(s(o, "kind")).0.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap()),
+            .child(text(name).font(theme::row()).color(l.t.ink).truncate())
+            .child(text(called(s(o, "kind")).0.to_owned()).font(theme::row()).color(l.t.mut_).nowrap()),
     );
     for (i, x) in changes(o).into_iter().take(6).enumerate() {
-        said = said.child(words("c", crate::settings::capital(&x), theme::SMALL, l.t.mut_).key(format!("c{i}")));
+        said = said.child(words("c", crate::settings::capital(&x), theme::small(), l.t.mut_).key(format!("c{i}")));
     }
     let of = k.clone();
     row()

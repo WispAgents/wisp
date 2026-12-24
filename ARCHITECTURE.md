@@ -16,15 +16,14 @@ through a factory (stations spec → build → checks → review → ship, loope
 **Rust for everything but the UI** (ADR-0013). One Rust binary, `wisp`, holds a small **kernel** that
 hosts **plugins**: every feature's backend is a plugin crate. A **store** (SQLite) records every write in a
 **change feed**. The **sync** layer turns that feed into topics, which every client and every peer
-subscribes to by cursor. The UI is one Solid + TypeScript bundle built only from the **kit** (`@wisp/ui`).
-It reads everything from one client store and runs the same in the browser, the desktop app and the
-phone app.
+subscribes to by cursor. The app is one Rust program drawn on the graphics card (`apps/native`, on Rune): the same on
+the desktop (ADR-0226), on both phones and in a browser that has WebGPU (ADR-0229). A browser without it gets the
+Solid + TypeScript bundle built from the **kit** (`@wisp/ui`).
 
 ```
- apps/web (Solid bundle) ── browser
- apps/desktop (Tauri)    ── same bundle, wisp core in-process
- mobile (Capacitor)      ── same bundle in the APK/IPA, its own frontend (ADR-0065: Material 3 / HIG via kit variants);
-                            sshj (Android) / Citadel (iOS) / grid as transports; push via the grid relay
+ apps/native (Rune)      ── the desktop app, the iPhone and Android apps, and the browser's page (WebAssembly)
+ mobile/{ios,android}    ── the phone's own side of it: SSH, keys, notes, camera; one JSON line each way (ADR-0229)
+ apps/web (Solid bundle) ── the page for a browser without WebGPU
         │  @wisp/client: entities · navigation · machines · drafts · settings · N peers
         ▼  SSE /api/events?topics&cursor  +  POST /api/cmd (Idempotency-Key)
  ┌──────────────────────────── wisp (Rust, one binary) ───────────────────────────────┐
@@ -83,10 +82,10 @@ apps/
   web/                  the one bundle's entry
   desktop/              Tauri shell, embeds the wisp core
   grid/                 wisp Grid in Rust
-  native/               the native app for the desktop, iPhone and Android (Rune, ADR-0226): its own cargo workspace,
-                        a sync client of any wisp; not in a release yet
-mobile/                 the phone apps (Capacitor, ADR-0065): android/ (Java, sshj), ios/ (Swift, Citadel), web/ (@wisp/mobile);
-                        ship the bundle, their own frontend
+  native/               the native app for the desktop, iPhone, Android and the browser (Rune, ADR-0226, ADR-0229): its own
+                        cargo workspace, a sync client of any wisp; phone/ is its door for the two phone shells
+mobile/                 the phones' shells around it (ADR-0229): android/ (Java, sshj), ios/ (Swift, swift-nio-ssh);
+                        web/ (@wisp/mobile, ADR-0065) is the app before, shipped by nothing
 npm/                    the wisp-agents launcher and its binaries (versions of wisp-agents, ADR-0094)
 tools/                  check (structure rules), test runner, budgets, codegen, setup-monoflow
 docs/  design/  qa/  spikes/

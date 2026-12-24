@@ -23,7 +23,7 @@ fn size(on: &Value, p: &str) -> f64 {
     on.pointer(p).and_then(Value::as_f64).unwrap_or(0.0)
 }
 
-fn cut(t: &str, most: usize) -> String {
+pub fn cut(t: &str, most: usize) -> String {
     if t.chars().count() <= most { t.to_owned() } else { t.chars().take(most - 1).chain(['…']).collect() }
 }
 

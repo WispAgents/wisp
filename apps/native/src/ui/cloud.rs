@@ -18,6 +18,12 @@ use crate::theme;
 const AGAIN: [&str; 4] = ["grid", "shares", "grid-keys", "guests"];
 const HOME: &str = "https://grid.trywisp.dev";
 
+/// Whose cloud computer an address is: `ada` for `https://ada.grid.example` on `https://grid.example`.
+fn whose<'a>(url: &'a str, home: &str) -> Option<&'a str> {
+    let at = crate::here::short(url).split('/').next()?;
+    at.strip_suffix(crate::here::short(home))?.strip_suffix('.').filter(|w| !w.is_empty())
+}
+
 impl App {
     pub fn ask_grid(&mut self) {
         self.follow("plugin:wisp.grid-client:cloud", "grid");
@@ -39,8 +45,25 @@ impl App {
         self.read("grid", "grid-client.status", json!({}));
     }
 
+    /// The grid this wisp runs on, when it's a cloud computer: its page, and whose the computer is.
+    #[must_use]
+    pub fn on_cloud(&self) -> Option<(&str, &str)> {
+        let home = s(self.got("grid"), "home");
+        (!home.is_empty()).then(|| (home, whose(&self.here.url, home).unwrap_or("wisp Cloud")))
+    }
+
     /// Your account, from the sidebar's foot: sign in, or go to another one, or out.
     pub fn grid_menu(&mut self, tx: &mut rune::Tx) {
+        // a cloud computer is on its grid already: the account and your other computers are on the grid's own page
+        if let Some(home) = self.on_cloud().map(|g| g.0.to_owned()) {
+            let m =
+                PopupMenu::new().item(PopupItem::new("computers", "Your computers")).item(PopupItem::new("page", "Account and sharing"));
+            return tx.popup_menu(m, "go-account", move |x: &mut Self, picked, tx| match picked {
+                Some("computers") => drop(tx.open_url(&format!("{home}/"))),
+                Some("page") => x.go(Page::Settings(Part::Grid)),
+                _ => {}
+            });
+        }
         let v = self.got("grid").clone();
         if v.get("signedIn") != Some(&Value::Bool(true)) {
             self.drawer = false;
@@ -122,15 +145,18 @@ pub fn waiting(app: &App, l: &Look) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(ic(&icons::CHECK, 16.0, l.t.fin))
-                .child(text(format!("Signed in as {}", s(v, "handle"))).font(theme::STRONG).color(l.t.ink)),
+                .child(text(format!("Signed in as {}", s(v, "handle"))).font(theme::strong()).color(l.t.ink)),
         ),
-        "failed" | "denied" | "expired" | "cancelled" => {
-            c.child(words("why", if s(v, "error").is_empty() { "The sign-in didn't finish." } else { s(v, "error") }, theme::ROW, l.t.bad))
-        }
+        "failed" | "denied" | "expired" | "cancelled" => c.child(words(
+            "why",
+            if s(v, "error").is_empty() { "The sign-in didn't finish." } else { s(v, "error") },
+            theme::row(),
+            l.t.bad,
+        )),
         _ => {
             let url = s(v, "verifyUrl").to_owned();
-            c.child(words("say", "Say yes on the page that opened. It shows this code:", theme::ROW, l.t.ink))
-                .child(text(s(v, "userCode").to_owned()).key("code").font(theme::TITLE.mono()).color(l.t.ink).selectable(true))
+            c.child(words("say", "Say yes on the page that opened. It shows this code:", theme::row(), l.t.ink))
+                .child(text(s(v, "userCode").to_owned()).key("code").font(theme::title().mono()).color(l.t.ink).selectable(true))
                 .child(
                     row()
                         .gap(8.0)
@@ -159,7 +185,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
             words(
                 "lede",
                 "A wisp of your own on a server. Tasks go on when this computer sleeps, and you open them from any browser or your phone. Run one yourself, use your team's, or a hosted one.",
-                theme::BODY,
+                theme::body(),
                 l.t.mut_,
             )
             .mt(12.0),
@@ -329,4 +355,15 @@ fn keys(app: &App, l: &Look) -> El {
         rows.push(quiet(&app.unread("grid-keys").unwrap_or_else(|| "None yet.".to_owned()), l));
     }
     part("Keys for scripts", vec![make], rows, l)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_cloud_computer_says_whose_it_is() {
+        assert_eq!(super::whose("https://ada.grid.example/", "https://grid.example"), Some("ada"));
+        assert_eq!(super::whose("http://ada.wisp.localhost:4960", "http://wisp.localhost:4960"), Some("ada"));
+        assert_eq!(super::whose("https://grid.example", "https://grid.example"), None);
+        assert_eq!(super::whose("http://127.0.0.1:4897", "https://grid.example"), None);
+    }
 }

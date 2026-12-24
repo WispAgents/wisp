@@ -4,9 +4,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.VIBRATE" /><!-- the tick when a swiped row will act -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.VIBRATE" /><!-- a tap that did something -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" /><!-- the composer's mic, asked at first use (Dictation.java) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" /><!-- the composer's mic, asked at first use (Capture.java) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- No CAMERA: Take photo / Record video hand off to the camera app (Capture.java), which needs
@@ -23,24 +24,33 @@
         android:theme="@style/AppTheme">
 
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|layoutDirection|fontScale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:hardwareAccelerated="false"
+            android:windowSoftInputMode="adjustNothing"
             android:name=".MainActivity"
             android:label="@string/title_activity_main"
-            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:theme="@style/AppTheme"
             android:launchMode="singleTask"
             android:exported="true">
+
+            <meta-data
+                android:name="dev.rune.lib_name"
+                android:value="wisp_phone" />
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- dev.trywisp.mobile://…: the grid's "Device connected" page links back here. -->
+            <!-- dev.trywisp.mobile://…: the grid's "Device connected" page links back here. The others are wisp's own links. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="dev.trywisp.mobile" />
+                <data android:scheme="wisp" />
+                <data android:scheme="wisp+grid" />
+                <data android:scheme="wisp+ssh" />
             </intent-filter>
 
             <!-- The share sheet: a link, text, pictures or a PDF for New task (Shared.java). -->
@@ -79,12 +89,20 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
-    </application>
 
-    <!-- Android 11+ hides the speech service from apps that don't say they look for it (Dictation.java). -->
-    <queries>
-        <intent>
-            <action android:name="android.speech.RecognitionService" />
-        </intent>
-    </queries>
+        <!-- Rune's: pictures copied or shared from the app. -->
+        <uses-library
+            android:name="androidx.window.extensions"
+            android:required="false" />
+        <provider
+            android:name="dev.rune.RuneClipboardProvider"
+            android:authorities="${applicationId}.rune.clipboard"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <provider
+            android:name="dev.rune.RuneShareProvider"
+            android:authorities="${applicationId}.rune.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
 </manifest>

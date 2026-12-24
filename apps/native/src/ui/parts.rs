@@ -151,14 +151,14 @@ fn keys(app: &App, l: &Look) -> Vec<El> {
             .label(format!("{}, {}. Change the key", k.name, if taking { "Press a key".to_owned() } else { shown(now) }))
             .focusable(true)
             .min_w(38.0)
-            .h(28.0)
+            .h(l.tall(28.0))
             .px(12.0)
             .center()
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .fill(if taking { l.t.ink } else { l.t.up })
             .child(
                 text(if taking { "Press a key".to_owned() } else { shown(now) })
-                    .font(theme::SMALL_B)
+                    .font(theme::small_b())
                     .color(if taking { l.t.bg } else { l.t.ink })
                     .nowrap(),
             )
@@ -176,7 +176,7 @@ fn keys(app: &App, l: &Look) -> Vec<El> {
             .w_full()
             .h(32.0)
             .center_y()
-            .child(text(*name).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
+            .child(text(*name).font(theme::row()).color(l.t.ink).grow(1.0).truncate())
             .child(note(key, l))
     });
     vec![
@@ -201,20 +201,35 @@ fn general(app: &App, l: &Look) -> Vec<El> {
         };
         s.keep();
     });
-    let sizes = crate::keys::SIZES.iter().map(|n| (n.to_string(), format!("{n}%"))).collect();
-    let size = super::settings::chooses("size", sizes, &app.size.to_string(), l, |s: &mut App, v: &str| {
-        s.size = v.parse().unwrap_or(100);
-        s.keep();
-    });
+    let sizes = app.sizes().iter().map(|n| (n.to_string(), format!("{n}%"))).collect();
+    let size = super::settings::chooses(
+        "size",
+        sizes,
+        &app.size.min(app.sizes().last().copied().unwrap_or(100)).to_string(),
+        l,
+        |s: &mut App, v: &str| {
+            s.size = v.parse().unwrap_or(100);
+            s.keep();
+        },
+    );
     let spells = super::settings::switch("spells", "Check spelling", app.spells, l).on_press(|s: &mut App| {
         s.spells = !s.spells;
         s.keep();
     });
     let mut rows = vec![
         setting("look", "Look", "", theme_row, l).mt(8.0),
-        setting("size", "Text size", "\u{2318}+ and \u{2318}\u{2212} change it anywhere", size, l),
-        setting("spells", "Check spelling", "As you write. A right click on a word offers others", spells, l),
+        setting("size", "Text size", if l.finger { "" } else { "\u{2318}+ and \u{2318}\u{2212} change it anywhere" }, size, l),
     ];
+    // a phone's keyboard and a browser do it themselves
+    if !crate::native::here() {
+        rows.push(setting(
+            "spells",
+            "Check spelling",
+            if l.finger { "As you write. Hold a word for others" } else { "As you write. A right click on a word offers others" },
+            spells,
+            l,
+        ));
+    }
     rows.push(part("Dictation", Vec::new(), dictation(app, l), l));
     rows
 }
@@ -252,6 +267,8 @@ fn updates(app: &App, l: &Look) -> Vec<El> {
     let (says, act) = match (s(u, "status"), u.get("available") == Some(&Value::Bool(true))) {
         ("installing", _) => ("Installing".to_owned(), None),
         (_, true) => (format!("Version {new} is out. This is {now}"), Some("Update")),
+        // a cloud computer has no updates of its own
+        _ if now.is_empty() && app.on_cloud().is_some() => ("wisp Cloud keeps it up to date".to_owned(), None),
         _ if now.is_empty() => ("One moment".to_owned(), None),
         _ => (format!("Version {now}, the newest"), Some("Look again")),
     };
@@ -267,16 +284,17 @@ fn updates(app: &App, l: &Look) -> Vec<El> {
     let lines = std::iter::once(setting("version", "wisp", &says, update, l))
         .chain(super::settings::line_of(app, "update.updateChannel", l))
         .collect();
-    let whose = super::hand(76.0).mb(24.0);
-    vec![
-        whose,
-        part("Updates", Vec::new(), lines, l),
-        part("The wisp this window shows", Vec::new(), vec![super::here::field(app, l)], l).mb(6.0),
-    ]
+    let whose = super::hand(76.0).mt(40.0);
+    let mut all = vec![whose, part("Updates", Vec::new(), lines, l)];
+    // a page shows the wisp it came from, and a phone has its list of computers
+    if cfg!(any(desk, test)) {
+        all.push(part("The wisp this window shows", Vec::new(), vec![super::here::field(app, l)], l).mb(6.0));
+    }
+    all
 }
 
 /// Something small and muted at the end of a line.
 #[must_use]
 pub fn note(words: &str, l: &Look) -> El {
-    text(words.to_owned()).font(theme::ROW).color(l.t.mut_).nowrap()
+    text(words.to_owned()).font(theme::row()).color(l.t.mut_).nowrap()
 }

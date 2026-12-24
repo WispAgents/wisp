@@ -1,7 +1,8 @@
 //! My Stuff: what you and your agents kept. Its list, what is shown of it, and everything one thing can do.
 
+use crate::sys::Instant;
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rune::{PopupItem, PopupMenu, TextEdit, Tx};
 use serde_json::{Value, json};
@@ -370,11 +371,7 @@ impl App {
             .separator()
             .item(PopupItem::new("make", "Make an app…"));
         tx.popup_menu(m, "stuff-add", |a: &mut Self, picked, tx| match picked {
-            Some("files") => tx.open_files(rune::FileDialogOptions::default(), |a: &mut Self, r, _: &mut Tx| {
-                if let Ok(Some(paths)) = r {
-                    a.keep_files(&paths);
-                }
-            }),
+            Some("files") => crate::pick::files(tx, rune::FileDialogOptions::default(), |a, l, _| a.attach_picked(l)),
             Some("link") => {
                 let sheet = Sheet::new("Keep a link", "Keep it", |a, v| a.act("stuff.save", v, "Kept", &["stuff"]))
                     .with(field("url", "Address", Kind::Line).must().hint("https://"))
@@ -506,16 +503,24 @@ impl App {
         Some(m.separator().item(PopupItem::new("remove", "Remove").destructive(true)))
     }
 
-    /// The apps kept beside every task, when the panel has no room for a tab each.
-    pub fn app_tabs(&mut self, tx: &mut Tx) {
-        let now = if self.panel.tab == Some(crate::panel::Tab::App) { self.panel.app.clone() } else { String::new() };
-        let m = self.pinned("task").iter().fold(PopupMenu::new(), |m, it| {
-            m.item(PopupItem::new(s(it, "id").to_owned(), s(it, "title").to_owned()).checked(s(it, "id") == now))
-        });
-        tx.popup_menu(m, "tab-apps", |a: &mut Self, picked, _| {
-            if let Some(id) = picked {
-                id.clone_into(&mut a.panel.app);
-                a.show(Some(crate::panel::Tab::App));
+    /// Shows this beside the task; a shell takes the keys at once.
+    pub fn show_place(&mut self, tab: crate::panel::Tab, app: &str, tx: &mut Tx) {
+        if tab == crate::panel::Tab::App {
+            app.clone_into(&mut self.panel.app);
+        }
+        self.show(Some(tab));
+        if tab == crate::panel::Tab::Shell {
+            tx.focus_when_shown("screen", false);
+        }
+    }
+
+    /// The ones the panel's bar has no room for.
+    pub fn more_places(list: &[(String, String, crate::panel::Tab, String)], tx: &mut Tx) {
+        let m = list.iter().fold(PopupMenu::new(), |m, p| m.item(PopupItem::new(p.0.clone(), p.1.clone())));
+        let list = list.to_vec();
+        tx.popup_menu(m, "tab-more", move |a: &mut Self, picked, tx| {
+            if let Some(p) = picked.and_then(|k| list.iter().find(|p| p.0 == k)) {
+                a.show_place(p.2, &p.3, tx);
             }
         });
     }
@@ -556,14 +561,10 @@ impl App {
         let is = |w: &str| self.pinned(w).iter().any(|x| s(x, "id") == id);
         match what {
             "open" => self.open_thing(id),
-            "tab" => self.link.cmd(
-                "stuff.launch",
-                one,
-                For::Then(Then::new(|a, r| match r {
-                    Ok(v) => a.visit = Some(s(&v, "url").to_owned()),
-                    Err(e) => a.say(e),
-                })),
-            ),
+            "tab" => self.launched(id, |a, r| match r {
+                Ok(d) => a.visit = Some(d.url),
+                Err(e) => a.say(e),
+            }),
             "stop" => {
                 self.close_app(id);
                 self.act("stuff.stop", one, "Stopped", &["stuff"]);
@@ -659,12 +660,10 @@ impl App {
 
     fn save_copy(it: &Value, tx: &mut Tx) {
         let from = file_of(it);
-        let o = rune::FileDialogOptions { file_name: Some(s(it, "name").to_owned()), ..Default::default() };
-        tx.save_file(o, move |a: &mut Self, r, _: &mut Tx| {
-            let Ok(Some(to)) = r else { return };
-            a.link.bytes(from, move |a, r| {
-                let done = r.and_then(|b| std::fs::write(&to, b).map_err(|e| format!("It couldn't be saved: {e}")));
-                a.say(done.map_or_else(|e| e, |()| "Saved".to_owned()));
+        Self::save_as(s(it, "name").to_owned(), tx, move |a, keep| {
+            a.link.bytes(from, move |a, r| match r {
+                Ok(b) => keep(a, b),
+                Err(e) => a.say(e),
             });
         });
     }

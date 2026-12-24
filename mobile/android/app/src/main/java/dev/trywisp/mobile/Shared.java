@@ -8,89 +8,34 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Process;
 import android.provider.OpenableColumns;
-import android.util.Base64;
 import androidx.core.content.IntentCompat;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.RandomAccessFile;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
 
 /**
- * What another app shared with wisp, from Android's share sheet. Grants on content URIs don't
- * outlast the activity, so the files are copied at once into a folder of the app's cache, and
- * read from there by wisp's page (web/js/features/share-in.js) when one is up. That folder goes
- * when the page has them, or on the next start of the app.
- *
- * The bridge (window.wispAndroid) reaches every frame, a task's preview included, so an agent's
- * page can call it. What's shared goes only to whoever holds this share's token (Token), and
- * MainActivity hands that out only through evaluateJavascript, which runs in the main frame, and
- * only when that frame is the page of the computer the app has open (isPage).
+ * What another app shared with wisp, from Android's share sheet. Grants on content URIs don't outlast the screen, so
+ * the files are copied at once into a folder of the app's cache, and the app takes them from there. That folder goes on
+ * the next start of the app.
  */
 final class Shared {
-    // The page's caps too (web/js/share-form.js).
     static final int MAX_FILES = 10;
     static final long MAX_BYTES = 20L * 1024 * 1024;
-    private static final int CHUNK = 192 * 1024;
     private static final String DIR = "shared";
-
-    /** A random key to one share: read once, then good only for fetching what that read named. */
-    static final class Token {
-        private final String value;
-        private boolean claimed;
-
-        Token() {
-            byte[] b = new byte[24];
-            new SecureRandom().nextBytes(b);
-            StringBuilder s = new StringBuilder();
-            for (byte x : b) s.append(String.format("%02x", x));
-            value = s.toString();
-        }
-
-        @Override
-        public String toString() {
-            return value;
-        }
-
-        private boolean matches(String got) {
-            return got != null && MessageDigest.isEqual(value.getBytes(StandardCharsets.UTF_8), got.getBytes(StandardCharsets.UTF_8));
-        }
-
-        /** The one read: true once, for the right token. */
-        synchronized boolean claim(String got) {
-            if (claimed || !matches(got)) return false;
-            claimed = true;
-            return true;
-        }
-
-        /** The files and the clean-up: only after the claim, and only with the same token. */
-        synchronized boolean holds(String got) {
-            return claimed && matches(got);
-        }
-    }
 
     private static final class Item {
         final File file;
         final String name;
-        final String type;
 
-        Item(File file, String name, String type) {
+        Item(File file, String name) {
             this.file = file;
             this.name = name;
-            this.type = type;
         }
     }
 
@@ -101,8 +46,6 @@ final class Shared {
     private final List<Item> items = new ArrayList<>();
     private final File dir;
     private int left;
-    final Token token = new Token();
-    volatile boolean ready;
 
     private Shared(Context c, Intent intent) {
         title = str(intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT));
@@ -137,32 +80,6 @@ final class Shared {
         return out;
     }
 
-    private static final Pattern ORIGIN = Pattern.compile("^(https?)://([a-z0-9.-]+)(?::(\\d{1,5}))?(?:[/?#].*)?$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
-    // On a grid: an agent's page (p5173--<handle>, p5173--<name>--<handle>), a site (…--app--…), a
-    // sandbox (sb-…--…). grid/server.js hostKind. Never wisp's page, whoever's they are.
-    private static final Pattern AGENTS = Pattern.compile("^(p\\d{1,5}--|sb-[a-f0-9]{8}--|.*--app--).*");
-
-    /** An http(s) address's scheme://host[:port], as location.origin says it; null for anything else. */
-    static String originOf(String url) {
-        Matcher m = url == null ? null : ORIGIN.matcher(url);
-        if (m == null || !m.matches()) return null;
-        String scheme = m.group(1).toLowerCase(Locale.ROOT);
-        String port = m.group(3);
-        if (port != null && port.equals(scheme.equals("https") ? "443" : "80")) port = null;
-        return scheme + "://" + m.group(2).toLowerCase(Locale.ROOT) + (port == null ? "" : ":" + port);
-    }
-
-    /**
-     * Whether url is wisp's page on the computer the app has open (opened: its origin). Being on a
-     * grid the app knows isn't enough, nor being on this phone's loopback: an agent's page gets into
-     * the main frame too (Open in a new tab, a link), under the same grid or another port.
-     */
-    static boolean isPage(String url, String opened) {
-        String origin = originOf(url);
-        if (origin == null || !origin.equals(opened)) return false;
-        return !AGENTS.matcher(origin.substring(origin.indexOf("//") + 2)).matches();
-    }
-
     /** Whether this type may be shared in: the manifest's filter, for what's in a mixed share. */
     static boolean allowedType(String type) {
         if (type == null) return false;
@@ -190,8 +107,8 @@ final class Shared {
         return p != null && p.applicationInfo != null && p.applicationInfo.uid == Process.myUid();
     }
 
-    /** Copies the files in. On a thread of its own: 20 MB doesn't belong on the UI thread. */
-    void read(Context c) {
+    /** Copies the files in: {text, files: [{path, name}], left}. On a thread of its own. */
+    JSObject read(Context c) {
         ContentResolver cr = c.getContentResolver();
         long bytes = 0;
         for (Uri u : uris) {
@@ -218,9 +135,12 @@ final class Shared {
                 continue;
             }
             bytes += got;
-            items.add(new Item(f, nameOf(cr, u, items.size()), type));
+            items.add(new Item(f, nameOf(cr, u, items.size())));
         }
-        ready = true;
+        JSONArray files = new JSONArray();
+        for (Item it : items) files.put(new JSObject().put("path", it.file.getPath()).put("name", it.name));
+        String words = title.isEmpty() || text.contains(title) ? text : text.isEmpty() ? title : title + "\n" + text;
+        return new JSObject().put("text", words).put("files", files).put("left", left);
     }
 
     /** The bytes written, or -1 over the room left. */
@@ -246,37 +166,6 @@ final class Shared {
             // A provider that can't say: the name below does.
         }
         return "shared-" + (i + 1);
-    }
-
-    /** What the page reads first: the words, and the files by position, with sizes to check against. */
-    String json() {
-        JSONObject o = new JSONObject();
-        JSONArray files = new JSONArray();
-        try {
-            o.put("title", title);
-            o.put("text", text);
-            o.put("left", left);
-            for (Item it : items) files.put(new JSONObject().put("name", it.name).put("type", it.type).put("size", it.file.length()));
-            o.put("files", files);
-        } catch (JSONException ignored) {}
-        return o.toString();
-    }
-
-    /** A piece of file i from offset, as base64; empty at the end, or if it can't be read. */
-    String chunk(int i, long offset) {
-        if (i < 0 || i >= items.size()) return "";
-        try (RandomAccessFile f = new RandomAccessFile(items.get(i).file, "r")) {
-            f.seek(offset);
-            byte[] buf = new byte[CHUNK];
-            int n = f.read(buf);
-            return n <= 0 ? "" : Base64.encodeToString(Arrays.copyOf(buf, n), Base64.NO_WRAP);
-        } catch (IOException e) {
-            return "";
-        }
-    }
-
-    void delete() {
-        delete(dir);
     }
 
     /** Whatever an earlier run left: the app was killed with a share still here. */

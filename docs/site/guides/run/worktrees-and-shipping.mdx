@@ -18,8 +18,8 @@ New tasks get a worktree by default. To work in the project folder itself:
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-In **New task** (**N**), click **This computer · Worktree** in the footer and switch it to work in place. The
-choice is kept for your next tasks. Settings → General → **Worktree per task** sets the default.
+In **New task** (**N**), press **+** and turn **Own worktree** off to work in the project's own folder. Settings →
+Worktrees → **A worktree for each new task** sets the default.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
@@ -61,10 +61,10 @@ The first time a repo asks to run its own setup, Wisp Agents holds the turn and 
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Open the side panel (**]**) on its **Changes** tab, or press **D**: every file the task changed, with `+` and `−`
+Open the side panel (**]**) on its **Review** tab, or press **D**: every file the task changed, with `+` and `−`
 counts against the base branch. Comments you leave on lines go to the agent when you send them.
 
-<Shot name="side-panel" alt="The side panel open beside a task on its Changes tab, with the PR, Shell and Preview tabs next to it" />
+<Shot name="side-panel" alt="A task with the side panel open on its Review tab, showing the changed lines, with Preview, Shell and Notes beside it" />
 </TabItem>
 <TabItem label="Phone app">
 Tap the **Changes** pill under the task's title (*Changes +n −n*). The changes open as a sheet, file by file.
@@ -86,8 +86,8 @@ Shipping commits what's uncommitted, pushes the branch and opens a pull request 
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Press **Ship** at the top of the task (**S**). Check the title and description (**Write it with …** has the agent
-write them), tick **Open as a draft** if you want, then **Commit & open PR**.
+Press **Open pull request** at the top of the task (**S**). Check the title and what it says (**Have … write it** has the
+agent write them), turn on **Open it as a draft** if you want, then **Open pull request**.
 </TabItem>
 <TabItem label="Phone app">
 Open **⋯** (iPhone) or **⋮** (Android) in the task's top bar → **Ship it…**. Check the title and description, tick
@@ -110,18 +110,18 @@ wisp ship <id> --draft
 
 ## Checks, reviews and conflicts
 
-The **PR** tab follows the pull request: its checks, its reviews and comments, and whether it can merge. Wisp Agents
+The **Review** tab follows the pull request: its checks, its reviews and comments, and whether it can merge. Wisp Agents
 checks GitHub every minute.
 
-- **A failing check:** **Ask to fix** puts the check's name and the end of its log in the reply box. Read it, then
+- **A failing check:** **Fix** puts the check's name and the end of its log in the reply box. Read it, then
   send.
 - **A review comment:** it lands in the reply box the same way, to send to the agent.
-- **Conflicts with the base branch:** **Fix conflicts** sends the task a follow-up to merge its base in and push.
-  With Settings → General → **Auto-fix PR conflicts** on, it does that by itself.
+- **Conflicts with the base branch:** **Fix** asks the task to merge its base in and push.
+  With Settings → Pull requests → **Fix conflicts by itself** on, it does so without you.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Side panel → **PR** (or press **P**). The same buttons show on the PR strip at the top of the task.
+Side panel → **Review** (or press **D**). **P** opens the pull request on GitHub.
 </TabItem>
 <TabItem label="Phone app">
 Tap the PR pill under the task's title. The sheet's **PR** tab has the same buttons.
@@ -147,7 +147,7 @@ holds uncommitted work.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**PR** tab → **Merge**, then **Merge PR**. If checks fail or no other harness reviewed it, Wisp Agents says so first;
+**Review** tab → **Merge**, then **Merge** again. If a check fails or nobody has reviewed it, Wisp Agents says so first;
 **Merge anyway** goes ahead.
 </TabItem>
 <TabItem label="Phone app">
@@ -172,8 +172,8 @@ Finished worktrees are cleaned up after a while. A worktree that holds work is n
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Settings → Computers → **Worktrees** lists them, with how much room they take. On a task, **⋯** at its top right →
-**Task options › Keep worktree** keeps it out of the cleanup.
+**Settings** → **Worktrees** lists them, with how much room they take. **Keep it** in one's **⋯** keeps it out of the
+cleanup.
 </TabItem>
 <TabItem label="Phone app">
 On a task, **⋯** (iPhone) or **⋮** (Android) → **Keep and copy › Keep worktree** keeps it out of the cleanup. The person

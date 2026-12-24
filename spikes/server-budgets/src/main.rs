@@ -743,10 +743,9 @@ struct Stream {
     bytes: usize,
     /// the gate opening → the last turn's end
     took: Duration,
-    /// WAL bytes written while the stream ran (a read held open from before it, so nothing was checkpointed away);
-    /// 0 on a round that doesn't pin it (only the last round measures write amplification, ADR-0089)
+    /// WAL bytes written while the stream ran (a read held open from before it, so nothing was checkpointed away)
     wal: u64,
-    /// the database file's size before (its growth is read once the server stopped)
+    /// the database file's size before (the rounds' growth is read once the server stopped)
     db_before: u64,
     /// the steps the 10 turns kept, as JSON, and how many
     payload: u64,
@@ -755,8 +754,8 @@ struct Stream {
 
 /// Round `round` of the stream: 10 new tasks gated before their first line, 4 new clients on their topics, then the
 /// gate opens: each line the fake writes is stamped, and each client's first sight of a stamp is its latency. With
-/// `pin`, the store's WAL is pinned meanwhile and the turns' kept steps are read (write amplification).
-fn stream(b: &Bench, port: u16, projects: &[String], round: usize, pin: bool) -> Res<Stream> {
+/// The store's WAL is pinned meanwhile and the turns' kept steps are read (write amplification).
+fn stream(b: &Bench, port: u16, projects: &[String], round: usize) -> Res<Stream> {
     use std::sync::atomic::Ordering::Relaxed;
     // each round its own gate file: the last round's is already open
     let gate = b.dir.join("gates").join(format!("go{round}"));
@@ -800,14 +799,6 @@ fn stream(b: &Bench, port: u16, projects: &[String], round: usize, pin: bool) ->
                 }
                 std::thread::sleep(Duration::from_millis(5));
             }
-            if !pin {
-                std::fs::write(&gate, "go").map_err(said("open the gate"))?;
-                let opened = Instant::now();
-                wait_turns(port, &ids, opened, b.stream.ms)?;
-                let took = opened.elapsed();
-                last_patches(&sh, expected);
-                return Ok((took, 0, 0));
-            }
             // the WAL from here on: emptied into the database, then held by a read so no checkpoint takes it back
             // (as the runtime bench pins it; across processes, SQLite's shared memory makes it the same)
             let pin = wisp_store::rusqlite::Connection::open(&db).map_err(said("open the store to pin its WAL"))?;
@@ -849,7 +840,7 @@ fn stream(b: &Bench, port: u16, projects: &[String], round: usize, pin: bool) ->
         }
         let (took, wal, db_before) = ran?;
         let (mut payload, mut steps) = (0, 0);
-        for id in ids.iter().filter(|_| pin) {
+        for id in &ids {
             let (turn, _) = last_turn(port, id)?;
             let (b, n) = kept(port, id, &turn)?;
             (payload, steps) = (payload + b, steps + n);
@@ -1172,11 +1163,27 @@ impl Rounds {
     }
 
     /// Whether one more round could still decide `budget` (ADR-0092): this many rounds taken is at least `min`, under
-    /// `max`, and the rounds so far can't be judged (over budget, most of them on a slowed runner). `usual` is the
-    /// job's fastest calibration so far.
+    /// `max`, and the rounds so far can't be judged (over budget, most of them on a slowed runner), or their clean
+    /// ones are split (ADR-0232). `usual` is the job's fastest calibration so far.
     fn wants_more(&self, usual: f64, budget: f64, min: usize, max: usize) -> bool {
         let n = self.values.len();
-        n < min || (n < max && self.judge(usual, budget).verdict == Verdict::Noisy)
+        n < min
+            || (n < max
+                && match self.judge(usual, budget).verdict {
+                    Verdict::Pass => false,
+                    Verdict::Noisy => true,
+                    Verdict::Miss => self.split(usual, budget),
+                })
+    }
+
+    /// The clean rounds are even in number and their two middle ones are on either side of `budget`: the median is
+    /// whichever of the two is taken, so one more clean round decides (ADR-0232).
+    fn split(&self, usual: f64, budget: f64) -> bool {
+        let n = self.values.len();
+        let mut clean: Vec<f64> = (0..n).filter(|i| !self.disturbed(*i, usual)).map(|i| self.values[i]).collect();
+        clean.sort_by(f64::total_cmp);
+        let half = clean.len() / 2;
+        half > 0 && clean.len().is_multiple_of(2) && clean[half - 1] <= budget && clean[half] > budget
     }
 
     /// `a · b† · c` in ms, † on a disturbed round
@@ -1301,6 +1308,7 @@ impl Patch {
 }
 
 /// Write amplification: what the store wrote over the activity the turns kept.
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Amp {
     wal: u64,
     db: u64,
@@ -1309,6 +1317,16 @@ struct Amp {
 }
 
 impl Amp {
+    /// The median round (the slower of the middle two), each with `db` of the file's growth: how ten agents' steps fall
+    /// into 100 ms commits differs from round to round by a tenth, on one build (ADR-0231). A round that kept nothing
+    /// measured nothing: that's the answer then, a miss.
+    fn of(rounds: &[Self], db: u64) -> Self {
+        let mut all: Vec<Self> = rounds.iter().map(|r| Self { db, ..*r }).collect();
+        all.sort_by(|a, b| a.x().total_cmp(&b.x()));
+        let at = if all.last().is_some_and(|r| r.payload == 0) { all.len() - 1 } else { all.len() / 2 };
+        all.get(at).copied().unwrap_or(Self { wal: 0, db: 0, payload: 0, steps: 0 })
+    }
+
     /// ×; no payload at all is infinite (a miss), never a pass
     fn x(&self) -> f64 {
         #[allow(clippy::cast_precision_loss)]
@@ -1557,7 +1575,7 @@ impl Report {
             format!(
                 "The stream, {PATCH_ROUNDS} rounds: {RUNNING} new tasks × {} lines ({} a second for {:.0} s, {}) through the fake claude, \
                  {CLIENTS} new clients each on `list` and all {RUNNING} task topics; the last round's turns ended {:.1} s after its gate opened; \
-                 the clients read {} frames, {:.0} KB; write amplification is the last round's.",
+                 the clients read {} frames, {:.0} KB; write amplification is the median round's.",
                 self.stream.stamps(),
                 self.stream.per_s,
                 self.stream.ms as f64 / 1000.0,
@@ -1718,21 +1736,23 @@ fn run(o: &Opts, dir: &Path) -> Res<Report> {
     if let Some(p) = &parts {
         println!("  where: {}", p.line());
     }
-    // on the same server, once its idle numbers are in: 10 new tasks stream to 4 new clients, each round; the last
-    // round pins the WAL (write amplification)
+    // on the same server, once its idle numbers are in: 10 new tasks stream to 4 new clients, each round, the WAL pinned
     let (mut lat, mut expected, mut frames, mut bytes, mut patch_rounds) = (Vec::new(), 0, 0, 0, Rounds::default());
     let mut before = calib(&mut calibrations)?;
-    // PATCH_ROUNDS rounds, the last pinned (write amplification); more before it while patch p99 can't be judged yet
-    // (ADR-0092)
+    // PATCH_ROUNDS rounds; more while patch p99 can't be judged yet (ADR-0092, ADR-0232): asked after each round, the
+    // third too (every round is pinned since ADR-0231, so none has to be known as the last before it runs)
     let mut r = 0;
+    let (mut writes, mut db_before): (Vec<Amp>, Option<u64>) = (Vec::new(), None);
     let st = loop {
-        let pin = !patch_rounds.wants_more(fastest(&calibrations), PATCH_P99_MS, PATCH_ROUNDS - 1, MAX_PATCH_ROUNDS - 1);
-        if pin && r > 0 {
-            // what the earlier rounds' turn ends still write (cursors saved within 1 s, ADR-0088) isn't the last round's
+        if r > 0 {
+            // what the earlier rounds' turn ends still write (cursors saved within 1 s, ADR-0088) isn't this one's
             let quiet = wal_quiet(&b.home().join("wisp.db-wal"));
-            println!("the WAL was quiet {:.1} s after the last round ended", quiet.as_secs_f64());
+            println!("the WAL was quiet {:.1} s after the round before ended", quiet.as_secs_f64());
         }
-        let st = stream(&b, s.port, &projects, r, pin)?;
+        let st = stream(&b, s.port, &projects, r)?;
+        writes.push(Amp { wal: st.wal, db: 0, payload: st.payload, steps: st.steps });
+        println!("  its writes: {:.1}× before the file's own growth", writes[r].x());
+        db_before.get_or_insert(st.db_before);
         let after = calib(&mut calibrations)?;
         let round = Patch { lat: st.lat.clone(), expected: st.expected, frames: 0, bytes: 0, took: st.took };
         let p99 = round.spread().2;
@@ -1750,7 +1770,7 @@ fn run(o: &Opts, dir: &Path) -> Res<Report> {
         (expected, frames, bytes) = (expected + st.expected, frames + st.frames, bytes + st.bytes);
         lat.extend(st.lat.iter().copied());
         r += 1;
-        if pin {
+        if !patch_rounds.wants_more(fastest(&calibrations), PATCH_P99_MS, PATCH_ROUNDS, MAX_PATCH_ROUNDS) {
             break st;
         }
     };
@@ -1763,7 +1783,9 @@ fn run(o: &Opts, dir: &Path) -> Res<Report> {
         st.steps
     );
     drop(s);
-    let db = db_after(&b.home())?.saturating_sub(st.db_before);
+    // the file grows in steps, not each round: a round's part is the whole growth over the rounds
+    let grew = db_after(&b.home())?.saturating_sub(db_before.unwrap_or(st.db_before));
+    let db = grew / writes.len().max(1) as u64;
     // which writers the WAL's frames are (reported, not gated)
     match wal::writers(&b.dir.join("stream.wal"), &b.home().join("wisp.db")) {
         Ok(w) => w.lines().iter().for_each(|l| println!("{l}")),
@@ -1793,7 +1815,7 @@ fn run(o: &Opts, dir: &Path) -> Res<Report> {
         patch_rounds,
         calibrations,
         append_per_s,
-        amp: Amp { wal: st.wal, db, payload: st.payload, steps: st.steps },
+        amp: Amp::of(&writes, db),
         stream: o.stream,
     })
 }
@@ -2020,6 +2042,16 @@ mod tests {
         assert_eq!(Shape { per_s: 3, ms: 1_001, mix: Mix::Text }.stamps(), 4, "n / rate under ms: 0, ⅓, ⅔, 1");
     }
 
+    /// Four rounds of one build: 38.6, 41.7, 44.0 and 40.8× is 41.7×, and a round that kept nothing is a miss.
+    #[test]
+    fn write_amplification_is_the_median_rounds() {
+        let one = |wal, payload| Amp { wal, db: 0, payload, steps: 1 };
+        let all = [one(37_600, 1000), one(40_700, 1000), one(43_000, 1000), one(39_800, 1000)];
+        assert!((Amp::of(&all, 1000).x() - 41.7).abs() < 1e-9);
+        assert!(Amp::of(&[one(1000, 1000), one(1000, 1000), one(1000, 0)], 0).x().is_infinite());
+        assert!(Amp::of(&[], 0).x().is_infinite());
+    }
+
     #[test]
     fn no_payload_is_an_infinite_amplification_never_a_pass() {
         assert!(Amp { wal: 0, db: 0, payload: 0, steps: 0 }.x().is_infinite());
@@ -2091,6 +2123,30 @@ mod tests {
         let slow = rounds(&[6.0; ROUNDS], &[], 1.0);
         assert!(!slow.wants_more(1.0, LIST_MS, ROUNDS, MAX_ROUNDS));
         assert_eq!(slow.judge(1.0, LIST_MS).verdict, Verdict::Miss);
+    }
+
+    /// ADR-0232 (main's run on 7dad3349): one of the stream's three rounds was left out, the two others read 102.7 and
+    /// 219.5 ms, and the slower one, a single stalled commit window, was the verdict.
+    #[test]
+    fn two_clean_rounds_on_either_side_of_the_budget_take_another() {
+        let more = |r: &Rounds| r.wants_more(1.0, PATCH_P99_MS, PATCH_ROUNDS, MAX_PATCH_ROUNDS);
+        let verdict = |r: &Rounds| r.judge(1.0, PATCH_P99_MS).verdict;
+        assert!(more(&rounds(&[102.4, 102.7, 219.5], &[0], 1.9)));
+        // the next clean round decides, either way
+        let fine = rounds(&[102.4, 102.7, 219.5, 102.6], &[0], 1.9);
+        assert!(!more(&fine));
+        assert_eq!(verdict(&fine), Verdict::Pass);
+        let slow = rounds(&[102.4, 102.7, 219.5, 218.0], &[0], 1.9);
+        assert!(!more(&slow));
+        assert_eq!(verdict(&slow), Verdict::Miss);
+        // both over: a miss at once
+        let both = rounds(&[102.4, 217.0, 219.5], &[0], 1.9);
+        assert!(!more(&both));
+        assert_eq!(verdict(&both), Verdict::Miss);
+        // still split at the cap: a miss, never a pass
+        let capped = rounds(&[102.4, 102.7, 219.5, 102.5, 218.0, 102.6], &[0, 3], 1.9);
+        assert!(!more(&capped));
+        assert_eq!(verdict(&capped), Verdict::Miss);
     }
 
     #[test]

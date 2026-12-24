@@ -1,11 +1,13 @@
 //! Which wisp this window shows, and getting to it: the one on this computer is started when it isn't running, as the
 //! desktop app does; one on another computer is reached at its address. What this window remembers is kept beside.
 
+#[cfg(desk)]
+use crate::sys::Instant;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rune::TextEdit;
 use serde_json::{Map, Value, json};
@@ -13,11 +15,15 @@ use wisp_view::model::s;
 use wisp_view::sections::Section;
 
 use crate::link::{Link, News};
-use crate::own::{self, Me, Paths, Tries};
+use crate::net::{self, Ask, Full};
+#[cfg(desk)]
+use crate::own::Paths;
+use crate::own::{self, Me, Tries};
 use crate::review::Comment;
 use crate::state::{App, Page};
 
 /// How long a wisp may take to come up: its first start migrates and imports.
+#[cfg(desk)]
 const COMING: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +45,12 @@ type Ours = Arc<Mutex<Option<Child>>>;
 const BACK: Duration = Duration::from_secs(5);
 /// Started again this often in ten minutes, it's broken: that's said, not tried forever.
 const TRIES: usize = 3;
+
+/// An address of this computer's own.
+#[must_use]
+pub fn near(url: &str) -> bool {
+    ["//127.0.0.1", "//localhost", "//[::1]"].iter().any(|h| url.contains(h))
+}
 
 pub struct Here {
     pub url: String,
@@ -72,7 +84,7 @@ impl Here {
 /// An address without what every one of them starts with.
 #[must_use]
 pub fn short(url: &str) -> &str {
-    url.trim_start_matches("http://")
+    url.trim_start_matches("http://").trim_start_matches("https://")
 }
 
 /// What was typed, as an address: `http` when it says nothing, and only a computer and its port.
@@ -96,14 +108,27 @@ pub(crate) fn kept_in() -> Option<PathBuf> {
     if let Some(dir) = of("WISP_NATIVE_HOME") {
         return Some(dir.join("window.json"));
     }
-    let base = if cfg!(target_os = "macos") {
-        of("HOME")?.join("Library/Application Support")
-    } else if cfg!(windows) {
-        of("APPDATA")?
-    } else {
-        of("XDG_CONFIG_HOME").or_else(|| Some(of("HOME")?.join(".config")))?
-    };
-    Some(base.join("dev.wisp.native/window.json"))
+    #[cfg(target_os = "android")]
+    return Some(android()?.join("window.json"));
+    #[cfg(not(target_os = "android"))]
+    {
+        let base = if cfg!(any(target_os = "macos", target_os = "ios")) {
+            of("HOME")?.join("Library/Application Support")
+        } else if cfg!(windows) {
+            of("APPDATA")?
+        } else {
+            of("XDG_CONFIG_HOME").or_else(|| Some(of("HOME")?.join(".config")))?
+        };
+        Some(base.join("dev.wisp.native/window.json"))
+    }
+}
+
+/// The folder Android gives this app, which no other app reads: its process has the app's own name.
+#[cfg(target_os = "android")]
+fn android() -> Option<PathBuf> {
+    let name = std::fs::read("/proc/self/cmdline").ok()?;
+    let name = String::from_utf8(name.split(|b| *b == 0 || *b == b':').next()?.to_vec()).ok()?;
+    Some(PathBuf::from(format!("/data/data/{name}/files")))
 }
 
 /// Which of the things to remember came last: a slow write never goes over a newer one.
@@ -111,37 +136,34 @@ static KEPT: AtomicU64 = AtomicU64::new(1);
 static WRITTEN: Mutex<u64> = Mutex::new(0);
 
 fn put(v: &Value, at: u64) {
-    let Some(p) = kept_in() else { return };
     let mut last = WRITTEN.lock().unwrap_or_else(PoisonError::into_inner);
     if at < *last {
         return;
     }
     *last = at;
-    if let Some(d) = p.parent() {
-        let _ = std::fs::create_dir_all(d);
-    }
-    // whole or not at all: a window that dies while it writes keeps what it had
-    let new = p.with_extension("new");
-    if std::fs::write(&new, v.to_string()).is_ok() {
-        let _ = std::fs::rename(new, p);
-    }
+    crate::sys::keep("window", kept_in(), &v.to_string());
 }
 
 /// What this window remembered: its address and its light or dark.
 #[must_use]
 pub fn kept() -> Value {
-    kept_in().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)
+    crate::sys::kept("window", kept_in()).and_then(|b| serde_json::from_str(&b).ok()).unwrap_or(Value::Null)
 }
 
-/// Asks a wisp whether it's there: `Ok` when it is, else why not.
-fn asks(agent: &ureq::Agent, url: &str) -> Result<Option<u64>, Option<String>> {
-    let got = agent.get(format!("{url}/api/health")).call().map_err(|_| None)?;
-    match got.status().as_u16() {
+/// Asks a wisp whether it's there.
+fn health(url: &str) -> Ask {
+    Ask::get(format!("{url}/api/health")).within(4)
+}
+
+/// `Ok` when it's there, with its process; else why not. `Err(None)`: nothing answered.
+fn there(r: Option<&Full>) -> Result<Option<u64>, Option<String>> {
+    let r = r.ok_or(None)?;
+    match r.status {
         401 | 403 => {
             Err(Some("That wisp asks you to sign in. Add its computer in the wisp on this one, and its tasks show here.".to_owned()))
         }
         200 => {
-            let v: Value = got.into_body().read_json().unwrap_or(Value::Null);
+            let v = r.json().unwrap_or(Value::Null);
             if s(&v, "name") == "wisp" {
                 Ok(v.get("pid").and_then(Value::as_u64))
             } else {
@@ -153,6 +175,7 @@ fn asks(agent: &ureq::Agent, url: &str) -> Result<Option<u64>, Option<String>> {
 }
 
 /// `wisp serve` on this computer: the program the app found, else the one a terminal finds.
+#[cfg(desk)]
 fn command(url: &str) -> Command {
     if let Some(c) = std::env::var_os("WISP_NATIVE_SERVE") {
         let mut sh = Command::new("/bin/sh");
@@ -176,10 +199,12 @@ fn command(url: &str) -> Command {
 }
 
 /// What the wisp this app started last says: in a file, as it may outlive the app that would read a pipe.
+#[cfg(desk)]
 fn log() -> Option<PathBuf> {
     kept_in().map(|p| p.with_file_name("serve.log"))
 }
 
+#[cfg(desk)]
 fn start(url: &str, ours: &Ours) -> Result<(), String> {
     let said = log().and_then(|p| {
         std::fs::create_dir_all(p.parent()?).ok()?;
@@ -214,6 +239,7 @@ fn start(url: &str, ours: &Ours) -> Result<(), String> {
 }
 
 /// Why the wisp this app started ended, or None while it runs.
+#[cfg(desk)]
 fn ended(ours: &Ours) -> Option<String> {
     let mut o = ours.lock().unwrap_or_else(PoisonError::into_inner);
     let code = o.as_mut()?.try_wait().ok().flatten()?.code();
@@ -226,11 +252,11 @@ fn ended(ours: &Ours) -> Option<String> {
     Some(format!("wisp stopped as it started. {last}"))
 }
 
+#[cfg(desk)]
 /// Finds the wisp at `url`, starting the one on this computer when `may`.
 fn look(url: &str, may: bool, ours: &Ours, tell: &dyn Fn(Stage), whose: &dyn Fn(u64, bool)) {
-    let agent: ureq::Agent =
-        ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(4))).build().into();
-    match asks(&agent, url) {
+    let asks = || there(net::wait(health(url)).as_ref());
+    match asks() {
         Ok(pid) => {
             if let Some(p) = pid {
                 whose(p, false);
@@ -247,7 +273,7 @@ fn look(url: &str, may: bool, ours: &Ours, tell: &dyn Fn(Stage), whose: &dyn Fn(
     }
     let since = Instant::now();
     while since.elapsed() < COMING {
-        if let Ok(pid) = asks(&agent, url) {
+        if let Ok(pid) = asks() {
             if let Some(p) = pid {
                 whose(p, true);
             }
@@ -271,7 +297,7 @@ fn needed(t: &Value) -> bool {
 
 /// Whether the wisp at this address is this app's to start and to stop: only the one on this computer.
 fn own(url: &str) -> bool {
-    std::env::var_os("WISP_NATIVE_SERVE").is_some() || (url == own::home() && std::env::var_os("WISP_URL").is_none())
+    cfg!(desk) && (std::env::var_os("WISP_NATIVE_SERVE").is_some() || (url == own::home() && std::env::var_os("WISP_URL").is_none()))
 }
 
 /// Asks a wisp to finish: it stops its agents, then itself.
@@ -286,16 +312,37 @@ fn finish(pid: u64) {
 impl App {
     /// Looks for its wisp without holding the window up.
     pub fn look_here(&mut self) {
-        self.here.stage = Stage::Looking;
+        // a phone with no computer yet has nowhere to look
+        self.here.stage = if self.here.url.is_empty() { Stage::Gone(String::new()) } else { Stage::Looking };
+        if self.here.url.is_empty() {
+            return;
+        }
         self.look_after(Duration::ZERO);
     }
 
     fn look_after(&self, wait: Duration) {
         let (url, ours, link) = (self.here.url.clone(), self.here.ours.clone(), self.link.clone());
         let may = own(&url);
+        #[cfg(desk)]
         std::thread::spawn(move || {
             std::thread::sleep(wait);
             look(&url, may, &ours, &|st| link.tell(News::Here(st)), &|pid, new| link.tell(News::Serves(pid, new)));
+        });
+        // a phone or a page starts no wisp: it's there or it isn't
+        #[cfg(not(desk))]
+        net::later(u64::try_from(wait.as_millis()).unwrap_or(0), move || {
+            let _ = (may, ours);
+            net::ask(health(&url), move |r| {
+                link.tell(News::Here(match there(r.as_ref()) {
+                    Ok(pid) => {
+                        if let Some(p) = pid {
+                            link.tell(News::Serves(p, false));
+                        }
+                        Stage::Up
+                    }
+                    Err(why) => Stage::Gone(why.unwrap_or_else(|| format!("Nothing answers at {}.", short(&url)))),
+                }));
+            });
         });
     }
 
@@ -415,6 +462,13 @@ impl App {
         });
     }
 
+    #[cfg(not(desk))]
+    fn another_window(&mut self, id: &str, _: &str) {
+        // a browser's own window is a tab
+        self.visit = Some(format!("{}{}", self.here.url, crate::route::path_of(&Page::Task(id.to_owned()))));
+    }
+
+    #[cfg(desk)]
     fn another_window(&mut self, id: &str, shows: &str) {
         let run = std::env::current_exe().and_then(|exe| {
             std::process::Command::new(exe)
@@ -437,7 +491,10 @@ impl App {
         for f in self.far.values() {
             f.link.close();
         }
+        let mine = self.to_keep();
         let mut new = Self::at(url);
+        new.as_kept(&mine);
+        (new.keeps, new.solo) = (self.keeps, self.solo);
         new.here.ours = self.here.ours.clone();
         // the same wisp, reached again: still this app's own
         if url == self.here.url {
@@ -448,13 +505,11 @@ impl App {
         new.told = self.told.clone();
         new.menu = self.menu.take();
         new.here.stage = Stage::Looking;
-        new.dark = self.dark;
-        (new.size, new.spells) = (self.size, self.spells);
-        (new.panel.look.sided, new.panel.look.quiet) = (self.panel.look.sided, self.panel.look.quiet);
         new.drafts = std::mem::take(&mut self.drafts);
         new.files = std::mem::take(&mut self.files);
         new.files_made = self.files_made;
         new.clicked = self.clicked.clone();
+        new.pocket = std::mem::take(&mut self.pocket);
         if let Some(w) = self.waker.clone() {
             new.link.waker(&w);
             new.waker = Some(w);
@@ -479,7 +534,20 @@ impl App {
             return;
         }
         let (v, at) = (self.to_keep(), KEPT.fetch_add(1, Relaxed));
-        std::thread::spawn(move || put(&v, at));
+        crate::net::apart(move || put(&v, at));
+    }
+
+    /// Keeps what you write a second after you stop, so an app that's ended without a word loses a second of it at most.
+    pub fn words_due(&mut self) {
+        let key = self.draft_key();
+        let now = self.drafts.get(key).map_or("", |d| d.text.as_str());
+        if now != self.writing.0 {
+            self.writing = (now.to_owned(), Some(crate::sys::Instant::now()));
+            self.link.wake_ms(1050);
+        } else if self.writing.1.is_some_and(|t| t.elapsed() >= std::time::Duration::from_secs(1)) {
+            self.writing.1 = None;
+            self.keep();
+        }
     }
 
     /// The same before the window goes, when nothing after it may run.
@@ -530,7 +598,7 @@ impl App {
         // an address given for one run isn't this window's own
         let at =
             if std::env::var_os("WISP_URL").is_some() { kept().get("at").cloned().unwrap_or(Value::Null) } else { json!(self.here.url) };
-        json!({ "at": at, "middle": self.middle(), "dark": self.dark, "spared": self.spared.1, "mic": self.mic, "size": self.size, "spells": self.spells, "places": self.spot.places(), "cleans": self.cleans, "shut": self.nav.shut, "side": self.nav.w, "folded": self.folded, "keys": self.keys, "lines": [self.stuff.lines, self.stuff.by_task, self.panel.look.sided, self.panel.look.quiet], "sent": self.past.prompts, "serves": self.here.pid, "open": self.was_on() })
+        json!({ "at": at, "middle": self.middle(), "dark": self.dark, "spared": self.spared.1, "pageAsks": self.page_asks, "mic": self.mic, "size": self.size, "spells": self.spells, "places": self.spot.places(), "cleans": self.cleans, "shut": self.nav.shut, "side": self.nav.w, "folded": self.folded, "keys": self.keys, "lines": [self.stuff.lines, self.stuff.by_task, self.panel.look.sided, self.panel.look.quiet], "sent": self.past.prompts, "serves": self.here.pid, "open": self.was_on() })
     }
 }
 

@@ -17,13 +17,15 @@ export interface PluginRow {
   readonly permissions?: readonly string[];
   /** a plugin of yours: its manifest's name */
   readonly name?: string;
+  /** a plugin of yours: what it is as listed here; its switch and its Trust are refused if it's another by then */
+  readonly mark?: string;
 }
 
 /** Trust a plugin of yours, or take the trust back (`plugins.trust`, ADR-0048): it reloads, on again if it was. */
-export const trust = defineCommand<{ peer: PeerId; id: string; trusted: boolean }>({
+export const trust = defineCommand<{ peer: PeerId; id: string; trusted: boolean; mark?: string }>({
   id: 'plugins.trust',
   owner: (a) => a.peer,
-  wire: (a) => ({ id: a.id, trusted: a.trusted }),
+  wire: (a) => ({ id: a.id, trusted: a.trusted, ...(a.trusted && a.mark ? { mark: a.mark } : {}) }),
   optimistic: 'none',
   pending: 'the plugin’s Trust',
 });
@@ -52,10 +54,10 @@ export const folders = defineCommand<{ peer: PeerId; q: string }, string[]>({ id
 export const list = defineCommand<{ peer: PeerId }, PluginRow[]>({ id: 'plugins.list', owner: (a) => a.peer, wire: () => ({}), optimistic: 'none', pending: 'the plugins list' });
 /** Where this wisp keeps your plugins (`<WISP_HOME>/plugins`), for the pane's foot (audit C9). */
 export const folder = defineCommand<{ peer: PeerId }, { path: string }>({ id: 'plugins.folder', owner: (a) => a.peer, wire: () => ({}), optimistic: 'none', pending: 'the plugins folder' });
-export const setEnabled = defineCommand<{ peer: PeerId; id: string; enabled: boolean }>({
+export const setEnabled = defineCommand<{ peer: PeerId; id: string; enabled: boolean; mark?: string }>({
   id: 'plugins.setEnabled',
   owner: (a) => a.peer,
-  wire: (a) => ({ id: a.id, enabled: a.enabled }),
+  wire: (a) => ({ id: a.id, enabled: a.enabled, ...(a.enabled && a.mark ? { mark: a.mark } : {}) }),
   optimistic: 'none',
   pending: 'the plugin’s switch',
 });
@@ -112,10 +114,4 @@ export const cast = defineCommand<{ peer: PeerId; prompt: string; title: string;
 });
 
 /** What the agent is asked: the change in your words, and how a wisp plugin is made and installed (ADR-0046). */
-export const castPrompt = (ask: string): string =>
-  [
-    `Make a wisp plugin that does this: ${ask.trim()}`,
-    '',
-    'Write it as a user plugin, not a change to wisp or to this repo: run `wisp plugin new <short-name>` (it makes ~/.wisp/plugins/<short-name>/wisp-plugin.json), build what is asked there, then `wisp plugin install ~/.wisp/plugins/<short-name>`.',
-    'It installs off. End by saying what it asks for, and that it is switched on in Settings → Plugins.',
-  ].join('\n');
+export const castPrompt = (ask: string): string => ask.trim();

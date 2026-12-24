@@ -51,7 +51,7 @@ pub fn offer(app: &App, id: &str, l: &Look) -> Option<El> {
             .gap(8.0)
             .center_y()
             .child(ic(&icons::BRANCH, 14.0, l.t.mut_))
-            .child(text(says).font(theme::SMALL).color(l.t.mut_).nowrap())
+            .child(text(says).font(theme::small()).color(l.t.mut_).nowrap())
             .child(does),
     )
 }
@@ -67,12 +67,12 @@ pub fn repo(app: &App, project: &str, l: &Look) -> El {
         .px(12.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .fill(l.t.up)
         .mb(12.0)
         .child(ic(&icons::SEARCH, 14.0, l.t.mut_))
         .child(
-            text_input(&app.repo_q, theme::ROW)
+            text_input(&app.repo_q, theme::row())
                 .single_line()
                 .key("repo-q")
                 .label("Find a saved task")
@@ -122,16 +122,16 @@ fn one(app: &App, project: &str, t: &Value, l: &Look) -> El {
         .mx(-12.0)
         .gap(12.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
         .child(
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(text(s(t, "title").to_owned()).font(theme::ROW_B).color(l.t.ink).truncate())
-                .child(text(says.join(", ")).font(theme::ROW).color(l.t.mut_).truncate()),
+                .child(text(s(t, "title").to_owned()).font(theme::row_b()).color(l.t.ink).truncate())
+                .child(text(says.join(", ")).font(theme::row()).color(l.t.mut_).truncate()),
         )
-        .child(text(ago(t.get("createdAt").and_then(Value::as_i64).unwrap_or(0))).font(theme::SMALL).color(l.t.mut_).nowrap())
+        .child(text(ago(t.get("createdAt").and_then(Value::as_i64).unwrap_or(0))).font(theme::small()).color(l.t.mut_).nowrap())
         .on_press(move |s: &mut App| s.open_saved(&p, &id))
 }
 
@@ -149,13 +149,13 @@ pub fn report(app: &App, project: &str, id: &str, l: &Look) -> El {
         let by =
             [app.named(s(t, "agent"), "").0, s(t, "by").to_owned()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(", ");
         c = c
-            .child(words("line", s(t, "title").to_owned(), theme::TITLE, l.t.ink).mt(8.0))
-            .child(words("by", by, theme::BODY, l.t.mut_).mt(4.0));
+            .child(words("line", s(t, "title").to_owned(), theme::title(), l.t.ink).mt(8.0))
+            .child(words("by", by, theme::body(), l.t.mut_).mt(4.0));
         if !s(v, "prompt").is_empty() {
-            c = c.child(text("What was asked").font(theme::SMALL_B).color(l.t.mut_).mt(24.0).mb(6.0));
-            c = c.child(words("asked", s(v, "prompt").to_owned(), theme::BODY, l.t.ink).selectable(true));
+            c = c.child(text("What was asked").font(theme::small_b()).color(l.t.mut_).mt(24.0).mb(6.0));
+            c = c.child(words("asked", s(v, "prompt").to_owned(), theme::body(), l.t.ink).selectable(true));
         }
-        c = c.child(text("What happened").font(theme::SMALL_B).color(l.t.mut_).mt(24.0).mb(2.0));
+        c = c.child(text("What happened").font(theme::small_b()).color(l.t.mut_).mt(24.0).mb(2.0));
         c = c.child(if s(v, "report").trim().is_empty() {
             quiet("No report was saved with it.", l)
         } else {

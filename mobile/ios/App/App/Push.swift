@@ -1,4 +1,3 @@
-import Capacitor
 import Foundation
 import UIKit
 import UserNotifications
@@ -55,12 +54,11 @@ final class ApnsToken {
     }
 }
 
-/// Pushed notes (Capacitor's router hands remote notifications here; local ones go to NotificationsPlugin). With the
+/// Pushed notes (local ones go to NotificationsPlugin). With the
 /// app in front the page already says it (its toast, ADR-0017), so a pushed note goes to Notification Center
 /// without a banner or a sound. A tapped one opens its task: the extension put its target in the note; if it couldn't
 /// open it in time, the app opens the sealed note itself.
-final class PushNotes: NSObject, NotificationHandlerProtocol {
-    weak var bridge: CAPBridgeProtocol?
+final class PushNotes: NSObject, NoteHandler {
 
     func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions {
         [.list]
@@ -75,7 +73,7 @@ final class PushNotes: NSObject, NotificationHandlerProtocol {
         }
         guard let target else { return }
         DispatchQueue.main.async { [weak self] in
-            self?.bridge?.plugin(withName: "WispSsh")?.notifyListeners("open", data: ["target": target], retainUntilConsumed: true)
+            Phone.shared.ssh.tell("open", ["target": target])
         }
     }
 }
@@ -85,7 +83,7 @@ extension WispSshPlugin {
     /// (the first task you start does): `{token, publicKey}` once they're allowed, else `{state: 'prompt' | 'denied'
     /// | 'unsupported'}`. iOS 17 has the HPKE that opens a note. The simulator answers without a token: its tokens are
     /// APNs' sandbox's, which the grid's production relay can't reach, so it never pairs a computer it can't notify.
-    @objc func pushToken(_ call: CAPPluginCall) {
+    @objc func pushToken(_ call: PhoneCall) {
         guard #available(iOS 17, *) else { return call.resolve(["state": "unsupported"]) }
         UNUserNotificationCenter.current().getNotificationSettings { s in
             switch s.authorizationStatus {

@@ -1,7 +1,7 @@
 // swift-tools-version: 5.9
 // The iPhone app's SSH computers (ADR-0179): Android's Tunnel.java on Apple's swift-nio-ssh, pinned exactly. A
 // package of its own so `swift test` runs its tests on a Mac against a real sshd; the app links it from
-// App.xcodeproj (CapApp-SPM is rewritten by the Capacitor CLI, so it can't live there).
+// App.xcodeproj.
 import PackageDescription
 
 let package = Package(

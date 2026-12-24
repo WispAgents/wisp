@@ -131,7 +131,10 @@ pub fn obey(s: &mut App, tx: &mut Tx) {
 /// closing is quitting. Linux has no menus of its own, so the app draws them.
 #[must_use]
 pub fn dress(app: rune::App<App>) -> rune::App<App> {
-    let drawn = |s: &mut App, req: rune::PopupMenuRequest, _: &mut Tx| s.menu = Some(req);
+    let drawn = |s: &mut App, req: rune::PopupMenuRequest, _: &mut Tx| {
+        s.menu_in.clear();
+        s.menu = Some(req);
+    };
     let mut app = app.on_popup_menu(drawn).in_window_popup_menus(cfg!(debug_assertions) && std::env::var_os("WISP_NATIVE_MENUS").is_some());
     if std::env::var_os("WISP_NATIVE_QA_HIDDEN").is_some() {
         app = app.open_inactive().accessory();

@@ -70,6 +70,8 @@ describe('the untrusted tier’s UI (ADR-0048)', () => {
     // the host reads only what it knows from a frame
     expect(readFrame({ t: 'call', id: 1, cmd: 'plugins.list', args: {} })).toEqual({ t: 'call', id: 1, cmd: 'plugins.list', args: {} });
     expect(readFrame({ t: 'call', id: 1, cmd: '../../api/x' })).toBeUndefined();
+    expect(readFrame({ t: 'open', to: { task: 'a-1' } })).toEqual({ t: 'open', task: 'a-1' });
+    for (const to of [undefined, 'x', { task: '../x' }, { url: 'javascript:alert(1)' }, { url: 'https://a.test' }]) expect(readFrame({ t: 'open', to })).toBeUndefined();
     expect(readFrame({ t: 'navigate', to: '/settings' })).toBeUndefined();
     expect(readFrame('ready')).toBeUndefined();
     // only a plugin of yours, only in Settings for now
@@ -109,10 +111,11 @@ describe('the untrusted tier’s UI (ADR-0048)', () => {
     ]);
   });
 
-  test('agents_reference_says_where_the_app_draws_an_untrusted_ui', () => {
-    // kit.json's places (what wisp_plugin_schema and wisp_plugin_check tell an agent): drawn = what this registers
+  test('a_place_this_page_draws_is_one_agents_are_told_is_drawn', () => {
+    // kit.json's places are what wisp_plugin_schema tells an agent. The app draws all of them that say so; this older page, one
     const one = Object.keys(kit.places).map((place, i) => ({ plugin: 'user.x', id: `user.x.${i}`, place, title: place, module: '' }));
     const drawn = remoteUiDefs(one).flatMap((d) => (d.settings ?? []).map((s) => one.find((u) => u.id === s.id)?.place));
-    expect(drawn).toEqual(Object.entries(kit.places).filter(([, p]) => p.drawn).map(([id]) => id));
+    expect(drawn).toEqual(['shell.settings']);
+    expect(kit.places['shell.settings'].drawn).toBe(true);
   });
 });

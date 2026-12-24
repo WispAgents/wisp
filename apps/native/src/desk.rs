@@ -25,6 +25,8 @@ pub struct Read {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     Line,
+    /// `you@host` or a web address: a phone's keyboard has its signs and corrects nothing
+    Address,
     /// several lines
     Area,
     /// shown as dots, never kept
@@ -63,8 +65,14 @@ pub struct Sheet {
     pub fields: Vec<Field>,
     pub go: String,
     pub danger: bool,
+    /// a plugin asks for this, not you, since then: only a press on its button is a yes, and not one that was on its way
+    pub theirs: Option<crate::sys::Instant>,
     pub busy: bool,
     pub bad: String,
+    /// what's wrong is in a field here, not the wisp's answer: it goes as soon as it's right
+    pub unfit: bool,
+    /// what it held when the wisp said no: changed since, what it said is over
+    pub tried: Value,
     /// words to copy or read, under the note
     pub code: String,
     pub send: Send,
@@ -77,6 +85,9 @@ pub struct Sheet {
     /// what to do when it's closed without an answer
     pub no: Option<Does>,
 }
+
+/// How long something a plugin asks stands there before a press answers it: longer than between a double click's two.
+const SEEN: std::time::Duration = std::time::Duration::from_millis(700);
 
 type Does = Rc<dyn Fn(&mut App)>;
 type Says = Rc<dyn Fn(&App, &Value) -> String>;
@@ -144,8 +155,11 @@ impl Sheet {
             fields: Vec::new(),
             go: go.to_owned(),
             danger: false,
+            theirs: None,
             busy: false,
             bad: String::new(),
+            unfit: false,
+            tried: Value::Null,
             code: String::new(),
             send: Rc::new(send),
             also: None,
@@ -204,6 +218,18 @@ impl Sheet {
         })
     }
 
+    /// What to say is wrong now.
+    #[must_use]
+    pub fn complaint(&self) -> String {
+        if self.unfit {
+            self.values().err().unwrap_or_default()
+        } else if self.tried.is_null() || self.tried == self.typed() {
+            self.bad.clone()
+        } else {
+            String::new()
+        }
+    }
+
     /// What it says, as a command's arguments. An empty field isn't there; the error names one that has to be.
     pub fn values(&self) -> Result<Value, String> {
         let mut out = json!({});
@@ -213,7 +239,11 @@ impl Sheet {
                 Kind::Switch => json!(f.on),
                 _ if t.is_empty() => {
                     if f.must {
-                        return Err(format!("{} is missing", f.name));
+                        return Err(if f.kind == Kind::Area {
+                            "Write something first".to_owned()
+                        } else {
+                            format!("{} is missing", f.name)
+                        });
                     }
                     continue;
                 }
@@ -223,7 +253,7 @@ impl Sheet {
                     _ => return Err(format!("{} has to be a number", f.name)),
                 },
                 Kind::List => json!(t.lines().map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>()),
-                Kind::Secret | Kind::Line | Kind::Area | Kind::Pick(_) => json!(t),
+                Kind::Secret | Kind::Line | Kind::Address | Kind::Area | Kind::Pick(_) => json!(t),
             };
             put(&mut out, &f.id, v);
         }
@@ -403,6 +433,7 @@ impl App {
             Err(e) => match self.sheet.as_mut().filter(|s| s.busy) {
                 Some(s) => {
                     s.busy = false;
+                    s.tried = s.typed();
                     s.bad = e;
                 }
                 None => self.say(e),
@@ -415,7 +446,8 @@ impl App {
     fn back_to_words(&mut self) {
         if self.panel.file.is_some() {
             self.focus = Some("editor");
-        } else {
+        } else if cfg!(not(phone)) {
+            // a phone's keyboard comes up when the box is touched
             self.popped = true;
         }
     }
@@ -431,6 +463,12 @@ impl App {
             let kept = std::cell::RefCell::new(Some(sheet));
             self.undoable("Closed without saving", move |s| s.sheet = kept.take());
         }
+    }
+
+    /// What it asked is done: nothing typed there is lost.
+    pub fn done_sheet(&mut self) {
+        self.sheet = None;
+        self.back_to_words();
     }
 
     pub fn open_sheet(&mut self, mut s: Sheet, tx: &mut rune::Tx) {
@@ -453,13 +491,15 @@ impl App {
 
     pub fn send_sheet(&mut self) {
         let Some(s) = &mut self.sheet else { return };
-        if s.busy {
+        if s.busy || s.theirs.is_some_and(|t| t.elapsed() < SEEN) {
             return;
         }
         match s.values() {
             Ok(v) => {
                 // what was wrong with the last try is over
                 s.bad.clear();
+                s.unfit = false;
+                s.tried = Value::Null;
                 let send = s.send.clone();
                 send(self, v);
                 // one that asked the wisp waits for its answer; any other is over
@@ -470,7 +510,7 @@ impl App {
                     }
                 }
             }
-            Err(e) => s.bad = e,
+            Err(e) => (s.bad, s.unfit) = (e, true),
         }
     }
 }

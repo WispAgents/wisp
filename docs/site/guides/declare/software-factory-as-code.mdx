@@ -106,7 +106,7 @@ Attach a declared goal when you start any task:
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**New task** → **+** → **Goal…** lists the declared goals by name; pick one, or **New goal…** to write your own.
+In **New task**, type `/goal ` and the declared goals are listed by name; pick one, or write your own.
 </TabItem>
 <TabItem label="Phone app">
 **New task** → **+** → **Goal…**, then a goal by name or **New goal…**.
@@ -151,7 +151,7 @@ triggers:
     factory: default
 ```
 
-Start any task through it with `wisp "…" --factory`, **Factory** in New task's picker, or `wisp_launch`'s `factory`.
+Start any task through it with `wisp "…" --factory`, **Automations** → **Factories** → **Start a task**, or `wisp_launch`'s `factory`.
 More in [Run a task through a software factory](../../run/software-factory/).
 
 ## 6. A nightly workflow
@@ -178,14 +178,14 @@ workflows:
 budget: { stopAt: "75", taskUsd: 10 }   # automations stop at 75% of a usage window; $10 at most per task
 ```
 
-Settings → Agents → Usage also has *Stop a run silent for*, which stops a run that sits with no output.
+Settings → Usage and limits also has *Stop a silent run after*, which stops a run that sits with no output.
 
 ## 8. Check it, then turn it on
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**⌘K** → **Settings** → Advanced → **Setup** → **Import**. Paste a formula and press **See what it changes**: what
-it adds, changes and removes, and the secrets it needs. Then **Apply**. A repo's `.wisp/` folder is read by the CLI
+**Settings** → **Setup file** → **Open a file** or **Paste one**. You see what it adds, changes and removes, and
+the secrets it needs. Then **Use it**. A repo's `.wisp/` folder is read by the CLI
 (CLI tab).
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
@@ -214,11 +214,10 @@ change code: a branch, a pull request, a review.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Each job is a task in the list, with the member's face on it. Click a member in the crew rail on the far left for
-their jobs, or **Org** at the bottom of the rail for who hands work to whom. **⌘K** → **Settings** → Agents →
-**Automations** lists the triggers and when they last ran.
+Each job is a task in the list, with the member's face on it. Open **Crew** in the sidebar and click a member for
+their jobs, or **Who hands work to whom** for the whole crew. **Automations** in the sidebar lists the triggers and when they last ran.
 
-<Shot name="crew-org" alt="The Org page: crew members as cards, with arrows to the members and agents they hand work to" />
+<Shot name="crew-org" alt="The Crew page on Who hands work to whom: an arrow from ada to ines" />
 </TabItem>
 <TabItem label="Phone app">
 Each job is a task in **Tasks**, with the member's face on it. The **Crew** tab lists the members: tap one for their

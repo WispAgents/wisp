@@ -26,7 +26,7 @@ fn line(run: &Value) -> String {
 }
 
 pub fn view(app: &App, l: &Look) -> El {
-    let Some(w) = app.watched() else { return words("none", "It shows nothing now.", theme::ROW, l.t.mut_).px(20.0) };
+    let Some(w) = app.watched() else { return words("none", "It shows nothing now.", theme::row(), l.t.mut_).px(20.0) };
     let closed = w.get("closed").and_then(Value::as_bool) == Some(true);
     let busy = !closed && app.task(app.draft_key()).is_some_and(|t| matches!(s(t, "state"), "running" | "waiting"));
     let said = match s(w, "caption") {
@@ -39,7 +39,7 @@ pub fn view(app: &App, l: &Look) -> El {
     if busy {
         top = top.child(super::ring(13.0, l));
     }
-    top = top.child(text(said.to_owned()).key("said").font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0));
+    top = top.child(text(said.to_owned()).key("said").font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0));
     let url = s(w, "url").to_owned();
     if !url.is_empty() {
         let to = url.clone();
@@ -50,7 +50,7 @@ pub fn view(app: &App, l: &Look) -> El {
         );
     }
     let page = match &app.watch {
-        Some(x) if !x.wrong.is_empty() => col().grow(1.0).w_full().px(20.0).child(words("wrong", x.wrong.clone(), theme::ROW, l.t.mut_)),
+        Some(x) if !x.wrong.is_empty() => col().grow(1.0).w_full().px(20.0).child(words("wrong", x.wrong.clone(), theme::row(), l.t.mut_)),
         Some(crate::watch::Watch { web: Some(web), .. }) => {
             el().key("watch-page").grow(1.0).min_h(0.0).w_full().native_view(&web.slot).on_layout(|s: &mut App, _: [f32; 4]| {
                 if let Some(w) = &s.waker {
@@ -63,7 +63,7 @@ pub fn view(app: &App, l: &Look) -> El {
     let mut c = col().key("watch").grow(1.0).min_h(0.0).w_full().gap(8.0).child(top).child(page);
     if let Some(r) = w.get("run").filter(|r| !s(r, "command").is_empty()) {
         let cmd = line(r);
-        let mut run = col().w_full().px(20.0).py(8.0).gap(4.0).child(text("Run it yourself").font(theme::SMALL).color(l.t.mut_)).child(
+        let mut run = col().w_full().px(20.0).py(8.0).gap(4.0).child(text("Run it yourself").font(theme::small()).color(l.t.mut_)).child(
             row()
                 .w_full()
                 .gap(8.0)
@@ -76,7 +76,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 ),
         );
         if !s(r, "note").is_empty() {
-            run = run.child(words("note", s(r, "note").to_owned(), theme::SMALL, l.t.mut_));
+            run = run.child(words("note", s(r, "note").to_owned(), theme::small(), l.t.mut_));
         }
         c = c.child(run);
     }

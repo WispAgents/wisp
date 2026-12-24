@@ -31,9 +31,9 @@ and an agent field also takes a harness (`codex`) or `auto`.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-In **New task**, press **+** → **Formula or task file…** and pick `review.wisp.yml`. It shows as a **Formula:** chip
-by the prompt; the task you send runs under it (its agents, skills, connectors and goals are that task's), and **✕**
-on the chip takes it off. Pick a task file instead and its prompt, agent and goal fill New task. A name the file gives
+In **New task**, press **+** → **A formula or task file** and pick `review.wisp.yml`. Its name shows
+above the prompt; the task you send runs under it (its agents, skills, connectors and goals are that task's), and **✕**
+beside it takes it off. Pick a task file instead and its prompt, agent and goal fill New task. A name the file gives
 that names nothing is said in a toast, with what there is, and nothing is attached.
 </TabItem>
 <TabItem label="Phone app">
@@ -80,7 +80,7 @@ A file named twice, or the task file itself, is refused too.
 
 ## Checked before anything runs
 
-`wisp validate` (and `wisp apply`, Setup → Import, a grid deploy) checks every name in every kind: a trigger's
+`wisp validate` (and `wisp apply`, Settings → Setup file, a grid deploy) checks every name in every kind: a trigger's
 `task:`, a crew member's `agent:` and who they delegate to, a notification's channel, a connector's agents, a setting
 such as `channels.project`. A loop of delegations (`ada` → `bo` → `ada`) is refused, and so is taking away something
 another thing still names. The [formulas page](../../../concepts/formulas/) has the details.

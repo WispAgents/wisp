@@ -1,5 +1,6 @@
 //! The screens. Each takes the state and returns what to draw; every number is the mock's.
 
+pub mod activity;
 mod adding;
 pub mod agents;
 mod answers;
@@ -9,6 +10,7 @@ mod autopick;
 pub mod autos;
 pub mod blocks;
 pub mod boxes;
+pub mod change;
 pub mod check;
 mod cloud;
 mod computers;
@@ -40,6 +42,7 @@ pub mod picker;
 pub mod pics;
 mod piece;
 mod plugins;
+mod pocket;
 pub mod preview;
 pub mod prompt;
 mod remarks;
@@ -53,6 +56,7 @@ pub mod sender;
 mod settings;
 mod setup;
 mod share;
+pub mod sheet;
 pub mod shell;
 pub mod side;
 mod sides;
@@ -63,6 +67,7 @@ pub mod team;
 mod trace;
 pub mod trees;
 pub mod used;
+pub mod uses;
 pub mod vault;
 pub mod versus;
 pub mod watch;
@@ -87,6 +92,10 @@ pub const COLUMN: f32 = 696.0;
 pub struct Look {
     pub t: Theme,
     pub phone: bool,
+    /// pressed with a finger, as a phone and a tablet are: what you press is big enough, and nothing waits for a pointer
+    pub finger: bool,
+    /// what the look adds to a row's height
+    pub rows: f32,
     pub width: f32,
     /// how wide what you read is
     pub col: f32,
@@ -97,10 +106,54 @@ pub struct Look {
     pub trail: f32,
     pub height: f32,
     pub top: f32,
+    /// a tablet's own clock and battery, over the page's bar
+    pub clock: f32,
     pub bottom: f32,
 }
 
 impl Look {
+    /// How much height the page has: under the clock, over the keyboard.
+    #[must_use]
+    pub fn free(&self) -> f32 {
+        self.height - self.top - if self.phone { self.bottom } else { 0.0 }
+    }
+
+    /// Typing on a phone: there's room for the box and little else, so what isn't about those words waits.
+    #[must_use]
+    pub fn cramped(&self) -> bool {
+        self.finger && self.free() < if self.phone { 420.0 } else { 260.0 }
+    }
+
+    /// How tall something you press is: what the design says under a pointer, enough for a finger on a phone or a tablet.
+    #[must_use]
+    pub fn tall(&self, h: f32) -> f32 {
+        if self.finger { h.max(44.0) } else { h }
+    }
+
+    /// How tall a row of the list is, under a finger or a pointer, as the look has it: never too small to press.
+    #[must_use]
+    pub fn line(&self, finger: f32, pointer: f32) -> f32 {
+        if self.finger { (finger + self.rows).max(44.0) } else { pointer + self.rows }
+    }
+
+    /// How much there is to see of what comes out under a pointer: a finger never points, so all of it.
+    #[must_use]
+    pub fn kept(&self) -> f32 {
+        if self.finger { 1.0 } else { 0.0 }
+    }
+
+    /// The same with the phone on its side: only the box and the words in it fit.
+    #[must_use]
+    pub fn tight(&self) -> bool {
+        self.finger && self.free() < 190.0
+    }
+
+    /// What the system draws over the page's bar: a phone's or a tablet's clock and battery.
+    #[must_use]
+    pub fn over(&self) -> f32 {
+        if self.phone { self.top } else { self.clock }
+    }
+
     /// What a page's bar leaves free at its start when the sidebar is away: the window's buttons and the one that
     /// brings it back.
     #[must_use]
@@ -146,7 +199,6 @@ pub enum Card {
     /// what a task's first request held
     Started,
     /// what a task took
-    Used,
     /// a member's face
     Face,
     /// a project to add
@@ -166,6 +218,7 @@ pub enum Card {
 /// The page you are on.
 fn page(app: &App, l: &Look) -> El {
     match &app.page {
+        _ if !app.loaded && crate::pocket::is() => pocket::view(app, l),
         p if !app.loaded && !matches!(p, Page::Settings(_)) => here::view(app, l),
         Page::New => home::view(app, l),
         Page::Task(id) => task::view(app, id, l),
@@ -182,38 +235,62 @@ fn page(app: &App, l: &Look) -> El {
         Page::Saved(p, id) => saved::report(app, p, id, l),
         Page::Stuff => stuff::view(app, l),
         Page::App(id) => stuff::app(app, id, l),
+        Page::Piece(id) => change::page(app, id, l),
     }
 }
 
+#[allow(clippy::too_many_lines)] // one page after another
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     app.read_clock();
     // a row that left with the focus must not hand it to the prompt box: E, L and N would be typed instead
     cx.no_focus_rescue();
     // a hand over what can be pressed; text and fields bring their own beam
     cx.press_cursor(rune::Cursor::Pointer);
-    cx.zoom(app.drawn_at());
-    let (width, height) = cx.window_size();
-    let phone = width < PHONE;
+    let (whole, height) = cx.window_size();
+    app.room_for((whole, height), cx.system_text_scale());
+    let k = app.drawn_at();
+    cx.zoom(k);
+    // the window is told in points of the larger words, what the phone covers of it isn't
+    let covered = cx.safe_area().map(|x| x / k);
+    let keyboard = cx.keyboard_inset() / k;
+    let phone = whole < PHONE;
     app.narrow.set(phone);
-    let [top, _, bottom, _] = cx.safe_area();
+    // a phone on its side has its camera at the start or the end: nothing goes under it but what fills the screen
+    let [top, end, bottom, start] = covered;
+    let width = whole - start - end;
     let t = app.worn[usize::from(app.dark.unwrap_or_else(|| cx.system_dark()))];
     app.shown_dark(t.dark);
+    theme::shaped(app.shape.letters(), app.shape.corners / 8.0);
     let side = if phone || app.side_shut() { 0.0 } else { side::wide(app) };
     let own = cx.chrome_insets();
     let (lead, trail) = if phone { (0.0, 0.0) } else { (own.leading.max(4.0) + 6.0, own.trailing) };
+    // beside a sidebar the page ends where the keyboard begins; a phone's box stands on it by itself
+    let keys = if phone { 0.0 } else { keyboard };
     let look = Look {
         t,
         phone,
+        finger: phone || crate::sys::finger(),
+        rows: app.shape.rows,
         width,
         col: app.reading(width - side),
         side,
         lead,
         trail,
-        height,
+        height: height - keys,
         top: if phone { top } else { top.max(28.0) },
-        bottom: bottom.max(cx.keyboard_inset()),
+        clock: if phone { 0.0 } else { top },
+        bottom: bottom.max(keyboard),
     };
-    let page = page(app, &look);
+    // a phone's sidebar is away, so the page says it
+    let away = if phone { pocket::away(app, &look) } else { None };
+    let page = match away {
+        Some(a) => col()
+            .w_full()
+            .h_full()
+            .child(a.mt(look.top))
+            .child(col().w_full().grow(1.0).min_h(0.0).child(page(app, &Look { top: 0.0, ..look }))),
+        None => page(app, &look),
+    };
     let mut root = el()
         .w_full()
         .h_full()
@@ -235,15 +312,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .on_paste_content(|s: &mut App, c: &rune::ClipboardContent, _: &mut rune::Tx| {
             s.pasted(c);
         });
+    let mut base = el().ml(start).w(width).h_full();
     if look.side > 0.0 {
-        root = root.child(side::view(app, &look));
+        base = base.child(side::view(app, &look));
     }
-    root = root.child(col().key("page").grow(1.0).min_w(0.0).h_full().child(page));
+    base = base.child(col().key("page").grow(1.0).min_w(0.0).h_full().pb(keys).child(page));
     if !phone {
-        root = root.child(side::fold(&look));
+        base = base.child(side::fold(&look));
     }
     if phone && app.drawer {
-        root = root.child(
+        base = base.child(
             el().key("veil")
                 .absolute(0.0, 0.0)
                 .w_full()
@@ -251,24 +329,34 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .fill(rune::Color::BLACK.alpha(0.45))
                 .on_press(|s: &mut App| s.drawer = false),
         );
-        root = root.child(side::view(app, &look).absolute(0.0, 0.0));
+        base = base.child(side::view(app, &look).absolute(0.0, 0.0));
     }
-    root = root.children(crew::beside(app, &look));
-    root = root.children(flip::view(app, &look));
-    root = root.children(remarks::bar(app, &look));
+    base = base.children(crew::beside(app, &look));
+    base = base.children(app.pocket.open.then(|| pocket::list(app, &look)));
+    base = base.children(remarks::bar(app, &look));
     if app.noting.is_some() {
-        root = root.child(scrim(App::drop_note));
+        base = base.child(scrim(App::drop_note));
     }
-    root = root.children(remarks::writer(app, &look));
+    base = base.children(remarks::writer(app, &look));
     if let Some(p) = app.pop {
-        root = root.child(scrim(App::close_pop)).child(picker::view(app, p, &look));
+        base = base.child(scrim(App::close_pop)).child(picker::view(app, p, &look));
     } else if let Some(x) = &app.suggest {
-        root = root.child(picker::offered(x, &look));
+        base = base.child(picker::offered(x, &look));
     }
-    if let Some(id) = &app.back {
+    if let Some(id) = app.back.as_ref().filter(|_| !look.finger) {
         let bar = phone || app.page != Page::Task(id.clone()) || !works(app, id);
-        root = root.child(scrim(|s: &mut App| s.back = None)).child(back_menu(id, bar, &look));
+        base = base.child(scrim(|s: &mut App| s.back = None)).child(back_menu(id, bar, &look));
     }
+    if look.side > 0.0 && start > 0.0 {
+        root = root.child(el().absolute(0.0, 0.0).w(start).h_full().fill(t.side));
+    }
+    root = root.child(base);
+    // what covers the page covers the whole screen
+    let look = Look { width: whole, height, ..look };
+    if let Some(id) = app.back.as_ref().filter(|_| look.finger) {
+        root = root.children(back_sheet(id, &look));
+    }
+    root = root.children(flip::view(app, &look));
     if app.find.is_some() {
         root = root.child(find::view(app, &look));
     }
@@ -285,6 +373,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if let Some(x) = &app.sheet {
         root = root.child(desk::view(app, x, &look));
     }
+    // only where there's a way back: else Android shows what's behind the app as you swipe
+    if app.goes_back() {
+        root = root.on_back_gesture(|s: &mut App, ev, tx| match ev {
+            rune::BackGestureEvent::Committed => s.step_back(tx),
+            _ => true,
+        });
+    }
     root.children(films::large(app, &look))
         .children(app.zoom.as_ref().map(|k| pics::whole(app, k, &look)))
         .children(lens::offers(app, || cx.caret("editor"), &look))
@@ -292,8 +387,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(system_menu(app, &look))
 }
 
-/// A menu on a system that draws none (Linux), as the system's own would be: the same items, keys and answers.
+/// A menu on a system that draws none: under a finger a sheet, on Linux and in a browser as the system's own would be.
 fn system_menu(app: &App, l: &Look) -> Vec<El> {
+    if l.finger {
+        return sheet::view(app, l).unwrap_or_default();
+    }
     let mut over = Vec::new();
     if let Some(req) = &app.menu {
         rune_kit::Menu::from_popup_menu("menu", req, |s: &mut App, picked, tx: &mut rune::Tx| {
@@ -307,13 +405,15 @@ fn system_menu(app: &App, l: &Look) -> Vec<El> {
 
 /// What the app says over the page: where files held over the window would go, else what just happened.
 fn said(app: &App, l: &Look) -> Option<El> {
+    // under the line that says a computer is away
+    let l = &Look { top: l.top + if l.phone && pocket::away(app, l).is_some() { 48.0 } else { 0.0 }, ..*l };
     if app.dropping == 0 {
         return (!app.toasts.is_empty()).then(|| toasts(&app.toasts, docked(app, l), app.pop.is_some(), l));
     }
     let what = if app.dropping == 1 { "it" } else { "them" };
     let text =
         if app.page == Page::Stuff { format!("Drop {what} to keep in My Stuff") } else { format!("Drop {what} to send with your message") };
-    let held = crate::toasts::Toast { n: 0, text, undo: None, until: std::time::Instant::now() };
+    let held = crate::toasts::Toast { n: 0, text, undo: None, until: crate::sys::Instant::now() };
     Some(toasts(&[held], docked(app, l), false, l))
 }
 
@@ -329,7 +429,6 @@ fn card(app: &App, look: &Look) -> Option<El> {
         Card::Hint => hint::view(app, look),
         Card::Rounds => rounds::view(app, look),
         Card::Started => context::view(app, look),
-        Card::Used => used::view(app, look),
         Card::Reader => stuff::reader(app, look),
         Card::Face => member::make_over(app, look),
         Card::Share => share::view(app, look),
@@ -363,7 +462,15 @@ pub fn scrim(close: impl Fn(&mut App) + 'static) -> El {
 /// A small list over the page.
 #[must_use]
 pub fn menu(key: &str, w: f32, l: &Look) -> El {
-    col().key(key).role("menu").w(w).padding(6.0).radius(12.0).fill(l.t.bg).border(1.0, l.t.line).shadow(12.0, 36.0, l.t.shade)
+    col()
+        .key(key)
+        .role("menu")
+        .w(w)
+        .padding(6.0)
+        .radius(theme::round(12.0))
+        .fill(l.t.bg)
+        .border(1.0, l.t.line)
+        .shadow(12.0, 36.0, l.t.shade)
 }
 
 /// When a task saved for later comes back.
@@ -372,7 +479,7 @@ fn works(app: &App, id: &str) -> bool {
 }
 
 fn back_menu(id: &str, bar: bool, l: &Look) -> El {
-    let mut m = menu("back-menu", 210.0, l).child(text("Bring it back").font(theme::SMALL_B).color(l.t.mut_).px(12.0).py(6.0));
+    let mut m = menu("back-menu", 210.0, l).child(text("Bring it back").font(theme::small_b()).color(l.t.mut_).px(12.0).py(6.0));
     for (i, (b, name)) in crate::clock::BACKS.iter().enumerate() {
         let (id, b) = (id.to_owned(), *b);
         m = m.child(prompt::option(&format!("back-{i}"), name, None, false, l).on_press(move |s: &mut App| s.park(&id, b)));
@@ -387,6 +494,25 @@ fn back_menu(id: &str, bar: bool, l: &Look) -> El {
     }
     // while it works its foot has no such button
     m.anchored("more", rune::Side::Bottom, rune::Align::End, 6.0)
+}
+
+/// The same under a finger: a sheet, as every other menu there.
+fn back_sheet(id: &str, l: &Look) -> Vec<El> {
+    let one = |key: String, name: &str| {
+        sheet::line(&key, l).label(name).child(text(name.to_owned()).font(theme::row()).color(l.t.ink).truncate())
+    };
+    let mut m = col().key("back-menu").w_full().px(8.0).py(8.0).shrink().min_h(0.0).scroll(rune::ScrollSpec::default());
+    m = m.child(text("Bring it back").font(theme::small_b()).color(l.t.mut_).px(12.0).py(8.0));
+    for (i, (b, name)) in crate::clock::BACKS.iter().enumerate() {
+        let (id, b) = (id.to_owned(), *b);
+        m = m.child(one(format!("back-{i}"), name).on_press(move |s: &mut App| s.park(&id, b)));
+    }
+    let own = id.to_owned();
+    m = m.child(one("back-at".to_owned(), "Another time…").on_press(move |s: &mut App, tx: &mut rune::Tx| {
+        s.back = None;
+        s.park_at(&own, tx);
+    }));
+    sheet::around("back-sheet", m, |s, _| s.back = None, l)
 }
 
 /// The open task's prompt box is on the screen, with what stands over it: that can be a line or six.
@@ -422,13 +548,13 @@ fn toast_view(toast: &crate::toasts::Toast, l: &Look) -> El {
         .px(16.0)
         .py(12.0)
         .min_h(40.0)
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .max_w((l.width - l.side - 32.0).min(l.col))
         .fill(l.t.ink)
         .shadow(6.0, 24.0, l.t.shade)
-        .child(text(toast.text.clone()).font(theme::ROW).color(l.t.bg).wrap().max_lines(4).shrink().min_w(0.0));
+        .child(text(toast.text.clone()).font(theme::row()).color(l.t.bg).wrap().max_lines(4).shrink().min_w(0.0));
     if toast.undo.is_some() {
-        r = r.child(text("Undo").key("undo").role("button").font(theme::ROW_B).color(l.t.bg).on_press(move |s: &mut App| s.undo_one(n)));
+        r = r.child(text("Undo").key("undo").role("button").font(theme::row_b()).color(l.t.bg).on_press(move |s: &mut App| s.undo_one(n)));
     }
     r.motion(Spring::new(0.25, 0.0))
 }
@@ -441,14 +567,14 @@ pub fn ic(i: &'static Icon, size: f32, c: rune::Color) -> El {
 /// A square button that is only an icon; `label` is what a screen reader says.
 #[must_use]
 pub fn icon_button(key: &str, i: &'static Icon, label: &str, l: &Look) -> El {
-    let side = if l.phone { 44.0 } else { 32.0 };
+    let side = if l.finger { 44.0 } else { 32.0 };
     el().key(key)
         .role("button")
         .label(label)
         .focusable(true)
         .size(side, side)
         .center()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.hov)
         .child(ic(i, 16.0, l.t.mut_))
 }
@@ -457,31 +583,37 @@ pub fn icon_button(key: &str, i: &'static Icon, label: &str, l: &Look) -> El {
 #[must_use]
 pub fn button(key: &str, label: &str, main: bool, l: &Look) -> El {
     let fg = if main { l.t.on_main } else { l.t.ink };
-    pressable(key, label, main, l).child(text(label.to_owned()).font(theme::ROW_B).color(fg))
+    pressable(key, label, main, l).child(text(label.to_owned()).font(theme::row_b()).color(fg))
+}
+
+/// One of several answers to pick: its words can be a sentence, so it grows with them and never leaves the page.
+#[must_use]
+pub fn choice(key: &str, label: &str, main: bool, l: &Look) -> El {
+    let fg = if main { l.t.on_main } else { l.t.ink };
+    let tall = if l.finger { 44.0 } else { 32.0 };
+    shape(key, label, main, l)
+        .min_h(tall)
+        .max_w_full()
+        .py(if l.finger { 12.0 } else { 4.0 })
+        .child(text(label.to_owned()).font(theme::row_b()).color(fg).wrap_anywhere().shrink().min_w(0.0))
 }
 
 /// A button's shape, for one that holds more than its word.
 #[must_use]
 pub fn pressable(key: &str, label: &str, main: bool, l: &Look) -> El {
+    shape(key, label, main, l).h(if l.finger { 44.0 } else { 32.0 })
+}
+
+fn shape(key: &str, label: &str, main: bool, l: &Look) -> El {
     let bg = if main { l.t.main } else { l.t.up };
-    let b = row()
-        .key(key)
-        .role("button")
-        .label(label)
-        .focusable(true)
-        .h(if l.phone { 44.0 } else { 32.0 })
-        .px(12.0)
-        .gap(8.0)
-        .center()
-        .radius(8.0)
-        .fill(bg);
+    let b = row().key(key).role("button").label(label).focusable(true).px(12.0).gap(8.0).center().radius(theme::round(8.0)).fill(bg);
     if main { b } else { b.hover_fill(l.t.hov) }
 }
 
 #[must_use]
 pub fn key_hint(k: &str, l: &Look) -> El {
     // for the eyes: read aloud, a letter after each name says nothing
-    text(k.to_owned()).font(theme::SMALL).color(l.t.mut_).a11y_hidden()
+    text(k.to_owned()).font(theme::small()).color(l.t.mut_).a11y_hidden()
 }
 
 /// What a task's mark says, for who can't see it: the same choices as `dot`.
@@ -592,7 +724,7 @@ pub fn ago(at: i64) -> String {
 
 #[must_use]
 pub fn when(t: &Value, l: &Look) -> El {
-    text(ago(updated(t))).font(theme::SMALL.features("'tnum' 1")).color(l.t.mut_)
+    text(ago(updated(t))).font(theme::small().features("'tnum' 1")).color(l.t.mut_)
 }
 
 #[must_use]
@@ -629,6 +761,16 @@ pub fn column(key: &str, inner: El, l: &Look) -> El {
 /// The bar over a page: on phones the way to the list, then the title and its actions.
 #[must_use]
 pub fn header(title: Option<&str>, under: Option<String>, actions: Vec<El>, l: &Look) -> El {
+    let under = under.map(|u| (u.chars().count(), text(u).font(theme::small()).color(l.t.mut_).truncate())).into_iter().collect();
+    header_by(title, None, under, actions, l)
+}
+
+/// The same, with who did it after the title, and more than words beside it: each part with how many letters it has, the
+/// first ones first when there isn't room for all.
+pub fn header_by(title: Option<&str>, who: Option<El>, under: Vec<(usize, El)>, actions: Vec<El>, l: &Look) -> El {
+    if l.tight() {
+        return el().key("header").w_full().h(l.over());
+    }
     let mut r = row()
         .key("header")
         .window_drag()
@@ -637,20 +779,27 @@ pub fn header(title: Option<&str>, under: Option<String>, actions: Vec<El>, l: &
         .gap(8.0)
         .pl(if l.phone { 8.0 } else { l.inset().max(24.0) })
         .pr(if l.phone { 8.0 } else { 24.0 + l.trail })
-        .pt(if l.phone { l.top } else { 0.0 })
-        .min_h(if l.phone { BAR + l.top } else { BAR });
+        .pt(l.over())
+        .min_h(BAR + l.over());
     if l.phone {
         r = r.child(icon_button("nav", &icons::MENU, "Tasks", l).on_press(|s: &mut App| s.drawer = true));
     }
-    r = r.child(text(title.unwrap_or_default().to_owned()).font(theme::HEAD).color(l.t.ink).shrink().truncate());
+    r = r.child(text(title.unwrap_or_default().to_owned()).font(theme::head()).color(l.t.ink).shrink().truncate()).children(who);
     // the title is the last to give way
     // a letter or two of it says nothing
     #[allow(clippy::cast_precision_loss)] // letters in a line
-    let long = |x: &str, w: f32| x.chars().count() as f32 * w;
-    let left = l.width - l.side - 260.0 - long(title.unwrap_or_default(), 8.4);
-    if let Some(u) = under.filter(|u| !l.phone && left > long(u, 6.6).min(90.0)) {
-        r = r.child(text(u).font(theme::SMALL).color(l.t.mut_).pl(4.0).shrink_by(400.0).min_w(0.0).truncate());
+    let long = |n: usize, w: f32| n as f32 * w;
+    let mut left = l.width - l.side - if l.finger { 360.0 } else { 260.0 } - long(title.unwrap_or_default().chars().count(), 8.4);
+    let mut beside = row().gap(12.0).pl(4.0).center_y().shrink_by(400.0).min_w(0.0);
+    for (i, (n, part)) in under.into_iter().enumerate() {
+        if l.phone || left <= long(n, 6.6).min(90.0) {
+            break;
+        }
+        left -= long(n, 6.6) + 32.0;
+        // the first is the last to give way
+        beside = beside.child(part.shrink_by(if i == 0 { 1.0 } else { 100.0 }).min_w(0.0));
     }
+    r = r.child(beside);
     r = r.child(el().grow(1.0));
     r.children(actions)
 }
@@ -661,5 +810,5 @@ pub fn reads(key: &'static str, body: impl Into<String>, style: TextStyle, c: ru
 }
 
 pub fn words(key: &'static str, body: impl Into<String>, style: TextStyle, c: rune::Color) -> El {
-    text(body.into()).key(key).font(style).color(c).wrap().w_full()
+    text(body.into()).key(key).font(style).color(c).wrap_anywhere().w_full()
 }

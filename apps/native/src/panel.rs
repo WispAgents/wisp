@@ -15,6 +15,8 @@ use crate::state::App;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
+    /// the task at a glance, in a slim list
+    Activity,
     Review,
     Preview,
     Shell,
@@ -22,6 +24,8 @@ pub enum Tab {
     Side,
     /// what it keeps in mind, and how long the conversation has got
     Notes,
+    /// what it takes of its context and its computer
+    Uses,
     /// what its agent shows while it works
     Watch,
     /// an app of My Stuff pinned beside every task
@@ -162,7 +166,7 @@ fn hunks(d: &FileDiff) -> Vec<Hunk> {
             from,
             to,
             key: wisp_git_core::hunks::hunk_key(rows),
-            line: at.and_then(|r| if r.op == '-' { r.a } else { r.b }).unwrap_or(1),
+            line: at.and_then(|r| if r.op == '-' { r.a } else { r.b }).filter(|n| !unnumbered(i64::from(*n))).unwrap_or(1),
             staged: st.map_or(d.staged == Some(true), |h| h.staged),
             unstaged: st.map_or(d.unstaged == Some(true), |h| h.unstaged),
         });
@@ -226,6 +230,14 @@ impl File {
             String::new()
         }
     }
+}
+
+/// From here on a line's number is ours, not the file's: edits seen as they were made don't say where they are.
+pub const UNNUMBERED: u32 = 1 << 30;
+
+#[must_use]
+pub fn unnumbered(line: i64) -> bool {
+    line >= i64::from(UNNUMBERED)
 }
 
 /// The line a row is, as comments name it: old lines by their old number.
@@ -439,6 +451,15 @@ impl App {
             self.end_design();
         }
         self.panel.tab = tab;
+        // on a phone it covers the task: a page running in an answer would go on drawing with nobody to see it
+        if tab.is_some() && self.narrow.get() {
+            self.covers.end();
+            self.end_mini();
+        }
+        // what you type next is for the terminal you opened
+        if tab == Some(Tab::Shell) {
+            self.focus = Some("screen");
+        }
         if tab.is_none() {
             self.panel.wide = false;
         }
@@ -449,7 +470,7 @@ impl App {
 
     /// The button in the header, and `]`: open where there's something to see, or put it away.
     pub fn toggle_panel(&mut self) {
-        self.show(if self.panel.tab.is_some() { None } else { Some(Tab::Review) });
+        self.show(if self.panel.tab.is_some_and(|t| t != Tab::Activity) { None } else { Some(Tab::Review) });
     }
 
     /// Asks again when what it shows has moved since; called after every batch of news.
@@ -468,7 +489,7 @@ impl App {
                     self.read_preview(&id);
                 }
             }
-            Tab::Shell | Tab::Side | Tab::Notes | Tab::Watch | Tab::App => {}
+            Tab::Activity | Tab::Shell | Tab::Side | Tab::Notes | Tab::Uses | Tab::Watch | Tab::App => {}
             Tab::Review => {
                 let ship = t.get("toShip").cloned().unwrap_or(Value::Null);
                 let files = json!(["c", get("changed"), get("state"), get("turnCount"), ship, self.panel.pr]);
@@ -543,6 +564,10 @@ impl App {
         }
         for f in &mut out {
             f.hunks = hunks(&f.d);
+            // which line of the file each is isn't known: a number of its own holds what's said on it
+            for (r, n) in f.d.rows.iter_mut().filter(|r| r.text.is_some()).zip(UNNUMBERED..) {
+                (r.a, r.b) = (Some(n), Some(n));
+            }
         }
         out
     }
@@ -1170,6 +1195,8 @@ pub struct Item {
     /// 0 for a run
     pub number: i64,
     pub stand: Stand,
+    /// a pull request's own name
+    pub title: String,
     pub words: String,
     pub url: String,
     pub keep: Keep,
@@ -1190,7 +1217,7 @@ pub fn pr_item(p: &Value) -> Item {
         _ if s(p, "review") == "REVIEW_REQUIRED" => (Stand::Open, "Waiting for a review".to_owned()),
         _ => (Stand::Ready, "Ready to merge".to_owned()),
     };
-    Item { number: n(p, "number"), stand, words, url: s(p, "url").to_owned(), keep: Keep::Off }
+    Item { number: n(p, "number"), stand, title: s(p, "title").trim().to_owned(), words, url: s(p, "url").to_owned(), keep: Keep::Off }
 }
 
 #[must_use]
@@ -1198,10 +1225,31 @@ pub fn run_item(u: &Value) -> Item {
     let name = if s(u, "workflow").is_empty() { "Run" } else { s(u, "workflow").rsplit('/').next().unwrap_or("Run") };
     let (stand, words) = match (s(u, "status"), s(u, "conclusion")) {
         ("completed", "success") => (Stand::Ran, format!("{name} finished")),
+        ("completed", "cancelled" | "skipped") => (Stand::Closed, format!("{name} was cancelled")),
         ("completed", _) => (Stand::Failed, format!("{name} failed")),
         _ => (Stand::Running, format!("{name} is running")),
     };
-    Item { number: 0, stand, words, url: s(u, "url").to_owned(), keep: Keep::Off }
+    Item { number: 0, stand, title: String::new(), words, url: s(u, "url").to_owned(), keep: Keep::Off }
+}
+
+/// The task's runs as they stand: of one workflow on one repository the last alone, since a release that failed and then
+/// went through didn't fail.
+#[must_use]
+pub fn runs_now(t: &Value) -> Vec<&Value> {
+    let all: Vec<&Value> = list(t, "runs").collect();
+    let same = |a: &Value, b: &Value| s(a, "repo") == s(b, "repo") && s(a, "workflow") == s(b, "workflow");
+    let newer = |i: usize, a: &Value| {
+        all.iter()
+            .enumerate()
+            .any(|(j, b)| same(a, b) && (s(b, "createdAt"), j) > (s(a, "createdAt"), i) && s(b, "conclusion") != "cancelled")
+    };
+    all.iter().enumerate().filter(|(i, a)| !newer(*i, a)).map(|(_, a)| *a).collect()
+}
+
+/// Still worth a word over the prompt box: not merged, closed or gone through.
+#[must_use]
+pub fn live(i: &Item) -> bool {
+    !matches!(i.stand, Stand::Ran | Stand::Merged | Stand::Closed)
 }
 
 /// The task's pull requests and runs, the one most worth knowing first.
@@ -1215,7 +1263,7 @@ pub fn ship_items(t: &Value) -> Vec<Item> {
             out.push(i);
         }
     }
-    out.extend(list("runs").map(run_item));
+    out.extend(runs_now(t).into_iter().map(run_item));
     out.sort_by_key(|i| i.stand);
     out
 }
@@ -1254,6 +1302,14 @@ mod tests {
     }
 
     #[test]
+    fn a_pull_request_keeps_its_name_and_a_run_is_named_by_its_words() {
+        let p = super::pr_item(&json!({ "number": 7, "state": "MERGED", "title": " Limit the API " }));
+        assert_eq!((p.title.as_str(), p.words.as_str()), ("Limit the API", "Merged"));
+        let r = super::run_item(&json!({ "workflow": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success" }));
+        assert_eq!((r.title.as_str(), r.words.as_str()), ("", "ci.yml finished"));
+    }
+
+    #[test]
     fn what_most_needs_knowing_comes_first_and_each_pull_request_once() {
         let t = json!({ "pr": pr(1, "MERGED", 3, 0, 0), "prs": [{ "repo": "a", "pr": pr(1, "MERGED", 3, 0, 0) }, { "repo": "b", "pr": pr(2, "OPEN", 5, 0, 3) }],
             "runs": [{ "workflow": "Deploy", "status": "completed", "conclusion": "failure", "url": "r" }] });
@@ -1262,6 +1318,15 @@ mod tests {
             got.iter().map(|i| i.words.as_str()).collect::<Vec<_>>(),
             ["Deploy failed", "Checks are running, 5 of 8 passed", "Merged"]
         );
+    }
+
+    #[test]
+    fn a_run_that_went_through_later_did_not_fail() {
+        let run = |w: &str, at: &str, how: &str| json!({ "repo": "a", "workflow": w, "status": "completed", "conclusion": how, "createdAt": at, "url": at });
+        let t = json!({ "runs": [run("release", "1", "failure"), run("release", "2", "cancelled"), run("release", "3", "success"), run("main", "1", "failure")] });
+        assert_eq!(ship_items(&t).iter().map(|i| i.words.as_str()).collect::<Vec<_>>(), ["main failed", "release finished"]);
+        let t = json!({ "runs": [run("release", "1", "failure"), run("release", "2", "cancelled")] });
+        assert_eq!(ship_items(&t)[0].words, "release failed", "one that was cancelled says nothing about it");
     }
 
     #[test]

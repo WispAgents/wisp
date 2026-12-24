@@ -139,7 +139,7 @@ pub fn view(app: &App, l: &Look) -> El {
         line(c)
     };
     if total > 0 {
-        body = body.child(words("total", format!("{of}."), theme::BODY, l.t.ink).mb(8.0));
+        body = body.child(words("total", format!("{of}."), theme::body(), l.t.ink).mb(8.0));
     }
     let one = |k: String, a: String, b: String, z: String| {
         row()
@@ -148,9 +148,9 @@ pub fn view(app: &App, l: &Look) -> El {
             .min_h(28.0)
             .gap(12.0)
             .center_y()
-            .child(text(a).font(theme::ROW).color(l.t.ink).shrink().min_w(0.0).max_lines(6).wrap())
-            .child(text(b).font(theme::SMALL).color(l.t.mut_).grow(1.0).nowrap())
-            .child(text(z).font(theme::ROW).color(l.t.mut_).nowrap())
+            .child(text(a).font(theme::row()).color(l.t.ink).shrink().min_w(0.0).max_lines(6).wrap())
+            .child(text(b).font(theme::small()).color(l.t.mut_).grow(1.0).nowrap())
+            .child(text(z).font(theme::row()).color(l.t.mut_).nowrap())
     };
     body = body.children(
         list(c, "categories")
@@ -158,13 +158,13 @@ pub fn view(app: &App, l: &Look) -> El {
             .map(|x| one(s(x, "id").to_owned(), category(x), String::new(), short(n(x, "tokens")))),
     );
     for (name, rows) in sections(c, &cwd) {
-        body = body.child(text(name).key(name).font(theme::SMALL_B).color(l.t.mut_).mt(16.0).mb(2.0));
+        body = body.child(text(name).key(name).font(theme::small_b()).color(l.t.mut_).mt(16.0).mb(2.0));
         body = body.children(rows.into_iter().enumerate().map(|(i, (a, b, z))| one(format!("{name}-{i}"), a, b, z)));
     }
     let later = n(c, "deferred");
     if later > 0 {
         let say = format!("{} more tokens of tools weren't sent: it looks for them when it needs one.", short(later));
-        body = body.child(words("later", say, theme::SMALL, l.t.mut_).mt(16.0));
+        body = body.child(words("later", say, theme::small(), l.t.mut_).mt(16.0));
     }
     let all = whole(c, &cwd);
     body = body.child(row().w_full().mt(12.0).child(act("copy", "Copy it all", l).ml(-8.0).on_press(

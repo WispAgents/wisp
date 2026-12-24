@@ -30,7 +30,7 @@ pub fn view(app: &App, l: &Look) -> Option<El> {
         .center_y()
         .child(ic(&icons::SEARCH, 16.0, l.t.mut_))
         .child(
-            text_input(&x.q, theme::ROW)
+            text_input(&x.q, theme::row())
                 .key("seek-in")
                 .label("Find in this task")
                 .placeholder("Find in this task", l.t.mut_)
@@ -41,7 +41,7 @@ pub fn view(app: &App, l: &Look) -> Option<El> {
                 .on_edit_opt(|s: &mut App| s.seek.as_mut().map(|x| &mut x.q))
                 .on_input_change(|s: &mut App, tx: &mut rune::Tx| s.seek_typed(tx)),
         )
-        .child(text(count).font(theme::SMALL).color(l.t.mut_).nowrap().mr(6.0))
+        .child(text(count).font(theme::small()).color(l.t.mut_).nowrap().mr(6.0))
         .child(step("seek-up", &icons::UP, "The one before", true))
         .child(step("seek-down", &icons::DOWN, "The one after", false))
         .child(icon_button("seek-end", &icons::X, "Close", l).help("Close").on_press(App::end_seek));

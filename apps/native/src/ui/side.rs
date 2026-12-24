@@ -18,17 +18,17 @@ fn place(key: &str, i: &'static Icon, label: &str, on: bool, tail: Option<El>, l
         .label(label)
         .focusable(true)
         .w_full()
-        .h(if l.phone { 44.0 } else { 32.0 })
+        .h(l.line(44.0, 32.0))
         .px(12.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.hov);
     // where you are is a step over what's only pointed at
     if on {
         r = r.fill(l.t.line).hover_fill(l.t.line);
     }
-    r = r.child(ic(i, 16.0, l.t.mut_)).child(text(label.to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate());
+    r = r.child(ic(i, 16.0, l.t.mut_)).child(text(label.to_owned()).font(theme::row()).color(l.t.ink).grow(1.0).truncate());
     match tail {
         Some(x) => r.child(x),
         None => r,
@@ -51,16 +51,26 @@ fn lost(app: &App, l: &Look) -> Option<El> {
             .gap(8.0)
             .center_y()
             .child(super::ring(12.0, l))
-            .child(text(say).font(theme::SMALL).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
+            .child(text(say).font(theme::small()).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
     })
+}
+
+/// The apps of My Stuff you keep in the sidebar.
+fn kept(app: &App, l: &Look) -> Vec<El> {
+    let one = |it: &serde_json::Value| {
+        let id = s(it, "id").to_owned();
+        let on = app.page == Page::App(id.clone());
+        place(&format!("go-app-{id}"), &icons::APP, s(it, "title"), on, None, l).on_press(move |s: &mut App| s.go(Page::App(id.clone())))
+    };
+    app.pinned("home").into_iter().map(one).collect()
 }
 
 pub fn view(app: &App, l: &Look) -> El {
     let need = super::home::needs(app).len();
-    let count = (need > 0).then(|| text(need.to_string()).font(theme::SMALL_B).color(l.t.ask));
-    let hint = row().gap(8.0).center_y().children(count).children((!l.phone).then(|| key_hint(crate::keys::NEW, l)));
+    let count = (need > 0).then(|| text(need.to_string()).font(theme::small_b()).color(l.t.ask));
+    let hint = row().gap(8.0).center_y().children(count).children((!l.finger).then(|| key_hint(crate::keys::NEW, l)));
     let later = super::lists::for_later(app).len();
-    let row_h = if l.phone { 46.0 } else { TASK_H };
+    let row_h = l.line(46.0, TASK_H);
     let mut top = col()
         .key("places")
         .w_full()
@@ -74,36 +84,51 @@ pub fn view(app: &App, l: &Look) -> El {
                 }),
         )
         .child(
-            place("go-find", &icons::SEARCH, "Search", app.find.is_some(), (!l.phone).then(|| key_hint(crate::keys::SEARCH, l)), l)
+            place("go-find", &icons::SEARCH, "Search", app.find.is_some(), (!l.finger).then(|| key_hint(crate::keys::SEARCH, l)), l)
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_find(tx)),
-        )
-        .child(
-            place("go-crew", &icons::CREW, "Crew", matches!(app.page, Page::Crew | Page::Member(_)), faces(app, l), l)
-                .on_press(|s: &mut App| s.go(Page::Crew)),
-        )
-        .child(
-            place("go-scheduled", &icons::BOLT, "Automations", app.page == Page::Scheduled, None, l)
-                .on_press(|s: &mut App| s.go(Page::Scheduled)),
         );
-    top =
-        top.child(place("go-stuff", &icons::STUFF, "My Stuff", app.page == Page::Stuff, None, l).on_press(|s: &mut App| s.go(Page::Stuff)));
-    for it in app.pinned("home") {
-        let id = s(it, "id").to_owned();
-        let on = app.page == Page::App(id.clone());
-        top = top.child(
-            place(&format!("go-app-{id}"), &icons::APP, s(it, "title"), on, None, l)
-                .on_press(move |s: &mut App| s.go(Page::App(id.clone()))),
-        );
+    for at in crate::change::placed(&["crew", "automations", "stuff", "later"], &app.shape.hide, &app.shape.order) {
+        top = match at {
+            "crew" => top.child(
+                place("go-crew", &icons::CREW, "Crew", matches!(app.page, Page::Crew | Page::Member(_)), faces(app, l), l)
+                    .on_press(|s: &mut App| s.go(Page::Crew)),
+            ),
+            "automations" => top.child(
+                place("go-scheduled", &icons::BOLT, "Automations", app.page == Page::Scheduled, None, l)
+                    .on_press(|s: &mut App| s.go(Page::Scheduled)),
+            ),
+            "stuff" => top
+                .child(
+                    place("go-stuff", &icons::STUFF, "My Stuff", app.page == Page::Stuff, None, l)
+                        .on_press(|s: &mut App| s.go(Page::Stuff)),
+                )
+                .children(kept(app, l)),
+            _ if later > 0 => {
+                let many = text(later.to_string()).font(theme::small()).color(l.t.mut_);
+                top.child(
+                    place("go-later", &icons::LATER, "For later", app.page == Page::Later, Some(many), l)
+                        .label(format!("For later, {later}"))
+                        .on_press(|s: &mut App| s.go(Page::Later)),
+                )
+            }
+            _ => top,
+        };
     }
-    if later > 0 {
-        let many = text(later.to_string()).font(theme::SMALL).color(l.t.mut_);
-        top = top.child(
-            place("go-later", &icons::LATER, "For later", app.page == Page::Later, Some(many), l)
-                .label(format!("For later, {later}"))
-                .on_press(|s: &mut App| s.go(Page::Later)),
-        );
-    }
-    let list = col().key("tasks").grow(1.0).min_h(0.0).w_full().mt(8.0).scroll(rune::ScrollSpec::default()).child(
+    top = top.children(app.pieces_in("shell.side").map(|u| {
+        let id = s(u, "id").to_owned();
+        let on = app.page == Page::Piece(id.clone());
+        place(&format!("go-piece-{id}"), &icons::PIECE, s(u, "title"), on, None, l)
+            .on_press(move |s: &mut App| s.go(Page::Piece(id.clone())))
+    }));
+    // a phone on its side is too low for all of this over a list: it scrolls with it
+    let low = l.finger && l.height < 520.0;
+    let mut over = Some(col().w_full().child(top).children(super::boxes::lines(app, row_h, l)).children(only(app, row_h, l)));
+    let first = if low { over.take() } else { None };
+    let list = col().key("tasks").grow(1.0).min_h(0.0).w_full().mt(8.0).scroll(rune::ScrollSpec::default());
+    // it opens at the top, not at the tasks that came first: what you see is held in place only once you've scrolled
+    let list = if low || !app.nav.down { list.no_scroll_anchor() } else { list };
+    let list = list.on_scroll_offset_state(|s: &mut App, at, _| s.nav.down = at.offset[1] > 1.0);
+    let list = list.children(first).child(
         col()
             .w_full()
             .growth(rune::GrowthSpec::default())
@@ -123,11 +148,10 @@ pub fn view(app: &App, l: &Look) -> El {
         .h_full()
         .fill(l.t.side)
         .px(8.0)
-        .pt(if l.phone { l.top + 12.0 } else { super::BAR })
+        .pt(if l.phone { l.top + 12.0 } else { super::BAR + l.clock })
         .pb(8.0 + if l.phone { l.bottom } else { 0.0 })
-        .child(top)
-        .children(super::boxes::lines(app, row_h, l))
-        .children(only(app, row_h, l))
+        .children((!l.phone).then(|| el().key("side-bar").window_drag().absolute(0.0, 0.0).w_full().h(super::BAR + l.clock)))
+        .children(over)
         .child(list)
         .children(lost(app, l))
         .children(newer(app, row_h, l))
@@ -143,16 +167,16 @@ fn newer(app: &App, row_h: f32, l: &Look) -> Option<El> {
         return None;
     }
     let says = if on { "Updating wisp".to_owned() } else { format!("Update to {}", s(u, "latest")) };
-    let r = row().key("newer").w_full().mt(6.0).h(row_h).px(12.0).gap(8.0).center_y().radius(8.0);
+    let r = row().key("newer").w_full().mt(6.0).h(row_h).px(12.0).gap(8.0).center_y().radius(theme::round(8.0));
     Some(if on {
-        r.child(el().size(16.0, 16.0).center().child(super::ring(12.0, l))).child(text(says).font(theme::ROW).color(l.t.mut_).truncate())
+        r.child(el().size(16.0, 16.0).center().child(super::ring(12.0, l))).child(text(says).font(theme::row()).color(l.t.mut_).truncate())
     } else {
         r.role("button")
             .label(says.clone())
             .focusable(true)
             .hover_fill(l.t.hov)
             .child(ic(&icons::DOWN, 16.0, l.t.run))
-            .child(text(says).font(theme::ROW).color(l.t.ink).truncate())
+            .child(text(says).font(theme::row()).color(l.t.ink).truncate())
             .on_press(App::update)
     })
 }
@@ -169,16 +193,23 @@ fn foot(app: &App, row_h: f32, l: &Look) -> El {
             .px(12.0)
             .gap(8.0)
             .center_y()
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .hover_fill(l.t.hov)
             .child(ic(i, 16.0, l.t.mut_))
-            .child(text(name).font(theme::ROW).color(l.t.mut_).truncate().min_w(0.0).shrink())
+            .child(text(name).font(theme::row()).color(l.t.mut_).truncate().min_w(0.0).shrink())
     };
     let v = app.got("grid");
-    let who = if v.get("signedIn") == Some(&serde_json::Value::Bool(true)) { wisp_view::model::s(v, "handle") } else { "" };
+    let who = if v.get("signedIn") == Some(&serde_json::Value::Bool(true)) {
+        wisp_view::model::s(v, "handle")
+    } else {
+        app.on_cloud().map_or("", |g| g.1)
+    };
     let who = if who.is_empty() { "Sign in".to_owned() } else { who.to_owned() };
     let settled = said("go-settled", &icons::SETTLED, "Settled".to_owned());
-    let you = said("go-account", &icons::PERSON, who).grow(1.0).min_w(0.0);
+    // a phone is on one of several computers: which, and the way to another
+    let on = crate::pocket::is();
+    let you =
+        if on { said("go-pocket", &icons::PC, app.home_name()) } else { said("go-account", &icons::PERSON, who) }.grow(1.0).min_w(0.0);
     col()
         .w_full()
         .pt(8.0)
@@ -194,7 +225,7 @@ fn foot(app: &App, row_h: f32, l: &Look) -> El {
                 // their marks end where the keys and times above them do
                 .pr(4.0)
                 .center_y()
-                .child(you.on_press(|s: &mut App, tx: &mut rune::Tx| s.grid_menu(tx)))
+                .child(you.on_press(move |s: &mut App, tx: &mut rune::Tx| if on { s.show_pocket(true) } else { s.grid_menu(tx) }))
                 .child(
                     icon_button("go-settings", &icons::GEAR, "Settings", l)
                         .fill(if matches!(app.page, Page::Settings(_)) { l.t.line } else { rune::Color::TRANSPARENT })
@@ -222,7 +253,10 @@ pub fn wide(app: &App) -> f32 {
 pub fn fold(l: &Look) -> El {
     let x = if l.side > 0.0 { l.side - 44.0 } else { l.lead };
     let name = if l.side > 0.0 { "Hide the sidebar" } else { "Show the sidebar" };
-    icon_button("fold", &icons::NAV, name, l).help(format!("{name} ([)")).absolute(x, (super::BAR - 32.0) / 2.0).on_press(App::toggle_side)
+    icon_button("fold", &icons::NAV, name, l)
+        .help(format!("{name} ([)"))
+        .absolute(x, l.clock + (super::BAR - if l.finger { 44.0 } else { 32.0 }) / 2.0)
+        .on_press(App::toggle_side)
 }
 
 /// The sidebar's edge, to drag.
@@ -255,14 +289,14 @@ fn faces(app: &App, l: &Look) -> Option<El> {
         let id = s(m, "id").to_owned();
         let on = app.nav.only.as_deref() == Some(&id);
         let quiet = *d >= crate::crew::Doing::Free && !on;
-        let f = el().key(format!("face-{id}")).size(24.0, 24.0).radius(8.0).center().child(super::crew::face(m, 16.0));
+        let f = el().key(format!("face-{id}")).size(24.0, 24.0).radius(theme::round(8.0)).center().child(super::crew::face(m, 16.0));
         let f = if on { f.fill(l.t.line) } else { f.opacity(if quiet { 0.55 } else { 1.0 }) };
         if l.phone {
             return f;
         }
         f.on_hover_change(move |s: &mut App, inside: bool, _: &mut rune::Tx| s.point_at(inside.then_some(id.as_str())))
     };
-    let more = (more > 0).then(|| text(format!("+{more}")).font(theme::SMALL).color(l.t.mut_).nowrap().pl(4.0));
+    let more = (more > 0).then(|| text(format!("+{more}")).font(theme::small()).color(l.t.mut_).nowrap().pl(4.0));
     Some(row().gap(2.0).center_y().children(app.faces(fit).iter().map(one)).children(more))
 }
 
@@ -282,17 +316,17 @@ fn only(app: &App, row_h: f32, l: &Look) -> Option<El> {
         .px(12.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .fill(l.t.up)
         .hover_fill(l.t.hov)
         .child(super::crew::face(m, 16.0))
-        .child(text(format!("Only {} tasks", crate::crew::whose(name))).font(theme::ROW).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
+        .child(text(format!("Only {} tasks", crate::crew::whose(name))).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
         .child(ic(&icons::X, 14.0, l.t.mut_))
         .on_press({
             let id = id.to_owned();
             move |s: &mut App| s.only_member(&id)
         });
-    let none = app.side.is_empty().then(|| text(format!("No tasks for {name} yet")).font(theme::ROW).color(l.t.mut_).px(12.0).pt(12.0));
+    let none = app.side.is_empty().then(|| text(format!("No tasks for {name} yet")).font(theme::row()).color(l.t.mut_).px(12.0).pt(12.0));
     Some(col().w_full().shrink_by(0.0).child(bar).children(none))
 }
 
@@ -329,10 +363,10 @@ fn moves_project(app: &App, id: &str, h: f32, r: El, l: &Look) -> El {
                 .h(28.0)
                 .px(12.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .fill(bg)
                 .border(1.0, line)
-                .child(text(name.clone()).font(theme::SMALL_B).color(ink).truncate())
+                .child(text(name.clone()).font(theme::small_b()).color(ink).truncate())
         })
         .accepts_payload(move |_: &App, p: &rune::DragPayload| p.downcast_ref::<HeldProject>().is_some_and(|x| x.0 != on))
         .on_payload_hover(move |s: &mut App, p: &rune::PayloadHover, _: &mut rune::Tx| {
@@ -347,7 +381,7 @@ fn moves_project(app: &App, id: &str, h: f32, r: El, l: &Look) -> El {
         })
         .on_payload_drag_end(|s: &mut App, _: rune::PayloadDragOutcome, _: &mut rune::Tx| s.over = None);
     if app.over.as_ref().is_some_and(|x| x.0 == format!("in-{id}")) {
-        r = r.child(el().key("lands").absolute(0.0, h - 28.0).w(l.side - 16.0).h(28.0).radius(8.0).border(1.5, l.t.run));
+        r = r.child(el().key("lands").absolute(0.0, h - 28.0).w(l.side - 16.0).h(28.0).radius(theme::round(8.0)).border(1.5, l.t.run));
     }
     r
 }
@@ -367,11 +401,11 @@ fn moves(app: &App, id: &str, title: &str, h: f32, r: El, l: &Look) -> El {
                 .max_w(240.0)
                 .px(12.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .fill(l.t.bg)
                 .border(1.0, l.t.line)
                 .shadow(4.0, 16.0, l.t.shade)
-                .child(text(title.clone()).font(theme::ROW).color(l.t.ink).truncate())
+                .child(text(title.clone()).font(theme::row()).color(l.t.ink).truncate())
         })
         .accepts_payload(move |s: &App, p: &rune::DragPayload| {
             p.downcast_ref::<Held>().is_some_and(|x| s.may_land(&x.0, &on))
@@ -424,19 +458,19 @@ fn others(id: &str, runs: bool, n: usize, open: bool, l: &Look) -> El {
         .help(says)
         .expanded(open)
         .focusable(true)
-        .h(24.0)
+        .h(l.tall(24.0))
         .px(4.0)
         .gap(4.0)
         .center_y()
-        .radius(6.0)
+        .radius(theme::round(6.0))
         .hover_fill(l.t.line)
-        .child(text(n.to_string()).font(theme::SMALL).color(l.t.mut_))
+        .child(text(n.to_string()).font(theme::small()).color(l.t.mut_))
         .child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
         .on_press(move |s: &mut App| s.fold_same(&id))
 }
 
 fn line(app: &App, i: usize, l: &Look) -> El {
-    let h = if l.phone { 46.0 } else { TASK_H };
+    let h = l.line(46.0, TASK_H);
     match app.side.get(i) {
         Some(Side::Project(p)) => {
             let shut = app.folded.contains(p);
@@ -447,19 +481,20 @@ fn line(app: &App, i: usize, l: &Look) -> El {
             let holds = app
                 .under
                 .get(p)
-                .map(|(n, asks)| text(n.to_string()).font(theme::SMALL).color(if *asks { l.t.ask } else { l.t.mut_ }).shrink_by(0.0));
+                .map(|(n, asks)| text(n.to_string()).font(theme::small()).color(if *asks { l.t.ask } else { l.t.mut_ }).shrink_by(0.0));
             let name = row()
                 .key("fold")
                 .role("button")
                 .label(p.clone())
                 .expanded(!shut)
                 .focusable(true)
-                .h(24.0)
+                .h(l.tall(24.0))
                 .gap(6.0)
                 .center_y()
+                .pt(if l.finger { 20.0 } else { 0.0 })
                 .grow(1.0)
                 .min_w(0.0)
-                .child(text(p.clone()).font(theme::SMALL_B).color(l.t.mut_).truncate().shrink().min_w(0.0))
+                .child(text(p.clone()).font(theme::small_b()).color(l.t.mut_).truncate().shrink().min_w(0.0))
                 .children(holds)
                 .child(chev)
                 .on_press(move |s: &mut App| s.fold_project(&of));
@@ -477,12 +512,13 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .hover_group()
                 .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.project_menu(&menu, at, tx))
                 .child(name)
-                .child(
+                // a finger can't find it by pointing: it's in the menu a long press opens
+                .children((!l.finger).then(|| {
                     super::icon_button("add", &crate::icons::PLUS, "New task in it", l)
                         .size(24.0, 24.0)
                         .group_opacity(0.0, 1.0)
-                        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.new_in(&add, tx)),
-                );
+                        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.new_in(&add, tx))
+                }));
             if l.phone { r } else { moves_project(app, p, h, r, l) }
         }
         Some(Side::Task(id)) => {
@@ -503,10 +539,10 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .px(12.0)
                 .gap(8.0)
                 .center_y()
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.hov)
                 .child(if super::home::to_merge(t).is_some() { super::asks(l) } else { dot(t, l) })
-                .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
+                .child(text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).grow(1.0).truncate())
                 // runs of one job have one name: the agent tells them apart
                 .children(
                     (!s(t, "groupId").is_empty() && app.same.get(id).is_none_or(|x| x.1))
@@ -516,9 +552,12 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 )
                 .children(app.same.get(id).map(|(n, open, _)| others(id, !s(t, "title").ends_with("Check-in"), *n, *open, l)))
                 .children(began(t).map(|(i, says)| ic(i, 14.0, l.t.mut_).key("began").label(says.clone()).help(says)))
+                .children(super::work::aims(t).then(|| ic(&icons::GOAL, 14.0, l.t.mut_).key("aims").label("Works until its goal holds")))
+                .children(app.doer(t).map(|m| super::crew::face(m, 16.0)))
                 .child(when(t, l));
             // why it stopped, and who does it where: more than one line holds
-            let says = [super::home::failure(app, t).unwrap_or_default(), super::home::by(app, id, t)];
+            let whose = app.doer(t).map_or(String::new(), |m| s(m, "name").to_owned());
+            let says = [super::home::failure(app, t).unwrap_or_default(), whose, super::home::by(app, id, t)];
             r = r.help(says.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". "));
             if app.page == Page::Task(id.clone()) {
                 r = r.fill(l.t.line).hover_fill(l.t.line);

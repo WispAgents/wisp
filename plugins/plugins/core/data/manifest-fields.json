@@ -32,7 +32,8 @@
     "parts": "Part names it adds for themes to style (an untrusted UI draws only kit components; it can't style anything).",
     "partStyles": "A theme: { \"<part name>\": { \"<property>\": \"<value>\" } }, plus \":root\" for token overrides (--accent) and \"@light\" / \"@dark\" for one theme only. Applies in the app's @layer plugins while the plugin is on and you trusted it (wisp plugin trust <id>); an untrusted plugin's styles never apply. Only the properties and values listed under Themes below pass.",
     "icons": "Icons it adds by name (a trusted plugin; an untrusted UI's descriptors take no icons).",
-    "blocks": "Answer block types it renders (its UI at shell.block).",
+    "blocks": "[{ \"type\": \"deploy\", \"doc\": \"{\\\"type\\\":\\\"deploy\\\",\\\"env\\\":\\\"staging\\\",\\\"url\\\":\\\"https://…\\\"} after you deploy\", \"view\": { \"c\": \"Callout\", \"p\": { \"title\": \"Live on {env}\" }, \"k\": [\"{url}\"] } }]: something agents can show in their answers while the plugin is on. doc is how an agent is told to write it; view is one kit descriptor with the block's own fields in braces. No code: nothing in it can be pressed.",
+    "look": "How the app looks while it's on, with no code and no trust needed: { \"light\": { … }, \"dark\": { … }, \"font\", \"rows\", \"corners\", \"hide\", \"order\" }. See Look below.",
     "recipes": "Automation recipes it brings, read-only to the user.",
     "triggerSources": "Event names automations can start on (\"on\" names), known even while it's off."
   }

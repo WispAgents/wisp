@@ -17,15 +17,15 @@ Write what *done* means, in one line you could check yourself: "all tests pass a
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-- **New task** (**N**): type `/goal all tests pass` in the box and press **Enter**. A *Done when* line holds the
+- **New task** (**N**): type `/goal all tests pass` in the box and press **Enter**. An *Until* line holds the
   goal; the task keeps going until it holds.
-- **A task that is already running:** type `/goal all tests pass` in its reply box, or open **⋯** at the top right of
-  the task, then **Task options › Set goal…**.
-- The **Goal** band at the top of the task shows the round, each judge's vote and why.
+- **A task that is already running:** type `/goal all tests pass` in its reply box, or press **+**
+  → **Set a goal**.
+- The **Goal** line above the reply box says how it stands. Click it for each round, each judge's vote and why.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
-<Shot name="task-options" alt="The task's ⋯ menu open on Task options, with Set goal… at the top of the submenu" />
+<Shot name="task-menu" alt="The task's ⋯ menu open at its top right: Settle, For later, Run again, Fork, Show, Copy, Go on in a terminal and more" />
 </TabItem>
 <TabItem label="Phone app">
 - **A new task:** tap **New task**, write `/goal all tests pass`, and send.
@@ -59,8 +59,8 @@ How their votes count:
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-On **New task**, **Judges** sits at the end of the *Done when* line. On a running task, open **⋯ → Task options ›
-Goal checks…**, then **Judges** → **Add judge**, and pick how they vote. Your choice is kept for your next goals.
+In New task or a task's reply box, **+** → **Set a goal**. Under **Who checks it**, press **Add someone to check**, and
+pick how many are **Enough to agree**. **Always check like this** keeps your choice for your next goals.
 </TabItem>
 <TabItem label="Phone app">
 Open the task, then **⋯** / **⋮** → **This task › Goal checks…** → **Judges** → **Add judge**, and pick how they vote.
@@ -109,10 +109,8 @@ it is declared when the task starts.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-On **New task**, open **+** → **Goal…**: the declared goals are listed by name, each with what done means, then
-**New goal…** to write your own. A declared goal fills the *Done when* line and the chip says its name
-(**Goal: green-build**); change the words and it's your own goal instead. In a task's reply box, **+** → **Goal…**
-sets one on the task the same way.
+In New task or a task's reply box, type `/goal ` and the declared goals are listed by name, each with what done means.
+Pick one (`/goal green-build`), or write your own words.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
@@ -139,8 +137,8 @@ wisp goal declared                                  # the goals declared here
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-The task's **Goal** band has **Pause goal**, **Resume goal**, **Edit goal…** and **Drop goal**. **Why** shows
-what each judge said.
+Click the **Goal** line above the reply box: **Pause**, **Carry on**, **Check it now**, **Change it** and **Drop the
+goal**. What each judge said is in the same place.
 </TabItem>
 <TabItem label="Phone app">
 Tap the **Goal** band at the top of the task for **Pause goal**, **Resume goal**, **Edit goal…** and **Drop goal**.

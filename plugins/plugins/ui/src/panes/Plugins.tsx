@@ -32,7 +32,7 @@ export default function Plugins(props: { readonly client: PluginClient; readonly
   const setTrust = (p: PluginRow, next: boolean): void => {
     mutate((rs) => (rs ?? []).map((x) => (x.id === p.id ? { ...x, trusted: next } : x)));
     setBusy(p.id);
-    c.run(trust, { peer, id: p.id, trusted: next })
+    c.run(trust, { peer, id: p.id, trusted: next, ...(p.mark ? { mark: p.mark } : {}) })
       .catch(() => {})
       .finally(() => {
         setBusy(undefined);
@@ -42,7 +42,7 @@ export default function Plugins(props: { readonly client: PluginClient; readonly
   const flip = (p: PluginRow, on: boolean): void => {
     mutate((rs) => (rs ?? []).map((x) => (x.id === p.id ? { ...x, enabled: on, state: on ? 'active' : 'off' } : x)));
     setBusy(p.id);
-    c.run(setEnabled, { peer, id: p.id, enabled: on })
+    c.run(setEnabled, { peer, id: p.id, enabled: on, ...(p.mark ? { mark: p.mark } : {}) })
       .catch(() => {})
       .finally(() => {
         setBusy(undefined);

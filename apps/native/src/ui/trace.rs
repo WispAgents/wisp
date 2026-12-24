@@ -61,10 +61,10 @@ fn inside(app: &App, task: &str, run: &str, l: &Look) -> El {
     let up = l.phone.then(|| {
         super::desk::act("back", "Back to the task", l).ml(-8.0).self_start().on_press(move |s: &mut App| s.go(Page::Task(back.clone())))
     });
-    let c = col().children(up).child(words("title", format!("How {name} went"), theme::TITLE, l.t.ink));
+    let c = col().children(up).child(words("title", format!("How {name} went"), theme::title(), l.t.ink));
     let (Some(why), Some(steps), Some(time)) = (&t.why, &t.steps, &t.time) else {
         let say = if t.bad.is_empty() { "One moment" } else { &t.bad };
-        return c.child(words("wait", say, theme::BODY, l.t.mut_).mt(8.0));
+        return c.child(words("wait", say, theme::body(), l.t.mut_).mt(8.0));
     };
     let named: Vec<(String, String)> =
         list(app.run_row(task, run), "steps").into_iter().map(|x| (s(x, "id").to_owned(), super::runs::step_name(x))).collect();
@@ -79,7 +79,8 @@ fn inside(app: &App, task: &str, run: &str, l: &Look) -> El {
     let says = says.iter().map(|x| x.replace("every step ended done", "every step went well"));
     let says: Vec<String> = says.collect();
     let says = says.iter().map(|x| crate::settings::capital(&crate::plain::plain(&titled(x, &named))));
-    let mut c = c.child(col().w_full().mt(8.0).gap(4.0).children(says.map(|x| text(x).font(theme::BODY).color(l.t.mut_).wrap().w_full())));
+    let mut c =
+        c.child(col().w_full().mt(8.0).gap(4.0).children(says.map(|x| text(x).font(theme::body()).color(l.t.mut_).wrap().w_full())));
     let live = s(time, "state") == "running";
     if !live {
         c = c.child(
@@ -95,7 +96,7 @@ fn inside(app: &App, task: &str, run: &str, l: &Look) -> El {
     let mut rows = col().w_full().mt(24.0).child(
         text("A thin line is waiting, a bar is working. The brightest ones made the run as long as it was.")
             .key("legend")
-            .font(theme::SMALL)
+            .font(theme::small())
             .color(l.t.mut_)
             .wrap()
             .w_full()
@@ -136,9 +137,9 @@ fn step(app: &App, (run, x, time): (&str, &Value, &Value), title: &str, all: &Va
         track = track.child(part(wait).h(2.0).fill(l.t.mut_.alpha(0.35))).child(part(work).min_w(4.0).h_full().radius(3.0).fill(c));
     }
     let track = track.child(part(1.0 - at - wait - work));
-    let name = text(title.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate();
+    let name = text(title.to_owned()).font(theme::row_b()).color(l.t.ink).truncate();
     let heard = format!("{title}, {end}");
-    let end = text(end).font(theme::SMALL).color(if state == "failed" { l.t.bad } else { l.t.mut_ }).w(64.0).shrink_by(0.0).truncate();
+    let end = text(end).font(theme::small()).color(if state == "failed" { l.t.bad } else { l.t.mut_ }).w(64.0).shrink_by(0.0).truncate();
     let chev = ic(&icons::CHEV, 12.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 });
     let line = row().w_full().gap(12.0).center_y();
     // on a phone the bar is under the name, which has the whole line
@@ -150,7 +151,7 @@ fn step(app: &App, (run, x, time): (&str, &Value, &Value), title: &str, all: &Va
     };
     let head =
         line.key("open").role("button").label(heard).expanded(open).focusable(true).on_press(move |s: &mut App| s.toggle_open(&fold));
-    let box_ = col().key(format!("step-{id}")).mx(-12.0).px(12.0).radius(8.0).child(head);
+    let box_ = col().key(format!("step-{id}")).mx(-12.0).px(12.0).radius(theme::round(8.0)).child(head);
     if open { box_.fill(l.t.up).child(facts(all, why, live, l)) } else { box_.hover_fill(l.t.up) }
 }
 
@@ -164,10 +165,10 @@ fn facts(x: &Value, why: &Value, live: bool, l: &Look) -> El {
     let mut c = col().w_full().pt(2.0).pb(12.0).gap(12.0);
     let part = |name: &str, body: String, code: bool| {
         let body = if body.chars().count() > LONG { format!("{}…", body.chars().take(LONG).collect::<String>()) } else { body };
-        col().w_full().gap(4.0).child(text(name.to_owned()).font(theme::SMALL_B).color(l.t.mut_)).child(
+        col().w_full().gap(4.0).child(text(name.to_owned()).font(theme::small_b()).color(l.t.mut_)).child(
             text(body)
                 .key(name.to_owned())
-                .font(if code { theme::CODE } else { theme::ROW })
+                .font(if code { theme::CODE } else { theme::row() })
                 .color(l.t.ink)
                 .wrap()
                 .w_full()
@@ -207,7 +208,7 @@ fn facts(x: &Value, why: &Value, live: bool, l: &Look) -> El {
         bits.push(if d < 0.005 { "less than a cent".to_owned() } else { format!("${d:.2}") });
     }
     if !bits.is_empty() {
-        c = c.child(text(crate::settings::capital(&bits.join(", "))).font(theme::SMALL).color(l.t.mut_));
+        c = c.child(text(crate::settings::capital(&bits.join(", "))).font(theme::small()).color(l.t.mut_));
     }
     let (from, task) = (s(x, "node").to_owned(), s(x, "task").to_owned());
     let mut acts = row().gap(8.0).mt(2.0).ml(-12.0);

@@ -113,6 +113,26 @@ fn user_plugins_load_at_start() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// Trust was a file in the plugin's own folder: what was trusted then stays so, once.
+#[test]
+fn trust_from_before_is_brought_over_once() {
+    let home = dir("trust-before");
+    let plugins = home.join("plugins");
+    let add = |name: &str| {
+        std::fs::create_dir_all(plugins.join(name)).unwrap();
+        let m = json!({ "wispPlugin": 1, "id": format!("user.{name}"), "version": "1.0.0", "api": "^1" });
+        std::fs::write(plugins.join(name).join("wisp-plugin.json"), m.to_string()).unwrap();
+        std::fs::write(plugins.join(name).join(".wisp-trusted"), "").unwrap();
+    };
+    let trust =
+        || -> Vec<_> { wisp_plugins::user_plugins(&plugins).iter().map(|p| wisp_kernel::Plugin::manifest(p).trust.unwrap()).collect() };
+    add("a");
+    assert_eq!(trust(), ["trusted"]);
+    add("b");
+    assert_eq!(trust(), ["trusted", "untrusted"]);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 /// ADR-0048: whatever its manifest claims, an installed plugin is untrusted until you trust it; trusting it reloads
 /// it as trusted and keeps it on, and taking the trust back makes it untrusted again.
 #[tokio::test]
@@ -130,12 +150,16 @@ async fn an_installed_plugin_is_untrusted_whatever_its_manifest_says() {
     assert_eq!(trust_of(&k), Some(false));
     k.call(Caller::user(), "plugins.setEnabled", json!({ "id": "user.claims", "enabled": true })).await.unwrap();
     k.call(Caller::user(), "plugins.trust", json!({ "id": "user.claims", "trusted": true })).await.unwrap();
-    assert!(home.join("plugins/claims/.wisp-trusted").is_file());
+    // never in its own folder, where an agent writes: the mark one finds there says nothing
+    assert!(!home.join("plugins/claims/.wisp-trusted").exists());
+    let at_start = || wisp_kernel::Plugin::manifest(&wisp_plugins::user_plugins(&home.join("plugins"))[0]).trust;
+    assert_eq!(at_start().as_deref(), Some("trusted"));
     let list = k.call(Caller::user(), "plugins.list", json!({})).await.unwrap();
     assert_eq!(state(&list, "user.claims").as_deref(), Some("active"), "still on after the reload");
     assert_eq!(builtin(&list), Some(json!(false)), "trusted, still yours: never a built-in");
     k.call(Caller::user(), "plugins.trust", json!({ "id": "user.claims", "trusted": false })).await.unwrap();
-    assert!(!home.join("plugins/claims/.wisp-trusted").exists());
+    std::fs::write(home.join("plugins/claims/.wisp-trusted"), "").unwrap();
+    assert_eq!(at_start().as_deref(), Some("untrusted"));
     // a built-in's trust isn't yours to change
     assert!(k.call(Caller::user(), "plugins.trust", json!({ "id": "wisp.runtime", "trusted": false })).await.is_err());
     // the manifest as read: untrusted whatever it said
@@ -241,7 +265,7 @@ async fn a_reinstall_whose_old_folder_is_in_use_keeps_the_old_one_working() {
         .unwrap()
         .flatten()
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n != "theme" && n != ".old")
+        .filter(|n| n != "theme" && n != ".old" && n != ".kept")
         .collect();
     assert!(left.is_empty(), "no staging folder left: {left:?}");
     let e = k.call(Caller::user(), "plugins.uninstall", json!({ "id": "user.theme" })).await.unwrap_err();

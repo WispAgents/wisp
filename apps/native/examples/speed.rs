@@ -1,5 +1,7 @@
 //! The app's speed, measured on its real state and screens with a heavy user's data: 5,000 tasks, 12 of them working,
-//! and an open task of 200 turns. `cargo run --release --example speed`; a number over its budget exits 1.
+//! and an open task of 200 turns. `cargo run --release --example speed`; a number over its budget exits 1. It draws a
+//! desktop window and then a phone. `WISP_SPEED_ROOM=3` gives every budget three times its room, for a shared computer
+//! whose clock is noisy (CI): what it catches there is work that grew with the list, not a slow minute.
 //!
 //! What a frame costs here is everything but the GPU: hearing the news, building the view, layout and paint lists.
 
@@ -77,6 +79,8 @@ fn transcript() -> Vec<Row> {
 struct Bench {
     rt: Runtime<App>,
     over: bool,
+    room: f64,
+    size: (f32, f32),
 }
 
 const TICK: f64 = 1.0 / 120.0;
@@ -91,6 +95,7 @@ fn op(topic: Topic, e: &str, id: String, change: Change) -> Vec<News> {
 
 impl Bench {
     fn say(&mut self, name: &str, budget: f64, mut took: Vec<f64>) {
+        let budget = budget * self.room;
         took.sort_by(f64::total_cmp);
         let at = |p: usize| took[(took.len() * p / 100).min(took.len() - 1)];
         let bad = at(95) > budget;
@@ -151,6 +156,9 @@ impl Bench {
             })
             .collect();
         self.say("a step arrives in the open task", 8.0, took);
+        let (x, y) = (self.size.0 / 2.0, self.size.1 / 2.0);
+        let took = (0..240).map(|i| self.time(|rt| rt.wheel_xy(x, y, 0.0, if i < 120 { 90.0 } else { -90.0 }))).collect();
+        self.say("scrolling the task, a frame", 8.0, took);
     }
 
     fn hands(&mut self) {
@@ -178,10 +186,19 @@ impl Bench {
 }
 
 fn main() -> ExitCode {
-    let rt = Runtime::new(App::with(Link::offline()), ui::view, (1280.0, 820.0), Env::new(true, 2.0));
-    let mut b = Bench { rt, over: false };
-    b.home();
-    b.task();
-    b.hands();
-    if b.over { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+    let room = std::env::var("WISP_SPEED_ROOM").ok().and_then(|x| x.parse().ok()).unwrap_or(1.0);
+    let mut over = false;
+    // as the app does at its start, and it's long done by the time a hand opens a task
+    rune::text::prewarm_system_fonts();
+    println!("{} font families here", rune::text::installed_families().len());
+    for (name, size, scale) in [("a desktop window", (1280.0, 820.0), 2.0), ("a phone", (390.0, 844.0), 3.0)] {
+        println!("{name}");
+        let rt = Runtime::new(App::with(Link::offline()), ui::view, size, Env::new(true, scale));
+        let mut b = Bench { rt, over: false, room, size };
+        b.home();
+        b.task();
+        b.hands();
+        over |= b.over;
+    }
+    if over { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }

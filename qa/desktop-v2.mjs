@@ -55,11 +55,11 @@ async function until(fn, { timeout = 20_000, what = 'it' } = {}) {
     await sleep(250);
   }
 }
-const get = (p) =>
+const get = (p, headers = {}) =>
   new Promise((resolve) => {
-    const r = http.get({ host: '127.0.0.1', port: PORT, path: p, timeout: 3000 }, (res) => {
-      let body = '';
-      res.on('data', (c) => (body += c)).on('end', () => resolve({ status: res.statusCode, body }));
+    const r = http.get({ host: '127.0.0.1', port: PORT, path: p, headers, timeout: 3000 }, (res) => {
+      let body = '', bytes = 0;
+      res.on('data', (c) => ((body += c), (bytes += c.length))).on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'] ?? '', body, bytes }));
     });
     r.on('error', () => resolve(null)).on('timeout', () => (r.destroy(), resolve(null)));
   });
@@ -249,7 +249,17 @@ await check('DESK2-02', 'the shell starts wisp serve, which answers as v2 on the
 await check('DESK2-03', 'the page is v2’s web build, from the server beside the binary', async () => {
   const r = await get('/');
   ok(r?.status === 200, `GET / ${r?.status}`);
-  ok(r.body.includes('<div id="app"></div>') && r.body.includes('PREPAINT_THEME'), 'not v2’s index.html');
+  const older = (b) => b.includes('<div id="app"></div>') && b.includes('PREPAINT_THEME');
+  // the native app's page (ADR-0229) and the program it names, where the build has them: a release always does
+  const program = r.body.match(/<link rel="program" href="([^"]+)"/)?.[1];
+  const built = process.env.WISP_WEB_DIR && fs.existsSync(path.join(process.env.WISP_WEB_DIR, 'app.html'));
+  if (built) ok(program, 'the build has the native app’s page (app.html), and / is another one');
+  if (!program) return ok(older(r.body), 'neither the native app’s page nor v2’s index.html');
+  const wasm = await get(program, { 'accept-encoding': 'br' });
+  ok(wasm?.status === 200 && wasm.type === 'application/wasm' && wasm.bytes > 1e6, `its program ${program}: ${wasm?.status} ${wasm?.type}, ${wasm?.bytes} bytes`);
+  // a browser that can't run it asks again with this cookie
+  const c = await get('/', { cookie: 'wisp_classic=1' });
+  ok(c?.status === 200 && older(c.body), 'a browser that can’t run the native app doesn’t get v2’s index.html');
 });
 if (qa) {
   await check('DESK2-0q', 'the QA build answers: the window is up with v2’s page in it', async () => {

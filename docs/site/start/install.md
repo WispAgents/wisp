@@ -38,7 +38,7 @@ Wisp Agents is in alpha: expect rough edges, and [tell us what breaks](https://g
 :::
 
 The desktop app for macOS, Windows and Linux is on the [latest release](https://github.com/WispAgents/wisp/releases/latest),
-with `SHA256SUMS.txt`. The app updates itself: when a new version is out, its top bar says *Update to …*.
+with `SHA256SUMS.txt`. The app updates itself: when a new version is out, its sidebar says *Update to …*.
 
 ## Open it
 

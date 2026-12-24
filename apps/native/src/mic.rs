@@ -1,5 +1,6 @@
 //! The microphone, as 16 kHz mono in whole samples: what the voice on a wisp hears (ADR-0220).
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::Sender;
 
 /// Samples a second.
@@ -69,7 +70,78 @@ pub fn loud(samples: &[i16]) -> f32 {
     (mean.sqrt() * 7.0).sqrt().min(1.0)
 }
 
+/// What a page's microphone is held by.
+#[cfg(target_arch = "wasm32")]
+pub use page::{Open, open};
+
+#[cfg(target_arch = "wasm32")]
+mod page {
+    use std::sync::mpsc::Sender;
+
+    use wasm_bindgen::prelude::*;
+    use wasm_bindgen_futures::{JsFuture, spawn_local};
+    use web_sys::{AudioContext, AudioProcessingEvent, MediaStream, MediaStreamConstraints, MediaStreamTrack};
+
+    /// Listens until it's dropped.
+    pub struct Open {
+        sound: AudioContext,
+        from: MediaStream,
+        _hears: Closure<dyn FnMut(AudioProcessingEvent)>,
+    }
+
+    impl Drop for Open {
+        fn drop(&mut self) {
+            for t in self.from.get_tracks() {
+                t.unchecked_into::<MediaStreamTrack>().stop();
+            }
+            let _ = self.sound.close();
+        }
+    }
+
+    pub fn open(to: Sender<Vec<i16>>, then: impl FnOnce(Result<Open, String>) + 'static) {
+        spawn_local(async move { then(ask(to).await) });
+    }
+
+    async fn ask(to: Sender<Vec<i16>>) -> Result<Open, String> {
+        const NONE: &str = "No microphone could be used. Check that one is plugged in and allowed.";
+        let nav = web_sys::window().ok_or(NONE)?.navigator();
+        // there's no such thing on a page that isn't secure
+        let devices = js_sys::Reflect::get(&nav, &"mediaDevices".into()).ok().filter(JsValue::is_object);
+        let devices: web_sys::MediaDevices = devices.ok_or("A browser gives the microphone only to a page on https.")?.unchecked_into();
+        let what = MediaStreamConstraints::new();
+        what.set_audio(&JsValue::TRUE);
+        let asked = devices.get_user_media_with_constraints(&what).map_err(|_| NONE)?;
+        let from: MediaStream = match JsFuture::from(asked).await {
+            Ok(s) => s.unchecked_into(),
+            Err(e) => {
+                let name = js_sys::Reflect::get(&e, &"name".into()).ok().and_then(|n| n.as_string()).unwrap_or_default();
+                return Err(if name == "NotAllowedError" { "Allow the microphone for this page in the browser" } else { NONE }.to_owned());
+            }
+        };
+        let make = || -> Result<Open, JsValue> {
+            let sound = AudioContext::new()?;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let mut down = super::Down::new(sound.sample_rate() as u32, 1);
+            let hears = Closure::new(move |e: AudioProcessingEvent| {
+                if let Ok(part) = e.input_buffer().and_then(|b| b.get_channel_data(0)) {
+                    let mut out = Vec::new();
+                    down.push(part, &mut out);
+                    let _ = to.send(out);
+                }
+            });
+            let node =
+                sound.create_script_processor_with_buffer_size_and_number_of_input_channels_and_number_of_output_channels(2048, 1, 1)?;
+            node.set_onaudioprocess(Some(hears.as_ref().unchecked_ref()));
+            sound.create_media_stream_source(&from)?.connect_with_audio_node(&node)?;
+            node.connect_with_audio_node(&sound.destination())?;
+            Ok(Open { sound, from: from.clone(), _hears: hears })
+        };
+        make().map_err(|_| NONE.to_owned())
+    }
+}
+
 /// Listens until what it gives back is dropped. In words: why it can't.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn open(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     // a recording in place of the microphone, for a test of the whole way
     if let Some(p) = std::env::var_os("WISP_NATIVE_MIC") {
@@ -78,6 +150,7 @@ pub fn open(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     device(to)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn recording(p: &std::ffi::OsStr, to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     let b = std::fs::read(p).map_err(|e| e.to_string())?;
     std::thread::spawn(move || {
@@ -123,8 +196,14 @@ fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     Ok(Box::new(stream))
 }
 
+/// A phone's own side hears, and says whether it may.
+#[cfg(phone)]
+fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
+    crate::native::hear(to)
+}
+
 /// On Linux a program records: `PipeWire`'s own, `PulseAudio`'s, then ALSA's.
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(any(target_os = "macos", target_os = "windows", phone, target_arch = "wasm32")))]
 fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     use std::io::Read;
     use std::process::{Command, Stdio};

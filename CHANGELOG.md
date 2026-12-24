@@ -5,20 +5,91 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.47] - 2026-12-24
+
 ### Added
 
+- **Ask wisp to change itself** (ADR-0230). Type `/wisp` and what you want: "deep blue in the evening, with roomier rows",
+  "a page with what is running now". An agent makes it and hands you a card that says what it does. *Try it* shows it in this
+  window only; *Keep it* turns it on everywhere. Ask again in the same task to adjust it. Also in Search, as *Change wisp*, and
+  from a terminal: `wisp "/wisp …"`.
+- **A change of looks needs no trust**: colours, letters, row height, corners, and what the sidebar shows and in what order.
+  Words that couldn't be read are refused.
+- **Plugins can add a page to the sidebar, a button to every task and a block to answers**, and open a task
+  when you press one of their rows.
+- **A page shown in the app comes by itself.** It could wait for your next mouse move on a Mac.
+- **What you trust is the plugin you saw.** Trust is kept outside the plugin's folder, where an agent can't write it, and ends
+  when a new version is kept. Plugins you already trust stay trusted.
+- **The app goes native on iPhone, Android and in the browser** (ADR-0229). The phone apps and the page your wisp shows a
+  browser are now the desktop's own app, drawn on the graphics card, no web page inside. It's the calm design everywhere, and
+  what you had stays: computers, sign-ins and SSH keys on the phone, links, notifications. A browser that can't run it gets
+  the page it had. The first visit after an update downloads the app once; after that it opens from the browser's own copy.
+- **Photos, the camera, files and dictation on a phone**, in the + menu and beside the send button, and in the browser too.
+  On Android, share text, links, pictures or a PDF from any app into a new task.
+- **The app fits your hand**: menus come up from the bottom with rows you can hit, buttons on a tablet are as big as on a
+  phone, and Back (Android) or a swipe from the left edge (iPhone) closes what's open, then goes to the page you came from.
+- **Try again on Home sends the message again.** It did nothing for a task that stopped for any reason but a sign-in; now it starts, and says why when it can't. "Run it again" after a limit does too.
+- **A setting that couldn't be saved goes back to what it was**, and says so.
+- **"What it started with" can be pressed**: the line under your message stays while the mouse goes down to it. It used to
+  leave the moment the mouse left your words.
+- **A plugin's settings show in the browser too**, fenced in as on a computer.
+- **A queued message is as tall as its buttons on a phone**, so the X never takes away the next one.
+- **Copy the answer takes all of it**, its lists, code and numbers too, not only the first words.
+- **A link to a task on another computer opens it** right away, and a browser tab is named after what it shows.
+- **My Stuff's apps run in the browser page and on a phone**, and so do the small apps of an answer, whichever computer
+  they're on: through the grid or your SSH connection. An open app follows light and dark, and what the Agent board shows stays whole when you come back to it.
+- **A page preview opens ready to use.** *Point* starts off, and is one switch: on, a press marks what should change; off, the
+  page is yours again. The design button is gone from a task's header: the page is under *Preview* in the side panel, and an
+  agent that wants you to look at it asks over the prompt box, with *Open*.
+- **Words are as large as your phone or browser asks for**, on top of wisp's own text size, and never so large that an answer
+  has no room on a phone held sideways.
+- **Backspace with words in the box goes on with the words** instead of asking to delete the task.
+- **A factory remembers what you asked it to change.** *What it did* shows your words between the two specs.
+- **A phone that can't reach your computer says so and keeps what you see.** You read on and write on; it's sent when the
+  line is back, and nothing blinks when you come back to the app after a moment away.
+- **Folder, branch and worktree under a task's title**, each with its icon. Press one to open it.
 - **Fix it, beside the pull request, until it's green** (ADR-0228). When a check fails, the line over the prompt box has *Fix
   it*: the task gets the log, fixes it and pushes, again and again until everything passes. Press *Fix what fails* while
   checks still run and you can leave. *Stop fixing* ends it, and Review has the same as a switch. It gives up after three
   tries at the same kind of problem, says why, and never merges.
+- **Activity, a task at a glance**: the list button in its header (or `a`) opens a slim list beside the conversation. It
+  has the goal and how it stands, the helpers, what comes next, the pictures, videos, docs and pages it made, its changes
+  and pull requests with *Fix it*, the servers it has up with their ports and a *Stop*, and where it works. Everything in
+  it opens the thing itself, and a part with nothing in it isn't there.
+- **The goal is in sight**: the line over the prompt box says *Goal* and how it stands, a press opens all of it, and a
+  task that still works towards one has a target on its row in the sidebar.
+- **Resources, a tab beside every task**: how full its context is, the processor, memory and disk it takes, what it has
+  running or left running with a *Stop* for each, the build output you can delete, and the commands it ran. It replaces
+  *What it used*, with the tokens and the share of your plan still there.
+- **Who did it**: a task done by a crew member shows their face and name at its top, on New task and in the sidebar.
 
 ### Changed
 
+- Several pull requests on one task are one line that says where they stand (*7 pull requests, 1 open, 6 merged*). It opens
+  a list with their titles, the open ones first.
+- After a long break, the line over the prompt box says what the next message costs and offers *Compact it first*. It stays
+  away while the task works.
+- A phone or tablet in Design has a case around its screen, so a white app no longer melts into a white panel.
+- A web page or a small app in an answer is as tall covered as it is live, so opening one moves
+  nothing, and its buttons sit in a bar that's part of it.
+- Checklists in answers read at a glance: one mark for each state, what's done steps back, and the title says *3 of 7*.
+- The goal, the helpers, and the pull requests and runs over the prompt box open as a list over their word, like the
+  computer does, and the conversation keeps its place.
+- What the agent does while you wait (*Ran 2 commands*) is quieter than what it says to you.
+- A check-in whose time passes while the agent works says *Right after this* instead of a time that's gone.
+- *Point* in Preview leaves the sidebar where it is.
 - *Settings → Pull requests → Fix what fails* now covers every pull request your agents open, not only the ones you send with
   Ship it. Other people's are left alone.
 
 ### Fixed
 
+- **wisp no longer stops answering after a day of use.** The app kept the connection of every terminal you had looked at, and
+  a Mac gives a server 256 of them. The app hangs up when you leave a terminal, and the server takes up to 10,240.
+- Messages you send while a task works stay where you sent them, each with the reply it got. A finished round folded the
+  replies between them into one line, as if they were gone.
+- A failed release or check run no longer shows once a later run of the same workflow passed.
+- A task's own window could hardly be moved with its panel open, and not at all when it was narrow: the bar over the panel
+  and the top of the sidebar move it now.
 - The Steward did nothing for a pull request opened from another folder or repository than the task's own.
 - *Follow a pull request* said "no such session" on a task that works in its project's own folder.
 

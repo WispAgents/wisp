@@ -30,19 +30,21 @@ pub fn view(app: &App, l: &Look) -> El {
 }
 
 fn sign_in(l: &Look) -> El {
-    col().w_full().gap(12.0).child(words("why", "Links live on a wisp Grid. Sign in to one first, then share.", theme::ROW, l.t.ink)).child(
-        row().child(button("share-in", "Sign in", true, l).on_press(|s: &mut App| {
+    col()
+        .w_full()
+        .gap(12.0)
+        .child(words("why", "Links live on a wisp Grid. Sign in to one first, then share.", theme::row(), l.t.ink))
+        .child(row().child(button("share-in", "Sign in", true, l).on_press(|s: &mut App| {
             (s.card, s.sharing) = (None, None);
             s.go(Page::Settings(Part::Grid));
-        })),
-    )
+        })))
 }
 
 /// A line with its name on the left and what answers it on the right.
 fn line(name: &str, hint: &str, right: El, l: &Look) -> El {
     // a phone has no room for the two beside each other; a switch always fits
     if l.phone && hint.is_empty() {
-        return col().w_full().gap(8.0).child(text(name.to_owned()).font(theme::ROW).color(l.t.ink)).child(right.self_start());
+        return col().w_full().gap(8.0).child(text(name.to_owned()).font(theme::row()).color(l.t.ink)).child(right.self_start());
     }
     row()
         .w_full()
@@ -53,8 +55,8 @@ fn line(name: &str, hint: &str, right: El, l: &Look) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(1.0)
-                .child(text(name.to_owned()).font(theme::ROW).color(l.t.ink))
-                .children((!hint.is_empty()).then(|| words("hint", hint, theme::SMALL, l.t.mut_))),
+                .child(text(name.to_owned()).font(theme::row()).color(l.t.ink))
+                .children((!hint.is_empty()).then(|| words("hint", hint, theme::small(), l.t.mut_))),
         )
         .child(right)
 }
@@ -66,10 +68,10 @@ fn address(url: &str, l: &Look) -> El {
         .w_full()
         .pl(12.0)
         .pr(4.0)
-        .h(if l.phone { 44.0 } else { 40.0 })
+        .h(if l.finger { 44.0 } else { 40.0 })
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .fill(l.t.up)
         .child(text(url.to_owned()).font(theme::CODE).color(l.t.ink).selectable(true).truncate().grow(1.0).min_w(0.0))
         .child(act("share-copy", "Copy", l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
@@ -77,6 +79,18 @@ fn address(url: &str, l: &Look) -> El {
             if let Some(x) = &mut s.sharing {
                 "Copied".clone_into(&mut x.said);
             }
+        }))
+        // the phone's own sheet: a message, a note, another app
+        .children(crate::pocket::is().then(|| {
+            let own = url.to_owned();
+            act("share-out", "Send\u{2026}", l).on_press(move |s: &mut App| {
+                let of = s
+                    .sharing
+                    .as_ref()
+                    .and_then(|x| s.task(&x.task))
+                    .map_or_else(String::new, |t| wisp_view::model::s(t, "title").to_owned());
+                s.share_out(&of, "", &own);
+            })
         }))
 }
 
@@ -89,14 +103,14 @@ fn foot(x: &Sharing, shared: bool, go: Option<Go>, l: &Look) -> El {
     if shared {
         let (name, ink) = if x.stopping { ("Stop it now?", l.t.bad) } else { ("Stop sharing", l.t.mut_) };
         r = r.child(
-            super::pressable("share-stop", name, false, l).child(text(name).font(theme::ROW_B).color(ink)).on_press(App::share_stop),
+            super::pressable("share-stop", name, false, l).child(text(name).font(theme::row_b()).color(ink)).on_press(App::share_stop),
         );
     }
     let (say, ink) = if x.bad.is_empty() { (x.said.as_str(), l.t.mut_) } else { (x.bad.as_str(), l.t.bad) };
-    r = r.child(text(say.to_owned()).key("share-said").role("status").font(theme::ROW).color(ink).wrap().grow(1.0).min_w(0.0));
+    r = r.child(text(say.to_owned()).key("share-said").role("status").font(theme::row()).color(ink).wrap().grow(1.0).min_w(0.0));
     if let Some((name, does)) = go {
         r = r.child(if x.busy {
-            super::pressable("share-go", name, true, l).opacity(0.6).child(text(name.to_owned()).font(theme::ROW_B).color(l.t.bg))
+            super::pressable("share-go", name, true, l).opacity(0.6).child(text(name.to_owned()).font(theme::row_b()).color(l.t.bg))
         } else {
             // a new guest link ends the one they have: not the thing to press first
             button("share-go", name, name != "New link", l).on_press(does)
@@ -136,7 +150,7 @@ fn link(app: &App, x: &Sharing, l: &Look) -> El {
             .w_full()
             .on_edit_opt(|s: &mut App| s.sharing.as_mut().map(|x| &mut x.key))
             .on_submit(|s: &mut App, _: &mut rune::Tx| s.share_go());
-        c = c.child(el().w_full().px(12.0).py(8.0).radius(8.0).fill(l.t.up).child(field));
+        c = c.child(el().w_full().px(12.0).py(8.0).radius(theme::round(8.0)).fill(l.t.up).child(field));
     }
     let has_work = p.get("work").is_some_and(|w| !w.is_null());
     if has_work {
@@ -148,7 +162,7 @@ fn link(app: &App, x: &Sharing, l: &Look) -> El {
         c = c.child(line("Its answers too", "And the names of the files it changed, never what's in them", on, l));
     }
     let out = hidden(p, x.work);
-    let mut goes_ = col().w_full().gap(4.0).child(words("goes", format!("{} will be in it.", goes(p, x.work)), theme::ROW, l.t.mut_));
+    let mut goes_ = col().w_full().gap(4.0).child(words("goes", format!("{} will be in it.", goes(p, x.work)), theme::row(), l.t.mut_));
     if !out.is_empty() {
         let all: Vec<String> = out
             .iter()
@@ -160,7 +174,7 @@ fn link(app: &App, x: &Sharing, l: &Look) -> El {
             })
             .collect();
         let more = if out.len() > 4 { format!("; and {} more", out.len() - 4) } else { String::new() };
-        goes_ = goes_.child(words("hides", format!("Taken out first: {}{more}.", all.join("; ")), theme::ROW, l.t.mut_));
+        goes_ = goes_.child(words("hides", format!("Taken out first: {}{more}.", all.join("; ")), theme::row(), l.t.mut_));
     }
     c.child(goes_).child(foot(x, made.is_some(), Some((if made.is_some() { "Update it" } else { "Make the link" }, App::share_go)), l))
 }
@@ -174,7 +188,7 @@ fn guest(app: &App, x: &Sharing, l: &Look) -> El {
     let what = "They watch this task as it happens, in one browser, with no account, for 24 hours. What they send waits here until you send it on.";
     let mut c = col().w_full().gap(16.0);
     if app.conf("share.guestLinks").as_bool() != Some(true) {
-        return c.child(words("what", what, theme::ROW, l.t.ink)).child(line(
+        return c.child(words("what", what, theme::row(), l.t.ink)).child(line(
             "Guest links are off",
             "",
             button("guests-on", "Turn them on", true, l).on_press(App::guests_on),
@@ -193,31 +207,61 @@ fn guest(app: &App, x: &Sharing, l: &Look) -> El {
         let say = if opened { format!("They opened it. {ends}.") } else { format!("Nobody opened it yet. {ends}.") };
         return c
             .child(address(s(k, "url"), l))
-            .child(words("state", say, theme::ROW, l.t.ink))
-            .child(words("what", "It opens in one browser. A new link ends this one.", theme::ROW, l.t.mut_))
+            .child(words("state", say, theme::row(), l.t.ink))
+            .child(words("what", "It opens in one browser. A new link ends this one.", theme::row(), l.t.mut_))
             .child(foot(x, true, Some(("New link", App::guest_go)), l));
     }
-    c = c.child(words("what", what, theme::ROW, l.t.ink));
+    c = c.child(words("what", what, theme::row(), l.t.ink));
     let needs = s(v, "needs");
     if needs.is_empty() {
         c.child(foot(x, false, Some(("Make the link", App::guest_go)), l))
     } else if app.got(&share_key(&x.task)).get("targets").and_then(Value::as_array).is_some_and(|t| !t.is_empty()) {
         // signed in, but this computer isn't reachable through the grid
-        c.child(words("needs", "A guest reaches this task through your wisp Grid, so this computer has to be on it.", theme::ROW, l.t.mut_))
-            .child(foot(x, false, Some(("Put it on the grid", App::share_reach)), l))
+        c.child(words(
+            "needs",
+            "A guest reaches this task through your wisp Grid, so this computer has to be on it.",
+            theme::row(),
+            l.t.mut_,
+        ))
+        .child(foot(x, false, Some(("Put it on the grid", App::share_reach)), l))
     } else {
-        c.child(words("needs", needs.to_owned(), theme::ROW, l.t.mut_)).child(row().child(button("share-in", "Sign in", true, l).on_press(
-            |s: &mut App| {
+        c.child(words("needs", needs.to_owned(), theme::row(), l.t.mut_)).child(row().child(
+            button("share-in", "Sign in", true, l).on_press(|s: &mut App| {
                 (s.card, s.sharing) = (None, None);
                 s.go(Page::Settings(Part::Grid));
-            },
-        )))
+            }),
+        ))
     }
 }
 
 /// A line over the prompt box, as wide as it.
-fn over(key: String, l: &Look) -> El {
-    row().key(key).w_full().pl(16.0).pr(8.0).py(6.0).mb(6.0).gap(8.0).center_y().radius(12.0).fill(l.t.up)
+pub fn over(key: String, l: &Look) -> El {
+    row().key(key).w_full().pl(16.0).pr(8.0).py(6.0).mb(6.0).gap(8.0).center_y().radius(theme::round(12.0)).fill(l.t.up)
+}
+
+/// A line over the box that asks: its words beside its buttons, or over them where the two have no room side by side.
+pub fn asking(key: String, head: El, says: El, buttons: Vec<El>, l: &Look) -> El {
+    if super::blocks::wide(l) >= 540.0 {
+        return over(key, l).child(head).child(says.grow(1.0).min_w(0.0)).children(buttons);
+    }
+    // with little height the buttons share the first line, so all of it is seen at once
+    if l.free() < 420.0 && !l.phone {
+        let first = row().w_full().gap(8.0).center_y().child(head).child(el().grow(1.0)).children(buttons);
+        return col()
+            .key(key)
+            .w_full()
+            .px(12.0)
+            .pt(4.0)
+            .pb(12.0)
+            .mb(6.0)
+            .radius(theme::round(12.0))
+            .fill(l.t.up)
+            .child(first)
+            .child(says.w_full());
+    }
+    let words = col().w_full().gap(4.0).child(head).child(says.w_full());
+    let acts = row().w_full().gap(8.0).justify_end().children(buttons);
+    col().key(key).w_full().px(12.0).py(12.0).mb(6.0).gap(12.0).radius(theme::round(12.0)).fill(l.t.up).child(words).child(acts)
 }
 
 /// What a guest sent, each waiting for you.
@@ -229,11 +273,13 @@ pub fn asks(app: &App, id: &str, l: &Look) -> Vec<El> {
                 let (task, ask) = (id.to_owned(), ask.clone());
                 button(&format!("{key}-{ask}"), name, main, l).on_press(move |s: &mut App| s.guest_says(&task, &ask, send))
             };
-            over(format!("guest-{ask}"), l)
-                .child(text("Guest").font(theme::ROW_B).color(l.t.mut_).nowrap())
-                .child(text(say.clone()).font(theme::ROW).color(l.t.ink).wrap().max_lines(3).grow(1.0).min_w(0.0))
-                .child(does("guest-no", "Dismiss", false, false))
-                .child(does("guest-yes", "Send", true, true))
+            asking(
+                format!("guest-{ask}"),
+                text("Guest").font(theme::row_b()).color(l.t.mut_).nowrap(),
+                text(say.clone()).font(theme::row()).color(l.t.ink).wrap_anywhere().max_lines(3),
+                vec![does("guest-no", "Dismiss", false, false), does("guest-yes", "Send", true, true)],
+                l,
+            )
         })
         .collect()
 }
@@ -249,13 +295,14 @@ pub fn watched(app: &App, id: &str, l: &Look) -> Option<El> {
 
 /// The link in the new task's box, opened: who sent it, what it asks, and what to do with it.
 pub fn sent(app: &App, x: &Sent, l: &Look) -> El {
-    let c = col().key("sent").w_full().px(16.0).py(12.0).mb(8.0).gap(8.0).radius(12.0).fill(l.t.up).border(1.0, l.t.line);
+    let c = col().key("sent").w_full().px(16.0).py(12.0).mb(8.0).gap(8.0).radius(theme::round(12.0)).fill(l.t.up).border(1.0, l.t.line);
     if x.busy && x.got.is_none() {
-        return c
-            .child(row().gap(8.0).center_y().child(super::ring(12.0, l)).child(text("Opening the link").font(theme::ROW).color(l.t.mut_)));
+        return c.child(
+            row().gap(8.0).center_y().child(super::ring(12.0, l)).child(text("Opening the link").font(theme::row()).color(l.t.mut_)),
+        );
     }
     if x.locked {
-        let field = text_input(&x.key, theme::ROW)
+        let field = text_input(&x.key, theme::row())
             .single_line()
             .secure()
             .key("sent-key")
@@ -265,24 +312,24 @@ pub fn sent(app: &App, x: &Sent, l: &Look) -> El {
             .w_full()
             .on_edit_opt(|s: &mut App| s.sent.as_mut().map(|x| &mut x.key))
             .on_submit(|s: &mut App, _: &mut rune::Tx| s.fetch_sent());
-        let bad = (!x.bad.is_empty()).then(|| words("bad", x.bad.clone(), theme::SMALL, l.t.bad));
+        let bad = (!x.bad.is_empty()).then(|| words("bad", x.bad.clone(), theme::small(), l.t.bad));
         return c
-            .child(text("This task opens with a passkey").font(theme::STRONG).color(l.t.ink))
+            .child(text("This task opens with a passkey").font(theme::strong()).color(l.t.ink))
             .child(
                 row()
                     .w_full()
                     .gap(8.0)
                     .center_y()
-                    .child(el().grow(1.0).min_w(0.0).px(12.0).py(8.0).radius(8.0).fill(l.t.bg).child(field))
+                    .child(el().grow(1.0).min_w(0.0).px(12.0).py(8.0).radius(theme::round(8.0)).fill(l.t.bg).child(field))
                     .child(button("sent-open", "Open", true, l).on_press(App::fetch_sent)),
             )
             .children(bad);
     }
     let Some(got) = &x.got else {
-        return c.child(text("That link doesn't open").font(theme::STRONG).color(l.t.ink)).child(words(
+        return c.child(text("That link doesn't open").font(theme::strong()).color(l.t.ink)).child(words(
             "bad",
             x.bad.clone(),
-            theme::ROW,
+            theme::row(),
             l.t.mut_,
         ));
     };
@@ -291,10 +338,10 @@ pub fn sent(app: &App, x: &Sent, l: &Look) -> El {
         return c
             .child(
                 text(got.pointer("/card/title").and_then(Value::as_str).unwrap_or("Something shared").to_owned())
-                    .font(theme::STRONG)
+                    .font(theme::strong())
                     .color(l.t.ink),
             )
-            .child(words("bad", "This link holds something else than a task. Open it in the browser.", theme::ROW, l.t.mut_));
+            .child(words("bad", "This link holds something else than a task. Open it in the browser.", theme::row(), l.t.mut_));
     }
     let from = got
         .pointer("/card/owner/name")
@@ -329,15 +376,13 @@ pub fn sent(app: &App, x: &Sent, l: &Look) -> El {
             .w_full()
             .gap(8.0)
             .center_y()
-            .child(text(s(&b, "title").to_owned()).font(theme::STRONG).color(l.t.ink).truncate().shrink())
+            .child(text(s(&b, "title").to_owned()).font(theme::strong()).color(l.t.ink).truncate().shrink())
             .child(ic(&icons::GLOBE, 14.0, l.t.mut_))
-            .child(text(who).font(theme::ROW).color(l.t.mut_).truncate().shrink()),
+            .child(text(who).font(theme::row()).color(l.t.mut_).truncate().shrink()),
     )
-    .children((!asks.is_empty()).then(|| text(asks).key("sent-asks").font(theme::ROW).color(l.t.ink).wrap().w_full().max_lines(4)))
-    .children(
-        missing.first().map(|h| {
-            words("missing", format!("It ran on {}, which isn't here. Yours will do it.", app.named(h, "").0), theme::ROW, l.t.mut_)
-        }),
-    )
+    .children((!asks.is_empty()).then(|| text(asks).key("sent-asks").font(theme::row()).color(l.t.ink).wrap().w_full().max_lines(4)))
+    .children(missing.first().map(|h| {
+        words("missing", format!("It ran on {}, which isn't here. Yours will do it.", app.named(h, "").0), theme::row(), l.t.mut_)
+    }))
     .child(does)
 }

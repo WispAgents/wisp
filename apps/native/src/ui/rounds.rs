@@ -28,6 +28,7 @@ fn told(line: &str) -> (String, String) {
         x => return (crate::settings::capital(&format!("{x} {how}")), what),
     };
     let how = match (stage, how) {
+        (_, "answered") => return ("You asked for a change".to_owned(), what),
         (_, "asking" | "waiting") => "waited for you",
         ("checks", "done") => "passed",
         ("review", "done") => "approved it",
@@ -58,21 +59,21 @@ pub fn view(app: &App, l: &Look) -> El {
         let lines = r.get("lines").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
         let lines = lines.enumerate().map(|(i, x)| {
             let (what, why) = told(&app.plainly(x));
-            let e = col().key(format!("l{i}")).w_full().gap(1.0).child(words("what", what, theme::ROW, l.t.ink));
-            if why.is_empty() { e } else { e.child(words("why", why, theme::ROW, l.t.mut_).selectable(true)) }
+            let e = col().key(format!("l{i}")).w_full().gap(1.0).child(words("what", what, theme::row(), l.t.ink));
+            if why.is_empty() { e } else { e.child(words("why", why, theme::row(), l.t.mut_).selectable(true)) }
         });
         c = c.child(
             col()
                 .key(format!("round-{n}"))
                 .w_full()
                 .gap(8.0)
-                .child(text(format!("Round {n}")).font(theme::SMALL_B).color(l.t.mut_))
+                .child(text(format!("Round {n}")).font(theme::small_b()).color(l.t.mut_))
                 .children(lines.collect::<Vec<_>>()),
         );
     }
     let cost = v.get("cost").and_then(Value::as_f64).filter(|c| *c >= 0.005);
     if let Some(n) = cost {
-        c = c.child(words("cost", format!("It cost ${n:.2}"), theme::ROW, l.t.mut_));
+        c = c.child(words("cost", format!("It cost ${n:.2}"), theme::row(), l.t.mut_));
     }
     super::desk::card("What it did", 600.0, c, close, l)
 }
@@ -85,6 +86,7 @@ mod tests {
     fn a_factorys_record_reads_as_sentences() {
         assert_eq!(told("build done: All done."), ("The build finished".to_owned(), "All done.".to_owned()));
         assert_eq!(told("review asking").0, "The review waited for you");
+        assert_eq!(told("spec answered: make it one line"), ("You asked for a change".to_owned(), "make it one line".to_owned()));
         let back = told("loop back: the review asked for changes: back to build for round 2");
         assert_eq!(back, ("Went back to fix it".to_owned(), String::new()));
         assert_eq!(told("deploy done").0, "Deploy done");

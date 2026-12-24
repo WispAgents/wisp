@@ -24,13 +24,13 @@ Turn on SSH on the other computer (on a Mac: System Settings → General → Sha
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-Click the person button in the top bar → **Machines** (or **⌘K** → **Settings** → Computers → **Machines**). Type
-its **SSH address** (`you@studio.local`, or a Host from `~/.ssh/config`), give it a **Name**, then **Add and
+**Settings** → **Computers** → **Add a computer**. Type its **Address**
+(`you@studio.local`, or a Host from `~/.ssh/config`), give it a **Name**, then **Add and
 connect**. The first time, type your password for that computer once; Wisp Agents sets up a key so it won't ask again.
 
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 
-<Shot name="settings-machines" alt="Settings → Machines: add a computer over SSH, Tailscale, and Reach this computer from anywhere" />
+<Shot name="settings-machines" alt="Settings → Computers: this computer's memory, processor and disk, what is using it, and when automations wait" />
 </TabItem>
 <TabItem label="Phone app">
 Open the **Computers** tab and add a computer over SSH: its **SSH address**, a **Name**, then **Add and connect**.
@@ -67,7 +67,7 @@ Sign in to the same grid on each computer. They find each other through it.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-**⌘K** → **Settings** → Computers → **Cloud** → **Sign in to a wisp Grid**, with GitHub or Google. Then **This
+**Settings** → **wisp Grid** → **Sign in**, with GitHub or Google. Then **This
 computer on the grid** turns this computer on, so your other wisps and your phone reach it.
 </TabItem>
 <TabItem label="Phone app">
@@ -93,7 +93,7 @@ wisp computer status
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-In New task's footer, click **This computer** and pick the machine. On a running task, **Runs on** by the reply box
+Click **This computer** above New task's box and pick the machine. On a task, the same button above the reply box
 moves the task, its branch and its history to another computer.
 </TabItem>
 <TabItem label="Phone app">
@@ -135,9 +135,9 @@ anything there, never on your computer. It's deleted with its task.
 
 <Tabs syncKey="way">
 <TabItem label="Desktop app">
-In New task's footer, click **This computer** and pick **Sandbox**, or start the prompt with `/sandbox`. **⌘K** →
-**Settings** → Computers → **Sandboxes** signs Claude in once for every sandbox, sets the **Env vars** they all get,
-and lists **Your sandboxes**.
+Click **This computer** above New task's box and pick **A new sandbox**, or start the prompt with `/sandbox`.
+**Settings** → **Computers** lists your **Sandboxes**. Under **What every sandbox starts with**, it signs Claude in once
+for all of them and sets the variables they all get.
 </TabItem>
 <TabItem label="Phone app">
 In New task, tap **This computer** and pick **Sandbox**, or start the prompt with `/sandbox`. Person button at the

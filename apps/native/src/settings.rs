@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use crate::link::For;
+use crate::link::{For, Then};
 use crate::state::App;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -359,13 +359,35 @@ impl App {
     }
 
     pub fn set(&mut self, key: &str, value: &Value) {
-        for x in self.settings.iter_mut().filter(|x| s(x, "key") == key) {
-            x["value"] = value.clone();
-        }
+        let was = self.conf.get(key).cloned();
+        let old = self.settings.iter().find(|x| s(x, "key") == key).and_then(|x| x.get("value")).cloned();
+        let kept = json!({ "value": value });
+        self.setting_shows(key, Some(kept.clone()), Some(value));
         self.typing.remove(key);
-        self.conf.insert(key.to_owned(), json!({ "value": value }));
+        let k = key.to_owned();
+        let came = Then::new(move |a: &mut Self, r: Result<Value, String>| match r {
+            Ok(_) => a.link.cmd("settings.list", json!({}), For::Settings),
+            Err(e) => {
+                // changed again since: that one has its own answer
+                if a.conf.get(&k) == Some(&kept) {
+                    a.setting_shows(&k, was, old.as_ref());
+                }
+                a.say(if e == crate::link::GONE { format!("Not changed: can't reach {}", a.home_said()) } else { e });
+            }
+        });
+        self.link.cmd("settings.set", json!({ "key": key, "value": value }), For::Then(came));
+    }
+
+    /// What a setting shows: as it's kept, and in its row.
+    fn setting_shows(&mut self, key: &str, kept: Option<Value>, row: Option<&Value>) {
+        for x in self.settings.iter_mut().filter(|x| s(x, "key") == key) {
+            x["value"] = row.cloned().unwrap_or_default();
+        }
+        match kept {
+            Some(v) => self.conf.insert(key.to_owned(), v),
+            None => self.conf.remove(key),
+        };
         self.redraws(key);
-        self.link.cmd("settings.set", json!({ "key": key, "value": value }), For::Settings);
     }
 
     /// How answers show the work, as Settings has it.

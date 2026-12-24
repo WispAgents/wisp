@@ -48,7 +48,7 @@ pub fn view(app: &App, l: &Look) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(tick(x.always, l))
-                .child(text("Always do this").font(theme::SMALL).color(l.t.mut_).nowrap())
+                .child(text("Always do this").font(theme::small()).color(l.t.mut_).nowrap())
                 .on_press(|s: &mut App| {
                     if let Some(x) = &mut s.leaving {
                         x.always = !x.always;
@@ -61,7 +61,7 @@ pub fn view(app: &App, l: &Look) -> El {
     let body = col()
         .w_full()
         .gap(16.0)
-        .child(text(note).font(theme::SMALL).color(l.t.mut_).wrap().w_full())
+        .child(text(note).font(theme::small()).color(l.t.mut_).wrap().w_full())
         .child(col().w_full().children(rows))
         .child(foot);
     card(&title, 480.0, body, |s: &mut App| (s.card, s.leaving) = (None, None), l)
@@ -96,12 +96,12 @@ fn one_of(i: usize, y: &Left, l: &Look) -> El {
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(text(y.name.clone()).font(theme::ROW).color(l.t.ink).truncate())
-                .child(text(y.says()).font(theme::SMALL).color(tone).truncate()),
+                .child(text(y.name.clone()).font(theme::row()).color(l.t.ink).truncate())
+                .child(text(y.says()).font(theme::small()).color(tone).truncate()),
         )
         .on_press(move |s: &mut App| with(s, i, |y| y.ticked = !y.ticked));
     if let Some(b) = y.size.filter(|b| *b > 0.0) {
-        line = line.child(text(super::trees::size(b)).font(theme::SMALL).color(l.t.mut_).nowrap());
+        line = line.child(text(super::trees::size(b)).font(theme::small()).color(l.t.mut_).nowrap());
     }
     let mut c = col().w_full().child(line);
     if !y.files.is_empty() {

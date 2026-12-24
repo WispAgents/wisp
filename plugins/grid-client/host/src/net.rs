@@ -57,7 +57,11 @@ pub async fn call(
     if let Some(body) = body {
         b = b.json(body);
     }
-    let r = b.send().await.map_err(|e| WireError::unavailable(format!("{}: {e}", host_of(url))))?;
+    let r = b.send().await.map_err(|e| {
+        // the request's own words are for the log
+        tracing::debug!(error = %e, "a grid didn't answer");
+        WireError::unavailable(format!("{} isn’t answering. Check the address, and that this computer is online.", host_of(url)))
+    })?;
     let status = r.status().as_u16();
     let text = r.text().await.unwrap_or_default();
     let v = if text.is_empty() {

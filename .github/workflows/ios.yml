@@ -1,8 +1,8 @@
 name: ios
 
-# Builds the iPhone app (mobile/ios, ADR-0173) and sends it to TestFlight. The page it ships is the phone app,
-# mobile/web (@wisp/mobile, ADR-0065), as on Android: `npm run sync:ios` builds it with vite into mobile/www and
-# `cap sync ios` copies it into the app. A PR from this repo archives it signed (never uploaded); a fork's PR has no
+# Builds the iPhone app (mobile/ios, ADR-0173) and sends it to TestFlight. The app is wisp's native one (apps/native,
+# ADR-0229): `mobile/ios/rune.sh` builds it and Xcode packs it with the Swift around it (the Keychain, SSH,
+# notifications). A PR from this repo archives it signed (never uploaded); a fork's PR has no
 # secrets and builds it for the simulator. On main (a push that touches the app or what it's built from) it archives it
 # signed with the Apple Distribution certificate and the "wisp iOS App Store" profile; only a release uploads it to App
 # Store Connect: the push that bumps mobile/package.json's version (the release PR), or a run by hand (`gh workflow run
@@ -25,20 +25,20 @@ on:
     branches: [main]
     paths:
       - mobile/**
-      - packages/**
-      - plugins/*/ui/**
-      - apps/web/**
-      - package.json
-      - package-lock.json
+      - '!mobile/web/**'
+      - '!mobile/android/**'
+      - apps/native/**
+      - crates/wisp-view/**
+      - plugins/machines/core/bootstrap.sh
       - .github/workflows/ios.yml
   pull_request:
     paths:
       - mobile/**
-      - packages/**
-      - plugins/*/ui/**
-      - apps/web/**
-      - package.json
-      - package-lock.json
+      - '!mobile/web/**'
+      - '!mobile/android/**'
+      - apps/native/**
+      - crates/wisp-view/**
+      - plugins/machines/core/bootstrap.sh
       - .github/workflows/ios.yml
   workflow_dispatch:
     inputs:
@@ -69,22 +69,27 @@ jobs:
         with:
           node-version: 22
       - name: Xcode
-        # Capacitor 8 and App Store uploads need Xcode 26's SDK: the newest Xcode on the runner
+        # App Store uploads need Xcode 26's SDK: the newest Xcode on the runner
         run: |
           xcode=$(find /Applications -maxdepth 1 -name "Xcode_26*.app" | sort -V | tail -1)
           if [ -z "$xcode" ]; then echo "::error::No Xcode 26 on this runner."; find /Applications -maxdepth 1 -name "Xcode*.app"; exit 1; fi
           sudo xcode-select -s "$xcode"
           xcodebuild -version
-      - name: Install
-        run: |
-          (cd .. && npm ci --no-audit --no-fund) # the workspaces mobile/web builds from (vite, solid, @wisp/*)
-          npm ci --no-audit --no-fund
+      - run: rustup toolchain install && rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/native/target
+          key: ios-${{ hashFiles('apps/native/Cargo.lock') }}
       - name: WispTunnel tests
         # the iPhone's SSH client (ADR-0179) against a throwaway sshd of the runner's own (its own port, host key and
         # authorized_keys in a temp folder) and an in-process swift-nio-ssh server for the password sign-in
         working-directory: mobile/ios/WispTunnel
         run: swift test
-      - run: npm run sync:ios # vite build of mobile/web → www, then cap sync ios
+      - name: The app
+        run: ios/rune.sh all
       - name: Version
         run: |
           version=$(node -p "require('./package.json').version.split('-')[0]")
@@ -156,6 +161,11 @@ jobs:
           PLIST
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/wisp.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out"
           mv "$RUNNER_TEMP"/out/*.ipa "wisp-ios-$VERSION-$BUILD.ipa"
+          # the upload also carries the symbols Apple reads crashes with: nobody downloads those, so the budget doesn't count them
+          unzip -l "wisp-ios-$VERSION-$BUILD.ipa" | awk '$4 ~ "/" { split($4, d, "/"); n[d[1]] += $1 } END { for (k in n) printf "%s: %.1f MB unpacked\n", k, n[k] / 1e6 }'
+          cp "wisp-ios-$VERSION-$BUILD.ipa" "$RUNNER_TEMP/download.ipa"
+          zip -qd "$RUNNER_TEMP/download.ipa" 'Symbols/*' || true
+          node ../tools/native-size.ts iphone "$RUNNER_TEMP/download.ipa"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.SIGNED == '1'
         with:

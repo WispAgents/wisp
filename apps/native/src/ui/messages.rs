@@ -212,7 +212,7 @@ fn one(app: &App, a: &'static AppOf, c: &Value, l: &Look) -> El {
     let mut out = col().key(format!("app-{}", a.id)).w_full().child(head);
     let bad = s(c, "error");
     if on && !bad.is_empty() {
-        out = out.child(words("bad", bad.to_owned(), theme::ROW, l.t.bad).selectable(true).pb(8.0));
+        out = out.child(words("bad", bad.to_owned(), theme::row(), l.t.bad).selectable(true).pb(8.0));
     }
     if on && !s(c, "linkCode").is_empty() {
         out = out.child(link(a.id, s(c, "linkCode"), l));
@@ -234,7 +234,7 @@ fn link(id: &str, code: &str, l: &Look) -> El {
         .gap(12.0)
         .center_y()
         .child(note("Send your bot", l))
-        .child(text(say).font(theme::ROW_B.mono()).color(l.t.ink).selectable(true).nowrap())
+        .child(text(say).font(theme::row_b().mono()).color(l.t.ink).selectable(true).nowrap())
         .child(act("copy", "Copy", l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(copy.clone(), "it", tx)))
 }
 
@@ -247,8 +247,8 @@ fn more(a: &'static AppOf, c: &Value, on: bool, l: &Look) -> El {
                 .w_full()
                 .gap(8.0)
                 .items_start()
-                .child(text(format!("{}", i + 1)).font(theme::ROW).color(l.t.mut_).w(14.0))
-                .child(text((*x).to_owned()).font(theme::ROW).color(l.t.ink).wrap().grow(1.0).min_w(0.0)),
+                .child(text(format!("{}", i + 1)).font(theme::row()).color(l.t.mut_).w(14.0))
+                .child(text((*x).to_owned()).font(theme::row()).color(l.t.ink).wrap().grow(1.0).min_w(0.0)),
         );
     }
     if let Some(t) = c.pointer("/settings/topic").and_then(Value::as_str).filter(|t| on && !t.is_empty()) {
@@ -259,7 +259,7 @@ fn more(a: &'static AppOf, c: &Value, on: bool, l: &Look) -> El {
                 .gap(12.0)
                 .center_y()
                 .child(note("Topic", l))
-                .child(text(t.to_owned()).font(theme::ROW.mono()).color(l.t.ink).selectable(true).truncate())
+                .child(text(t.to_owned()).font(theme::row().mono()).color(l.t.ink).selectable(true).truncate())
                 .child(act("copy", "Copy", l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(copy.clone(), "the topic", tx))),
         );
     }
@@ -273,9 +273,9 @@ fn more(a: &'static AppOf, c: &Value, on: bool, l: &Look) -> El {
                 row()
                     .key(format!("tell-{k}"))
                     .w_full()
-                    .h(32.0)
+                    .h(l.tall(32.0))
                     .center_y()
-                    .child(text(name).font(theme::ROW).color(l.t.ink).grow(1.0))
+                    .child(text(name).font(theme::row()).color(l.t.ink).grow(1.0))
                     .child(switch(&format!("tell-{}-{k}", a.id), name, has, l).on_press(move |s: &mut App| {
                         let list: Vec<&str> =
                             TELLS.iter().map(|t| t.0).filter(|t| if *t == k { !has } else { now.iter().any(|x| x == t) }).collect();
@@ -290,7 +290,7 @@ fn more(a: &'static AppOf, c: &Value, on: bool, l: &Look) -> El {
         if id == a.id {
             let has = c.pointer(&format!("/settings/{k}")) == Some(&Value::Bool(true));
             out = out.child(
-                row().key(k).w_full().h(32.0).center_y().child(text(name).font(theme::ROW).color(l.t.ink).grow(1.0)).child(
+                row().key(k).w_full().h(32.0).center_y().child(text(name).font(theme::row()).color(l.t.ink).grow(1.0)).child(
                     switch(&format!("has-{k}"), name, has, l)
                         .on_press(move |s: &mut App| s.channel(id, json!({ "settings": { k: !has } }), "")),
                 ),

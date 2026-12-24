@@ -9,45 +9,49 @@ to the list, to switch to another one or add one.
 *Computers* is the app's word for what it connects to; *Machines* stays the desktop feature that
 reaches other computers over SSH (it isn't shown in the app).
 
-The page is the phone app, `web/` (`@wisp/mobile`, ADR-0065): wisp's own shell and every plugin's UI, with the
-Computers destination, reaching each saved computer through the native bridge (`WispSshPlugin`: sshj tunnels, wisp
-Grid) over the sync protocol. `npm run web` builds it with vite into `www/` (Capacitor's `webDir`, gitignored), and
-`cap sync` copies that into the APK's `assets/public/`. wisp starts on an SSH computer with the desktop's own script:
-`app/build.gradle` copies `plugins/machines/core/bootstrap.sh` into the APK's assets with the wisp version filled in
-(`Bootstrap.java`).
+The app is wisp's native one, `apps/native` in Rust (ADR-0226, ADR-0229): the same program as on the desktop and in a
+browser, drawn on the phone's GPU, with no web page in it. What only the phone's own language can do is a thin shell
+around it, Java here and Swift there: the Keystore and the Keychain, SSH, sign-in in a browser over the app,
+notifications, the camera, scanning a code, sharing. The app asks for those by name with JSON (`apps/native/src/native.rs`)
+and hears what happens there as events (`url`, `open`, `shared`, `tunnel`, `computers`). `CallsTest` checks that both
+shells answer every call it makes.
 
 ```
-web/                 the phone app (@wisp/mobile): npm run dev there for a browser preview with mock computers
-www/                 its build (npm run web), what Capacitor ships: never edited by hand
+rune.sh (in each)    builds apps/native for that phone and puts it, with Rune's own host view, where Gradle and Xcode look
 android/app/src/main/java/dev/trywisp/mobile/
+  MainActivity.java  the one screen; links, pressed notes and shared files come in here
+  Phone.java         the line between the app and the parts below; Native.java is its Rust side
+  WispSshPlugin.java the saved computers, connecting, keys, sharing out, scanning a code
   Tunnel.java        SSH (sshj), runs the script, forwards the port, reconnects (plain Java)
   Keys.java          the phone's keys: Ed25519 made here, or imported OpenSSH/PEM/PuTTY
-  WispSshPlugin.java the Capacitor plugin the page calls
-  TunnelService.java keeps the app running while connected (foreground service)
-  MainActivity.java  window.wispAndroid: notifications for wisp's page; Alerts.java posts them
+  Capture.java       the camera app, and the microphone for dictation
+  Notifications.java, Alerts.java, TunnelService.java   notes, and what keeps the app running while tasks work
+ios/App/App/         the same parts in Swift (Phone.swift, WispSshPlugin.swift, SshComputers.swift, Capture.swift, …)
+ios/WispTunnel/      SSH on Apple's swift-nio-ssh; `swift test` runs it against a throwaway sshd of this Mac's
+web/                 the phone app before this one (@wisp/mobile, ADR-0065). Nothing ships it any more: it stays until the
+                     native apps have been out for a release, then goes
 ```
+
+wisp starts on an SSH computer with the desktop's own script, `plugins/machines/core/bootstrap.sh`, which both builds copy
+into the app with the wisp version filled in.
 
 ## iPhone
 
-`ios/` is the same page in a Capacitor iPhone app (ADR-0173): `npm run sync:ios` builds `web/` into `www/` and copies
-it in. Its native side is `ios/App/App/WispSshPlugin.swift`: wisp Cloud computers (device tokens in the Keychain),
-sign-in in Safari's view over the app (`openInApp`, closed by the page once allowed), the share sheet, and the page's
-notifications (`NotificationsPlugin.swift`, the same `LocalNotifications` shapes as Android's `Notifications.java`; a tapped one opens its task). The
-keyboard resizes the page (`ViewController`), as Android's WebView does. SSH computers on the iPhone (ADR-0179) go
-through `WispTunnel` (`ios/WispTunnel`, a Swift package on Apple's swift-nio-ssh: `Tunnel`, `Reach`, `HostTrust`,
-`SshKey`, `Bootstrap`; `swift test` there runs it against a throwaway sshd of this Mac's), driven by `SshComputers.swift`
-in the app. They are off until Computers → *SSH computers on this phone* is on (the plugin lists `setSshEnabled`, so the
-page shows the switch); no *Stay connected* (no `setStayConnected`: iOS has no foreground service). An Xcode build phase
-bundles `plugins/machines/core/bootstrap.sh` with the version filled in, as Android's gradle does.
+SSH computers are off until Computers → *SSH computers on this phone* is on, and there's no *Stay connected*: iOS has no
+foreground service. So a note with the app closed is a push, sent by the grid's relay (`push.rs`, sealed so only the phone
+can read it, ADR-0180); a computer reached over SSH alone can only tell you while the app still runs, about half a minute
+after you leave it. iOS gives no other app a way to share into wisp here: the share sheet has wisp on Android only.
 
-**Notifications on iPhone** come only while wisp is open: iOS has no foreground service, and WebKit suspends the web
-view's page about 3 s after Home whatever background time the app asks for. Push (APNs) isn't in this build (the grid's
-relay can send it once its key is set); Settings → Notifications says so. There's no Xcode needed here:
-`.github/workflows/ios.yml` builds it on macOS and archives it signed on this repo's PRs. A version bump in
-`mobile/package.json` on main, or `gh workflow run ios` (optionally `-f whats_new=…`), uploads it to TestFlight; then
-`store/testflight.mjs` waits for Apple's processing, adds it to the external *Early access* group (whose public link the
-grid emails, ADR-0174) and submits it for beta review, so testers get it with nothing done by hand in App Store Connect.
-With Xcode, `npm run open:ios` opens the project.
+No Xcode is needed to ship it: `.github/workflows/ios.yml` builds it on macOS and archives it signed on this repo's PRs. A
+version bump in `mobile/package.json` on main, or `gh workflow run ios` (optionally `-f whats_new=…`), uploads it to
+TestFlight; then `store/testflight.mjs` waits for Apple's processing, adds it to the external *Early access* group (whose
+public link the grid emails, ADR-0174) and submits it for beta review. With Xcode:
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+mobile/ios/rune.sh sim --debug      # or: device, all; without --debug the optimised one
+open mobile/ios/App/App.xcodeproj
+```
 
 ## wisp Cloud
 
@@ -65,8 +69,7 @@ account* in its ⋮; the computers you added yourself follow (*Over SSH*), ended
 last one is kept, so the screen paints at once), and Open asks for a one-time link to that
 computer (`/api/device/link` with `computer`). It holds a tunnel open to the grid, so this
 reaches it from anywhere with no SSH. Over SSH (below) is folded under *Connect over SSH instead*. The app keeps a device token for it and asks the grid for a
-one-time link each time it opens; `Grid.java` lets the grid's pages load in the app, and the page's
-service worker leaves the grid's own `/_grid/…` links alone. Sign in to Claude Code, Codex or
+one-time link each time it opens. Sign in to Claude Code, Codex or
 GitHub there in Settings → Agents. See [grid/README.md](../grid/README.md).
 
 ## Use it over SSH
@@ -90,29 +93,24 @@ step: https://trywisp.dev/guides/connect-machines-with-tailscale.html
 
 **When wisp stops there.** SSH can stay up after wisp itself stopped on the computer (quit,
 crashed). While connected, `Tunnel` asks wisp's `/api/health` every 15s. After two misses, if sshd
-also refuses a channel to wisp's port, it runs the bootstrap script again, which starts wisp. A
-page that still fails to load sends the WebView back to the list (`MainActivity`, `?reopen`),
-which reopens wisp once the tunnel says `open`, so Chrome's error page never shows.
+also refuses a channel to wisp's port, it runs the bootstrap script again, which starts wisp. The app keeps
+what it last showed on screen meanwhile and says it's reconnecting.
 
-**Notifications.** When a task finishes, asks or needs approval while the app is off screen,
-you get an Android notification; tapping it opens that task. The WebView has no Notification
-API, so `MainActivity` gives wisp's page a `wispAndroid` bridge (`web/js/features/notify.js`
-uses it). While a machine is connected, `TunnelService` (a foreground service with a quiet
-*Connected to …* notification) keeps the app, the tunnel and the page running in the background.
-A cloud computer has no tunnel but needs the same: the list starts it before opening one
-(`stayOpen`) and stops it when it's back with nothing connected.
+**Notifications.** When a task finishes, asks or needs approval while the app is off screen, you get an Android
+notification; tapping it opens that task. While a task works, `TunnelService` (a foreground service with a quiet
+notification) keeps the app and its connections running in the background; the app takes news in there without drawing a
+frame (`native.rs`, `seen_or_not`).
 
 ## Build
 
-Needs Node 20+, a JDK 21 (Android Studio's bundled one works) and the Android SDK (platform 36).
+Needs Rust, a JDK 21 (Android Studio's bundled one works), and the Android SDK (platform 36) with its NDK
+(`sdkmanager 'ndk;28.2.13676358'`).
 
 ```sh
-cd mobile
-npm install          # here, and once at the repo root (the workspaces web/ builds from)
-npm run build        # vite build of web/ → www → cap sync → ./gradlew assembleDebug
-# → android/app/build/outputs/apk/debug/app-debug.apk
-npm run open         # or open it in Android Studio
-cd web && npm run dev   # the app in a desktop browser with mock computers: http://127.0.0.1:5190/?platform=android
+rustup target add aarch64-linux-android x86_64-linux-android
+mobile/android/rune.sh arm64-v8a --debug        # or: x86_64, all; without --debug the optimised one
+cd mobile/android && ./gradlew assembleDebug testDebugUnitTest
+# → app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Without `JAVA_HOME` set: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`. Without
@@ -155,7 +153,7 @@ themed icon). The store art is in `store/`: `icon.png` (512×512) and `feature-g
    account and a JSON key for it, then in Play Console → *Users and permissions* invite its email
    with *Release to testing tracks* and *Release to production* on wisp;
    `gh secret set PLAY_SERVICE_ACCOUNT_JSON < key.json`.
-3. **Or build it here:** `npm run sync && cd android && ./gradlew bundleRelease -PversionCode=<n>`
+3. **Or build it here:** `android/rune.sh all && cd android && ./gradlew bundleRelease -PversionCode=<n>`
    (higher than the last upload; it defaults to 1)
    → `android/app/build/outputs/bundle/release/app-release.aab`.
 4. **In the Play Console** (a developer account is a one-time $25): *Create app*, name `wisp`,
@@ -206,12 +204,10 @@ changed host key both fail with a clear message.
 
 ## Not yet
 
-- **Closed app, deep sleep.** Notifications come from wisp's page, so they stop when the app is
-  swiped away (that also disconnects) or Android kills it, and deep Doze can delay them. Use
-  wisp's Phone settings (ntfy / Telegram) for alerts that don't depend on the app.
-- **iPhone in the background.** iOS has no foreground service: with a task still running, going behind asks for
-  background time (`TaskWatch`), but WebKit suspends the page about 3 s after Home whatever time the app holds (IOS-15),
-  so a task that ends or asks later shows when you come back. Alerts with the app behind need push (APNs), not built yet.
+- **Closed app, deep sleep (Android).** Notifications come from the app itself, so they stop when it is swiped away (that
+  also disconnects) or Android kills it, and deep Doze can delay them. Use wisp's Phone settings (ntfy / Telegram) for
+  alerts that don't depend on the app.
+- **Sharing into wisp on an iPhone** needs a share extension of its own.
 - **Bonjour/mDNS** addresses (ADR-0065 §2.2) aren't offered yet: type the address or scan the QR.
 
 ## Keys, tokens and host keys (v2, ADR-0065 §2)
@@ -219,18 +215,18 @@ changed host key both fail with a clear message.
 - **Keys and device tokens** are sealed with an AES-256-GCM key made in the Android Keystore
   (`KeystoreVault`, `SealedVault`): the private `wisp.vault` preferences hold only ciphertext. Ed25519
   and imported keys can't live in the Keystore itself on Android 8–12, so each is sealed with that key.
-  The first v2 start moves v1's key files (`files/keys/`) in and deletes them (`Keys.moveV1`); the
-  bundle moves v1's `localStorage` list in and deletes it (`mobile/web/src/migrate.ts`).
-- **Tokens never reach the page's storage:** `Computers` keeps a grid computer's token in the vault,
+  The first v2 start moves v1's key files (`files/keys/`) in and deletes them (`Keys.moveV1`). An update from the app
+  before this one keeps every computer, key and sign-in: they were never in the page.
+- **Tokens are never written in the open:** `Computers` keeps a grid computer's token in the vault,
   `list()` never answers it, and only `connect`'s answer (`Reached`) carries it, per connect.
 - **The password** signs in once, adds the phone's key (`@@wisp keyed`) and is dropped.
 - **Host keys** are pinned when scanned from the desktop's QR code
-  (`wisp+ssh://you@host:port?fp=SHA256:…&name=Studio`, `mobile/web/src/pair.ts`): another key is refused
+  (`wisp+ssh://you@host:port?fp=SHA256:…&name=Studio`, `apps/native/src/pocket.rs`): another key is refused
   in the key exchange, before anything is sent. Typed by hand, the first key is kept. A changed key is
   refused with *This computer's key changed: it is now SHA256:…*; `trustHostKey({id, fingerprint})`
-  keeps the new one only if it is the one shown (the page asks first).
+  keeps the new one only if it is the one shown (the app asks first).
 - **Several computers at once:** each tunnel takes wisp's port on the phone when free, else any free
   port, and `connect` says which.
 - **The foreground service** runs only while an SSH computer without push is connected and the
   *Stay connected* switch (`setStayConnected`, off by default) is on (`Stay`).
-- **iOS**: the same `www/` and plugin API, with an SSH library (Citadel) behind it.
+- **iOS**: the same calls, on Apple's swift-nio-ssh and the Keychain.

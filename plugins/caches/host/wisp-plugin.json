@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.caches",
   "name": "Tool caches",
-  "version": "1.0.0-alpha.46",
+  "version": "1.0.0-alpha.47",
   "api": "^1",
   "description": "The caches your tools make again (cargo, pnpm, npm, Yarn, Gradle, Go, browsers, Xcode, pip) in This computer → Space → Free up space, to tick and free (ADR-0219). Off by default.",
   "kind": "plugin",

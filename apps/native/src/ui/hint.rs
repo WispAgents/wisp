@@ -59,14 +59,14 @@ pub fn view(app: &App, l: &Look) -> El {
         let lang = s(v, "lang").to_owned();
         match s(v, "install") {
             "" if !lang.is_empty() => {
-                c.child(words("none", "This computer has no language server for it. Install one, then ask again.", theme::BODY, l.t.mut_))
+                c.child(words("none", "This computer has no language server for it. Install one, then ask again.", theme::body(), l.t.mut_))
             }
-            "" => c.child(words("none", "wisp can't read this kind of file by its names yet.", theme::BODY, l.t.mut_)),
+            "" => c.child(words("none", "wisp can't read this kind of file by its names yet.", theme::body(), l.t.mut_)),
             name => c
                 .child(words(
                     "none",
                     format!("To say what it is, wisp needs the {name} language server. It isn't on this computer yet."),
-                    theme::BODY,
+                    theme::body(),
                     l.t.mut_,
                 ))
                 .child(button("get", "Install it", true, l).self_start().on_press(move |s: &mut App| s.install_server(&lang))),

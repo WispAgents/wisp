@@ -36,10 +36,10 @@ pub fn view(app: &App, runs: &[&Value], stacked: bool, l: &Look) -> Option<El> {
     }
     let got: Vec<_> = runs.iter().map(|t| app.past.changed.get(s(t, "id"))).collect();
     let lists: Vec<Option<&Vec<File>>> = got.iter().map(|x| x.and_then(|x| x.as_ref().ok())).collect();
-    let mut c = col().key("sides").w_full().mt(40.0).child(text("What they changed").font(theme::HEAD).color(l.t.ink).mb(6.0));
+    let mut c = col().key("sides").w_full().mt(40.0).child(text("What they changed").font(theme::head()).color(l.t.ink).mb(6.0));
     for (i, x) in got.iter().enumerate() {
         if let Some(Err(why)) = x {
-            c = c.child(words("why", format!("{}: {why}.", crate::versus::letter(i)), theme::ROW, l.t.mut_).py(4.0));
+            c = c.child(words("why", format!("{}: {why}.", crate::versus::letter(i)), theme::row(), l.t.mut_).py(4.0));
         }
     }
     let paths = all(&lists);
@@ -48,7 +48,7 @@ pub fn view(app: &App, runs: &[&Value], stacked: bool, l: &Look) -> Option<El> {
         return Some(if got.iter().any(|x| matches!(x, Some(Err(_)))) {
             c
         } else {
-            c.child(words("no", say, theme::ROW, l.t.mut_).py(4.0))
+            c.child(words("no", say, theme::row(), l.t.mut_).py(4.0))
         });
     }
     Some(c.children(paths.into_iter().map(|p| file(app, &p, &lists, stacked, l))))
@@ -65,27 +65,27 @@ fn file(app: &App, path: &str, lists: &[Option<&Vec<File>>], stacked: bool, l: &
         .label(aloud(path, name, &of, alike))
         .expanded(open)
         .focusable(true)
-        .min_h(if l.phone { 44.0 } else { 32.0 })
+        .min_h(if l.finger { 44.0 } else { 32.0 })
         .px(12.0)
         .mx(-12.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
         .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
-        .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink().min_w(0.0).truncate())
-        .child(text(dir.to_owned()).font(theme::SMALL).color(l.t.mut_).grow(1.0).min_w(0.0).truncate());
+        .child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).shrink().min_w(0.0).truncate())
+        .child(text(dir.to_owned()).font(theme::small()).color(l.t.mut_).grow(1.0).min_w(0.0).truncate());
     if alike {
-        head = head.child(text("The same in each").font(theme::SMALL).color(l.t.mut_).nowrap());
+        head = head.child(text("The same in each").font(theme::small()).color(l.t.mut_).nowrap());
     } else {
         head = head.children(of.iter().enumerate().map(|(i, f)| {
             let mark = row().key(format!("n{i}")).gap(6.0).ml(8.0).center_y().shrink_by(0.0);
-            let mark = mark.child(text(crate::versus::letter(i).to_string()).font(theme::SMALL_B).color(l.t.mut_));
+            let mark = mark.child(text(crate::versus::letter(i).to_string()).font(theme::small_b()).color(l.t.mut_));
             match f {
                 Some(f) => mark
-                    .children((f.d.add > 0).then(|| text(format!("+{}", f.d.add)).font(theme::SMALL).color(l.t.fin)))
-                    .children((f.d.del > 0).then(|| text(format!("\u{2212}{}", f.d.del)).font(theme::SMALL).color(l.t.bad))),
-                None => mark.child(text("left it").font(theme::SMALL).color(l.t.mut_)),
+                    .children((f.d.add > 0).then(|| text(format!("+{}", f.d.add)).font(theme::small()).color(l.t.fin)))
+                    .children((f.d.del > 0).then(|| text(format!("\u{2212}{}", f.d.del)).font(theme::small()).color(l.t.bad))),
+                None => mark.child(text("left it").font(theme::small()).color(l.t.mut_)),
             }
         }));
     }
@@ -95,7 +95,7 @@ fn file(app: &App, path: &str, lists: &[Option<&Vec<File>>], stacked: bool, l: &
         // one of them is enough when they're all the same
         let shown: Vec<Option<&File>> = if alike { vec![of[0]] } else { of };
         let one = |(i, f): (usize, Option<&File>)| {
-            let lines = col().key(format!("col{i}")).grow(1.0).flex_basis(0.0).min_w(0.0).py(6.0).radius(8.0).fill(l.t.up);
+            let lines = col().key(format!("col{i}")).grow(1.0).flex_basis(0.0).min_w(0.0).py(6.0).radius(theme::round(8.0)).fill(l.t.up);
             lines.children(f.map_or_else(|| vec![says("It left this file as it was", l)], |f| rows(f, l)))
         };
         let cols = shown.into_iter().enumerate().map(one);
@@ -150,7 +150,7 @@ fn rows(f: &File, l: &Look) -> Vec<El> {
 }
 
 fn says(what: &str, l: &Look) -> El {
-    el().w_full().px(12.0).py(4.0).child(text(what.to_owned()).font(theme::SMALL).color(l.t.mut_))
+    el().w_full().px(12.0).py(4.0).child(text(what.to_owned()).font(theme::small()).color(l.t.mut_))
 }
 
 #[cfg(test)]

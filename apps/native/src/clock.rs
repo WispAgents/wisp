@@ -218,7 +218,19 @@ pub fn twelve(on: bool) {
     TWELVE.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Whether this browser's language writes hours to 12, asked once.
+#[cfg(target_arch = "wasm32")]
+pub fn system_twelve() -> bool {
+    static SYSTEM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SYSTEM.get_or_init(|| {
+        let speaks = web_sys::window().and_then(|w| w.navigator().language()).filter(|x| !x.is_empty());
+        let now = js_sys::Date::new_0().to_locale_time_string(speaks.as_deref().unwrap_or("en-GB"));
+        String::from(now).to_lowercase().trim_end().ends_with('m')
+    })
+}
+
 /// Whether this computer's own clock is a 12-hour one, asked once.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn system_twelve() -> bool {
     static SYSTEM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *SYSTEM.get_or_init(|| {

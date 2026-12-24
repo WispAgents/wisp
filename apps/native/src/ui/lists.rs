@@ -19,8 +19,8 @@ pub const SETTLED: usize = 200;
 pub fn page(key: &str, title: &str, sub: &str, rows: Vec<El>, l: &Look) -> El {
     let c = col()
         .w_full()
-        .child(words("line", title, theme::TITLE, l.t.ink))
-        .child(words("sub", sub, theme::BODY, l.t.mut_).mt(4.0).mb(16.0))
+        .child(words("line", title, theme::title(), l.t.ink))
+        .child(words("sub", sub, theme::body(), l.t.mut_).mt(4.0).mb(16.0))
         .children(rows);
     col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column(key, c, l))
 }
@@ -35,7 +35,7 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
         .mx(-12.0)
         .gap(12.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_group()
         .hover_fill(l.t.up)
         .child(
@@ -46,12 +46,12 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
                 .focusable(true)
                 .grow(1.0)
                 .min_w(0.0)
-                .child(text(title.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate())
-                .child(text(under.to_owned()).font(theme::ROW).color(l.t.mut_).truncate())
+                .child(text(title.to_owned()).font(theme::row_b()).color(l.t.ink).truncate())
+                .child(text(under.to_owned()).font(theme::row()).color(l.t.mut_).truncate())
                 .on_press(move |s: &mut App| s.go(Page::Task(go.clone()))),
         );
     let back = super::desk::act(&format!("back-{id}"), back, l).on_press(move |s: &mut App| s.bring_back(&b));
-    if l.phone {
+    if l.finger {
         return r.child(back.mr(-8.0));
     }
     // the same word on every line would outweigh their names: it comes where the time stood, on the line you point at
@@ -61,7 +61,7 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
             .h(32.0)
             .shrink_by(0.0)
             .child(time)
-            .child(row().absolute(0.0, 0.0).w_full().justify_end().group_opacity(0.0, 1.0).child(back.mr(-8.0))),
+            .child(row().absolute(0.0, 0.0).w_full().justify_end().group_opacity(l.kept(), 1.0).child(back.mr(-8.0))),
     )
 }
 
@@ -269,12 +269,17 @@ pub fn soon_line(x: Soon, l: &Look) -> El {
         .key("open")
         .grow(1.0)
         .min_w(0.0)
-        .child(text(x.title).font(theme::ROW_B).color(l.t.ink).truncate())
-        .child(text(x.under).font(theme::ROW).color(l.t.mut_).truncate());
+        .child(text(x.title).font(theme::row_b()).color(l.t.ink).truncate())
+        .child(text(x.under).font(theme::row()).color(l.t.mut_).truncate());
+    let time = x.at.map_or_else(String::new, |at| if at > now_ms() { said(at, now_ms()) } else { "In a moment".to_owned() });
+    // side by side they'd cut each other short
+    let under = l.width < 360.0;
+    if under && !time.is_empty() {
+        words = words.child(text(time.clone()).font(theme::row()).color(l.t.mut_).truncate());
+    }
     if let Some(to) = x.to {
         words = words.role("button").label(heard).focusable(true).on_press(move |s: &mut App| s.go(to.clone()));
     }
-    let time = x.at.map_or_else(String::new, |at| said(at, now_ms()));
     let mut r = row()
         .key(format!("soon-{}", x.key))
         .px(12.0)
@@ -282,19 +287,19 @@ pub fn soon_line(x: Soon, l: &Look) -> El {
         .mx(-12.0)
         .gap(12.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
         .child(words)
-        .child(text(time).font(theme::ROW).color(l.t.mut_).shrink_by(0.0));
+        .children((!under).then(|| text(time).font(theme::row()).color(l.t.mut_).shrink_by(0.0)));
     if let Some((task, words)) = x.own {
         let (key, timed) = (x.key, x.at.is_some());
         r = r.child(
             super::icon_button(&format!("soon-m-{key}"), &crate::icons::MORE, "More", l)
                 .on_press(move |_: &mut App, tx: &mut rune::Tx| App::soon_menu(&key, &task, &words, timed, tx)),
         );
-    } else {
+    } else if !under {
         // the others' times line up with it
-        r = r.child(el().w(32.0));
+        r = r.child(el().w(l.tall(32.0)));
     }
     r
 }

@@ -81,6 +81,15 @@ fn last_run(t: &Value) -> Option<&Value> {
 }
 
 pub fn view(app: &App, l: &Look) -> El {
+    if app.change.asking {
+        let c = col().w_full().child(words("line", "What should change?", theme::title(), l.t.ink)).child(super::change::ideas(l));
+        return col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(column("new", c, l)).child(prompt::view(
+            app,
+            None,
+            Vec::new(),
+            l,
+        ));
+    }
     let of = |sec: Section| app.list(sec).iter().filter_map(|id| Some((id, app.task(id)?))).collect::<Vec<_>>();
     let ask = needs(app);
     let mut work = of(Section::Working);
@@ -97,14 +106,14 @@ pub fn view(app: &App, l: &Look) -> El {
     if app.loaded && app.tasks.rows.is_empty() {
         c = c.child(first(app, l));
     } else if app.loaded {
-        c = c.child(words("line", sentence(ask.len()), theme::TITLE, l.t.ink));
+        c = c.child(words("line", sentence(ask.len()), theme::title(), l.t.ink));
         let sub: Vec<String> = [(work.len(), "working"), (wait.len(), "waiting"), (done.len(), "finished"), (stop.len(), "stopped")]
             .iter()
             .filter(|x| x.0 > 0)
             .map(|(n, w)| format!("{n} {w}"))
             .collect();
         if !sub.is_empty() {
-            c = c.child(words("sub", sub.join(", "), theme::BODY, l.t.mut_).mt(4.0));
+            c = c.child(words("sub", sub.join(", "), theme::body(), l.t.mut_).mt(4.0));
         }
     }
     if let Some(o) = app.outage() {
@@ -160,9 +169,9 @@ fn first(app: &App, l: &Look) -> El {
     col()
         .key("first")
         .w_full()
-        .child(words("line", "What should get done?", theme::TITLE, l.t.ink))
+        .child(words("line", "What should get done?", theme::title(), l.t.ink))
         .child(
-            words("sub", "Write it below. An agent works on it, and this page says when it needs you.", theme::BODY, l.t.mut_)
+            words("sub", "Write it below. An agent works on it, and this page says when it needs you.", theme::body(), l.t.mut_)
                 .mt(4.0)
                 .mb(16.0),
         )
@@ -175,15 +184,15 @@ fn first(app: &App, l: &Look) -> El {
                 .px(12.0)
                 .mx(-12.0)
                 .py(8.0)
-                .radius(8.0)
+                .radius(theme::round(8.0))
                 .hover_fill(l.t.up)
                 .child(
                     col()
                         .grow(1.0)
                         .min_w(0.0)
                         .gap(2.0)
-                        .child(text(name).font(theme::ROW_B).color(l.t.ink))
-                        .child(text(words).font(theme::ROW).color(l.t.mut_).wrap().w_full()),
+                        .child(text(name).font(theme::row_b()).color(l.t.ink))
+                        .child(text(words).font(theme::row()).color(l.t.mut_).wrap().w_full()),
                 )
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| {
                     s.write(words);
@@ -221,9 +230,9 @@ fn quiet(key: &str, name: &str, l: &Look) -> El {
         .key(key.to_owned())
         .role("button")
         .focusable(true)
-        .py(4.0)
-        .my(-4.0)
-        .font(theme::SMALL_B)
+        .py(if l.finger { 12.0 } else { 4.0 })
+        .my(if l.finger { -12.0 } else { -4.0 })
+        .font(theme::small_b())
         .color(l.t.mut_)
         .hover_group()
         .group_color(l.t.ink)
@@ -244,11 +253,11 @@ fn spares(app: &App, x: &crate::spare::Spare, l: &Look) -> El {
         .gap(8.0)
         .center_y()
         .child(ic(logo.0, 16.0, logo.1))
-        .child(text(says).font(theme::ROW).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
+        .child(text(says).font(theme::row()).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
         .child(super::desk::act("use", &format!("Use {name}"), l).on_press(move |s: &mut App| s.use_spare(&go)))
         .child(
             super::icon_button("hide", &icons::X, "Hide until it resets", l)
-                .size(28.0, 28.0)
+                .size(l.tall(28.0), l.tall(28.0))
                 .on_press(move |s: &mut App| s.hide_spare(&no)),
         )
 }
@@ -277,28 +286,28 @@ fn outage(app: &App, o: &Value, l: &Look) -> Option<El> {
             .checked(on)
             .focusable(true)
             .w_full()
-            .h(28.0)
+            .h(l.tall(28.0))
             .gap(8.0)
             .center_y()
             .child(mark)
-            .child(text(title.clone()).font(theme::ROW).color(if on { l.t.ink } else { l.t.mut_ }).truncate().grow(1.0).min_w(0.0))
+            .child(text(title.clone()).font(theme::row()).color(if on { l.t.ink } else { l.t.mut_ }).truncate().grow(1.0).min_w(0.0))
             .on_press(move |s: &mut App| {
                 if !s.down.stay.remove(&id) {
                     s.down.stay.insert(id.clone());
                 }
             })
     });
-    let mut c = col().key("outage").w_full().mt(24.0).px(16.0).py(16.0).gap(12.0).radius(12.0).fill(l.t.up).child(
+    let mut c = col().key("outage").w_full().mt(24.0).px(16.0).py(16.0).gap(12.0).radius(theme::round(12.0)).fill(l.t.up).child(
         col()
             .w_full()
             .gap(4.0)
             .child(words(
                 "title",
                 format!("{name} isn't answering on {}", crate::member::count(tasks.len(), "task")),
-                theme::STRONG,
+                theme::strong(),
                 l.t.ink,
             ))
-            .child(words("why", why, theme::ROW, l.t.mut_)),
+            .child(words("why", why, theme::row(), l.t.mut_)),
     );
     c = c.child(col().w_full().children(rows));
     let mut acts = row().w_full().gap(8.0).flex_wrap();
@@ -318,7 +327,7 @@ fn outage(app: &App, o: &Value, l: &Look) -> Option<El> {
                     .on_press(move |s: &mut App, tx: &mut rune::Tx| s.way_out_menu(&b, "move-else", tx)),
             );
     } else {
-        c = c.child(words("none", "No other agent is set up here. Add one in Settings, under Agents.", theme::ROW, l.t.ink));
+        c = c.child(words("none", "No other agent is set up here. Add one in Settings, under Agents.", theme::row(), l.t.ink));
     }
     Some(c.child(acts.child(button("move-not", "Not now", false, l).fill(l.t.hov).on_press(move |s: &mut App| s.put_outage(&from)))))
 }
@@ -330,7 +339,11 @@ pub fn waits(t: &Value) -> String {
         return if i.number > 0 { format!("#{}: {}", i.number, i.words) } else { i.words.clone() };
     }
     let next = wisp_view::sections::later(t).iter().filter_map(|x| x.get("at").and_then(Value::as_i64)).min();
-    next.map_or_else(|| first_line(s(t, "preview")), |at| format!("Carries on {}", lower(&said(at, now_ms()))))
+    match next {
+        None => first_line(s(t, "preview")),
+        Some(at) if at <= now_ms() => "Carries on in a moment".to_owned(),
+        Some(at) => format!("Carries on {}", lower(&said(at, now_ms()))),
+    }
 }
 
 #[must_use]
@@ -371,12 +384,13 @@ pub fn first_line(x: &str) -> String {
 /// One task as a line: what it is, and one line under it. Under the pointer, what puts it away.
 pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) -> El {
     let go = id.to_owned();
-    let mut words = col().grow(1.0).min_w(0.0).child(text(title.to_owned()).font(theme::ROW_B).color(l.t.ink).truncate());
+    let mut words = col().grow(1.0).min_w(0.0).child(text(title.to_owned()).font(theme::row_b()).color(l.t.ink).truncate());
     if !under.is_empty() {
-        words = words.child(text(under.to_owned()).font(theme::ROW).color(l.t.mut_).truncate());
+        words = words.child(text(under.to_owned()).font(theme::row()).color(l.t.mut_).truncate());
     }
     let lines = super::lines_said(t).filter(|_| !l.phone).unwrap_or_default();
-    let heard = [super::aloud(t, title), under.to_owned(), lines];
+    let whose = app.doer(t).map_or(String::new(), |m| s(m, "name").to_owned());
+    let heard = [super::aloud(t, title), whose, under.to_owned(), lines];
     let heard = heard.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". ");
     let mut r = row()
         .key(format!("line-{id}"))
@@ -389,7 +403,7 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
         .mx(-12.0)
         .gap(12.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
         .child(dot(t, l).help(by(app, id, t)))
         .child(words);
@@ -399,7 +413,8 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
     // the same columns on every line, whatever it can do: the agent's mark, then the time
     let time = row().min_w(30.0).justify_end().shrink_by(0.0).child(when(t, l));
     let end = if l.phone {
-        time
+        // the face alone: a name would take the title's room
+        row().gap(8.0).center_y().children(app.doer(t).map(|m| super::crew::face(m, 18.0))).child(time)
     } else {
         let seen = row().h(28.0).center_y().gap(12.0).child(who(app, id, t, l)).child(time);
         if s(t, "state") == "running" {
@@ -419,14 +434,14 @@ pub fn by(app: &App, id: &str, t: &Value) -> String {
     all.join(", ")
 }
 
-/// The agent's mark, and the computer when it isn't this one.
+/// Who did it: the crew member, or the agent's mark; and the computer when it isn't this one.
 fn who(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
     let mut r = row().gap(8.0).center_y().help(by(app, id, t));
     if app.machine_of(id).is_some() {
-        r = r.child(ic(&icons::CLOUD, 16.0, l.t.mut_)).child(text(app.where_is(id)).font(theme::SMALL).color(l.t.mut_));
+        r = r.child(ic(&icons::CLOUD, 16.0, l.t.mut_)).child(text(app.where_is(id)).font(theme::small()).color(l.t.mut_));
     }
-    r.child(ic(logo.0, 16.0, logo.1))
+    r.child(app.doer(t).map_or_else(|| ic(logo.0, 16.0, logo.1), |m| super::crew::did(m, l)))
 }
 
 /// Two buttons side by side.
@@ -440,9 +455,9 @@ fn quick(id: &str, l: &Look) -> El {
             .role("button")
             .label(name.to_owned())
             .help(name.to_owned())
-            .size(28.0, 28.0)
+            .size(l.tall(28.0), l.tall(28.0))
             .center()
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .hover_fill(l.t.hov)
             .child(ic(i, 16.0, l.t.mut_))
     };
@@ -451,7 +466,7 @@ fn quick(id: &str, l: &Look) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .justify_end()
-        .group_opacity(0.0, 1.0)
+        .group_opacity(l.kept(), 1.0)
         .child(one(format!("later-{id}"), &icons::LATER, "For later").on_press(move |s: &mut App| s.back = Some(a.clone())))
         .child(one(format!("settle-{id}"), &icons::SETTLED, "Settle").on_press(move |s: &mut App| s.settle(&b)))
 }
@@ -513,26 +528,18 @@ fn step_failed(t: &Value) -> Option<String> {
     Some([s(x, "title"), why].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(": "))
 }
 
-/// The crew member whose job this is.
-fn whose<'a>(app: &'a App, t: &Value) -> Option<&'a Value> {
-    let id = t.pointer("/ext/wisp.crew/id").and_then(Value::as_str)?;
-    app.crew.iter().find(|m| s(m, "id") == id)
-}
-
 /// A task that needs you, big enough to read, with what you can say right there.
 pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
     let ready = to_merge(t);
-    // another computer's wisp says "this computer" of itself
-    let there =
-        |x: String| if app.machine_of(id).is_some() { x.replace("on this computer", &crate::plain::on(&app.where_is(id))) } else { x };
-    let said = ready
-        .as_ref()
-        .map_or_else(|| there(halted(app, t).unwrap_or_else(|| app.plainly(&asks(t)))), |i| format!("#{} is ready to merge", i.number));
+    let said = ready.as_ref().map_or_else(
+        || app.as_there(id, halted(app, t).unwrap_or_else(|| app.plainly(&asks(t)))),
+        |i| format!("#{} is ready to merge", i.number),
+    );
     let secret = app.wants.get(id).filter(|_| ready.is_none());
     let said = secret.map_or(said, |r| format!("{} asks for {}", app.named(s(t, "agent"), "").0, s(r, "name")));
     let go = id.to_owned();
     let mark = if ready.is_some() { super::asks(l) } else { dot(t, l) };
-    let who = whose(app, t).map_or(String::new(), |m| format!(" {}.", s(m, "name")));
+    let who = app.doer(t).map_or(String::new(), |m| format!(" {}.", s(m, "name")));
     let heard = format!("{said}{who} {}", super::aloud(t, s(t, "title")));
     let head = col()
         .key("open")
@@ -541,24 +548,24 @@ pub fn card(app: &App, id: &str, t: &Value, l: &Look) -> El {
         .focusable(true)
         .w_full()
         .gap(4.0)
-        .child(text(said).font(theme::STRONG).color(l.t.ink).wrap().max_lines(4).w_full())
+        .child(text(said).font(theme::strong()).color(l.t.ink).wrap().max_lines(4).w_full())
         .child(
             row()
                 .w_full()
                 .gap(8.0)
                 .center_y()
                 .child(mark)
-                .children(whose(app, t).map(|m| super::crew::face(m, 16.0).help(s(m, "name").to_owned())))
-                .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).truncate())
+                .child(text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).grow(1.0).truncate())
+                .children(app.doer(t).map(|m| super::crew::did(m, l)))
                 .child(when(t, l)),
         )
         .on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
-    let mut card = col().key(format!("ask-{id}")).w_full().px(16.0).py(16.0).gap(12.0).radius(12.0).fill(l.t.up).child(head);
+    let mut card = col().key(format!("ask-{id}")).w_full().px(16.0).py(16.0).gap(12.0).radius(theme::round(12.0)).fill(l.t.up).child(head);
     let ask = t.pointer("/ext/wisp.runtime/ask").filter(|a| !a.is_null());
     if let Some(r) = secret {
         let (yes, no, ask, r) = (id.to_owned(), id.to_owned(), s(r, "id").to_owned(), r.clone());
         let why = s(&r, "reason").to_owned();
-        card = card.children((!why.is_empty()).then(|| words("why", why, theme::ROW, l.t.mut_).max_lines(3))).child(
+        card = card.children((!why.is_empty()).then(|| words("why", why, theme::row(), l.t.mut_).max_lines(3))).child(
             row()
                 .gap(8.0)
                 .child(
@@ -646,26 +653,26 @@ fn alike(app: &App, why: &str, list: &[(&String, &Value)], l: &Look) -> El {
             .role("button")
             .label(super::aloud(t, s(t, "title")))
             .focusable(true)
-            .h(if l.phone { 44.0 } else { 32.0 })
+            .h(if l.finger { 44.0 } else { 32.0 })
             .px(12.0)
             .mx(-12.0)
             .gap(8.0)
             .center_y()
-            .radius(8.0)
+            .radius(theme::round(8.0))
             .hover_fill(l.t.line)
             .child(dot(t, l))
-            .child(text(s(t, "title").to_owned()).font(theme::ROW).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+            .child(text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
             .child(when(t, l))
             .on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
         super::with_menu(r, id)
     });
     let ids: Vec<String> = list.iter().map(|x| x.0.clone()).filter(|id| !app.is_trying(id)).collect();
-    let mut c = col().key(format!("alike-{why}")).w_full().px(16.0).py(16.0).gap(12.0).radius(12.0).fill(l.t.up);
+    let mut c = col().key(format!("alike-{why}")).w_full().px(16.0).py(16.0).gap(12.0).radius(theme::round(12.0)).fill(l.t.up);
     let n = crate::member::count(list.len(), "task");
     let title =
         if list.first().is_some_and(|x| cut(x.1)) { format!("{n} were cut off when wisp restarted") } else { format!("{why} on {n}") };
     // the rows bring their own air: the title sits as near them as a lone task's does
-    c = c.child(col().w_full().gap(4.0).child(words("title", title, theme::STRONG, l.t.ink)).child(col().w_full().children(rows)));
+    c = c.child(col().w_full().gap(4.0).child(words("title", title, theme::strong(), l.t.ink)).child(col().w_full().children(rows)));
     if ids.is_empty() {
         return c;
     }

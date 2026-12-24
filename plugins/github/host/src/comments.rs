@@ -79,7 +79,8 @@ impl Gh {
         }
         let u: Value =
             serde_json::from_str(&self.gh(&["api", "user"]).await?).map_err(|_| "gh api user said something unreadable".to_owned())?;
-        let id = u["id"].as_u64().map(|n| n.to_string()).ok_or("gh api user gave no id")?;
+        let id =
+            u["id"].as_u64().map(|n| n.to_string()).ok_or("GitHub didn’t say who you are. Sign in with `gh auth login`, then try again")?;
         *lock(&self.me) = Some((id.clone(), u["login"].as_str().unwrap_or_default().to_owned()));
         Ok(id)
     }

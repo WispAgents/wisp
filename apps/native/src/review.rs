@@ -608,6 +608,9 @@ impl Comment {
     #[must_use]
     pub fn name(&self) -> String {
         match self.line {
+            Some((_, n)) if crate::panel::unnumbered(n) => {
+                format!("{}: {}", self.on.rsplit('/').next().unwrap_or(&self.on), self.quote.trim())
+            }
             Some((old, n)) => {
                 format!("{}:{n}{}", self.on.rsplit('/').next().unwrap_or(&self.on), if old { ", removed" } else { "" })
             }
@@ -621,6 +624,9 @@ impl Comment {
         let quote: Vec<String> = self.quote.lines().map(|l| format!("> {l}").trim_end().to_owned()).collect();
         let quote = quote.join("\n");
         let head = match self.line {
+            Some((old, n)) if crate::panel::unnumbered(n) => {
+                format!("{}. On \"{}\", {}:", i + 1, clean(&self.on), if old { "a line you removed" } else { "this line" })
+            }
             Some((true, n)) => format!("{}. On \"{}\", removed line {n} (numbered as before the change):", i + 1, clean(&self.on)),
             Some((false, n)) => format!("{}. On \"{}\", line {n}:", i + 1, clean(&self.on)),
             None => {
@@ -813,5 +819,18 @@ mod tests {
     fn a_comment_reads_without_its_hidden_parts() {
         assert_eq!(gist("<!-- bot --><b>Hi</b> ![x](y.png) if a < b\n\n\n\nok!"), "Hi  if a < b\n\nok!");
         assert_eq!((took(0), took(59_400), took(84_000), took(7_260_000)), (String::new(), "59s".into(), "1m 24s".into(), "2h 1m".into()));
+    }
+
+    #[test]
+    fn a_line_whose_number_is_not_known_is_named_by_its_words() {
+        let c = Comment {
+            on: "src/math.js".to_owned(),
+            line: Some((false, i64::from(crate::panel::UNNUMBERED) + 3)),
+            label: String::new(),
+            quote: "return a + b;".to_owned(),
+            note: "round it".to_owned(),
+        };
+        assert_eq!(c.name(), "math.js: return a + b;");
+        assert_eq!(with_comments(&[c], ""), "<comments>\n1. On \"src/math.js\", this line:\n> return a + b;\nround it\n</comments>");
     }
 }

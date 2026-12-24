@@ -62,6 +62,7 @@ pub fn mime(name: &str) -> &'static str {
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
         "webp" => "image/webp",
+        "heic" => "image/heic",
         "svg" => "image/svg+xml",
         "pdf" => "application/pdf",
         "json" => "application/json",
@@ -113,7 +114,7 @@ impl App {
         }
         for p in paths.iter().filter(|p| p.is_file()) {
             let name = p.file_name().map_or_else(|| "file".to_owned(), |n| n.to_string_lossy().into_owned());
-            if self.starts() && (name.ends_with(".task.yml") || name.ends_with(".task.yaml")) {
+            if self.starts() && crate::pick::is_recipe(&name) {
                 self.formula_from(p);
                 continue;
             }
@@ -243,7 +244,10 @@ impl App {
         });
         let new = !self.starts()
             && matches!(crate::launch::start_of(&text, now_ms(), false), crate::launch::Start::Draft(_) | crate::launch::Start::After(..));
-        let sent = if new {
+        let sent = if self.for_wisp(&text).is_some() {
+            let a = self.as_change(&text);
+            self.go_new(&text, a, &files)
+        } else if new {
             // begun from a task's box: where that task works, with its agent
             let p = self.run_of(&key);
             let a = json!({ "agent": p.agent, "model": p.model, "mode": p.mode, "cwd": self.task(&key).map_or("", |t| s(t, "cwd")), "attachments": files });

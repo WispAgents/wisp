@@ -157,12 +157,11 @@ impl App {
     }
 
     pub fn open_setup(tx: &mut Tx) {
-        tx.open_files(FileDialogOptions::default(), |a: &mut Self, r, _: &mut Tx| {
-            let Ok(Some(paths)) = r else { return };
-            match paths.first().map(std::fs::read_to_string) {
-                Some(Ok(t)) => a.read_setup(&t),
-                _ => a.say("That file isn't text".to_owned()),
-            }
+        crate::pick::files(tx, FileDialogOptions::default(), |a, l, _| {
+            a.words_of(l, |a, l| match l.first() {
+                Some((_, words)) => a.read_setup(words),
+                None => a.say("That file isn't text".to_owned()),
+            });
         });
     }
 

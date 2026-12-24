@@ -37,21 +37,26 @@ pub fn taken(name: &str, v: &Value) -> (FromFile, Option<String>) {
 impl App {
     pub fn pick_formula(&mut self, tx: &mut Tx) {
         self.pop = None;
-        tx.open_files(
-            rune::FileDialogOptions::default().filter("wisp files", &["yml", "yaml", "json", "toml"]),
-            |s: &mut App, r, _: &mut Tx| {
-                if let Ok(Some(p)) = r
-                    && let Some(p) = p.into_iter().next()
-                {
-                    s.formula_from(&p);
-                }
-            },
-        );
+        let o = rune::FileDialogOptions::default().filter("wisp files", &["yml", "yaml", "json", "toml"]);
+        crate::pick::files(tx, o, |s, mut l, _| {
+            l.truncate(1);
+            s.words_of(l, |s, l| match l.first() {
+                Some((name, words)) => s.formula_of(name, words),
+                None => s.say("That file isn't text".to_owned()),
+            });
+        });
     }
 
     pub fn formula_from(&mut self, path: &std::path::Path) {
         let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let Ok(text) = std::fs::read_to_string(path) else { return self.say(format!("{name} couldn't be read")) };
+        match std::fs::read_to_string(path) {
+            Ok(text) => self.formula_of(&name, &text),
+            Err(_) => self.say(format!("{name} couldn't be read")),
+        }
+    }
+
+    pub fn formula_of(&mut self, name: &str, text: &str) {
+        let name = name.to_owned();
         let mut args = json!({ "text": text, "name": name });
         if let Some(p) = self.projects().list.iter().find(|p| p.id == self.pick.project).filter(|p| !p.path.is_empty()) {
             args["cwd"] = json!(p.path);

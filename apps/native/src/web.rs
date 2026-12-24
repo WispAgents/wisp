@@ -17,6 +17,17 @@ use crate::feed::{Feed, Tap};
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
 const SCROLLED: &str = "if (window.parent !== window) { const say = () => window.parent.postMessage({ wisp: 'scroll', x: scrollX, y: scrollY }, '*'); addEventListener('scroll', say, { passive: true, capture: true }); }";
 
+/// Lays a page out `across` points wide, whatever it asks for: a phone then draws it to fit its place.
+#[cfg(any(target_os = "ios", test))]
+fn wide(across: u16) -> String {
+    format!(
+        "(()=>{{const want='width={across},minimum-scale=0.05';const put=()=>{{let m=document.querySelector('meta[name=viewport]');\
+         if(!m){{if(!document.head)return;m=document.createElement('meta');m.name='viewport';document.head.append(m)}}\
+         if(m.content!==want)m.content=want}};\
+         new MutationObserver(put).observe(document,{{childList:true,subtree:true}});put()}})()"
+    )
+}
+
 const STAGE: &str = include_str!("../assets/stage.html");
 const APP: &str = include_str!("../assets/app.html");
 
@@ -29,15 +40,36 @@ pub struct Web {
     only: Option<String>,
     /// a page of the web, shown as itself: no stage around it
     site: Option<String>,
+    /// how wide that page is laid out, where its place can't be zoomed
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    across: u16,
     said: Rc<RefCell<Vec<Value>>>,
     /// what its page gets at `/next`
     tap: Arc<Mutex<Option<Tap>>>,
+    /// how often its place was looked for
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32"))]
+    looks: u8,
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     view: Option<wry::WebView>,
+    #[cfg(target_arch = "wasm32")]
+    view: Option<crate::frame::Frame>,
 }
 
 /// Whether this computer can show a page inside the window.
 pub const CAN: bool = cfg!(any(target_os = "macos", target_os = "windows", target_os = "ios"));
+/// Whether an app of My Stuff can run in it: in a browser too, each at its own address.
+pub const APPS: bool = CAN || cfg!(target_arch = "wasm32");
+
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
+/// A page as wide as its place. A phone lays out one that doesn't say so at 980 and draws it small.
+fn sized(page: &str) -> Cow<'_, str> {
+    const WIDE: &str = "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">";
+    if page.contains("name=\"viewport\"") {
+        return Cow::Borrowed(page);
+    }
+    let at = page.find("<!doctype html>").map_or(0, |i| i + "<!doctype html>".len());
+    Cow::Owned(format!("{}{WIDE}{}", &page[..at], &page[at..]))
+}
 
 impl Default for Web {
     fn default() -> Self {
@@ -54,9 +86,12 @@ impl Web {
             stage: Cow::Borrowed(STAGE),
             only: None,
             site: None,
+            across: 0,
             said: Rc::default(),
             tap: Arc::default(),
-            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32"))]
+            looks: 0,
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32"))]
             view: None,
         }
     }
@@ -77,27 +112,28 @@ impl Web {
 
     /// A page of the web, at its own address. It says `loaded` once it's there, and `out` for what it opens elsewhere.
     #[must_use]
-    pub fn site(url: &str) -> Self {
-        Self { site: Some(url.to_owned()), ..Self::new() }
+    pub fn site(url: &str, across: u16) -> Self {
+        Self { site: Some(url.to_owned()), across, ..Self::new() }
     }
 
     /// Whether its page is made.
     #[must_use]
     pub fn there(&self) -> bool {
-        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32"))]
         let made = self.view.is_some();
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32")))]
         let made = false;
         made
     }
 
     /// How big its page is drawn: 0.5 fits one twice as wide as its place.
     pub fn zoom(&self, k: f32) {
-        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         if let Some(v) = &self.view {
             let _ = v.zoom(f64::from(k));
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
+        // an iPhone fits a page to its place by itself, from how wide the page says it is (`across`)
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let _ = k;
     }
 
@@ -112,24 +148,41 @@ impl Web {
         *self.tap.lock().unwrap_or_else(PoisonError::into_inner) = Some(f.tap());
     }
 
+    /// Its place is laid out before it's in the window, and nothing else may happen in between (no mouse, no news): looked
+    /// at again for two seconds, then once a second for some minutes (a window under others isn't drawn until it's seen).
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32"))]
+    fn placed(&mut self, waker: Option<&Waker>) -> bool {
+        if self.slot.in_window() {
+            return true;
+        }
+        if let Some(w) = waker.filter(|_| self.looks < u8::MAX).cloned() {
+            self.looks += 1;
+            crate::net::later(if self.looks <= 40 { 50 } else { 1_000 }, move || w());
+        }
+        false
+    }
+
     /// Puts the page in its place, once; true when it did.
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))]
     pub fn fill(&mut self, waker: Option<Waker>) -> Result<bool, String> {
-        if self.view.is_some() || !self.slot.in_window() {
+        if self.view.is_some() || !self.placed(waker.as_ref()) {
             return Ok(false);
         }
         let heard = self.said.clone();
         // the page's own script talks to a page of this computer or the desktop app's (`tauri://localhost`, ADR-0182):
         // the stage is served as that, so every wisp there is already answers it
-        let stage = self.stage.clone();
-        let own = matches!(stage, Cow::Owned(_));
+        let own = matches!(self.stage, Cow::Owned(_));
+        let stage = sized(&self.stage).into_owned();
         let lock = self.only.clone();
         let tap = self.tap.clone();
         let build = match &self.site {
             Some(url) => {
                 let (here, out, wake, up) = (heard.clone(), heard.clone(), waker.clone(), waker.clone());
-                wry::WebViewBuilder::new()
-                    .with_url(url)
+                #[cfg(target_os = "ios")]
+                let made = wry::WebViewBuilder::new().with_initialization_script_for_main_only(wide(self.across), true);
+                #[cfg(not(target_os = "ios"))]
+                let made = wry::WebViewBuilder::new();
+                made.with_url(url)
                     .with_navigation_handler(|to| ["http://", "https://", "about:", "blob:", "data:"].iter().any(|s| to.starts_with(s)))
                     .with_on_page_load_handler(move |e, _| {
                         if matches!(e, wry::PageLoadEvent::Finished) {
@@ -152,7 +205,8 @@ impl Web {
             }
             None => wry::WebViewBuilder::new()
                 .with_url("tauri://localhost/")
-                .with_navigation_handler(move |to| !own || to.starts_with("tauri://"))
+                // asked for the frame inside too, where a plugin's code runs: that one is written here, not loaded
+                .with_navigation_handler(move |to| !own || to.starts_with("tauri://") || to == "about:srcdoc" || to == "about:blank")
                 .with_initialization_script_for_main_only(SCROLLED, false),
         };
         let view = build
@@ -192,9 +246,29 @@ impl Web {
         Ok(true)
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
+    /// Puts the page in its place, once; true when it did.
+    #[cfg(target_arch = "wasm32")]
+    pub fn fill(&mut self, waker: Option<Waker>) -> Result<bool, String> {
+        if self.view.is_some() || !self.placed(waker.as_ref()) {
+            return Ok(false);
+        }
+        let only = self.only.as_deref().unwrap_or("default-src 'none'");
+        self.view = crate::frame::Frame::new(&self.slot, &self.stage, only, matches!(self.stage, Cow::Owned(_)), self.said.clone(), waker);
+        if self.view.is_some() { Ok(true) } else { Err("This browser couldn't make room for it.".to_owned()) }
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32")))]
     pub fn fill(&mut self, _: Option<Waker>) -> Result<bool, String> {
         Ok(false)
+    }
+
+    /// What an iPhone shows under a page that ends before the screen does.
+    #[cfg(target_os = "ios")]
+    pub fn tint(&self, dark: bool) {
+        let n = if dark { 0x11 } else { 0xff };
+        if let Some(v) = &self.view {
+            let _ = v.set_background_color((n, n, n, 255));
+        }
     }
 
     /// Everything the stage said since the last frame.
@@ -208,7 +282,23 @@ impl Web {
         if let Some(v) = &self.view {
             let _ = v.evaluate_script(js);
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
+        #[cfg(target_arch = "wasm32")]
+        if let Some(v) = &self.view {
+            v.call(js);
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios", target_arch = "wasm32")))]
         let _ = js;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_page_on_an_iphone_is_laid_out_as_wide_as_its_device() {
+        let js = super::wide(1280);
+        assert!(js.contains("want='width=1280,minimum-scale=0.05'"), "{js}");
+        // whatever the page asks for later is put back, and it's a script that closes what it opens
+        assert!(js.contains("MutationObserver(put)") && js.starts_with("(()=>{") && js.ends_with("})()"));
+        assert_eq!(js.matches('{').count(), js.matches('}').count());
     }
 }

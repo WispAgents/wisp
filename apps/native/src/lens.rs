@@ -2,9 +2,10 @@
 //! used, and a name or some words changed everywhere. A language's server on that computer answers where there is one;
 //! without it the file's own words are offered, and names are looked for as words.
 
+use crate::sys::Instant;
 use std::collections::BTreeSet;
 use std::ops::Range;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rune::{Key, KeyEvent, TextEdit, Tx};
 use serde_json::{Value, json};

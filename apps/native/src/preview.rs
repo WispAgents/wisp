@@ -58,6 +58,7 @@ impl Line {
 }
 
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // separate facts about the page, never a state together
 pub struct Preview {
     pub task: String,
     /// `terminal.run.info`'s answer; None until it came
@@ -83,6 +84,8 @@ pub struct Preview {
     /// the pages inside know it's dark
     told: bool,
     rev: u64,
+    /// its app starts by itself if nothing runs: you said yes to looking at it
+    start: bool,
     /// the row's own counts when last followed: its page, its reloads
     go: u64,
     reload: u64,
@@ -152,6 +155,13 @@ pub fn row_of(t: &Value) -> Value {
     Preview::slot(t).cloned().unwrap_or(Value::Null)
 }
 
+/// The agent's last ask to look at the page: its number, where to open it, and why.
+fn asked(t: &Value) -> Option<(u64, String, String)> {
+    let a = Preview::slot(t)?.pointer("/preview/suggest")?;
+    let seq = a.get("seq").and_then(Value::as_u64).filter(|n| *n > 0)?;
+    Some((seq, s(a, "path").to_owned(), s(a, "note").trim().to_owned()))
+}
+
 fn count(row: &Value, k: &str) -> u64 {
     row.pointer(&format!("/preview/{k}")).and_then(Value::as_u64).unwrap_or(0)
 }
@@ -211,6 +221,9 @@ impl App {
         }
         self.follow_row(id);
         self.find_page();
+        if std::mem::take(&mut self.preview.start) && !open && attached(&self.task(id).map_or(Value::Null, row_of)).is_none() {
+            self.run_app(false);
+        }
     }
 
     /// Opens on this page, not the one the agent went to last.
@@ -396,13 +409,38 @@ impl App {
             return;
         }
         self.nav.before.get_or_insert((self.panel.tab, self.panel.w));
-        self.nav.peek = false;
         self.preview.pointing = true;
         self.preview.look = Looks::Page;
         self.aim();
     }
 
-    /// Straight to pointing at the page, from the task's header.
+    /// Its agent asks you to look at the page (`wisp_preview open`): what it says of it. Not one you've answered, nor
+    /// while you're looking.
+    #[must_use]
+    pub fn page_ask(&self, id: &str) -> Option<String> {
+        let (seq, path, note) = asked(self.task(id)?)?;
+        let news = self.page_asks.get(id).is_none_or(|was| seq > *was);
+        (news && self.panel.tab != Some(crate::panel::Tab::Preview)).then_some(if note.is_empty() { path } else { note })
+    }
+
+    /// Yes: the page beside the task, to use as it is. Nothing runs yet: its app is started. No: gone until it asks again.
+    pub fn answer_page(&mut self, id: &str, yes: bool) {
+        let Some((seq, path, _)) = self.task(id).and_then(asked) else { return };
+        self.page_asks.insert(id.to_owned(), seq);
+        self.keep();
+        if !yes {
+            return;
+        }
+        self.show(Some(crate::panel::Tab::Preview));
+        self.preview.start = true;
+        if !path.is_empty() {
+            self.start_at(path);
+            self.preview.rev += 1;
+            self.aim();
+        }
+    }
+
+    /// Straight to pointing at the page, for what's asked to be edited that way.
     pub fn design(&mut self) {
         if self.designing() {
             self.end_design();
@@ -414,7 +452,7 @@ impl App {
         self.point();
     }
 
-    /// Pointing at the page: it has the window, so the list on the left steps aside.
+    /// Pointing at the page.
     pub fn designing(&self) -> bool {
         self.preview.pointing && self.panel.tab == Some(crate::panel::Tab::Preview)
     }
@@ -422,7 +460,6 @@ impl App {
     /// Everything where it was before pointing began.
     pub fn end_design(&mut self) {
         let was = self.nav.before.take();
-        self.nav.peek = false;
         if !self.preview.pointing {
             return;
         }

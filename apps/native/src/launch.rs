@@ -74,6 +74,8 @@ pub struct Past {
     pub sent: Vec<Sent>,
     /// the words the wisp hasn't answered yet, the newest last
     pub on_way: Vec<OnWay>,
+    /// what steers a working agent that hasn't taken it in yet: its task, and its first line
+    pub steered: Vec<(String, String)>,
     /// the number of the send being made (0: none is), and how many there were
     pub n: u64,
     pub made: u64,
@@ -326,6 +328,8 @@ impl App {
 
     /// A send came back. Its words and what went with them are in the box again; a plan near its limit says so there.
     pub fn sent_back(&mut self, n: u64, why: String) {
+        let why =
+            if why == crate::link::GONE { format!("Not sent: can't reach {}. It's still in the box.", self.home_said()) } else { why };
         let Some(x) = self.past.took(n) else {
             return self.refused(if why == HOLD { "Your plan is near its limit".to_owned() } else { why });
         };
@@ -402,12 +406,9 @@ impl App {
 
     pub fn pick_folder(&mut self, tx: &mut Tx) {
         self.pop = None;
-        tx.open_folder(rune::FileDialogOptions::default(), |a: &mut Self, r, _: &mut Tx| {
-            if let Ok(Some(p)) = r {
-                let p = p.to_string_lossy().into_owned();
-                if !a.extra.dirs.contains(&p) {
-                    a.extra.dirs.push(p);
-                }
+        self.folder("Another folder", tx, |a, p| {
+            if !a.extra.dirs.contains(&p) {
+                a.extra.dirs.push(p);
             }
         });
     }

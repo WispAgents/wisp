@@ -12,6 +12,7 @@ use wisp_view::sections::project_of_row;
 
 use crate::desk::Sheet;
 use crate::link::{For, Then};
+use crate::net::Ask;
 use crate::state::{App, Page, now_ms};
 use crate::stuff::has;
 use crate::web::Web;
@@ -110,6 +111,12 @@ pub struct Pane {
     pub url: String,
     pub wrong: String,
     pub web: Option<Web>,
+    /// where it opens in a tab, when it can't run in here
+    pub tab: String,
+    /// its address opens it once: loading it again asks for another
+    once: bool,
+    /// drawn dark, as it was last told
+    dark: Option<bool>,
     /// it wants to know when the tasks change, and what it was last told
     watching: bool,
     told: String,
@@ -121,6 +128,22 @@ pub struct Pane {
 
 fn list(v: &Value, k: &str) -> Vec<String> {
     v.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+}
+
+/// Where an app opens from here.
+pub struct Door {
+    pub url: String,
+    /// it can be shown in here
+    inside: bool,
+    once: bool,
+}
+
+/// `http://localhost:4100/a` is port 4100 and `/a`.
+fn port_of(url: &str) -> Option<(u16, String)> {
+    let rest = url.split_once("://").map_or(url, |x| x.1);
+    let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let port = host.rsplit_once(':')?.1.parse().ok()?;
+    Some((port, if path.is_empty() { "/".to_owned() } else { path.to_owned() }))
 }
 
 /// Words with anything that looks like a key or a token masked.
@@ -202,7 +225,7 @@ fn usage(agents: &[(String, String, Value)], now: i64) -> Value {
 impl App {
     /// Shows an app, starting it if it isn't up. The one that ran before it leaves the window.
     pub fn start_app(&mut self, id: &str, at: At) {
-        if let Some(p) = self.pane.as_mut().filter(|p| p.id == id && p.wrong.is_empty()) {
+        if let Some(p) = self.pane.as_mut().filter(|p| p.id == id) {
             if p.at != at {
                 p.at = at;
                 self.tell_where();
@@ -215,6 +238,9 @@ impl App {
             url: String::new(),
             wrong: String::new(),
             web: None,
+            tab: String::new(),
+            once: false,
+            dark: None,
             watching: false,
             told: String::new(),
             writes: Vec::new(),
@@ -222,20 +248,91 @@ impl App {
             refused: false,
         });
         let own = id.to_owned();
-        self.link.cmd(
-            "stuff.launch",
-            json!({ "id": id }),
-            For::Then(Then::new(move |a, r| {
-                let Some(p) = a.pane.as_mut().filter(|p| p.id == own) else { return };
-                match r {
-                    Ok(v) => {
-                        s(&v, "url").clone_into(&mut p.url);
-                        p.web = crate::web::CAN.then(|| Web::app(&p.url));
-                    }
-                    Err(e) => p.wrong = e,
+        self.launched(id, move |a, r| {
+            let Some(p) = a.pane.as_mut().filter(|p| p.id == own) else { return };
+            match r {
+                Ok(d) if crate::web::APPS && d.inside => {
+                    p.once = d.once;
+                    p.url = d.url;
+                    p.web = Some(Web::app(&p.url));
                 }
-            })),
-        );
+                Ok(d) => {
+                    p.url.clone_from(&d.url);
+                    // a phone goes there at once, as its other pages do
+                    if crate::pocket::is() {
+                        a.visit = Some(d.url);
+                    } else {
+                        p.tab = d.url;
+                    }
+                }
+                Err(e) => p.wrong = e,
+            }
+        });
+    }
+
+    /// Runs it and finds where it opens from here.
+    pub fn launched(&mut self, id: &str, then: impl FnOnce(&mut Self, Result<Door, String>) + Send + 'static) {
+        let ran = Then::new(move |a: &mut Self, r: Result<Value, String>| match r {
+            Ok(v) => a.door(s(&v, "url"), then),
+            Err(e) => then(a, Err(e)),
+        });
+        self.link.cmd("stuff.launch", json!({ "id": id }), For::Then(ran));
+    }
+
+    /// Opens it in a tab. An address that opens it once is asked for again each time.
+    pub fn app_tab(&mut self) {
+        let Some(p) = &mut self.pane else { return };
+        let now = std::mem::take(&mut p.tab);
+        let (id, had) = (p.id.clone(), !now.is_empty());
+        self.visit = Some(now).filter(|u| !u.is_empty());
+        self.launched(&id.clone(), move |a, r| match r {
+            Ok(d) if !had => a.visit = Some(d.url),
+            Ok(d) => {
+                if let Some(p) = a.pane.as_mut().filter(|p| p.id == id) {
+                    p.tab = d.url;
+                }
+            }
+            Err(e) => a.say(e),
+        });
+    }
+
+    /// Where a page its computer serves for itself (`http://localhost:4100/`) opens from here (ADR-0199): as it is on
+    /// that computer, through the tunnel over SSH, and at the grid's own address for it through a grid.
+    fn door(&mut self, url: &str, then: impl FnOnce(&mut Self, Result<Door, String>) + Send + 'static) {
+        let Some((port, path)) = port_of(url) else { return then(self, Err("It has no address.".to_owned())) };
+        let ssh = self.pocket.current().filter(|c| crate::pocket::is() && s(c, "kind") == "ssh").map(|c| s(c, "id").to_owned());
+        if let Some(id) = ssh {
+            return self.phone("forward", &json!({ "id": id, "port": port }), move |a, r| {
+                let there =
+                    r.and_then(|v| v.get("port").and_then(Value::as_u64).ok_or_else(|| "Its address couldn't be opened.".to_owned()));
+                then(a, there.map(|p| Door { url: format!("http://127.0.0.1:{p}{path}"), inside: true, once: false }));
+            });
+        }
+        if crate::here::near(&self.here.url) {
+            return then(self, Ok(Door { url: url.to_owned(), inside: true, once: false }));
+        }
+        let away = format!("It runs on {}, at localhost:{port}. Open it there.", self.home_said());
+        let ask = Ask::get(format!("{}/_grid/preview?port={port}&path={}", self.here.url, crate::pics::encoded(&path)));
+        let link = self.link.clone();
+        crate::net::ask(ask.with("accept", "application/json").within(20), move |r| {
+            let found = match r {
+                None => Err(crate::link::GONE.to_owned()),
+                Some(r) => match r.json() {
+                    Some(v) if r.fine() && s(&v, "url").starts_with("http") => Ok(v),
+                    // its previews are off
+                    Some(_) if r.status == 400 => {
+                        Err("This grid doesn't show apps from its computers yet. Its owner can turn previews on.".to_owned())
+                    }
+                    Some(v) if !s(&v, "error").is_empty() => Err(s(&v, "error").to_owned()),
+                    _ => Err(away),
+                },
+            };
+            let came = Then::new(move |a: &mut App, r: Result<Value, String>| {
+                // its sign-in is a cookie: a browser keeps it for a page inside this one, a phone's app doesn't
+                then(a, r.map(|v| Door { url: s(&v, "url").to_owned(), inside: cfg!(target_arch = "wasm32"), once: true }));
+            });
+            link.tell(crate::link::News::Answer(For::Then(came), found));
+        });
     }
 
     pub fn close_app(&mut self, id: &str) {
@@ -246,13 +343,14 @@ impl App {
 
     pub fn reload_app(&mut self) {
         match &self.pane {
-            Some(p) if p.wrong.is_empty() => {
+            Some(p) if p.wrong.is_empty() && !p.once => {
                 if let Some(w) = &p.web {
                     w.call("stage.reload()");
                 }
             }
             Some(p) => {
                 let (id, at) = (p.id.clone(), p.at.clone());
+                self.pane = None;
                 self.start_app(&id, at);
             }
             None => {}
@@ -274,7 +372,18 @@ impl App {
             At::Page => (if home { "home" } else { "window" }, Value::Null),
         };
         let theme = if self.dark_now.get() { "dark" } else { "light" };
+        self.tone();
         self.post_app(&json!({ "wispPane": 1, "event": "context", "data": { "where": at, "task": task, "theme": theme } }));
+    }
+
+    /// What shows around the app, and before it's there: the window's own colour.
+    fn tone(&self) {
+        let c = if self.dark_now.get() { "#111111" } else { "#ffffff" };
+        if let Some(w) = self.pane.as_ref().and_then(|p| p.web.as_ref()) {
+            w.call(&format!("stage.tone(\"{c}\")"));
+            #[cfg(target_os = "ios")]
+            w.tint(self.dark_now.get());
+        }
     }
 
     fn answer_app(&self, id: u64, r: Result<Value, String>) {
@@ -295,10 +404,15 @@ impl App {
             return true;
         }
         let said = w.take();
+        // the window is drawn the other way now: so is the app in it
+        if p.dark.replace(self.dark_now.get()).is_some_and(|was| was != self.dark_now.get()) {
+            self.tell_where();
+        }
         for m in &said {
             match s(m, "t") {
                 "stage" => {
                     let url = self.pane.as_ref().map_or_default(|p| json!(p.url));
+                    self.tone();
                     if let Some(w) = self.pane.as_ref().and_then(|p| p.web.as_ref()) {
                         w.call(&format!("stage.open({url})"));
                     }
@@ -594,10 +708,8 @@ impl App {
         if !self.pane.as_ref().is_some_and(|p| p.watching) {
             return;
         }
-        let all: Value = self
-            .app_tasks()
-            .map(|t| json!({ "id": t["id"], "title": s(t, "title"), "state": s(t, "state"), "updatedAt": wisp_view::model::updated(t) }))
-            .collect();
+        // whole, as `tasks.list` gives them: an app shows what it's told, and would lose what isn't
+        let all: Value = self.app_tasks().map(|t| self.task_light(t)).collect();
         let now = all.to_string();
         if let Some(p) = self.pane.as_mut().filter(|p| p.told != now) {
             p.told = now;
@@ -678,5 +790,12 @@ mod tests {
         assert_eq!((u[0]["account"].as_str(), u[1]["account"].as_str()), (Some("Account 1"), Some("Work")));
         assert_eq!((u[0]["windows"][0]["used"].as_f64(), u[0]["burnWindow"].as_str()), (Some(1.0), Some("5-hour")));
         assert!(pr_light(&json!({ "number": 3 })).is_null());
+    }
+
+    #[test]
+    fn an_apps_address_is_its_port_and_its_page() {
+        assert_eq!(super::port_of("http://localhost:4100/a?x=1"), Some((4100, "/a?x=1".to_owned())));
+        assert_eq!(super::port_of("http://localhost:4100"), Some((4100, "/".to_owned())));
+        assert_eq!(super::port_of("https://x.example/"), None);
     }
 }

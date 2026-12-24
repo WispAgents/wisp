@@ -1,4 +1,3 @@
-import Capacitor
 import Foundation
 import Security
 import UIKit
@@ -18,32 +17,31 @@ import WispTunnel
 ///
 /// The page's SecureStore (secureGet/secureSet/secureRemove) is the Keychain too, this device only,
 /// never in a backup.
-@objc(WispSshPlugin)
-public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
-    public let identifier = "WispSshPlugin"
-    public let jsName = "WispSsh"
-    public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "list", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "saveComputer", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "forgetComputer", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "connect", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "disconnect", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "forward", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "trustHostKey", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "getSshEnabled", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setSshEnabled", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "publicKey", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "leave", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "watchTasks", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "secureGet", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "secureSet", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "secureRemove", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openExternal", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openInApp", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "closeInApp", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "pushToken", returnType: CAPPluginReturnPromise),
-    ]
+final class WispSshPlugin: PhonePart {
+    override var calls: [String] {
+        [
+            "list",
+            "saveComputer",
+            "forgetComputer",
+            "connect",
+            "disconnect",
+            "forward",
+            "trustHostKey",
+            "getSshEnabled",
+            "setSshEnabled",
+            "publicKey",
+            "leave",
+            "watchTasks",
+            "secureGet",
+            "secureSet",
+            "secureRemove",
+            "openExternal",
+            "openInApp",
+            "closeInApp",
+            "share",
+            "pushToken",
+        ]
+    }
 
     private static let listKey = "wisp.computers"
     private static let tokenPrefix = "token/"
@@ -72,14 +70,14 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         for k in Self.neverKept { o.removeValue(forKey: k) }
     }
 
-    @objc func list(_ call: CAPPluginCall) {
+    @objc func list(_ call: PhoneCall) {
         lock.lock()
         defer { lock.unlock() }
         call.resolve(["computers": readList()])
     }
 
     /// Adds it, or merges its fields into the saved one (a learnt peer id, a new token, push paired).
-    @objc func saveComputer(_ call: CAPPluginCall) {
+    @objc func saveComputer(_ call: PhoneCall) {
         guard var computer: [String: Any] = call.getObject("computer"),
               let id = computer["id"] as? String, !id.isEmpty else {
             call.reject("a computer needs an id")
@@ -111,11 +109,11 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         lock.unlock()
-        notifyListeners("computers", data: [:])
+        tell("computers", [:])
         call.resolve(merged)
     }
 
-    @objc func forgetComputer(_ call: CAPPluginCall) {
+    @objc func forgetComputer(_ call: PhoneCall) {
         let id = call.getString("id") ?? ""
         lock.lock()
         let all = readList().filter { ($0["id"] as? String) != id }
@@ -129,7 +127,7 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         lock.unlock()
         SshComputers.shared.reach.disconnect(id)
-        notifyListeners("computers", data: [:])
+        tell("computers", [:])
         call.resolve()
     }
 
@@ -139,7 +137,7 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         return readList().first { ($0["id"] as? String) == id }
     }
 
-    @objc func connect(_ call: CAPPluginCall) {
+    @objc func connect(_ call: PhoneCall) {
         let id = call.getString("id") ?? ""
         lock.lock()
         let c = readList().first { ($0["id"] as? String) == id }
@@ -172,14 +170,14 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve(r)
     }
 
-    @objc func disconnect(_ call: CAPPluginCall) {
+    @objc func disconnect(_ call: PhoneCall) {
         SshComputers.shared.reach.disconnect(call.getString("id") ?? "") // a grid computer holds nothing open here
         call.resolve()
     }
 
     /// A My Stuff app on an SSH computer (ADR-0199): its tunnel forwards the app's port too; {port} here. Off the main
     /// thread: binding and opening the forward wait on the network.
-    @objc func forward(_ call: CAPPluginCall) {
+    @objc func forward(_ call: PhoneCall) {
         let id = call.getString("id") ?? ""
         let port = call.getInt("port") ?? 0
         guard !id.isEmpty, (1...65_535).contains(port) else {
@@ -197,7 +195,7 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// *Trust the new key*, after the page's confirmation: only the fingerprint the last refused connect showed; a pin
     /// from the QR code is replaced by it.
-    @objc func trustHostKey(_ call: CAPPluginCall) {
+    @objc func trustHostKey(_ call: PhoneCall) {
         let id = call.getString("id") ?? ""
         let fp = call.getString("fingerprint") ?? ""
         guard let c = saved(id), (c["kind"] as? String) == "ssh" else {
@@ -223,11 +221,11 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
     // *SSH computers on this phone* (ADR-0179 §3): off until the person turns it on, while the iPhone's SSH is new.
     private static var sshEnabled: Bool { UserDefaults.standard.bool(forKey: sshKey) }
 
-    @objc func getSshEnabled(_ call: CAPPluginCall) {
+    @objc func getSshEnabled(_ call: PhoneCall) {
         call.resolve(["on": Self.sshEnabled])
     }
 
-    @objc func setSshEnabled(_ call: CAPPluginCall) {
+    @objc func setSshEnabled(_ call: PhoneCall) {
         let on = call.getBool("on") ?? false
         UserDefaults.standard.set(on, forKey: Self.sshKey)
         if !on { SshComputers.shared.reach.stopAll() }
@@ -235,7 +233,7 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// *Copy this phone's key*: `ssh-ed25519 AAAA… wisp-phone` (one key per phone, whichever computer `id` is).
-    @objc func publicKey(_ call: CAPPluginCall) {
+    @objc func publicKey(_ call: PhoneCall) {
         do {
             let k = try SshComputers.shared.publicKey()
             call.resolve(["publicKey": k.line, "fingerprint": k.fingerprint])
@@ -247,15 +245,15 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
     // No setStayConnected or getStayConnected: iOS has no foreground service, so the page shows no Stay connected.
 
     // Android's Back with nothing left to close sends the app behind; an iPhone app never leaves itself.
-    @objc func leave(_ call: CAPPluginCall) {
+    @objc func leave(_ call: PhoneCall) {
         call.resolve()
     }
 
     // MARK: SSH tunnels' state for the page (ADR-0179)
 
-    override public func load() {
+    override func load() {
         SshComputers.shared.onTunnel = { [weak self] id, state, line in
-            self?.notifyListeners("tunnel", data: ["id": id, "state": state, "line": line])
+            self?.tell("tunnel", ["id": id, "state": state, "line": line])
         }
     }
 
@@ -266,7 +264,7 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
     /// note the page is posting as you leave still goes out. It doesn't keep the page running: WebKit suspends the web
     /// view's process about 3 s after Home whatever time the app holds (IOS-15), so Settings promises notes only while
     /// wisp is open. Push (APNs, which the grid's relay can send) is what reaches a suspended app; it isn't in this build.
-    @objc func watchTasks(_ call: CAPPluginCall) {
+    @objc func watchTasks(_ call: PhoneCall) {
         TaskWatch.shared.set(call.getString("title") ?? "")
         call.resolve()
     }
@@ -274,12 +272,12 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
     // MARK: the page's SecureStore
 
     // A reject makes the page answer 'unsupported' and refuse the sign-in, so only on a real failure.
-    @objc func secureGet(_ call: CAPPluginCall) {
+    @objc func secureGet(_ call: PhoneCall) {
         let v = Keychain.get(call.getString("key") ?? "")
         call.resolve(["value": v ?? NSNull()])
     }
 
-    @objc func secureSet(_ call: CAPPluginCall) {
+    @objc func secureSet(_ call: PhoneCall) {
         do {
             try Keychain.set(call.getString("key") ?? "", call.getString("value") ?? "")
             call.resolve(["set": true])
@@ -288,7 +286,7 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    @objc func secureRemove(_ call: CAPPluginCall) {
+    @objc func secureRemove(_ call: PhoneCall) {
         Keychain.remove(call.getString("key") ?? "")
         call.resolve()
     }
@@ -296,7 +294,7 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
     // MARK: the system's browser and share sheet
 
     // The grid's sign-in page goes to Safari: Google and others refuse embedded web views.
-    @objc func openExternal(_ call: CAPPluginCall) {
+    @objc func openExternal(_ call: PhoneCall) {
         guard let s = call.getString("url"), s.hasPrefix("https://") || s.hasPrefix("http://"), let url = URL(string: s) else {
             call.reject("Not a web address.")
             return
@@ -330,13 +328,13 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         return safari
     }
 
-    @objc func openInApp(_ call: CAPPluginCall) {
+    @objc func openInApp(_ call: PhoneCall) {
         guard let s = call.getString("url"), s.hasPrefix("https://") || s.hasPrefix("http://"), let url = URL(string: s) else {
             call.reject("Not a web address.")
             return
         }
         DispatchQueue.main.async { [weak self] in
-            guard let self, let vc = self.bridge?.viewController else {
+            guard let self, let vc = Phone.shared.screen else {
                 call.reject("No screen to open it from.")
                 return
             }
@@ -357,7 +355,7 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    @objc func closeInApp(_ call: CAPPluginCall) {
+    @objc func closeInApp(_ call: PhoneCall) {
         DispatchQueue.main.async { [weak self] in
             guard let safari = self?.inApp else {
                 call.resolve()
@@ -369,7 +367,7 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    @objc func share(_ call: CAPPluginCall) {
+    @objc func share(_ call: PhoneCall) {
         let title = call.getString("title") ?? ""
         let text = call.getString("text") ?? ""
         let url = call.getString("url") ?? ""
@@ -379,7 +377,7 @@ public class WispSshPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         DispatchQueue.main.async { [weak self] in
-            guard let vc = self?.bridge?.viewController else {
+            guard let vc = Phone.shared.screen else {
                 call.reject("No screen to share from.")
                 return
             }

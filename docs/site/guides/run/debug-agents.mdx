@@ -12,19 +12,15 @@ The commands below read it back. Each is also an MCP tool, so your own agent can
 
 ## In the app
 
-Open a workflow run's board (the run's row in its task's details) and press **Debug** in its header. A panel opens
-beside the board (a sheet on a phone):
+Open the task a workflow run is on, and pick **See how it went** in the run's **⋯**. The page has every step on one axis:
+a thin line is waiting, a bar is working, and the brightest ones set the run's length. Click a step to read:
 
-- **Why**: what happened (each skip, each step that ran on nothing), the likely cause with the fix (an output schema
-  a step is missing), and each step's line with *Inspect*.
-- **Timeline**: each step's wait (amber: a slot, your approval, a limit) then its work, on one axis; the steps that
-  set the run's length in the accent; what made the run long, in one line.
-- **Step**: one step inspected: why it ran or didn't, what it read and what came back, who read it, the prompt it was
-  sent, and **Rerun from** that step (the steps before it keep their outputs).
+- **Why** it ran or didn't, and **What it was asked**.
+- **What it read**, **What it gave**, and **Who used it**.
+- **Run again from here** starts a new run from that step; the steps before it keep what they gave.
 
-**Ask an agent** starts a task in the run's folder that reads the run with the tools below, tells you what went wrong
-and proposes the smallest change to the workflow, without applying it. On a factory run, its band's menu has
-**History**: its rounds, one line per station, each loop back and why.
+**Ask an agent about it** starts a task in the run's folder that reads the run with the tools below, tells you what went wrong
+and proposes the smallest change to the workflow, without applying it. A factory run has **What it did**: its rounds, one line per station, each loop back and why.
 
 ## Why did this run do that?
 

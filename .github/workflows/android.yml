@@ -1,9 +1,9 @@
 name: android
 
 # Builds the Android app's Play bundle (mobile/, see mobile/README.md → Google Play): a signed
-# wisp-android-<versionName>-<versionCode>.aab, kept as the run's artifact. The page it ships is the new
-# phone app, mobile/web (@wisp/mobile, ADR-0065): `npm run sync` builds it with vite into mobile/www
-# (Capacitor's webDir), which `cap sync` copies to the bundle's base/assets/public/. On main (a push that
+# wisp-android-<versionName>-<versionCode>.aab, kept as the run's artifact. The app is wisp's native one
+# (apps/native, ADR-0229): `rune.sh` builds it for arm64 and x86-64 and Gradle packs it with the Java around
+# it (the Keystore, sshj, notifications). On main (a push that
 # touches the app or what it's built from) it builds the bundle; only a release publishes it: the push
 # that bumps mobile/package.json's version (the release PR), or a run by hand (`gh workflow run android`).
 # Other pushes keep the bundle as the artifact and send nothing to Play, so each merge doesn't start a
@@ -27,28 +27,25 @@ name: android
 on:
   push:
     branches: [main]
-    # what the bundle is built from: mobile/web imports packages/* and plugins/*/ui, its vite config
-    # apps/web; gradle copies plugins/machines/core/bootstrap.sh with Cargo.toml's wisp version
+    # what the bundle is built from; gradle copies plugins/machines/core/bootstrap.sh with Cargo.toml's wisp version
     paths:
       - mobile/**
-      - packages/**
-      - plugins/*/ui/**
-      - apps/web/**
+      - '!mobile/web/**'
+      - '!mobile/ios/**'
+      - apps/native/**
+      - crates/wisp-view/**
       - plugins/machines/core/bootstrap.sh
       - Cargo.toml
-      - package.json
-      - package-lock.json
       - .github/workflows/android.yml
   pull_request:
     paths:
       - mobile/**
-      - packages/**
-      - plugins/*/ui/**
-      - apps/web/**
+      - '!mobile/web/**'
+      - '!mobile/ios/**'
+      - apps/native/**
+      - crates/wisp-view/**
       - plugins/machines/core/bootstrap.sh
       - Cargo.toml
-      - package.json
-      - package-lock.json
       - .github/workflows/android.yml
   workflow_dispatch:
 
@@ -62,7 +59,7 @@ permissions:
 jobs:
   bundle:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60 # the first build of a new Rust or Rune compiles everything twice, once per kind of phone
     defaults:
       run:
         working-directory: mobile
@@ -78,11 +75,18 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - name: Install
+      - run: rustup toolchain install && rustup target add aarch64-linux-android x86_64-linux-android
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/native/target
+          key: android-${{ hashFiles('apps/native/Cargo.lock') }}
+      - name: The app
         run: |
-          (cd .. && npm ci --no-audit --no-fund) # the workspaces mobile/web builds from (vite, solid, @wisp/*)
-          npm ci --no-audit --no-fund
-      - run: npm run sync # vite build of mobile/web → www, then cap sync android
+          android/rune.sh all
+          node ../tools/native-size.ts android-arm64-v8a android/app/rune/jniLibs/arm64-v8a/libwisp_phone.so --gzip
       - name: Upload key
         if: github.event_name != 'pull_request'
         env:

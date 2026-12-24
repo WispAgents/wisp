@@ -3,12 +3,14 @@
 //! wisp goes out as the plugin itself, held to what you let it do.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 use wisp_view::model::s;
 
 use crate::link::{For, Then};
-use crate::state::App;
+use crate::state::{App, Page};
+use crate::sys::Instant;
 use crate::web::Web;
 
 const PAGE: &str = include_str!("../assets/piece.html");
@@ -90,11 +92,53 @@ pub struct Piece {
     pub wrong: String,
     /// what you typed in each of its fields, until it says something else is in it
     sent: BTreeMap<String, Vec<String>>,
+    /// it isn't kept yet: it only reads
+    trying: bool,
+    /// the task whose button it is, as it's told
+    about: Option<Value>,
+    /// it may open one thing: you just pressed something in it
+    pressed: Option<Instant>,
+}
+
+/// How long after a press it may still open what you pressed: it may ask wisp something first.
+const SOON: Duration = Duration::from_secs(5);
+
+/// The page on the web it would like opened.
+fn page_of(to: &Value) -> Option<&str> {
+    Some(s(to, "url")).filter(|u| u.starts_with("https://") && u.len() <= 2_000)
+}
+
+/// An address in letters that are what they look like: one that turns the line round, or breaks it, is written out.
+fn plain(url: &str) -> String {
+    let mut b = [0; 4];
+    let mut out = String::new();
+    for c in url.trim().chars() {
+        if c.is_ascii_graphic() {
+            out.push(c);
+        } else {
+            out.extend(c.encode_utf8(&mut b).bytes().map(|x| format!("%{x:02X}")));
+        }
+    }
+    out
+}
+
+/// As it's asked about: whole, or said how much more there is.
+fn shown(url: &str) -> String {
+    const MOST: usize = 400;
+    let more = url.len().saturating_sub(MOST);
+    if more == 0 { url.to_owned() } else { format!("{}\u{2026} and {more} more characters", &url[..MOST]) }
 }
 
 impl Piece {
     fn new(v: &Value) -> Self {
+        Self::of(v, false, None)
+    }
+
+    #[must_use]
+    pub fn of(v: &Value, trying: bool, about: Option<Value>) -> Self {
         Self {
+            trying,
+            about,
             plugin: s(v, "plugin").to_owned(),
             id: s(v, "id").to_owned(),
             title: s(v, "title").to_owned(),
@@ -103,6 +147,7 @@ impl Piece {
             tree: None,
             wrong: String::new(),
             sent: BTreeMap::new(),
+            pressed: None,
         }
     }
 
@@ -121,12 +166,12 @@ impl App {
     /// The panes of the plugins that are on, each run while Settings shows them.
     pub fn open_pieces(&mut self) {
         self.pieces.clear();
-        if !crate::web::CAN {
+        if !crate::web::APPS {
             return;
         }
         let then = Then::new(|a: &mut Self, r| {
             let Ok(v) = r else { return };
-            if a.page != crate::state::Page::Settings(crate::settings::Part::Plugins) {
+            if a.page != Page::Settings(crate::settings::Part::Plugins) {
                 return;
             }
             a.pieces = v.as_array().into_iter().flatten().filter(|u| s(u, "place") == "shell.settings").map(Piece::new).collect();
@@ -143,7 +188,31 @@ impl App {
             let more = l.len().saturating_sub(200);
             l.drain(..more);
         }
+        // words typed aren't a press: they'd open a page at the first letter
+        p.pressed = (!value.is_some_and(Value::is_string)).then(Instant::now);
         p.post(&json!({ "t": "event", "on": on, "value": value }));
+    }
+
+    /// A plugin's link out: an address can carry what the plugin read, so you see it whole before it's opened.
+    pub fn leave_for(&mut self, url: &str) {
+        let to = plain(url);
+        let note = shown(&to);
+        let ask = crate::desk::Sheet::new("Open this page?", "Open", move |s, _| s.visit = Some(to.clone())).note(&note);
+        self.sheet = Some(crate::desk::Sheet { theirs: Some(Instant::now()), ..ask });
+        // the key you're still pressing isn't a yes
+        self.focus = Some("sheet-no");
+    }
+
+    /// One kept while it was tried here starts again: it has all it asks for from now on.
+    pub fn pieces_kept(&mut self) {
+        if self.change.tried.is_some() {
+            return;
+        }
+        for p in self.pieces.iter_mut().filter(|p| p.trying) {
+            if let Some(u) = self.change.drawn.iter().find(|u| s(u, "id") == p.id) {
+                *p = Piece::of(u, false, p.about.take());
+            }
+        }
     }
 
     pub fn poll_pieces(&mut self) -> bool {
@@ -167,7 +236,12 @@ impl App {
     fn piece_said(&mut self, i: usize, m: &Value) {
         let p = &mut self.pieces[i];
         match s(m, "t") {
-            "ready" => p.post(&json!({ "t": "load", "code": p.module })),
+            "ready" => {
+                p.post(&json!({ "t": "load", "code": p.module }));
+                if let Some(t) = &p.about {
+                    p.post(&json!({ "t": "event", "on": "task", "value": t }));
+                }
+            }
             "error" => p.wrong = cut(s(m, "message")),
             "render" => {
                 p.tree = m.get("tree").and_then(clean);
@@ -195,7 +269,22 @@ impl App {
                         Err(e) => json!({ "t": "result", "id": n, "ok": false, "error": e }),
                     });
                 });
-                self.link.cmd_as(&plugin, &cmd, m.get("args").cloned().unwrap_or_else(|| json!({})), For::Then(then));
+                let args = m.get("args").cloned().unwrap_or_else(|| json!({}));
+                if self.pieces[i].trying {
+                    self.on(&self.change.by).cmd("plugins.try", json!({ "id": plugin, "cmd": cmd, "args": args }), For::Then(then));
+                } else {
+                    self.link.cmd_as(&plugin, &cmd, args, For::Then(then));
+                }
+            }
+            // only what you just pressed, and once: it can't take you anywhere by itself
+            "open" => {
+                let yours = p.pressed.take().is_some_and(|t| t.elapsed() < SOON);
+                let to = m.get("to").filter(|_| yours).cloned().unwrap_or_default();
+                if let Some(url) = page_of(&to) {
+                    self.leave_for(url);
+                } else if let Some(id) = self.task(s(&to, "task")).map(|t| s(t, "id").to_owned()) {
+                    self.go(Page::Task(id));
+                }
             }
             _ => {}
         }
@@ -206,7 +295,7 @@ impl App {
 mod tests {
     use serde_json::json;
 
-    use super::{Node, clean};
+    use super::{Node, clean, page_of, plain, shown};
 
     #[test]
     fn only_controls_the_app_has_are_drawn() {
@@ -219,6 +308,24 @@ mod tests {
         assert!(matches!(&inside[2], Node::Part { has, on, .. } if on == "go" && !has.contains_key("x")));
         assert!(matches!(&inside[3], Node::Part { on, .. } if on.is_empty()));
         assert_eq!(clean(&json!([1])), None);
+    }
+
+    #[test]
+    fn it_opens_only_pages_on_the_web() {
+        assert_eq!(page_of(&json!({ "url": "https://trywisp.dev" })), Some("https://trywisp.dev"));
+        for no in
+            [json!({}), json!("x"), json!({ "url": "http://a.test" }), json!({ "url": "file:///etc" }), json!({ "url": "javascript:1" })]
+        {
+            assert_eq!(page_of(&no), None, "{no}");
+        }
+    }
+
+    #[test]
+    fn an_address_is_what_it_looks_like() {
+        assert_eq!(plain("https://a.test/?q=1#x"), "https://a.test/?q=1#x");
+        assert_eq!(plain("https://a.test/\u{202e}moc\n\nx"), "https://a.test/%E2%80%AEmoc%0A%0Ax");
+        assert_eq!(shown("https://a.test"), "https://a.test");
+        assert!(shown(&"a".repeat(1_990)).ends_with("\u{2026} and 1590 more characters"));
     }
 
     #[test]

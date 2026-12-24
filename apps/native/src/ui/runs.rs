@@ -62,12 +62,14 @@ struct Step<'a> {
 fn step(x: Step, l: &Look) -> El {
     let asks = x.state == "asking";
     let waits = matches!(x.state, "waiting" | "skipped");
-    let mut names =
-        col().grow(1.0).min_w(0.0).child(text(x.name.clone()).font(theme::ROW_B).color(if waits { l.t.mut_ } else { l.t.ink }).truncate());
+    let mut names = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(text(x.name.clone()).font(theme::row_b()).color(if waits { l.t.mut_ } else { l.t.ink }).truncate());
     let heard = format!("{}, {}. {}", x.name, x.state, x.says);
     if !x.says.is_empty() {
         let c = if x.state == "failed" { l.t.bad } else { l.t.mut_ };
-        names = names.child(text(x.says).font(theme::SMALL).color(c).wrap().max_lines(2).w_full());
+        names = names.child(text(x.says).font(theme::small()).color(c).wrap().max_lines(2).w_full());
     }
     let mut open = row().key("open").grow(1.0).min_w(0.0).gap(12.0).items_start().child(state(x.state, l)).child(names);
     if let Some(t) = x.task {
@@ -80,15 +82,15 @@ fn step(x: Step, l: &Look) -> El {
         .py(8.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
         .hover_group()
         .child(open)
         .children(x.acts.into_iter().map(|a| {
             let a = a.shrink_by(0.0);
-            if asks { a } else { a.group_opacity(0.0, 1.0) }
+            if asks { a } else { a.group_opacity(l.kept(), 1.0) }
         }))
-        .child(text(x.end).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0).nowrap())
+        .child(text(x.end).font(theme::small()).color(l.t.mut_).shrink_by(0.0).nowrap())
 }
 
 /// How long it took, or has been going; then what it cost.
@@ -250,8 +252,8 @@ fn head(key: &str, name: &str, line: &str, end: Vec<El>, l: &Look) -> El {
         .px(12.0)
         .gap(8.0)
         .center_y()
-        .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink().min_w(0.0).truncate())
-        .child(text(line.to_owned()).font(theme::SMALL).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
+        .child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).shrink().min_w(0.0).truncate())
+        .child(text(line.to_owned()).font(theme::small()).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
         .children(end)
 }
 
@@ -297,7 +299,7 @@ fn flow(app: &App, on: &str, r: &Value, latest: bool, many: bool, l: &Look) -> E
         if phases && s(x, "phase") != phase {
             phase = s(x, "phase");
             let p = if phase.is_empty() { "Then" } else { phase };
-            c = c.child(text(p.to_owned()).font(theme::SMALL_B).color(l.t.mut_).px(12.0).pt(8.0).pb(4.0));
+            c = c.child(text(p.to_owned()).font(theme::small_b()).color(l.t.mut_).px(12.0).pt(8.0).pb(4.0));
         }
         let runs: Vec<&Value> = steps.iter().copied().filter(|y| s(y, "step") == name).collect();
         let fan = (format!("fan-{id}-{name}"), 0);
@@ -313,7 +315,7 @@ fn flow(app: &App, on: &str, r: &Value, latest: bool, many: bool, l: &Look) -> E
         }
     }
     for n in list(r, "notes").filter_map(Value::as_str) {
-        c = c.child(text(crate::plain::plain(n)).font(theme::SMALL).color(l.t.mut_).wrap().px(12.0).pt(4.0));
+        c = c.child(text(crate::plain::plain(n)).font(theme::small()).color(l.t.mut_).wrap().px(12.0).pt(4.0));
     }
     c
 }
@@ -355,7 +357,7 @@ fn fan_line(on: &str, run: &str, fold: &(String, u64), runs: &[&Value], open: bo
         .py(8.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .hover_fill(l.t.up)
         .hover_group()
         .child(
@@ -370,12 +372,12 @@ fn fan_line(on: &str, run: &str, fold: &(String, u64), runs: &[&Value], open: bo
                 .gap(12.0)
                 .center_y()
                 .child(state(mark, l))
-                .child(text(name.to_owned()).font(theme::ROW_B).color(l.t.ink).shrink().min_w(0.0).truncate())
-                .child(text(bits.join(", ")).font(theme::SMALL).color(l.t.mut_).shrink_by(0.0))
+                .child(text(name.to_owned()).font(theme::row_b()).color(l.t.ink).shrink().min_w(0.0).truncate())
+                .child(text(bits.join(", ")).font(theme::small()).color(l.t.mut_).shrink_by(0.0))
                 .child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }))
                 .on_press(move |s: &mut App| s.toggle_open(&f)),
         )
-        .children(acts.into_iter().map(|a| a.shrink_by(0.0).group_opacity(0.0, 1.0)))
+        .children(acts.into_iter().map(|a| a.shrink_by(0.0).group_opacity(l.kept(), 1.0)))
 }
 
 fn one(on: &str, run: &str, x: &Value, all: &[&Value], l: &Look) -> El {
@@ -478,7 +480,7 @@ fn factory(app: &App, on: &str, f: &Value, l: &Look) -> El {
     }
     let why = s(f, "why");
     if !why.is_empty() && !live && !list(f, "stations").any(|x| !s(x, "why").is_empty() && why.contains(s(x, "why"))) {
-        c = c.child(text(crate::settings::capital(&crate::plain::plain(why))).font(theme::SMALL).color(l.t.mut_).wrap().px(12.0).pt(4.0));
+        c = c.child(text(crate::settings::capital(&crate::plain::plain(why))).font(theme::small()).color(l.t.mut_).wrap().px(12.0).pt(4.0));
     }
     c
 }

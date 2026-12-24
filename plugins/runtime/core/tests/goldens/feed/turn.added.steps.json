@@ -1,0 +1,135 @@
+[
+ {
+  "seq": 1,
+  "t": 1000,
+  "kind": "text",
+  "text": "I start with the list."
+ },
+ {
+  "seq": 2,
+  "t": 2000,
+  "kind": "tool",
+  "tool": "run",
+  "label": "Ran npm test",
+  "callId": "a"
+ },
+ {
+  "seq": 3,
+  "t": 3000,
+  "kind": "tool_output",
+  "callId": "a",
+  "text": "ok"
+ },
+ {
+  "seq": 4,
+  "t": 4000,
+  "kind": "text",
+  "text": "The list is right. Next, the page."
+ },
+ {
+  "seq": 5,
+  "t": 5000,
+  "kind": "tool",
+  "tool": "read",
+  "label": "Read page.ts",
+  "callId": "b"
+ },
+ {
+  "seq": 6,
+  "t": 6000,
+  "kind": "tool_output",
+  "callId": "b",
+  "text": "ok"
+ },
+ {
+  "seq": 7,
+  "t": 7000,
+  "kind": "tool",
+  "tool": "answer",
+  "label": "You added: make the button blue"
+ },
+ {
+  "seq": 8,
+  "t": 8000,
+  "kind": "text",
+  "text": "Blue it is: changing the button now."
+ },
+ {
+  "seq": 9,
+  "t": 9000,
+  "kind": "tool",
+  "tool": "run",
+  "label": "Ran npm run build",
+  "callId": "c"
+ },
+ {
+  "seq": 10,
+  "t": 10000,
+  "kind": "tool_output",
+  "callId": "c",
+  "text": "ok"
+ },
+ {
+  "seq": 11,
+  "t": 11000,
+  "kind": "text",
+  "text": "Built. Looking at it."
+ },
+ {
+  "seq": 12,
+  "t": 12000,
+  "kind": "tool",
+  "tool": "read",
+  "label": "Read button.ts",
+  "callId": "d"
+ },
+ {
+  "seq": 13,
+  "t": 13000,
+  "kind": "tool_output",
+  "callId": "d",
+  "text": "ok"
+ },
+ {
+  "seq": 14,
+  "t": 14000,
+  "kind": "text",
+  "text": "The button is blue. Back to the page."
+ },
+ {
+  "seq": 15,
+  "t": 15000,
+  "kind": "tool",
+  "tool": "run",
+  "label": "Ran npm run lint",
+  "callId": "e"
+ },
+ {
+  "seq": 16,
+  "t": 16000,
+  "kind": "tool_output",
+  "callId": "e",
+  "text": "ok"
+ },
+ {
+  "seq": 17,
+  "t": 17000,
+  "kind": "tool",
+  "tool": "answer",
+  "label": "You added: show it to me"
+ },
+ {
+  "seq": 18,
+  "t": 18000,
+  "kind": "text",
+  "text": "Opening it in the preview."
+ },
+ {
+  "seq": 19,
+  "t": 19000,
+  "kind": "tool",
+  "tool": "run",
+  "label": "Ran npm run dev",
+  "callId": "f"
+ }
+]

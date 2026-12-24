@@ -1,7 +1,8 @@
 //! What there is to say around an answer besides its words: why a turn stopped short and what can be done about it, what
 //! holds one that hasn't started, what it cost, and how you rated it.
 
-use std::time::{Duration, Instant};
+use crate::sys::Instant;
+use std::time::Duration;
 
 use rune::Tx;
 use serde_json::{Value, json};
@@ -28,8 +29,6 @@ pub enum Halt {
         extra: String,
         /// it goes on by itself after the reset
         waiting: bool,
-        /// your other accounts of it: id and name
-        others: Vec<(String, String)>,
     },
     Refused {
         says: String,
@@ -105,6 +104,11 @@ fn n(v: &Value, k: &str) -> f64 {
 }
 
 /// What a press on its card changes.
+/// It started a turn, or put one in line.
+fn went(v: &Value) -> bool {
+    ["turnId", "queued"].iter().any(|k| !s(v, k).is_empty())
+}
+
 fn stands(t: &Value) -> String {
     let goal = |k: &str| t.get("goal").and_then(|g| g.get(k)).map_or_default(Value::to_string);
     format!("{} {} {}{}", s(t, "state"), wisp_view::model::updated(t), goal("status"), goal("last"))
@@ -166,25 +170,17 @@ fn halt(t: &Value, run: &Value) -> Option<Halt> {
     });
     let says = says.trim().to_owned();
     if let Some(l) = t.get("limit").filter(|l| l.is_object()) {
-        let others = l.get("others").and_then(Value::as_array).into_iter().flatten();
         return Some(Halt::Limit {
             says,
             until: l.get("until").and_then(Value::as_i64).unwrap_or(0),
             extra: s(l, "extra").to_owned(),
             waiting: yes(l.get("waiting")),
-            others: others.map(|o| (s(o, "id").to_owned(), s(o, "label").to_owned())).filter(|o| !o.1.is_empty()).collect(),
         });
     }
     let failed = s(t, "status") == "error" || yes(t.get("isError"));
     let low = says.to_lowercase();
     let near = ["usage limit", "rate limit", "limit reached", "limit resets", "out of credits", "out of usage", "quota"];
-    (failed && near.iter().any(|w| low.contains(w))).then(|| Halt::Limit {
-        says,
-        until: 0,
-        extra: String::new(),
-        waiting: false,
-        others: Vec::new(),
-    })
+    (failed && near.iter().any(|w| low.contains(w))).then(|| Halt::Limit { says, until: 0, extra: String::new(), waiting: false })
 }
 
 fn cached(st: &Value) -> Option<f64> {
@@ -555,7 +551,7 @@ impl App {
     }
 
     /// Runs a task's command; its card says so at once, and has its buttons back when that's refused or it comes to rest.
-    fn set_going(&mut self, id: &str, cmd: &str, args: Value) {
+    pub(crate) fn set_going(&mut self, id: &str, cmd: &str, args: Value) {
         self.tries(id);
         let me = id.to_owned();
         self.then(id, cmd, args, move |a, r| {
@@ -584,24 +580,43 @@ impl App {
             self.tries(id);
             let me = id.clone();
             self.then(id, "runtime.turns", json!({ "id": id }), move |a, r| {
-                let last = r.ok().and_then(|v| Some(s(v.as_array()?.last()?, "id").to_owned())).filter(|t| !t.is_empty());
-                if let Some(turn) = last {
-                    a.set_going(&me, "runtime.rerun", json!({ "id": me, "turnId": turn }));
-                } else {
-                    a.trying.remove(&me);
-                    a.say("Its last message couldn't be read. Open the task to send it again".to_owned());
+                let last = r.map(|v| v.as_array().and_then(|l| l.last()).cloned().unwrap_or_default());
+                match last {
+                    Ok(t) if !s(&t, "id").is_empty() => a.once_more(&me, &t),
+                    Ok(_) => a.not_tried(&me, "Its last message couldn't be read. Open the task to send it again".to_owned()),
+                    Err(e) => a.not_tried(&me, e),
                 }
             });
         }
     }
 
-    /// The same prompt once more, on another of your accounts when one is named.
-    pub fn rerun(&mut self, id: &str, turn: &str, account: Option<&str>) {
-        let mut a = json!({ "id": id, "turnId": turn });
-        if let Some(x) = account {
-            a["account"] = json!(x);
+    fn not_tried(&mut self, id: &str, why: String) {
+        self.trying.remove(id);
+        self.say(why);
+    }
+
+    /// A turn's message once more. The wisp runs one again by itself only when a sign-in stopped it, and says nothing
+    /// about any other: those are sent as you'd send them.
+    fn once_more(&mut self, id: &str, turn: &Value) {
+        self.tries(id);
+        let me = id.to_owned();
+        let mut send = json!({ "id": id, "text": s(turn, "prompt") });
+        if let Some(l) = turn.get("attachments").filter(|l| l.as_array().is_some_and(|l| !l.is_empty())) {
+            send["attachments"] = l.clone();
         }
-        self.on(id).cmd("runtime.rerun", a, For::Said(String::new()));
+        self.then(id, "runtime.rerun", json!({ "id": id, "turnId": s(turn, "id") }), move |a, r| match r {
+            Ok(v) if went(&v) => {}
+            Ok(_) if s(&send, "text").trim().is_empty() => a.carry_on(&me),
+            Ok(_) => a.set_going(&me, "runtime.followUp", send),
+            Err(e) => a.not_tried(&me, e),
+        });
+    }
+
+    /// The same message once more, from the task's own page.
+    pub fn rerun(&mut self, id: &str, turn: &str) {
+        let Some(t) = self.turns_of(id).iter().find(|t| t.id == turn) else { return };
+        let t = json!({ "id": t.id, "prompt": t.prompt, "attachments": t.sent });
+        self.once_more(id, &t);
     }
 
     pub fn wait_for_reset(&mut self, id: &str, at: i64) {
@@ -780,8 +795,8 @@ mod tests {
         let t = json!({ "status": "error", "text": "The disk is full" });
         assert_eq!(ends(&t).halt, None);
         let t = json!({ "status": "error", "limit": { "until": 5, "waiting": true, "others": [{ "id": "w", "label": "Work" }] } });
-        let Some(Halt::Limit { until, waiting, others, .. }) = ends(&t).halt else { panic!() };
-        assert_eq!((until, waiting, others), (5, true, vec![("w".to_owned(), "Work".to_owned())]));
+        let Some(Halt::Limit { until, waiting, .. }) = ends(&t).halt else { panic!() };
+        assert_eq!((until, waiting), (5, true));
     }
 
     #[test]
@@ -858,5 +873,13 @@ mod tests {
         );
         assert!(carried(&p, true).contains("word for word"));
         assert_eq!(carried(&json!({ "missed": 0 }), true), "It has seen everything said here already.");
+    }
+
+    #[test]
+    fn a_turn_run_again_says_which_it_is() {
+        assert!(super::went(&json!({ "turnId": "t2", "interrupts": false })));
+        assert!(super::went(&json!({ "queued": "q1" })));
+        // it wasn't a sign-in that stopped it: the wisp starts nothing and refuses nothing
+        assert!(!super::went(&json!({})));
     }
 }

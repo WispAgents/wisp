@@ -110,12 +110,13 @@ pub fn lines(term: &Term, cell: Option<(f32, f32)>, typing: bool, l: &Look) -> E
         let style = text(words).key(format!("l{r}")).font(TYPE).color(l.t.ink).h(LINE).nowrap().span_radius(0.0).selectable(true);
         c = c.child(if spans.is_empty() { style } else { style.spans(spans) });
     }
-    if let (Some((w, _)), false, 0) = (cell, s.hide_cursor() || term.ended, s.scrollback()) {
+    let hidden = s.hide_cursor() || s.scrollback() != 0;
+    if let (Some((w, _)), false) = (cell, term.ended || (hidden && !typing)) {
         let (r, at) = s.cursor_position();
-        let ink = if typing { l.t.ink.alpha(0.45) } else { l.t.ink.alpha(0.0) };
-        let mark =
-            el().key("cursor").absolute(f32::from(at) * w, f32::from(r) * LINE).size(w, LINE).fill(ink).border(1.0, l.t.ink.alpha(0.5));
-        c = c.child(if typing { mark.ime_cursor() } else { mark });
+        let mark = el().key("cursor").absolute(f32::from(at) * w, f32::from(r) * LINE).size(w, LINE);
+        let mark = if hidden { mark } else { mark.fill(l.t.ink.alpha(if typing { 0.45 } else { 0.0 })).border(1.0, l.t.ink.alpha(0.5)) };
+        // it's there for the keyboard even when a program hides it: commands get no capitals and no suggestions
+        c = c.child(if typing { mark.ime_cursor().ime_purpose(rune::ImePurpose::Terminal) } else { mark });
     }
     c
 }
@@ -134,7 +135,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
             let id = id.to_owned();
             let open = button("again", "Open it again", false, l).on_press(move |s: &mut App| s.start_cli(&id));
             let c = col().grow(1.0).w_full().center().gap(12.0);
-            let say = text("The agent's terminal is closed.").font(theme::ROW).color(l.t.mut_);
+            let say = text("The agent's terminal is closed.").font(theme::row()).color(l.t.mut_);
             return screen(None, l).child(rule).child(c.absolute(0.0, 0.0).h_full().child(say).child(open));
         }
         return screen(None, l).child(rule);
@@ -158,7 +159,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
                     .pt(12.0)
                     .gap(12.0)
                     .center_y()
-                    .child(super::words("ended", said.to_owned(), theme::ROW, l.t.mut_).grow(1.0).min_w(0.0))
+                    .child(super::words("ended", said.to_owned(), theme::row(), l.t.mut_).grow(1.0).min_w(0.0))
                     .child(button("again", if cli { "Open it again" } else { "Start again" }, false, l).on_press(
                         move |s: &mut App, tx: &mut rune::Tx| {
                             if cli {

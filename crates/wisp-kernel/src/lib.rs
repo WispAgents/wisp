@@ -15,12 +15,15 @@ pub mod egress;
 pub mod error;
 pub mod http;
 pub mod ids;
+pub mod look;
 pub mod manifest;
 pub mod part_styles;
 pub mod scope;
 pub mod services;
 
 pub mod activation;
+// a browser runs no programs
+#[cfg(not(target_arch = "wasm32"))]
 pub mod exec;
 pub mod perm;
 pub mod resolve;
@@ -56,6 +59,7 @@ pub use caps::{Caller, CapabilitySet};
 pub use diag::{FAILURES, FailureRecord, FailureWatch};
 pub use error::{Code, Result, WireError};
 pub use events::{EventEnvelope, QUEUE_CAP, Staged};
+#[cfg(not(target_arch = "wasm32"))]
 pub use exec::{Contain, Contained, ExecOptions, ExecPlugin, ExecSpawner};
 pub use host::{App, Ctx, Kernel, PluginStatus, Setup};
 pub use kernel_api::{CommandInfo, CommitHook, Declarative, RouteEntry};

@@ -1,7 +1,5 @@
 package dev.trywisp.mobile;
 
-import com.getcapacitor.JSObject;
-import com.getcapacitor.PluginCall;
 import java.security.KeyPair;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -23,7 +21,7 @@ final class Reach {
     }
 
     private final Map<String, Tunnel> tunnels = new HashMap<>();
-    private final Map<String, List<PluginCall>> waiting = new HashMap<>();
+    private final Map<String, List<PhoneCall>> waiting = new HashMap<>();
     private final Events events;
 
     Reach(Events events) {
@@ -55,7 +53,7 @@ final class Reach {
     }
 
     /** Opens (or reuses) the tunnel to `id` and answers `call` once it is up, or why it failed. */
-    void connect(String id, String name, Tunnel fresh, PluginCall call) {
+    void connect(String id, String name, Tunnel fresh, PhoneCall call) {
         Tunnel t;
         synchronized (this) {
             t = tunnels.get(id);
@@ -94,7 +92,7 @@ final class Reach {
     /** The tunnel's lines, in order: settles the waiting calls and tells the bundle its state. */
     void line(String id, String name, Tunnel t, String text) {
         String state = null;
-        List<PluginCall> settle = null;
+        List<PhoneCall> settle = null;
         synchronized (this) {
             if (tunnels.get(id) != t) return; // replaced or stopped meanwhile
             if (text.startsWith("@@wisp open")) state = "ready";
@@ -103,7 +101,7 @@ final class Reach {
             if ("ready".equals(state) || "failed".equals(state)) settle = waiting.remove(id);
         }
         if (settle != null) {
-            for (PluginCall c : settle) {
+            for (PhoneCall c : settle) {
                 if ("ready".equals(state)) c.resolve(answer(t, name));
                 else c.reject(failure(text));
             }
@@ -130,13 +128,13 @@ final class Reach {
 
     void disconnect(String id) {
         Tunnel t;
-        List<PluginCall> settle;
+        List<PhoneCall> settle;
         synchronized (this) {
             t = tunnels.remove(id);
             settle = waiting.remove(id);
         }
         if (t != null) t.stop();
-        if (settle != null) for (PluginCall c : settle) c.reject("Disconnected.");
+        if (settle != null) for (PhoneCall c : settle) c.reject("Disconnected.");
         if (t != null) events.tunnel(id, "idle", "");
     }
 

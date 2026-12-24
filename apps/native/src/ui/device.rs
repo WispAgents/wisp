@@ -20,18 +20,18 @@ pub fn target(app: &App, l: &Look) -> El {
         .role("button")
         .label(format!("Showing: {name}"))
         .focusable(true)
-        .h(32.0)
+        .h(l.tall(32.0))
         .pl(12.0)
         .pr(8.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(theme::round(8.0))
         .fill(l.t.up)
         .hover_fill(l.t.hov)
         .shrink_by(0.0)
         .max_w(220.0)
         .child(ic(if now.is_some() { &icons::PHONE } else { &icons::APP }, 16.0, l.t.ink))
-        .child(text(name).font(theme::ROW_B).color(l.t.ink).truncate().shrink().min_w(0.0))
+        .child(text(name).font(theme::row_b()).color(l.t.ink).truncate().shrink().min_w(0.0))
         .child(ic(&icons::CHEV, 12.0, l.t.mut_).rotate(std::f32::consts::FRAC_PI_2))
         .help("The app, or a phone or simulator")
         .on_press(pick)
@@ -123,10 +123,10 @@ pub fn screen(app: &App, l: &Look) -> El {
     if x.phase == Phase::Failed {
         let id = x.id.clone();
         return c
-            .child(super::words("dev-bad", format!("{} can't be shown.", crate::settings::capital(&name)), theme::ROW_B, l.t.ink))
-            .child(super::words("dev-why", crate::plain::plain(&x.why), theme::ROW, l.t.mut_).selectable(true))
+            .child(super::words("dev-bad", format!("{} can't be shown.", crate::settings::capital(&name)), theme::row_b(), l.t.ink))
+            .child(super::words("dev-why", crate::plain::plain(&x.why), theme::row(), l.t.mut_).selectable(true))
             .child(row().child(button("dev-again", "Try again", false, l).on_press(move |s: &mut App| s.open_device(&id))));
     }
     let says = if x.phase == Phase::Booting { format!("Starting {name}. It takes up to a minute") } else { format!("Opening {name}") };
-    c.child(row().h(32.0).gap(8.0).center_y().child(super::ring(12.0, l)).child(text(says).font(theme::ROW).color(l.t.mut_)))
+    c.child(row().h(32.0).gap(8.0).center_y().child(super::ring(12.0, l)).child(text(says).font(theme::row()).color(l.t.mut_)))
 }

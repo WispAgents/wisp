@@ -13,7 +13,7 @@ it does is a task of its own, so you can open it, follow up and ship it like any
 
 - **Hand it a job** from its page, or mention it: `@ada fix the flaky test` in the launcher, a reply box or a chat
   channel.
-- **Delegate**: a task can hand work to crew members (its Team tab shows them).
+- **Delegate**: a task can hand work to crew members (**Activity** beside it shows them).
 - **Check-ins**: `cron: "every weekday at 9"` and it looks at its brief and decides what to do.
 - **Wakes**: triggers can wake it on an event (`pr.review_requested`, a CI failure, a chat message). A crew a team
   shares in `.wisp/` wakes on each teammate's computer; `match: { assignees: me }` on an issue trigger, or `reviewer: me` on

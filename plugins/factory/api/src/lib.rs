@@ -426,7 +426,7 @@ pub struct HistoryLine {
     pub round: u32,
     /// the station, `loop` for a loop back, `run` for the end
     pub station: String,
-    /// running | asking | done | failed | skipped | back | ended
+    /// running | asking | answered | done | failed | skipped | back | ended
     pub what: String,
     /// its result or why, short
     #[serde(default, skip_serializing_if = "String::is_empty")]
