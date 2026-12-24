@@ -1183,7 +1183,7 @@ impl Rounds {
         let mut clean: Vec<f64> = (0..n).filter(|i| !self.disturbed(*i, usual)).map(|i| self.values[i]).collect();
         clean.sort_by(f64::total_cmp);
         let half = clean.len() / 2;
-        half > 0 && clean.len() % 2 == 0 && clean[half - 1] <= budget && clean[half] > budget
+        half > 0 && clean.len().is_multiple_of(2) && clean[half - 1] <= budget && clean[half] > budget
     }
 
     /// `a · b† · c` in ms, † on a disturbed round
