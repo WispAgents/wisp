@@ -1,7 +1,7 @@
 # wisp as a native app (ADR-0226): one Rune app for the desktop, iPhone and Android, a sync client of any wisp like the
 # TUI. Its own workspace, as desktop/src-tauri is: Rune is a large, pinned git dependency the server's build never needs.
 [workspace]
-members = ["phone"]
+members = ["mac", "phone"]
 
 [package]
 name = "wisp-native"
@@ -41,6 +41,10 @@ vt100 = "0.18.1"
 # GTK in the window's process, so there the page opens in the browser.
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "ios"))'.dependencies]
 wry = "0.57.1"
+
+# the lines AppKit needs, in a crate of their own because they're `unsafe` (ADR-0238)
+[target.'cfg(target_os = "macos")'.dependencies]
+wisp-mac = { path = "mac" }
 
 # the microphone (Dictate). On Linux a program every desktop has (PipeWire's, PulseAudio's or ALSA's own) records instead,
 # so building needs no sound headers there.

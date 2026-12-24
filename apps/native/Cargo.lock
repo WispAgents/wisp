@@ -4047,6 +4047,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "wisp-mac"
+version = "0.0.0"
+dependencies = [
+ "rune-objc",
+]
+
+[[package]]
 name = "wisp-native"
 version = "0.0.0"
 dependencies = [
@@ -4069,6 +4076,7 @@ dependencies = [
  "wisp-envmask",
  "wisp-git-api",
  "wisp-git-core",
+ "wisp-mac",
  "wisp-protocol",
  "wisp-runtime-api",
  "wisp-stuff-api",
