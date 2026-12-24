@@ -45,6 +45,7 @@ async fn an_agent_nobody_signed_in_to_is_signed_out_in_every_picker_before_a_tur
     std::fs::remove_file(home.join("config.toml")).unwrap();
     assert_eq!(codex().await["signedIn"], false);
 
+    api.cmd("accounts.login.start", json!({ "agent": "codex" })).await;
     until("the sign-in finishes", async || {
         let v = api.cmd("accounts.login", json!({ "agent": "codex" })).await;
         (v["state"] == "done").then_some(v)
