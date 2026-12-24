@@ -36,6 +36,10 @@ pub struct Change {
     pub busy: bool,
     /// the button pressed on a task: what it shows is open
     pub open: Option<String>,
+    /// what each section of New task drew last, with the code that did
+    pub drew: BTreeMap<String, (String, crate::piece::Node)>,
+    /// how far down New task is
+    pub down: f32,
 }
 
 impl App {
@@ -43,6 +47,13 @@ impl App {
     pub fn ask_change(&mut self) {
         self.go(Page::New);
         self.change.asking = true;
+        self.home_pieces();
+    }
+
+    /// The first page starts plain tasks again.
+    pub fn ask_task(&mut self) {
+        self.change.asking = false;
+        self.home_pieces();
     }
 
     /// Whether this is asked of wisp itself, and in what words.

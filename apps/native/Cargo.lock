@@ -4056,6 +4056,7 @@ dependencies = [
  "rune",
  "rune-kit",
  "rune-notify",
+ "rune-wgsl",
  "serde_json",
  "ureq",
  "vt100",

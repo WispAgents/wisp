@@ -120,6 +120,7 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
             Some("shell.toolbar") => add("button", format!("A button on every task: {title}")),
             Some("shell.block") => add("block", format!("Draws in agents' answers: {title}")),
             Some("shell.settings") => add("pane", format!("A page in Settings, Plugins: {title}")),
+            Some("shell.home") => add("page", format!("A section on New task: {title}")),
             _ => {}
         }
     }
@@ -171,6 +172,11 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
         let more = !m.disable.is_empty() || m.contributes.contains_key("setSettings") || !m.commands().is_empty();
         let only = if writes.is_empty() && !more && m.exec().is_none() { ". It can't change anything" } else { "" };
         add("reads", format!("Reads {}{only}", joined(&reads)));
+    }
+    // its frame opens no network, but a browser looks up a name for a page that hints at it, and a name can carry words
+    let own = list("ui").iter().any(|u| u.get("html").is_some_and(Value::is_string));
+    if own && !(reads.is_empty() && writes.is_empty()) {
+        add("runs", "Draws a page of its own: a dishonest one could find a way to pass on what it reads".to_owned());
     }
     if m.exec().is_some() {
         add("runs", "Runs a program of its own on this computer, from its folder: what's written there later runs too".to_owned());

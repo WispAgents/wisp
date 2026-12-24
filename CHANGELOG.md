@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A plugin can draw almost anything** (ADR-0234). A look can put a gradient that moves, a picture or a shader under New task,
+  every page, the sidebar, the prompt box or its button, and words stay readable on all of them. A plugin can have a section on
+  New task and set its title, and can write its page, card or section in plain HTML. Nothing moves while you're in another
+  window or asked for less motion. Asking for a change now tells the agent exactly what the app draws, and the check says what
+  would be ignored instead of dropping it.
 - **⌘1 to ⌘9 open the first nine tasks of the sidebar**, top to bottom, while you type too (Ctrl on Windows and Linux). Hold ⌘
   and each row shows its number where its time was. What's folded away isn't counted. In `wisp tui` it's Alt-1 to Alt-9. ⌘1
   used to open New task, which is ⌘N.

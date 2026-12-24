@@ -17,9 +17,13 @@ pub const CHANGED: &str = "plugins.changed";
 pub struct PluginStyles {
     pub plugin: String,
     pub part_styles: Value,
-    /// `contributes.look` (ADR-0230): values only, so any plugin of yours that's on gives its own, trusted or not
+    /// `contributes.look` (ADR-0230): values only, so any plugin of yours that's on gives its own, trusted or not. A
+    /// scene's shader is code, and goes only from one you trusted (ADR-0234)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<Value>,
+    /// what of it was kept, as one word: its files are the same as long as this is
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<String>,
 }
 
 /// A built-in (no trust field, or "trusted") or a plugin of yours you trusted (install.rs sets it from the mark).
@@ -40,7 +44,8 @@ pub fn pick(manifests: &[Manifest], on: &[String]) -> Vec<PluginStyles> {
             (s.is_some() || look.is_some()).then(|| PluginStyles {
                 plugin: m.id.clone(),
                 part_styles: s.cloned().unwrap_or_else(|| serde_json::json!({})),
-                look: look.cloned(),
+                look: look.map(|l| if trusted(m) { l.clone() } else { wisp_kernel::scene::without_shaders(l) }),
+                mark: None,
             })
         })
         .collect()
@@ -51,8 +56,12 @@ pub async fn list(ctx: &Ctx) -> Result<Vec<PluginStyles>> {
     let on: Vec<String> = ctx.plugins()?.into_iter().filter(|p| p.state != "off").map(|p| p.id).collect();
     let mut got = Vec::new();
     let root = ctx.service::<wisp_kernel::services::Paths>().map(|p| p.join("plugins"));
-    for p in pick(&ctx.manifests(), &on) {
-        let since = if let Ok(r) = &root { crate::kept::on_since(r, &p.plugin).await } else { String::new() };
+    for mut p in pick(&ctx.manifests(), &on) {
+        let mut since = String::new();
+        if let Ok(r) = &root {
+            since = crate::kept::on_since(r, &p.plugin).await;
+            p.mark = crate::kept::kept_mark(r, &p.plugin).await;
+        }
         got.push((since, p));
     }
     got.sort_by(|a, b| (&a.0, &a.1.plugin).cmp(&(&b.0, &b.1.plugin)));
@@ -93,6 +102,19 @@ mod tests {
         let on = ["user.mine", "user.theirs", "wisp.theme", "user.empty"].map(str::to_owned);
         let got: Vec<String> = pick(&ms, &on).into_iter().map(|p| p.plugin).collect();
         assert_eq!(got, ["user.mine", "wisp.theme"]);
+    }
+
+    #[test]
+    fn a_shader_leaves_only_with_a_plugin_you_trusted_and_a_gradient_with_any() {
+        let look = json!({ "scenes": { "home": { "shader": "sky.wgsl" }, "send": { "gradient": "linear", "stops": [["#101010", 0], ["#202020", 1]] } } });
+        let of = |trust| {
+            let mut m = manifest("user.sky", Some(trust), &json!({}));
+            m.contributes.insert("look".into(), look.clone());
+            pick(&[m], &["user.sky".to_owned()]).remove(0).look.unwrap_or_default()
+        };
+        assert_eq!(of("trusted"), look);
+        let without = of("untrusted");
+        assert!(without["scenes"].get("home").is_none() && without["scenes"].get("send").is_some(), "{without}");
     }
 
     #[test]

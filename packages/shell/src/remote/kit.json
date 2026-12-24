@@ -197,6 +197,10 @@
     "shell.toolbar": {
       "words": "a button at the top of a task, which opens a card",
       "drawn": true
+    },
+    "shell.home": {
+      "words": "a section on New task, over or under its own lists",
+      "drawn": true
     }
   }
 }
