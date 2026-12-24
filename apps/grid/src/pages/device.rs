@@ -1,6 +1,7 @@
 //! Connecting a device (`/activate`: type the code, then Allow), and the plain pages: a message
 //! (`Nothing here`, `Device connected`, errors) and the one shown while a sleeping wisp wakes.
 
+use super::icons::CHEV;
 use super::layout::{AppPage, Tab, app_page};
 use super::{PageCfg, PageUser, Tone, esc};
 use crate::http::encode_component;
@@ -41,7 +42,7 @@ pub fn activate_page(cfg: &PageCfg, user: &PageUser, p: &ActivatePage) -> String
             let error = if p.error.is_empty() { String::new() } else { format!(r#"<div class="flash bad">{}</div>"#, esc(&p.error)) };
             format!(
                 r#"<h1 class="h1">Connect a device</h1><p class="sub">Type the code wisp shows on your computer or phone.</p>{error}
-        <form method="get" action="/activate" style="margin-top:20px;display:flex;flex-direction:column;gap:10px"><input class="input code" name="code" value="{}" placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" autofocus required>{app}
+        <form method="get" action="/activate"><input class="input code" name="code" value="{}" placeholder="ABCD-EFGH" aria-label="The code" autocomplete="off" autocapitalize="characters" autofocus required>{app}
         <button class="primary tall">Continue</button></form>"#,
                 esc(&p.code)
             )
@@ -65,13 +66,13 @@ pub fn activate_page(cfg: &PageCfg, user: &PageUser, p: &ActivatePage) -> String
       <p class="sub">A device calling itself “{name}” asks to use your wisp as <b>{handle}</b>. Allow it only if you just started this on your own computer or phone, and the code matches.</p>
       <p class="sub">{from}</p>{warn}
       <div class="code">{code}</div>
-      <form method="post" action="/activate" style="display:flex;gap:10px">
+      <form class="two" method="post" action="/activate">
         <input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="code" value="{code}">{app}
-        <button class="ghost line tall" style="flex:1;justify-content:center" name="answer" value="deny">Don’t allow</button>
-        <button class="primary tall" style="flex:1" name="answer" value="allow">Allow</button>
+        <button class="ghost line tall" name="answer" value="deny">Don’t allow</button>
+        <button class="primary tall" name="answer" value="allow">Allow</button>
       </form>
-      <form method="post" action="/signout?return={ret}" style="margin-top:16px;text-align:center">
-        <input type="hidden" name="csrf" value="{csrf}"><span class="sub">Not {handle}?</span> <button class="ghost">Use another account</button>
+      <form class="other" method="post" action="/signout?return={ret}">
+        <input type="hidden" name="csrf" value="{csrf}"><span>Not {handle}?</span><button class="ghost">Use another account</button>
       </form>"#,
                 name = esc(&d.name),
                 handle = esc(&user.handle),
@@ -102,7 +103,7 @@ pub fn message_page(cfg: &PageCfg, p: &MessagePage) -> String {
         format!(r#"<div class="flash {}">{}</div>"#, p.tone.class(), esc(&p.text))
     };
     let link = p.link.as_ref().map_or_else(String::new, |(href, label)| {
-        format!(r#"<p style="margin-top:20px"><a class="primary tall" href="{}">{}</a></p>"#, esc(href), esc(label))
+        format!(r#"<p class="acts"><a class="primary tall" href="{}">{}</a></p>"#, esc(href), esc(label))
     });
     let body = format!(r#"<h1 class="h1">{}</h1>{text}{link}"#, esc(&p.title));
     app_page(&AppPage { narrow: true, ..AppPage::new(cfg, &p.title, &body) }.signed(p.user.as_ref()))
@@ -147,7 +148,7 @@ pub fn offline_page(cfg: &PageCfg, p: &OfflinePage) -> String {
         r#"<h1 class="h1">{name} is offline</h1><p class="sub">{seen}wisp on {name} comes back when that computer is on and wisp runs there.</p>
       <div class="wait-row" role="status"><span class="dot starting"></span><span id="msg">Waiting for it… this page opens it as soon as it connects.</span></div>
       <p class="acts"><a class="primary tall" href="{cloud}">Open your cloud wisp instead</a><a class="ghost line tall" href="{home}">Home</a></p>
-      <details class="fold"><summary>On that computer?</summary><p class="sub">Start wisp there, or run <code>wisp computer on</code> in a terminal.</p></details>
+      <details class="fold"><summary>On that computer?{CHEV}</summary><p class="sub">Start wisp there, or run <code>wisp computer on</code> in a terminal.</p></details>
       <script>(async function poll(n){{try{{const r=await fetch(location.href,{{cache:'no-store',headers:{{accept:'application/json'}}}});const j=await r.json();if(j.online)return location.reload()}}catch{{}}setTimeout(()=>poll(n+1),n<40?3000:10000)}})(0)</script>"#,
         name = esc(&p.name),
         cloud = esc(&p.cloud),
@@ -197,9 +198,9 @@ pub fn waking_page(cfg: &PageCfg, p: &WakingPage) -> String {
     let (before, after) = line.split_once("number 2").unwrap_or((&line, ""));
     let next = in_line(1);
     let body = format!(
-        r#"<div class="center" style="padding-top:48px"><div class="orb"></div><h1 class="h1" id="t">{title}</h1><p class="sub" id="msg" role="status">{text}</p>
-      <p class="acts" id="acts" style="justify-content:center"{hidden}><button class="primary tall" id="again" type="button">Try again</button><a class="ghost line tall" href="{home}">Home</a></p></div>
-      <script>(function(){{const t=document.getElementById('t'),m=document.getElementById('msg'),a=document.getElementById('acts');const say=(h,s,f)=>{{t.textContent=h;m.textContent=s;a.hidden=!f}};
+        r#"<div class="spin" id="spin"{idle}></div><h1 class="h1" id="t">{title}</h1><p class="sub" id="msg" role="status">{text}</p>
+      <p class="acts" id="acts"{hidden}><button class="primary tall" id="again" type="button">Try again</button><a class="ghost line tall" href="{home}">Home</a></p>
+      <script>(function(){{const t=document.getElementById('t'),m=document.getElementById('msg'),a=document.getElementById('acts'),w=document.getElementById('spin');const say=(h,s,f)=>{{t.textContent=h;m.textContent=s;a.hidden=!f;w.hidden=!!f}};
 document.getElementById('again').onclick=async()=>{{say({wt},{wb},false);try{{await fetch('/_grid/start',{{method:'POST',cache:'no-store'}})}}catch{{}}poll(0)}};
 async function poll(n){{let j={{}};try{{const r=await fetch('/_grid/state',{{cache:'no-store'}});j=await r.json()}}catch{{}}
 if(j.state==='running')return location.reload();
@@ -210,6 +211,7 @@ setTimeout(()=>poll(n+1),n<20?700:2000)}}{kick}}})()</script>"#,
         title = esc(&title),
         text = esc(&text),
         hidden = if failed { "" } else { " hidden" },
+        idle = if failed { " hidden" } else { "" },
         home = esc(&p.home),
         qt = js(QUEUED),
         qb = js(before),
@@ -336,7 +338,7 @@ mod tests {
         let home = "https://grid.test".to_owned();
         let starting = waking_page(&cfg(), &WakingPage { state: "starting".into(), home: home.clone(), ..WakingPage::default() });
         assert!(starting.contains(r#"<h1 class="h1" id="t">Waking your wisp</h1>"#), "{starting}");
-        assert!(starting.contains(r#"id="acts" style="justify-content:center" hidden>"#), "no Try again while it starts");
+        assert!(starting.contains(r#"id="acts" hidden>"#), "no Try again while it starts");
         assert!(starting.contains("poll(0)") && starting.contains("fetch('/_grid/state'"));
         let queued =
             waking_page(&cfg(), &WakingPage { state: "queued".into(), position: Some(3), home: home.clone(), ..WakingPage::default() });
@@ -352,7 +354,7 @@ mod tests {
             failed.contains("Your wisp didn’t start") && failed.contains("wisp didn&#39;t start in the box: &#60;gone&#62;"),
             "{failed}"
         );
-        assert!(failed.contains(r#"id="acts" style="justify-content:center"><button class="primary tall" id="again" type="button">Try again</button><a class="ghost line tall" href="https://grid.test">Home</a>"#), "{failed}");
+        assert!(failed.contains(r#"id="acts"><button class="primary tall" id="again" type="button">Try again</button><a class="ghost line tall" href="https://grid.test">Home</a>"#), "{failed}");
         assert!(!failed.contains("}poll(0)})()"), "a failed page waits for Try again");
         assert!(failed.contains("fetch('/_grid/start',{method:'POST'"), "Try again starts it again and waits: {failed}");
         assert!(!failed.contains(">Back<"), "no dead end");

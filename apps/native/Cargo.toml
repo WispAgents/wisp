@@ -50,6 +50,8 @@ cpal = "0.18.2"
 # blocking HTTP on the app's own threads (the stream and the commands), so the app carries no async runtime of its own
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
+# reads a plugin's shader before a graphics card does (ADR-0234): Rune's own reader, in the tree already
+rune-wgsl = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
 
 # in a browser the page's own fetch, clock and random numbers (ADR-0229)

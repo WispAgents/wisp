@@ -6,6 +6,7 @@ use wisp_view::model::s;
 use super::{Look, ic, icon_button};
 use crate::compose::Place;
 use crate::icons;
+use crate::scene::On;
 use crate::state::{App, Page, Pop};
 use crate::theme;
 use crate::voice::Phase;
@@ -118,7 +119,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     // before its conversation is here
     let runs = |id: &str| app.wants.contains_key(id) || app.task(id).is_some_and(|t| s(t, "state") == "running");
     let stop = empty && (working || id.is_some_and(runs));
-    let go = send_button(stop, empty, l);
+    let go = send_button(app, stop, empty, l);
     let bar = bar.children(voice(app, l)).child(match (stop, id) {
         (true, Some(id)) => {
             let id = id.to_owned();
@@ -347,14 +348,17 @@ fn steers(app: &App, id: &str, l: &Look) -> El {
         .child(one("queue", "Queue", "It reads this once it has finished what it's doing", true))
 }
 
-fn send_button(stop: bool, empty: bool, l: &Look) -> El {
+fn send_button(app: &App, stop: bool, empty: bool, l: &Look) -> El {
     let t = &l.t;
     let own = t.send.unwrap_or((t.main, t.on_main));
-    let look = el().size(32.0, 32.0).radius(theme::round(16.0)).center().fill(if empty && !stop { t.line } else { own.0 }).child(ic(
-        if stop { &icons::STOP } else { &icons::UP },
-        16.0,
-        if empty && !stop { t.mut_ } else { own.1 },
-    ));
+    let under = if empty && !stop { None } else { app.scenes.under(On::Send, t.dark, theme::round(16.0)) };
+    let look = el()
+        .size(32.0, 32.0)
+        .radius(theme::round(16.0))
+        .center()
+        .fill(if empty && !stop { t.line } else { own.0 })
+        .children(under)
+        .child(ic(if stop { &icons::STOP } else { &icons::UP }, 16.0, if empty && !stop { t.mut_ } else { own.1 }));
     // a finger gets more to press than it sees
     let side = l.tall(32.0);
     let out = (32.0 - side) / 2.0;
@@ -419,11 +423,11 @@ fn changing(l: &Look) -> El {
         .child(ic(&icons::SPARK, 14.0, t.mut_))
         .child(text("Change wisp").font(theme::small()).color(t.mut_).nowrap())
         .child(ic(&icons::X, 12.0, t.mut_))
-        .on_press(|s: &mut App| s.change.asking = false)
+        .on_press(App::ask_task)
 }
 
 /// What every box you write in looks like.
-fn shell(key: &'static str, l: &Look) -> El {
+fn shell(app: &App, key: &'static str, l: &Look) -> El {
     let t = &l.t;
     col()
         .key(key)
@@ -436,11 +440,12 @@ fn shell(key: &'static str, l: &Look) -> El {
         .fill(t.up)
         .border(1.0, t.line)
         .shadow(6.0, 24.0, t.shade)
+        .children(app.scenes.under(On::Box, t.dark, theme::round(16.0)))
 }
 
 /// The box itself: what you type, what goes with it, and the bar.
 fn inside(app: &App, field: Option<El>, bar: El, l: &Look) -> El {
-    shell("box", l)
+    shell(app, "box", l)
         .children(field.map(|f| row().w_full().px(8.0).child(f)))
         .children(with_it(app, l).into_iter().map(|x| row().w_full().px(8.0).child(x)))
         .child(bar)
@@ -485,13 +490,13 @@ pub fn small(app: &App, id: &str, l: &Look) -> El {
         .child(picker("side-mode", (&icons::SHIELD, t.mut_), mode.to_owned(), mode_named, Pop::Mode, l).on_press(open(Pop::Mode)))
         .child(el().grow(1.0))
         .child(
-            send_button(working && empty, empty, l)
+            send_button(app, working && empty, empty, l)
                 .key("side-send")
                 .on_press(move |s: &mut App| if working && empty { s.ask_stop(&me) } else { s.send_beside() }),
         );
     let field = super::tall("side-in", 160.0, words).w_full();
     let how = (working && !asked).then(|| row().w_full().justify_end().pb(4.0).child(steers(app, id, l)));
-    col().w_full().children(how).child(shell("side-box", l).child(row().w_full().px(8.0).child(field)).child(bar))
+    col().w_full().children(how).child(shell(app, "side-box", l).child(row().w_full().px(8.0).child(field)).child(bar))
 }
 
 /// What a box says before you write in it, on a task that's there already.
@@ -529,7 +534,7 @@ fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
         .child(fixed((&icons::SHIELD, l.t.mut_), mode_name(s(m, "mode")).to_owned()))
         .child(el().grow(1.0))
         .children(voice(app, l))
-        .child(send_button(false, empty(app), l).on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)));
+        .child(send_button(app, false, empty(app), l).on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)));
     row().key("dock").w_full().justify_center().child(dock(l).children(stood(over, l)).children(on_way(app, l)).child(inside(
         app,
         Some(field),

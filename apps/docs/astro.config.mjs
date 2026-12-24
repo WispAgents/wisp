@@ -36,6 +36,7 @@ export default defineConfig({
         { tag: 'meta', attrs: { name: 'twitter:site', content: '@trywispagents' } },
         { tag: 'meta', attrs: { name: 'twitter:image', content: 'https://trywisp.dev/assets/og.png' } },
         { tag: 'meta', attrs: { name: 'twitter:image:alt', content: 'Wisp Agents: your coding agents, as code' } },
+        { tag: 'link', attrs: { rel: 'preload', href: '/assets/field/archivo.woff2', as: 'font', type: 'font/woff2', crossorigin: true } },
         { tag: 'link', attrs: { rel: 'alternate', type: 'text/plain', href: '/docs/llms.txt', title: 'llms.txt' } },
         // How-to tabs (Desktop app · Phone app · TUI · CLI, synced as "way"): a reader on a phone who never picked one
         // gets Phone app first. Before paint, so Starlight's restore script draws it at once (no flash, no shift); with
@@ -58,7 +59,10 @@ export default defineConfig({
       components: {
         Head: './src/components/Head.astro',
         SiteTitle: './src/components/SiteTitle.astro',
+        Header: './src/components/Header.astro',
       },
+      // code: a tint and round corners, as on the rest of trywisp.dev; no frame, no shadow
+      expressiveCode: { styleOverrides: { borderRadius: '0.75rem', borderColor: 'transparent', codeFontSize: '0.875rem', frames: { shadowColor: 'transparent' } } },
       sidebar: [
         { label: 'Get started', items: pages('start') },
         { label: 'Concepts', items: pages('concepts') },

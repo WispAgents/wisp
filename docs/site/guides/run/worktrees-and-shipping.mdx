@@ -24,9 +24,8 @@ Worktrees → **A worktree for each new task** sets the default.
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
 <TabItem label="Phone app">
-Tap **New task** (on iPhone, the compose button at the top right), then the **This computer · Worktree** chip,
-and switch it to work in place. The person button at the top of **Tasks** → **Settings** → **General** →
-**Worktree per task** sets the default.
+In New task, tap **+** and turn **Own worktree** off to work in the project's own folder. **☰** at the top left → **Settings** →
+**Worktrees** → **A worktree for each new task** sets the default.
 </TabItem>
 <TabItem label="TUI">
 Press **g** then **,** for settings and find `worktrees.worktree`, or send `/settings set --key worktrees.worktree --value off`.
@@ -67,7 +66,8 @@ counts against the base branch. Comments you leave on lines go to the agent when
 <Shot name="side-panel" alt="A task with the side panel open on its Review tab, showing the changed lines, with Preview, Shell and Notes beside it" />
 </TabItem>
 <TabItem label="Phone app">
-Tap the **Changes** pill under the task's title (*Changes +n −n*). The changes open as a sheet, file by file.
+Tap **⋯** at the top of the task → **Show** → **Review**: every file the task changed, with its counts. Tap a line to
+comment on it.
 </TabItem>
 <TabItem label="TUI">
 With the task open, press **d** for the changes pane. Press **d** again to close it.
@@ -90,8 +90,8 @@ Press **Open pull request** at the top of the task (**S**). Check the title and 
 agent write them), turn on **Open it as a draft** if you want, then **Open pull request**.
 </TabItem>
 <TabItem label="Phone app">
-Open **⋯** (iPhone) or **⋮** (Android) in the task's top bar → **Ship it…**. Check the title and description, tick
-**Open as a draft** if you want, then **Commit & open PR**.
+Tap **⋯** at the top of the task → **Show** → **Review** → **Open pull request**. Check the title and what it says, turn on
+**Open it as a draft** if you want, then **Open pull request**.
 </TabItem>
 <TabItem label="TUI">
 With the task open, press **i** and send:
@@ -124,7 +124,7 @@ checks GitHub every minute.
 Side panel → **Review** (or press **D**). **P** opens the pull request on GitHub.
 </TabItem>
 <TabItem label="Phone app">
-Tap the PR pill under the task's title. The sheet's **PR** tab has the same buttons.
+**⋯** at the top of the task → **Show** → **Review**.
 </TabItem>
 <TabItem label="TUI">
 ```text
@@ -151,8 +151,8 @@ holds uncommitted work.
 **Merge anyway** goes ahead.
 </TabItem>
 <TabItem label="Phone app">
-On the PR sheet: **Merge**, then **Merge PR**. If checks fail or no other harness reviewed it, Wisp Agents says so
-first; **Merge anyway** goes ahead.
+**Review** → **Merge**, then **Merge** again. If a check fails or nobody has reviewed it, Wisp Agents says so first;
+**Merge anyway** goes ahead.
 </TabItem>
 <TabItem label="TUI">
 ```text
@@ -176,8 +176,7 @@ Finished worktrees are cleaned up after a while. A worktree that holds work is n
 cleanup.
 </TabItem>
 <TabItem label="Phone app">
-On a task, **⋯** (iPhone) or **⋮** (Android) → **Keep and copy › Keep worktree** keeps it out of the cleanup. The person
-button at the top of **Tasks** → **Settings** → **Worktrees** lists them all.
+**☰** at the top left → **Settings** → **Worktrees** lists them. **Keep it** in one's **⋯** keeps it out of the cleanup.
 </TabItem>
 <TabItem label="TUI">
 Send `/worktrees keep --id <id> --keep true`.

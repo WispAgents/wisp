@@ -1,0 +1,4 @@
+{
+  ":root": ["--bg", "--rail", "--panel", "--bg-2", "--surface", "--surface-2", "--fill", "--line", "--muted", "--accent-ink", "--accent", "--good", "--add", "--bad", "--del", "--warn", "--ink", "--on-accent"],
+  "composer.send": ["background", "background-color", "color"]
+}

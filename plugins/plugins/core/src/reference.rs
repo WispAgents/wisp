@@ -125,12 +125,61 @@ fn look_section() -> String {
     )
 }
 
+/// `contributes.look.scenes` and `title` (ADR-0234).
+fn scenes_section() -> String {
+    use wisp_kernel::look::TITLE;
+    use wisp_kernel::scene::{MOTIONS, PERIOD, PICTURES, SHAPES, STOPS, SURFACES, TILE};
+    let one = |l: &[&str]| l.iter().map(|x| format!("`{x}`")).collect::<Vec<_>>().join(", ");
+    let picture = crate::picture::SIDE;
+    format!(
+        "### Scenes: gradients, pictures and motion\n\n`look.scenes` draws something under the words of a part of the app: {}. `home` is New task, `page` every page (New task's own goes there in its place), `box` the prompt box, `send` its button. Each is one scene, or `{{ \"light\": <scene>, \"dark\": <scene> }}`: give both sides their own colours unless one works for both. A scene is one of:\n\n- `{{ \"gradient\": <shape>, \"stops\": [[\"#rrggbb\", 0], …, [\"#rrggbb\", 1]] }}`: {} to {} colours, each at a place from 0 to 1. Shapes: {}. `angle` in degrees (linear and conic; 180 goes down). `center`: [x, y] from 0 to 1 (radial and conic).\n- `{{ \"image\": \"art/sky.png\" }}`: a still picture in the plugin's folder ({}; 4 MB and {picture} pixels a side at most; no SVG or GIF). `fit`: `fill` (it covers) or `tile`, with `size` how wide one tile is ({} to {} points).\n- `{{ \"shader\": \"sky.wgsl\" }}`: code of yours on the graphics card, below. It may have an `image` too.\n\nGradients and pictures also take `motion` ({}) and `period`, seconds for one round ({} to {}; leave it out for a calm one). `drift` wanders, `breathe` comes and goes, `turn` goes round. Motion stops by itself when the window isn't in front or the user asked their computer for less motion.\n\n`strength`, 0 to 1, is how much of it is seen over the colour underneath. Words on it always stay readable. Of a gradient the check refuses more than holds, and says how much does: leave `strength` out for the most. To see more of one, use colours near the background's lightness (pale ones when it's light, deep ones when it's dark), or change `light` and `dark` too. A picture and a shader take any strength: the app dims each point of them that would hide words. Without a `strength` a picture is faint and a shader is whole.\n\n`look.title` is the line at the top of New task instead of “What should get done?”: {TITLE} characters at most. New task's own lists can't be hidden; add to the page with `shell.home`.\n\n#### A shader\n\nOne `.wgsl` file, {} KB at most, with this function and any others it calls:\n\n```wgsl\nfn scene(s: Scene) -> vec3<f32> {{ return mix(ground(), accent(), s.uv.y); }}\n```\n\n`s.uv` is the place from 0 to 1 (y goes down), `s.size` the size in points, `s.time` the seconds it has been seen. The answer is a colour as in `#rrggbb`, each part 0 to 1. wisp gives it `ground()`, `ink()` and `accent()` (the app's colours now), `dark()` (1.0 or 0.0) and `picture(uv)` (its `image`, as vec4). No attributes, bindings, `while` or `loop`; a `for` must be `for (var i = 0; i < 8; i++)` with plain numbers. Keep it light: it's drawn many times a second. It needs the user's trust (Settings, Plugins), so it's not seen while they try the plugin: prefer a gradient when one does.",
+        one(&SURFACES),
+        STOPS.0,
+        STOPS.1,
+        one(&SHAPES),
+        PICTURES.join(", "),
+        TILE.0,
+        TILE.1,
+        one(&MOTIONS),
+        PERIOD.0,
+        PERIOD.1,
+        crate::shader::MAX / 1024,
+    )
+}
+
+/// A page in plain HTML, and New task's sections.
+fn html_section() -> String {
+    format!(
+        "### A page in plain HTML\n\nAn entry of {} may have `\"html\": \"page.html\"` instead of a `component`: one file, {} KB at most, with its own styles, scripts, canvas and animated pictures (as `data:` addresses). It's drawn in a closed frame: no network, nothing loaded, no storage, no link followed, no frame or shadow root inside. Its `wisp` has `call`, `on` and `open` as above, and no `render`. These are always the app's colours now, and `wisp.on('theme', fn)` says when they change: `var(--bg)`, `var(--surface)`, `var(--hover)`, `var(--line)`, `var(--ink)`, `var(--muted)`, `var(--accent)`, `var(--on-accent)`, `var(--good)`, `var(--bad)`, `var(--sans)`, `var(--mono)`. Leave the page's background clear so what's behind shows. Android phones don't draw it (they say where it can be seen), so use a component when the kit can do it.\n\n### A section on New task\n\n`\"attachTo\": {{ \"id\": \"shell.home\", \"input\": \"pane\" }}`, with `\"at\": \"top\"` (over the page's lists) or `\"bottom\"`. {} at most. Its code runs only while New task is open. An html one is {} points tall unless `height` ({} to {}) says; a component is as tall as what it draws.",
+        crate::check::HTML_PLACES.map(|p| format!("`{p}`")).join(", "),
+        crate::page::MAX / 1024,
+        crate::check::HOME,
+        crate::page::TALL,
+        wisp_kernel::manifest::TALL.0,
+        wisp_kernel::manifest::TALL.1,
+    )
+}
+
+/// The older interface's themes, and how little of them the app reads.
+fn older_section() -> String {
+    let names =
+        crate::part_styles::read().iter().map(|(part, all)| format!("- `{part}`: {}", all.join(", "))).collect::<Vec<_>>().join("\n");
+    format!(
+        "### `partStyles` belongs to the older web interface\n\nThe app the user has open doesn't draw it. It reads only these names of it, only as one flat colour each, and only once the plugin is trusted; everything else in it (gradients, animations, sizes, any other part) is ignored. Use `look` instead: it can do more, needs no trust and is what the check can vouch for.\n\n{names}"
+    )
+}
+
 fn examples_section() -> String {
     let body = examples()
         .iter()
         .map(|e| {
             let m = serde_json::to_string_pretty(&e.manifest).unwrap_or_default();
-            let files = e.files.iter().map(|(p, t)| format!("`{p}`:\n\n```js\n{}\n```", t.trim_end())).collect::<Vec<_>>().join("\n\n");
+            let files = e
+                .files
+                .iter()
+                .map(|(p, t)| format!("`{p}`:\n\n```{}\n{}\n```", p.rsplit('.').next().unwrap_or("js"), t.trim_end()))
+                .collect::<Vec<_>>()
+                .join("\n\n");
             format!("### “{}”\n\n`wisp-plugin.json`:\n\n```json\n{m}\n```\n\n{files}", e.ask)
         })
         .collect::<Vec<_>>()
@@ -141,10 +190,13 @@ fn examples_section() -> String {
 /// The reference. `commands`: the commands wisp has (the catalogue).
 pub fn reference(commands: &[CommandInfo]) -> String {
     format!(
-        "# Writing a wisp plugin (the untrusted tier)\n\nA plugin is a folder with a `wisp-plugin.json` and, for UI, a `.js` module. Whatever the user installs is untrusted until they trust it: its UI is described with kit components, never drawn by its own code, and every call it makes is checked against its own permissions. Write it in a folder, check it with wisp_plugin_check (pass the manifest and each file's text), then hand it to the user, who tries it and switches it on (a `change` block in a task that changes wisp; else Settings → Plugins, or `wisp plugins install <folder>`).\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
+        "# Writing a wisp plugin (the untrusted tier)\n\nA plugin is a folder with a `wisp-plugin.json` and what it draws from: a `.js` module, an `.html` page, pictures, a shader. Everything the app takes is on this page: what isn't here does nothing. Whatever the user installs is untrusted until they trust it: its UI is described with kit components or drawn in a closed frame, and every call it makes is checked against its own permissions. Write it in a folder, check it with wisp_plugin_check (pass the manifest and each file's text), then hand it to the user, who tries it and switches it on (a `change` block in a task that changes wisp; else Settings → Plugins, or `wisp plugins install <folder>`).\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
         manifest_section(),
         look_section(),
+        scenes_section(),
+        older_section(),
         kit_section(),
+        html_section(),
         commands_section(commands),
         examples_section()
     )
@@ -223,11 +275,25 @@ mod tests {
     }
 
     #[test]
+    fn the_reference_says_every_scene_motion_and_place_and_that_part_styles_is_the_older_interfaces() {
+        let r = reference(&catalogue());
+        let k = wisp_kernel::scene::SURFACES.iter().chain(&wisp_kernel::scene::MOTIONS).chain(&wisp_kernel::scene::SHAPES);
+        for name in k.copied().chain(crate::shader::GIVEN.into_iter().filter(|g| *g != "Scene")) {
+            assert!(r.contains(&format!("`{name}")), "{name}");
+        }
+        assert!(r.contains("`partStyles` belongs to the older web interface"));
+        for names in crate::part_styles::read().values() {
+            assert!(r.contains(&names.join(", ")));
+        }
+        assert!(r.contains("```wgsl") && r.contains("```html"));
+    }
+
+    #[test]
     fn every_worked_example_passes_the_check() {
-        assert!(examples().len() >= 3, "data/plugin-examples.json reads");
+        assert!(examples().len() >= 6, "data/plugin-examples.json reads");
         let r = reference(&catalogue());
         for e in examples() {
-            let rep = crate::check::check(&e.manifest, &e.files, &catalogue());
+            let rep = crate::check::check(&e.manifest, &e.files, None, &catalogue());
             assert!(rep.ok, "“{}”: {}", e.ask, rep.text());
             assert!(r.contains(&format!("### “{}”", e.ask)), "{} in the reference", e.ask);
         }

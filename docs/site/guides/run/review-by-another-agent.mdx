@@ -31,8 +31,7 @@ possible: Wisp Agents just says when a PR isn't reviewed or the review found iss
 In the browser (`wisp --browser`, or your cloud Wisp Agents) it's the same window, menus and keys.
 </TabItem>
 <TabItem label="Phone app">
-Tap the person button at the top of **Tasks** → **Settings** → General → **Review by another harness**. Pick
-**Another harness than the author**, or one harness.
+Tap **☰** at the top left → **Settings** → **Pull requests** → **Second look**. Pick **Any other agent**, or one agent.
 </TabItem>
 <TabItem label="TUI">
 ```text
@@ -64,8 +63,8 @@ since the last push? Press **Review it**.
 <Shot name="side-panel" alt="A task with the side panel open on its Review tab, showing the changed lines, with Preview, Shell and Notes beside it" />
 </TabItem>
 <TabItem label="Phone app">
-Tap the PR pill under the task's title. The PR pane opens as a sheet, with the review and each finding. Tap a finding
-to put it in the reply bar. Not reviewed since the last push? Tap the review line to review it now.
+Tap **⋯** at the top of the task → **Show** → **Review**. Under the pull request it says what the other agent found.
+**Fix** puts a finding in the reply box. Not reviewed since the last push? Tap **Review it**.
 </TabItem>
 <TabItem label="TUI">
 With the task open:
@@ -96,7 +95,7 @@ In the task's reply box, write `@ada review this PR` and press **Enter**. Ada's 
 her job shows on her page.
 </TabItem>
 <TabItem label="Phone app">
-In the task's reply bar, write `@ada review this PR` and tap **Send**. Ada's answer lands under your message.
+In the task's reply box, write `@ada review this PR` and send. Ada's answer lands under your message.
 </TabItem>
 <TabItem label="TUI">
 Press **i** and type `@ada review this PR`; `@` lists your crew.
@@ -134,9 +133,8 @@ In New task or the reply box, press **+**, then **Let others help**. Add one, pi
 **What this helper is for** write `review`. Then ask: "when you're done, have the reviewer check it".
 </TabItem>
 <TabItem label="Phone app">
-In New task, tap **Delegate**. In a running task, tap the options chip in the reply bar, then **Delegate**. **Add
-delegate**, pick a harness and model, and under **Use for** write `review`. Then ask: "when you're done, have the
-reviewer check it".
+In New task or the reply box, tap **+**, then **Let others help**. Add one, pick what it **Runs on**, and under **What this
+helper is for** write `review`. Then ask: "when you're done, have the reviewer check it".
 </TabItem>
 <TabItem label="TUI">
 Write it in the follow-up: "hand the review to @ada and fix what she finds".

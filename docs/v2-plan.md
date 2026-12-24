@@ -1334,7 +1334,7 @@ Source: `docs/v1-features.md` (each row's evidence and test). `[x]` built, `[ ]`
 - 0127: computer use for every harness is Cua Driver behind wisp's own computer MCP server
 - 0143: merge risk, another harness judges each open PR (plugin wisp.risk, off by default)
 - 0145: a PR link in a prompt attaches the PR, and a PR's link reads as its live chip (`shell.task:link`, kit `LinkRenderer` + `PrPeek`, `ship.attachPasted` on)
-- 0191: wisp for Chrome, point at any page and start a task (plugin wisp.browser, `apps/chrome`, off by default `browser.enabled`)
+- 0191: wisp for Chrome, point at any page and start a task (plugin wisp.browser, `apps/chrome`, off by default `browser.enabled`); the app's look, drawn by itself since ADR-0235
 - 0192: sandboxes on pluggable BYOC providers (`sandbox.provider@1`, plugins wisp.sandbox-docker, wisp.sandbox-aws, wisp.sandbox-gcp, wisp.sandbox-azure, wisp.sandbox-vercel, wisp.sandbox-cloudflare and wisp.sandbox-sbx, off by default `sandbox.byoc`); waves 1–3 of 4 (AWS, Google Cloud, Azure, Vercel, Cloudflare, Docker Sandboxes)
 - 0204: debugging agents as code: a workflow run's trace and why/inspect/timeline/replay/test/diff/rerun/export over it, `lint` at start, breakpoints; `trigger why`, `factory why`, `crew explain` (CLI + MCP; UI mocks next)
 - 0208: what went into a task's first request (`runtime.contextPeek`, on by default since ADR-0215): context on the first turn (wisp's view, `HarnessEvent::Context`, Claude's free `/context` probe), a chip under the first message opens it (mock A), the TUI's line

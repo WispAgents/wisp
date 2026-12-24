@@ -87,7 +87,7 @@ fn stepper(base: &str, s: &Setup) -> String {
             }
         })
         .collect();
-    format!(r#"<nav class="stp" aria-label="Steps">{}</nav>"#, items.join("<i></i>"))
+    format!(r#"<nav class="stp" aria-label="Steps">{}</nav>"#, items.concat())
 }
 
 fn step1(base: &str, s: &Setup, hidden: &str) -> String {
@@ -165,12 +165,12 @@ fn step2(base: &str, s: &Setup, hidden: &str) -> String {
     let next = if s.tested {
         format!(r#"<a class="primary" href="{base}/sso?step=3">Next: who gets in</a>"#)
     } else {
-        r#"<span class="hint" style="margin:0">Next after a test sign-in</span>"#.to_owned()
+        r#"<span class="hint">Next after a test sign-in</span>"#.to_owned()
     };
     format!(
-        r#"<div class="two">
-    <div class="card"><h3>1 · In {name}</h3><ol class="howto">{steps}</ol>{paste}<p class="hint howto-g">Roles by group: {groups}</p></div>
-    <form class="card" method="post" action="{base}/sso/connect">{hidden}<h3>2 · Back here</h3>{fields}
+        r#"<div class="pair">
+    <div class="card"><h3>In {name}</h3><ol class="howto">{steps}</ol>{paste}<p class="hint howto-g">Roles by group: {groups}</p></div>
+    <form class="card" method="post" action="{base}/sso/connect">{hidden}<h3>Back here</h3>{fields}
       <div class="foot"><button class="ghost line" name="then" value="stay">Save</button><button class="primary" name="then" value="test">Save and test sign-in</button></div>{result}</form>
   </div>
   <div class="foot wiz"><a class="ghost" href="{base}/sso?step=1">Back</a>{next}</div>"#,

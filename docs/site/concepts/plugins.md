@@ -13,8 +13,9 @@ Wisp Agents' core knows no feature. Running Claude Code, the task list, Ship it,
 - **Commands**: things Wisp Agents can do. Every command is reachable from the app, the CLI (`wisp <plugin> <verb>`), the
   SDKs and MCP.
 - **Settings**, with their type and default.
-- **UI**: a pane, a Settings page, a button in a toolbar, a card in an answer. UI plugins draw with Wisp Agents' own
-  components, so they look like wisp.
+- **Looks**: colours, spacing, and what's drawn under the words: a gradient, a picture or a shader, still or moving.
+- **UI**: a section on New task, a page in the sidebar, a Settings page, a button on every task, a card in an answer. They
+  draw with Wisp Agents' own components, so they look like wisp, or in plain HTML with its colours.
 - **Resource kinds**, so your setup can be declared in a formula.
 - **Events and hooks**: react when something happens, or check a run before it starts.
 

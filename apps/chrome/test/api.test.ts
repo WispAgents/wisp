@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OUTDATED, WispError, client, wispAddress } from '../src/api.ts';
+import { OFF, OUTDATED, WispError, client, hostOf, isHere, unreachable, wispAddress } from '../src/api.ts';
 
 type Seen = { url: string; init: RequestInit };
 function fake(answer: (s: Seen) => Response): { seen: Seen[]; f: (url: string, init: RequestInit) => Promise<Response> } {
@@ -13,6 +13,8 @@ describe('talking to wisp', () => {
     expect(wispAddress('https://box.example.dev')).toBe('https://box.example.dev');
     expect(wispAddress('http://x/some/path')).toBeUndefined();
     expect(wispAddress('  ')).toBeUndefined();
+    // Chrome's own URL would make `not%20an%20address` of it
+    expect(wispAddress('not an address')).toBeUndefined();
   });
 
   it('calls a command with its key and a fresh idempotency key each time', async () => {
@@ -32,7 +34,17 @@ describe('talking to wisp', () => {
     await expect(off.compose('u')).rejects.toThrow('wisp for Chrome is off');
     const down = client({ wisp: 'http://w' }, () => Promise.reject(new TypeError('Failed to fetch')));
     await expect(down.compose('u')).rejects.toBeInstanceOf(WispError);
-    await expect(down.compose('u')).rejects.toThrow("Can't reach wisp at http://w");
+    await expect(down.compose('u')).rejects.toThrow('Can’t reach w. Check the connection, then try again.');
+    // on this computer it's the app that isn't open
+    expect(unreachable('http://127.0.0.1:4477')).toBe('wisp isn’t running on this computer. Open the app, then try again.');
+  });
+
+  it('knows this computer from another, and whether a wisp answers', async () => {
+    expect(['http://127.0.0.1:4477', 'http://localhost', 'https://ada.example.dev', 'http://127.0.0.1.evil.dev'].map(isHere)).toEqual([true, true, false, false]);
+    expect(hostOf('https://ada.example.dev')).toBe('ada.example.dev');
+    // a refusal is an answer
+    expect(await client({ wisp: 'http://w' }, fake(() => new Response('', { status: 401 })).f).alive()).toBe(true);
+    expect(await client({ wisp: 'http://w' }, () => Promise.reject(new TypeError('Failed to fetch'))).alive()).toBe(false);
   });
 
   it('pairs with no key and collects it with the request’s secret', async () => {
@@ -54,9 +66,12 @@ describe('disconnecting', () => {
     await expect(client({ wisp: 'http://w' }, fake(() => refused).f).ask('Chrome')).rejects.toThrow(OUTDATED);
     const gone = new Response(JSON.stringify({ code: 'not_found', error: 'not found' }), { status: 404 });
     await expect(client({ wisp: 'http://w' }, fake(() => gone).f).ask('Chrome')).rejects.toThrow(OUTDATED);
-    // a current wisp's own refusal stays as it said it
+    // switched off: where the switch is, in the app's words
     const off = new Response(JSON.stringify({ error: 'wisp for Chrome is off: turn it on in wisp, Settings → Chrome.' }), { status: 403 });
-    await expect(client({ wisp: 'http://w' }, fake(() => off).f).ask('Chrome')).rejects.toThrow('wisp for Chrome is off');
+    await expect(client({ wisp: 'http://w' }, fake(() => off).f).ask('Chrome')).rejects.toThrow(OFF);
+    // any other refusal stays as wisp said it
+    const many = new Response(JSON.stringify({ error: 'Too many browsers are asking' }), { status: 429 });
+    await expect(client({ wisp: 'http://w' }, fake(() => many).f).ask('Chrome')).rejects.toThrow('Too many browsers are asking');
   });
 
   it('asks wisp to forget this browser with its own key', async () => {

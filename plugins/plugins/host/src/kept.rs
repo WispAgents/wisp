@@ -1,7 +1,7 @@
 //! What *Keep it* keeps (ADR-0230): the plugin as its card showed it. Its folder is where its agent goes on writing, so
 //! what wisp knows of it is kept apart from it, in `<plugins>/.kept/<name>` (hidden: never loaded as a plugin of its own):
 //!
-//! - `plugin/`: its manifest and modules as they were kept: these run, and only the permissions in there are given. The
+//! - `plugin/`: its manifest, modules, pages, pictures and shaders as they were kept: these run, and only the permissions in there are given. The
 //!   next *Keep it* replaces it. A program of its own still runs from its folder, which holds what that program writes.
 //! - `mark`: what was kept, as one word.
 //! - `trusted`: you trusted what was kept. In its folder an agent could write that itself.
@@ -95,6 +95,7 @@ pub struct Shot {
     pub text: String,
     pub manifest: Manifest,
     modules: Vec<(String, String)>,
+    pictures: Vec<(String, remote::Picture)>,
     /// its manifest, everything it draws with, and its program's code
     pub mark: String,
     /// the same with every file of a program's folder: nothing in there has run yet, so nothing in there may change
@@ -108,11 +109,16 @@ impl Shot {
         let text = manifest_blocking(dir).map_err(|e| WireError::not_found(format!("{MANIFEST}: {e}")))?;
         let manifest = Manifest::parse(&text)?;
         let modules = remote::modules(dir, &manifest);
+        let pictures = remote::pictures(dir, &manifest);
         let mut h = Sha256::new();
         add(&mut h, text.as_bytes());
         for (path, module) in &modules {
             add(&mut h, path.as_bytes());
             add(&mut h, module.as_bytes());
+        }
+        for (path, picture) in &pictures {
+            add(&mut h, path.as_bytes());
+            add(&mut h, picture.as_deref().unwrap_or_default());
         }
         let mut all = h.clone();
         let mut outside = Vec::new();
@@ -137,7 +143,7 @@ impl Shot {
         }
         let mark = hex(h);
         let whole = if manifest.exec().is_some() { hex(all) } else { mark.clone() };
-        Ok(Self { text, manifest, modules, mark, whole, outside })
+        Ok(Self { text, manifest, modules, pictures, mark, whole, outside })
     }
 
     pub async fn read(dir: &Path) -> Result<Self> {
@@ -162,6 +168,11 @@ impl Shot {
 
     pub fn files(&self) -> std::collections::BTreeMap<String, String> {
         self.modules.iter().cloned().collect()
+    }
+
+    /// Its pictures, each with what's wrong with it.
+    pub fn pictures(&self) -> wisp_plugins_core::check::Pictures {
+        self.pictures.iter().map(|(path, p)| (path.clone(), p.as_ref().map(|_| ()).map_err(Clone::clone))).collect()
     }
 }
 
@@ -317,12 +328,14 @@ fn write(root: &Path, id: &str, shot: &Shot) -> io::Result<()> {
     let put = || {
         std::fs::create_dir_all(&next)?;
         std::fs::write(next.join(MANIFEST), &shot.text)?;
-        for (path, module) in &shot.modules {
+        let texts = shot.modules.iter().map(|(path, t)| (path, t.as_bytes()));
+        let pictures = shot.pictures.iter().filter_map(|(path, p)| Some((path, p.as_deref().ok()?)));
+        for (path, what) in texts.chain(pictures) {
             let to = next.join(path);
             if let Some(up) = to.parent() {
                 std::fs::create_dir_all(up)?;
             }
-            std::fs::write(to, module)?;
+            std::fs::write(to, what)?;
         }
         drop_copy_blocking(root, id)?;
         gone_is_fine(std::fs::remove_file(at.join("folder")))?;
