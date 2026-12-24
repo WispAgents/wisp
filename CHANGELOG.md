@@ -36,8 +36,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Tab stayed in a form but walked out of the other boxes (add a project, share, sign in) into the page behind.
 - Escape in the settings search clears it before it leaves Settings; a letter for the prompt closes the list over it; a list
   longer than the screen fades where it goes on; *Computers* has *Try again*.
-### Fixed
-
 - **Antigravity says what to do when it can't write to its folder.** Where the system refuses `~/.gemini` (wisp started
   inside another app's sandbox, a locked folder), the task ended with Antigravity's log and a stack trace. It now names the
   folder, why it is refused and the way out.
