@@ -593,7 +593,7 @@ async fn a_start_that_fails_says_why_on_the_waiting_page_with_try_again() {
     assert_eq!((r.status().as_u16(), r.headers()["cache-control"].to_str().unwrap()), (200, "no-store"));
     let page = r.text().await.unwrap();
     assert!(page.contains("Your wisp didn’t start") && page.contains("wisp didn&#39;t start in the box"), "{page}");
-    assert!(page.contains(r#"id="acts" style="justify-content:center"><button class="primary tall" id="again""#), "{page}");
+    assert!(page.contains(r#"id="acts"><button class="primary tall" id="again""#), "{page}");
     assert_eq!(g.grid.boxes.state(&g.uid()), BoxState::Stopped, "no start of its own");
     // Try again: the old failure is gone at once (a poll never reads it back while the new start waits for its
     // gate), and a new start runs

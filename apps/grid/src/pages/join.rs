@@ -1,4 +1,4 @@
-//! The way in, on the sign-in page (twice: under the hero and at the end): the sign-in buttons, the
+//! The way in, on the sign-in page: the sign-in buttons, the
 //! full and waitlist notes, and in an app's own browser the way out to the phone's real one.
 
 use super::icons::{ARROW, CHECK, COPY};
@@ -53,8 +53,7 @@ fn ordered<'p>(providers: &'p [Provider], in_app: bool, last: &str, apple_device
 fn buttons(j: &Join<'_>, wl: bool) -> String {
     let q = if j.ret.is_empty() { String::new() } else { format!("?return={}", encode_component(j.ret)) };
     let list = ordered(j.providers, j.in_app.is_some(), j.last, j.apple_device);
-    // Two or three ways in share one row (it wraps), so adding Google or Apple doesn't push the page down;
-    // "Continue with" drops on phones.
+    // Two or three stand as one group, each on a line of its own: every maker's button keeps its whole wording.
     let pair = (2..=3).contains(&list.len());
     let mut out = String::new();
     for (i, p) in list.iter().enumerate() {
@@ -64,7 +63,6 @@ fn buttons(j: &Join<'_>, wl: bool) -> String {
             if pair { format!(r#"<span><span class="cw">Continue with </span>{label}</span>"#) } else { format!("Continue with {label}") };
         // with one way in there's nothing to tell apart
         let tag = if list.len() > 1 && !j.last.is_empty() && p.id == j.last { r#"<span class="last">Last used</span>"# } else { "" };
-        // the tagged one takes a whole row: half of one has no room for the tag beside "Continue with Apple"
         let used = if pair && !tag.is_empty() { " used" } else { "" };
         out += &format!(r#"<a class="btn{first}{used}" href="/auth/{}/start{q}">{}{text}{tag}</a>"#, encode_component(&p.id), logo(&p.id));
     }
@@ -93,17 +91,17 @@ pub(super) fn join_box(j: &Join<'_>) -> String {
         ways = r#"<p class="err">No sign-in is set up on this grid yet. Its operator adds GitHub or Google in grid.json.</p>"#.into();
     }
     let fine = if j.linking {
-        "<span>Sign in with it once; after that either one opens your account.</span>".to_string()
+        "Sign in with it once. After that either one opens your account.".to_string()
     } else {
-        let last = if invite { "Invite only" } else { "Free during the preview" };
-        format!("<span>{CHECK}Nothing to install</span><span>{CHECK}Your own agent accounts</span><span>{CHECK}{last}</span>")
+        let first = if invite { "Invite only" } else { "Free during the preview" };
+        format!("{first}. Nothing to install, and your agents use your own accounts.")
     };
     format!(
         r#"<div class="join" id="join">{error}
     {full}
     {next}
     {ways}
-    <div class="fine">{fine}</div></div>"#
+    <p class="fine">{fine}</p></div>"#
     )
 }
 

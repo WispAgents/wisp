@@ -61,7 +61,7 @@ fn running_with_computers_and_links() {
     // running: Open goes straight there, nothing to wake
     assert!(h.contains(r#"<a class="primary" href="/go">Open"#) && !h.contains("data-wake"));
     // online: Open is the primary; offline, Open still goes, to the page that waits for it (#7)
-    assert!(h.contains(r#"<a class="primary" href="/go?computer=c1">Open"#));
+    assert!(h.contains(r#"<a class="ghost line" href="/go?computer=c1">Open"#));
     assert!(h.contains(r#"<a class="ghost line" href="/go?computer=c2" title="It opens as soon as that computer connects">Open"#));
     assert!(h.contains("Offline · last seen 1 h ago"));
     assert!(h.contains("Offline · never connected · ") && h.contains("How to connect"));

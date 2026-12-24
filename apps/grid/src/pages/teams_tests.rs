@@ -134,7 +134,7 @@ fn the_overview_says_where_the_hub_stands_and_what_is_left_to_set_up() {
         r#"<span class="h-warn">0 of 1</span> signed in"#,
         "Set up · 3 of 5",
         r#"<span class="h-warn">not connected</span>"#,
-        r#"<a class="primary" href="/teams/acme/github">Connect GitHub</a>"#,
+        r#"<a class="ghost line" href="/teams/acme/github">Connect GitHub</a>"#,
         r#"<a class="ghost line" href="/teams/acme/secrets">Sign in to Claude</a>"#,
         r#"<tr class="h-err"><td colspan="6">crew reviewer: unknown harness `gemini`</td></tr>"#,
         "no changes",

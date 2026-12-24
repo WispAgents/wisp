@@ -179,9 +179,9 @@ pub(super) fn sso(p: &TeamPage) -> String {
 
 pub(super) fn settings(p: &TeamPage, hidden: &str) -> String {
     format!(
-        r#"{head}<div class="group danger-box"><form class="r del" method="post" action="{base}/delete"><span class="ic">{TRASH}</span><div class="tx"><b>Delete {slug} and its hub</b><small>The hub, its files, tasks, secrets, keys and invite links are deleted for good.</small></div>
+        r#"{head}<div class="group"><form class="r del" method="post" action="{base}/delete"><span class="ic">{TRASH}</span><div class="tx"><b>Delete {slug} and its hub</b><small>The hub, its files, tasks, secrets, keys and invite links are deleted for good.</small></div>
         {hidden}<input class="input" name="confirm" placeholder="Type {slug}" aria-label="Type {slug} to confirm" autocomplete="off" autocapitalize="none" spellcheck="false" required pattern="{slug}"><button class="ghost line danger">Delete</button></form></div>"#,
-        head = sechead("delete", "Danger zone", ""),
+        head = sechead("delete", "Delete the team", ""),
         base = p.base(),
         slug = esc(&p.slug)
     )

@@ -1,8 +1,8 @@
 //! The signed-out site's frame: head (meta, Open Graph, the hosted grid's analytics), nav and footer,
 //! and the bits the site's sections share.
 
+use super::css::CSS;
 use super::scripts::{PENDING, POSTHOG_STUB};
-use super::site_css::SITE_CSS;
 use super::{ASSETS, PageCfg, esc};
 
 const DESC: &str =
@@ -41,30 +41,20 @@ pub(super) fn site_head(title: &str, cfg: &PageCfg, analytics: Option<&str>) -> 
     let analytics = analytics.map(analytics_script).unwrap_or_default();
     let tag = esc(&tag(cfg));
     format!(
-        r##"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark">
 <title>{title}</title><meta name="referrer" content="same-origin"><meta name="description" content="{DESC}">
 <link rel="canonical" href="{url}/"><meta property="og:type" content="website"><meta property="og:url" content="{url}/"><meta property="og:title" content="{title}"><meta property="og:description" content="{DESC}"><meta property="og:image" content="{url}{ASSETS}/og.png"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="{ASSETS}/icon.svg"><style>{SITE_CSS}</style>{analytics}</head><body>
-<header class="nav" id="nav"><div class="wrap"><a class="brand" href="/"><span class="mark"></span>wisp<span class="tag">{tag}</span></a>
-<nav class="links"><a href="#how">How it works</a><a href="#report">What you get back</a><a href="#private">Private by design</a></nav>
-<div class="right"><a class="pill" href="https://trywisp.dev" target="_blank" rel="noopener">trywisp.dev</a><a class="pill dark" href="#join">Sign in</a></div></div></header>"##
+<link rel="icon" href="{ASSETS}/icon.svg"><style>{CSS}</style>{analytics}</head><body>
+<header class="top"><a class="brand" href="/"><img src="{ASSETS}/icon.svg" alt="" width="28" height="28">wisp</a><span class="chipx">{tag}</span>
+<a class="away" href="https://trywisp.dev" target="_blank" rel="noopener">What is wisp?</a></header>"#
     )
 }
 
 pub(super) fn site_foot(cfg: &PageCfg) -> String {
     format!(
-        r#"<footer class="foot"><div class="wrap"><span>{} · {}</span><a href="https://trywisp.dev" target="_blank" rel="noopener">wisp</a><a href="https://github.com/WispAgents/wisp" target="_blank" rel="noopener">Open source (MIT)</a><a href="https://github.com/WispAgents/wisp/tree/main/grid" target="_blank" rel="noopener">Run your own grid</a></div></footer>
-<script>addEventListener('scroll',()=>document.getElementById('nav').classList.toggle('scrolled',scrollY>8),{{passive:true}})</script>{PENDING}</body></html>"#,
+        r#"<footer><span>{} · {}</span><a href="https://trywisp.dev" target="_blank" rel="noopener">wisp</a><a href="https://github.com/WispAgents/wisp" target="_blank" rel="noopener">Open source (MIT)</a><a href="https://github.com/WispAgents/wisp/tree/main/grid" target="_blank" rel="noopener">Run your own grid</a></footer>{PENDING}</body></html>"#,
         esc(&cfg.name),
         esc(&cfg.domain)
-    )
-}
-
-/// A screenshot of the app, light or dark with the page.
-pub(super) fn shot(name: &str, alt: &str) -> String {
-    format!(
-        r#"<picture><source srcset="{ASSETS}/dark-{name}.webp" media="(prefers-color-scheme: dark)"><img src="{ASSETS}/light-{name}.webp" alt="{}" decoding="async"></picture>"#,
-        esc(alt)
     )
 }
 

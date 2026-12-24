@@ -21,6 +21,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   listed, the header says who shared it, with which agent and model, and when, and one button opens it in wisp. It was a grey
   box for each answer, with its markdown as typed. The page runs no script, follows light and dark, and links shared before
   open the same way. The pages of a locked link, one taken back and a guest link match.
+- **wisp Cloud's pages look like the app too.** Sign-in, connecting a device, Home, your account, teams and their sign-in, shared
+  crews and docs, the gallery, and the waking and error pages share one look: one column, thin lines instead of boxes, one filled
+  button a view, light and dark. Sign-in is the ways in and what you get, without the screenshots. On a phone nothing scrolls
+  sideways, menus open from the bottom, a computer's state is read whole, and what you press is large enough for a thumb.
 - **`wisp tui` looks and works like the app** (ADR-0233). It opens on Home: what needs you, each question answered with a number
   without opening its task, then what works, waits and finished. Tasks sit under their project in the sidebar, a line each. The
   box says which agent, model and computer it goes to, and the keys that work where you are are under it. Every key you know
