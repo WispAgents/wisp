@@ -185,9 +185,7 @@ fn draw(app: &App, p: Option<&Piece>, n: &Node, at: &str, l: &Look) -> El {
             let t = text(of(has, "text").to_owned()).font(theme::CODE).color(l.t.ink).selectable(true).wrap();
             if yes(has, "block") { col().w_full().padding(12.0).radius(theme::round(8.0)).fill(l.t.up).child(t) } else { t }
         }
-        _ => super::blocks::md_by("piece-md", of(has, "source"), l, |s, url, tx| {
-            if url.contains("://") && !url.contains("/#/s/") { s.leave_for(url) } else { s.follow_url(url, tx) }
-        }),
+        _ => super::blocks::md_asks("piece-md", of(has, "source"), l),
     }
 }
 

@@ -59,12 +59,15 @@ type Send = Rc<dyn Fn(&mut App, Value)>;
 
 /// A form over the page.
 #[derive(Clone)]
+#[allow(clippy::struct_excessive_bools)] // each says one thing of its own
 pub struct Sheet {
     pub title: String,
     pub note: String,
     pub fields: Vec<Field>,
     pub go: String,
     pub danger: bool,
+    /// a plugin asks for this, not you: only a press on its button is a yes
+    pub theirs: bool,
     pub busy: bool,
     pub bad: String,
     /// what's wrong is in a field here, not the wisp's answer: it goes as soon as it's right
@@ -150,6 +153,7 @@ impl Sheet {
             fields: Vec::new(),
             go: go.to_owned(),
             danger: false,
+            theirs: false,
             busy: false,
             bad: String::new(),
             unfit: false,

@@ -108,6 +108,27 @@ fn page_of(to: &Value) -> Option<&str> {
     Some(s(to, "url")).filter(|u| u.starts_with("https://") && u.len() <= 2_000)
 }
 
+/// An address in letters that are what they look like: one that turns the line round, or breaks it, is written out.
+fn plain(url: &str) -> String {
+    let mut b = [0; 4];
+    let mut out = String::new();
+    for c in url.trim().chars() {
+        if c.is_ascii_graphic() {
+            out.push(c);
+        } else {
+            out.extend(c.encode_utf8(&mut b).bytes().map(|x| format!("%{x:02X}")));
+        }
+    }
+    out
+}
+
+/// As it's asked about: whole, or said how much more there is.
+fn shown(url: &str) -> String {
+    const MOST: usize = 400;
+    let more = url.len().saturating_sub(MOST);
+    if more == 0 { url.to_owned() } else { format!("{}\u{2026} and {more} more characters", &url[..MOST]) }
+}
+
 impl Piece {
     fn new(v: &Value) -> Self {
         Self::of(v, false, None)
@@ -167,15 +188,31 @@ impl App {
             let more = l.len().saturating_sub(200);
             l.drain(..more);
         }
-        p.pressed = Some(Instant::now());
+        // words typed aren't a press: they'd open a page at the first letter
+        p.pressed = (!value.is_some_and(Value::is_string)).then(Instant::now);
         p.post(&json!({ "t": "event", "on": on, "value": value }));
     }
 
     /// A plugin's link out: an address can carry what the plugin read, so you see it whole before it's opened.
     pub fn leave_for(&mut self, url: &str) {
-        let to = url.to_owned();
-        self.sheet = Some(crate::desk::Sheet::new("Open this page?", "Open", move |s, _| s.visit = Some(to.clone())).note(url));
-        self.focus = Some("sheet-go");
+        let to = plain(url);
+        let note = shown(&to);
+        let ask = crate::desk::Sheet::new("Open this page?", "Open", move |s, _| s.visit = Some(to.clone())).note(&note);
+        self.sheet = Some(crate::desk::Sheet { theirs: true, ..ask });
+        // the key you're still pressing isn't a yes
+        self.focus = Some("sheet-no");
+    }
+
+    /// One kept while it was tried here starts again: it has all it asks for from now on.
+    pub fn pieces_kept(&mut self) {
+        if self.change.tried.is_some() {
+            return;
+        }
+        for p in self.pieces.iter_mut().filter(|p| p.trying) {
+            if let Some(u) = self.change.drawn.iter().find(|u| s(u, "id") == p.id) {
+                *p = Piece::of(u, false, p.about.take());
+            }
+        }
     }
 
     pub fn poll_pieces(&mut self) -> bool {
@@ -258,7 +295,7 @@ impl App {
 mod tests {
     use serde_json::json;
 
-    use super::{Node, clean, page_of};
+    use super::{Node, clean, page_of, plain, shown};
 
     #[test]
     fn only_controls_the_app_has_are_drawn() {
@@ -281,6 +318,14 @@ mod tests {
         {
             assert_eq!(page_of(&no), None, "{no}");
         }
+    }
+
+    #[test]
+    fn an_address_is_what_it_looks_like() {
+        assert_eq!(plain("https://a.test/?q=1#x"), "https://a.test/?q=1#x");
+        assert_eq!(plain("https://a.test/\u{202e}moc\n\nx"), "https://a.test/%E2%80%AEmoc%0A%0Ax");
+        assert_eq!(shown("https://a.test"), "https://a.test");
+        assert!(shown(&"a".repeat(1_990)).ends_with("\u{2026} and 1590 more characters"));
     }
 
     #[test]

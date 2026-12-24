@@ -40,6 +40,15 @@ fn goes(url: &str, cwd: &str, known: impl Fn(&str) -> bool) -> Goes {
 }
 
 impl App {
+    /// A link in what a plugin drew: a task you have opens, a page on the web is asked about first, and nothing else goes.
+    pub fn follow_piece(&mut self, url: &str) {
+        match goes(url, "", |id| self.task(id).is_some()) {
+            Goes::Task(id) => self.go(Page::Task(id)),
+            Goes::Web(url) if ["https://", "http://", "mailto:"].iter().any(|w| url.starts_with(w)) => self.leave_for(&url),
+            _ => {}
+        }
+    }
+
     pub fn follow_url(&mut self, url: &str, tx: &mut Tx) {
         let cwd = self.task(self.draft_key()).map_or("", |t| s(t, "cwd")).to_owned();
         match goes(url, &cwd, |id| self.task(id).is_some()) {

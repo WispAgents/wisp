@@ -42,7 +42,7 @@ pub fn card(app: &App, task: &str, b: &Value, c: El, l: &Look) -> El {
     };
     let o = match got {
         Ok(o) => o,
-        Err(e) => return broken(c, std::slice::from_ref(e), tried.then(|| undo(task)), task, l),
+        Err(e) => return broken(c, std::slice::from_ref(e), back(app, tried, app.wears(&id), task, &id, l), task, l),
     };
     let on = o.get("on").and_then(Value::as_bool) == Some(true);
     let list = |k: &str| o.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
@@ -65,7 +65,8 @@ pub fn card(app: &App, task: &str, b: &Value, c: El, l: &Look) -> El {
         .child(words("name", s(o, "name"), theme::head(), l.t.ink))
         .child(col().key("does").w_full().gap(8.0).children(does));
     if !wrong.is_empty() {
-        return broken(c, &wrong, tried.then(|| undo(task)), task, l);
+        let on = on || o.get("newer").and_then(Value::as_bool) == Some(true);
+        return broken(c, &wrong, back(app, tried, on, task, &id, l), task, l);
     }
     // a page or a button is said better in words: only how it looks is worth a picture
     if list("does").iter().any(|d| s(d, "kind") == "look") {
@@ -178,6 +179,16 @@ fn only_here(app: &App, id: &str, l: &Look) -> Option<El> {
     Some(
         row().key("only-here").w_full().gap(8.0).center_y().wrap().child(said).child(row().gap(8.0).shrink_by(0.0).child(undo).child(keep)),
     )
+}
+
+/// The way back from one that broke: undone here, or the one that's still on turned off.
+fn back(app: &App, tried: bool, on: bool, task: &str, id: &str, l: &Look) -> Option<El> {
+    let (of, plugin) = (task.to_owned(), id.to_owned());
+    if tried {
+        return Some(button("undo", "Undo", false, l).fill(l.t.hov).on_press(move |a: &mut App| a.try_change(&of, None)));
+    }
+    let off = || button("off", "Turn it off", false, l).fill(l.t.hov).on_press(move |a: &mut App| a.keep_change(&of, &plugin, false));
+    on.then(off).map(|b| if app.change.busy { b.opacity(0.5) } else { b })
 }
 
 /// A change that can't be read or kept: its agent can be told, and one that's being tried is still undone here.

@@ -39,11 +39,8 @@ impl Plugin for UserPlugin {
     }
 }
 
-/// The mark a plugin you trusted keeps beside its manifest (ADR-0048).
-pub const TRUSTED: &str = ".wisp-trusted";
-
 /// The plugin in `dir` (its `wisp-plugin.json`), checked: a `user.` id and a valid manifest. Untrusted whatever the
-/// manifest says (ADR-0048), unless you trusted it (`trusted`: its mark is there).
+/// manifest says (ADR-0048), unless you trusted it (`trusted`, kept apart from its folder: ADR-0230).
 pub fn read(dir: &Path, text: &str, trusted: bool) -> Result<UserPlugin> {
     let mut m = Manifest::parse(text)?;
     m.trust = Some(if trusted { "trusted" } else { "untrusted" }.to_owned());
@@ -54,8 +51,8 @@ pub fn read(dir: &Path, text: &str, trusted: bool) -> Result<UserPlugin> {
         )));
     }
     m.validate()?;
-    if let Some(d) = m.disable.iter().find(|d| offer::STAYS_ON.contains(&d.as_str())) {
-        return Err(WireError::invalid(format!("{} can't switch {d} off: wisp needs it to keep its settings and plugins", m.id)));
+    if let Some(d) = m.disable.iter().find(|d| offer::NEEDED.contains(&d.as_str())) {
+        return Err(WireError::invalid(format!("{} can't switch {d} off: tasks, settings or plugins stop working without it", m.id)));
     }
     Ok(if m.exec().is_some() {
         // its child starts on the PATH wisp finds programs on (the desktop app's handed-over one, ADR-0057), and it and
@@ -96,6 +93,9 @@ pub use wisp_plugins_core::slug;
 pub fn at_start(plugins: &Path) -> Vec<UserPlugin> {
     let mut out = Vec::new();
     swap::tidy_blocking(plugins);
+    kept::bring_trust_blocking(plugins);
+    // one that was kept runs as it was kept, whatever its folder holds since
+    let mut from = kept::copies_blocking(plugins);
     let Ok(rd) = std::fs::read_dir(plugins) else { return out };
     let mut dirs: Vec<PathBuf> = rd
         .flatten()
@@ -105,13 +105,16 @@ pub fn at_start(plugins: &Path) -> Vec<UserPlugin> {
     dirs.sort();
     for d in dirs {
         let Ok(text) = std::fs::read_to_string(d.join(MANIFEST)) else { continue };
-        // one that was kept runs as it was kept, whatever its agent wrote since
-        let copy = Manifest::parse(&text).ok().map(|m| kept::home(plugins, &m.id)).filter(|c| *c != d);
-        let copy = copy.and_then(|c| std::fs::read_to_string(c.join(MANIFEST)).ok().map(|t| (c, t)));
-        let (from, text) = copy.unwrap_or_else(|| (d.clone(), text));
-        match read(&from, &text, d.join(TRUSTED).is_file()) {
+        let id = Manifest::parse(&text).ok().map(|m| m.id);
+        if id.is_none_or(|id| kept::home(plugins, &id) == plugins.join(slug(&id))) {
+            from.push((d, text));
+        }
+    }
+    for (dir, text) in from {
+        let trusted = Manifest::parse(&text).is_ok_and(|m| kept::trusted_blocking(plugins, &m.id));
+        match read(&dir, &text, trusted) {
             Ok(p) => out.push(p),
-            Err(e) => tracing::warn!(folder = %d.display(), "a plugin there isn't loaded: {}", e.message),
+            Err(e) => tracing::warn!(folder = %dir.display(), "a plugin there isn't loaded: {}", e.message),
         }
     }
     out
@@ -276,7 +279,7 @@ pub async fn install(ctx: &Ctx, a: &InstallArgs) -> Result<Installed> {
         return Err(swap::not_replaced(ctx, &dir, was, &m, &why).await);
     }
     // a new one from outside is the one that runs, whatever was kept before
-    let _ = kept::drop_copy(&root, &m.id).await;
+    let _ = kept::forget(&root, &m.id).await;
     let text = tokio::fs::read_to_string(dir.join(MANIFEST)).await.unwrap_or_default();
     // what's installed starts untrusted, a reinstall too: trusting it again is your call
     ctx.install_plugin(Arc::new(read(&dir, &text, false)?)).await?;
@@ -293,7 +296,8 @@ pub async fn install(ctx: &Ctx, a: &InstallArgs) -> Result<Installed> {
 /// A `user.*` plugin this wisp hasn't loaded whose folder is in `~/.wisp/plugins` (`wisp plugin new`, or a
 /// folder copied there while wisp runs): loaded as at start, off. Switching it on is the consent, as for an install.
 /// Switched `on`, one that changed since it was loaded is loaded again: what was kept as it was shown (`shown`, ADR-0230),
-/// or its folder itself (`kept::FOLDER`). With neither said, one that was kept stays the one that was.
+/// or its folder itself (`kept::FOLDER`). With neither said, one that was kept stays the one that was, and one that never
+/// was is kept as it is now.
 pub async fn load_from_its_folder(ctx: &Ctx, id: &str, on: bool, shown: Option<&str>) -> Result<()> {
     if !id.starts_with("user.") {
         return Ok(());
@@ -303,25 +307,51 @@ pub async fn load_from_its_folder(ctx: &Ctx, id: &str, on: bool, shown: Option<&
         return Ok(());
     }
     let root = ctx.service::<wisp_kernel::services::Paths>()?.join("plugins");
+    let was = kept::kept_mark(&root, id).await;
     match shown.filter(|_| on) {
         Some(kept::FOLDER) => kept::drop_copy(&root, id).await.map_err(|e| WireError::internal(e.to_string()))?,
         Some(mark) => kept::keep(&root, id, mark).await?,
+        None if on && !kept::has_copy(&root, id).await => keep_as_is(ctx, &root, id, here.as_ref()).await?,
         None => {}
     }
-    let (folder, dir) = (root.join(slug(id)), kept::home(&root, id));
+    let dir = kept::home(&root, id);
     let Ok(text) = tokio::fs::read_to_string(dir.join(MANIFEST)).await else { return Ok(()) };
     let m = Manifest::parse(&text)?;
-    if here.as_ref().is_some_and(|h| same(h, &m)) {
+    let trusted = kept::trusted(&root, id).await;
+    // a program that changed starts again, whatever its manifest says
+    let moved = m.exec().is_some() && was != kept::kept_mark(&root, id).await;
+    if here.as_ref().is_some_and(|h| same(h, &m) && !moved && (h.trust.as_deref() == Some("trusted")) == trusted) {
         return Ok(());
     }
     if m.id != id {
         return Err(WireError::invalid(format!("{} holds {}, not {id}", dir.display(), m.id)));
     }
-    let plugin = Arc::new(read(&dir, &text, folder.join(TRUSTED).is_file())?);
+    let plugin = Arc::new(read(&dir, &text, trusted)?);
     if here.is_some() {
         ctx.uninstall_plugin(id).await?;
     }
     ctx.install_plugin(plugin).await
+}
+
+/// Its switch in Settings: it's kept as its folder has it now, unless that does more than the list said.
+async fn keep_as_is(ctx: &Ctx, root: &Path, id: &str, here: Option<&Manifest>) -> Result<()> {
+    let folder = root.join(slug(id));
+    let Ok(text) = tokio::fs::read_to_string(folder.join(MANIFEST)).await else { return Ok(()) };
+    let m = Manifest::parse(&text)?;
+    if let Some(h) = here.filter(|h| !same(h, &m)) {
+        let all = crate::agent::all(ctx);
+        let said = offer::does(h, &all);
+        if m.id == id && offer::does(&m, &all).iter().any(|d| !said.contains(d)) {
+            let plugin = Arc::new(read(&folder, &text, false)?);
+            kept::trust(root, id, false).await.map_err(|e| WireError::internal(e.to_string()))?;
+            ctx.uninstall_plugin(id).await?;
+            ctx.install_plugin(plugin).await?;
+            crate::styles::changed(ctx, id);
+            return Err(WireError::conflict("It does more than when wisp last read it. See what it does now, then switch it on."));
+        }
+    }
+    let now = kept::mark(&folder).await.unwrap_or_default();
+    kept::keep(root, id, &now).await
 }
 
 /// The same manifest, whatever wisp made of its trust.
@@ -354,10 +384,16 @@ pub async fn uninstall(ctx: &Ctx, a: &UninstallArgs) -> Result<serde_json::Value
     let home = ctx.service::<wisp_kernel::services::Paths>()?;
     let root = home.join("plugins");
     let dir = root.join(slug(&a.id));
+    // its folder may be another's by now: that one's stays
+    let text = tokio::fs::read_to_string(dir.join(MANIFEST)).await.unwrap_or_default();
+    if Manifest::parse(&text).is_ok_and(|m| m.id != a.id) {
+        kept::forget(&root, &a.id).await.map_err(|e| WireError::internal(e.to_string()))?;
+        return Ok(serde_json::json!({ "ok": true, "id": a.id }));
+    }
     match swap::set_aside(&root, &dir).await {
         Ok(aside) => {
             swap::discard(aside).await;
-            let _ = kept::drop_copy(&root, &a.id).await;
+            let _ = kept::forget(&root, &a.id).await;
         }
         Err(e) => {
             let kept = match swap::restore(ctx, &dir, &a.id, on).await {
@@ -385,10 +421,9 @@ pub struct About {
 /// Read from `~/.wisp/plugins/<slug>`; None when it has no folder (or no readable manifest) there.
 pub async fn about(ctx: &Ctx, id: &str) -> Option<About> {
     let root = ctx.service::<wisp_kernel::services::Paths>().ok()?.join("plugins");
-    let dir = root.join(slug(id));
     let text = tokio::fs::read_to_string(kept::home(&root, id).join(MANIFEST)).await.ok()?;
     let m = Manifest::parse(&text).ok()?;
-    let trusted = tokio::fs::metadata(dir.join(TRUSTED)).await.is_ok_and(|x| x.is_file());
+    let trusted = kept::trusted(&root, id).await;
     let does = offer::does(&m, &crate::agent::all(ctx)).into_iter().map(|d| d.text).collect();
     Some(About { trusted, does, permissions: m.permissions.clone(), name: m.name.clone() })
 }
@@ -411,15 +446,11 @@ pub async fn trust(ctx: &Ctx, a: &TrustArgs) -> Result<serde_json::Value> {
     }
     let home = ctx.service::<wisp_kernel::services::Paths>()?;
     let root = home.join("plugins");
-    let (dir, from) = (root.join(slug(&a.id)), kept::home(&root, &a.id));
+    let from = kept::home(&root, &a.id);
     let text =
         tokio::fs::read_to_string(from.join(MANIFEST)).await.map_err(|_| WireError::not_found(format!("{} isn't installed.", a.id)))?;
     let was_on = ctx.plugins()?.iter().any(|p| p.id == a.id && p.state != "off");
-    if a.trusted {
-        tokio::fs::write(dir.join(TRUSTED), b"").await.map_err(|e| WireError::internal(e.to_string()))?;
-    } else {
-        let _ = tokio::fs::remove_file(dir.join(TRUSTED)).await;
-    }
+    kept::trust(&root, &a.id, a.trusted).await.map_err(|e| WireError::internal(e.to_string()))?;
     ctx.uninstall_plugin(&a.id).await?;
     ctx.install_plugin(Arc::new(read(&from, &text, a.trusted)?)).await?;
     if was_on {

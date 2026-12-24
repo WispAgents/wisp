@@ -164,14 +164,9 @@ fn yours(p: &Value, l: &Look) -> El {
     });
     let off = icon_button("rm", &icons::X, &format!("Remove {name}"), l).on_press(move |s: &mut App| {
         let id = b.clone();
-        s.sure(
-            &format!("Remove {n2}?"),
-            "What it changed goes back to how wisp was. Its own folder stays where it is.",
-            "Remove",
-            move |s| {
-                s.act("plugins.uninstall", json!({ "id": id }), "Removed", &AGAIN);
-            },
-        );
+        s.sure(&format!("Remove {n2}?"), "What it changed goes back to how wisp was. Its folder in wisp is deleted.", "Remove", move |s| {
+            s.act("plugins.uninstall", json!({ "id": id }), "Removed", &AGAIN);
+        });
     });
     let c = col().key(format!("of-{id}")).w_full().child(line(
         &id,

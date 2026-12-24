@@ -5,7 +5,8 @@
 //! which runs only commands that read, that its manifest asks for, and that `wisp_plugin_data` samples too. Keeping it is
 //! the switch every plugin has (`plugins.setEnabled`).
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -210,22 +211,52 @@ async fn folder(ctx: &Ctx, id: &str) -> Result<(PathBuf, Manifest)> {
     if m.id == id { Ok((dir, m)) } else { Err(gone()) }
 }
 
+/// Read whole: its words, its code and its mark are of one version, though its agent may be writing.
 pub async fn offer(ctx: &Ctx, id: &str) -> Result<Offered> {
-    let (dir, m) = folder(ctx, id).await?;
-    let ui = remote::drawn(&dir, &m).await;
-    let files = ui.iter().filter_map(|u| Some((remote::module_path(&component(&m, &u.id)?)?, u.module.clone()))).collect();
-    let report = wisp_plugins_core::check::check(&serde_json::to_value(&m).unwrap_or_default(), &files, &agent::all(ctx));
+    for _ in 0..5 {
+        let (dir, m) = folder(ctx, id).await?;
+        let before = kept::mark(&dir).await;
+        let got = offered(ctx, &dir, &m, before.clone().unwrap_or_default()).await?;
+        let (_, then) = folder(ctx, id).await?;
+        if before.is_some() && before == kept::mark(&dir).await && install::same(&m, &then) {
+            return Ok(got);
+        }
+    }
+    Err(WireError::conflict("It's still being written. Look again in a moment."))
+}
+
+async fn offered(ctx: &Ctx, dir: &Path, m: &Manifest, mark: String) -> Result<Offered> {
+    let ui = remote::drawn(dir, m).await;
+    let files: BTreeMap<_, _> = ui.iter().filter_map(|u| Some((remote::module_path(&component(m, &u.id)?)?, u.module.clone()))).collect();
+    let mut report = wisp_plugins_core::check::check(&serde_json::to_value(m).unwrap_or_default(), &files, &agent::all(ctx));
+    // said to someone who looks at a card, not to the agent that writes it
+    for p in &mut report.problems {
+        if let Some((at, _)) = p.split_once(" isn't given: pass its text") {
+            *p = format!("A file it needs isn't in its folder: {}", at.rsplit(' ').next().unwrap_or(at));
+        }
+    }
+    // one file two places draw from is missing once
+    report.problems.dedup();
     let on = ctx.plugins()?.iter().any(|p| p.id == m.id && p.state != "off");
-    let mark = kept::mark(&dir).await.unwrap_or_default();
     let root = ctx.service::<wisp_kernel::services::Paths>()?.join("plugins");
-    let runs = kept::mark(&kept::home(&root, id)).await.unwrap_or_default();
-    let newer = on && (runs != mark || ctx.manifests().iter().any(|h| h.id == m.id && !install::same(h, &m)));
+    let runs = match kept::kept_mark(&root, &m.id).await {
+        Some(kept) => kept,
+        None => kept::mark(&kept::home(&root, &m.id)).await.unwrap_or_default(),
+    };
+    let newer = on && (runs != mark || ctx.manifests().iter().any(|h| h.id == m.id && !install::same(h, m)));
+    let mut does = offer::does(m, &agent::all(ctx));
+    if kept::trusted(&root, &m.id).await && runs != mark {
+        does.push(offer::Does {
+            kind: "trust".into(),
+            text: "You trusted the one before. This one isn't, until you say so in Settings".into(),
+        });
+    }
     Ok(Offered {
         id: m.id.clone(),
         name: m.name.clone().unwrap_or_else(|| m.id.clone()),
         version: m.version.clone(),
         mark,
-        does: offer::does(&m, &agent::all(ctx)),
+        does,
         on: on && !newer,
         newer,
         problems: report.problems,

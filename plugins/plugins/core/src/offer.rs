@@ -49,6 +49,19 @@ pub struct Does {
 /// The plugins nothing switches off: the switches themselves, and where every setting lives.
 pub const STAYS_ON: [&str; 2] = ["wisp.plugins", "wisp.settings"];
 
+/// What a plugin can't switch off: without one of these no task runs, no setting is kept, or what guards you is gone.
+pub const NEEDED: [&str; 9] = [
+    "wisp.plugins",
+    "wisp.settings",
+    "wisp.runtime",
+    "wisp.history",
+    "wisp.mcp",
+    "wisp.resources",
+    "wisp.risk",
+    "wisp.secrets",
+    "wisp.update",
+];
+
 /// The longest a name or a title may be: it stands on a card, in the sidebar and on a button.
 pub const NAME: usize = 32;
 
@@ -105,6 +118,7 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
         match u.pointer("/attachTo/id").and_then(Value::as_str) {
             Some("shell.side") => add("page", format!("A page in the sidebar: {title}")),
             Some("shell.toolbar") => add("button", format!("A button on every task: {title}")),
+            Some("shell.block") => add("block", format!("Draws in agents' answers: {title}")),
             Some("shell.settings") => add("pane", format!("A page in Settings, Plugins: {title}")),
             _ => {}
         }
@@ -120,8 +134,9 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
     for c in m.commands() {
         add("runs", format!("A command: {}", if c.title.is_empty() { &c.id } else { &c.title }));
     }
-    if m.contributes.get("setSettings").and_then(Value::as_object).is_some_and(|o| !o.is_empty()) {
-        add("writes", "Sets some of your settings, and holds them while it's on".to_owned());
+    let sets = m.contributes.get("setSettings").and_then(Value::as_object).map(|o| o.keys().map(String::as_str).collect::<Vec<_>>());
+    if let Some(sets) = sets.filter(|s| !s.is_empty()) {
+        add("writes", format!("Sets and holds, while it's on, your settings {}", joined(&sets)));
     }
     let n = m.settings().len();
     if n > 0 {
@@ -158,7 +173,7 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
         add("reads", format!("Reads {}{only}", joined(&reads)));
     }
     if m.exec().is_some() {
-        add("runs", "Runs a program of its own on this computer".to_owned());
+        add("runs", "Runs a program of its own on this computer, from its folder: what's written there later runs too".to_owned());
     }
     if m.contributes.get("partStyles").and_then(Value::as_object).is_some_and(|o| !o.is_empty()) {
         add("trust", "Restyles parts of the app once you trust it in Settings, Plugins".to_owned());

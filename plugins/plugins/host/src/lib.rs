@@ -172,7 +172,15 @@ impl Plugin for PluginsPlugin {
                 // a user's plugin known by its folder only (`wisp plugin new`): loaded, so it's listed, on or off (setup
                 // audit F18: one you were writing showed nowhere until you switched it on)
                 install::load_from_its_folder(&ctx, &a.id, a.enabled, a.mark.as_deref()).await?;
+                let was = ctx.plugins()?.iter().any(|p| p.id == a.id && swap::is_on(&p.state));
                 ctx.set_plugin_enabled(&a.id, a.enabled).await?;
+                if a.enabled
+                    && (!was || a.mark.is_some())
+                    && a.id.starts_with("user.")
+                    && let Ok(home) = ctx.service::<wisp_kernel::services::Paths>()
+                {
+                    kept::turned_on(&home.join("plugins"), &a.id).await;
+                }
                 // kept so it comes back that way; a store that can't keep it doesn't undo the switch
                 if let Err(e) = crate::kinds::remember(&kind, &call, &a.id, a.enabled).await {
                     tracing::warn!(plugin = %a.id, "its switch isn't kept: {}", e.message);
@@ -198,7 +206,7 @@ impl Plugin for PluginsPlugin {
         });
         s.command::<Trust, _, _>(|ctx, _call, a| async move { install::trust(&ctx, &a).await.inspect(|_| styles::changed(&ctx, &a.id)) });
         s.command::<Ui, _, _>(|ctx, _call, _a| async move { remote::list(&ctx).await });
-        s.command::<Styles, _, _>(|ctx, _call, _a| async move { styles::list(&ctx) });
+        s.command::<Styles, _, _>(|ctx, _call, _a| async move { styles::list(&ctx).await });
         // ADR-0048, ADR-0040: what an agent writing a plugin reads and runs (wisp_plugins, wisp_plugin_*)
         agent::register(s);
         // ADR-0230: a change to wisp someone asked an agent for, offered, tried and kept

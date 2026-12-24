@@ -109,6 +109,8 @@ The task ends with a card. It says what the change does, read from the plugin it
 - **Try it** shows it in this window only. While you try it, it can read what it asks for and change nothing.
 - **Keep it** turns it on, on all your devices. **Turn it off** is on the same card, and in Settings, Plugins.
 - Not quite right? Say so in the same task. The one you kept stays as it was until you keep the new one.
+- Editing one by hand? **Keep it** and the switch in Settings run a copy. `wisp plugin enable user.<name>` runs its folder
+  itself: run it again after you change the manifest.
 
 What it can change: colours for light and dark, the letters, how tall rows are, how round corners are, and which places
 the sidebar shows and in what order. It can also add a page to the sidebar, a button to every task, a page in Settings, and a
@@ -142,7 +144,7 @@ newer version replaces the old one, and it stays off until you switch it on agai
 <TabItem label="Desktop app">
 Settings → Advanced → **Plugins** → **Install a plugin**: a folder a colleague sent, or its git URL. You see what it
 asks for, then **Switch it on**. **Trust** lets it run as its own process with your environment, and its styles
-apply; only trust code you've read.
+apply; only trust code you've read. A new version you keep isn't trusted until you say so again.
 </TabItem>
 <TabItem label="Phone app">
 Person button → **Settings** → Advanced → **Plugins** → **Install a plugin**, with its git URL. You see what it asks

@@ -307,8 +307,8 @@ fn permissions(m: &Manifest, commands: &[CommandInfo], r: &mut Report) {
 }
 
 fn rest(m: &Manifest, r: &mut Report) {
-    for d in m.disable.iter().filter(|d| crate::offer::STAYS_ON.contains(&d.as_str())) {
-        r.problems.push(format!("disable: {d} can't be switched off: wisp needs it to keep its settings and plugins"));
+    for d in m.disable.iter().filter(|d| crate::offer::NEEDED.contains(&d.as_str())) {
+        r.problems.push(format!("disable: {d} can't be switched off: tasks, settings or plugins stop working without it"));
     }
     let ui = crate::check::entries(&m.contributes);
     let long = |t: &str| t.chars().count() > crate::offer::NAME;

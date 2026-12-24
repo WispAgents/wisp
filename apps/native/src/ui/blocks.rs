@@ -365,11 +365,10 @@ pub fn note(key: &'static str, body: &str, l: &Look) -> El {
 }
 
 pub fn md(key: &'static str, body: &str, l: &Look) -> El {
-    md_by(key, body, l, App::follow_url)
+    prose(key, body, l).on_link_tx(App::follow_url).build(&crate::kit(&l.t)).w_full()
 }
 
-/// The same, with where its links go.
-pub fn md_by(key: &'static str, body: &str, l: &Look, go: impl Fn(&mut App, &str, &mut rune::Tx) + 'static) -> El {
+fn prose(key: &'static str, body: &str, l: &Look) -> Markdown {
     Markdown::new(body.to_owned())
         .highlights(crate::seek::marks(body))
         .key(key)
@@ -377,9 +376,34 @@ pub fn md_by(key: &'static str, body: &str, l: &Look, go: impl Fn(&mut App, &str
         .scroll_wide(true)
         .wrap_anywhere(true)
         .style(crate::reading(&l.t))
-        .on_link_tx(move |s: &mut App, url, tx| go(s, url, tx))
+}
+
+/// What a plugin's links start with. A browser, a menu and a screen reader follow an address they know by themselves,
+/// and nobody would be asked: this one only the app knows.
+const ASK: &str = "ask:";
+
+/// A plugin's words: its links ask before they go anywhere, and an address that isn't written as a link is only words.
+pub fn md_asks(key: &'static str, body: &str, l: &Look) -> El {
+    prose(key, &asking(body), l)
+        .link_targets(|to| to.starts_with(ASK))
+        .link_menu(false)
+        .on_link_tx(|s: &mut App, to, _| s.follow_piece(to.strip_prefix(ASK).unwrap_or(to)))
         .build(&crate::kit(&l.t))
         .w_full()
+}
+
+fn asking(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(i) = rest.find("](") {
+        let after = &rest[i + 2..];
+        let skip = after.len() - after.trim_start().len();
+        let skip = skip + usize::from(after[skip..].starts_with('<'));
+        out.push_str(&rest[..i + 2 + skip]);
+        out.push_str(ASK);
+        rest = &after[skip..];
+    }
+    out + rest
 }
 
 /// Code and a command's output read as code does in the prose around them.
@@ -565,6 +589,13 @@ fn step(n: usize, x: &Value, left: bool, l: &Look) -> El {
 #[cfg(test)]
 mod tests {
     use super::inside;
+
+    #[test]
+    fn a_plugins_links_are_ones_only_the_app_follows() {
+        let of = super::asking;
+        assert_eq!(of("[a](https://a.test) b [c]( <mailto:x>)"), "[a](ask:https://a.test) b [c]( <ask:mailto:x>)");
+        assert_eq!(of("no link, https://a.test [a]"), "no link, https://a.test [a]");
+    }
 
     #[test]
     fn a_list_counts_what_is_done_while_something_is_left() {

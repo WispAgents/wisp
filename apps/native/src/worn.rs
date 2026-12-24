@@ -177,6 +177,12 @@ pub fn worn(dark: bool, styles: &Value) -> Theme {
 }
 
 impl App {
+    /// It's on, as far as what it shows says: its folder can't be read.
+    #[must_use]
+    pub fn wears(&self, plugin: &str) -> bool {
+        self.change.styles.as_array().into_iter().flatten().chain(&self.change.drawn).any(|p| s(p, "plugin") == plugin)
+    }
+
     /// One was switched, trusted, put in or taken out, here or from another window.
     pub fn plugins_changed(&mut self) {
         self.read_worn();
@@ -215,6 +221,7 @@ impl App {
                     a.pieces.clear();
                     a.change.open = None;
                 }
+                a.pieces_kept();
                 // a page opened by its address comes before what it draws
                 if let crate::state::Page::Piece(id) = &a.page
                     && a.pieces.is_empty()

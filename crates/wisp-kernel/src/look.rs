@@ -58,14 +58,19 @@ pub fn contrast(a: &str, b: &str) -> Option<f64> {
 }
 
 /// What must be read on what, and how well.
-const READ: [(&str, &str, f64); 11] = [
+const READ: [(&str, &str, f64); 16] = [
     ("text", "background", 4.5),
     ("text", "sidebar", 4.5),
     ("text", "raised", 4.5),
     ("text", "hover", 4.5),
     ("quiet", "background", 3.5),
     ("quiet", "sidebar", 3.5),
+    ("quiet", "raised", 3.5),
+    ("quiet", "hover", 3.0),
+    ("text", "line", 3.0),
     ("onAccent", "accent", 4.5),
+    ("accent", "background", 1.5),
+    ("accent", "raised", 1.5),
     ("working", "background", 3.0),
     ("good", "background", 3.0),
     ("bad", "background", 3.0),

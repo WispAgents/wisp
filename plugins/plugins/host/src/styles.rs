@@ -46,9 +46,17 @@ pub fn pick(manifests: &[Manifest], on: &[String]) -> Vec<PluginStyles> {
         .collect()
 }
 
-pub fn list(ctx: &Ctx) -> Result<Vec<PluginStyles>> {
+/// In the order they were turned on: the last one's colours are what you see.
+pub async fn list(ctx: &Ctx) -> Result<Vec<PluginStyles>> {
     let on: Vec<String> = ctx.plugins()?.into_iter().filter(|p| p.state != "off").map(|p| p.id).collect();
-    Ok(pick(&ctx.manifests(), &on))
+    let mut got = Vec::new();
+    let root = ctx.service::<wisp_kernel::services::Paths>().map(|p| p.join("plugins"));
+    for p in pick(&ctx.manifests(), &on) {
+        let since = if let Ok(r) = &root { crate::kept::on_since(r, &p.plugin).await } else { String::new() };
+        got.push((since, p));
+    }
+    got.sort_by(|a, b| (&a.0, &a.1.plugin).cmp(&(&b.0, &b.1.plugin)));
+    Ok(got.into_iter().map(|x| x.1).collect())
 }
 
 /// Tells every client to ask again (`plugins.changed`); a wisp without clients has no notify service.
