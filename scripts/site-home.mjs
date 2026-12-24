@@ -1,5 +1,5 @@
 // trywisp.dev's home page: the field (docs/assets/field), and the words over it. site.mjs gives it the shared pieces
-// (downloads, screenshots, the waitlist) and puts it in the site's page shell.
+// (downloads, screenshots) and puts it in the site's page shell.
 //
 // Every flower is a real commit of this repo, so the build needs its whole history: fieldData() refuses a shallow clone.
 import fs from 'node:fs';
@@ -38,148 +38,84 @@ export const homeHead = (v) => `<script>document.documentElement.dataset.theme=m
 <script type="module" src="/assets/field/home.js?v=${v}"></script>
 `;
 
-const FEATURES = [
-  ['Worktrees and pull requests', 'See the changes, fix conflicts, ship and merge without leaving the task.', '/docs/guides/run/worktrees-and-shipping/'],
-  ['Compare two agents', 'The same task on two agents, or twice on one with a setting changed. Keep the better one.', '/docs/guides/run/compare-and-try/'],
-  ['Goals and judges', 'An agent keeps going until judges on other harnesses agree it’s done.', '/docs/guides/run/goals/'],
-  ['Crew and check-ins', 'Named agents with a role and a schedule. They pick up jobs and hand work to each other.', '/docs/guides/run/crew-and-check-ins/'],
-  ['Automations and triggers', 'Run a task on a schedule, on a GitHub event, or when a goal is met.', '/docs/guides/run/schedules-and-triggers/'],
-  ['Software factories', 'Agents that take an issue to a pull request, declared in a few files.', '/docs/guides/declare/software-factory-as-code/'],
-  ['Slack, Linear, Telegram and more', 'Start tasks and answer your crew from the chat you already have open.', '/docs/guides/run/from-slack-and-linear/'],
-  ['Review by another agent', 'A second harness reads the diff before you do.', '/docs/guides/run/review-by-another-agent/'],
-  ['Long threads, fresh starts', 'Each task keeps notes, so a new conversation picks up where the old one wore out.', '/docs/guides/run/long-threads/'],
-  ['From your own agent', 'Claude Code or Codex can start Wisp Agents tasks and read the results over MCP.', '/docs/guides/run/mcp-from-your-harness/'],
-  ['Budgets and usage', 'See each plan’s limits and what every task took. Hold work before it hits one.', '/docs/guides/run/budgets-and-usage/'],
-  ['Plugins', 'Add a command, a pane or a channel with the API the built-ins use.', '/docs/plugins/make-wisp-your-own/'],
-];
+/* What the window shows (site-demo.json, taken from one real wisp: design/site.md): the same tasks and crew
+   in the app's pictures, in the project's .wisp/ folder and in the command line's own output. */
+const DEMO = JSON.parse(fs.readFileSync(new URL('./site-demo.json', import.meta.url), 'utf8'));
 
-export function homeBody(data, { REPO, DL, GRID, DEMO_URL, OS_ICON, SEND_ICON, FAQ, esc, shot, DESK, PHONE, sh, waitlistForm }) {
-  const os = [['mac', 'macOS', 'wisp-mac-arm64.dmg', 'mac-arm64'], ['windows', 'Windows', 'wisp-windows-x64-setup.exe', 'win-x64'], ['linux', 'Linux', 'wisp-linux-x64.AppImage', 'linux-appimage']];
-  const get = (where) => `<div class="cta not-phone"${where === 'hero' ? ' id="install"' : ''} data-where="${where}">
-        ${os.map(([k, name, file, dl]) => `<a class="btn primary for-os" data-for="${k}" href="${DL}/${file}" data-dl="${dl}">${OS_ICON[k]}Download for ${name}</a>`).join('\n        ')}
-        <a class="btn ghost" href="${GRID}/" data-cta="cloud">Open in the browser</a>
+/** YAML and markdown, coloured as little as it takes: keys, headings and what's only a remark. */
+function paint(line, file, esc) {
+  if (file.endsWith('.md')) return /^#/.test(line) ? `<b>${esc(line)}</b>` : esc(line);
+  return esc(line).replace(/^(\s*(?:- )?)([\w-]+)(?=:)/, '$1<i>$2</i>').replace(/([{,] )([\w-]+)(?=:)/g, '$1<i>$2</i>');
+}
+
+/** The window's three views. Radios and CSS: it works before any script, and with the arrow keys. */
+function views({ esc, shot, DESK, PHONE }) {
+  const inTask = (f) => f.path.startsWith('tasks/');
+  const name = (f) => f.path.split('/').pop().replace(/^[0-9a-f]{12}-/, '');
+  const pick = (f, i) => `<label class="file${inTask(f) ? ' in' : ''}"><input type="radio" name="file" value="${i}"${i ? '' : ' checked'} /><span>${esc(name(f))}</span></label>`;
+  // a phone gets the app as it is on a phone, in the same box
+  const small = ['dark', 'light'].flatMap((t) => ['avif', 'webp'].map((x) => `<source media="(max-width: 700px)${t === 'dark' ? ' and (prefers-color-scheme: dark)' : ''}" type="image/${x}" srcset="/assets/app/native-pocket-${t}-390.${x} 390w, /assets/app/native-pocket-${t}-780.${x} 780w" sizes="90vw" />`)).join('');
+  const both = (pic) => pic.replace('<picture>', `<picture>${small}`);
+  const code = DEMO.files.map((f, i) => `<figure class="page" data-file="${i}"><figcaption>.wisp/${esc(f.path)}</figcaption><ol tabindex="0" aria-label="${esc(name(f))}">${f.text.trimEnd().split('\n').map((l) => `<li><code>${paint(l, f.path, esc) || ' '}</code></li>`).join('')}</ol></figure>`).join('');
+  const cli = DEMO.cli.map((c) => `<p><b>$ ${esc(c.cmd)}</b></p><pre>${esc(c.out.trimEnd())}</pre>`).join('');
+  return `<div class="view v-app">
+        <div class="desk"><span class="lights"><i></i><i></i><i></i></span>${both(shot('native-task', DESK, [1280, 800], 'The desktop app: a finished task that limits /login, with the project’s other tasks beside it', { sizes: '(max-width: 1240px) 90vw, 1120px', eager: true }))}</div>
+        <div class="hand">${shot('native-home', PHONE, [390, 844], 'The phone app: two tasks work, four are finished', { sizes: '230px' })}</div>
       </div>
-      <p class="cta-note not-phone" data-where="${where}"><a href="/app.html" data-cta="other-platforms">Intel, Arm, the command line and phones</a></p>
-      <div class="cta only-phone" data-where="${where}">
-        <a class="btn primary for-phone" data-for="iphone" href="/app.html#iphone" data-cta="phone-app-iphone">${OS_ICON.iphone}<span>Get the iPhone app</span></a>
-        <a class="btn primary for-phone" data-for="android" href="/app.html#android" data-cta="phone-app-android">${OS_ICON.android}<span>Get the Android app</span></a>
-        <button class="btn ghost" type="button" data-send>${SEND_ICON}<span>Send it to my computer</span></button>
-      </div>`;
-  const app = (name, alt) => shot(name, DESK, [1440, 900], alt, { sizes: '(max-width: 1400px) 92vw, 1320px' });
-  const pocket = (name, alt) => shot(name, PHONE, [390, 844], alt, { sizes: '(max-width: 620px) 44vw, 320px' });
-  const tab = (k, name, on) => `<button type="button" role="tab" id="see-${k}" aria-controls="see-${k}p" data-way-pick="${k}" aria-selected="${on}"${on ? '' : ' tabindex="-1"'}>${name}</button>`;
-  const way = (k, html) => `<div class="way f-way" data-k="${k}" role="tabpanel" id="see-${k}p" aria-labelledby="see-${k}">${html}</div>`;
+      <div class="view v-code">
+        <div class="tree" role="radiogroup" aria-label="Files in .wisp"><p>.wisp</p>${DEMO.files.filter((f) => !inTask(f)).map((f) => pick(f, DEMO.files.indexOf(f))).join('')}<p class="dir">tasks</p>${DEMO.files.filter(inTask).map((f) => pick(f, DEMO.files.indexOf(f))).join('')}</div>
+        ${code}
+      </div>
+      <div class="view v-cli"><div class="term-in" tabindex="0" role="region" aria-label="The same tasks from the command line">${cli}</div></div>`;
+}
+
+export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, DESK, PHONE }) {
+  const os = [['mac', 'macOS', 'wisp-mac-arm64.dmg', 'mac-arm64'], ['windows', 'Windows', 'wisp-windows-x64-setup.exe', 'win-x64'], ['linux', 'Linux', 'wisp-linux-x64.AppImage', 'linux-appimage']];
+  const see = (k, label, on) => `<label><input type="radio" name="view" value="${k}"${on ? ' checked' : ''} /><span>${label}</span></label>`;
+  const sits = (...ix) => `<span class="sits" aria-hidden="true">${ix.map((i) => spiritSvg(CREW[i].code)).join('')}</span>`;
+  const fact = (n0, what) => `<li><b>${n0}</b><span>${what}</span></li>`;
+  const line = (h, t, end, href) => `<li><h3><a href="${href}">${h}</a></h3><p>${t}</p>${end ? `<code>${end}</code>` : ''}</li>`;
   return `<canvas id="field" aria-hidden="true"></canvas>
-<svg id="thread" aria-hidden="true"><path/></svg>
 <div id="tip" hidden><b></b><span></span></div>
 
-<section data-scene class="s-hero" aria-labelledby="hero-h"><div class="pin">
-  <div class="say">
-    <h1 id="hero-h">Your coding agents, as code.</h1>
-    <p>Declare them, run them anywhere, and track every line they write. Claude Code, Codex, Cursor and the rest, on the plans you already pay for.</p>
-    ${get('hero')}
+<section class="top" aria-labelledby="hero-h">
+  <h1 id="hero-h">Your coding agents, as code.</h1>
+  <p>Declare them, run them anywhere, and track every line they write.</p>
+  <div class="cta not-phone" id="install" data-where="hero">
+    ${os.map(([k, name, file, dl]) => `<a class="btn primary for-os" data-for="${k}" href="${DL}/${file}" data-dl="${dl}">${OS_ICON[k]}Download for ${name}</a>`).join('\n    ')}
+    <a class="plain" href="${GRID}/" data-cta="cloud">Open in the browser</a>
   </div>
-  <p class="truth">This marsh is Wisp’s own repo. Each flower is one of its <b>${n(data.total)}</b> commits, and agents helped write <b>${n(data.agents)}</b> of them. <span class="mouse">Point at one.</span></p>
-</div></section>
-
-<section data-scene class="s-declare" id="declare" aria-labelledby="declare-h"><div class="pin">
-  <div class="say">
-    <h2 id="declare-h">Write a name. Someone shows up.</h2>
-    <p>Your agents live in a file in your repo. Change the team in a pull request<span class="more">, and <code>wisp plan</code> says what will happen before it does</span>.</p>
-    <div class="panel" id="yml"><div class="file">.wisp/wisp.yml</div><pre><i>wisp</i>: 1
-<i>agents</i>:</pre><ul>${CREW.slice(0, 6).map((c) => `<li><button type="button" aria-pressed="${c.on}" aria-label="${c.name}, ${c.line}"><span class="face">${spiritSvg(c.code)}</span><code><i>${c.name}</i>: { ${c.line} }</code></button></li>`).join('')}</ul><div class="plan" aria-live="polite">wisp plan: nothing to change</div></div>
+  <div class="cta only-phone" data-where="hero">
+    <a class="btn primary for-phone" data-for="iphone" href="/app.html#iphone" data-cta="phone-app-iphone">${OS_ICON.iphone}<span>Get the iPhone app</span></a>
+    <a class="btn primary for-phone" data-for="android" href="/app.html#android" data-cta="phone-app-android">${OS_ICON.android}<span>Get the Android app</span></a>
+    <button class="btn ghost" type="button" data-send>${SEND_ICON}<span>Send it to my computer</span></button>
   </div>
-</div></section>
-
-<section data-scene class="s-run" id="run" aria-labelledby="run-h"><div class="pin">
-  <div class="say">
-    <h2 id="run-h">Five tasks, five branches, no collisions.</h2>
-    <p>Each task gets its own git worktree, on this computer, your others or the cloud. Each comes back as its own pull request.</p>
+  <div class="stage">
+    <div class="rim">${sits(0, 4)}<fieldset class="see"><legend>The same work, seen in</legend>${see('app', 'App', true)}${see('code', 'Code')}${see('cli', 'CLI')}</fieldset>${sits(1, 6)}</div>
+    <div class="win">
+      ${views({ esc, shot, DESK, PHONE })}
+    </div>
   </div>
-  <ul id="lanes">
-    <li><b>Fix the flaky reconnect test</b><span>Claude Code</span></li>
-    <li><b>Add rate limiting to /login</b><span>Codex</span></li>
-    <li><b>Rewrite the install guide</b><span>Cursor</span></li>
-    <li><b>Bump the Android SDK</b><span>opencode</span></li>
-    <li><b>Find the slow list query</b><span>Copilot</span></li>
-  </ul>
-</div></section>
-
-<section data-scene class="s-night" id="cloud" aria-labelledby="night-h"><div class="pin">
-  <div class="say">
-    <h2 id="night-h">Close the laptop.</h2>
-    <p>Your other computers and Wisp Cloud carry on. Your phone buzzes when someone needs you, and stays quiet when nobody does.</p>
-    <div class="shift"><div id="clock" aria-hidden="true">23:48</div><ul id="log" aria-label="A night’s work, for example">
-      <li data-m="1450"><time>00:10</time>Rate limiting: tests pass, pull request open</li>
-      <li data-m="1535"><time>01:35</time>Reconnect test: judges want a second fix</li>
-      <li data-m="1622"><time>03:02</time>Reconnect test: 200 runs, no failure</li>
-      <li data-m="1750"><time>05:10</time>Android SDK: needs your OK to sign</li>
-    </ul></div>
-  </div>
-  <div class="handset"><picture><source type="image/avif" srcset="/assets/app/ios-task-dark-780.avif" /><img src="/assets/app/ios-task-dark-780.webp" alt="A finished task in the Wisp Agents iPhone app: what was asked, what the agent did and the diff" width="390" height="844" loading="lazy" decoding="async" /></picture></div>
-</div></section>
-
-<section data-scene class="s-track" id="track" aria-labelledby="track-h"><div class="pin">
-  <div class="say">
-    <h2 id="track-h">Ask any line why it’s there.</h2>
-    <p>Every task stays beside the code it wrote. Months later, one command finds it<span class="more">, and another picks it up again</span>.</p>
-    <div class="panel" id="blame"><div class="b-cmd">wisp blame src/sync/peers.ts:118</div><p class="b-what">The task that wrote the line, and what it was asked</p><p class="b-when"></p><p class="b-who"></p><div class="b-go"><button id="another" type="button">Pick another</button><a class="b-link" href="/docs/guides/track/track-agent-work/">See the commit</a></div></div>
-  </div>
-</div></section>
-
-<section data-scene class="s-dawn" aria-labelledby="dawn-h"><div class="pin">
-  <div class="say">
-    <h2 id="dawn-h">${n(data.days)} days, and it remembers all of them.</h2>
-    <p>That was the whole repo, first commit to last. Plant yours.</p>
-    ${get('close')}
-  </div>
-</div></section>
-
-<div id="hud"><span id="date"></span><button id="sound" type="button" aria-pressed="false">Sound off</button></div>
+</section>
 
 <div class="solid">
-  <section id="see" aria-labelledby="see-h">
-    <h2 id="see-h">What you’ll actually look at</h2>
-    <div class="f-tabs" role="tablist" aria-label="Ways in">${tab('desktop', 'Desktop app', true)}${tab('phone', 'Phone app', false)}${tab('tui', 'TUI', false)}${tab('cli', 'CLI', false)}</div>
-    ${way('desktop', app('desktop-task', 'The Wisp Agents desktop app: a list of tasks on the left, and a finished task with its report: what the agent did, the diff and the tests'))}
-    ${way('phone', `<div class="phones">${pocket('ios-list', 'The task list in the iPhone app')}${pocket('ios-task', 'A finished task in the iPhone app')}${pocket('android-task', 'The same task in the Android app')}</div>`)}
-    ${way('tui', `<pre class="term">${[sh('wisp tui', 'every task, in the terminal'), sh('n', 'a new task, Enter to send'), sh('1 to 9', 'answer an agent’s question'), sh('d', 'the diff'), sh('/ship ship', 'open the pull request'), sh('g h', 'what agents did in this repo')].join('\n')}</pre>`)}
-    ${way('cli', `<pre class="term">${[sh('npm install -g wisp-agents'), sh('wisp "fix the flaky reconnect test"', 'runs in its own worktree'), sh('wisp "audit the auth flow" --compare claude,codex'), sh('wisp attach last', 'follow it live, reply after'), sh('wisp ship <id>', 'commit, push, open the pull request'), sh('wisp blame src/sync/peers.ts:118', 'the task behind that line')].join('\n')}</pre>`)}
-    <p>Runs <a href="/agents/">Claude Code, Codex, Cursor CLI, opencode, Copilot CLI, Grok Build and Antigravity</a>, plus <a href="/agents/acp.html">any ACP agent</a>. It’s in alpha: expect rough edges, and <a href="${REPO}/issues">tell us what breaks</a>.</p>
+  <section id="apps" aria-labelledby="apps-h">
+    <h2 id="apps-h">A native app, and a light one.</h2>
+    <p class="lead">No browser inside. It’s drawn on your graphics card, on your computer and on your phone.</p>
+    <ul class="facts">
+      ${fact('22 ms', 'to the first frame')}
+      ${fact('2 ms', 'from a key to its letter')}
+      ${fact('25 MB', 'on your iPhone')}
+    </ul>
+    <p class="get"><a href="/app.html" data-cta="app-mac">macOS</a><a href="/app.html" data-cta="app-windows">Windows</a><a href="/app.html" data-cta="app-linux">Linux</a><a href="/app.html#iphone" data-cta="app-iphone">iPhone</a><a href="/app.html#android" data-cta="app-android">Android</a><a href="${GRID}/" data-cta="app-browser">Browser</a></p>
   </section>
-
-  <section id="everything" aria-labelledby="everything-h">
-    <h2 id="everything-h">The rest of the job</h2>
-    <ul class="f-list">${FEATURES.map(([t, p, h]) => `<li><h3><a href="${h}">${esc(t)}</a></h3><p>${esc(p)}</p></li>`).join('')}</ul>
+  <section id="how" aria-label="How it works">
+    <ul class="rows">
+      ${line('Declare', 'Your agents live in a file in your repo.', '<i>fixer</i>: { harness: claude }', '/docs/guides/declare/presets/')}
+      ${line('Run', 'Each task on its own branch, here or in the cloud.', 'wisp "fix the flaky test"', '/docs/guides/run/worktrees-and-shipping/')}
+      ${line('Track', 'Ask any line why it’s there.', 'wisp blame src/sync.ts:118', '/docs/guides/track/track-agent-work/')}
+      ${line('Any agent', 'Claude Code, Codex, Cursor, opencode, Copilot, Grok Build, Antigravity and any ACP agent.', '', '/agents/')}
+    </ul>
   </section>
-
-  <section id="apps" class="f-two" aria-labelledby="apps-h">
-    <div><h2 id="apps-h">Answer from the bus</h2><p>The iPhone and Android apps show what your agents are doing and what they need from you. The agents stay on your computer or in the cloud.</p></div>
-    <div>${waitlistForm('home')}</div>
-  </section>
-
-  <section id="hubs" class="f-two" aria-labelledby="hubs-h">
-    <div><h2 id="hubs-h">Give the whole team one marsh</h2></div>
-    <div><p style="margin-top:0">A team hub runs your shared agents and triggers day and night. Declare them in a folder in your repo, plan each pull request and deploy each merge.</p>
-    <p>People join with a link or your identity provider (OIDC, SAML, SCIM), each with a role, and an audit log says who did what. Use Wisp Cloud, or run the Grid on your own server.</p>
-    <p class="f-links"><a class="btn primary" href="/docs/guides/declare/team-hubs/">Set up a team hub</a><a class="btn ghost" href="/cloud.html">About Wisp Cloud</a></p></div>
-  </section>
-
-  <section id="fast" class="fast" aria-labelledby="fast-h">
-    <h2 id="fast-h">Quick enough to forget it’s there</h2>
-    <dl><div><dt>55 ms</dt><dd>from a cold start to the first answer, holding 5,000 tasks</dd></div><div><dt>0.95 ms</dt><dd>to read the first page of that list</dd></div><div><dt>103 ms</dt><dd>for an agent’s step to reach every connected app (p99)</dd></div><div><dt>102 MB</dt><dd>of memory at rest</dd></div></dl>
-    <p>Measured on 19 November 2026 on an Apple M2 with the repo’s <a href="${REPO}/tree/main/spikes/server-budgets">own benchmark</a>. The same budgets fail the build when they slip.</p>
-  </section>
-
-  <section id="demo" class="f-two" aria-labelledby="demo-h">
-    <div><h2 id="demo-h">See it on your own repo</h2></div>
-    <div><p style="margin-top:0">Thirty minutes on a call with the people who build it. Bring a repo and the agents you use.</p><p class="f-links"><a class="btn primary" href="${DEMO_URL}" target="_blank" rel="noopener" data-cta="demo-section">Pick a time</a></p></div>
-  </section>
-
-  <section id="faq" class="f-faq" aria-labelledby="faq-h">
-    <h2 id="faq-h">Before you ask</h2>
-    <div>${FAQ.map(([q, a], i) => `<details${i ? '' : ' open'}><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n    ')}</div>
-  </section>
-  <div id="sleepers" aria-hidden="true">${CREW.map((c) => spiritSvg(c.code.replace('.visor.', '.dots.'), true)).join('')}</div>
 </div>`;
 }

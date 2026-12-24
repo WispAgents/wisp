@@ -1,0 +1,46 @@
+{
+ "files": [
+  {
+   "path": "wisp.yml",
+   "text": "wisp: 1\nagents:\n  builder: { harness: claude, mode: auto }\n  reviewer: { harness: codex, effort: high }\n  fixer: { harness: claude, mode: auto }\n"
+  },
+  {
+   "path": "crew.wisp.yml",
+   "text": "wisp: 1\ncrew:\n  ada: { agent: builder, role: Builds issues }\n  ines: { agent: reviewer, role: Reviews PRs }\n"
+  },
+  {
+   "path": "triggers.wisp.yml",
+   "text": "wisp: 1\ntriggers:\n  build-labelled-issues:\n    on: issue.labeled\n    label: agent\n    crew: ada\n  review-pull-requests:\n    on: pr.opened\n    crew: ines\n  every-night:\n    on: schedule\n    cron: \"every day at 2\"\n    agent: reviewer\n    prompt: Audit what changed today\n"
+  },
+  {
+   "path": "tasks/2026/12/01a2a497440d-add-rate-limiting-to-login.task.yml",
+   "text": "commits: []\ncreatedAt: 1798057772550\nfiles:\n- src/auth/limit.ts\nformula: {}\nid: 01a2a497440d705f8ec9c635643fbad9\nlevel: full\nsession:\n  harness: claude\n  id: s1\nspec:\n  agent: claude\n  base:\n    branch: main\n    sha: 179cfc112fd6254f7db06366ab0c23e429316321\n  cwd: <project>\n  formula: 6e46dd10defc9b56\n  prompt: Limit /login so nobody can guess passwords.\n  worktree: true\ntitle: Add rate limiting to /login\nwispTask: 1\n"
+  },
+  {
+   "path": "tasks/2026/12/01a2a497440d-add-rate-limiting-to-login.report.md",
+   "text": "# Add rate limiting to /login\n\n## Limit /login so nobody can guess passwords.\n\n**Login now allows 5 tries a minute.** The sixth gets a 429 with the time to wait. Tries are counted per address and per account, so one office can't lock itself out.\n\n## Files\n\n- `src/auth/limit.ts`\n"
+  },
+  {
+   "path": "tasks/2026/12/01a2a4973cc2-why-is-the-list-query-slow.report.md",
+   "text": "# Why is the list query slow\n\n## Why is the list query slow with 5,000 tasks?\n\nIt sorts every row before it takes the first 50. An index fixes it.\n\n"
+  },
+  {
+   "path": "tasks/2026/12/01a2a49738f9-make-the-pricing-page-simpler.report.md",
+   "text": "# Make the pricing page simpler\n\n## Make the pricing page simpler, one plan per person\n\nOne plan, one price, one button.\n\n"
+  }
+ ],
+ "cli": [
+  {
+   "cmd": "wisp ls",
+   "out": "01a2a4983ff0  running  claude    shop              Rewrite the install guide\n01a2a49839e6  running  codex     shop              Fix the flaky reconnect test\n01a2a497440d  review   claude    shop              Add rate limiting to /login\n01a2a4974043  review   claude    shop              Sign the macOS build\n01a2a4973cc2  review   claude    shop              Why is the list query slow\n01a2a49738f9  review   claude    shop              Make the pricing page simpler"
+  },
+  {
+   "cmd": "wisp crew",
+   "out": "ada              Builds issues        builder\nines             Reviews PRs          reviewer"
+  },
+  {
+   "cmd": "wisp show 01a2a497440d",
+   "out": "◌ Add rate limiting to /login  [review]  01a2a497440d\n  ran with @6e46dd10defc9b56 · from 179cfc112f\n\nLogin now allows 5 tries a minute. The sixth gets a 429 with the time to wait.\nTries are counted per address and per account, so one office can't lock itself\nout.\n\n✓ 31 passed · 4.1s\n  $ npm test"
+  }
+ ]
+}

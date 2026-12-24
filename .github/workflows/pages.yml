@@ -8,6 +8,7 @@ on:
       - 'CHANGELOG.md'
       - 'scripts/site.mjs'
       - 'scripts/site-home.mjs'
+      - 'scripts/site-demo.json'
       - 'scripts/guides.mjs'
       - 'scripts/stage-site.sh'
       # trywisp.dev/docs (ADR-0039): its pages and the code its reference is generated from
