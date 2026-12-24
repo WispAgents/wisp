@@ -120,9 +120,14 @@ fn the_list_starts_on_the_newest_task_in_its_sections() {
     let mut a = app();
     a.listed(&[]);
     assert_eq!(a.sel.as_deref(), Some("t1"), "the top row: Needs you leads, as in the GUI");
-    assert_eq!(a.order(), vec!["t1", "t2", "§done", "§archived"], "Needs you, Working, then Done and Archived folded to their heading");
+    assert_eq!(
+        a.order(),
+        vec!["t1", "t2", "§done", "§archived"],
+        "each project's tasks, then Settled and Archived folded to their heading"
+    );
     let s = screen(&a, 160, 48);
-    assert!(s.contains("NEEDS YOU") && s.contains("WORKING") && s.contains("▸ DONE") && s.contains("▸ ARCHIVED"), "the sections:\n{s}");
+    let heads = ["  api", "  web", "  Settled ›", "  Archived ›"].map(|h| s.lines().position(|l| l.starts_with(h)));
+    assert!(heads.iter().all(Option::is_some) && heads.is_sorted(), "each project, then what's settled:\n{s}");
     assert!(s.find("Fix the login").unwrap() < s.find("Add dark mode").unwrap());
     assert!(!s.contains("Old one"), "Done is folded:\n{s}");
 }
@@ -386,7 +391,7 @@ fn a_refused_mark_done_puts_the_row_back() {
     a.toasts.clear();
     a.done(then, Err("offline".into()));
     assert_eq!(a.tasks.rows["t1"], before);
-    assert!(a.toasts.iter().any(|t| t.bad && t.text == "Not marked done: offline"), "{:?}", a.toasts);
+    assert!(a.toasts.iter().any(|t| t.bad && t.text == "Not settled: offline"), "{:?}", a.toasts);
 }
 
 /// `text` in the composer (a `/` line, past the picker that typing it opens), then Enter.
@@ -560,8 +565,8 @@ fn the_mouse_picks_a_row_and_drags_a_border() {
     let list = a.hit.list;
     let at = |col, row, kind| MouseEvent { kind, column: col, row, modifiers: KeyModifiers::NONE };
     let row = a.hit.rows.iter().find(|(_, id)| *id == "t1").map(|(y, _)| *y).unwrap();
-    assert_eq!(a.hit.rows.values().filter(|id| *id == "t1").count(), 2, "a task is two lines, both of them click");
-    let fx = a.mouse(at(list.x + 3, row + 1, MouseEventKind::Down(MouseButton::Left)));
+    assert_eq!(a.hit.rows.values().filter(|id| *id == "t1").count(), 1, "a task is one line");
+    let fx = a.mouse(at(list.x + 3, row, MouseEventKind::Down(MouseButton::Left)));
     assert_eq!((a.sel.as_deref(), fx), (Some("t1"), vec![Effect::Watch(Some("t1".into()))]));
     a.mouse(at(list.x + list.width, list.y + 2, MouseEventKind::Down(MouseButton::Left)));
     a.mouse(at(list.x + 50, list.y + 2, MouseEventKind::Drag(MouseButton::Left)));
@@ -573,7 +578,7 @@ fn the_mouse_picks_a_row_and_drags_a_border() {
 fn the_help_is_the_keymap() {
     let mut a = opened();
     a.key(ch('?'));
-    let s = screen(&a, 160, 48);
+    let s = screen(&a, 160, 64);
     for (_, k, _) in super::keys::KEYS.iter().take(10) {
         assert!(s.contains(k), "{k} in the help:\n{s}");
     }
@@ -616,6 +621,8 @@ fn goldens_at_80x24_and_160x48() {
     a.focus = Zone::Task;
     golden("task-80x24", &screen(&a, 80, 24));
     golden("task-160x48", &screen(&a, 160, 48));
+    golden("home-80x24", &screen(&home(), 80, 24));
+    golden("home-160x48", &screen(&home(), 160, 48));
     a.focus = Zone::List;
     golden("list-80x24", &screen(&a, 80, 24));
     a.side = Some(super::app::Side::Changes);
@@ -702,6 +709,11 @@ fn html(a: &App, w: u16, h: u16) -> String {
             let italic = if c.modifier.contains(Modifier::ITALIC) { "font-style:italic;" } else { "" };
             let under = if c.modifier.contains(Modifier::UNDERLINED) { "text-decoration:underline;" } else { "" };
             let sym = if c.symbol().is_empty() { " " } else { c.symbol() };
+            // a terminal draws half blocks edge to edge; a browser's font leaves a seam
+            if let Some(way) = [("▄", "0deg"), ("▀", "180deg")].iter().find(|(x, _)| *x == sym).map(|x| x.1) {
+                let _ = write!(out, "<span style=\"background:linear-gradient({way},{fg} 50%,{bg} 50%)\"> </span>");
+                continue;
+            }
             let _ = write!(out, "<span style=\"color:{fg};background:{bg};{weight}{italic}{under}\">{}</span>", esc(sym));
         }
         out.push('\n');
@@ -757,6 +769,15 @@ fn every_view_renders_to_html_for_the_visual_check() {
             let mut a = opened();
             a.key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL));
             shots.push(("palette", a));
+            shots.push(("home", home()));
+            let mut a = home();
+            a.key(ch('n'));
+            shots.push(("new", a));
+            let mut a = opened();
+            let q = json!({ "id": "q", "question": "Postgres or SQLite?", "options": ["Postgres", "SQLite"] });
+            a.open.as_mut().unwrap().snapshot(vec![row("session", "t2", json!({ "id": "t2", "title": "Add dark mode", "state": "waiting", "agent": "codex", "ext": { "wisp.runtime": { "ask": q } } }))]);
+            a.focus = Zone::Task;
+            shots.push(("ask", a));
             for (name, mut a) in shots {
                 a.th = th;
                 std::fs::write(format!("{dir}/{name}-{w}x{h}-{mode}.html"), html(&a, w, h)).unwrap();
@@ -784,7 +805,7 @@ fn contrast(a: ratatui::style::Color, b: ratatui::style::Color) -> f64 {
 #[test]
 fn no_ghost_text_every_glyph_reads_against_its_background() {
     for th in [Theme::DARK, Theme::LIGHT] {
-        let mut views: Vec<App> = Vec::new();
+        let mut views: Vec<App> = vec![home()];
         for focus in [Zone::List, Zone::Task] {
             let mut a = opened();
             a.focus = focus;
@@ -1097,7 +1118,7 @@ fn new_task_is_a_page_and_ctrl_a_picks_its_agent() {
     a.key(ch('n'));
     assert!(a.new_task);
     let sc = screen(&a, 140, 40);
-    assert!(sc.contains("What should wisp do next?") && sc.contains("Auto: wisp picks the agent") && sc.contains("Ctrl-A"), "{sc}");
+    assert!(sc.contains("What should get done?") && sc.contains("Auto: wisp picks the agent") && sc.contains("Ctrl-A"), "{sc}");
     assert!(!sc.contains("Make sessions last longer"), "the last task's transcript isn't under it:\n{sc}");
     let ctrl_a = KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL);
     a.key(ctrl_a);
@@ -1197,13 +1218,13 @@ fn a_reply_keeps_the_open_tasks_mode_unless_the_user_picks_one() {
     let mut a = app();
     a.tasks.rows.insert(
         "tp".into(),
-        json!({ "id": "tp", "title": "From Slack", "state": "running", "mode": "plan", "capped": "plan", "updated_at": NOW, "created_at": NOW }),
+        json!({ "id": "tp", "title": "From Slack", "state": "running", "mode": "plan", "capped": "plan", "cwd": "/w/api", "updated_at": NOW }),
     );
-    // Working's newest launch leads it, and nothing needs you
+    // its project leads the sidebar, and nothing else is in it
     a.tasks.rows.remove("t1");
     a.listed(&[]);
     assert_eq!((a.sel.as_deref(), a.mode), (Some("tp"), Mode::Plan), "the bar shows the selected task's mode");
-    assert!(screen(&a, 160, 48).contains(" plan ") && screen(&a, 160, 48).contains("capped at plan"));
+    assert!(screen(&a, 160, 48).contains("   Plan ") && screen(&a, 160, 48).contains("capped at plan"));
     // its session row says otherwise later: the bar follows, the user having picked nothing
     a.open.as_mut().unwrap().snapshot(vec![row("session", "tp", json!({ "id": "tp", "mode": "edits" }))]);
     a.task_mode_came();
@@ -1604,38 +1625,220 @@ fn a_message_from_another_task_names_its_sender_on_the_turn_and_the_queue_adr_01
     assert!(s.contains("1 queued  Message from 01gone99  and the toggle"), "{s}");
 }
 
-/// The sidebar is the GUI's (shell-list sections.ts): subagents sit under their lead, Needs you puts a waiting task
-/// first, Working keeps launch order, and Done opens from its heading.
+/// The sidebar is the app's (ADR-0233): Pinned, then each project's tasks with what needs you first and Working in launch
+/// order, the ones in no project last; Settled and Archived open from their heading, and helpers stay out of it.
 #[test]
-fn the_sidebar_has_the_guis_sections_and_order() {
+fn the_sidebar_lists_tasks_under_their_project() {
     let mut a = app();
     a.tasks.rows.insert("sub".into(), json!({ "id": "sub", "title": "A subagent", "state": "running", "parentId": "t2" }));
-    a.tasks.rows.insert("tw".into(), json!({ "id": "tw", "title": "Waiting on you", "state": "waiting", "updated_at": NOW - 60 * MIN }));
+    a.tasks.rows.insert(
+        "tw".into(),
+        json!({ "id": "tw", "title": "Waiting on you", "state": "waiting", "cwd": "/w/web", "updated_at": NOW - 60 * MIN }),
+    );
+    a.tasks.rows.insert(
+        "told".into(),
+        json!({ "id": "told", "title": "Launched first", "state": "running", "cwd": "/w/web", "created_at": 1, "updated_at": NOW }),
+    );
+    a.tasks.rows.insert("tnone".into(), json!({ "id": "tnone", "title": "Nowhere", "state": "running" }));
     a.tasks
         .rows
-        .insert("told".into(), json!({ "id": "told", "title": "Launched first", "state": "running", "created_at": 1, "updated_at": NOW }));
+        .insert("tl".into(), json!({ "id": "tl", "title": "Not now", "state": "review", "forLater": { "at": 1 }, "cwd": "/w/api" }));
     a.tasks.rows.insert("tpin".into(), json!({ "id": "tpin", "title": "Pinned one", "state": "done", "pinned": true }));
     // t2 launched after `told`, which changed last: Working keeps launch order, newest launch first
     a.tasks.rows.get_mut("t2").unwrap()["created_at"] = json!(100);
     a.listed(&[]);
-    assert_eq!(
-        a.order(),
-        vec!["tpin", "tw", "t1", "t2", "told", "§done", "§archived"],
-        "a waiting one leads Needs you, the newest launch Working"
-    );
+    assert_eq!(a.order(), vec!["tpin", "t1", "tw", "t2", "told", "tnone", "tl", "§done", "§archived"]);
     assert_eq!(a.sel.as_deref(), Some("tpin"));
-    let s = screen(&a, 120, 40);
-    assert!(s.contains("PINNED") && !s.contains("A subagent"), "{s}");
-    // Done's heading: Enter folds it open, its task shows and j reaches it; Enter again shuts it
+    let s = screen(&a, 120, 44);
+    for h in ["Pinned", "api", "web", "No project", "For later", "Settled ›", "Archived ›"] {
+        assert!(s.lines().any(|l| l.starts_with(&format!("  {h}"))), "{h}:\n{s}");
+    }
+    assert!(!s.contains("A subagent"), "{s}");
+    // your own order of the projects comes first
+    a.tasks.chat.insert("runtime.projectOrder".into(), json!({ "value": ["web"] }));
+    assert_eq!(a.order()[..5], ["tpin", "tw", "t2", "told", "t1"]);
+    // Settled: Enter folds it open, its task shows and j reaches it; Enter again shuts it
     while a.head.is_none() {
         a.key(ch('j'));
     }
-    assert!(screen(&a, 120, 40).contains("Enter opens"));
     a.key(key(KeyCode::Enter));
-    assert!(screen(&a, 120, 40).contains("Old one") && screen(&a, 120, 40).contains("▾ DONE"));
-    assert_eq!(a.order(), vec!["tpin", "tw", "t1", "t2", "told", "§done", "t0", "§archived"]);
+    assert!(screen(&a, 120, 44).contains("Old one") && screen(&a, 120, 44).contains("Settled ⌄"));
+    assert_eq!(a.order()[7..], ["§done", "t0", "§archived"]);
     a.key(key(KeyCode::Enter));
-    assert!(!screen(&a, 120, 40).contains("Old one"));
+    assert!(!screen(&a, 120, 44).contains("Old one"));
+}
+
+/// Home with one of each: a question, an approval, a pull request to merge, one stuck, and what works, waits and finished.
+fn home() -> App {
+    let mut a = app();
+    let mut add = |id: &str, title: &str, state: &str, cwd: &str, age: i64, more: Value| {
+        let mut v = json!({ "id": id, "title": title, "state": state, "agent": "claude", "cwd": cwd, "updated_at": NOW - age * MIN });
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        a.tasks.rows.insert(id.into(), v);
+    };
+    let ask = |id: &str, q: &str, o: &[&str]| json!({ "ext": { "wisp.runtime": { "ask": { "id": id, "question": q, "options": o } } } });
+    add(
+        "q1",
+        "Sign the macOS build",
+        "waiting",
+        "/w/wisp",
+        2,
+        ask("a1", "Can I use your Developer ID key to sign this build?", &["Allow once", "Don't sign"]),
+    );
+    add(
+        "q2",
+        "Migrate the box image",
+        "waiting",
+        "/w/grid",
+        300,
+        ask("a2", "The new image won't start. Pin the old version, or patch it?", &["Pin the old version", "Patch the image"]),
+    );
+    add("q3", "Rate limit /login", "review", "/w/api", 12, json!({ "pr": { "number": 213, "state": "OPEN", "checks": { "pass": 9 } } }));
+    add("w1", "Bump the Android app to SDK 36", "running", "/w/mobile", 4, json!({ "live": "Building the debug app", "created_at": 9 }));
+    add("w1a", "a helper", "running", "/w/mobile", 1, json!({ "parentId": "w1" }));
+    add(
+        "c1",
+        "Ship the parser",
+        "review",
+        "/w/wisp",
+        20,
+        json!({ "pr": { "number": 77, "state": "OPEN", "checks": { "pass": 2, "pending": 3 } } }),
+    );
+    add(
+        "f1",
+        "Why is the list query slow",
+        "review",
+        "/w/wisp",
+        40,
+        json!({ "status": "done", "preview": "A missing index on state: 41 ms is 3 ms." }),
+    );
+    a.go_home();
+    a.listed(&[]);
+    a
+}
+
+/// Home (ADR-0233): what needs you first, answered by number without opening the task; the answer names its question,
+/// the card leaves at once, and a refused answer brings it back.
+#[test]
+fn home_answers_a_question_without_opening_its_task() {
+    let mut a = home();
+    let s = screen(&a, 160, 60);
+    for x in [
+        "Three tasks need you",
+        "2 working, 1 waiting, 2 finished",
+        "Can I use your Developer ID key",
+        " 1 Allow once ",
+        "#213 is ready to merge",
+        "Building the debug app, one helper",
+        "#77 checks are running, 2 of 5 passed",
+        "A missing index on state",
+    ] {
+        assert!(s.contains(x), "{x}:\n{s}");
+    }
+    assert_eq!(a.sel.as_deref(), Some("q1"), "the cursor starts on the first one that needs you");
+    served(&mut a, "q1", None);
+    let row = a.tasks.rows["q1"].clone();
+    let mut fx = a.key(ch('2'));
+    let Some(Effect::Cmd { id, args, then }) = fx.pop() else { panic!("an answer") };
+    assert_eq!((id.as_str(), args), ("runtime.answer", json!({ "id": "q1", "text": "Don't sign", "askId": "a1" })));
+    assert!(screen(&a, 160, 60).contains("Two tasks need you"), "the card is gone at once");
+    a.done(then, Err("the question changed".into()));
+    assert_eq!(a.tasks.rows["q1"], row, "refused: it asks again");
+    // refused because it asks something else by now: the new question stays, not the one from before the key
+    let mut fx = a.key(ch('2'));
+    let Some(Effect::Cmd { then, .. }) = fx.pop() else { panic!("an answer") };
+    let mut newer = row;
+    newer["ext"]["wisp.runtime"]["ask"] = json!({ "id": "a9", "question": "Which key?", "options": ["Mine", "Yours"] });
+    served(&mut a, "q1", Some(newer));
+    a.done(then, Err("the question changed".into()));
+    assert!(screen(&a, 160, 60).contains("Which key?"));
+    // a number past the choices answers nothing
+    assert!(a.key(ch('7')).is_empty() && a.overlay.is_none());
+}
+
+/// On a pull request that's ready, 1 merges it (it asks first) and 2 opens the task.
+#[test]
+fn home_merges_a_ready_pull_request_after_asking() {
+    let mut a = home();
+    a.go_row_for_test("q3");
+    a.key(ch('1'));
+    assert!(
+        matches!(&a.overlay, Some(Overlay::Confirm(q, ..)) if q.starts_with("Merge #213? It goes in as one commit")),
+        "{:?}",
+        a.overlay
+    );
+    let fx = a.key(ch('y'));
+    assert_eq!(
+        fx,
+        vec![Effect::Cmd { id: "ship.merge".into(), args: json!({ "session": "q3", "admin": false }), then: Then::Merged("q3".into()) }]
+    );
+    assert!(screen(&a, 160, 48).contains("Merging") && a.key(ch('1')).is_empty() && a.overlay.is_none(), "one at a time");
+    a.done(Then::Merged("q3".into()), Err("the base branch moved".into()));
+    assert!(screen(&a, 160, 48).contains("Not merged: the base branch moved"));
+    a.key(ch('2'));
+    assert_eq!((a.screen.as_deref(), a.focus), (None, Zone::Task));
+}
+
+/// Home's keys: j k go over every part it lists, Enter opens the task, Esc goes to the sidebar, `g o` comes back; a new
+/// task started from it goes back to it on Esc.
+#[test]
+fn home_moves_opens_and_comes_back() {
+    let mut a = home();
+    let mut seen = vec![a.sel.clone().unwrap()];
+    for _ in 0..12 {
+        a.key(ch('j'));
+        seen.push(a.sel.clone().unwrap());
+    }
+    seen.dedup();
+    assert_eq!(seen, ["q1", "q2", "q3", "w1", "t2", "c1", "t1", "f1"], "needs you, working, waiting, finished, and it stops at the end");
+    a.key(ch('n'));
+    assert!(a.new_task && screen(&a, 160, 48).contains("Auto: wisp picks the agent"));
+    a.key(key(KeyCode::Esc));
+    assert!(!a.new_task && screen(&a, 160, 48).contains("tasks need you"), "back on Home");
+    a.key(key(KeyCode::Enter));
+    assert_eq!((a.screen.as_deref(), a.focus, a.sel.as_deref()), (None, Zone::Task, Some("f1")));
+    a.key(ch('g'));
+    a.key(ch('o'));
+    assert_eq!((a.screen.as_deref(), a.sel.as_deref()), (Some("home"), Some("f1")), "the cursor stays on it");
+    a.key(key(KeyCode::Esc));
+    assert_eq!((a.screen.as_deref(), a.focus), (None, Zone::List));
+}
+
+/// `L` saves a finished task for later and brings it back, as the app does; a working one says why it can't, and a
+/// refusal puts the row back.
+#[test]
+fn l_saves_for_later_and_back() {
+    let mut a = app();
+    a.listed(&[]);
+    served(&mut a, "t1", None);
+    let before = a.tasks.rows["t1"].clone();
+    let mut fx = a.key(ch('L'));
+    let Some(Effect::Cmd { id, args, then }) = fx.pop() else { panic!("a command") };
+    assert_eq!((id.as_str(), args), ("runtime.forLater", json!({ "id": "t1", "forLater": true })));
+    assert_eq!(a.order(), ["t2", "t1", "§done", "§archived"], "under For later, after the projects");
+    a.done(then, Err("offline".into()));
+    assert_eq!(a.tasks.rows["t1"], before);
+    a.key(ch('L'));
+    let fx = a.key(ch('L'));
+    assert!(matches!(&fx[0], Effect::Cmd { args, .. } if args["forLater"] == false), "{fx:?}");
+    a.go_row_for_test("t2");
+    assert!(a.key(ch('L')).is_empty(), "it works");
+}
+
+/// The sidebar's places take a click, and one on a task leaves the page that shows.
+#[test]
+fn the_sidebars_places_take_a_click() {
+    let mut a = home();
+    click(&mut a, "§nav:crew");
+    assert_eq!(a.screen.as_deref(), Some("crew"));
+    click(&mut a, "§nav:new");
+    assert!(a.new_task && a.focus == Zone::Composer);
+    click(&mut a, "§nav:home");
+    assert!(!a.new_task && a.screen.as_deref() == Some("home"));
+    click(&mut a, "q2");
+    assert_eq!((a.screen.as_deref(), a.sel.as_deref(), a.focus), (None, Some("q2"), Zone::List));
+    click(&mut a, "§nav:search");
+    assert!(matches!(a.overlay, Some(Overlay::Palette(..))));
 }
 
 fn palette_query(a: &mut App, q: &str) {
@@ -1745,7 +1948,7 @@ fn a_sandbox_machine_says_sandbox_and_where_not_its_tasks_title() {
     assert!(screen(&a, 120, 40).contains("All projects · Sandbox · sbx"), "{}", screen(&a, 120, 40));
     let mut o = opened();
     o.machine = Some(("384139".into(), "Sandbox · sbx".into()));
-    assert!(screen(&o, 160, 40).contains("· on Sandbox · sbx"), "the open task's bar says where it runs");
+    assert!(screen(&o, 160, 40).contains("   Sandbox · sbx"), "the open task's bar says where it runs");
 }
 
 /// `/sandbox` alone in New task's box opens Go to on where a sandbox runs (ADR-0192, the app's Run on): the grid and
@@ -1812,8 +2015,11 @@ fn all_computers_shows_every_linked_machine_and_routes_to_each() {
     assert!(!a.tasks.rows.contains_key("b2") && a.tasks.rows.contains_key("h2"), "box's snapshot replaced box's rows alone");
     assert_eq!((a.machine_of("b1").as_deref(), a.machine_of("h1")), (Some("m-box"), None), "where a command on each goes");
     let s = screen(&a, 120, 40);
-    assert!(s.contains("All projects · All computers") && s.contains("box · claude"), "box's row says box first: {s}");
-    assert!(!s.contains("· claude · box"), "{s}");
+    assert!(
+        s.contains("All projects · All computers") && s.lines().any(|l| l.contains("On box") && l.contains("  box")),
+        "box's row says box: {s}"
+    );
+    assert!(!s.lines().any(|l| l.contains("Here") && l.contains("  box")), "{s}");
     assert_eq!(a.launch_cwd(), "/w/api", "a new task starts here");
     // a machine linked since: followed too
     let fx = a.done(
@@ -1971,7 +2177,7 @@ fn a_run_of_the_agents_check_ins_is_one_heading_and_a_line_each() {
     assert_eq!(text.matches("Waiting on CI on #1502 · 2 check-ins").count(), 1, "one heading for the run, what it waits on:\n{text}");
     assert!(text.contains("Check CI on #1502  · 2 of 3 green") && text.contains("Check CI again  · Merged #1502"), "a line each:\n{text}");
     assert!(!text.contains("EARLIER ANSWER") && text.contains("LAST ANSWER"), "the earlier answer folds, the last shows:\n{text}");
-    assert!(text.contains("› Ship it"), "one the user scheduled stays their prompt, without the note:\n{text}");
+    assert!(text.contains("  Ship it"), "one the user scheduled stays their prompt, without the note:\n{text}");
 }
 
 /// Settings → Chat → Feed: Detailed draws every call on its own row and folds nothing; Quiet (the default) folds a
@@ -2067,4 +2273,277 @@ fn edit_figures_come_from_the_turns_recorded_changes_under_relative_paths() {
     assert!(!s.contains("/private"), "{s}");
     let (file, rows) = draw::changes(a.open.as_ref().unwrap()).remove(0);
     assert_eq!((file.as_str(), wisp_tui_api::diff::counts(&rows)), (f, (1, 0)));
+}
+
+/// Row `id` as the server sends it: `v`, or as the fixture has it.
+fn served(a: &mut App, id: &str, v: Option<Value>) {
+    use wisp_protocol::{Change, EntityOp, Topic};
+    let v = v.unwrap_or_else(|| a.tasks.rows[id].clone());
+    a.tasks.fold(None, vec![EntityOp { topic: Topic::list(), e: "session".into(), id: id.into(), change: Change::Upsert { v } }]);
+}
+
+fn click(a: &mut App, to: &str) -> Vec<Effect> {
+    drawn(a, 160, 48);
+    let row = *a.hit.rows.iter().find(|(_, x)| *x == to).unwrap().0;
+    a.mouse(MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: 5, row, modifiers: KeyModifiers::NONE })
+}
+
+fn wheel(a: &mut App, w: u16, h: u16) {
+    drawn(a, w, h);
+    let at = a.hit.task;
+    a.mouse(MouseEvent { kind: MouseEventKind::ScrollDown, column: at.x + 2, row: at.y + 2, modifiers: KeyModifiers::NONE });
+}
+
+/// Home's box starts a task, however the text got in it: the cursor is only on a card, and a paste, a click or a pick
+/// from Ctrl-K never writes to that card's task.
+#[test]
+fn what_is_written_on_home_never_goes_to_the_card_under_the_cursor() {
+    let to = |a: &mut App| match a.key(key(KeyCode::Enter)).pop() {
+        Some(Effect::Send { task, text, .. }) => (task, text),
+        x => panic!("sent nothing: {x:?}"),
+    };
+    let mut a = home();
+    a.paste("look at the cart");
+    assert_eq!(to(&mut a), (None, "look at the cart".to_owned()));
+    // typed on New task, then Search clicked and left: still a new task
+    let mut a = home();
+    a.key(ch('n'));
+    "fix it".chars().for_each(|c| drop(a.key(ch(c))));
+    click(&mut a, "§nav:search");
+    a.key(key(KeyCode::Esc));
+    assert_eq!(to(&mut a), (None, "fix it".to_owned()));
+}
+
+/// New task over Home hides its cards: Tab leaves for the sidebar and the wheel does nothing, so no key answers, settles
+/// or moves what isn't on the screen; and what was typed is New task's own draft.
+#[test]
+fn new_task_over_home_keeps_the_hidden_cards_and_its_draft() {
+    let mut a = home();
+    a.key(ch('n'));
+    "half a thought".chars().for_each(|c| drop(a.key(ch(c))));
+    wheel(&mut a, 160, 48);
+    assert_eq!((a.sel.as_deref(), a.composer.text().as_str()), (Some("q1"), "half a thought"));
+    a.key(key(KeyCode::Tab));
+    assert_eq!((a.new_task, a.screen.as_deref(), a.focus), (false, None, Zone::List));
+    assert!(a.key(ch('1')).is_empty(), "the hidden question isn't answered");
+    assert_eq!(a.composer.text(), "", "the open task's box is its own");
+    a.key(ch('n'));
+    assert_eq!(a.composer.text(), "half a thought", "and New task's comes back");
+    // a view opened from it is drawn, not New task
+    a.open_view("crew");
+    a.key(ch('j'));
+    assert!(!a.new_task && !screen(&a, 160, 48).contains("Auto: wisp picks the agent"));
+}
+
+/// A draft left for another task comes back whole: its long paste and its images too.
+#[test]
+fn a_draft_comes_back_with_its_paste_and_images() {
+    let mut a = home();
+    a.key(ch('n'));
+    let long = vec!["line"; 40].join("\n");
+    a.paste(&long);
+    a.composer.attachments.push("/tmp/a.png".into());
+    a.key(key(KeyCode::Tab));
+    a.key(ch('n'));
+    assert_eq!((a.composer.expanded(), a.composer.attachments.len()), (long, 1));
+}
+
+/// `ship.merge` merges every open pull request of the task: the question names them all, and one that isn't ready
+/// holds back the rest.
+#[test]
+fn home_names_every_pull_request_it_would_merge() {
+    let mut a = home();
+    let pr = |n: i64, fail: i64| json!({ "number": n, "state": "OPEN", "url": format!("u{n}"), "checks": { "pass": 1, "fail": fail } });
+    let set = |a: &mut App, own: Value, other: Value| {
+        let r = a.tasks.rows.get_mut("q3").unwrap().as_object_mut().unwrap();
+        r.insert("pr".into(), own);
+        r.insert("prs".into(), json!([{ "repo": "o/docs", "pr": other }]));
+    };
+    set(&mut a, pr(213, 0), pr(8, 0));
+    a.go_row_for_test("q3");
+    a.key(ch('1'));
+    assert!(matches!(&a.overlay, Some(Overlay::Confirm(q, ..)) if q.starts_with("Merge #213 and #8?")), "{:?}", a.overlay);
+    a.key(key(KeyCode::Esc));
+    // the task's other repos' too, which the list calls `also`
+    let r = a.tasks.rows.get_mut("q3").unwrap().as_object_mut().unwrap();
+    r.remove("prs");
+    r.insert("also".into(), json!([{ "project": "web", "branch": "b", "pr": pr(9, 0) }]));
+    a.key(ch('1'));
+    assert!(matches!(&a.overlay, Some(Overlay::Confirm(q, ..)) if q.starts_with("Merge #213 and #9?")), "{:?}", a.overlay);
+    a.key(key(KeyCode::Esc));
+    a.tasks.rows.get_mut("q3").unwrap().as_object_mut().unwrap().remove("also");
+    set(&mut a, pr(213, 0), pr(8, 1));
+    assert!(a.key(ch('1')).is_empty() && a.overlay.is_none(), "#8 fails, so nothing is offered");
+}
+
+/// Shift-Tab on Home changes the mode the box there shows, never the next reply to the card under the cursor.
+#[test]
+fn shift_tab_on_home_is_the_new_tasks_mode() {
+    let mut a = home();
+    let was = a.launch_mode;
+    a.key(key(KeyCode::BackTab));
+    assert_ne!(a.launch_mode, was);
+    assert!(!a.mode_touched);
+}
+
+/// Helpers and a worn thread both show on a task with no goal and no pull request (the first one was cut as a gap).
+#[test]
+fn the_line_over_the_box_keeps_its_first_part() {
+    use wisp_protocol::{Change, EntityOp, Topic};
+    let mut a = home();
+    a.go_row_for_test("w1");
+    (a.screen, a.focus) = (None, Zone::Task);
+    assert!(screen(&a, 160, 48).contains("1 helper"));
+    let v = json!({ "id": "w1", "body": { "task": "w1", "level": "worn", "share": 0.85, "compactions": 3, "turns": 12, "reverted": 0, "reasons": [] } });
+    let topic = Topic::parse("session:w1").unwrap();
+    a.open.as_mut().unwrap().ops(vec![EntityOp { topic, e: "threads_health".into(), id: "w1".into(), change: Change::Upsert { v } }]);
+    let s = screen(&a, 160, 48);
+    assert!(s.contains("1 helper") && s.contains("Worn · context 85% full"), "{s}");
+}
+
+/// With 16 colours the picked row has no surface of its own, so it has a mark.
+#[test]
+fn sixteen_colours_mark_the_picked_row() {
+    let mut a = home();
+    assert!(!screen(&a, 160, 48).contains('▌'));
+    a.th = Theme::DARK.basic();
+    assert!(screen(&a, 160, 48).contains("▌ Can I use your Developer ID key"));
+    a.key(key(KeyCode::Esc));
+    assert!(screen(&a, 160, 48).contains('▌'), "in the sidebar too");
+}
+
+/// A CJK letter takes two columns: what comes after it stays in its column, and nothing runs past the edge.
+#[test]
+fn wide_letters_keep_the_columns() {
+    assert_eq!(draw::cut("漢字漢字", 5), "漢字…");
+    let l = ratatui::text::Line::from("漢字漢字漢字");
+    assert!(draw::wrap(l, 5).iter().all(|l| l.width() <= 5));
+    assert_eq!(draw::wrap(ratatui::text::Line::from("漢字"), 1).len(), 2, "one a line where none fits");
+}
+
+/// While a task runs, a frame is drawn when its spinner turns, and not on the ones between: the picture is the same.
+#[test]
+fn a_running_task_draws_only_when_its_spinner_turns() {
+    let mut a = home();
+    let drawn = (0..60).filter(|_| super::ticked(&mut a)).count();
+    assert_eq!(drawn, 10);
+}
+
+/// A task sent from New task, and what's written while it has no id yet: `local`, then the answer.
+fn starting(a: &mut App) -> String {
+    a.key(ch('n'));
+    let fx = typed(a, "write docs");
+    let Some(Effect::Send { local, .. }) = fx.into_iter().next() else { panic!("not sent") };
+    local
+}
+
+/// What's written for a task that is still starting is that task's once it has its id, and goes back to New task under
+/// the prompt when it doesn't start; it can't be sent to a task that isn't there yet.
+#[test]
+fn a_reply_to_a_starting_task_is_never_lost() {
+    let mut a = home();
+    let local = starting(&mut a);
+    a.key(ch('i'));
+    assert!(typed(&mut a, "and tests").is_empty(), "no id to send it to");
+    a.done(Then::Created(local, "write docs".into(), Vec::new()), Ok(json!({ "id": "n1", "title": "write docs" })));
+    assert_eq!((a.sel.as_deref(), a.composer.text().as_str(), a.focus), (Some("n1"), "and tests", Zone::Composer));
+    let mut a = home();
+    let local = starting(&mut a);
+    a.key(ch('i'));
+    typed(&mut a, "and tests");
+    a.done(Then::Created(local, "write docs".into(), Vec::new()), Err("no".into()));
+    assert_eq!((a.new_task, a.composer.text().as_str()), (true, "write docs\nand tests"));
+}
+
+/// Another task's answer never moves you, or what you're writing, off the one you're on.
+#[test]
+fn a_task_that_starts_or_fails_leaves_your_reply_where_it_is() {
+    for ok in [true, false] {
+        let mut a = home();
+        let local = starting(&mut a);
+        a.go_row_for_test("f1");
+        a.key(ch('i'));
+        "half".chars().for_each(|c| drop(a.key(ch(c))));
+        let got = if ok { Ok(json!({ "id": "n1", "title": "write docs" })) } else { Err("no".to_owned()) };
+        a.done(Then::Created(local, "write docs".into(), vec!["/tmp/a.png".into()]), got);
+        assert_eq!((a.sel.as_deref(), a.composer.text().as_str(), a.new_task), (Some("f1"), "half", false));
+        if !ok {
+            a.key(key(KeyCode::Esc));
+            a.key(key(KeyCode::Esc));
+            a.key(ch('n'));
+            assert_eq!((a.composer.text().as_str(), a.composer.attachments.len()), ("write docs", 1), "in New task, whole");
+        }
+    }
+}
+
+/// A refused reply goes back to its own task's box, not to the one that's open now.
+#[test]
+fn a_refused_reply_goes_back_to_its_task() {
+    let mut a = home();
+    a.go_row_for_test("f1");
+    a.key(key(KeyCode::Enter));
+    a.key(ch('i'));
+    let Some(Effect::Send { local, .. }) = typed(&mut a, "and tests").into_iter().next() else { panic!("not sent") };
+    a.key(key(KeyCode::Esc));
+    a.key(ch('g'));
+    a.key(ch('o'));
+    a.key(ch('n'));
+    a.done(Then::Sent(local), Err("the task is gone".into()));
+    assert_eq!(a.composer.text(), "", "New task's box isn't where it goes");
+    a.key(key(KeyCode::Esc));
+    a.key(key(KeyCode::Enter));
+    assert_eq!((a.sel.as_deref(), a.composer.text().as_str()), (Some("f1"), "and tests"));
+}
+
+/// The task you're writing to goes (deleted elsewhere): the box doesn't turn into the next task's under your fingers.
+#[test]
+fn a_task_deleted_under_your_reply_keeps_the_text() {
+    let mut a = home();
+    a.go_row_for_test("f1");
+    a.key(key(KeyCode::Enter));
+    a.key(ch('i'));
+    "half".chars().for_each(|c| drop(a.key(ch(c))));
+    a.tasks.rows.remove("f1");
+    a.listed(&[]);
+    assert_eq!(a.key(ch('y')), Vec::new());
+    assert_eq!((a.new_task, a.focus, a.composer.text().as_str()), (true, Zone::Composer, "halfy"), "a letter, not Allow");
+}
+
+/// A reply refused because its task went is in New task, the one box left for it; and a reply on its way shows on its
+/// own task alone.
+#[test]
+fn a_reply_refused_after_its_task_went_is_in_new_task() {
+    let mut a = home();
+    a.go_row_for_test("f1");
+    a.key(key(KeyCode::Enter));
+    a.key(ch('i'));
+    let Some(Effect::Send { local, .. }) = typed(&mut a, "and tests").into_iter().next() else { panic!("not sent") };
+    assert!(screen(&a, 160, 48).contains("sending  and tests"));
+    a.key(key(KeyCode::Esc));
+    a.go_row_for_test("q1");
+    assert!(!screen(&a, 160, 48).contains("sending  and tests"));
+    a.tasks.rows.remove("f1");
+    a.done(Then::Sent(local), Err("the task is gone".into()));
+    a.key(key(KeyCode::Esc));
+    a.key(ch('n'));
+    assert_eq!(a.composer.text(), "and tests");
+}
+
+/// Two drafts made one keep each its images: the second's are renumbered after the first's.
+#[test]
+fn joined_drafts_keep_their_images() {
+    let (text, images) =
+        super::composer::joined(("a [image 1]", vec!["x".into()]), ("b [image 1] [image 2]", vec!["y".into(), "z".into()]));
+    assert_eq!((text.as_str(), images.len()), ("a [image 1]\nb [image 2] [image 3]", 3));
+}
+
+/// The question before a merge shows whole, on a wide terminal and a narrow one.
+#[test]
+fn a_long_question_before_an_action_shows_whole() {
+    let mut a = home();
+    a.overlay = Some(Overlay::Confirm(format!("Merge #1366? {}", "word ".repeat(16).trim()), "ship.merge".into(), json!({})));
+    for w in [160, 44] {
+        let s = screen(&a, w, 40);
+        assert!(s.matches("word").count() == 16 && s.contains("any key no"), "{s}");
+    }
 }

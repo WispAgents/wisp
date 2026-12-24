@@ -398,7 +398,7 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
       Tests: runtime host `report_back.rs` (crew here, machine, sandbox, stop, restart, a later turn there), runtime-core `owed.rs`, crates/wisp
       `serve_delegate_machine.rs` `a_lead_whose_delegate_elsewhere_outlasts_its_turn_hears_its_report_and_gets_its_changes`
 - [x] Later foot sits inside the reply box over its text, as v1 .c-queued (r261: kit `ReplyBox` `top` → `[data-kit='c-top']` `data-part=composer.top`, new additive input `shell.task:composer-top`; `wisp.later.foot` moved there; same box geometry as v1 at 1280/390, light/dark, 1 and 4 follow-ups, `target/r261/`)
-- [ ] **TUI** (ADR-0024, `docs/v2-tui-design.md`): first slice done (list, answer, composer). Left: `--on <machine>`,
+- [ ] **TUI** (ADR-0024, `docs/v2-tui-design.md`): first slice done (list, answer, composer); the app's look and Home (ADR-0233). Left: `--on <machine>`,
       For later and Repo tab, blame gutter, hunk jumps, terminal images, the real-terminal pass.
 
 - [x] **v1 sync #799-#801** (phone fixes in v1: subagent time inside the lead card, a pasted task ID becomes a chip, a tests card's long command wraps): check v2 has each, port what's missing (r295: #799 and #801 already held in v2, guarded by css-rules tests; #800 ported: a clipboard insert with no paste event becomes the task's mention)

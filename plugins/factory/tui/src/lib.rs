@@ -50,7 +50,7 @@ impl TuiInput for FactoryLine {
             "done" => th.good,
             "failed" => th.bad,
             "waiting" | "stopped" => th.warn,
-            _ => th.accent_ink,
+            _ => th.info,
         };
         Some(Span::styled(line(run)?, Style::default().fg(tone).add_modifier(Modifier::BOLD)))
     }

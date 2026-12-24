@@ -134,8 +134,8 @@ impl Cx<'_> {
     fn mark(&self, m: Mark) -> (String, Style) {
         let (th, gl) = (&self.app.th, &self.gl);
         match m {
-            Mark::Running => (gl.spin(self.app.tick).to_owned(), Style::default().fg(th.accent)),
-            Mark::Done => (gl.ok().to_owned(), Style::default().fg(th.good)),
+            Mark::Running => (gl.spin(self.app.tick).to_owned(), Style::default().fg(th.info)),
+            Mark::Done => (gl.ok().to_owned(), th.faint()),
             Mark::Failed => (gl.no().to_owned(), Style::default().fg(th.bad)),
             Mark::Interrupted => (gl.pick("○", "o").to_owned(), th.dim()),
             Mark::Thinking => (gl.pick("✻", "*").to_owned(), th.dim()),
@@ -172,7 +172,7 @@ impl Cx<'_> {
         if opens && k.is_some_and(|k| !self.open(k)) {
             spans.push(Span::styled(format!("  {}", self.gl.more()), th.dim()));
         }
-        if at { band(spans, self.w, th.bg2) } else { Line::from(spans) }
+        if at { band(spans, self.w, th.sel) } else { Line::from(spans) }
     }
 
     /// `+a −d` after a line, when there's something to say.
