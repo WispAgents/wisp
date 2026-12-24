@@ -203,7 +203,11 @@ impl App {
             return crate::member::all(t, "tags").iter().filter_map(Value::as_str).any(|x| x.to_lowercase().starts_with(tag));
         }
         let within = |x: &str| x.to_lowercase().contains(w);
-        within(s(t, "title")) || w.len() > 2 && (within(&self.project(t)) || crate::ui::home::failure(self, t).is_some_and(|x| within(&x)))
+        // the whole name of an agent: every task it did
+        let by = || s(t, "agent") == w || self.named(s(t, "agent"), "").0.to_lowercase() == w;
+        within(s(t, "title"))
+            || by()
+            || w.len() > 2 && (within(&self.project(t)) || crate::ui::home::failure(self, t).is_some_and(|x| within(&x)))
     }
 
     /// The tasks that fit: the one called that, then those that start with it, a task before its helpers, the last touched
@@ -486,6 +490,24 @@ mod tests {
         a.look_up();
         assert!(a.find.as_ref().unwrap().hits.iter().any(|h| matches!(h.to, To::Page(Page::Settings(_)))));
         assert!(has(&[], "anything"));
+        // the whole name of an agent finds what it did
+        a.hear(vec![News::Snapshot(
+            "list".into(),
+            vec![Row {
+                e: "session".into(),
+                id: "c".into(),
+                v: json!({ "id": "c", "title": "Tidy", "agent": "codex", "state": "review" }),
+            }],
+        )]);
+        for (q, there) in [("codex", true), ("code", false)] {
+            a.find.as_mut().unwrap().q = rune::TextEdit::new(q);
+            a.look_up();
+            assert_eq!(a.find.as_ref().unwrap().hits.iter().any(|h| h.to == To::Page(Page::Task("c".into()))), there, "{q}");
+        }
+        a.hear(vec![News::Snapshot(
+            "list".into(),
+            vec![row("t", "Fix the flaky sync test", "done"), row("u", "Write the guide", "review")],
+        )]);
         assert!(scattered("flsy", "Fix the flaky sync test") && !scattered("zq", "Fix the flaky sync test"));
         // the open task's own, and only what it can do now
         a.page = Page::Task("u".into());

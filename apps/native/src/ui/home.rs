@@ -222,7 +222,7 @@ fn over(app: &App, name: &'static str, list: &[(&String, &Value)], l: &Look) -> 
         );
     }
     let all = quiet(&format!("settle-all-{name}"), "Settle all", l).on_press(move |s: &mut App| s.settle_all(&ids));
-    sec.child(row().key("all").absolute(0.0, 0.0).w_full().justify_end().child(all))
+    sec.child(row().key("all").absolute(0.0, 0.0).w_full().h(32.0).center_y().justify_end().child(all))
 }
 
 fn quiet(key: &str, name: &str, l: &Look) -> El {
@@ -230,6 +230,7 @@ fn quiet(key: &str, name: &str, l: &Look) -> El {
         .key(key.to_owned())
         .role("button")
         .focusable(true)
+        .min_h(l.tall(28.0))
         .py(if l.finger { 12.0 } else { 4.0 })
         .my(if l.finger { -12.0 } else { -4.0 })
         .font(theme::small_b())
@@ -419,6 +420,9 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
         let seen = row().h(28.0).center_y().gap(12.0).child(who(app, id, t, l)).child(time);
         if s(t, "state") == "running" {
             seen
+        } else if l.finger {
+            // nothing hovers under a finger: the two stand beside the time, each with room for one
+            row().shrink_by(0.0).gap(12.0).center_y().child(seen).child(quick(id, l))
         } else {
             el().shrink_by(0.0).min_w(QUICK).child(seen.w_full().justify_end().group_opacity(1.0, 0.0)).child(quick(id, l))
         }
@@ -461,12 +465,9 @@ fn quick(id: &str, l: &Look) -> El {
             .hover_fill(l.t.hov)
             .child(ic(i, 16.0, l.t.mut_))
     };
-    row()
-        .key("quick")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .justify_end()
-        .group_opacity(l.kept(), 1.0)
+    let place = row().key("quick");
+    let place = if l.finger { place } else { place.absolute(0.0, 0.0).w_full().justify_end().group_opacity(0.0, 1.0) };
+    place
         .child(one(format!("later-{id}"), &icons::LATER, "For later").on_press(move |s: &mut App| s.back = Some(a.clone())))
         .child(one(format!("settle-{id}"), &icons::SETTLED, "Settle").on_press(move |s: &mut App| s.settle(&b)))
 }
@@ -629,7 +630,7 @@ pub fn way_on(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
         vec![b("on", "Carry on", true).on_press(move |s: &mut App| s.carry_on(&me))]
     } else if s(t, "halt") == "signedOut" {
         let agent = s(t, "agent").to_owned();
-        vec![b("in", "Sign in", true).on_press(move |s: &mut App| s.sign_in(&agent, ""))]
+        vec![b("in", "Sign in", true).on_press(move |s: &mut App| s.sign_in_again(&me, &agent))]
     } else if matches!(s(t, "halt"), "limit" | "refused") {
         return None;
     } else {

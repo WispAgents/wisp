@@ -1,48 +1,48 @@
- wisp                     3 tasks │ Add dark mode   running                                            │ Changes                                p next  d close
- All projects · this computer     │ api · wisp/dark · codex gpt-5  ○ goal: judging · round 1           │ ──────────────────────────────────────────────────────
-                                  │ ────────────────────────────────────────────────────────────────── │
- NEEDS YOU  1                     │                                                                    │ src/auth.ts  +1 −1
- Fix the login                12m │                                                                    │   import { session } from './session';
- ● claude · api                   │  › Make sessions last longer                                       │ − export const ttl = 60;
-                                  │                                                                    │ + export const ttl = 3600;
- WORKING  1                       │                                                                    │   export function login() {}
-▌Add dark mode                 2m │   ✓ Edited 1 file  ⋯                                               │
-▌⠋ codex · web                    │                                                                    │
-                                  │ ▌ ✓ Sessions last an hour                                          │
- ▸ DONE  1                        │ ▌ ttl 60 → 3600                                                    │
-                                  │                                                                    │
- ▸ ARCHIVED  1                    │ The session cookie now lives for an hour instead of a minute, and  │
-                                  │ the refresh path reads the same constant, so the two can't drift   │
-                                  │ again.                                                             │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │  › Add dark mode                                                   │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │   ✓ Read 1 file  ⋯                                                 │
-                                  │ Reading the theme tokens first.                                    │
-                                  │   ⠋ Working · 1 action                                             │
-                                  │                                                                    │
-                                  │ ◆ Use the system theme by default?                                 │
-                                  │   1 Yes                                                            │
-                                  │   2 No, dark                                                       │
-                                  │   1-9 choose   i write an answer                                   │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │                                                                    │
-                                  │  1 queued  then add a toggle                                       │
-                                  │  Alt-↑↓ reorder  Ctrl-S send the first now                         │
-                                  │ ╭ Follow-up · queued while it runs ──────────────────────────────╮ │
-                                  │ │ i write  ? keys                                                │ │
-                                  │ ╰────────────────────────────────────────────────────────────────╯ │
-  auto   codex · gpt-5                                                                                                           ● live   ? keys  ^K go  q quit
+
+  New task                       n    Add dark mode   api / wisp/dark                 Working   s Stop   Changes                               p next   d close
+  Search                        ^K
+  Home                          go                                       ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄   src/auth.ts  +1 −1
+  Crew                          gc                                         Make sessions last longer       import { session } from './session';
+  Automations                   ga                                       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   − export const ttl = 60;
+  My Stuff                      gs                                                                       + export const ttl = 3600;
+                                        ✓ Edited 1 file  ⋯                                                 export function login() {}
+  api
+  ✓ Fix the login              12m    ▌ ✓ Sessions last an hour
+                                      ▌ ttl 60 → 3600
+  web
+  ⠋ Add dark mode               2m    The session cookie now lives for an hour instead of a minute,
+                                      and the refresh path reads the same constant, so the two can't
+                                      drift again.
+
+                                                                                     ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+                                                                                       Add dark mode
+                                                                                     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+                                        ✓ Read 1 file  ⋯
+                                      Reading the theme tokens first.
+                                        ⠋ Working · 1 action
+
+                                      ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+                                        Use the system theme by default?
+
+                                        1  Yes
+                                        2  No, dark
+
+                                        1-9 choose   i write an answer
+                                      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+
+
+
+
+                                        1 queued  then add a toggle
+                                        Alt-↑↓ reorder   Ctrl-S send the first now
+                                        ○ goal: judging · round 1
+                                      ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+                                        Add something for when it finishes this
+
+  Settled ›                      1      codex gpt-5   This computer   Full auto              i write
+  Archived ›                     1    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                        j k move   ↵ open   n new   / find   go home   ? keys

@@ -434,7 +434,7 @@ pub fn notes(app: &App, l: &Look) -> Vec<El> {
                 .pr(4.0)
                 .gap(8.0)
                 .center_y()
-                .child(number(n, l))
+                .child(number(n))
                 .child(text(p.name()).font(theme::row_b()).color(l.t.ink).max_w(180.0).truncate())
                 .child(text(p.words.clone()).font(theme::row()).color(l.t.mut_).truncate().grow(1.0).min_w(0.0))
                 .child(
@@ -448,8 +448,9 @@ pub fn notes(app: &App, l: &Look) -> Vec<El> {
 }
 
 #[must_use]
-pub fn number(n: u64, l: &Look) -> El {
-    let blue = rune::hex("#2f5bea").unwrap_or(l.t.run);
+pub fn number(n: u64) -> El {
+    // the page is drawn as it is by day: so is what points at it
+    let blue = theme::Theme::of(false).run;
     el().size(18.0, 18.0).radius(9.0).center().fill(blue).child(text(n.to_string()).font(theme::small_b()).color(rune::Color::WHITE))
 }
 

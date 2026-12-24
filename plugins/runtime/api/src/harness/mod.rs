@@ -169,6 +169,13 @@ pub trait Harness: Send + Sync + 'static {
         Box::pin(async { None })
     }
 
+    /// Just before a run's [`Harness::launch`]: looks again at what the launch depends on, for a CLI that another program
+    /// can swap after the last detect. Its probes are the detect's (kept while the program's file is the same one), so
+    /// it costs nothing on most runs. Additive (2026-12-24).
+    fn before_launch<'a>(&'a self, _sys: &'a dyn HarnessSys, _run: &'a HarnessRun) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
     /// What to spawn for this run. Refuse (`invalid`) a run it can't do (a fork without `info().fork`).
     fn launch(&self, run: &HarnessRun) -> Result<Launch>;
 
@@ -277,6 +284,11 @@ pub trait Harness: Send + Sync + 'static {
     /// From what `login().status` printed: Some(true|false), or None when the answer isn't one we know.
     fn signed_in(&self, _out: &str, _code: Option<i32>) -> Option<bool> {
         None
+    }
+    /// Runs work without this CLI's own login, as its settings say (codex on another provider): it is never shown signed
+    /// out. Additive (2026-12-24).
+    fn login_optional<'a>(&'a self, _sys: &'a dyn HarnessSys) -> BoxFuture<'a, bool> {
+        Box::pin(async { false })
     }
     /// What a run says when it is signed out (from real runs on an empty HOME).
     fn auth_failed(&self, _text: &str) -> bool {

@@ -275,6 +275,9 @@ pub fn put(at: &mut Value, path: &str, v: Value) {
     }
 }
 
+/// The wisp's agents, as it last found them.
+pub const HARNESSES: &str = "plugin:wisp.runtime:harnesses";
+
 impl App {
     /// Asks for something a page shows. What it was stays until the answer is in.
     pub fn read(&mut self, key: &str, cmd: &str, args: Value) {
@@ -306,10 +309,10 @@ impl App {
     }
 
     pub fn unfollow(&mut self) {
-        // the sandboxes that start are in the list on every page
+        // the sandboxes that start are in the list on every page, and any page's box says when its agent is signed out
         let (stay, go) = std::mem::take(&mut self.follows)
             .into_iter()
-            .partition(|f: &(String, String)| matches!(f.1.as_str(), "launches" | "computers" | "ratings" | "update" | "pairs"));
+            .partition(|f: &(String, String)| matches!(f.1.as_str(), "launches" | "computers" | "ratings" | "update" | "pairs" | "agents"));
         self.follows = stay;
         let mut topics: Vec<String> = go.into_iter().map(|f| f.0).filter(|t| !self.follows.iter().any(|f| f.0 == *t)).collect();
         topics.sort();
@@ -351,6 +354,10 @@ impl App {
     pub fn moved(&mut self, topics: &[String]) {
         if topics.iter().any(|t| t == "machines") {
             self.link.cmd("machines.list", json!({}), For::Machines);
+        }
+        // one signed in or out somewhere else, came or went: the box and the picker follow
+        if topics.iter().any(|t| t == HARNESSES) {
+            self.link.cmd("runtime.agents", json!({}), For::Agents);
         }
         let mut keys: Vec<String> = self.follows.iter().filter(|f| topics.contains(&f.0)).map(|f| f.1.clone()).collect();
         keys.sort();

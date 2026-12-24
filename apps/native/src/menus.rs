@@ -30,9 +30,27 @@ fn item(id: impl Into<String>, name: impl Into<String>) -> PopupItem {
 /// An item with the key that does the same without the menu.
 fn keyed(id: &str, name: &str, key: &str) -> PopupItem {
     let i = item(id, name);
+    // a browser's menu is drawn by the toolkit, which writes anything but a lone letter out: "super+f"
+    if !tells(cfg!(target_arch = "wasm32"), key) {
+        return i;
+    }
     match key.parse() {
         Ok(k) => i.key_equivalent(k),
         Err(_) => i,
+    }
+}
+
+/// Whether a menu can show this key as people read it.
+fn tells(web: bool, key: &str) -> bool {
+    !web || key.chars().count() == 1
+}
+
+/// Whether a task's answers end with a report: its own word first, then what Settings says.
+fn reports(t: &Value, chat: bool) -> bool {
+    match t.pointer("/ext/wisp.view").and_then(Value::as_str) {
+        Some("ledger") => true,
+        Some("chat") => false,
+        _ => !chat,
     }
 }
 
@@ -107,12 +125,18 @@ impl App {
             .item(item("notes", "Notes"))
     }
 
-    /// Everything one task can do, in the same order wherever it's asked for.
     /// The buttons plugins put on a task, where its header has no room for them.
     fn crowded_out(&self, open: bool) -> Vec<&Value> {
         if open { self.pieces_in("shell.toolbar").skip(self.change.fits.get()).collect() } else { Vec::new() }
     }
 
+    /// Whether its answers end with a report, to turn round.
+    fn ending(&self, t: &Value) -> PopupItem {
+        let ends = reports(t, !self.conf_is("settings.transcript", "off"));
+        item("report", if ends { "Answer as in a chat" } else { "End answers with a report" })
+    }
+
+    /// Everything one task can do, in the same order wherever it's asked for.
     pub fn task_menu(&self, id: &str) -> PopupMenu {
         let Some(t) = self.task(id) else { return PopupMenu::new() };
         let sec = Section::of(t);
@@ -177,7 +201,7 @@ impl App {
                 },
             ));
         }
-        m = m.separator().submenu("Show", self.shows());
+        m = m.separator().submenu("Show", self.shows()).item(self.ending(t));
         if !crate::term::in_terminal(t) {
             m = m.item(keyed("find", "Find in it", "cmd+f"));
         }
@@ -263,6 +287,15 @@ impl App {
                 let to = what.trim_start_matches("lean-");
                 let a = if to == "follow" { json!({ "id": id }) } else { json!({ "id": id, "lean": to }) };
                 self.on(id).cmd("runtime.setLean", a, For::Said("From its next run on".to_owned()));
+            }
+            "report" => {
+                let Some(t) = self.task(id) else { return };
+                let chat = !self.conf_is("settings.transcript", "off");
+                let on = !reports(t, chat);
+                // back to what Settings says is no word of its own
+                let view = if on == chat { json!(if on { "ledger" } else { "chat" }) } else { Value::Null };
+                let said = if on { "Its next answers end with a report" } else { "Its next answers read as a chat" };
+                self.on(id).cmd("runtime.setExt", json!({ "id": id, "plugin": "wisp.view", "value": view }), For::Said(said.to_owned()));
             }
             "pin" => self.mark(id, "pinned", "runtime.pin"),
             "unread" => self.mark(id, "unread", "runtime.markRead"),
@@ -675,6 +708,20 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_task_ends_with_a_report_by_its_own_word_else_as_settings_say() {
+        let own = |v: &str| serde_json::json!({ "ext": { "wisp.view": v } });
+        let none = serde_json::json!({});
+        assert!(super::reports(&own("ledger"), true) && !super::reports(&own("chat"), false));
+        assert!(super::reports(&none, false) && !super::reports(&none, true));
+    }
+
+    #[test]
+    fn a_browser_menu_shows_only_keys_people_can_read() {
+        assert!(super::tells(true, "e") && !super::tells(true, "cmd+f") && !super::tells(true, "shift+r"));
+        assert!(super::tells(false, "cmd+f"));
+    }
+
     #[test]
     fn a_file_opens_in_the_editor_at_its_line() {
         assert_eq!(super::editor_url("zed", "/a/b c.rs", 12).as_deref(), Some("zed://file/a/b%20c.rs:12"));

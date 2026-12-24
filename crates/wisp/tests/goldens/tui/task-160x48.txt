@@ -1,48 +1,48 @@
- wisp                     3 tasks │ Add dark mode   running
- All projects · this computer     │ api · wisp/dark · codex gpt-5  ○ goal: judging · round 1
-                                  │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- NEEDS YOU  1                     │
- Fix the login                12m │
- ● claude · api                   │  › Make sessions last longer
-                                  │
- WORKING  1                       │
-▌Add dark mode                 2m │   ✓ Edited 1 file  ⋯
-▌⠋ codex · web                    │
-                                  │ ▌ ✓ Sessions last an hour
- ▸ DONE  1                        │ ▌ ttl 60 → 3600
-                                  │
- ▸ ARCHIVED  1                    │ The session cookie now lives for an hour instead of a minute, and the refresh path reads the same constant, so the two
-                                  │ can't drift again.
-                                  │
-                                  │
-                                  │  › Add dark mode
-                                  │
-                                  │
-                                  │   ✓ Read 1 file  ⋯
-                                  │ Reading the theme tokens first.
-                                  │   ⠋ Working · 1 action
-                                  │
-                                  │ ◆ Use the system theme by default?
-                                  │   1 Yes
-                                  │   2 No, dark
-                                  │   1-9 choose   i write an answer
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │
-                                  │  1 queued  then add a toggle
-                                  │  Alt-↑↓ reorder  Ctrl-S send the first now
-                                  │ ╭ Follow-up · queued while it runs ───────────────────────────────────────────────────────────────────────────────────────╮
-                                  │ │ i write  ? keys                                                                                                         │
-                                  │ ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  auto   codex · gpt-5                                                                                                           ● live   ? keys  ^K go  q quit
+
+  New task                       n    Add dark mode   api / wisp/dark                                                                         Working   s Stop
+  Search                        ^K
+  Home                          go                                                                                  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+  Crew                          gc                                                                                    Make sessions last longer
+  Automations                   ga                                                                                  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  My Stuff                      gs
+                                                     ✓ Edited 1 file  ⋯
+  api
+  ✓ Fix the login              12m                 ▌ ✓ Sessions last an hour
+                                                   ▌ ttl 60 → 3600
+  web
+  ⠋ Add dark mode               2m                 The session cookie now lives for an hour instead of a minute, and the refresh path reads the
+                                                   same constant, so the two can't drift again.
+
+                                                                                                                                ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+                                                                                                                                  Add dark mode
+                                                                                                                                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+                                                     ✓ Read 1 file  ⋯
+                                                   Reading the theme tokens first.
+                                                     ⠋ Working · 1 action
+
+                                                   ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+                                                     Use the system theme by default?
+
+                                                     1  Yes
+                                                     2  No, dark
+
+                                                     1-9 choose   i write an answer
+                                                   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+
+
+
+
+
+                                                     1 queued  then add a toggle
+                                                     Alt-↑↓ reorder   Ctrl-S send the first now
+                                                     ○ goal: judging · round 1
+                                                   ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+                                                     Add something for when it finishes this
+
+  Settled ›                      1                   codex gpt-5   This computer   Full auto                                            i write
+  Archived ›                     1                 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                     esc tasks   i write   j k steps   d changes   t thread   ^K search   e settle   ? keys

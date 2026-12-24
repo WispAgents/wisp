@@ -52,6 +52,9 @@ impl Runtime {
         let h = self.harness(&turn.agent).ok();
         let harness = h.as_ref().map(|h| h.info().name.clone()).unwrap_or_default();
         let auth_failed = auth_failed || said_signed_out(h.as_deref(), is_error && !stopping, &text);
+        if auth_failed {
+            self.host.signed_out().iter().for_each(|p| p.turn_failed(&turn.agent));
+        }
         let ending = Ending {
             stopped: stopped || stopping,
             interrupted,

@@ -57,6 +57,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         above.extend(super::ways::cold(app, id, l));
     }
     above.extend(super::ways::held(app, l));
+    above.extend(app.out_before(id).filter(|_| !l.tight()).map(|a| signed_out(app, a, l)));
     let field = field(app, hint, !above.is_empty(), l);
     let agent = if agent.is_empty() { "Agent".to_owned() } else { agent };
     let place = match (id, &app.place) {
@@ -169,6 +170,14 @@ fn going(i: usize, how: &'static str, said: &str, l: &Look) -> El {
     let line = row().key(format!("on-way-{i}")).w_full().h(40.0).px(16.0).gap(8.0).center_y().child(super::ring(13.0, l));
     line.child(text(how).font(theme::row_b()).color(l.t.ink).shrink_by(0.0))
         .child(text(said.to_owned()).font(theme::row()).color(l.t.mut_).grow(1.0).min_w(0.0).truncate())
+}
+
+/// The agent it would go to is signed out: the way in, before the words are sent.
+fn signed_out(app: &App, agent: String, l: &Look) -> El {
+    let says = format!("{} is signed out", app.named(&agent, "").0);
+    let line = row().key("box-out").w_full().min_h(l.tall(48.0)).px(16.0).gap(8.0).center_y().child(ic(&icons::LOCK, 14.0, l.t.mut_));
+    line.child(text(says).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+        .child(super::button("box-in", "Sign in", false, l).shrink_by(0.0).on_press(move |s: &mut App| s.sign_in(&agent, "")))
 }
 
 /// A mark with no name beside it.
@@ -686,7 +695,7 @@ fn picker(key: &'static str, i: (&'static Icon, rune::Color), label: String, nam
 
 /// As it stands in the line over the box: that line is the lower one.
 fn low(e: El, l: &Look) -> El {
-    if l.phone { e } else { e.h(28.0) }
+    if l.finger { e } else { e.h(28.0) }
 }
 
 /// The levels as people say them.

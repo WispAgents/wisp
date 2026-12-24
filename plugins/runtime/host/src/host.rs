@@ -58,6 +58,10 @@ pub trait Host: Send + Sync + 'static {
     /// `before:run`'s interceptors, in order. Err: vetoed (the message reaches the user on the turn).
     fn before_run(&self, c: BeforeRunCtx) -> BoxFuture<'static, Result<BeforeRunCtx, WireError>>;
     fn harnesses(&self) -> Vec<Arc<dyn Harness>>;
+    /// Who knows which harnesses are signed out (`runtime.signedOut`); none: nothing is said about it.
+    fn signed_out(&self) -> Vec<Arc<dyn wisp_runtime_api::points::SignedOut>> {
+        Vec::new()
+    }
     /// A setting's value (the kernel's settings store), if set or declared.
     fn setting(&self, _key: &str) -> Option<serde_json::Value> {
         None

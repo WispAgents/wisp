@@ -1,4 +1,4 @@
-//! Settings, Connectors: the tools your agents can use, and the secrets they and their settings read by name.
+//! Settings, Connectors: the tools your agents can use.
 
 use rune::{El, PopupItem, PopupMenu, col, el, row};
 use serde_json::{Map, Value, json};
@@ -7,13 +7,12 @@ use wisp_view::model::s;
 use super::desk::{act, line, part, quiet};
 use super::parts::note;
 use super::trees::many;
-use super::{Look, button, ic, icon_button};
+use super::{Look, button, icon_button};
 use crate::desk::{Kind, Sheet, field};
 use crate::icons;
 use crate::state::App;
 
 const AGAIN: [&str; 1] = ["connectors"];
-const SECRETS: [&str; 2] = ["secrets", "vaults"];
 
 /// Ones many people start from: their name, what they give, and where they are.
 const START: [(&str, &str, &str); 6] = [
@@ -70,8 +69,6 @@ impl App {
     pub fn ask_connectors(&mut self) {
         self.follow("plugin:wisp.connectors:list", "connectors");
         self.read("connectors", "connectors.list", json!({}));
-        self.read("secrets", "secrets.list", json!({}));
-        self.read("vaults", "secrets.status", json!({}));
     }
 
     /// Adds one, or changes the one given.
@@ -147,31 +144,6 @@ impl App {
         .with(field("env", "What it's given", Kind::List).hint(&had("env")).when("transport", &["local"]));
         self.open_sheet(sheet, tx);
     }
-
-    fn secret_form(&mut self, name: &str, tx: &mut rune::Tx) {
-        let sheet = Sheet::new(if name.is_empty() { "Keep a secret" } else { "Change a secret" }, "Save", |s, v| {
-            if self::s(&v, "how") == "vault" && self::s(&v, "ref").is_empty() {
-                s.pick_secret(crate::vault::To::Keep(self::s(&v, "name").to_owned()));
-            } else if self::s(&v, "how") == "vault" {
-                s.act("secrets.setRef", json!({ "name": v["name"], "reference": v["ref"] }), "Saved", &SECRETS);
-            } else {
-                s.act("secrets.set", json!({ "name": v["name"], "value": v["value"] }), "Saved", &SECRETS);
-            }
-        })
-        .note("It stays in a file only you can read. Settings and connectors name it as ${secret:NAME}.")
-        .with(field("name", "Name", Kind::Line).hint("DEPLOY_TOKEN").must().is(name))
-        .with(
-            field(
-                "how",
-                "Its value",
-                Kind::Pick(vec![("typed".to_owned(), "Type it".to_owned()), ("vault".to_owned(), "From 1Password".to_owned())]),
-            )
-            .is("typed"),
-        )
-        .with(field("value", "Value", Kind::Secret).must().when("how", &["typed"]))
-        .with(field("ref", "Where it is", Kind::Line).hint("Leave it empty to pick it, or op://vault/item/field").when("how", &["vault"]));
-        self.open_sheet(sheet, tx);
-    }
 }
 
 fn quoted(x: &str) -> String {
@@ -220,7 +192,6 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     if !start.is_empty() {
         out.push(part("Start from one of these", Vec::new(), start, l));
     }
-    out.push(secrets(app, l));
     out
 }
 
@@ -303,87 +274,6 @@ fn there(f: &Value, l: &Look) -> El {
         ],
         l,
     )
-}
-
-fn secrets(app: &App, l: &Look) -> El {
-    let add = button("add-secret", "Keep one", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.secret_form("", tx));
-    let mut rows = Vec::new();
-    // a connector's or an agent's own keys are looked after where it is
-    for x in app
-        .got("secrets")
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|x| !s(x, "name").contains(':') && !s(x, "name").starts_with("machines."))
-    {
-        let name = s(x, "name").to_owned();
-        let (a, b, says) =
-            (name.clone(), name.clone(), if s(x, "kind") == "reference" { "From 1Password" } else { "Its value is never shown" });
-        let copy = format!("${{secret:{name}}}");
-        rows.push(line(
-            &name,
-            None,
-            &name,
-            says,
-            vec![
-                act("copy", "Copy its reference", l)
-                    .on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(copy.clone(), "how settings name it", tx)),
-                act("set", "Change", l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.secret_form(&a, tx)),
-                icon_button("off", &icons::X, "Remove it", l).on_press(move |s: &mut App| {
-                    let b = b.clone();
-                    s.sure(&format!("Remove {b}?"), "Anything that names it stops working.", "Remove", move |s| {
-                        s.act("secrets.remove", json!({ "name": b }), "Removed", &SECRETS);
-                    });
-                }),
-            ],
-            l,
-        ));
-    }
-    if rows.is_empty() {
-        rows.push(quiet("None kept.", l));
-    }
-    for p in app.got("vaults").get("providers").and_then(Value::as_array).into_iter().flatten().filter(|p| s(p, "state") != "off") {
-        let (word, c) = match s(p, "state") {
-            "ok" | "ready" => ("Ready", l.t.fin),
-            "locked" => ("Locked", l.t.ask),
-            "missing" => ("Not installed", l.t.mut_),
-            "waiting" => ("Waiting for you in its app", l.t.ask),
-            "failing" => ("Not answering", l.t.bad),
-            _ => ("Not signed in", l.t.ask),
-        };
-        let mut right = vec![row().gap(8.0).center_y().child(el().size(7.0, 7.0).radius(3.5).fill(c)).child(note(word, l))];
-        let url = s(p, "installUrl").to_owned();
-        if !url.is_empty() && word == "Not installed" {
-            right.push(act("get", "Get it", l).on_press(move |_: &mut App, tx: &mut rune::Tx| {
-                let _ = tx.open_url(&url);
-            }));
-        }
-        let (id, has) = (s(p, "id").to_owned(), p.get("hasToken") == Some(&Value::Bool(true)));
-        if has {
-            right.push(act("untoken", "Forget its token", l).on_press(move |s: &mut App| {
-                s.act("secrets.token", json!({ "provider": id }), "Forgotten", &SECRETS);
-            }));
-        } else {
-            right.push(act("token", "Use a token", l).on_press(move |s: &mut App, tx: &mut rune::Tx| {
-                let id = id.clone();
-                let sheet = Sheet::new("Connect with a token", "Save", move |s, v| {
-                    s.act("secrets.token", json!({ "provider": id, "token": self::s(&v, "token") }), "Saved", &SECRETS);
-                });
-                let sheet = sheet.note(
-                    "A 1Password service account, for a computer without the 1Password app. The token stays in a file only you can read.",
-                );
-                s.open_sheet(sheet.with(field("token", "Its token", Kind::Secret).hint("ops_\u{2026}").must()), tx);
-            }));
-        }
-        let says = match (s(p, "message"), s(p, "account")) {
-            ("", "") if has => "With a token",
-            ("", a) => a,
-            (m, _) => m,
-        };
-        rows.push(line(s(p, "id"), Some(ic(&icons::SHIELD, 20.0, l.t.mut_)), s(p, "label"), says, right, l));
-    }
-    rows.extend(super::settings::line_of(app, "secrets.enabled", l));
-    part("Secrets", vec![add], rows, l)
 }
 
 fn connector_menu(c: &Value, at: &str, tx: &mut rune::Tx) {

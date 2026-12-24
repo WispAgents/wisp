@@ -3,7 +3,7 @@
 // and the harness picker.
 import '../i18n/lazy.ts';
 import '../i18n/home.ts';
-import { Show, createMemo, lazy, type JSX } from 'solid-js';
+import { Show, Suspense, createMemo, lazy, type JSX } from 'solid-js';
 import { OverlapNote, ReplyBox, type ReplyCap, type Act, type LauncherTool } from '@wisp/ui';
 import { usePlanRing } from './plan-ring.ts';
 import { aheadLabel, startsAt, waitable } from './hold.ts';
@@ -17,6 +17,7 @@ import { factoryStopQuestion } from './stop-question.ts';
 import { dismiss, shownOverlaps, type Dismissed } from './overlap-dismiss.ts';
 import { setSetting, setMode } from './commands.ts';
 import { attachAct } from './capture.ts';
+const SignInFirst = lazy(() => import('./SignInFirst.tsx'));
 const RunnerPicker = lazy(() => import('./RunnerPicker.tsx').then((m) => ({ default: m.RunnerPicker })));
 import { runWords, taskRunner, type Runner } from './runner.ts';
 import { MODE_ICON, modeMenu, whenAt, whenMenu, type Mode, type When } from './pickers.ts';
@@ -113,6 +114,12 @@ export function TaskDock(props: { readonly p: TaskPage; readonly s: () => Sessio
       </Show>
       {/* what waits on you, over the reply box (shell-task's question and queue): `shell.task:foot` */}
       <Slot input="shell.task:foot" layout="stack" id={key} session={() => s() as never} />
+      <Show when={peer === shellHome && !factory()}>
+        {/* its own wait: while its file loads, the page around it stays */}
+        <Suspense>
+          <SignInFirst peer={peer} agent={shownRun().agent} last={lastTurn()} />
+        </Suspense>
+      </Show>
       <ReplyBox
         hold={((hd) =>
           hd && {

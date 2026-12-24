@@ -256,8 +256,10 @@ impl Harness for AntigravityHarness {
     }
 
     fn signed_in(&self, out: &str, code: Option<i32>) -> Option<bool> {
+        // its own words only ("Error: Please sign in to view available models."): a proxy's or its log's "authentication"
+        // isn't a sign-out, and a signed-out agent offers no models
         let o = out.to_lowercase();
-        if o.contains("sign in") || o.contains("authenticat") {
+        if o.contains("please sign in") || o.contains("not logged into antigravity") {
             Some(false)
         } else if code == Some(0) {
             Some(true)
@@ -342,6 +344,16 @@ impl Plugin for AntigravityPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_its_own_words_say_signed_out() {
+        let h = AntigravityHarness::default();
+        let out =
+            "Fetching available models...\nError: Please sign in to view available models. Launch the CLI without arguments to sign in.";
+        assert_eq!(h.signed_in(out, Some(1)), Some(false));
+        assert_eq!(h.signed_in("proxyconnect: 407 Proxy Authentication Required by gateway", Some(1)), None);
+        assert_eq!(h.signed_in("gemini-3.8-pro  Gemini 3.8 Pro", Some(0)), Some(true));
+    }
 
     #[test]
     fn manifest_is_valid() {
