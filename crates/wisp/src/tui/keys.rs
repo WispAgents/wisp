@@ -30,6 +30,7 @@ impl Where {
 pub const KEYS: &[(Where, &str, &str)] = &[
     (Where::Everywhere, "Ctrl-K  :", "command palette: tasks, views, commands, settings"),
     (Where::Everywhere, "Ctrl-K /", "/task /machine /project: Tab completes, then type to pick a task, computer or project"),
+    (Where::Everywhere, "Alt-1  Alt-9", "that task, by its place in the sidebar, while you write too"),
     (Where::Everywhere, "?", "this help (j k scroll it on a small screen)"),
     (Where::Everywhere, "Tab  Shift-Tab", "next zone · in the composer: cycle mode plan → edits → auto"),
     (Where::Everywhere, GOTO, "go to a view (its letters: the views registered, drawn from them)"),

@@ -261,3 +261,34 @@ async fn the_merge_clean_up_asks_worktrees_strictly_and_keeps_a_kept_or_busy_fol
     assert!(matches!(run(false, Ok(Removed { foreign: true, ..Removed::default() })).await.0, Tidied::Failed(_)));
     assert_eq!(run(false, Err("locked".into())).await.0, Tidied::Failed("locked".into()));
 }
+
+/// A task's row changes all the time while it ships. Its pull request, written meanwhile, must still be there after
+/// (CI 2026-12-24: the default factory opened its pull request, then found none to merge).
+#[test]
+fn a_pull_request_opened_while_the_row_changes_is_kept() {
+    let h = h();
+    let w = h.wt("app");
+    let known = Known::default();
+    let s = session("t1", Some(&w), SessionState::Running);
+    follow_session(&h.ship, &known, &s);
+    let going = std::sync::atomic::AtomicBool::new(true);
+    std::thread::scope(|on| {
+        for _ in 0..3 {
+            on.spawn(|| {
+                while going.load(std::sync::atomic::Ordering::Relaxed) {
+                    follow_session(&h.ship, &known, &s);
+                }
+            });
+        }
+        for number in 1..=3000 {
+            h.ship.tasks.update("t1", |t| t.repos[0].pr = Some(PrSummary { number, state: "OPEN".into(), ..PrSummary::default() }));
+            std::thread::yield_now();
+            let has = h.task("t1").repos[0].pr.as_ref().map(|p| p.number);
+            if has != Some(number) {
+                going.store(false, std::sync::atomic::Ordering::Relaxed);
+                panic!("#{number} was opened, and the task has {has:?}");
+            }
+        }
+        going.store(false, std::sync::atomic::Ordering::Relaxed);
+    });
+}
