@@ -104,7 +104,7 @@ impl Mel {
         // each window is centred on its frame, the sound mirrored past its ends
         let half = FFT / 2;
         let sample = |i: usize| {
-            let i = if i < half { half - i } else { i - half };
+            let i = i.abs_diff(half);
             x[if i < SAMPLES { i } else { 2 * (SAMPLES - 1) - i }]
         };
         let mut out = vec![0.0_f32; MELS * FRAMES];
