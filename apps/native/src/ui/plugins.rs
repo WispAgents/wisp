@@ -7,7 +7,7 @@ use wisp_view::model::s;
 use super::desk::{act, line, part, quiet};
 use super::parts::note;
 use super::settings::switch;
-use super::{Look, button, icon_button, words};
+use super::{Look, button, icon_button, wrong};
 use crate::desk::{Kind, Sheet, field};
 use crate::icons;
 use crate::settings::capital;
@@ -45,7 +45,7 @@ impl App {
 
 pub fn view(app: &App, l: &Look) -> Vec<El> {
     if let Some(say) = app.unread("plugins") {
-        return vec![quiet(&say, l)];
+        return vec![super::desk::unread(app, "plugins", &say, l)];
     }
     let all: Vec<&Value> = app.got("plugins").as_array().into_iter().flatten().collect();
     let (built, mine): (Vec<&Value>, Vec<&Value>) = all.into_iter().partition(|p| p.get("builtin") == Some(&Value::Bool(true)));
@@ -102,7 +102,7 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
                 // a scene that isn't drawn says why, where its switch is
                 let dark = app.scenes.wrong(s(p, "id"));
                 yours(p, l)
-                    .children(dark.map(|w| words("scene-wrong", w, theme::row(), l.t.bad).selectable(true).pb(8.0)))
+                    .children(dark.map(|w| wrong("scene-wrong", w, l).pb(8.0)))
                     .children((!own.is_empty()).then(|| col().key("own").w_full().pb(8.0).children(own)))
                     .children(shows.map(|x| super::piece::view(app, x, l)))
             })
@@ -189,7 +189,7 @@ fn yours(p: &Value, l: &Look) -> El {
         vec![trust, toggle(p, l), off],
         l,
     ));
-    if why.is_empty() { c } else { c.child(words("why", why.to_owned(), theme::row(), l.t.bad).selectable(true).pb(8.0)) }
+    if why.is_empty() { c } else { c.child(wrong("why", why.to_owned(), l).pb(8.0)) }
 }
 
 pub fn sends(app: &App, l: &Look) -> El {

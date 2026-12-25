@@ -4,8 +4,8 @@ use rune::{El, col, el, row, text, text_input};
 use serde_json::Value;
 use wisp_view::model::s;
 
-use super::desk::{act, quiet};
-use super::{Look, button, ic, icon_button, words};
+use super::desk::act;
+use super::{Look, button, ic, icon_button, words, wrong};
 use crate::icons;
 use crate::settings::Part;
 use crate::share::{Sent, Sharing, ends_in, goes, guest_key, hidden, live, share_key};
@@ -106,8 +106,11 @@ fn foot(x: &Sharing, shared: bool, go: Option<Go>, l: &Look) -> El {
             super::pressable("share-stop", name, false, l).child(text(name).font(theme::row_b()).color(ink)).on_press(App::share_stop),
         );
     }
-    let (say, ink) = if x.bad.is_empty() { (x.said.as_str(), l.t.mut_) } else { (x.bad.as_str(), l.t.bad) };
-    r = r.child(text(say.to_owned()).key("share-said").role("status").font(theme::row()).color(ink).wrap().grow(1.0).min_w(0.0));
+    r = r.child(if x.bad.is_empty() {
+        text(x.said.clone()).key("share-said").role("status").font(theme::row()).color(l.t.mut_).wrap().grow(1.0).min_w(0.0)
+    } else {
+        wrong("share-said", x.bad.clone(), l).grow(1.0).min_w(0.0)
+    });
     if let Some((name, does)) = go {
         r = r.child(if x.busy {
             super::pressable("share-go", name, true, l).opacity(0.6).child(text(name.to_owned()).font(theme::row_b()).color(l.t.bg))
@@ -122,7 +125,7 @@ fn foot(x: &Sharing, shared: bool, go: Option<Go>, l: &Look) -> El {
 fn link(app: &App, x: &Sharing, l: &Look) -> El {
     let key = share_key(&x.task);
     if let Some(say) = app.unread(&key) {
-        return quiet(&say, l);
+        return super::desk::unread(app, &key, &say, l);
     }
     let p = app.got(&key);
     let made = p.get("shared").filter(|v| !v.is_null());
@@ -197,7 +200,7 @@ fn guest(app: &App, x: &Sharing, l: &Look) -> El {
     }
     let key = guest_key(&x.task);
     if let Some(say) = app.unread(&key) {
-        return c.child(quiet(&say, l));
+        return c.child(super::desk::unread(app, &key, &say, l));
     }
     let v = app.got(&key);
     let link = v.get("link").filter(|k| live(k, now_ms()));
@@ -310,7 +313,7 @@ pub fn sent(app: &App, x: &Sent, l: &Look) -> El {
             .w_full()
             .on_edit_opt(|s: &mut App| s.sent.as_mut().map(|x| &mut x.key))
             .on_submit(|s: &mut App, _: &mut rune::Tx| s.fetch_sent());
-        let bad = (!x.bad.is_empty()).then(|| words("bad", x.bad.clone(), theme::small(), l.t.bad));
+        let bad = (!x.bad.is_empty()).then(|| wrong("bad", x.bad.clone(), l));
         return c
             .child(text("This task opens with a passkey").font(theme::strong()).color(l.t.ink))
             .child(

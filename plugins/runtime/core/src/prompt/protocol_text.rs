@@ -269,7 +269,7 @@ pub(crate) const HERO_EXAMPLE: &str = r#"{"blocks":[
 pub(crate) const CHAT_HERO_EXAMPLE: &str = r#"{"topic":"Rate limit on /login","tags":["auth","rate-limit"],"status":"done","blocks":[
 "#;
 
-/// The whole prompt of a task in Chat mode whose agent has wisp's tools (ADR-0246): every rule of `PROTOCOL` and
+/// The whole prompt of a task in Chat mode whose agent has wisp's tools (ADR-0247): every rule of `PROTOCOL` and
 /// `CHAT_FINAL_BLOCKS` in under half the text, the common blocks' fields, and the rest's names for `wisp_blocks`.
 /// `{tool}`, `{{WATCH}}`, `{{APP}}` and `{{EXTRA}}` are filled in.
 pub(crate) const CHAT_TASK: &str = r#"# You are running inside wisp

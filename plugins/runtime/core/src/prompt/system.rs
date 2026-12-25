@@ -146,7 +146,7 @@ fn chatify(out: &str, blocks: bool) -> String {
     s.replacen(HERO_DOC, "", 1).replacen(HERO_EXAMPLE, CHAT_HERO_EXAMPLE, 1)
 }
 
-/// Chat mode with wisp's tools: its own short text (ADR-0246). A long start makes every request of a task slower.
+/// Chat mode with wisp's tools: its own short text (ADR-0247). A long start makes every request of a task slower.
 fn chat_task(o: &SystemOpts, tool: &str) -> String {
     let extra = o.extra_blocks.iter().fold(String::new(), |s, b| s + "\n" + &extra_doc(b));
     CHAT_TASK

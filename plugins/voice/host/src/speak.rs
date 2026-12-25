@@ -119,7 +119,12 @@ pub struct Voice {
     handle: ChildHandle,
     net: NetService,
     base: String,
+    /// voices that couldn't be had: not asked for again, or each sentence would wait for them
+    gone: std::sync::Mutex<Vec<String>>,
 }
+
+/// How long another voice than the usual one may take to begin: its file (about 6 MB) comes with its first sentence.
+const OWN_WAIT: Duration = Duration::from_secs(10);
 
 impl Voice {
     pub async fn start(net: NetService, proc: &Proc, ctx: &Ctx, bin: &Path, home: &Path) -> Result<Arc<Self>> {
@@ -144,7 +149,7 @@ impl Voice {
                 }
             }
         });
-        let me = Arc::new(Self { handle, net, base: format!("http://127.0.0.1:{port}") });
+        let me = Arc::new(Self { handle, net, base: format!("http://127.0.0.1:{port}"), gone: std::sync::Mutex::default() });
         let up = async {
             loop {
                 if !me.running() {
@@ -165,7 +170,7 @@ impl Voice {
             }
         }
         // the voice itself loads with the first sentence: now, not on the agent's first words
-        let mut rx = me.speak("Hi.".to_owned(), ctx);
+        let mut rx = me.speak("Hi.".to_owned(), String::new(), ctx);
         while rx.recv().await.is_some() {}
         Ok(me)
     }
@@ -179,20 +184,36 @@ impl Voice {
     }
 
     /// Says `text`: its sound in pieces as it's made (24 kHz mono, s16le, whole samples), without the quiet before the
-    /// first word. The channel closes at the end; dropping it stops the voice making the rest.
-    pub fn speak(self: &Arc<Self>, text: String, ctx: &Ctx) -> mpsc::Receiver<Vec<u8>> {
+    /// first word. The channel closes at the end; dropping it stops the voice making the rest. `voice`: '' the usual one,
+    /// which also speaks for one that can't be had (its file comes with its first sentence, and there may be no network).
+    pub fn speak(self: &Arc<Self>, text: String, voice: String, ctx: &Ctx) -> mpsc::Receiver<Vec<u8>> {
         let (tx, rx) = mpsc::channel(256);
         let me = self.clone();
         ctx.spawn(async move {
-            let (kind, body) = form(&[("text", &text), ("voice_url", VOICE)]);
-            let req = NetRequest {
-                method: "POST".into(),
-                url: format!("{}/tts", me.base),
-                headers: vec![("content-type".into(), kind)],
-                body,
-                timeout_ms: SENTENCE_MS,
+            let ask = |voice: &str| {
+                let (kind, body) = form(&[("text", &text), ("voice_url", voice)]);
+                me.net.stream(NetRequest {
+                    method: "POST".into(),
+                    url: format!("{}/tts", me.base),
+                    headers: vec![("content-type".into(), kind)],
+                    body,
+                    timeout_ms: SENTENCE_MS,
+                })
             };
-            let mut s = match me.net.stream(req).await {
+            let own = !voice.is_empty() && voice != VOICE && !crate::lock(&me.gone).contains(&voice);
+            let mut theirs = None;
+            if own {
+                theirs = tokio::time::timeout(OWN_WAIT, ask(&voice)).await.ok().filter(|r| r.as_ref().is_ok_and(|s| s.status == 200));
+                if theirs.is_none() {
+                    tracing::warn!(voice, "voice: that voice can't be had now; the usual one speaks");
+                    crate::lock(&me.gone).push(voice.clone());
+                }
+            }
+            let got = match theirs {
+                Some(s) => s,
+                None => ask(VOICE).await,
+            };
+            let mut s = match got {
                 Ok(s) if s.status == 200 => s,
                 Ok(s) => return tracing::warn!(status = s.status, "voice: a sentence wasn't spoken"),
                 Err(e) => return tracing::warn!("voice: a sentence wasn't spoken: {}", e.message),

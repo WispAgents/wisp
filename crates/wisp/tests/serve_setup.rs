@@ -181,7 +181,7 @@ async fn the_catalogue_is_wisps_mcp_tools() {
     let token = common::wisp_token(&runs[0]);
     let agent = [("x-wisp-token", token.as_str()), ("x-wisp-session", id.as_str())];
     let mut theirs = names(&mcp(&api.http, port, &agent, json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" })).await);
-    // a task's agent reaches the commands through `wisp_command`, which lists them when asked nothing (ADR-0246)
+    // a task's agent reaches the commands through `wisp_command`, which lists them when asked nothing (ADR-0247)
     assert!(theirs.contains(&"wisp_command".to_owned()) && !theirs.contains(&"crew_list".to_owned()), "{theirs:?}");
     let ask = json!({ "jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": { "name": "wisp_command", "arguments": {} } });
     let folded = mcp(&api.http, port, &agent, ask).await;

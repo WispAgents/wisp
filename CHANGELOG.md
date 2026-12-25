@@ -13,6 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the page or folds to a line over the box. Your voice and its own are worked out on the computer wisp runs on, by no outside
   service; the words go to your agent as any message does. The first call downloads about 350 MB.
   Settings, *Calls* turns it off. In the app, on phones and in the browser; not in `wisp tui` yet (ADR-0242, ADR-0245).
+- **Call a crew member.** *Call* in their prompt box rings them: they answer as themselves, know what they're at work on, and
+  what you ask for becomes a job of theirs. Each speaks with a voice you pick among twelve (Edit, *Voice on a call*; an agent
+  or `wisp.yml` can set it too). Six of the voices are from VCTK, University of Edinburgh, CC BY 4.0 (ADR-0246).
 - **An empty New task says what else you can do.** With no task on the page, three tips lead to where it's done: set up your
   agents (it says which are ready), change wisp itself, and connect your computers. Hide puts them away for good, and the one
   about computers goes once you have one. The same in the app, on phones and in the browser; `wisp tui` lists the keys to begin
@@ -35,11 +38,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   running between messages* in Settings switches it off.
 - **Claude Code works faster in Full auto** (ADR-0243). It has its own question tool again, and what it asks comes as wisp's
   question card. Without that tool, most sessions waited about 0.4 s before every shell command they wrote.
-- **Agents start with less to read, and work faster for it** (ADR-0246). wisp's instructions in Chat mode are under half as
+- **Agents start with less to read, and work faster for it** (ADR-0247). wisp's instructions in Chat mode are under half as
   long, and the commands an agent seldom needs are behind one tool, `wisp_command`, instead of some 190 in its list. It can
   still do all it could, under the same permissions. Your own Claude Code or Codex, outside wisp, has every command as before.
 - **`wisp "…" --agent claude` starts its task about 0.5 s sooner** (ADR-0243). It no longer waits for every agent on the
   computer to be checked again first, and a new worktree's files are written by four git workers.
+- **A computer that can't be reached is said in an alert.** It was a plain line over the page, with the computer's whole
+  address in it. Now it's a card that says which computer by its name, with *Retry* to try at once and *Switch* when you have
+  several. The same in the app's sidebar, on phones and in the browser; a line that comes back within two seconds says nothing.
+
+- **What went wrong looks the same everywhere.** Errors were whole paragraphs in red, each page its own way. Now a small mark
+  has the colour and the words read like any others. A page that couldn't be read says so and has *Try again*; about twenty of
+  them looked as if they were still loading. The same in the app, on phones and in the browser.
+
 - **Computers on your wisp Grid show their local pages to your other devices by default.** Any server on that computer's
   `localhost` can be opened by you from your other devices. Turn it off in Settings: *Show local pages from your other
   devices*. If you had turned it off, it stays off. wisp's own port is never shown this way.

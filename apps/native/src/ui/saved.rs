@@ -88,7 +88,7 @@ pub fn repo(app: &App, project: &str, l: &Look) -> El {
     let mut rows = vec![find];
     let list = app.got("repo").as_array().map_or(&[][..], Vec::as_slice);
     if let Some(say) = app.unread("repo") {
-        rows.push(quiet(&say, l));
+        rows.push(super::desk::unread(app, "repo", &say, l));
     } else if list.is_empty() {
         let none = if app.repo_q.text.trim().is_empty() {
             "None saved yet. Save a task from its menu, and everyone who has the repo can read what was asked and what happened."
@@ -145,7 +145,7 @@ pub fn report(app: &App, project: &str, id: &str, l: &Look) -> El {
     let back = act("repo-back", "All of them", l).ml(-8.0).on_press(move |s: &mut App| s.go(Page::Repo(a.clone())));
     let mut c = col().w_full().pt(6.0).child(back.self_start());
     if let Some(say) = app.unread("report") {
-        c = c.child(quiet(&say, l).mt(16.0));
+        c = c.child(super::desk::unread(app, "report", &say, l).mt(16.0));
     } else {
         let v = app.got("report");
         let t = v.get("task").unwrap_or(&Value::Null);

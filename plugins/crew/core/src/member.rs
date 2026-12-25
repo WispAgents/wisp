@@ -215,6 +215,16 @@ pub fn wake_problem(member: &str, w: &wisp_automations_api::TriggerSpec) -> Opti
 }
 
 /// body → a clean member. `prev`: the member being edited (its memory and bookkeeping carry on).
+/// The voice they speak with on a call: one wisp has, or '' for the usual one. An edit that leaves it out keeps theirs.
+pub fn voice_of(want: Option<&str>, had: Option<&str>) -> Result<String> {
+    let Some(v) = want.map(str::trim) else { return Ok(had.unwrap_or_default().to_owned()) };
+    if v.is_empty() || wisp_call_api::VOICES.iter().any(|x| x.id == v) {
+        return Ok(v.to_owned());
+    }
+    let all: Vec<_> = wisp_call_api::VOICES.iter().map(|x| x.id).collect();
+    Err(bad(format!("voice: {v} isn't one wisp has: {}", all.join(", "))))
+}
+
 /// The task panel's tint (v1 crewEditor `bg`): their glow (''), none, or one of the crew colours; anything else keeps
 /// what they had.
 #[must_use]
@@ -344,6 +354,7 @@ pub fn normalize_member(body: &MemberBody, prev: Option<&Member>, c: &Checks, id
     m.role = clip(&squash(&pick(body.role.as_ref(), prev.map(|p| p.role.as_str()), "")), 60);
     m.avatar = avatar_of(&pick(body.avatar.as_ref(), prev.map(|p| p.avatar.as_str()), ""));
     m.color = color;
+    m.voice = voice_of(body.voice.as_deref(), prev.map(|p| p.voice.as_str()))?;
     m.bg = bg_of(body.bg.as_deref(), prev.map(|p| p.bg.as_str()));
     m.brief = clip(pick(body.brief.as_ref(), prev.map(|p| p.brief.as_str()), "").trim(), BRIEF_MAX);
     m.model = clip(&pick(body.model.as_ref(), prev.map(|p| p.model.as_str()), ""), 120);

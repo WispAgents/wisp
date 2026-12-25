@@ -1,4 +1,4 @@
-# ADR-0246: A task starts small: short instructions, and one tool for the commands it seldom needs
+# ADR-0247: A task starts small: short instructions, and one tool for the commands it seldom needs
 
 - Status: accepted
 - Date: 2026-12-25

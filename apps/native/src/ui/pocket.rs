@@ -1,4 +1,4 @@
-//! A phone's own computers on the screen: the first time, signing in, the list, and the one line that says a computer
+//! A phone's own computers on the screen: the first time, signing in, the list, and the alert that says a computer
 //! can't be reached.
 
 use std::time::Duration;
@@ -8,7 +8,7 @@ use serde_json::Value;
 use wisp_sync::client::State as Conn;
 use wisp_view::model::s;
 
-use super::{Look, button, ic, icon_button, words};
+use super::{Look, button, ic, icon_button, words, wrong};
 use crate::desk::{Kind, Sheet, field};
 use crate::here::Stage;
 use crate::icons;
@@ -19,6 +19,8 @@ use crate::tunnel::{Way, Why};
 
 /// How long a dropped line goes unsaid: most come back at once.
 const QUIET: Duration = Duration::from_secs(2);
+/// How long Retry says it's trying.
+const TRIED: Duration = Duration::from_millis(1500);
 
 /// Nothing to show yet: the first time, or a computer that doesn't answer.
 pub fn view(app: &App, l: &Look) -> El {
@@ -55,7 +57,7 @@ fn first(app: &App, l: &Look) -> Vec<El> {
     }
     let mut v = head("Your agents, on this phone", "They run on your computers. Sign in to see every computer on your account.");
     if let Flow::Failed(why) = &app.pocket.flow {
-        v.push(words("why", why.clone(), theme::row(), l.t.bad).role("alert").mt(20.0));
+        v.push(wrong("why", why.clone(), l).role("alert").mt(20.0));
     }
     v.push(ways(l).mt(24.0));
     v.push(code(l).mt(8.0));
@@ -313,7 +315,7 @@ pub fn list(app: &App, l: &Look) -> El {
     }
     c = c.child(words("more", "Add an account", theme::row_b(), l.t.ink).mt(32.0).mb(12.0));
     if let Flow::Failed(why) = &app.pocket.flow {
-        c = c.child(words("why", why.clone(), theme::row(), l.t.bad).role("alert").mb(12.0));
+        c = c.child(wrong("why", why.clone(), l).role("alert").mb(12.0));
     }
     c = c.child(going(app, l).unwrap_or_else(|| ways(l).child(code(l)).child(other_ways(l))));
     super::holds(col().key("pocket-list"))
@@ -336,33 +338,113 @@ pub fn list(app: &App, l: &Look) -> El {
         )
 }
 
-/// Said over the page once a computer has been away for a moment. What was loaded stays to be read; this goes by itself.
-pub fn away(app: &App, l: &Look) -> Option<El> {
-    if !app.loaded || app.conn == Conn::Live || app.pocket.since.is_none_or(|t| t.elapsed() < QUIET) {
-        return None;
+/// Whether it's time to say the line is down. What was loaded stays to be read; this goes by itself.
+fn gone(app: &App) -> bool {
+    app.loaded
+        && match app.conn {
+            Conn::Live => false,
+            Conn::Incompatible => true,
+            _ => app.pocket.since.is_some_and(|t| t.elapsed() >= QUIET),
+        }
+}
+
+/// What can't be reached, and what's being done about it.
+fn says(app: &App) -> (String, String) {
+    let name = app.home_name();
+    if app.conn == Conn::Incompatible {
+        ("Update wisp".to_owned(), "This app and its wisp are too far apart. Update both.".to_owned())
+    } else if app.is_local() {
+        ("Can't reach wisp".to_owned(), "Trying again".to_owned())
+    } else if app.on_cloud().is_some() {
+        (format!("Can't reach {name}"), "Trying again".to_owned())
+    } else {
+        ("Can't reach your computer".to_owned(), format!("Trying {}", called(&name)))
     }
-    let says = if app.conn == Conn::Incompatible {
-        "This app and its wisp are too far apart. Update both.".to_owned()
+}
+
+/// A computer behind a grid by its own name: `studio--ana.grid.trywisp.dev` is `studio`.
+fn called(name: &str) -> &str {
+    name.split_once("--").filter(|(own, grid)| !own.is_empty() && grid.contains('.')).map_or(name, |x| x.0)
+}
+
+/// How much of the page the alert takes, its margin with it: what's drawn over the page starts under it.
+pub fn away_h(app: &App) -> f32 {
+    if !gone(app) {
+        0.0
+    } else if stacked(app) {
+        108.0
+    } else if app.conn == Conn::Incompatible {
+        // its words take two lines
+        80.0
     } else {
-        format!("Can't reach {}, trying again", app.home_said())
+        68.0
+    }
+}
+
+/// Two things to press don't fit beside the words on a phone.
+fn stacked(app: &App) -> bool {
+    app.pocket.list.len() > 1 && app.conn != Conn::Incompatible
+}
+
+/// The alert over a phone's page.
+pub fn away(app: &App, l: &Look) -> Option<El> {
+    gone(app).then(|| row().key("away-place").w_full().px(12.0).pt(8.0).child(alert("away", app, stacked(app), l)))
+}
+
+/// The same in the sidebar, which is narrow: what to press has a line of its own.
+pub fn lost(app: &App, l: &Look) -> Option<El> {
+    gone(app).then(|| alert("lost", app, true, l).mb(4.0))
+}
+
+fn alert(key: &'static str, app: &App, stacked: bool, l: &Look) -> El {
+    let (title, under) = says(app);
+    let apart = app.conn == Conn::Incompatible;
+    let under = text(under).font(theme::small()).color(l.t.mut_);
+    let under = if apart { under.wrap() } else { under.truncate() };
+    let act = |id: &str, label: &str, c: rune::Color| {
+        row()
+            .key(format!("{key}-{id}"))
+            .role("button")
+            .label(label.to_owned())
+            .focusable(true)
+            .h(l.tall(32.0))
+            .px(8.0)
+            .center()
+            .radius(theme::round(8.0))
+            .hover_fill(l.t.ask.alpha(0.12))
+            .child(text(label.to_owned()).font(theme::row_b()).color(c).nowrap())
     };
-    let r = row()
-        .key("away")
-        .role("status")
-        .w_full()
-        .min_h(44.0)
-        .px(20.0)
-        .gap(8.0)
-        .center_y()
-        .child(text(says).font(theme::row()).color(l.t.ink).wrap().grow(1.0).min_w(0.0));
-    Some(if app.pocket.list.len() > 1 {
-        r.child(button("switch-pc", "Switch", false, l).on_press(|s: &mut App| s.show_pocket(true)))
+    // a try can fail before the finger is up: the press is answered for a moment either way
+    let trying = app.pocket.tried.is_some_and(|t| t.elapsed() < TRIED);
+    let mut acts = Vec::new();
+    if !apart {
+        if app.pocket.list.len() > 1 {
+            acts.push(act("switch", "Switch", l.t.ink).on_press(|s: &mut App| s.show_pocket(true)));
+        }
+        let (label, c) = if trying { ("Trying", l.t.mut_) } else { ("Retry", l.t.ink) };
+        acts.push(act("retry", label, c).on_press(App::try_line));
+    }
+    let title = text(title).font(theme::row_b()).color(l.t.ink).wrap();
+    let mut said = col().grow(1.0).min_w(0.0).child(title).child(under);
+    let mut r = row().key(key).role("status").w_full().px(12.0).py(8.0).gap(12.0).radius(theme::round(12.0)).fill(l.t.warm());
+    if stacked && !acts.is_empty() {
+        // the last word ends where the card's words would
+        said = said.child(row().ml(-8.0).children(acts));
+        acts = Vec::new();
     } else {
-        r
-    })
+        r = r.center_y();
+    }
+    r.child(ic(&icons::PC_OFF, 20.0, l.t.ask)).child(said).children(acts)
 }
 
 impl App {
+    /// Tries the line now, not when its turn comes.
+    fn try_line(&mut self) {
+        self.pocket.tried = Some(crate::sys::Instant::now());
+        self.link.try_now();
+        self.link.wake_ms(u64::try_from(TRIED.as_millis()).unwrap_or_default() + 50);
+    }
+
     pub fn show_pocket(&mut self, on: bool) {
         self.pocket.open = on;
         self.drawer = false;

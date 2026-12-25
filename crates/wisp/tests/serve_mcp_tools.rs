@@ -92,7 +92,7 @@ impl Agent {
         (if text.is_empty() { r.to_string() } else { text }, res["isError"] == true || r.get("error").is_some())
     }
 
-    /// What it can call: the tools listed, and for an agent the commands `wisp_command` reaches (ADR-0246).
+    /// What it can call: the tools listed, and for an agent the commands `wisp_command` reaches (ADR-0247).
     async fn names(&self, agent: bool) -> Vec<String> {
         let mut names = self.listed(agent).await;
         if names.iter().any(|n| n == "wisp_command") {
@@ -128,7 +128,7 @@ async fn every_builtin_tool_reaches_a_registered_owner() {
     a.serve.stop();
 }
 
-/// ADR-0246: a task's agent is listed wisp's own tools, not one per command, and runs any command through `wisp_command`
+/// ADR-0247: a task's agent is listed wisp's own tools, not one per command, and runs any command through `wisp_command`
 /// as if it had called its tool: the same answer, and the same refusal. The user's harness still has every one listed.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_reaches_the_commands_it_isnt_listed_through_wisp_command() {

@@ -428,8 +428,8 @@ fn system_menu(app: &App, l: &Look) -> Vec<El> {
 
 /// What the app says over the page: where files held over the window would go, else what just happened.
 fn said(app: &App, l: &Look) -> Option<El> {
-    // under the line that says a computer is away
-    let l = &Look { top: l.top + if l.phone && pocket::away(app, l).is_some() { 48.0 } else { 0.0 }, ..*l };
+    // under the alert that says a computer is away
+    let l = &Look { top: l.top + if l.phone { pocket::away_h(app) } else { 0.0 }, ..*l };
     if app.dropping == 0 {
         return (!app.toasts.is_empty()).then(|| toasts(&app.toasts, docked(app, l), app.pop.is_some(), l));
     }
@@ -886,6 +886,28 @@ pub fn header_by(title: Option<&str>, who: Option<El>, under: Vec<(usize, El)>, 
 /// The same, for an answer's words: they can be selected, to copy or to comment on.
 pub fn reads(key: &'static str, body: impl Into<String>, style: TextStyle, c: rune::Color) -> El {
     words(key, body, style, c).selectable(true)
+}
+
+/// What went wrong, where it did: the mark has the colour, the words read like any others. All of a page's trouble is
+/// said this way; what holds a whole page up is a card (`pocket::away`).
+pub fn wrong(key: &'static str, why: impl Into<String>, l: &Look) -> El {
+    marked(key, words("say", why, theme::row(), l.t.ink), l.t.bad)
+}
+
+/// The same for what a program said, which can go on: its first `most` lines.
+pub fn wrong_in(key: &'static str, why: impl Into<String>, most: usize, l: &Look) -> El {
+    marked(key, words("say", why, theme::row(), l.t.ink).max_lines(most), l.t.bad)
+}
+
+/// Worth knowing, and nothing broke.
+pub fn warned(key: &'static str, why: impl Into<String>, l: &Look) -> El {
+    marked(key, words("say", why, theme::row(), l.t.ink), l.t.ask).role("status")
+}
+
+fn marked(key: &'static str, say: El, c: rune::Color) -> El {
+    // as tall as a line of the words, so it stands beside the first of them
+    let mark = row().h(20.0).center_y().shrink_by(0.0).child(ic(&icons::ALERT, 16.0, c));
+    row().key(key).role("alert").w_full().gap(8.0).items_start().child(mark).child(say.selectable(true).grow(1.0).min_w(0.0))
 }
 
 pub fn words(key: &'static str, body: impl Into<String>, style: TextStyle, c: rune::Color) -> El {

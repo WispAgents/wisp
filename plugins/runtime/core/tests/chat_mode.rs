@@ -109,7 +109,7 @@ fn a_chat_answer_says_how_it_ended_with_a_top_level_status() {
     assert_eq!(parse_chat("x\n```wisp\n{\"status\":\"great\",\"blocks\":[{\"type\":\"next\",\"items\":[\"a\"]}]}\n```").status, None);
 }
 
-/// ADR-0246: with wisp's tools, Chat mode's instructions stay short, and every block type they name without its fields is
+/// ADR-0247: with wisp's tools, Chat mode's instructions stay short, and every block type they name without its fields is
 /// one `wisp_blocks` describes.
 #[test]
 fn chat_mode_with_tools_is_short_and_wisp_blocks_has_what_it_leaves_out() {

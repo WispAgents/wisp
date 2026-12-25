@@ -50,7 +50,7 @@ pub struct Extra {
     pub raw: String,
     pub audience: Audience,
     pub flags: OwnFlags,
-    /// a task's agent reaches it through `wisp_command` instead of seeing it in its list (ADR-0246)
+    /// a task's agent reaches it through `wisp_command` instead of seeing it in its list (ADR-0247)
     pub folded: bool,
 }
 
@@ -419,7 +419,7 @@ mod tests {
         );
     }
 
-    /// ADR-0246: `wisp_command` gives nothing the tool itself wouldn't: in Plan a command that writes is refused in the
+    /// ADR-0247: `wisp_command` gives nothing the tool itself wouldn't: in Plan a command that writes is refused in the
     /// same words and isn't among those it lists, one that reads runs as its own call; the user has no such tool.
     #[test]
     fn a_command_run_through_wisp_command_is_held_to_what_its_tool_is() {

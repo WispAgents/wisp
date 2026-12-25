@@ -1,4 +1,4 @@
-//! `wisp_command` (ADR-0246): a task's agent isn't listed one tool per catalogue command (~185 names, ~3,000 tokens in
+//! `wisp_command` (ADR-0247): a task's agent isn't listed one tool per catalogue command (~185 names, ~3,000 tokens in
 //! front of every task's first word), it finds and runs them through this one. A call that names a command becomes that
 //! command's own tool call before anything is checked, so what refuses or asks for the tool does it here too.
 
