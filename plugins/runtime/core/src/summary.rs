@@ -207,6 +207,10 @@ pub fn summarize(s: &Session, f: &RowFacts<'_>, mut fields: BTreeMap<String, Val
     if let Some(l) = s.ext.get("wisp.runtime").and_then(|r| r.get("forLater")).filter(|l| !l.is_null()) {
         out.insert("forLater".into(), l.clone());
     }
+    // a side discussion: the user's own task, though it has a parent (ADR-0239)
+    if s.side_of().is_some() {
+        out.insert("sideOf".into(), s.ext_of("wisp.runtime")["sideOf"].clone());
+    }
     // pinned (`runtime.pin`): the row's Pinned pill
     if s.ext.get("wisp.runtime").and_then(|r| r.get("pinned")).and_then(Value::as_bool) == Some(true) {
         out.insert("pinned".into(), json!(true));

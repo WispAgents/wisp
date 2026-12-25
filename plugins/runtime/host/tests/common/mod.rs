@@ -129,9 +129,6 @@ impl Harness for Recording {
     fn permission(&self, tool: &str, input: &Value, cwd: &str) -> Option<wisp_runtime_api::harness::PermissionAsk> {
         self.0.permission(tool, input, cwd)
     }
-    fn file_write(&self, tool: &str, input: &Value) -> Option<wisp_runtime_api::harness::FileWrite> {
-        self.0.file_write(tool, input)
-    }
 }
 
 /// The run whose prompt holds `said`, once it was launched.
@@ -245,17 +242,6 @@ impl Harness for Fake {
     }
     fn driver(&self, run: &HarnessRun) -> Box<dyn RunDriver> {
         pure(Lines { done: false, prior: run.prior.clone(), unknown_prior: run.unknown_prior })
-    }
-    /// Its file tools, as Claude Code's are named: `Write` (`file_path`, `content`) and `Edit` (`old_string`, `new_string`).
-    fn file_write(&self, tool: &str, input: &Value) -> Option<wisp_runtime_api::harness::FileWrite> {
-        use wisp_runtime_api::harness::{FileChangeOf, FileWrite, TextEdit};
-        let s = |k: &str| input.get(k).and_then(Value::as_str).map(str::to_owned);
-        let change = match tool {
-            "Write" => FileChangeOf::Whole { text: s("content")? },
-            "Edit" => FileChangeOf::Edits { edits: vec![TextEdit { old: s("old_string")?, new: s("new_string")?, all: false }] },
-            _ => return None,
-        };
-        Some(FileWrite { path: s("file_path")?, change })
     }
 }
 

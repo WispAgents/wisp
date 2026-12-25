@@ -105,6 +105,11 @@ pub fn later(app: &App, l: &Look) -> El {
     page("later", &title, "Each one comes back to New task by itself. If its agent needs you sooner, it comes back then.", rows, l)
 }
 
+/// How many its page lists: the settled ones and the archive's.
+pub fn settled_count(app: &App) -> usize {
+    app.list(Section::Done).len() + app.list(Section::Archived).len()
+}
+
 pub fn settled(app: &App, l: &Look) -> El {
     // the archive's own come after, as they left sight long ago
     let mut ids: Vec<&String> = app.list(Section::Done).iter().chain(app.list(Section::Archived)).collect();

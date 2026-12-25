@@ -2379,3 +2379,41 @@ async fn an_agent_never_drops_or_reowns_another_tasks_sandbox() {
     assert!(row.get("dropping").is_none_or(|d| d != true), "{row}");
     a.serve.stop();
 }
+
+/// ADR-0239: a side discussion is the user's own task. Its agent messages and steers other tasks (its main task
+/// included), sees them listed, schedules itself, keeps Notes and has a goal; a subagent is still refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_side_discussions_agent_does_what_any_task_of_the_users_may_adr_0239() {
+    let mut a = Agent::start("mcp-side-anything").await;
+    let main = a.id.clone();
+    let proj = a.dir.join("proj");
+    a.api.cmd("settings.set", json!({ "key": "runtime.taskMessages", "value": true })).await;
+    let other = a.api.cmd("runtime.create", json!({ "prompt": "other work", "cwd": proj, "agent": "claude" })).await;
+    let other = other["id"].as_str().unwrap().to_owned();
+    a.api.until(&other, "its turn running", |t| t.len() == 1 && t[0]["status"] == "running").await;
+    let side = a.api.cmd("runtime.create", json!({ "prompt": "side talk", "parentId": main })).await;
+    let side = side["id"].as_str().unwrap().to_owned();
+    a.api.until(&side, "its turn running", |t| t.len() == 1 && t[0]["status"] == "running").await;
+    let runs = until_records(&a.dir.join("rec").join("claude.jsonl"), "three runs", |r| r.len() >= 3).await;
+    let run = runs.iter().find(|r| r.to_string().contains("in this side discussion")).unwrap_or_else(|| panic!("{runs:?}"));
+    // from here on, the calls are the side's agent's
+    (a.id, a.token) = (side.clone(), common::wisp_token(run));
+
+    for to in [&other, &main] {
+        let (t, err) = a.call("wisp_message", json!({ "task": to, "text": "the brief is in docs/brief.md" })).await;
+        assert!(!err && t.contains("it is queued and runs when that task is free"), "{t}");
+        let x = a.api.cmd("runtime.get", json!({ "id": to })).await;
+        assert!(x["queue"].as_array().unwrap().iter().any(|q| q["by"] == format!("task:{side}")), "{x}");
+    }
+    let (t, err) = a.call("wisp_task", json!({ "task": main, "action": "rename", "title": "Main, renamed" })).await;
+    assert!(!err, "{t}");
+    let (t, err) = a.call("wisp_sessions", json!({})).await;
+    assert!(!err && t.contains(&main) && t.contains(&other), "{t}");
+    let (t, err) = a.call("resume_later", json!({ "minutes": 30, "message": "check again" })).await;
+    assert!(!err, "{t}");
+    let (t, err) = a.call("wisp_notes", json!({ "set": { "goal": "the side's own" } })).await;
+    assert!(!err && t.contains("the side's own"), "{t}");
+    let set = a.api.try_cmd("goal.set", json!({ "id": side, "text": "the tests pass" })).await;
+    assert_eq!(set["ok"], true, "{set}");
+    a.serve.stop();
+}

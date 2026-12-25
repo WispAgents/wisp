@@ -45,7 +45,7 @@ pub fn facts_of(s: &Session) -> Facts {
         worktree: slot::worktree_of(s.ext_of(WORKTREES)),
         archived: s.archived,
         // a subagent's task (not a crew member's): its lead ships
-        child: s.parent_id.is_some() && s.ext_of("wisp.crew").is_null(),
+        child: s.lead().is_some() && s.ext_of("wisp.crew").is_null(),
         updated_at: s.updated_at,
     }
 }

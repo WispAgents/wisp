@@ -55,6 +55,40 @@ fn of<'a>(turns: impl Iterator<Item = (&'a str, &'a [Value])>) -> Vec<Made> {
     all.filter(|m| seen.insert(m.at.clone())).collect()
 }
 
+/// A stretch of the task one agent had: until another took over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stint {
+    pub agent: String,
+    /// what it ran on, in the order it did
+    pub models: Vec<String>,
+    /// when it began, 0 when that isn't known
+    pub at: i64,
+    pub messages: i64,
+    /// what its answers took together, in ms
+    pub took: i64,
+    /// the message it began with
+    pub turn: String,
+}
+
+/// Who had the task, in order. The same agent on another model is still the same stretch.
+#[must_use]
+pub fn stints(turns: &[Turn]) -> Vec<Stint> {
+    let mut all: Vec<Stint> = Vec::new();
+    for t in turns.iter().filter(|t| !t.by.agent.is_empty()) {
+        if all.last().is_none_or(|x| x.agent != t.by.agent) {
+            let (agent, turn) = (t.by.agent.clone(), t.id.clone());
+            all.push(Stint { agent, models: Vec::new(), at: t.by.at, messages: 0, took: 0, turn });
+        }
+        let Some(x) = all.last_mut() else { continue };
+        x.messages += 1;
+        x.took += t.took.unwrap_or(0);
+        if !t.by.model.is_empty() && !x.models.contains(&t.by.model) {
+            x.models.push(t.by.model.clone());
+        }
+    }
+    all
+}
+
 /// A server of the task's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Server {
@@ -139,6 +173,7 @@ impl App {
         // the panel has the page to itself: the conversation comes back first
         if self.narrow.get() {
             self.show(None);
+            self.panel.activity = false;
         }
         self.spot.still = true;
         tx.scroll_to_anchor(ScrollAnchor::from_viewport_offset(turn, 16.0));
