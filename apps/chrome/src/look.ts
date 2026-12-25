@@ -38,7 +38,9 @@ body { margin: 0; color: var(--ink); -webkit-font-smoothing: antialiased; }
 [data-strong] { font-weight: 560; }
 [data-ui="rule"] { height: 1px; background: var(--line); }
 [data-ui="grow"] { flex: 1; min-width: 0; }
-[data-ui="at-work"] { display: inline-block; box-sizing: border-box; flex: none; width: 10px; height: 10px; color: var(--run); border: 1.6px solid; border-radius: 50%; background: linear-gradient(90deg, transparent 50%, currentColor 50%) border-box; }
+[data-ui="at-work"] { display: inline-block; box-sizing: border-box; flex: none; width: 10px; height: 10px; color: var(--run); border: 1.6px solid; border-radius: 50%; background: linear-gradient(90deg, transparent 50%, currentColor 50%) border-box; animation: half-turn 4.8s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+@keyframes half-turn { 0%, 37.5% { rotate: 0deg; } 50%, 87.5% { rotate: 180deg; } 100% { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { [data-ui="at-work"] { animation: none; } }
 [data-ui="state"] { display: grid; place-items: center; flex: none; width: 16px; height: 16px; }
 [data-ui="state"] svg { width: 14px; height: 14px; }
 [data-ui="state"] i { width: 8px; height: 8px; border-radius: 4px; background: currentColor; }

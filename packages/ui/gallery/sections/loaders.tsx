@@ -1,4 +1,4 @@
-// Work under way in the kit, side by side: one still mark, and one line that moves (ADR-0236).
+// Work under way in the kit, side by side: one mark that turns over (ADR-0240), and the light on the live line (ADR-0236).
 import type { JSX } from 'solid-js';
 import { AtWork, BtwList, Button, FileChip, IconButton, LauncherSetup, Orb, Steps, Text, WorkingPanel } from '../../src/index.ts';
 import { Area, Specimen, State } from '../frame.tsx';
@@ -8,7 +8,7 @@ const noop = (): void => {};
 export function LoadersGallery(): JSX.Element {
   return (
     <Area id="loaders" title="Loaders">
-      <Specimen title="AtWork" note="A sign among signs, still: at work, waiting on you (amber), stopped.">
+      <Specimen title="AtWork" note="A sign among signs: at work (it turns over every 2.4 s), waiting on you (amber), stopped.">
         <State label="working · waiting · still">
           <AtWork />
           <AtWork waiting />

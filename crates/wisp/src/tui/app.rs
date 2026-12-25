@@ -350,6 +350,8 @@ pub struct App {
     pub now: i64,
     /// `$TERM` is dumb: ASCII glyphs only
     pub ascii: bool,
+    /// something at work is on the screen, as it was last drawn: its mark turns
+    pub at_work: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// the frame count (the live line, toasts)
     pub tick: u64,
     /// `g` was pressed: the next key is a goto
@@ -457,6 +459,7 @@ impl App {
             now: 0,
             warmed: (String::new(), 0),
             ascii: false,
+            at_work: std::sync::Arc::default(),
             tick: 0,
             goto: false,
             help_scroll: 0,

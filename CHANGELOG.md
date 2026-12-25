@@ -31,6 +31,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **What's at work turns over.** The half-full circle beside a running task, step, check or upload makes a half turn every
+  2.4 s and rests in between, all of them together, in the app, on phones, in the browser, in `wisp tui` and in wisp for
+  Chrome. It holds still if you asked for less motion (ADR-0240).
 - **Nothing spins any more.** A task or a step at work has a still, half-full blue dot, and only the line that says what the
   agent does now moves: a light passes over its words. Short waits say what they wait for, and a pressed button on the web page
   keeps its words, dimmed. The same in the app, on the phone, in the browser and in `wisp tui` (ADR-0236).
