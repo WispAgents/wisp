@@ -34,6 +34,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Settle and For later are under a finished answer on a phone too.** They stood there by name on a computer only; on a phone
+  they were two marks without a name in the top bar. In the phone apps and in a phone's browser. While a task works, they stay
+  in the top bar.
 - **A page or small app running in an answer stays on screen as you scroll up the chat** (Mac and browser). It went blank
   whenever the chat wasn't at its end.
 - **New task on a phone shows your project's name again.** Away from your computer, the computer beside it went by its whole wisp

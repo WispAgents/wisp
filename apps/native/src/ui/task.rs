@@ -299,7 +299,8 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         if l.width >= 350.0 {
             acts.push(button("bring", "Bring back", false, l).on_press(move |s: &mut App| s.bring_back(&idv)));
         }
-    } else if l.phone {
+    } else if l.phone && (working || !s(t, "parentId").is_empty()) {
+        // once its answer is in, they stand under it by name
         let other = idv.clone();
         // on a small phone or with large words its name needs the room; the menu has it too
         if l.width >= 350.0 {
@@ -372,7 +373,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
         let when = crate::compose::lower(&crate::clock::said(at, crate::state::now_ms()));
         c = c.child(super::words("comes-back", format!("Back {when}"), theme::row(), l.t.mut_).mt(24.0));
     }
-    if ended && settles && !l.phone {
+    if ended && settles {
         c = c.child(work::away(app, id, l));
     }
     c
