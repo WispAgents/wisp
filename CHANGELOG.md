@@ -12,6 +12,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   about computers goes once you have one. The same in the app, on phones and in the browser; `wisp tui` lists the keys to begin
   with before your first task. Settings, Computers also says how to connect one from anywhere, through wisp Grid.
 
+### Changed
+
+- **What waits for a working task takes one line over the box.** Several queued messages and check-ins stood there a line each,
+  half a phone's screen. Now it's the first one and *4 more* beside it: a press shows them all, to send, change, move or drop,
+  and *Show less* folds them. The same in the app, on phones and in the browser; in `wisp tui`, `Alt-Q` shows them.
+
 ## [1.0.0-alpha.48] - 2026-12-25
 
 ### Added

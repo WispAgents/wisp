@@ -54,8 +54,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         above.extend(app.sent.as_ref().map(|x| super::share::sent(app, x, l)));
     }
     if let Some(id) = id.filter(|_| !l.tight()) {
-        above.extend(super::ways::due(app, id, l));
-        above.extend(super::ways::queue(app, id, l));
+        above.extend(super::ways::next(app, id, l));
         above.extend(super::ways::cold(app, id, l));
     }
     above.extend(super::ways::held(app, l));
