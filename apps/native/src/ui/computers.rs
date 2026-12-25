@@ -80,11 +80,12 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     let mut rows: Vec<El> =
         app.got("machines").as_array().into_iter().flatten().filter(|m| !crate::boxes::is_box(m)).map(|m| computer(app, m, l)).collect();
     if rows.is_empty() {
-        rows = super::desk::instead(app, "machines", "None yet. A task can run on any computer you reach over SSH, or on your grid.", l);
+        rows = super::desk::instead(app, "machines", "None yet. A task can run on any computer you reach over SSH.", l);
     }
     let add = button("add-computer", "Add a computer", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.add_computer("", "", tx));
     out.extend(super::settings::group_of(app, "When this computer is busy", l));
     out.push(part("Your other computers", vec![add], rows, l));
+    out.push(part("From anywhere", Vec::new(), vec![super::tips::anywhere(l)], l));
     let found: Vec<El> = app.got("found").as_array().into_iter().flatten().map(|h| host(h, l)).collect();
     if !found.is_empty() {
         out.push(part("This one already knows how to reach", Vec::new(), found, l));

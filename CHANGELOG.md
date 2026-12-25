@@ -5,10 +5,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **An empty New task says what else you can do.** With no task on the page, three tips lead to where it's done: set up your
+  agents (it says which are ready), change wisp itself, and connect your computers. Hide puts them away for good, and the one
+  about computers goes once you have one. The same in the app, on phones and in the browser; `wisp tui` lists the keys to begin
+  with before your first task. Settings, Computers also says how to connect one from anywhere, through wisp Grid.
+- **A blog on the site**, starting with [what git worktrees don't isolate](https://trywisp.dev/blog/what-git-worktrees-dont-isolate.html)
+  between coding agents, what `git worktree remove` deletes without asking, what ten worktrees cost, and which prompt wrote a
+  line. Each is an experiment with commands to try.
+- **How wisp compares, on the site**: [Conductor alternatives](https://trywisp.dev/guides/conductor-alternatives.html), and wisp
+  next to Orca, Paradev, Paseo, T3 Code, cmux, Multica and Claude Code Projects. Each says where the other is the better pick
+  and links to where its facts come from. Their old addresses had been sending readers to the home page.
+- **What "agents as code" means** has [a page of its own](https://trywisp.dev/agents-as-code.html), with a working example, how it
+  differs from AGENTS.md, and when it isn't worth it.
+
 ### Changed
 
-- **New tasks and follow-ups start sooner** (ADR-0242). The checkpoint a turn waits for takes four git calls instead of
-  nine, and no longer reads every file of a new worktree again. In chat mode agents are told to work first and write the
+- **New tasks and follow-ups start sooner** (ADR-0242). The checkpoint a turn waits for takes about half the git calls
+  it did, and no longer reads every file of a new worktree again. In chat mode agents are told to work first and write the
   answer after, and a task's tags come with its first answer instead of a call of their own. A one-word edit isn't run to be
   checked, and how to keep the task's Notes is no longer put in front of your first message.
 - **Agents stay up between your messages by default** (ADR-0242), so a follow-up starts at once instead of starting the agent

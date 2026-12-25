@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds trywisp.dev into docs/: the home page, Get the app, wisp Cloud, a page per harness under agents/,
+// Builds trywisp.dev into docs/: the home page, Get the app, wisp Cloud, a page per harness under agents/, the comparisons (docs/compare),
 // changelog and privacy from their markdown, a 404, the old guides' addresses (each sends its readers to
 // the docs, which hold the guides now: ADR-0039), sitemap.xml, robots.txt and llms.txt. Every page is generated here:
 // never edit the HTML in docs/. The look is docs/site.css, inlined into each page. The docs themselves are apps/docs.
@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { MOVED_GUIDES } from './guides.mjs';
+import { COMPARE, MOVED_GUIDES } from './guides.mjs';
 import { fieldData, fieldVersion, homeBody, homeHead } from './site-home.mjs';
 import { CREW, spiritSvg } from '../docs/assets/field/spirits.js';
 
@@ -521,7 +521,10 @@ ${up ? body.replace('<header class="pg-head">', `<header class="pg-head"><nav cl
     </ul></div>
     <div><h2>Learn</h2><ul>
       <li><a href="/docs/">Docs</a></li>
+      <li><a href="/agents-as-code.html">Agents as code</a></li>
       <li><a href="/docs/guides/">Guides</a></li>
+      <li><a href="/blog/">Blog</a></li>
+      <li><a href="/guides/conductor-alternatives.html">Conductor alternatives</a></li>
       <li><a href="/docs/reference/cli/">CLI reference</a></li>
       <li><a href="/docs/integrations/your-agent/">Integrations</a></li>
     </ul></div>
@@ -1012,7 +1015,7 @@ function agentsIndex() {
 
 // ---------- pages from markdown ----------
 
-function mdPage({ path: p, file, title, description, h1, lede = '', base = `${REPO}/blob/main/docs/` }) {
+function mdPage({ path: p, file, title, description, h1, lede = '', base = `${REPO}/blob/main/docs/`, type, schema, under = [] }) {
   const src = readText(file);
   const html = markdown(src.replace(/^# .+\n/m, ''), base);
   const toc = [...html.matchAll(/<h2 id="([^"]+)">(.*?)<\/h2>/g)].map(([, id, t]) => `<li><a href="#${id}">${t}</a></li>`).join('');
@@ -1020,7 +1023,9 @@ function mdPage({ path: p, file, title, description, h1, lede = '', base = `${RE
     path: p,
     title,
     description,
-    crumbs: [[h1, p]],
+    type,
+    schema,
+    crumbs: [...under, [h1, p]],
     body: `
 <div class="wrap">
   <header class="pg-head"><h1>${esc(h1)}</h1>${lede}</header>
@@ -1121,6 +1126,94 @@ addEventListener('hashchange', openRelease); openRelease();
   });
 }
 
+/** What "agents as code" means, for someone who searched for it (docs/agents-as-code.md). */
+const AS_CODE = {
+  path: '/agents-as-code.html',
+  file: 'docs/agents-as-code.md',
+  description: 'Agents as code means defining AI agents in version-controlled files you can review, plan and roll back. What it means, a working example, and how to start.',
+};
+function agentsAsCodePage() {
+  const url = `${SITE}${AS_CODE.path}`;
+  const org = { '@type': 'Organization', name: 'Wisp Agents', url: `${SITE}/` };
+  return mdPage({
+    path: AS_CODE.path,
+    file: path.join(ROOT, AS_CODE.file),
+    title: 'Agents as code: what it means, with examples',
+    description: AS_CODE.description,
+    h1: 'Agents as code',
+    lede: '<p class="lede">Define your AI agents in files, review them like code, and roll them back when they go wrong.</p>',
+    base: `${SITE}/`,
+    type: 'article',
+    schema: [{ '@type': 'Article', headline: 'Agents as code: what it means, with examples', description: AS_CODE.description, url, mainEntityOfPage: url, image: `${SITE}/assets/og.png`, dateModified: lastmod([AS_CODE.file]), author: org, publisher: org }],
+  });
+}
+
+/** The blog (docs/blog/<slug>.md), newest first. A post earns its place with something you can't read elsewhere:
+ * an experiment, a number, a thing that broke. What a feature does belongs in the docs. */
+const POSTS = [
+  {
+    slug: 'what-git-worktrees-dont-isolate',
+    date: '2026-12-25',
+    h1: 'What git worktrees don’t isolate',
+    title: 'What git worktrees don’t isolate between coding agents',
+    description: 'We ran two worktrees side by side and made them collide: ports, databases, .env files, git stash and a clean merge that was wrong. With fixes to copy.',
+  },
+  {
+    slug: 'git-worktree-remove-deletes-files',
+    date: '2026-12-25',
+    h1: 'What git worktree remove deletes without asking',
+    title: 'What git worktree remove deletes without asking',
+    description: 'We removed worktrees holding seven kinds of leftover work. Ignored files such as .env went without a warning. How to check first, and how to get commits back.',
+  },
+  {
+    slug: 'what-ten-git-worktrees-cost',
+    date: '2026-12-25',
+    h1: 'What ten git worktrees cost in disk space',
+    title: 'What ten git worktrees cost in disk space and time',
+    description: 'We measured ten worktrees and three ways to fill node_modules: npm took 426 MB each, pnpm 5 MB, and a copy-on-write copy about nothing.',
+  },
+  {
+    slug: 'which-prompt-wrote-this-line',
+    date: '2026-12-25',
+    h1: 'Which prompt wrote this line?',
+    title: 'Which prompt wrote this line? git blame and coding agents',
+    description: 'A squash merge erases which prompt wrote which line. We tested commits, trailers and git notes to see what survives, and what to do instead.',
+  },
+];
+const postDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const postPath = (p) => `/blog/${p.slug}.html`;
+
+function postPage(p) {
+  const url = `${SITE}${postPath(p)}`;
+  const us = { '@type': 'Organization', name: 'Wisp Agents', url: `${SITE}/` };
+  return mdPage({
+    path: postPath(p),
+    file: path.join(DOCS, 'blog', `${p.slug}.md`),
+    title: p.title,
+    description: p.description,
+    h1: p.h1,
+    lede: `<p class="muted" style="margin-top:12px"><time datetime="${p.date}">${postDate(p.date)}</time></p>`,
+    base: `${SITE}/`,
+    under: [['Blog', '/blog/']],
+    type: 'article',
+    schema: [{ '@type': 'BlogPosting', headline: p.h1, description: p.description, url, mainEntityOfPage: url, image: `${SITE}/assets/og.png`, datePublished: p.date, author: us, publisher: us }],
+  });
+}
+
+function blogIndex() {
+  return page({
+    path: '/blog/',
+    title: 'Blog · Wisp Agents',
+    description: 'Experiments and lessons from running many coding agents at once, with commands you can try yourself.',
+    crumbs: [['Blog', '/blog/']],
+    body: `
+<div class="wrap">
+  <header class="pg-head"><h1>Blog</h1><p class="lede">Experiments and lessons from running many coding agents at once.</p></header>
+  <div class="prose">${POSTS.map((p) => `<h2><a href="${postPath(p)}">${esc(p.h1)}</a></h2><p>${esc(p.description)}</p><p class="muted"><time datetime="${p.date}">${postDate(p.date)}</time></p>`).join('')}</div>
+</div>`,
+  });
+}
+
 function notFoundPage() {
   return page({
     path: '/404.html',
@@ -1134,6 +1227,57 @@ function notFoundPage() {
     <h1>Nothing here</h1>
     <p class="lede">That page doesn’t exist, or it moved. Try the <a href="/">home page</a>, the <a href="/docs/">docs</a>, the <a href="/docs/guides/">guides</a> or the <a href="/changelog.html">changelog</a>.</p>
   </header>
+</div>`,
+  });
+}
+
+/** A page that compares wisp with another tool, from docs/compare/<slug>.md (its frontmatter is the page's head). */
+const comparePath = (slug) => `/guides/${slug}.html`;
+const compareSource = (slug) => `docs/compare/${slug}.md`;
+function compareRead(slug) {
+  const [, head, body] = readText(path.join(ROOT, compareSource(slug))).match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  const meta = Object.fromEntries(head.split('\n').map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()]));
+  return { slug, path: comparePath(slug), ...meta, body };
+}
+// Links in these tables are sentences, not names: they wrap. On a phone two tools fit side by side; the seven at once
+// scroll sideways.
+const COMPARE_CSS = `.prose .table td + td a { white-space: normal; }
+@media (max-width: 600px) { .prose .table :is(td, th) { padding-right: 14px; font-size: 15px; } .prose .table th:nth-child(2):nth-last-child(4) { min-width: 9em; } }`;
+function comparePage(slug) {
+  const c = compareRead(slug);
+  const hub = compareRead(COMPARE[0]);
+  const html = markdown(c.body, `${SITE}/`).replaceAll(`href="${SITE}/`, 'href="/');
+  const toc = [...html.matchAll(/<h2 id="([^"]+)">(.*?)<\/h2>/g)].map(([, id, t]) => `<li><a href="#${id}">${t}</a></li>`).join('');
+  const others = COMPARE.filter((x) => x !== slug).map(compareRead);
+  return page({
+    path: c.path,
+    title: c.title,
+    description: c.description,
+    type: 'article',
+    css: COMPARE_CSS,
+    crumbs: slug === hub.slug ? [[c.h1, c.path]] : [[hub.h1, hub.path], [c.h1, c.path]],
+    schema: [{
+      '@type': 'Article',
+      headline: c.h1,
+      description: c.description,
+      url: `${SITE}${c.path}`,
+      mainEntityOfPage: `${SITE}${c.path}`,
+      image: `${SITE}/assets/og.png`,
+      dateModified: lastmod([compareSource(slug)]),
+      author: { '@type': 'Organization', name: 'Wisp Agents', url: `${SITE}/` },
+      publisher: { '@type': 'Organization', name: 'Wisp Agents', url: `${SITE}/` },
+    }],
+    body: `
+<div class="wrap">
+  <header class="pg-head">
+    <h1>${esc(c.h1)}</h1>
+    <p class="lede">${esc(c.lede)}</p>
+    <div class="cta"><a class="btn primary" href="/app.html">Get Wisp Agents</a><a class="plain" href="/docs/start/first-task/">Your first task</a></div>
+  </header>
+  <div class="two"><article class="prose">${html}
+    <h2>More comparisons</h2>
+    <ul>${others.map((o) => `<li><a href="${o.path}">${esc(o.h1)}</a></li>`).join('')}</ul>
+  </article><nav class="toc" aria-label="On this page"><ul>${toc}</ul></nav></div>
 </div>`,
   });
 }
@@ -1180,12 +1324,15 @@ Install: \`npm install -g wisp-agents\` (Node.js 18+), \`brew install --cask wis
 ## Pages
 
 - [Home](${SITE}/): what Wisp Agents is, Declare · Run · Track
+- [Agents as code](${SITE}${AS_CODE.path}): what it means, a working example, and how to start
+${POSTS.map((p) => `- [${p.h1}](${SITE}${postPath(p)}): ${p.description}`).join('\n')}
 - [Get the app](${SITE}/app.html): desktop downloads, the iPhone and Android apps
 - [Wisp Agents Cloud](${SITE}/cloud.html): your own instance on a server; self-hosted Grids
 - [Agents](${SITE}/agents/): how Wisp Agents runs each coding agent
 ${AGENTS.map((a) => `- [${a.name}](${SITE}/agents/${a.slug}.html): flags, modes, models`).join('\n')}
 - [Any ACP agent](${SITE}/agents/acp.html): Gemini CLI, goose, Kiro, Qwen Code and the rest of ACP's registry, added from Settings → Agents
 - [Use Wisp Agents from your agent](${SITE}/docs/integrations/your-agent.md): MCP server and skill
+${COMPARE.map(compareRead).map((c) => `- [${c.h1}](${SITE}${c.path}): ${c.description}`).join('\n')}
 - [Changelog](${SITE}/changelog.html)
 - [Privacy](${SITE}/privacy.html)
 
@@ -1220,14 +1367,18 @@ export function build(out = DOCS) {
     { path: '/', file: 'index.html', html: landing(field), sources: ['scripts/site.mjs', 'scripts/site-home.mjs', 'scripts/site-demo.json', 'docs/site.css', 'docs/field.css', 'docs/assets/field'], priority: '1.0' },
     { path: '/app.html', file: 'app.html', html: appPage(), sources: ['scripts/site.mjs'], priority: '0.9' },
     { path: '/cloud.html', file: 'cloud.html', html: cloudPage(), sources: ['scripts/site.mjs'], priority: '0.8' },
+    { path: AS_CODE.path, file: 'agents-as-code.html', html: agentsAsCodePage(), sources: [AS_CODE.file], priority: '0.9' },
     { path: '/agents/', file: 'agents/index.html', html: agentsIndex(), sources: ['scripts/site.mjs'], priority: '0.8' },
     ...AGENTS.map((a) => ({ path: `/agents/${a.slug}.html`, file: `agents/${a.slug}.html`, html: agentPage(a), sources: ['scripts/site.mjs', `plugins/${a.id}`], priority: '0.8' })),
     { path: '/agents/acp.html', file: 'agents/acp.html', html: acpPage(), sources: ['scripts/site.mjs', 'plugins/acp'], priority: '0.8' },
     // integrations live in the docs now (your agent, MCP, the reference); docs/integrations.md describes an older API
     { path: '/integrations.html', file: 'integrations.html', html: redirectPage('/integrations.html', '/docs/integrations/your-agent/', 'Use Wisp Agents from your agent or editor'), noindex: true },
+    { path: '/blog/', file: 'blog/index.html', html: blogIndex(), sources: ['docs/blog'], priority: '0.6' },
+    ...POSTS.map((p) => ({ path: postPath(p), file: `blog/${p.slug}.html`, html: postPage(p), sources: [`docs/blog/${p.slug}.md`], priority: '0.7' })),
     { path: '/changelog.html', file: 'changelog.html', html: changelogPage(), sources: ['CHANGELOG.md'], priority: '0.5' },
     { path: '/privacy.html', file: 'privacy.html', html: privacyPage(), sources: ['docs/privacy.md'], priority: '0.3' },
     { path: '/404.html', file: '404.html', html: notFoundPage(), noindex: true },
+    ...COMPARE.map((slug) => ({ path: comparePath(slug), file: `guides/${slug}.html`, html: comparePage(slug), sources: [compareSource(slug)], priority: '0.8' })),
     // the old guides now live in the docs: each address sends its readers (and search engines) there
     { path: '/guides/', file: 'guides/index.html', html: redirectPage('/guides/', '/docs/guides/', 'Guides'), noindex: true },
     ...MOVED_GUIDES.map(([slug, to, title]) => ({ path: `/guides/${slug}.html`, file: `guides/${slug}.html`, html: redirectPage(`/guides/${slug}.html`, to, title), noindex: true })),
