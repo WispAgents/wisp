@@ -28,7 +28,7 @@ pub fn draw(f: &mut Frame<'_>, app: &App, r: Rect, col: Rect) -> (Rect, Rect) {
     // the queue and where it stands are the open task's: a page hides them
     let task = app.screen.is_none() && !app.fresh();
     let mut over = if task { super::draw::queue_lines(app, w.saturating_sub(4)) } else { Vec::new() };
-    over.truncate(5);
+    over.truncate(if tall { 8 } else { 5 });
     if let Some(l) = strip(app, w.saturating_sub(4)).filter(|_| task) {
         over.push(l);
     }
