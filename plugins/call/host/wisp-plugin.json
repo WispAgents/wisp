@@ -30,7 +30,7 @@
       {
         "key": "call.on",
         "type": "bool",
-        "default": false,
+        "default": true,
         "title": "Calls: talk with an agent from the prompt box, by voice. The voice runs on this computer and downloads the first time (~350 MB)"
       },
       {
