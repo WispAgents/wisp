@@ -422,6 +422,8 @@ impl Line {
                 self.speaker.rate(*rate);
                 let _ = self.ready.set(());
             }
+            // it ended as the line was opened again: heard, and word of it is on its way
+            Down::Audio { n, .. } if *n <= self.played.load(Relaxed) => return false,
             Down::Audio { n, pcm, last } => {
                 self.speaker.say(*n, samples(pcm), *last);
                 return false;
