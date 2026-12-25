@@ -71,8 +71,15 @@ pub struct Preview {
     pub wrong: String,
     /// the command to run it with
     pub cmd: TextEdit,
-    /// the port here the page comes through, once it's known
+    /// the port the page comes through on the computer it runs on, once its way from here is known
     pub port: Option<u16>,
+    /// where it loads from here, without a path, and a link that opens it once
+    base: String,
+    first: String,
+    /// it's shown as itself, with no stage around it: nothing on it can be pointed at (ADR-0243)
+    pub alone: bool,
+    /// what a page shown as itself was last told to be
+    shown: Option<(u64, String, u64)>,
     /// the page: where it is, and where the app was told to go last
     pub path: String,
     pub want: String,
@@ -199,6 +206,7 @@ impl App {
         self.turn_preview(id, nth);
         if self.preview.task != id {
             self.preview = self.fresh_preview(id, nth);
+            self.web.take_if(|w| w.is_site());
             self.run = None;
             self.aim();
             if self.can_devices(id) && self.devices.list.is_none() {
@@ -334,23 +342,28 @@ impl App {
         if !own && attached(&row).is_none() && self.run.as_ref().and_then(|r| address_in(&r.said)).is_none() {
             return;
         }
-        if let Some(m) = self.machine_of(&id).map(str::to_owned) {
-            self.link.cmd("machines.forward", json!({ "id": m, "port": proxy }), For::Forwarded(crate::more::id_of(&id, self.preview.nth)));
-        } else {
-            self.preview.port = Some(proxy);
-            self.aim();
+        // it's there already, and a link that opens it once isn't asked for on every word of the task's row
+        if self.preview.alone && self.preview.port == Some(proxy) {
+            return self.aim();
         }
-    }
-
-    pub fn forwarded(&mut self, id: &str, r: Result<Value, String>) {
-        if crate::more::id_of(&self.preview.task, self.preview.nth) != id {
-            return;
-        }
-        match r {
-            Ok(v) => self.preview.port = port(&v, "port"),
-            Err(e) => self.preview.wrong = e,
-        }
-        self.aim();
+        let of = crate::more::id_of(&id, self.preview.nth);
+        let want = if self.preview.want.is_empty() { "/".to_owned() } else { self.preview.want.clone() };
+        self.way_to(&id, proxy, &want.clone(), move |me, r| {
+            // another is looked at by now: this one asks again when you're back
+            if crate::more::id_of(&me.preview.task, me.preview.nth) != of {
+                return;
+            }
+            match r {
+                Ok(w) => {
+                    let p = &mut me.preview;
+                    p.wrong.clear();
+                    p.first = if w.alone && p.want.trim_end_matches('/') == want.trim_end_matches('/') { w.url } else { String::new() };
+                    (p.port, p.base, p.alone, p.shown) = (Some(proxy), w.base, w.alone, None);
+                }
+                Err(e) => (me.preview.port, me.preview.wrong) = (None, e),
+            }
+            me.aim();
+        });
     }
 
     /// The app wrote something: once it says where it listens, its page can load.
@@ -427,7 +440,7 @@ impl App {
     /// A page an answer names, beside the task: only one its own computer serves.
     pub fn show_page(&mut self, url: &str) -> bool {
         let id = self.draft_key().to_owned();
-        let Some((port, path)) = address_in(url).filter(|_| self.task(&id).is_some() && crate::web::CAN) else { return false };
+        let Some((port, path)) = crate::door::own_page(url).filter(|_| self.task(&id).is_some() && crate::web::APPS) else { return false };
         self.on(&id).cmd("terminal.preview.attach", json!({ "id": id, "port": port, "path": path }), For::Other);
         self.show(Some(crate::panel::Tab::Preview));
         true
@@ -443,6 +456,10 @@ impl App {
     }
 
     pub fn reload_page(&mut self) {
+        if self.preview.alone {
+            self.preview.port = None;
+            return self.find_page();
+        }
         self.stage("stage.go('reload')");
     }
 
@@ -454,8 +471,14 @@ impl App {
 
     /// Tells the stage what to show now. The web view is made the first time there's a page.
     pub fn aim(&mut self) {
-        if self.preview.port.is_some() && self.web.is_none() && crate::web::CAN {
-            self.web = Some(Web::new());
+        if self.preview.port.is_some() && crate::web::APPS {
+            let alone = self.preview.alone;
+            self.web.take_if(|w| w.is_site() != alone);
+            if alone {
+                self.aim_alone();
+            } else if self.web.is_none() {
+                self.web = Some(Web::new());
+            }
         }
         if self.preview.port.is_some() && self.preview.address.text.is_empty() {
             self.preview.path.clone_from(&self.preview.want);
@@ -470,15 +493,38 @@ impl App {
             "dark": self.dark_now.get(),
             "pins": pins,
         });
-        self.stage(&format!("window.stage && stage.set({to})"));
+        if !self.preview.alone {
+            self.stage(&format!("window.stage && stage.set({to})"));
+        }
         // a phone in its place is pointed at the same way
         self.aim_device();
+    }
+
+    /// The page as itself: made again when it's to be another one, or as wide as another screen.
+    fn aim_alone(&mut self) {
+        let to = (self.preview.rev, self.page_url(), self.preview.size.0);
+        if self.web.is_some() && self.preview.shown.as_ref() == Some(&to) {
+            return;
+        }
+        let first = std::mem::take(&mut self.preview.first);
+        let url = if first.is_empty() { &to.1 } else { &first };
+        self.web = Some(Web::site(url, u16::try_from(to.2).unwrap_or(0)));
+        self.preview.shown = Some(to);
+        self.link.wake_ms(0);
     }
 
     /// Where the page loads from here; empty while there's none.
     pub fn page_url(&self) -> String {
         let want = if self.preview.want.is_empty() { "/" } else { &self.preview.want };
-        self.preview.port.map_or_else(String::new, |n| format!("http://localhost:{n}{want}"))
+        self.preview.port.map_or_else(String::new, |_| format!("{}{want}", self.preview.base))
+    }
+
+    /// The page in the browser.
+    pub fn page_out(&mut self) {
+        let Some(port) = self.preview.port else { return };
+        let (id, want) = (self.preview.task.clone(), if self.preview.want.is_empty() { "/" } else { &self.preview.want });
+        let url = format!("http://localhost:{port}{want}");
+        self.go_out(&id, &url);
     }
 
     pub fn point(&mut self) {
@@ -573,6 +619,7 @@ impl App {
         let said = self.web.as_ref().map_or_else(Vec::new, Web::take);
         for m in &said {
             match s(m, "t") {
+                "out" => self.visit = Some(s(m, "url").to_owned()),
                 "stage" => self.aim(),
                 "ready" | "page" => {
                     s(m, "path").clone_into(&mut self.preview.path);
@@ -610,12 +657,17 @@ impl App {
     }
 
     pub fn page_back(&self, on: bool) {
-        self.stage(if on { "stage.go('forward')" } else { "stage.go('back')" });
+        self.stage(match (self.preview.alone, on) {
+            (true, true) => "history.forward()",
+            (true, false) => "history.back()",
+            (false, true) => "stage.go('forward')",
+            (false, false) => "stage.go('back')",
+        });
     }
 
     /// The page's own log, with the address people know instead of the proxy's.
     fn logged(&mut self, m: &Value) {
-        let (from, to) = (self.preview.port.map_or_else(String::new, |p| format!("localhost:{p}")), self.address());
+        let (from, to) = (self.preview.base.split_once("://").map_or_else(String::new, |x| x.1.to_owned()), self.address());
         let to = to.split('/').next().unwrap_or_default().to_owned();
         for x in crate::member::all(m, "lines") {
             let level = if s(x, "level") == "load" { "page" } else { s(x, "level") };

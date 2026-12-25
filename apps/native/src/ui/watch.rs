@@ -45,7 +45,8 @@ pub fn view(app: &App, l: &Look) -> El {
         let to = url.clone();
         top = top.child(text(short(&url).to_owned()).font(theme::CODE).color(l.t.mut_).truncate().shrink()).child(
             icon_button("watch-out", &icons::OPEN, "Open in the browser", l).help("Open in the browser").on_press(move |s: &mut App| {
-                s.visit = Some(to.clone());
+                let id = s.draft_key().to_owned();
+                s.go_out(&id, &to);
             }),
         );
     }

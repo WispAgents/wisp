@@ -4,8 +4,9 @@
 //! here on its loopback, as a page on this computer would make it (core's `local_headers`): the grid
 //! already checked it's you asking. Nothing listens on this computer.
 //!
-//! - A stream with `x-wisp-preview: <port>` is a page on this computer, passed to that port only while
-//!   "Show local pages in previews" (`grid-client.previews`) is on; 403 with why otherwise.
+//! - A stream with `x-wisp-preview: <port>` is a page on this computer, passed to that port unless
+//!   "Show local pages from your other devices" (`grid-client.previews`, on by default, ADR-0243) was turned off: 403
+//!   with why then. Never wisp's own port.
 //! - It redials after a drop (Wi-Fi, sleep, a grid restart) after 1, 2, 5, 15, then every 30 s, and gives
 //!   up only when the grid says this device or computer is gone (401/404). A computer removed on the Grid's Home
 //!   (404) is off here too and its registration forgotten, so turning it on again adds it anew (QA round 9 #1).
@@ -23,7 +24,9 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use serde_json::{Value, json};
 use wisp_grid_client_api::{self as api, ComputerState, PREVIEWS};
-use wisp_grid_client_core::{Dialed, HOME_HEADER, TUNNEL_PROTOCOL, dialed, local_headers, preview_port, retry_ms};
+use wisp_grid_client_core::{
+    Dialed, HOME_HEADER, TUNNEL_PROTOCOL, dialed, local_headers, page_headers, page_location, preview_port, retry_ms,
+};
 use wisp_kernel::{CancellationToken, Result, WireError};
 
 use crate::net;
@@ -304,7 +307,7 @@ pub(crate) fn answer(status: u16, body: &Value) -> http::Response<Body> {
 }
 
 /// Where a stream from the grid goes: wisp here (`To(None)`), a page on this computer (`To(Some(port))`), or
-/// refused. A preview needs Show local pages in previews on, except a port My Stuff serves one of your apps on.
+/// refused. A preview needs `grid-client.previews` on, except a port My Stuff serves one of your apps on.
 #[derive(Debug, PartialEq, Eq)]
 enum Gate {
     To(Option<u16>),
@@ -312,11 +315,13 @@ enum Gate {
     NotFound,
 }
 
-/// `previewed`: the grid marked it a preview (`x-wisp-preview`); `port`: the port it named, if a real one.
-fn preview_gate(previewed: bool, port: Option<u16>, shown: bool, my_app: impl FnOnce(u16) -> bool) -> Gate {
+/// `previewed`: the grid marked it a preview (`x-wisp-preview`); `port`: the port it named, if a real one; `own`: this
+/// wisp's, which is no page (asked there, wisp would take the request for one of this computer's own).
+fn preview_gate(previewed: bool, port: Option<u16>, own: u16, shown: bool, my_app: impl FnOnce(u16) -> bool) -> Gate {
     match (previewed, port) {
         (false, _) => Gate::To(None),
         (true, None) => Gate::NotFound,
+        (true, Some(p)) if p == own => Gate::NotFound,
         (true, Some(p)) if shown || my_app(p) => Gate::To(Some(p)),
         (true, Some(_)) => Gate::Off,
     }
@@ -330,6 +335,30 @@ fn my_app(st: &St, port: u16) -> bool {
 
 fn previews_on(st: &St) -> bool {
     matches!(st.ctx.setting(PREVIEWS), Some(Value::Bool(true))) || st.ctx.setting(PREVIEWS).as_ref().and_then(Value::as_str) == Some("on")
+}
+
+const OFF: &str = "This computer’s local pages are off for your other devices. Turn on “Show local pages from your other devices” in wisp’s settings there.";
+
+/// Why a page isn't shown: words in the page's place for a browser, JSON for the rest.
+fn no_page(headers: &http::HeaderMap) -> http::Response<Body> {
+    if !headers.get("accept").and_then(|v| v.to_str().ok()).is_some_and(|a| a.contains("text/html")) {
+        return answer(403, &json!({ "error": OFF }));
+    }
+    let page = format!(
+        "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Local pages are off</title><style>body{{font:15px/1.5 system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;color:#888}}p{{max-width:30em;padding:24px;text-align:center}}</style><p>{OFF}</p>"
+    );
+    let mut r = http::Response::new(http_body_util::Full::new(Bytes::from(page)).map_err(|e| match e {}).boxed());
+    *r.status_mut() = http::StatusCode::FORBIDDEN;
+    r.headers_mut().insert("content-type", http::HeaderValue::from_static("text/html; charset=utf-8"));
+    r.headers_mut().insert("cache-control", http::HeaderValue::from_static("no-store"));
+    r
+}
+
+/// The address the grid gives the page on `port` here: `https://p5173--studio--ada.grid.example`.
+fn page_origin(st: &St, port: u16) -> String {
+    let Some(a) = st.account().filter(|a| !a.computer_label.is_empty()) else { return String::new() };
+    let host = wisp_grid_client_core::label_host(&a.grid, &format!("p{port}--{}", a.computer_label));
+    host.zip(a.grid.split_once("://")).map_or_else(String::new, |(h, (scheme, _))| format!("{scheme}://{}", h.trim_end_matches('/')))
 }
 
 /// One stream from the grid: to wisp here, or (a preview) to a page on this computer.
@@ -361,26 +390,19 @@ async fn serve(st: &St, local: &Client<HttpConnector, Body>, port: u16, req: htt
         return crate::hooks::forward_guest(local, port, &parts, &from, body).await;
     }
     let preview = parts.headers.get("x-wisp-preview").map(|v| preview_port(v.to_str().ok()));
-    let target = match preview_gate(preview.is_some(), preview.flatten(), previews_on(st), |p| my_app(st, p)) {
+    let target = match preview_gate(preview.is_some(), preview.flatten(), port, previews_on(st), |p| my_app(st, p)) {
         Gate::To(p) => p.unwrap_or(port),
-        Gate::Off => {
-            return answer(
-                403,
-                &json!({ "error": "This computer doesn’t show its local pages through the grid. Turn on Settings → Machines → Show local pages in previews there." }),
-            );
-        }
+        Gate::Off => return no_page(&parts.headers),
         Gate::NotFound => return answer(404, &json!({ "error": "not found" })),
     };
-    let headers = if preview.is_some() {
-        from.into_iter()
-            .filter(|(k, _)| !wisp_grid_client_core::HOP.contains(&k.as_str()) && k != "x-wisp-preview")
-            .chain(std::iter::once(("host".to_owned(), format!("127.0.0.1:{target}"))))
-            .collect()
-    } else {
-        local_headers(&from, port, &st.mark)
-    };
+    let headers =
+        if preview.is_some() { page_headers(&from, target, &page_origin(st, target)) } else { local_headers(&from, port, &st.mark) };
     let pq = parts.uri.path_and_query().map_or("/", |p| p.as_str());
-    let mut b = http::Request::builder().method(parts.method.clone()).uri(format!("http://127.0.0.1:{target}{pq}"));
+    let to = format!("http://{}:{target}{pq}", if preview.is_some() { "localhost" } else { "127.0.0.1" });
+    if let Some(asked) = parts.headers.get(crate::page_socket::MARK).filter(|_| preview.is_some()) {
+        return crate::page_socket::open(local, &to, &headers, asked, body).await;
+    }
+    let mut b = http::Request::builder().method(parts.method.clone()).uri(to);
     for (k, v) in &headers {
         b = b.header(k, v);
     }
@@ -390,6 +412,10 @@ async fn serve(st: &St, local: &Client<HttpConnector, Body>, port: u16, req: htt
             let (mut p, b) = r.into_parts();
             for h in wisp_grid_client_core::HOP {
                 p.headers.remove(*h);
+            }
+            let back = p.headers.get("location").and_then(|v| v.to_str().ok()).filter(|_| preview.is_some());
+            if let Some(v) = back.and_then(|l| page_location(l, target)).and_then(|l| l.parse().ok()) {
+                p.headers.insert("location", v);
             }
             http::Response::from_parts(p, b.map_err(std::io::Error::other).boxed())
         }
@@ -458,12 +484,13 @@ mod preview_gate_tests {
     #[test]
     fn a_my_stuff_app_shows_through_the_grid_with_local_pages_off_adr_0199() {
         let app = |p: u16| p == 4180;
-        assert_eq!(preview_gate(true, Some(4180), false, app), Gate::To(Some(4180)));
-        assert_eq!(preview_gate(true, Some(5173), false, app), Gate::Off, "another local page needs the setting");
-        assert_eq!(preview_gate(true, Some(5173), true, app), Gate::To(Some(5173)));
-        assert_eq!(preview_gate(true, None, true, app), Gate::NotFound);
-        assert_eq!(preview_gate(true, None, false, app), Gate::NotFound);
-        assert_eq!(preview_gate(false, None, false, |_| unreachable!()), Gate::To(None));
+        assert_eq!(preview_gate(true, Some(4180), 4477, false, app), Gate::To(Some(4180)));
+        assert_eq!(preview_gate(true, Some(5173), 4477, false, app), Gate::Off, "another local page needs the setting");
+        assert_eq!(preview_gate(true, Some(5173), 4477, true, app), Gate::To(Some(5173)));
+        assert_eq!(preview_gate(true, Some(4477), 4477, true, |_| true), Gate::NotFound, "never wisp itself");
+        assert_eq!(preview_gate(true, None, 4477, true, app), Gate::NotFound);
+        assert_eq!(preview_gate(true, None, 4477, false, app), Gate::NotFound);
+        assert_eq!(preview_gate(false, None, 4477, false, |_| unreachable!()), Gate::To(None));
     }
 }
 

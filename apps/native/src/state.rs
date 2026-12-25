@@ -1503,7 +1503,6 @@ impl App {
             (For::Said(_), Err(e)) => self.say(e),
             (For::Started(key), r) => self.term_started(key, r),
             (For::Run(id), r) => self.run_info(&id, r),
-            (For::Forwarded(id), r) => self.forwarded(&id, r),
             (For::Shot(id, n), r) => self.shot_up(&id, n, r),
             (For::Found(q), Ok(v)) => self.found(&q, &v),
             (For::Uploaded(key, n), r) => self.attached(&key, n, r),

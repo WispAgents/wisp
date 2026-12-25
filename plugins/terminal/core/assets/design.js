@@ -15,7 +15,9 @@
   // only wisp's page talks to it: a parent on this computer (the browser's localhost, the desktop app's window). The
   // proxy lets any page frame the app, so another site could frame it too: it gets nothing (no console, no notes),
   // and its messages are ignored. Until wisp's page says hello, the console's lines wait for it (the proxy has them).
-  const wispParent = (o) => /^(https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?|tauri:\/\/localhost)$/.test(o);
+  // Through a grid (ADR-0243) this page is at p<port>--<computer>, and wisp's own page at <computer>, same scheme and port.
+  const onGrid = /^p\d+--(.+)$/.exec(location.host);
+  const wispParent = (o) => /^(https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?|tauri:\/\/localhost)$/.test(o) || (!!onGrid && o === location.protocol + '//' + onGrid[1]);
   let parentAt = '';
   const early = [];
   const say = (m) => {

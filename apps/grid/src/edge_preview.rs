@@ -42,7 +42,7 @@ fn enc(s: &str) -> String {
 }
 
 /// The request's cookies, minus the preview's own: the page keeps its cookies, never the grid's sign-in.
-fn page_cookies(h: &HeaderMap) -> Option<String> {
+pub(super) fn page_cookies(h: &HeaderMap) -> Option<String> {
     let raw = header_str(h, "cookie");
     let rest: Vec<&str> = raw.split(';').map(str::trim).filter(|c| !c.is_empty() && !c.starts_with(&format!("{COOKIE}="))).collect();
     (!rest.is_empty()).then(|| rest.join("; "))
@@ -158,7 +158,8 @@ impl Grid {
         }
         // a page elsewhere can't post to it with the cookie
         let origin = header_str(h, "origin");
-        let safe = matches!(*req.method(), http::Method::GET | http::Method::HEAD);
+        // nor open its websocket: that's a GET, and the cookie goes with it (ADR-0243)
+        let safe = matches!(*req.method(), http::Method::GET | http::Method::HEAD) && header_str(h, "upgrade").is_empty();
         if !safe && !origin.is_empty() && origin != self.preview_origin(label, port) {
             return Err(bad("forbidden origin", 403));
         }

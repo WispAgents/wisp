@@ -20,6 +20,7 @@ pub mod crew;
 pub mod crossing;
 pub mod desk;
 pub mod devices;
+pub mod door;
 pub mod edits;
 pub mod ends;
 pub mod far;

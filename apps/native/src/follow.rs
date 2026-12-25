@@ -54,6 +54,11 @@ impl App {
         match goes(url, &cwd, |id| self.task(id).is_some()) {
             Goes::Task(id) => self.go(Page::Task(id)),
             Goes::File(path, line) => self.edit_file(&path, line),
+            // the task's own computer serves it, and that isn't this one
+            Goes::Web(url) if crate::door::own_page(&url).is_some() => {
+                let id = self.draft_key().to_owned();
+                self.go_out(&id, &url);
+            }
             Goes::Web(url) => {
                 if tx.open_url(&url).is_err() {
                     self.say("That link can't be opened".to_owned());

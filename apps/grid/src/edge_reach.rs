@@ -162,21 +162,16 @@ impl Grid {
         }
         let mut req = req;
         bearer_has_no_origin(cred, &mut req);
+        // a page's websocket (its live reload, ADR-0243)
+        let down = (preview.is_some() && !header_str(req.headers(), "upgrade").is_empty()).then(|| hyper::upgrade::on(&mut req));
         let (mut head, body) = req.into_parts();
         let path = head.uri.path_and_query().map_or("/", |p| p.as_str()).to_owned();
         head.uri = format!("http://{}{path}", c.label).parse().map_err(|_| bad("Bad path.", 400))?;
-        head.headers.remove("authorization");
-        head.headers.remove("cookie");
-        head.headers.remove("x-wisp-tunnel");
-        head.headers.remove("x-wisp-preview");
-        // only the grid's own route marks a request to a computer as a routed message (`route.rs`)
-        head.headers.remove(crate::route::ROUTE_MARK);
-        if let Some(p) = preview
-            && let Ok(v) = p.to_string().parse()
-        {
-            head.headers.insert("x-wisp-preview", v);
-        }
+        computer_marks(&mut head.headers, preview);
         let asker = answer::Asker::of(&head.method, &head.headers);
+        if let Some(down) = down {
+            return self.tunnels.socket(&c.id, head, down).await.unwrap_or_else(|| Ok(self.offline(&asker, c, &path)));
+        }
         let req = http::Request::from_parts(head, incoming(body));
         Ok(self.tunnels.forward(&c.id, req, preview.is_some()).await.unwrap_or_else(|| self.offline(&asker, c, &path)))
     }
@@ -422,6 +417,22 @@ pub fn mcp_path_only(cred: Credential, path: &str) -> Option<Resp> {
 fn bearer_has_no_origin<B>(cred: Credential, req: &mut http::Request<B>) {
     if matches!(cred, Credential::Device | Credential::Key | Credential::Mcp) {
         req.headers_mut().remove(http::header::ORIGIN);
+    }
+}
+
+/// What a computer's wisp gets: never the grid's sign-in nor a mark someone else set; for a page, its port and its own
+/// cookies.
+fn computer_marks(h: &mut http::HeaderMap, preview: Option<u16>) {
+    let own = preview.and_then(|_| super::preview::page_cookies(h)).and_then(|c| c.parse().ok());
+    // only the grid's own route marks a request to a computer as a routed message (`route.rs`)
+    for k in ["authorization", "cookie", "x-wisp-tunnel", "x-wisp-preview", crate::page_socket::MARK, crate::route::ROUTE_MARK] {
+        h.remove(k);
+    }
+    if let Some(v) = own {
+        h.insert("cookie", v);
+    }
+    if let Some(v) = preview.and_then(|p| p.to_string().parse().ok()) {
+        h.insert("x-wisp-preview", v);
     }
 }
 

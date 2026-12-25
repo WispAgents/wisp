@@ -42,7 +42,9 @@ fn note_keyboard(page: &Window) {
 pub struct Frame {
     at: HtmlIFrameElement,
     page: Window,
-    heard: Closure<dyn FnMut(MessageEvent)>,
+    heard: Option<Closure<dyn FnMut(MessageEvent)>>,
+    /// a page shown as itself came
+    _came: Option<Closure<dyn FnMut()>>,
 }
 
 impl Frame {
@@ -92,13 +94,48 @@ impl Frame {
             }
         });
         page.add_event_listener_with_callback("message", heard.as_ref().unchecked_ref()).ok()?;
-        let me = Self { at, page, heard };
+        let me = Self { at, page, heard: Some(heard), _came: None };
         place.attach_element(&me.at).then_some(me)
+    }
+
+    /// A page at its own address, with no stage around it. It can't take this one anywhere.
+    pub fn site(place: &NativeView, url: &str, said: Rc<RefCell<Vec<Value>>>, waker: Option<Waker>) -> Option<Self> {
+        let page = web_sys::window()?;
+        note_keyboard(&page);
+        let at: HtmlIFrameElement = page.document()?.create_element("iframe").ok()?.dyn_into().ok()?;
+        at.set_title("The page");
+        at.set_attribute("allow", "clipboard-write; fullscreen").ok()?;
+        at.set_attribute("style", &format!("{STYLE};transform-origin:0 0")).ok()?;
+        at.set_attribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-popups allow-modals allow-downloads").ok()?;
+        let came = Closure::<dyn FnMut()>::new(move || {
+            said.borrow_mut().push(serde_json::json!({ "t": "loaded" }));
+            if let Some(w) = &waker {
+                w();
+            }
+        });
+        at.set_onload(Some(came.as_ref().unchecked_ref()));
+        at.set_src(url);
+        let me = Self { at, page, heard: None, _came: Some(came) };
+        place.attach_element(&me.at).then_some(me)
+    }
+
+    /// How big its page is drawn: 0.5 fits one twice as wide as its place.
+    pub fn zoom(&self, k: f32) {
+        let css = self.at.style();
+        let side = format!("{}%", 100.0 / k.max(0.01));
+        for (name, v) in [("width", side.as_str()), ("height", side.as_str()), ("transform", &format!("scale({k})"))] {
+            let _ = css.set_property(name, v);
+        }
     }
 
     /// `stage.open("…")`, as a web view runs it.
     pub fn call(&self, js: &str) {
-        let Some((name, args)) = js.strip_prefix("stage.").and_then(|x| x.strip_suffix(')')).and_then(|x| x.split_once('(')) else {
+        let Some((name, args)) = js
+            .trim_start_matches("window.stage && ")
+            .strip_prefix("stage.")
+            .and_then(|x| x.strip_suffix(')'))
+            .and_then(|x| x.split_once('('))
+        else {
             return;
         };
         if let Some(w) = self.at.content_window() {
@@ -109,7 +146,10 @@ impl Frame {
 
 impl Drop for Frame {
     fn drop(&mut self) {
-        let _ = self.page.remove_event_listener_with_callback("message", self.heard.as_ref().unchecked_ref());
+        if let Some(heard) = &self.heard {
+            let _ = self.page.remove_event_listener_with_callback("message", heard.as_ref().unchecked_ref());
+        }
+        self.at.set_onload(None);
         self.at.remove();
     }
 }

@@ -1554,7 +1554,7 @@
           "type": "boolean"
         },
         "grid-client.previews": {
-          "description": "Show local pages in previews",
+          "description": "Show local pages from your other devices",
           "type": "boolean"
         },
         "learn.enabled": {

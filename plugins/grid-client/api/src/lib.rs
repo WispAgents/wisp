@@ -11,7 +11,7 @@ use wisp_kernel::Command;
 pub const PLUGIN: &str = "wisp.grid-client";
 /// The grid wisp signs in to when none is named.
 pub const DEFAULT_GRID: &str = "https://grid.trywisp.dev";
-/// The setting "Show local pages in previews" (off: a `p<port>--` request through the tunnel is refused).
+/// The setting "Show local pages from your other devices", on by default (ADR-0243; off: a `p<port>--` request through the tunnel is refused).
 pub const PREVIEWS: &str = "grid-client.previews";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

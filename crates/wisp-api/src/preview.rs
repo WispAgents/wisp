@@ -42,6 +42,15 @@ pub fn request_headers(h: &HeaderMap, port: u16, upgrade: bool) -> HeaderMap {
             out.append(k.clone(), v.clone());
         }
     }
+    // the page's own address on the grid is its address here (ADR-0243), so a server that checks Origin knows itself
+    let said = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let own = format!("{}://{}", said("x-forwarded-proto"), said("x-forwarded-host"));
+    if !said("x-forwarded-host").is_empty()
+        && said("origin") == own
+        && let Ok(v) = HeaderValue::from_str(&format!("http://localhost:{port}"))
+    {
+        out.insert(http::header::ORIGIN, v);
+    }
     if let Ok(v) = HeaderValue::from_str(&format!("localhost:{port}")) {
         out.insert(http::header::HOST, v);
     }
