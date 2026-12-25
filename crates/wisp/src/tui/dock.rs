@@ -12,7 +12,7 @@ use wisp_tui_api::{Slot, cell};
 use super::app::{App, HOME, Mode, Zone};
 use super::draw::{card, cols, cut, cx, g, hints, inputs, split};
 use super::home::{self, Stand};
-use super::model::{Transcript, s};
+use super::model::{Transcript, is_side, s};
 
 /// The screen has the height for an empty line in the box.
 const TALL: u16 = 30;
@@ -284,6 +284,10 @@ impl App {
 
     /// How many helpers work for this task now.
     pub fn helpers(&self, id: &str) -> usize {
-        self.tasks.rows.values().filter(|t| s(t, "parentId") == id && matches!(s(t, "state"), "running" | "starting" | "queued")).count()
+        self.tasks
+            .rows
+            .values()
+            .filter(|t| s(t, "parentId") == id && !is_side(t) && matches!(s(t, "state"), "running" | "starting" | "queued"))
+            .count()
     }
 }

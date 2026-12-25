@@ -8,6 +8,8 @@
 #![allow(clippy::many_single_char_names)] // ratatui's `f` (the frame) and `r` (a rect), with widths and heights
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
@@ -29,6 +31,15 @@ pub const ONE_ZONE: u16 = 100;
 pub(super) const LIGHT_TICKS: u64 = 6;
 /// How far it goes each time, how wide it is, and how long it stays away, in letters.
 const LIGHT: (u64, u64, u64) = (3, 8, 12);
+
+/// From one half turn of what's at work to the next, and how long its middle shows, in frames (2.4 s and 0.3 s).
+const TURN: (u64, u64) = (150, 18);
+
+/// Whether the half turn draws something else on this frame than on the one before.
+pub(super) fn turns_at(tick: u64) -> bool {
+    let at = tick % TURN.0;
+    at == 0 || at == TURN.0 - TURN.1
+}
 
 /// A line being worked on: its words in the muted ink, with a light passing over them (ADR-0236). One a screen.
 pub(super) fn shine(line: Line<'static>, app: &App) -> Line<'static> {
@@ -54,6 +65,9 @@ pub(super) fn shine(line: Line<'static>, app: &App) -> Line<'static> {
 /// The glyphs (docs/v2-tui-design.md: `◆ ● ◐ ○ ✓ ✗ › ⋯ ↳`), or ASCII when `$TERM` is dumb.
 pub(super) struct G {
     ascii: bool,
+    tick: u64,
+    /// told when something at work is drawn
+    at_work: Arc<AtomicBool>,
 }
 
 impl G {
@@ -84,14 +98,24 @@ impl G {
     fn rule(&self) -> &'static str {
         self.pick("─", "-")
     }
-    /// At work: it holds still, however many there are.
+    /// At work: a circle half full that turns over, all of them together (ADR-0240).
     pub(super) fn half(&self) -> &'static str {
-        self.pick("◐", "~")
+        if self.ascii {
+            return "~";
+        }
+        self.at_work.store(true, Ordering::Relaxed);
+        let over = !(self.tick / TURN.0).is_multiple_of(2);
+        match (over, self.tick % TURN.0 >= TURN.0 - TURN.1) {
+            (false, false) => "◐",
+            (false, true) => "◓",
+            (true, false) => "◑",
+            (true, true) => "◒",
+        }
     }
 }
 
 pub(super) fn g(app: &App) -> G {
-    G { ascii: app.ascii }
+    G { ascii: app.ascii, tick: app.tick, at_work: Arc::clone(&app.at_work) }
 }
 
 /// The words' widest column, as the app's: past it a line is hard to read back to its start.

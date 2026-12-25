@@ -62,7 +62,7 @@ const PLACES: [(&str, Page); 9] = [
 ];
 
 /// What can be done from anywhere: its name, what does it, and other words people look for it by.
-const DOES: [(&str, &str, &str); 16] = [
+const DOES: [(&str, &str, &str); 19] = [
     ("Light", "light", "theme look appearance white day"),
     ("Dark", "dark", "theme look appearance black night"),
     ("Light or dark, as the system", "system", "theme look appearance auto"),
@@ -70,6 +70,9 @@ const DOES: [(&str, &str, &str); 16] = [
     ("Show or hide the list", "side", "sidebar left collapse expand toggle"),
     ("Show or hide Activity", "activity", "overview outputs pictures servers goal helpers where"),
     ("Show or hide the panel", "panel", "right review shell preview notes toggle"),
+    ("New side discussion", "new-side", "ask btw talk chat question beside"),
+    ("New shell", "new-shell", "terminal tab console add another"),
+    ("New preview", "new-preview", "page tab browser server add another"),
     ("Add a project", "project", "new folder repo repository directory"),
     ("Add someone to the crew", "member", "new agent teammate"),
     ("Keep something", "stuff", "add my stuff file link picture"),
@@ -250,7 +253,7 @@ impl App {
                 "stop" => works,
                 "settle" => !gone && !works,
                 "back" => gone,
-                "again" | "fork" | "hand" | "compact" => !works,
+                "again" | "hand" | "compact" => !works,
                 _ => true,
             };
             out.extend(TASK.iter().filter(|x| can(x.1) && by(x.0, x.2)).map(|x| hit(To::Task(x.1), x.0, "This task")));
@@ -386,6 +389,12 @@ impl App {
             "side" => self.toggle_side(),
             "activity" if matches!(self.page, Page::Task(_)) => self.toggle_activity(),
             "panel" if matches!(self.page, Page::Task(_)) => self.toggle_panel(),
+            "new-side" if matches!(self.page, Page::Task(_)) => self.new_side(tx),
+            "new-shell" if matches!(self.page, Page::Task(_)) => {
+                self.open_more(crate::panel::Tab::Shell);
+                tx.focus_when_shown("screen", false);
+            }
+            "new-preview" if matches!(self.page, Page::Task(_)) && crate::web::CAN => self.open_more(crate::panel::Tab::Preview),
             "project" => self.new_project(tx),
             "member" => self.new_member(&Value::Null, None, tx),
             "stuff" => {

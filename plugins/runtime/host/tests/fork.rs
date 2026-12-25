@@ -14,7 +14,7 @@ use common::{Fake, Recording, rig_on, run_of, until};
 use serde_json::{Value, json};
 use wisp_kernel::BoxFuture;
 use wisp_runtime::Recorder;
-use wisp_runtime_api::commands::{BtwArgs, FollowUpArgs, ForkArgs, StartArgs};
+use wisp_runtime_api::commands::{BtwArgs, FollowUpArgs, ForkArgs, ListArgs, StartArgs};
 use wisp_runtime_api::model::{Session, TurnStatus};
 use wisp_runtime_api::points::{McpQuery, RunPart};
 
@@ -168,4 +168,62 @@ async fn a_fork_from_an_earlier_turn_on_a_harness_that_cant_go_back_is_refused()
     assert!(err.contains("can’t go back to an earlier turn"), "{err}");
     // from its latest turn it forks as before
     r.rt.fork(ForkArgs { id, new_id: None, turn_id: None, title: None }).await.unwrap();
+}
+
+/// Forked while it works: the fork has the message at work with the steps taken so far, and goes on with it on a copy of
+/// the conversation; the task it was forked from works on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fork_of_a_task_at_work_goes_on_with_its_message() {
+    let (h, runs) = Recording::of(Fake::forks("fake", "Fake CLI"));
+    let r = rig_on(Recorder::default(), vec![h]).await;
+    let id = r.rt.create(StartArgs { prompt: "first".into(), cwd: Some(common::tmp()), ..StartArgs::default() }).await.unwrap().id;
+    done(&r, id.as_str(), 1).await;
+    r.rt.follow_up(FollowUpArgs { id: id.clone(), text: "slow second".into(), ..FollowUpArgs::default() }).await.unwrap();
+    let at_work = || async {
+        let t = r.rt.turns(id.as_str(), None, None).await.unwrap();
+        t.len() == 2 && !r.rt.repo.steps(t[1].id.as_str(), None).await.unwrap().is_empty()
+    };
+    until("its first step", at_work).await;
+    let fork = r.rt.fork(ForkArgs { id: id.clone(), new_id: None, turn_id: None, title: None }).await.unwrap().id;
+    let s = r.rt.get(fork.as_str()).await.unwrap();
+    assert_eq!((s.queue.len(), s.queue_held, s.queue[0].text.as_str()), (1, true, "slow second"), "its message waits for its folder");
+    assert_eq!(s.resume_id.as_deref(), Some("conv-1"));
+    r.rt.worktree_ready(fork.as_str(), None, None).await.unwrap().expect("it goes on");
+    let run = run_of(&runs, "just forked").await;
+    assert!(run.fork && run.fork_keep && !run.prompt.contains("slow second"), "it's in the conversation already: {}", run.prompt);
+    done(&r, fork.as_str(), 2).await;
+    let turns = r.rt.turns(fork.as_str(), None, None).await.unwrap();
+    assert_eq!(turns.iter().map(|t| t.prompt.as_str()).collect::<Vec<_>>(), ["first", "slow second"], "one message, not two");
+    let steps = r.rt.repo.steps(turns[1].id.as_str(), None).await.unwrap();
+    let ran = steps.iter().filter(|x| serde_json::to_string(&x.activity).unwrap().contains("Run tests")).count();
+    assert_eq!(ran, 2, "the step taken before the fork, and its own");
+    assert!(steps.windows(2).all(|w| w[0].seq < w[1].seq), "in order");
+    let main = r.rt.turns(id.as_str(), None, None).await.unwrap();
+    assert_eq!(main[1].status, TurnStatus::Running, "the task forked works on");
+    let row = r.rt.list(&ListArgs::default()).into_iter().find(|x| x.id == fork).unwrap();
+    assert_eq!(row.fields["forkedFrom"]["id"], json!(id));
+}
+
+/// Two tasks on one conversation would mix them up: the fork starts its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_harness_that_cant_copy_a_conversation_is_told_it_and_never_shares_one() {
+    let (h, runs) = Recording::of(Fake::harness());
+    let r = rig_on(Recorder::default(), vec![h]).await;
+    let id = r.rt.create(StartArgs { prompt: "slow first".into(), cwd: Some(common::tmp()), ..StartArgs::default() }).await.unwrap().id;
+    let at_work = || async {
+        let t = r.rt.turns(id.as_str(), None, None).await.unwrap();
+        !t.is_empty() && !r.rt.repo.steps(t[0].id.as_str(), None).await.unwrap().is_empty()
+    };
+    until("its first step", at_work).await;
+    let fork = r.rt.fork(ForkArgs { id: id.clone(), new_id: None, turn_id: None, title: None }).await.unwrap().id;
+    r.rt.worktree_ready(fork.as_str(), None, None).await.unwrap().expect("it goes on");
+    let run = run_of(&runs, "just forked").await;
+    assert!(!run.fork && run.resume_id.is_none(), "a conversation of its own");
+    assert!(run.prompt.contains("slow first"), "with the message: {}", run.prompt);
+    // and one that's idle: the fork's next run is told what happened
+    done(&r, fork.as_str(), 1).await;
+    let again = r.rt.fork(ForkArgs { id: fork, new_id: None, turn_id: None, title: None }).await.unwrap().id;
+    r.rt.follow_up(FollowUpArgs { id: again, text: "and then".into(), ..FollowUpArgs::default() }).await.unwrap();
+    let run = run_of(&runs, "and then").await;
+    assert!(run.resume_id.is_none() && run.prompt.contains("This task is a fork of another one"), "{}", run.prompt);
 }

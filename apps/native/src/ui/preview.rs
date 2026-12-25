@@ -1,13 +1,11 @@
 //! The Preview tab: the address, the size, Point, and the task's app under them.
 
 use rune::{El, Icon, PopupItem, PopupMenu, Tx, col, el, row, text, text_input};
-use serde_json::json;
 use wisp_view::model::s;
 
 use super::{Look, button, icon_button};
 use crate::desk::{Kind, Sheet, field};
 use crate::icons;
-use crate::link::For;
 use crate::preview::{Looks, PHONE, Tool};
 use crate::state::App;
 use crate::theme;
@@ -207,7 +205,6 @@ fn browser(s: &mut App, tx: &mut Tx) {
 
 /// A server that already runs on the task's computer, by its port.
 fn other_server(s: &mut App, tx: &mut Tx) {
-    let id = s.preview.task.clone();
     let sh = Sheet::new("Show a server that's running", "Show it", move |s: &mut App, v| {
         let port = wisp_view::model::s(&v, "port")
             .trim()
@@ -222,7 +219,7 @@ fn other_server(s: &mut App, tx: &mut Tx) {
             return;
         };
         s.sheet = None;
-        s.on(&id).cmd("terminal.preview.attach", json!({ "id": id, "port": port, "path": "/" }), For::Other);
+        s.point_to(port, "/");
     })
     .with(field("port", "Port", Kind::Line).hint("5173").must());
     s.open_sheet(sh, tx);

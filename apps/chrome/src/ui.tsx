@@ -7,8 +7,13 @@ import { icon, type IconName } from './icons.ts';
 
 export const Icon = (props: { readonly name: IconName }): JSX.Element => <>{icon(props.name)}</>;
 
-/** At work: a circle half full, and still, as the app's own (ADR-0236). */
-export const AtWork = (): JSX.Element => <span data-ui="at-work" aria-hidden="true" />;
+/** Each starts from the page's own beginning, so all of them turn together. */
+const together = (e: AnimationEvent & { currentTarget: Element }): void => {
+  for (const a of e.currentTarget.getAnimations()) a.startTime = 0;
+};
+
+/** At work: a circle half full that turns over every 2.4 s, as the app's own (ADR-0240). */
+export const AtWork = (): JSX.Element => <span data-ui="at-work" aria-hidden="true" onAnimationStart={together} />;
 
 export function Button(props: { readonly children: JSX.Element; readonly main?: boolean; readonly title?: string; readonly onPress: () => void }): JSX.Element {
   return (

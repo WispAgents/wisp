@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use wisp_runtime_api::commands::{FollowUpArgs, FollowedUp, ForkArgs, RerunArgs};
-use wisp_runtime_api::model::{Session, SessionState, Turn, TurnStatus};
+use wisp_runtime_api::model::{QueueItem, Session, SessionState, Turn, TurnStatus};
 use wisp_runtime_api::{SessionId, TurnId};
 
 use super::{SLOT, with_slot};
@@ -199,6 +199,8 @@ impl Runtime {
 
     /// `runtime.fork`: a new task with this one's turns up to `turn_id`, resuming a copy of its conversation as it was
     /// at that turn, with the task's setup (its connectors, team, variant, lean, limits) and none of its runs' state.
+    /// Forked at a turn still at work, that turn's message comes along held in the queue, to be gone on with once the
+    /// fork has its folder (`worktree_ready`; `more/going.rs`): the task forked works on as it was.
     pub async fn fork(self: &Arc<Self>, a: ForkArgs) -> Result<wisp_runtime_api::commands::Created> {
         let src = self.repo.session(a.id.as_str()).await?;
         let upto = self.turn_of(a.id.as_str(), a.turn_id.as_ref()).await?;
@@ -207,11 +209,16 @@ impl Runtime {
         // the copy goes on from the turn asked, never with what came after it: a harness that shares one conversation
         // across turns ends its copy where that turn did; one that can't is refused, never forked with later context
         let mut next = json!({ "fork": true });
-        let mut forked_at = json!({ "id": src.id, "turnId": upto.id });
+        let mut forked_at = json!({ "id": src.id, "turnId": upto.id, "title": src.title, "turn": upto.idx + 1 });
+        let h = self.harness(&src.agent).ok();
+        let copies_talk = h.as_ref().is_some_and(|h| h.info().fork);
+        let going = (upto.status.is_live() && upto.by.as_deref() != Some("compact")).then(|| upto.clone());
+        if let Some(t) = &going {
+            next["goOn"] = self.goes_on(&src, t).await?;
+        }
         if earlier {
-            let h = self.harness(&src.agent).ok();
             let at = upto.ext.get(SLOT).and_then(|x| x.get("resumeAt")).and_then(Value::as_str).filter(|a| !a.is_empty());
-            let Some(at) = at.filter(|_| h.as_ref().is_some_and(|h| h.info().fork)) else {
+            let Some(at) = at.filter(|_| copies_talk) else {
                 let name = h.map_or_else(|| src.agent.clone(), |h| h.info().name.clone());
                 return Err(RuntimeError::Invalid(format!(
                     "{name} can’t go back to an earlier turn’s conversation: fork from the latest turn instead."
@@ -223,7 +230,7 @@ impl Runtime {
                 forked_at["checkpoint"] = cp;
             }
         }
-        let turns: Vec<Turn> = all.into_iter().filter(|t| t.idx <= upto.idx).collect();
+        let turns: Vec<Turn> = all.into_iter().filter(|t| t.idx <= upto.idx && !t.status.is_live()).collect();
         if a.new_id.as_ref() == Some(&a.id) {
             return Err(RuntimeError::Invalid("a fork is a new task: its id isn't the one it forks".into()));
         }
@@ -250,7 +257,12 @@ impl Runtime {
             dirs: src.dirs.clone(),
             tags: src.tags.clone(),
             state: SessionState::Review,
-            resume_id: upto.resume_id.clone().or_else(|| src.resume_id.clone()),
+            // a turn at work has said its conversation's id to its run only. A harness that can't work on a copy starts
+            // its own, told what happened so far (`handoff.rs`): two tasks writing one conversation would mix them up
+            resume_id: (upto.resume_id.clone())
+                .or_else(|| going.as_ref().and_then(|_| self.live_talk(src.id.as_str())))
+                .or_else(|| src.resume_id.clone())
+                .filter(|_| copies_talk),
             created_at: now,
             updated_at: now,
             ..Session::default()
@@ -260,7 +272,27 @@ impl Runtime {
         s.ext = forked_ext(&src);
         with_slot(&mut s.ext, |m| m.insert("forkOf".into(), forked_at));
         with_slot(&mut s.ext, |m| m.insert("next".into(), next));
-        let copies: Vec<Turn> = turns.into_iter().map(|t| Turn { id: TurnId::new(), session_id: s.id.clone(), ..t }).collect();
+        let mut copies: Vec<Turn> = turns.into_iter().map(|t| Turn { id: TurnId::new(), session_id: s.id.clone(), ..t }).collect();
+        if !copies_talk {
+            for t in &mut copies {
+                t.resume_id = None;
+                with_slot(&mut t.ext, |m| m.insert("forked".into(), json!(true)));
+            }
+        }
+        if let Some(t) = going {
+            s.queue_held = true;
+            s.queue.push(QueueItem {
+                id: wisp_kernel::ids::uuid7(),
+                text: t.prompt,
+                attachments: t.attachments,
+                at: now,
+                by: t.by,
+                surface: t.surface,
+                ..QueueItem::default()
+            });
+        }
+        // what its turns read of .env files stays masked in the fork too
+        self.env_inherit(src.id.as_str(), s.id.as_str()).await;
         let summary = self.persist(&mut s, copies).await?;
         self.host.emit(crate::host::Emitted::Created(wisp_runtime_api::events::SessionCreated { session: (*summary).clone() }));
         Ok(wisp_runtime_api::commands::Created { id: s.id, turn_id: None })

@@ -64,7 +64,7 @@ verification (tmux or expect) at desktop terminal sizes, dark and light.
 The app's, in cells. `design/mockups/tui-calm/` has the pick (`a-task`, `a-home`, `narrow`).
 
 - **Colour says how a task stands, and nothing else.** `●` amber asks, `◆` green has a pull request ready to merge, a blue
-  `◐` works, `✓` green finished, `✗` red failed, `○` grey waits by itself. Selection, focus, keys and headings are shades of
+  `◐` works (it turns over every 2.4 s, `◓ ◑ ◒`, ADR-0240), `✓` green finished, `✗` red failed, `○` grey waits by itself. Selection, focus, keys and headings are shades of
   grey. Diffs keep their two colours.
 - **The palette is the native app's** (`plugins/tui/api/src/theme.rs`; a test compares it with `apps/native/src/theme.rs`): `bg`,
   `rail` a shade under it (the sidebar, the side pane), `bg2` a shade over it (the box, a card, what you said), `sel` (the

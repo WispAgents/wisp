@@ -5,7 +5,7 @@ use rune::TextEdit;
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use crate::link::For;
+use crate::link::{For, Then};
 use crate::panel::Tab;
 use crate::pins::Pin;
 use crate::state::{App, Page};
@@ -61,6 +61,11 @@ impl Line {
 #[allow(clippy::struct_excessive_bools)] // separate facts about the page, never a state together
 pub struct Preview {
     pub task: String,
+    /// which of its task's previews, after the first (ADR-0241): its agent sees and moves the first only
+    pub nth: u32,
+    /// a server of its own, by its port on that computer, and the one the page comes through
+    pub own: Option<u16>,
+    own_proxy: Option<u16>,
     /// `terminal.run.info`'s answer; None until it came
     pub info: Option<Value>,
     pub wrong: String,
@@ -140,6 +145,12 @@ fn port(v: &Value, k: &str) -> Option<u16> {
 }
 
 impl Preview {
+    /// One of a task's, on the page it was left on.
+    #[must_use]
+    pub fn of(task: &str, nth: u32, own: Option<u16>, want: String) -> Self {
+        Self { task: task.to_owned(), nth, own, want, ..Self::default() }
+    }
+
     fn slot(t: &Value) -> Option<&Value> {
         t.pointer("/ext/wisp.terminal").or_else(|| t.pointer("/plugins/wisp.terminal"))
     }
@@ -175,7 +186,7 @@ impl App {
     /// The address people read: the app's own, not the one the page comes through.
     pub fn address(&self) -> String {
         let row = self.task(&self.preview.task).map_or(Value::Null, row_of);
-        let app = attached(&row).or_else(|| {
+        let app = self.preview.own.or_else(|| attached(&row)).or_else(|| {
             let said = self.run.as_ref().and_then(|r| address_in(&r.said)).map(|x| x.0);
             said.or_else(|| self.preview.info.as_ref().and_then(|i| port(i, "port")))
         });
@@ -184,15 +195,65 @@ impl App {
     }
 
     pub fn read_preview(&mut self, id: &str) {
+        let nth = self.nth(crate::panel::Tab::Preview);
+        self.turn_preview(id, nth);
         if self.preview.task != id {
-            self.preview = Preview { task: id.to_owned(), ..Preview::default() };
+            self.preview = self.fresh_preview(id, nth);
             self.run = None;
             self.aim();
             if self.can_devices(id) && self.devices.list.is_none() {
                 self.read_devices();
             }
         }
+        if self.preview.own.is_some() && self.preview.own_proxy.is_none() {
+            self.point_own();
+        }
         self.on(id).cmd("terminal.run.info", json!({ "id": id }), For::Run(id.to_owned()));
+    }
+
+    /// Shows a server of the task's computer: in its first preview for its agent too, in another for you alone.
+    pub fn point_to(&mut self, port: u16, path: &str) {
+        let id = self.preview.task.clone();
+        if self.preview.nth == 0 {
+            return self.on(&id).cmd("terminal.preview.attach", json!({ "id": id, "port": port, "path": path }), For::Other);
+        }
+        (self.preview.own, self.preview.own_proxy, self.preview.port) = (Some(port), None, None);
+        path.clone_into(&mut self.preview.want);
+        self.preview.address = TextEdit::new("");
+        self.preview.rev += 1;
+        self.point_own();
+        self.note_page();
+    }
+
+    /// The wisp is back, maybe another run of it: the servers shown in further previews are asked for again.
+    pub fn pages_back(&mut self) {
+        for (p, _) in &mut self.pages {
+            p.own_proxy = None;
+        }
+        if self.preview.own.is_some() {
+            self.preview.own_proxy = None;
+            self.point_own();
+        }
+    }
+
+    fn point_own(&mut self) {
+        let Some(to) = self.preview.own else { return };
+        let (id, nth) = (self.preview.task.clone(), self.preview.nth);
+        let came = Then::new(move |me: &mut Self, r: Result<Value, String>| {
+            // another is looked at by now: this one asks again when you're back
+            if (me.preview.nth, me.preview.own) != (nth, Some(to)) {
+                return;
+            }
+            match r {
+                Ok(v) => {
+                    me.preview.own_proxy = port(&v, "proxy");
+                    me.find_page();
+                }
+                Err(e) => me.preview.wrong = e,
+            }
+        });
+        let a = json!({ "id": crate::more::id_of(&id, nth), "port": to, "path": self.preview.want });
+        self.on(&id).cmd("terminal.preview.attach", a, For::Then(came));
     }
 
     pub fn run_info(&mut self, id: &str, r: Result<Value, String>) {
@@ -236,6 +297,13 @@ impl App {
     fn follow_row(&mut self, id: &str) {
         let row = self.task(id).map_or(Value::Null, row_of);
         let p = &mut self.preview;
+        if p.nth > 0 {
+            // it starts where the first one is; from there on it's moved by you
+            if p.want.is_empty() {
+                row.pointer("/preview/path").and_then(Value::as_str).unwrap_or("/").clone_into(&mut p.want);
+            }
+            return;
+        }
         let (go, reload) = (count(&row, "go"), count(&row, "reload"));
         if go != p.go || p.want.is_empty() {
             p.go = go;
@@ -257,15 +325,17 @@ impl App {
     fn find_page(&mut self) {
         let id = self.preview.task.clone();
         let row = self.task(&id).map_or(Value::Null, row_of);
-        let Some(proxy) = self.preview.info.as_ref().and_then(|i| port(i, "proxy")) else {
+        let own = self.preview.own.is_some();
+        let through = if own { self.preview.own_proxy } else { self.preview.info.as_ref().and_then(|i| port(i, "proxy")) };
+        let Some(proxy) = through else {
             self.preview.port = None;
             return self.aim();
         };
-        if attached(&row).is_none() && self.run.as_ref().and_then(|r| address_in(&r.said)).is_none() {
+        if !own && attached(&row).is_none() && self.run.as_ref().and_then(|r| address_in(&r.said)).is_none() {
             return;
         }
         if let Some(m) = self.machine_of(&id).map(str::to_owned) {
-            self.link.cmd("machines.forward", json!({ "id": m, "port": proxy }), For::Forwarded(id));
+            self.link.cmd("machines.forward", json!({ "id": m, "port": proxy }), For::Forwarded(crate::more::id_of(&id, self.preview.nth)));
         } else {
             self.preview.port = Some(proxy);
             self.aim();
@@ -273,7 +343,7 @@ impl App {
     }
 
     pub fn forwarded(&mut self, id: &str, r: Result<Value, String>) {
-        if self.preview.task != id {
+        if crate::more::id_of(&self.preview.task, self.preview.nth) != id {
             return;
         }
         match r {
@@ -286,7 +356,9 @@ impl App {
     /// The app wrote something: once it says where it listens, its page can load.
     pub fn run_said(&mut self) {
         let Some(t) = &self.run else { return };
-        if t.ended {
+        if self.preview.own.is_some() {
+            // it isn't the task's app that's shown here
+        } else if t.ended {
             self.preview.port = None;
             self.end_design();
             self.aim();
@@ -323,7 +395,14 @@ impl App {
     pub fn stop_app(&mut self) {
         let id = self.preview.task.clone();
         let row = self.task(&id).map_or(Value::Null, row_of);
-        if attached(&row).is_some() {
+        if self.preview.own.take().is_some() {
+            let at = crate::more::id_of(&id, self.preview.nth);
+            self.on(&id).cmd("terminal.preview.attach", json!({ "id": at, "port": 0 }), For::Quiet);
+            (self.preview.own_proxy, self.preview.port) = (None, None);
+            self.preview.address = TextEdit::new("");
+            self.note_page();
+            self.find_page();
+        } else if attached(&row).is_some() {
             self.on(&id).cmd("terminal.preview.attach", json!({ "id": id, "port": 0 }), For::Other);
         } else {
             self.on(&id).cmd("terminal.close", json!({ "kind": "run", "id": id }), For::Other);
@@ -332,11 +411,10 @@ impl App {
 
     /// Goes to what was typed over the page.
     pub fn go_to(&mut self) {
-        let id = self.preview.task.clone();
         match typed(&self.preview.address.text) {
             None => self.say("The preview shows pages of this task's computer".to_owned()),
             Some((Some(p), path)) if !self.address().starts_with(&format!("localhost:{p}/")) => {
-                self.on(&id).cmd("terminal.preview.attach", json!({ "id": id, "port": p, "path": path }), For::Other);
+                self.point_to(p, &path);
             }
             Some((_, path)) => {
                 self.preview.want = path;
@@ -459,7 +537,7 @@ impl App {
             return;
         }
         self.nav.before = Some((self.panel.tab, self.panel.w));
-        self.show(Some(crate::panel::Tab::Preview));
+        self.show_nth(crate::panel::Tab::Preview, self.nth(crate::panel::Tab::Preview));
         self.preview.pointing = false;
         self.point();
     }
@@ -499,6 +577,7 @@ impl App {
                 "ready" | "page" => {
                     s(m, "path").clone_into(&mut self.preview.path);
                     self.preview.address = TextEdit::new(self.address());
+                    self.note_page();
                 }
                 "tool" if s(m, "tool").is_empty() => {
                     self.end_design();

@@ -10,6 +10,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A blog on the site**, starting with [what git worktrees don't isolate](https://trywisp.dev/blog/what-git-worktrees-dont-isolate.html)
   between coding agents, what `git worktree remove` deletes without asking, what ten worktrees cost, and which prompt wrote a
   line. Each is an experiment with commands to try.
+- **Side discussions have a place of their own, and the panel takes more tabs** (ADR-0241). The Side tab shows one of a
+  task's side discussions, and the line over it picks another or starts one; it's there as long as the task has one, on a
+  phone too. Activity has a *Side discussions* part. They were counted as helpers, over the reply box, in Activity and on
+  Home, and Stop said it would stop them. A **+** after the tabs adds a side discussion, a second shell or a second preview,
+  each preview on its own page or server; the × closes what you added. `/side` alone opens the box for a new one, and your
+  words are on screen at once.
+
+## [1.0.0-alpha.48] - 2026-12-25
+
+### Added
+
 - **Activity shows every agent that had the task, in order.** Start with Claude Code, go on with Antigravity, and both are
   there: the model, when each began, how many messages it had and how long it worked. A press goes to where that agent began.
   It named only the one that has the task now. A task one agent had all along looks as it did.
@@ -41,12 +52,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **What's at work turns over.** The half-full circle beside a running task, step, check or upload makes a half turn every
+  2.4 s and rests in between, all of them together, in the app, on phones, in the browser, in `wisp tui` and in wisp for
+  Chrome. It holds still if you asked for less motion (ADR-0240).
 - **A side discussion can do anything a task of yours can** (ADR-0239). It messages and steers other tasks, its main task
   included, schedules itself, changes connectors, and has its own goal, Notes and pull requests. It was refused as if it were
   another agent's helper. It also commits and pushes, and writes files the main task changed itself; Claude's side discussions
   left those as a proposal on the main task. One still waiting there can be answered as before.
-- **Nothing spins any more.** A task or a step at work has a still, half-full blue dot, and only the line that says what the
-  agent does now moves: a light passes over its words. Short waits say what they wait for, and a pressed button on the web page
+- **Nothing spins any more.** A task or a step at work has a half-full blue dot, and a light passes over the words of the line
+  that says what the agent does now. Short waits say what they wait for, and a pressed button on the web page
   keeps its words, dimmed. The same in the app, on the phone, in the browser and in `wisp tui` (ADR-0236).
 - **What an answer suggests next is easier to read and press.** The next step is one solid button, other steps are quiet
   buttons beside it, and further ideas are plain sentences under them. One that runs a command says which on the button. They
@@ -114,6 +128,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Fork carries on from what the task is doing.** Forking a task still at work left its last message out of reach: the fork
+  showed it as running for ever, with no steps, and nothing ran. The fork now has that message with the steps taken so far, and
+  its agent goes on from there in a folder of its own; the task you forked works on. It's in ⌘K while a task works too.
+- **A fork opens at once.** After another message was sent, or with words in the box, it only said "Your task has started" and
+  left you on the old task. It opens as soon as it's made, before its folder is ready, and your words stay where you wrote
+  them. `/fork` in `wisp tui` opens it too.
+- **Activity says where a fork came from:** *Forked from*, with the task; a press opens it.
+- **A fork never shares its conversation.** With an agent that can't copy one (Cursor, Grok and others), the fork and its task
+  wrote to the same conversation. The fork starts its own, told what happened so far.
 - **A picture is never drawn stretched.** One whose shape wasn't known yet filled a guessed place for a moment, then shrank to
   its own size. It is drawn once its shape is known, and always in it.
 - **A menu no longer vanishes as it opens beside a second display.** With wisp against the edge between two screens on a Mac, a

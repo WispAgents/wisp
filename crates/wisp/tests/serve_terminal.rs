@@ -39,6 +39,13 @@ async fn a_tasks_shell_streams_what_it_is_typed() {
     assert!(started["dir"].as_str().unwrap().ends_with("proj"), "{started}");
     let (_, again) = post(&api, &format!("/sessions/{id}/shell"), json!({})).await;
     assert_eq!(again["started"], false, "one shell per task");
+    // a second one beside it (ADR-0241), in the same folder; closing it leaves the first
+    let two = format!("{id}~2");
+    let more = api.cmd("terminal.shell.start", json!({ "id": two, "cols": 80, "rows": 24 })).await;
+    assert_eq!((more["started"].as_bool(), &more["dir"]), (Some(true), &started["dir"]), "{more}");
+    api.cmd("terminal.close", json!({ "kind": "shell", "id": two })).await;
+    assert!(api.cmd("terminal.get", json!({ "kind": "shell", "id": two })).await.is_null());
+    assert_eq!(api.cmd("terminal.get", json!({ "kind": "shell", "id": id })).await["state"], "running");
     // a page watches it
     let mut stream = api.http.get(format!("http://127.0.0.1:{port}/api/sessions/{id}/shell")).send().await.unwrap();
     assert_eq!(stream.headers()["content-type"], "text/event-stream");

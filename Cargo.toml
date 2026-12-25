@@ -17,7 +17,7 @@ members = [
 exclude = ["desktop/src-tauri", "plugins/voice/engine"]
 
 [workspace.package]
-version = "1.0.0-alpha.47"
+version = "1.0.0-alpha.48"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT"

@@ -66,6 +66,7 @@ pub mod side;
 mod sides;
 mod spend;
 pub mod stuff;
+mod talks;
 pub mod task;
 pub mod team;
 mod trace;
@@ -248,6 +249,7 @@ fn page(app: &App, l: &Look) -> El {
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     app.read_clock();
     app.scenes.begin();
+    crate::turn::begin();
     app.look_scenes(cx);
     // a row that left with the focus must not hand it to the prompt box: E, L and N would be typed instead
     cx.no_focus_rescue();
@@ -395,11 +397,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         });
     }
     app.scenes.end(cx);
-    root.children(films::large(app, &look))
+    let whole = root
+        .children(films::large(app, &look))
         .children(app.zoom.as_ref().map(|k| pics::whole(app, k, &look)))
         .children(lens::offers(app, || cx.caret("editor"), &look))
         .children(said(app, &look))
-        .children(system_menu(app, &look))
+        .children(system_menu(app, &look));
+    crate::turn::end(cx);
+    whole
 }
 
 /// A menu on a system that draws none: under a finger a sheet, on Linux and in a browser as the system's own would be.
@@ -701,7 +706,7 @@ fn state(t: &Value, l: &Look) -> El {
     }
 }
 
-/// At work: a circle half full. It holds still, however many there are (ADR-0236): what moves is [`shine`], once.
+/// At work: a circle half full. Every one in sight turns over together and rests in between (ADR-0240, `turn.rs`).
 #[must_use]
 pub fn at_work(size: f32, l: &Look) -> El {
     // as wide as the hollow one that waits by itself
@@ -712,7 +717,8 @@ pub fn at_work(size: f32, l: &Look) -> El {
         .radius(half)
         .clip_rounded(half)
         .child(right)
-        .child(el().absolute(0.0, 0.0).size(d, d).radius(half).border(1.6, l.t.run));
+        .child(el().absolute(0.0, 0.0).size(d, d).radius(half).border(1.6, l.t.run))
+        .live_rotation(&crate::turn::angle());
     el().size(size, size).center().a11y_hidden().child(disc)
 }
 

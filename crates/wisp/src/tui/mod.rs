@@ -496,12 +496,14 @@ fn task_of(args: &Value) -> Option<&str> {
 
 /// A frame went by: the clock and the light on the open task's live line move. → whether what's on the screen changed by
 /// it: the light stays [`draw::LIGHT_TICKS`] frames where it is, and drawing the same picture on the ones between took a
-/// third of a core for as long as the task ran. Other tasks at work hold still, and cost nothing (ADR-0236).
+/// third of a core for as long as the task ran. A mark at work on the screen turns over: two frames every 2.4 s (ADR-0240).
 fn ticked(app: &mut App) -> bool {
     app.frame();
     app.now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0));
     // and once a minute, so the list's "5m" ages while nothing happens
-    app.tick.is_multiple_of(3750) || app.tick.is_multiple_of(draw::LIGHT_TICKS) && (app.running() || !app.toasts.is_empty())
+    app.tick.is_multiple_of(3750)
+        || draw::turns_at(app.tick) && app.at_work.load(Ordering::Relaxed)
+        || app.tick.is_multiple_of(draw::LIGHT_TICKS) && (app.running() || !app.toasts.is_empty())
 }
 
 /// The open task's topic, watched (a task still being created has none yet).
@@ -521,6 +523,7 @@ async fn watch(c: &Client, app: &mut App, id: Option<String>) -> Option<Conn> {
 /// One frame (ratatui diffs it against the last, so only what changed is written).
 fn paint(term: &mut ratatui::DefaultTerminal, app: &mut App) -> Result<()> {
     let mut hit = None;
+    app.at_work.store(false, Ordering::Relaxed);
     term.draw(|f| hit = Some(draw::draw(f, app))).map_err(|e| CliError::said(format!("the terminal: {e}")))?;
     if let Some(h) = hit {
         app.hit = h;

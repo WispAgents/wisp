@@ -80,6 +80,7 @@ fn fixture(name: &str) -> Fixture {
             ("GIT_AUTHOR_EMAIL", "t@t"),
             ("GIT_COMMITTER_NAME", "t"),
             ("GIT_COMMITTER_EMAIL", "t@t"),
+            ("FAKE_GATE", dir.to_str().unwrap()),
         ],
     );
     let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
@@ -178,6 +179,37 @@ async fn a_fork_gets_its_own_worktree_and_branch_with_a_copy_of_the_files() {
     std::fs::write(ftree.join("math.js"), "// the fork's own\n").unwrap();
     assert_ne!(read(parent.join("math.js")), "// the fork's own\n", "the parent's folder is its own");
     assert_eq!(git(&f.repo, &["status", "--porcelain"]), "", "the main checkout untouched");
+}
+
+/// Forked while its agent works: the fork goes on with the message at work, in a folder of its own, and the task it was
+/// forked from works on. Its row says where it came from.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fork_of_a_task_at_work_goes_on_with_its_message_in_its_own_folder() {
+    let f = fixture("wt-safe-fork-live");
+    let (id, wt) = task_in_a_worktree(&f, "fix it").await;
+    f.api.cmd("runtime.followUp", json!({ "id": id, "text": "gate go on and on" })).await;
+    let steps = |v: &Value| v.as_array().map_or(0, Vec::len);
+    let at = Instant::now();
+    loop {
+        let t = f.api.turns(&id).await;
+        if t.len() == 2 && steps(&f.api.cmd("runtime.activity", json!({ "id": id, "turnId": t[1]["id"] })).await) > 0 {
+            break;
+        }
+        assert!(at.elapsed() < Duration::from_secs(30), "its first step: {t:?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let made = f.api.cmd("runtime.fork", json!({ "id": id })).await;
+    let fork = made["id"].as_str().unwrap().to_owned();
+    assert!(made["turnId"].is_string(), "it goes on by itself: {made}");
+    let turns = f.api.until(&fork, "the fork's answer", |t| t.len() == 2 && t.last().is_some_and(ended)).await;
+    assert_eq!((turns[1]["prompt"].as_str(), turns[1]["status"].as_str()), (Some("gate go on and on"), Some("done")), "{turns:?}");
+    let s = f.api.cmd("runtime.get", json!({ "id": fork })).await;
+    let fwt = &s["ext"]["wisp.worktrees"];
+    assert!(fwt["path"].is_string() && fwt["path"] != wt["path"], "in a folder of its own: {s}");
+    assert_eq!(f.api.turns(&id).await[1]["status"], "running", "the task forked works on");
+    let list = f.api.cmd("runtime.list", json!({})).await;
+    let row = list.as_array().unwrap().iter().find(|x| x["id"] == fork.as_str()).unwrap();
+    assert_eq!(row["forkedFrom"]["id"], id.as_str(), "{row}");
 }
 
 /// tasks #3: a rerun of a task that had a worktree gets one of its own; the main checkout stays clean.
