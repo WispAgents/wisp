@@ -225,6 +225,17 @@ impl App {
         self.note_page();
     }
 
+    /// The wisp is back, maybe another run of it: the servers shown in further previews are asked for again.
+    pub fn pages_back(&mut self) {
+        for (p, _) in &mut self.pages {
+            p.own_proxy = None;
+        }
+        if self.preview.own.is_some() {
+            self.preview.own_proxy = None;
+            self.point_own();
+        }
+    }
+
     fn point_own(&mut self) {
         let Some(to) = self.preview.own else { return };
         let (id, nth) = (self.preview.task.clone(), self.preview.nth);

@@ -1203,6 +1203,7 @@ impl App {
             self.read("update", "update.view", json!({}));
             self.link.cmd("crew.list", json!({}), For::Crew);
             self.link.cmd("machines.list", json!({}), For::Machines);
+            self.pages_back();
         }
         if c == Conn::Live {
             self.pocket.since = None;

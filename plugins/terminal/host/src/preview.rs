@@ -158,6 +158,13 @@ pub async fn attach(ctx: &Ctx, r: &Arc<Registry>, a: &api::PreviewAttachArgs) ->
     if a.port > 0 && !on(ctx, r) {
         return Err(WireError::unavailable("Design mode is off on this computer (Settings → General → Design mode)."));
     }
+    // another preview of the task asked for again (its window came back): the page it has goes on
+    if a.port > 0 && wisp_terminal_core::more::task(&a.id) != a.id && r.previews.get(&a.id).attached == Some(a.port) {
+        let proxy = r.proxies.port(&a.id);
+        if proxy.is_some() {
+            return Ok(api::PreviewAttached { proxy });
+        }
+    }
     let proxy = point(r, &a.id, (a.port > 0).then_some(a.port)).await;
     if a.port > 0 && proxy.is_none() {
         return Err(WireError::unavailable("The preview couldn't open a port on this computer."));
