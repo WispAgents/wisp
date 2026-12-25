@@ -675,6 +675,57 @@ async fn a_snapshot_through_the_refreshed_index_holds_the_same() {
     assert!(names(&snap).contains("out/built.js"), "staged by force: {}", names(&snap));
 }
 
+/// A snapshot of a folder nothing changed in is the last one again; whatever changed since, by any hand, gives a new one
+/// that holds it. Each is asked twice, so the second is told from the first.
+#[tokio::test]
+async fn a_snapshot_is_used_again_only_while_nothing_changed() {
+    let t = tmp("again");
+    let dir = repo(&t);
+    write(&dir, "a.txt", "a\n");
+    write(&dir, "gone.txt", "g\n");
+    write(&dir, "sub/s.txt", "s\n");
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-qm", "a"]);
+    let (_, s) = service();
+    let o = owner();
+    // from a subfolder: its snapshots are the whole checkout's
+    let r = s.repo(&user(), &o, dir.join("sub").to_str().unwrap()).await.unwrap();
+    let show = |snap: &str, path: &str| git(&dir, &["show", &format!("{snap}:{path}")]);
+    let names = |snap: &str| git(&dir, &["ls-tree", "-r", "--name-only", snap]);
+    let twice = async || {
+        let one = r.snapshot(&user()).await.unwrap();
+        assert_eq!(r.snapshot(&user()).await.unwrap(), one, "nothing changed between the two");
+        one
+    };
+
+    write(&dir, "a.txt", "b\n");
+    let first = twice().await.expect("an edit");
+    write(&dir, "a.txt", "c\n");
+    let snap = twice().await.expect("an edit of the same size, at once");
+    assert_eq!((show(&first, "a.txt"), show(&snap, "a.txt")), ("b".to_owned(), "c".to_owned()));
+    write(&dir, "new.txt", "n\n");
+    assert!(names(&twice().await.expect("a new file")).contains("new.txt"));
+    std::fs::remove_file(dir.join("gone.txt")).unwrap();
+    assert!(!names(&twice().await.expect("a file gone")).contains("gone.txt"));
+    std::fs::remove_file(dir.join("new.txt")).unwrap();
+    assert!(!names(&twice().await.expect("the new file gone")).contains("new.txt"));
+    write(&dir, ".gitignore", "out/\n");
+    write(&dir, "out/x.js", "x\n");
+    assert!(!names(&twice().await.expect("an ignored file")).contains("out/x.js"));
+    git(&dir, &["add", "-f", "out/x.js"]);
+    assert!(names(&twice().await.expect("staged by force")).contains("out/x.js"));
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-qm", "all"]);
+    assert_eq!(twice().await, None, "clean after a commit");
+    git(&dir, &["reset", "-q", "--soft", "HEAD~1"]);
+    let snap = twice().await.expect("the branch moved under the same files");
+    assert_eq!(git(&dir, &["rev-parse", &format!("{snap}^")]), git(&dir, &["rev-parse", "HEAD"]));
+    let kept = std::fs::read_dir(dir.join(".git"))
+        .unwrap()
+        .filter(|f| f.as_ref().unwrap().file_name().to_string_lossy().starts_with("wisp-last-"));
+    assert_eq!(kept.count(), 1, "only the last one's index is kept");
+}
+
 /// Git's racy-clean rule vs the snapshot's scratch index (round 188): an entry whose mtime isn't older than the
 /// index's own is re-read. The scratch copy keeps the real index's mtime (`wisp_proc::copy_index`); a copy with a
 /// fresh mtime (Linux's `fs::copy`) calls the same-size edit made in the index's own second clean, and the

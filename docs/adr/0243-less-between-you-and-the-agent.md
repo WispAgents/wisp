@@ -51,6 +51,10 @@ rest was ours:
    `known`, which answers from what was last seen and detects nothing. It had every CLI asked again (`codex login status`,
    `grok models`) before the task was made: about 0.5 s, only to check a name.
 10. **A new worktree's files are written by four git workers** (`checkout.workers`): 0.20 s instead of 0.25 s for 2,003 files.
+11. **The next turn's checkpoint is made as a turn ends**, while nobody waits. The snapshot keeps its own index
+    (`wisp-last-…` in the checkout's git dir), and the next one first asks git, in one call beside the read of HEAD, whether
+    anything differs from it. Nothing: the same commit is the checkpoint. And history finds a folder's repo by its `.git`
+    instead of asking git. A follow-up to a running Claude Code reached it in 0.05 s instead of 0.09 s (Paseo: 0.07 s).
 
 The turn still waits for its checkpoint: an agent that edits first would leave a rollback with its own edits in it.
 
@@ -62,6 +66,10 @@ The turn still waits for its checkpoint: an agent that edits first would leave a
 | A file in the last snapshot is ignored since | Not in the next one: the copy never had it |
 | `status.showUntrackedFiles no` in the user's config | The status asks for untracked files itself |
 | The copy can't be made (a read-only git dir) | Snapshots start from the user's index, as before |
+| Anything edited, added or removed since, HEAD moved, or the user's index written | A new snapshot, as before |
+| A file only `.git/info/exclude` or the global excludes ignore since | The checkpoint still has it until something else changes |
+| The last snapshot is over a day old | A new one: `git gc` may drop a commit no branch has after two weeks |
+| The server was restarted | A new one; the index the old server left is removed |
 | The worktree is removed | The copy goes with its git dir |
 | An `AskUserQuestion` question is left unanswered | The agent is told to use its best judgment, as with `ask_user` |
 | Several of its options can apply | The card says so, and takes them typed |

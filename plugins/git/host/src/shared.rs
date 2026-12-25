@@ -9,7 +9,7 @@ use wisp_git_api::{ChangeFn, RepoChange, Subscription};
 use wisp_git_core::base::FetchClock;
 use wisp_kernel::CancellationToken;
 
-use crate::warm::Stamp;
+use crate::warm::{Last, Stamp};
 
 pub type Now = Arc<dyn Fn() -> i64 + Send + Sync>;
 
@@ -21,6 +21,8 @@ pub struct RootState {
     pub fetching: tokio::sync::Mutex<FetchClock>,
     /// per checkout (its git dir) snapshotted here: which index its refreshed copy came from, None before there is one
     warm: Mutex<HashMap<PathBuf, Option<Stamp>>>,
+    /// per checkout (its top): its last snapshot, for the next one to be told from (`Inner::unchanged`)
+    last: Mutex<HashMap<PathBuf, Arc<Last>>>,
     watchers: Mutex<Vec<(CancellationToken, ChangeFn)>>,
 }
 
@@ -36,6 +38,7 @@ impl RootState {
             worktrees: tokio::sync::Mutex::new(()),
             fetching: tokio::sync::Mutex::new(FetchClock::default()),
             warm: Mutex::new(HashMap::new()),
+            last: Mutex::new(HashMap::new()),
             watchers: Mutex::new(Vec::new()),
         })
     }
@@ -56,6 +59,16 @@ impl RootState {
     pub fn set_warmed(&self, git_dir: &Path, from: Stamp) {
         if let Ok(mut w) = self.warm.lock() {
             w.insert(git_dir.to_path_buf(), Some(from));
+        }
+    }
+
+    pub fn last(&self, top: &Path) -> Option<Arc<Last>> {
+        self.last.lock().ok()?.get(top).cloned()
+    }
+
+    pub fn set_last(&self, top: &Path, last: Last) {
+        if let Ok(mut m) = self.last.lock() {
+            m.insert(top.to_path_buf(), Arc::new(last));
         }
     }
 

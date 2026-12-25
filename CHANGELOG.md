@@ -29,6 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   it did, and no longer reads every file of a new worktree again. In chat mode agents are told to work first and write the
   answer after, and a task's tags come with its first answer instead of a call of their own. A one-word edit isn't run to be
   checked, and how to keep the task's Notes is no longer put in front of your first message.
+  A task's next checkpoint is ready before you reply, so a follow-up reaches a running agent in about 0.05 s.
 - **Agents stay up between your messages by default** (ADR-0243), so a follow-up starts at once instead of starting the agent
   again. At most 8 stay up, a Claude Code taking 200 to 400 MB; each stops when its task is done or archived. *Keep agents
   running between messages* in Settings switches it off.

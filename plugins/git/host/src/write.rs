@@ -273,7 +273,9 @@ impl Inner {
     /// is HEAD's tree, or outside a repo with commits.
     pub async fn snapshot(self: &Arc<Self>) -> Result<Option<String>> {
         // one call for the three: each one is a process, and a turn waits for all of them
-        let asked = self.git.quiet(&self.dir, &["rev-parse", "--absolute-git-dir", "HEAD^{commit}", "HEAD^{tree}"]).await;
+        let what = ["rev-parse", "--absolute-git-dir", "HEAD^{commit}", "HEAD^{tree}"];
+        // beside it: whether the folder is still what the last snapshot holds, which is then this one too
+        let (asked, last) = tokio::join!(self.git.quiet(&self.dir, &what), self.unchanged());
         let mut lines = asked.lines();
         let (Some(git_dir), Some(head), Some(head_tree)) = (lines.next(), lines.next(), lines.next()) else {
             // no commit yet: nothing to keep. With one, a turn must not pass HEAD off as the folder's checkpoint
@@ -282,14 +284,29 @@ impl Inner {
                 Some(_) => Err(GitError::Refused("git couldn't read this folder's HEAD and git dir".into())),
             };
         };
+        if let Some(last) = last.filter(|l| l.head == head) {
+            return Ok(last.commit.clone());
+        }
         let git_dir = PathBuf::from(git_dir);
         // a new task's folder is a fresh checkout: one `status` says so, sparing the copied index and its tree
         if self.shared.first_snapshot(&git_dir) && self.is_clean().await {
             self.warm(git_dir);
             return Ok(None);
         }
-        let tree = self.tree_through(&git_dir).await?;
+        let from = self.index_stamp(&git_dir).await;
+        let index = temp_index();
+        let made = self.commit_through(&git_dir, &index, head, head_tree).await;
+        if let Ok(commit) = &made {
+            self.keep_last(&git_dir, &index, from, head, commit.clone()).await;
+        }
+        let _ = tokio::fs::remove_file(&index).await;
         self.warm(git_dir);
+        made
+    }
+
+    /// The folder's tree through `index`, as a commit on `head`; None when it is `head`'s own tree.
+    async fn commit_through(&self, git_dir: &Path, index: &Path, head: &str, head_tree: &str) -> Result<Option<String>> {
+        let tree = self.tree_in(git_dir, index).await?;
         if tree == head_tree {
             return Ok(None);
         }
@@ -356,21 +373,23 @@ impl Inner {
 
     async fn tree_through(&self, git_dir: &Path) -> Result<String> {
         let index = temp_index();
-        let o = || Opts { env: snapshot_env(&index), timeout: Some(std::time::Duration::from_secs(120)), ..Opts::default() };
-        let go = async {
-            let seeded = !git_dir.as_os_str().is_empty()
-                && wisp_proc::copy_index(self.seed(git_dir).await, index.clone()).await
-                && self.git.run(&self.dir, &args(&["add", "-A"]), o()).await.is_ok();
-            if !seeded {
-                let _ = tokio::fs::remove_file(&index).await;
-                self.git.run(&self.dir, &args(&["read-tree", "HEAD"]), o()).await?;
-                self.git.run(&self.dir, &args(&["add", "-A"]), o()).await?;
-            }
-            self.git.run(&self.dir, &read_args(&["write-tree"]), o()).await
-        };
-        let tree = go.await;
+        let tree = self.tree_in(git_dir, &index).await;
         let _ = tokio::fs::remove_file(&index).await;
         tree
+    }
+
+    /// The folder's tree, written through `index` (made here, left for the caller to remove).
+    async fn tree_in(&self, git_dir: &Path, index: &Path) -> Result<String> {
+        let o = || Opts { env: snapshot_env(index), timeout: Some(std::time::Duration::from_secs(120)), ..Opts::default() };
+        let seeded = !git_dir.as_os_str().is_empty()
+            && wisp_proc::copy_index(self.seed(git_dir).await, index.to_path_buf()).await
+            && self.git.run(&self.dir, &args(&["add", "-A"]), o()).await.is_ok();
+        if !seeded {
+            let _ = tokio::fs::remove_file(index).await;
+            self.git.run(&self.dir, &args(&["read-tree", "HEAD"]), o()).await?;
+            self.git.run(&self.dir, &args(&["add", "-A"]), o()).await?;
+        }
+        self.git.run(&self.dir, &read_args(&["write-tree"]), o()).await
     }
 }
 
