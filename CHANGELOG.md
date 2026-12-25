@@ -106,6 +106,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Fork carries on from what the task is doing.** Forking a task still at work left its last message out of reach: the fork
+  showed it as running for ever, with no steps, and nothing ran. The fork now has that message with the steps taken so far, and
+  its agent goes on from there in a folder of its own; the task you forked works on. It's in ⌘K while a task works too.
+- **A fork opens at once.** After another message was sent, or with words in the box, it only said "Your task has started" and
+  left you on the old task. It opens as soon as it's made, before its folder is ready, and your words stay where you wrote
+  them. `/fork` in `wisp tui` opens it too.
+- **Activity says where a fork came from:** *Forked from*, with the task; a press opens it.
+- **A fork never shares its conversation.** With an agent that can't copy one (Cursor, Grok and others), the fork and its task
+  wrote to the same conversation. The fork starts its own, told what happened so far.
 - **A picture is never drawn stretched.** One whose shape wasn't known yet filled a guessed place for a moment, then shrank to
   its own size. It is drawn once its shape is known, and always in it.
 - **A menu no longer vanishes as it opens beside a second display.** With wisp against the edge between two screens on a Mac, a

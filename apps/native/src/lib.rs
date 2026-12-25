@@ -29,6 +29,7 @@ pub mod films;
 pub mod find;
 pub mod flip;
 pub mod follow;
+pub mod fork;
 pub mod formula;
 #[cfg(target_arch = "wasm32")]
 mod frame;

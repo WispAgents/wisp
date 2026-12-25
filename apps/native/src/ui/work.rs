@@ -160,6 +160,19 @@ pub fn caller_row(app: &App, t: &Value, l: &Look) -> Option<El> {
     app.task(lead).map(|t| task_row(lead, t, l))
 }
 
+/// The task this one was forked from: a press opens it. Deleted since, its name still says which it was.
+pub fn fork_row(app: &App, t: &Value, l: &Look) -> Option<El> {
+    let f = t.get("forkedFrom")?;
+    let id = s(f, "id");
+    if let Some(of) = app.task(id) {
+        return Some(task_row(id, of, l));
+    }
+    let name = s(f, "title");
+    let name = if name.is_empty() { "A deleted task" } else { name };
+    let name = text(name.to_owned()).font(theme::row()).color(l.t.mut_).truncate().grow(1.0).min_w(0.0);
+    Some(row().key("act-fork-gone").w_full().h(if l.finger { 44.0 } else { 32.0 }).center_y().child(name))
+}
+
 fn task_row(k: &str, t: &Value, l: &Look) -> El {
     let end = text(ago(wisp_view::model::updated(t))).font(theme::small()).color(l.t.mut_).shrink_by(0.0);
     let name = text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).truncate().grow(1.0).min_w(0.0);

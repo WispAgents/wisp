@@ -450,6 +450,19 @@ fn slash_stop_asks_first() {
     assert_eq!(a.key(ch('y')), vec![stop("t2")]);
 }
 
+/// /fork said nothing and stayed on the task: the fork opens, unless you've gone to another task since.
+#[test]
+fn slash_fork_opens_the_fork() {
+    let mut a = opened();
+    a.key(ch('i'));
+    let fx = said(&mut a, "/fork");
+    let [Effect::Cmd { id, then, .. }] = fx.as_slice() else { panic!("{fx:?}") };
+    assert_eq!((id.as_str(), then), ("runtime.fork", &Then::Forked(Some("t2".into()))));
+    assert_eq!(a.done(then.clone(), Ok(json!({ "id": "t9" }))), vec![Effect::Watch(Some("t9".into()))]);
+    // it's t9 that's open now: another fork of t2 stays in the list
+    assert_eq!(a.done(then.clone(), Ok(json!({ "id": "t10" }))), vec![]);
+}
+
 /// /btw sent `{id, text}`, which runtime.btw (`BtwArgs`: `question`) refused every time, and its answer went nowhere.
 #[test]
 fn btw_asks_with_question_on_the_open_task_and_shows_the_answer() {
