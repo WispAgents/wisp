@@ -37,7 +37,7 @@ fn branch(s: &Session) -> Option<String> {
 /// A subagent's thread is its lead's.
 async fn own_task(ctx: &Ctx, call: &Call, task: &str) -> Result<Session> {
     let s = ctx.run::<Get>(call, IdArgs { id: task.into() }).await?;
-    if s.parent_id.is_some() {
+    if s.lead().is_some() {
         return Err(WireError::invalid("A subagent’s thread is its lead’s: start a fresh thread there."));
     }
     Ok(s)

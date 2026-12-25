@@ -152,9 +152,9 @@ export function checkLine(g: GoalView): CheckLine {
 /** Has something to open: a check that ran, or one under way. */
 export const hasChecks = (g: GoalView | undefined): boolean => !!g && (g.checks.length > 0 || (g.status === 'checking' && (g.running?.length ?? 0) > 0));
 
-/** A goal is for a task you run: not subagents, delegates, side talks, the tour or reminders. */
+/** A goal is for a task you run: a side discussion too (ADR-0239), not subagents, delegates, the tour or reminders. */
 export function canHaveGoal(s: SessionRow | undefined): boolean {
-  return !!s && !s.parentId && s.agent !== 'wisp' && !s.pending && s.kind !== 'reminder' && !s.delegated && !s.sideOf;
+  return !!s && (!s.parentId || !!s.sideOf) && s.agent !== 'wisp' && !s.pending && s.kind !== 'reminder' && !s.delegated;
 }
 
 export type GoalAction = 'set' | 'checks' | 'pause' | 'resume' | 'drop';
