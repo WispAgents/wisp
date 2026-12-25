@@ -274,7 +274,11 @@ impl App {
         match self.pocket.current() {
             Some(c) if is() => s(c, "name").to_owned(),
             _ if self.on_cloud().is_some() => "wisp Cloud".to_owned(),
-            _ if is() || !self.is_local() => crate::here::short(&self.here.url).to_owned(),
+            // from elsewhere, the computer goes by its own name; its address is only for one that hasn't said it
+            _ if is() || !self.is_local() => match self.here.called.trim() {
+                "" | "this computer" => crate::here::short(&self.here.url).to_owned(),
+                name => name.to_owned(),
+            },
             _ => "This computer".to_owned(),
         }
     }

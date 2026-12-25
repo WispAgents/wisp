@@ -12,7 +12,7 @@ use crate::sys::{Instant, SystemTime, UNIX_EPOCH};
 
 use rune::Waker;
 use serde_json::{Value, json};
-use wisp_protocol::{ClientMessage, EntityOp, Row};
+use wisp_protocol::{ClientMessage, EntityOp, Row, ServerMessage};
 use wisp_sync::client::{Input, Options, Output, State, SyncClient};
 use wisp_sync::sse::{SseParser, decode_frame};
 
@@ -120,6 +120,8 @@ pub enum News {
     Here(crate::here::Stage),
     /// the process that answers, and whether this app just started it
     Serves(u64, bool),
+    /// what the wisp calls the computer it's on
+    Named(String),
     State(State),
     Snapshot(String, Vec<Row>),
     Ops(Vec<EntityOp>),
@@ -461,6 +463,11 @@ impl Wire {
             In::Chunk(n, bytes) if n == self.stream.load(Ordering::Relaxed) => {
                 for e in self.parser.push(&bytes) {
                     if let Some((id, messages)) = decode_frame(&e) {
+                        for m in &messages {
+                            if let ServerMessage::Welcome(w) = m {
+                                put(&self.out, News::Named(w.peer.name.clone()));
+                            }
+                        }
                         self.step(Input::Frame { id, messages });
                     }
                 }

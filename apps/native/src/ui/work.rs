@@ -705,7 +705,11 @@ pub fn away(app: &App, id: &str, l: &Look) -> El {
                 )
                 .on_press(move |s: &mut App| s.back = Some(b.clone())),
         );
-    if let Some((next, t)) = super::home::needs(app).into_iter().find(|(x, _)| *x != id && !super::task::tight(app, l)) {
+    // large words on a small phone take two lines
+    if l.phone {
+        r = r.flex_wrap();
+    }
+    if let Some((next, t)) = super::home::needs(app).into_iter().find(|(x, _)| *x != id && !l.phone && !super::task::tight(app, l)) {
         let go = next.clone();
         r = r.child(el().grow(1.0)).child(
             row()
