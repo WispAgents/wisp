@@ -193,3 +193,44 @@ fn a_buttons_card_stands_over_the_box_and_goes_the_way_a_menu_does() {
         }
     }
 }
+
+/// A browser on a computer's grid address showed that address over the box, and the project was cut to "No pr…" for it.
+#[test]
+fn the_computer_gives_way_to_the_project_over_the_box() {
+    let long = "mokhless-macbook-pro--m0xoo.grid.trywisp.dev";
+    for (size, project) in [
+        ((390.0, 844.0), ""),
+        ((360.0, 800.0), ""),
+        ((360.0, 800.0), "storefront-checkout"),
+        ((320.0, 640.0), "a-project-with-a-long-name-too"),
+    ] {
+        let mut rt = open(size, 1.0, &json!({}), vec![], Page::New);
+        let wide = |rt: &mut Runtime<App>, name: &str| {
+            let name = name.to_owned();
+            rt.update(move |s, _| {
+                s.pick.project = project.to_owned();
+                s.here.url = format!("https://{long}");
+                s.hear(vec![News::Named(name)]);
+            });
+            settle(rt);
+            (at(rt, "pick-project"), at(rt, "pick-place"))
+        };
+        let (alone, _) = wide(&mut rt, "Mac");
+        let (beside, place) = wide(&mut rt, long);
+        assert!((alone[2] - beside[2]).abs() < 1.0, "{size:?} {project}: {alone:?} {beside:?}");
+        assert!(place[0] + place[2] <= size.0 && place[2] >= 32.0, "{size:?} {project}: {place:?}");
+    }
+}
+
+#[test]
+fn a_computer_seen_from_elsewhere_goes_by_its_own_name() {
+    let mut rt = open((390.0, 844.0), 1.0, &json!({}), vec![], Page::New);
+    rt.update(|s, _| {
+        s.here.url = "https://studio--ada.grid.example".to_owned();
+        assert_eq!(s.home_name(), "studio--ada.grid.example", "until it has said it");
+        s.hear(vec![News::Named("Ada's Studio".to_owned())]);
+        assert_eq!(s.home_name(), "Ada's Studio");
+        s.here.url = "http://127.0.0.1:4477".to_owned();
+        assert_eq!(s.home_name(), "This computer");
+    });
+}

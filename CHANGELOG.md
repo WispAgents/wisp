@@ -36,6 +36,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **A page or small app running in an answer stays on screen as you scroll up the chat** (Mac and browser). It went blank
   whenever the chat wasn't at its end.
+- **New task on a phone shows your project's name again.** Away from your computer, the computer beside it went by its whole wisp
+  Grid address and squeezed the project to "No pr…". It now goes by its own name ("Ada's Studio"), in the app, on phones and in
+  the browser. When the line is short, the computer's name is cut first, down to its icon.
 
 ## [1.0.0-alpha.48] - 2026-12-25
 

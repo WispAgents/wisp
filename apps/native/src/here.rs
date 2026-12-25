@@ -54,6 +54,8 @@ pub fn near(url: &str) -> bool {
 
 pub struct Here {
     pub url: String,
+    /// what the wisp there calls its computer, once it has answered
+    pub called: String,
     pub stage: Stage,
     /// the address being typed
     pub at: TextEdit,
@@ -71,6 +73,7 @@ impl Here {
     pub fn new(url: &str) -> Self {
         Self {
             url: url.to_owned(),
+            called: String::new(),
             stage: Stage::Looking,
             at: TextEdit::new(short(url)),
             ours: Ours::default(),
