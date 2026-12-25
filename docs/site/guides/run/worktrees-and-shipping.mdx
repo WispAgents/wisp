@@ -53,6 +53,10 @@ projects:
       fixConflicts: true         # an agent resolves PR conflicts by itself
 ```
 
+Worktrees share ports, databases and `git stash`:
+[what git worktrees don't isolate](https://trywisp.dev/blog/what-git-worktrees-dont-isolate.html) shows what breaks, and a
+script that gives each one its own port.
+
 The first time a repo asks to run its own setup, Wisp Agents holds the turn and asks you
 (see [A held turn](../run-and-follow-up/#a-held-turn)).
 

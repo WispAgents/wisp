@@ -6,6 +6,7 @@ bench/out/
 docs/404.html
 docs/agents/
 docs/guides/
+docs/blog/*.html
 docs/changelog.html
 docs/integrations.html
 docs/privacy.html

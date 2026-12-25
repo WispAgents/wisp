@@ -523,6 +523,7 @@ ${up ? body.replace('<header class="pg-head">', `<header class="pg-head"><nav cl
       <li><a href="/docs/">Docs</a></li>
       <li><a href="/agents-as-code.html">Agents as code</a></li>
       <li><a href="/docs/guides/">Guides</a></li>
+      <li><a href="/blog/">Blog</a></li>
       <li><a href="/guides/conductor-alternatives.html">Conductor alternatives</a></li>
       <li><a href="/docs/reference/cli/">CLI reference</a></li>
       <li><a href="/docs/integrations/your-agent/">Integrations</a></li>
@@ -1014,7 +1015,7 @@ function agentsIndex() {
 
 // ---------- pages from markdown ----------
 
-function mdPage({ path: p, file, title, description, h1, lede = '', base = `${REPO}/blob/main/docs/`, type, schema }) {
+function mdPage({ path: p, file, title, description, h1, lede = '', base = `${REPO}/blob/main/docs/`, type, schema, under = [] }) {
   const src = readText(file);
   const html = markdown(src.replace(/^# .+\n/m, ''), base);
   const toc = [...html.matchAll(/<h2 id="([^"]+)">(.*?)<\/h2>/g)].map(([, id, t]) => `<li><a href="#${id}">${t}</a></li>`).join('');
@@ -1024,7 +1025,7 @@ function mdPage({ path: p, file, title, description, h1, lede = '', base = `${RE
     description,
     type,
     schema,
-    crumbs: [[h1, p]],
+    crumbs: [...under, [h1, p]],
     body: `
 <div class="wrap">
   <header class="pg-head"><h1>${esc(h1)}</h1>${lede}</header>
@@ -1147,6 +1148,72 @@ function agentsAsCodePage() {
   });
 }
 
+/** The blog (docs/blog/<slug>.md), newest first. A post earns its place with something you can't read elsewhere:
+ * an experiment, a number, a thing that broke. What a feature does belongs in the docs. */
+const POSTS = [
+  {
+    slug: 'what-git-worktrees-dont-isolate',
+    date: '2026-12-25',
+    h1: 'What git worktrees don’t isolate',
+    title: 'What git worktrees don’t isolate between coding agents',
+    description: 'We ran two worktrees side by side and made them collide: ports, databases, .env files, git stash and a clean merge that was wrong. With fixes to copy.',
+  },
+  {
+    slug: 'git-worktree-remove-deletes-files',
+    date: '2026-12-25',
+    h1: 'What git worktree remove deletes without asking',
+    title: 'What git worktree remove deletes without asking',
+    description: 'We removed worktrees holding seven kinds of leftover work. Ignored files such as .env went without a warning. How to check first, and how to get commits back.',
+  },
+  {
+    slug: 'what-ten-git-worktrees-cost',
+    date: '2026-12-25',
+    h1: 'What ten git worktrees cost in disk space',
+    title: 'What ten git worktrees cost in disk space and time',
+    description: 'We measured ten worktrees and three ways to fill node_modules: npm took 426 MB each, pnpm 5 MB, and a copy-on-write copy about nothing.',
+  },
+  {
+    slug: 'which-prompt-wrote-this-line',
+    date: '2026-12-25',
+    h1: 'Which prompt wrote this line?',
+    title: 'Which prompt wrote this line? git blame and coding agents',
+    description: 'A squash merge erases which prompt wrote which line. We tested commits, trailers and git notes to see what survives, and what to do instead.',
+  },
+];
+const postDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const postPath = (p) => `/blog/${p.slug}.html`;
+
+function postPage(p) {
+  const url = `${SITE}${postPath(p)}`;
+  const us = { '@type': 'Organization', name: 'Wisp Agents', url: `${SITE}/` };
+  return mdPage({
+    path: postPath(p),
+    file: path.join(DOCS, 'blog', `${p.slug}.md`),
+    title: p.title,
+    description: p.description,
+    h1: p.h1,
+    lede: `<p class="muted" style="margin-top:12px"><time datetime="${p.date}">${postDate(p.date)}</time></p>`,
+    base: `${SITE}/`,
+    under: [['Blog', '/blog/']],
+    type: 'article',
+    schema: [{ '@type': 'BlogPosting', headline: p.h1, description: p.description, url, mainEntityOfPage: url, image: `${SITE}/assets/og.png`, datePublished: p.date, author: us, publisher: us }],
+  });
+}
+
+function blogIndex() {
+  return page({
+    path: '/blog/',
+    title: 'Blog · Wisp Agents',
+    description: 'Experiments and lessons from running many coding agents at once, with commands you can try yourself.',
+    crumbs: [['Blog', '/blog/']],
+    body: `
+<div class="wrap">
+  <header class="pg-head"><h1>Blog</h1><p class="lede">Experiments and lessons from running many coding agents at once.</p></header>
+  <div class="prose">${POSTS.map((p) => `<h2><a href="${postPath(p)}">${esc(p.h1)}</a></h2><p>${esc(p.description)}</p><p class="muted"><time datetime="${p.date}">${postDate(p.date)}</time></p>`).join('')}</div>
+</div>`,
+  });
+}
+
 function notFoundPage() {
   return page({
     path: '/404.html',
@@ -1258,6 +1325,7 @@ Install: \`npm install -g wisp-agents\` (Node.js 18+), \`brew install --cask wis
 
 - [Home](${SITE}/): what Wisp Agents is, Declare · Run · Track
 - [Agents as code](${SITE}${AS_CODE.path}): what it means, a working example, and how to start
+${POSTS.map((p) => `- [${p.h1}](${SITE}${postPath(p)}): ${p.description}`).join('\n')}
 - [Get the app](${SITE}/app.html): desktop downloads, the iPhone and Android apps
 - [Wisp Agents Cloud](${SITE}/cloud.html): your own instance on a server; self-hosted Grids
 - [Agents](${SITE}/agents/): how Wisp Agents runs each coding agent
@@ -1305,6 +1373,8 @@ export function build(out = DOCS) {
     { path: '/agents/acp.html', file: 'agents/acp.html', html: acpPage(), sources: ['scripts/site.mjs', 'plugins/acp'], priority: '0.8' },
     // integrations live in the docs now (your agent, MCP, the reference); docs/integrations.md describes an older API
     { path: '/integrations.html', file: 'integrations.html', html: redirectPage('/integrations.html', '/docs/integrations/your-agent/', 'Use Wisp Agents from your agent or editor'), noindex: true },
+    { path: '/blog/', file: 'blog/index.html', html: blogIndex(), sources: ['docs/blog'], priority: '0.6' },
+    ...POSTS.map((p) => ({ path: postPath(p), file: `blog/${p.slug}.html`, html: postPage(p), sources: [`docs/blog/${p.slug}.md`], priority: '0.7' })),
     { path: '/changelog.html', file: 'changelog.html', html: changelogPage(), sources: ['CHANGELOG.md'], priority: '0.5' },
     { path: '/privacy.html', file: 'privacy.html', html: privacyPage(), sources: ['docs/privacy.md'], priority: '0.3' },
     { path: '/404.html', file: '404.html', html: notFoundPage(), noindex: true },

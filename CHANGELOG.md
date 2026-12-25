@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A blog on the site**, starting with [what git worktrees don't isolate](https://trywisp.dev/blog/what-git-worktrees-dont-isolate.html)
+  between coding agents, what `git worktree remove` deletes without asking, what ten worktrees cost, and which prompt wrote a
+  line. Each is an experiment with commands to try.
 - **Side discussions have a place of their own, and the panel takes more tabs** (ADR-0241). The Side tab shows one of a
   task's side discussions, and the line over it picks another or starts one; it's there as long as the task has one, on a
   phone too. Activity has a *Side discussions* part. They were counted as helpers, over the reply box, in Activity and on
