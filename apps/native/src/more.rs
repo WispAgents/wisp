@@ -1,4 +1,4 @@
-//! The panel's further tabs (ADR-0240): a task's second shell or preview, and those after it. The first of each is
+//! The panel's further tabs (ADR-0241): a task's second shell or preview, and those after it. The first of each is
 //! always there; these come from the + and go with their ×. The wisp knows them as `<task>~2`, `<task>~3`…
 
 use serde_json::{Value, json};

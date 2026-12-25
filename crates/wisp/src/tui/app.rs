@@ -196,6 +196,8 @@ pub enum Then {
     /// a new task: the optimistic row `local` is replaced by the real one; refused, its text and attachments go back
     /// in the box
     Created(String, String, Vec<String>),
+    /// a fork of this task: it opens, unless you've gone to another since
+    Forked(Option<String>),
     /// `runtime.agents`: the harnesses the New task page offers
     Agents,
     /// a follow-up shown at once under the composer: dropped when it lands, back in the box when refused
@@ -350,6 +352,8 @@ pub struct App {
     pub now: i64,
     /// `$TERM` is dumb: ASCII glyphs only
     pub ascii: bool,
+    /// something at work is on the screen, as it was last drawn: its mark turns
+    pub at_work: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// the frame count (the live line, toasts)
     pub tick: u64,
     /// `g` was pressed: the next key is a goto
@@ -457,6 +461,7 @@ impl App {
             now: 0,
             warmed: (String::new(), 0),
             ascii: false,
+            at_work: std::sync::Arc::default(),
             tick: 0,
             goto: false,
             help_scroll: 0,
@@ -1643,7 +1648,7 @@ impl App {
                 Effect::Cmd { id: "runtime.btw".into(), args: json!({ "id": id, "question": args }), then: Then::Btw(id.to_owned()) }
             }
             "sandbox" if task.is_none() => return Some(self.start_sandbox(args)),
-            "fork" => Effect::Cmd { id: "runtime.fork".into(), args: json!({ "id": id }), then: Then::Nothing },
+            "fork" => Effect::Cmd { id: "runtime.fork".into(), args: json!({ "id": id }), then: Then::Forked(task.map(str::to_owned)) },
             "stop" => return Some(self.ask_stop()),
             "help" => {
                 self.overlay = Some(Overlay::Help);
@@ -2428,7 +2433,14 @@ impl App {
             (Then::Nothing | Then::Answered | Then::StateSet(..) | Then::RowSet(..) | Then::OrderSet(_), Ok(_))
             | (Then::Agents, Err(_)) => {}
             // an answer refused (the ask changed: the run loop put it in plain words) is said, never sent again
-            (Then::Nothing | Then::Catalogue | Then::Mentions(_) | Then::Answered, Err(e)) => self.toast(e, true),
+            (Then::Nothing | Then::Catalogue | Then::Mentions(_) | Then::Answered | Then::Forked(_), Err(e)) => self.toast(e, true),
+            (Then::Forked(from), Ok(v)) => {
+                let id = s(&v, "id").to_owned();
+                if self.sel == from && !id.is_empty() {
+                    return self.select(Some(id));
+                }
+                self.toast("Your fork is in the list", false);
+            }
             (Then::Btw(task), got) => self.btw_came(&task, got),
             (Then::View(v), got) => return self.view_done(&v, got),
             (Then::Agents, Ok(v)) => self.agents_came(&v),

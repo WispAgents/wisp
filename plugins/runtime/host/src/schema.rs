@@ -57,7 +57,7 @@ pub const MIGRATIONS: &[Migration] = &[
         "CREATE TABLE runtime_harness (id TEXT PRIMARY KEY, ord INTEGER NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL,
            agent TEXT NOT NULL) STRICT;",
     ),
-    // ADR-0240: the list's row says it's a side discussion; the ones started before say so too
+    // ADR-0241: the list's row says it's a side discussion; the ones started before say so too
     Migration::sql(
         6,
         r#"UPDATE runtime_session

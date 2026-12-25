@@ -267,7 +267,7 @@ async fn forget_task(ctx: &Ctx, r: &Registry, id: &str) {
     }
     r.proxies.forget(id);
     r.previews.forget(id);
-    // the shells and previews opened beside its first ones (ADR-0240)
+    // the shells and previews opened beside its first ones (ADR-0241)
     for more in r.more_of(id) {
         hang_up(ctx, &ctx.root_call(), r, TermKind::Shell, &more, false).await;
         r.proxies.forget(&more);

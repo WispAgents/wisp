@@ -450,6 +450,19 @@ fn slash_stop_asks_first() {
     assert_eq!(a.key(ch('y')), vec![stop("t2")]);
 }
 
+/// /fork said nothing and stayed on the task: the fork opens, unless you've gone to another task since.
+#[test]
+fn slash_fork_opens_the_fork() {
+    let mut a = opened();
+    a.key(ch('i'));
+    let fx = said(&mut a, "/fork");
+    let [Effect::Cmd { id, then, .. }] = fx.as_slice() else { panic!("{fx:?}") };
+    assert_eq!((id.as_str(), then), ("runtime.fork", &Then::Forked(Some("t2".into()))));
+    assert_eq!(a.done(then.clone(), Ok(json!({ "id": "t9" }))), vec![Effect::Watch(Some("t9".into()))]);
+    // it's t9 that's open now: another fork of t2 stays in the list
+    assert_eq!(a.done(then.clone(), Ok(json!({ "id": "t10" }))), vec![]);
+}
+
 /// /btw sent `{id, text}`, which runtime.btw (`BtwArgs`: `question`) refused every time, and its answer went nowhere.
 #[test]
 fn btw_asks_with_question_on_the_open_task_and_shows_the_answer() {
@@ -1696,7 +1709,7 @@ fn home() -> App {
     add("q3", "Rate limit /login", "review", "/w/api", 12, json!({ "pr": { "number": 213, "state": "OPEN", "checks": { "pass": 9 } } }));
     add("w1", "Bump the Android app to SDK 36", "running", "/w/mobile", 4, json!({ "live": "Building the debug app", "created_at": 9 }));
     add("w1a", "a helper", "running", "/w/mobile", 1, json!({ "parentId": "w1" }));
-    // you talk about it on the side: that's nobody helping (ADR-0240)
+    // you talk about it on the side: that's nobody helping (ADR-0241)
     add("w1b", "a side", "running", "/w/mobile", 1, json!({ "parentId": "w1", "sideOf": { "id": "w1", "title": "Bump" } }));
     add(
         "c1",
@@ -2444,12 +2457,28 @@ fn wide_letters_keep_the_columns() {
     assert_eq!(draw::wrap(ratatui::text::Line::from("漢字"), 1).len(), 2, "one a line where none fits");
 }
 
-/// Tasks at work beside the one you're on hold still: nothing is drawn for them (ADR-0236).
+/// What's at work turns over every 2.4 s and rests in between: two frames drawn for it, none with nothing at work in sight,
+/// and none on a terminal that has no such circle (ADR-0240).
 #[test]
-fn tasks_at_work_hold_still() {
+fn what_is_at_work_turns_over_and_rests() {
+    use std::sync::atomic::Ordering::Relaxed;
     let mut a = home();
-    assert!(a.tasks.rows.values().any(|t| t["state"] == "running"));
-    assert_eq!((0..60).filter(|_| super::ticked(&mut a)).count(), 0);
+    let marks = |a: &App| draw::g(a).half();
+    assert_eq!((0..300).filter(|_| super::ticked(&mut a)).count(), 0, "none in sight");
+    a.tick = 0;
+    let mut seen = vec![marks(&a)];
+    let drawn = (0..300).filter(|_| super::ticked(&mut a)).count();
+    assert_eq!(drawn, 4);
+    a.tick = 0;
+    for _ in 0..300 {
+        a.frame();
+        seen.push(marks(&a));
+    }
+    seen.dedup();
+    assert_eq!(seen, ["◐", "◓", "◑", "◒", "◐"]);
+    a.ascii = true;
+    a.at_work.store(false, Relaxed);
+    assert_eq!((marks(&a), a.at_work.load(Relaxed)), ("~", false));
 }
 
 /// The light passes over the live line's words and leaves them as they are.

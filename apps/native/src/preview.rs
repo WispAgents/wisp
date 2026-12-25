@@ -61,7 +61,7 @@ impl Line {
 #[allow(clippy::struct_excessive_bools)] // separate facts about the page, never a state together
 pub struct Preview {
     pub task: String,
-    /// which of its task's previews, after the first (ADR-0240): its agent sees and moves the first only
+    /// which of its task's previews, after the first (ADR-0241): its agent sees and moves the first only
     pub nth: u32,
     /// a server of its own, by its port on that computer, and the one the page comes through
     pub own: Option<u16>,

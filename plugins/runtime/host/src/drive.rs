@@ -614,9 +614,12 @@ impl Runtime {
         }
     }
 
-    fn resumable(&self, sid: &str, _id: &str) {
+    fn resumable(&self, sid: &str, id: &str) {
         if let Some(l) = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get_mut(sid) {
             l.resumable = true;
+            if l.talk.as_deref() != Some(id) {
+                l.talk = Some(id.to_owned());
+            }
             if !l.stopping
                 && !l.interrupting
                 && !l.finished

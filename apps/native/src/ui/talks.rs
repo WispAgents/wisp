@@ -1,4 +1,4 @@
-//! The Side tab (ADR-0240): one of a task's side discussions, and a line over it that says which and picks another.
+//! The Side tab (ADR-0241): one of a task's side discussions, and a line over it that says which and picks another.
 
 use rune::{El, PopupItem, PopupMenu, col, el, row, text, text_input};
 use serde_json::Value;

@@ -1,4 +1,4 @@
-# ADR-0240: a side discussion is no helper, and the panel takes more tabs
+# ADR-0241: a side discussion is no helper, and the panel takes more tabs
 
 - Status: accepted (owner, 2026-12-25: side discussions "appear as helpers, this is not correct"; then, of three mocks, the
   Side tab, "maybe a plus button to add more tabs: discussions, shells, previews", and "in activity … their own section")

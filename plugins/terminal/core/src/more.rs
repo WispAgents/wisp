@@ -1,4 +1,4 @@
-//! A task's second shell or preview, and those after it (ADR-0240): `<task>~2`, `<task>~3`… name them wherever a
+//! A task's second shell or preview, and those after it (ADR-0241): `<task>~2`, `<task>~3`… name them wherever a
 //! terminal's id goes. A wisp from before knows no such task and says so; it never takes one for the first.
 
 /// The task a terminal's or a preview's id is of: itself, without which one of the task's it is.

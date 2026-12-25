@@ -113,7 +113,7 @@ pub struct Columns {
 #[allow(clippy::struct_excessive_bools)] // separate facts about the panel, never a state together
 pub struct Panel {
     pub tab: Option<Tab>,
-    /// which shell or preview, after the task's first (ADR-0240)
+    /// which shell or preview, after the task's first (ADR-0241)
     pub nth: u32,
     /// the Side tab has a new discussion to write, not one you had
     pub fresh: bool,

@@ -76,7 +76,7 @@ const BUSY: &str = "Something is open in the shell. Close it first.";
 pub struct Term {
     pub kind: Kind,
     pub task: String,
-    /// which of its task's shells, after the first (ADR-0240)
+    /// which of its task's shells, after the first (ADR-0241)
     pub nth: u32,
     pub key: u64,
     screen: Parser<Asked>,

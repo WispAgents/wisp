@@ -55,7 +55,7 @@ impl Previews {
 /// # Errors
 /// The row couldn't be written (the task gone): the caller says so, never that it worked.
 pub async fn mark(ctx: &Ctx, previews: &Previews, id: &str, running: bool, port: Option<u16>) -> Result<()> {
-    // another preview of the task (ADR-0240) is its window's: the row and the agent know the first one
+    // another preview of the task (ADR-0241) is its window's: the row and the agent know the first one
     if wisp_terminal_core::more::task(id) != id {
         return Ok(());
     }

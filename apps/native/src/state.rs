@@ -299,7 +299,7 @@ pub struct App {
     /// each task's further shells and previews, and the previews that aren't looked at now, their pages as they were
     pub more: BTreeMap<String, Vec<crate::more::More>>,
     pub pages: Vec<(crate::preview::Preview, Option<crate::web::Web>)>,
-    /// each task's side discussions, the last one first; they aren't its helpers (ADR-0240)
+    /// each task's side discussions, the last one first; they aren't its helpers (ADR-0241)
     pub sides: BTreeMap<String, Vec<String>>,
     /// each task's helpers, by their lead's id
     pub kids: BTreeMap<String, Vec<String>>,
@@ -1290,6 +1290,7 @@ impl App {
             self.look_outage();
             self.first_project();
             self.tell_app();
+            self.open_forks();
             if self.loaded {
                 self.back_on();
             }
