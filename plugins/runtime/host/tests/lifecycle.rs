@@ -377,6 +377,34 @@ async fn a_restart_marks_turns_it_left_running_as_stopped() {
     r.rt.stop(&id, true).await.unwrap();
 }
 
+/// A crash in a task's first turn: the conversation its CLI named is on the task while the turn runs, so after the
+/// restart "Follow up to pick it back up" resumes it. It was written at the turn's end only, so the follow-up began a
+/// conversation that knew nothing of the task.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_follow_up_after_a_crash_resumes_the_conversation() {
+    let r = rig().await;
+    let id = r.rt.create(start("slow work")).await.unwrap().id;
+    let sid = id.0.clone();
+    until("the conversation on the running task", || async {
+        r.rt.get(&sid).await.is_ok_and(|s| s.state == SessionState::Running && s.resume_id.as_deref() == Some("conv-1"))
+    })
+    .await;
+    // a second runtime over the same store, as after a crash
+    let rt2 = wisp_runtime::Runtime::new(
+        wisp_runtime::repo::Repo::new(r.store.clone()),
+        r.host.clone(),
+        std::sync::Arc::new(r.sim.clone()),
+        std::sync::Arc::new(wisp_store::SystemClock),
+    );
+    rt2.start().await.unwrap();
+    assert_eq!(rt2.turns(&sid, None, None).await.unwrap().pop().unwrap().status, TurnStatus::Stopped);
+    rt2.follow_up(follow(&id, "carry on", false)).await.unwrap();
+    until("the follow-up to start", || async { r.sim.spawned().len() == 2 }).await;
+    let args = r.sim.spawned().pop().unwrap().args;
+    assert!(args.contains(&"--resume=conv-1".to_owned()), "it started over: {args:?}");
+    r.rt.stop(&sid, true).await.unwrap();
+}
+
 /// The task page's own controls: mode and harness pickers, For later, the composer queue's drag order and ✕, and
 /// Later's Start/Skip when no turn id is at hand (`runtime.held` finds the held turn; nothing held is a conflict).
 #[tokio::test(flavor = "multi_thread")]

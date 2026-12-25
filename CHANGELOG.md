@@ -100,6 +100,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task cut off by a crash remembers what it was doing when you follow up.** If wisp was killed during a task's first turn,
+  *Follow up to pick it back up* began a new conversation, and the agent asked what the task was. wisp kept the agent's
+  conversation only when a turn ended; it keeps it from the moment the agent names it.
 - **A picture is never drawn stretched.** One whose shape wasn't known yet filled a guessed place for a moment, then shrank to
   its own size. It is drawn once its shape is known, and always in it.
 - **A menu no longer vanishes as it opens beside a second display.** With wisp against the edge between two screens on a Mac, a

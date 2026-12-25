@@ -94,6 +94,8 @@ pub(crate) struct Drive {
     pub seq: u64,
     pub coal: Coalescer,
     pub finished: bool,
+    /// the conversation already written on the task's row (`keep_conversation`)
+    kept: Option<String>,
     /// steps appended but not yet published, and when the last batch went
     pending: Vec<Step>,
     published: Instant,
@@ -208,6 +210,7 @@ impl Runtime {
             seq,
             coal: self.coalescer(),
             finished: false,
+            kept: None,
             pending: Vec::new(),
             published: Instant::now(),
             out: Vec::new(),
@@ -497,7 +500,12 @@ impl Runtime {
                 Effect::Context(_) | Effect::Billing(_) | Effect::None => {}
             }
             if let Some(id) = d.head.resume_id.clone() {
-                self.resumable(&d.sid, &id);
+                self.resumable(&d.sid);
+                if !d.finished && d.kept.as_ref() != Some(&id) {
+                    d.kept = Some(id.clone());
+                    let (rt, sid, tid) = (self.clone(), d.sid.clone(), d.tid.clone());
+                    self.host.spawn(Box::pin(async move { rt.keep_conversation(&sid, &tid, &id).await }));
+                }
             }
         }
         // one splice per batch of deltas (a read's worth), not one per delta
@@ -614,7 +622,7 @@ impl Runtime {
         }
     }
 
-    fn resumable(&self, sid: &str, _id: &str) {
+    fn resumable(&self, sid: &str) {
         if let Some(l) = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get_mut(sid) {
             l.resumable = true;
             if !l.stopping
