@@ -28,7 +28,7 @@ color?: string,
  */
 bg?: string, 
 /**
- * the voice they speak with on a call, by its id (`marius`, `caro_davy`, …; ADR-0246); '' the usual one
+ * the voice they speak with on a call, by its id (`marius`, `caro_davy`, …); '' the usual one
  */
 voice?: string, 
 /**
