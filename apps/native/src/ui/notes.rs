@@ -67,8 +67,8 @@ fn unread(o: &Transcript) -> bool {
 pub fn view(app: &App, id: &str, l: &Look) -> El {
     let Some(o) = app.open_of(id) else { return rune::el() };
     let t = app.task(id).unwrap_or(&Value::Null);
-    // a helper reads its lead's
-    let lead = !s(t, "parentId").is_empty();
+    // a helper reads its lead's; a side discussion has its own (ADR-0239)
+    let lead = !s(t, "parentId").is_empty() && t.get("sideOf").is_none_or(Value::is_null);
     let mut c = col().key("notes").w_full().px(24.0).pt(8.0).pb(32.0).gap(20.0);
     if let Some(x) = health(id, &o.thread_health(), s(t, "state") == "running" || lead, l) {
         c = c.child(x);

@@ -252,12 +252,9 @@ fn declared(named: &kinds::Named) -> Value {
     )
 }
 
-/// v1 Goals#set and replyTo: a goal is for a task of your own, never a side discussion's or a subagent's.
+/// v1 Goals#set: a goal is for a task of your own (a side discussion is one, ADR-0239), never a subagent's.
 pub fn refuse_goal_on(task: &Session) -> Result<()> {
-    if task.ext.get("wisp.runtime").and_then(|r| r.get("sideOf")).is_some_and(|v| !v.is_null()) {
-        return Err(WireError::conflict("A side discussion only talks the work over: set the goal on the main task."));
-    }
-    if task.parent_id.is_some() {
+    if task.lead().is_some() {
         return Err(WireError::conflict("Only a task of your own can have a goal."));
     }
     Ok(())
@@ -709,13 +706,14 @@ mod tests {
         assert_eq!(view_of(&spec, Some(&moved(Some(&resumed), "cleared", None)), 1, 2, &d), None);
     }
 
-    /// v1 replyTo / Goals#drop: `/goal …` on a side discussion or a subagent is refused, `/goal drop` without one says so.
+    /// v1 replyTo / Goals#drop: `/goal …` on a subagent is refused, `/goal drop` without one says so.
     #[test]
     fn a_goal_is_refused_where_v1_refused_it() {
         let mut task = Session::default();
         assert!(refuse_goal_on(&task).is_ok());
         task.ext.insert("wisp.runtime".into(), json!({ "sideOf": { "id": "t0", "title": "Fix login" } }));
-        assert!(refuse_goal_on(&task).unwrap_err().message.starts_with("A side discussion only talks the work over"));
+        task.parent_id = Some("t0".into());
+        assert!(refuse_goal_on(&task).is_ok(), "a side discussion is a task of your own");
         let sub = Session { parent_id: Some("lead".into()), ..Session::default() };
         assert_eq!(refuse_goal_on(&sub).unwrap_err().message, "Only a task of your own can have a goal.");
         assert_eq!(refuse_no_goal(false, "cleared").unwrap_err().message, "This task has no goal to drop.");

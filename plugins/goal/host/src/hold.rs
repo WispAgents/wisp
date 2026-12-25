@@ -30,8 +30,8 @@ pub fn wants_round(session: &Session, turn: &Turn, end: TurnEnd) -> bool {
     }
     let spec: Value = spec_of(session);
     let own = judged(session, &spec);
-    let inner = session.parent_id.is_some() || matches!(turn.by.as_deref(), Some("wisp" | "compact"));
-    if !own || (inner && session.parent_id.is_none()) {
+    let inner = session.lead().is_some() || matches!(turn.by.as_deref(), Some("wisp" | "compact"));
+    if !own || (inner && session.lead().is_none()) {
         return false;
     }
     let st = state_of(session).unwrap_or_default();

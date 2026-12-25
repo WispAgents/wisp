@@ -4,8 +4,8 @@
 //! main task's conversation: it resumes its own (orch #5, tasks #6).
 //!
 //! It has the main task's access on every harness (audit user-side-full-access): the main task's mode, never below
-//! Edits, its commands and web tools without a card. Only its file writes go to wisp first, where the harness can stop
-//! one until wisp answers: a write to a file the main task changed becomes a proposal on the main task (`more/ask.rs`).
+//! Edits, and nothing it does waits on a card (`more/ask.rs`). It is the user's own task: whatever one may do, it may
+//! (ADR-0239), its writes to the files the main task changed included.
 
 use wisp_runtime_api::harness::{HarnessInfo, HarnessRun};
 use wisp_runtime_api::model::{Mode, Session};
@@ -21,12 +21,6 @@ pub(crate) fn side_mode(main: Mode) -> Mode {
 }
 
 impl Runtime {
-    /// Whether a side run's file writes go to wisp before they happen: its harness can stop a write until wisp answers
-    /// (`side_gate`) and wisp's tools are there to ask.
-    pub(crate) fn side_proposes(&self, info: &HarnessInfo) -> bool {
-        info.side_gate && self.host.agent_access().is_some()
-    }
-
     /// The side rules for the system prompt ('' for a task that isn't a side discussion).
     pub(crate) fn side_system(&self, s: &Session, info: &HarnessInfo) -> String {
         let Some(of) = s.ext.get("wisp.runtime").and_then(|o| o.get("sideOf")) else { return String::new() };
@@ -41,13 +35,13 @@ impl Runtime {
             }
             _ => String::new(),
         };
-        side_note(SideOf { id, title }, &tool, self.side_proposes(info))
+        side_note(SideOf { id, title }, &tool)
     }
 
     /// The run of a side discussion as it goes: in the main task's folder now (it may have moved to a worktree since),
-    /// its writes through the gate where the harness has one, and the user's words after the main task's state. Its mode
+    /// and the user's words after the main task's state. Its mode
     /// was set before the run was made (`start_turn`), so its MCP servers are the ones that mode gets.
-    pub(crate) async fn side_discussion_run(&self, s: &Session, info: &HarnessInfo, run: &mut HarnessRun, said: &str) {
+    pub(crate) async fn side_discussion_run(&self, s: &Session, run: &mut HarnessRun, said: &str) {
         let Some(main_id) = crate::run::side_main(s) else { return };
         let main = self.repo.session(main_id).await.ok();
         if let Some(m) = &main
@@ -57,7 +51,6 @@ impl Runtime {
             run.dirs.clone_from(&m.dirs);
         }
         run.side = true;
-        run.gate = self.side_proposes(info);
         let render = |blocks: &[serde_json::Value], _t: &wisp_runtime_api::model::Turn| {
             wisp_runtime_core::blocks::blocks_to_markdown(
                 blocks,
