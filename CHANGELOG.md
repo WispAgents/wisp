@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   part. They were counted as helpers, over the reply box, in Activity and on Home, and Stop said it would stop them. A **+**
   after the tabs adds a side discussion, a second shell or a second preview, each preview on its own page or server; the ×
   closes what you added. `/side` alone opens the box for a new one, and your words are on screen at once.
+- **Activity shows every agent that had the task, in order.** Start with Claude Code, go on with Antigravity, and both are
+  there: the model, when each began, how many messages it had and how long it worked. A press goes to where that agent began.
+  It named only the one that has the task now. A task one agent had all along looks as it did.
 - **Settled says how many.** The sidebar's Settled line shows the number of tasks its page lists, on the computer, the phone
   and in the browser, as `wisp tui` already did.
 - **Every picture you open can be zoomed, and stays sharp.** On a computer: − and + under it, ⌘+ and ⌘− (or just + and −, 0 to
