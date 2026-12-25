@@ -310,7 +310,11 @@ impl App {
                     self.begin(&format!("{}{typed}", h.key), tx);
                     return true;
                 }
-                self.press_key(&h.key, tx);
+                if !self.press_key(&h.key, tx) {
+                    // it does nothing here, so it began a message, however late the app saw this one (`letter_due`)
+                    self.begin(&format!("{}{typed}", h.key), tx);
+                    return true;
+                }
                 // what it opened has the keyboard now
                 if self.sheet.is_some() || self.ask.is_some() {
                     return true;
@@ -455,7 +459,29 @@ impl App {
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use super::{Do, KNOWN, does, fit, size_by};
+    use std::time::{Duration, Instant};
+
+    use super::{Do, KNOWN, Then, does, fit, size_by};
+    use crate::state::App;
+
+    /// The app stood still between the two: the second is seen before the first one's wait was found over.
+    #[test]
+    fn the_first_letter_of_a_message_is_kept_however_late_the_second_is_seen() {
+        let mut a = App::at("http://127.0.0.1:9");
+        a.loaded = true;
+        let mut rt = rune::Runtime::new(a, crate::ui::view, (390.0, 844.0), rune::Env::default());
+        rt.frame(0.0);
+        rt.update(|s, tx| {
+            s.open_pop(crate::state::Pop::Plus, tx);
+            assert!(s.loose_letter("q", tx));
+            let h = s.held.as_mut().unwrap();
+            assert_eq!(h.then, Then::Waits);
+            h.at = Instant::now().checked_sub(Duration::from_secs(1)).unwrap();
+            assert!(s.loose_letter("z", tx));
+        });
+        assert_eq!(rt.state.draft().map(|d| d.text.clone()).as_deref(), Some("qz"));
+        assert!(rt.state.pop.is_none(), "the list over the box is done with");
+    }
 
     #[test]
     fn words_grow_with_the_system_and_never_take_the_answers_room() {

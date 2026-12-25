@@ -120,6 +120,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The first letter you type is never lost.** Type with no box pressed and it goes to the message. When the app was busy
+  for a moment between the first two letters, the first could go missing and an open menu stayed over the box.
 - **Fork carries on from what the task is doing.** Forking a task still at work left its last message out of reach: the fork
   showed it as running for ever, with no steps, and nothing ran. The fork now has that message with the steps taken so far, and
   its agent goes on from there in a folder of its own; the task you forked works on. It's in ⌘K while a task works too.
