@@ -1231,6 +1231,7 @@ impl App {
             match n {
                 News::Here(st) => self.here_is(st),
                 News::Serves(pid, new) => self.serves(pid, new),
+                News::Named(name) => self.here.called = name,
                 News::State(c) => self.conn_is(c),
                 News::Snapshot(topic, rows) => match topic.as_str() {
                     "list" => {
