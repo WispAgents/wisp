@@ -24,5 +24,6 @@ jobs:
       os: '["ubuntu-latest", "macos-latest", "windows-latest"]'
       node: '["22", "24", "latest"]'
       repeat: 3
-      # the rust job's three runs: one is ~15 min cold on Linux and macOS, ~40 on Windows (ADR-0157)
-      timeout: 120
+      # the rust job's three runs, ~42 min each on Windows with 5,800 tests: 104 to 114 min in all on 2026-12-19..22,
+      # then cut off in the third at 120 on the 23rd and 24th
+      timeout: 180

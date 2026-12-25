@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.48] - 2026-12-25
+
 ### Added
 
 - **A blog on the site**, starting with [what git worktrees don't isolate](https://trywisp.dev/blog/what-git-worktrees-dont-isolate.html)
@@ -16,11 +18,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Home, and Stop said it would stop them. A **+** after the tabs adds a side discussion, a second shell or a second preview,
   each preview on its own page or server; the × closes what you added. `/side` alone opens the box for a new one, and your
   words are on screen at once.
-
-## [1.0.0-alpha.48] - 2026-12-25
-
-### Added
-
 - **Activity shows every agent that had the task, in order.** Start with Claude Code, go on with Antigravity, and both are
   there: the model, when each began, how many messages it had and how long it worked. A press goes to where that agent began.
   It named only the one that has the task now. A task one agent had all along looks as it did.
