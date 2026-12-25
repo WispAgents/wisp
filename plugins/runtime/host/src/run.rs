@@ -263,7 +263,7 @@ impl Runtime {
         run.attachments = self.files_for_run(&run.attachments).await;
         // a side discussion runs in the main task's folder, with where it stands before the user's words (orch #5)
         if is_side(&s) {
-            self.side_discussion_run(&s, harness.info(), &mut run, &hooked.prompt).await;
+            self.side_discussion_run(&s, &mut run, &hooked.prompt).await;
         }
         with_next(&mut run, &next, harness.info().fork);
         // a resumed conversation's counters are its running total: what its last turn here left comes off
@@ -557,7 +557,7 @@ impl Runtime {
         let (apps, watch) = (self.on_unless_off("runtime.apps"), self.on_unless_off("runtime.watch"));
         let (plain, chat_mode) = self.answer_style(s);
         // a subagent asks its lead; a side discussion (a task under its main one) is the user's, as its main task is
-        let sub = s.parent_id.is_some() && !is_side(s);
+        let sub = s.lead().is_some();
         let ask = sub.then(|| wisp_runtime_core::prompt::subagents::SUBAGENT_ASK.to_owned());
         let mut system = system_prompt(&SystemOpts {
             ask_tool: info.ask_tool.clone(),
@@ -673,9 +673,7 @@ impl Runtime {
     /// discussion (it has its main task's team, ADR-0123); never a subagent, a host without wisp's MCP server, or a
     /// harness that can't take wisp's tools.
     fn delegates_through_wisp(&self, s: &Session, info: &wisp_runtime_api::harness::HarnessInfo) -> bool {
-        (s.parent_id.is_none() || is_side(s))
-            && self.host.agent_access().is_some()
-            && info.ask_tool.as_deref().is_some_and(|t| !t.is_empty())
+        s.lead().is_none() && self.host.agent_access().is_some() && info.ask_tool.as_deref().is_some_and(|t| !t.is_empty())
     }
 
     /// Where the run's usage counters start (`HarnessRun::prior`, `unknown_prior`): Claude Code and Codex report the
@@ -1013,7 +1011,7 @@ pub(crate) fn is_side(s: &Session) -> bool {
 
 /// The main task a side discussion is about.
 pub(crate) fn side_main(s: &Session) -> Option<&str> {
-    s.ext.get("wisp.runtime").and_then(|o| o.pointer("/sideOf/id")).and_then(Value::as_str).filter(|id| !id.is_empty())
+    s.side_of()
 }
 
 /// A run's folder of launch files, removed when this goes (ADR-0116: they may hold the run's token and a connector's

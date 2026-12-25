@@ -1,14 +1,15 @@
 //! The Activity panel: a task at a glance, in a slim list beside its conversation. Where it works, who called
-//! it, its goal, who helps, what comes next, what it made, its changes and what it left running. A part with nothing in it isn't there.
+//! it, which agents had it, its goal, who helps, what comes next, what it made, its changes and what it left running. A part with nothing in it isn't there.
 
 use rune::{El, SurfaceFit, col, el, row, text};
 use serde_json::Value;
+use wisp_runtime_api::feed_words::duration;
 use wisp_view::model::s;
 
 use super::desk::act;
 use super::trees::size;
 use super::{Look, ic, icon_button, work};
-use crate::activity::{Kind, Made, called, made};
+use crate::activity::{Kind, Made, Stint, called, made, stints};
 use crate::icons;
 use crate::panel::{Keep, Stand, Tab, live, ship_items};
 use crate::pics::Pic;
@@ -293,7 +294,72 @@ fn weighs(app: &App, id: &str, l: &Look) -> Vec<El> {
     ]
 }
 
-fn place(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
+fn logo(agent: &str, l: &Look) -> El {
+    let (mark, color) = crate::logos::of(agent, &l.t).unwrap_or((&icons::CREW, l.t.mut_));
+    ic(mark, 16.0, color)
+}
+
+/// One agent's stretch: when it began and what it did in it. A thin line goes on to who took over.
+fn stint(app: &App, x: &Stint, i: usize, last: bool, l: &Look) -> El {
+    let agent = app.named(&x.agent, "").0;
+    let model = x.models.iter().map(|m| app.named(&x.agent, m).1).collect::<Vec<_>>().join(", ");
+    let mut did = crate::review::count(x.messages, "message");
+    if x.took >= 1000 {
+        // a minute is close enough past the first
+        let ms = if x.took < 60_000 { x.took } else { x.took / 60_000 * 60_000 };
+        did = format!("{did}, {}", duration(ms).trim_end_matches(" 0s"));
+    }
+    let at = if x.at > 0 { crate::clock::began(x.at, crate::state::now_ms()) } else { String::new() };
+    let label = [agent.as_str(), &model, &did, &at].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(", ");
+    let quiet = |w: String| text(w).font(theme::small()).color(l.t.mut_);
+    let mark = col()
+        .w(16.0)
+        .shrink_by(0.0)
+        .pt(6.0)
+        .items_center()
+        .child(el().size(16.0, 20.0).center().shrink_by(0.0).child(logo(&x.agent, l)))
+        .children((!last).then(|| el().key("then").w(1.0).grow(1.0).mt(4.0).fill(l.t.line)));
+    let name = row()
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(text(agent).font(theme::row()).color(l.t.ink).nowrap().shrink_by(0.0))
+        .child(quiet(model).truncate().grow(1.0).min_w(0.0))
+        .children((!at.is_empty()).then(|| quiet(at).nowrap().shrink_by(0.0)));
+    let turn = x.turn.clone();
+    row()
+        .key(format!("act-had-{i}"))
+        .px(8.0)
+        .mx(-8.0)
+        .gap(12.0)
+        .radius(theme::round(8.0))
+        .child(mark)
+        .child(col().grow(1.0).min_w(0.0).py(6.0).child(name).child(quiet(did).truncate()))
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .hover_fill(l.t.up)
+        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.to_answer(&turn, tx))
+}
+
+/// Who had the task, one after the other, once more than one did. The latest are in sight: one of them has it now.
+fn agents(app: &App, had: &[Stint], l: &Look) -> Option<El> {
+    if had.len() < 2 {
+        return None;
+    }
+    let open = app.opened.contains(&all_key("agents"));
+    let folds = had.len() > FEW + 1;
+    let from = if folds && !open { had.len() - FEW } else { 0 };
+    let mut rows = Vec::new();
+    if folds {
+        let says = if open { "Show less".to_owned() } else { format!("Show {from} earlier") };
+        rows.push(act("more-agents", &says, l).mx(-8.0).on_press(|s: &mut App| s.toggle_open(&all_key("agents"))));
+    }
+    rows.extend(had.iter().enumerate().skip(from).map(|(i, x)| stint(app, x, i, i + 1 == had.len(), l)));
+    part("Agents, in order", None, rows, l)
+}
+
+fn place(app: &App, id: &str, t: &Value, had: &[Stint], l: &Look) -> Option<El> {
     let quiet = |i| ic(i, 16.0, l.t.mut_);
     let mut rows = vec![line("act-pc", quiet(&icons::PC), &app.where_is(id), "", l)];
     let (cwd, branch) = (s(t, "cwd").to_owned(), s(t, "branch").to_owned());
@@ -315,9 +381,11 @@ fn place(app: &App, id: &str, t: &Value, l: &Look) -> Option<El> {
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(b.clone(), "the branch", tx)),
         );
     }
-    let (agent, model) = app.named(s(t, "agent"), s(t, "model"));
-    let logo = crate::logos::of(s(t, "agent"), &l.t).unwrap_or((&icons::CREW, l.t.mut_));
-    rows.push(line("act-agent", ic(logo.0, 16.0, logo.1), &agent, &model, l));
+    // several had it: they have a part of their own
+    if had.len() < 2 {
+        let (agent, model) = app.named(s(t, "agent"), s(t, "model"));
+        rows.push(line("act-agent", logo(s(t, "agent"), l), &agent, &model, l));
+    }
     if let Some((has, of, p)) = super::used::share(t) {
         let says = format!("{} of {}", super::used::much(has), super::used::much(of));
         let r = way("act-context", quiet(&icons::GAUGE), &format!("Context {}", crate::ends::pct(p)), &says, l);
@@ -335,8 +403,10 @@ pub fn view(app: &App, id: &str, w: f32, l: &Look) -> El {
             .on_press(move |s: &mut App| s.go(Page::Member(to.clone())))
     });
     let help: Vec<El> = help.into_iter().chain(few(app, "helpers", work::helper_rows(app, id, l), l)).collect();
+    let had = stints(app.turns_of(id));
     let parts = [
-        place(app, id, t, l),
+        place(app, id, t, &had, l),
+        agents(app, &had, l),
         part("Called by", None, work::caller_row(app, t, l).into_iter().collect(), l),
         work::goal_part(app, id, t, l),
         part("Helpers", None, help, l),
@@ -424,5 +494,63 @@ mod tests {
             s.step_back(tx);
         });
         assert!(!rt.state.panel.activity && at(&mut rt, "prompt").is_some());
+    }
+
+    /// A task these agents had, a message each.
+    fn had_by(wide: f32, agents: &[(&str, &str)]) -> Runtime<App> {
+        let mut rt = open(wide);
+        rt.update(|s, _| {
+            let now = crate::state::now_ms();
+            let turns = agents.iter().enumerate().map(|(i, (agent, model))| {
+                let at = now - 60_000 + i64::try_from(i).unwrap() * 1000;
+                let v = json!({ "id": format!("u{i}"), "session_id": "t", "idx": i, "prompt": "hello", "answer": "Hi. ".repeat(400),
+                    "status": "done", "agent": agent, "model": model, "started_at": at, "ended_at": at + 9000 });
+                Row { e: "turn".to_owned(), id: format!("u{i}"), v }
+            });
+            let task = json!({ "id": "t", "state": "review", "title": "T", "agent": agents[agents.len() - 1].0, "updated_at": 2 });
+            let rows = std::iter::once(Row { e: "session".to_owned(), id: "t".to_owned(), v: task }).chain(turns).collect();
+            s.hear(vec![News::Snapshot("session:t".to_owned(), rows)]);
+            s.toggle_activity();
+        });
+        rt
+    }
+
+    #[test]
+    fn who_had_the_task_is_there_in_order_once_two_did() {
+        let mut one = had_by(1500.0, &[("claude", "opus"), ("claude", "sonnet")]);
+        assert!(at(&mut one, "act-agent").is_some() && at(&mut one, "act-had-0").is_none(), "one agent: as it was");
+
+        let mut rt = had_by(1500.0, &[("claude", "opus"), ("claude", "sonnet"), ("antigravity", ""), ("claude", "opus")]);
+        assert!(at(&mut rt, "act-agent").is_none(), "said once");
+        assert!(at(&mut rt, "act-had-2").is_some() && at(&mut rt, "act-had-3").is_none());
+        let had = crate::activity::stints(&rt.state.turns);
+        let said: Vec<_> = had.iter().map(|x| (x.agent.as_str(), x.models.join("+"), x.messages, x.took, x.turn.as_str())).collect();
+        let (first, last) = ("opus+sonnet".to_owned(), "opus".to_owned());
+        assert_eq!(
+            said,
+            [("claude", first, 2, 18_000, "u0"), ("antigravity", String::new(), 1, 9000, "u2"), ("claude", last, 1, 9000, "u3")]
+        );
+    }
+
+    #[test]
+    fn many_handoffs_keep_the_latest_in_sight() {
+        let all: Vec<_> = (0..9).map(|i| if i % 2 == 0 { ("claude", "") } else { ("codex", "") }).collect();
+        let mut rt = had_by(1500.0, &all);
+        assert!(at(&mut rt, "act-had-3").is_none() && at(&mut rt, "act-had-4").is_some() && at(&mut rt, "act-had-8").is_some());
+        rt.update(|s, _| s.toggle_open(&super::all_key("agents")));
+        assert!(at(&mut rt, "act-had-0").is_some() && at(&mut rt, "act-had-8").is_some());
+    }
+
+    #[test]
+    fn a_press_goes_to_where_that_agent_began() {
+        for wide in [1500.0, 390.0] {
+            let mut rt = had_by(wide, &[("claude", ""), ("codex", ""), ("claude", "")]);
+            assert!(at(&mut rt, "act-had-1").is_some());
+            rt.update(|s, tx| s.to_answer("u1", tx));
+            let _ = at(&mut rt, "u1");
+            let y = rt.elements().iter().find(|e| e.key.as_deref() == Some("u1")).expect("on screen").rect[1];
+            assert!((0.0..200.0).contains(&y), "{wide}: {y}");
+            assert_eq!(rt.state.panel.activity, wide > 1000.0, "on a phone it makes way for the conversation");
+        }
     }
 }

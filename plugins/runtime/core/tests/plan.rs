@@ -39,23 +39,17 @@ fn plan_on_a_task_of_your_own_and_any_side_discussion_runs_commands_v1_794() {
     assert!(!runs_commands(Mode::Auto, false, false));
 }
 
-/// v1 #794 side.js: a side discussion is told it can do anything a task can (run commands, start tasks, use the
-/// connectors) and to run what it would suggest. Audit user-side-edits-for-approval: what it hears about its writes is
-/// what wisp does: a write to a file the main task changed is proposed there; no clash card, no checks that don't exist.
+/// v1 #794 side.js, ADR-0239: a side discussion is told it can do anything a task can (commit, message tasks, write any
+/// file) and to run what it would suggest; nothing it is told sends it back to the main task.
 #[test]
-fn a_side_discussion_is_told_it_has_the_main_tasks_access_and_where_its_writes_go() {
+fn a_side_discussion_is_told_it_can_do_anything_a_task_can() {
     use wisp_runtime_core::prompt::side::{SideOf, side_note};
-    let n = side_note(SideOf { id: "t1", title: "Fix login" }, "mcp__wisp__wisp_session", true);
-    assert!(n.contains(
-        "You have the main task's access: run commands, tests, builds and the app, start tasks, use wisp's tools and the connectors"
-    ));
-    assert!(n.contains(
-        "Never hand the user a command to run, or tell them to ask the main task for something, that you could do here yourself"
-    ));
-    assert!(n.contains("your change goes to the main task as a proposal") && n.contains("proposed to the main task"), "{n}");
-    assert!(!n.contains("clash") && !n.contains("card here") && !n.contains("with a warning"), "nothing wisp doesn't do: {n}");
-    // a harness that can't let wisp see a write first: its writes land, and it is told so (no more read-only side)
-    let open = side_note(SideOf { id: "t1", title: "Fix login" }, "", false);
-    assert!(!open.contains("Change nothing") && open.contains("nothing checks them first"), "{open}");
-    assert!(open.contains("You have the main task's access"));
+    let n = side_note(SideOf { id: "t1", title: "Fix login" }, "mcp__wisp__wisp_session");
+    for can in ["You can do anything a task of the user's own can", "commit, push and open pull requests", "message or steer other tasks"] {
+        assert!(n.contains(can), "{can}: {n}");
+    }
+    assert!(n.contains("Never hand the user a command to run"));
+    for gone in ["Don't commit", "proposal", "proposed", "stay on the main task", "Change nothing", "clash"] {
+        assert!(!n.contains(gone), "{gone}: {n}");
+    }
 }

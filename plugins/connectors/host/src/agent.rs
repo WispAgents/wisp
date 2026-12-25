@@ -64,7 +64,7 @@ async fn asker(ctx: &Ctx, call: &Call, sid: Option<&str>) -> Result<Asker> {
     let agent = call.caller().session.is_some();
     Ok(Asker {
         agent: s.agent.clone(),
-        delegated: agent && (s.parent_id.is_some() || crew),
+        delegated: agent && (s.lead().is_some() || crew),
         capped: call.caller().set.starts_with("agent:capped"),
     })
 }

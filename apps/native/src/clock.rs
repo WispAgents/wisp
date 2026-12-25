@@ -291,6 +291,19 @@ pub fn group(at: i64, now: i64) -> String {
     }
 }
 
+/// When something began, as short as it stays clear: "9:12", "Yesterday", "Monday", "3/12".
+#[must_use]
+pub fn began(at: i64, now: i64) -> String {
+    let (t, n) = (LocalTime::at(at), LocalTime::at(now));
+    let d = day(&t, at);
+    match day(&n, now) - d {
+        ..=0 => clock(at),
+        1 => "Yesterday".to_owned(),
+        2..7 => NAMES[weekday(d)].to_owned(),
+        _ => format!("{}/{}", t.day, t.month),
+    }
+}
+
 /// The clock time alone: when you sent something.
 #[must_use]
 pub fn clock(at: i64) -> String {
@@ -313,6 +326,17 @@ impl crate::state::App {
 mod tests {
     use super::{Back, back_at, civil, day, read, said, weekday};
     use rune::LocalTime;
+
+    #[test]
+    fn what_began_today_has_its_hour_and_what_is_older_its_day() {
+        const DAY: i64 = 86_400_000;
+        let now = 1_798_000_000_000;
+        let ago = |days: i64| super::began(now - days * DAY, now);
+        assert_eq!(ago(0), super::clock(now));
+        assert_eq!(ago(1), "Yesterday");
+        assert!(super::NAMES.contains(&ago(3).as_str()), "{}", ago(3));
+        assert!(ago(7).contains('/') && ago(40).contains('/'), "a week ago is a date: its day's name is today's");
+    }
 
     #[test]
     fn typed_times_are_read_as_they_are_said() {

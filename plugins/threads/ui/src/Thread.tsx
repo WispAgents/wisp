@@ -35,7 +35,7 @@ export function Thread(props: { readonly client: PluginClient; readonly task: st
   const meta = useSignal(props.client.entities.row<MetaRow>(KIND.meta, entityKey(peer, id)));
   const auditRows = useSignal(props.client.entities.list<AuditRow>(KIND.audits));
   const healthRow = useSignal(props.client.entities.row<HealthRow>(KIND.health, entityKey(peer, id)));
-  const lead = (): boolean => !!row()?.parent_id;
+  const lead = (): boolean => !!row()?.parent_id && !(row()?.summary?.sideOf ?? row()?.sideOf);
   const [leads] = createResource(
     () => (lead() ? key : undefined),
     (k) => props.client.run(readNotes, { key: k }).catch(() => undefined),

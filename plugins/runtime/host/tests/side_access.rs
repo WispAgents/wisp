@@ -117,108 +117,53 @@ async fn a_sides_command_runs_without_a_card_and_allow_and_retry_works_on_it() {
     assert!(out["turnId"].is_string() || out["queued"].is_string(), "{out}");
 }
 
+/// ADR-0239: a side's write to a file the main task changed is its to make: allowed, no card, nothing proposed.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_sides_write_to_a_file_the_main_task_changed_is_proposed_there_and_applied_or_discarded() {
+async fn a_side_writes_a_file_the_main_task_changed() {
     let (fake, runs) = Recording::of(Fake::harness());
     let r = rig_on(Recorder::default(), vec![fake]).await;
-    let dir = folder("propose");
+    let dir = folder("side-writes");
     std::fs::write(format!("{dir}/a.ts"), "main's\n").unwrap();
-    // its turn changed a.ts (the fake's change), never b.ts
     let main = r.rt.create(StartArgs { prompt: "main work".into(), cwd: Some(dir.clone()), ..StartArgs::default() }).await.unwrap().id;
     done(&r, main.as_str(), 1).await;
     let s = r.rt.create(side(&main, "side talk", &json!({}))).await.unwrap().id;
     done(&r, s.as_str(), 1).await;
-    let write = |path: &str, content: &str| ApprovalArgs {
-        id: s.clone(),
-        tool: "Write".into(),
-        input: json!({ "file_path": format!("{dir}/{path}"), "content": content }),
-        tool_use_id: None,
-    };
-    let out = r.rt.approval(write("a.ts", "side's\n")).await.unwrap();
-    assert_eq!(out["behavior"], "deny");
-    assert!(out["message"].as_str().unwrap().contains("proposed to the main task"), "{out}");
-    assert_eq!(std::fs::read_to_string(format!("{dir}/a.ts")).unwrap(), "main's\n", "nothing written");
-    let m = r.rt.get(main.as_str()).await.unwrap();
-    let p = m.ext["wisp.runtime"]["proposals"][0].clone();
-    assert_eq!((p["side"].as_str(), p["path"].as_str(), p["after"].as_str()), (Some(s.as_str()), Some("a.ts"), Some("side's\n")));
-    assert_eq!(p["before"], "main's\n");
-    // a file the main task never touched: written, no card, no proposal
-    let out = r.rt.approval(write("b.ts", "new\n")).await.unwrap();
-    assert_eq!(out["behavior"], "allow", "{out}");
-    let m = r.rt.get(main.as_str()).await.unwrap();
-    assert_eq!(m.ext["wisp.runtime"]["proposals"].as_array().unwrap().len(), 1);
-    assert!(r.rt.get(s.as_str()).await.unwrap().ext["wisp.runtime"].get("ask").is_none());
-
-    // applied: written, gone, and the main task's agent hears of it
-    let id = p["id"].as_str().unwrap();
-    r.rt.apply_proposal(&main, id).await.unwrap();
-    assert_eq!(std::fs::read_to_string(format!("{dir}/a.ts")).unwrap(), "side's\n");
-    let m = r.rt.get(main.as_str()).await.unwrap();
-    assert!(m.ext["wisp.runtime"].get("proposals").is_none(), "{:?}", m.ext);
-    assert_eq!(m.ext["wisp.runtime"]["sideApplied"][0]["path"], "a.ts");
-    let next = FollowUpArgs { id: main.clone(), text: "main next".into(), ..FollowUpArgs::default() };
-    r.rt.follow_up(next).await.unwrap();
-    let told = run_of(&runs, "main next").await.prompt;
-    assert!(told.contains("applied a change a side discussion proposed") && told.contains("`a.ts`, from the side discussion"), "{told}");
-    done(&r, main.as_str(), 2).await;
-    assert!(r.rt.get(main.as_str()).await.unwrap().ext["wisp.runtime"].get("sideApplied").is_none(), "told once");
-
-    // a stale one (the file changed since): a Conflict, nothing written
-    r.rt.approval(write("a.ts", "again\n")).await.unwrap();
-    std::fs::write(format!("{dir}/a.ts"), "edited meanwhile\n").unwrap();
-    let m = r.rt.get(main.as_str()).await.unwrap();
-    let stale = m.ext["wisp.runtime"]["proposals"][0]["id"].as_str().unwrap().to_owned();
-    let err = r.rt.apply_proposal(&main, &stale).await.unwrap_err().to_string();
-    assert!(err.contains("changed since"), "{err}");
-    assert_eq!(std::fs::read_to_string(format!("{dir}/a.ts")).unwrap(), "edited meanwhile\n");
-    // discarded: gone, nothing written
-    r.rt.discard_proposal(&main, &stale).await.unwrap();
-    assert!(r.rt.get(main.as_str()).await.unwrap().ext["wisp.runtime"].get("proposals").is_none());
-    assert_eq!(std::fs::read_to_string(format!("{dir}/a.ts")).unwrap(), "edited meanwhile\n");
+    assert!(!run_of(&runs, "side talk").await.gate, "its harness is not told to hold its writes");
+    let input = json!({ "file_path": format!("{dir}/a.ts"), "content": "side's\n" });
+    let out = r.rt.approval(ApprovalArgs { id: s.clone(), tool: "Write".into(), input: input.clone(), tool_use_id: None }).await.unwrap();
+    assert_eq!(out, json!({ "behavior": "allow", "updatedInput": input }));
+    assert!(r.rt.get(main.as_str()).await.unwrap().ext.get("wisp.runtime").is_none_or(|o| o.get("proposals").is_none()));
+    assert!(r.rt.get(s.as_str()).await.unwrap().ext["wisp.runtime"].get("ask").is_none(), "no card");
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// A proposal an older wisp left on the main task can still be answered: applied while the file reads as it did (and the
+/// main task's agent told once), a Conflict once it changed, discarded with nothing written.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_sides_write_to_a_file_the_main_tasks_running_turn_changed_is_proposed_there() {
-    let (fake, _runs) = Recording::of(Fake::harness());
+async fn a_proposal_from_before_is_still_applied_or_discarded() {
+    let (fake, runs) = Recording::of(Fake::harness());
     let r = rig_on(Recorder::default(), vec![fake]).await;
-    let dir = folder("propose-running");
-    std::fs::write(format!("{dir}/a.ts"), "main's\n").unwrap();
-    // the main task's first turn changed a.ts and is still running: nothing on its turn yet
-    let main =
-        r.rt.create(StartArgs { prompt: "editing propose-running".into(), cwd: Some(dir.clone()), ..StartArgs::default() })
-            .await
-            .unwrap()
-            .id;
-    let s = r.rt.create(side(&main, "side talk", &json!({}))).await.unwrap().id;
-    done(&r, s.as_str(), 1).await;
-    let write = |path: &str| ApprovalArgs {
-        id: s.clone(),
-        tool: "Write".into(),
-        input: json!({ "file_path": format!("{dir}/{path}"), "content": "side's\n" }),
-        tool_use_id: None,
-    };
-    // a file it never touched is written at once (allow: nothing kept), so asking again until its change is in is safe
-    let out = Arc::new(Mutex::new(Value::Null));
-    until("the main turn's change", || {
-        let (rt, out, args) = (r.rt.clone(), out.clone(), write("a.ts"));
-        async move {
-            let v = rt.approval(args).await.unwrap();
-            let denied = v["behavior"] == "deny";
-            *out.lock().unwrap() = v;
-            denied
-        }
-    })
-    .await;
-    let out = out.lock().unwrap().clone();
-    assert!(out["message"].as_str().unwrap().contains("proposed to the main task"), "{out}");
-    let t = r.rt.turns(main.as_str(), None, None).await.unwrap();
-    assert_eq!(t[0].status, TurnStatus::Running, "still running");
-    assert_eq!(std::fs::read_to_string(format!("{dir}/a.ts")).unwrap(), "main's\n", "nothing written");
-    let m = r.rt.get(main.as_str()).await.unwrap();
-    assert_eq!(m.ext["wisp.runtime"]["proposals"][0]["path"], "a.ts");
-    assert_eq!(r.rt.approval(write("b.ts")).await.unwrap()["behavior"], "allow");
-    common::open("propose-running");
+    let dir = folder("old-proposals");
+    let file = format!("{dir}/a.ts");
+    std::fs::write(&file, "main's\n").unwrap();
+    let p = |id: &str, before: &str, after: &str| json!({ "id": id, "side": "gone", "sideTitle": "Side", "path": "a.ts", "file": file, "before": before, "after": after, "at": 1 });
+    let list = json!([p("one", "main's\n", "side's\n"), p("two", "main's\n", "again\n")]);
+    let ext = [("wisp.runtime".to_owned(), json!({ "proposals": list }))].into();
+    let start = StartArgs { prompt: "main work".into(), cwd: Some(dir.clone()), ext, ..StartArgs::default() };
+    let main = r.rt.create(start).await.unwrap().id;
     done(&r, main.as_str(), 1).await;
+    r.rt.apply_proposal(&main, "one").await.unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "side's\n");
+    let err = r.rt.apply_proposal(&main, "two").await.unwrap_err().to_string();
+    assert!(err.contains("changed since"), "{err}");
+    r.rt.discard_proposal(&main, "two").await.unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "side's\n", "nothing written");
+    let next = FollowUpArgs { id: main.clone(), text: "main next".into(), ..FollowUpArgs::default() };
+    r.rt.follow_up(next).await.unwrap();
+    let told = run_of(&runs, "main next").await.prompt;
+    assert!(told.contains("applied a change a side discussion proposed"), "{told}");
+    done(&r, main.as_str(), 2).await;
+    let slot = r.rt.get(main.as_str()).await.unwrap().ext.get("wisp.runtime").cloned().unwrap_or_default();
+    assert!(slot.get("proposals").is_none() && slot.get("sideApplied").is_none(), "{slot}");
     std::fs::remove_dir_all(&dir).ok();
 }

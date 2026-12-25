@@ -108,7 +108,7 @@ impl PromptPart for Before {
             let (Ok(st), Some(tools)) = (state(&slot), q.tools.as_deref()) else { return String::new() };
             let tool = format!("{tools}{TOOL}");
             // a subagent works for its lead: the lead's goal, constraints, decisions and what failed go ahead of its task
-            if let Some(lead) = &q.session.parent_id {
+            if let Some(lead) = q.session.lead() {
                 let Ok((n, _)) = notes::load(&st.store, lead.as_str()).await else { return String::new() };
                 return lead_note(&notes::md(&n, &["goal", "constraints", "decisions", "failed"], LEAD_MAX, &tool)).unwrap_or_default();
             }
