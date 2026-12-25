@@ -222,7 +222,8 @@ mod tests {
         rest(&mut rt);
         rt.pointer_up(x, y);
         rest(&mut rt);
-        assert!((rt.find(&format!("fold-{p}")).unwrap().1 - was).abs() < 1.5, "it opens again where you were");
+        let now = rt.find(&format!("fold-{p}")).unwrap().1;
+        assert!((now - was).abs() < 1.5, "it opens again where you were: {p} was at {was}, now at {now}");
     }
 
     #[test]
