@@ -96,7 +96,7 @@ fn judge(models: &Path, files: &[String]) -> Result<(), String> {
     let mut j = turn::Judge::new(&models.join(TURN))?;
     for f in files {
         let raw = std::fs::read(f).map_err(|e| format!("{f}: {e}"))?;
-        let pcm: Vec<f32> = raw.chunks_exact(2).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32_768.0).collect();
+        let pcm: Vec<f32> = raw.as_chunks::<2>().0.iter().map(|b| f32::from(i16::from_le_bytes(*b)) / 32_768.0).collect();
         let t = Instant::now();
         let p = j.done(&pcm)?;
         say(&serde_json::json!({ "file": f, "judged": p, "ms": t.elapsed().as_millis() as u64 }));
