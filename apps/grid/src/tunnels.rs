@@ -159,6 +159,10 @@ impl Tunnels {
         self.live.lock().unwrap_or_else(PoisonError::into_inner).get(id).filter(|t| !t.send.is_closed()).map(|t| (t.send.clone(), t.since))
     }
 
+    pub(crate) fn sending(&self, id: &str) -> Option<SendRequest<Body>> {
+        self.sender(id).map(|x| x.0)
+    }
+
     /// A request for the computer, through its tunnel, its answer streamed back. None: it isn't online.
     /// `cookies`: let it set its own (a preview's page, on its own address), host-only.
     pub async fn forward(&self, id: &str, mut req: http::Request<Body>, cookies: bool) -> Option<Resp> {

@@ -1175,6 +1175,8 @@ impl App {
             | self.poll_watch()
             | self.poll_device()
             | self.look_launch();
+        #[cfg(target_arch = "wasm32")]
+        self.poll_own_pages();
         self.stuff_due();
         self.words_due();
         self.skip_due();
@@ -1507,7 +1509,6 @@ impl App {
             (For::Said(_), Err(e)) => self.say(e),
             (For::Started(key), r) => self.term_started(key, r),
             (For::Run(id), r) => self.run_info(&id, r),
-            (For::Forwarded(id), r) => self.forwarded(&id, r),
             (For::Shot(id, n), r) => self.shot_up(&id, n, r),
             (For::Found(q), Ok(v)) => self.found(&q, &v),
             (For::Uploaded(key, n), r) => self.attached(&key, n, r),

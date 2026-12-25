@@ -17,14 +17,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   agents (it says which are ready), change wisp itself, and connect your computers. Hide puts them away for good, and the one
   about computers goes once you have one. The same in the app, on phones and in the browser; `wisp tui` lists the keys to begin
   with before your first task. Settings, Computers also says how to connect one from anywhere, through wisp Grid.
-- **A blog on the site**, starting with [what git worktrees don't isolate](https://trywisp.dev/blog/what-git-worktrees-dont-isolate.html)
-  between coding agents, what `git worktree remove` deletes without asking, what ten worktrees cost, and which prompt wrote a
-  line. Each is an experiment with commands to try.
-- **How wisp compares, on the site**: [Conductor alternatives](https://trywisp.dev/guides/conductor-alternatives.html), and wisp
-  next to Orca, Paradev, Paseo, T3 Code, cmux, Multica and Claude Code Projects. Each says where the other is the better pick
-  and links to where its facts come from. Their old addresses had been sending readers to the home page.
-- **What "agents as code" means** has [a page of its own](https://trywisp.dev/agents-as-code.html), with a working example, how it
-  differs from AGENTS.md, and when it isn't worth it.
+- **What an agent serves opens wherever you are** (ADR-0244). A dev server an agent starts on your computer, your cloud box or
+  a sandbox said `localhost`, which on your phone or in a browser is the device in your hand. Now Preview, the page in an
+  answer, Watch, Activity's servers and `localhost` links all open through your wisp Grid (or SSH), live reload included. In
+  the browser, Preview is in the side panel, with Point. On an iPhone the page shows in the app without Point; on Android it
+  opens in the browser. Only you, signed in, can open these pages.
 
 ### Changed
 
@@ -37,17 +34,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   running between messages* in Settings switches it off.
 - **Claude Code works faster in Full auto** (ADR-0243). It has its own question tool again, and what it asks comes as wisp's
   question card. Without that tool, most sessions waited about 0.4 s before every shell command they wrote.
-
-### Changed
-
+- **`wisp "…" --agent claude` starts its task about 0.5 s sooner** (ADR-0243). It no longer waits for every agent on the
+  computer to be checked again first, and a new worktree's files are written by four git workers.
+- **Computers on your wisp Grid show their local pages to your other devices by default.** Any server on that computer's
+  `localhost` can be opened by you from your other devices. Turn it off in Settings: *Show local pages from your other
+  devices*. If you had turned it off, it stays off. wisp's own port is never shown this way.
 - **What waits for a working task takes one line over the box.** Several queued messages and check-ins stood there a line each,
   half a phone's screen. Now it's the first one and *4 more* beside it: a press shows them all, to send, change, move or drop,
   and *Show less* over them folds them. The same in the app, on phones and in the browser; in `wisp tui`, `Alt-Q` shows them.
+
+### Fixed
+
+- **A page or small app running in an answer stays on screen as you scroll up the chat** (Mac and browser). It went blank
+  whenever the chat wasn't at its end.
 
 ## [1.0.0-alpha.48] - 2026-12-25
 
 ### Added
 
+- **A blog on the site**, starting with [what git worktrees don't isolate](https://trywisp.dev/blog/what-git-worktrees-dont-isolate.html)
+  between coding agents, what `git worktree remove` deletes without asking, what ten worktrees cost, and which prompt wrote a
+  line. Each is an experiment with commands to try.
 - **Side discussions have a place of their own, and the panel takes more tabs** (ADR-0241). The Side tab shows one of a
   task's side discussions, and the line over it picks another or starts one; it's there as long as the task has one, on a
   phone too. Activity has a *Side discussions* part. They were counted as helpers, over the reply box, in Activity and on
@@ -74,12 +81,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   New task and set its title, and can write its page, card or section in plain HTML. Nothing moves while you're in another
   window or asked for less motion. Asking for a change now tells the agent exactly what the app draws, and the check says what
   would be ignored instead of dropping it.
+- **How wisp compares, on the site**: [Conductor alternatives](https://trywisp.dev/guides/conductor-alternatives.html), and wisp
+  next to Orca, Paradev, Paseo, T3 Code, cmux, Multica and Claude Code Projects. Each says where the other is the better pick
+  and links to where its facts come from. Their old addresses had been sending readers to the home page.
 - **⌘1 to ⌘9 open the first nine tasks of the sidebar**, top to bottom, while you type too (Ctrl on Windows and Linux). Hold ⌘
   and each row shows its number where its time was. What's folded away isn't counted. In `wisp tui` it's Alt-1 to Alt-9. ⌘1
   used to open New task, which is ⌘N.
 - **The last things the older app had are in the native one**: *End answers with a report* for one task (its ⋯ menu), your
   recipes in the + menu, an agent's name finds its tasks in Search, `.md` files dropped on a crew member's page join what they
   know, and an agent with no key says it has free models only. `docs/native-parity.md` lists where everything went.
+- **What "agents as code" means** has [a page of its own](https://trywisp.dev/agents-as-code.html), with a working example, how it
+  differs from AGENTS.md, and when it isn't worth it.
 
 ### Changed
 

@@ -21,6 +21,7 @@ pub mod crew;
 pub mod crossing;
 pub mod desk;
 pub mod devices;
+pub mod door;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod duplex;
 pub mod edits;

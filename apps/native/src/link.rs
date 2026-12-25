@@ -66,8 +66,6 @@ pub enum For {
     Started(u64),
     /// where this task's app runs, and the page it shows
     Run(String),
-    /// the port here that reaches the page on the computer it runs on
-    Forwarded(String),
     /// a note's picture: its task and its number
     Shot(String, u64),
     /// a key on its way to a program: nothing to do either way
