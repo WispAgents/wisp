@@ -5,7 +5,7 @@ use std::sync::Arc;
 use wisp_kernel::{BoxFuture, Ctx, Result as WireResult, WireError};
 use wisp_runtime_api::Harness;
 use wisp_runtime_api::hooks::{BeforeRun, BeforeRunCtx};
-use wisp_runtime_api::points::{AFTER, BLOCK, OUTCOME, PROMPT, REDACT, RUN, SIGNED_OUT, SUMMARY};
+use wisp_runtime_api::points::{AFTER, BLOCK, LIVE, OUTCOME, PROMPT, REDACT, RUN, SIGNED_OUT, SUMMARY};
 
 use super::{Slot, rt};
 use crate::host::{Emitted, Host};
@@ -28,6 +28,12 @@ impl Host for CtxHost {
     fn live(&self, session: &str, frames: &[wisp_runtime_core::live::Frame]) {
         if let Ok(n) = wisp_kernel::services::notify(&self.ctx) {
             n.notice("live", serde_json::json!({ "session": session, "frames": frames }), Some(&format!("session:{session}")));
+        }
+        for l in &self.ctx.contributions(&LIVE) {
+            for f in frames.iter().filter(|f| !f.thinking) {
+                let more = if f.end { &f.rest } else { &f.text };
+                l.prose(session, f.key.rsplit_once(':').map_or(f.key.as_str(), |(t, _)| t), more, f.end);
+            }
         }
     }
     fn command(

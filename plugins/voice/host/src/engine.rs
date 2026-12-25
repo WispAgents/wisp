@@ -15,6 +15,8 @@ use crate::lock;
 
 /// The model `wisp-voice` loads (its folder under the models folder).
 pub const MODEL: &str = "sherpa-onnx-moonshine-base-en-quantized-2026-02-27";
+/// The model that judges the end of a turn on a call.
+pub const TURN: &str = "smart-turn-v3.2-cpu.onnx";
 /// How long the engine may take to load its model (it takes ~0.3 s; a cold disk, a busy machine).
 const READY_WAIT: Duration = Duration::from_secs(30);
 /// A dictation with no audio for this long is gone: an open one POSTs every ~100 ms and a stopped one has its `final`
@@ -31,6 +33,12 @@ pub enum Ev {
     Partial(String),
     /// the words, and how long the engine took from the stop
     Final(String, u64),
+    /// on a call: the user's voice starts, stops
+    Voice(bool),
+    /// on a call: how sure the judge is that their turn is over
+    Judged(f32),
+    /// on a call: a new turn began, what came before this was the last one's
+    Next,
     Error(String),
 }
 
@@ -60,6 +68,16 @@ pub fn parse_line(line: &str) -> Line {
     if let Some(t) = v["partial"].as_str() {
         return Line::Session(id.to_owned(), Ev::Partial(t.to_owned()));
     }
+    if let Some(on) = v["voice"].as_bool() {
+        return Line::Session(id.to_owned(), Ev::Voice(on));
+    }
+    if v["next"].as_bool() == Some(true) {
+        return Line::Session(id.to_owned(), Ev::Next);
+    }
+    if let Some(p) = v["judged"].as_f64() {
+        #[allow(clippy::cast_possible_truncation)] // 0..1
+        return Line::Session(id.to_owned(), Ev::Judged(p as f32));
+    }
     if let Some(t) = v["final"].as_str() {
         return Line::Session(id.to_owned(), Ev::Final(t.to_owned(), v["ms"].as_u64().unwrap_or(0)));
     }
@@ -88,6 +106,8 @@ pub struct Engine {
 struct Open {
     tx: mpsc::Sender<Ev>,
     seen: Instant,
+    /// a call (ADR-0242): a muted one sends no audio for as long as it likes, so only its owner closes it
+    call: bool,
 }
 
 /// The dictations to drop: those whose audio last came more than `limit` before `now` (pure: tested on its own).
@@ -184,7 +204,8 @@ impl Engine {
         let done = matches!(ev, Ev::Final(..));
         let mut s = lock(&self.sessions);
         if let Some(o) = s.get(id) {
-            if done {
+            // a call that misses a voice's end or a judge's word waits on it forever
+            if done || matches!(ev, Ev::Voice(_) | Ev::Judged(_) | Ev::Next) {
                 self.tell(o.tx.clone(), ev);
             } else {
                 // a partial the client is too slow for is dropped: the next one holds all the words anyway
@@ -200,10 +221,32 @@ impl Engine {
     pub fn open(&self, id: &str, tx: mpsc::Sender<Ev>) {
         self.touch();
         let _ = tx.try_send(Ev::Ready);
-        if let Some(old) = lock(&self.sessions).insert(id.to_owned(), Open { tx, seen: Instant::now() }) {
+        if let Some(old) = lock(&self.sessions).insert(id.to_owned(), Open { tx, seen: Instant::now(), call: false }) {
             drop(old);
         }
         let _ = self.handle.write(format!("S {id}\n"));
+    }
+
+    /// A call starts listening (ADR-0242).
+    pub fn call(&self, id: &str, tx: mpsc::Sender<Ev>) {
+        self.touch();
+        lock(&self.sessions).insert(id.to_owned(), Open { tx, seen: Instant::now(), call: true });
+        let _ = self.handle.write(format!("C {id}\n"));
+    }
+
+    /// How many calls are open.
+    pub fn calls(&self) -> usize {
+        lock(&self.sessions).values().filter(|o| o.call).count()
+    }
+
+    /// Asks whether the turn is over: the words so far, then `Judged`.
+    pub fn judge(&self, id: &str) {
+        let _ = self.handle.write(format!("J {id}\n"));
+    }
+
+    /// The next words are a new turn's.
+    pub fn next(&self, id: &str) {
+        let _ = self.handle.write(format!("N {id}\n"));
     }
 
     /// Its audio; false when it isn't open (not started, or stopped).
@@ -231,7 +274,7 @@ impl Engine {
     /// Drops the dictations that went quiet ([`STALE`]): their streams hear why, the engine forgets them.
     pub fn reap(&self) -> usize {
         let mut s = lock(&self.sessions);
-        let gone = stale(s.iter().map(|(id, o)| (id.as_str(), o.seen)), Instant::now(), STALE);
+        let gone = stale(s.iter().filter(|(_, o)| !o.call).map(|(id, o)| (id.as_str(), o.seen)), Instant::now(), STALE);
         for id in &gone {
             if let Some(o) = s.remove(id) {
                 self.tell(o.tx, Ev::Error("the dictation stopped hearing audio".to_owned()));
@@ -249,8 +292,8 @@ impl Engine {
 }
 
 /// `wisp-voice fetch <models>`: downloads the model, its progress to `on`, until it ends.
-pub async fn fetch(proc: &Proc, ctx: &Ctx, bin: &Path, models: &Path, on: impl Fn(f64)) -> Result<()> {
-    let args = vec!["fetch".to_owned(), models.to_string_lossy().into_owned()];
+pub async fn fetch(proc: &Proc, ctx: &Ctx, bin: &Path, what: &str, models: &Path, on: impl Fn(f64)) -> Result<()> {
+    let args = vec![what.to_owned(), models.to_string_lossy().into_owned()];
     let child = proc
         .spawn(&bin.to_string_lossy(), &args, SpawnOpts { scope: Some(ctx.scope().clone()), no_stdin: true, ..SpawnOpts::default() })
         .map_err(|e| WireError::unavailable(format!("wisp-voice didn't start: {e}")))?;

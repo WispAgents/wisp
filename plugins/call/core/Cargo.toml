@@ -1,0 +1,14 @@
+[package]
+name = "wisp-call-core"
+description = "wisp.call pure logic, sans-IO: no tokio, fs, net or clock (who has the floor, what is said aloud, what the call agent is told)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+rand.workspace = true
+
+[lints]
+workspace = true

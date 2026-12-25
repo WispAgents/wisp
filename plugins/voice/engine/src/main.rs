@@ -8,15 +8,21 @@
 //! A <id> <bytes>\n<PCM16LE>      its audio: 16 kHz mono, signed 16-bit little endian
 //! E <id>\n                       the user stopped: the last words, then `final`
 //! X <id>\n                       dropped: nothing more is said about it
+//! C <id>\n                       a call starts (ADR-0242): it goes on over many turns, until X
+//! J <id>\n                       is their turn over? the words so far, then `judged`
+//! N <id>\n                       it was: the next words are a new turn's
 //! ```
 //!
 //! and answers one JSON object a line: `{"id","partial"}` (all the words so far, while the user speaks) and
-//! `{"id","final","ms"}` (`ms`: stop → final words). Live words: each pause the VAD finds closes a segment, decoded once
+//! `{"id","final","ms"}` (`ms`: stop → final words); a call also says `{"id","voice":bool}` as the user's voice comes and
+//! goes, `{"id","judged":0..1}`, and `{"id","next":true}` once a new turn began. Live words: each pause the VAD finds closes a segment, decoded once
 //! and kept; the open segment is decoded again as often as this machine can (1.2× the last decode, 80–200 ms of new
 //! audio) while a voice is in it, never over silence, so the words grow as you speak and a long dictation never costs
 //! more than its last sentence. A swing between two readings of the last words is held for a refresh ([`steady`]).
 //!
 //! `wisp-voice fetch <models>`: downloads the models (checked by sha256), one `{"progress":0..1}` line at a time.
+
+mod turn;
 
 use sherpa_onnx::{
     OfflineModelConfig, OfflineMoonshineModelConfig, OfflineRecognizer, OfflineRecognizerConfig, SileroVadModelConfig, VadModelConfig,
@@ -40,9 +46,12 @@ const TAIL: i64 = 1_600;
 /// silence after each decode's audio (300 ms)
 const PAD: usize = 4_800;
 const MOONSHINE: &str = "sherpa-onnx-moonshine-base-en-quantized-2026-02-27";
+/// the model that judges the end of a turn
+const TURN: &str = "smart-turn-v3.2-cpu.onnx";
 const RELEASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models";
 /// what `fetch` downloads: file, sha256, size (for the progress), unpacked (a .tar.bz2) or kept as is
-const FILES: [(&str, &str, u64, bool); 2] = [
+type File = (&'static str, &'static str, u64, bool);
+const FILES: [File; 2] = [
     ("silero_vad.onnx", "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6", 643_854, false),
     (
         "sherpa-onnx-moonshine-base-en-quantized-2026-02-27.tar.bz2",
@@ -51,6 +60,9 @@ const FILES: [(&str, &str, u64, bool); 2] = [
         true,
     ),
 ];
+
+const CALL_FILE: File = (TURN, "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f", 8_679_182, false);
+const TURN_RELEASE: &str = "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93";
 
 fn say(v: &serde_json::Value) {
     let mut out = std::io::stdout().lock();
@@ -63,7 +75,11 @@ fn main() {
     let models = PathBuf::from(args.get(2).cloned().unwrap_or_default());
     let res = match args.get(1).map(String::as_str) {
         Some("serve") => serve(&models),
-        Some("fetch") => fetch(&models),
+        Some("fetch") => fetch(&models, &FILES),
+        // a call's own (ADR-0242): dictating never waits on it
+        Some("fetch-call") => fetch(&models, &[FILES[0], FILES[1], CALL_FILE]),
+        // `wisp-voice judge <models> <s16le files>`: how sure the judge is of each (the bench, ADR-0242)
+        Some("judge") => judge(&models, args.get(3..).unwrap_or_default()),
         Some("ready") => {
             say(&serde_json::json!({ "ready": ready(&models) }));
             Ok(())
@@ -74,6 +90,18 @@ fn main() {
         say(&serde_json::json!({ "error": e }));
         std::process::exit(1);
     }
+}
+
+fn judge(models: &Path, files: &[String]) -> Result<(), String> {
+    let mut j = turn::Judge::new(&models.join(TURN))?;
+    for f in files {
+        let raw = std::fs::read(f).map_err(|e| format!("{f}: {e}"))?;
+        let pcm: Vec<f32> = raw.chunks_exact(2).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32_768.0).collect();
+        let t = Instant::now();
+        let p = j.done(&pcm)?;
+        say(&serde_json::json!({ "file": f, "judged": p, "ms": t.elapsed().as_millis() as u64 }));
+    }
+    Ok(())
 }
 
 /// Whether the models are all there (the download finished: each lands under its final name only once checked).
@@ -105,14 +133,14 @@ fn recognizer(models: &Path) -> Result<OfflineRecognizer, String> {
     OfflineRecognizer::create(&c).ok_or_else(|| "the speech model didn't load".to_owned())
 }
 
-fn vad(models: &Path) -> Result<VoiceActivityDetector, String> {
+fn vad(models: &Path, silence: f32) -> Result<VoiceActivityDetector, String> {
     let c = VadModelConfig {
         silero_vad: SileroVadModelConfig {
             model: Some(models.join("silero_vad.onnx").to_string_lossy().into_owned()),
             threshold: 0.5,
             // a pause this long closes a segment: short enough that the open one stays small (cheap to decode again),
             // long enough that a breath mid-sentence doesn't split it
-            min_silence_duration: 0.45,
+            min_silence_duration: silence,
             min_speech_duration: 0.1,
             window_size: 512,
             // a segment never grows past this: the decode of the open one stays bounded
@@ -208,6 +236,40 @@ fn join(a: &str, b: &str) -> String {
     }
 }
 
+/// a pause this long closes a segment
+const PAUSE: f32 = 0.45;
+/// the quiet kept ahead of a voice: 0.5 s
+const BEFORE_VOICE: usize = 8_000;
+/// on a call, the voice is taken to have stopped after this much quiet: whether the turn is over is judged then
+const CALL_PAUSE: f32 = 0.2;
+
+/// What a call hears beside the words: whether there's a voice, and how the turn sounds.
+struct Ear {
+    vad: VoiceActivityDetector,
+    voice: bool,
+    /// the turn's sound, its last 8 s
+    turn: Vec<f32>,
+}
+
+impl Ear {
+    fn new(models: &Path) -> Result<Self, String> {
+        Ok(Self { vad: vad(models, CALL_PAUSE)?, voice: false, turn: Vec::new() })
+    }
+
+    /// Whether the voice came or went.
+    fn hear(&mut self, pcm: &[f32]) -> Option<bool> {
+        self.vad.accept_waveform(pcm);
+        while !self.vad.is_empty() {
+            self.vad.pop();
+        }
+        self.turn.extend_from_slice(pcm);
+        let old = self.turn.len().saturating_sub(turn::SAMPLES);
+        self.turn.drain(..old);
+        let now = self.vad.detected();
+        (std::mem::replace(&mut self.voice, now) != now).then_some(now)
+    }
+}
+
 /// One dictation: the words of its closed segments, and the audio since the last one closed.
 struct Session {
     vad: VoiceActivityDetector,
@@ -234,7 +296,7 @@ struct Session {
 impl Session {
     fn new(models: &Path) -> Result<Self, String> {
         Ok(Self {
-            vad: vad(models)?,
+            vad: vad(models, PAUSE)?,
             kept: String::new(),
             open: Vec::new(),
             open_at: 0,
@@ -252,6 +314,13 @@ impl Session {
 
     fn feed(&mut self, samples: &[f32]) {
         self.vad.accept_waveform(samples);
+        // the quiet before a voice isn't kept, but for its last half second (Silero starts a segment a little after the
+        // speech does): with ten seconds of it ahead of a sentence, the model hears nothing at all
+        if self.vad.is_empty() && !self.vad.detected() {
+            let extra = self.open.len().saturating_sub(BEFORE_VOICE);
+            self.open.drain(..extra);
+            self.open_at += extra as i64;
+        }
         self.open.extend_from_slice(samples);
         for (i, frame) in samples.chunks(320).enumerate() {
             let energy = frame.iter().map(|x| x * x).sum::<f32>() / frame.len().max(1) as f32;
@@ -330,6 +399,9 @@ enum In {
     Audio(String, Vec<f32>),
     End(String),
     Drop(String),
+    Call(String),
+    Judge(String),
+    Next(String),
     Gone,
 }
 
@@ -349,6 +421,9 @@ fn read_input(tx: &mpsc::Sender<In>) {
             "S" => In::Start(id),
             "E" => In::End(id),
             "X" => In::Drop(id),
+            "C" => In::Call(id),
+            "J" => In::Judge(id),
+            "N" => In::Next(id),
             "A" => {
                 let n: usize = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
                 let mut buf = vec![0u8; n];
@@ -376,6 +451,8 @@ fn serve(models: &Path) -> Result<(), String> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || read_input(&tx));
     let mut sessions: HashMap<String, Session> = HashMap::new();
+    let mut ears: HashMap<String, Ear> = HashMap::new();
+    let mut judge: Option<turn::Judge> = None;
     loop {
         // everything waiting now, so a slow decode never queues stale partials: audio piles up, then one decode
         let Ok(first) = rx.recv() else { return Ok(()) };
@@ -390,10 +467,44 @@ fn serve(models: &Path) -> Result<(), String> {
                 }
                 In::Drop(id) => {
                     sessions.remove(&id);
+                    ears.remove(&id);
+                }
+                In::Call(id) => {
+                    if judge.is_none() {
+                        judge = Some(turn::Judge::new(&models.join(TURN))?);
+                    }
+                    ears.insert(id.clone(), Ear::new(models)?);
+                    sessions.insert(id, Session::new(models)?);
+                }
+                In::Next(id) => {
+                    if let Some(e) = ears.get_mut(&id) {
+                        e.turn.clear();
+                        // what was said of the turn before this line is of the turn before
+                        say(&serde_json::json!({ "id": id, "next": true }));
+                        sessions.insert(id, Session::new(models)?);
+                    }
+                }
+                In::Judge(id) => {
+                    let (Some(s), Some(e), Some(j)) = (sessions.get_mut(&id), ears.get(&id), judge.as_mut()) else { continue };
+                    let t = Instant::now();
+                    // the words first: whoever is told the turn is over sends them
+                    let closed = s.close(&r);
+                    if s.decoded_at < s.fed {
+                        s.words(&r);
+                    }
+                    let words = s.display(closed);
+                    say(&serde_json::json!({ "id": id, "partial": words }));
+                    // a judge that fails leaves the turn to the clock
+                    let p = j.done(&e.turn).unwrap_or(0.0);
+                    say(&serde_json::json!({ "id": id, "judged": p, "ms": t.elapsed().as_millis() as u64 }));
+                    touched.retain(|x| x != &id);
                 }
                 In::Audio(id, pcm) => {
                     if let Some(s) = sessions.get_mut(&id) {
                         s.feed(&pcm);
+                        if let Some(on) = ears.get_mut(&id).and_then(|e| e.hear(&pcm)) {
+                            say(&serde_json::json!({ "id": id, "voice": on }));
+                        }
                         if !touched.contains(&id) {
                             touched.push(id);
                         }
@@ -456,14 +567,17 @@ impl<R: Read> Read for Progress<R> {
     }
 }
 
-fn fetch(models: &Path) -> Result<(), String> {
+fn fetch(models: &Path, files: &[File]) -> Result<(), String> {
     use sha2::Digest;
-    if ready(models) {
+    // only what isn't here yet: a file lands under its name once it's checked
+    let have = |name: &str| if name == TURN { models.join(TURN).is_file() } else { ready(models) };
+    let files: Vec<File> = files.iter().copied().filter(|f| !have(f.0)).collect();
+    if files.is_empty() {
         say(&serde_json::json!({ "progress": 1.0 }));
         return Ok(());
     }
     std::fs::create_dir_all(models).map_err(|e| format!("{}: {e}", models.display()))?;
-    let total: u64 = FILES.iter().map(|f| f.2).sum();
+    let total: u64 = files.iter().map(|f| f.2).sum();
     let mut done = 0;
     // no whole-download timeout (a slow line takes minutes): the plugin stops a download whose progress stalls
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -471,9 +585,10 @@ fn fetch(models: &Path) -> Result<(), String> {
         .timeout_recv_response(Some(std::time::Duration::from_secs(30)))
         .build()
         .into();
-    for (name, sha, size, unpack) in FILES {
+    for (name, sha, size, unpack) in files {
+        let from = if name == TURN { TURN_RELEASE } else { RELEASE };
         let part = models.join(format!("{name}.part"));
-        let resp = agent.get(&format!("{RELEASE}/{name}")).call().map_err(|e| format!("{name}: {e}"))?;
+        let resp = agent.get(&format!("{from}/{name}")).call().map_err(|e| format!("{name}: {e}"))?;
         let mut body = Progress::new(resp.into_body().into_reader(), done, total, 0.0, 0.5);
         let mut file = std::fs::File::create(&part).map_err(|e| e.to_string())?;
         let mut hash = sha2::Sha256::new();

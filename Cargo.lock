@@ -4089,6 +4089,7 @@ dependencies = [
  "wisp-browser",
  "wisp-budget",
  "wisp-caches",
+ "wisp-call",
  "wisp-channels",
  "wisp-claude",
  "wisp-cli",
@@ -4494,6 +4495,38 @@ version = "1.0.0-alpha.48"
 dependencies = [
  "serde_json",
  "wisp-machine-api",
+]
+
+[[package]]
+name = "wisp-call"
+version = "1.0.0-alpha.48"
+dependencies = [
+ "base64 0.22.1",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-call-api",
+ "wisp-call-core",
+ "wisp-kernel",
+ "wisp-mcp-api",
+ "wisp-runtime-api",
+ "wisp-voice-api",
+]
+
+[[package]]
+name = "wisp-call-api"
+version = "1.0.0-alpha.48"
+dependencies = [
+ "serde",
+ "ts-rs",
+ "wisp-kernel",
+]
+
+[[package]]
+name = "wisp-call-core"
+version = "1.0.0-alpha.48"
+dependencies = [
+ "rand 0.9.5",
 ]
 
 [[package]]
@@ -6716,9 +6749,11 @@ dependencies = [
 name = "wisp-voice"
 version = "1.0.0-alpha.48"
 dependencies = [
+ "futures",
  "serde_json",
  "sha2",
  "tokio",
+ "tracing",
  "wisp-kernel",
  "wisp-proc",
  "wisp-voice-api",
@@ -6730,6 +6765,7 @@ version = "1.0.0-alpha.48"
 dependencies = [
  "serde",
  "serde_json",
+ "tokio",
  "ts-rs",
  "wisp-kernel",
 ]

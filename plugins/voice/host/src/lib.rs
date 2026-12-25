@@ -9,6 +9,8 @@
 
 mod engine;
 mod install;
+mod service;
+mod speak;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -39,6 +41,10 @@ pub(crate) struct State {
     /// the model's download, 0..1, while it runs (one at a time)
     pub(crate) downloading: Mutex<Option<f64>>,
     pub(crate) fetching: tokio::sync::Mutex<()>,
+    /// the voice (ADR-0242), up while there is a call
+    pub(crate) voice: tokio::sync::Mutex<Option<Arc<speak::Voice>>>,
+    /// the engine while a call may use it: read for every 100 ms of sound, without waiting on a start
+    pub(crate) calling: Mutex<Option<Arc<engine::Engine>>>,
 }
 
 type Slot = Arc<OnceLock<Arc<State>>>;
@@ -100,7 +106,7 @@ impl State {
             return Ok(());
         }
         *lock(&self.downloading) = Some(0.0);
-        let r = engine::fetch(&self.proc, &self.ctx, &bin, &models_dir(&self.home), |p| {
+        let r = engine::fetch(&self.proc, &self.ctx, &bin, "fetch", &models_dir(&self.home), |p| {
             *lock(&self.downloading) = Some(p);
             if let Some(tx) = progress {
                 let _ = tx.try_send(Ev::Loading(p));
@@ -195,6 +201,8 @@ pub fn frame(ev: &Ev) -> Vec<u8> {
         Ev::Ready => sse_frame(Some("ready"), "{}"),
         Ev::Partial(t) => sse_frame(Some("partial"), &json!({ "text": t }).to_string()),
         Ev::Final(t, ms) => sse_frame(Some("final"), &json!({ "text": t, "ms": ms }).to_string()),
+        // a call's, never on a dictation's stream
+        Ev::Voice(_) | Ev::Judged(_) | Ev::Next => Vec::new(),
         Ev::Error(m) => sse_frame(Some("error"), &json!({ "message": m }).to_string()),
     }
 }
@@ -338,6 +346,7 @@ impl Plugin for VoicePlugin {
             }
         });
         routes(s, &slot);
+        s.provide::<wisp_voice_api::VoiceServiceV1>(Arc::new(service::Calls::new(slot.clone())));
         s.on_start(move |ctx| async move {
             let proc = ctx.service::<Proc>()?.as_ref().clone();
             let home = ctx
@@ -351,6 +360,8 @@ impl Plugin for VoicePlugin {
                 engine: tokio::sync::Mutex::new(None),
                 downloading: Mutex::new(None),
                 fetching: tokio::sync::Mutex::new(()),
+                voice: tokio::sync::Mutex::new(None),
+                calling: Mutex::new(None),
             }));
             Ok(())
         });
