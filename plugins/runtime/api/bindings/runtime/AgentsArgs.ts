@@ -4,4 +4,9 @@ export type AgentsArgs = {
 /**
  * detect again (Settings → Agents → Re-check); a harness id detects only that one again
  */
-fresh?: string, };
+fresh?: string, 
+/**
+ * the harnesses as they were last seen, none detected: a name to check (`--agent`) needn't wait for every CLI.
+ * Additive (2026-12-25).
+ */
+known?: boolean, };
