@@ -19,6 +19,37 @@ pub const PLUGIN_ID: &str = "wisp.call";
 pub const ENABLED: &str = "call.on";
 /// The model of the agent on the call; empty: the harness's fast one.
 pub const MODEL: &str = "call.model";
+/// A voice an agent may speak with (Kyutai's, ADR-0246).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Voice {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// how it sounds, in a word or two
+    pub sounds: &'static str,
+}
+
+const fn voice(id: &'static str, name: &'static str, sounds: &'static str) -> Voice {
+    Voice { id, name, sounds }
+}
+
+/// The voices to pick from, the usual one first. Only ones free for any use: Marius, Javert, Bill, Peter, Stuart and Caro
+/// are CC0; Charles, Paul, Eve, Anna, Fantine and Azelma are from VCTK (CC BY 4.0). Kyutai's others that may not be used
+/// commercially (Cosette, Jean) stay out.
+pub const VOICES: [Voice; 12] = [
+    voice("marius", "Marius", "the usual one"),
+    voice("javert", "Javert", "very deep"),
+    voice("charles", "Charles", "very deep"),
+    voice("bill_boerst", "Bill", "deep"),
+    voice("peter_yearsley", "Peter", "deep"),
+    voice("stuart_bell", "Stuart", "medium"),
+    voice("paul", "Paul", "medium"),
+    voice("eve", "Eve", "high"),
+    voice("anna", "Anna", "high"),
+    voice("fantine", "Fantine", "higher"),
+    voice("caro_davy", "Caro", "higher"),
+    voice("azelma", "Azelma", "highest"),
+];
+
 /// Its routes' permission.
 pub const TALK: &str = "call:talk";
 
@@ -29,6 +60,10 @@ pub struct StartArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub task: Option<String>,
+    /// the crew member to call, by name or id: they answer, in their own voice, and what you ask for is a job of theirs
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub member: Option<String>,
     /// from New task: the harness and the folder picked there
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
