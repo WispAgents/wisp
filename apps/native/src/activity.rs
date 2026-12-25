@@ -162,7 +162,7 @@ impl App {
                 self.watch_film(&url, &m.name);
             }
             Kind::Page if self.show_page(&m.at) => {}
-            Kind::Page if m.at.starts_with("http") => self.visit = Some(m.at.clone()),
+            Kind::Page if m.at.starts_with("http") => self.go_out(&id, &m.at),
             Kind::Thing if self.thing(&m.at).is_some() => self.open_thing(&m.at),
             _ => self.to_answer(&m.turn, tx),
         }

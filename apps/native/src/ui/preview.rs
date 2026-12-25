@@ -96,7 +96,7 @@ fn bar(app: &App, l: &Look) -> El {
                 .help("Back, its console, the browser")
                 .on_press(|s: &mut App, tx: &mut Tx| page_menu(s, tx)),
         )
-        .child(tools(app, l));
+        .children((!p.alone).then(|| tools(app, l)));
     both(r)
 }
 
@@ -160,18 +160,18 @@ fn own_size(now: (u64, u64)) -> Sheet {
 fn page_menu(s: &App, tx: &mut Tx) {
     let running = s.run.as_ref().is_some_and(|t| !t.ended);
     let done = s.notes_done(&s.preview.task);
-    let mut m = PopupMenu::new()
-        .item(PopupItem::new("back", "Back"))
-        .item(PopupItem::new("on", "Forward"))
-        .separator()
-        .item(PopupItem::new("log", "Console"));
+    let mut m = PopupMenu::new().item(PopupItem::new("back", "Back")).item(PopupItem::new("on", "Forward")).separator();
+    if !s.preview.alone {
+        m = m.item(PopupItem::new("log", "Console"));
+    }
     if running {
         m = m.item(PopupItem::new("words", "What the app says"));
     }
-    m = m
-        .item(PopupItem::new("window", "Open in its own window"))
-        .item(PopupItem::new("browser", "Open in the browser"))
-        .item(PopupItem::new("other", "Show another server…"));
+    // a phone and a browser tab have one window
+    if !crate::pocket::is() && !cfg!(target_arch = "wasm32") {
+        m = m.item(PopupItem::new("window", "Open in its own window"));
+    }
+    m = m.item(PopupItem::new("browser", "Open in the browser")).item(PopupItem::new("other", "Show another server…"));
     if done > 0 {
         m = m.separator().item(PopupItem::new(
             "clear",
@@ -188,19 +188,13 @@ fn page_menu(s: &App, tx: &mut Tx) {
         Some("log") => (s.preview.look, s.preview.errors) = (Looks::Log, false),
         Some("words") => s.preview.look = Looks::Words,
         Some("window") => s.preview_window(),
-        Some("browser") => browser(s, tx),
+        Some("browser") => s.page_out(),
         Some("other") => other_server(s, tx),
         Some("clear") => s.clear_done(),
         Some("again") => s.run_app(true),
         Some("stop") => s.stop_app(),
         _ => {}
     });
-}
-
-fn browser(s: &mut App, tx: &mut Tx) {
-    if tx.open_url(&s.page_url()).is_err() {
-        s.say("The browser didn't open".to_owned());
-    }
 }
 
 /// A server that already runs on the task's computer, by its port.
@@ -332,6 +326,7 @@ fn before(app: &App, l: &Look) -> El {
                     .child(button("again-app", "Restart", false, l).on_press(|s: &mut App| s.run_app(true)))
                     .child(button("stop-app", "Stop", false, l).on_press(|s: &mut App| s.stop_app())),
             )
+            .children((!p.wrong.is_empty()).then(|| super::words("wrong", p.wrong.clone(), theme::row(), l.t.bad)))
             .child(output(app, l));
     }
     let input = text_input(&p.cmd, theme::CODE)
@@ -377,16 +372,12 @@ fn before(app: &App, l: &Look) -> El {
 
 /// A computer whose window can't hold a page: it opens in the browser.
 fn nowhere(app: &App, l: &Look) -> El {
-    let said = if app.preview.wrong.is_empty() {
-        "The app is running. Its page opens in your browser on this computer."
-    } else {
-        &app.preview.wrong
-    };
+    let said = if app.preview.wrong.is_empty() { "The app is running. Its page opens in your browser." } else { &app.preview.wrong };
     col()
         .key("nowhere")
         .gap(12.0)
         .child(super::words("wrong", said.to_owned(), theme::row(), l.t.mut_))
-        .child(row().child(button("in-browser", "Open in the browser", false, l).on_press(browser)))
+        .child(row().child(button("in-browser", "Open in the browser", false, l).on_press(App::page_out)))
 }
 
 fn output(app: &App, l: &Look) -> El {

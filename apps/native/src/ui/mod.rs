@@ -10,6 +10,7 @@ mod autopick;
 pub mod autos;
 pub mod blocks;
 pub mod boxes;
+pub mod call;
 pub mod change;
 pub mod check;
 mod cloud;
@@ -227,6 +228,7 @@ fn page(app: &App, l: &Look) -> El {
     match &app.page {
         _ if !app.loaded && crate::pocket::is() => pocket::view(app, l),
         p if !app.loaded && !matches!(p, Page::Settings(_)) => here::view(app, l),
+        _ if app.on_call().is_some_and(|c| c.full) => app.on_call().map_or_else(el, |c| call::view(app, c, l)),
         Page::New => home::view(app, l),
         Page::Task(id) => task::view(app, id, l),
         Page::Launch(id) => boxes::page(app, id, l),

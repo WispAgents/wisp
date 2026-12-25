@@ -1,0 +1,261 @@
+//! wisp.call (ADR-0242): a live voice call with an agent, from the prompt box.
+//!
+//! The one who answers is an agent of the call's own: a side discussion of the task that only talks (`StartArgs::talk`)
+//! and gives every job to a helper, so it is always free. It says what goes in `<say>`; the voice is wisp.voice's.
+
+mod calls;
+mod parts;
+
+use std::sync::Arc;
+
+use serde_json::json;
+use wisp_call_api::{Ack, ENABLED, End, MODEL, Mute, PLUGIN_ID, Start, StartArgs, Started, TALK};
+use wisp_kernel::http::{Response, Route};
+use wisp_kernel::{Call, Ctx, Manifest, Plugin, Result, Setup, WireError};
+use wisp_runtime_api::SessionId;
+use wisp_runtime_api::commands as rt;
+use wisp_runtime_api::events::{SessionChanged, TurnEnded, TurnStarted};
+use wisp_runtime_api::model::{SessionState, TurnStatus};
+use wisp_voice_api::VoiceServiceV1;
+
+use calls::{Calls, In, TurnEnd};
+
+/// The largest piece of sound a POST may carry: 2 s, as a dictation's.
+const MAX_AUDIO: usize = 64_000;
+/// The model on the call when none is picked: quick to its first word, and it only talks (`spikes/call-bench`).
+const FAST: [(&str, &str); 1] = [("claude", "sonnet")];
+
+#[derive(Debug, Default)]
+pub struct CallPlugin;
+
+/// The model of the call's agent on `harness`: the one picked in Settings where it's one of its own, else its fast one,
+/// else the task's.
+async fn model(ctx: &Ctx, harness: &str) -> Option<String> {
+    let mut picked = ctx.setting(MODEL).and_then(|v| v.as_str().map(str::trim).map(str::to_owned)).filter(|m| !m.is_empty());
+    if let Some(m) = &picked {
+        let all = ctx.run::<rt::Agents>(&ctx.root_call(), rt::AgentsArgs::default()).await.unwrap_or_else(|e| {
+            tracing::warn!("call: which harness has {m} isn't known: {}", e.message);
+            Vec::new()
+        });
+        let has: Vec<_> = all.iter().filter(|a| a.models.iter().any(|x| x.id == *m)).map(|a| a.id.as_str()).collect();
+        if !suits(&has, harness) {
+            picked = None;
+        }
+    }
+    picked.or_else(|| FAST.iter().find(|f| f.0 == harness).map(|f| f.1.to_owned()))
+}
+
+/// How hard the call's agent thinks: as little as its harness offers by that name, for an answer that starts at once. The
+/// task's own effort is its helpers'.
+const EFFORT: &str = "low";
+
+async fn start(ctx: Ctx, call: Call, calls: Arc<Calls>, a: StartArgs) -> Result<Started> {
+    if ctx.setting(ENABLED).and_then(|v| v.as_bool()) != Some(true) {
+        return Err(WireError::forbidden("Calls are off: Settings, Calls turns them on."));
+    }
+    let voice = ctx.use_service::<VoiceServiceV1>()?;
+    let id = wisp_kernel::ids::uuid7();
+    let task = a.task.filter(|t| !t.is_empty());
+    let main = match &task {
+        Some(t) => Some(ctx.run::<rt::Get>(&call, rt::IdArgs { id: SessionId(t.clone()) }).await?),
+        None => None,
+    };
+    let mut first = rt::StartArgs {
+        title: Some("Call".into()),
+        talk: true,
+        worktree: Some(false),
+        effort: Some(EFFORT.into()),
+        ..rt::StartArgs::default()
+    };
+    let mut helper = rt::StartArgs::default();
+    if let Some(m) = &main {
+        first.parent_id = Some(m.id.clone());
+        first.agent = Some(m.agent.clone());
+        first.model = model(&ctx, &m.agent).await;
+        helper = rt::StartArgs {
+            agent: Some(m.agent.clone()),
+            model: Some(m.model.clone()),
+            effort: Some(m.effort.clone()),
+            mode: Some(m.mode),
+            cwd: Some(m.cwd.clone()),
+            account: m.account.clone(),
+            ..helper
+        };
+    } else {
+        (first.agent, first.cwd) = (a.agent.clone(), a.cwd.clone());
+        first.model = match a.agent.as_deref() {
+            Some(h) => model(&ctx, h).await,
+            None => None,
+        };
+        (helper.agent, helper.cwd) = (a.agent.clone(), a.cwd.clone());
+    }
+    let main = main.map(|m| (m.id.0, m.state == SessionState::Running));
+    let set = calls::Setup { id: id.clone(), main, helper, agent: a.agent, cwd: a.cwd, start: first, user: call.caller().clone() };
+    // a secret, not the task's id: on a team's hub everyone sees that one
+    let line = uuid::Uuid::new_v4().simple().to_string();
+    let rx = calls.open(&id, &line);
+    ctx.spawn(calls::run(ctx.clone(), calls, voice, set, rx));
+    Ok(Started { id, line })
+}
+
+/// Whether a model that the harnesses in `has` list may run on `harness`: one nobody lists is taken as written.
+fn suits(has: &[&str], harness: &str) -> bool {
+    has.is_empty() || has.contains(&harness)
+}
+
+fn over() -> WireError {
+    WireError::not_found("That call is over.")
+}
+
+fn routes(s: &mut Setup, calls: &Arc<Calls>) {
+    let c = calls.clone();
+    s.route(Route {
+        method: "GET",
+        pattern: "/call/:line",
+        permission: TALK,
+        doc: true,
+        summary: "What happens on a call, as an event stream: its state, the words both ways, the agent's sound, its helpers",
+        raw: false,
+        max_body: None,
+        handler: Arc::new(move |_ctx, _call, req| {
+            let c = c.clone();
+            Box::pin(async move {
+                // the last sentence it played, from a line that was lost: word of it may be lost too
+                let played = req.query("played").and_then(|n| n.parse().ok());
+                let (out, resp) = Response::sse();
+                if c.on_line(req.param("line").unwrap_or_default(), || In::Attach { out, played }) { Ok(resp) } else { Err(over()) }
+            })
+        }),
+    });
+    let c = calls.clone();
+    s.route(Route {
+        method: "POST",
+        pattern: "/call/:line/audio",
+        permission: TALK,
+        doc: true,
+        summary: "The microphone of a call: raw 16 kHz mono signed 16-bit little endian, about 100 ms a request",
+        raw: false,
+        max_body: Some(MAX_AUDIO),
+        handler: Arc::new(move |ctx, _call, req| {
+            let c = c.clone();
+            Box::pin(async move {
+                let Some(id) = c.of(req.param("line").unwrap_or_default()) else { return Err(over()) };
+                let voice = ctx.use_service::<VoiceServiceV1>()?;
+                Response::ok(json!({ "ok": voice.audio(&id, &req.body) }))
+            })
+        }),
+    });
+    let c = calls.clone();
+    s.route(Route {
+        method: "POST",
+        pattern: "/call/:line/played/:n",
+        permission: TALK,
+        doc: true,
+        summary: "Sentence n of a call was heard to its end",
+        raw: false,
+        max_body: None,
+        handler: Arc::new(move |_ctx, _call, req| {
+            let c = c.clone();
+            Box::pin(async move {
+                let n = req.param("n").and_then(|n| n.parse().ok()).ok_or_else(|| WireError::invalid("n is the sentence's number"))?;
+                Response::ok(json!({ "ok": c.on_line(req.param("line").unwrap_or_default(), || In::Played(n)) }))
+            })
+        }),
+    });
+}
+
+/// How a turn ended.
+fn end(e: &TurnEnded) -> TurnEnd {
+    match e.status {
+        TurnStatus::Error => TurnEnd::Failed(e.error_text.clone().unwrap_or_else(|| "it stopped with an error".to_owned())),
+        TurnStatus::Stopped => TurnEnd::Stopped,
+        _ => TurnEnd::Done,
+    }
+}
+
+impl Plugin for CallPlugin {
+    fn manifest(&self) -> Manifest {
+        Manifest::embedded(include_str!("../wisp-plugin.json"))
+    }
+
+    fn setup(&self, s: &mut Setup) -> Result<()> {
+        let calls = Arc::new(Calls::default());
+        let c = calls.clone();
+        s.command::<Start, _, _>(move |ctx, call, a| start(ctx, call, c.clone(), a));
+        let c = calls.clone();
+        s.command::<Mute, _, _>(move |_ctx, _call, a| {
+            let there = c.on_line(&a.line, || In::Mute(a.on));
+            async move { if there { Ok(Ack {}) } else { Err(over()) } }
+        });
+        let c = calls.clone();
+        s.command::<End, _, _>(move |_ctx, _call, a| {
+            // one already over is what was asked for
+            c.on_line(&a.line, || In::End("You hung up".to_owned()));
+            async move { Ok(Ack {}) }
+        });
+        routes(s, &calls);
+        let part = || Arc::new(parts::Part(calls.clone()));
+        s.contribute(&wisp_runtime_api::points::PROMPT, part());
+        s.contribute(&wisp_runtime_api::points::OUTCOME, part());
+        s.contribute(&wisp_runtime_api::points::SUMMARY, part());
+        s.contribute(&wisp_runtime_api::points::LIVE, part());
+        s.contribute(&wisp_mcp_api::SESSION_POINT, part());
+        s.contribute(&wisp_mcp_api::TOOL_POINT, Arc::new(parts::tool(calls.clone())));
+        let c = calls.clone();
+        s.on::<TurnStarted, _, _>(move |_ctx, e| {
+            c.tell(&e.session_id.0, || In::Started { session: e.session_id.0.clone(), turn: e.turn_id.0.clone() });
+            async {}
+        });
+        let c = calls.clone();
+        s.on::<TurnEnded, _, _>(move |_ctx, e| {
+            // a turn cut short by the next message to the same agent isn't a result
+            if !e.interrupted {
+                c.tell(&e.session_id.0, || In::Ended { session: e.session_id.0.clone(), turn: e.turn_id.0.clone(), end: end(&e) });
+            }
+            async {}
+        });
+        let c = calls;
+        s.on::<SessionChanged, _, _>(move |_ctx, e| {
+            c.tell(&e.id.0, || In::Changed { session: e.id.0.clone() });
+            async {}
+        });
+        let _ = PLUGIN_ID;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_model_runs_only_on_a_harness_that_has_it() {
+        assert!(suits(&["claude"], "claude"));
+        assert!(!suits(&["claude"], "codex"));
+        assert!(suits(&[], "codex"), "one no list has is the user's own word");
+    }
+
+    /// The task's id is on everyone's list: it opens nothing. Only the line does, and only while the call is on.
+    #[test]
+    fn a_call_is_reached_by_its_line_alone() {
+        let c = Calls::default();
+        let mut rx = c.open("task", "secret");
+        assert!(!c.on_line("task", || In::Mute(true)) && c.of("task").is_none());
+        assert!(c.on_line("secret", || In::Mute(true)) && rx.try_recv().is_ok());
+        assert_eq!(c.of("secret").as_deref(), Some("task"));
+        c.over("task");
+        assert!(!c.on_line("secret", || In::Mute(true)) && c.of("secret").is_none());
+    }
+
+    #[test]
+    fn the_manifest_is_valid_and_calls_are_off() {
+        let m = CallPlugin.manifest();
+        assert_eq!(m.id, PLUGIN_ID);
+        let v: serde_json::Value = serde_json::from_str(include_str!("../wisp-plugin.json")).unwrap_or_default();
+        assert_eq!(v["contributes"]["settings"][0]["key"], ENABLED);
+        assert_eq!(v["contributes"]["settings"][0]["default"], false);
+        assert_eq!(v["contributes"]["settings"][1]["key"], MODEL);
+        let may: Vec<_> = v["permissions"].as_array().into_iter().flatten().filter_map(|p| p.as_str()).collect();
+        assert!(may.contains(&"runtime:agents"), "or which harness has the picked model is never known");
+    }
+}

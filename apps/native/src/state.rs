@@ -561,6 +561,8 @@ pub struct App {
     pub page_asks: std::collections::BTreeMap<String, u64>,
     /// a dictation going on
     pub voice: Option<crate::voice::Voice>,
+    /// a call going on: one at a time, whatever page you're on
+    pub call: Option<crate::call::Call>,
     pub nav: Nav,
     /// the turns something came for since they were last read
     dirty: Dirty,
@@ -918,6 +920,7 @@ impl App {
             cleans: String::new(),
             no_tips: false,
             voice: None,
+            call: None,
             spared: (0, Vec::new()),
             page_asks: std::collections::BTreeMap::new(),
             solo: false,
@@ -1172,6 +1175,8 @@ impl App {
             | self.poll_watch()
             | self.poll_device()
             | self.look_launch();
+        #[cfg(target_arch = "wasm32")]
+        self.poll_own_pages();
         self.stuff_due();
         self.words_due();
         self.skip_due();
@@ -1282,6 +1287,7 @@ impl App {
                 News::Plugins => self.plugins_changed(),
                 News::Told(v) => self.told(&v),
                 News::Heard(n, h) => self.dictated(n, h),
+                News::Call(n, said) => self.called(n, *said),
                 News::Answer(why, r) => self.answered(why, r),
                 News::Term(key, said) => self.term_said(key, &said),
                 News::Bytes(key, r) => self.pic_came(&key, r),
@@ -1503,7 +1509,6 @@ impl App {
             (For::Said(_), Err(e)) => self.say(e),
             (For::Started(key), r) => self.term_started(key, r),
             (For::Run(id), r) => self.run_info(&id, r),
-            (For::Forwarded(id), r) => self.forwarded(&id, r),
             (For::Shot(id, n), r) => self.shot_up(&id, n, r),
             (For::Found(q), Ok(v)) => self.found(&q, &v),
             (For::Uploaded(key, n), r) => self.attached(&key, n, r),
@@ -1735,6 +1740,10 @@ impl App {
         for (sec, id, t) in self.tasks.ordered(None) {
             // settled is out of sight, wherever it was settled and whether or not it's still pinned
             let sec = if sec == Section::Pinned && s(t, "state") == "done" { Section::Done } else { sec };
+            // a call going on has the page, or the line over the box: it's no task of yours to pick
+            if crate::ui::call::was(t).is_some() && !matches!(sec, Section::Done | Section::Archived) {
+                continue;
+            }
             by.entry(sec).or_default().push(id.clone());
             if self.nav.only.as_ref().is_some_and(|o| crate::crew::of(t) != o) {
                 continue;
@@ -1783,6 +1792,9 @@ impl App {
         for (id, t) in &self.tasks.rows {
             if wisp_view::model::is_side(t) {
                 self.sides.entry(s(t, "parentId").to_owned()).or_default().push(id.clone());
+            } else if let Some(began) = t.pointer("/call/task").and_then(Value::as_str) {
+                // a call from New task, kept with the task it began
+                self.sides.entry(began.to_owned()).or_default().push(id.clone());
             } else if !s(t, "parentId").is_empty() {
                 self.kids.entry(s(t, "parentId").to_owned()).or_default().push(id.clone());
             }
@@ -2044,7 +2056,8 @@ fn reread(o: &Transcript, turns: &mut Vec<Turn>, dirty: &mut Dirty) {
 fn read_turn(session: &Value, t: &Value) -> Turn {
     let pick = |k: &str| if s(t, k).is_empty() { s(session, k).to_owned() } else { s(t, k).to_owned() };
     let started = t.get("started_at").and_then(Value::as_i64).unwrap_or(0);
-    let (who, prompt) = crate::sender::of(t);
+    let call = session.pointer("/ext/wisp.runtime/talk").and_then(Value::as_bool) == Some(true);
+    let (who, prompt) = if call { crate::sender::heard(s(t, "prompt")) } else { crate::sender::of(t) };
     Turn {
         id: s(t, "id").to_owned(),
         idx: t.get("idx").and_then(Value::as_i64).unwrap_or(0),
@@ -2057,7 +2070,7 @@ fn read_turn(session: &Value, t: &Value) -> Turn {
             .iter()
             .filter_map(|k| t.pointer(k).and_then(Value::as_i64))
             .sum(),
-        answer: without_blocks(s(t, "answer")),
+        answer: if call { unmarked(s(t, "answer")) } else { without_blocks(s(t, "answer")) },
         blocks: t.pointer("/presentation/blocks").and_then(Value::as_array).cloned().unwrap_or_default(),
         changes: t.pointer("/ext/wisp.runtime/changes").and_then(Value::as_array).cloned().unwrap_or_default(),
         edits: OnceCell::new(),
@@ -2073,6 +2086,12 @@ impl Turn {
     pub fn feed(&self, o: &Transcript, prefs: &Prefs) -> &(Reducer, Vec<Row>) {
         self.feed.get_or_init(|| o.turn(&self.id).map_or_else(|| (Reducer::default(), Vec::new()), |t| o.feed(&t, prefs)))
     }
+}
+
+/// What an agent on a call wrote, without the marks around what it said aloud.
+#[must_use]
+pub fn unmarked(text: &str) -> String {
+    text.replace("<say>", "").replace("</say>", "").trim().to_owned()
 }
 
 /// The answer's prose: its fenced `wisp` blocks are drawn as blocks, not as code.

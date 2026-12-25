@@ -34,6 +34,7 @@ pub mod keys_fresh;
 pub mod mcp_oauth;
 pub mod media;
 pub mod offboard;
+pub mod page_socket;
 pub mod previews;
 pub mod public_http;
 pub mod seats;

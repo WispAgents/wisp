@@ -38,7 +38,7 @@
 
 
                                                      1 queued  then add a toggle
-                                                     Alt-↑↓ reorder   Ctrl-S send the first now
+                                                     Ctrl-S send the first now
                                                      ○ goal: judging · round 1
                                                    ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
                                                      Add something for when it finishes this

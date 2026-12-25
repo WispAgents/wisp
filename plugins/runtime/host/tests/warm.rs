@@ -283,3 +283,35 @@ async fn an_interrupting_follow_up_keeps_the_process() {
     assert_eq!(r.last_text(&id).await, "did: faster");
     r.parked_soon(&id).await;
 }
+
+/// ADR-0242: the agent on a call keeps its process from answer to answer though the setting is off and it reads, and lets
+/// it go once the call hangs up (Done). It hears its call's rules, not wisp's, and never leaves Plan.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_only_talks_stays_up_until_it_is_done() {
+    let r = rig(false).await;
+    let start = StartArgs {
+        prompt: "[the call starts]".into(),
+        agent: Some("warm".into()),
+        cwd: Some(common::tmp()),
+        mode: Some(wisp_runtime_api::model::Mode::Auto),
+        talk: true,
+        ..StartArgs::default()
+    };
+    let id = r.rt.create(start).await.unwrap().id.0;
+    r.turns_ended(&id, 1).await;
+    r.parked_soon(&id).await;
+    r.follow(&id, "how is it going", None).await;
+    assert_eq!(r.sim.spawned().len(), 1, "one process for the whole call");
+    let s = r.rt.get(&id).await.unwrap();
+    assert!(s.talks());
+    assert_eq!(s.mode, wisp_runtime_api::model::Mode::Plan);
+    r.parked_soon(&id).await;
+    r.rt.set_state(&id, SessionState::Done).await.unwrap();
+    r.gone_soon(&id).await;
+    // a task can't make itself one by writing the slot
+    let ext = BTreeMap::from([("wisp.runtime".to_owned(), json!({ "talk": true }))]);
+    let plain = StartArgs { prompt: "x".into(), agent: Some("warm".into()), cwd: Some(common::tmp()), ext, ..StartArgs::default() };
+    let id = r.rt.create(plain).await.unwrap().id.0;
+    assert!(!r.rt.get(&id).await.unwrap().talks());
+    r.turns_ended(&id, 1).await;
+}
