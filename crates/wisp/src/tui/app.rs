@@ -374,6 +374,8 @@ pub struct App {
     pub mentions: BTreeMap<String, Vec<Item>>,
     /// follow-ups sent, not yet in the session's queue or a turn: (local id, text)
     pub sending: Vec<Sending>,
+    /// the task whose queued follow-ups are all in sight, not only the first
+    pub queue_open: Option<String>,
     /// tasks with a stop on its way
     pub stopping: Vec<String>,
     pub hit: Hit,
@@ -472,6 +474,7 @@ impl App {
             sandbox: super::sandbox::SandboxPick::default(),
             mentions: BTreeMap::new(),
             sending: Vec::new(),
+            queue_open: None,
             stopping: Vec::new(),
             hit: Hit::default(),
             dragging: None,
@@ -1485,6 +1488,10 @@ impl App {
         if ctrl(&k, 's') {
             return self.send_now();
         }
+        if alt(&k) && k.code == KeyCode::Char('q') {
+            self.queue_open = if self.queue_open == self.sel { None } else { self.sel.clone() };
+            return Vec::new();
+        }
         if alt(&k) && matches!(k.code, KeyCode::Up | KeyCode::Down) {
             return self.reorder(if k.code == KeyCode::Up { -1 } else { 1 });
         }
@@ -1526,6 +1533,8 @@ impl App {
         }
         // the last one moves (the one just queued), the way the GUI's drag does it
         let from = items.len() - 1;
+        // it's moved in sight
+        self.queue_open.clone_from(&self.sel);
         let to = from.saturating_add_signed(by).min(items.len() - 1);
         let it = items.remove(from);
         items.insert(to, it);

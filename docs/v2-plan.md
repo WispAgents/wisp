@@ -122,7 +122,7 @@ turn. When a screen or feature contradicts one, that's a bug: fix it toward the 
 
 - **Keep a task's harness running between follow-ups** (owner, 2026-12-06: "keep them running until task is mark as done
   or waiting for schedule, make sure work for all harnesses not only claude"): ADR-0183, `runtime.keepRunning` (on by
-  default since ADR-0242). Runtime + Claude Code done; the other harnesses follow (see §4.1).
+  default since ADR-0243). Runtime + Claude Code done; the other harnesses follow (see §4.1).
 
 - **Rust for everything but the UI**: backend, local runners and every plugin's backend; Solid + TypeScript only for
   UI (11-07 22:54). Everything is a plugin and swappable (11-08 18:49, 11-09 01:30).

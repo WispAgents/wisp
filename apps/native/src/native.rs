@@ -162,6 +162,39 @@ pub fn sound(rate: u32, part: &[f32]) {
     let _ = to.send(out);
 }
 
+/// What a call's agent says, while one goes on.
+static SPEAKS: Mutex<Option<crate::speaker::Speaker>> = Mutex::new(None);
+
+/// What the phone plays next, one channel. False: there's no call, and nothing was written.
+pub fn speak(rate: u32, out: &mut [f32]) -> bool {
+    // taken out of the lock: the phone's sound thread waits for nothing longer than that
+    let s = SPEAKS.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let Some(s) = s else { return false };
+    #[allow(clippy::cast_precision_loss)]
+    s.fill(rate as f32, out);
+    true
+}
+
+/// Hears and speaks at once, until what it gives back is dropped. The phone takes what it plays out of what it hears.
+pub fn talk(to: Sender<Vec<i16>>, from: crate::speaker::Speaker) -> Result<Box<dyn std::any::Any>, String> {
+    struct Off;
+    impl Drop for Off {
+        fn drop(&mut self) {
+            *SPEAKS.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            *HEARS.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            tell("talk", &json!({ "on": false }));
+        }
+    }
+    *SPEAKS.lock().unwrap_or_else(PoisonError::into_inner) = Some(from);
+    *HEARS.lock().unwrap_or_else(PoisonError::into_inner) = Some((to, crate::mic::Down::new(crate::mic::RATE, 1), crate::mic::RATE));
+    let off = Off;
+    let v = ask_within("talk", &json!({ "on": true }), 120)?;
+    if v.get("denied").is_some() {
+        return Err("Allow the microphone for wisp in the phone's settings".to_owned());
+    }
+    Ok(Box::new(off))
+}
+
 /// Listens until what it gives back is dropped. Waits while the phone asks whether it may.
 pub fn hear(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     struct Off;

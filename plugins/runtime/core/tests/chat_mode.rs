@@ -82,7 +82,7 @@ fn parse_chat_unclosed_wisp_fence_keeps_the_prose_and_the_next_fence() {
     assert_eq!(closed.blocks[1]["text"], "tail");
 }
 
-/// ADR-0242: the answer's block carries the task's tags, so the agent isn't told to call a tool for them first.
+/// ADR-0243: the answer's block carries the task's tags, so the agent isn't told to call a tool for them first.
 #[test]
 fn a_chat_answer_carries_the_tasks_tags() {
     let p = parse_chat(

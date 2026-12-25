@@ -23,6 +23,15 @@ pub const DELEGATE: Point<dyn DelegateTarget> = Point::new("runtime.delegate", 1
 pub const ACCOUNTS: Point<dyn AccountsProvider> = Point::new("runtime.accounts", 1);
 pub const SIGNED_OUT: Point<dyn SignedOut> = Point::new("runtime.signedOut", 1);
 pub const REDACT: Point<dyn Redact> = Point::new("runtime.redact", 1);
+pub const LIVE: Point<dyn LiveText> = Point::new("runtime.live", 1);
+
+/// `runtime.live@1` (ADR-0242): a turn's prose as its agent writes it, for a plugin that acts on it before the turn ends
+/// (a call says it aloud). Masked as the feed's is. Called on the run's own task for every batch of every run: return at
+/// once for a task that isn't yours, and hand the rest to a task of your own. Additive (2026-12-25).
+pub trait LiveText: Send + Sync + 'static {
+    /// More of what `turn` says. `end`: that was the end of one stretch of prose (a tool call or the turn's end follows).
+    fn prose(&self, session_id: &str, turn_id: &str, more: &str, end: bool);
+}
 
 /// `runtime.signedOut@1`: whether a run you start on `h` now would find it signed out, for `runtime.agents` (each picker
 /// then offers Sign in instead of a turn that fails). Asked at every detection, beside the detect: answer from what's
@@ -56,7 +65,7 @@ pub trait PromptPart: Send + Sync + 'static {
     fn id(&self) -> &str;
     fn part(&self, session: &Session) -> String;
     /// [`part`](Self::part) for a run whose tools it names: `tools` as [`TurnNote::tools`]. What holds for a whole task
-    /// goes here, not in `before`: in front of the user's words an agent takes it as part of the ask (ADR-0242).
+    /// goes here, not in `before`: in front of the user's words an agent takes it as part of the ask (ADR-0243).
     /// Additive (2026-12-25).
     fn part_with(&self, session: &Session, _tools: Option<&str>) -> String {
         self.part(session)

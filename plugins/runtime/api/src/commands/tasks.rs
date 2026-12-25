@@ -285,6 +285,12 @@ pub struct StartArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub worktree_key: Option<String>,
+    /// its agent only talks (a call's, ADR-0242): no tools of the harness's own and none of wisp's but those a plugin gives
+    /// it by name (`mcp.session@1` `only`), told only what plugins tell it (`runtime.prompt@1`), always in Plan, its
+    /// process kept up between turns, and its turns land quietly. Additive (2026-12-25).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub talk: bool,
     /// a run started for you (a crew job, a check-in, a trigger's run): its worktree goes when a turn ends with
     /// nothing changed. Additive (2026-11-19).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

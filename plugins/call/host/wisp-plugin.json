@@ -1,0 +1,44 @@
+{
+  "wispPlugin": 1,
+  "id": "wisp.call",
+  "name": "Calls",
+  "version": "1.0.0-alpha.48",
+  "api": "^1",
+  "description": "A live voice call with an agent, from the prompt box: it is always free to answer and hands the work to helpers. Speech stays on your own computer (ADR-0242)",
+  "kind": "plugin",
+  "server": { "builtin": "wisp_call" },
+  "provides": {},
+  "requires": { "wisp.runtime": "^1.0.0-0", "wisp.voice": "^1.0.0-0" },
+  "permissions": [
+    "runtime:agents",
+    "runtime:create",
+    "runtime:followUp",
+    "runtime:get",
+    "runtime:turns",
+    "runtime:setExt",
+    "runtime:setState",
+    "runtime:stop"
+  ],
+  "activation": ["onStartup"],
+  "contributes": {
+    "commands": [
+      { "id": "call.start", "title": "Call an agent from the app", "uiOnly": "a call needs the user's own microphone and speaker, which only an app has" },
+      { "id": "call.mute", "title": "Mute or unmute yourself on a call", "uiOnly": "only the person on the call mutes themselves" },
+      { "id": "call.end", "title": "Hang up; the helpers go on", "uiOnly": "only the person on the call hangs up" }
+    ],
+    "settings": [
+      {
+        "key": "call.on",
+        "type": "bool",
+        "default": false,
+        "title": "Calls: talk with an agent from the prompt box, by voice. The voice runs on this computer and downloads the first time (~350 MB)"
+      },
+      {
+        "key": "call.model",
+        "type": "string",
+        "default": "",
+        "title": "The model of the agent on a call; empty: a fast one of the task's harness. Its helpers keep the task's model"
+      }
+    ]
+  }
+}

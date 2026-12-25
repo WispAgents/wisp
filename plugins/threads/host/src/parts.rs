@@ -103,8 +103,8 @@ impl PromptPart for Before {
         String::new()
     }
     fn part_with(&self, session: &Session, tools: Option<&str>) -> String {
-        // a subagent reads its lead's Notes and can't change them
-        tools.filter(|_| session.lead().is_none()).map(|t| how_to_keep(&format!("{t}{TOOL}"))).unwrap_or_default()
+        // a subagent reads its lead's Notes and can't change them; an agent on a call only talks
+        tools.filter(|_| session.lead().is_none() && !session.talks()).map(|t| how_to_keep(&format!("{t}{TOOL}"))).unwrap_or_default()
     }
     fn before(&self, q: TurnNote) -> BoxFuture<'static, String> {
         let slot = self.0.clone();

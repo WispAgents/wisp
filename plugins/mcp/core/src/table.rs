@@ -123,6 +123,8 @@ impl Table {
 pub enum Refusal {
     Capped,
     ReadOnly,
+    /// this task gets some tools by name, and this isn't one
+    NotNamed,
     /// a plugin-writing tool, in a task that wasn't started from Cast a plugin
     NotCast,
 }
@@ -137,6 +139,9 @@ pub struct OwnFlags {
 /// Why `name` isn't offered to this session (v1's `offered`), or `None` when it is. `own`: the flags of a
 /// contributed tool by that name.
 pub fn not_offered(name: &str, info: &SessionInfo, own: Option<OwnFlags>) -> Option<Refusal> {
+    if !info.only.is_empty() && !info.only.iter().any(|n| n == name) {
+        return Some(Refusal::NotNamed);
+    }
     let capped_off = own.map_or_else(|| CAPPED_OFF.contains(&name), |o| o.capped_off);
     let read_only = own.map_or_else(|| READ_ONLY_TOOLS.contains(&name), |o| o.read_only);
     if own.is_none() && !info.spells && PLUGIN_TOOLS.contains(&name) {
@@ -172,7 +177,7 @@ const fn flags_key(info: &SessionInfo) -> usize {
 /// once: `tools/list` runs on every turn of every task.
 pub fn agent_list(t: &Table, info: &SessionInfo) -> std::borrow::Cow<'static, str> {
     static CACHE: [OnceLock<String>; 32] = [const { OnceLock::new() }; 32];
-    if info.team.is_empty() {
+    if info.team.is_empty() && info.only.is_empty() {
         return std::borrow::Cow::Borrowed(CACHE[flags_key(info)].get_or_init(|| build_agent_list(t, info)).as_str());
     }
     std::borrow::Cow::Owned(build_agent_list(t, info))
@@ -269,6 +274,17 @@ mod tests {
         assert!(!names(&SessionInfo { capped: true, ..SessionInfo::default() }).contains(&"wisp_message".to_owned()));
         assert!(!names(&SessionInfo { read_only: true, ..SessionInfo::default() }).contains(&"wisp_message".to_owned()));
         assert_eq!(not_offered("wisp_message", &SessionInfo { capped: true, ..SessionInfo::default() }, None), Some(Refusal::Capped));
+    }
+
+    /// ADR-0242: a call's agent has the tools it's given by name and none of the built-ins.
+    #[test]
+    fn a_task_given_tools_by_name_has_no_others() {
+        let call = SessionInfo { only: vec!["hand_off".into()], ..SessionInfo::default() };
+        assert_eq!(names(&call), Vec::<String>::new());
+        assert_eq!(not_offered("wisp_launch", &call, None), Some(Refusal::NotNamed));
+        assert_eq!(not_offered("delegate", &call, None), Some(Refusal::NotNamed));
+        assert_eq!(not_offered("hand_off", &call, Some(OwnFlags::default())), None);
+        assert!(names(&SessionInfo::default()).contains(&"wisp_launch".to_owned()), "the usual list isn't touched");
     }
 
     #[test]

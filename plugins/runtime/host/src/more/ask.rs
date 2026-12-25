@@ -585,7 +585,7 @@ impl Runtime {
             }
             return Ok(json!({ "behavior": "allow", "updatedInput": a.input }));
         }
-        // Full auto shows no permission cards: what Claude Code still refuses there stays refused (ADR-0242)
+        // Full auto shows no permission cards: what Claude Code still refuses there stays refused (ADR-0243)
         if self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(a.id.as_str()).is_some_and(|l| l.questions_only) {
             return Ok(json!({ "behavior": "deny", "message": AUTO_REFUSED }));
         }

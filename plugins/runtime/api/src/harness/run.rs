@@ -102,6 +102,10 @@ pub struct HarnessRun {
     /// harness that can launches so (Claude Code: `--include-partial-messages`). Additive (2026-12-18).
     #[serde(default)]
     pub stream: bool,
+    /// the agent only talks (a call's, ADR-0242): none of the harness's own tools, only those of `mcp_servers`. A harness
+    /// that can't take its tools away runs it in Plan, which every talk run is in. Additive (2026-12-25).
+    #[serde(default)]
+    pub talk: bool,
 }
 
 /// ADR-0183: whether the process `live` launched can run `next` as its next turn, as far as the launch goes: every
@@ -136,7 +140,7 @@ pub fn same_process(live: &HarnessRun, next: &HarnessRun) -> bool {
 impl HarnessRun {
     /// Its permission prompts go to wisp's `approve` MCP tool (a harness with `HarnessInfo::approve_tool`): Edits asks
     /// before what its mode doesn't cover; a task's turn in Full auto (`probe`) has it for the agent's own questions only
-    /// (ADR-0242), and any other run there (a /btw's, a look at its context, a side discussion's) has none, so what its
+    /// (ADR-0243), and any other run there (a /btw's, a look at its context, a side discussion's) has none, so what its
     /// gate asks about stays refused. One predicate for the harness that passes the tool and the runtime that tells wisp.mcp to list it, so
     /// the two never drift apart (a listed-nowhere tool stops Claude Code before its first turn).
     #[must_use]

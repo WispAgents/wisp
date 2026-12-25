@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Call an agent.** Beside Dictate, *Call* opens a live voice call about the task you're on. The agent on it only talks, so
+  it's free to answer the moment you speak: the work goes to helpers, and it tells you when one finishes or needs you. Talk
+  over it and it stops; the work doesn't. It says a sentence or two aloud and leaves the rest on your screen. The call fills
+  the page or folds to a line over the box. Your voice and its own are worked out on the computer wisp runs on, by no outside
+  service; the words go to your agent as any message does. Off by default: Settings, *Calls* (the first call downloads about 350 MB). In the app,
+  on phones and in the browser; not in `wisp tui` yet (ADR-0242).
 - **An empty New task says what else you can do.** With no task on the page, three tips lead to where it's done: set up your
   agents (it says which are ready), change wisp itself, and connect your computers. Hide puts them away for good, and the one
   about computers goes once you have one. The same in the app, on phones and in the browser; `wisp tui` lists the keys to begin
@@ -22,15 +28,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- **New tasks and follow-ups start sooner** (ADR-0242). The checkpoint a turn waits for takes about half the git calls
+- **New tasks and follow-ups start sooner** (ADR-0243). The checkpoint a turn waits for takes about half the git calls
   it did, and no longer reads every file of a new worktree again. In chat mode agents are told to work first and write the
   answer after, and a task's tags come with its first answer instead of a call of their own. A one-word edit isn't run to be
   checked, and how to keep the task's Notes is no longer put in front of your first message.
-- **Agents stay up between your messages by default** (ADR-0242), so a follow-up starts at once instead of starting the agent
+- **Agents stay up between your messages by default** (ADR-0243), so a follow-up starts at once instead of starting the agent
   again. At most 8 stay up, a Claude Code taking 200 to 400 MB; each stops when its task is done or archived. *Keep agents
   running between messages* in Settings switches it off.
-- **Claude Code works faster in Full auto** (ADR-0242). It has its own question tool again, and what it asks comes as wisp's
+- **Claude Code works faster in Full auto** (ADR-0243). It has its own question tool again, and what it asks comes as wisp's
   question card. Without that tool, most sessions waited about 0.4 s before every shell command they wrote.
+
+### Changed
+
+- **What waits for a working task takes one line over the box.** Several queued messages and check-ins stood there a line each,
+  half a phone's screen. Now it's the first one and *4 more* beside it: a press shows them all, to send, change, move or drop,
+  and *Show less* over them folds them. The same in the app, on phones and in the browser; in `wisp tui`, `Alt-Q` shows them.
 
 ## [1.0.0-alpha.48] - 2026-12-25
 

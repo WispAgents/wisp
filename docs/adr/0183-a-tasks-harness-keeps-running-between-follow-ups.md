@@ -31,7 +31,7 @@
 
 ## Decision
 
-1. **`runtime.keepRunning` (bool, off by default, D-0023; on by default since [ADR-0242](0242-less-between-you-and-the-agent.md))**: a task's harness process stays up after its turn and
+1. **`runtime.keepRunning` (bool, off by default, D-0023; on by default since [ADR-0243](0243-less-between-you-and-the-agent.md))**: a task's harness process stays up after its turn and
    takes the next follow-up. Off: today's behaviour, unchanged.
 2. **The contract (`runtime.harness@1`, additive):**
    - `HarnessRun::keep_running: bool`: set by the runtime on a task's turn when the switch is on and the run may stay

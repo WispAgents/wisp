@@ -10,7 +10,7 @@ use super::prompt::option;
 use super::{Look, ic, icon_button, words};
 use crate::icons;
 use crate::link::For;
-use crate::state::{App, Page};
+use crate::state::App;
 use crate::theme;
 
 /// What comes of picking more agents for the job in the box.
@@ -112,22 +112,61 @@ pub fn held(app: &App, l: &Look) -> Option<El> {
     Some(body.key("hold").px(16.0).py(8.0))
 }
 
-/// Up to this many wait in sight over the box.
-const SHOWN: usize = 3;
-
-/// What goes to this task by itself, and when: the soonest first. Its menu sends it now, moves it, changes its words.
-pub fn due(app: &App, id: &str, l: &Look) -> Vec<El> {
-    if super::work::told(app, l) {
+/// What goes to this task by itself: its messages in order, then what's set for a time, the soonest first. It takes one
+/// line over the box: the first, and how many more. A press on that shows them all, under a line that folds them.
+pub fn next(app: &App, id: &str, l: &Look) -> Vec<El> {
+    let list = queued(app, id);
+    // Activity says what's set for a time right beside: once is enough
+    let due: &[Value] = if super::work::told(app, l) { &[] } else { app.task(id).map_or(&[], wisp_view::sections::later) };
+    let all = list.len() + due.len();
+    if all == 0 {
         return Vec::new();
     }
-    let all: Vec<&Value> = app.task(id).into_iter().flat_map(wisp_view::sections::later).collect();
-    let more = all.len().saturating_sub(SHOWN);
-    let mut rows: Vec<El> = all.into_iter().take(SHOWN).map(|x| goes(id, app.task(id), x, l)).collect();
-    if more > 0 {
-        let say = super::desk::act("due-more", &format!("{more} more in Automations"), l).on_press(|s: &mut App| s.go(Page::Scheduled));
-        rows.push(row().key("due-rest").w_full().px(8.0).child(say));
+    let held = app.task(id).is_some_and(|t| wisp_view::sections::truthy(t, "queueHeld"));
+    let key = format!("next:{id}");
+    let open = all > 1 && app.longer.contains(&key);
+    let mut tail = (all > 1 && !open).then(|| rest(key.clone(), all - 1, false, l));
+    let shown = if open { all } else { 1 };
+    let mut rows = Vec::with_capacity(shown);
+    for (i, (item, said, _)) in list.iter().enumerate().take(shown) {
+        let mark = match (held, i) {
+            (true, _) => "Held",
+            (_, 0) => "Next",
+            _ => "Then",
+        };
+        let one = waiting(item, said, mark, id, tail.take(), l);
+        rows.push(if open && list.len() > 1 { moves(app, id, item, said, one, l) } else { one });
     }
-    rows
+    let room = shown.saturating_sub(rows.len());
+    rows.extend(due.iter().take(room).map(|x| goes(id, app.task(id), x, tail.take(), l)));
+    let mut v = Vec::new();
+    if held && !list.is_empty() {
+        v.push(stopped(id, l));
+    }
+    if open {
+        // over them, not on the first one's line: each keeps all it can do. Many of them scroll under it
+        v.push(row().key("next-fold").w_full().px(8.0).child(rest(key, all - 1, true, l)));
+        // it stops halfway down a line, so it shows there are more
+        let most = (l.tall(32.0) + 2.0) * if l.finger { 4.5 } else { 5.5 };
+        v.push(col().key("next-rest").w_full().max_h(most).scroll(rune::ScrollSpec::default()).children(rows));
+    } else {
+        v.extend(rows);
+    }
+    v
+}
+
+/// How many more wait, on the first one's line; once they show, what folds them again.
+fn rest(key: String, n: usize, open: bool, l: &Look) -> El {
+    let (says, whole) = if open {
+        ("Show less".to_owned(), "Show only the first".to_owned())
+    } else {
+        (format!("{n} more"), format!("Show {n} more waiting"))
+    };
+    super::desk::act("next-more", &says, l).label(whole).expanded(open).shrink_by(0.0).on_press(move |s: &mut App| {
+        if !s.longer.remove(&key) {
+            s.longer.insert(key.clone());
+        }
+    })
 }
 
 /// The same in the Activity panel: a press has its menu.
@@ -171,7 +210,7 @@ fn goes_words(x: &Value) -> String {
     }
 }
 
-fn goes(id: &str, t: Option<&Value>, x: &Value, l: &Look) -> El {
+fn goes(id: &str, t: Option<&Value>, x: &Value, tail: Option<El>, l: &Look) -> El {
     let (item, said) = (s(x, "id").to_owned(), s(x, "text").to_owned());
     let (at, words) = (goes_at(t, x), goes_words(x));
     let (key, of) = (item.clone(), id.to_owned());
@@ -187,65 +226,35 @@ fn goes(id: &str, t: Option<&Value>, x: &Value, l: &Look) -> El {
         .child(ic(&icons::CLOCK, 14.0, l.t.mut_))
         .child(text(at).font(theme::small_b()).color(l.t.mut_).shrink_by(0.0))
         .child(text(words).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
+        .children(tail)
         .child(icon_button(&format!("soon-m-{item}"), &icons::MORE, "More", l).size(l.tall(28.0), l.tall(28.0)).on_press(menu))
 }
 
 /// What the agent gets once it's done with this: each message, in order.
-pub fn queue(app: &App, id: &str, l: &Look) -> Vec<El> {
+fn queued(app: &App, id: &str) -> Vec<(String, String, String)> {
     let Some(o) = app.open.as_ref().filter(|o| o.task == id) else { return Vec::new() };
     let mut list = o.queue();
     // before its first turn, the first is what it starts with
     if !list.is_empty() && o.turns().is_empty() {
         list.remove(0);
     }
-    if list.is_empty() {
-        return Vec::new();
-    }
-    let held = app.task(id).is_some_and(|t| wisp_view::sections::truthy(t, "queueHeld"));
-    let mut v = Vec::new();
-    if held {
-        let of = id.to_owned();
-        v.push(
-            row()
-                .key("queue-held")
-                .w_full()
-                .px(12.0)
-                .py(4.0)
-                .gap(12.0)
-                .center_y()
-                .child(text("You stopped it, so these wait for you").font(theme::row()).color(l.t.mut_).grow(1.0).truncate())
-                .child(super::desk::act("queue-go", "Send them", l).on_press(move |s: &mut App| {
-                    s.on(&of).cmd("runtime.queue.edit", json!({ "id": of, "items": [], "held": false }), For::Other);
-                })),
-        );
-    }
-    // many of them would push the conversation off the page: the next two, then how many follow
-    let key = format!("queue:{id}");
-    let many = list.len() > SHOWN;
-    let open = !many || app.longer.contains(&key);
-    let mut rows = Vec::new();
-    for (i, (item, said, _)) in list.iter().enumerate().take(if open { list.len() } else { SHOWN - 1 }) {
-        let mark = match (held, i) {
-            (true, _) => "Held",
-            (_, 0) => "Next",
-            _ => "Then",
-        };
-        let one = waiting(item, said, mark, id, l);
-        rows.push(if list.len() > 1 { moves(app, id, item, said, one, l) } else { one });
-    }
-    if !many {
-        v.extend(rows);
-        return v;
-    }
-    let say = if open { "Show fewer".to_owned() } else { format!("{} more after these", list.len() + 1 - SHOWN) };
-    let list = col().key("queue-list").w_full();
-    v.push(if open { list.max_h(176.0).scroll(rune::ScrollSpec::default()).children(rows) } else { list.children(rows) });
-    v.push(row().key("queue-rest").w_full().px(8.0).pb(6.0).child(super::desk::act("queue-more", &say, l).on_press(move |s: &mut App| {
-        if !s.longer.remove(&key) {
-            s.longer.insert(key.clone());
-        }
-    })));
-    v
+    list
+}
+
+/// You stopped it: what waits goes when you say so.
+fn stopped(id: &str, l: &Look) -> El {
+    let of = id.to_owned();
+    row()
+        .key("queue-held")
+        .w_full()
+        .px(12.0)
+        .py(4.0)
+        .gap(12.0)
+        .center_y()
+        .child(text("You stopped it, so these wait for you").font(theme::row()).color(l.t.mut_).grow(1.0).truncate())
+        .child(super::desk::act("queue-go", "Send them", l).on_press(move |s: &mut App| {
+            s.on(&of).cmd("runtime.queue.edit", json!({ "id": of, "items": [], "held": false }), For::Other);
+        }))
 }
 
 /// One in hand, over the others.
@@ -288,7 +297,7 @@ fn moves(app: &App, id: &str, item: &str, said: &str, r: El, l: &Look) -> El {
     r
 }
 
-fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
+fn waiting(item: &str, said: &str, mark: &str, id: &str, tail: Option<El>, l: &Look) -> El {
     let open = {
         let (id, item, said) = (id.to_owned(), item.to_owned(), said.to_owned());
         move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.queue_menu(&id, &item, &said, at, tx)
@@ -300,6 +309,7 @@ fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
     let one = json!({ "id": id, "itemId": item });
     let (now, of) = (one.clone(), id.to_owned());
     let (gone, task) = (one, id.to_owned());
+    let least = if tail.is_some() { 480.0 } else { 360.0 };
     row()
         .key(format!("next-{item}"))
         .w_full()
@@ -328,11 +338,12 @@ fn waiting(item: &str, said: &str, mark: &str, id: &str, l: &Look) -> El {
                 .truncate(),
         )
         // where there's little room the words are what counts: holding it offers this too
-        .children((l.width >= 360.0).then(|| {
+        .children((l.width >= least).then(|| {
             super::desk::act("now", "Send now", l).py(if l.finger { 12.0 } else { 4.0 }).on_press(move |s: &mut App| {
                 s.on(&of).cmd("runtime.queue.sendNow", now.clone(), For::Said("It stops what it's doing and reads this".to_owned()));
             })
         }))
+        .children(tail)
         .child(
             icon_button("drop", &icons::X, "Don't send it", l)
                 .size(l.tall(28.0), l.tall(28.0))

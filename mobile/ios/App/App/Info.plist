@@ -58,7 +58,11 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>wisp saves a picture from a task when you ask it to.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>wisp listens while the mic in a prompt box is on, to type what you say.</string>
+	<string>wisp listens while the mic in a prompt box is on, to type what you say, and while you're on a call with an agent.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>wisp turns what you say into text in the prompt box.</string>
 	<key>NSLocalNetworkUsageDescription</key>

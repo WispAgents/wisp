@@ -1,4 +1,4 @@
-# ADR-0242: less between you and the agent
+# ADR-0243: less between you and the agent
 
 - Status: point 7 accepted (owner, 2026-12-25); the rest proposed, for the owner's goal of wisp ahead of every rival on new
   tasks and follow-ups

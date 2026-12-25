@@ -50,7 +50,7 @@ pub(crate) struct Live {
     pub in_place: bool,
     /// ADR-0217: the turn was launched so a follow-up can join it (`HarnessRun::join` and a harness with `join`)
     pub joinable: bool,
-    /// started in Full auto, its permission prompts wisp's only for the agent's questions (ADR-0242): what else it asks
+    /// started in Full auto, its permission prompts wisp's only for the agent's questions (ADR-0243): what else it asks
     /// about is refused, whatever mode the task was switched to since
     pub questions_only: bool,
     /// the running turn's last step that isn't text (the row's live line)
@@ -151,6 +151,14 @@ fn keep_queue_and_title(s: &mut Session, now: &Session) {
 fn shown(title: &str, summary: &str, status: &str) -> Presentation {
     let hero = serde_json::json!({ "type": "hero", "title": title, "summary": summary, "status": status });
     Presentation { blocks: vec![hero], v: wisp_runtime_core::blocks::PARSER_VERSION, ..Presentation::default() }
+}
+
+/// ADR-0242: a call's agent talks and nothing else, and its process stays up whatever the setting says: starting one takes
+/// longer than a person waits for an answer.
+fn only_talks(s: &Session, run: &mut HarnessRun) {
+    if s.talks() {
+        (run.talk, run.keep_running, run.plan_commands, run.mode) = (true, true, false, Mode::Plan);
+    }
 }
 
 impl Runtime {
@@ -282,8 +290,9 @@ impl Runtime {
         // ADR-0183: a task's own turn may leave its process up for the next one (never a side discussion's, a lean run
         // or a fork, whose process is a copy for this run alone)
         run.keep_running = self.keep_running() && !is_side(&s) && !run.lean && !run.fork;
+        only_talks(&s, &mut run);
         // ADR-0217: and a follow-up may join it while it runs, on the same terms
-        run.join = self.follow_up_joins() && !is_side(&s) && !run.lean && !run.fork;
+        run.join = self.follow_up_joins() && !s.talks() && !is_side(&s) && !run.lean && !run.fork;
         // ADR-0221 §2: every harness that can streams its prose and thoughts as they are written
         run.stream = true;
         if turn.idx == 0 && !claim.cancelled() {
@@ -300,6 +309,9 @@ impl Runtime {
     /// task's access, the main task's mode, never below Edits (audit user-side-full-access), decided before the run is
     /// made so its MCP servers are that mode's too.
     async fn side_once(&self, s: &Session, once: Option<Mode>) -> Option<Mode> {
+        if s.talks() {
+            return Some(Mode::Plan);
+        }
         let Some(main) = side_main(s) else { return once };
         let floor = crate::side_task::side_mode(self.repo.session(main).await.map_or(s.mode, |m| m.mode));
         Some(once.filter(|o| o.rank() > floor.rank()).unwrap_or(floor))
@@ -411,6 +423,10 @@ impl Runtime {
     ///
     /// [`BEFORE_TURN_MS`]: wisp_runtime_api::points::BEFORE_TURN_MS
     async fn kept_before(&self, s: &Session, turn: &mut Turn) {
+        // a talk run changes no files: nothing to go back to, and the user is waiting on the line (ADR-0242)
+        if s.talks() {
+            return;
+        }
         let wait = std::time::Duration::from_millis(wisp_runtime_api::points::BEFORE_TURN_MS);
         for part in self.host.run_parts() {
             match tokio::time::timeout(wait, part.before_turn(s)).await {
@@ -554,11 +570,11 @@ impl Runtime {
         (plain, chat_mode)
     }
 
-    fn harness_run(&self, s: &Session, t: &Turn, ctx: &BeforeRunCtx, h: &dyn Harness) -> HarnessRun {
-        let info = h.info();
-        let tools = crate::mentions::tool_prefix(info);
-        let parts: Vec<String> =
-            self.host.prompt_parts().iter().map(|p| p.part_with(s, tools.as_deref())).filter(|p| !p.is_empty()).collect();
+    /// What wisp itself tells an agent, before what its plugins add. One that only talks hears only its rules (ADR-0242).
+    fn own_system(&self, s: &Session, info: &wisp_runtime_api::harness::HarnessInfo) -> String {
+        if s.talks() {
+            return String::new();
+        }
         // v1 runner.js:1379: the app block and wisp_watch unless switched off; blocks (`runtime.blocks`) and Chat mode
         // (`settings.transcript`) are independent: Chat mode drops the end-of-turn report while still allowing inline
         // blocks when `runtime.blocks` is enabled (never for a crew job or a subagent, whose reader expects reports)
@@ -583,6 +599,15 @@ impl Runtime {
         }
         // a side discussion: what it is and what it may do (v1 sideNote)
         system.push_str(&self.side_system(s, info));
+        system
+    }
+
+    fn harness_run(&self, s: &Session, t: &Turn, ctx: &BeforeRunCtx, h: &dyn Harness) -> HarnessRun {
+        let info = h.info();
+        let tools = crate::mentions::tool_prefix(info);
+        let parts: Vec<String> =
+            self.host.prompt_parts().iter().map(|p| p.part_with(s, tools.as_deref())).filter(|p| !p.is_empty()).collect();
+        let mut system = self.own_system(s, info);
         for p in &parts {
             system.push_str("\n\n");
             system.push_str(p);
@@ -596,7 +621,7 @@ impl Runtime {
         for part in self.host.run_parts() {
             env.extend(part.env(s));
         }
-        if watch {
+        if self.on_unless_off("runtime.watch") && !s.talks() {
             env.insert("WISP_WATCH".into(), "1".into());
         }
         // wisp's own MCP server (ask_user, delegate, wisp_save…), with a token for this task only
@@ -631,7 +656,7 @@ impl Runtime {
             harness: s.agent.clone(),
             team: team_of(s),
             turn_id: t.id.0.clone(),
-            sub,
+            sub: s.lead().is_some(),
         };
         for part in self.host.run_parts() {
             for (k, v) in part.mcp_servers(s, &q) {
@@ -643,6 +668,9 @@ impl Runtime {
         let (browser, server) = self.run_browser(&s.agent, info);
         if let Some(server) = server {
             mcp_servers.entry(wisp_runtime_api::harness::browser::BROWSER_SERVER.to_owned()).or_insert(server);
+        }
+        if s.talks() {
+            mcp_servers.retain(|name, _| name == "wisp");
         }
         let variant = crate::trial::variant_of(s);
         HarnessRun {
@@ -681,7 +709,7 @@ impl Runtime {
     /// discussion (it has its main task's team, ADR-0123); never a subagent, a host without wisp's MCP server, or a
     /// harness that can't take wisp's tools.
     fn delegates_through_wisp(&self, s: &Session, info: &wisp_runtime_api::harness::HarnessInfo) -> bool {
-        s.lead().is_none() && self.host.agent_access().is_some() && info.ask_tool.as_deref().is_some_and(|t| !t.is_empty())
+        !s.talks() && s.lead().is_none() && self.host.agent_access().is_some() && info.ask_tool.as_deref().is_some_and(|t| !t.is_empty())
     }
 
     /// Where the run's usage counters start (`HarnessRun::prior`, `unknown_prior`): Claude Code and Codex report the

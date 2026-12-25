@@ -640,6 +640,11 @@ impl Session {
         self.ext.get(plugin).unwrap_or(&Value::Null)
     }
 
+    /// Its agent only talks (`StartArgs::talk`, ADR-0242: a call's).
+    pub fn talks(&self) -> bool {
+        self.ext_of("wisp.runtime").get("talk").and_then(Value::as_bool) == Some(true)
+    }
+
     /// The main task a side discussion is about (`ext["wisp.runtime"].sideOf`, which only the user's own create writes).
     pub fn side_of(&self) -> Option<&str> {
         self.ext_of("wisp.runtime").pointer("/sideOf/id").and_then(Value::as_str).filter(|id| !id.is_empty())

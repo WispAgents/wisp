@@ -1,0 +1,16 @@
+[package]
+name = "wisp-call-api"
+description = "wisp.call contract: a live call with an agent (ADR-0242), its commands and the events of its stream"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+ts-rs.workspace = true
+wisp-kernel.workspace = true
+
+[lints]
+workspace = true

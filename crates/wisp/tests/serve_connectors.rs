@@ -468,7 +468,7 @@ async fn no_harness_gets_a_secret_or_its_wisp_token_on_its_command_line_audit_i_
 
 /// Claude Code in Edits takes `--permission-prompt-tool mcp__wisp__approve` and stops before its first turn ("MCP tool
 /// `mcp__wisp__approve` (passed via --permission-prompt-tool) not found") unless wisp's server lists `approve` to that
-/// task: the runtime tells wisp.mcp on each run. Full auto passes it for Claude's own questions (ADR-0242); Plan doesn't,
+/// task: the runtime tells wisp.mcp on each run. Full auto passes it for Claude's own questions (ADR-0243); Plan doesn't,
 /// and isn't offered it.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_approve_tool_claude_is_told_to_use_is_listed_to_its_task() {
@@ -501,7 +501,7 @@ async fn the_approve_tool_claude_is_told_to_use_is_listed_to_its_task() {
     }
 }
 
-/// ADR-0242: Claude Code's `AskUserQuestion` in Full auto comes to `approve` and is shown as wisp's question card; the
+/// ADR-0243: Claude Code's `AskUserQuestion` in Full auto comes to `approve` and is shown as wisp's question card; the
 /// answers go back in the tool's own input. What else it asks about there is refused, with no card.
 #[tokio::test(flavor = "multi_thread")]
 async fn claudes_own_question_in_full_auto_is_wisps_card_and_anything_else_is_refused() {

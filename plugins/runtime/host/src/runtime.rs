@@ -113,6 +113,15 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Only the argument makes a task talk (ADR-0242): one a caller wrote in the slot itself is dropped.
+fn only_talks(talk: bool, s: &mut Session, own: &mut serde_json::Map<String, serde_json::Value>) {
+    own.remove("talk");
+    if talk {
+        own.insert("talk".into(), true.into());
+        s.mode = wisp_runtime_api::model::Mode::Plan;
+    }
+}
+
 impl Runtime {
     pub fn new(repo: Repo, host: Arc<dyn Host>, proc: Proc, clock: Arc<dyn Clock>) -> Arc<Self> {
         Arc::new(Self {
@@ -335,7 +344,7 @@ impl Runtime {
         self.on_unless_off("runtime.followUpJoins")
     }
 
-    /// `runtime.keepRunning` (ADR-0183): a task's harness process stays up for its next turn. On unless switched off (ADR-0242).
+    /// `runtime.keepRunning` (ADR-0183): a task's harness process stays up for its next turn. On unless switched off (ADR-0243).
     pub(crate) fn keep_running(&self) -> bool {
         self.on_unless_off(crate::warm::KEEP_RUNNING)
     }
@@ -506,7 +515,8 @@ impl Runtime {
         let summary = Arc::new(written);
         // ADR-0183 §4: a task marked Done or archived lets its parked process go, once that is stored (a turn parking
         // meanwhile reads the task after it parked: one of the two lets it go)
-        if s.state == SessionState::Done || s.archived {
+        // a call's agent is Done after every answer: marking it Done (`set_state`: hanging up) lets it go, a save doesn't
+        if (s.state == SessionState::Done && !s.talks()) || s.archived {
             self.warm.cool(s.id.as_str());
         }
         self.note_cap(s);
@@ -774,6 +784,7 @@ impl Runtime {
         if let Some(v) = self.variant_slot(&a, &s.agent)? {
             own.insert("variant".into(), v);
         }
+        only_talks(a.talk, &mut s, &mut own);
         if a.terminal {
             own.insert("terminal".into(), serde_json::json!({ "prompt": a.prompt, "opened": false }));
         }

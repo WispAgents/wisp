@@ -1,4 +1,4 @@
-//! A refreshed copy of a checkout's index, for its next snapshots (ADR-0242). A new worktree's index is as old as its
+//! A refreshed copy of a checkout's index, for its next snapshots (ADR-0243). A new worktree's index is as old as its
 //! files, so git can't trust its stat cache (the racy-clean rule) and every `add -A` through a plain copy hashes the
 //! whole tree again. The copy is refreshed once, after the agent has its prompt, and used while the index it came from is
 //! unchanged. It only ever has what the user's index has, with fresher stats: never what a snapshot added.

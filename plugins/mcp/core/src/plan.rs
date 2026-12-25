@@ -278,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn claude_codes_own_question_tool_is_asked_not_approved_adr_0242() {
+    fn claude_codes_own_question_tool_is_asked_not_approved_adr_0243() {
         let input = json!({ "questions": [
             { "question": "Which tone?", "header": "Tone", "options": [{ "label": "Formal", "description": "polite" }, { "label": "Casual" }] },
             { "question": "Which files?", "multiSelect": true, "options": [{ "label": "a.js" }, { "label": "b.js" }] },

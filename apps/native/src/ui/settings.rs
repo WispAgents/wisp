@@ -405,6 +405,7 @@ fn one(app: &App, x: &Value, l: &Look) -> El {
 fn empty(key: &str) -> &'static str {
     match key {
         "settings.timeZone" => "This computer's",
+        "call.model" => "A quick one",
         "git.cloneDir" => "Beside your others",
         "terminal.command" => "Write it",
         _ => "Not set",
