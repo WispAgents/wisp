@@ -168,7 +168,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     let mut c = col().key("uses").w_full().px(24.0).pt(12.0).pb(32.0).child(gauges(t, u, l));
     c = c.children(used::compact(id, t, l));
     if !app.uses.bad.is_empty() && u.is_none() {
-        c = c.child(quiet(&app.uses.bad, l));
+        c = c.child(super::warned("quiet", app.uses.bad.clone(), l).py(8.0));
     } else if u.is_none() {
         c = c.child(quiet("Reading what it uses\u{2026}", l));
     }

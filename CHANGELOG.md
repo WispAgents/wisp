@@ -18,6 +18,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   address in it. Now it's a card that says which computer by its name, with *Retry* to try at once and *Switch* when you have
   several. The same in the app's sidebar, on phones and in the browser; a line that comes back within two seconds says nothing.
 
+- **What went wrong looks the same everywhere.** Errors were whole paragraphs in red, each page its own way. Now a small mark
+  has the colour and the words read like any others. A page that couldn't be read says so and has *Try again*; about twenty of
+  them looked as if they were still loading. The same in the app, on phones and in the browser.
+
 - **What waits for a working task takes one line over the box.** Several queued messages and check-ins stood there a line each,
   half a phone's screen. Now it's the first one and *4 more* beside it: a press shows them all, to send, change, move or drop,
   and *Show less* folds them. The same in the app, on phones and in the browser; in `wisp tui`, `Alt-Q` shows them.

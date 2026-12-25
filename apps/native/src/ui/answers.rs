@@ -6,7 +6,7 @@ use wisp_view::model::s;
 
 use super::desk::act;
 use super::task::prose;
-use super::{Look, words};
+use super::{Look, words, wrong};
 use crate::desk::{Kind, Sheet, field};
 use crate::link::For;
 use crate::state::{App, Page};
@@ -53,8 +53,8 @@ fn one(app: &App, task: &str, x: &Value, last: bool, l: &Look) -> El {
     let said = s(x, "answer");
     c = c.child(match (s(x, "status"), said) {
         ("running", _) => row().gap(8.0).center_y().mt(8.0).child(text(format!("{name} is on it")).font(theme::row()).color(l.t.mut_)),
-        ("error", "") => words("failed", format!("{name} couldn't answer"), theme::row(), l.t.bad).mt(6.0),
-        ("error", e) => words("failed", e.to_owned(), theme::row(), l.t.bad).mt(6.0),
+        ("error", "") => wrong("failed", format!("{name} couldn't answer"), l).mt(6.0),
+        ("error", e) => wrong("failed", e.to_owned(), l).mt(6.0),
         (_, "") => words("empty", format!("{name} finished without an answer"), theme::row(), l.t.mut_).mt(6.0),
         (_, a) => prose(&format!("crew-{me}"), a, false, l),
     });

@@ -119,7 +119,7 @@ fn waits(v: &Value, l: &Look) -> Option<El> {
         "cpu" => "the processor is busy",
         _ => "enough tasks are running",
     };
-    Some(super::words("waits", format!("Automations wait while {why}. What you start always runs."), theme::row(), l.t.ask).pt(4.0))
+    Some(super::warned("waits", format!("Automations wait while {why}. What you start always runs."), l).pt(4.0))
 }
 
 fn cost(x: &Value, l: &Look) -> [El; 2] {

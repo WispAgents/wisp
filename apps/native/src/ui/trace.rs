@@ -63,8 +63,11 @@ fn inside(app: &App, task: &str, run: &str, l: &Look) -> El {
     });
     let c = col().children(up).child(words("title", format!("How {name} went"), theme::title(), l.t.ink));
     let (Some(why), Some(steps), Some(time)) = (&t.why, &t.steps, &t.time) else {
-        let say = if t.bad.is_empty() { "One moment" } else { &t.bad };
-        return c.child(words("wait", say, theme::body(), l.t.mut_).mt(8.0));
+        return c.child(if t.bad.is_empty() {
+            words("wait", "One moment", theme::body(), l.t.mut_).mt(8.0)
+        } else {
+            super::warned("wait", t.bad.clone(), l).mt(8.0)
+        });
     };
     let named: Vec<(String, String)> =
         list(app.run_row(task, run), "steps").into_iter().map(|x| (s(x, "id").to_owned(), super::runs::step_name(x))).collect();

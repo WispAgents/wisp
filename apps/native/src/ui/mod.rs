@@ -886,6 +886,28 @@ pub fn reads(key: &'static str, body: impl Into<String>, style: TextStyle, c: ru
     words(key, body, style, c).selectable(true)
 }
 
+/// What went wrong, where it did: the mark has the colour, the words read like any others. All of a page's trouble is
+/// said this way; what holds a whole page up is a card (`pocket::away`).
+pub fn wrong(key: &'static str, why: impl Into<String>, l: &Look) -> El {
+    marked(key, words("say", why, theme::row(), l.t.ink), l.t.bad)
+}
+
+/// The same for what a program said, which can go on: its first `most` lines.
+pub fn wrong_in(key: &'static str, why: impl Into<String>, most: usize, l: &Look) -> El {
+    marked(key, words("say", why, theme::row(), l.t.ink).max_lines(most), l.t.bad)
+}
+
+/// Worth knowing, and nothing broke.
+pub fn warned(key: &'static str, why: impl Into<String>, l: &Look) -> El {
+    marked(key, words("say", why, theme::row(), l.t.ink), l.t.ask).role("status")
+}
+
+fn marked(key: &'static str, say: El, c: rune::Color) -> El {
+    // as tall as a line of the words, so it stands beside the first of them
+    let mark = row().h(20.0).center_y().shrink_by(0.0).child(ic(&icons::ALERT, 16.0, c));
+    row().key(key).role("alert").w_full().gap(8.0).items_start().child(mark).child(say.selectable(true).grow(1.0).min_w(0.0))
+}
+
 pub fn words(key: &'static str, body: impl Into<String>, style: TextStyle, c: rune::Color) -> El {
     text(body.into()).key(key).font(style).color(c).wrap_anywhere().w_full()
 }

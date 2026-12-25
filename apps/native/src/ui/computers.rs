@@ -4,10 +4,10 @@ use rune::{El, PopupItem, PopupMenu, col, el, row};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use super::desk::{act, line, part, quiet};
+use super::desk::{act, line, part};
 use super::parts::note;
 use super::trees::many;
-use super::{Look, button, ic, icon_button, words};
+use super::{Look, button, ic, icon_button, words, wrong};
 use crate::desk::{Kind, Sheet, field};
 use crate::icons;
 use crate::state::App;
@@ -225,7 +225,7 @@ fn computer(app: &App, m: &Value, l: &Look) -> El {
 fn trouble(id: &str, name: &str, bad: &str, hint: Option<&Value>, l: &Look) -> El {
     let mut c = col().key("trouble").w_full().pl(36.0).pb(8.0).gap(6.0);
     if !bad.is_empty() {
-        c = c.child(words("bad", bad.to_owned(), theme::row(), l.t.bad).selectable(true));
+        c = c.child(wrong("bad", bad.to_owned(), l));
     }
     let Some(h) = hint else { return c };
     if !s(h, "text").is_empty() {
@@ -321,7 +321,7 @@ pub fn phone(app: &App, l: &Look) -> El {
             act("copy", "Copy the code instead", l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(copy.clone(), "the code", tx)),
         );
     } else if let Some(say) = app.unread("phone") {
-        c = c.child(quiet(&say, l));
+        c = c.child(super::desk::unread(app, "phone", &say, l));
     } else {
         let off = app.got("phone").pointer("/ssh/running") == Some(&Value::Bool(false));
         c = c.child(words(
@@ -344,7 +344,7 @@ pub fn phone(app: &App, l: &Look) -> El {
 pub fn providers(app: &App, l: &Look) -> El {
     let mut c = col().w_full().gap(2.0);
     if let Some(say) = app.unread("providers") {
-        c = c.child(quiet(&say, l));
+        c = c.child(super::desk::unread(app, "providers", &say, l));
     }
     for p in app.got("providers").get("providers").and_then(Value::as_array).into_iter().flatten() {
         let (m, id) = (p["meta"].clone(), s(&p["meta"], "id").to_owned());
