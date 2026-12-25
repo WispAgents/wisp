@@ -283,7 +283,8 @@ pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
     // a side discussion that asks is said here too: nothing else is on screen when the panel is closed
     let looking = app.panel.tab == Some(crate::panel::Tab::Side);
     let sides = app.sides_of(id).into_iter().filter(|_| !looking);
-    let list: Vec<El> = kids(app, id).into_iter().chain(sides).filter(|(_, t)| stands(t) == ASKS).map(|(k, t)| helper_line(k, t, l)).collect();
+    let list: Vec<El> =
+        kids(app, id).into_iter().chain(sides).filter(|(_, t)| stands(t) == ASKS).map(|(k, t)| helper_line(k, t, l)).collect();
     (!list.is_empty() && app.pop != Some(Pop::Helpers))
         .then(|| col().key("helpers").w_full().max_h(LINE * 3.5).pb(4.0).scroll(rune::ScrollSpec::default()).children(list))
 }

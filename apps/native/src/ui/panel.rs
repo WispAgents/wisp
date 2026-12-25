@@ -261,13 +261,15 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
         kept += 90.0;
     }
     let has = w - edge - 12.0 - if l.phone { 0.0 } else { l.trail } - kept - gap(l);
-    bar = bar.children(tabs(app, id, tab, has, l))
+    bar = bar
+        .children(tabs(app, id, tab, has, l))
         .child(
             icon_button("tab-add", &icons::PLUS, "Add a tab", l)
                 .help("Add a side discussion, a shell or a preview")
                 .on_press(|s: &mut App, tx: &mut rune::Tx| add_menu(s, tx)),
         )
-        .child(el().grow(1.0)).child(tools(app, tab, room, l));
+        .child(el().grow(1.0))
+        .child(tools(app, tab, room, l));
     let body = match tab {
         Tab::Review if app.panel.file.is_some() => app.panel.file.as_ref().map_or_else(el, |f| super::file::view(app, f, l)),
         Tab::Review => super::review::view(app, id, l),

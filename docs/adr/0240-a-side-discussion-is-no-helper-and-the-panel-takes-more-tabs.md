@@ -4,13 +4,14 @@
   Side tab, "maybe a plus button to add more tabs: discussions, shells, previews", and "in activity … their own section")
 - Date: 2026-12-25
 - Touches: [ADR-0123](0123-a-side-discussion-has-its-main-tasks-access-and-proposes-writes-to-its-files.md) (`sideOf`),
+  [ADR-0239](0239-a-side-discussion-does-anything-a-task-of-yours-can.md) (a side is your own task),
   [ADR-0224](0224-a-side-discussion-opens-beside-its-task.md) (the Side tab),
   [ADR-0182](0182-design-mode-review-pins-and-an-agent-driven-preview.md) (the preview an agent moves), [ADR-0049](0049-preview-proxy-and-element-picker.md)
 
 ## Context
 
 A side discussion (`/side`) has its task as `parent_id`, as a delegate has its lead. The task itself says which it is
-(`ext["wisp.runtime"].sideOf`), but the list's row didn't, so every client took a side for a helper: in the count over the
+(`ext["wisp.runtime"].sideOf`), but clients went by the parent and took a side for a helper: in the count over the
 reply box, in Activity, on Home, in the header ("helping …"). Stop asked "Stop it and its helper?" about something it doesn't
 stop. The helpers list was also the only way back to a side once its tab was closed.
 
@@ -18,8 +19,8 @@ The panel had one shell and one preview per task, because the wisp names both by
 
 ## Decision
 
-1. **The row says it.** `runtime.summary` carries `sideOf: { id, title }`. Migration 6 of `wisp.runtime` puts it on the rows
-   of the sides there already are. `wisp_view::model::is_side` is the one place a client asks.
+1. **Clients read `sideOf`, never `parentId` alone.** ADR-0239 put it on the task's row; migration 6 of `wisp.runtime` puts it
+   on the rows of the sides there were before. `wisp_view::model::is_side` is the one place a client asks.
 2. **The Side tab lists a task's side discussions**, the last first, with the open one under them and a line to start another.
    It's there while the task has one, on a phone too (it no longer opens as the page there; a button on its line does that).
    Settled ones leave the list. Activity has a *Side discussions* part of its own. One that asks you is still said over the

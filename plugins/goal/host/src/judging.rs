@@ -225,7 +225,7 @@ pub(crate) async fn wake_dropped(ctx: &Ctx, defaults: &kinds::Defaults, live: &I
 /// Whether a task's goal is judged: a task of its own, or a child task whose spec gives it a goal (a workflow's step);
 /// a subagent's task shares its lead's goal and isn't judged on its own.
 pub fn judged(task: &Session, spec: &Value) -> bool {
-    task.parent_id.is_none() || spec.get("goal").is_some_and(|g| !g.is_null())
+    task.lead().is_none() || spec.get("goal").is_some_and(|g| !g.is_null())
 }
 
 /// A turn's answer judged against the task's goal: met, another round, or past the limit a question.

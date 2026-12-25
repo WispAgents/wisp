@@ -47,7 +47,7 @@ async fn task(ctx: &Ctx, id: &str) -> Option<Session> {
 /// The caller's task (as the agent's token reads it) and its lead: a subagent's parent, itself otherwise.
 async fn caller_and_lead(ctx: &Ctx, call: &Call, session: &str) -> Option<(Session, Session)> {
     let own = ctx.run::<rt::Get>(call, rt::IdArgs { id: session.into() }).await.ok()?;
-    let lead = match &own.parent_id {
+    let lead = match own.lead() {
         Some(p) => task(ctx, p.as_str()).await.unwrap_or_else(|| own.clone()),
         None => own.clone(),
     };

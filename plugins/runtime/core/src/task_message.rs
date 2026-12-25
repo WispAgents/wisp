@@ -30,7 +30,7 @@ pub fn sender_of(by: Option<&str>) -> Option<&str> {
 #[derive(Debug, Clone, Copy)]
 pub struct Sender<'a> {
     pub id: &'a str,
-    /// its lead, when it is a subagent
+    /// its lead, when it is a subagent (`Session::lead`: a side discussion has none)
     pub parent: Option<&'a str>,
     /// the `by` of its turns, newest first (the running one included)
     pub recent_by: &'a [Option<String>],

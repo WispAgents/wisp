@@ -34,7 +34,7 @@ pub(crate) fn task_of_session(s: &Session) -> Task {
         busy: s.state == SessionState::Running && !delegates,
         asking: s.state == SessionState::Waiting || !s.ext_of("wisp.runtime")["ask"].is_null(),
         delegates,
-        sub: s.parent_id.is_some(),
+        sub: s.lead().is_some(),
         tour: s.agent == "wisp",
     }
 }

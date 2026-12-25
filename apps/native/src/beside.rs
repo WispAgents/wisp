@@ -182,8 +182,7 @@ impl App {
 
     /// A discussion that was settled or deleted closes by itself; the tab goes on to the next one.
     pub fn check_beside(&mut self) {
-        let over =
-            self.beside.as_ref().is_some_and(|b| self.task(&b.t.task).map_or(!b.turns.is_empty(), |t| settled(t) && !b.settled));
+        let over = self.beside.as_ref().is_some_and(|b| self.task(&b.t.task).map_or(!b.turns.is_empty(), |t| settled(t) && !b.settled));
         if !over {
             return;
         }

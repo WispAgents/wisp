@@ -284,6 +284,10 @@ impl App {
 
     /// How many helpers work for this task now.
     pub fn helpers(&self, id: &str) -> usize {
-        self.tasks.rows.values().filter(|t| s(t, "parentId") == id && !is_side(t) && matches!(s(t, "state"), "running" | "starting" | "queued")).count()
+        self.tasks
+            .rows
+            .values()
+            .filter(|t| s(t, "parentId") == id && !is_side(t) && matches!(s(t, "state"), "running" | "starting" | "queued"))
+            .count()
     }
 }

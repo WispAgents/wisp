@@ -123,7 +123,8 @@ impl App {
     /// Where a further preview is now, for the next time.
     pub fn note_page(&mut self) {
         let (nth, port, path) = (self.preview.nth, self.preview.own, self.preview.path.clone());
-        let Some(m) = self.more.get_mut(&self.preview.task).and_then(|l| l.iter_mut().find(|m| m.tab == Tab::Preview && m.nth == nth)) else {
+        let Some(m) = self.more.get_mut(&self.preview.task).and_then(|l| l.iter_mut().find(|m| m.tab == Tab::Preview && m.nth == nth))
+        else {
             return;
         };
         if m.port != port || m.path != path {

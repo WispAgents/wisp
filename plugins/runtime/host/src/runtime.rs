@@ -1079,7 +1079,7 @@ impl Runtime {
     /// have subagents of its own. Stored with the follow-up's own write.
     fn give_team(&self, s: &mut Session, team: &serde_json::Value) -> Result<()> {
         let list = team.as_array().ok_or_else(|| RuntimeError::Invalid("a team is a list of subagents".into()))?;
-        if s.parent_id.is_some() && !list.is_empty() {
+        if s.lead().is_some() && !list.is_empty() {
             return Err(RuntimeError::Invalid("A subagent can’t have subagents of its own.".into()));
         }
         let roster = self.roster(list)?;

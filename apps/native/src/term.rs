@@ -292,7 +292,8 @@ impl App {
         let Page::Task(id) = &self.page else { return };
         let cli = self.task(id).is_some_and(in_terminal);
         let over = cli && self.task(id).is_some_and(|t| s(t, "state") == "done");
-        if over || !cli && self.panel.tab != Some(Tab::Shell) 
+        if over
+            || !cli && self.panel.tab != Some(Tab::Shell)
             || self.shell.as_ref().is_some_and(|t| t.task == *id && (cli || t.nth == self.panel.nth))
         {
             return;

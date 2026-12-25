@@ -93,15 +93,26 @@ fn blank(app: &App, id: &str, l: &Look) -> El {
     let c = col().key("side-blank").grow(1.0).min_h(0.0).w_full();
     if let Some(words) = &app.panel.asked {
         let said = row().w_full().justify_end().child(
-            text(words.clone()).font(theme::body()).color(l.t.ink).wrap().px(14.0).py(8.0).radius(theme::round(14.0)).fill(l.t.up).max_w(420.0),
+            text(words.clone())
+                .font(theme::body())
+                .color(l.t.ink)
+                .wrap()
+                .px(14.0)
+                .py(8.0)
+                .radius(theme::round(14.0))
+                .fill(l.t.up)
+                .max_w(420.0),
         );
         let now = row().w_full().child(super::shine("Starting", theme::row(), l));
         return c.child(col().w_full().px(20.0).pt(12.0).gap(16.0).child(said).child(now));
     }
     let says = "Ask about this task without stopping it. The task doesn't hear what's said here.";
-    let says = col().grow(1.0).w_full().center().px(32.0).child(
-        text(says).font(theme::row()).color(l.t.mut_).wrap().max_w(300.0).align(rune::Align::Center),
-    );
+    let says = col()
+        .grow(1.0)
+        .w_full()
+        .center()
+        .px(32.0)
+        .child(text(says).font(theme::row()).color(l.t.mut_).wrap().max_w(300.0).align(rune::Align::Center));
     let key = draft_of(id);
     let Some(d) = app.drafts.get(&key) else { return c.child(says) };
     let hint = "Ask on the side";
@@ -118,5 +129,6 @@ fn blank(app: &App, id: &str, l: &Look) -> El {
         .on_edit_opt(move |s: &mut App| s.drafts.get_mut(&key))
         .on_submit(|s: &mut App, _: &mut rune::Tx| s.send_side());
     let empty = d.text.trim().is_empty();
-    c.child(says).child(col().w_full().px(16.0).pb(16.0 + if l.phone { l.bottom } else { 0.0 }).child(super::prompt::plain(app, words, empty, l)))
+    c.child(says)
+        .child(col().w_full().px(16.0).pb(16.0 + if l.phone { l.bottom } else { 0.0 }).child(super::prompt::plain(app, words, empty, l)))
 }
