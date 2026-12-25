@@ -174,6 +174,18 @@ fn add_dirs(run: &HarnessRun) -> Vec<String> {
         .collect()
 }
 
+/// Its built-in subagents would bypass the user's team; Plan that runs commands has its edit tools off; its own
+/// schedulers die with the turn, so it waits with wisp's `resume_later`.
+fn blocked_tools(run: &HarnessRun, plan_runs: bool) -> Vec<&'static str> {
+    if run.delegating { vec!["Task", "Agent", "Workflow"] } else { Vec::new() }
+        .into_iter()
+        .chain(EDIT_TOOLS.into_iter().filter(|_| plan_runs))
+        // Full auto passes `approve` for its questions (ADR-0243), which offers these too: nobody is there to leave Plan
+        .chain(PLAN_TOOLS.into_iter().filter(|_| run.mode == Mode::Auto && run.approves()))
+        .chain(WAKE_TOOLS.into_iter().filter(|_| run.mcp_servers.contains_key("wisp")))
+        .collect()
+}
+
 /// The launch for `run`, with `bin` the program to start.
 pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
     // Plan that runs commands: a task you started (the runtime says), never past a /btw's gate, and only
@@ -249,15 +261,7 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
         args.push("--allowedTools".into());
         args.extend(allowed);
     }
-    // its built-in subagents would bypass the user's team; Plan that runs commands has its edit tools off; its own
-    // schedulers die with the turn, so it waits with wisp's `resume_later`
-    let off: Vec<&str> = if run.delegating { vec!["Task", "Agent", "Workflow"] } else { Vec::new() }
-        .into_iter()
-        .chain(EDIT_TOOLS.into_iter().filter(|_| plan_runs))
-        // Full auto passes `approve` for its questions (ADR-0243), which offers these too: nobody is there to leave Plan
-        .chain(PLAN_TOOLS.into_iter().filter(|_| run.mode == Mode::Auto && run.approves()))
-        .chain(WAKE_TOOLS.into_iter().filter(|_| run.mcp_servers.contains_key("wisp")))
-        .collect();
+    let off = blocked_tools(run, plan_runs);
     if !off.is_empty() {
         args.push("--disallowedTools".into());
         args.extend(off.into_iter().map(str::to_owned));

@@ -65,7 +65,7 @@ pub(crate) async fn crew(ctx: &Ctx, call: &Call) -> Result<Vec<(String, String)>
 
 /// `runtime.agents`: the harnesses this wisp has (`(id, available)`); none when refused.
 pub(crate) async fn agents(ctx: &Ctx, call: &Call) -> Vec<(String, bool)> {
-    ctx.run::<rt::Agents>(call, rt::AgentsArgs { fresh: None })
+    ctx.run::<rt::Agents>(call, rt::AgentsArgs { fresh: None, ..rt::AgentsArgs::default() })
         .await
         .map(|v| v.into_iter().map(|a| (a.id, a.available)).collect())
         .unwrap_or_default()

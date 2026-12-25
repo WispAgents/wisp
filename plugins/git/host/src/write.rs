@@ -43,7 +43,8 @@ impl Inner {
         if let Some(parent) = Path::new(&req.path).parent() {
             tokio::fs::create_dir_all(parent).await?;
         }
-        let mut a = args(&["worktree", "add", "--quiet"]);
+        // several workers write the files (git uses them from 100 files up): a fifth faster on 2,000 files (ADR-0243)
+        let mut a = args(&["-c", "checkout.workers=4", "worktree", "add", "--quiet"]);
         match &req.start {
             Some(start) => a.extend(args(&["--no-track", "-b", &req.branch, &req.path, start])),
             None => a.extend(args(&[&req.path, &req.branch])),

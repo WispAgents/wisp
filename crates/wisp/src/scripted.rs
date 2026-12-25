@@ -47,7 +47,7 @@ pub async fn unknown_agent(c: &Client, agent: Option<&str>) -> Option<String> {
     let ids = |v: Value, k: &str| -> Vec<String> {
         v.as_array().into_iter().flatten().filter_map(|x| x.get(k).and_then(Value::as_str).map(str::to_owned)).collect()
     };
-    let harnesses = ids(c.cmd("runtime.agents", json!({})).await.ok()?, "id");
+    let harnesses = ids(c.cmd("runtime.agents", json!({ "known": true })).await.ok()?, "id");
     let profiles = ids(c.cmd("runtime.profiles", json!({})).await.unwrap_or(Value::Null), "name");
     if harnesses.iter().chain(&profiles).any(|h| h == name) {
         return None;

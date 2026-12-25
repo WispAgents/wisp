@@ -18,6 +18,7 @@ rest was ours:
 - "Verify your work where it is cheap" had it run Node to check that one word.
 - Each turn waited for nine git processes, one after the other, for its rollback checkpoint. In a new worktree one of them
   hashed every file again: the index is as old as the files, so git can't trust its stat cache (the racy-clean rule).
+- `wisp "…" --agent claude` waited about 0.5 s for the checks of every CLI on the computer before it made the task.
 - Claude Code's own question tool, `AskUserQuestion`, was missing from wisp's runs: without a permission prompt tool it
   isn't offered. Sessions without it wrote each shell command about 0.4 s later, all through the session (65 of 72
   against 28 of 72 with it; 13 of 14 with only that tool taken out again): 1.2 s on a small function with its tests.
@@ -46,6 +47,10 @@ rest was ours:
    as Edits does, so `AskUserQuestion` is offered; its call arrives there and is shown as wisp's question card, one per
    question, and the answers go back to it. Full auto still shows no permission cards: what Claude Code refuses there stays
    refused. A /btw, a look at a run's context and a side discussion don't get it, and `EnterPlanMode` and `ExitPlanMode` are off.
+9. **A launch from the command line waits for no CLI's own checks.** `wisp "…" --agent claude` asks `runtime.agents` with
+   `known`, which answers from what was last seen and detects nothing. It had every CLI asked again (`codex login status`,
+   `grok models`) before the task was made: about 0.5 s, only to check a name.
+10. **A new worktree's files are written by four git workers** (`checkout.workers`): 0.20 s instead of 0.25 s for 2,003 files.
 
 The turn still waits for its checkpoint: an agent that edits first would leave a rollback with its own edits in it.
 

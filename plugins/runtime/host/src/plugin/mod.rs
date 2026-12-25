@@ -152,7 +152,12 @@ impl Plugin for RuntimePlugin {
                 }
                 rt.clock.sleep(SECOND_LOOK_MS).await;
                 for id in missed {
-                    more::detect(&rt, &harness_kind, &wisp_runtime_api::commands::AgentsArgs { fresh: Some(id) }).await;
+                    more::detect(
+                        &rt,
+                        &harness_kind,
+                        &wisp_runtime_api::commands::AgentsArgs { fresh: Some(id), ..wisp_runtime_api::commands::AgentsArgs::default() },
+                    )
+                    .await;
                 }
             }));
             Ok(())
