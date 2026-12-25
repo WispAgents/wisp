@@ -120,8 +120,10 @@ fn routes(s: &mut Setup, calls: &Arc<Calls>) {
         handler: Arc::new(move |_ctx, _call, req| {
             let c = c.clone();
             Box::pin(async move {
+                // the last sentence it played, from a line that was lost: word of it may be lost too
+                let played = req.query("played").and_then(|n| n.parse().ok());
                 let (out, resp) = Response::sse();
-                if c.on_line(req.param("line").unwrap_or_default(), || In::Attach(out)) { Ok(resp) } else { Err(over()) }
+                if c.on_line(req.param("line").unwrap_or_default(), || In::Attach { out, played }) { Ok(resp) } else { Err(over()) }
             })
         }),
     });

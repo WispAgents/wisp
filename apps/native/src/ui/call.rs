@@ -126,6 +126,7 @@ fn job(app: &App, h: &Helper, l: &Look) -> El {
         HelperState::Working => super::at_work(12.0, l),
         HelperState::Needs => super::mark(l.t.ask),
         HelperState::Done => ic(&icons::CHECK, 14.0, l.t.fin),
+        HelperState::Stopped => ic(&icons::X, 14.0, l.t.mut_),
         HelperState::Failed => ic(&icons::X, 14.0, l.t.bad),
     };
     let (says, id) = (
@@ -134,6 +135,7 @@ fn job(app: &App, h: &Helper, l: &Look) -> El {
             HelperState::Working => app.task(&h.id).and_then(super::lines_said).unwrap_or_else(|| "Working".to_owned()),
             HelperState::Needs => "Waits for you".to_owned(),
             HelperState::Done => "Done".to_owned(),
+            HelperState::Stopped => "Stopped".to_owned(),
             HelperState::Failed => "Didn't finish".to_owned(),
         },
         h.id.clone(),

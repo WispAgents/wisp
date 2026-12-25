@@ -81,7 +81,11 @@ pub enum In {
     Played(u32),
     Mute(bool),
     /// a client opens the stream
-    Attach(mpsc::Sender<Vec<u8>>),
+    Attach {
+        out: mpsc::Sender<Vec<u8>>,
+        /// the last sentence the app has played
+        played: Option<u32>,
+    },
     End(String),
 }
 
@@ -375,6 +379,7 @@ fn at(state: HelperState) -> &'static str {
         HelperState::Working => "at work",
         HelperState::Needs => "waits on the user, who answers on their screen",
         HelperState::Done => "done",
+        HelperState::Stopped => "stopped before it finished",
         HelperState::Failed => "failed",
     }
 }
@@ -416,7 +421,7 @@ impl Line {
                 r = &mut prepare => { r?; break }
                 Some(p) = progress.recv() => self.down(&Down::Loading { progress: p }),
                 i = rx.recv() => match i {
-                    Some(In::Attach(out)) => { self.attach(out); self.down(&Down::Loading { progress: 0.0 }); }
+                    Some(In::Attach { out, .. }) => { self.attach(out); self.down(&Down::Loading { progress: 0.0 }); }
                     Some(In::End(why)) => return Err(WireError::unavailable(why)),
                     Some(i) => early.push(i),
                     None => return Err(WireError::unavailable("the call was dropped")),
@@ -531,7 +536,11 @@ impl Line {
                 self.answered(&turn, if let TurnEnd::Failed(why) = &end { Some(why) } else { None });
             }
             In::Ended { session, turn, end } => {
-                let state = if matches!(end, TurnEnd::Failed(_)) { HelperState::Failed } else { HelperState::Done };
+                let state = match end {
+                    TurnEnd::Done => HelperState::Done,
+                    TurnEnd::Stopped => HelperState::Stopped,
+                    TurnEnd::Failed(_) => HelperState::Failed,
+                };
                 if let Some(h) = self.helpers.iter_mut().find(|h| h.id == session) {
                     h.ask = None;
                 }
@@ -581,18 +590,13 @@ impl Line {
                     self.on(Event::News(news));
                 }
             }
-            In::Played(n) => {
-                // the voice's sentences end in order; one forgotten by a hush meanwhile isn't the floor's any more
-                if self.unplayed.front().is_some_and(|u| u.0 == n) {
-                    self.unplayed.pop_front();
-                    // played by the stream before this one, and about to be said again
-                    self.to_say.retain(|s| s.0 != n);
-                    self.on(Event::Played);
-                }
-            }
+            In::Played(n) => self.played(n),
             In::Mute(on) => self.on(Event::Mute(on)),
-            In::Attach(out) => {
+            In::Attach { out, played } => {
                 self.attach(out);
+                if let Some(n) = played {
+                    self.played(n);
+                }
                 self.state = None;
                 self.down(&Down::Ready { rate: SPOKEN_RATE });
                 // what the last stream never said it played wasn't heard: said again, from the sentence it was in
@@ -605,6 +609,14 @@ impl Line {
             }
             In::End(_) => {}
         }
+    }
+
+    fn played(&mut self, n: u32) {
+        for _ in 0..heard_to(&mut self.unplayed, n) {
+            self.on(Event::Played);
+        }
+        // played by the stream before this one, and about to be said again
+        self.to_say.retain(|s| s.0 > n);
     }
 
     fn act(&mut self, acts: Vec<Act>) {
@@ -872,6 +884,13 @@ fn question(ask: &serde_json::Value) -> Option<Question> {
     })
 }
 
+/// How many sentences are over now that `n` is: they play in order, so word of an earlier one was lost. One a hush forgot
+/// meanwhile isn't the floor's any more.
+fn heard_to(unplayed: &mut VecDeque<(u32, String)>, n: u32) -> usize {
+    let over = unplayed.iter().position(|u| u.0 == n).map_or(0, |i| i + 1);
+    unplayed.drain(..over).count()
+}
+
 /// What the call's agent is told of a helper's turn that is over.
 fn outcome(end: &TurnEnd, said: &str) -> String {
     let said = clip(said, REPORT);
@@ -895,7 +914,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn word_of_a_sentence_is_word_of_the_ones_before_it() {
+        let mut left: VecDeque<_> = (3..=5).map(|n| (n, String::new())).collect();
+        assert_eq!(heard_to(&mut left, 4), 2);
+        assert_eq!(heard_to(&mut left, 4), 0, "told twice");
+        assert_eq!(left.iter().map(|u| u.0).collect::<Vec<_>>(), [5]);
+    }
+
+    #[test]
     fn a_stopped_helper_isnt_told_as_done() {
+        assert_ne!(at(HelperState::Stopped), at(HelperState::Done));
         assert_eq!(outcome(&TurnEnd::Done, "Tests pass."), "It's done. Tests pass.");
         assert_eq!(outcome(&TurnEnd::Stopped, ""), "It was stopped before it finished.");
         assert!(!outcome(&TurnEnd::Stopped, "Editing").contains("done"));

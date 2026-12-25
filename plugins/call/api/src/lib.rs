@@ -106,6 +106,8 @@ pub enum HelperState {
     /// it waits on the user (a question, a permission): answered on screen, never by voice
     Needs,
     Done,
+    /// the user stopped it before it finished
+    Stopped,
     Failed,
 }
 

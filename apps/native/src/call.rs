@@ -2,7 +2,7 @@
 //! agent on it only talks; the work is its helpers'. It fills the page, or folds to a line over the box.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 #[cfg(not(target_arch = "wasm32"))]
@@ -208,7 +208,15 @@ impl App {
             speaker: speaker.clone(),
             stop: stop.clone(),
         });
-        let line = Arc::new(Line { n, link: link.clone(), url: OnceLock::new(), ready: OnceLock::new(), stop, speaker: speaker.clone() });
+        let line = Arc::new(Line {
+            n,
+            link: link.clone(),
+            url: OnceLock::new(),
+            ready: OnceLock::new(),
+            stop,
+            speaker: speaker.clone(),
+            played: AtomicU32::new(0),
+        });
         let runs = Runs {
             line: line.clone(),
             mic,
@@ -394,6 +402,8 @@ struct Line {
     ready: OnceLock<()>,
     stop: Arc<AtomicU8>,
     speaker: Speaker,
+    /// the last sentence played: a new line is told, as word of it may have been lost with the old one
+    played: AtomicU32,
 }
 
 impl Line {
@@ -440,7 +450,11 @@ fn samples(b64: &str) -> Vec<f32> {
 
 /// Reads what the call says, and asks again when the line is lost; `lost` is for how long it has been, in ms.
 fn listen(line: Arc<Line>, lost: u64) {
-    let Some(url) = line.url.get().cloned() else { return };
+    let Some(mut url) = line.url.get().cloned() else { return };
+    let played = line.played.load(Relaxed);
+    if played > 0 {
+        url = format!("{url}?played={played}");
+    }
     let (mut parser, mut over, mut began) = (SseParser::new(), false, false);
     net::stream(Ask::get(url).with("accept", "text/event-stream"), net::Stop::default(), move |p| {
         if over || line.over() {
@@ -494,6 +508,8 @@ struct Posts(Arc<Mutex<Waits>>);
 struct Waits {
     line: VecDeque<Up>,
     busy: bool,
+    /// how often word of a sentence was lost in a row
+    lost: u8,
 }
 
 enum Up {
@@ -531,12 +547,27 @@ impl Posts {
             w.busy = true;
             up
         };
+        let said = if let Up::Played(n) = up { Some(n) } else { None };
         let a = match up {
             Up::Sound(b) => Ask::post(format!("{url}/audio"), "application/octet-stream", b),
             Up::Played(n) => Ask::post(format!("{url}/played/{n}"), "application/json", b"{}".to_vec()),
         };
         let me = self.clone();
-        net::ask(a.within(5), move |_| {
+        net::ask(a.within(5), move |got| {
+            // word of the last sentence, lost, would leave the call at "Speaking": told again
+            let lost = {
+                let mut w = me.at();
+                w.lost = if got.is_none() { w.lost.saturating_add(1) } else { 0 };
+                (1..20).contains(&w.lost)
+            };
+            if let (true, Some(n)) = (lost, said) {
+                me.at().line.push_front(Up::Played(n));
+                net::later(500, move || {
+                    me.at().busy = false;
+                    me.next(url);
+                });
+                return;
+            }
             me.at().busy = false;
             me.next(url);
         });
@@ -591,6 +622,7 @@ impl Runs {
             match at {
                 At::Began(n) => self.line.tell(Said::Began(n)),
                 At::Played(n) => {
+                    self.line.played.store(n, Relaxed);
                     if let Some(url) = self.line.url.get() {
                         self.posts.push(url, Up::Played(n));
                     }
