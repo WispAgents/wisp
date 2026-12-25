@@ -70,6 +70,20 @@ fn many_that_wait_take_one_line_and_open_in_place() {
             press(&mut rt);
             let all = lines(&rt);
             assert!(all.len() > 1 && all[0].0 == first, "{size:?} {queued}+{set}: {all:?}");
+            let at = |key: &str| rt.elements().iter().filter(|e| e.key.as_deref() == Some(key)).map(|e| e.rect).collect::<Vec<_>>();
+            let less = at("next-more")[0];
+            assert!(less[1] + less[3] <= all[0].1[1] + 1.0, "the way to fold them is over them: {less:?} {all:?}");
+            if size.0 >= 360.0 {
+                // the sidebar's row says "now" too, of its time
+                let sends = at("now").into_iter().filter(|r| r[1] >= less[1]).count();
+                assert_eq!(sends, queued, "each message can be sent now, the first too");
+            }
+            let list = at("next-rest")[0];
+            let end = list[1] + list[3];
+            if all.iter().any(|(_, r)| r[1] + r[3] > end + 2.0) {
+                let cut = all.iter().any(|(_, r)| r[1] + 8.0 < end && r[1] + r[3] > end + 8.0);
+                assert!(cut, "{size:?} {queued}+{set}: a line is cut, so there's more to scroll to: {list:?} {all:?}");
+            }
             press(&mut rt);
             assert_eq!(lines(&rt).len(), 1, "folded again");
         }
