@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A blog on the site**, starting with [what git worktrees don't isolate](https://trywisp.dev/blog/what-git-worktrees-dont-isolate.html)
+  between coding agents, what `git worktree remove` deletes without asking, what ten worktrees cost, and which prompt wrote a
+  line. Each is an experiment with commands to try.
 - **Side discussions have a place of their own, and the panel takes more tabs** (ADR-0241). The Side tab shows one of a
   task's side discussions, and the line over it picks another or starts one; it's there as long as the task has one, on a
   phone too. Activity has a *Side discussions* part. They were counted as helpers, over the reply box, in Activity and on
@@ -42,12 +45,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   New task and set its title, and can write its page, card or section in plain HTML. Nothing moves while you're in another
   window or asked for less motion. Asking for a change now tells the agent exactly what the app draws, and the check says what
   would be ignored instead of dropping it.
+- **How wisp compares, on the site**: [Conductor alternatives](https://trywisp.dev/guides/conductor-alternatives.html), and wisp
+  next to Orca, Paradev, Paseo, T3 Code, cmux, Multica and Claude Code Projects. Each says where the other is the better pick
+  and links to where its facts come from. Their old addresses had been sending readers to the home page.
 - **⌘1 to ⌘9 open the first nine tasks of the sidebar**, top to bottom, while you type too (Ctrl on Windows and Linux). Hold ⌘
   and each row shows its number where its time was. What's folded away isn't counted. In `wisp tui` it's Alt-1 to Alt-9. ⌘1
   used to open New task, which is ⌘N.
 - **The last things the older app had are in the native one**: *End answers with a report* for one task (its ⋯ menu), your
   recipes in the + menu, an agent's name finds its tasks in Search, `.md` files dropped on a crew member's page join what they
   know, and an agent with no key says it has free models only. `docs/native-parity.md` lists where everything went.
+- **What "agents as code" means** has [a page of its own](https://trywisp.dev/agents-as-code.html), with a working example, how it
+  differs from AGENTS.md, and when it isn't worth it.
 
 ### Changed
 
