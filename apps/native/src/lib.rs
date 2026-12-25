@@ -94,6 +94,7 @@ pub mod theme;
 pub mod toasts;
 pub mod trace;
 pub mod tunnel;
+pub mod turn;
 pub mod ui;
 pub mod uses;
 pub mod vault;
