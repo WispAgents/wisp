@@ -45,7 +45,16 @@ async fn a_tasks_shell_streams_what_it_is_typed() {
     assert_eq!((more["started"].as_bool(), &more["dir"]), (Some(true), &started["dir"]), "{more}");
     api.cmd("terminal.close", json!({ "kind": "shell", "id": two })).await;
     assert!(api.cmd("terminal.get", json!({ "kind": "shell", "id": two })).await.is_null());
-    assert_eq!(api.cmd("terminal.get", json!({ "kind": "shell", "id": id })).await["state"], "running");
+    // it runs from its first output (the prompt), which a busy machine shows a moment later
+    let at = Instant::now();
+    loop {
+        let first = api.cmd("terminal.get", json!({ "kind": "shell", "id": id })).await;
+        if first["state"] == "running" {
+            break;
+        }
+        assert!(at.elapsed() < Duration::from_secs(10), "the first shell never ran: {first}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     // a page watches it
     let mut stream = api.http.get(format!("http://127.0.0.1:{port}/api/sessions/{id}/shell")).send().await.unwrap();
     assert_eq!(stream.headers()["content-type"], "text/event-stream");
