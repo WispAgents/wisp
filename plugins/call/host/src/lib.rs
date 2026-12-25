@@ -248,12 +248,12 @@ mod tests {
     }
 
     #[test]
-    fn the_manifest_is_valid_and_calls_are_off() {
+    fn the_manifest_is_valid_and_calls_are_on() {
         let m = CallPlugin.manifest();
         assert_eq!(m.id, PLUGIN_ID);
         let v: serde_json::Value = serde_json::from_str(include_str!("../wisp-plugin.json")).unwrap_or_default();
         assert_eq!(v["contributes"]["settings"][0]["key"], ENABLED);
-        assert_eq!(v["contributes"]["settings"][0]["default"], false);
+        assert_eq!(v["contributes"]["settings"][0]["default"], true);
         assert_eq!(v["contributes"]["settings"][1]["key"], MODEL);
         let may: Vec<_> = v["permissions"].as_array().into_iter().flatten().filter_map(|p| p.as_str()).collect();
         assert!(may.contains(&"runtime:agents"), "or which harness has the picked model is never known");

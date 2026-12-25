@@ -100,10 +100,11 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         None => {
             let p = if app.pick.project.is_empty() { "No project".to_owned() } else { project };
             let i = if app.place == Place::Here { &icons::PC } else { &icons::CLOUD };
-            Some(
-                at.child(low(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l), l))
-                    .child(low(picker("pick-place", (i, t.mut_), place, true, Pop::Place, l), l)),
-            )
+            // the project keeps its name: the computer's is cut first, and with no room for a word of it, it's its mark
+            let named = line_room(app, None, l) - letters(&p) - 44.0 >= PLACE.min(letters(&place) + 44.0);
+            let place = low(picker("pick-place", (i, t.mut_), place, named, Pop::Place, l), l);
+            let place = if named { place.shrink_by(1000.0) } else { place.shrink_by(0.0) };
+            Some(at.child(low(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l), l)).child(place))
         }
         Some(id) => {
             let to = app.goes_on(id);
@@ -197,6 +198,9 @@ fn line_room(app: &App, id: Option<&str>, l: &Look) -> f32 {
     let taken = if id.is_some() { super::panel::taken(app, page, l) } else { 0.0 };
     (page - taken).min(l.col + 48.0) - 48.0 - 28.0
 }
+
+/// The least a computer's name is worth showing in, its mark and its edges included.
+const PLACE: f32 = 100.0;
 
 /// What the line needs with these names in it: each its mark and its letters, then the plus, the microphone and Send.
 #[allow(clippy::cast_precision_loss)] // a line of words

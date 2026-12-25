@@ -11,8 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   it's free to answer the moment you speak: the work goes to helpers, and it tells you when one finishes or needs you. Talk
   over it and it stops; the work doesn't. It says a sentence or two aloud and leaves the rest on your screen. The call fills
   the page or folds to a line over the box. Your voice and its own are worked out on the computer wisp runs on, by no outside
-  service; the words go to your agent as any message does. Off by default: Settings, *Calls* (the first call downloads about 350 MB). In the app,
-  on phones and in the browser; not in `wisp tui` yet (ADR-0242).
+  service; the words go to your agent as any message does. The first call downloads about 350 MB.
+  Settings, *Calls* turns it off. In the app, on phones and in the browser; not in `wisp tui` yet (ADR-0242, ADR-0245).
 - **An empty New task says what else you can do.** With no task on the page, three tips lead to where it's done: set up your
   agents (it says which are ready), change wisp itself, and connect your computers. Hide puts them away for good, and the one
   about computers goes once you have one. The same in the app, on phones and in the browser; `wisp tui` lists the keys to begin
@@ -48,8 +48,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Settle and For later are under a finished answer on a phone too.** They stood there by name on a computer only; on a phone
+  they were two marks without a name in the top bar. In the phone apps and in a phone's browser. While a task works, they stay
+  in the top bar.
 - **A page or small app running in an answer stays on screen as you scroll up the chat** (Mac and browser). It went blank
   whenever the chat wasn't at its end.
+- **New task on a phone shows your project's name again.** Away from your computer, the computer beside it went by its whole wisp
+  Grid address and squeezed the project to "No pr…". It now goes by its own name ("Ada's Studio"), in the app, on phones and in
+  the browser. When the line is short, the computer's name is cut first, down to its icon.
 
 ## [1.0.0-alpha.48] - 2026-12-25
 
