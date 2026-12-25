@@ -144,7 +144,7 @@ fn job(app: &App, h: &Helper, l: &Look) -> El {
     }
     let r = row().key(format!("job-{id}")).role("button").label(format!("{name}, {says}. Open it")).focusable(true).w_full();
     r.h(l.tall(32.0))
-        .gap(10.0)
+        .gap(8.0)
         .center_y()
         .child(el().w(16.0).shrink_by(0.0).child(mark))
         .child(text(name).font(theme::row_b()).color(l.t.ink).nowrap().shrink_by(0.0).max_w(260.0).truncate())
@@ -222,7 +222,7 @@ pub fn view(app: &App, c: &Call, l: &Look) -> El {
         .w_full()
         .justify_center()
         .center_y()
-        .gap(14.0)
+        .gap(16.0)
         .pt(8.0)
         .pb(if short { 12.0 } else { 32.0 } + if l.phone { l.bottom } else { 0.0 })
         .child(stands(c, l))
