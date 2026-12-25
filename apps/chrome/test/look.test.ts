@@ -28,8 +28,10 @@ describe('the app’s look', () => {
     }
   });
 
-  it('holds still: nothing in it turns (ADR-0236)', () => {
-    expect(TOKENS + CONTROLS + PAGES).not.toMatch(/@keyframes|animation:/);
+  it('turns over what’s at work, and nothing else (ADR-0240)', () => {
+    const all = TOKENS + CONTROLS + PAGES;
+    expect(all.match(/@keyframes [\w-]+/g)).toEqual(['@keyframes half-turn']);
+    expect(all.match(/animation: [\w-]+/g)).toEqual(['animation: half-turn', 'animation: none']);
   });
 
   it('has its icons, and its agents’ marks', () => {

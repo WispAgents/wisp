@@ -1280,6 +1280,7 @@ impl App {
             self.look_outage();
             self.first_project();
             self.tell_app();
+            self.open_forks();
             if self.loaded {
                 self.back_on();
             }

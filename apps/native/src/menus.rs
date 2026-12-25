@@ -301,7 +301,7 @@ impl App {
             "unread" => self.mark(id, "unread", "runtime.markRead"),
             "recipe" => self.keep_prompt(id),
             "again" => self.on(id).cmd("runtime.spec", json!({ "id": id }), For::Again(id.to_owned())),
-            "fork" => self.on(id).cmd("runtime.fork", json!({ "id": id }), self.created()),
+            "fork" => self.fork(id, None),
             "activity" => {
                 self.go(Page::Task(id.to_owned()));
                 self.panel.activity = false;
@@ -566,7 +566,7 @@ impl App {
                     }
                 }
                 Some("restore") => s.ask = Some(Ask::Restore(id, turn)),
-                Some("fork") => s.on(&id).cmd("runtime.fork", json!({ "id": id, "turnId": turn }), s.created()),
+                Some("fork") => s.fork(&id, Some(&turn)),
                 _ => {}
             }
         });

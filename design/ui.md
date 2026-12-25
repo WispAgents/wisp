@@ -106,9 +106,9 @@ component split across files on purpose goes on its list with why.
   animations). See [ux.md](ux.md#stable-layouts).
 - `prefers-reduced-motion` is handled page-wide in `responsive.css`; a looping animation of your own
   (spinners, shimmer) also needs a reduced-motion rule if it's more than a small spinner.
-- **Nothing turns** (ADR-0236, owner 2026-12-24). At work is a still circle, half full (`AtWork`, `Orb`), where another state
-  has its sign. Words that say it have no mark. A pressed button keeps its words, dimmed (`loading`). One thing moves in a
-  view: the light on the live line. Don't add a ring, a pulsing dot or a spinning icon. Skeletons stay, and so does the
+- **One mark for work** (ADR-0240, owner 2026-12-25). At work is a circle, half full (`AtWork`, `Orb`), where another state
+  has its sign. It turns over every 2.4 s and rests in between, every one in sight together. Words that say it have no mark. A pressed button keeps its words, dimmed (`loading`). The
+  live line has a light of its own (ADR-0236). Don't add a ring, a pulsing dot or a spinning icon. Skeletons stay, and so does the
   sandbox's `BuildBox` (and `BuildBoxMark`), which has its own design.
 
 ## Dark mode

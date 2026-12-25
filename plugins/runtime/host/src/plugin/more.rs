@@ -148,9 +148,25 @@ fn fork(s: &mut Setup, slot: &Slot) {
         let slot = sl.clone();
         async move {
             let r = rt(&slot)?;
+            let mut a = a;
             let (id, latest) = (a.id.clone(), a.turn_id.is_none());
-            let out = r.fork(a).await.map_err(WireError::from)?;
-            own_folder(&ctx, &r, id.as_str(), out.id.as_str()).await;
+            let new = a.new_id.get_or_insert_with(wisp_runtime_api::SessionId::new).clone();
+            // being made until its folder is there: a message sent to it meanwhile waits for it, and a Stop holds it
+            let making = r.creating.begin(new.as_str());
+            // sent again: the fork is there, or on its way
+            if r.get(new.as_str()).await.is_ok() || making.is_none() {
+                drop(making);
+                r.creating.until_saved(new.as_str()).await;
+                return r.fork(a).await.map_err(WireError::from);
+            }
+            let mut out = r.fork(a).await.map_err(WireError::from)?;
+            let wt = own_folder(&ctx, &r, id.as_str(), out.id.as_str()).await;
+            // it moves into its folder, and goes on with the message its task was at work on
+            match r.worktree_ready(out.id.as_str(), wt, None).await {
+                Ok(turn) => out.turn_id = turn,
+                Err(err) => tracing::warn!(error = %err, task = out.id.as_str(), "runtime: a fork's folder not saved, or its message not gone on with"),
+            }
+            drop(making);
             let agent = r.get(id.as_str()).await.map(|x| x.agent).unwrap_or_default();
             track(&ctx, "fork_task", serde_json::json!({ "agent": agent, "switched": false, "latest": latest })).await;
             Ok(out)
@@ -209,10 +225,10 @@ fn pack(s: &mut Setup, slot: &Slot) {
 /// A fork works in a worktree and branch of its own, holding a copy of its parent's folder as it is (audit A orch #4,
 /// tasks #2: it ran in its parent's worktree, so both edited one folder). Its harness conversation is copied there too,
 /// so the fork's first turn resumes it. Outside a repo (or if git fails) it keeps its parent's folder, as before.
-async fn own_folder(ctx: &wisp_kernel::Ctx, r: &Arc<crate::runtime::Runtime>, parent: &str, fork: &str) {
-    let (Ok(src), Ok(made)) = (r.get(parent).await, r.get(fork).await) else { return };
+async fn own_folder(ctx: &wisp_kernel::Ctx, r: &Arc<crate::runtime::Runtime>, parent: &str, fork: &str) -> Option<serde_json::Value> {
+    let (Ok(src), Ok(made)) = (r.get(parent).await, r.get(fork).await) else { return None };
     if src.cwd.is_empty() {
-        return;
+        return None;
     }
     // made from the project's own checkout (its base, its folder for worktrees), the parent's folder copied in
     let parent_tree =
@@ -244,10 +260,10 @@ async fn own_folder(ctx: &wisp_kernel::Ctx, r: &Arc<crate::runtime::Runtime>, pa
     // on runtime's own grant, as a new task's (create.rs `in_worktree`): an agent's set has no worktrees:create
     let wt = match ctx.run::<wisp_worktrees_api::Create>(&ctx.root_call(), wa).await {
         Ok(Some(w)) => w,
-        Ok(None) => return,
+        Ok(None) => return None,
         Err(err) => {
             tracing::warn!(error = %err.message, task = fork, "runtime: a fork's worktree (it runs in its parent's folder)");
-            return;
+            return None;
         }
     };
     if let Some(resume) = made.resume_id.as_deref() {
@@ -257,9 +273,7 @@ async fn own_folder(ctx: &wisp_kernel::Ctx, r: &Arc<crate::runtime::Runtime>, pa
             }
         }
     }
-    if let Err(err) = r.worktree_ready(fork, serde_json::to_value(&wt).ok(), None).await {
-        tracing::warn!(error = %err, task = fork, "runtime: a fork's worktree not saved");
-    }
+    serde_json::to_value(&wt).ok()
 }
 
 /// `runtime.setup.ask` and `runtime.answer` (ADR-0113): a setup card is answered by the user, never an agent, and its
