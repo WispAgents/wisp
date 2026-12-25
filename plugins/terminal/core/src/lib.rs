@@ -2,6 +2,7 @@
 //! environment and lookups come in as values). The host wires it to proc, the kernel and HTTP.
 //!
 //! - `flow`: the terminal state machine (plan §4.6.3)
+//! - `more`: a task's second shell or preview, by id
 //! - `order`: numbered input, delivered in order with a gap skip
 //! - `replay`: the 1 MB replay a late page sees, and UTF-8 decoding of the output stream
 //! - `sse`: the event-stream frames, as v1 wrote them
@@ -16,6 +17,7 @@ pub mod env;
 pub mod error;
 pub mod flow;
 pub mod folder;
+pub mod more;
 pub mod order;
 pub mod pick;
 pub mod plan;

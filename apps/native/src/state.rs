@@ -296,6 +296,11 @@ pub struct App {
     /// the ones that went, still marked where they were made
     pub marked: BTreeMap<String, Vec<crate::pins::Pin>>,
     pub devices: crate::devices::Devices,
+    /// each task's further shells and previews, and the previews that aren't looked at now, their pages as they were
+    pub more: BTreeMap<String, Vec<crate::more::More>>,
+    pub pages: Vec<(crate::preview::Preview, Option<crate::web::Web>)>,
+    /// each task's side discussions, the last one first; they aren't its helpers (ADR-0241)
+    pub sides: BTreeMap<String, Vec<String>>,
     /// each task's helpers, by their lead's id
     pub kids: BTreeMap<String, Vec<String>>,
     /// the tasks open before this one, latest last: going back to one shows it at once, then its news
@@ -678,6 +683,7 @@ impl App {
         (self.panel.look.sided, self.panel.look.quiet) = (looks(2), looks(3));
         // in a browser the address says where to be
         self.back_to = kept.get("open").and_then(Value::as_str).filter(|_| cfg!(not(target_arch = "wasm32"))).map(str::to_owned);
+        self.take_more(kept.get("more").unwrap_or(&Value::Null));
         self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(kept, "cleans").clone_into(&mut self.cleans);
         self.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
@@ -781,6 +787,9 @@ impl App {
             pins: BTreeMap::new(),
             marked: BTreeMap::new(),
             devices: crate::devices::Devices::default(),
+            more: BTreeMap::new(),
+            pages: Vec::new(),
+            sides: BTreeMap::new(),
             kids: BTreeMap::new(),
             agents: Vec::new(),
             back_to: None,
@@ -1194,6 +1203,7 @@ impl App {
             self.read("update", "update.view", json!({}));
             self.link.cmd("crew.list", json!({}), For::Crew);
             self.link.cmd("machines.list", json!({}), For::Machines);
+            self.pages_back();
         }
         if c == Conn::Live {
             self.pocket.since = None;
@@ -1280,6 +1290,7 @@ impl App {
             self.look_outage();
             self.first_project();
             self.tell_app();
+            self.open_forks();
             if self.loaded {
                 self.back_on();
             }
@@ -1499,10 +1510,6 @@ impl App {
             }
             (For::Read(key), r) => self.read_came(&key, r),
             (For::Did { cmd, said, again }, r) => self.did(&cmd, said, &again, r),
-            (For::Side, Ok(v)) => {
-                let id = v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")).to_owned();
-                self.open_beside(&id);
-            }
             (For::Sent(n, id, text), Ok(v)) => self.went(n, &id, &text, &v),
             (For::Sent(n, id, text), Err(e)) => {
                 if self.past.sent.iter().any(|x| x.n == n) {
@@ -1529,7 +1536,7 @@ impl App {
                 self.arrange();
                 self.say(if e == crate::link::GONE { format!("“{name}” is as it was: can't reach {}", self.home_said()) } else { e });
             }
-            (For::Side | For::Other, Err(e)) => self.refused(e),
+            (For::Other, Err(e)) => self.refused(e),
             (why, r) => self.page_came(why, r),
         }
     }
@@ -1768,13 +1775,19 @@ impl App {
             }
         }
         self.kids.clear();
+        self.sides.clear();
         for (id, t) in &self.tasks.rows {
-            if !s(t, "parentId").is_empty() {
+            if wisp_view::model::is_side(t) {
+                self.sides.entry(s(t, "parentId").to_owned()).or_default().push(id.clone());
+            } else if !s(t, "parentId").is_empty() {
                 self.kids.entry(s(t, "parentId").to_owned()).or_default().push(id.clone());
             }
         }
         for ids in self.kids.values_mut() {
             ids.sort_by_key(|id| self.tasks.rows.get(id).map_or(0, wisp_view::model::created));
+        }
+        for ids in self.sides.values_mut() {
+            ids.sort_by_key(|id| std::cmp::Reverse(self.tasks.rows.get(id).map_or(0, wisp_view::model::created)));
         }
     }
 

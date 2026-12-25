@@ -99,6 +99,12 @@ impl Registry {
         }
     }
 
+    /// Task `id`'s shells and previews past the first of each, by their own ids.
+    pub fn more_of(&self, id: &str) -> std::collections::BTreeSet<String> {
+        let shells: Vec<String> = lock(&self.map).keys().map(|k| k.1.clone()).collect();
+        shells.into_iter().chain(self.previews.ids()).filter(|k| k != id && wisp_terminal_core::more::task(k) == id).collect()
+    }
+
     /// The port task `id`'s app was last given (`PORT`), if it was started since wisp started.
     pub fn app_port(&self, id: &str) -> Option<u16> {
         given(&self.apps, id)

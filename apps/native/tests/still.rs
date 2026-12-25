@@ -1,4 +1,5 @@
-//! A screen on which nothing moves asks for no frames: a phone's battery pays for each.
+//! A screen on which nothing moves asks for no frames: a phone's battery pays for each. The half turn of what's at work
+//! asks for its own, only while it turns (`turn.rs`).
 
 use rune::{Env, Runtime};
 use serde_json::{Value, json};
@@ -41,4 +42,22 @@ fn a_still_screen_asks_for_no_frames() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn marks_turn_only_with_one_in_sight_and_never_with_less_motion() {
+    let turns = |state: &str, less: bool| {
+        let mut rt = Runtime::new(App::with(Link::offline()), ui::view, (1280.0, 820.0), Env::new(false, 2.0));
+        rt.set_system_reduced_motion(less);
+        rt.frame(0.02);
+        let list = vec![task("o", state)];
+        rt.update(move |s, _| {
+            s.hear(vec![News::Snapshot("list".to_owned(), list)]);
+        });
+        rt.window_focus(true);
+        rt.frame(0.02);
+        rt.frame(0.02);
+        wisp_native::turn::turning()
+    };
+    assert_eq!([turns("running", false), turns("review", false), turns("running", true)], [true, false, false]);
 }

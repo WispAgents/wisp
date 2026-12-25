@@ -92,6 +92,8 @@ pub struct Past {
     pub passed: BTreeMap<String, String>,
     /// the project made ready while you write
     pub warm: crate::reach::Warm,
+    /// the forks being made, and the page each was asked for on
+    pub forks: Vec<(String, crate::state::Page)>,
     /// how a long list on a page is shown, by the page
     pub views: BTreeMap<&'static str, String>,
 }

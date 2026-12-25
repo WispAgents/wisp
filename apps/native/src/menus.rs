@@ -123,6 +123,7 @@ impl App {
             .item(item("shell", "Shell"))
             .item(keyed("preview", "Preview", &self.key_of(crate::keys::Do::Preview)))
             .item(item("notes", "Notes"))
+            .item(item("sides", "Side discussions"))
     }
 
     /// The buttons plugins put on a task, where its header has no room for them.
@@ -301,7 +302,7 @@ impl App {
             "unread" => self.mark(id, "unread", "runtime.markRead"),
             "recipe" => self.keep_prompt(id),
             "again" => self.on(id).cmd("runtime.spec", json!({ "id": id }), For::Again(id.to_owned())),
-            "fork" => self.on(id).cmd("runtime.fork", json!({ "id": id }), self.created()),
+            "fork" => self.fork(id, None),
             "activity" => {
                 self.go(Page::Task(id.to_owned()));
                 self.panel.activity = false;
@@ -318,6 +319,10 @@ impl App {
                 if what == "shell" {
                     tx.focus("screen", false);
                 }
+            }
+            "sides" => {
+                self.go(Page::Task(id.to_owned()));
+                self.open_sides();
             }
             "mention" => self.mention(id, tx),
             "copy-title" => self.copied(copy("title"), "the title", tx),
@@ -566,7 +571,7 @@ impl App {
                     }
                 }
                 Some("restore") => s.ask = Some(Ask::Restore(id, turn)),
-                Some("fork") => s.on(&id).cmd("runtime.fork", json!({ "id": id, "turnId": turn }), s.created()),
+                Some("fork") => s.fork(&id, Some(&turn)),
                 _ => {}
             }
         });

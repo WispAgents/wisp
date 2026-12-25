@@ -500,7 +500,7 @@ impl Runtime {
                 Effect::Context(_) | Effect::Billing(_) | Effect::None => {}
             }
             if let Some(id) = d.head.resume_id.clone() {
-                self.resumable(&d.sid);
+                self.resumable(&d.sid, &id);
                 if !d.finished && d.kept.as_ref() != Some(&id) {
                     d.kept = Some(id.clone());
                     let (rt, sid, tid) = (self.clone(), d.sid.clone(), d.tid.clone());
@@ -622,9 +622,12 @@ impl Runtime {
         }
     }
 
-    fn resumable(&self, sid: &str) {
+    fn resumable(&self, sid: &str, id: &str) {
         if let Some(l) = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get_mut(sid) {
             l.resumable = true;
+            if l.talk.as_deref() != Some(id) {
+                l.talk = Some(id.to_owned());
+            }
             if !l.stopping
                 && !l.interrupting
                 && !l.finished
