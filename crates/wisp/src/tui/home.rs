@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use super::app::App;
 use super::draw::{ago, band, card, cut, g, split, wrap};
-use super::model::{Ask, Section, s, updated};
+use super::model::{Ask, Section, is_side, s, updated};
 use super::sections::{later, truthy};
 
 /// How many of the finished ones Home shows: the newest, the rest are in the sidebar.
@@ -254,7 +254,7 @@ fn lines(app: &App, w: usize) -> Vec<(Line<'static>, Option<String>)> {
     }
     // counted once: a list of thousands isn't gone through for every working task
     let mut helpers: BTreeMap<&str, usize> = BTreeMap::new();
-    for t in app.tasks.rows.values().filter(|t| matches!(s(t, "state"), "running" | "starting" | "queued")) {
+    for t in app.tasks.rows.values().filter(|t| !is_side(t) && matches!(s(t, "state"), "running" | "starting" | "queued")) {
         *helpers.entry(s(t, "parentId")).or_default() += 1;
     }
     let part = |title: &str, ids: &[String], say: &dyn Fn(&str, &Value) -> String, out: &mut Vec<_>| {

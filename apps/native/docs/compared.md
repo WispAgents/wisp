@@ -12,7 +12,7 @@ on a scratch wisp with fake agents, unless *Not tried* below says otherwise.
 - **Answers:** every block, videos played in their place, small apps, steps down to a command's output, search in a task, comments on any words.
 - **Beside a task:** Review (changes, pull requests, checks, comments, findings, edit, stage, commit, ship, merge),
   Changes one above the other or side by side, with or without changes in spaces, and pictures before beside now;
-  Preview (pointing, sizes, phones, its own window), Shell, Notes, Watch, side discussions, your own apps.
+  Preview (pointing, sizes, phones, its own window), Shell, Notes, Watch, side discussions, your own apps; more shells, previews and side discussions from the +.
 - **The editor:** completion, problems, go to where it's declared, uses, rename, what a name is, and find or replace across
   files. Tried with a real TypeScript server; not yet with a Rust one.
 - **Crew:** list, map, record, a member's own page, files, notebook, face, triggers, share, adopt.

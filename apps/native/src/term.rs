@@ -76,6 +76,8 @@ const BUSY: &str = "Something is open in the shell. Close it first.";
 pub struct Term {
     pub kind: Kind,
     pub task: String,
+    /// which of its task's shells, after the first (ADR-0240)
+    pub nth: u32,
     pub key: u64,
     screen: Parser<Asked>,
     stop: Stop,
@@ -117,6 +119,7 @@ impl Term {
         Self {
             kind,
             task: task.to_owned(),
+            nth: 0,
             key: KEYS.fetch_add(1, Ordering::Relaxed),
             screen: Parser::new_with_callbacks(some(rows), some(cols), BACK, Asked::default()),
             stop: Stop::default(),
@@ -128,6 +131,12 @@ impl Term {
             sent: 0,
             wheel: 0.0,
         }
+    }
+
+    /// What the wisp calls it.
+    #[must_use]
+    pub fn at(&self) -> String {
+        crate::more::id_of(&self.task, self.nth)
     }
 
     #[must_use]
@@ -283,7 +292,9 @@ impl App {
         let Page::Task(id) = &self.page else { return };
         let cli = self.task(id).is_some_and(in_terminal);
         let over = cli && self.task(id).is_some_and(|t| s(t, "state") == "done");
-        if over || !cli && self.panel.tab != Some(Tab::Shell) || self.shell.as_ref().is_some_and(|t| t.task == *id) {
+        if over || !cli && self.panel.tab != Some(Tab::Shell) 
+            || self.shell.as_ref().is_some_and(|t| t.task == *id && (cli || t.nth == self.panel.nth))
+        {
             return;
         }
         let id = id.clone();
@@ -304,8 +315,9 @@ impl App {
     pub fn start_shell(&mut self, id: &str, restart: bool) {
         let Some(r) = self.room.filter(Room::known) else { return };
         let size = fits(r.at[2], r.at[3], r.cell);
-        let t = Term::new(Kind::Shell, id, size);
-        let mut a = json!({ "id": id, "cols": size.0, "rows": size.1 });
+        let mut t = Term::new(Kind::Shell, id, size);
+        t.nth = self.nth(Tab::Shell);
+        let mut a = json!({ "id": t.at(), "cols": size.0, "rows": size.1 });
         if restart {
             a["restart"] = json!(true);
         }
@@ -320,11 +332,11 @@ impl App {
             if t.screen().alternate_screen() {
                 return self.say(BUSY.to_owned());
             }
-            let key = t.key;
+            let (key, nth) = (t.key, t.nth);
             // asked for again while it still runs there: that's what you want to see, not its command typed into it
             let now = last_line(&t.screen().contents());
             let runs = self.ran_here.get(&id).is_some_and(|(c, prompt)| c == cmd && *prompt != now);
-            self.show(Some(Tab::Shell));
+            self.show_nth(Tab::Shell, nth);
             if runs {
                 return;
             }
@@ -341,7 +353,7 @@ impl App {
 
     pub fn end_shell(&mut self) {
         if let Some(t) = &self.shell {
-            self.on(&t.task).cmd("terminal.close", json!({ "kind": "shell", "id": t.task }), For::Other);
+            self.on(&t.task).cmd("terminal.close", json!({ "kind": "shell", "id": t.at() }), For::Other);
         }
     }
 
@@ -358,7 +370,7 @@ impl App {
                 // one opened a moment ago still asks what it's in; one that was open asked then
                 let new = v.get("startedAt").and_then(Value::as_i64).is_some_and(|at| crate::state::now_ms() - at < 5_000);
                 t.old = v.get("started").and_then(Value::as_bool) != Some(true) && !(t.kind == Kind::Cli && new);
-                let (task, at, stop) = (t.task.clone(), t.kind.stream(&t.task), t.stop.clone());
+                let (task, at, stop) = (t.task.clone(), t.kind.stream(&t.at()), t.stop.clone());
                 self.on(&task).follow(at, key, stop);
                 // its room may have changed while it started
                 self.tell_size();
@@ -403,7 +415,7 @@ impl App {
     pub fn type_in(&mut self, key: u64, data: &str) {
         let Some(t) = self.by_key(key).filter(|t| !data.is_empty() && !t.ended) else { return };
         t.screen.screen_mut().set_scrollback(0);
-        let a = json!({ "kind": t.kind.id(), "id": t.task, "data": data, "seq": t.sent, "from": format!("native-{}-{key}", crate::sys::pid()) });
+        let a = json!({ "kind": t.kind.id(), "id": t.at(), "data": data, "seq": t.sent, "from": format!("native-{}-{key}", crate::sys::pid()) });
         t.sent += 1;
         let id = t.task.clone();
         self.on(&id).cmd("terminal.input", a, For::Quiet);
@@ -434,7 +446,7 @@ impl App {
     fn tell_size(&self) {
         let Some(t) = self.shell.as_ref().filter(|t| t.started) else { return };
         let (cols, rows) = t.size();
-        self.on(&t.task).cmd("terminal.input", json!({ "kind": t.kind.id(), "id": t.task, "cols": cols, "rows": rows }), For::Quiet);
+        self.on(&t.task).cmd("terminal.input", json!({ "kind": t.kind.id(), "id": t.at(), "cols": cols, "rows": rows }), For::Quiet);
     }
 }
 

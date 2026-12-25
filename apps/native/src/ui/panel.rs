@@ -44,12 +44,30 @@ pub fn width(app: &App, room: f32) -> f32 {
     app.panel.w.unwrap_or((room * 0.48).min(760.0)).clamp(LEAST, most)
 }
 
-/// Something the panel shows: its key, its name, and for an app which one.
-type Place = (String, String, Tab, String);
+/// Something the panel shows.
+#[derive(Debug, Clone)]
+pub struct Place {
+    pub key: String,
+    pub name: String,
+    pub tab: Tab,
+    /// which shell or preview, after the first
+    pub nth: u32,
+    /// which app
+    pub app: String,
+    /// something in it is new
+    news: bool,
+}
 
 /// All it shows for this task, in order: what it always has, then the apps kept beside every task.
 fn places(app: &App, id: &str, l: &Look) -> Vec<Place> {
-    let one = |k: &str, n: &str, t: Tab| (format!("tab-{k}"), n.to_owned(), t, String::new());
+    let one = |k: &str, n: &str, tab: Tab| Place {
+        key: format!("tab-{k}"),
+        name: n.to_owned(),
+        tab,
+        nth: 0,
+        app: String::new(),
+        news: tab == Tab::Side && app.panel.tab != Some(Tab::Side) && app.side_news(id),
+    };
     let mut v = vec![one("review", "Review", Tab::Review)];
     if !l.phone {
         v.push(one("preview", "Preview", Tab::Preview));
@@ -68,14 +86,18 @@ fn places(app: &App, id: &str, l: &Look) -> Vec<Place> {
     if app.watched().is_some() && !l.phone {
         v.push(one("watch", "Watch", Tab::Watch));
     }
-    if app.beside.is_some() {
+    if app.beside.is_some() || app.panel.tab == Some(Tab::Side) || !app.sides_of(id).is_empty() {
         v.push(one("side", "Side", Tab::Side));
     }
+    v.extend(app.more_tabs(id).iter().map(|m| {
+        let name = crate::more::name(m.tab, m.nth);
+        Place { nth: m.nth, ..one(&name.to_lowercase().replace(' ', "-"), &name, m.tab) }
+    }));
     if !l.phone {
         v.extend(
             app.pinned("task")
                 .iter()
-                .map(|it| (format!("tab-app-{}", s(it, "id")), s(it, "title").to_owned(), Tab::App, s(it, "id").to_owned())),
+                .map(|it| Place { app: s(it, "id").to_owned(), ..one(&format!("app-{}", s(it, "id")), s(it, "title"), Tab::App) }),
         );
     }
     v
@@ -103,27 +125,74 @@ fn fits(wide: &[f32], on: usize, room: f32, more: f32) -> Vec<usize> {
 }
 
 fn place(p: Place, on: bool, l: &Look) -> El {
-    text(p.1.clone())
-        .key(p.0.clone())
+    let (tab, nth, key) = (p.tab, p.nth, p.key.clone());
+    let news = p.news.then(|| el().size(6.0, 6.0).radius(3.0).shrink_by(0.0).fill(l.t.fin));
+    let label = if p.news { format!("{}, something new", p.name) } else { p.name.clone() };
+    let name = text(p.name.clone())
+        .font(if on { theme::row_b() } else { theme::row() })
+        .color(if on { l.t.ink } else { l.t.mut_ })
+        .truncate()
+        .max_w(140.0);
+    let t = row()
+        .key(key)
         .role("tab")
+        .label(label)
         .checked(on)
         .focusable(true)
         .min_w(l.tall(0.0))
         .py(if l.finger { 12.0 } else { 8.0 })
-        .font(if on { theme::row_b() } else { theme::row() })
-        .color(if on { l.t.ink } else { l.t.mut_ })
-        .truncate()
-        .max_w(140.0)
-        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.show_place(p.2, &p.3, tx))
+        .gap(6.0)
+        .center_y()
+        .child(name)
+        .children(news)
+        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.show_place(&p, tx));
+    if !on || nth == 0 {
+        return t;
+    }
+    // one you added goes by its own ×, while it's open
+    let says = format!("Close {}", crate::more::name(tab, nth));
+    let x = icon_button("tab-close", &icons::X, &says, l).size(l.tall(CLOSE), l.tall(CLOSE)).help(says.clone());
+    row().gap(2.0).center_y().child(t).child(x.on_press(move |s: &mut App| s.close_more(tab, nth)))
+}
+
+/// The × of a tab you added.
+const CLOSE: f32 = 24.0;
+
+/// What the + adds.
+fn add_menu(app: &App, tx: &mut rune::Tx) {
+    let own = app.task(app.draft_key()).is_some_and(crate::term::in_terminal);
+    let mut m = rune::PopupMenu::new().item(rune::PopupItem::new("side", "Side discussion"));
+    if !own {
+        m = m.item(rune::PopupItem::new("shell", "Shell"));
+    }
+    if crate::web::CAN {
+        m = m.item(rune::PopupItem::new("preview", "Preview"));
+    }
+    tx.popup_menu(m, "tab-add", |s: &mut App, picked, tx| match picked {
+        Some("side") => s.new_side(tx),
+        Some("shell") => {
+            s.open_more(Tab::Shell);
+            tx.focus_when_shown("screen", false);
+        }
+        Some("preview") => s.open_more(Tab::Preview),
+        _ => {}
+    });
 }
 
 /// The tabs there's room for, and a list of the others.
 fn tabs(app: &App, id: &str, tab: Tab, room: f32, l: &Look) -> Vec<El> {
     let all = places(app, id, l);
-    let on = all.iter().position(|p| p.2 == tab && (tab != Tab::App || p.3 == app.panel.app));
+    let on = all.iter().position(|p| p.tab == tab && p.nth == app.panel.nth && (tab != Tab::App || p.app == app.panel.app));
     // about eight a letter, and the gap
     #[allow(clippy::cast_precision_loss)] // a handful of letters
-    let wide: Vec<f32> = all.iter().map(|p| (p.1.chars().count() as f32 * 8.0).min(140.0) + gap(l)).collect();
+    let wide: Vec<f32> = all
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let extra = if p.nth > 0 && Some(i) == on { l.tall(CLOSE) + 2.0 } else { 0.0 } + if p.news { 12.0 } else { 0.0 };
+            (p.name.chars().count() as f32 * 8.0).min(140.0) + extra + gap(l)
+        })
+        .collect();
     let shown = fits(&wide, on.unwrap_or(usize::MAX), room, l.tall(32.0) + gap(l));
     let rest: Vec<Place> = all.iter().enumerate().filter(|(i, _)| !shown.contains(i)).map(|x| x.1.clone()).collect();
     let mut v: Vec<El> = all.into_iter().enumerate().filter(|(i, _)| shown.contains(i)).map(|(i, p)| place(p, Some(i) == on, l)).collect();
@@ -181,7 +250,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
         .center_y();
     let least = if l.finger { 44.0 } else { 36.0 };
     // the way out, a file to open, the whole page; an app that waits for your word has a button for it
-    let mut kept = least;
+    let mut kept = least * 2.0 + gap(l);
     if tab == Tab::Review {
         kept += least;
     }
@@ -192,13 +261,19 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
         kept += 90.0;
     }
     let has = w - edge - 12.0 - if l.phone { 0.0 } else { l.trail } - kept - gap(l);
-    bar = bar.children(tabs(app, id, tab, has, l)).child(el().grow(1.0)).child(tools(app, tab, room, l));
+    bar = bar.children(tabs(app, id, tab, has, l))
+        .child(
+            icon_button("tab-add", &icons::PLUS, "Add a tab", l)
+                .help("Add a side discussion, a shell or a preview")
+                .on_press(|s: &mut App, tx: &mut rune::Tx| add_menu(s, tx)),
+        )
+        .child(el().grow(1.0)).child(tools(app, tab, room, l));
     let body = match tab {
         Tab::Review if app.panel.file.is_some() => app.panel.file.as_ref().map_or_else(el, |f| super::file::view(app, f, l)),
         Tab::Review => super::review::view(app, id, l),
         Tab::Preview => super::preview::view(app, l),
         Tab::Shell => super::shell::view(app, id, l),
-        Tab::Side => super::task::beside(app, l),
+        Tab::Side => super::talks::view(app, id, l),
         Tab::Notes => super::notes::view(app, id, l),
         Tab::Uses => super::uses::view(app, id, l),
         Tab::Watch => super::watch::view(app, l),

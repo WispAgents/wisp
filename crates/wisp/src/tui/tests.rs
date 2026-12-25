@@ -1696,6 +1696,8 @@ fn home() -> App {
     add("q3", "Rate limit /login", "review", "/w/api", 12, json!({ "pr": { "number": 213, "state": "OPEN", "checks": { "pass": 9 } } }));
     add("w1", "Bump the Android app to SDK 36", "running", "/w/mobile", 4, json!({ "live": "Building the debug app", "created_at": 9 }));
     add("w1a", "a helper", "running", "/w/mobile", 1, json!({ "parentId": "w1" }));
+    // you talk about it on the side: that's nobody helping (ADR-0240)
+    add("w1b", "a side", "running", "/w/mobile", 1, json!({ "parentId": "w1", "sideOf": { "id": "w1", "title": "Bump" } }));
     add(
         "c1",
         "Ship the parser",

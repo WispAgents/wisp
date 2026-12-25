@@ -337,9 +337,10 @@ pub fn view(app: &App, id: &str, w: f32, l: &Look) -> El {
     let help: Vec<El> = help.into_iter().chain(few(app, "helpers", work::helper_rows(app, id, l), l)).collect();
     let parts = [
         place(app, id, t, l),
-        part("Called by", None, work::caller_row(app, t, l).into_iter().collect(), l),
+        part(if wisp_view::model::is_side(t) { "Beside" } else { "Called by" }, None, work::caller_row(app, t, l).into_iter().collect(), l),
         work::goal_part(app, id, t, l),
         part("Helpers", None, help, l),
+        part("Side discussions", None, few(app, "sides", work::side_rows(app, id, l), l), l),
         part("Next", None, few(app, "next", super::ways::next_rows(app, id, l), l), l),
         outputs(app, id, w - 40.0, l),
         changes(app, id, t, l),

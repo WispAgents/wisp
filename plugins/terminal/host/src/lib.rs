@@ -49,6 +49,7 @@ async fn task_dir(ctx: &Ctx, call: &wisp_kernel::Call, id: &str) -> Result<(Stri
 
 /// The task's folder, its agent, and its row's `ext["wisp.terminal"]` (the run and preview this plugin left on it).
 async fn task_of(ctx: &Ctx, call: &wisp_kernel::Call, id: &str) -> Result<(String, String, serde_json::Value)> {
+    let id = wisp_terminal_core::more::task(id);
     let s = ctx.run::<rt::Get>(call, rt::IdArgs { id: SessionId(id.to_owned()) }).await?;
     let slot = s.ext_of("wisp.terminal").clone();
     let wt = s.ext_of("wisp.worktrees").get("path").and_then(|v| v.as_str()).unwrap_or("").to_owned();
@@ -266,6 +267,12 @@ async fn forget_task(ctx: &Ctx, r: &Registry, id: &str) {
     }
     r.proxies.forget(id);
     r.previews.forget(id);
+    // the shells and previews opened beside its first ones (ADR-0240)
+    for more in r.more_of(id) {
+        hang_up(ctx, &ctx.root_call(), r, TermKind::Shell, &more, false).await;
+        r.proxies.forget(&more);
+        r.previews.forget(&more);
+    }
 }
 
 fn routes(s: &mut Setup, slot: &Slot) {

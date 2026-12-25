@@ -64,6 +64,7 @@ pub mod sheet;
 pub mod shell;
 pub mod side;
 mod sides;
+mod talks;
 mod spend;
 pub mod stuff;
 pub mod task;

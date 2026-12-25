@@ -80,6 +80,12 @@ fn sort_key(sec: Section, id: &str, t: &Value, order: &[String]) -> (usize, i64,
     (rank, a, b)
 }
 
+/// Whether you started it with `/side` to talk about its parent: nobody's helper (ADR-0240).
+#[must_use]
+pub fn is_side(t: &Value) -> bool {
+    t.get("sideOf").is_some_and(Value::is_object) && truthy(t, "parentId")
+}
+
 impl Tasks {
     /// All that decides where a task is in [`Self::ordered`]: the same before and after a change, nothing moved.
     pub fn place(&self, id: &str) -> Option<Place> {

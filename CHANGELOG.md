@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Side discussions have a place of their own, and the panel takes more tabs** (ADR-0240). The Side tab lists a task's side
+  discussions and starts another; it's there as long as the task has one, on a phone too. Activity has a *Side discussions*
+  part. They were counted as helpers, over the reply box, in Activity and on Home, and Stop said it would stop them. A **+**
+  after the tabs adds a side discussion, a second shell or a second preview, each preview on its own page or server; the ×
+  closes what you added. `/side` alone opens the box for a new one, and your words are on screen at once.
 - **Every picture you open can be zoomed, and stays sharp.** On a computer: − and + under it, ⌘+ and ⌘− (or just + and −, 0 to
   see all of it), the mouse's wheel, a pinch or a double click; two fingers or a drag move it about. On a phone and in its
   browser: pinch or double tap. Zoom was there with a pinch or a double click only, and ⌘+ made the app's words larger behind

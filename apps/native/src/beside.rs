@@ -7,6 +7,7 @@ use wisp_protocol::{Change, EntityOp};
 use wisp_view::model::{Transcript, s};
 use wisp_view::sections::Section;
 
+use crate::link::{For, Then};
 use crate::panel::Tab;
 use crate::state::{App, Dirty, Page, Turn};
 
@@ -16,6 +17,18 @@ pub struct Seat {
     pub t: Transcript,
     pub turns: Vec<Turn>,
     pub dirty: Dirty,
+    /// it was settled when you opened it: it stays until you close it
+    pub settled: bool,
+}
+
+/// Where the words of a discussion not started yet are kept.
+#[must_use]
+pub fn draft_of(task: &str) -> String {
+    format!("side:{task}")
+}
+
+fn settled(t: &Value) -> bool {
+    matches!(Section::of(t), Section::Done | Section::Archived)
 }
 
 /// Takes in a task's news, noting which turns to read again.
@@ -54,18 +67,102 @@ impl App {
         }
     }
 
-    /// Opens a task beside the one on screen. With no task there, or no room, it opens as the page.
+    /// The task's side discussions, the last one first. Settled ones are put away, unless the task is too.
+    #[must_use]
+    pub fn sides_of(&self, id: &str) -> Vec<(&String, &Value)> {
+        let all = self.sides.get(id).into_iter().flatten().filter_map(|k| Some((k, self.task(k)?)));
+        let over = self.task(id).is_some_and(settled);
+        let mine = |k: &str| self.beside.as_ref().is_some_and(|b| b.t.task == k);
+        all.filter(|(k, t)| mine(k) || !(settled(t) && !over || Section::of(t) == Section::Archived)).collect()
+    }
+
+    /// One of them asks you something, or answered and you haven't read it.
+    #[must_use]
+    pub fn side_news(&self, id: &str) -> bool {
+        let new = |t: &Value| t.get("unread").and_then(Value::as_bool) == Some(true) || matches!(s(t, "state"), "waiting" | "asking");
+        self.sides_of(id).iter().any(|(_, t)| new(t))
+    }
+
+    /// The Side tab: the discussion you had open, else the last one, else one to start.
+    pub fn open_sides(&mut self) {
+        let Page::Task(id) = self.page.clone() else { return };
+        if self.beside.is_some() && !self.panel.fresh {
+            return self.show(Some(Tab::Side));
+        }
+        match self.sides_of(&id).first().map(|x| x.0.clone()) {
+            Some(k) => self.open_beside(&k),
+            None => self.fresh_side(),
+        }
+    }
+
+    fn fresh_side(&mut self) {
+        let Page::Task(id) = &self.page else { return };
+        self.drafts.entry(draft_of(id)).or_insert_with(|| TextEdit::new(""));
+        self.panel.fresh = true;
+        self.show(Some(Tab::Side));
+    }
+
+    /// A new discussion to write, with the keys in its box.
+    pub fn new_side(&mut self, tx: &mut rune::Tx) {
+        self.fresh_side();
+        tx.focus_when_shown("side-new", false);
+    }
+
+    /// Starts one with these words. They're on screen at once; the discussion takes their place when it's there.
+    pub fn ask_side(&mut self, words: &str) {
+        let Page::Task(lead) = self.page.clone() else { return };
+        self.fresh_side();
+        self.panel.asked = Some(words.to_owned());
+        let (of, said) = (lead.clone(), words.to_owned());
+        let made = Then::new(move |me: &mut Self, r: Result<Value, String>| {
+            let here = me.page == Page::Task(of.clone());
+            if here {
+                me.panel.asked = None;
+            }
+            match r {
+                // you went to another task meanwhile: it's in this one's list
+                Ok(v) => {
+                    let id = v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")).to_owned();
+                    if here && me.panel.tab == Some(Tab::Side) && me.panel.fresh {
+                        me.open_beside(&id);
+                    }
+                }
+                Err(e) => {
+                    let d = me.drafts.entry(draft_of(&of)).or_insert_with(|| TextEdit::new(""));
+                    if d.text.is_empty() {
+                        *d = TextEdit::new(said);
+                    }
+                    me.refused(e);
+                }
+            }
+        });
+        self.on(&lead).cmd("runtime.create", json!({ "prompt": words, "parentId": lead }), For::Then(made));
+    }
+
+    /// What's in the new discussion's box is asked.
+    pub fn send_side(&mut self) {
+        let key = draft_of(self.draft_key());
+        let Some(words) = self.drafts.get(&key).map(|d| d.text.trim().to_owned()).filter(|t| !t.is_empty()) else { return };
+        if self.panel.asked.is_some() {
+            return;
+        }
+        self.drafts.insert(key, TextEdit::new(""));
+        self.ask_side(&words);
+    }
+
+    /// Opens a task beside the one on screen. With no task there it opens as the page.
     pub fn open_beside(&mut self, id: &str) {
         let Page::Task(main) = &self.page else { return self.go(Page::Task(id.to_owned())) };
-        if self.narrow.get() || main == id {
-            return self.go(Page::Task(id.to_owned()));
+        if main == id {
+            return self.show(None);
         }
+        self.panel.fresh = false;
         if self.beside.as_ref().is_none_or(|b| b.t.task != id) {
             self.leave_beside();
             self.on(id).watch(format!("session:{id}"), true);
             let (t, turns) = self.from_kept(id);
             self.drafts.entry(id.to_owned()).or_insert_with(|| TextEdit::new(""));
-            self.beside = Some(Seat { t, turns, dirty: Dirty::No });
+            self.beside = Some(Seat { t, turns, dirty: Dirty::No, settled: self.task(id).is_some_and(settled) });
         }
         if self.task(id).is_some_and(|t| t.get("unread").and_then(Value::as_bool) == Some(true)) {
             self.on(id).cmd("runtime.markRead", json!({ "id": id, "unread": false }), crate::link::For::Other);
@@ -83,13 +180,25 @@ impl App {
         }
     }
 
-    /// A discussion that was settled or deleted closes by itself.
+    /// A discussion that was settled or deleted closes by itself; the tab goes on to the next one.
     pub fn check_beside(&mut self) {
-        let over = self.beside.as_ref().is_some_and(|b| {
-            self.task(&b.t.task).map_or(!b.turns.is_empty(), |t| matches!(Section::of(t), Section::Done | Section::Archived))
-        });
-        if over {
-            self.leave_beside();
+        let over =
+            self.beside.as_ref().is_some_and(|b| self.task(&b.t.task).map_or(!b.turns.is_empty(), |t| settled(t) && !b.settled));
+        if !over {
+            return;
+        }
+        let shown = self.panel.tab == Some(Tab::Side) && !self.panel.fresh;
+        self.leave_beside();
+        let next = self.page_task().and_then(|id| self.sides_of(id).first().map(|x| x.0.clone()));
+        if let Some(k) = next.filter(|_| shown) {
+            self.open_beside(&k);
+        }
+    }
+
+    fn page_task(&self) -> Option<&str> {
+        match &self.page {
+            Page::Task(id) => Some(id),
+            _ => None,
         }
     }
 
@@ -130,5 +239,102 @@ mod tests {
         other.id = "u".to_owned();
         take_in(&mut o, &mut dirty, &[other]);
         assert!(o.ask().is_some());
+    }
+}
+
+#[cfg(test)]
+mod tabs {
+    use rune::{Env, Runtime};
+    use wisp_protocol::Row;
+
+    use super::*;
+    use crate::link::{Link, News};
+
+    fn task(id: &str, state: &str, more: &Value) -> Row {
+        let mut v = json!({ "id": id, "state": state, "title": id, "cwd": "/code/web", "created_at": 1, "updated_at": 2 });
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        Row { e: "session".to_owned(), id: id.to_owned(), v }
+    }
+
+    /// A task with one helper and two side discussions, the second one newer.
+    fn open(wide: f32, side: &str) -> Runtime<App> {
+        let of = json!({ "id": "t", "title": "t" });
+        let mut rt = Runtime::new(App::with(Link::offline()), crate::ui::view, (wide, 800.0), Env::default());
+        rt.frame(0.02);
+        rt.update(|s, _| {
+            s.hear(vec![News::Snapshot(
+                "list".to_owned(),
+                vec![
+                    task("t", "running", &json!({})),
+                    task("help", "running", &json!({ "parentId": "t" })),
+                    task("why", "review", &json!({ "parentId": "t", "sideOf": of })),
+                    task("canvas", side, &json!({ "parentId": "t", "sideOf": of, "created_at": 5 })),
+                ],
+            )]);
+            s.go(Page::Task("t".to_owned()));
+        });
+        rt.frame(0.02);
+        rt
+    }
+
+    fn sees(rt: &mut Runtime<App>, key: &str) -> bool {
+        for _ in 0..30 {
+            rt.frame(0.02);
+        }
+        rt.elements().iter().any(|e| e.key.as_deref() == Some(key) && !e.exiting)
+    }
+
+    #[test]
+    fn a_side_discussion_is_nobodys_helper() {
+        let mut rt = open(1300.0, "running");
+        assert_eq!((rt.state.kids["t"].len(), rt.state.sides["t"].clone()), (1, vec!["canvas".to_owned(), "why".to_owned()]));
+        // Activity has a part for each
+        rt.update(|s, _| s.toggle_activity());
+        assert!(sees(&mut rt, "act-Helpers") && sees(&mut rt, "act-Side discussions"));
+        // stopping the task stops its helper only, and says so
+        rt.state.tasks.rows.get_mut("help").unwrap()["state"] = json!("review");
+        rt.update(|s, _| s.ask_stop("t"));
+        assert!(rt.state.ask.is_none(), "nothing else stops, so nothing is asked");
+    }
+
+    #[test]
+    fn the_side_tab_lists_them_and_starts_another() {
+        for wide in [1300.0, 390.0] {
+            let mut rt = open(wide, "review");
+            rt.update(|s, _| s.open_sides());
+            assert_eq!(rt.state.beside.as_ref().map(|b| b.t.task.as_str()), Some("canvas"), "the last one");
+            assert!(matches!(&rt.state.page, Page::Task(t) if t == "t"), "the task stays where it was, on a phone too");
+            assert!(sees(&mut rt, "side-why") && sees(&mut rt, "side-canvas") && !sees(&mut rt, "side-help"));
+            rt.update(App::new_side);
+            assert!(sees(&mut rt, "side-new"), "{wide}: a box for a new one");
+            rt.update(|s, _| {
+                s.drafts.insert(draft_of("t"), TextEdit::new("Would a canvas do?"));
+                s.send_side();
+            });
+            assert_eq!(rt.state.panel.asked.as_deref(), Some("Would a canvas do?"));
+            assert!(!sees(&mut rt, "side-new"), "your words stand there until it's made");
+            rt.update(|s, _| s.open_beside("why"));
+            assert!(!rt.state.panel.fresh && sees(&mut rt, "side-prompt"));
+        }
+    }
+
+    #[test]
+    fn a_settled_one_leaves_the_list_and_the_next_takes_its_place() {
+        let mut rt = open(1300.0, "review");
+        rt.update(|s, _| s.open_sides());
+        rt.update(|s, _| {
+            s.tasks.rows.get_mut("canvas").unwrap()["state"] = json!("done");
+            s.check_beside();
+        });
+        assert_eq!(rt.state.beside.as_ref().map(|b| b.t.task.as_str()), Some("why"));
+        assert_eq!((rt.state.panel.tab, rt.state.sides_of("t").len()), (Some(Tab::Side), 1));
+    }
+
+    #[test]
+    fn one_that_asks_is_said_while_the_panel_is_closed() {
+        let mut rt = open(1300.0, "waiting");
+        assert!(rt.state.side_news("t") && sees(&mut rt, "helper-canvas"));
+        rt.update(|s, _| s.open_sides());
+        assert!(!sees(&mut rt, "helper-canvas"), "its own tab says it");
     }
 }

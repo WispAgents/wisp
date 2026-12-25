@@ -33,7 +33,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     let acts = acts(app, id, t, gone, l);
     let lead = s(t, "parentId").to_owned();
     let under = if let Some(p) = app.task(&lead) {
-        let u = format!("helping {}", s(p, "title"));
+        let u = format!("{} {}", if wisp_view::model::is_side(t) { "beside" } else { "helping" }, s(p, "title"));
         vec![(u.chars().count(), text(u).font(theme::small()).color(l.t.mut_).truncate())]
     } else {
         whereabouts(app, id, t, l)
@@ -229,12 +229,13 @@ fn feed(app: &App, id: &str, l: &Look) -> El {
 }
 
 /// A side discussion in the panel: its turns, and a box to answer in.
-pub fn beside(app: &App, l: &Look) -> El {
+/// `named`: its name over it, when no list says which one is open.
+pub fn beside(app: &App, named: bool, l: &Look) -> El {
     let Some(b) = &app.beside else { return el() };
     let id = b.t.task.as_str();
     let Some(t) = app.task(id) else { return super::words("opening", "Opening", theme::row(), l.t.mut_).px(20.0) };
     let of = id.to_owned();
-    let head = super::with_menu(row(), id)
+    let head = named.then(|| super::with_menu(row(), id)
         .key("beside-head")
         .w_full()
         .pl(20.0)
@@ -247,7 +248,7 @@ pub fn beside(app: &App, l: &Look) -> El {
             icon_button("beside-page", &icons::OPEN, "Open as the page", l)
                 .help("Open as the page")
                 .on_press(move |s: &mut App| s.go(Page::Task(of.clone()))),
-        );
+        ));
     let w = super::panel::width(app, l.width - l.side);
     // inside the panel the room is the panel's
     let look = Look { width: w + l.side, trail: 0.0, col: COLUMN, ..*l };
@@ -258,7 +259,7 @@ pub fn beside(app: &App, l: &Look) -> El {
         .grow(1.0)
         .min_h(0.0)
         .w_full()
-        .child(head)
+        .children(head)
         .child(feed(app, id, &look))
         .child(col().w_full().px(16.0).pb(16.0).gap(8.0).children(now).child(prompt::small(app, id, &look)))
 }
@@ -286,7 +287,15 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
             icon_button("activity-open", &icons::LIST, "Activity", l).help("Activity").expanded(listed).on_press(App::toggle_activity);
         acts.push(if listed { list.fill(l.t.up) } else { list });
         let side = icon_button("panel-open", &icons::SIDE, "Side panel", l).help("Side panel").on_press(App::toggle_panel);
-        acts.push(if app.panel.tab.is_some() { side.fill(l.t.up) } else { side });
+        let news = app.panel.tab.is_none() && app.side_news(id);
+        acts.push(if app.panel.tab.is_some() {
+            side.fill(l.t.up)
+        } else if news {
+            let open = side.label("Side panel, a side discussion has news").on_press(App::open_sides);
+            open.child(el().absolute(l.tall(32.0) - 10.0, 4.0).size(6.0, 6.0).radius(3.0).fill(l.t.fin))
+        } else {
+            side
+        });
     }
     acts.splice(0..0, super::share::watched(app, id, l));
     acts.splice(0..0, super::change::buttons(app, id, l));

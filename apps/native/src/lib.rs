@@ -45,6 +45,7 @@ pub mod link;
 pub mod logos;
 pub mod member;
 pub mod menus;
+pub mod more;
 pub mod mic;
 pub mod mini;
 pub mod native;

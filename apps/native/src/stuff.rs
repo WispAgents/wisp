@@ -504,23 +504,26 @@ impl App {
     }
 
     /// Shows this beside the task; a shell takes the keys at once.
-    pub fn show_place(&mut self, tab: crate::panel::Tab, app: &str, tx: &mut Tx) {
-        if tab == crate::panel::Tab::App {
-            app.clone_into(&mut self.panel.app);
+    pub fn show_place(&mut self, p: &crate::ui::panel::Place, tx: &mut Tx) {
+        if p.tab == crate::panel::Tab::App {
+            self.panel.app.clone_from(&p.app);
         }
-        self.show(Some(tab));
-        if tab == crate::panel::Tab::Shell {
+        if p.tab == crate::panel::Tab::Side {
+            return self.open_sides();
+        }
+        self.show_nth(p.tab, p.nth);
+        if p.tab == crate::panel::Tab::Shell {
             tx.focus_when_shown("screen", false);
         }
     }
 
     /// The ones the panel's bar has no room for.
-    pub fn more_places(list: &[(String, String, crate::panel::Tab, String)], tx: &mut Tx) {
-        let m = list.iter().fold(PopupMenu::new(), |m, p| m.item(PopupItem::new(p.0.clone(), p.1.clone())));
+    pub fn more_places(list: &[crate::ui::panel::Place], tx: &mut Tx) {
+        let m = list.iter().fold(PopupMenu::new(), |m, p| m.item(PopupItem::new(p.key.clone(), p.name.clone())));
         let list = list.to_vec();
         tx.popup_menu(m, "tab-more", move |a: &mut Self, picked, tx| {
-            if let Some(p) = picked.and_then(|k| list.iter().find(|p| p.0 == k)) {
-                a.show_place(p.2, &p.3, tx);
+            if let Some(p) = picked.and_then(|k| list.iter().find(|p| p.key == k)) {
+                a.show_place(p, tx);
             }
         });
     }

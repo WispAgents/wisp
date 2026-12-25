@@ -112,6 +112,12 @@ pub struct Columns {
 #[derive(Debug, Default)]
 pub struct Panel {
     pub tab: Option<Tab>,
+    /// which shell or preview, after the task's first (ADR-0240)
+    pub nth: u32,
+    /// the Side tab has a new discussion to write, not one you had
+    pub fresh: bool,
+    /// what you just asked beside the task, until its discussion is there
+    pub asked: Option<String>,
     /// Activity, in the conversation's own page: a switch of its own, whatever the panel does
     pub activity: bool,
     /// how wide you dragged it
@@ -456,13 +462,22 @@ impl App {
         }
     }
 
+    /// Shows this beside the task, the first of its kind, or puts the panel away.
     pub fn show(&mut self, tab: Option<Tab>) {
-        if self.preview.pointing && tab != Some(Tab::Preview) {
+        self.show_it(tab, 0);
+    }
+
+    pub fn show_nth(&mut self, tab: Tab, nth: u32) {
+        self.show_it(Some(tab), nth);
+    }
+
+    fn show_it(&mut self, tab: Option<Tab>, nth: u32) {
+        if self.preview.pointing && (tab != Some(Tab::Preview) || nth != self.preview.nth) {
             self.nav.before = None;
             self.end_design();
         }
-        self.panel.tab = tab;
-        if tab == Some(Tab::Preview) {
+        (self.panel.tab, self.panel.nth) = (tab, nth);
+        if tab == Some(Tab::Preview) && nth == 0 {
             let id = self.draft_key().to_owned();
             self.page_answered(&id);
         }
