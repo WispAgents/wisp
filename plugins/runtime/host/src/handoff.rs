@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use wisp_runtime_api::Harness;
 use wisp_runtime_api::commands::{HandoffChoice, HandoffContext, HandoffPreviewView};
 use wisp_runtime_api::model::{Session, Turn};
-use wisp_runtime_core::prompt::handoff::{Handoff, PastTurn, Render, constraints_of, handoff_note, map_effort, missed_turns};
+use wisp_runtime_core::prompt::handoff::{ForkedFrom, Handoff, PastTurn, Render, constraints_of, handoff_note, map_effort, missed_turns};
 
 use crate::runtime::Runtime;
 
@@ -85,6 +85,18 @@ fn moved_of(t: &Turn) -> Option<String> {
     t.ext.get("wisp.runtime").and_then(|r| r.get("moved")).and_then(Value::as_str).filter(|m| !m.is_empty()).map(str::to_owned)
 }
 
+/// One of a fork's turns that ran in the task it was made from, on a conversation the fork has no copy of.
+fn is_forked(t: &Turn) -> bool {
+    t.ext.get("wisp.runtime").and_then(|r| r.get("forked")) == Some(&Value::Bool(true))
+}
+
+/// The task `s` was forked from, as its hand-off says it.
+fn forked_from(s: &Session) -> Option<ForkedFrom> {
+    let f = s.ext.get("wisp.runtime")?.get("forkOf")?;
+    let turn = f.get("turn").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok())?;
+    Some(ForkedFrom { title: f.get("title")?.as_str()?.to_owned(), turn, of: turn })
+}
+
 /// About how many tokens a note is (4 characters a token, rounded up).
 fn tokens_of(text: &str) -> u64 {
     u64::try_from(text.chars().count().div_ceil(4)).unwrap_or(u64::MAX)
@@ -137,11 +149,12 @@ impl Runtime {
             .map(|t| PastTurn {
                 env: &known.0,
                 moved: moved_of(t),
+                forked: is_forked(t),
                 ..PastTurn::new(t, name(if t.agent.is_empty() { &s.agent } else { &t.agent }))
             })
             .collect();
         let resume = if agent == s.agent { s.resume_id.as_deref() } else { None };
-        let base = Handoff { turns: &past, agent, resume_id: resume, ..Handoff::default() };
+        let base = Handoff { turns: &past, agent, resume_id: resume, forked_from: forked_from(&s), ..Handoff::default() };
         let missed = missed_turns(&base);
         let full = handoff_note(&base, Render::default());
         let brief = handoff_note(&Handoff { summary_only: true, ..base }, Render::default());
@@ -192,12 +205,20 @@ impl Runtime {
             .map(|t| PastTurn {
                 env: &known.0,
                 moved: moved_of(t),
+                forked: is_forked(t),
                 ..PastTurn::new(t, name(if t.agent.is_empty() { &s.agent } else { &t.agent }))
             })
             .collect();
         // Continue on…'s summary only: the latest turn the harness missed, not all of them (ADR-0125)
         let summary_only = marked_context(turn) == HandoffContext::Summary;
-        let h = Handoff { turns: &past, agent: &s.agent, resume_id: s.resume_id.as_deref(), summary_only, ..Handoff::default() };
+        let h = Handoff {
+            turns: &past,
+            agent: &s.agent,
+            resume_id: s.resume_id.as_deref(),
+            summary_only,
+            forked_from: forked_from(s),
+            ..Handoff::default()
+        };
         let note = handoff_note(&h, Render::default());
         if note.is_empty() { prompt } else { format!("{note}\n\n{prompt}") }
     }

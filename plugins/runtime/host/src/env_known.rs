@@ -69,6 +69,13 @@ impl Runtime {
         Ok(known.clone())
     }
 
+    /// A fork knows what the task it was made from read.
+    pub(crate) async fn env_inherit(&self, from: &str, to: &str) {
+        if let Ok(v) = self.env_known(from).await {
+            self.env.lock().insert(to.to_owned(), v);
+        }
+    }
+
     /// A turn's head knew these at its end: the task's next turn starts from them. Only a task whose stored reads
     /// were read back: one whose read failed stays unknown, so its next turn reads them again.
     pub(crate) fn env_remember(&self, sid: &str, values: &EnvValues) {

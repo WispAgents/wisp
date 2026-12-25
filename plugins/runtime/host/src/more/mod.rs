@@ -13,6 +13,7 @@ mod crew_member;
 mod delegate;
 mod far_watch;
 mod fork;
+mod going;
 mod machine;
 mod pack;
 mod propose;

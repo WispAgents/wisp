@@ -40,6 +40,8 @@ pub(crate) struct Live {
     /// before the CLI says anything: audit I IS12)
     pub pid: u32,
     pub resumable: bool,
+    /// its conversation's id, once its harness said it: the task has it when the turn ends
+    pub talk: Option<String>,
     /// the turn has its result; the CLI is only on its way out
     pub finished: bool,
     pub stopping: bool,
@@ -246,6 +248,7 @@ impl Runtime {
             Turn { prompt: if ctx.prompt == given { turn.prompt.clone() } else { ctx.prompt.clone() }, ..turn.clone() },
         );
         let mut asked = Turn { prompt: self.with_mentions(&s, &hooked, harness.info()).await, ..turn.clone() };
+        self.go_on(&s, &turn, (&next, &item), &mut asked.prompt).await?; // forked from a task at work
         // what plugins put right before the user's words (a long thread's Notes, ADR-0079)
         self.turn_notes(&s, &turn, harness.info(), &mut asked.prompt).await;
         crate::more::still_working(&s, &turn, &taken, &mut asked.prompt);
@@ -790,6 +793,7 @@ impl Runtime {
         let live = Live {
             pid,
             resumable,
+            talk: None,
             finished: false,
             stopping,
             interrupting,
@@ -861,6 +865,11 @@ impl Runtime {
         let running = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(id)
             || self.starting.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(id);
         self.warm.scheduled(id, running);
+    }
+
+    /// The conversation the task's run is in, once its harness said it.
+    pub(crate) fn live_talk(&self, id: &str) -> Option<String> {
+        self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id).and_then(|l| l.talk.clone())
     }
 
     pub(crate) fn send(&self, id: &str, c: Ctl) -> bool {

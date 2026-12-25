@@ -407,6 +407,7 @@ pub fn view(app: &App, id: &str, w: f32, l: &Look) -> El {
     let parts = [
         place(app, id, t, &had, l),
         agents(app, &had, l),
+        part("Forked from", None, work::fork_row(app, t, l).into_iter().collect(), l),
         part("Called by", None, work::caller_row(app, t, l).into_iter().collect(), l),
         work::goal_part(app, id, t, l),
         part("Helpers", None, help, l),
@@ -494,6 +495,27 @@ mod tests {
             s.step_back(tx);
         });
         assert!(!rt.state.panel.activity && at(&mut rt, "prompt").is_some());
+    }
+
+    #[test]
+    fn a_fork_says_where_it_came_from_and_a_press_goes_there() {
+        let mut rt = open(1500.0);
+        rt.update(|s, _| {
+            s.toggle_activity();
+            let row = |id: &str, more: serde_json::Value| {
+                let mut v = json!({ "id": id, "state": "review", "title": id, "cwd": "/code/web", "created_at": 1, "updated_at": 2 });
+                v.as_object_mut().expect("a row").extend(more.as_object().cloned().unwrap_or_default());
+                Row { e: "session".to_owned(), id: id.to_owned(), v }
+            };
+            let from = |id: &str| json!({ "forkedFrom": { "id": id, "title": "Fix login", "turn": 2 } });
+            let rows = vec![row("main", json!({})), row("t", from("main")), row("orphan", from("gone"))];
+            s.hear(vec![News::Snapshot("list".to_owned(), rows)]);
+        });
+        assert!(at(&mut rt, "helper-main").is_some(), "the task it came from");
+        rt.update(|s, _| s.go(Page::Task("orphan".to_owned())));
+        assert!(at(&mut rt, "act-fork-gone").is_some(), "deleted since: its name");
+        rt.update(|s, _| s.go(Page::Task("main".to_owned())));
+        assert!(at(&mut rt, "act-fork-gone").is_none() && at(&mut rt, "helper-main").is_none(), "not a fork: no such part");
     }
 
     /// A task these agents had, a message each.

@@ -250,7 +250,7 @@ impl App {
                 "stop" => works,
                 "settle" => !gone && !works,
                 "back" => gone,
-                "again" | "fork" | "hand" | "compact" => !works,
+                "again" | "hand" | "compact" => !works,
                 _ => true,
             };
             out.extend(TASK.iter().filter(|x| can(x.1) && by(x.0, x.2)).map(|x| hit(To::Task(x.1), x.0, "This task")));
