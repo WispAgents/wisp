@@ -16,6 +16,8 @@ regex.workspace = true
 thiserror.workspace = true
 wisp-crew-api.workspace = true
 wisp-automations-api.workspace = true
+# the voices a member may speak with
+wisp-call-api.workspace = true
 
 [dev-dependencies]
 rand.workspace = true

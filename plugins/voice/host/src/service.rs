@@ -219,7 +219,8 @@ impl VoiceService for Calls {
         st.ctx.spawn(async move { me.let_go().await });
     }
 
-    fn speak(&self, text: String) -> mpsc::Receiver<Vec<u8>> {
+    fn speak(&self, text: String, voice: &str) -> mpsc::Receiver<Vec<u8>> {
+        let voice = voice.to_owned();
         let (tx, rx) = mpsc::channel(256);
         let Ok(st) = state(&self.slot) else { return rx };
         let ctx = st.ctx.clone();
@@ -229,7 +230,7 @@ impl VoiceService for Calls {
                 Ok(v) => v,
                 Err(e) => return tracing::warn!("voice: {}", e.message),
             };
-            let mut from = v.speak(text, &ctx);
+            let mut from = v.speak(text, voice, &ctx);
             while let Some(b) = from.recv().await {
                 if tx.send(b).await.is_err() {
                     return;

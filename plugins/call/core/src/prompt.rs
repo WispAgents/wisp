@@ -27,6 +27,38 @@ pub fn hello(about_a_task: bool) -> &'static str {
     }
 }
 
+/// The crew member who answers, and what they are at work on.
+#[derive(Debug, Clone, Default)]
+pub struct Member<'a> {
+    pub name: &'a str,
+    pub role: &'a str,
+    pub brief: &'a str,
+    pub notebook: &'a str,
+    /// their jobs under way, by title
+    pub at_work: &'a [String],
+}
+
+/// What starts a call to a crew member: they pick up, as themselves.
+#[must_use]
+pub fn hello_member(m: &Member) -> String {
+    use std::fmt::Write;
+    let mut p = format!("[the call starts] The user just called you. On this call you are {}", m.name.trim());
+    if !m.role.trim().is_empty() {
+        let _ = write!(p, ", on their crew: {}", m.role.trim());
+    }
+    p.push_str(". Speak as them, in the first person. A job you hand off is yours too, done by you in a task of its own: say \"I'm on it\", never that a helper is.");
+    for (what, text) in [("Your standing brief", m.brief), ("Your notebook", m.notebook)] {
+        if !text.trim().is_empty() {
+            let _ = write!(p, "\n\n{what}:\n{}", text.trim());
+        }
+    }
+    if !m.at_work.is_empty() {
+        let _ = write!(p, "\n\nYou are at work on: {}.", m.at_work.join("; "));
+    }
+    p.push_str("\n\nPick up: a short hello with your name, and in a few words what you're at work on, if anything. No questions about how you can help.");
+    p
+}
+
 /// The user's words, with what they cut off, if they did.
 #[must_use]
 pub fn said(words: &str, cut: Option<&str>) -> String {

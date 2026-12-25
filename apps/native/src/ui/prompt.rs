@@ -554,6 +554,7 @@ fn plus(l: &Look) -> El {
 fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
     let Some(m) = app.member(id) else { return el() };
     let hint = format!("Give {} a job", s(m, "name"));
+    let over: Vec<El> = super::call::line(app, l).into_iter().chain(over).collect();
     let Some(field) = field(app, &hint, !over.is_empty(), l) else { return el() };
     let (agent, model) = app.named(s(m, "agent"), s(m, "model"));
     let fixed = |i: (&'static Icon, rune::Color), w: String| {
@@ -575,11 +576,13 @@ fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
         .gap(4.0)
         .center_y()
         .child(attach)
-        .child(fixed(logo, whom))
+        // a long name gives way before what can be pressed does
+        .child(fixed(logo, whom).shrink().min_w(0.0))
         .child(fixed((&icons::SHIELD, l.t.mut_), mode.to_owned()))
         .children(theirs)
         .child(el().grow(1.0))
         .children(voice(app, l))
+        .children(super::call::press(app, l))
         .child(send_button(app, false, empty(app), l).on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)));
     row().key("dock").w_full().justify_center().child(dock(l).children(stood(app, over, l)).children(on_way(app, l)).child(inside(
         app,

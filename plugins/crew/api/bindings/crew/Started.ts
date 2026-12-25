@@ -11,4 +11,8 @@ queued?: string,
 /**
  * where in the queue
  */
-position?: number, };
+position?: number, 
+/**
+ * it waits because it couldn't start: what went wrong
+ */
+why?: string, };

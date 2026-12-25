@@ -160,12 +160,17 @@ fn job(app: &App, h: &Helper, l: &Look) -> El {
 
 /// The whole page.
 pub fn view(app: &App, c: &Call, l: &Look) -> El {
-    let title = app.task(&c.key).map_or("Call", |t| wisp_view::model::s(t, "title")).to_owned();
-    let back = if c.key.is_empty() { "Back" } else { "Back to the task" };
+    let who = app.member(&c.member).map(|m| wisp_view::model::s(m, "name"));
+    let title = who.or_else(|| app.task(&c.key).map(|t| wisp_view::model::s(t, "title"))).unwrap_or("Call").to_owned();
+    let back = match who {
+        Some(n) => format!("Back to {n}"),
+        None if c.key.is_empty() => "Back".to_owned(),
+        None => "Back to the task".to_owned(),
+    };
     let fold = row()
         .key("fold-call")
         .role("button")
-        .label(back)
+        .label(back.clone())
         .focusable(true)
         .h(l.tall(32.0))
         .px(8.0)

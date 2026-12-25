@@ -4508,6 +4508,7 @@ dependencies = [
  "uuid",
  "wisp-call-api",
  "wisp-call-core",
+ "wisp-crew-api",
  "wisp-kernel",
  "wisp-mcp-api",
  "wisp-runtime-api",
@@ -4849,6 +4850,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "wisp-automations-api",
+ "wisp-call-api",
  "wisp-crew-api",
 ]
 

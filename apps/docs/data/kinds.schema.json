@@ -482,6 +482,10 @@
           "items": true,
           "type": "array"
         },
+        "voice": {
+          "description": "the voice they speak with on a call (`marius`, `caro_davy`, …; '' the usual one)",
+          "type": "string"
+        },
         "wakes": {
           "description": "what else wakes them (ADR-0043): triggers whose target is this member (`on: crew.reported`,\n`on: pr.review_requested`, `on: schedule` …); `cron` stays the shorthand for one schedule",
           "items": {

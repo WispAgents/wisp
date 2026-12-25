@@ -13,6 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the page or folds to a line over the box. Your voice and its own are worked out on the computer wisp runs on, by no outside
   service; the words go to your agent as any message does. The first call downloads about 350 MB.
   Settings, *Calls* turns it off. In the app, on phones and in the browser; not in `wisp tui` yet (ADR-0242, ADR-0245).
+- **Call a crew member.** *Call* in their prompt box rings them: they answer as themselves, know what they're at work on, and
+  what you ask for becomes a job of theirs. Each speaks with a voice you pick among twelve (Edit, *Voice on a call*; an agent
+  or `wisp.yml` can set it too). Six of the voices are from VCTK, University of Edinburgh, CC BY 4.0 (ADR-0246).
 - **An empty New task says what else you can do.** With no task on the page, three tips lead to where it's done: set up your
   agents (it says which are ready), change wisp itself, and connect your computers. Hide puts them away for good, and the one
   about computers goes once you have one. The same in the app, on phones and in the browser; `wisp tui` lists the keys to begin
