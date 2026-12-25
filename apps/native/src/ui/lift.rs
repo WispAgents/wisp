@@ -210,7 +210,9 @@ mod tests {
         rest(&mut rt);
         let seen = rt.state.movable().iter().filter_map(|p| Some(((*p).to_owned(), rt.find(&format!("fold-{p}"))?.1))).collect::<Vec<_>>();
         let (p, was) = seen.into_iter().find(|x| x.1 > 330.0 && x.1 < 600.0).unwrap();
-        let (x, y) = pull(&mut rt, &p, 8.0);
+        // past where a drag starts on every system: 4 points, and 8 on Linux
+        let (x, y) = pull(&mut rt, &p, 10.0);
+        assert!(rt.state.lifted().is_some(), "it wasn't picked up");
         assert!((rt.find(&format!("fold-{p}")).unwrap().1 - was).abs() < 1.5, "{p} jumped");
         // held at the bottom edge, the list goes on under it
         rt.pointer_move(x, 610.0);
