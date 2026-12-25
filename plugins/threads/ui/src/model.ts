@@ -162,7 +162,7 @@ export function threadable(t: TaskLike | undefined): boolean {
 
 /** Fresh thread is for a task's own conversation once its turn has finished (v1 freshable). */
 export function freshable(t: TaskLike | undefined): boolean {
-  return !!t && threadable(t) && !(t.parent_id ?? t.parentId) && !field(t, 'sideOf') && t.state !== 'running' && t.state !== 'waiting';
+  return !!t && threadable(t) && (!(t.parent_id ?? t.parentId) || !!field(t, 'sideOf')) && t.state !== 'running' && t.state !== 'waiting';
 }
 
 /** You changed the Notes since the agent last read them (notes.rs yours_unseen: per section, v1's bug fixed). */

@@ -73,8 +73,8 @@ pub(crate) fn db(e: &wisp_store::StoreError) -> WireError {
 /// The task a task's Notes belong to: its own, or its lead's (a subagent works for its lead).
 pub(crate) async fn owner(ctx: &Ctx, call: &Call, task: &str) -> Result<(String, Option<String>)> {
     let s = ctx.run::<wisp_runtime_api::commands::Get>(call, wisp_runtime_api::commands::IdArgs { id: task.into() }).await?;
-    Ok(match s.parent_id {
-        Some(lead) => (lead.0.clone(), Some(lead.0)),
+    Ok(match s.lead() {
+        Some(lead) => (lead.0.clone(), Some(lead.0.clone())),
         None => (task.to_owned(), None),
     })
 }

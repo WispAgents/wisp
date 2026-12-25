@@ -135,12 +135,12 @@ pub fn same_process(live: &HarnessRun, next: &HarnessRun) -> bool {
 
 impl HarnessRun {
     /// Its permission prompts go to wisp's `approve` MCP tool (a harness with `HarnessInfo::approve_tool`): Edits asks
-    /// before each write, and a side discussion's writes go to wisp in whatever mode it runs. One predicate for the
+    /// before what its mode doesn't cover. One predicate for the
     /// harness that passes the tool and the runtime that tells wisp.mcp to list it, so the two never drift apart
     /// (a listed-nowhere tool stops Claude Code before its first turn).
     #[must_use]
     pub fn approves(&self) -> bool {
-        self.mcp_servers.contains_key("wisp") && (self.mode == Mode::Edits || (self.gate && self.side))
+        self.mcp_servers.contains_key("wisp") && self.mode == Mode::Edits
     }
 }
 

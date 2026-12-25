@@ -93,6 +93,8 @@ export interface SessionRow {
   /** 'reminder': a reminder of its own, nothing to talk to */
   kind?: string;
   parentId?: string;
+  /** a side discussion: the user's own task, though it has a parent */
+  sideOf?: { id: string; title: string };
   tui?: boolean;
   term?: boolean;
   origin?: { kind: string; id: string; name?: string } | null;
