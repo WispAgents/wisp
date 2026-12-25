@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.48] - 2026-12-25
+
 ### Added
 
 - **Activity shows every agent that had the task, in order.** Start with Claude Code, go on with Antigravity, and both are
