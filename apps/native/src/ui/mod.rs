@@ -69,6 +69,7 @@ pub mod stuff;
 mod talks;
 pub mod task;
 pub mod team;
+pub mod tips;
 mod trace;
 pub mod trees;
 pub mod used;

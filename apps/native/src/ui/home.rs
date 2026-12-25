@@ -107,6 +107,7 @@ pub fn view(app: &App, l: &Look) -> El {
     done.sort_by_key(|(_, t)| std::cmp::Reverse(wisp_view::model::updated(t)));
     let (stop, done): (Vec<_>, Vec<_>) = done.into_iter().partition(|(_, t)| halted_by_you(t));
     let wait: Vec<_> = of(Section::Scheduled).into_iter().filter(|(_, t)| to_merge(t).is_none()).collect();
+    let bare = app.loaded && ask.is_empty() && work.is_empty() && wait.is_empty() && done.is_empty() && stop.is_empty();
     let mut c = col().w_full();
     if app.loaded && app.tasks.rows.is_empty() {
         c = c.child(first(app, l));
@@ -147,6 +148,9 @@ pub fn view(app: &App, l: &Look) -> El {
     }
     if !stop.is_empty() {
         c = c.child(over(app, "Stopped", &stop, l));
+    }
+    if bare {
+        c = c.children(super::tips::view(app, l));
     }
     c = c.children(super::change::sections(app, true, l));
     let mut page = column("new", c, l);

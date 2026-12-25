@@ -2619,3 +2619,15 @@ fn a_long_question_before_an_action_shows_whole() {
         assert!(s.matches("word").count() == 16 && s.contains("any key no"), "{s}");
     }
 }
+
+/// Before the first task Home says where to begin; a task takes the tips' place.
+#[test]
+fn home_with_no_task_says_where_to_begin() {
+    let mut a = app();
+    a.go_home();
+    assert!(!screen(&a, 120, 40).contains("your computers: tasks can run"), "there are tasks");
+    a.tasks.rows.clear();
+    a.go_home();
+    let sc = screen(&a, 120, 40);
+    assert!(sc.contains("starts a task, and Ctrl-A") && sc.contains("your computers: tasks can run") && sc.contains("every key"), "{sc}");
+}
