@@ -233,6 +233,10 @@ pub fn system_twelve() -> bool {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn system_twelve() -> bool {
     static SYSTEM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    // every test shares one clock, and any that draws the app sets it: never from the computer they run on
+    if cfg!(test) {
+        return false;
+    }
     *SYSTEM.get_or_init(|| {
         let read = |k: &str| {
             let out = std::process::Command::new("defaults").args(["read", "-g", k]).output().ok().filter(|o| o.status.success())?;

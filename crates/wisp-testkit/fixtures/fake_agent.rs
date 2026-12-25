@@ -14,6 +14,7 @@
 //!                      secret a task was given reaches its process: ADR-0190)
 //!   `FAKE_GATE`        directory; a run whose prompt is `gate <name> …` (or has a `\n\ngate <name>` paragraph) waits
 //!                      until the file `<dir>/<name>` exists: the test holds the turn running until it creates it
+//!   `FAKE_GATE_STEP=1` claude: a gated run says its conversation and takes a step before it waits, as one at work has
 //!   `FAKE_GATE_ALL`    a gate name: every run (no prompt prefix needed, e.g. one a Slack message started) waits on it
 //!   `FAKE_SAY`         `needle=>words;;…`: a run whose prompt holds a needle ends its answer with the words
 //!   `FAKE_REPLAY`      claude: print this .jsonl as its stream and exit (a recorded run)
@@ -67,11 +68,18 @@ fn wait_ms(k: &str) {
 
 /// `FAKE_GATE`: a gated run waits for its gate file (the test's release), checked every 20 ms: a condition, not a
 /// duration, so the turn runs exactly as long as the test needs however loaded the machine is.
-fn wait_gate(prompt: &str) {
+fn wait_gate(me: &str, prompt: &str) {
     let Some(dir) = env("FAKE_GATE") else { return };
     let gated = prompt.strip_prefix("gate ").or_else(|| prompt.split("\n\ngate ").nth(1));
     let all = env("FAKE_GATE_ALL");
     if let Some(name) = all.as_deref().or_else(|| gated.and_then(|r| r.split_whitespace().next())) {
+        if me == "claude" && env("FAKE_GATE_STEP").is_some() {
+            let s = "claude-session-1";
+            out(&json!({ "type": "system", "subtype": "init", "session_id": s, "apiKeySource": "none" }));
+            out(
+                &json!({ "type": "assistant", "session_id": s, "message": { "content": [{ "type": "tool_use", "id": "t0", "name": "Read", "input": { "file_path": "math.js" } }] } }),
+            );
+        }
         let file = Path::new(&dir).join(name);
         while !file.exists() {
             std::thread::sleep(std::time::Duration::from_millis(20));
@@ -521,7 +529,7 @@ fn codex_app(argv: &[String]) -> i32 {
                     return 1;
                 }
                 wait_ms("FAKE_DELAY");
-                wait_gate(&prompt);
+                wait_gate("codex", &prompt);
                 out(&json!({ "id": id, "result": { "turn": { "id": "turn-1" } } }));
                 codex_app_turn(&thread, &prompt);
             }
@@ -649,7 +657,7 @@ fn main() {
     // answers at once, or every `runtime.agents` paid FAKE_DELAY per probe (serve_mcp_tools' sweep took 274 s)
     if run {
         wait_ms("FAKE_DELAY");
-        wait_gate(&prompt);
+        wait_gate(&name, &prompt);
     }
     let target = std::env::current_dir().unwrap_or_default().join("math.js");
     let before = std::fs::read_to_string(&target).unwrap_or_default();
