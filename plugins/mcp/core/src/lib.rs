@@ -6,6 +6,7 @@
 pub mod asks;
 pub mod dispatch;
 pub mod error;
+pub mod folded;
 pub mod frame;
 pub mod generated;
 pub mod guard;

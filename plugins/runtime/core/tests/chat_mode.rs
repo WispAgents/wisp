@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use wisp_runtime_core::blocks::parse_chat;
-use wisp_runtime_core::prompt::system::{SystemOpts, system_prompt};
+use wisp_runtime_core::prompt::system::{SystemOpts, block_docs, system_prompt};
 
 #[test]
 fn chat_mode_prompt_drops_report_and_keeps_blocks_independent() {
@@ -107,4 +107,26 @@ fn a_chat_answer_says_how_it_ended_with_a_top_level_status() {
     assert_eq!(p.blocks.len(), 3, "a status-only fence shows nothing: {:?}", p.blocks);
     // not one of done, partial, blocked, info: no status
     assert_eq!(parse_chat("x\n```wisp\n{\"status\":\"great\",\"blocks\":[{\"type\":\"next\",\"items\":[\"a\"]}]}\n```").status, None);
+}
+
+/// ADR-0246: with wisp's tools, Chat mode's instructions stay short, and every block type they name without its fields is
+/// one `wisp_blocks` describes.
+#[test]
+fn chat_mode_with_tools_is_short_and_wisp_blocks_has_what_it_leaves_out() {
+    let chat = system_prompt(&SystemOpts { chat_mode: true, apps: true, watch: true, ..SystemOpts::default() });
+    assert!(chat.len() < 7_200, "{} bytes", chat.len());
+    assert!(!chat.contains("{{") && !chat.contains("{tool}"), "{chat}");
+    assert!(chat.contains("mcp__wisp__ask_user") && chat.contains("`wisp_watch`") && chat.contains(", app ("));
+    for t in
+        ["steps", "stats", "files", "commits", "graph", "tree", "code", "compare", "flow", "chart", "terminal", "map", "blocked", "app"]
+    {
+        assert!(chat.contains(t), "{t} is named");
+        let doc = block_docs(&[t.to_owned()]);
+        assert!(doc.starts_with(&format!("- {{\"type\":\"{t}\"")) && doc.matches("\n- {").count() == 0, "{t}: {doc}");
+    }
+    let bare = system_prompt(&SystemOpts { chat_mode: true, ..SystemOpts::default() });
+    assert!(!bare.contains("wisp_watch") && !bare.contains(", app ("));
+    // no tools to read them with: the fields are all there
+    let without = system_prompt(&SystemOpts { chat_mode: true, ask_tool: None, ..SystemOpts::default() });
+    assert!(without.contains("\"type\":\"flow\"") && without.contains("Your responses in Chat mode"));
 }

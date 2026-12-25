@@ -2,8 +2,8 @@
 //! text is a contract (plan §6.9): `tests/goldens/system-prompt*.txt` pin it byte for byte.
 
 use super::protocol_text::{
-    APP_BLOCK, ASK_BLOCK, ASK_TOOL, CHAT_FINAL_BLOCKS, CHAT_HERO_EXAMPLE, CHAT_INTRO, GRAPH_BLOCK, HERO_DOC, HERO_EXAMPLE, PLAIN_FINAL,
-    PROTOCOL, REPORT_INTRO, WATCH_TOOL, WORKFLOW_TOOL,
+    APP_BLOCK, ASK_BLOCK, ASK_TOOL, CHAT_FINAL_BLOCKS, CHAT_HERO_EXAMPLE, CHAT_INTRO, CHAT_TASK, CHAT_WATCH, GRAPH_BLOCK, HERO_DOC,
+    HERO_EXAMPLE, PLAIN_FINAL, PROTOCOL, REPORT_INTRO, WATCH_TOOL, WORKFLOW_TOOL,
 };
 use super::text::is_js_space;
 
@@ -146,6 +146,24 @@ fn chatify(out: &str, blocks: bool) -> String {
     s.replacen(HERO_DOC, "", 1).replacen(HERO_EXAMPLE, CHAT_HERO_EXAMPLE, 1)
 }
 
+/// Chat mode with wisp's tools: its own short text (ADR-0246). A long start makes every request of a task slower.
+fn chat_task(o: &SystemOpts, tool: &str) -> String {
+    let extra = o.extra_blocks.iter().fold(String::new(), |s, b| s + "\n" + &extra_doc(b));
+    CHAT_TASK
+        .replacen("{tool}", tool, 1)
+        .replacen("{{WATCH}}", if o.watch { CHAT_WATCH } else { "" }, 1)
+        .replacen("{{APP}}", if o.apps { ", app (a small interactive page: to try, tune, or pick several)" } else { "" }, 1)
+        .replacen("{{EXTRA}}", &extra, 1)
+}
+
+/// A block type's entry in `PROTOCOL`'s list, whole.
+fn listed_doc(t: &str) -> Option<&'static str> {
+    let list = &PROTOCOL[PROTOCOL.find("### Blocks")?..];
+    let at = list.find(&format!("\n- {{\"type\":\"{t}\""))? + 1;
+    let rest = &list[at..];
+    Some(&rest[..rest.find("\n- ").into_iter().chain(rest.find("\n\n")).min().unwrap_or(rest.len())])
+}
+
 /// The system prompt for one run.
 pub fn system_prompt(o: &SystemOpts) -> String {
     let ask = o.ask.as_deref().filter(|a| !a.is_empty());
@@ -156,6 +174,9 @@ pub fn system_prompt(o: &SystemOpts) -> String {
         (None, Some(t)) => ask_tool_text(t, o.watch),
         (None, None) => ASK_BLOCK.to_owned(),
     };
+    if let Some(t) = tools.filter(|_| o.chat_mode && o.blocks) {
+        return chat_task(o, t);
+    }
     let graph = tools
         .map_or_else(|| GRAPH_BLOCK.to_owned(), |t| stub("graph", "Branch graph: merge conflicts, a rebase, where branches diverged.", t));
     let mut out = PROTOCOL.replacen("{{ASK}}", &ask_text, 1).replacen("{{GRAPH}}", &graph, 1);
@@ -191,7 +212,7 @@ pub fn block_docs(types: &[String]) -> String {
     let full = |t: &str| match t {
         "graph" => Some(GRAPH_BLOCK),
         "app" => Some(APP_BLOCK),
-        _ => None,
+        _ => listed_doc(t),
     };
     let mut docs: Vec<String> = want.iter().filter_map(|t| full(t)).map(str::to_owned).collect();
     let rest: Vec<String> = want.iter().filter(|t| full(t).is_none()).map(|t| format!("\"{t}\"")).collect();

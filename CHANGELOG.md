@@ -34,6 +34,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   running between messages* in Settings switches it off.
 - **Claude Code works faster in Full auto** (ADR-0243). It has its own question tool again, and what it asks comes as wisp's
   question card. Without that tool, most sessions waited about 0.4 s before every shell command they wrote.
+- **Agents start with less to read, and work faster for it** (ADR-0246). wisp's instructions in Chat mode are under half as
+  long, and the commands an agent seldom needs are behind one tool, `wisp_command`, instead of some 190 in its list. It can
+  still do all it could, under the same permissions. Your own Claude Code or Codex, outside wisp, has every command as before.
 - **`wisp "…" --agent claude` starts its task about 0.5 s sooner** (ADR-0243). It no longer waits for every agent on the
   computer to be checked again first, and a new worktree's files are written by four git workers.
 - **Computers on your wisp Grid show their local pages to your other devices by default.** Any server on that computer's

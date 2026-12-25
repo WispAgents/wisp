@@ -55,6 +55,7 @@ pub(crate) fn extras(ctx: &Ctx) -> (Vec<Extra>, Vec<Arc<wisp_mcp_api::ToolContri
             raw: c.tool.to_string(),
             audience: c.audience,
             flags: OwnFlags { read_only: c.read_only, capped_off: c.capped_off },
+            folded: false,
         })
         .collect();
     (ex, list)
@@ -67,7 +68,8 @@ pub(crate) fn auto_off(ctx: &wisp_kernel::Ctx) -> bool {
 
 /// The contributed tools and, after them, one per catalogue command `call`'s caller may run (ADR-0040),
 /// never under a name wisp's own tools or a contribution already have. A tool call runs through wisp.mcp, so only a
-/// command its own manifest grants is listed (audit B #4: ~250 tools were listed and then refused when called).
+/// command its own manifest grants is listed (audit B #4: ~250 tools were listed and then refused when called). A task's
+/// agent finds and runs most of them through `wisp_command` (ADR-0246); the user's harness has each as a tool.
 pub(crate) fn extras_for(ctx: &Ctx, call: &Call) -> (Vec<Extra>, Vec<Arc<wisp_mcp_api::ToolContribution>>) {
     let (mut ex, mut list) = extras(ctx);
     let mut taken: Vec<String> = ex.iter().map(|e| e.name.clone()).collect();
@@ -164,6 +166,7 @@ pub(crate) fn extras_for(ctx: &Ctx, call: &Call) -> (Vec<Extra>, Vec<Arc<wisp_mc
             raw: tool.to_string(),
             audience: wisp_mcp_api::Audience::Both,
             flags: OwnFlags { read_only, capped_off: false },
+            folded: wisp_mcp_core::folded::folds(&name),
         });
         list.push(Arc::new(wisp_mcp_api::ToolContribution {
             tool,

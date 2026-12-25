@@ -30,7 +30,13 @@ pub async fn rpc(ctx: &Ctx, call: &Call, sessions: &Sessions, text: &str, cwd: O
 /// `rpc`, where a single request may be answered with a stream (`can_stream`: one message over HTTP).
 pub async fn answer(ctx: &Ctx, call: &Call, sessions: &Sessions, text: &str, cwd: Option<String>, can_stream: bool) -> Answer {
     let (w, only) = caller(ctx, call, sessions).await;
-    let (ex, contributed) = extras_for(ctx, call);
+    let (mut ex, contributed) = extras_for(ctx, call);
+    if only.is_some() {
+        // a formula names this agent's tools: each is listed, for its `tools:` to pick from
+        for e in &mut ex {
+            e.folded = false;
+        }
+    }
     let methods = ctx.contributions(&wisp_mcp_api::METHOD_POINT);
     let plan = wisp_mcp_core::plan_served(text, &w, &ex, &served(&methods));
     let auto_off = crate::auto_off(ctx);
