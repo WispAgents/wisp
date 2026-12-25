@@ -57,6 +57,8 @@ pub struct Pocket {
     pub open: bool,
     /// when the line dropped
     pub since: Option<crate::sys::Instant>,
+    /// when Retry was last pressed
+    pub tried: Option<crate::sys::Instant>,
     came: Arc<Mutex<Vec<Came>>>,
     /// the one over SSH being opened, or why it isn't
     pub way: Option<crate::tunnel::Way>,
