@@ -31,6 +31,10 @@ color?: string,
  */
 bg?: string, 
 /**
+ * the voice they speak with on a call, by its id (`marius`, `caro_davy`, …; ADR-0246); '' the usual one
+ */
+voice?: string, 
+/**
  * what they should know and how they work: the instructions every job of theirs starts with
  */
 brief?: string, 

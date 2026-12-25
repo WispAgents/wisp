@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 use wisp_call_api::{Ack, ENABLED, End, MODEL, Mute, PLUGIN_ID, Start, StartArgs, Started, TALK};
+use wisp_crew_api::commands as crew;
 use wisp_kernel::http::{Response, Route};
 use wisp_kernel::{Call, Ctx, Manifest, Plugin, Result, Setup, WireError};
 use wisp_runtime_api::SessionId;
@@ -68,7 +69,18 @@ async fn start(ctx: Ctx, call: Call, calls: Arc<Calls>, a: StartArgs) -> Result<
         ..rt::StartArgs::default()
     };
     let mut helper = rt::StartArgs::default();
-    if let Some(m) = &main {
+    let who = match a.member.filter(|m| !m.is_empty()) {
+        Some(m) => Some(member(&ctx, &call, m).await?),
+        None => None,
+    };
+    if let Some(w) = &who {
+        let m = &w.member;
+        first.title = Some(format!("Call with {}", m.name));
+        first.agent = Some(m.agent.clone()).filter(|x| !x.is_empty());
+        first.model = model(&ctx, &m.agent).await;
+        // their folder is on the computer they work on
+        first.cwd = Some(m.cwd.clone()).filter(|c| !c.is_empty() && m.machine.is_empty());
+    } else if let Some(m) = &main {
         first.parent_id = Some(m.id.clone());
         first.agent = Some(m.agent.clone());
         first.model = model(&ctx, &m.agent).await;
@@ -90,12 +102,25 @@ async fn start(ctx: Ctx, call: Call, calls: Arc<Calls>, a: StartArgs) -> Result<
         (helper.agent, helper.cwd) = (a.agent.clone(), a.cwd.clone());
     }
     let main = main.map(|m| (m.id.0, m.state == SessionState::Running));
-    let set = calls::Setup { id: id.clone(), main, helper, agent: a.agent, cwd: a.cwd, start: first, user: call.caller().clone() };
+    let cwd = if who.is_some() { first.cwd.clone() } else { a.cwd };
+    let set = calls::Setup { id: id.clone(), main, who, helper, agent: a.agent, cwd, start: first, user: call.caller().clone() };
     // a secret, not the task's id: on a team's hub everyone sees that one
     let line = uuid::Uuid::new_v4().simple().to_string();
     let rx = calls.open(&id, &line);
     ctx.spawn(calls::run(ctx.clone(), calls, voice, set, rx));
     Ok(Started { id, line })
+}
+
+/// The crew member who is called, and their jobs under way on this computer.
+async fn member(ctx: &Ctx, call: &Call, id: String) -> Result<calls::Who> {
+    let d = ctx.run::<crew::Get>(call, crew::IdArgs { id }).await?;
+    let mut at_work = Vec::new();
+    for j in d.job_list.iter().filter(|j| j.live() && !j.session_id.contains('|')) {
+        if let Ok(s) = ctx.run::<rt::Get>(call, rt::IdArgs { id: SessionId(j.session_id.clone()) }).await {
+            at_work.push((s.id.0, s.title));
+        }
+    }
+    Ok(calls::Who { member: d.member.member, at_work })
 }
 
 /// Whether a model that the harnesses in `has` list may run on `harness`: one nobody lists is taken as written.

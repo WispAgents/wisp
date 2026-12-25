@@ -51,8 +51,8 @@ pub trait VoiceService: Send + Sync + 'static {
     /// It was: the next words are a new turn's.
     fn next(&self, id: &str);
     fn close(&self, id: &str);
-    /// Says one sentence: its sound in pieces as it's made ([`SPOKEN_RATE`]). Dropping the receiver stops it.
-    fn speak(&self, text: String) -> mpsc::Receiver<Vec<u8>>;
+    /// Says one sentence in `voice` (its id; '' the usual one): its sound in pieces as it's made ([`SPOKEN_RATE`]). Dropping the receiver stops it.
+    fn speak(&self, text: String, voice: &str) -> mpsc::Receiver<Vec<u8>>;
 }
 
 /// The contract id `voice.service`, major 1.

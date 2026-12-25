@@ -61,6 +61,8 @@ pub struct Call {
     pub key: String,
     /// the task it began on: empty from New task
     from: String,
+    /// the crew member who was called; else empty
+    pub member: String,
     link: Link,
     /// what comes before it's on: how much of the voice's download is here
     pub coming: Option<f64>,
@@ -160,30 +162,48 @@ impl App {
 
     fn its_page(&self, c: &Call) -> bool {
         match &self.page {
+            _ if !c.member.is_empty() => matches!(&self.page, Page::Member(id) if *id == c.member),
             Page::Task(id) => *id == c.key,
             Page::New => c.key.is_empty() || c.from.is_empty(),
             _ => false,
         }
     }
 
-    /// Calls the agent of the task on screen, or from New task one of its own.
+    /// Whom this page calls: the crew member, the task, and what `call.start` is asked.
+    fn whom(&mut self) -> (String, String, Value) {
+        // the crew's own box begins a task as New task's does: that's where a call from it is
+        if self.page == Page::Crew {
+            self.go(Page::New);
+        }
+        if let Page::Member(id) = &self.page {
+            return (id.clone(), String::new(), json!({ "member": id }));
+        }
+        let key = self.draft_key().to_owned();
+        if !key.is_empty() {
+            let args = json!({ "task": key });
+            return (String::new(), key, args);
+        }
+        let mut a = json!({ "agent": self.pick.agent });
+        if let Some(p) = self.projects().list.iter().find(|p| p.id == self.pick.project).filter(|p| !p.path.is_empty()) {
+            a["cwd"] = json!(p.path);
+        }
+        (String::new(), key, a)
+    }
+
+    /// Calls the agent of the task on screen, the crew member whose page it is, or from New task an agent of its own.
     pub fn ring(&mut self) {
         if self.call.is_some() {
             return self.unfold_call();
         }
         // one microphone: what was being dictated stays as it is
         self.voice = None;
-        let key = self.draft_key().to_owned();
-        let link = if key.is_empty() { self.there() } else { self.on(&key) }.clone();
-        let args = if key.is_empty() {
-            let mut a = json!({ "agent": self.pick.agent });
-            if let Some(p) = self.projects().list.iter().find(|p| p.id == self.pick.project).filter(|p| !p.path.is_empty()) {
-                a["cwd"] = json!(p.path);
-            }
-            a
-        } else {
-            json!({ "task": key })
-        };
+        let (member, key, args) = self.whom();
+        let link = match () {
+            () if !member.is_empty() => &self.link,
+            () if key.is_empty() => self.there(),
+            () => self.on(&key),
+        }
+        .clone();
         let n = N.fetch_add(1, Relaxed);
         let (tell, at) = channel();
         let (hears, mic) = channel();
@@ -192,6 +212,7 @@ impl App {
             n,
             id: String::new(),
             from: key.clone(),
+            member,
             key,
             link: link.clone(),
             coming: Some(0.0),
@@ -301,7 +322,11 @@ impl App {
     pub fn unfold_call(&mut self) {
         let Some(c) = self.call.as_mut() else { return };
         c.full = true;
-        let to = if c.key.is_empty() { Page::New } else { Page::Task(c.key.clone()) };
+        let to = match () {
+            () if !c.member.is_empty() => Page::Member(c.member.clone()),
+            () if c.key.is_empty() => Page::New,
+            () => Page::Task(c.key.clone()),
+        };
         self.focus = None;
         self.go(to);
     }
@@ -376,6 +401,7 @@ impl App {
                 c.helpers = helpers;
                 // the first job of a call from New task is the task
                 if c.key.is_empty()
+                    && c.member.is_empty()
                     && let Some(h) = c.helpers.first()
                 {
                     c.key.clone_from(&h.id);
@@ -754,4 +780,23 @@ fn points(level: f32, t: f32) -> Vec<[f32; 2]> {
             [1.0 + x * (WAVE[0] - 2.0), mid + y * (x * std::f32::consts::PI).sin() * level * (mid - 2.0)]
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A member's page calls them, never a task of that id; the crew's own page calls from New task, where it's seen.
+    #[test]
+    fn each_box_calls_the_one_it_writes_to() {
+        let mut a = App::with(Link::offline());
+        a.page = Page::Member("ada".to_owned());
+        assert_eq!(a.whom(), ("ada".to_owned(), String::new(), json!({ "member": "ada" })));
+        a.page = Page::Task("t".to_owned());
+        assert_eq!(a.whom(), (String::new(), "t".to_owned(), json!({ "task": "t" })));
+        a.page = Page::Crew;
+        let (member, key, args) = a.whom();
+        assert!(member.is_empty() && key.is_empty() && args.get("agent").is_some() && args.get("task").is_none());
+        assert_eq!(a.page, Page::New);
+    }
 }

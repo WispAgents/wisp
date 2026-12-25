@@ -165,7 +165,7 @@ impl Voice {
             }
         }
         // the voice itself loads with the first sentence: now, not on the agent's first words
-        let mut rx = me.speak("Hi.".to_owned(), ctx);
+        let mut rx = me.speak("Hi.".to_owned(), String::new(), ctx);
         while rx.recv().await.is_some() {}
         Ok(me)
     }
@@ -179,20 +179,29 @@ impl Voice {
     }
 
     /// Says `text`: its sound in pieces as it's made (24 kHz mono, s16le, whole samples), without the quiet before the
-    /// first word. The channel closes at the end; dropping it stops the voice making the rest.
-    pub fn speak(self: &Arc<Self>, text: String, ctx: &Ctx) -> mpsc::Receiver<Vec<u8>> {
+    /// first word. The channel closes at the end; dropping it stops the voice making the rest. `voice`: '' the usual one,
+    /// which also speaks for one that can't be had (its file comes with its first sentence, and there may be no network).
+    pub fn speak(self: &Arc<Self>, text: String, voice: String, ctx: &Ctx) -> mpsc::Receiver<Vec<u8>> {
         let (tx, rx) = mpsc::channel(256);
         let me = self.clone();
         ctx.spawn(async move {
-            let (kind, body) = form(&[("text", &text), ("voice_url", VOICE)]);
-            let req = NetRequest {
-                method: "POST".into(),
-                url: format!("{}/tts", me.base),
-                headers: vec![("content-type".into(), kind)],
-                body,
-                timeout_ms: SENTENCE_MS,
+            let ask = |voice: &str| {
+                let (kind, body) = form(&[("text", &text), ("voice_url", voice)]);
+                me.net.stream(NetRequest {
+                    method: "POST".into(),
+                    url: format!("{}/tts", me.base),
+                    headers: vec![("content-type".into(), kind)],
+                    body,
+                    timeout_ms: SENTENCE_MS,
+                })
             };
-            let mut s = match me.net.stream(req).await {
+            let own = !voice.is_empty() && voice != VOICE;
+            let mut got = ask(if own { &voice } else { VOICE }).await;
+            if own && !got.as_ref().is_ok_and(|s| s.status == 200) {
+                tracing::warn!(voice, "voice: that voice can't be had now; the usual one speaks");
+                got = ask(VOICE).await;
+            }
+            let mut s = match got {
                 Ok(s) if s.status == 200 => s,
                 Ok(s) => return tracing::warn!(status = s.status, "voice: a sentence wasn't spoken"),
                 Err(e) => return tracing::warn!("voice: a sentence wasn't spoken: {}", e.message),

@@ -102,6 +102,7 @@ fn body_of(p: &PlanItem) -> MemberBody {
         role: Some(p.bp.role.clone()),
         avatar: Some(p.bp.avatar.clone()),
         color: p.bp.color.clone(),
+        voice: p.bp.voice.clone(),
         brief: Some(p.bp.brief.clone()),
         cron: Some(p.bp.cron.clone()),
         mode: Some(p.bp.mode.clone()),
@@ -207,7 +208,7 @@ pub fn to_blueprint(
             files.push(json!({ "kind": k.kind, "name": k.name, "description": k.description, "body": k.body, "on": k.on }));
         }
     }
-    let raw = json!({ "key": key, "name": m.name, "role": m.role, "avatar": m.avatar, "color": m.color, "brief": m.brief, "cron": m.cron, "on": on, "mode": m.mode, "agent": m.agent, "model": m.model, "effort": m.effort, "parallel": m.parallel, "kit": files, "team": team, "notebook": if notebook && !m.notebook.is_empty() { Value::String(m.notebook.clone()) } else { Value::Null } });
+    let raw = json!({ "key": key, "name": m.name, "role": m.role, "avatar": m.avatar, "color": m.color, "voice": m.voice, "brief": m.brief, "cron": m.cron, "on": on, "mode": m.mode, "agent": m.agent, "model": m.model, "effort": m.effort, "parallel": m.parallel, "kit": files, "team": team, "notebook": if notebook && !m.notebook.is_empty() { Value::String(m.notebook.clone()) } else { Value::Null } });
     Ok((normalize_blueprint(&raw, &CronOnly)?, notes))
 }
 

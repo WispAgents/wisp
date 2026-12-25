@@ -12,10 +12,11 @@ use tokio::time::Instant;
 use wisp_call_api::{Down, Helper, HelperState, Question, State};
 use wisp_call_core::floor::{self, Act, Event, Floor};
 use wisp_call_core::{prompt, say::Splitter};
+use wisp_crew_api::{Member, commands as crew};
 use wisp_kernel::http::sse_frame;
 use wisp_kernel::{Call, Caller, Ctx, Result, WireError};
 use wisp_runtime_api::commands as rt;
-use wisp_runtime_api::model::SessionState;
+use wisp_runtime_api::model::{SessionState, TurnStatus};
 use wisp_runtime_api::{SessionId, TurnId};
 use wisp_voice_api::{Heard, SPOKEN_RATE, VoiceService};
 
@@ -72,6 +73,16 @@ pub enum In {
     Whole {
         turn: String,
         text: String,
+    },
+    /// a crew member's job began: the task it is, in place of the id it was handed off by
+    Began {
+        was: String,
+        id: String,
+    },
+    /// a job that isn't followed from here: it waits its turn, or runs on another computer
+    Apart {
+        id: String,
+        why: String,
     },
     /// a job didn't reach its helper
     NotHanded {
@@ -153,6 +164,13 @@ impl Calls {
     }
 }
 
+/// The crew member on the call.
+pub struct Who {
+    pub member: Member,
+    /// their jobs under way: the task, and its title
+    pub at_work: Vec<(String, String)>,
+}
+
 /// What starts a call.
 pub struct Setup {
     pub id: String,
@@ -160,6 +178,8 @@ pub struct Setup {
     pub main: Option<(String, bool)>,
     /// what a new helper runs on: the task's own harness, model and folder
     pub helper: rt::StartArgs,
+    /// the crew member who was called: each job is one of theirs
+    pub who: Option<Who>,
     /// from New task: what the first job's task starts with
     pub agent: Option<String>,
     pub cwd: Option<String>,
@@ -178,6 +198,8 @@ fn by(caller: &Caller) -> Call {
 enum Ask {
     /// a job: a new helper (its parent the call's task), or the call's task itself (made with the user's own hand)
     New { args: Box<rt::StartArgs>, own: bool },
+    /// a job of the crew member's; `id`: what it's known by until it begins
+    Job { id: String, member: String, job: String },
     /// more for one that's there. `wait`: after what it's doing
     More { id: String, text: String, wait: bool },
 }
@@ -249,7 +271,7 @@ pub async fn run(ctx: Ctx, calls: Arc<Calls>, voice: Arc<dyn VoiceService>, set:
     let began = Instant::now();
     let Some(me) = lock(&calls.on).get(&id).cloned() else { return };
     let (ask, asks) = mpsc::unbounded_channel();
-    ctx.spawn(to_helpers(ctx.clone(), set.user.clone(), asks, me.clone()));
+    ctx.spawn(to_helpers(ctx.clone(), calls.clone(), set.user.clone(), id.clone(), asks, me.clone()));
     let (talk, talks) = mpsc::unbounded_channel();
     let going = Arc::new(tokio::sync::Mutex::new(()));
     ctx.spawn(to_agent(ctx.clone(), calls.clone(), set.user.clone(), id.clone(), talks, going.clone(), me.clone()));
@@ -318,7 +340,14 @@ async fn to_agent(
 }
 
 /// The jobs, sent one after another. They go on after the call: the agent said they would.
-async fn to_helpers(ctx: Ctx, user: Caller, mut asks: mpsc::UnboundedReceiver<Ask>, me: mpsc::UnboundedSender<In>) {
+async fn to_helpers(
+    ctx: Ctx,
+    calls: Arc<Calls>,
+    user: Caller,
+    on: String,
+    mut asks: mpsc::UnboundedReceiver<Ask>,
+    me: mpsc::UnboundedSender<In>,
+) {
     while let Some(ask) = asks.recv().await {
         match ask {
             Ask::New { args, own } => {
@@ -328,6 +357,21 @@ async fn to_helpers(ctx: Ctx, user: Caller, mut asks: mpsc::UnboundedReceiver<As
                 if let Err(e) = ctx.run::<rt::Create>(&call, *args).await {
                     let _ = me.send(In::NotHanded { id: new, why: e.message });
                 }
+            }
+            Ask::Job { id, member, job } => {
+                let args = crew::AssignArgs { id: member, prompt: job, ..crew::AssignArgs::default() };
+                let _ = me.send(match ctx.run::<crew::Assign>(&by(&user), args).await {
+                    Err(e) => In::NotHanded { id, why: e.message },
+                    Ok(s) => match began(&s) {
+                        Ok(task) => {
+                            // known before what happens to it is heard; one already over by now is asked about
+                            calls.helper(&task, &on);
+                            ctx.spawn(over_already(ctx.clone(), task.clone(), me.clone()));
+                            In::Began { was: id, id: task }
+                        }
+                        Err(why) => In::Apart { id, why: why.to_owned() },
+                    },
+                });
             }
             Ask::More { id, text, wait } => {
                 // from an agent, so it's never taken for the user's answer to what the helper asks them
@@ -344,6 +388,32 @@ async fn to_helpers(ctx: Ctx, user: Caller, mut asks: mpsc::UnboundedReceiver<As
             }
         }
     }
+}
+
+/// The task a crew member's job is, or why it isn't one to follow from here.
+fn began(s: &crew::Started) -> std::result::Result<String, &'static str> {
+    let id = s.session.as_ref().and_then(|s| s.get("id")).and_then(serde_json::Value::as_str).unwrap_or_default();
+    match id {
+        "" => Err("It waits its turn: you have as many jobs under way as you may. It starts by itself; how it went will be on your page."),
+        away if away.contains('|') => {
+            Err("It's under way on another computer. You won't hear of it on this call: how it went will be on your page.")
+        }
+        id => Ok(id.to_owned()),
+    }
+}
+
+/// A job may be over before the call knew which task it was: then its end is told now.
+async fn over_already(ctx: Ctx, id: String, me: mpsc::UnboundedSender<In>) {
+    let args = rt::TurnsArgs { id: SessionId(id.clone()), before: None, limit: Some(1), masked: None };
+    let turns = ctx.run::<rt::Turns>(&ctx.root_call(), args).await.unwrap_or_default();
+    let Some(t) = turns.last() else { return };
+    let end = match t.status {
+        TurnStatus::Error => TurnEnd::Failed("it stopped with an error".to_owned()),
+        TurnStatus::Stopped => TurnEnd::Stopped,
+        TurnStatus::Done => TurnEnd::Done,
+        _ => return,
+    };
+    let _ = me.send(In::Ended { session: id, turn: t.id.0.clone(), end });
 }
 
 /// The stream's own queue: sound is made faster than it's played, so it waits here rather than being dropped.
@@ -371,6 +441,11 @@ async fn text_of(ctx: &Ctx, id: &str, turn: &str) -> String {
 fn clip(text: &str, most: usize) -> String {
     let t = text.trim();
     if t.chars().count() <= most { t.to_owned() } else { t.chars().take(most).chain("… (the rest is in its thread)".chars()).collect() }
+}
+
+/// What a helper goes by.
+fn clip_name(n: &str) -> String {
+    n.trim().chars().filter(|c| !c.is_control()).take(40).collect()
 }
 
 /// A helper's state, in words for the call's agent.
@@ -430,7 +505,8 @@ impl Line {
         }
         let ear = self.voice.open(self.set.id.clone()).await?;
         let mut start = std::mem::take(&mut self.set.start);
-        prompt::hello(self.set.main.is_some()).clone_into(&mut start.prompt);
+        start.prompt = self.hello();
+        self.warm();
         start.id = Some(SessionId(self.set.id.clone()));
         if let Some((id, working)) = self.set.main.clone() {
             self.calls.helper(&id, &self.set.id);
@@ -452,11 +528,43 @@ impl Line {
         for i in early {
             self.take(i);
         }
-        // the task may have been waiting for you before you called
-        if let Some(id) = self.set.main.as_ref().map(|m| m.0.clone()) {
+        // the task, or a job of theirs, may have been waiting for you before you called
+        for id in self.helpers.iter().map(|h| h.id.clone()).collect::<Vec<_>>() {
             self.look(&id);
         }
         Ok(ear)
+    }
+
+    /// What the agent picks up on. A crew member's jobs under way are helpers from the start.
+    fn hello(&mut self) -> String {
+        let Some(w) = &self.set.who else { return prompt::hello(self.set.main.is_some()).to_owned() };
+        let mut at_work: Vec<String> = Vec::new();
+        for (id, title) in &w.at_work {
+            // each by a name of its own: it's how the agent says which one
+            let mut name = clip_name(title);
+            if at_work.contains(&name) {
+                name = format!("{name} {}", at_work.len() + 1);
+            }
+            self.calls.helper(id, &self.set.id);
+            at_work.push(name.clone());
+            self.helpers.push(Helping { id: id.clone(), name, state: HelperState::Working, ask: None, worked: true, look: Look::No });
+        }
+        let m = &w.member;
+        let notebook = clip(&m.notebook, REPORT);
+        prompt::hello_member(&prompt::Member { name: &m.name, role: &m.role, brief: &m.brief, notebook: &notebook, at_work: &at_work })
+    }
+
+    fn voice_of(&self) -> &str {
+        self.set.who.as_ref().map_or("", |w| w.member.voice.as_str())
+    }
+
+    /// A voice other than the usual one loads with its first sentence: while the agent starts, not on its first words.
+    fn warm(&self) {
+        let v = self.voice_of();
+        if !v.is_empty() {
+            let mut rx = self.voice.speak("Hi.".to_owned(), v);
+            self.ctx.spawn(async move { while rx.recv().await.is_some() {} });
+        }
     }
 
     /// The call, until something ends it: why.
@@ -590,6 +698,8 @@ impl Line {
                     self.on(Event::News(news));
                 }
             }
+            In::Began { was, id } => self.began(&was, &id),
+            In::Apart { id, why } => self.apart(&id, &why),
             In::Played(n) => self.played(n),
             In::Mute(on) => self.on(Event::Mute(on)),
             In::Attach { out, played } => {
@@ -609,6 +719,25 @@ impl Line {
             }
             In::End(_) => {}
         }
+    }
+
+    /// A crew member's job is a task now: known by that from here on.
+    fn began(&mut self, was: &str, id: &str) {
+        let Some(h) = self.helpers.iter_mut().find(|h| h.id == was) else { return };
+        id.clone_into(&mut h.id);
+        for x in self.handed.iter_mut().filter(|x| *x == was) {
+            id.clone_into(x);
+        }
+        self.helpers_changed();
+        self.look(id);
+    }
+
+    /// A job that isn't followed from here leaves the call, and the agent hears why.
+    fn apart(&mut self, id: &str, why: &str) {
+        let Some(i) = self.helpers.iter().position(|h| h.id == id) else { return };
+        let h = self.helpers.remove(i);
+        self.helpers_changed();
+        self.on(Event::News(prompt::helper(&h.name, why)));
     }
 
     fn played(&mut self, n: u32) {
@@ -700,7 +829,7 @@ impl Line {
             && let Some((n, text)) = self.to_say.pop_front()
         {
             self.down(&Down::Say { n, text: text.clone() });
-            self.saying = Some((n, self.voice.speak(text)));
+            self.saying = Some((n, self.voice.speak(text, self.voice_of())));
         }
     }
 
@@ -802,10 +931,27 @@ impl Line {
             return format!("Told {name}. {when} You'll get a [helper {name}] message. Your turn is over: write nothing more.");
         }
         let id = wisp_kernel::ids::uuid7();
+        if let Some(member) = self.set.who.as_ref().map(|w| w.member.id.clone()) {
+            let name = clip_name(if main { &job } else { to });
+            self.handed.push(id.clone());
+            self.helpers.push(Helping {
+                id: id.clone(),
+                name: name.clone(),
+                state: HelperState::Working,
+                ask: None,
+                worked: true,
+                look: Look::No,
+            });
+            let _ = self.ask.send(Ask::Job { id, member, job });
+            self.helpers_changed();
+            return format!(
+                "{name} is starting, as your own job. You'll get a [helper {name}] message. Your turn is over: write nothing more."
+            );
+        }
         // the first job of a call from New task is the task; everything after is a helper of it
         let first = self.set.main.is_none();
         // by the name the agent gave it: told another, it takes the job for one it hasn't handed off yet
-        let name = if main { MAIN.to_owned() } else { to.chars().filter(|c| !c.is_control()).take(40).collect() };
+        let name = if main { MAIN.to_owned() } else { clip_name(to) };
         let mut args = rt::StartArgs { id: Some(SessionId(id.clone())), prompt: job, ..rt::StartArgs::default() };
         if first {
             (args.agent, args.cwd) = (self.set.agent.clone(), self.set.cwd.clone());
@@ -919,6 +1065,16 @@ mod tests {
         assert_eq!(heard_to(&mut left, 4), 2);
         assert_eq!(heard_to(&mut left, 4), 0, "told twice");
         assert_eq!(left.iter().map(|u| u.0).collect::<Vec<_>>(), [5]);
+    }
+
+    /// A job that waits, or runs on another computer, is told apart: nothing of it would ever be heard here.
+    #[test]
+    fn a_members_job_is_followed_only_when_its_task_is_here() {
+        let s = |id: &str| crew::Started { session: Some(serde_json::json!({ "id": id })), ..crew::Started::default() };
+        assert_eq!(began(&s("a1")).as_deref(), Ok("a1"));
+        assert!(began(&s("box|a1")).is_err_and(|w| w.contains("another computer")));
+        let waits = crew::Started { queued: Some("w".into()), position: Some(1), ..crew::Started::default() };
+        assert!(began(&waits).is_err_and(|w| w.contains("waits its turn")));
     }
 
     #[test]

@@ -10,6 +10,8 @@
   "provides": {},
   "requires": { "wisp.runtime": "^1.0.0-0", "wisp.voice": "^1.0.0-0" },
   "permissions": [
+    "crew:read",
+    "crew:assign",
     "runtime:agents",
     "runtime:create",
     "runtime:followUp",

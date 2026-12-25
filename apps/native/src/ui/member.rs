@@ -119,6 +119,7 @@ fn facts(app: &App, m: &Value, l: &Look) -> El {
         .child(fact("Runs on", on))
         .child(fact("Works in", format!("{dir}, {place}{copy}")))
         .child(fact("May", super::prompt::mode_name(s(m, "mode")).to_owned()))
+        .children(app.calls().then(|| fact("Speaks as", crate::member::voice_said(s(m, "voice")))))
         .child(fact("At once", count(usize::try_from(n).unwrap_or(2), "job")))
         .child(fact("Jobs so far", jobs.to_string()))
 }
