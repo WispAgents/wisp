@@ -1,0 +1,932 @@
+//! A call as it goes: one task of its own that hears everything (the ear, the agent, the helpers, the client), asks the
+//! floor (`wisp_call_core::floor`) what to do, and does it. Nothing here waits on the agent or a helper: what takes time
+//! runs beside it, so the user is always heard.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use base64::Engine as _;
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::Instant;
+use wisp_call_api::{Down, Helper, HelperState, Question, State};
+use wisp_call_core::floor::{self, Act, Event, Floor};
+use wisp_call_core::{prompt, say::Splitter};
+use wisp_kernel::http::sse_frame;
+use wisp_kernel::{Call, Caller, Ctx, Result, WireError};
+use wisp_runtime_api::commands as rt;
+use wisp_runtime_api::model::SessionState;
+use wisp_runtime_api::{SessionId, TurnId};
+use wisp_voice_api::{Heard, SPOKEN_RATE, VoiceService};
+
+/// With nobody on its stream for this long, the call is over: a closed app, a lost network that didn't come back.
+const ALONE: Duration = Duration::from_secs(20);
+/// Said when the agent's answer failed: a call that goes silent can't be told from one that hears nothing.
+const TROUBLE: &str = "Sorry, I ran into a problem. The details are on your screen.";
+/// The most of a helper's report the agent on the call reads: the rest is in the helper's own thread.
+const REPORT: usize = 2_000;
+
+/// How a turn of the call's agent or of a helper ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TurnEnd {
+    Done,
+    /// somebody pressed Stop
+    Stopped,
+    Failed(String),
+}
+
+/// What reaches a call from outside.
+pub enum In {
+    /// the agent's words as it writes them
+    Prose {
+        turn: String,
+        more: String,
+        end: bool,
+    },
+    /// a turn of the call's agent or of a helper is over
+    Ended {
+        session: String,
+        turn: String,
+        end: TurnEnd,
+    },
+    Started {
+        session: String,
+        turn: String,
+    },
+    /// something about a helper's task changed: it may ask the user something now, or be answered
+    Changed {
+        session: String,
+    },
+    /// what a helper asks now
+    Asks {
+        session: String,
+        ask: Option<Question>,
+    },
+    HandOff(HandOff),
+    /// a helper's report, read
+    Report {
+        name: String,
+        text: String,
+    },
+    /// the whole of an answer that didn't stream, read once it was over
+    Whole {
+        turn: String,
+        text: String,
+    },
+    /// a job didn't reach its helper
+    NotHanded {
+        id: String,
+        why: String,
+    },
+    Played(u32),
+    Mute(bool),
+    /// a client opens the stream
+    Attach {
+        out: mpsc::Sender<Vec<u8>>,
+        /// the last sentence the app has played
+        played: Option<u32>,
+    },
+    End(String),
+}
+
+pub struct HandOff {
+    pub to: String,
+    pub job: String,
+    pub reply: oneshot::Sender<std::result::Result<String, String>>,
+}
+
+/// The calls going on, by their agent's task; and whose helper each helper is.
+#[derive(Default)]
+pub struct Calls {
+    on: Mutex<HashMap<String, mpsc::UnboundedSender<In>>>,
+    helpers: Mutex<HashMap<String, String>>,
+    /// each call's agent's task, by its line: what the one who called was given, and nobody else
+    lines: Mutex<HashMap<String, String>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Calls {
+    /// Tells the call of `session` (its agent, or one of its helpers); false when there is none. `what` is only made
+    /// for a call: this is asked for every batch of every task's words.
+    pub fn tell(&self, session: &str, what: impl FnOnce() -> In) -> bool {
+        let on = lock(&self.on);
+        if on.is_empty() {
+            return false;
+        }
+        let tx = on.get(session).cloned().or_else(|| lock(&self.helpers).get(session).and_then(|c| on.get(c)).cloned());
+        drop(on);
+        tx.is_some_and(|tx| tx.send(what()).is_ok())
+    }
+
+    fn helper(&self, id: &str, call: &str) {
+        lock(&self.helpers).insert(id.to_owned(), call.to_owned());
+    }
+
+    /// Tells the call on `line`; false when there is none.
+    pub fn on_line(&self, line: &str, what: impl FnOnce() -> In) -> bool {
+        self.of(line).is_some_and(|id| self.tell(&id, what))
+    }
+
+    /// The task of the agent on `line`.
+    pub fn of(&self, line: &str) -> Option<String> {
+        lock(&self.lines).get(line).cloned()
+    }
+
+    fn goes_on(&self, call: &str) -> bool {
+        lock(&self.on).contains_key(call)
+    }
+
+    pub fn over(&self, call: &str) {
+        lock(&self.lines).retain(|_, c| c != call);
+        lock(&self.on).remove(call);
+        lock(&self.helpers).retain(|_, c| c != call);
+    }
+
+    pub fn open(&self, id: &str, line: &str) -> mpsc::UnboundedReceiver<In> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        lock(&self.lines).insert(line.to_owned(), id.to_owned());
+        lock(&self.on).insert(id.to_owned(), tx);
+        rx
+    }
+}
+
+/// What starts a call.
+pub struct Setup {
+    pub id: String,
+    /// the task it's about, and whether it's at work
+    pub main: Option<(String, bool)>,
+    /// what a new helper runs on: the task's own harness, model and folder
+    pub helper: rt::StartArgs,
+    /// from New task: what the first job's task starts with
+    pub agent: Option<String>,
+    pub cwd: Option<String>,
+    pub start: rt::StartArgs,
+    /// the user who called: what starts a task of theirs speaks for them. The request that started the call is long over
+    /// by then (and what ran under it cancelled), so each thing done for them is a call of its own ([`by`])
+    pub user: Caller,
+}
+
+/// A fresh call of `caller`'s, with their rights.
+fn by(caller: &Caller) -> Call {
+    Call::new_root(caller.clone())
+}
+
+/// What goes to the helpers, one at a time and in order.
+enum Ask {
+    /// a job: a new helper (its parent the call's task), or the call's task itself (made with the user's own hand)
+    New { args: Box<rt::StartArgs>, own: bool },
+    /// more for one that's there. `wait`: after what it's doing
+    More { id: String, text: String, wait: bool },
+}
+
+struct Helping {
+    id: String,
+    name: String,
+    state: HelperState,
+    /// what it asks the user now
+    ask: Option<Question>,
+    /// it did something for this call: the task you call about is no news until then
+    worked: bool,
+    look: Look,
+}
+
+/// Whether its task is being read for what it asks.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum Look {
+    #[default]
+    No,
+    On,
+    /// it changed meanwhile
+    Again,
+}
+
+struct Line {
+    ctx: Ctx,
+    calls: Arc<Calls>,
+    voice: Arc<dyn VoiceService>,
+    set: Setup,
+    floor: Floor,
+    from: Instant,
+    /// the stream, and since when nobody is on it
+    out: Option<mpsc::UnboundedSender<Vec<u8>>>,
+    alone: Instant,
+    beat: Instant,
+    /// the answer asked for last: the runtime's turn, the floor's, and whether it answers the user
+    asked: (String, u64, bool),
+    /// who was given a job in it: once each, a second is the agent talking to itself
+    handed: Vec<String>,
+    /// the agent's task was made
+    made: bool,
+    splitter: Splitter,
+    /// the answer had words as it was written (a harness that doesn't stream has them only at its end)
+    streamed: bool,
+    n: u32,
+    to_say: VecDeque<(u32, String)>,
+    saying: Option<(u32, mpsc::Receiver<Vec<u8>>)>,
+    /// the sentences the floor thinks are being played, by number
+    unplayed: VecDeque<(u32, String)>,
+    helpers: Vec<Helping>,
+    /// jobs not handed off yet, each with the floor's turn it came in
+    waiting: Vec<(u64, HandOff)>,
+    /// the turn its agent is on, as the runtime says: a job from one before it is of an answer they cut off
+    live: String,
+    state: Option<State>,
+    ask: mpsc::UnboundedSender<Ask>,
+    /// words for the call's own agent, by the turn they start. Never behind the helpers' jobs: one that waits for its
+    /// folder would keep the agent from answering
+    talk: mpsc::UnboundedSender<(String, String)>,
+    /// held while words go to the agent
+    going: Arc<tokio::sync::Mutex<()>>,
+    me: mpsc::UnboundedSender<In>,
+}
+
+/// Runs the call to its end.
+pub async fn run(ctx: Ctx, calls: Arc<Calls>, voice: Arc<dyn VoiceService>, set: Setup, mut rx: mpsc::UnboundedReceiver<In>) {
+    let id = set.id.clone();
+    let began = Instant::now();
+    let Some(me) = lock(&calls.on).get(&id).cloned() else { return };
+    let (ask, asks) = mpsc::unbounded_channel();
+    ctx.spawn(to_helpers(ctx.clone(), set.user.clone(), asks, me.clone()));
+    let (talk, talks) = mpsc::unbounded_channel();
+    let going = Arc::new(tokio::sync::Mutex::new(()));
+    ctx.spawn(to_agent(ctx.clone(), calls.clone(), set.user.clone(), id.clone(), talks, going.clone(), me.clone()));
+    let mut l = Line {
+        ctx: ctx.clone(),
+        calls: calls.clone(),
+        voice: voice.clone(),
+        floor: Floor::default(),
+        from: began,
+        out: None,
+        alone: began,
+        beat: began,
+        asked: (String::new(), 0, true),
+        handed: Vec::new(),
+        made: false,
+        splitter: Splitter::default(),
+        streamed: false,
+        n: 0,
+        to_say: VecDeque::new(),
+        saying: None,
+        unplayed: VecDeque::new(),
+        helpers: Vec::new(),
+        waiting: Vec::new(),
+        live: String::new(),
+        state: None,
+        ask,
+        talk,
+        going,
+        me,
+        set,
+    };
+    let why = match l.pick_up(&mut rx).await {
+        Ok(mut ear) => l.go(&mut rx, &mut ear).await,
+        Err(e) => e.message,
+    };
+    l.hang_up(&why, began.elapsed()).await;
+}
+
+/// The words for the call's agent, one message after another. Each interrupts the answer before it in place, so its
+/// harness's process stays up. None goes once the call is over: it would start the agent again, with nobody there.
+async fn to_agent(
+    ctx: Ctx,
+    calls: Arc<Calls>,
+    user: Caller,
+    id: String,
+    mut talks: mpsc::UnboundedReceiver<(String, String)>,
+    going: Arc<tokio::sync::Mutex<()>>,
+    me: mpsc::UnboundedSender<In>,
+) {
+    while let Some((turn, text)) = talks.recv().await {
+        let _one = going.lock().await;
+        if !calls.goes_on(&id) {
+            return;
+        }
+        let args = rt::FollowUpArgs {
+            id: SessionId(id.clone()),
+            text,
+            turn_id: Some(TurnId(turn.clone())),
+            queue: Some(false),
+            ..rt::FollowUpArgs::default()
+        };
+        if let Err(e) = ctx.run::<rt::FollowUp>(&by(&user), args).await {
+            let _ = me.send(In::Ended { session: id.clone(), turn, end: TurnEnd::Failed(e.message) });
+        }
+    }
+}
+
+/// The jobs, sent one after another. They go on after the call: the agent said they would.
+async fn to_helpers(ctx: Ctx, user: Caller, mut asks: mpsc::UnboundedReceiver<Ask>, me: mpsc::UnboundedSender<In>) {
+    while let Some(ask) = asks.recv().await {
+        match ask {
+            Ask::New { args, own } => {
+                let new = args.id.clone().unwrap_or_else(|| SessionId(String::new())).0;
+                // under the user's own call a task with a parent is a side discussion: a helper is wisp's to start
+                let call = if own { by(&user) } else { ctx.root_call() };
+                if let Err(e) = ctx.run::<rt::Create>(&call, *args).await {
+                    let _ = me.send(In::NotHanded { id: new, why: e.message });
+                }
+            }
+            Ask::More { id, text, wait } => {
+                // from an agent, so it's never taken for the user's answer to what the helper asks them
+                let args = rt::FollowUpArgs {
+                    id: SessionId(id.clone()),
+                    text,
+                    queue: Some(wait),
+                    by: Some("agent".to_owned()),
+                    ..rt::FollowUpArgs::default()
+                };
+                if let Err(e) = ctx.run::<rt::FollowUp>(&by(&user), args).await {
+                    let _ = me.send(In::NotHanded { id, why: e.message });
+                }
+            }
+        }
+    }
+}
+
+/// The stream's own queue: sound is made faster than it's played, so it waits here rather than being dropped.
+async fn forward(mut from: mpsc::UnboundedReceiver<Vec<u8>>, to: mpsc::Sender<Vec<u8>>) {
+    while let Some(b) = from.recv().await {
+        if to.send(b).await.is_err() {
+            return;
+        }
+    }
+}
+
+/// What a turn said: its prose, else the text of its blocks.
+async fn text_of(ctx: &Ctx, id: &str, turn: &str) -> String {
+    let args = rt::TurnsArgs { id: SessionId(id.to_owned()), before: None, limit: Some(3), masked: None };
+    let turns = ctx.run::<rt::Turns>(&ctx.root_call(), args).await.unwrap_or_default();
+    let Some(t) = turns.iter().find(|t| t.id.0 == turn) else { return String::new() };
+    let prose = t.text.clone().filter(|x| !x.trim().is_empty());
+    prose.unwrap_or_else(|| {
+        let v = serde_json::to_value(&t.presentation).unwrap_or_default();
+        let blocks = v.get("blocks").and_then(serde_json::Value::as_array).cloned().unwrap_or_default();
+        blocks.iter().filter_map(|b| b.get("text").and_then(serde_json::Value::as_str)).collect::<Vec<_>>().join("\n")
+    })
+}
+
+fn clip(text: &str, most: usize) -> String {
+    let t = text.trim();
+    if t.chars().count() <= most { t.to_owned() } else { t.chars().take(most).chain("… (the rest is in its thread)".chars()).collect() }
+}
+
+/// A helper's state, in words for the call's agent.
+fn at(state: HelperState) -> &'static str {
+    match state {
+        HelperState::Working => "at work",
+        HelperState::Needs => "waits on the user, who answers on their screen",
+        HelperState::Done => "done",
+        HelperState::Stopped => "stopped before it finished",
+        HelperState::Failed => "failed",
+    }
+}
+
+/// The task's own agent, as the call names it.
+const MAIN: &str = "the task";
+
+impl Line {
+    fn now(&self) -> u64 {
+        u64::try_from(self.from.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    /// Sends one event to whoever is on the stream.
+    fn down(&mut self, d: &Down) {
+        self.send(sse_frame(None, &serde_json::to_string(d).unwrap_or_default()));
+    }
+
+    fn send(&mut self, frame: Vec<u8>) {
+        if self.out.as_ref().is_some_and(|o| o.send(frame).is_err()) {
+            self.out = None;
+            self.alone = Instant::now();
+        }
+    }
+
+    fn attach(&mut self, to: mpsc::Sender<Vec<u8>>) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        self.ctx.spawn(forward(rx, to));
+        self.out = Some(tx);
+    }
+
+    /// The voice loads while the agent starts, and the call listens once both can.
+    async fn pick_up(&mut self, rx: &mut mpsc::UnboundedReceiver<In>) -> Result<mpsc::Receiver<Heard>> {
+        let (tx, mut progress) = mpsc::channel(64);
+        let prepare = self.voice.prepare(tx);
+        tokio::pin!(prepare);
+        let mut early = Vec::new();
+        loop {
+            tokio::select! {
+                r = &mut prepare => { r?; break }
+                Some(p) = progress.recv() => self.down(&Down::Loading { progress: p }),
+                i = rx.recv() => match i {
+                    Some(In::Attach { out, .. }) => { self.attach(out); self.down(&Down::Loading { progress: 0.0 }); }
+                    Some(In::End(why)) => return Err(WireError::unavailable(why)),
+                    Some(i) => early.push(i),
+                    None => return Err(WireError::unavailable("the call was dropped")),
+                },
+            }
+        }
+        let ear = self.voice.open(self.set.id.clone()).await?;
+        let mut start = std::mem::take(&mut self.set.start);
+        prompt::hello(self.set.main.is_some()).clone_into(&mut start.prompt);
+        start.id = Some(SessionId(self.set.id.clone()));
+        if let Some((id, working)) = self.set.main.clone() {
+            self.calls.helper(&id, &self.set.id);
+            let state = if working { HelperState::Working } else { HelperState::Done };
+            self.helpers.push(Helping { id, name: MAIN.to_owned(), state, ask: None, worked: working, look: Look::No });
+        }
+        let made = self.ctx.run::<rt::Create>(&by(&self.set.user), start).await?;
+        self.made = true;
+        // called from no project, wisp made the agent a folder: "here" is that one for its helpers too
+        if self.set.main.is_none() && self.set.cwd.as_deref().is_none_or(str::is_empty) {
+            let id = SessionId(self.set.id.clone());
+            let cwd = self.ctx.run::<rt::Get>(&by(&self.set.user), rt::IdArgs { id }).await?.cwd;
+            self.set.cwd = Some(cwd.clone());
+            self.set.helper.cwd = Some(cwd);
+        }
+        self.floor.ring();
+        self.asked = (made.turn_id.map(|t| t.0).unwrap_or_default(), self.floor.turn(), true);
+        self.down(&Down::Ready { rate: SPOKEN_RATE });
+        for i in early {
+            self.take(i);
+        }
+        // the task may have been waiting for you before you called
+        if let Some(id) = self.set.main.as_ref().map(|m| m.0.clone()) {
+            self.look(&id);
+        }
+        Ok(ear)
+    }
+
+    /// The call, until something ends it: why.
+    async fn go(&mut self, rx: &mut mpsc::UnboundedReceiver<In>, ear: &mut mpsc::Receiver<Heard>) -> String {
+        let mut tick = tokio::time::interval(Duration::from_millis(50));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        self.helpers_changed();
+        loop {
+            self.speak_next();
+            self.show_state();
+            let piece = async {
+                match &mut self.saying {
+                    Some((n, rx)) => (*n, rx.recv().await),
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                h = ear.recv() => match h {
+                    Some(Heard::Gone(why)) => return why,
+                    None => return "The voice engine stopped".to_owned(),
+                    Some(h) => self.heard(h),
+                },
+                (n, pcm) = piece => self.sound(n, pcm),
+                i = rx.recv() => match i {
+                    Some(In::End(why)) => return why,
+                    None => return "the call was dropped".to_owned(),
+                    Some(i) => self.take(i),
+                },
+                _ = tick.tick() => {
+                    let acts = self.floor.tick(self.now());
+                    self.act(acts);
+                    self.decide();
+                    // said even when nothing happens: it's how a client that left is noticed
+                    if self.beat.elapsed() > Duration::from_secs(5) {
+                        self.beat = Instant::now();
+                        self.send(b": here\n\n".to_vec());
+                    }
+                    if self.out.is_none() && self.alone.elapsed() > ALONE {
+                        return "The connection was lost".to_owned();
+                    }
+                }
+            }
+        }
+    }
+
+    fn heard(&mut self, h: Heard) {
+        let e = match h {
+            Heard::Voice(on) => Event::Voice(on),
+            Heard::Words(w) => {
+                self.down(&Down::Words { text: w.clone(), sent: false });
+                Event::Words(w)
+            }
+            Heard::Judged(p) => Event::Judged(p),
+            Heard::Gone(_) => return,
+        };
+        self.on(e);
+    }
+
+    fn on(&mut self, e: Event) {
+        let acts = self.floor.on(self.now(), e);
+        self.act(acts);
+    }
+
+    fn take(&mut self, i: In) {
+        match i {
+            In::Prose { turn, more, end } => {
+                if self.asked.0 == turn {
+                    self.streamed = true;
+                    let more = if end { more + "\n" } else { more };
+                    let said = self.splitter.push(&more);
+                    self.say(said);
+                }
+            }
+            In::Started { session, turn } if session == self.set.id => self.live = turn,
+            In::Started { session, .. } => self.helper_state(&session, HelperState::Working),
+            In::Ended { session, turn, end } if session == self.set.id => {
+                self.answered(&turn, if let TurnEnd::Failed(why) = &end { Some(why) } else { None });
+            }
+            In::Ended { session, turn, end } => {
+                let state = match end {
+                    TurnEnd::Done => HelperState::Done,
+                    TurnEnd::Stopped => HelperState::Stopped,
+                    TurnEnd::Failed(_) => HelperState::Failed,
+                };
+                if let Some(h) = self.helpers.iter_mut().find(|h| h.id == session) {
+                    h.ask = None;
+                }
+                self.helper_state(&session, state);
+                if let Some(h) = self.helpers.iter().find(|h| h.id == session) {
+                    self.ctx.spawn(report(self.ctx.clone(), session, turn, h.name.clone(), end, self.me.clone()));
+                }
+            }
+            In::Whole { turn, text } => {
+                if self.asked.0 == turn {
+                    let said = self.splitter.push(&text);
+                    self.say(said);
+                    self.answer_over();
+                }
+            }
+            In::Report { name, text } => self.on(Event::News(prompt::helper(&name, &text))),
+            In::Changed { session } => self.look(&session),
+            In::Asks { session, ask } => {
+                let Some(h) = self.helpers.iter_mut().find(|h| h.id == session) else { return };
+                let again = std::mem::take(&mut h.look) == Look::Again;
+                if h.ask != ask {
+                    // answered: it goes on, and says itself when it's done
+                    h.state = if ask.is_some() { HelperState::Needs } else { HelperState::Working };
+                    h.ask.clone_from(&ask);
+                    let news = ask.map(|q| {
+                        prompt::helper(&h.name, &format!("It needs the user, who answers on their screen: {}", clip(&q.question, REPORT)))
+                    });
+                    self.helpers_changed();
+                    if let Some(n) = news {
+                        self.on(Event::News(n));
+                    }
+                }
+                if again {
+                    self.look(&session);
+                }
+            }
+            In::HandOff(h) => {
+                // of a turn already behind them: never handed off
+                let turn = if self.live.is_empty() || self.live == self.asked.0 { self.floor.turn() } else { 0 };
+                self.waiting.push((turn, h));
+                self.decide();
+            }
+            In::NotHanded { id, why } => {
+                self.helper_state(&id, HelperState::Failed);
+                if let Some(h) = self.helpers.iter().find(|h| h.id == id) {
+                    let news = prompt::helper(&h.name, &format!("The job couldn't start: {why}"));
+                    self.on(Event::News(news));
+                }
+            }
+            In::Played(n) => self.played(n),
+            In::Mute(on) => self.on(Event::Mute(on)),
+            In::Attach { out, played } => {
+                self.attach(out);
+                if let Some(n) = played {
+                    self.played(n);
+                }
+                self.state = None;
+                self.down(&Down::Ready { rate: SPOKEN_RATE });
+                // what the last stream never said it played wasn't heard: said again, from the sentence it was in
+                self.saying = None;
+                self.to_say.clone_from(&self.unplayed);
+                if self.floor.paused() {
+                    self.down(&Down::Pause);
+                }
+                self.helpers_changed();
+            }
+            In::End(_) => {}
+        }
+    }
+
+    fn played(&mut self, n: u32) {
+        for _ in 0..heard_to(&mut self.unplayed, n) {
+            self.on(Event::Played);
+        }
+        // played by the stream before this one, and about to be said again
+        self.to_say.retain(|s| s.0 > n);
+    }
+
+    fn act(&mut self, acts: Vec<Act>) {
+        for a in acts {
+            match a {
+                Act::Judge => self.voice.judge(&self.set.id),
+                Act::Forget => self.voice.next(&self.set.id),
+                Act::Speak(text) => {
+                    self.n += 1;
+                    self.unplayed.push_back((self.n, text.clone()));
+                    self.to_say.push_back((self.n, text));
+                }
+                Act::Pause => self.down(&Down::Pause),
+                Act::Resume => self.down(&Down::Resume),
+                Act::Hush => {
+                    self.hush();
+                    self.unplayed.clear();
+                    self.down(&Down::Hush);
+                }
+                // the words that took the floor are on their way: as a follow-up they interrupt it in place, where a stop
+                // would end the harness's process and make the next answer wait for a new one
+                Act::Interrupt => {}
+                Act::Send { turn, words, cut } => {
+                    self.voice.next(&self.set.id);
+                    self.down(&Down::Words { text: words.clone(), sent: true });
+                    let now = prompt::helpers(self.helpers.iter().map(|h| (h.name.as_str(), at(h.state))));
+                    self.ask(turn, prompt::said(&words, cut.as_deref()) + &now, true);
+                }
+                Act::Tell { turn, news } => self.ask(turn, news, false),
+            }
+        }
+    }
+
+    fn ask(&mut self, floor: u64, text: String, answers_user: bool) {
+        let turn = wisp_kernel::ids::uuid7();
+        self.asked = (turn.clone(), floor, answers_user);
+        self.handed.clear();
+        (self.splitter, self.streamed) = (Splitter::default(), false);
+        let _ = self.talk.send((turn, text));
+    }
+
+    fn hush(&mut self) {
+        self.to_say.clear();
+        self.saying = None;
+    }
+
+    fn say(&mut self, sentences: Vec<String>) {
+        for text in sentences {
+            self.on(Event::Say { turn: self.asked.1, text });
+        }
+    }
+
+    /// The agent's answer is over.
+    fn answered(&mut self, turn: &str, failed: Option<&str>) {
+        if self.asked.0 != turn {
+            return;
+        }
+        if let Some(why) = failed {
+            tracing::warn!(call = %self.set.id, "call: an answer failed: {why}");
+            self.say(vec![TROUBLE.to_owned()]);
+            self.answer_over();
+        } else if self.streamed {
+            self.answer_over();
+        } else {
+            let (ctx, me, id, turn) = (self.ctx.clone(), self.me.clone(), self.set.id.clone(), turn.to_owned());
+            self.ctx.spawn(async move {
+                let text = text_of(&ctx, &id, &turn).await;
+                let _ = me.send(In::Whole { turn, text });
+            });
+        }
+    }
+
+    fn answer_over(&mut self) {
+        let last = self.splitter.end(self.asked.2);
+        self.say(last);
+        self.on(Event::Answered { turn: self.asked.1 });
+    }
+
+    fn speak_next(&mut self) {
+        if self.saying.is_none()
+            && let Some((n, text)) = self.to_say.pop_front()
+        {
+            self.down(&Down::Say { n, text: text.clone() });
+            self.saying = Some((n, self.voice.speak(text)));
+        }
+    }
+
+    fn sound(&mut self, n: u32, pcm: Option<Vec<u8>>) {
+        let last = pcm.is_none();
+        if last {
+            self.saying = None;
+        }
+        let pcm = base64::engine::general_purpose::STANDARD.encode(pcm.unwrap_or_default());
+        self.down(&Down::Audio { n, pcm, last });
+    }
+
+    fn show_state(&mut self) {
+        let now = match self.floor.state() {
+            floor::State::Muted => State::Muted,
+            floor::State::Listening => State::Listening,
+            floor::State::Thinking => State::Thinking,
+            floor::State::Speaking => State::Speaking,
+        };
+        if self.state != Some(now) {
+            self.state = Some(now);
+            self.down(&Down::State { state: now });
+        }
+    }
+
+    fn helper_state(&mut self, id: &str, state: HelperState) {
+        if let Some(h) = self.helpers.iter_mut().find(|h| h.id == id && h.state != state) {
+            (h.state, h.ask) = (state, None);
+            self.helpers_changed();
+        }
+    }
+
+    fn helpers_changed(&mut self) {
+        for h in &mut self.helpers {
+            h.worked |= h.state != HelperState::Done;
+        }
+        let shown = self.helpers.iter().filter(|h| h.worked);
+        let helpers = shown.map(|h| Helper { id: h.id.clone(), name: h.name.clone(), state: h.state, ask: h.ask.clone() }).collect();
+        self.down(&Down::Helpers { helpers });
+    }
+
+    /// Reads what a helper asks, one read at a time: a change while one is on its way is looked at after it.
+    fn look(&mut self, session: &str) {
+        let Some(h) = self.helpers.iter_mut().find(|h| h.id == session) else { return };
+        if h.look == Look::No {
+            h.look = Look::On;
+            self.ctx.spawn(asks(self.ctx.clone(), session.to_owned(), self.me.clone()));
+        } else {
+            h.look = Look::Again;
+        }
+    }
+
+    /// The jobs the agent hands off go once it's clear the user isn't cutting in: "no, wait" must come before the work
+    /// it stops, not after.
+    fn decide(&mut self) {
+        if self.waiting.is_empty() {
+            return;
+        }
+        let now = self.floor.turn();
+        for (turn, h) in std::mem::take(&mut self.waiting) {
+            let cut = turn != now || now != self.asked.1;
+            if !cut && self.floor.undecided() {
+                self.waiting.push((turn, h));
+                continue;
+            }
+            let answer = if cut {
+                Err("Not handed off: the user cut in. Their words come next; answer those first.".to_owned())
+            } else {
+                Ok(self.hand_off(&h.to, h.job))
+            };
+            let _ = h.reply.send(answer);
+        }
+    }
+
+    fn hand_off(&mut self, to: &str, job: String) -> String {
+        let main = to.eq_ignore_ascii_case("task") || to.eq_ignore_ascii_case(MAIN);
+        let own = self.set.main.as_ref().map(|m| m.0.clone());
+        let is_own = |h: &Helping| own.as_deref() == Some(h.id.as_str());
+        let known = self.helpers.iter().position(|h| if main { is_own(h) } else { h.name.eq_ignore_ascii_case(to) });
+        if let Some(h) = known.map(|i| &mut self.helpers[i]) {
+            let main = main || is_own(h);
+            // only the user's own press on their screen answers it
+            if h.state == HelperState::Needs {
+                return format!(
+                    "Not handed off: {} waits for the user to answer what it asked, on their screen. You can't answer for them: tell them so.",
+                    h.name
+                );
+            }
+            if self.handed.contains(&h.id) {
+                return format!("{} already has what you gave it. Your turn is over: write nothing more.", h.name);
+            }
+            self.handed.push(h.id.clone());
+            // more of the task's own work goes after what it's doing; a word to a helper is about the job it's on
+            let (id, name, busy) = (h.id.clone(), h.name.clone(), h.state == HelperState::Working);
+            (h.state, h.ask) = (HelperState::Working, None);
+            let _ = self.ask.send(Ask::More { id, text: job, wait: main });
+            self.helpers_changed();
+            let when = if main && busy { "It takes this up after what it's doing now." } else { "It's on it." };
+            return format!("Told {name}. {when} You'll get a [helper {name}] message. Your turn is over: write nothing more.");
+        }
+        let id = wisp_kernel::ids::uuid7();
+        // the first job of a call from New task is the task; everything after is a helper of it
+        let first = self.set.main.is_none();
+        // by the name the agent gave it: told another, it takes the job for one it hasn't handed off yet
+        let name = if main { MAIN.to_owned() } else { to.chars().filter(|c| !c.is_control()).take(40).collect() };
+        let mut args = rt::StartArgs { id: Some(SessionId(id.clone())), prompt: job, ..rt::StartArgs::default() };
+        if first {
+            (args.agent, args.cwd) = (self.set.agent.clone(), self.set.cwd.clone());
+            self.set.main = Some((id.clone(), true));
+        } else {
+            let h = &self.set.helper;
+            args = rt::StartArgs { title: Some(name.clone()), ..args };
+            (args.agent, args.model, args.mode) = (h.agent.clone(), h.model.clone(), h.mode);
+            (args.cwd, args.effort, args.account) = (h.cwd.clone(), h.effort.clone(), h.account.clone());
+            args.worktree = Some(false);
+            args.parent_id = self.set.main.as_ref().map(|m| SessionId(m.0.clone()));
+        }
+        self.calls.helper(&id, &self.set.id);
+        self.handed.push(id.clone());
+        self.helpers.push(Helping { id, name: name.clone(), state: HelperState::Working, ask: None, worked: true, look: Look::No });
+        let _ = self.ask.send(Ask::New { args: Box::new(args), own: first });
+        self.helpers_changed();
+        format!("{name} has it and is starting. You'll get a [helper {name}] message. Your turn is over: write nothing more.")
+    }
+
+    async fn hang_up(&mut self, why: &str, lasted: Duration) {
+        self.down(&Down::Ended { why: why.to_owned() });
+        self.voice.close(&self.set.id);
+        self.calls.over(&self.set.id);
+        if !self.made {
+            return;
+        }
+        // words on their way to it land first, or they'd start it again after it's let go
+        let _ = tokio::time::timeout(Duration::from_secs(5), self.going.lock()).await;
+        let (ctx, id) = (&self.ctx, SessionId(self.set.id.clone()));
+        // first, so the task shows the call as you hang up. `task`: what it was about, or began
+        let value = serde_json::json!({ "seconds": lasted.as_secs(), "task": self.set.main.as_ref().map(|m| &m.0) });
+        // set-ext: whole this is the slot's only write
+        let kept = rt::SetExtArgs { id: id.clone(), plugin: wisp_call_api::PLUGIN_ID.to_owned(), value, expect: None };
+        if let Err(e) = ctx.run::<rt::SetExt>(&ctx.root_call(), kept).await {
+            tracing::warn!(call = %id.0, "call: its length wasn't kept: {}", e.message);
+        }
+        let _ = ctx.run::<rt::Stop>(&ctx.root_call(), rt::StopArgs { id: id.clone(), clear_queue: true }).await;
+        // done: the runtime lets the harness's process go. Refused while its last turn is still being put away: asked again,
+        // or that process would wait for a next turn that never comes
+        let mut why = String::new();
+        for _ in 0..50 {
+            let over = rt::SetStateArgs { id: id.clone(), state: SessionState::Done };
+            match ctx.run::<rt::SetState>(&ctx.root_call(), over).await {
+                Ok(_) => return,
+                Err(e) => why = e.message,
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        tracing::warn!(call = %id.0, "call: its agent wasn't let go: {why}");
+    }
+}
+
+/// What a helper asks the user now, if anything.
+async fn asks(ctx: Ctx, session: String, me: mpsc::UnboundedSender<In>) {
+    let got = ctx.run::<rt::Get>(&ctx.root_call(), rt::IdArgs { id: SessionId(session.clone()) }).await;
+    let ask = got.ok().and_then(|s| question(s.ext.get("wisp.runtime")?.get("ask")?));
+    let _ = me.send(In::Asks { session, ask });
+}
+
+/// The question on a task, as the runtime keeps it: its options are words, or have a label.
+fn question(ask: &serde_json::Value) -> Option<Question> {
+    let word = |v: &serde_json::Value| v.as_str().or_else(|| v["label"].as_str()).unwrap_or_default().to_owned();
+    let id = word(&ask["id"]);
+    // a command as wisp wraps it (`wisp_threads_core::offload`) says nothing to a person: what the agent says it's for
+    let (said, why) = (word(&ask["question"]), word(&ask["context"]));
+    let question = match said.split_once(" to run `# wisp: ") {
+        Some((who, _)) if why.is_empty() => format!("{who} to run a command?"),
+        Some((who, _)) => format!("{who} to run a command? {why}"),
+        None => said,
+    };
+    (!id.is_empty()).then(|| Question {
+        id,
+        question,
+        options: ask["options"].as_array().into_iter().flatten().map(word).filter(|w| !w.is_empty()).collect(),
+    })
+}
+
+/// How many sentences are over now that `n` is: they play in order, so word of an earlier one was lost. One a hush forgot
+/// meanwhile isn't the floor's any more.
+fn heard_to(unplayed: &mut VecDeque<(u32, String)>, n: u32) -> usize {
+    let over = unplayed.iter().position(|u| u.0 == n).map_or(0, |i| i + 1);
+    unplayed.drain(..over).count()
+}
+
+/// What the call's agent is told of a helper's turn that is over.
+fn outcome(end: &TurnEnd, said: &str) -> String {
+    let said = clip(said, REPORT);
+    match end {
+        TurnEnd::Failed(why) => format!("It failed: {}", clip(why, REPORT)),
+        TurnEnd::Stopped if said.is_empty() => "It was stopped before it finished.".to_owned(),
+        TurnEnd::Stopped => format!("It was stopped before it finished. Until then it said: {said}"),
+        TurnEnd::Done if said.is_empty() => "It's done, and said nothing.".to_owned(),
+        TurnEnd::Done => format!("It's done. {said}"),
+    }
+}
+
+/// A helper's turn is over: what it said, for the call's agent.
+async fn report(ctx: Ctx, id: String, turn: String, name: String, end: TurnEnd, me: mpsc::UnboundedSender<In>) {
+    let said = if matches!(end, TurnEnd::Failed(_)) { String::new() } else { text_of(&ctx, &id, &turn).await };
+    let _ = me.send(In::Report { name, text: outcome(&end, &said) });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn word_of_a_sentence_is_word_of_the_ones_before_it() {
+        let mut left: VecDeque<_> = (3..=5).map(|n| (n, String::new())).collect();
+        assert_eq!(heard_to(&mut left, 4), 2);
+        assert_eq!(heard_to(&mut left, 4), 0, "told twice");
+        assert_eq!(left.iter().map(|u| u.0).collect::<Vec<_>>(), [5]);
+    }
+
+    #[test]
+    fn a_stopped_helper_isnt_told_as_done() {
+        assert_ne!(at(HelperState::Stopped), at(HelperState::Done));
+        assert_eq!(outcome(&TurnEnd::Done, "Tests pass."), "It's done. Tests pass.");
+        assert_eq!(outcome(&TurnEnd::Stopped, ""), "It was stopped before it finished.");
+        assert!(!outcome(&TurnEnd::Stopped, "Editing").contains("done"));
+        assert_eq!(outcome(&TurnEnd::Failed("no".into()), ""), "It failed: no");
+    }
+}

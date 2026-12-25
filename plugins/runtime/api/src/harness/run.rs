@@ -102,6 +102,10 @@ pub struct HarnessRun {
     /// harness that can launches so (Claude Code: `--include-partial-messages`). Additive (2026-12-18).
     #[serde(default)]
     pub stream: bool,
+    /// the agent only talks (a call's, ADR-0242): none of the harness's own tools, only those of `mcp_servers`. A harness
+    /// that can't take its tools away runs it in Plan, which every talk run is in. Additive (2026-12-25).
+    #[serde(default)]
+    pub talk: bool,
 }
 
 /// ADR-0183: whether the process `live` launched can run `next` as its next turn, as far as the launch goes: every

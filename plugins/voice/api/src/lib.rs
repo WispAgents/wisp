@@ -12,14 +12,57 @@
 //! `voice.status` says whether this computer can listen (the engine, its model), `voice.install` fetches the model.
 
 use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
 use ts_rs::TS;
-use wisp_kernel::Command;
+use wisp_kernel::{BoxFuture, Command, Result, Service};
 
 pub const PLUGIN_ID: &str = "wisp.voice";
 /// the routes' permission (a mic streaming to this computer)
 pub const LISTEN: &str = "voice:listen";
 /// the audio's rate: 16 kHz mono, s16le
 pub const RATE: u32 = 16_000;
+
+/// The voice's rate: 24 kHz mono, s16le.
+pub const SPOKEN_RATE: u32 = 24_000;
+
+/// What the ear of a call says.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Heard {
+    /// the user's voice starts, stops
+    Voice(bool),
+    /// all the words of what they're saying so far
+    Words(String),
+    /// how sure the judge is that their turn is over, 0..1 (what [`VoiceService::judge`] asked)
+    Judged(f32),
+    /// it stopped hearing for good, and why
+    Gone(String),
+}
+
+/// `voice.service@1` (ADR-0242): this computer's ear and voice, for a plugin that holds a conversation (wisp.call).
+pub trait VoiceService: Send + Sync + 'static {
+    /// Everything a call needs, installed and running; its progress (0..1) to `progress`. At once when it's all there.
+    fn prepare(&self, progress: mpsc::Sender<f64>) -> BoxFuture<'static, Result<()>>;
+    /// A call starts listening. It goes on over many turns, muted or not, until [`Self::close`].
+    fn open(&self, id: String) -> BoxFuture<'static, Result<mpsc::Receiver<Heard>>>;
+    /// The microphone's sound ([`RATE`]); false when that call isn't open.
+    fn audio(&self, id: &str, pcm: &[u8]) -> bool;
+    /// Is their turn over? The words so far, then [`Heard::Judged`].
+    fn judge(&self, id: &str);
+    /// It was: the next words are a new turn's.
+    fn next(&self, id: &str);
+    fn close(&self, id: &str);
+    /// Says one sentence: its sound in pieces as it's made ([`SPOKEN_RATE`]). Dropping the receiver stops it.
+    fn speak(&self, text: String) -> mpsc::Receiver<Vec<u8>>;
+}
+
+/// The contract id `voice.service`, major 1.
+#[derive(Debug)]
+pub struct VoiceServiceV1;
+impl Service for VoiceServiceV1 {
+    const ID: &'static str = "voice.service";
+    const MAJOR: u32 = 1;
+    type Api = dyn VoiceService;
+}
 
 /// Whether this computer can listen.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]

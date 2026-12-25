@@ -129,6 +129,8 @@ pub enum News {
     Live(Value),
     /// a dictation, by its number
     Heard(u64, crate::voice::Heard),
+    /// a call, by its number
+    Call(u64, Box<crate::call::Said>),
     /// a plugin was switched, trusted, put in or taken out
     Plugins,
     /// something the wisp says to every window

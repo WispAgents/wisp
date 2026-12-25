@@ -17,7 +17,7 @@ path = "src/main.rs"
 # scripts that name it.
 default = ["proc", "all-plugins"]
 full = ["default"]
-all-plugins = ["cli", "events", "threads", "secrets", "resources", "workflows", "factory", "share", "history", "settings", "runtime", "claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity", "acp", "accounts", "git", "worktrees", "ship", "review", "risk", "issues", "terminal", "lsp", "machine", "caches", "machines", "grid-client", "crew", "goal", "later", "budget", "router", "automations", "learn", "channels", "telegram", "slack", "discord", "github", "email", "ntfy", "push", "mcp", "connectors", "stuff", "plugins", "telemetry", "posthog", "update", "termctx", "sandbox", "sandbox-docker", "sandbox-sbx", "sandbox-aws", "sandbox-gcp", "sandbox-azure", "sandbox-vercel", "sandbox-cloudflare", "computer", "devices", "browser", "voice"]
+all-plugins = ["cli", "events", "threads", "secrets", "resources", "workflows", "factory", "share", "history", "settings", "runtime", "claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity", "acp", "accounts", "git", "worktrees", "ship", "review", "risk", "issues", "terminal", "lsp", "machine", "caches", "machines", "grid-client", "crew", "goal", "later", "budget", "router", "automations", "learn", "channels", "telegram", "slack", "discord", "github", "email", "ntfy", "push", "mcp", "connectors", "stuff", "plugins", "telemetry", "posthog", "update", "termctx", "sandbox", "sandbox-docker", "sandbox-sbx", "sandbox-aws", "sandbox-gcp", "sandbox-azure", "sandbox-vercel", "sandbox-cloudflare", "computer", "devices", "browser", "voice", "call"]
 proc = ["dep:wisp-proc"]
 cli = ["dep:wisp-cli"]
 resources = ["dep:wisp-resources"]
@@ -62,6 +62,7 @@ threads = ["dep:wisp-threads"]
 secrets = ["dep:wisp-secrets"]
 termctx = ["dep:wisp-termctx"]
 voice = ["dep:wisp-voice"]
+call = ["voice", "dep:wisp-call"]
 grid-client = ["dep:wisp-grid-client"]
 crew = ["dep:wisp-crew"]
 goal = ["dep:wisp-goal"]
@@ -158,6 +159,7 @@ wisp-termctx = { path = "../../plugins/termctx/host", optional = true }
 wisp-termctx-core.workspace = true
 wisp-termctx-api.workspace = true
 wisp-voice = { path = "../../plugins/voice/host", optional = true }
+wisp-call = { path = "../../plugins/call/host", optional = true }
 wisp-grid-client = { path = "../../plugins/grid-client/host", optional = true }
 wisp-crew = { path = "../../plugins/crew/host", optional = true }
 wisp-goal = { path = "../../plugins/goal/host", optional = true }

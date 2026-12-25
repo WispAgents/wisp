@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// The camera for a picture that goes with a prompt, and the microphone for what's said into it. The words are made on
 /// the computer (ADR-0220): only the sound leaves here.
 final class Capture: PhonePart, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-    override var calls: [String] { ["picture", "listen"] }
+    override var calls: [String] { ["picture", "listen", "talk"] }
 
     // MARK: a picture
 
@@ -123,5 +123,71 @@ final class Capture: PhonePart, UIImagePickerControllerDelegate, UINavigationCon
         guard on else { return }
         hush()
         wispPhoneSound(0, nil, 0)
+    }
+
+    // MARK: a call (ADR-0242)
+
+    private var line: AVAudioEngine?
+
+    /// `{on}`: hears and speaks at once until told not to, with what it plays taken out of what it hears.
+    /// `{denied: true}` when wisp may not. A route that changes (headphones) or a phone call stops the engine: the app
+    /// hears nothing then, and asks for this again.
+    @objc func talk(_ call: PhoneCall) {
+        guard call.getBool("on") ?? false else {
+            DispatchQueue.main.async { self.hangUp() }
+            return call.resolve([:])
+        }
+        AVAudioSession.sharedInstance().requestRecordPermission { ok in
+            DispatchQueue.main.async {
+                guard ok else { return call.resolve(["denied": true]) }
+                do {
+                    try self.converse()
+                    call.resolve([:])
+                } catch {
+                    self.hangUp()
+                    call.reject("The microphone can’t be used now: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    private func converse() throws {
+        hush()
+        line?.stop()
+        let s = AVAudioSession.sharedInstance()
+        // out loud: a call with an agent isn't held to the ear
+        try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .defaultToSpeaker])
+        try s.setActive(true)
+        let e = AVAudioEngine()
+        line = e
+        let from = e.inputNode
+        try from.setVoiceProcessingEnabled(true)
+        let rate = 48_000.0
+        guard let one = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1) else { throw CocoaError(.featureUnsupported) }
+        let says = AVAudioSourceNode(format: one) { _, _, n, list in
+            let out = UnsafeMutableAudioBufferListPointer(list)
+            guard let to = out.first?.mData?.assumingMemoryBound(to: Float.self) else { return noErr }
+            if !wispPhoneSpeak(UInt32(rate), to, Int(n)) { to.update(repeating: 0, count: Int(n)) }
+            return noErr
+        }
+        e.attach(says)
+        e.connect(says, to: e.mainMixerNode, format: one)
+        let format = from.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw CocoaError(.featureUnsupported) }
+        let hears = UInt32(format.sampleRate)
+        from.installTap(onBus: 0, bufferSize: 1024, format: format) { b, _ in
+            guard let x = b.floatChannelData?[0], b.frameLength > 0 else { return }
+            wispPhoneSound(hears, x, Int(b.frameLength))
+        }
+        e.prepare()
+        try e.start()
+    }
+
+    private func hangUp() {
+        guard let e = line else { return }
+        line = nil
+        e.inputNode.removeTap(onBus: 0)
+        e.stop()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }

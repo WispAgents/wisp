@@ -73,6 +73,10 @@ pub struct SessionInfo {
     /// the team `delegate` describes (v1 `WISP_TEAM`)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub team: Vec<TeamEntry>,
+    /// the only tools it gets, by name: a call's agent talks and hands off, nothing else (ADR-0242). Empty: the usual
+    /// list. Additive (2026-12-25).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub only: Vec<String>,
     /// the turn this run belongs to (v1 `WISP_TURN`)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_id: Option<String>,
@@ -163,6 +167,8 @@ pub enum Audience {
     Agent,
     User,
     Both,
+    /// only a task whose [`SessionInfo::only`] names it. Additive (2026-12-25).
+    Named,
 }
 
 pub type ToolFn = Arc<dyn Fn(Ctx, Call, ToolCall) -> BoxFuture<'static, Result<ToolText>> + Send + Sync>;

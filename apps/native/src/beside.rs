@@ -199,7 +199,7 @@ impl App {
         }
     }
 
-    fn page_task(&self) -> Option<&str> {
+    pub(crate) fn page_task(&self) -> Option<&str> {
         match &self.page {
             Page::Task(id) => Some(id),
             _ => None,
