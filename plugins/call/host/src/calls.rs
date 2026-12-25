@@ -371,6 +371,13 @@ impl Line {
         }
         let made = self.ctx.run::<rt::Create>(&by(&self.set.user), start).await?;
         self.made = true;
+        // called from no project, wisp made the agent a folder: "here" is that one for its helpers too
+        if self.set.main.is_none() && self.set.cwd.as_deref().is_none_or(str::is_empty) {
+            let id = SessionId(self.set.id.clone());
+            let cwd = self.ctx.run::<rt::Get>(&by(&self.set.user), rt::IdArgs { id }).await?.cwd;
+            self.set.cwd = Some(cwd.clone());
+            self.set.helper.cwd = Some(cwd);
+        }
         self.floor.ring();
         self.asked = (made.turn_id.map(|t| t.0).unwrap_or_default(), self.floor.turn(), true);
         self.down(&Down::Ready { rate: SPOKEN_RATE });

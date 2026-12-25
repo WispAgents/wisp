@@ -74,11 +74,17 @@
 | Turns that cut you off | under 3% of a recorded set |
 | Its own voice taken for yours, on laptop speakers | 0 in 10 minutes |
 
-Measured (`spikes/call-bench`, M2, 2026-12-25): judging the end of a turn 31 ms, 1 of 87 unfinished clips cut off;
-transcript 0.11 s (ADR-0220); the call agent's first sentence 0.8 to 1.3 s when it answers (Sonnet, Haiku), 0.9 to 3.3 s
-when it hands off a job; first sound 0.05 to 0.09 s plus trimming. With 0.25 s of silence before judging, that adds up
-to about 1.3 to 1.9 s for an answer. **Handing off is over target**: some turns write the job before the words, so the
-engine must hold the agent to words first. Echo on laptop speakers isn't measured.
+Measured on an M2 on 2026-12-25 (`spikes/call-bench`):
+
+- **An answer: 1.55 to 1.93 s, median 1.64 s** (6 turns, a real server and Claude Sonnet, recorded clips in place of the
+  microphone, nothing else compiling). Inside the p95 target, 0.14 s over the p50 one. About 0.5 s goes to being sure you
+  had finished and 1.1 s to the agent's first sentence. With a build running on the same computer it was 2.3 to 4 s.
+- **Cutting in** paused the voice 0.2 s after your first sound.
+- **Turns cut off:** 1 of 87 unfinished clips.
+- **Echo: 0 of its own words taken for yours in 10 minutes**, laptop speakers at 59% volume, macOS voice processing. The
+  microphone picked up 12 or so sounds; none matches what was playing (`leak.py`), and without the canceller the same
+  speech is transcribed almost word for word. Not measured: you and it talking at once on speakers, Windows and Linux
+  (AEC3 passes on a made signal only), a real phone.
 
 ## Order of work
 

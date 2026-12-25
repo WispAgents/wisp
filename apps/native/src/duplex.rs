@@ -111,7 +111,8 @@ fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
     let lost = |_| {};
     let made = if format == SampleFormat::I16 {
         let put = move |out: &mut [i16], _: &cpal::OutputCallbackInfo| {
-            for (f, x) in out.chunks_mut(channels).zip(play(out.len() / channels)) {
+            let frames = out.len() / channels;
+            for (f, x) in out.chunks_mut(channels).zip(play(frames)) {
                 #[allow(clippy::cast_possible_truncation)]
                 f.fill((x.clamp(-1.0, 1.0) * 32_767.0) as i16);
             }
