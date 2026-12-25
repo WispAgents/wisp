@@ -62,7 +62,7 @@ pub struct MemberBody {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub bg: Option<String>,
-    /// the voice they speak with on a call, by its id (`marius`, `caro_davy`, …; ADR-0246); '' the usual one
+    /// the voice they speak with on a call, by its id (`marius`, `caro_davy`, …); '' the usual one
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub voice: Option<String>,
