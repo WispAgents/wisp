@@ -144,7 +144,8 @@ describe('which tasks', () => {
     expect(freshable({ agent: 'claude', state: 'running' })).toBe(false);
     expect(freshable({ agent: 'claude', state: 'waiting' })).toBe(false);
     expect(freshable({ agent: 'claude', state: 'done', parent_id: 's0' })).toBe(false);
-    expect(freshable({ agent: 'claude', state: 'done', summary: { sideOf: { id: 's0' } } })).toBe(false);
+    // a side discussion is a task of your own (ADR-0239)
+    expect(freshable({ agent: 'claude', state: 'done', parent_id: 's0', summary: { sideOf: { id: 's0' } } })).toBe(true);
   });
   test('you changed them since the agent last read them: the Notes moved past what it saw, and a section is yours', () => {
     const s = sectionsOf([row('goal', 'G', { by: 'you' })], 's1');

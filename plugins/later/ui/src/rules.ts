@@ -119,4 +119,4 @@ export function laterActions(s: Row | undefined, now: number): { a: LaterAction;
 }
 
 /** Save for later is offered on a finished task only: it never hides what needs you. */
-export const canSave = (s: Row): boolean => !s.archived && !s.pending && !s.parentId && s.kind !== 'reminder' && (s.state === 'review' || s.state === 'done');
+export const canSave = (s: Row): boolean => !s.archived && !s.pending && (!s.parentId || !!s.sideOf) && s.kind !== 'reminder' && (s.state === 'review' || s.state === 'done');

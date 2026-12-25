@@ -8,7 +8,7 @@ use wisp_runtime_api::model::Mode;
 #[derive(Debug, Clone, Copy)]
 pub struct Asking<'a> {
     pub id: &'a str,
-    /// its lead, when it is a subagent
+    /// its lead, when it is a subagent (`Session::lead`: a side discussion has none)
     pub parent: Option<&'a str>,
     /// the mode cap a channel started it with (v1 `session.capped.mode`)
     pub cap: Option<Mode>,

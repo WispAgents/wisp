@@ -188,7 +188,7 @@ async fn send_follow_ups(ctx: &Ctx, call: &Call, m: &Member, ext: &CrewExt, job:
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default();
         let target_crew = target.ext.get(PLUGIN_ID);
-        let helper = target.parent_id.is_some() || target_crew.and_then(|c| c.get("job")).and_then(Value::as_str) == Some("delegated");
+        let helper = target.lead().is_some() || target_crew.and_then(|c| c.get("job")).and_then(Value::as_str) == Some("delegated");
         let crew_id = target_crew.and_then(|c| c.get("id")).and_then(Value::as_str);
         let joined = join_team(&have, TaskSide { helper, crew: crew_id }, m).and_then(|t| serde_json::to_value(t).ok());
         let text = follow_up_text(m, &f.text);
