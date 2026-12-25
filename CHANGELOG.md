@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **An empty New task says what else you can do.** With no task on the page, three tips lead to where it's done: set up your
+  agents (it says which are ready), change wisp itself, and connect your computers. Hide puts them away for good, and the one
+  about computers goes once you have one. The same in the app, on phones and in the browser; `wisp tui` lists the keys to begin
+  with before your first task. Settings, Computers also says how to connect one from anywhere, through wisp Grid.
+
 ## [1.0.0-alpha.48] - 2026-12-25
 
 ### Added

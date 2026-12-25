@@ -542,6 +542,8 @@ pub struct App {
     pub spells: bool,
     /// who cleans what was said (`agent` or `agent:model`): empty, it stays as said
     pub cleans: String,
+    /// the tips of an empty New task are put away
+    pub no_tips: bool,
     /// a window of its own for one task: what it's like isn't remembered
     pub solo: bool,
     /// an update put a newer app here: this one goes, and opens that one when nobody else does
@@ -686,6 +688,7 @@ impl App {
         self.take_more(kept.get("more").unwrap_or(&Value::Null));
         self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(kept, "cleans").clone_into(&mut self.cleans);
+        self.no_tips = kept.get("noTips") == Some(&Value::Bool(true));
         self.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.panel.activity = kept.pointer("/activity/0") == Some(&Value::Bool(true)) && !crate::pocket::is();
         #[allow(clippy::cast_possible_truncation)] // a width in points
@@ -913,6 +916,7 @@ impl App {
             size: 100,
             spells: true,
             cleans: String::new(),
+            no_tips: false,
             voice: None,
             spared: (0, Vec::new()),
             page_asks: std::collections::BTreeMap::new(),
