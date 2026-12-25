@@ -54,6 +54,12 @@ pub fn take_in(o: &mut Transcript, dirty: &mut Dirty, news: &[EntityOp]) {
     o.ops(mine);
 }
 
+/// It asks you something, or answered and you haven't read it.
+#[must_use]
+pub fn news(t: &Value) -> bool {
+    t.get("unread").and_then(Value::as_bool) == Some(true) || matches!(s(t, "state"), "waiting" | "asking")
+}
+
 impl App {
     /// The transcript of a task on screen: the page's, or the one beside it.
     pub fn open_of(&self, id: &str) -> Option<&Transcript> {
@@ -79,8 +85,7 @@ impl App {
     /// One of them asks you something, or answered and you haven't read it.
     #[must_use]
     pub fn side_news(&self, id: &str) -> bool {
-        let new = |t: &Value| t.get("unread").and_then(Value::as_bool) == Some(true) || matches!(s(t, "state"), "waiting" | "asking");
-        self.sides_of(id).iter().any(|(_, t)| new(t))
+        self.sides_of(id).iter().any(|(_, t)| news(t))
     }
 
     /// The Side tab: the discussion you had open, else the last one, else one to start.
@@ -283,7 +288,7 @@ mod tabs {
         let mut rt = open(390.0, "asking");
         assert!(sees(&mut rt, "news"));
         rt.update(|s, tx| s.task_do("t", "sides", tx));
-        assert!(sees(&mut rt, "side-why") && rt.state.panel.tab == Some(Tab::Side));
+        assert!(sees(&mut rt, "side-pick") && rt.state.panel.tab == Some(Tab::Side));
     }
 
     fn sees(rt: &mut Runtime<App>, key: &str) -> bool {
@@ -307,13 +312,13 @@ mod tabs {
     }
 
     #[test]
-    fn the_side_tab_lists_them_and_starts_another() {
+    fn the_side_tab_picks_one_of_them_and_starts_another() {
         for wide in [1300.0, 390.0] {
             let mut rt = open(wide, "review");
             rt.update(|s, _| s.open_sides());
             assert_eq!(rt.state.beside.as_ref().map(|b| b.t.task.as_str()), Some("canvas"), "the last one");
             assert!(matches!(&rt.state.page, Page::Task(t) if t == "t"), "the task stays where it was, on a phone too");
-            assert!(sees(&mut rt, "side-why") && sees(&mut rt, "side-canvas") && !sees(&mut rt, "side-help"));
+            assert!(sees(&mut rt, "side-pick") && sees(&mut rt, "side-more"), "one line says which, and has the others");
             rt.update(App::new_side);
             assert!(sees(&mut rt, "side-new"), "{wide}: a box for a new one");
             rt.update(|s, _| {

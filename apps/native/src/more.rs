@@ -117,7 +117,7 @@ impl App {
     /// One nobody has looked at yet, on the page it was left on.
     pub fn fresh_preview(&self, id: &str, nth: u32) -> Preview {
         let kept = self.more_tabs(id).iter().find(|m| m.tab == Tab::Preview && m.nth == nth);
-        Preview::of(id, nth, kept.and_then(|m| m.port), kept.map(|m| m.path.clone()).unwrap_or_default())
+        Preview::of(id, nth, kept.and_then(|m| m.port), kept.map_or_else(String::new, |m| m.path.clone()))
     }
 
     /// Where a further preview is now, for the next time.

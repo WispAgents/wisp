@@ -1,91 +1,79 @@
-//! The Side tab (ADR-0240): a task's side discussions, one line each, and the one that's open under them.
+//! The Side tab (ADR-0240): one of a task's side discussions, and a line over it that says which and picks another.
 
-use rune::{El, col, el, row, text, text_input};
+use rune::{El, PopupItem, PopupMenu, col, el, row, text, text_input};
 use serde_json::Value;
 use wisp_view::model::s;
 
-use super::{Look, ago, dot, icon_button};
-use crate::beside::draft_of;
+use super::{Look, dot, ic, icon_button};
+use crate::beside::{draft_of, news};
 use crate::icons;
-use crate::state::{App, Page};
+use crate::state::App;
 use crate::theme;
 
-/// The lines seen at once; the others scroll.
-const SEEN: f32 = 5.5;
-
 pub fn view(app: &App, id: &str, l: &Look) -> El {
-    let sides = app.sides_of(id);
     let open = app.beside.as_ref().filter(|_| !app.panel.fresh).map(|b| b.t.task.as_str());
-    let listed = open.is_some_and(|o| sides.iter().any(|x| x.0 == o));
-    let high = l.tall(32.0);
-    let rows: Vec<El> = sides.iter().map(|(k, t)| line(k, t, open == Some(k.as_str()), l).h(high)).collect();
-    let list = (!rows.is_empty()).then(|| {
-        let most = high * SEEN;
-        let rows = col().key("sides").w_full().max_h(most).scroll(rune::ScrollSpec::default()).children(rows);
-        col().w_full().px(12.0).pb(8.0).child(rows).child(new_one(app.panel.fresh, l).h(high))
+    let line = (open.is_some() || !app.sides_of(id).is_empty()).then(|| pick(app, id, open, l));
+    let body = if open.is_some() { super::task::beside(app, l) } else { blank(app, id, l) };
+    col().key("side-tab").grow(1.0).min_h(0.0).w_full().children(line).child(body.pt(8.0))
+}
+
+/// Which one is open. A press lists the others and a new one.
+fn pick(app: &App, id: &str, open: Option<&str>, l: &Look) -> El {
+    let t = open.and_then(|o| app.task(o));
+    let title = t.map_or("New side discussion", |t| s(t, "title"));
+    let others = app.sides_of(id).iter().any(|(k, t)| open != Some(k.as_str()) && news(t));
+    let says = format!("{title}, pick a side discussion{}", if others { ", another has news" } else { "" });
+    let of = id.to_owned();
+    let name = row()
+        .key("side-pick")
+        .role("button")
+        .label(says)
+        .focusable(true)
+        .min_w(0.0)
+        .h(l.tall(32.0))
+        .px(8.0)
+        .gap(8.0)
+        .center_y()
+        .radius(theme::round(8.0))
+        .hover_fill(l.t.hov)
+        .children(t.map(|t| dot(t, l)))
+        .child(text(title.to_owned()).font(theme::row_b()).color(l.t.ink).truncate().shrink().min_w(0.0))
+        .child(ic(&icons::CHEV, 14.0, l.t.mut_).rotate(std::f32::consts::FRAC_PI_2))
+        .children(others.then(|| el().key("side-others").size(6.0, 6.0).radius(3.0).shrink_by(0.0).fill(l.t.fin)))
+        .on_press(move |s: &mut App, tx: &mut rune::Tx| pick_menu(s, &of, tx));
+    let more = open.map(|o| {
+        let o = o.to_owned();
+        icon_button("side-more", &icons::MORE, "What it can do", l)
+            .help("What it can do")
+            .on_press(move |s: &mut App, tx: &mut rune::Tx| s.open_task_menu(&o, "side-more", tx))
     });
-    let rule = list.is_some().then(|| el().w_full().h(1.0).shrink_by(0.0).fill(l.t.line));
-    let body = if open.is_some() { super::task::beside(app, !listed, l) } else { blank(app, id, l) };
-    col().key("side-tab").grow(1.0).min_h(0.0).w_full().children(list).children(rule).child(body.pt(8.0))
+    row().key("side-line").w_full().shrink_by(0.0).px(12.0).gap(8.0).center_y().child(row().grow(1.0).min_w(0.0).child(name)).children(more)
 }
 
-fn line(k: &str, t: &Value, on: bool, l: &Look) -> El {
-    let (go, menu, page) = (k.to_owned(), k.to_owned(), k.to_owned());
-    let unread = t.get("unread").and_then(Value::as_bool) == Some(true);
-    let name = text(s(t, "title").to_owned()).font(if unread && !on { theme::row_b() } else { theme::row() }).color(l.t.ink);
-    let r = row()
-        .key(format!("side-{k}"))
-        .role("button")
-        .label(super::aloud(t, s(t, "title")))
-        .checked(on)
-        .focusable(true)
-        .w_full()
-        .shrink_by(0.0)
-        .px(8.0)
-        .gap(8.0)
-        .center_y()
-        .radius(theme::round(8.0))
-        .hover_fill(l.t.hov)
-        .child(dot(t, l))
-        .child(name.truncate().grow(1.0).min_w(0.0))
-        .child(text(ago(wisp_view::model::updated(t))).font(theme::small()).color(l.t.mut_).nowrap().shrink_by(0.0))
-        .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.open_task_menu(&menu, at, tx))
-        .on_press(move |s: &mut App| s.open_beside(&go));
-    if !on {
-        return r;
-    }
-    let of = page.clone();
-    r.fill(l.t.hov)
-        .child(
-            icon_button("side-more", &icons::MORE, "What it can do", l)
-                .size(l.tall(28.0), l.tall(28.0))
-                .on_press(move |s: &mut App, tx: &mut rune::Tx| s.open_task_menu(&of, "side-more", tx)),
-        )
-        .child(
-            icon_button("beside-page", &icons::OPEN, "Open as the page", l)
-                .size(l.tall(28.0), l.tall(28.0))
-                .help("Open as the page")
-                .on_press(move |s: &mut App| s.go(Page::Task(page.clone()))),
-        )
+/// The task's side discussions, the last one first, and a new one.
+fn picks(app: &App, id: &str) -> PopupMenu {
+    let open = app.beside.as_ref().filter(|_| !app.panel.fresh).map(|b| b.t.task.as_str());
+    let item = |k: &str, t: &Value| {
+        let stands = match s(t, "state") {
+            "waiting" | "asking" => "  (asks you)",
+            "running" | "starting" | "queued" => "  (at work)",
+            _ if news(t) => "  (new)",
+            _ => "",
+        };
+        PopupItem::new(format!("t:{k}"), format!("{}{stands}", crate::pins::cut(s(t, "title"), 52))).checked(open == Some(k))
+    };
+    let sides = app.sides_of(id);
+    let m = sides.iter().fold(PopupMenu::new(), |m, (k, t)| m.item(item(k, t)));
+    let m = if sides.is_empty() { m } else { m.separator() };
+    m.item(PopupItem::new("new", "New side discussion").checked(app.panel.fresh))
 }
 
-fn new_one(on: bool, l: &Look) -> El {
-    let r = row()
-        .key("side-add")
-        .role("button")
-        .label("New side discussion")
-        .focusable(true)
-        .w_full()
-        .shrink_by(0.0)
-        .px(8.0)
-        .gap(8.0)
-        .center_y()
-        .radius(theme::round(8.0))
-        .hover_fill(l.t.hov)
-        .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(super::ic(&icons::PLUS, 16.0, l.t.mut_)))
-        .child(text("New side discussion").font(theme::row()).color(if on { l.t.ink } else { l.t.mut_ }).nowrap())
-        .on_press(|s: &mut App, tx: &mut rune::Tx| s.new_side(tx));
-    if on { r.fill(l.t.hov) } else { r }
+fn pick_menu(app: &App, id: &str, tx: &mut rune::Tx) {
+    tx.popup_menu(picks(app, id), "side-pick", |s: &mut App, picked, tx| match picked {
+        Some("new") => s.new_side(tx),
+        Some(k) => s.open_beside(k.trim_start_matches("t:")),
+        None => {}
+    });
 }
 
 /// One that isn't started: what it's for, and its box. Once sent, your words, until its first line comes.
@@ -131,4 +119,36 @@ fn blank(app: &App, id: &str, l: &Look) -> El {
     let empty = d.text.trim().is_empty();
     c.child(says)
         .child(col().w_full().px(16.0).pb(16.0 + if l.phone { l.bottom } else { 0.0 }).child(super::prompt::plain(app, words, empty, l)))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::link::{Link, News};
+    use crate::state::Page;
+
+    #[test]
+    fn the_menu_has_each_of_them_how_it_stands_and_a_new_one() {
+        let mut a = App::with(Link::offline());
+        let row = |id: &str, state: &str, unread: bool| {
+            let mut v = json!({ "id": id, "state": state, "title": id, "updated_at": 2, "unread": unread });
+            if id != "t" {
+                v["parentId"] = json!("t");
+                v["sideOf"] = json!({ "id": "t", "title": "t" });
+            }
+            wisp_protocol::Row { e: "session".to_owned(), id: id.to_owned(), v }
+        };
+        let rows = vec![row("t", "review", false), row("a", "waiting", false), row("b", "review", true), row("c", "running", false)];
+        a.hear(vec![News::Snapshot("list".to_owned(), rows)]);
+        a.go(Page::Task("t".to_owned()));
+        a.open_beside("c");
+        let m = picks(&a, "t");
+        let said = |k: &str| m.find(k).map(|i| (i.title().to_owned(), i.is_checked())).unwrap();
+        assert_eq!(said("t:a"), ("a  (asks you)".to_owned(), false));
+        assert_eq!(said("t:b"), ("b  (new)".to_owned(), false));
+        assert_eq!(said("t:c"), ("c  (at work)".to_owned(), true));
+        assert_eq!(said("new"), ("New side discussion".to_owned(), false));
+    }
 }

@@ -110,6 +110,7 @@ pub struct Columns {
 }
 
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // separate facts about the panel, never a state together
 pub struct Panel {
     pub tab: Option<Tab>,
     /// which shell or preview, after the task's first (ADR-0240)

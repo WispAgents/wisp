@@ -21,11 +21,12 @@ The panel had one shell and one preview per task, because the wisp names both by
 
 1. **Clients read `sideOf`, never `parentId` alone.** ADR-0239 put it on the task's row; migration 6 of `wisp.runtime` puts it
    on the rows of the sides there were before. `wisp_view::model::is_side` is the one place a client asks.
-2. **The Side tab lists a task's side discussions**, the last first, with the open one under them and a line to start another.
-   It's there while the task has one, on a phone too (it no longer opens as the page there; a button on its line does that).
-   Settled ones leave the list. Activity has a *Side discussions* part of its own. One that asks you is still said over the
+2. **The Side tab shows one side discussion, under one line that says which.** The line is a selector: its menu has the
+   others, the last first, how each stands, and *New side discussion*. A list over the discussion took too much of the panel
+   (owner). The tab is there while the task has one, on a phone too (it no longer opens as the page there; its … does that).
+   Settled ones leave the menu. Activity has a *Side discussions* part of its own. One that asks you is still said over the
    reply box; one with an answer you haven't read puts a dot on the panel's button and on the tab.
-3. **A + at the end of the tabs** adds a side discussion, a shell or a preview. A discussion goes in the Side tab's list:
+3. **A + at the end of the tabs** adds a side discussion, a shell or a preview. A discussion goes in the Side tab's menu:
    their titles are sentences, and a tab of each would say the list twice. Shells and previews are tabs (*Shell 2*,
    *Preview 2*), up to nine of a kind, closed by their ×. This window keeps which there are.
 4. **A further shell or preview is `<task>~2`, `<task>~3`…** wherever a terminal's id goes (`terminal.shell.start`, `input`,
