@@ -30,7 +30,7 @@ on:
         type: string
         default: verify-all
       timeout:
-        description: Minutes the rust job may take (Windows gets at least 90); the other jobs have their own
+        description: Minutes the rust job may take (Windows gets at least 120); the other jobs have their own
         type: number
         # macOS takes 42 min with a cold cache (clippy, a cold build, the spikes); at 45 it was cut off on 2026-12-24
         default: 60
@@ -141,8 +141,9 @@ jobs:
   rust:
     name: rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Windows' tests take the longest by far (2026-11-29: ~40 min through cargo test's one-binary-at-a-time run)
-    timeout-minutes: ${{ startsWith(matrix.os, 'windows') && inputs.timeout < 90 && 90 || inputs.timeout }}
+    # Windows takes 63 to 88 min when it passes, the last 19 to 26 in spikes/voice-bench; at 90 it was cut off on
+    # 2026-12-25 with every test passed
+    timeout-minutes: ${{ startsWith(matrix.os, 'windows') && inputs.timeout < 120 && 120 || inputs.timeout }}
     strategy:
       fail-fast: false
       matrix:

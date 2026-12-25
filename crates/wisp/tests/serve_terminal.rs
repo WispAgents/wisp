@@ -45,7 +45,9 @@ async fn a_tasks_shell_streams_what_it_is_typed() {
     assert_eq!((more["started"].as_bool(), &more["dir"]), (Some(true), &started["dir"]), "{more}");
     api.cmd("terminal.close", json!({ "kind": "shell", "id": two })).await;
     assert!(api.cmd("terminal.get", json!({ "kind": "shell", "id": two })).await.is_null());
-    assert_eq!(api.cmd("terminal.get", json!({ "kind": "shell", "id": id })).await["state"], "running");
+    // still open; `running` only comes with its first output, which a busy machine's shell may not have written yet
+    let first = api.cmd("terminal.get", json!({ "kind": "shell", "id": id })).await;
+    assert!(matches!(first["state"].as_str(), Some("starting" | "slow" | "running")), "{first}");
     // a page watches it
     let mut stream = api.http.get(format!("http://127.0.0.1:{port}/api/sessions/{id}/shell")).send().await.unwrap();
     assert_eq!(stream.headers()["content-type"], "text/event-stream");
