@@ -81,6 +81,7 @@ fn fixture(name: &str) -> Fixture {
             ("GIT_COMMITTER_NAME", "t"),
             ("GIT_COMMITTER_EMAIL", "t@t"),
             ("FAKE_GATE", dir.to_str().unwrap()),
+            ("FAKE_GATE_STEP", "1"),
         ],
     );
     let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
@@ -188,7 +189,7 @@ async fn a_fork_of_a_task_at_work_goes_on_with_its_message_in_its_own_folder() {
     let f = fixture("wt-safe-fork-live");
     let (id, wt) = task_in_a_worktree(&f, "fix it").await;
     f.api.cmd("runtime.followUp", json!({ "id": id, "text": "gate go on and on" })).await;
-    let steps = |v: &Value| v.as_array().map_or(0, Vec::len);
+    let steps = |v: &Value| v["items"].as_array().map_or(0, Vec::len);
     let at = Instant::now();
     loop {
         let t = f.api.turns(&id).await;
