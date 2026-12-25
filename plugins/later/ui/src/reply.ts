@@ -11,6 +11,7 @@ export interface ReplyTask {
   readonly kind?: string | undefined;
   readonly state?: string | undefined;
   readonly parentId?: string | null | undefined;
+  readonly sideOf?: unknown;
   readonly parent_id?: string | null | undefined;
   readonly ask?: unknown;
   readonly body?: {
@@ -32,7 +33,7 @@ export function replyPlan(text: string, o: { readonly now: Date; readonly task: 
   const t = text.trim();
   const s = o.task;
   const kind = s?.kind ?? s?.body?.ext?.['wisp.later']?.kind;
-  const parent = s?.parentId ?? s?.parent_id;
+  const parent = s?.sideOf ? undefined : (s?.parentId ?? s?.parent_id);
   const ask = s?.ask ?? s?.body?.ext?.['wisp.runtime']?.ask ?? (s?.state === 'waiting' ? true : undefined);
   if (!t || !o.readTimes || !s || s.agent === 'wisp' || kind === 'reminder' || parent || ask) return null;
   if (/^\/btw\b/i.test(t) || t.startsWith('@')) return null;

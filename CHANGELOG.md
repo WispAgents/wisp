@@ -31,6 +31,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A side discussion can do anything a task of yours can** (ADR-0239). It messages and steers other tasks, its main task
+  included, schedules itself, changes connectors, and has its own goal, Notes and pull requests. It was refused as if it were
+  another agent's helper. It also commits and pushes, and writes files the main task changed itself; Claude's side discussions
+  left those as a proposal on the main task. One still waiting there can be answered as before.
 - **Nothing spins any more.** A task or a step at work has a still, half-full blue dot, and only the line that says what the
   agent does now moves: a light passes over its words. Short waits say what they wait for, and a pressed button on the web page
   keeps its words, dimmed. The same in the app, on the phone, in the browser and in `wisp tui` (ADR-0236).

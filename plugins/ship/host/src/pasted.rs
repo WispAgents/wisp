@@ -46,7 +46,7 @@ pub(crate) fn ensure_followed(ship: &Ship, t: &Session) {
         return;
     }
     let kept = wisp_ship_core::slot::sync(wisp_ship_core::slot::restore(&id, t.ext_of(api::PLUGIN)), &crate::wire::facts_of(t));
-    let child = t.parent_id.is_some();
+    let child = t.lead().is_some();
     ship.tasks.put(kept.unwrap_or_else(|| api::ShipTask { session: id.clone(), cwd: t.cwd.clone(), child, ..api::ShipTask::default() }));
 }
 

@@ -75,7 +75,7 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
             }
             // the agent's token reads its own task; its lead is read as wisp.ship
             let root = ctx.root_call();
-            let lead = match &own.parent_id {
+            let lead = match own.lead() {
                 Some(p) if own.ext_of("wisp.crew").is_null() => ctx.run::<rt::Get>(&root, rt::IdArgs { id: p.clone() }).await.ok(),
                 _ => None,
             };
@@ -136,7 +136,7 @@ fn register_run(s: &mut Setup, slot: &Slot) {
                 return Ok(said(capped_refusal("read a run by URL or repo: give its id, or its workflow, in this task’s repo")));
             }
             let root = ctx.root_call();
-            let lead = match &own.parent_id {
+            let lead = match own.lead() {
                 Some(p) if own.ext_of("wisp.crew").is_null() => ctx.run::<rt::Get>(&root, rt::IdArgs { id: p.clone() }).await.ok(),
                 _ => None,
             };

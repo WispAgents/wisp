@@ -135,7 +135,7 @@ impl Runtime {
 
     /// `wisp_task`: (whether it acted, the answer), or the refusal.
     async fn agent_task(&self, me: &Session, cap: Option<Mode>, a: &c::AgentTaskArgs) -> std::result::Result<(bool, String), String> {
-        let asking = Asking { id: me.id.as_str(), parent: me.parent_id.as_ref().map(SessionId::as_str), cap };
+        let asking = Asking { id: me.id.as_str(), parent: me.lead().map(SessionId::as_str), cap };
         if let Some(r) = words::lead_refusal(&asking) {
             return Err(refused(r));
         }
@@ -144,7 +144,7 @@ impl Runtime {
         let mode = a.mode.as_deref().map(|m| words::mode_of(m).ok_or_else(|| words::BAD_MODE.to_owned())).transpose();
         let other = Other {
             id: x.id.as_str(),
-            parent: x.parent_id.as_ref().map(SessionId::as_str),
+            parent: x.lead().map(SessionId::as_str),
             agent: &x.agent,
             mode: x.mode,
             capped: slot_of(&x).is_some_and(|m| m.get("capped").is_some_and(|v| !v.is_null())),
