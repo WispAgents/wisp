@@ -359,7 +359,7 @@ fn before(app: &App, l: &Look) -> El {
     }
     c = c.child(row().child(super::desk::act("other-server", "Show one that's already running", l).ml(-8.0).on_press(other_server)));
     if !p.wrong.is_empty() {
-        c = c.child(super::words("wrong", p.wrong.clone(), theme::row(), l.t.bad));
+        c = c.child(super::wrong("wrong", p.wrong.clone(), l));
     }
     if app.run.as_ref().is_some_and(|t| t.ended) {
         let why = app.run.as_ref().map_or("", |t| t.wrong.as_str());

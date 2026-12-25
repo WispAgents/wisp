@@ -5,7 +5,7 @@ use serde_json::Value;
 use wisp_view::model::s;
 
 use super::desk::{act, line, part, quiet};
-use super::{Look, button, ic, icon_button, words};
+use super::{Look, button, ic, icon_button, words, wrong};
 use crate::icons;
 use crate::state::App;
 use crate::theme;
@@ -162,13 +162,14 @@ fn agent(app: &App, a: &Value, l: &Look) -> El {
                 .pb(8.0)
                 .gap(8.0)
                 .center_y()
+                .child(ic(&icons::ALERT, 16.0, l.t.ask))
                 .child(
                     text(format!(
                         "Its program changed {} without an update",
                         if when == "now" { "just now".to_owned() } else { format!("{when} ago") }
                     ))
                     .font(theme::row())
-                    .color(l.t.ask)
+                    .color(l.t.ink)
                     .shrink()
                     .min_w(0.0)
                     .wrap(),
@@ -284,7 +285,7 @@ pub fn login(app: &App, who: &crate::accounts::Login, l: &Look) -> El {
         }
         "failed" | "cancelled" => {
             let why = if s(v, "error").is_empty() { "The sign-in didn't finish." } else { s(v, "error") };
-            c = c.child(words("why", why, theme::row(), l.t.bad).selectable(true));
+            c = c.child(wrong("why", why, l));
         }
         _ if url.is_empty() => {
             c = c.child(row().gap(8.0).center_y().child(text("Starting the sign-in").font(theme::row()).color(l.t.mut_)));
@@ -350,7 +351,7 @@ pub fn keys(app: &App, of: &(String, String), l: &Look) -> El {
     let (agent, name) = of.clone();
     let mut c = col().w_full().gap(4.0);
     if let Some(say) = app.unread("keys") {
-        c = c.child(quiet(&say, l));
+        c = c.child(super::desk::unread(app, "keys", &say, l));
     }
     let list: Vec<&Value> = v.get("providers").and_then(Value::as_array).into_iter().flatten().collect();
     if app.unread("keys").is_none() && list.is_empty() {

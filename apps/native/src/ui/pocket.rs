@@ -8,7 +8,7 @@ use serde_json::Value;
 use wisp_sync::client::State as Conn;
 use wisp_view::model::s;
 
-use super::{Look, button, ic, icon_button, words};
+use super::{Look, button, ic, icon_button, words, wrong};
 use crate::desk::{Kind, Sheet, field};
 use crate::here::Stage;
 use crate::icons;
@@ -57,7 +57,7 @@ fn first(app: &App, l: &Look) -> Vec<El> {
     }
     let mut v = head("Your agents, on this phone", "They run on your computers. Sign in to see every computer on your account.");
     if let Flow::Failed(why) = &app.pocket.flow {
-        v.push(words("why", why.clone(), theme::row(), l.t.bad).role("alert").mt(20.0));
+        v.push(wrong("why", why.clone(), l).role("alert").mt(20.0));
     }
     v.push(ways(l).mt(24.0));
     v.push(code(l).mt(8.0));
@@ -315,7 +315,7 @@ pub fn list(app: &App, l: &Look) -> El {
     }
     c = c.child(words("more", "Add an account", theme::row_b(), l.t.ink).mt(32.0).mb(12.0));
     if let Flow::Failed(why) = &app.pocket.flow {
-        c = c.child(words("why", why.clone(), theme::row(), l.t.bad).role("alert").mb(12.0));
+        c = c.child(wrong("why", why.clone(), l).role("alert").mb(12.0));
     }
     c = c.child(going(app, l).unwrap_or_else(|| ways(l).child(code(l)).child(other_ways(l))));
     super::holds(col().key("pocket-list"))

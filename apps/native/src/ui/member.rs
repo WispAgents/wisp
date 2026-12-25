@@ -353,7 +353,7 @@ pub fn record(app: &App, l: &Look) -> El {
     });
     let mut c = col().key("record").w_full().gap(4.0).child(row().mb(8.0).child(pick));
     if let Some(say) = app.unread("record") {
-        return c.child(quiet(&say, l));
+        return c.child(super::desk::unread(app, "record", &say, l));
     }
     let mut list: Vec<&Value> = app.got("record").as_array().into_iter().flatten().filter(|x| num(x, "jobs") > 0).collect();
     list.sort_by_key(|x| std::cmp::Reverse(num(x, "tokens")));

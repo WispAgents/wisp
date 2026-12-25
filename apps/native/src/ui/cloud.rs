@@ -4,11 +4,11 @@ use rune::{El, PopupItem, PopupMenu, col, el, row, text};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use super::desk::{act, first_act, line, part, quiet};
+use super::desk::{act, first_act, line, part};
 use super::parts::note;
 use super::settings::switch;
 use super::trees::many;
-use super::{Look, button, ic, icon_button, words};
+use super::{Look, button, ic, icon_button, words, wrong};
 use crate::desk::{Kind, Sheet, field};
 use crate::icons;
 use crate::settings::Part;
@@ -149,12 +149,9 @@ pub fn waiting(app: &App, l: &Look) -> El {
                 .child(ic(&icons::CHECK, 16.0, l.t.fin))
                 .child(text(format!("Signed in as {}", s(v, "handle"))).font(theme::strong()).color(l.t.ink)),
         ),
-        "failed" | "denied" | "expired" | "cancelled" => c.child(words(
-            "why",
-            if s(v, "error").is_empty() { "The sign-in didn't finish." } else { s(v, "error") },
-            theme::row(),
-            l.t.bad,
-        )),
+        "failed" | "denied" | "expired" | "cancelled" => {
+            c.child(wrong("why", if s(v, "error").is_empty() { "The sign-in didn't finish." } else { s(v, "error") }, l))
+        }
         _ => {
             let url = s(v, "verifyUrl").to_owned();
             c.child(words("say", "Say yes on the page that opened. It shows this code:", theme::row(), l.t.ink))
@@ -178,7 +175,7 @@ pub fn waiting(app: &App, l: &Look) -> El {
 
 pub fn view(app: &App, l: &Look) -> Vec<El> {
     if let Some(say) = app.unread("grid") {
-        return vec![quiet(&say, l)];
+        return vec![super::desk::unread(app, "grid", &say, l)];
     }
     let v = app.got("grid");
     if v.get("signedIn") != Some(&Value::Bool(true)) {
@@ -317,7 +314,9 @@ fn shares(app: &App, l: &Look) -> El {
         rows.push(line(&id, None, s(x, "title"), &says, right, l));
     }
     if rows.is_empty() {
-        rows.push(quiet(
+        rows.push(super::desk::unread(
+            app,
+            "shares",
             &app.unread("shares").unwrap_or_else(|| "Nothing. Share a task or something you kept, and it's here.".to_owned()),
             l,
         ));
@@ -353,7 +352,7 @@ fn keys(app: &App, l: &Look) -> El {
         ));
     }
     if rows.is_empty() {
-        rows.push(quiet(&app.unread("grid-keys").unwrap_or_else(|| "None yet.".to_owned()), l));
+        rows.push(super::desk::unread(app, "grid-keys", &app.unread("grid-keys").unwrap_or_else(|| "None yet.".to_owned()), l));
     }
     part("Keys for scripts", vec![make], rows, l)
 }

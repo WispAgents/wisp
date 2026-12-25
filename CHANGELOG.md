@@ -32,6 +32,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   address in it. Now it's a card that says which computer by its name, with *Retry* to try at once and *Switch* when you have
   several. The same in the app's sidebar, on phones and in the browser; a line that comes back within two seconds says nothing.
 
+- **What went wrong looks the same everywhere.** Errors were whole paragraphs in red, each page its own way. Now a small mark
+  has the colour and the words read like any others. A page that couldn't be read says so and has *Try again*; about twenty of
+  them looked as if they were still loading. The same in the app, on phones and in the browser.
+
 - **Computers on your wisp Grid show their local pages to your other devices by default.** Any server on that computer's
   `localhost` can be opened by you from your other devices. Turn it off in Settings: *Show local pages from your other
   devices*. If you had turned it off, it stays off. wisp's own port is never shown this way.

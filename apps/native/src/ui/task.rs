@@ -419,7 +419,7 @@ fn aside(id: &str, x: &Value, l: &Look) -> El {
     let (task, me) = (id.to_owned(), s(x, "id").to_owned());
     let said = match (s(x, "answer"), s(x, "error")) {
         ("", "") => row().gap(8.0).center_y().mt(8.0).child(text("Asking on the side").font(theme::row()).color(l.t.mut_)),
-        ("", e) => super::words("aside-failed", e, theme::row(), l.t.bad).mt(6.0),
+        ("", e) => super::wrong("aside-failed", e, l).mt(6.0),
         // the wisp marks a report's state with a sign and a word: here it's only the answer
         (a, _) => prose(&format!("aside-{me}"), &a.replace("✅ **Done** — ", ""), false, l),
     };
@@ -536,7 +536,7 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     c = c.children(super::notes::after(o, &turn.id, l));
     c = c.children(ends::since(app, id, turn, l)).children(ends::holding(app, id, turn, l));
     if turn.status == "error" && !short && why.is_empty() {
-        c = c.child(super::words("failed", "It stopped before it finished.", theme::row(), l.t.bad).mt(8.0));
+        c = c.child(super::wrong("failed", "It stopped before it finished.", l).mt(8.0));
     }
     let again = |b: &Value| !why.is_empty() && s(b, "type") == "terminal" && s(b, "output").trim() == why;
     for (i, b) in turn.blocks.iter().enumerate().filter(|(_, b)| !short && !again(b)) {

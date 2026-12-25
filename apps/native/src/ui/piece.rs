@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 
 use super::desk::act;
 use super::settings::{chooses, setting, switch};
-use super::{Look, button, ic, words};
+use super::{Look, button, ic, wrong};
 use crate::icons;
 use crate::piece::{Node, Piece};
 use crate::state::App;
@@ -27,7 +27,7 @@ pub fn own(p: &Piece, high: Option<f32>, l: &Look) -> El {
     if p.wrong.is_empty() {
         return c;
     }
-    c.child(words("piece-wrong", format!("Something in it stopped: {}", p.wrong), theme::small(), l.t.bad).selectable(true))
+    c.child(wrong("piece-wrong", format!("Something in it stopped: {}", p.wrong), l))
 }
 
 /// Where its code runs, with nothing to see.
@@ -46,7 +46,7 @@ pub fn view(app: &App, p: &Piece, l: &Look) -> El {
     let c = col().key(format!("piece-{}", p.id)).w_full().pt(4.0).pb(12.0).gap(8.0);
     let c = c.child(hidden(p));
     if !p.wrong.is_empty() {
-        return c.child(words("piece-wrong", format!("What it shows stopped: {}", p.wrong), theme::row(), l.t.bad).selectable(true));
+        return c.child(wrong("piece-wrong", format!("What it shows stopped: {}", p.wrong), l));
     }
     match &p.tree {
         Some(n) => c.child(draw(app, Some(p), n, "0", l)),
