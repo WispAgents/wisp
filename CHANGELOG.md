@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Settled says how many.** The sidebar's Settled line shows the number of tasks its page lists, on the computer, the phone
+  and in the browser, as `wisp tui` already did.
 - **Every picture you open can be zoomed, and stays sharp.** On a computer: − and + under it, ⌘+ and ⌘− (or just + and −, 0 to
   see all of it), the mouse's wheel, a pinch or a double click; two fingers or a drag move it about. On a phone and in its
   browser: pinch or double tap. Zoom was there with a pinch or a double click only, and ⌘+ made the app's words larger behind
