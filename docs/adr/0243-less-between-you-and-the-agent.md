@@ -55,6 +55,9 @@ rest was ours:
     (`wisp-last-…` in the checkout's git dir), and the next one first asks git, in one call beside the read of HEAD, whether
     anything differs from it. Nothing: the same commit is the checkpoint. And history finds a folder's repo by its `.git`
     instead of asking git. A follow-up to a running Claude Code reached it in 0.05 s instead of 0.09 s (Paseo: 0.07 s).
+12. **A task with no Notes is reminded of them from its seventh message, not its third.** The system prompt asks for them
+    already. In front of a short question the reminder had Claude Code write 74 more tokens (128 replies from the same
+    sessions, half with it; 95 %: 57 to 91), about 0.3 s.
 
 The turn still waits for its checkpoint: an agent that edits first would leave a rollback with its own edits in it.
 
