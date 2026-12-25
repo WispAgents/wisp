@@ -89,7 +89,7 @@ fn a_chat_answer_carries_the_tasks_tags() {
         "Done.\n\n```wisp\n{\"topic\":\"Login limit\",\"tags\":[\"Rate Limit\",\"#auth\",\"auth\"],\"status\":\"done\",\"blocks\":[]}\n```",
     );
     assert_eq!(p.tags, vec!["rate-limit", "auth"]);
-    assert!(parse_chat("Just prose.").tags.is_empty());
+    assert_eq!(parse_chat("Just prose.").tags, Vec::<String>::new());
     let chat = system_prompt(&SystemOpts { chat_mode: true, ..SystemOpts::default() });
     assert!(chat.contains("\"tags\":[") && !chat.contains("wisp_tag"));
     // without blocks there is nothing to carry them, and the report's rules are as they were
