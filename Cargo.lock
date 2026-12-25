@@ -4505,6 +4505,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "uuid",
  "wisp-call-api",
  "wisp-call-core",
  "wisp-kernel",

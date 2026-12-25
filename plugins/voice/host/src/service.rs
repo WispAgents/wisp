@@ -1,9 +1,10 @@
 //! `voice.service@1` (ADR-0242): the ear and the voice of a call, for the plugin that holds it.
 
 use std::collections::HashMap;
+use std::sync::atomic::Ordering::SeqCst;
 use std::sync::{Arc, Mutex};
 
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use wisp_kernel::{BoxFuture, Result, WireError};
 use wisp_voice_api::{Heard, VoiceService};
 
@@ -96,10 +97,53 @@ impl State {
     }
 }
 
+/// A call that waits for the voice to load: counted until it stops waiting, hung up or not.
+struct Waiting(Arc<State>);
+
+impl Waiting {
+    fn new(st: &Arc<State>) -> Self {
+        st.waiting.fetch_add(1, SeqCst);
+        Self(st.clone())
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.0.waiting.fetch_sub(1, SeqCst);
+    }
+}
+
+impl State {
+    /// With no call on and none coming, the voice's memory (~400 MB) goes; the ear stops with its own idle clock.
+    async fn let_go(&self) {
+        let on = lock(&self.calling).as_ref().map_or(0, |e| e.calls());
+        if on > 0 || self.waiting.load(SeqCst) > 0 {
+            return;
+        }
+        *lock(&self.calling) = None;
+        let v = self.voice.lock().await.take();
+        if let Some(v) = v {
+            v.stop().await;
+        }
+    }
+}
+
 impl VoiceService for Calls {
+    /// The load goes on by itself: hung up in the middle, a program just started would be nobody's to stop.
     fn prepare(&self, progress: mpsc::Sender<f64>) -> BoxFuture<'static, Result<()>> {
         let slot = self.slot.clone();
-        Box::pin(async move { state(&slot)?.prepare(progress).await })
+        Box::pin(async move {
+            let st = state(&slot)?;
+            let _here = Waiting::new(&st);
+            let (tx, rx) = oneshot::channel();
+            let me = st.clone();
+            st.ctx.spawn(async move {
+                if tx.send(me.prepare(progress).await).is_err() {
+                    me.let_go().await;
+                }
+            });
+            rx.await.map_err(|_| WireError::unavailable("wisp's voice stopped while loading"))?
+        })
     }
 
     fn open(&self, id: String) -> BoxFuture<'static, Result<mpsc::Receiver<Heard>>> {
@@ -156,18 +200,8 @@ impl VoiceService for Calls {
         lock(&self.behind).remove(id);
         self.now(|e| e.drop_session(id));
         let Ok(st) = state(&self.slot) else { return };
-        if self.now(engine::Engine::calls).unwrap_or(0) > 0 {
-            return;
-        }
-        // the last call is over: the voice's memory (~400 MB) goes with it; the ear stops with its own idle clock
-        *lock(&st.calling) = None;
         let me = st.clone();
-        st.ctx.spawn(async move {
-            let v = me.voice.lock().await.take();
-            if let Some(v) = v {
-                v.stop().await;
-            }
-        });
+        st.ctx.spawn(async move { me.let_go().await });
     }
 
     fn speak(&self, text: String) -> mpsc::Receiver<Vec<u8>> {

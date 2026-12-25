@@ -148,6 +148,12 @@ public final class Capture extends PhonePart {
         try {
             route(true);
             first = hearing();
+        } catch (RuntimeException e) {
+            route(false);
+            call.reject("The microphone can’t be used now.", e);
+            return;
+        }
+        try {
             int least = AudioTrack.getMinBufferSize(VOICE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
             out = new AudioTrack.Builder()
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
@@ -157,8 +163,9 @@ public final class Capture extends PhonePart {
                 .build();
             out.play();
         } catch (RuntimeException e) {
+            first.release(); // it already records
             route(false);
-            call.reject("The microphone can’t be used now.", e);
+            call.reject("The speaker can’t be used now.", e);
             return;
         }
         Thread hear = new Thread(() -> heard(first), "wisp-call-mic");

@@ -48,8 +48,8 @@
 3. **Talking over it stops the voice, not the work.** The call agent's own answer is cut short and your words are its
    next message; helpers never notice. "Stop" stops the voice; "stop the work" is a job like any other, and it asks
    which when there are several.
-4. **A yes that matters is pressed.** Speech can refuse a permission, never allow one: words can be misheard and
-   anyone in the room can say them. The agent says it needs you, and Allow is on the call.
+4. **A yes that matters is pressed.** Speech never answers a permission or a helper's question: words can be misheard and
+   anyone in the room can say them. No job goes to a helper that waits for one, and none is ever read as its answer. The agent says it needs you, and Allow is on the call.
 5. **The call:** Call beside Dictate opens it full page (look C): the words being said, large, and under them each helper
    with what it's doing. *Back to the task* collapses it to one line over the prompt box (look B); *Expand* brings it
    back. Every call opens full page. Both have the state in words, one line that moves with whoever speaks, the time,
@@ -63,7 +63,12 @@
 8. **Echo:** the system's own canceller where there is one (macOS and iOS voice processing, Android
    `VOICE_COMMUNICATION`, the browser's `echoCancellation`), else WebRTC's AEC3 in Rust. Without a working one, wisp
    mutes the microphone while it speaks and says so.
-9. Off by default: Settings, General, Voice, *Calls*. Reaches the desktop app, web, Android and iPhone. TUI: later.
+9. **Only the one who called is on the line.** `call.start` answers with a secret of its own, and the call's stream, sound,
+   Mute and End are asked with that, never with the task's id: on a team's hub everyone sees the task, and all of its
+   members speak to the wisp as one.
+10. **Off Claude** the call's agent runs in Plan with its harness's own reading tools, and starts a new process for each
+   answer where the harness can't stay up: it answers slower. Only Claude's is held to `hand_off` alone.
+11. Off by default: Settings, General, Voice, *Calls*. Reaches the desktop app, web, Android and iPhone. TUI: later.
 
 ## Targets, measured in the PR
 

@@ -28,9 +28,17 @@ const FAST: [(&str, &str); 1] = [("claude", "sonnet")];
 #[derive(Debug, Default)]
 pub struct CallPlugin;
 
-/// The model of the call's agent on `harness`: the one picked in Settings, else its fast one, else the task's.
-fn model(ctx: &Ctx, harness: &str) -> Option<String> {
-    let picked = ctx.setting(MODEL).and_then(|v| v.as_str().map(str::trim).map(str::to_owned)).filter(|m| !m.is_empty());
+/// The model of the call's agent on `harness`: the one picked in Settings where it's one of its own, else its fast one,
+/// else the task's.
+async fn model(ctx: &Ctx, harness: &str) -> Option<String> {
+    let mut picked = ctx.setting(MODEL).and_then(|v| v.as_str().map(str::trim).map(str::to_owned)).filter(|m| !m.is_empty());
+    if let Some(m) = &picked {
+        let all = ctx.run::<rt::Agents>(&ctx.root_call(), rt::AgentsArgs::default()).await.unwrap_or_default();
+        let has: Vec<_> = all.iter().filter(|a| a.models.iter().any(|x| x.id == *m)).map(|a| a.id.as_str()).collect();
+        if !suits(&has, harness) {
+            picked = None;
+        }
+    }
     picked.or_else(|| FAST.iter().find(|f| f.0 == harness).map(|f| f.1.to_owned()))
 }
 
@@ -60,7 +68,7 @@ async fn start(ctx: Ctx, call: Call, calls: Arc<Calls>, a: StartArgs) -> Result<
     if let Some(m) = &main {
         first.parent_id = Some(m.id.clone());
         first.agent = Some(m.agent.clone());
-        first.model = model(&ctx, &m.agent);
+        first.model = model(&ctx, &m.agent).await;
         helper = rt::StartArgs {
             agent: Some(m.agent.clone()),
             model: Some(m.model.clone()),
@@ -72,14 +80,24 @@ async fn start(ctx: Ctx, call: Call, calls: Arc<Calls>, a: StartArgs) -> Result<
         };
     } else {
         (first.agent, first.cwd) = (a.agent.clone(), a.cwd.clone());
-        first.model = a.agent.as_deref().and_then(|h| model(&ctx, h));
+        first.model = match a.agent.as_deref() {
+            Some(h) => model(&ctx, h).await,
+            None => None,
+        };
         (helper.agent, helper.cwd) = (a.agent.clone(), a.cwd.clone());
     }
     let main = main.map(|m| (m.id.0, m.state == SessionState::Running));
     let set = calls::Setup { id: id.clone(), main, helper, agent: a.agent, cwd: a.cwd, start: first, user: call.caller().clone() };
-    let rx = calls.open(&id);
+    // a secret, not the task's id: on a team's hub everyone sees that one
+    let line = uuid::Uuid::new_v4().simple().to_string();
+    let rx = calls.open(&id, &line);
     ctx.spawn(calls::run(ctx.clone(), calls, voice, set, rx));
-    Ok(Started { id })
+    Ok(Started { id, line })
+}
+
+/// Whether a model that the harnesses in `has` list may run on `harness`: one nobody lists is taken as written.
+fn suits(has: &[&str], harness: &str) -> bool {
+    has.is_empty() || has.contains(&harness)
 }
 
 fn over() -> WireError {
@@ -90,7 +108,7 @@ fn routes(s: &mut Setup, calls: &Arc<Calls>) {
     let c = calls.clone();
     s.route(Route {
         method: "GET",
-        pattern: "/call/:id",
+        pattern: "/call/:line",
         permission: TALK,
         doc: true,
         summary: "What happens on a call, as an event stream: its state, the words both ways, the agent's sound, its helpers",
@@ -100,29 +118,32 @@ fn routes(s: &mut Setup, calls: &Arc<Calls>) {
             let c = c.clone();
             Box::pin(async move {
                 let (out, resp) = Response::sse();
-                if c.tell(req.param("id").unwrap_or_default(), || In::Attach(out)) { Ok(resp) } else { Err(over()) }
-            })
-        }),
-    });
-    s.route(Route {
-        method: "POST",
-        pattern: "/call/:id/audio",
-        permission: TALK,
-        doc: true,
-        summary: "The microphone of a call: raw 16 kHz mono signed 16-bit little endian, about 100 ms a request",
-        raw: false,
-        max_body: Some(MAX_AUDIO),
-        handler: Arc::new(move |ctx, _call, req| {
-            Box::pin(async move {
-                let voice = ctx.use_service::<VoiceServiceV1>()?;
-                Response::ok(json!({ "ok": voice.audio(req.param("id").unwrap_or_default(), &req.body) }))
+                if c.on_line(req.param("line").unwrap_or_default(), || In::Attach(out)) { Ok(resp) } else { Err(over()) }
             })
         }),
     });
     let c = calls.clone();
     s.route(Route {
         method: "POST",
-        pattern: "/call/:id/played/:n",
+        pattern: "/call/:line/audio",
+        permission: TALK,
+        doc: true,
+        summary: "The microphone of a call: raw 16 kHz mono signed 16-bit little endian, about 100 ms a request",
+        raw: false,
+        max_body: Some(MAX_AUDIO),
+        handler: Arc::new(move |ctx, _call, req| {
+            let c = c.clone();
+            Box::pin(async move {
+                let Some(id) = c.of(req.param("line").unwrap_or_default()) else { return Err(over()) };
+                let voice = ctx.use_service::<VoiceServiceV1>()?;
+                Response::ok(json!({ "ok": voice.audio(&id, &req.body) }))
+            })
+        }),
+    });
+    let c = calls.clone();
+    s.route(Route {
+        method: "POST",
+        pattern: "/call/:line/played/:n",
         permission: TALK,
         doc: true,
         summary: "Sentence n of a call was heard to its end",
@@ -132,7 +153,7 @@ fn routes(s: &mut Setup, calls: &Arc<Calls>) {
             let c = c.clone();
             Box::pin(async move {
                 let n = req.param("n").and_then(|n| n.parse().ok()).ok_or_else(|| WireError::invalid("n is the sentence's number"))?;
-                Response::ok(json!({ "ok": c.tell(req.param("id").unwrap_or_default(), || In::Played(n)) }))
+                Response::ok(json!({ "ok": c.on_line(req.param("line").unwrap_or_default(), || In::Played(n)) }))
             })
         }),
     });
@@ -154,13 +175,13 @@ impl Plugin for CallPlugin {
         s.command::<Start, _, _>(move |ctx, call, a| start(ctx, call, c.clone(), a));
         let c = calls.clone();
         s.command::<Mute, _, _>(move |_ctx, _call, a| {
-            let there = c.tell(&a.id, || In::Mute(a.on));
+            let there = c.on_line(&a.line, || In::Mute(a.on));
             async move { if there { Ok(Ack {}) } else { Err(over()) } }
         });
         let c = calls.clone();
         s.command::<End, _, _>(move |_ctx, _call, a| {
             // one already over is what was asked for
-            c.tell(&a.id, || In::End("You hung up".to_owned()));
+            c.on_line(&a.line, || In::End("You hung up".to_owned()));
             async move { Ok(Ack {}) }
         });
         routes(s, &calls);
@@ -173,7 +194,7 @@ impl Plugin for CallPlugin {
         s.contribute(&wisp_mcp_api::TOOL_POINT, Arc::new(parts::tool(calls.clone())));
         let c = calls.clone();
         s.on::<TurnStarted, _, _>(move |_ctx, e| {
-            c.tell(&e.session_id.0, || In::Started { session: e.session_id.0.clone() });
+            c.tell(&e.session_id.0, || In::Started { session: e.session_id.0.clone(), turn: e.turn_id.0.clone() });
             async {}
         });
         let c = calls.clone();
@@ -197,6 +218,25 @@ impl Plugin for CallPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_model_runs_only_on_a_harness_that_has_it() {
+        assert!(suits(&["claude"], "claude"));
+        assert!(!suits(&["claude"], "codex"));
+        assert!(suits(&[], "codex"), "one no list has is the user's own word");
+    }
+
+    /// The task's id is on everyone's list: it opens nothing. Only the line does, and only while the call is on.
+    #[test]
+    fn a_call_is_reached_by_its_line_alone() {
+        let c = Calls::default();
+        let mut rx = c.open("task", "secret");
+        assert!(!c.on_line("task", || In::Mute(true)) && c.of("task").is_none());
+        assert!(c.on_line("secret", || In::Mute(true)) && rx.try_recv().is_ok());
+        assert_eq!(c.of("secret").as_deref(), Some("task"));
+        c.over("task");
+        assert!(!c.on_line("secret", || In::Mute(true)) && c.of("secret").is_none());
+    }
 
     #[test]
     fn the_manifest_is_valid_and_calls_are_off() {

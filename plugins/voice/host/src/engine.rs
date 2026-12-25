@@ -193,11 +193,14 @@ impl Engine {
     }
 
     /// A stream's last word (its `final`, an `error`): never dropped, so a stream that's full waits for room, in the
-    /// plugin's scope and off the reader.
+    /// plugin's scope and off the reader. With room it goes at once: a voice's start and its end, each sent by a task of
+    /// its own, could arrive the wrong way round.
     fn tell(&self, tx: mpsc::Sender<Ev>, ev: Ev) {
-        self.ctx.spawn(async move {
-            let _ = tx.send(ev).await;
-        });
+        if let Err(mpsc::error::TrySendError::Full(ev)) = tx.try_send(ev) {
+            self.ctx.spawn(async move {
+                let _ = tx.send(ev).await;
+            });
+        }
     }
 
     fn deliver(&self, id: &str, ev: Ev) {

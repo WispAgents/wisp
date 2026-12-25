@@ -1,11 +1,12 @@
 //! wisp.call contract (ADR-0242): a live voice call with an agent that is always free to answer.
 //!
-//! `call.start` gives the call's id; the client then holds:
+//! `call.start` gives the call's `line`, a secret of the one who called: whoever has it hears the call and speaks on it.
+//! The client then holds:
 //!
-//! - `GET /api/call/:id` (SSE): what happens on the call, one [`Down`] a `data:` line. Asked again after a lost
+//! - `GET /api/call/:line` (SSE): what happens on the call, one [`Down`] a `data:` line. Asked again after a lost
 //!   connection, it goes on where the call is; with nobody on it for 20 s, the call ends.
-//! - `POST /api/call/:id/audio`: the microphone, raw, 16 kHz mono signed 16-bit little endian, ~100 ms a request.
-//! - `POST /api/call/:id/played/:n`: sentence `n` was heard to its end (so a cut-in knows how far the user heard).
+//! - `POST /api/call/:line/audio`: the microphone, raw, 16 kHz mono signed 16-bit little endian, ~100 ms a request.
+//! - `POST /api/call/:line/played/:n`: sentence `n` was heard to its end (so a cut-in knows how far the user heard).
 //!
 //! `call.mute` and `call.end` do what they say. The helpers' work goes on after the call.
 
@@ -40,20 +41,22 @@ pub struct StartArgs {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "call/")]
 pub struct Started {
-    /// the call, and the task its agent runs as
+    /// the task its agent runs as: anyone who sees the task list knows it
     pub id: String,
+    /// what its stream, its sound, `call.mute` and `call.end` are asked with
+    pub line: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "call/")]
-pub struct IdArgs {
-    pub id: String,
+pub struct LineArgs {
+    pub line: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "call/")]
 pub struct MuteArgs {
-    pub id: String,
+    pub line: String,
     pub on: bool,
 }
 
@@ -177,5 +180,5 @@ command!(
 );
 command!(
     /// Hangs up. The helpers go on.
-    End = "call.end": IdArgs => Ack
+    End = "call.end": LineArgs => Ack
 );

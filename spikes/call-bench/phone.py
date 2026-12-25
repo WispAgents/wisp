@@ -16,7 +16,7 @@ def cmd(n,b):
   if not r.get("ok"): raise SystemExit((n,r))
   return r["result"]
 t0=time.time(); now=lambda: time.time()-t0
-r=cmd("call.start",a); cid=r["id"]; print(f"call {cid} asked in {now():.2f}s",flush=True)
+r=cmd("call.start",a); cid=r["line"]; print(f"call {r['id']} asked in {now():.2f}s",flush=True)
 L=threading.Lock(); st={"state":None,"ready":None,"ended":None,"last":0.}; log=[]; play=[]; sent=[]; helpers=[]
 snd={}; paused=[False]; heard_to=[0.]
 def player():
@@ -92,7 +92,7 @@ for x in rest:
     quiet(); n=len(sent); clip(x); e=time.time()+30
     while time.time()<e and len(sent)<=n and not st["ended"]: time.sleep(.05)
     time.sleep(.3)
-quiet(40); cmd("call.end",{"id":cid}); time.sleep(1); sh.join(2)
+quiet(40); cmd("call.end",{"line":cid}); time.sleep(1); sh.join(2)
 print("\nyou stop talking -> your words go -> its voice starts")
 for e in ends:
   s=next((x for x in sent if x>e-.5),None); p=next((l for l in log if l[1]=="PLAYS" and l[0]>(s or 1e9)),None)

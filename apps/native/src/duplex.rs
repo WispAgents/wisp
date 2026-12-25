@@ -138,24 +138,50 @@ fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
 fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
     use std::io::Write;
     use std::process::{Command, Stdio};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
     use std::time::{Duration, Instant};
+
+    /// Dropped, the voice stops: opened again (headphones pulled out), two would play the same line, half each.
+    struct Stop(Arc<AtomicBool>);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            self.0.store(false, Relaxed);
+        }
+    }
     let ways: [(&str, &[&str]); 3] = [
         ("pw-play", &["--rate", "48000", "--channels", "1", "--format", "s16", "--latency", "40ms", "-"]),
         ("paplay", &["--raw", "--rate=48000", "--channels=1", "--format=s16le", "--latency-msec=40"]),
         ("aplay", &["-q", "-t", "raw", "-r", "48000", "-c", "1", "-f", "S16_LE", "-B", "60000"]),
     ];
     for (program, args) in ways {
-        let Ok(mut c) = Command::new(program).args(args).stdin(Stdio::piped()).stderr(Stdio::null()).stdout(Stdio::null()).spawn() else {
+        let mut run = Command::new(program);
+        run.args(crate::mic::raw(program)).args(args);
+        let Ok(mut c) = run.stdin(Stdio::piped()).stderr(Stdio::null()).stdout(Stdio::null()).spawn() else {
             continue;
         };
         let Some(mut into) = c.stdin.take() else { continue };
+        // one that is there and can't play (no sound server of its kind) ends at once: the next may
+        std::thread::sleep(Duration::from_millis(60));
+        if c.try_wait().is_ok_and(|x| x.is_some()) {
+            continue;
+        }
         let (echo, clean) = echo::between(to, 48_000);
-        let hears = crate::mic::open(clean)?;
+        let hears = match crate::mic::open(clean) {
+            Ok(h) => h,
+            Err(e) => {
+                let _ = c.kill();
+                let _ = c.wait();
+                return Err(e);
+            }
+        };
+        let on = Stop(Arc::new(AtomicBool::new(true)));
+        let goes = on.0.clone();
         std::thread::spawn(move || {
             // paced here, two pieces ahead: a pipe takes half a second of sound, and a voice that's told to stop would go on
             let mut at = Instant::now().checked_sub(Duration::from_millis(20)).unwrap_or_else(Instant::now);
             let mut b = [0.0; 480];
-            while from.shared() {
+            while goes.load(Relaxed) && from.shared() {
                 from.fill(48_000.0, &mut b);
                 echo.spoke(&b);
                 #[allow(clippy::cast_possible_truncation)]
@@ -170,7 +196,7 @@ fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
             let _ = c.kill();
             let _ = c.wait();
         });
-        return Ok(hears);
+        return Ok(Box::new((hears, on)));
     }
     Err("A call needs pw-play, paplay or aplay on this computer.".to_owned())
 }

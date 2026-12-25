@@ -236,10 +236,14 @@ impl Floor {
 
     /// The floor is the user's: the voice stops, and so does the answer it was speaking.
     fn take(&mut self, out: &mut Vec<Act>) {
-        if !self.playing.is_empty() {
+        // held with nothing left to play: its last sentence ended as they began. Still held, the next answer would never
+        // be heard
+        if !self.playing.is_empty() || self.paused {
+            if !self.playing.is_empty() {
+                self.cut = Some(std::mem::take(&mut self.heard));
+            }
             self.playing.clear();
             self.paused = false;
-            self.cut = Some(std::mem::take(&mut self.heard));
             out.push(Act::Hush);
         }
         self.held.clear();

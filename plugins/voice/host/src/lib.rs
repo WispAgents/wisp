@@ -45,6 +45,8 @@ pub(crate) struct State {
     pub(crate) voice: tokio::sync::Mutex<Option<Arc<speak::Voice>>>,
     /// the engine while a call may use it: read for every 100 ms of sound, without waiting on a start
     pub(crate) calling: Mutex<Option<Arc<engine::Engine>>>,
+    /// calls that wait for all of it to load
+    pub(crate) waiting: std::sync::atomic::AtomicUsize,
 }
 
 type Slot = Arc<OnceLock<Arc<State>>>;
@@ -362,6 +364,7 @@ impl Plugin for VoicePlugin {
                 fetching: tokio::sync::Mutex::new(()),
                 voice: tokio::sync::Mutex::new(None),
                 calling: Mutex::new(None),
+                waiting: std::sync::atomic::AtomicUsize::new(0),
             }));
             Ok(())
         });

@@ -174,6 +174,21 @@ fn a_sentence_that_comes_after_their_last_word_doesnt_hold_up_the_call() {
     assert_eq!(f.on(950, E::Answered { turn: 3 }), [Act::Tell { turn: 4, news: "n".into() }]);
 }
 
+/// Its last sentence ends just as they begin: the hold is let go, and the next answer is heard.
+#[test]
+fn words_at_the_very_end_of_a_sentence_dont_leave_the_voice_held() {
+    let mut f = Floor::default();
+    asked(&mut f, "Go");
+    f.on(500, say(f.turn(), "Done."));
+    assert_eq!(f.on(600, E::Voice(true)), [Act::Pause]);
+    f.on(620, E::Played);
+    f.on(700, words("And the tests"));
+    f.on(900, E::Voice(false));
+    f.tick(900 + JUDGE_MS);
+    f.on(960, E::Judged(0.95));
+    assert_eq!(f.on(1_500, say(f.turn(), "They pass.")), [Act::Speak("They pass.".into())]);
+}
+
 /// Whatever happens in whatever order: it never speaks over the user, the voice is never left held, and once all is
 /// quiet every word and every helper's message has gone.
 #[test]
@@ -211,7 +226,8 @@ fn any_call_keeps_its_manners() {
                 2 if talking => words(["mm-hm", "stop that", "", "yeah"][r.random_range(0..4)]),
                 3 => E::Judged(r.random()),
                 4 | 5 => say(turn, ["Done.", "Shall I?"][r.random_range(0..2)]),
-                6 if queued > 0 && !held => {
+                // held or not: word of a sentence's end may come after the hold
+                6 if queued > 0 => {
                     queued -= 1;
                     E::Played
                 }

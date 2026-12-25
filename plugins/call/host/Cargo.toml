@@ -12,6 +12,7 @@ base64.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+uuid = { workspace = true, features = ["v4"] }
 wisp-call-api.workspace = true
 wisp-call-core.workspace = true
 wisp-kernel.workspace = true

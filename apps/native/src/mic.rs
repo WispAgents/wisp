@@ -212,6 +212,18 @@ fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     crate::native::hear(to)
 }
 
+/// `PipeWire`'s programs take `-` for a sound file unless told it's raw, from 1.4 on; the ones before don't know the word.
+#[cfg(not(any(target_os = "macos", target_os = "windows", phone, target_arch = "wasm32")))]
+pub(crate) fn raw(program: &str) -> &'static [&'static str] {
+    use std::process::Command;
+    if !program.starts_with("pw-") {
+        return &[];
+    }
+    let help = Command::new(program).arg("--help").output();
+    let knows = help.is_ok_and(|o| [o.stdout, o.stderr].iter().any(|b| String::from_utf8_lossy(b).contains("--raw")));
+    if knows { &["--raw"] } else { &[] }
+}
+
 /// On Linux a program records: `PipeWire`'s own, `PulseAudio`'s, then ALSA's.
 #[cfg(not(any(target_os = "macos", target_os = "windows", phone, target_arch = "wasm32")))]
 fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
@@ -230,7 +242,9 @@ fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
         ("arecord", &["-q", "-t", "raw", "-r", "16000", "-c", "1", "-f", "S16_LE"]),
     ];
     for (program, args) in ways {
-        let Ok(mut c) = Command::new(program).args(args).stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped()).spawn() else {
+        let Ok(mut c) =
+            Command::new(program).args(raw(program)).args(args).stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped()).spawn()
+        else {
             continue;
         };
         let Some(mut from) = c.stdout.take() else { continue };

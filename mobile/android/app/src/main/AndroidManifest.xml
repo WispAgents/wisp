@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.VIBRATE" /><!-- a tap that did something -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" /><!-- the composer's mic, asked at first use (Capture.java) -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" /><!-- a call out loud, its echo taken out (Capture.java) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- No CAMERA: Take photo / Record video hand off to the camera app (Capture.java), which needs

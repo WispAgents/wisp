@@ -55,7 +55,7 @@ pub enum Said {
 /// One going on.
 pub struct Call {
     pub n: u64,
-    /// its id on the wisp, once it answered
+    /// its line on the wisp, once it answered: a secret, never shown or logged
     id: String,
     /// the task it's about; empty while a call from New task has started none
     pub key: String,
@@ -132,7 +132,7 @@ impl Call {
 
 impl std::fmt::Debug for Call {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Call").field("id", &self.id).field("state", &self.state).finish_non_exhaustive()
+        f.debug_struct("Call").field("state", &self.state).finish_non_exhaustive()
     }
 }
 
@@ -238,7 +238,7 @@ impl App {
         let ours = self.call.as_mut().filter(|c| c.n == n);
         match (ours, r) {
             (Some(c), Ok(v)) => {
-                s(&v, "id").clone_into(&mut c.id);
+                s(&v, "line").clone_into(&mut c.id);
                 let _ = line.url.set(line.link.address(&format!("/api/call/{}", c.id)));
                 listen(line.clone(), 0);
             }
@@ -247,7 +247,7 @@ impl App {
                 self.say(e);
             }
             // hung up before it answered
-            (None, Ok(v)) => line.link.cmd("call.end", json!({ "id": s(&v, "id") }), For::Then(Then::new(|_: &mut Self, _| ()))),
+            (None, Ok(v)) => line.link.cmd("call.end", json!({ "line": s(&v, "line") }), For::Then(Then::new(|_: &mut Self, _| ()))),
             (None, Err(_)) => {}
         }
     }
@@ -255,7 +255,7 @@ impl App {
     pub fn hang_up(&mut self) {
         let Some(c) = self.call.take() else { return };
         if !c.id.is_empty() {
-            c.link.cmd("call.end", json!({ "id": c.id }), For::Then(Then::new(|_: &mut Self, _| ())));
+            c.link.cmd("call.end", json!({ "line": c.id }), For::Then(Then::new(|_: &mut Self, _| ())));
         }
         self.after_call(&c);
     }
@@ -275,7 +275,7 @@ impl App {
         }
         c.wave.mute(c.muted);
         if !c.id.is_empty() {
-            c.link.cmd("call.mute", json!({ "id": c.id, "on": c.muted }), For::Then(Then::new(|_: &mut Self, _| ())));
+            c.link.cmd("call.mute", json!({ "line": c.id, "on": c.muted }), For::Then(Then::new(|_: &mut Self, _| ())));
         }
     }
 
