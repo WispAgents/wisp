@@ -504,6 +504,10 @@ pub struct Started {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub position: Option<u32>,
+    /// it waits because it couldn't start: what went wrong
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub why: Option<String>,
 }
 
 /// `POST /crew/export`: ids are ids, names or handles.

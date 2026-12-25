@@ -228,20 +228,20 @@ impl Plugin for CallPlugin {
         s.contribute(&wisp_mcp_api::TOOL_POINT, Arc::new(parts::tool(calls.clone())));
         let c = calls.clone();
         s.on::<TurnStarted, _, _>(move |_ctx, e| {
-            c.tell(&e.session_id.0, || In::Started { session: e.session_id.0.clone(), turn: e.turn_id.0.clone() });
+            c.news(&e.session_id.0, || In::Started { session: e.session_id.0.clone(), turn: e.turn_id.0.clone() });
             async {}
         });
         let c = calls.clone();
         s.on::<TurnEnded, _, _>(move |_ctx, e| {
             // a turn cut short by the next message to the same agent isn't a result
             if !e.interrupted {
-                c.tell(&e.session_id.0, || In::Ended { session: e.session_id.0.clone(), turn: e.turn_id.0.clone(), end: end(&e) });
+                c.news(&e.session_id.0, || In::Ended { session: e.session_id.0.clone(), turn: e.turn_id.0.clone(), end: end(&e) });
             }
             async {}
         });
         let c = calls;
         s.on::<SessionChanged, _, _>(move |_ctx, e| {
-            c.tell(&e.id.0, || In::Changed { session: e.id.0.clone() });
+            c.news(&e.id.0, || In::Changed { session: e.id.0.clone() });
             async {}
         });
         let _ = PLUGIN_ID;
@@ -270,6 +270,23 @@ mod tests {
         assert_eq!(c.of("secret").as_deref(), Some("task"));
         c.over("task");
         assert!(!c.on_line("secret", || In::Mute(true)) && c.of("secret").is_none());
+    }
+
+    /// Two people on a call with the same crew member: each hears of the job, and one hanging up takes it from nobody.
+    #[test]
+    fn a_job_is_heard_on_every_call_it_is_on() {
+        let c = Calls::default();
+        let (mut ana, mut ben) = (c.open("ana", "a"), c.open("ben", "b"));
+        c.helper("job", "ana");
+        c.helper("job", "ben");
+        let changed = || In::Changed { session: "job".into() };
+        c.news("job", changed);
+        assert!(ana.try_recv().is_ok() && ben.try_recv().is_ok());
+        c.over("ben");
+        c.news("job", changed);
+        assert!(ana.try_recv().is_ok() && ben.try_recv().is_err());
+        c.news("ana", changed);
+        assert!(ana.try_recv().is_ok(), "its own agent's news too");
     }
 
     #[test]

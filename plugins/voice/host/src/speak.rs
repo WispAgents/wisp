@@ -119,7 +119,12 @@ pub struct Voice {
     handle: ChildHandle,
     net: NetService,
     base: String,
+    /// voices that couldn't be had: not asked for again, or each sentence would wait for them
+    gone: std::sync::Mutex<Vec<String>>,
 }
+
+/// How long another voice than the usual one may take to begin: its file (about 6 MB) comes with its first sentence.
+const OWN_WAIT: Duration = Duration::from_secs(10);
 
 impl Voice {
     pub async fn start(net: NetService, proc: &Proc, ctx: &Ctx, bin: &Path, home: &Path) -> Result<Arc<Self>> {
@@ -144,7 +149,7 @@ impl Voice {
                 }
             }
         });
-        let me = Arc::new(Self { handle, net, base: format!("http://127.0.0.1:{port}") });
+        let me = Arc::new(Self { handle, net, base: format!("http://127.0.0.1:{port}"), gone: std::sync::Mutex::default() });
         let up = async {
             loop {
                 if !me.running() {
@@ -195,12 +200,19 @@ impl Voice {
                     timeout_ms: SENTENCE_MS,
                 })
             };
-            let own = !voice.is_empty() && voice != VOICE;
-            let mut got = ask(if own { &voice } else { VOICE }).await;
-            if own && !got.as_ref().is_ok_and(|s| s.status == 200) {
-                tracing::warn!(voice, "voice: that voice can't be had now; the usual one speaks");
-                got = ask(VOICE).await;
+            let own = !voice.is_empty() && voice != VOICE && !crate::lock(&me.gone).contains(&voice);
+            let mut theirs = None;
+            if own {
+                theirs = tokio::time::timeout(OWN_WAIT, ask(&voice)).await.ok().filter(|r| r.as_ref().is_ok_and(|s| s.status == 200));
+                if theirs.is_none() {
+                    tracing::warn!(voice, "voice: that voice can't be had now; the usual one speaks");
+                    crate::lock(&me.gone).push(voice.clone());
+                }
             }
+            let got = match theirs {
+                Some(s) => s,
+                None => ask(VOICE).await,
+            };
             let mut s = match got {
                 Ok(s) if s.status == 200 => s,
                 Ok(s) => return tracing::warn!(status = s.status, "voice: a sentence wasn't spoken"),

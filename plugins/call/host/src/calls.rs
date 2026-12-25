@@ -2,7 +2,7 @@
 //! floor (`wisp_call_core::floor`) what to do, and does it. Nothing here waits on the agent or a helper: what takes time
 //! runs beside it, so the user is always heard.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -110,7 +110,8 @@ pub struct HandOff {
 #[derive(Default)]
 pub struct Calls {
     on: Mutex<HashMap<String, mpsc::UnboundedSender<In>>>,
-    helpers: Mutex<HashMap<String, String>>,
+    /// each helper's calls: a crew member's job is on the call of everyone who rang them
+    helpers: Mutex<HashMap<String, HashSet<String>>>,
     /// each call's agent's task, by its line: what the one who called was given, and nobody else
     lines: Mutex<HashMap<String, String>>,
 }
@@ -120,20 +121,27 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Calls {
-    /// Tells the call of `session` (its agent, or one of its helpers); false when there is none. `what` is only made
-    /// for a call: this is asked for every batch of every task's words.
+    /// Tells the call whose agent is `session`; false when there is none. `what` is only made for a call: this is asked
+    /// for every batch of every task's words.
     pub fn tell(&self, session: &str, what: impl FnOnce() -> In) -> bool {
-        let on = lock(&self.on);
-        if on.is_empty() {
-            return false;
-        }
-        let tx = on.get(session).cloned().or_else(|| lock(&self.helpers).get(session).and_then(|c| on.get(c)).cloned());
-        drop(on);
+        let tx = lock(&self.on).get(session).cloned();
         tx.is_some_and(|tx| tx.send(what()).is_ok())
     }
 
-    fn helper(&self, id: &str, call: &str) {
-        lock(&self.helpers).insert(id.to_owned(), call.to_owned());
+    /// Tells every call `session` is on, as its agent or a helper.
+    pub fn news(&self, session: &str, what: impl Fn() -> In) {
+        let on = lock(&self.on);
+        if on.is_empty() {
+            return;
+        }
+        let of = lock(&self.helpers).get(session).cloned().unwrap_or_default();
+        for tx in of.iter().map(String::as_str).chain([session]).filter_map(|c| on.get(c)) {
+            let _ = tx.send(what());
+        }
+    }
+
+    pub fn helper(&self, id: &str, call: &str) {
+        lock(&self.helpers).entry(id.to_owned()).or_default().insert(call.to_owned());
     }
 
     /// Tells the call on `line`; false when there is none.
@@ -153,7 +161,10 @@ impl Calls {
     pub fn over(&self, call: &str) {
         lock(&self.lines).retain(|_, c| c != call);
         lock(&self.on).remove(call);
-        lock(&self.helpers).retain(|_, c| c != call);
+        lock(&self.helpers).retain(|_, c| {
+            c.remove(call);
+            !c.is_empty()
+        });
     }
 
     pub fn open(&self, id: &str, line: &str) -> mpsc::UnboundedReceiver<In> {
@@ -201,7 +212,7 @@ enum Ask {
     /// a job of the crew member's; `id`: what it's known by until it begins
     Job { id: String, member: String, job: String },
     /// more for one that's there. `wait`: after what it's doing
-    More { id: String, text: String, wait: bool },
+    More { id: String, name: String, text: String, wait: bool },
 }
 
 struct Helping {
@@ -240,6 +251,8 @@ struct Line {
     asked: (String, u64, bool),
     /// who was given a job in it: once each, a second is the agent talking to itself
     handed: Vec<String>,
+    /// the helpers' turns whose end was told
+    ended: HashSet<String>,
     /// the agent's task was made
     made: bool,
     splitter: Splitter,
@@ -286,6 +299,7 @@ pub async fn run(ctx: Ctx, calls: Arc<Calls>, voice: Arc<dyn VoiceService>, set:
         beat: began,
         asked: (String::new(), 0, true),
         handed: Vec::new(),
+        ended: HashSet::new(),
         made: false,
         splitter: Splitter::default(),
         streamed: false,
@@ -348,6 +362,8 @@ async fn to_helpers(
     mut asks: mpsc::UnboundedReceiver<Ask>,
     me: mpsc::UnboundedSender<In>,
 ) {
+    // what became of a crew member's jobs, by the id they were handed off by: their task, or none to follow
+    let mut became: HashMap<String, Option<String>> = HashMap::new();
     while let Some(ask) = asks.recv().await {
         match ask {
             Ask::New { args, own } => {
@@ -364,16 +380,30 @@ async fn to_helpers(
                     Err(e) => In::NotHanded { id, why: e.message },
                     Ok(s) => match began(&s) {
                         Ok(task) => {
+                            became.insert(id.clone(), Some(task.clone()));
                             // known before what happens to it is heard; one already over by now is asked about
                             calls.helper(&task, &on);
                             ctx.spawn(over_already(ctx.clone(), task.clone(), me.clone()));
                             In::Began { was: id, id: task }
                         }
-                        Err(why) => In::Apart { id, why: why.to_owned() },
+                        Err(why) => {
+                            became.insert(id.clone(), None);
+                            In::Apart { id, why }
+                        }
                     },
                 });
             }
-            Ask::More { id, text, wait } => {
+            Ask::More { id, name, text, wait } => {
+                // said before its job had a task: the words go to that one, or their loss is told
+                let id = match became.get(&id) {
+                    Some(Some(task)) => task.clone(),
+                    Some(None) => {
+                        let text = format!("What you added didn't reach this job, which isn't followed from the call. It was: {text}");
+                        let _ = me.send(In::Report { name, text });
+                        continue;
+                    }
+                    None => id,
+                };
                 // from an agent, so it's never taken for the user's answer to what the helper asks them
                 let args = rt::FollowUpArgs {
                     id: SessionId(id.clone()),
@@ -391,19 +421,26 @@ async fn to_helpers(
 }
 
 /// The task a crew member's job is, or why it isn't one to follow from here.
-fn began(s: &crew::Started) -> std::result::Result<String, &'static str> {
-    let id = s.session.as_ref().and_then(|s| s.get("id")).and_then(serde_json::Value::as_str).unwrap_or_default();
-    match id {
-        "" => Err("It waits its turn: you have as many jobs under way as you may. It starts by itself; how it went will be on your page."),
-        away if away.contains('|') => {
-            Err("It's under way on another computer. You won't hear of it on this call: how it went will be on your page.")
-        }
+fn began(s: &crew::Started) -> std::result::Result<String, String> {
+    let on_page = "how it went will be on your page.";
+    if let Some(why) = &s.why {
+        let why = why.trim_end_matches('.');
+        return Err(format!("It couldn't start now: {why}. It waits first in line and is tried again; {on_page}"));
+    }
+    match s.session.as_ref().and_then(|s| s.get("id")).and_then(serde_json::Value::as_str).unwrap_or_default() {
+        "" => Err(format!("It waits its turn: you have as many jobs under way as you may. It starts by itself; {on_page}")),
+        away if away.contains('|') => Err(format!("It's under way on another computer. You won't hear of it on this call: {on_page}")),
         id => Ok(id.to_owned()),
     }
 }
 
-/// A job may be over before the call knew which task it was: then its end is told now.
+/// A job may be over before the call heard of its task: then its end is told now. Told twice, it's heard once.
 async fn over_already(ctx: Ctx, id: String, me: mpsc::UnboundedSender<In>) {
+    let now = ctx.run::<rt::Get>(&ctx.root_call(), rt::IdArgs { id: SessionId(id.clone()) }).await;
+    // one that asks has ended its turn, and isn't over
+    if now.is_ok_and(|s| matches!(s.state, SessionState::Running | SessionState::Waiting)) {
+        return;
+    }
     let args = rt::TurnsArgs { id: SessionId(id.clone()), before: None, limit: Some(1), masked: None };
     let turns = ctx.run::<rt::Turns>(&ctx.root_call(), args).await.unwrap_or_default();
     let Some(t) = turns.last() else { return };
@@ -546,6 +583,8 @@ impl Line {
                 name = format!("{name} {}", at_work.len() + 1);
             }
             self.calls.helper(id, &self.set.id);
+            // read as you rang; the voice may have taken a while since
+            self.ctx.spawn(over_already(self.ctx.clone(), id.clone(), self.me.clone()));
             at_work.push(name.clone());
             self.helpers.push(Helping { id: id.clone(), name, state: HelperState::Working, ask: None, worked: true, look: Look::No });
         }
@@ -643,6 +682,7 @@ impl Line {
             In::Ended { session, turn, end } if session == self.set.id => {
                 self.answered(&turn, if let TurnEnd::Failed(why) = &end { Some(why) } else { None });
             }
+            In::Ended { turn, .. } if !self.ended.insert(turn.clone()) => {}
             In::Ended { session, turn, end } => {
                 let state = match end {
                     TurnEnd::Done => HelperState::Done,
@@ -925,7 +965,7 @@ impl Line {
             // more of the task's own work goes after what it's doing; a word to a helper is about the job it's on
             let (id, name, busy) = (h.id.clone(), h.name.clone(), h.state == HelperState::Working);
             (h.state, h.ask) = (HelperState::Working, None);
-            let _ = self.ask.send(Ask::More { id, text: job, wait: main });
+            let _ = self.ask.send(Ask::More { id, name: name.clone(), text: job, wait: main });
             self.helpers_changed();
             let when = if main && busy { "It takes this up after what it's doing now." } else { "It's on it." };
             return format!("Told {name}. {when} You'll get a [helper {name}] message. Your turn is over: write nothing more.");
@@ -1075,6 +1115,9 @@ mod tests {
         assert!(began(&s("box|a1")).is_err_and(|w| w.contains("another computer")));
         let waits = crew::Started { queued: Some("w".into()), position: Some(1), ..crew::Started::default() };
         assert!(began(&waits).is_err_and(|w| w.contains("waits its turn")));
+        // one that couldn't start waits too, and says why rather than that they have too much to do
+        let no = crew::Started { why: Some("devbox is off.".into()), ..waits };
+        assert!(began(&no).is_err_and(|w| w.contains("devbox is off") && !w.contains("as many jobs")));
     }
 
     #[test]
