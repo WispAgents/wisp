@@ -72,6 +72,14 @@ impl Theme {
     }
 }
 
+impl Theme {
+    /// What an alert stands on. The light look's own amber is dark enough to read, so a wash of it is only mud.
+    #[must_use]
+    pub fn warm(&self) -> Color {
+        if self.dark { self.ask.alpha(0.14) } else { hex("#f0b35a").unwrap_or(self.ask).alpha(0.22) }
+    }
+}
+
 thread_local! {
     /// The letters words are in and how round corners are, as the look of the plugins that are on says. One window draws
     /// at a time, and each says its own before it does.
