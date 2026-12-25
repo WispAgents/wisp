@@ -121,6 +121,9 @@ fn plain(out: &str) -> String {
     s
 }
 
+/// How the rule to call `wisp_tag` begins (`ASK_TOOL`).
+const TAG_RULE: &str = "- Once you know what this task is about, call `wisp_tag`";
+
 /// Chat mode: swap the report-only intro and (when blocks are enabled) replace the end-of-turn report section
 /// with the Chat mode answer rules, keeping Picking blocks and the block reference. No hero in Chat mode (its
 /// opening sentence is the summary), so the hero entry goes and the example names the task with a top-level topic.
@@ -128,6 +131,12 @@ fn chatify(out: &str, blocks: bool) -> String {
     let mut s = out.replacen(REPORT_INTRO, CHAT_INTRO, 1);
     if !blocks {
         return s;
+    }
+    // the answer's block carries the tags: asking for the tool too cost every task a call or two before its work
+    if let Some(at) = s.find(TAG_RULE)
+        && let Some(end) = s[at + 2..].find("\n- ")
+    {
+        s.replace_range(at..=at + 2 + end, "");
     }
     if let (Some(start), Some(end)) = (s.find("## Your final message"), s.find("### Picking blocks"))
         && start < end

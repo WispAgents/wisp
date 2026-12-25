@@ -131,10 +131,16 @@ struct Rig {
 }
 
 async fn rig(keep: bool) -> Rig {
+    rig_with(Some(keep)).await
+}
+
+/// `keep`: the switch as the user set it, None untouched.
+async fn rig_with(keep: Option<bool>) -> Rig {
     let store = Store::open(Location::Memory, Arc::new(SystemClock)).unwrap();
     schema::install(&store).unwrap();
     let sim = SimProc::new().program("warm", warm_cli);
-    let settings = BTreeMap::from([("runtime.keepRunning".to_owned(), json!(keep)), ("runtime.keepRunningMax".to_owned(), json!(2))]);
+    let mut settings = BTreeMap::from([("runtime.keepRunningMax".to_owned(), json!(2))]);
+    settings.extend(keep.map(|k| ("runtime.keepRunning".to_owned(), json!(k))));
     let host = Arc::new(Recorder { harnesses: vec![Warmish::harness()], settings, ..Recorder::default() });
     let rt = Runtime::new(Repo::new(store), host, Arc::new(sim.clone()), Arc::new(SystemClock));
     rt.start().await.unwrap();
@@ -198,13 +204,22 @@ async fn a_follow_up_reuses_the_parked_process() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn off_by_default_every_turn_spawns() {
+async fn switched_off_every_turn_spawns() {
     let r = rig(false).await;
     let id = r.task("fix the login").await;
     r.follow(&id, "now the tests", None).await;
     assert_eq!(r.sim.spawned().len(), 2);
     assert!(!r.sim.spawned()[0].args.iter().any(|a| a == "--stay"));
     assert!(!r.parked(&id));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn on_by_default_a_follow_up_reuses_the_process() {
+    let r = rig_with(None).await;
+    let id = r.task("fix the login").await;
+    r.parked_soon(&id).await;
+    r.follow(&id, "now the tests", None).await;
+    assert_eq!(r.sim.spawned().len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]

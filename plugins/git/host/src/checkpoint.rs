@@ -46,14 +46,16 @@ impl RunPart for Keep {
             // not a repo: nothing to keep, and nothing to say
             let repo = svc.repo(&call, ctx.scope(), &cwd).await.ok()?;
             // a repo with no commit yet: the same
-            let head = match repo.rev_parse(&call, "HEAD").await {
+            // together: the turn waits for both
+            let (head, snap) = tokio::join!(repo.rev_parse(&call, "HEAD"), repo.snapshot(&call));
+            let head = match head {
                 Ok(head) => head?,
                 Err(err) => {
                     tracing::warn!(error = %err.message, cwd = %cwd, "git: no checkpoint for this turn (HEAD)");
                     return None;
                 }
             };
-            let to = match repo.snapshot(&call).await {
+            let to = match snap {
                 Ok(snap) => snap.unwrap_or_else(|| head.clone()),
                 // as before: HEAD alone (the branch comes back; the uncommitted work isn't in it)
                 Err(err) => {

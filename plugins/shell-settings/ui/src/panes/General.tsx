@@ -205,7 +205,7 @@ export default function General(props: { readonly client: PluginClient }): JSX.E
         <OnOffRow client={props.client} k={KEYS.fixConflicts} dflt={false} title="shell-settings.fix-conflicts" hint="shell-settings.fix-conflicts.hint" />
         <OnOffRow client={props.client} k={KEYS.readTimes} dflt title="shell-settings.read-times" hint="shell-settings.read-times.hint" />
         <OnOffRow client={props.client} k={KEYS.watch} dflt title="shell-settings.watch" hint="shell-settings.watch.hint" />
-        <OnOffRow client={props.client} k={KEYS.keepRunning} dflt={false} title="shell-settings.keep-running" hint="shell-settings.keep-running.hint" />
+        <OnOffRow client={props.client} k={KEYS.keepRunning} dflt={true} title="shell-settings.keep-running" hint="shell-settings.keep-running.hint" />
         <OnOffRow client={props.client} k={KEYS.nameTasks} dflt={true} title="shell-settings.name-tasks" hint="shell-settings.name-tasks.hint" />
         <OnOffRow client={props.client} k={KEYS.contextPeek} dflt={true} title="shell-settings.context-peek" hint="shell-settings.context-peek.hint" />
         <OnOffRow client={props.client} k={KEYS.makeAhead} dflt={false} title="shell-settings.make-ahead" hint="shell-settings.make-ahead.hint" />

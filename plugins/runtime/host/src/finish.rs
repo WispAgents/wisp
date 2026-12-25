@@ -169,6 +169,12 @@ impl Runtime {
         {
             s.title = t;
         }
+        // the answer says what the task is about (ADR-0242): a call of `wisp_tag` before the work isn't needed
+        if status == TurnStatus::Done
+            && let Some(p) = turn.presentation.as_ref().filter(|p| !p.tags.is_empty())
+        {
+            s.tags.clone_from(&p.tags);
+        }
         if let Some(p) = turn.presentation.as_mut() {
             self.keep_media(s, turn.id.as_str(), &mut p.blocks).await;
             self.keep_docs(s, &mut p.blocks).await;

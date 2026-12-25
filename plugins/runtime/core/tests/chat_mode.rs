@@ -30,7 +30,7 @@ fn chat_mode_prompt_keeps_picking_blocks_and_names_the_task_without_a_hero() {
     // opening sentence and a top-level topic do its jobs
     assert!(!chat.contains("\"type\":\"hero\""), "{chat}");
     assert!(!chat.contains("Always first"));
-    assert!(chat.contains("{\"topic\":\"Rate limit on /login\",\"status\":\"done\",\"blocks\":["));
+    assert!(chat.contains("{\"topic\":\"Rate limit on /login\",\"tags\":[\"auth\",\"rate-limit\"],\"status\":\"done\",\"blocks\":["));
     assert!(chat.contains("Your last message is the turn's answer"));
     // the order a reader meets them in
     let at = |s: &str| chat.find(s).unwrap();
@@ -80,6 +80,22 @@ fn parse_chat_unclosed_wisp_fence_keeps_the_prose_and_the_next_fence() {
     let closed = parse_chat("```wisp\n{\"blocks\":[{\"type\":\"markdown\",\"text\":\"hi\"}]}\n```\ntail");
     assert_eq!(closed.blocks.len(), 2);
     assert_eq!(closed.blocks[1]["text"], "tail");
+}
+
+/// ADR-0242: the answer's block carries the task's tags, so the agent isn't told to call a tool for them first.
+#[test]
+fn a_chat_answer_carries_the_tasks_tags() {
+    let p = parse_chat(
+        "Done.\n\n```wisp\n{\"topic\":\"Login limit\",\"tags\":[\"Rate Limit\",\"#auth\",\"auth\"],\"status\":\"done\",\"blocks\":[]}\n```",
+    );
+    assert_eq!(p.tags, vec!["rate-limit", "auth"]);
+    assert!(parse_chat("Just prose.").tags.is_empty());
+    let chat = system_prompt(&SystemOpts { chat_mode: true, ..SystemOpts::default() });
+    assert!(chat.contains("\"tags\":[") && !chat.contains("wisp_tag"));
+    // without blocks there is nothing to carry them, and the report's rules are as they were
+    for o in [SystemOpts { chat_mode: true, blocks: false, ..SystemOpts::default() }, SystemOpts::default()] {
+        assert!(system_prompt(&o).contains("wisp_tag"));
+    }
 }
 
 #[test]

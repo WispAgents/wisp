@@ -388,6 +388,10 @@ pub struct Presentation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub topic: Option<String>,
+    /// the answer's top-level tags, normalised (the words the user finds the task by, as `wisp_tag` sets them)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub tags: Vec<String>,
     /// the answer's top-level status (done, partial, blocked, info): how it ended when no hero says so (Chat mode)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

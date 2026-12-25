@@ -607,6 +607,74 @@ async fn a_repo_is_never_opened_in_the_servers_own_folder() {
     }
 }
 
+/// A clean folder is told by one `status`; every way of not being clean still gives a snapshot, whatever the
+/// folder was the time before and whatever the user's own settings hide from `git status`.
+#[tokio::test]
+async fn a_snapshot_is_none_only_while_the_folder_is_clean() {
+    let t = tmp("clean");
+    let dir = repo(&t);
+    write(&dir, "a.txt", "a\n");
+    write(&dir, ".gitignore", "out/\n");
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-qm", "a"]);
+    git(&dir, &["config", "status.showUntrackedFiles", "no"]);
+    let (_, s) = service();
+    let o = owner();
+    let r = s.repo(&user(), &o, dir.to_str().unwrap()).await.unwrap();
+    let shows = |snap: &str, path: &str| git(&dir, &["show", &format!("{snap}:{path}")]);
+
+    assert_eq!(r.snapshot(&user()).await.unwrap(), None, "a fresh checkout");
+    write(&dir, "out/built.js", "x\n");
+    assert_eq!(r.snapshot(&user()).await.unwrap(), None, "ignored files only");
+    write(&dir, "new.txt", "new\n");
+    let snap = r.snapshot(&user()).await.unwrap().expect("an untracked file, hidden by the user's own setting");
+    assert_eq!(shows(&snap, "new.txt"), "new");
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-qm", "new"]);
+    assert_eq!(r.snapshot(&user()).await.unwrap(), None, "clean again after a commit");
+    write(&dir, "a.txt", "b\n");
+    let snap = r.snapshot(&user()).await.unwrap().expect("an edit after a clean time");
+    assert_eq!(shows(&snap, "a.txt"), "b");
+    git(&dir, &["add", "a.txt"]);
+    let snap = r.snapshot(&user()).await.unwrap().expect("the edit, staged");
+    assert_eq!(shows(&snap, "a.txt"), "b");
+}
+
+/// The refreshed copy of the index (`warm.rs`) changes how fast a snapshot is, never what it holds: an edit after
+/// it was made, a file ignored since a snapshot that had it, and an ignored file staged by force since.
+#[tokio::test]
+async fn a_snapshot_through_the_refreshed_index_holds_the_same() {
+    let t = tmp("warm");
+    let dir = repo(&t);
+    write(&dir, "a.txt", "a\n");
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-qm", "a"]);
+    let (_, s) = service();
+    let o = owner();
+    let r = s.repo(&user(), &o, dir.to_str().unwrap()).await.unwrap();
+    let names = |snap: &str| git(&dir, &["ls-tree", "-r", "--name-only", snap]);
+
+    write(&dir, "out/built.js", "x\n");
+    let snap = r.snapshot(&user()).await.unwrap().expect("a new file");
+    assert!(names(&snap).contains("out/built.js"));
+    let copy = dir.join(".git/wisp-index");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !copy.exists() {
+        assert!(std::time::Instant::now() < until, "no refreshed copy was made");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+
+    write(&dir, ".gitignore", "out/\n");
+    write(&dir, "a.txt", "b\n");
+    let snap = r.snapshot(&user()).await.unwrap().expect("an edit");
+    assert_eq!(git(&dir, &["show", &format!("{snap}:a.txt")]), "b");
+    assert!(!names(&snap).contains("out/built.js"), "ignored now: {}", names(&snap));
+
+    git(&dir, &["add", "-f", "out/built.js"]);
+    let snap = r.snapshot(&user()).await.unwrap().expect("a staged file");
+    assert!(names(&snap).contains("out/built.js"), "staged by force: {}", names(&snap));
+}
+
 /// Git's racy-clean rule vs the snapshot's scratch index (round 188): an entry whose mtime isn't older than the
 /// index's own is re-read. The scratch copy keeps the real index's mtime (`wisp_proc::copy_index`); a copy with a
 /// fresh mtime (Linux's `fs::copy`) calls the same-size edit made in the index's own second clean, and the

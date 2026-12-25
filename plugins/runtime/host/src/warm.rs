@@ -15,7 +15,7 @@ use wisp_runtime_api::harness::HarnessRun;
 use crate::drive::Driven;
 use crate::run::Ctl;
 
-/// The switch (off by default, D-0023).
+/// The switch (on unless switched off: ADR-0242).
 pub const KEEP_RUNNING: &str = "runtime.keepRunning";
 /// How many processes may be parked at once (each holds a CLI's memory: Claude Code takes 200–400 MB).
 pub const KEEP_RUNNING_MAX: &str = "runtime.keepRunningMax";

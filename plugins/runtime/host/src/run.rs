@@ -553,7 +553,9 @@ impl Runtime {
 
     fn harness_run(&self, s: &Session, t: &Turn, ctx: &BeforeRunCtx, h: &dyn Harness) -> HarnessRun {
         let info = h.info();
-        let parts: Vec<String> = self.host.prompt_parts().iter().map(|p| p.part(s)).filter(|p| !p.is_empty()).collect();
+        let tools = crate::mentions::tool_prefix(info);
+        let parts: Vec<String> =
+            self.host.prompt_parts().iter().map(|p| p.part_with(s, tools.as_deref())).filter(|p| !p.is_empty()).collect();
         // v1 runner.js:1379: the app block and wisp_watch unless switched off; blocks (`runtime.blocks`) and Chat mode
         // (`settings.transcript`) are independent: Chat mode drops the end-of-turn report while still allowing inline
         // blocks when `runtime.blocks` is enabled (never for a crew job or a subagent, whose reader expects reports)

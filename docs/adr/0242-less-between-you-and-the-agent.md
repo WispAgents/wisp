@@ -1,0 +1,55 @@
+# ADR-0242: less between you and the agent
+
+- Status: point 7 accepted (owner, 2026-12-25); the rest proposed, for the owner's goal of wisp ahead of every rival on new
+  tasks and follow-ups
+- Date: 2026-12-25
+- Supersedes: the default in point 1 of [ADR-0183](0183-a-tasks-harness-keeps-running-between-follow-ups.md)
+
+## Context
+
+Measured beside T3 Code, Paseo and Orca, with the same Claude Code, model, effort, MCP servers and repo, wisp was the
+slowest on a new task and behind Paseo on a follow-up. The model's own time on a follow-up was the same as Paseo's; the
+rest was ours:
+
+- Claude planned the closing answer's blocks before it worked, and ran `git status` or `git diff` only to fill them.
+- It called `wisp_tag` in a request of its own, for words the answer could carry.
+- How to keep the task's Notes went in front of the user's first words, and the agent took it as part of the ask: a
+  one-word edit took 4.5 s on average (32 runs), 3.5 s with the same text in the system prompt (16 runs).
+- "Verify your work where it is cheap" had it run Node to check that one word.
+- Each turn waited for nine git processes, one after the other, for its rollback checkpoint. In a new worktree one of them
+  hashed every file again: the index is as old as the files, so git can't trust its stat cache (the racy-clean rule).
+
+## Decision
+
+1. **The chat instructions open the answer's part with when to write it**: once the work is done, without planning it
+   while working, and running nothing only to fill it (wisp has the edits).
+2. **A first answer's block carries the task's `tags`.** With blocks on, chat mode no longer asks for a `wisp_tag` call. The
+   tool stays, and report and plain mode still ask for it.
+3. **What holds for the whole task goes in the system prompt**, not in front of the first message: `PromptPart::part_with`
+   hears how the harness names wisp's tools, and `wisp.threads` says there how to keep the Notes. The Notes themselves still
+   come with each follow-up.
+4. **Checks are as big as the change can go wrong.** Tests, type-check, lint and build as before; a small edit that can be
+   seen to be right needs no run of its own.
+5. **A checkpoint asks git less.** A folder's first one is one `git status`: a new worktree is clean and HEAD is its
+   checkpoint. Later ones read the git dir, HEAD and its tree in one call, beside the turn's own read of HEAD.
+6. **A refreshed copy of the index** (`wisp-index` in the checkout's git dir) is made in the background 1.5 s after a
+   snapshot, and is what the next ones start from while the user's index is unchanged. It holds what the user's index holds,
+   never what a snapshot added.
+7. **An agent stays up between your messages by default** (owner, 2026-12-25: "wisp should keep Claude running between
+   follow-ups by default"): `runtime.keepRunning` is on unless switched off. A follow-up reached Claude in 0.10 s instead of
+   0.33 s. It costs memory, 200 to 400 MB for each Claude Code kept, 8 at most; ADR-0183's rules for letting one go stay.
+
+The turn still waits for its checkpoint: an agent that edits first would leave a rollback with its own edits in it.
+
+## Edge cases
+
+| Case | What happens |
+|---|---|
+| The user stages, commits or checks out | Their index changed: the next snapshot starts from it, and a new copy is made |
+| A file in the last snapshot is ignored since | Not in the next one: the copy never had it |
+| `status.showUntrackedFiles no` in the user's config | The status asks for untracked files itself |
+| The copy can't be made (a read-only git dir) | Snapshots start from the user's index, as before |
+| The worktree is removed | The copy goes with its git dir |
+| A subagent | Its lead's Notes as before; it isn't told to keep its own |
+| A harness with no system prompt flag | It hears the system prompt ahead of its first message, as before |
+| The answer has no tags, or a turn that isn't done has some | The task's tags stay as they are |

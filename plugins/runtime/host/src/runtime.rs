@@ -330,14 +330,14 @@ impl Runtime {
             .map_or(wisp_runtime_core::activity::BACKGROUND_WAIT_MS, |m| m.saturating_mul(60_000))
     }
 
-    /// `runtime.keepRunning` (ADR-0183): a task's harness process stays up for its next turn. Off by default.
+    /// `runtime.keepRunning` (ADR-0183): a task's harness process stays up for its next turn. On unless switched off (ADR-0242).
     /// ADR-0217: `runtime.followUpJoins` (on unless turned off): a follow-up joins a running turn that can take it.
     pub(crate) fn follow_up_joins(&self) -> bool {
         self.on_unless_off("runtime.followUpJoins")
     }
 
     pub(crate) fn keep_running(&self) -> bool {
-        self.host.setting(crate::warm::KEEP_RUNNING).and_then(|v| v.as_bool()).unwrap_or(false)
+        self.on_unless_off(crate::warm::KEEP_RUNNING)
     }
 
     /// ADR-0183: whether the task's process is parked for its next turn: in the warm pool and its run let go, so a

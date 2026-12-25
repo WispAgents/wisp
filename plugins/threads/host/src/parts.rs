@@ -19,8 +19,8 @@ use crate::{Slot, notes, state};
 
 pub const TOOL: &str = "wisp_notes";
 
-/// How the agent is told to keep its Notes, in front of a task's first turn (v1 protocol.js `LEDGER_TOOL`).
-fn first_turn(tool: &str) -> String {
+/// How the agent is told to keep its Notes, in its system prompt (v1 protocol.js `LEDGER_TOOL`).
+fn how_to_keep(tool: &str) -> String {
     format!(
         "For work longer than a quick answer, keep this task's Notes with `{tool}`: its goal, constraints, decisions and why, what you tried that failed and why, where it stands, open questions, key files. Write them once you know the goal; update them when something is decided, fails or changes. A section is rewritten whole (never appended to), so when an instruction changes, rewrite that section and the old version is gone. wisp sends them back with each follow-up and after a compaction, so they are what survives when this conversation doesn't."
     )
@@ -102,6 +102,10 @@ impl PromptPart for Before {
     fn part(&self, _session: &Session) -> String {
         String::new()
     }
+    fn part_with(&self, session: &Session, tools: Option<&str>) -> String {
+        // a subagent reads its lead's Notes and can't change them
+        tools.filter(|_| session.lead().is_none()).map(|t| how_to_keep(&format!("{t}{TOOL}"))).unwrap_or_default()
+    }
     fn before(&self, q: TurnNote) -> BoxFuture<'static, String> {
         let slot = self.0.clone();
         Box::pin(async move {
@@ -115,12 +119,9 @@ impl PromptPart for Before {
             let task = q.session.id.as_str();
             let Ok((n, _)) = notes::load(&st.store, task).await else { return String::new() };
             let md = notes::md(&n, &[], NOTE_MAX, &tool);
-            // a fresh thread's first turn is its brief, the Notes in it: how to keep them, nothing more (ADR-0096)
+            // a fresh thread's first turn is its brief, the Notes in it (ADR-0096)
             let fresh = crate::audit::fresh_mark(&q.turn);
             let mut out = Vec::new();
-            if q.turn.idx == 0 || fresh {
-                out.push(first_turn(&tool));
-            }
             let ni = NoteIn {
                 notes: &md,
                 rev: n.rev,

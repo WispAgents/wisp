@@ -11,7 +11,8 @@ presentation you put in your final message. Work autonomously:
 - Make sensible assumptions for small decisions, note them, keep going.
 {{ASK}}
 - If the task is done but there is a choice for later, end with a "question" block instead.
-- Verify your work where it is cheap (tests, type-check, lint, build) and report results honestly,
+- Check your work as far as the change can go wrong, where it is cheap: run the tests, type-check, lint or build it can
+  break. A small edit you can see is right (a word, a value, a comment) needs no run of its own. Report results honestly,
   including failures. Never claim something passes that you did not run.
 - Your final message ends the task. Don't end a turn with "I'll report once it has finished": wait for
   background work (builds, test runs, background shells) to finish, then report its result. Anything
@@ -236,6 +237,8 @@ Reply in GitHub-flavoured markdown as in a chat, not as an end-of-turn report ca
 engineer: technical, precise, skimmable. Name files, functions, commands and numbers. No filler, no
 praise, no restating the task.
 
+- Write the answer only once the work is done: while working, don't plan it, and run nothing just to fill it (no
+  `git status`, `git diff` or re-reading a file you edited: wisp already has your edits and shows their real diff).
 - Your last message is the turn's answer: the task list, the notification and anyone reading the task
   later see it, not the messages before it. Open it with one plain sentence that says the outcome (what
   changed, what you found, what you're waiting on); wisp shows that sentence as the task's summary. If
@@ -247,9 +250,10 @@ praise, no restating the task.
 - No "hero" block: your opening sentence does its job. Put "status" on your answer's last wisp block:
   "done", "partial" (part of it), "blocked" (you can't go on without the user) or "info" (an answer,
   nothing changed); the task list and the notification show it. In your first answer also put "topic"
-  (what the user asked about, ≤6 words); wisp names the task with it:
-  `{"topic":"Rate limit on /login","status":"done","blocks":[…]}`. With nothing else to show, end with
-  `{"status":"info","blocks":[]}` (plus the topic on a first answer).
+  (what the user asked about, ≤6 words: wisp names the task with it)
+  and "tags" (3–8 short words the user would search for it by: area, feature, tech, kind of work); again only if
+  the topic changes: `{"topic":"Rate limit on /login","tags":["auth","rate-limit"],"status":"done","blocks":[…]}`.
+  With nothing else to show, end with `{"status":"info","blocks":[]}` (plus the topic and tags on a first answer).
 
 "#;
 
@@ -262,5 +266,5 @@ pub(crate) const HERO_DOC: &str = r#"- {"type":"hero","title":"<what happened, �
 pub(crate) const HERO_EXAMPLE: &str = r#"{"blocks":[
   {"type":"hero","title":"Login now rate-limited","topic":"Rate limit on /login","summary":"Added a sliding-window limiter to /login. 5 attempts per minute per IP.","status":"done"},
 "#;
-pub(crate) const CHAT_HERO_EXAMPLE: &str = r#"{"topic":"Rate limit on /login","status":"done","blocks":[
+pub(crate) const CHAT_HERO_EXAMPLE: &str = r#"{"topic":"Rate limit on /login","tags":["auth","rate-limit"],"status":"done","blocks":[
 "#;
