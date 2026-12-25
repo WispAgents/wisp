@@ -12,6 +12,7 @@ pub mod beside;
 pub mod box_piece;
 pub mod box_shape;
 pub mod boxes;
+pub mod call;
 pub mod change;
 pub mod clock;
 pub mod compose;
@@ -20,6 +21,9 @@ pub mod crew;
 pub mod crossing;
 pub mod desk;
 pub mod devices;
+pub mod door;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod duplex;
 pub mod edits;
 pub mod ends;
 pub mod far;
@@ -84,6 +88,7 @@ pub mod setup;
 pub mod share;
 pub mod ship;
 pub mod spare;
+pub mod speaker;
 pub mod spirit;
 pub mod spot;
 pub mod state;
@@ -404,6 +409,7 @@ fn escape(s: &mut App) -> bool {
         }
         () if !s.lens.offers.is_empty() => s.no_offers(),
         () if s.voice.is_some() => s.dictate(),
+        () if s.on_call().is_some_and(|c| c.full) => s.fold_call(),
         () if s.back.is_some() => s.back = None,
         () if s.nav.card.is_some() => (s.nav.card, s.nav.want) = (None, None),
         () if s.seek.is_some() => s.end_seek(),

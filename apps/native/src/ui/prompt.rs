@@ -48,8 +48,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         (Some(id), ..) => follow_hint(app, asked, working, app.queues(id), has),
     };
     let empty = empty(app);
-    let mut above = over;
-    above.extend(on_way(app, l));
+    let mut above: Vec<El> = super::call::line(app, l).into_iter().chain(over).chain(on_way(app, l)).collect();
     if id.is_none() {
         above.extend(app.sent.as_ref().map(|x| super::share::sent(app, x, l)));
     }
@@ -124,7 +123,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let runs = |id: &str| app.wants.contains_key(id) || app.task(id).is_some_and(|t| s(t, "state") == "running");
     let stop = empty && (working || id.is_some_and(runs));
     let go = send_button(app, stop, empty, l);
-    let bar = bar.children(voice(app, l)).child(match (stop, id) {
+    let bar = bar.children(voice(app, l)).children(super::call::press(app, l)).child(match (stop, id) {
         (true, Some(id)) => {
             let id = id.to_owned();
             go.on_press(move |s: &mut App| s.ask_stop(&id))

@@ -113,7 +113,7 @@ pub fn held(app: &App, l: &Look) -> Option<El> {
 }
 
 /// What goes to this task by itself: its messages in order, then what's set for a time, the soonest first. It takes one
-/// line over the box: the first, and how many more. A press on that shows them all.
+/// line over the box: the first, and how many more. A press on that shows them all, under a line that folds them.
 pub fn next(app: &App, id: &str, l: &Look) -> Vec<El> {
     let list = queued(app, id);
     // Activity says what's set for a time right beside: once is enough
@@ -125,7 +125,7 @@ pub fn next(app: &App, id: &str, l: &Look) -> Vec<El> {
     let held = app.task(id).is_some_and(|t| wisp_view::sections::truthy(t, "queueHeld"));
     let key = format!("next:{id}");
     let open = all > 1 && app.longer.contains(&key);
-    let mut tail = (all > 1).then(|| rest(key, all - 1, open, l));
+    let mut tail = (all > 1 && !open).then(|| rest(key.clone(), all - 1, false, l));
     let shown = if open { all } else { 1 };
     let mut rows = Vec::with_capacity(shown);
     for (i, (item, said, _)) in list.iter().enumerate().take(shown) {
@@ -143,16 +143,19 @@ pub fn next(app: &App, id: &str, l: &Look) -> Vec<El> {
     if held && !list.is_empty() {
         v.push(stopped(id, l));
     }
-    let more = rows.split_off(1);
-    v.extend(rows);
     if open {
-        // the first line stays, with the way to fold them: many of them scroll under it
-        v.push(col().key("next-rest").w_full().max_h(176.0).scroll(rune::ScrollSpec::default()).children(more));
+        // over them, not on the first one's line: each keeps all it can do. Many of them scroll under it
+        v.push(row().key("next-fold").w_full().px(8.0).child(rest(key, all - 1, true, l)));
+        // it stops halfway down a line, so it shows there are more
+        let most = (l.tall(32.0) + 2.0) * if l.finger { 4.5 } else { 5.5 };
+        v.push(col().key("next-rest").w_full().max_h(most).scroll(rune::ScrollSpec::default()).children(rows));
+    } else {
+        v.extend(rows);
     }
     v
 }
 
-/// How many more wait, on the first one's line.
+/// How many more wait, on the first one's line; once they show, what folds them again.
 fn rest(key: String, n: usize, open: bool, l: &Look) -> El {
     let (says, whole) = if open {
         ("Show less".to_owned(), "Show only the first".to_owned())

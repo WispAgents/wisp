@@ -65,7 +65,7 @@
       { "id": "grid-client.reply", "title": "Report a routed task back to the chat it came from", "uiOnly": "wisp.channels reports a routed task's end through it; an agent has no thread to name" }
     ],
     "settings": [
-      { "key": "grid-client.previews", "type": "bool", "default": false, "title": "Show local pages in previews" },
+      { "key": "grid-client.previews", "type": "bool", "default": true, "title": "Show local pages from your other devices" },
       { "key": "grid-client.phoneApp", "type": "bool", "default": false, "title": "Suggest the wisp phone apps on Home (iPhone and Android early access) until you've asked" }
     ]
   }

@@ -98,7 +98,8 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .chain(super::vault::asks(app, id, l))
         .collect();
     // a run's own task has no agent to write to: the wisp would refuse it
-    let foot = if super::runs::only(t) {
+    // nor does a call that's over: you talk to its agent by calling
+    let foot = if super::runs::only(t) || super::call::was(t).is_some() {
         row().key("dock").w_full().justify_center().child(prompt::dock(l).children(over).child(prompt::beside_it(app, id, None, 0.0, l)))
     } else {
         prompt::view(app, Some(id), over, l)
@@ -220,7 +221,9 @@ fn feed(app: &App, id: &str, l: &Look) -> El {
     let follow = rune::ScrollSpec { stick_bottom: !(here && app.spot.still) };
     // what goes on below fades out before what stands over the box; at the end nothing does, and the last line is whole
     let fade = rune::ScrollFade::feather(FADE).end_only();
-    let mut all = col().key(crate::spot::feed(id)).grow(1.0).min_h(0.0).w_full().scroll(follow).scroll_fade(fade);
+    let all = col().key(crate::spot::feed(id)).grow(1.0).min_h(0.0).w_full().scroll(follow);
+    // faded, it's drawn as one layer, and a page that runs in it would be a blank
+    let mut all = if app.runs_in(id) { all } else { all.scroll_fade(fade) };
     if here {
         let of = id.to_owned();
         all = all.on_scroll_offset_state(move |s: &mut App, at, tx| s.scrolled(&of, at, tx));
@@ -240,13 +243,12 @@ pub fn beside(app: &App, l: &Look) -> El {
     let look = Look { width: w + l.side, trail: 0.0, col: COLUMN, ..*l };
     let now =
         b.turns.last().filter(|_| b.t.running().is_some()).map(|_| row().px(4.0).child(super::shine("Working on it", theme::row(), l)));
-    col()
-        .key("beside")
-        .grow(1.0)
-        .min_h(0.0)
-        .w_full()
-        .child(feed(app, id, &look))
-        .child(col().w_full().px(16.0).pb(16.0).gap(8.0).children(now).child(prompt::small(app, id, &look)))
+    col().key("beside").grow(1.0).min_h(0.0).w_full().child(feed(app, id, &look)).children(
+        // a call that's over has nobody to write to
+        app.task(id)
+            .is_none_or(|t| super::call::was(t).is_none())
+            .then(|| col().w_full().px(16.0).pb(16.0).gap(8.0).children(now).child(prompt::small(app, id, &look))),
+    )
 }
 
 /// Out of the way, whatever still waits in it: settled with a time to come back at counts too.
@@ -527,7 +529,8 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
         c = c.child(passage(&format!("answer-{}", turn.id), &turn.answer, false, l));
     }
     if let Some(x) = app.open_of(id).and_then(|o| o.live.as_ref()).filter(|x| live && last && !x.thinking && !x.ended) {
-        c = c.child(passage("live", &crate::state::without_blocks(&x.text), true, l));
+        let words = crate::state::without_blocks(&x.text);
+        c = c.child(passage("live", &if of_call(app, turn) { crate::state::unmarked(&words) } else { words }, true, l));
     }
     c = c.children(super::notes::after(o, &turn.id, l));
     c = c.children(ends::since(app, id, turn, l)).children(ends::holding(app, id, turn, l));
@@ -564,7 +567,7 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     if matches!(turn.status.as_str(), "done" | "error" | "stopped") {
         c = c.hover_group().child(ends::foot(app, id, turn, l));
     }
-    c.children(super::answers::under(app, id, &turn.id, l))
+    c.children(super::answers::under(app, id, &turn.id, l)).children(super::call::after(app, id, turn, l))
 }
 
 /// Why a run failed: in words when it's known, then what the agent itself said.
@@ -591,7 +594,11 @@ fn still_asks(o: &wisp_view::model::Transcript, words: &str) -> bool {
 }
 
 fn is_answer(turn: &Turn, reducer: &Reducer, r: &Row) -> bool {
-    said(reducer, r, turn.took).is_some_and(|w| crate::state::without_blocks(&w.text) == turn.answer)
+    said(reducer, r, turn.took).is_some_and(|w| {
+        let words = crate::state::without_blocks(&w.text);
+        // on a call the answer is kept without its marks
+        words == turn.answer || words.contains("<say>") && crate::state::unmarked(&words) == turn.answer
+    })
 }
 
 /// Your words, and what they ran on: that line is there only while the pointer (or a finger) is on them.
@@ -742,6 +749,12 @@ fn markdown(key: &str, words: &str, streaming: bool, l: &Look) -> El {
         .w_full()
 }
 
+/// The turn is one of a call on screen.
+fn of_call(app: &App, turn: &Turn) -> bool {
+    let ids = app.beside.as_ref().map(|b| b.t.task.as_str()).into_iter().chain(app.page_task());
+    ids.filter(|id| app.task(id).is_some_and(|t| super::call::was(t).is_some())).any(|id| app.turns_of(id).iter().any(|t| t.id == turn.id))
+}
+
 fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &Look) -> El {
     let Some(w) = said(reducer, r, turn.took) else { return el().key(format!("none-{}", r.id)) };
     match w.mark {
@@ -750,6 +763,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
         }
         Mark::Prose => {
             let said = crate::state::without_blocks(&w.text);
+            let said = if of_call(app, turn) { crate::state::unmarked(&said) } else { said };
             // why it failed is wisp's own words, an agent's answer is left as it wrote it
             let said = if turn.status == "error" { app.as_there(app.draft_key(), said) } else { said };
             return passage(&format!("p-{}-{}", turn.id, r.id), &said, false, l);

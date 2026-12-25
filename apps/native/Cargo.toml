@@ -21,7 +21,9 @@ rune-notify = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c
 serde_json = "1"
 # schedules said in words
 wisp-automations-api = { path = "../../plugins/automations/api" }
+# what a call says (ADR-0242)
 # git's changes as the wisp sends them, and the key a run of lines is known by
+wisp-call-api = { path = "../../plugins/call/api" }
 wisp-devices-core = { path = "../../plugins/devices/core" }
 wisp-git-api = { path = "../../plugins/git/api" }
 wisp-git-core = { path = "../../plugins/git/core" }
@@ -51,6 +53,19 @@ wisp-mac = { path = "mac" }
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 cpal = "0.18.2"
 
+# a call (ADR-0242): the system's voice unit, which keeps what it plays out of what it hears (cpal has it in the tree)
+[target.'cfg(target_os = "macos")'.dependencies.coreaudio-rs]
+version = "0.14.2"
+default-features = false
+features = ["audio_toolbox"]
+
+# and WebRTC's echo canceller, in Rust, where the system has none
+[target.'cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android", target_arch = "wasm32")))'.dependencies]
+sonora = "0.3.0"
+
+[dev-dependencies]
+sonora = "0.3.0"
+
 # blocking HTTP on the app's own threads (the stream and the commands), so the app carries no async runtime of its own
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "6572075011096c3cb4b4ab8d0674c5dcbf933767" }
@@ -66,7 +81,7 @@ getrandom = { version = "0.4", features = ["wasm_js"] }
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["AbortController", "AbortSignal", "AudioBuffer", "AudioContext", "AudioDestinationNode", "AudioNode", "AudioProcessingEvent", "BaseAudioContext", "Document", "Element", "EventTarget", "FocusEvent", "Headers", "HtmlElement", "HtmlIFrameElement", "Location", "MediaDevices", "MediaQueryList", "MediaStream", "MediaStreamAudioSourceNode", "MediaStreamConstraints", "MediaStreamTrack", "MessageEvent", "Navigator", "ReadableStream", "ReadableStreamDefaultReader", "RequestCache", "RequestInit", "Response", "ScriptProcessorNode", "Storage", "Window"] }
+web-sys = { version = "0.3", features = ["AbortController", "AbortSignal", "AudioBuffer", "AudioContext", "AudioDestinationNode", "AudioNode", "AudioProcessingEvent", "BaseAudioContext", "Document", "Element", "EventTarget", "FocusEvent", "Headers", "HtmlElement", "HtmlIFrameElement", "Location", "MediaDevices", "MediaQueryList", "MediaStream", "MediaStreamAudioSourceNode", "MediaStreamConstraints", "MediaStreamTrack", "MessageEvent", "MouseEvent", "Navigator", "ReadableStream", "ReadableStreamDefaultReader", "RequestCache", "RequestInit", "Response", "ScriptProcessorNode", "Storage", "Window"] }
 web-time = "1"
 
 [lints.rust]

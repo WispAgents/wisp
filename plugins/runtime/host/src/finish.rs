@@ -542,12 +542,13 @@ fn keep_facts(turn: &mut Turn, head: &Head, auth_failed: bool) {
 }
 
 /// ADR-0183: a turn that ended done (or interrupted in place: `in_place`), without an error or a stop, on the task's own
-/// harness, leaving the task neither Done nor archived: its process may take the task's next turn.
+/// harness, leaving the task neither Done nor archived: its process may take the task's next turn. A call's agent (ADR-0242)
+/// is Done after every answer, and its next turn is a breath away.
 fn keeps_process(s: &Session, turn: &Turn, failed: bool, in_place: bool) -> bool {
     (turn.status == TurnStatus::Done || (in_place && turn.status == TurnStatus::Stopped))
         && !failed
         && s.agent == turn.agent
-        && s.state != wisp_runtime_api::model::SessionState::Done
+        && (s.state != wisp_runtime_api::model::SessionState::Done || s.talks())
         && !s.archived
 }
 

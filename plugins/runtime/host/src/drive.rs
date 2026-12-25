@@ -164,7 +164,7 @@ impl Runtime {
                 && d.parkable
                 && d.joined.is_empty()
                 && run.run.keep_running
-                && self.keep_running()
+                && (run.run.talk || self.keep_running())
                 && p.handle.running()
                 && self.warm.may_park(&d.sid)
             {
@@ -230,7 +230,9 @@ impl Runtime {
         let Driven { sid, agent, run, .. } = run;
         self.warm.put(&sid, crate::warm::Parked::new(agent, run, p.pid, p.ended.clone(), tx), self.keep_running_max());
         // marked Done or archived while its turn ended: that write's let-go may have come before the park
-        if self.repo.session(&sid).await.is_ok_and(|s| s.state == wisp_runtime_api::model::SessionState::Done || s.archived) {
+        // (a call's agent is Done after each answer: only archiving it, which hanging up does, lets it go)
+        let done = |s: &wisp_runtime_api::model::Session| s.state == wisp_runtime_api::model::SessionState::Done && !s.talks();
+        if self.repo.session(&sid).await.is_ok_and(|s| done(&s) || s.archived) {
             self.warm.drop_if(&sid, p.pid);
         }
         tracing::debug!(task = %sid, pid = p.pid, "runtime: its process waits for the next turn");
@@ -467,12 +469,12 @@ impl Runtime {
                     // any other stored step ends the block written live: the whole prose or thought, or the call that
                     // came after it (a harness whose thought is stored without its text, Codex's)
                     if !late_thought {
-                        frames.extend(d.live_text.end());
+                        frames.extend(d.live_text.end(&d.head.env_values.0));
                     }
                 }
                 Effect::Live { text, thinking } => {
                     // `after`: the last step stored; the block's own step comes after it
-                    frames.extend(d.live_text.delta(&text, thinking, d.seq.saturating_sub(1)));
+                    frames.extend(d.live_text.delta(&text, thinking, d.seq.saturating_sub(1), &d.head.env_values.0));
                 }
                 Effect::Waiting(a) => {
                     now = true;
@@ -485,7 +487,7 @@ impl Runtime {
                     d.held = Some((e, Instant::now() + join::JOIN_WAIT));
                 }
                 e @ Effect::Finish { .. } => {
-                    frames.extend(d.live_text.end());
+                    frames.extend(d.live_text.end(&d.head.env_values.0));
                     self.publish(d, true);
                     self.finish(d, e).await;
                     ended = true;

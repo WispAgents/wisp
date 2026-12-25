@@ -52,8 +52,12 @@ pub struct Extra {
 }
 
 impl Extra {
-    fn for_agent(&self) -> bool {
-        matches!(self.audience, Audience::Agent | Audience::Both)
+    fn for_agent(&self, info: &SessionInfo) -> bool {
+        match self.audience {
+            Audience::Agent | Audience::Both => true,
+            Audience::Named => info.only.contains(&self.name),
+            Audience::User => false,
+        }
     }
     fn for_user(&self) -> bool {
         matches!(self.audience, Audience::User | Audience::Both)
@@ -224,7 +228,7 @@ pub fn tools_list(who: &Who, extras: &[Extra]) -> String {
             table::agent_list(t, info),
             extras
                 .iter()
-                .filter(|e| e.for_agent() && table::not_offered(&e.name, info, Some(e.flags)).is_none())
+                .filter(|e| e.for_agent(info) && table::not_offered(&e.name, info, Some(e.flags)).is_none())
                 .map(|e| e.raw.as_str())
                 .collect(),
         ),
@@ -246,11 +250,12 @@ fn call(id: Box<RawValue>, mut m: Message, who: &Who, extras: &[Extra]) -> Step 
     let name = m.tool().unwrap_or_default().to_owned();
     match who {
         Who::Agent { info, .. } => {
-            let extra = extras.iter().position(|e| e.name == name && e.for_agent());
+            let extra = extras.iter().position(|e| e.name == name && e.for_agent(info));
             let own = extra.and_then(|i| extras.get(i)).map(|e| e.flags);
             match table::not_offered(&name, info, own) {
                 Some(Refusal::Capped) => return Step::Reply(rpc::result(&id, &rpc::tool_text(words::CAPPED, true))),
                 Some(Refusal::ReadOnly) => return Step::Reply(rpc::result(&id, &rpc::tool_text(words::READ_ONLY, true))),
+                Some(Refusal::NotNamed) => return Step::Reply(rpc::result(&id, &rpc::tool_text(words::NOT_NAMED, true))),
                 Some(Refusal::NotCast) => return Step::Reply(rpc::result(&id, &rpc::tool_text(words::NOT_CAST, true))),
                 None => {}
             }

@@ -72,7 +72,7 @@ pub fn loud(samples: &[i16]) -> f32 {
 
 /// What a page's microphone is held by.
 #[cfg(target_arch = "wasm32")]
-pub use page::{Open, open};
+pub use page::{Open, open, talk};
 
 #[cfg(target_arch = "wasm32")]
 mod page {
@@ -99,10 +99,15 @@ mod page {
     }
 
     pub fn open(to: Sender<Vec<i16>>, then: impl FnOnce(Result<Open, String>) + 'static) {
-        spawn_local(async move { then(ask(to).await) });
+        spawn_local(async move { then(ask(to, None).await) });
     }
 
-    async fn ask(to: Sender<Vec<i16>>) -> Result<Open, String> {
+    /// The same, and plays what `from` says: a browser takes what its page plays out of what the microphone hears.
+    pub fn talk(to: Sender<Vec<i16>>, from: crate::speaker::Speaker, then: impl FnOnce(Result<Open, String>) + 'static) {
+        spawn_local(async move { then(ask(to, Some(from)).await) });
+    }
+
+    async fn ask(to: Sender<Vec<i16>>, says: Option<crate::speaker::Speaker>) -> Result<Open, String> {
         const NONE: &str = "No microphone could be used. Check that one is plugged in and allowed.";
         let nav = web_sys::window().ok_or(NONE)?.navigator();
         // there's no such thing on a page that isn't secure
@@ -127,6 +132,11 @@ mod page {
                     let mut out = Vec::new();
                     down.push(part, &mut out);
                     let _ = to.send(out);
+                }
+                if let (Some(s), Ok(b)) = (&says, e.output_buffer()) {
+                    let mut out = vec![0.0; b.length() as usize];
+                    s.fill(b.sample_rate(), &mut out);
+                    let _ = b.copy_to_channel(&out, 0);
                 }
             });
             let node =
@@ -202,6 +212,18 @@ fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
     crate::native::hear(to)
 }
 
+/// `PipeWire`'s programs take `-` for a sound file unless told it's raw, from 1.4 on; the ones before don't know the word.
+#[cfg(not(any(target_os = "macos", target_os = "windows", phone, target_arch = "wasm32")))]
+pub(crate) fn raw(program: &str) -> &'static [&'static str] {
+    use std::process::Command;
+    if !program.starts_with("pw-") {
+        return &[];
+    }
+    let help = Command::new(program).arg("--help").output();
+    let knows = help.is_ok_and(|o| [o.stdout, o.stderr].iter().any(|b| String::from_utf8_lossy(b).contains("--raw")));
+    if knows { &["--raw"] } else { &[] }
+}
+
 /// On Linux a program records: `PipeWire`'s own, `PulseAudio`'s, then ALSA's.
 #[cfg(not(any(target_os = "macos", target_os = "windows", phone, target_arch = "wasm32")))]
 fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
@@ -220,10 +242,17 @@ fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
         ("arecord", &["-q", "-t", "raw", "-r", "16000", "-c", "1", "-f", "S16_LE"]),
     ];
     for (program, args) in ways {
-        let Ok(mut c) = Command::new(program).args(args).stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped()).spawn() else {
+        let Ok(mut c) =
+            Command::new(program).args(raw(program)).args(args).stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped()).spawn()
+        else {
             continue;
         };
         let Some(mut from) = c.stdout.take() else { continue };
+        // one that is there and can't record (no sound server of its kind) ends at once: the next may
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        if c.try_wait().is_ok_and(|x| x.is_some()) {
+            continue;
+        }
         std::thread::spawn(move || {
             let mut b = [0_u8; 1_600];
             while from.read_exact(&mut b).is_ok() {

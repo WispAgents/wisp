@@ -424,6 +424,9 @@ fn others(id: &str, runs: bool, n: usize, open: bool, l: &Look) -> El {
 
 /// When something last came of it; while ⌘ is held, the key that opens it, in the same room so nothing moves.
 fn ends(app: &App, i: usize, t: &serde_json::Value, l: &Look) -> El {
+    if let Some(c) = super::call::on_row(app, s(t, "id"), l) {
+        return c;
+    }
     let Some(n) = app.number_of(i) else { return when(t, l) };
     el().child(when(t, l).opacity(0.0)).child(
         row()

@@ -394,7 +394,7 @@ impl App {
                 self.open_more(crate::panel::Tab::Shell);
                 tx.focus_when_shown("screen", false);
             }
-            "new-preview" if matches!(self.page, Page::Task(_)) && crate::web::CAN => self.open_more(crate::panel::Tab::Preview),
+            "new-preview" if matches!(self.page, Page::Task(_)) && crate::web::APPS => self.open_more(crate::panel::Tab::Preview),
             "project" => self.new_project(tx),
             "member" => self.new_member(&Value::Null, None, tx),
             "stuff" => {

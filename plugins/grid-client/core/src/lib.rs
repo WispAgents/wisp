@@ -61,6 +61,42 @@ pub fn local_headers(from: &[(String, String)], port: u16, mark: &str) -> Vec<(S
     out
 }
 
+/// A page's request as a browser on this computer would make it (ADR-0244): hop-by-hop headers and wisp's own dropped,
+/// Host the page's own, and an Origin or Referer of `own` (the page's address on the grid) said as the page's here. Any
+/// other Origin goes on as it came, so a server that checks who's asking still does.
+pub fn page_headers(from: &[(String, String)], port: u16, own: &str) -> Vec<(String, String)> {
+    let here = format!("http://localhost:{port}");
+    let mut out: Vec<(String, String)> = from
+        .iter()
+        .filter(|(k, _)| {
+            let k = k.to_ascii_lowercase();
+            !k.starts_with(':') && !HOP.contains(&k.as_str()) && k != "host" && (!k.starts_with("x-wisp-") || k == "x-wisp-upgrade")
+        })
+        .map(|(k, v)| {
+            let rest = v.strip_prefix(own).filter(|r| !own.is_empty() && (r.is_empty() || r.starts_with('/')));
+            match (k.to_ascii_lowercase().as_str(), rest) {
+                ("origin", Some("")) => (k.clone(), here.clone()),
+                ("referer", Some(r)) => (k.clone(), format!("{here}{r}")),
+                _ => (k.clone(), v.clone()),
+            }
+        })
+        .collect();
+    out.push(("host".into(), format!("localhost:{port}")));
+    out
+}
+
+/// A page's redirect to itself (`http://localhost:5173/login`) as a path, which stays at whatever address it's read at.
+pub fn page_location(to: &str, port: u16) -> Option<String> {
+    let rest = to.split_once("://").filter(|(s, _)| matches!(*s, "http" | "https"))?.1;
+    let rest = ["localhost", "127.0.0.1", "[::1]"].iter().find_map(|h| rest.strip_prefix(h))?.strip_prefix(&format!(":{port}"))?;
+    match rest.chars().next() {
+        None => Some("/".into()),
+        Some('/') if !rest.starts_with("//") => Some(rest.to_owned()),
+        Some('?' | '#') => Some(format!("/{rest}")),
+        _ => None,
+    }
+}
+
 /// A webhook trigger's call the grid marked `x-wisp-route: hook` (ADR-0147): `POST /api/triggers/<name>`, one segment,
 /// is the only thing it may reach here.
 pub fn is_hook_call(method: &str, path: &str) -> bool {
@@ -308,6 +344,52 @@ mod tests {
             (preview_port(Some("5173")), preview_port(Some("0")), preview_port(Some("x")), preview_port(None)),
             (Some(5173), None, None, None)
         );
+    }
+
+    #[test]
+    fn a_page_through_the_grid_is_asked_as_from_this_computer_and_a_foreign_origin_stays_foreign() {
+        let own = "https://p5173--studio--ada.grid.example";
+        let h = |o: &str, r: &str| {
+            let from: Vec<(String, String)> = [
+                ("host", "studio--ada.grid.example"),
+                ("origin", o),
+                ("referer", r),
+                ("connection", "close"),
+                ("x-wisp-preview", "5173"),
+                ("x-wisp-tunnel", "forged"),
+                ("accept", "*/*"),
+            ]
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+            page_headers(&from, 5173, own)
+        };
+        let is = |v: &[(String, String)], want: &[(&str, &str)]| {
+            assert_eq!(v.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect::<Vec<_>>(), want);
+        };
+        is(
+            &h(own, &format!("{own}/a?b=1")),
+            &[
+                ("origin", "http://localhost:5173"),
+                ("referer", "http://localhost:5173/a?b=1"),
+                ("accept", "*/*"),
+                ("host", "localhost:5173"),
+            ],
+        );
+        let evil = "https://p5173--studio--ada.grid.example.evil.test";
+        is(&h(evil, evil), &[("origin", evil), ("referer", evil), ("accept", "*/*"), ("host", "localhost:5173")]);
+    }
+
+    #[test]
+    fn a_page_s_redirect_to_itself_is_a_path_and_no_other_is() {
+        let at = |u: &str| page_location(u, 5173);
+        assert_eq!(at("http://localhost:5173/login?x=1").as_deref(), Some("/login?x=1"));
+        assert_eq!((at("http://127.0.0.1:5173").as_deref(), at("http://[::1]:5173?a").as_deref()), (Some("/"), Some("/?a")));
+        for other in
+            ["/login", "http://localhost:51730/", "http://localhost:4000/", "https://example.com/", "http://localhost:5173//evil.test"]
+        {
+            assert_eq!(at(other), None, "{other}");
+        }
     }
 
     #[test]
