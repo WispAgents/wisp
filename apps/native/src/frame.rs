@@ -8,7 +8,7 @@ use rune::{NativeView, Waker};
 use serde_json::Value;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::Closure;
-use web_sys::{FocusEvent, HtmlElement, HtmlIFrameElement, MessageEvent, Window};
+use web_sys::{Element, FocusEvent, HtmlElement, HtmlIFrameElement, MessageEvent, MouseEvent, Window};
 
 /// What the stage calls a web view's `ipc` is this page, and what's run in it comes as a message.
 const LINE: &str = "<script>window.ipc={postMessage:(m)=>parent.postMessage('stage:'+m,'*')};\
@@ -37,6 +37,38 @@ fn note_keyboard(page: &Window) {
     let _ = doc.add_event_listener_with_callback_and_bool("blur", left.as_ref().unchecked_ref(), true);
     // for as long as the page is
     left.forget();
+}
+
+thread_local! {
+    /// The links to a page of the computer itself (`http://localhost:5173/`) that were pressed since the last frame.
+    static PRESSED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The browser follows a link by itself, and `localhost` would be the computer the browser is on: these are the app's to
+/// open. Listens once; gives what was pressed.
+pub fn own_pages_pressed(waker: Option<&Waker>) -> Vec<String> {
+    thread_local!(static ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    let Some(waker) = waker else { return Vec::new() };
+    if let Some(doc) = web_sys::window().and_then(|w| w.document()).filter(|_| !ONCE.replace(true)) {
+        let waker = waker.clone();
+        let press = Closure::<dyn FnMut(MouseEvent)>::new(move |e: MouseEvent| {
+            // one Rune took back: the end of a selection
+            if e.default_prevented() || e.button() > 1 {
+                return;
+            }
+            let link = e.target().and_then(|t| t.dyn_into::<Element>().ok()).and_then(|t| t.closest("a[href]").ok()?);
+            let Some(url) = link.and_then(|a| a.get_attribute("href")).filter(|u| crate::door::own_page(u).is_some()) else { return };
+            e.prevent_default();
+            PRESSED.with(|p| p.borrow_mut().push(url));
+            waker();
+        });
+        // the middle button's is `auxclick`
+        for name in ["click", "auxclick"] {
+            let _ = doc.add_event_listener_with_callback(name, press.as_ref().unchecked_ref());
+        }
+        press.forget();
+    }
+    PRESSED.with(RefCell::take)
 }
 
 pub struct Frame {

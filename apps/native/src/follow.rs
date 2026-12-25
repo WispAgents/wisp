@@ -40,6 +40,15 @@ fn goes(url: &str, cwd: &str, known: impl Fn(&str) -> bool) -> Goes {
 }
 
 impl App {
+    /// Links to a page of the task's own computer, pressed in a browser: it would have looked for them on its own.
+    #[cfg(target_arch = "wasm32")]
+    pub fn poll_own_pages(&mut self) {
+        let id = self.draft_key().to_owned();
+        for url in crate::frame::own_pages_pressed(self.waker.as_ref()) {
+            self.go_out(&id, &url);
+        }
+    }
+
     /// A link in what a plugin drew: a task you have opens, a page on the web is asked about first, and nothing else goes.
     pub fn follow_piece(&mut self, url: &str) {
         match goes(url, "", |id| self.task(id).is_some()) {

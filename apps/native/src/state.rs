@@ -1175,6 +1175,8 @@ impl App {
             | self.poll_watch()
             | self.poll_device()
             | self.look_launch();
+        #[cfg(target_arch = "wasm32")]
+        self.poll_own_pages();
         self.stuff_due();
         self.words_due();
         self.skip_due();

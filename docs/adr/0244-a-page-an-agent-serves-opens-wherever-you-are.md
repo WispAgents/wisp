@@ -60,6 +60,7 @@ means any server on `localhost` of a computer on your grid can be reached by you
 | `…grid.example.evil.test` as Origin | passed on as it is | `plugins/grid-client/core` |
 | A server redirects to `http://localhost:5173/login` | `/login`, at the address it's read at; other hosts and ports untouched | same |
 | A web link with `localhost` in its query | an ordinary link | `apps/native/src/door.rs` |
+| A `localhost` link pressed in the browser app | the app takes the press before the browser follows it (`frame.rs` `own_pages_pressed`); the link reads and copies as written | seen in Chrome |
 | The phone's link is good once | asked for again on Reload; the task's row changing asks for none | by inspection (`find_page`) |
 
 ## Consequences

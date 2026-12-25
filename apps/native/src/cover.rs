@@ -156,7 +156,8 @@ impl App {
     pub fn show_live(&mut self, task: &str, at: &str, url: &str, size: (u16, u16)) {
         let own = crate::door::own_page(url);
         // a browser shows a page of a task's computer here, and one of the web in a tab: most of those can't be framed
-        if !crate::web::CAN && !(crate::web::APPS && own.is_some()) {
+        let shows = crate::web::CAN || (crate::web::APPS && own.is_some());
+        if !shows {
             return self.go_out(task, url);
         }
         if self.mini.as_ref().is_some_and(|m| m.here) {
@@ -235,6 +236,12 @@ impl App {
         if cfg!(target_os = "ios") {
             self.live_again();
         }
+    }
+
+    /// A page or a small app is running in `task`'s conversation, where the answer has it.
+    #[must_use]
+    pub fn runs_in(&self, task: &str) -> bool {
+        self.covers.live.as_ref().is_some_and(|x| x.task == task) || self.mini.as_ref().is_some_and(|m| m.here && m.task == task)
     }
 
     /// Its page is drawn to fit `wide` points.

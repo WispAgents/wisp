@@ -32,6 +32,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   half a phone's screen. Now it's the first one and *4 more* beside it: a press shows them all, to send, change, move or drop,
   and *Show less* over them folds them. The same in the app, on phones and in the browser; in `wisp tui`, `Alt-Q` shows them.
 
+### Fixed
+
+- **A page or small app running in an answer stays on screen as you scroll up the chat** (Mac and browser). It went blank
+  whenever the chat wasn't at its end.
+
 ## [1.0.0-alpha.48] - 2026-12-25
 
 ### Added
