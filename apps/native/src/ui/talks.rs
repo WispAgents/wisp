@@ -85,9 +85,9 @@ fn blank(app: &App, id: &str, l: &Look) -> El {
                 .font(theme::body())
                 .color(l.t.ink)
                 .wrap()
-                .px(14.0)
+                .px(16.0)
                 .py(8.0)
-                .radius(theme::round(14.0))
+                .radius(theme::round(16.0))
                 .fill(l.t.up)
                 .max_w(420.0),
         );
