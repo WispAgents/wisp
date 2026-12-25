@@ -18,6 +18,10 @@ rest was ours:
 - "Verify your work where it is cheap" had it run Node to check that one word.
 - Each turn waited for nine git processes, one after the other, for its rollback checkpoint. In a new worktree one of them
   hashed every file again: the index is as old as the files, so git can't trust its stat cache (the racy-clean rule).
+- Claude Code's own question tool, `AskUserQuestion`, was missing from wisp's runs: without a permission prompt tool it
+  isn't offered. Sessions without it wrote each shell command about 0.4 s later, all through the session (65 of 72
+  against 28 of 72 with it; 13 of 14 with only that tool taken out again): 1.2 s on a small function with its tests.
+  The wait is on the model's side and the requests are otherwise the same; why the tool list decides it isn't known.
 
 ## Decision
 
@@ -38,6 +42,10 @@ rest was ours:
 7. **An agent stays up between your messages by default** (owner, 2026-12-25: "wisp should keep Claude running between
    follow-ups by default"): `runtime.keepRunning` is on unless switched off. A follow-up reached Claude in 0.10 s instead of
    0.33 s. It costs memory, 200 to 400 MB for each Claude Code kept, 8 at most; ADR-0183's rules for letting one go stay.
+8. **Claude Code has its own question tool in Full auto too.** The run passes wisp's `approve` as its permission prompt tool,
+   as Edits does, so `AskUserQuestion` is offered; its call arrives there and is shown as wisp's question card, one per
+   question, and the answers go back to it. Full auto still shows no permission cards: what Claude Code refuses there stays
+   refused. A /btw, a look at a run's context and a side discussion don't get it, and `EnterPlanMode` and `ExitPlanMode` are off.
 
 The turn still waits for its checkpoint: an agent that edits first would leave a rollback with its own edits in it.
 
@@ -50,6 +58,8 @@ The turn still waits for its checkpoint: an agent that edits first would leave a
 | `status.showUntrackedFiles no` in the user's config | The status asks for untracked files itself |
 | The copy can't be made (a read-only git dir) | Snapshots start from the user's index, as before |
 | The worktree is removed | The copy goes with its git dir |
+| An `AskUserQuestion` question is left unanswered | The agent is told to use its best judgment, as with `ask_user` |
+| Several of its options can apply | The card says so, and takes them typed |
 | A subagent | Its lead's Notes as before; it isn't told to keep its own |
 | A harness with no system prompt flag | It hears the system prompt ahead of its first message, as before |
 | The answer has no tags, or a turn that isn't done has some | The task's tags stay as they are |

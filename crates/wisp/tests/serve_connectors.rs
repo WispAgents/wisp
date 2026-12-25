@@ -404,6 +404,8 @@ async fn no_harness_gets_a_secret_or_its_wisp_token_on_its_command_line_audit_i_
     std::fs::create_dir_all(&rec).unwrap();
     let (_serve, port) = start_with(&dir, &[("FAKE_RECORD", rec.to_str().unwrap())]);
     let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    // each run's process ends with its turn here, not kept for the next (`runtime.keepRunning`)
+    api.cmd("settings.set", json!({ "key": "runtime.keepRunning", "value": false })).await;
     api.cmd("connectors.add", json!({ "name": "docs", "command": "docs-mcp", "env": { "DOCS_TOKEN": "argv-SECRET-tok-913" } })).await;
     for (agent, bin) in [
         ("claude", "claude"),
@@ -466,7 +468,8 @@ async fn no_harness_gets_a_secret_or_its_wisp_token_on_its_command_line_audit_i_
 
 /// Claude Code in Edits takes `--permission-prompt-tool mcp__wisp__approve` and stops before its first turn ("MCP tool
 /// `mcp__wisp__approve` (passed via --permission-prompt-tool) not found") unless wisp's server lists `approve` to that
-/// task: the runtime tells wisp.mcp on each run. A run that doesn't pass it (Full auto) isn't offered it.
+/// task: the runtime tells wisp.mcp on each run. Full auto passes it for Claude's own questions (ADR-0242); Plan doesn't,
+/// and isn't offered it.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_approve_tool_claude_is_told_to_use_is_listed_to_its_task() {
     let dir = temp("serve-connectors-approve");
@@ -474,7 +477,7 @@ async fn the_approve_tool_claude_is_told_to_use_is_listed_to_its_task() {
     std::fs::create_dir_all(&rec).unwrap();
     let (_serve, port) = start_with(&dir, &[("FAKE_RECORD", rec.to_str().unwrap())]);
     let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
-    for (mode, passed) in [("edits", true), ("auto", false)] {
+    for (mode, passed) in [("edits", true), ("auto", true), ("plan", false)] {
         let id = run(&api, &dir, "claude", mode).await;
         let argv = last_argv(&rec, "claude");
         let flag = argv.iter().skip_while(|a| *a != "--permission-prompt-tool").nth(1).cloned();
@@ -496,4 +499,61 @@ async fn the_approve_tool_claude_is_told_to_use_is_listed_to_its_task() {
         let tools = list["result"]["tools"].as_array().cloned().unwrap_or_default();
         assert_eq!(tools.iter().any(|t| t["name"] == "approve"), passed, "{mode}: approve listed only where it's passed: {list}");
     }
+}
+
+/// ADR-0242: Claude Code's `AskUserQuestion` in Full auto comes to `approve` and is shown as wisp's question card; the
+/// answers go back in the tool's own input. What else it asks about there is refused, with no card.
+#[tokio::test(flavor = "multi_thread")]
+async fn claudes_own_question_in_full_auto_is_wisps_card_and_anything_else_is_refused() {
+    let dir = temp("serve-connectors-question");
+    let rec = dir.join("rec");
+    std::fs::create_dir_all(&rec).unwrap();
+    let (_serve, port) = start_with(&dir, &[("FAKE_RECORD", rec.to_str().unwrap()), ("FAKE_GATE", dir.join("gates").to_str().unwrap())]);
+    let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    let made = api.cmd("runtime.create", json!({ "prompt": "gate question work", "cwd": dir, "agent": "claude", "mode": "auto" })).await;
+    let id = made["id"].as_str().unwrap().to_owned();
+    let at = std::time::Instant::now();
+    while common::records(&rec.join("claude.jsonl")).is_empty() {
+        assert!(at.elapsed() < std::time::Duration::from_secs(30), "the run starts");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let token = mcp_config(&rec)["mcpServers"]["wisp"]["headers"]["x-wisp-token"].as_str().unwrap().to_owned();
+    let call = |args: Value| {
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "approve", "arguments": args } });
+        let sent = api
+            .http
+            .post(format!("http://127.0.0.1:{port}/api/mcp"))
+            .header("content-type", "application/json")
+            .header("x-wisp-token", &token)
+            .header("x-wisp-session", &id)
+            .body(body.to_string())
+            .send();
+        async move {
+            let v: Value = sent.await.unwrap().json().await.unwrap();
+            serde_json::from_str::<Value>(v["result"]["content"][0]["text"].as_str().unwrap_or_else(|| panic!("{v}"))).unwrap()
+        }
+    };
+    let no = call(json!({ "tool_name": "Write", "input": { "file_path": ".git/config" } })).await;
+    assert_eq!(no["behavior"], "deny", "{no}");
+
+    let input = json!({ "questions": [{ "question": "Which tone?", "header": "Tone", "options": [{ "label": "Formal", "description": "polite" }, { "label": "Casual" }] }] });
+    let asked = tokio::spawn(call(json!({ "tool_name": "AskUserQuestion", "input": input })));
+    let at = std::time::Instant::now();
+    let ask = loop {
+        let t = api.cmd("runtime.get", json!({ "id": id })).await;
+        if t["ext"]["wisp.runtime"]["ask"].is_object() {
+            break t["ext"]["wisp.runtime"]["ask"].clone();
+        }
+        assert!(at.elapsed() < std::time::Duration::from_secs(20), "its card: {t}");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    };
+    assert_eq!(ask["options"], json!(["Formal", "Casual"]));
+    assert!(
+        ask["question"].as_str().unwrap().contains("- Formal: polite") && ask["permission"].is_null(),
+        "a question, not an approval: {ask}"
+    );
+    api.cmd("runtime.answer", json!({ "id": id, "text": "Casual", "askId": ask["id"] })).await;
+    let yes = asked.await.unwrap();
+    assert_eq!((yes["behavior"].as_str(), &yes["updatedInput"]["answers"]), (Some("allow"), &json!({ "Which tone?": "Casual" })), "{yes}");
+    assert_eq!(yes["updatedInput"]["questions"], input["questions"], "{yes}");
 }

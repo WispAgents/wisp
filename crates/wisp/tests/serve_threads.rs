@@ -52,6 +52,7 @@ async fn a_formulas_notes_then_wisp_notes_and_wisp_fresh() {
     let rec_s = rec.display().to_string();
     let (serve, port) = start_with(&dir, &[("FAKE_RECORD", rec_s.as_str())]);
     let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    api.cmd("settings.set", json!({ "key": "runtime.keepRunning", "value": false })).await;
 
     // an unknown section is refused before anything is applied
     std::fs::write(dir.join("bad.yml"), formula(&proj, "      mood: fine\n")).unwrap();
@@ -103,7 +104,8 @@ async fn a_formulas_notes_then_wisp_notes_and_wisp_fresh() {
     let said = fresh["stdin"].as_str().unwrap();
     assert!(said.contains("# Fresh thread") && !said.contains("<task-notes"), "the brief has the Notes: {said}");
 
-    // the next reply resumes the new conversation, with the note as usual
+    // the next reply resumes the new conversation, with the note as usual (in a process of its own: with
+    // `runtime.keepRunning` the one that's up takes it, with no `--resume` to see)
     let (code, out, err) = wisp(&dir, port, &["reply", &id, "and the tests"]);
     assert_eq!(code, 0, "{out}{err}");
     api.until(&id, "the reply ends", |t| t.len() == 3 && t.last().is_some_and(common::ended)).await;

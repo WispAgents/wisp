@@ -35,6 +35,8 @@ pub const ENV_REMOVE: [&str; 10] = [
 ];
 const SUBAGENT_MODELS: [&str; 2] = ["haiku", "sonnet"];
 pub const APPROVE_TOOL: &str = "mcp__wisp__approve";
+/// Claude Code's own way in and out of Plan mode: a task's mode is the user's to change, in wisp.
+const PLAN_TOOLS: [&str; 2] = ["EnterPlanMode", "ExitPlanMode"];
 /// Claude Code's own wake-ups and session crons: under `-p` the process ends with the turn, so they never fire. Off
 /// where wisp's server gives the agent `resume_later`, wisp's scheduler, which brings it back.
 pub const WAKE_TOOLS: [&str; 4] = ["ScheduleWakeup", "CronCreate", "CronDelete", "CronList"];
@@ -247,6 +249,8 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
     let off: Vec<&str> = if run.delegating { vec!["Task", "Agent", "Workflow"] } else { Vec::new() }
         .into_iter()
         .chain(EDIT_TOOLS.into_iter().filter(|_| plan_runs))
+        // Full auto passes `approve` for its questions (ADR-0242), which offers these too: nobody is there to leave Plan
+        .chain(PLAN_TOOLS.into_iter().filter(|_| run.mode == Mode::Auto && run.approves()))
         .chain(WAKE_TOOLS.into_iter().filter(|_| run.mcp_servers.contains_key("wisp")))
         .collect();
     if !off.is_empty() {

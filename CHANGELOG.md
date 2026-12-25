@@ -29,6 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Agents stay up between your messages by default** (ADR-0242), so a follow-up starts at once instead of starting the agent
   again. At most 8 stay up, a Claude Code taking 200 to 400 MB; each stops when its task is done or archived. *Keep agents
   running between messages* in Settings switches it off.
+- **Claude Code works faster in Full auto** (ADR-0242). It has its own question tool again, and what it asks comes as wisp's
+  question card. Without that tool, most sessions waited about 0.4 s before every shell command they wrote.
 
 ## [1.0.0-alpha.48] - 2026-12-25
 

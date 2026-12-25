@@ -20,4 +20,4 @@ pub mod words;
 
 pub use dispatch::{Call, Extra, Outcome, Plan, Served, Step, Who, assemble, finish, plan, plan_served, tools_list};
 pub use error::McpError;
-pub use plan::{AgentAction, agent_action, owner_text};
+pub use plan::{AgentAction, Question, agent_action, owner_text};
