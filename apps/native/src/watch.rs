@@ -83,21 +83,23 @@ impl App {
         let same = self.watch.as_ref().is_some_and(|x| x.task == id && x.rev == rev && (x.dark == dark || !url.is_empty()));
         if !same {
             let mut new = Watch { task: id.clone(), web: None, wrong: String::new(), rev, seq, dark };
-            // a browser frames only what this page carries itself
-            if !(crate::web::CAN || (crate::web::APPS && url.is_empty())) || (!url.is_empty() && !self.is_here(&id)) {
+            if !crate::web::APPS {
                 "It can't be shown inside the app here.".clone_into(&mut new.wrong);
             } else if url.is_empty() {
                 // the page itself may come a moment after its row
                 let Some(html) = self.watch_html() else { return false };
                 new.web = Some(Web::page(crate::mini::framed(html, &state, dark, BRIDGE), CLOSED.to_owned()));
-            } else {
+            } else if crate::web::CAN && self.is_here(&id) {
                 let (page, only) = framed(url);
                 new.web = Some(Web::page(page, only));
+            } else {
+                self.find_watched(&id, rev, url);
             }
             self.watch = Some(new);
             return true;
         }
         let waker = self.waker.clone();
+        let mut out = None;
         let Some(x) = &mut self.watch else { return false };
         if let Some(web) = &mut x.web {
             match web.fill(waker) {
@@ -111,8 +113,28 @@ impl App {
                 }
                 Ok(_) => {}
             }
+            if web.is_site() {
+                out = web.take().iter().find(|m| s(m, "t") == "out").map(|m| s(m, "url").to_owned());
+            }
+        }
+        if out.is_some() {
+            self.visit = out;
         }
         false
+    }
+
+    /// An app that isn't on this computer: by its way from here, as itself (ADR-0244).
+    fn find_watched(&mut self, id: &str, rev: i64, url: &str) {
+        let Some((port, path)) = crate::door::own_page(url) else { return };
+        let of = id.to_owned();
+        self.way_to(id, port, &path, move |me, r| {
+            let Some(x) = me.watch.as_mut().filter(|x| x.task == of && x.rev == rev) else { return };
+            match r {
+                Ok(w) => x.web = Some(Web::site(&w.url, 0)),
+                Err(e) => x.wrong = e,
+            }
+            me.link.wake_ms(0);
+        });
     }
 }
 

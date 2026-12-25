@@ -232,7 +232,7 @@ fn running(app: &App, id: &str, l: &Look) -> Option<El> {
     let u = app.uses.now.as_ref().filter(|_| app.uses.task == id)?;
     let mut rows: Vec<El> = Vec::new();
     for x in &u.servers {
-        let (url, pid) = (format!("http://localhost:{}/", x.port), x.pid);
+        let (url, pid, task) = (format!("http://localhost:{}/", x.port), x.pid, id.to_owned());
         let stop = icon_button(&format!("act-stop-{pid}"), &icons::STOP, "Stop it", l)
             .size(l.tall(28.0), l.tall(28.0))
             .on_press(move |s: &mut App| s.stop_procs(&[pid]));
@@ -247,7 +247,7 @@ fn running(app: &App, id: &str, l: &Look) -> Option<El> {
             .help(x.command.clone())
             .on_press(move |s: &mut App| {
                 if !s.show_page(&url) {
-                    s.visit = Some(url.clone());
+                    s.go_out(&task, &url);
                 }
             })
             .child(stop),

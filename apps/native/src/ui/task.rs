@@ -221,7 +221,9 @@ fn feed(app: &App, id: &str, l: &Look) -> El {
     let follow = rune::ScrollSpec { stick_bottom: !(here && app.spot.still) };
     // what goes on below fades out before what stands over the box; at the end nothing does, and the last line is whole
     let fade = rune::ScrollFade::feather(FADE).end_only();
-    let mut all = col().key(crate::spot::feed(id)).grow(1.0).min_h(0.0).w_full().scroll(follow).scroll_fade(fade);
+    let all = col().key(crate::spot::feed(id)).grow(1.0).min_h(0.0).w_full().scroll(follow);
+    // faded, it's drawn as one layer, and a page that runs in it would be a blank
+    let mut all = if app.runs_in(id) { all } else { all.scroll_fade(fade) };
     if here {
         let of = id.to_owned();
         all = all.on_scroll_offset_state(move |s: &mut App, at, tx| s.scrolled(&of, at, tx));

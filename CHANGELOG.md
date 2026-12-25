@@ -17,12 +17,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   agents (it says which are ready), change wisp itself, and connect your computers. Hide puts them away for good, and the one
   about computers goes once you have one. The same in the app, on phones and in the browser; `wisp tui` lists the keys to begin
   with before your first task. Settings, Computers also says how to connect one from anywhere, through wisp Grid.
+- **What an agent serves opens wherever you are** (ADR-0244). A dev server an agent starts on your computer, your cloud box or
+  a sandbox said `localhost`, which on your phone or in a browser is the device in your hand. Now Preview, the page in an
+  answer, Watch, Activity's servers and `localhost` links all open through your wisp Grid (or SSH), live reload included. In
+  the browser, Preview is in the side panel, with Point. On an iPhone the page shows in the app without Point; on Android it
+  opens in the browser. Only you, signed in, can open these pages.
 
 ### Changed
 
+- **Computers on your wisp Grid show their local pages to your other devices by default.** Any server on that computer's
+  `localhost` can be opened by you from your other devices. Turn it off in Settings: *Show local pages from your other
+  devices*. If you had turned it off, it stays off. wisp's own port is never shown this way.
 - **What waits for a working task takes one line over the box.** Several queued messages and check-ins stood there a line each,
   half a phone's screen. Now it's the first one and *4 more* beside it: a press shows them all, to send, change, move or drop,
   and *Show less* over them folds them. The same in the app, on phones and in the browser; in `wisp tui`, `Alt-Q` shows them.
+
+### Fixed
+
+- **A page or small app running in an answer stays on screen as you scroll up the chat** (Mac and browser). It went blank
+  whenever the chat wasn't at its end.
 
 ## [1.0.0-alpha.48] - 2026-12-25
 

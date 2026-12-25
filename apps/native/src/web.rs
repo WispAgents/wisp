@@ -90,7 +90,9 @@ impl Web {
         Self {
             slot: NativeView::new(),
             stage: Cow::Borrowed(STAGE),
-            only: None,
+            // a browser's frame loads only what it's told it may: a task's page is at an address of its own
+            only: cfg!(target_arch = "wasm32")
+                .then(|| "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src http: https:".to_owned()),
             clear: false,
             site: None,
             across: 0,
@@ -129,6 +131,12 @@ impl Web {
         Self { site: Some(url.to_owned()), across, ..Self::new() }
     }
 
+    /// Whether it's a page shown as itself.
+    #[must_use]
+    pub fn is_site(&self) -> bool {
+        self.site.is_some()
+    }
+
     /// Whether its page is made.
     #[must_use]
     pub fn there(&self) -> bool {
@@ -145,8 +153,12 @@ impl Web {
         if let Some(v) = &self.view {
             let _ = v.zoom(f64::from(k));
         }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(v) = &self.view {
+            v.zoom(k);
+        }
         // an iPhone fits a page to its place by itself, from how wide the page says it is (`across`)
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_arch = "wasm32")))]
         let _ = k;
     }
 
@@ -192,7 +204,10 @@ impl Web {
             Some(url) => {
                 let (here, out, wake, up) = (heard.clone(), heard.clone(), waker.clone(), waker.clone());
                 #[cfg(target_os = "ios")]
-                let made = wry::WebViewBuilder::new().with_initialization_script_for_main_only(wide(self.across), true);
+                let made = match self.across {
+                    0 => wry::WebViewBuilder::new(),
+                    n => wry::WebViewBuilder::new().with_initialization_script_for_main_only(wide(n), true),
+                };
                 #[cfg(not(target_os = "ios"))]
                 let made = wry::WebViewBuilder::new();
                 made.with_url(url)
@@ -265,6 +280,10 @@ impl Web {
     pub fn fill(&mut self, waker: Option<Waker>) -> Result<bool, String> {
         if self.view.is_some() || !self.placed(waker.as_ref()) {
             return Ok(false);
+        }
+        if let Some(url) = &self.site {
+            self.view = crate::frame::Frame::site(&self.slot, url, self.said.clone(), waker);
+            return if self.view.is_some() { Ok(true) } else { Err("This browser couldn't make room for it.".to_owned()) };
         }
         let only = self.only.as_deref().unwrap_or("default-src 'none'");
         self.view = crate::frame::Frame::new(

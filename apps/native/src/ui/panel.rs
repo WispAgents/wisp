@@ -165,7 +165,7 @@ fn add_menu(app: &App, tx: &mut rune::Tx) {
     if !own {
         m = m.item(rune::PopupItem::new("shell", "Shell"));
     }
-    if crate::web::CAN {
+    if crate::web::APPS {
         m = m.item(rune::PopupItem::new("preview", "Preview"));
     }
     tx.popup_menu(m, "tab-add", |s: &mut App, picked, tx| match picked {

@@ -135,7 +135,7 @@ pub struct Door {
     pub url: String,
     /// it can be shown in here
     inside: bool,
-    once: bool,
+    pub once: bool,
 }
 
 /// `http://localhost:4100/a` is port 4100 and `/a`.
@@ -298,7 +298,7 @@ impl App {
 
     /// Where a page its computer serves for itself (`http://localhost:4100/`) opens from here (ADR-0199): as it is on
     /// that computer, through the tunnel over SSH, and at the grid's own address for it through a grid.
-    fn door(&mut self, url: &str, then: impl FnOnce(&mut Self, Result<Door, String>) + Send + 'static) {
+    pub fn door(&mut self, url: &str, then: impl FnOnce(&mut Self, Result<Door, String>) + Send + 'static) {
         let Some((port, path)) = port_of(url) else { return then(self, Err("It has no address.".to_owned())) };
         let ssh = self.pocket.current().filter(|c| crate::pocket::is() && s(c, "kind") == "ssh").map(|c| s(c, "id").to_owned());
         if let Some(id) = ssh {
@@ -321,7 +321,7 @@ impl App {
                     Some(v) if r.fine() && s(&v, "url").starts_with("http") => Ok(v),
                     // its previews are off
                     Some(_) if r.status == 400 => {
-                        Err("This grid doesn't show apps from its computers yet. Its owner can turn previews on.".to_owned())
+                        Err("This grid doesn't show its computers' pages yet. Its owner can turn previews on.".to_owned())
                     }
                     Some(v) if !s(&v, "error").is_empty() => Err(s(&v, "error").to_owned()),
                     _ => Err(away),
