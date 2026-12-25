@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds trywisp.dev into docs/: the home page, Get the app, wisp Cloud, a page per harness under agents/,
+// Builds trywisp.dev into docs/: the home page, Get the app, wisp Cloud, a page per harness under agents/, the comparisons (docs/compare),
 // changelog and privacy from their markdown, a 404, the old guides' addresses (each sends its readers to
 // the docs, which hold the guides now: ADR-0039), sitemap.xml, robots.txt and llms.txt. Every page is generated here:
 // never edit the HTML in docs/. The look is docs/site.css, inlined into each page. The docs themselves are apps/docs.
@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { MOVED_GUIDES } from './guides.mjs';
+import { COMPARE, MOVED_GUIDES } from './guides.mjs';
 import { fieldData, fieldVersion, homeBody, homeHead } from './site-home.mjs';
 import { CREW, spiritSvg } from '../docs/assets/field/spirits.js';
 
@@ -524,6 +524,7 @@ ${up ? body.replace('<header class="pg-head">', `<header class="pg-head"><nav cl
       <li><a href="/agents-as-code.html">Agents as code</a></li>
       <li><a href="/docs/guides/">Guides</a></li>
       <li><a href="/blog/">Blog</a></li>
+      <li><a href="/guides/conductor-alternatives.html">Conductor alternatives</a></li>
       <li><a href="/docs/reference/cli/">CLI reference</a></li>
       <li><a href="/docs/integrations/your-agent/">Integrations</a></li>
     </ul></div>
@@ -1230,6 +1231,57 @@ function notFoundPage() {
   });
 }
 
+/** A page that compares wisp with another tool, from docs/compare/<slug>.md (its frontmatter is the page's head). */
+const comparePath = (slug) => `/guides/${slug}.html`;
+const compareSource = (slug) => `docs/compare/${slug}.md`;
+function compareRead(slug) {
+  const [, head, body] = readText(path.join(ROOT, compareSource(slug))).match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  const meta = Object.fromEntries(head.split('\n').map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()]));
+  return { slug, path: comparePath(slug), ...meta, body };
+}
+// Links in these tables are sentences, not names: they wrap. On a phone two tools fit side by side; the seven at once
+// scroll sideways.
+const COMPARE_CSS = `.prose .table td + td a { white-space: normal; }
+@media (max-width: 600px) { .prose .table :is(td, th) { padding-right: 14px; font-size: 15px; } .prose .table th:nth-child(2):nth-last-child(4) { min-width: 9em; } }`;
+function comparePage(slug) {
+  const c = compareRead(slug);
+  const hub = compareRead(COMPARE[0]);
+  const html = markdown(c.body, `${SITE}/`).replaceAll(`href="${SITE}/`, 'href="/');
+  const toc = [...html.matchAll(/<h2 id="([^"]+)">(.*?)<\/h2>/g)].map(([, id, t]) => `<li><a href="#${id}">${t}</a></li>`).join('');
+  const others = COMPARE.filter((x) => x !== slug).map(compareRead);
+  return page({
+    path: c.path,
+    title: c.title,
+    description: c.description,
+    type: 'article',
+    css: COMPARE_CSS,
+    crumbs: slug === hub.slug ? [[c.h1, c.path]] : [[hub.h1, hub.path], [c.h1, c.path]],
+    schema: [{
+      '@type': 'Article',
+      headline: c.h1,
+      description: c.description,
+      url: `${SITE}${c.path}`,
+      mainEntityOfPage: `${SITE}${c.path}`,
+      image: `${SITE}/assets/og.png`,
+      dateModified: lastmod([compareSource(slug)]),
+      author: { '@type': 'Organization', name: 'Wisp Agents', url: `${SITE}/` },
+      publisher: { '@type': 'Organization', name: 'Wisp Agents', url: `${SITE}/` },
+    }],
+    body: `
+<div class="wrap">
+  <header class="pg-head">
+    <h1>${esc(c.h1)}</h1>
+    <p class="lede">${esc(c.lede)}</p>
+    <div class="cta"><a class="btn primary" href="/app.html">Get Wisp Agents</a><a class="plain" href="/docs/start/first-task/">Your first task</a></div>
+  </header>
+  <div class="two"><article class="prose">${html}
+    <h2>More comparisons</h2>
+    <ul>${others.map((o) => `<li><a href="${o.path}">${esc(o.h1)}</a></li>`).join('')}</ul>
+  </article><nav class="toc" aria-label="On this page"><ul>${toc}</ul></nav></div>
+</div>`,
+  });
+}
+
 /** An old address kept alive: the page says where it went. GitHub Pages can't send a 301, so search engines follow the
  * instant refresh and the canonical link. No robots noindex here: it would drop the old address instead of moving it. */
 function redirectPage(from, to, title) {
@@ -1280,6 +1332,7 @@ ${POSTS.map((p) => `- [${p.h1}](${SITE}${postPath(p)}): ${p.description}`).join(
 ${AGENTS.map((a) => `- [${a.name}](${SITE}/agents/${a.slug}.html): flags, modes, models`).join('\n')}
 - [Any ACP agent](${SITE}/agents/acp.html): Gemini CLI, goose, Kiro, Qwen Code and the rest of ACP's registry, added from Settings → Agents
 - [Use Wisp Agents from your agent](${SITE}/docs/integrations/your-agent.md): MCP server and skill
+${COMPARE.map(compareRead).map((c) => `- [${c.h1}](${SITE}${c.path}): ${c.description}`).join('\n')}
 - [Changelog](${SITE}/changelog.html)
 - [Privacy](${SITE}/privacy.html)
 
@@ -1325,6 +1378,7 @@ export function build(out = DOCS) {
     { path: '/changelog.html', file: 'changelog.html', html: changelogPage(), sources: ['CHANGELOG.md'], priority: '0.5' },
     { path: '/privacy.html', file: 'privacy.html', html: privacyPage(), sources: ['docs/privacy.md'], priority: '0.3' },
     { path: '/404.html', file: '404.html', html: notFoundPage(), noindex: true },
+    ...COMPARE.map((slug) => ({ path: comparePath(slug), file: `guides/${slug}.html`, html: comparePage(slug), sources: [compareSource(slug)], priority: '0.8' })),
     // the old guides now live in the docs: each address sends its readers (and search engines) there
     { path: '/guides/', file: 'guides/index.html', html: redirectPage('/guides/', '/docs/guides/', 'Guides'), noindex: true },
     ...MOVED_GUIDES.map(([slug, to, title]) => ({ path: `/guides/${slug}.html`, file: `guides/${slug}.html`, html: redirectPage(`/guides/${slug}.html`, to, title), noindex: true })),

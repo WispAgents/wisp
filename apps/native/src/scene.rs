@@ -620,20 +620,45 @@ mod tests {
         }
     }
 
+    /// Ticked by hand: how late a busy computer wakes a thread says nothing about the clock.
     #[test]
     fn the_clock_stops_and_goes_on_from_where_it_was() {
         let c = Clock::default();
-        c.run(50);
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        c.run(0);
-        std::thread::sleep(std::time::Duration::from_millis(60));
+        let wait = || std::thread::sleep(std::time::Duration::from_millis(5));
+        c.beat().a_second = 50;
+        assert_eq!((c.tick(), c.seconds()), (Some(20), 0.0));
+        wait();
+        c.tick();
         let at = c.seconds();
-        assert!(at > 0.05 && !c.beat().going, "{at}");
-        std::thread::sleep(std::time::Duration::from_millis(150));
+        assert!(at > 0.0 && at <= 0.1, "a tick adds a tenth at most, however late it comes: {at}");
+        // none in sight: it stands still
+        c.beat().a_second = 0;
+        assert_eq!(c.tick(), None);
+        wait();
+        assert!((c.seconds() - at).abs() < f32::EPSILON && !c.beat().going);
+        // and goes on from there: the time it stood still isn't added
+        c.beat().a_second = 50;
+        c.tick();
         assert!((c.seconds() - at).abs() < f32::EPSILON);
-        c.run(50);
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        assert!(c.seconds() > at && c.seconds() < at + 0.5);
-        c.run(0);
+        wait();
+        c.tick();
+        assert!(c.seconds() > at && c.seconds() <= at + 0.101);
+    }
+
+    #[test]
+    fn the_clock_ticks_by_itself_until_it_is_stopped() {
+        let c = Clock::default();
+        let until = |done: &dyn Fn() -> bool| {
+            while !done() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        };
+        for _ in 0..2 {
+            let at = c.seconds();
+            c.run(50);
+            until(&|| c.seconds() > at);
+            c.run(0);
+            until(&|| !c.beat().going);
+        }
     }
 }
