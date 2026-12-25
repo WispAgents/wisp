@@ -283,18 +283,20 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
     let working = s(t, "state") == "running" || app.wants.contains_key(id);
     let idv = id.to_owned();
     let mut acts: Vec<El> = Vec::new();
+    let news = app.panel.tab.is_none() && app.side_news(id);
+    // at the corner of the button's 16 px mark, whatever the button's size
+    let mid = l.tall(32.0) / 2.0;
+    let dot = |b: El| b.child(el().key("news").absolute(mid + 6.0, mid - 12.0).size(6.0, 6.0).radius(3.0).fill(l.t.fin));
     if !l.phone {
         let listed = app.panel.activity;
         let list =
             icon_button("activity-open", &icons::LIST, "Activity", l).help("Activity").expanded(listed).on_press(App::toggle_activity);
         acts.push(if listed { list.fill(l.t.up) } else { list });
         let side = icon_button("panel-open", &icons::SIDE, "Side panel", l).help("Side panel").on_press(App::toggle_panel);
-        let news = app.panel.tab.is_none() && app.side_news(id);
         acts.push(if app.panel.tab.is_some() {
             side.fill(l.t.up)
         } else if news {
-            let open = side.label("Side panel, a side discussion has news").on_press(App::open_sides);
-            open.child(el().absolute(l.tall(32.0) - 10.0, 4.0).size(6.0, 6.0).radius(3.0).fill(l.t.fin))
+            dot(side.label("Side panel, a side discussion has news").on_press(App::open_sides))
         } else {
             side
         });
@@ -302,11 +304,11 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
     acts.splice(0..0, super::share::watched(app, id, l));
     acts.splice(0..0, super::change::buttons(app, id, l));
     let of = idv.clone();
-    acts.push(
-        icon_button("more", &icons::MORE, "More", l)
-            .help("What this task can do")
-            .on_press(move |s: &mut App, tx: &mut rune::Tx| s.open_task_menu(&of, "more", tx)),
-    );
+    let more = icon_button("more", &icons::MORE, "More", l)
+        .help("What this task can do")
+        .on_press(move |s: &mut App, tx: &mut rune::Tx| s.open_task_menu(&of, "more", tx));
+    // a phone has no panel button: its sides are in this menu, under Show
+    acts.push(if l.phone && news { dot(more.label("More, a side discussion has news")) } else { more });
     if gone {
         // beside it on the smallest phones its name has no room; the menu has it too
         if l.width >= 350.0 {

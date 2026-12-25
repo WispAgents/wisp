@@ -276,6 +276,16 @@ mod tabs {
         rt
     }
 
+    /// A phone has no panel button: its More says a side has news, and leads to them.
+    #[test]
+    fn a_phone_hears_of_them_too() {
+        assert!(!sees(&mut open(390.0, "review"), "news"));
+        let mut rt = open(390.0, "asking");
+        assert!(sees(&mut rt, "news"));
+        rt.update(|s, tx| s.task_do("t", "sides", tx));
+        assert!(sees(&mut rt, "side-why") && rt.state.panel.tab == Some(Tab::Side));
+    }
+
     fn sees(rt: &mut Runtime<App>, key: &str) -> bool {
         for _ in 0..30 {
             rt.frame(0.02);

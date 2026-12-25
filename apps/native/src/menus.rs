@@ -123,6 +123,7 @@ impl App {
             .item(item("shell", "Shell"))
             .item(keyed("preview", "Preview", &self.key_of(crate::keys::Do::Preview)))
             .item(item("notes", "Notes"))
+            .item(item("sides", "Side discussions"))
     }
 
     /// The buttons plugins put on a task, where its header has no room for them.
@@ -318,6 +319,10 @@ impl App {
                 if what == "shell" {
                     tx.focus("screen", false);
                 }
+            }
+            "sides" => {
+                self.go(Page::Task(id.to_owned()));
+                self.open_sides();
             }
             "mention" => self.mention(id, tx),
             "copy-title" => self.copied(copy("title"), "the title", tx),
