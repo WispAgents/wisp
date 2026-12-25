@@ -469,7 +469,7 @@ impl App {
         // a message that begins with a time goes then
         if !text.starts_with('@')
             && !self.conf_is("settings.readTimes", "off")
-            && self.task(id).is_some_and(|t| s(t, "parentId").is_empty())
+            && self.task(id).is_some_and(|t| s(t, "parentId").is_empty() || t.get("sideOf").is_some_and(|v| !v.is_null()))
             && let Some((at, words, remind)) = clock::lead(text, now_ms())
         {
             let a = json!({ "sessionId": id, "text": words, "at": at, "remind": remind, "attachments": files });

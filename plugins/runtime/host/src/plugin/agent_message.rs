@@ -67,9 +67,8 @@ impl Runtime {
             .map(|t| t.started_at)
             .chain(x.queue.iter().filter(|q| q.by.as_deref() == Some(from.as_str())).map(|q| q.at))
             .collect();
-        let sender = Sender { id: me.id.as_str(), parent: me.parent_id.as_ref().map(SessionId::as_str), recent_by: &mine };
-        let target =
-            Target { id: x.id.as_str(), parent: x.parent_id.as_ref().map(SessionId::as_str), archived: x.archived, from_sender_at: &at };
+        let sender = Sender { id: me.id.as_str(), parent: me.lead().map(SessionId::as_str), recent_by: &mine };
+        let target = Target { id: x.id.as_str(), parent: x.lead().map(SessionId::as_str), archived: x.archived, from_sender_at: &at };
         if let Some(why) = tm::refusal(on, &sender, &target, &a.text, &name, self.now()) {
             return Err(why);
         }

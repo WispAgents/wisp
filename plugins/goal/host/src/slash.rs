@@ -65,7 +65,8 @@ pub(crate) fn register(s: &mut Setup, named: crate::kinds::Named) {
                 }
                 // a goal sent with it already says what done means, and a subagent can't have one (refuse_goal_on):
                 // the prompt is the agent's, as typed
-                if a.parent_id.is_some() {
+                let side = a.ext.get("wisp.runtime").and_then(|r| r.get("sideOf")).is_some_and(|v| !v.is_null());
+                if a.parent_id.is_some() && !side {
                     return Verdict::Continue;
                 }
                 match typed(&a.prompt) {

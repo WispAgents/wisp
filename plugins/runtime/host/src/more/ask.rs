@@ -564,10 +564,9 @@ impl Runtime {
             why: None,
         });
         let last = self.last_turn(a.id.as_str()).await?;
-        // a side discussion has its main task's access: no card for its commands or writes; a write to a file the main
-        // task changed is proposed there instead (audit user-side-full-access, user-side-edits-for-approval)
+        // a side discussion does what it wants: no card for its commands or its writes (ADR-0239)
         if crate::run::is_side(&s) {
-            return self.side_approval(&s, h.as_ref(), &a.tool, &a.input).await;
+            return Ok(json!({ "behavior": "allow", "updatedInput": a.input }));
         }
         let granted = slot(&s)
             .and_then(|m| m.get("grants"))

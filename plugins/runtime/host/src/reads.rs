@@ -77,8 +77,10 @@ impl Runtime {
         let mut all = Vec::new();
         for x in self.list(&ListArgs::default()) {
             let x = if mask { Arc::new(crate::env_row::summary_out(self, &x, true)) } else { x };
-            let parent = me.parent_id.as_ref().map(|p| p.0.as_str());
-            if x.id.0 == a.session || x.parent_id.is_some() || x.agent == "wisp" || Some(x.id.0.as_str()) == parent {
+            let parent = me.lead().map(|p| p.0.as_str());
+            // a side discussion is the user's own task, a subagent is its lead's
+            let sub = x.parent_id.is_some() && x.fields.get("sideOf").is_none_or(serde_json::Value::is_null);
+            if x.id.0 == a.session || sub || x.agent == "wisp" || Some(x.id.0.as_str()) == parent {
                 continue;
             }
             if (!a.archived.unwrap_or(false) && x.archived) || states.as_ref().is_some_and(|s| !s.iter().any(|st| *st == state(x.state))) {

@@ -10,6 +10,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A blog on the site**, starting with [what git worktrees don't isolate](https://trywisp.dev/blog/what-git-worktrees-dont-isolate.html)
   between coding agents, what `git worktree remove` deletes without asking, what ten worktrees cost, and which prompt wrote a
   line. Each is an experiment with commands to try.
+- **Activity shows every agent that had the task, in order.** Start with Claude Code, go on with Antigravity, and both are
+  there: the model, when each began, how many messages it had and how long it worked. A press goes to where that agent began.
+  It named only the one that has the task now. A task one agent had all along looks as it did.
+- **Settled says how many.** The sidebar's Settled line shows the number of tasks its page lists, on the computer, the phone
+  and in the browser, as `wisp tui` already did.
 - **Every picture you open can be zoomed, and stays sharp.** On a computer: − and + under it, ⌘+ and ⌘− (or just + and −, 0 to
   see all of it), the mouse's wheel, a pinch or a double click; two fingers or a drag move it about. On a phone and in its
   browser: pinch or double tap. Zoom was there with a pinch or a double click only, and ⌘+ made the app's words larger behind
@@ -36,6 +41,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A side discussion can do anything a task of yours can** (ADR-0239). It messages and steers other tasks, its main task
+  included, schedules itself, changes connectors, and has its own goal, Notes and pull requests. It was refused as if it were
+  another agent's helper. It also commits and pushes, and writes files the main task changed itself; Claude's side discussions
+  left those as a proposal on the main task. One still waiting there can be answered as before.
 - **Nothing spins any more.** A task or a step at work has a still, half-full blue dot, and only the line that says what the
   agent does now moves: a light passes over its words. Short waits say what they wait for, and a pressed button on the web page
   keeps its words, dimmed. The same in the app, on the phone, in the browser and in `wisp tui` (ADR-0236).
