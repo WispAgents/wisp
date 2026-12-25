@@ -227,7 +227,12 @@ fn foot(app: &App, row_h: f32, l: &Look) -> El {
         app.on_cloud().map_or("", |g| g.1)
     };
     let who = if who.is_empty() { "Sign in".to_owned() } else { who.to_owned() };
-    let settled = said("go-settled", &icons::SETTLED, "Settled".to_owned());
+    let many = super::lists::settled_count(app);
+    let count = (many > 0).then(|| text(many.to_string()).font(theme::small()).color(l.t.mut_).nowrap());
+    let settled = said("go-settled", &icons::SETTLED, "Settled".to_owned())
+        .label(if many > 0 { format!("Settled, {many}") } else { "Settled".to_owned() })
+        .child(el().grow(1.0))
+        .children(count);
     // a phone is on one of several computers: which, and the way to another
     let on = crate::pocket::is();
     let you =

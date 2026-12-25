@@ -635,6 +635,17 @@ impl Session {
     pub fn ext_of(&self, plugin: &str) -> &Value {
         self.ext.get(plugin).unwrap_or(&Value::Null)
     }
+
+    /// The main task a side discussion is about (`ext["wisp.runtime"].sideOf`, which only the user's own create writes).
+    pub fn side_of(&self) -> Option<&str> {
+        self.ext_of("wisp.runtime").pointer("/sideOf/id").and_then(Value::as_str).filter(|id| !id.is_empty())
+    }
+
+    /// The task a subagent works for. None for a side discussion, though it has a parent: it is the user's own task and
+    /// may do whatever one may (ADR-0239). Ask this, never `parent_id`, to decide what a task is allowed.
+    pub fn lead(&self) -> Option<&SessionId> {
+        self.parent_id.as_ref().filter(|_| self.side_of().is_none())
+    }
 }
 
 /// The list row: runtime's own fields plus what each plugin adds through `runtime.summary@1`, flattened

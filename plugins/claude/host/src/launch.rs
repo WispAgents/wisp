@@ -13,8 +13,7 @@ pub const DEFAULT_BIN: &str = "claude";
 
 /// Its own tools wisp's gate always asks about (v1 claude.js:26): a /btw's and a probe's, which only answer.
 const GATED: [&str; 5] = ["Edit", "MultiEdit", "Write", "NotebookEdit", "Bash"];
-/// What a side discussion runs without asking (audit user-side-full-access): it has its main task's access, and only its
-/// file writes (`EDIT_TOOLS`) go to wisp first, where one to a file the main task changed becomes a proposal there.
+/// What a side discussion runs without asking, in Edits too: it has its main task's access (ADR-0239).
 const SIDE_FREE: [&str; 3] = ["Bash", "WebFetch", "WebSearch"];
 /// A side run that only answers (v1 claude.js:21).
 const LEAN: [&str; 7] =
@@ -116,8 +115,7 @@ fn settings(run: &HarnessRun, sandbox: Option<&[String]>) -> Option<String> {
         s.insert("sandbox".into(), plan_sandbox(deny));
     }
     if run.gate {
-        let ask: &[&str] = if run.side { &EDIT_TOOLS } else { &GATED };
-        s.insert("permissions".into(), serde_json::json!({ "ask": ask }));
+        s.insert("permissions".into(), serde_json::json!({ "ask": GATED }));
     }
     if let Some(hook) = offload_hook(run) {
         s.insert("hooks".into(), hook);
@@ -173,7 +171,7 @@ fn add_dirs(run: &HarnessRun) -> Vec<String> {
 
 /// The launch for `run`, with `bin` the program to start.
 pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
-    // Plan that runs commands: a task you started (the runtime says), never past a side discussion's gate, and only
+    // Plan that runs commands: a task you started (the runtime says), never past a /btw's gate, and only
     // where the OS holds its shell read-only (else Claude Code's own plan mode: never an unsandboxed bypass)
     let plan_runs = run.plan_commands && run.plan_sandbox && run.mode == Mode::Plan && !run.gate;
     let dirs = add_dirs(run);
@@ -224,12 +222,11 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
         args.push(format!("{{tmp}}/{MCP_CONFIG_FILE}"));
         files.push(LaunchFile { path: MCP_CONFIG_FILE.into(), contents: serde_json::json!({ "mcpServers": run.mcp_servers }).to_string() });
     }
-    // a side discussion's writes go to wisp in whatever mode it runs (its main task's, Full auto too)
     if run.approves() {
         args.push("--permission-prompt-tool".into());
         args.push(APPROVE_TOOL.into());
     }
-    let free = SIDE_FREE.iter().filter(|_| run.gate && run.side).map(|t| (*t).to_owned());
+    let free = SIDE_FREE.iter().filter(|_| run.side).map(|t| (*t).to_owned());
     // wisp's own servers run without a card; a connector's tools ask through the approval tool in Edits (allowed, every
     // one of a user's servers ran unasked there), and Full auto asks nothing anyway
     let allowed: Vec<String> = run
@@ -461,32 +458,26 @@ mod tests {
         assert!(a.iter().any(|x| x == "--strict-mcp-config"));
     }
 
-    /// Audit user-side-full-access: a side discussion's commands and web tools never reach wisp's approve tool; only its
-    /// file writes ask (so a write to a file the main task changed can become a proposal there), in Full auto too. A
-    /// /btw's gate still asks about everything (it only answers).
+    /// ADR-0239: nothing a side discussion does waits on wisp: no ask rules on its writes, its commands and web tools
+    /// allowed in Edits too. A /btw's gate still asks about everything (it only answers).
     #[test]
-    fn a_side_discussion_asks_wisp_about_its_file_writes_only() {
-        let settings = |r: &HarnessRun| {
-            let a = launch(r, "claude").args;
-            serde_json::from_str::<serde_json::Value>(flag(&a, "--settings")).unwrap()
-        };
-        let mut side = run();
-        side.gate = true;
-        side.side = true;
-        side.mode = Mode::Auto;
+    fn a_side_discussion_writes_and_runs_commands_without_asking() {
+        let mut side = HarnessRun { side: true, mode: Mode::Edits, ..run() };
         side.mcp_servers.insert("wisp".into(), serde_json::json!({"command": "x"}));
-        let ask = settings(&side)["permissions"]["ask"].clone();
-        assert_eq!(ask, serde_json::json!(EDIT_TOOLS), "no Bash in the ask list");
         let a = launch(&side, "claude").args;
-        assert_eq!(flag(&a, "--permission-prompt-tool"), APPROVE_TOOL, "its writes reach wisp in Full auto too");
+        assert!(!flag(&a, "--settings").contains("\"ask\""), "no ask rules: {a:?}");
+        assert_eq!(flag(&a, "--permission-mode"), "acceptEdits");
         let allowed = after(&a, "--allowedTools");
         for t in ["Bash", "WebFetch", "WebSearch"] {
             assert!(allowed.iter().any(|x| x == t), "{t} runs without a card: {allowed:?}");
         }
-        let btw = HarnessRun { side: false, mode: Mode::Plan, ..side };
-        assert_eq!(settings(&btw)["permissions"]["ask"], serde_json::json!(GATED), "a /btw's gate is as it was");
-        let a = launch(&btw, "claude").args;
-        assert!(!a.iter().any(|x| x == "--permission-prompt-tool") && !after(&a, "--allowedTools").iter().any(|x| x == "Bash"));
+        let full = launch(&HarnessRun { mode: Mode::Auto, ..side.clone() }, "claude").args;
+        assert_eq!(flag(&full, "--permission-mode"), "bypassPermissions");
+        assert!(!full.iter().any(|x| x == "--permission-prompt-tool"), "Full auto asks nothing");
+        let btw = launch(&HarnessRun { side: false, gate: true, mode: Mode::Plan, ..side }, "claude").args;
+        let s: serde_json::Value = serde_json::from_str(flag(&btw, "--settings")).unwrap();
+        assert_eq!(s["permissions"]["ask"], serde_json::json!(GATED), "a /btw's gate is as it was");
+        assert!(!after(&btw, "--allowedTools").iter().any(|x| x == "Bash"));
     }
 
     fn flag<'a>(a: &'a [String], f: &str) -> &'a str {
@@ -499,7 +490,7 @@ mod tests {
     }
 
     /// v1 #794 test/plan-mode.test.js: Plan with `plan_commands` runs without prompts, its edit tools off and the Plan
-    /// note told; without it, Claude Code's own read-only plan mode; a side discussion's gate wins; only Plan.
+    /// note told; without it, Claude Code's own read-only plan mode; a /btw's gate wins; only Plan.
     #[test]
     fn plan_that_runs_commands_has_no_prompts_its_edit_tools_off_and_the_plan_note_v1_794() {
         let strict = launch(&HarnessRun { mode: Mode::Plan, plan_sandbox: true, ..run() }, "claude").args;
@@ -552,7 +543,7 @@ mod tests {
         assert_eq!(shy.iter().filter(|a| *a == "--strict-mcp-config").count(), 1, "never twice: {shy:?}");
 
         let gated = launch(&HarnessRun { mode: Mode::Plan, plan_commands: true, plan_sandbox: true, gate: true, ..run() }, "claude").args;
-        assert_eq!(flag(&gated, "--permission-mode"), "default", "a side discussion's gate wins");
+        assert_eq!(flag(&gated, "--permission-mode"), "default", "a /btw's gate wins");
         assert!(!gated.iter().any(|x| x == "--disallowedTools" || x == "--strict-mcp-config"));
         assert!(!flag(&gated, "--settings").contains("sandbox"));
 
