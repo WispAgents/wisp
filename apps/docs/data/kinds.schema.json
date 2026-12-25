@@ -1510,6 +1510,14 @@
           "description": "Tool caches: show the caches your tools make again in Free up space, and free the ones you pick",
           "type": "boolean"
         },
+        "call.model": {
+          "description": "The model of the agent on a call; empty: a fast one of the task's harness. Its helpers keep the task's model",
+          "type": "string"
+        },
+        "call.on": {
+          "description": "Calls: talk with an agent from the prompt box, by voice. The voice runs on this computer and downloads the first time (~350 MB)",
+          "type": "boolean"
+        },
         "channels.acceptChannels": {
           "description": "Accept tasks from channels: messages routed here through wisp Cloud (“on this computer …”) may start tasks. Switch it on at this computer.",
           "type": "boolean"

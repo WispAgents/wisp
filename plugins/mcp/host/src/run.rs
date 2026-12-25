@@ -214,6 +214,7 @@ async fn merge_flags(ctx: &Ctx, call: &Call, session: &str, info: &mut wisp_mcp_
         info.read_only |= more.read_only;
         info.spells |= more.spells;
         info.watch |= more.watch;
+        info.only.extend(more.only);
     }
 }
 

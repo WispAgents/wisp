@@ -7,11 +7,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Call an agent.** Beside Dictate, *Call* opens a live voice call about the task you're on. The agent on it only talks, so
+  it's free to answer the moment you speak: the work goes to helpers, and it tells you when one finishes or needs you. Talk
+  over it and it stops; the work doesn't. It says a sentence or two aloud and leaves the rest on your screen. The call fills
+  the page or folds to a line over the box. Your voice and its own are worked out on the computer wisp runs on, by no outside
+  service; the words go to your agent as any message does. Off by default: Settings, *Calls* (the first call downloads about 350 MB). In the app,
+  on phones and in the browser; not in `wisp tui` yet (ADR-0242).
 - **An empty New task says what else you can do.** With no task on the page, three tips lead to where it's done: set up your
   agents (it says which are ready), change wisp itself, and connect your computers. Hide puts them away for good, and the one
   about computers goes once you have one. The same in the app, on phones and in the browser; `wisp tui` lists the keys to begin
   with before your first task. Settings, Computers also says how to connect one from anywhere, through wisp Grid.
-- **What an agent serves opens wherever you are** (ADR-0243). A dev server an agent starts on your computer, your cloud box or
+- **What an agent serves opens wherever you are** (ADR-0244). A dev server an agent starts on your computer, your cloud box or
   a sandbox said `localhost`, which on your phone or in a browser is the device in your hand. Now Preview, the page in an
   answer, Watch, Activity's servers and `localhost` links all open through your wisp Grid (or SSH), live reload included. In
   the browser, Preview is in the side panel, with Point. On an iPhone the page shows in the app without Point; on Android it

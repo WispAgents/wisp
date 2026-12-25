@@ -76,7 +76,7 @@ pub struct Preview {
     /// where it loads from here, without a path, and a link that opens it once
     base: String,
     first: String,
-    /// it's shown as itself, with no stage around it: nothing on it can be pointed at (ADR-0243)
+    /// it's shown as itself, with no stage around it: nothing on it can be pointed at (ADR-0244)
     pub alone: bool,
     /// what a page shown as itself was last told to be
     shown: Option<(u64, String, u64)>,

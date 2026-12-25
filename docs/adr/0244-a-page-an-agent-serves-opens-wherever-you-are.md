@@ -1,4 +1,4 @@
-# ADR-0243: A page an agent serves opens wherever you are, and a computer shows its pages by default
+# ADR-0244: A page an agent serves opens wherever you are, and a computer shows its pages by default
 
 - Status: accepted
 - Date: 2026-12-25

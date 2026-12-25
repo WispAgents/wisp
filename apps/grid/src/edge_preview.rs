@@ -158,7 +158,7 @@ impl Grid {
         }
         // a page elsewhere can't post to it with the cookie
         let origin = header_str(h, "origin");
-        // nor open its websocket: that's a GET, and the cookie goes with it (ADR-0243)
+        // nor open its websocket: that's a GET, and the cookie goes with it (ADR-0244)
         let safe = matches!(*req.method(), http::Method::GET | http::Method::HEAD) && header_str(h, "upgrade").is_empty();
         if !safe && !origin.is_empty() && origin != self.preview_origin(label, port) {
             return Err(bad("forbidden origin", 403));

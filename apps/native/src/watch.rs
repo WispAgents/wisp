@@ -123,7 +123,7 @@ impl App {
         false
     }
 
-    /// An app that isn't on this computer: by its way from here, as itself (ADR-0243).
+    /// An app that isn't on this computer: by its way from here, as itself (ADR-0244).
     fn find_watched(&mut self, id: &str, rev: i64, url: &str) {
         let Some((port, path)) = crate::door::own_page(url) else { return };
         let of = id.to_owned();

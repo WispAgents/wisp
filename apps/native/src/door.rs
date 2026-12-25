@@ -1,4 +1,4 @@
-//! Where a page that a task's computer serves for itself (`http://localhost:5173/`) opens from here (ADR-0243). On that
+//! Where a page that a task's computer serves for itself (`http://localhost:5173/`) opens from here (ADR-0244). On that
 //! computer it's as it is. Another computer's comes through a port of the one the app is on, and from a phone or a
 //! browser that port, too, is somewhere else: through the tunnel over SSH, at the grid's own address through a grid.
 

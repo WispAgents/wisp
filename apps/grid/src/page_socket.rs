@@ -1,4 +1,4 @@
-//! A page's websocket through a computer's tunnel (ADR-0243). HTTP/2 has no `Upgrade`, so it goes as one request whose
+//! A page's websocket through a computer's tunnel (ADR-0244). HTTP/2 has no `Upgrade`, so it goes as one request whose
 //! body is what the browser says and whose answer is what the page's server says: `x-wisp-upgrade` names what was asked
 //! for, and the answer carries it back once that server agreed. A wisp from before this answers without it.
 use std::pin::Pin;

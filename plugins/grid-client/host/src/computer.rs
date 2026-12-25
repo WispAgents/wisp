@@ -5,7 +5,7 @@
 //! already checked it's you asking. Nothing listens on this computer.
 //!
 //! - A stream with `x-wisp-preview: <port>` is a page on this computer, passed to that port unless
-//!   "Show local pages from your other devices" (`grid-client.previews`, on by default, ADR-0243) was turned off: 403
+//!   "Show local pages from your other devices" (`grid-client.previews`, on by default, ADR-0244) was turned off: 403
 //!   with why then. Never wisp's own port.
 //! - It redials after a drop (Wi-Fi, sleep, a grid restart) after 1, 2, 5, 15, then every 30 s, and gives
 //!   up only when the grid says this device or computer is gone (401/404). A computer removed on the Grid's Home

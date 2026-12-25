@@ -406,7 +406,7 @@ async fn a_computer_and_a_box_through_the_grid() {
     assert_eq!(code, 0, "{out}{err}");
     assert!(at.elapsed() < Duration::from_secs(10), "{:?}", at.elapsed());
 
-    // a_page_passes_unless_local_pages_were_turned_off (on by default, ADR-0243)
+    // a_page_passes_unless_local_pages_were_turned_off (on by default, ADR-0244)
     let token = device_token(&g, "ada").await;
     let p = page_on().await;
     let host = format!("p{p}--studio--ada.wisp.localhost");

@@ -61,7 +61,7 @@ pub fn local_headers(from: &[(String, String)], port: u16, mark: &str) -> Vec<(S
     out
 }
 
-/// A page's request as a browser on this computer would make it (ADR-0243): hop-by-hop headers and wisp's own dropped,
+/// A page's request as a browser on this computer would make it (ADR-0244): hop-by-hop headers and wisp's own dropped,
 /// Host the page's own, and an Origin or Referer of `own` (the page's address on the grid) said as the page's here. Any
 /// other Origin goes on as it came, so a server that checks who's asking still does.
 pub fn page_headers(from: &[(String, String)], port: u16, own: &str) -> Vec<(String, String)> {

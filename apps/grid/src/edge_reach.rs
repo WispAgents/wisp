@@ -162,7 +162,7 @@ impl Grid {
         }
         let mut req = req;
         bearer_has_no_origin(cred, &mut req);
-        // a page's websocket (its live reload, ADR-0243)
+        // a page's websocket (its live reload, ADR-0244)
         let down = (preview.is_some() && !header_str(req.headers(), "upgrade").is_empty()).then(|| hyper::upgrade::on(&mut req));
         let (mut head, body) = req.into_parts();
         let path = head.uri.path_and_query().map_or("/", |p| p.as_str()).to_owned();

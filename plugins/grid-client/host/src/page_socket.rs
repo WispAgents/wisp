@@ -1,4 +1,4 @@
-//! A page's websocket through the tunnel (ADR-0243), this computer's side: a request marked `x-wisp-upgrade` opens the
+//! A page's websocket through the tunnel (ADR-0244), this computer's side: a request marked `x-wisp-upgrade` opens the
 //! page's own server with a real `Upgrade`; its body is what the browser says, its answer what the server says.
 use std::pin::Pin;
 use std::task::{Context, Poll};

@@ -22,11 +22,12 @@ What the phone apps did when they were a web page in Capacitor, line by line, an
 | Share into wisp from another app | never had it | build |
 | Photos, the camera, files | photos and files tried (sim); taking a picture needs a real phone | build |
 | Dictation | tried (sim) with a recording in place of the microphone | build |
+| A call with an agent (ADR-0242) | build; no call made on a phone yet | build; no call made on a phone yet |
 | What you were writing survives the app being closed | tried (sim) | build |
 | An update keeps computers, tokens and keys | tried (sim) over the app built from main: account, computers, the SSH computer, server keys and the phone's own key all kept | build, and `ComputersTest` reads the old app's records |
 | Back: Android's gesture, a swipe from the left edge on an iPhone | tried (sim): it shuts what's open, then goes back a page | build |
 | Menus | a sheet from the bottom with 48-point rows; tried (sim) | build |
 
-In a browser: links and Back and Forward, copy, cut and paste, dictation, files, sign-in through a grid, and today's page
+In a browser: links and Back and Forward, copy, cut and paste, dictation, a call, files, sign-in through a grid, and today's page
 for a browser without WebGPU, tried in Chrome. Safari's engine on a Mac draws the app too (first screen in 0.44 s). Safari
 in Apple's simulator has no graphics card for WebGPU and gets today's page; Safari on a real iPhone and Firefox are untried.
