@@ -18,7 +18,7 @@ use wisp_runtime_api::events::{SessionChanged, TurnEnded, TurnStarted};
 use wisp_runtime_api::model::{SessionState, TurnStatus};
 use wisp_voice_api::VoiceServiceV1;
 
-use calls::{Calls, In};
+use calls::{Calls, In, TurnEnd};
 
 /// The largest piece of sound a POST may carry: 2 s, as a dictation's.
 const MAX_AUDIO: usize = 64_000;
@@ -33,7 +33,10 @@ pub struct CallPlugin;
 async fn model(ctx: &Ctx, harness: &str) -> Option<String> {
     let mut picked = ctx.setting(MODEL).and_then(|v| v.as_str().map(str::trim).map(str::to_owned)).filter(|m| !m.is_empty());
     if let Some(m) = &picked {
-        let all = ctx.run::<rt::Agents>(&ctx.root_call(), rt::AgentsArgs::default()).await.unwrap_or_default();
+        let all = ctx.run::<rt::Agents>(&ctx.root_call(), rt::AgentsArgs::default()).await.unwrap_or_else(|e| {
+            tracing::warn!("call: which harness has {m} isn't known: {}", e.message);
+            Vec::new()
+        });
         let has: Vec<_> = all.iter().filter(|a| a.models.iter().any(|x| x.id == *m)).map(|a| a.id.as_str()).collect();
         if !suits(&has, harness) {
             picked = None;
@@ -159,9 +162,13 @@ fn routes(s: &mut Setup, calls: &Arc<Calls>) {
     });
 }
 
-/// Why a turn failed, when it did.
-fn failed(e: &TurnEnded) -> Option<String> {
-    (e.status == TurnStatus::Error).then(|| e.error_text.clone().unwrap_or_else(|| "it stopped with an error".to_owned()))
+/// How a turn ended.
+fn end(e: &TurnEnded) -> TurnEnd {
+    match e.status {
+        TurnStatus::Error => TurnEnd::Failed(e.error_text.clone().unwrap_or_else(|| "it stopped with an error".to_owned())),
+        TurnStatus::Stopped => TurnEnd::Stopped,
+        _ => TurnEnd::Done,
+    }
 }
 
 impl Plugin for CallPlugin {
@@ -201,7 +208,7 @@ impl Plugin for CallPlugin {
         s.on::<TurnEnded, _, _>(move |_ctx, e| {
             // a turn cut short by the next message to the same agent isn't a result
             if !e.interrupted {
-                c.tell(&e.session_id.0, || In::Ended { session: e.session_id.0.clone(), turn: e.turn_id.0.clone(), failed: failed(&e) });
+                c.tell(&e.session_id.0, || In::Ended { session: e.session_id.0.clone(), turn: e.turn_id.0.clone(), end: end(&e) });
             }
             async {}
         });
@@ -246,5 +253,7 @@ mod tests {
         assert_eq!(v["contributes"]["settings"][0]["key"], ENABLED);
         assert_eq!(v["contributes"]["settings"][0]["default"], false);
         assert_eq!(v["contributes"]["settings"][1]["key"], MODEL);
+        let may: Vec<_> = v["permissions"].as_array().into_iter().flatten().filter_map(|p| p.as_str()).collect();
+        assert!(may.contains(&"runtime:agents"), "or which harness has the picked model is never known");
     }
 }

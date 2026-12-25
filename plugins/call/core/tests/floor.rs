@@ -258,3 +258,15 @@ fn any_call_keeps_its_manners() {
         assert_eq!(told, news, "seed {seed}: a helper's message was lost");
     }
 }
+
+/// A helper's result that came while they had begun to speak is in nobody's ears: the agent hears so.
+#[test]
+fn an_answer_kept_back_for_their_words_is_known_to_be_unheard() {
+    let mut f = Floor::default();
+    f.on(0, E::News("It's done.".into()));
+    let turn = f.turn();
+    f.on(10, E::Voice(true));
+    assert_eq!(f.on(20, say(turn, "The tests pass.")), [], "kept back");
+    let acts = asked(&mut f, "What about the cart");
+    assert!(acts.contains(&send(f.turn(), "What about the cart", Some(""))), "{acts:?}");
+}

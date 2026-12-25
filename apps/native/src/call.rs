@@ -355,6 +355,8 @@ impl App {
                     c.said.clear();
                 }
             }
+            // said again on a new line, as the one before broke in the middle of it: already on screen
+            Down::Say { n, .. } if c.said.iter().any(|x| x.0 == n) => {}
             Down::Say { n, text } => {
                 // news of a helper comes to nobody's words: it takes the place of what was said and heard
                 if c.said.last().is_some_and(|x| x.0 <= c.heard) && c.state != State::Speaking {

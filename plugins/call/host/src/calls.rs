@@ -26,6 +26,15 @@ const TROUBLE: &str = "Sorry, I ran into a problem. The details are on your scre
 /// The most of a helper's report the agent on the call reads: the rest is in the helper's own thread.
 const REPORT: usize = 2_000;
 
+/// How a turn of the call's agent or of a helper ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TurnEnd {
+    Done,
+    /// somebody pressed Stop
+    Stopped,
+    Failed(String),
+}
+
 /// What reaches a call from outside.
 pub enum In {
     /// the agent's words as it writes them
@@ -38,7 +47,7 @@ pub enum In {
     Ended {
         session: String,
         turn: String,
-        failed: Option<String>,
+        end: TurnEnd,
     },
     Started {
         session: String,
@@ -214,7 +223,7 @@ struct Line {
     to_say: VecDeque<(u32, String)>,
     saying: Option<(u32, mpsc::Receiver<Vec<u8>>)>,
     /// the sentences the floor thinks are being played, by number
-    unplayed: VecDeque<u32>,
+    unplayed: VecDeque<(u32, String)>,
     helpers: Vec<Helping>,
     /// jobs not handed off yet, each with the floor's turn it came in
     waiting: Vec<(u64, HandOff)>,
@@ -299,7 +308,7 @@ async fn to_agent(
             ..rt::FollowUpArgs::default()
         };
         if let Err(e) = ctx.run::<rt::FollowUp>(&by(&user), args).await {
-            let _ = me.send(In::Ended { session: id.clone(), turn, failed: Some(e.message) });
+            let _ = me.send(In::Ended { session: id.clone(), turn, end: TurnEnd::Failed(e.message) });
         }
     }
 }
@@ -518,15 +527,17 @@ impl Line {
             }
             In::Started { session, turn } if session == self.set.id => self.live = turn,
             In::Started { session, .. } => self.helper_state(&session, HelperState::Working),
-            In::Ended { session, turn, failed } if session == self.set.id => self.answered(&turn, failed.as_deref()),
-            In::Ended { session, turn, failed } => {
-                let state = if failed.is_some() { HelperState::Failed } else { HelperState::Done };
+            In::Ended { session, turn, end } if session == self.set.id => {
+                self.answered(&turn, if let TurnEnd::Failed(why) = &end { Some(why) } else { None });
+            }
+            In::Ended { session, turn, end } => {
+                let state = if matches!(end, TurnEnd::Failed(_)) { HelperState::Failed } else { HelperState::Done };
                 if let Some(h) = self.helpers.iter_mut().find(|h| h.id == session) {
                     h.ask = None;
                 }
                 self.helper_state(&session, state);
                 if let Some(h) = self.helpers.iter().find(|h| h.id == session) {
-                    self.ctx.spawn(report(self.ctx.clone(), session, turn, h.name.clone(), failed, self.me.clone()));
+                    self.ctx.spawn(report(self.ctx.clone(), session, turn, h.name.clone(), end, self.me.clone()));
                 }
             }
             In::Whole { turn, text } => {
@@ -572,8 +583,10 @@ impl Line {
             }
             In::Played(n) => {
                 // the voice's sentences end in order; one forgotten by a hush meanwhile isn't the floor's any more
-                if self.unplayed.front() == Some(&n) {
+                if self.unplayed.front().is_some_and(|u| u.0 == n) {
                     self.unplayed.pop_front();
+                    // played by the stream before this one, and about to be said again
+                    self.to_say.retain(|s| s.0 != n);
                     self.on(Event::Played);
                 }
             }
@@ -581,12 +594,13 @@ impl Line {
             In::Attach(out) => {
                 self.attach(out);
                 self.state = None;
-                // what the last stream was given and never said it played is gone with it
-                self.hush();
-                while self.unplayed.pop_front().is_some() {
-                    self.on(Event::Played);
-                }
                 self.down(&Down::Ready { rate: SPOKEN_RATE });
+                // what the last stream never said it played wasn't heard: said again, from the sentence it was in
+                self.saying = None;
+                self.to_say.clone_from(&self.unplayed);
+                if self.floor.paused() {
+                    self.down(&Down::Pause);
+                }
                 self.helpers_changed();
             }
             In::End(_) => {}
@@ -600,7 +614,7 @@ impl Line {
                 Act::Forget => self.voice.next(&self.set.id),
                 Act::Speak(text) => {
                     self.n += 1;
-                    self.unplayed.push_back(self.n);
+                    self.unplayed.push_back((self.n, text.clone()));
                     self.to_say.push_back((self.n, text));
                 }
                 Act::Pause => self.down(&Down::Pause),
@@ -858,13 +872,33 @@ fn question(ask: &serde_json::Value) -> Option<Question> {
     })
 }
 
+/// What the call's agent is told of a helper's turn that is over.
+fn outcome(end: &TurnEnd, said: &str) -> String {
+    let said = clip(said, REPORT);
+    match end {
+        TurnEnd::Failed(why) => format!("It failed: {}", clip(why, REPORT)),
+        TurnEnd::Stopped if said.is_empty() => "It was stopped before it finished.".to_owned(),
+        TurnEnd::Stopped => format!("It was stopped before it finished. Until then it said: {said}"),
+        TurnEnd::Done if said.is_empty() => "It's done, and said nothing.".to_owned(),
+        TurnEnd::Done => format!("It's done. {said}"),
+    }
+}
+
 /// A helper's turn is over: what it said, for the call's agent.
-async fn report(ctx: Ctx, id: String, turn: String, name: String, failed: Option<String>, me: mpsc::UnboundedSender<In>) {
-    let text = if let Some(why) = failed {
-        format!("It failed: {}", clip(&why, REPORT))
-    } else {
-        let said = clip(&text_of(&ctx, &id, &turn).await, REPORT);
-        if said.is_empty() { "It's done, and said nothing.".to_owned() } else { format!("It's done. {said}") }
-    };
-    let _ = me.send(In::Report { name, text });
+async fn report(ctx: Ctx, id: String, turn: String, name: String, end: TurnEnd, me: mpsc::UnboundedSender<In>) {
+    let said = if matches!(end, TurnEnd::Failed(_)) { String::new() } else { text_of(&ctx, &id, &turn).await };
+    let _ = me.send(In::Report { name, text: outcome(&end, &said) });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stopped_helper_isnt_told_as_done() {
+        assert_eq!(outcome(&TurnEnd::Done, "Tests pass."), "It's done. Tests pass.");
+        assert_eq!(outcome(&TurnEnd::Stopped, ""), "It was stopped before it finished.");
+        assert!(!outcome(&TurnEnd::Stopped, "Editing").contains("done"));
+        assert_eq!(outcome(&TurnEnd::Failed("no".into()), ""), "It failed: no");
+    }
 }

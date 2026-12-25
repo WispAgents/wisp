@@ -121,6 +121,12 @@ impl Floor {
         self.busy = true;
     }
 
+    /// The voice is held where it is.
+    #[must_use]
+    pub fn paused(&self) -> bool {
+        self.paused
+    }
+
     /// The answer the call is at: one the user talked over is no longer it.
     #[must_use]
     pub fn turn(&self) -> u64 {
@@ -238,10 +244,11 @@ impl Floor {
     fn take(&mut self, out: &mut Vec<Act>) {
         // held with nothing left to play: its last sentence ended as they began. Still held, the next answer would never
         // be heard
+        if !self.playing.is_empty() || !self.held.is_empty() {
+            // a sentence kept back while they spoke wasn't heard either: the agent is told how far they were
+            self.cut = Some(std::mem::take(&mut self.heard));
+        }
         if !self.playing.is_empty() || self.paused {
-            if !self.playing.is_empty() {
-                self.cut = Some(std::mem::take(&mut self.heard));
-            }
             self.playing.clear();
             self.paused = false;
             out.push(Act::Hush);

@@ -116,11 +116,14 @@ impl Drop for Waiting {
 impl State {
     /// With no call on and none coming, the voice's memory (~400 MB) goes; the ear stops with its own idle clock.
     async fn let_go(&self) {
-        let on = lock(&self.calling).as_ref().map_or(0, |e| e.calls());
-        if on > 0 || self.waiting.load(SeqCst) > 0 {
-            return;
+        {
+            // looked at and let go in one: a call that opens in between would be left without its ear
+            let mut calling = lock(&self.calling);
+            if calling.as_ref().is_some_and(|e| e.calls() > 0) || self.waiting.load(SeqCst) > 0 {
+                return;
+            }
+            *calling = None;
         }
-        *lock(&self.calling) = None;
         let v = self.voice.lock().await.take();
         if let Some(v) = v {
             v.stop().await;
@@ -151,11 +154,23 @@ impl VoiceService for Calls {
         lock(&behind).insert(id.clone(), 0);
         Box::pin(async move {
             let st = state(&slot)?;
+            let _here = Waiting::new(&st);
             let (quiet, _rx) = mpsc::channel(1);
             let e = st.engine(&quiet).await?;
-            *lock(&st.calling) = Some(e.clone());
             let (tx, mut from) = mpsc::channel(256);
-            e.call(&id, tx);
+            {
+                let mut calling = lock(&st.calling);
+                e.call(&id, tx);
+                *calling = Some(e);
+            }
+            // another call that ended since `prepare` may have taken the voice with it
+            let me = st.clone();
+            st.ctx.spawn(async move {
+                if let Err(e) = me.voice().await {
+                    tracing::warn!("voice: {}", e.message);
+                }
+                me.let_go().await;
+            });
             let (out, rx) = mpsc::channel(256);
             st.ctx.spawn(async move {
                 while let Some(ev) = from.recv().await {

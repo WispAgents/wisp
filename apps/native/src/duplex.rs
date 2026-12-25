@@ -137,16 +137,19 @@ fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
 #[cfg(not(any(target_os = "macos", target_os = "windows", phone)))]
 fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
     use std::io::Write;
-    use std::process::{Command, Stdio};
+    use std::process::{Child, Command, Stdio};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
     use std::time::{Duration, Instant};
 
     /// Dropped, the voice stops: opened again (headphones pulled out), two would play the same line, half each.
-    struct Stop(Arc<AtomicBool>);
+    struct Stop(Arc<AtomicBool>, Child);
     impl Drop for Stop {
         fn drop(&mut self) {
             self.0.store(false, Relaxed);
+            // ended from here: a program that no longer reads would keep the thread at its write for good
+            let _ = self.1.kill();
+            let _ = self.1.wait();
         }
     }
     let ways: [(&str, &[&str]); 3] = [
@@ -175,7 +178,7 @@ fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
                 return Err(e);
             }
         };
-        let on = Stop(Arc::new(AtomicBool::new(true)));
+        let on = Stop(Arc::new(AtomicBool::new(true)), c);
         let goes = on.0.clone();
         std::thread::spawn(move || {
             // paced here, two pieces ahead: a pipe takes half a second of sound, and a voice that's told to stop would go on
@@ -192,9 +195,6 @@ fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
                 at += Duration::from_millis(10);
                 std::thread::sleep(at.saturating_duration_since(Instant::now()));
             }
-            drop(into);
-            let _ = c.kill();
-            let _ = c.wait();
         });
         return Ok(Box::new((hears, on)));
     }

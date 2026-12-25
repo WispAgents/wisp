@@ -248,6 +248,11 @@ fn device(to: Sender<Vec<i16>>) -> Result<Box<dyn std::any::Any>, String> {
             continue;
         };
         let Some(mut from) = c.stdout.take() else { continue };
+        // one that is there and can't record (no sound server of its kind) ends at once: the next may
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        if c.try_wait().is_ok_and(|x| x.is_some()) {
+            continue;
+        }
         std::thread::spawn(move || {
             let mut b = [0_u8; 1_600];
             while from.read_exact(&mut b).is_ok() {
