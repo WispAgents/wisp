@@ -126,7 +126,7 @@ fn job(app: &App, h: &Helper, l: &Look) -> El {
         HelperState::Working => super::at_work(12.0, l),
         HelperState::Needs => super::mark(l.t.ask),
         HelperState::Done => ic(&icons::CHECK, 14.0, l.t.fin),
-        HelperState::Stopped => ic(&icons::X, 14.0, l.t.mut_),
+        HelperState::Stopped => ic(&icons::STOP, 14.0, l.t.mut_),
         HelperState::Failed => ic(&icons::X, 14.0, l.t.bad),
     };
     let (says, id) = (
