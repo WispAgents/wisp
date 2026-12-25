@@ -129,7 +129,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         let at = s.room.map_or([0.0; 4], |x| x.at);
         s.shell_room(Room { at, cell: (one, LINE) });
     });
-    let Some(term) = app.shell.as_ref().filter(|t| t.task == id) else {
+    let Some(term) = app.shell.as_ref().filter(|t| t.task == id && (t.kind == Kind::Cli || t.nth == app.panel.nth)) else {
         // settled: it stays closed until you want it
         if app.task(id).is_some_and(|t| crate::term::in_terminal(t) && wisp_view::model::s(t, "state") == "done") {
             let id = id.to_owned();

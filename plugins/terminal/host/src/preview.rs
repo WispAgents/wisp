@@ -38,6 +38,10 @@ impl Previews {
         self.map.lock().unwrap_or_else(PoisonError::into_inner).contains_key(id)
     }
 
+    pub fn ids(&self) -> Vec<String> {
+        self.map.lock().unwrap_or_else(PoisonError::into_inner).keys().cloned().collect()
+    }
+
     pub fn forget(&self, id: &str) {
         self.map.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
     }
@@ -51,6 +55,10 @@ impl Previews {
 /// # Errors
 /// The row couldn't be written (the task gone): the caller says so, never that it worked.
 pub async fn mark(ctx: &Ctx, previews: &Previews, id: &str, running: bool, port: Option<u16>) -> Result<()> {
+    // another preview of the task (ADR-0241) is its window's: the row and the agent know the first one
+    if wisp_terminal_core::more::task(id) != id {
+        return Ok(());
+    }
     let port = port.unwrap_or_else(|| wisp_terminal_core::run::port_for(id));
     let preview = previews.get(id);
     let mut value = json!({ "run": { "running": running, "port": port } });
@@ -149,6 +157,13 @@ const OFF: &str = "Design mode is off on this computer (Settings → General →
 pub async fn attach(ctx: &Ctx, r: &Arc<Registry>, a: &api::PreviewAttachArgs) -> Result<api::PreviewAttached> {
     if a.port > 0 && !on(ctx, r) {
         return Err(WireError::unavailable("Design mode is off on this computer (Settings → General → Design mode)."));
+    }
+    // another preview of the task asked for again (its window came back): the page it has goes on
+    if a.port > 0 && wisp_terminal_core::more::task(&a.id) != a.id && r.previews.get(&a.id).attached == Some(a.port) {
+        let proxy = r.proxies.port(&a.id);
+        if proxy.is_some() {
+            return Ok(api::PreviewAttached { proxy });
+        }
     }
     let proxy = point(r, &a.id, (a.port > 0).then_some(a.port)).await;
     if a.port > 0 && proxy.is_none() {

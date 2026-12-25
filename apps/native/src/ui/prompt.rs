@@ -461,6 +461,13 @@ fn inside(app: &App, field: Option<El>, bar: El, l: &Look) -> El {
         .children(app.pieces.iter().filter(|p| p.silent()).map(super::piece::hidden))
 }
 
+/// A box with nothing to pick: what's sent from it runs as the task beside it does.
+pub fn plain(app: &App, words: El, empty: bool, l: &Look) -> El {
+    let send = send_button(app, false, empty, l).key("side-ask").on_press(|s: &mut App| s.send_side());
+    let bar = row().key("side-ask-bar").w_full().h(32.0).center_y().child(el().grow(1.0)).child(send);
+    shell(app, "side-ask-box", l).child(row().w_full().px(8.0).child(super::tall("side-ask-in", 160.0, words).w_full())).child(bar)
+}
+
 /// The box of a task beside another: the same one, narrower. What's picked in it is for that task.
 pub fn small(app: &App, id: &str, l: &Look) -> El {
     let Some(d) = app.drafts.get(id) else { return el() };

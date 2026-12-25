@@ -154,7 +154,12 @@ pub fn helper_rows(app: &App, id: &str, l: &Look) -> Vec<El> {
     kids(app, id).into_iter().map(|(k, t)| task_row(k, t, l)).collect()
 }
 
-/// The task that handed this one its work, while it's still there.
+/// The task's side discussions, a line each, for the Activity panel.
+pub fn side_rows(app: &App, id: &str, l: &Look) -> Vec<El> {
+    app.sides_of(id).into_iter().map(|(k, t)| task_row(k, t, l)).collect()
+}
+
+/// The task that handed this one its work, or that it talks about, while it's still there.
 pub fn caller_row(app: &App, t: &Value, l: &Look) -> Option<El> {
     let lead = s(t, "parentId");
     app.task(lead).map(|t| task_row(lead, t, l))
@@ -288,7 +293,11 @@ fn turn(t: &Value) -> (usize, std::cmp::Reverse<i64>) {
 
 /// Whoever helps and needs you stands over the prompt box by itself; the rest are in the list.
 pub fn helpers(app: &App, id: &str, l: &Look) -> Option<El> {
-    let list: Vec<El> = kids(app, id).iter().filter(|(_, t)| stands(t) == ASKS).map(|(k, t)| helper_line(k, t, l)).collect();
+    // a side discussion that asks is said here too: nothing else is on screen when the panel is closed
+    let looking = app.panel.tab == Some(crate::panel::Tab::Side);
+    let sides = app.sides_of(id).into_iter().filter(|_| !looking);
+    let list: Vec<El> =
+        kids(app, id).into_iter().chain(sides).filter(|(_, t)| stands(t) == ASKS).map(|(k, t)| helper_line(k, t, l)).collect();
     (!list.is_empty() && app.pop != Some(Pop::Helpers))
         .then(|| col().key("helpers").w_full().max_h(LINE * 3.5).pb(4.0).scroll(rune::ScrollSpec::default()).children(list))
 }
@@ -386,7 +395,7 @@ fn says(t: &Value) -> String {
 
 /// A helper as something to press: its own page, beside this one, or its menu.
 fn way_in(k: &str, t: &Value, l: &Look) -> El {
-    let (go, menu) = (k.to_owned(), k.to_owned());
+    let (go, menu, side) = (k.to_owned(), k.to_owned(), wisp_view::model::is_side(t));
     row()
         .key(format!("helper-{k}"))
         .role("button")
@@ -401,7 +410,7 @@ fn way_in(k: &str, t: &Value, l: &Look) -> El {
         .hover_group()
         .child(el().size(16.0, 16.0).center().shrink_by(0.0).child(its_mark(t, l)))
         .on_secondary_press(move |s: &mut App, at: rune::PointerPress, tx: &mut rune::Tx| s.open_task_menu(&menu, at, tx))
-        .on_press(move |s: &mut App| s.go(Page::Task(go.clone())))
+        .on_press(move |s: &mut App| if side { s.open_beside(&go) } else { s.go(Page::Task(go.clone())) })
 }
 
 fn beside(k: &str, l: &Look) -> Option<El> {

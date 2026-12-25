@@ -102,6 +102,10 @@ async fn a_side_discussion_runs_apart_in_the_main_tasks_folder() {
     api.until(&side, "the side discussion answers", |t| t.last().is_some_and(ended)).await;
     let s = api.cmd("runtime.get", json!({ "id": side })).await;
     assert_eq!(s["ext"]["wisp.runtime"]["sideOf"]["id"], main_id.as_str(), "{s}");
+    let list = api.cmd("runtime.list", json!({})).await;
+    let rows = list.as_array().or_else(|| list["sessions"].as_array()).unwrap_or_else(|| panic!("{list}"));
+    let of = |id: &str| rows.iter().find(|r| r["id"] == id).unwrap_or_else(|| panic!("{list}"))["sideOf"]["id"].clone();
+    assert_eq!((of(&side), of(&main_id)), (json!(main_id), Value::Null), "its row says so too, or it's taken for a helper");
     assert_eq!(s["cwd"], main["cwd"], "it works in the main task's folder");
     let runs = records(&rec.join("claude.jsonl"));
     assert_eq!(runs.len(), 2, "one run for the main task, one for the side discussion");

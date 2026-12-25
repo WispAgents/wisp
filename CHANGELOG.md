@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Side discussions have a place of their own, and the panel takes more tabs** (ADR-0241). The Side tab shows one of a
+  task's side discussions, and the line over it picks another or starts one; it's there as long as the task has one, on a
+  phone too. Activity has a *Side discussions* part. They were counted as helpers, over the reply box, in Activity and on
+  Home, and Stop said it would stop them. A **+** after the tabs adds a side discussion, a second shell or a second preview,
+  each preview on its own page or server; the × closes what you added. `/side` alone opens the box for a new one, and your
+  words are on screen at once.
+
 ## [1.0.0-alpha.48] - 2026-12-25
 
 ### Added

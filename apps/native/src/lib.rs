@@ -48,6 +48,7 @@ pub mod member;
 pub mod menus;
 pub mod mic;
 pub mod mini;
+pub mod more;
 pub mod native;
 pub mod near;
 pub mod net;

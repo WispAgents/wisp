@@ -398,9 +398,9 @@ impl App {
                 self.on(&id).cmd("runtime.btw", json!({ "id": id, "question": words }), For::Aside(id.clone()));
                 self.clear_box();
             }
-            ("side", false) if !words.is_empty() => {
-                self.on(&id).cmd("runtime.create", json!({ "prompt": words, "parentId": id }), For::Side);
+            ("side", false) => {
                 self.clear_box();
+                if words.is_empty() { self.new_side(tx) } else { self.ask_side(&words) }
             }
             ("login", false) if words.is_empty() => {
                 let p = self.run_of(&id);
@@ -428,7 +428,7 @@ impl App {
                 self.ask_change();
             }
             ("wisp" | "plugin", _) => return false,
-            ("btw" | "side", false) => self.say("Say what you want to ask after it".to_owned()),
+            ("btw", false) => self.say("Say what you want to ask after it".to_owned()),
             _ => return self.recipe_said(name, &words, tx),
         }
         true

@@ -66,6 +66,7 @@ pub mod side;
 mod sides;
 mod spend;
 pub mod stuff;
+mod talks;
 pub mod task;
 pub mod team;
 mod trace;
