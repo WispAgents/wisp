@@ -184,6 +184,10 @@ fn the_pages_own_lists_stay_whatever_a_look_says_and_only_its_title_changes() {
 /// Where the web view of a page in HTML goes: what the window is told each frame, which no test here can see drawn.
 #[test]
 fn an_html_sections_web_view_is_in_its_place_and_never_over_what_opens() {
+    // Linux shows no page inside the window: the section says so instead, and there's no web view to place
+    if !APPS {
+        return;
+    }
     let settle = |rt: &mut Runtime<App>| {
         for _ in 0..60 {
             rt.frame(1.0 / 60.0);
