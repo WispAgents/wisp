@@ -6103,6 +6103,7 @@ name = "wisp-sandbox-aws"
 version = "1.0.0-alpha.49"
 dependencies = [
  "serde_json",
+ "sha2",
  "tokio",
  "tracing",
  "url",
@@ -6117,6 +6118,7 @@ dependencies = [
 name = "wisp-sandbox-aws-core"
 version = "1.0.0-alpha.49"
 dependencies = [
+ "jiff",
  "quick-xml",
  "serde_json",
  "url",

@@ -19,6 +19,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed
   unless you named an image of your own.
+- **AWS sandboxes work with `aws login`.** A profile signed in with `aws login` is found when you add an AWS destination, with
+  the region you signed in to, and an expired sign-in says what to run. Before, wisp offered nothing and asked for keys.
 - **A question an agent asks you reads as it was written.** Its lists, bold and code showed as `**` and backticks, all in bold.
   Now the question itself is bold and what it says about it is drawn like any answer. On a call, in your lists and in
   notifications the marks are gone too.

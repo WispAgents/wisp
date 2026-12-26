@@ -1,32 +1,52 @@
-//! One destination's AWS client: its keys (pasted, or a `~/.aws` profile's, or an SSO role's fetched with the CLI's
-//! cached token), its region, and every request signed and sent through the kernel's `Net` (one HTTP client, plan §3.1).
+//! One destination's AWS client: its keys (pasted, a `~/.aws` profile's, an SSO role's fetched with the CLI's
+//! cached token, or an `aws login`'s from the CLI), its region, and every request signed and sent through the kernel's `Net` (one HTTP client, plan §3.1).
 //! AWS's errors come back as [`Fail::Aws`], so a caller can accept the ones that mean "already so".
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use wisp_kernel::services::{Net, NetRequest};
 use wisp_kernel::{Clock, Result, WireError};
+use wisp_proc::{ExecOpts, Proc, ProcError};
 use wisp_sandbox_api::provider::DestConfig;
 use wisp_sandbox_aws_core::creds::{self, Source};
 use wisp_sandbox_aws_core::{AwsError, Call, Keys, commercial, error_of};
+
+/// The CLI renews a sign-in over the network.
+const CLI: Duration = Duration::from_secs(30);
 
 /// What a call goes out through: the kernel's services, or a test's fakes.
 #[derive(Clone)]
 pub(crate) struct Env {
     pub net: Arc<dyn Net>,
     pub clock: Arc<dyn Clock>,
+    /// for the AWS CLI, which alone renews an `aws login`
+    pub proc: Proc,
     /// where `.aws` is (the user's home)
     pub home: Option<PathBuf>,
     /// how long to wait between looks at a starting task
     pub tick_ms: u64,
 }
 
-/// An SSO role's keys, kept until a minute before they expire (one portal call, not one per request).
+/// Short-lived keys (an SSO role's, an `aws login`'s), kept until a minute before they expire: asked for once, not once
+/// per request.
 #[derive(Default)]
 pub(crate) struct KeyCache(Mutex<HashMap<String, (Keys, i64)>>);
+
+impl KeyCache {
+    fn get(&self, at: &str, now: i64) -> Option<Keys> {
+        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.get(at).filter(|(_, until)| *until > now + 60_000).map(|(k, _)| k.clone())
+    }
+
+    fn put(&self, at: String, keys: &Keys, until: i64) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).insert(at, (keys.clone(), until));
+    }
+}
 
 #[derive(Debug)]
 pub(crate) enum Fail {
@@ -113,10 +133,8 @@ impl Env {
             Source::Sso(sso) => {
                 let at = format!("{}/{}/{}", sso.start_url, sso.account_id, sso.role_name);
                 let now = self.now_ms();
-                if let Some((k, until)) = cache.0.lock().unwrap_or_else(PoisonError::into_inner).get(&at)
-                    && *until > now + 60_000
-                {
-                    return Ok(k.clone());
+                if let Some(k) = cache.get(&at, now) {
+                    return Ok(k);
                 }
                 let mut texts = Vec::new();
                 if let Ok(mut dir) = tokio::fs::read_dir(self.aws_dir()?.join("sso/cache")).await {
@@ -141,10 +159,53 @@ impl Env {
                 let keys =
                     creds::parse_role_credentials(&body).ok_or_else(|| WireError::unavailable("AWS SSO gave no role credentials."))?;
                 let until = body.pointer("/roleCredentials/expiration").and_then(Value::as_i64).unwrap_or(now + 15 * 60_000);
-                cache.0.lock().unwrap_or_else(PoisonError::into_inner).insert(at, (keys.clone(), until));
+                cache.put(at, &keys, until);
+                Ok(keys)
+            }
+            Source::Login(session) => {
+                let now = self.now_ms();
+                if let Some(k) = cache.get(&session, now) {
+                    return Ok(k);
+                }
+                let (keys, until) = self.exported(profile).await?;
+                if let Some(until) = until {
+                    cache.put(session, &keys, until);
+                }
                 Ok(keys)
             }
         }
+    }
+
+    /// An `aws login` profile's keys, from the CLI that signed in: it renews them.
+    async fn exported(&self, profile: &str) -> Result<(Keys, Option<i64>)> {
+        let opts = ExecOpts { timeout: Some(CLI), ..ExecOpts::default() };
+        let r = self.proc.exec("aws", &creds::export_args(profile), opts).await.map_err(|e| match e {
+            ProcError::NotFound(_) => WireError::invalid(format!(
+                "The AWS profile {profile:?} is signed in with `aws login`, which needs the AWS CLI on this computer: install it, or paste an access key."
+            )),
+            e => WireError::unavailable(format!("The AWS CLI can't be run here: {e}")),
+        })?;
+        if r.timed_out {
+            return Err(WireError::unavailable(format!("The AWS CLI didn't answer in {}s.", CLI.as_secs())));
+        }
+        if !r.exit.success() {
+            let said = r.stderr_text();
+            let said = said.trim().trim_start_matches("aws: [ERROR]:").trim();
+            return Err(WireError::invalid(format!(
+                "Your AWS sign-in gave no keys: run `aws login --profile {profile}` and try again. ({said})"
+            )));
+        }
+        creds::parse_exported(&r.stdout_text()).ok_or_else(|| WireError::unavailable("The AWS CLI gave no keys."))
+    }
+
+    /// The region a profile works in: its own, or its `aws login`'s.
+    pub async fn profile_region(&self, config: &creds::Ini, profile: &str, source: &Source) -> Option<String> {
+        if let Some(r) = creds::profile_region(config, profile) {
+            return Some(r);
+        }
+        let Source::Login(session) = source else { return None };
+        let name = format!("{}.json", wisp_cloudsign::hex(&Sha256::digest(session)));
+        creds::login_region(&read(self.aws_dir().ok()?.join("login/cache").join(name)).await)
     }
 
     pub async fn client(&self, dest: &DestConfig, cache: &KeyCache) -> Result<Aws> {
