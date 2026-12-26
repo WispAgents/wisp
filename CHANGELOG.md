@@ -61,6 +61,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A call is always answered.** In a project with hooks or MCP servers of its own that you hadn't approved, a call rang and
+  nobody ever spoke: its agent waited for your OK, and nothing said so. That agent runs none of the project's programs, so it
+  no longer asks. When something else holds it (*Ask near the limit*), it says so aloud, and a helper that waits for your OK
+  shows *Waits for you*.
 - **A command that finished no longer says it's running.** Activity's *Running* kept every command an agent ran until its whole
   turn was over, and Resources never said how long one took. Each now goes when it ends; one sent to the background stays
   until no background work is left. In the app, on phones and in the browser.

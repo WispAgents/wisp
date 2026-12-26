@@ -54,6 +54,11 @@ pub enum In {
         session: String,
         turn: String,
     },
+    /// a turn waits for the user before it starts (their usage limit, a repo's own programs): `kind` as its card has it
+    Held {
+        session: String,
+        kind: String,
+    },
     /// something about a helper's task changed: it may ask the user something now, or be answered
     Changed {
         session: String,
@@ -679,6 +684,19 @@ impl Line {
             }
             In::Started { session, turn } if session == self.set.id => self.live = turn,
             In::Started { session, .. } => self.helper_state(&session, HelperState::Working),
+            // whichever turn it is: words said to a held one wait behind it, and it is the older one that's held again
+            In::Held { session, kind } if session == self.set.id => {
+                tracing::warn!(call = %self.set.id, "call: its agent waits before it starts: {kind}");
+                self.say(vec![prompt::held(&kind).to_owned()]);
+                self.answer_over();
+            }
+            In::Held { session, kind } => {
+                self.helper_state(&session, HelperState::Needs);
+                if let Some(h) = self.helpers.iter().find(|h| h.id == session) {
+                    let news = prompt::helper(&h.name, prompt::helper_held(&kind));
+                    self.on(Event::News(news));
+                }
+            }
             In::Ended { session, turn, end } if session == self.set.id => {
                 self.answered(&turn, if let TurnEnd::Failed(why) = &end { Some(why) } else { None });
             }
