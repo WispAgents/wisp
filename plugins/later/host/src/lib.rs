@@ -504,6 +504,9 @@ fn commands(s: &mut Setup, slot: &Slot) {
     });
     on!(s, slot, c::Done, |st, ctx, call, a| {
         let (keep, gone) = rules::done_split(st.of_task(&a.session_id));
+        if gone.is_empty() {
+            return Ok(c::Empty {});
+        }
         let ids: Vec<String> = gone.into_iter().map(|l| l.id).collect();
         let taken = st.take(&ids);
         st.write(store::Ops { drop_entries: ids, ..store::Ops::default() }).await?;

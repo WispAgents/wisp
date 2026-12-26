@@ -1,0 +1,46 @@
+//! An open question stands over what it says about it, and that over its answers, on a computer and on a phone.
+
+#![allow(clippy::unwrap_used, reason = "a test")]
+
+use rune::{Env, Runtime};
+use serde_json::json;
+use wisp_native::link::{Link, News};
+use wisp_native::state::{App, Page};
+use wisp_native::ui;
+use wisp_protocol::Row;
+
+const SIZES: [(f32, f32); 4] = [(1280.0, 820.0), (390.0, 844.0), (320.0, 640.0), (844.0, 390.0)];
+
+fn asking(size: (f32, f32), question: &str) -> Runtime<App> {
+    let mut rt = Runtime::new(App::with(Link::offline()), ui::view, size, Env::new(true, 2.0));
+    let v = json!({ "id": "t", "agent": "claude", "state": "waiting", "title": "Fix the login", "created_at": 1, "updated_at": 2,
+        "body": { "cwd": "/code/web", "ext": { "wisp.runtime": { "ask": { "id": "a", "question": question, "options": ["Yes", "No"] } } } } });
+    let row = |v| Row { e: "session".to_owned(), id: "t".to_owned(), v };
+    rt.update(move |s, _| {
+        s.hear(vec![News::Snapshot("list".to_owned(), vec![row(v.clone())])]);
+        s.go(Page::Task("t".to_owned()));
+        s.hear(vec![News::Snapshot("session:t".to_owned(), vec![row(v)])]);
+    });
+    for _ in 0..30 {
+        rt.frame(0.02);
+    }
+    rt
+}
+
+fn at(rt: &Runtime<App>, key: &str) -> Option<[f32; 4]> {
+    rt.elements().iter().find(|e| !e.exiting && e.key.as_deref() == Some(key)).map(|e| e.rect)
+}
+
+#[test]
+fn what_a_question_says_is_drawn_under_it() {
+    for size in SIZES {
+        let rt = asking(size, "May I use **AWS**?\n\nWhat this covers:\n\n- **Install** the CLI\n- Run `aws login`");
+        let (ask, q, about) = (at(&rt, "ask").unwrap(), at(&rt, "md-ask-q").unwrap(), at(&rt, "md-ask-about").unwrap());
+        assert!(q[1] + q[3] <= about[1], "{size:?}: {q:?} {about:?}");
+        assert!(about[3] > 60.0, "{size:?}: a paragraph and a list: {about:?}");
+        assert!(about[1] + about[3] < ask[1] + ask[3], "{size:?}: the answers are under it");
+        assert!(about[0] >= 0.0 && about[0] + about[2] <= size.0, "{size:?}: {about:?}");
+        let short = asking(size, "Which branch?");
+        assert!(at(&short, "md-ask-q").is_some() && at(&short, "md-ask-about").is_none(), "{size:?}");
+    }
+}
