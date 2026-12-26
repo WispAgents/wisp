@@ -94,6 +94,8 @@ pub(crate) struct Drive {
     pub seq: u64,
     pub coal: Coalescer,
     pub finished: bool,
+    /// the conversation already written on the task's row (`keep_conversation`)
+    kept: Option<String>,
     /// steps appended but not yet published, and when the last batch went
     pending: Vec<Step>,
     published: Instant,
@@ -208,6 +210,7 @@ impl Runtime {
             seq,
             coal: self.coalescer(),
             finished: false,
+            kept: None,
             pending: Vec::new(),
             published: Instant::now(),
             out: Vec::new(),
@@ -500,6 +503,11 @@ impl Runtime {
             }
             if let Some(id) = d.head.resume_id.clone() {
                 self.resumable(&d.sid, &id);
+                if !d.finished && d.kept.as_ref() != Some(&id) {
+                    d.kept = Some(id.clone());
+                    let (rt, sid, tid) = (self.clone(), d.sid.clone(), d.tid.clone());
+                    self.host.spawn(Box::pin(async move { rt.keep_conversation(&sid, &tid, &id).await }));
+                }
             }
         }
         // one splice per batch of deltas (a read's worth), not one per delta
