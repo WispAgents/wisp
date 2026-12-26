@@ -10,7 +10,7 @@ use crate::rows::{ComputerRow, DeviceRow, UserRow};
 /// How long a device code waits for its approval.
 pub const CODE_TTL_MS: i64 = 10 * 60_000;
 /// How often a device may poll (RFC 8628 `interval`), in seconds.
-pub const INTERVAL_S: i64 = 5;
+pub const INTERVAL_S: i64 = 2;
 /// Codes waiting at once from one address (a person signs in one or two devices), and on the whole grid (ADR-0129).
 pub const LIVE_CODES_PER_IP: i64 = 20;
 pub const LIVE_CODES: i64 = 10_000;
