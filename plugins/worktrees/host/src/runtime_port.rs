@@ -192,6 +192,17 @@ impl Port for RuntimePort {
         })
     }
 
+    fn let_go(&self, path: String) -> BoxFuture<'static, ()> {
+        let ctx = self.ctx.clone();
+        Box::pin(async move {
+            // no runtime: no process of its either
+            let Ok(folders) = ctx.use_service::<wisp_runtime_api::folders::FoldersService>() else { return };
+            if let Err(err) = folders.let_go(&ctx.root_call(), &path).await {
+                tracing::warn!(error = %err.message, path, "worktrees: the kept processes in a folder to remove");
+            }
+        })
+    }
+
     fn extra_in_use(&self, path: String) -> BoxFuture<'static, bool> {
         let ctx = self.ctx.clone();
         Box::pin(async move {

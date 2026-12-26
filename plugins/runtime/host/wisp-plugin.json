@@ -11,6 +11,9 @@
     "runtime.envmask": {
       "version": "1.0.0"
     },
+    "runtime.folders": {
+      "version": "1.0.0"
+    },
     "runtime.harness": {
       "version": "1.0.0"
     },

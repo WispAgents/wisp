@@ -5,7 +5,9 @@
 //! drive ends the process.
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
@@ -49,11 +51,22 @@ impl Parked {
     }
 }
 
+/// A harness process wisp spawned, from its spawn until it is gone: working, parked, or let go and on its way out.
+#[derive(Clone)]
+struct Home {
+    task: String,
+    pid: u32,
+    cwd: PathBuf,
+    ended: watch::Receiver<()>,
+}
+
 #[derive(Default)]
 pub(crate) struct Warm {
     parked: Mutex<HashMap<String, Parked>>,
     /// tasks whose running turn must not be parked: a wake-up was scheduled on them meanwhile
     no_park: Mutex<HashSet<String>>,
+    /// the folder each process works in, for `let_go`
+    homes: Mutex<Vec<Home>>,
 }
 
 impl std::fmt::Debug for Warm {
@@ -120,13 +133,51 @@ impl Warm {
         !self.no_park.lock().unwrap_or_else(PoisonError::into_inner).remove(task)
     }
 
+    /// `task`'s process `pid` was spawned in `cwd`; `ended` closes when it is gone.
+    pub fn spawned(&self, task: &str, pid: u32, cwd: PathBuf, ended: watch::Receiver<()>) {
+        let mut all = self.homes.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|h| h.ended.has_changed().is_ok());
+        all.push(Home { task: task.to_owned(), pid, cwd, ended });
+    }
+
+    /// Lets the processes parked in `path` go, and waits (at most `most`) until no process is left there. One whose turn
+    /// just ended may not be parked yet, and one already let go may still be exiting: both are waited on.
+    pub async fn let_go(&self, path: &str, most: Duration) -> bool {
+        let path = real(Path::new(path)).await;
+        let all = async {
+            loop {
+                let homes = self.homes.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                let mut left = false;
+                for mut h in homes {
+                    if h.ended.has_changed().is_err() || !real(&h.cwd).await.starts_with(&path) {
+                        continue;
+                    }
+                    left = true;
+                    self.drop_if(&h.task, h.pid);
+                    // not parked yet: looked at again
+                    let _ = tokio::time::timeout(Duration::from_millis(50), h.ended.changed()).await;
+                }
+                if !left {
+                    return;
+                }
+            }
+        };
+        tokio::time::timeout(most, all).await.is_ok()
+    }
+
     /// The (task, pid) of each parked process (This computer lists them as idle).
     pub fn pids(&self) -> Vec<(String, u32)> {
         self.map().iter().map(|(k, p)| (k.clone(), p.pid)).collect()
     }
 }
 
+/// `p` as the disk sees it (as given when it can't say).
+async fn real(p: &Path) -> PathBuf {
+    wisp_proc::canonical(p).await.unwrap_or_else(|_| p.to_owned())
+}
+
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -172,5 +223,41 @@ mod tests {
         w.scheduled("t", true);
         assert!(!w.may_park("t"));
         assert!(w.may_park("t"));
+    }
+
+    /// A folder about to be removed: the process parked in it goes, one let go a moment before (its task marked Done) and
+    /// one parked only now are waited on too, and one in another folder stays.
+    #[tokio::test]
+    async fn a_folder_to_remove_waits_for_every_process_in_it() {
+        const MOST: Duration = Duration::from_secs(10);
+        let w = std::sync::Arc::new(Warm::default());
+        let home = |task: &str, p: &Parked, cwd: &str| w.spawned(task, p.pid, cwd.into(), p.ended.clone());
+        let ((a, mut ra, ea), (b, _rb, eb)) = (parked(1), parked(2));
+        let ((c, mut rc, ec), (d, _rd, _ed)) = (parked(3), parked(4));
+        home("a", &a, "/nowhere/tree/sub");
+        home("b", &b, "/nowhere/tree");
+        home("c", &c, "/nowhere/tree");
+        home("d", &d, "/nowhere/tree-2");
+        w.put("a", a, 8);
+        w.put("b", b, 8);
+        w.put("d", d, 8);
+        // b's task was marked Done: out of the map, its process still exiting
+        w.cool("b");
+        let gone = tokio::spawn({
+            let w = w.clone();
+            async move { w.let_go("/nowhere/tree", MOST).await }
+        });
+        assert!(ra.recv().await.is_none(), "a's drive hears it go");
+        drop(ea);
+        // c's turn had just ended: it parks only now
+        w.put("c", c, 8);
+        assert!(rc.recv().await.is_none(), "c's drive hears it go");
+        drop(ec);
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        assert!(!gone.is_finished(), "b is still exiting");
+        drop(eb);
+        assert!(gone.await.unwrap(), "every process left");
+        assert_eq!(w.len(), 1, "d, in another folder, stays");
+        assert!(!w.let_go("/nowhere/tree-2", Duration::from_millis(80)).await, "one that doesn't exit is waited on for so long");
     }
 }
