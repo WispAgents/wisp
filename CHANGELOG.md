@@ -22,6 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Continue with Apple signs you in.** wisp Cloud refused Apple's answer and showed *Nothing here* with a Home button, while the
+  iPhone app kept waiting. It also goes back to the app by itself once you allow the phone, about two seconds after, on iPhone
+  and Android and with every way of signing in. If a sign-in fails or you cancel it, picking another way still connects the phone.
 - **Three settings that never showed in the app.** *How many stay running* (Agents), the project for tasks from a message, and
   where new sandboxes go stayed hidden even with the switch they depend on turned on.
 
@@ -39,6 +42,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **opencode 2 starts in a new sandbox.** A task sent before wisp had looked at the installed agents ran opencode 2 with
+  version 1's flags, which it refuses (`Invalid value for flag --log-level`). wisp asks its version first now.
 - **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
   just stopped. It's waited for now, and if AWS keeps it you're told.
 - **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed

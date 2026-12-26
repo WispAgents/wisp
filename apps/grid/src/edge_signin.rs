@@ -309,6 +309,8 @@ impl Grid {
             add_cookie(&mut r, &clear);
             return r;
         }
+        // a sign-in that fails keeps where it was going: another way in still lets the waiting phone in
+        let ret = self.signin.flows.peek(id, &state, self.clock.now_ms()).map(|f| f.ret).unwrap_or_default();
         let out: Result<Resp> = async {
             let (p, team) = self.find_provider(id)?.ok_or_else(|| bad("That way of signing in isn't set up on this grid.", 404))?;
             let f = self.signin.flows.finish(id, &state, &held, self.clock.now_ms())?;
@@ -383,13 +385,12 @@ impl Grid {
         }
         let mut r = out.unwrap_or_else(|e| {
             tracing::info!("grid: sign-in with {id} failed: {e}");
-            let status = e.status();
             self.sign_in_page(
                 h,
-                "",
+                safe_path(&ret, ""),
                 &e.to_string(),
                 linking.load(std::sync::atomic::Ordering::Relaxed),
-                if status < 500 { status } else { 400 },
+                Some(e.status()).filter(|s| *s < 500).unwrap_or(400),
             )
         });
         add_cookie(&mut r, &clear);

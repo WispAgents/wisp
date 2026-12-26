@@ -14,7 +14,7 @@ fn device_sign_in_follows_rfc_8628() {
     let ada = a.dev_user("ada").unwrap();
     let c = a.device_code("studio (wisp)").unwrap();
     let (code, user) = (c["device_code"].as_str().unwrap().to_owned(), c["user_code"].as_str().unwrap().to_owned());
-    assert_eq!((c["interval"].clone(), c["expires_in"].clone()), (json!(5), json!(600)));
+    assert_eq!((c["interval"].clone(), c["expires_in"].clone()), (json!(2), json!(600)));
     assert_eq!(a.poll(&code).unwrap(), Poll::Pending);
     // faster than the interval
     clock.advance(1000);
