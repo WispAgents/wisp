@@ -14,7 +14,7 @@ import type { SessionRow } from '../rows.ts';
 
 // a side discussion's proposed changes (audit user-side-edits-for-approval): their own chunk, loaded with the first one
 const Proposals = lazy(() => import('./Proposals.tsx'));
-// where Edit from here took messages out (ADR-0253): its own chunk
+// where Edit from here took messages out (ADR-0256): its own chunk
 const TakenOut = lazy(() => import('./TakenOut.tsx').then((m) => ({ default: m.TakenOut })));
 // Find in task (mod+f, R4-3): its own chunk, loaded when it first opens
 const TaskFind = lazy(() => import('./TaskFind.tsx'));

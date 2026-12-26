@@ -118,7 +118,7 @@ pub async fn update(
     Ok(Ok(Wrote { notes, changed }))
 }
 
-/// The task went back to before a message (ADR-0253): each section the agent rewrote since `since` reads as it did then,
+/// The task went back to before a message (ADR-0256): each section the agent rewrote since `since` reads as it did then,
 /// unless you have changed it after. `undone`: the sections that rewind (`at`) put back read as before it again.
 pub async fn go_back(st: &Store, task: &str, since: i64, at: i64, undone: bool, turns: u32) -> wisp_store::Result<()> {
     let all = revisions(st, task, None).await?;

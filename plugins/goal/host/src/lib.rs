@@ -501,7 +501,7 @@ impl Plugin for GoalPlugin {
             });
             async {}
         });
-        // the agent no longer knows the goal's rounds after the message gone back to (ADR-0253): it waits for the user
+        // the agent no longer knows the goal's rounds after the message gone back to (ADR-0256): it waits for the user
         let lr = live.clone();
         s.on::<wisp_runtime_api::events::SessionRewound, _, _>(move |ctx, e| {
             let (id, undone, c, l) = (e.session_id.0.clone(), e.undone, ctx.clone(), lr.clone());

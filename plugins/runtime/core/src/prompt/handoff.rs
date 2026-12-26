@@ -130,7 +130,7 @@ pub struct Handoff<'a> {
     /// account's turns count as missed)
     pub login: Option<&'a str>,
     pub forked_from: Option<ForkedFrom>,
-    /// the user took the conversation back to before a message (ADR-0253): `turns` are the ones that stayed
+    /// the user took the conversation back to before a message (ADR-0256): `turns` are the ones that stayed
     pub went_back: bool,
     pub shared_from: Option<SharedFrom>,
     /// the task's goal while one is in progress (wisp.goal's slot)

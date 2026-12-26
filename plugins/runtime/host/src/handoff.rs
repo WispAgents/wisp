@@ -200,7 +200,7 @@ impl Runtime {
             }
         };
         let name = |id: &str| self.harness(id).map_or_else(|_| id.to_owned(), |h| h.info().name.clone());
-        // a conversation that couldn't be cut is told every turn that stayed (ADR-0253)
+        // a conversation that couldn't be cut is told every turn that stayed (ADR-0256)
         let told = crate::more::tells_all(s);
         let past: Vec<PastTurn<'_>> = all
             .iter()

@@ -1,4 +1,4 @@
-//! `/rewind`: Edit from here (ADR-0253) in the TUI. It lists what you sent on the open task, newest first; the one picked
+//! `/rewind`: Edit from here (ADR-0256) in the TUI. It lists what you sent on the open task, newest first; the one picked
 //! says what would go, the files kept first in the list; then its words are in the box. `/rewind undo` brings the
 //! messages back until you send the next one.
 

@@ -203,7 +203,7 @@ const draft = (v: string): void => {
   input?.focus();
   toEnd();
 };
-// Edit from here (ADR-0253): the message's words and files, over what was being written
+// Edit from here (ADR-0256): the message's words and files, over what was being written
 let filled: string | undefined;
 createEffect(() => {
   const w = wentBack();

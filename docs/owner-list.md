@@ -210,4 +210,4 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 
 | # | Point | Status |
 |---|---|---|
-| 1 | "Let a wisp user rewind a chat in place": on a message of yours, the conversation back to just before it, its text and attachments in the box, the same task, the files too if you choose; never one the agent doesn't know about | in PR: ADR-0253, `runtime.rewind` (off by default). Native on Claude Code and Codex, told what stayed elsewhere; what left is kept and can come back until the next message |
+| 1 | "Let a wisp user rewind a chat in place": on a message of yours, the conversation back to just before it, its text and attachments in the box, the same task, the files too if you choose; never one the agent doesn't know about | in PR: ADR-0256, `runtime.rewind` (off by default). Native on Claude Code and Codex, told what stayed elsewhere; what left is kept and can come back until the next message |

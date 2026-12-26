@@ -3,7 +3,7 @@ import type { SessionId } from "../SessionId";
 import type { TurnId } from "../TurnId";
 
 /**
- * `runtime.rewind`: the conversation back to just before one of your messages, in the same task (ADR-0253).
+ * `runtime.rewind`: the conversation back to just before one of your messages, in the same task (ADR-0256).
  */
 export type RewindArgs = { 
 /**

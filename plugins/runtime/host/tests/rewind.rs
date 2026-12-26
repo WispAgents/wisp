@@ -1,4 +1,4 @@
-//! Edit from here (ADR-0253): the same task goes back to just before a message of yours. What left is kept and counted,
+//! Edit from here (ADR-0256): the same task goes back to just before a message of yours. What left is kept and counted,
 //! comes back until the next message, and the agent goes on from what stayed: on a cut copy of its conversation, or told.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 

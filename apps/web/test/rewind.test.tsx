@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Edit from here (ADR-0253): off, a message's tools don't have it; on, it asks first, files kept unless picked, what
+// Edit from here (ADR-0256): off, a message's tools don't have it; on, it asks first, files kept unless picked, what
 // they'd lose named before the button turns red; then the message is in the box and can be brought back.
 import { afterEach, expect, test } from 'vitest';
 import { createClient, peerId, type EntityKey } from '@wisp/client';

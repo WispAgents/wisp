@@ -172,7 +172,7 @@ pub struct SessionDeleted {
 }
 event!(SessionDeleted = "session.deleted");
 
-/// The task's conversation went back to before a message (ADR-0253), or those turns are back (`undone`). What a plugin
+/// The task's conversation went back to before a message (ADR-0256), or those turns are back (`undone`). What a plugin
 /// kept because of a turn that left (a goal at work, Notes, a scheduled follow-up) is no longer what the agent knows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]

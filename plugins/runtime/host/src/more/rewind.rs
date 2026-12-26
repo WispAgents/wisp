@@ -1,4 +1,4 @@
-//! Edit from here (ADR-0253): the task's conversation back to just before one of the user's messages. The turns that
+//! Edit from here (ADR-0256): the task's conversation back to just before one of the user's messages. The turns that
 //! leave move to `runtime_removed_turn` (kept, counted in usage, brought back by `rewind_undo` until the next message),
 //! and the agent goes on from the ones that stay: on a copy of its conversation cut there when its harness can, else in
 //! a new conversation told what they were.

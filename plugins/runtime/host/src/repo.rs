@@ -81,7 +81,7 @@ impl Repo {
         Ok(turns)
     }
 
-    /// The turns rewinds took out of the task (ADR-0253), oldest first; `batch`: only that rewind's.
+    /// The turns rewinds took out of the task (ADR-0256), oldest first; `batch`: only that rewind's.
     pub async fn removed_turns(&self, id: &str, batch: Option<i64>) -> Result<Vec<Turn>> {
         let mut q = Query::new().eq("session_id", id).asc("started_at");
         if let Some(b) = batch {

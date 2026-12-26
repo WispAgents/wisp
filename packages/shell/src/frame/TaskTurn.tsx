@@ -77,7 +77,7 @@ export interface TurnCtx {
   readonly stopping: () => boolean;
   readonly askStop: () => void;
   readonly openFork: (turn?: string) => void;
-  /** Edit from here (ADR-0253), and whether this task offers it */
+  /** Edit from here (ADR-0256), and whether this task offers it */
   readonly openRewind: (turn: string) => void;
   readonly canRewind: () => boolean;
   readonly copyTurn: (turn: TurnRow, b: TurnBody, prompt: string, steps: readonly TranscriptStepRow[], env: EnvReveal, here: (s: string) => string) => void;

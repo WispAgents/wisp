@@ -209,7 +209,7 @@ impl Runtime {
         let src = self.repo.session(a.id.as_str()).await?;
         let upto = self.turn_of(a.id.as_str(), a.turn_id.as_ref()).await?;
         let all = self.repo.turns(a.id.as_str(), None, None).await?;
-        // a rewind took turns out of the conversation its last turn is in (ADR-0253): the copy ends before them too
+        // a rewind took turns out of the conversation its last turn is in (ADR-0256): the copy ends before them too
         let earlier = all.iter().any(|t| t.idx > upto.idx) || super::rewind::is_cut(&src);
         // the copy goes on from the turn asked, never with what came after it: a harness that shares one conversation
         // across turns ends its copy where that turn did; one that can't is refused, never forked with later context

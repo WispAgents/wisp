@@ -31,7 +31,7 @@ pub enum Pick {
     Project(Option<String>),
     /// where `/sandbox` sends a sandbox (a destination's name, or `grid`), ADR-0192
     Destination(String),
-    /// `/rewind`: a message to go back to before, and going (ADR-0253)
+    /// `/rewind`: a message to go back to before, and going (ADR-0256)
     RewindTo {
         task: String,
         turn: String,

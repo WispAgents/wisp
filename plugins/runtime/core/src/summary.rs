@@ -207,7 +207,7 @@ pub fn summarize(s: &Session, f: &RowFacts<'_>, mut fields: BTreeMap<String, Val
     if let Some(l) = s.ext.get("wisp.runtime").and_then(|r| r.get("forLater")).filter(|l| !l.is_null()) {
         out.insert("forLater".into(), l.clone());
     }
-    // messages Edit from here took out, until the next one is sent (ADR-0253)
+    // messages Edit from here took out, until the next one is sent (ADR-0256)
     if let Some(n) = s.ext.get("wisp.runtime").and_then(|r| r.get("rewound")?.get("messages")) {
         out.insert("rewound".into(), n.clone());
     }

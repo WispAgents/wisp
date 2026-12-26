@@ -246,7 +246,7 @@ function copyTask(x: Args, ctx: CommandCtx, kind: 'rerun' | 'fork'): { ops: Enti
   };
 }
 
-/** Edit from here (ADR-0253): a task's turns from one on, and what the last one took out, to bring back */
+/** Edit from here (ADR-0256): a task's turns from one on, and what the last one took out, to bring back */
 const mockTaken = new Map<string, { id: string; v: Args }[]>();
 const turnsFrom = (ctx: CommandCtx, id: string, turn: string): { id: string; v: Args }[] => {
   const all = ctx

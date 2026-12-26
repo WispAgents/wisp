@@ -3,7 +3,7 @@ import type { SessionId } from "../SessionId";
 import type { TurnId } from "../TurnId";
 
 /**
- * `runtime.rewindPreview`: what going back to before `turn_id` would do (ADR-0253).
+ * `runtime.rewindPreview`: what going back to before `turn_id` would do (ADR-0256).
  */
 export type RewindPreviewArgs = { 
 /**

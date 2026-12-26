@@ -159,7 +159,7 @@ fn events(s: &mut Setup, slot: &Slot) {
     });
 }
 
-/// The Notes go back with the conversation (ADR-0253): the agent isn't told of what it did after the message.
+/// The Notes go back with the conversation (ADR-0256): the agent isn't told of what it did after the message.
 fn rewound(s: &mut Setup, slot: &Slot) {
     let sl = slot.clone();
     s.on::<SessionRewound, _, _>(move |ctx, e| {

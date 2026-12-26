@@ -1,4 +1,4 @@
-// Edit from here (ADR-0253): the conversation back to just before a message you sent. The dialog (Rewind.tsx) asks; the
+// Edit from here (ADR-0256): the conversation back to just before a message you sent. The dialog (Rewind.tsx) asks; the
 // open task's reply box takes what came back (task-reply.ts).
 import { createSignal } from 'solid-js';
 import { defineCommand } from '@wisp/client';

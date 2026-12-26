@@ -65,7 +65,7 @@ pub const MIGRATIONS: &[Migration] = &[
            WHERE parent_id IS NOT NULL AND summary IS NOT NULL
              AND json_type(body, '$.ext."wisp.runtime".sideOf') = 'object';"#,
     ),
-    // ADR-0253: the turns a rewind took out of their task, whole, by the rewind that did (`batch`); their events stay
+    // ADR-0256: the turns a rewind took out of their task, whole, by the rewind that did (`batch`); their events stay
     // where they are
     Migration::sql(
         7,
@@ -138,7 +138,7 @@ fn removed_topics(_: &Row) -> Vec<String> {
     vec!["plugin:wisp.runtime:removed".into()]
 }
 
-/// A turn a rewind took out of its task (ADR-0253). Off its task's topic, so its pages drop it: `runtime.removedTurns` reads it.
+/// A turn a rewind took out of its task (ADR-0256). Off its task's topic, so its pages drop it: `runtime.removedTurns` reads it.
 pub const REMOVED_TURN: EntityDef = EntityDef {
     kind: "removed_turn",
     table: "runtime_removed_turn",

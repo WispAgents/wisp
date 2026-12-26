@@ -673,7 +673,7 @@ fn commands(s: &mut Setup, slot: &Slot) {
 #[derive(Debug, Default)]
 pub struct LaterPlugin;
 
-/// What the agent scheduled in a message that left the conversation (ADR-0253) would wake one that never heard of it.
+/// What the agent scheduled in a message that left the conversation (ADR-0256) would wake one that never heard of it.
 fn rewound(s: &mut Setup, slot: &Slot) {
     let slot = slot.clone();
     s.on::<wisp_runtime_api::events::SessionRewound, _, _>(move |ctx, e| {

@@ -1,6 +1,6 @@
 //! wisp-sandbox-aws: sandboxes on ECS Fargate in the user's own AWS account, a `sandbox.provider` for wisp.sandbox
 //! (ADR-0192 §6.4). wisp talks to AWS's APIs itself, signed with the user's keys (pasted, or a `~/.aws` profile, SSO
-//! included): no CLI, no SDK, no wisp server in between. Each sandbox is one task with a public IP whose wisp serves
+//! included): no SDK, no wisp server in between, and the AWS CLI only for the keys of an `aws login`. Each sandbox is one task with a public IP whose wisp serves
 //! TLS with a certificate it made; the host trusts exactly that certificate, its pin read from `CloudWatch` Logs. The
 //! task has no AWS identity (no task role) and is started with nothing secret: its sign-ins come in its claim.
 //!
@@ -16,6 +16,7 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::json;
 use wisp_kernel::{BoxFuture, Ctx, Manifest, Plugin, Result, Setup, WireError};
+use wisp_proc::Proc;
 use wisp_sandbox_api::provider::{
     BootstrapOut, CreateSpec, CreatedSandbox, DestConfig, DetectedConfig, FieldSpec, PROVIDER, ProviderCaps, ProviderMeta, ProviderStatus,
     RemoteSandbox, RemoteState, SandboxProvider, SetupIo,
@@ -112,7 +113,7 @@ impl SandboxProvider for Fargate {
                 secret("access_key_id", "Access key ID", "An IAM user's access key. Or leave the keys empty and name a profile."),
                 secret("secret_access_key", "Secret access key", "Kept on this computer only, in ~/.wisp/secrets.json."),
                 secret("session_token", "Session token", "Only for temporary keys."),
-                field("profile", "Profile", None, "A profile from ~/.aws (keys or SSO) used when no key is pasted."),
+                field("profile", "Profile", None, "A profile from ~/.aws (keys, SSO or aws login) used when no key is pasted."),
                 field("subnets", "Subnets", None, "Comma-separated public subnets; the default VPC's otherwise."),
                 field("image", "Image", Some(IMAGE), "The image each sandbox runs (it must run `wisp serve`)."),
                 field("arch", "Architecture", Some("x86_64"), "x86_64 or arm64 (Graviton: cheaper)."),
@@ -125,14 +126,13 @@ impl SandboxProvider for Fargate {
 
     fn detect(&self) -> BoxFuture<'_, Result<Option<DetectedConfig>>> {
         Box::pin(async move {
-            let (c, f) = self.env()?.profiles().await?;
+            let env = self.env()?;
+            let (c, f) = env.profiles().await?;
             let names = creds::profiles(&c, &f);
             let wanted = wisp_proc::var("AWS_PROFILE").filter(|p| names.contains(p));
             let Some(profile) = wanted.or_else(|| names.first().cloned()) else { return Ok(None) };
-            if creds::profile(&c, &f, &profile).is_err() {
-                return Ok(None);
-            }
-            let region = creds::profile_region(&f, &profile).unwrap_or_else(|| "us-east-1".into());
+            let Ok(source) = creds::profile(&c, &f, &profile) else { return Ok(None) };
+            let region = env.profile_region(&f, &profile, &source).await.unwrap_or_else(|| "us-east-1".into());
             let found = format!("AWS profile {profile} ({region})");
             Ok(Some(DetectedConfig {
                 config: [("profile".into(), json!(profile)), ("region".into(), json!(region))].into_iter().collect(),
@@ -226,7 +226,13 @@ impl Plugin for AwsPlugin {
         let slot = p.env.clone();
         s.contribute(&PROVIDER, Arc::new(p) as Arc<dyn SandboxProvider>);
         s.on_start(move |ctx: Ctx| async move {
-            let env = Env { net: wisp_kernel::services::net(&ctx)?, clock: ctx.clock()?, home: home(), tick_ms: 2_000 };
+            let env = Env {
+                net: wisp_kernel::services::net(&ctx)?,
+                clock: ctx.clock()?,
+                proc: ctx.service::<Proc>()?.as_ref().clone(),
+                home: home(),
+                tick_ms: 2_000,
+            };
             let _ = slot.set(env);
             Ok(())
         });

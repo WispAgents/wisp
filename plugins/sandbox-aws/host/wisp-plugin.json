@@ -13,7 +13,8 @@
   },
   "permissions": [
     "net:connect{host:*}",
-    "fs:read{scope:home}"
+    "fs:read{scope:home}",
+    "proc:exec{bin:aws}"
   ],
   "activation": [
     "onStartup"

@@ -1,4 +1,4 @@
-// Where Edit from here took messages out (ADR-0253): how many, and bringing them back, until the next one is sent.
+// Where Edit from here took messages out (ADR-0256): how many, and bringing them back, until the next one is sent.
 import { createSignal, type JSX } from 'solid-js';
 import { Button, Divider, Inline, Text } from '@wisp/ui';
 import type { EntityKey } from '@wisp/client';

@@ -1051,7 +1051,7 @@ pub struct FoundRepo {
     pub mtime: i64,
 }
 
-/// `runtime.rewindPreview`: what going back to before `turn_id` would do (ADR-0253).
+/// `runtime.rewindPreview`: what going back to before `turn_id` would do (ADR-0256).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "runtime/")]
@@ -1101,7 +1101,7 @@ pub struct RewindPreview {
     pub no_files: Option<String>,
 }
 
-/// `runtime.rewind`: the conversation back to just before one of your messages, in the same task (ADR-0253).
+/// `runtime.rewind`: the conversation back to just before one of your messages, in the same task (ADR-0256).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "runtime/")]

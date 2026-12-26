@@ -282,7 +282,7 @@ async fn a_turns_end_writes_nothing_for_a_healthy_thread_and_health_only_when_it
     let _ = std::fs::remove_dir_all(&f.home);
 }
 
-/// ADR-0253: the Notes go back with the conversation: what the agent rewrote since the message reads as before, what you
+/// ADR-0256: the Notes go back with the conversation: what the agent rewrote since the message reads as before, what you
 /// changed after stays, and taking the rewind back brings the agent's words again.
 #[tokio::test]
 async fn notes_go_back_with_the_conversation_and_forward_again() {

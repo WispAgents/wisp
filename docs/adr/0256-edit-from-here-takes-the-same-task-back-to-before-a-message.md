@@ -1,4 +1,4 @@
-# ADR-0253: Edit from here takes the same task back to before a message
+# ADR-0256: Edit from here takes the same task back to before a message
 
 - Status: accepted
 - Date: 2026-12-26

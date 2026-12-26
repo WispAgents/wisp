@@ -558,7 +558,7 @@ async fn restore_puts_the_folder_and_the_branch_back_at_a_checkpoint() {
     assert!(r.restore(&stranger(), &snap, &head).await.is_err(), "git:restore is checked");
 }
 
-/// ADR-0253: what a restore would lose is said first: every file that differs, whoever changed it, the commits made since,
+/// ADR-0256: what a restore would lose is said first: every file that differs, whoever changed it, the commits made since,
 /// those a remote has, and a branch that no longer holds the commit it was on.
 #[tokio::test]
 async fn what_a_restore_loses_is_said_before_it_does() {

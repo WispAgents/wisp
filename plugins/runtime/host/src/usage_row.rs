@@ -17,7 +17,7 @@ use wisp_runtime_core::task_usage::{Own, SubUsage, TurnUsage, own_of, plan_key, 
 use crate::error::Result;
 use crate::runtime::Runtime;
 
-/// A task's turns by where they stand: the ones a rewind took out (ADR-0253) first, by when they started, then its own.
+/// A task's turns by where they stand: the ones a rewind took out (ADR-0256) first, by when they started, then its own.
 type Parts = BTreeMap<(bool, i64), TurnUsage>;
 
 /// Each task's turns' parts; filled on a task's first write after a start.

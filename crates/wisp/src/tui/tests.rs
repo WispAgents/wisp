@@ -463,7 +463,7 @@ fn slash_fork_opens_the_fork() {
     assert_eq!(a.done(then.clone(), Ok(json!({ "id": "t10" }))), vec![]);
 }
 
-/// /rewind lists what you sent; the files stay unless the line that says what they'd lose is picked (ADR-0253).
+/// /rewind lists what you sent; the files stay unless the line that says what they'd lose is picked (ADR-0256).
 #[test]
 fn slash_rewind_asks_which_message_and_says_what_the_files_lose() {
     let mut a = opened();

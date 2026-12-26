@@ -137,7 +137,7 @@ export function shellUi(ctx: ShellContext): PluginUiDef {
         component: lazy(() => import('./frame/Fork.tsx')),
         title: () => ctx.t('shell.fork.title'),
       }),
-      // Edit from here… (ADR-0253): the conversation back to before a message, the files too if picked
+      // Edit from here… (ADR-0256): the conversation back to before a message, the files too if picked
       defineView({
         kind: 'shell.rewind',
         slot: 'overlay',

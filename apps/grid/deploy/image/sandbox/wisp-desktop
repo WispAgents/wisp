@@ -12,11 +12,14 @@ set -e
 # would point at nothing (or at something else).
 D="${WISP_DESKTOP_DIR:-/tmp/wisp-desktop}"
 mkdir -p "$D"
+# One at a time: the browser's and the computer's servers may both ask for it at once, and two of each would start.
+exec 9>"$D/lock"
+flock 9
 up() { [ -f "$D/$1.pid" ] && kill -0 "$(cat "$D/$1.pid")" 2>/dev/null; }
 start() {
   name=$1
   shift
-  up "$name" || { nohup "$@" >"$D/$name.log" 2>&1 & echo $! >"$D/$name.pid"; }
+  up "$name" || { nohup "$@" >"$D/$name.log" 2>&1 9>&- & echo $! >"$D/$name.pid"; }
 }
 export DISPLAY=:99
 # WISP_DESKTOP_SIZE (WxH): the screen fits where you watch it (the task's Browser tab), so the view is
@@ -28,7 +31,7 @@ start xvfb Xvfb :99 -screen 0 1920x1200x24 -nolisten tcp -noreset
 # One session bus for the box (a box starts fresh: an address from the last one points at nothing), with
 # the accessibility bus on it.
 if ! up dbus; then
-  dbus-launch --sh-syntax >"$D/dbus.sh"
+  dbus-launch --sh-syntax >"$D/dbus.sh" 9>&-
   sed -n 's/^DBUS_SESSION_BUS_PID=\([0-9]*\);$/\1/p' "$D/dbus.sh" >"$D/dbus.pid"
 fi
 . "$D/dbus.sh"

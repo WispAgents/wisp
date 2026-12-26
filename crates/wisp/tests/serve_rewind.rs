@@ -1,4 +1,4 @@
-//! "Edit from here" on a real `wisp serve` with the fake agent (ADR-0253): what other plugins keep for the agent goes back
+//! "Edit from here" on a real `wisp serve` with the fake agent (ADR-0256): what other plugins keep for the agent goes back
 //! with the conversation: a goal at work is paused, the follow-ups the agent set since are dropped and yours stay.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

@@ -180,19 +180,19 @@ command!(DefaultModel = "runtime.defaultModel": DefaultModelArgs => Option<Strin
 command!(Card = "runtime.card": CardArgs => Created);
 command!(Fork = "runtime.fork": ForkArgs => Created);
 command!(
-    /// What going back to before a message would do, and what putting the files back would lose (ADR-0253).
+    /// What going back to before a message would do, and what putting the files back would lose (ADR-0256).
     RewindPreviewOf = "runtime.rewindPreview": RewindPreviewArgs => RewindPreview, read_only
 );
 command!(
-    /// The conversation back to just before one of your messages, in the same task (ADR-0253).
+    /// The conversation back to just before one of your messages, in the same task (ADR-0256).
     Rewind = "runtime.rewind": RewindArgs => Rewound
 );
 command!(
-    /// The messages the last `runtime.rewind` took out, back, until the next one is sent (ADR-0253).
+    /// The messages the last `runtime.rewind` took out, back, until the next one is sent (ADR-0256).
     RewindUndo = "runtime.rewindUndo": IdArgs => RewindUndone
 );
 command!(
-    /// Every turn a rewind took out of the task, oldest first (ADR-0253).
+    /// Every turn a rewind took out of the task, oldest first (ADR-0256).
     RemovedTurns = "runtime.removedTurns": IdArgs => Vec<crate::model::Turn>, read_only
 );
 command!(

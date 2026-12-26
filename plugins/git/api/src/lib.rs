@@ -198,7 +198,7 @@ pub trait Repo: Send + Sync + std::fmt::Debug + 'static {
         let _ = (call, to, head);
         Box::pin(async { Err(wisp_kernel::WireError::invalid("this repo can't restore a checkpoint")) })
     }
-    /// What `restore(to, head)` would lose now (ADR-0253). Additive (2026-12-26): a repo without it refuses.
+    /// What `restore(to, head)` would lose now (ADR-0256). Additive (2026-12-26): a repo without it refuses.
     fn restore_loses(&self, call: &Call, to: &str, head: &str) -> Fut<Loses> {
         let _ = (call, to, head);
         Box::pin(async { Err(wisp_kernel::WireError::invalid("this repo can't restore a checkpoint")) })

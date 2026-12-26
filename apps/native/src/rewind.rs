@@ -1,4 +1,4 @@
-//! Edit from here (ADR-0253): the conversation back to just before a message of yours, which returns to the box.
+//! Edit from here (ADR-0256): the conversation back to just before a message of yours, which returns to the box.
 
 use rune::TextEdit;
 use serde_json::{Value, json};

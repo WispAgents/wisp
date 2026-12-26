@@ -177,7 +177,7 @@ fn another_threads_events_and_the_servers_requests_never_stall_the_turn() {
     assert_eq!(writes(&step(&mut c, &odd))[0]["error"]["code"], -32601);
 }
 
-/// ADR-0253: a copy of the thread ends with the turn asked, and each turn says which one it is.
+/// ADR-0256: a copy of the thread ends with the turn asked, and each turn says which one it is.
 #[test]
 fn a_fork_can_end_at_a_turn_and_a_turn_says_its_id() {
     let mut c = AppClient::new(AppStart { resume: Some("th-0".into()), fork: true, until: Some("tu-0".into()), ..start() });

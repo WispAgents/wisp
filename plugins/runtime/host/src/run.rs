@@ -190,7 +190,7 @@ impl Runtime {
         // another harness taking over: the turn says from what to what, and what it carried (ADR-0125); the Timeline
         // draws it as a divider
         crate::handoff::mark_turn(&mut turn, fresh, (&was, &was_model), (&s.agent, &s.model), item.opts.as_ref());
-        // the first message after a rewind says so, and what left can't come back from here (ADR-0253)
+        // the first message after a rewind says so, and what left can't come back from here (ADR-0256)
         if let Some(r) = crate::more::sent_after(&mut s) {
             crate::finish::keep_in_slot(&mut turn, [("rewound", r)]);
         }

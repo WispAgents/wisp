@@ -1,4 +1,4 @@
-//! Edit from here (ADR-0253): what goes, whether the files go too, and the line that brings the messages back.
+//! Edit from here (ADR-0256): what goes, whether the files go too, and the line that brings the messages back.
 
 use rune::{El, col, el, row, text};
 use serde_json::Value;

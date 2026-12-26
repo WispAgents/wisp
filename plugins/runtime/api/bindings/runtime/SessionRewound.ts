@@ -2,7 +2,7 @@
 import type { SessionId } from "../SessionId";
 
 /**
- * The task's conversation went back to before a message (ADR-0253), or those turns are back (`undone`). What a plugin
+ * The task's conversation went back to before a message (ADR-0256), or those turns are back (`undone`). What a plugin
  * kept because of a turn that left (a goal at work, Notes, a scheduled follow-up) is no longer what the agent knows.
  */
 export type SessionRewound = { sessionId: SessionId, 

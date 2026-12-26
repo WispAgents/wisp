@@ -1,4 +1,4 @@
-// Edit from here… (ADR-0253): what leaves the conversation and what the agent knows after, and whether the files go back
+// Edit from here… (ADR-0256): what leaves the conversation and what the agent knows after, and whether the files go back
 // too: kept unless you pick otherwise, with what would be lost named first. Nothing is sent before its button.
 import { For, Show, createResource, createSignal, type JSX } from 'solid-js';
 import { type EntityKey } from '@wisp/client';
