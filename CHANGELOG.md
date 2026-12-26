@@ -60,6 +60,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A pull request isn't said to have no checks right after a push.** An agent waiting on one was told its repo likely runs no CI
+  when a commit was pushed during the wait and GitHub hadn't listed its checks yet. Each new commit's checks get their time to show.
 - **A task's Disk is measured wherever it works.** *Activity* said "Not measured" for good when a task worked in the project's
   own folder, and for hours in a new worktree on a busy computer. Now the open task's folder is measured in the background, and
   *Activity* and *Resources* say how much of it is builds (`target/`, `node_modules/`, `.next/`, `.turbo/`). In a shared folder

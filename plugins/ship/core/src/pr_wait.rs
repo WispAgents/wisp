@@ -36,7 +36,7 @@ pub fn add(task: &mut ShipTask, pr: &PrSummary, now: i64) -> bool {
         return false;
     }
     if !task.waits.iter().any(|w| w.url == pr.url) {
-        task.waits.push(PrWait { url: pr.url.clone(), number: pr.number, since: now });
+        task.waits.push(PrWait { url: pr.url.clone(), number: pr.number, head: pr.head.clone(), since: now });
     }
     true
 }
@@ -47,12 +47,17 @@ pub fn drop(task: &mut ShipTask, url: &str) {
 }
 
 /// Takes the waits that are over at `now`, with their PRs as read. A wait whose PR the task no longer follows
-/// is dropped.
+/// is dropped. A new commit starts the grace again: GitHub lists none of its checks for a few seconds.
 pub fn take_over(task: &mut ShipTask, now: i64) -> Vec<PrSummary> {
     let mut done = Vec::new();
     let mut keep = Vec::new();
-    for w in std::mem::take(&mut task.waits) {
-        match pr_of(task, &w) {
+    for mut w in std::mem::take(&mut task.waits) {
+        let pr = pr_of(task, &w);
+        if let Some(p) = pr.filter(|p| p.head != w.head) {
+            w.head.clone_from(&p.head);
+            w.since = now;
+        }
+        match pr {
             Some(p) if over(p, w.since, now) => done.push(p.clone()),
             Some(_) => keep.push(w),
             None => {}
@@ -155,7 +160,7 @@ mod tests {
         let running = pr(2, 0, 3);
         assert!(add(&mut t, &running, 10));
         assert!(add(&mut t, &running, 20));
-        assert_eq!(t.waits, vec![PrWait { url: running.url.clone(), number: 7, since: 10 }]);
+        assert_eq!(t.waits, vec![PrWait { url: running.url.clone(), number: 7, head: running.head.clone(), since: 10 }]);
         assert!(add(&mut t, &pr(0, 0, 0), 30), "just pushed, no checks listed yet: worth waiting on");
     }
 
@@ -163,8 +168,8 @@ mod tests {
     fn take_over_hands_back_finished_prs_keeps_running_ones_and_drops_unfollowed_ones() {
         let mut t = task_with(pr(2, 0, 3));
         t.waits = vec![
-            PrWait { url: "https://github.com/o/r/pull/7".into(), number: 7, since: 0 },
-            PrWait { url: "https://github.com/o/r/pull/99".into(), number: 99, since: 0 },
+            PrWait { url: "https://github.com/o/r/pull/7".into(), number: 7, head: String::new(), since: 0 },
+            PrWait { url: "https://github.com/o/r/pull/99".into(), number: 99, head: String::new(), since: 0 },
         ];
         assert!(take_over(&mut t, 1_000).is_empty());
         assert_eq!(t.waits.len(), 1, "#99 isn't followed any more");

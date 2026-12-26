@@ -274,7 +274,9 @@ async fn an_agent_that_did_not_push_or_that_waits_itself_is_left_alone() {
     red(&h);
     h.ship.set_steward_on("t", DOCS, "fix").unwrap_or_else(|e| panic!("{e}"));
     // its agent asked to hear of these checks: two of us would answer the same failure
-    h.ship.tasks.update("t", |t| t.waits = vec![wisp_ship_api::PrWait { url: DOCS.into(), number: 9, since: i64::MAX }]);
+    h.ship
+        .tasks
+        .update("t", |t| t.waits = vec![wisp_ship_api::PrWait { url: DOCS.into(), number: 9, head: String::new(), since: i64::MAX }]);
     h.ship.steward_look_attached("t").await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(h.follow_ups("t").len(), 0);
     h.ship.tasks.update("t", |t| t.waits.clear());
