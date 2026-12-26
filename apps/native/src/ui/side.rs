@@ -136,7 +136,7 @@ pub fn view(app: &App, l: &Look) -> El {
     ));
     let side = col()
         .key("side")
-        .w(if l.phone { (l.width * 0.86).min(330.0) } else { l.side })
+        .w(if l.phone { over_w(l) } else { l.side })
         .h_full()
         .fill(l.t.side)
         .children(under)
@@ -247,6 +247,11 @@ fn foot(app: &App, row_h: f32, l: &Look) -> El {
                     }
                 })),
         )
+}
+
+/// How wide it is over a phone's page.
+pub fn over_w(l: &Look) -> f32 {
+    (l.width * 0.86).min(330.0)
 }
 
 /// How wide it is on a desktop, until it's dragged.
@@ -530,7 +535,11 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 r = r.fill(l.t.line).hover_fill(l.t.line);
             }
             let r = super::with_menu(r, id).on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
-            let r = if l.phone { r } else { moves(app, id, s(t, "title"), h - 2.0, r, l) };
+            let r = if l.phone {
+                super::slide::swiped(app, id, super::slide::acts(app, id), r, 12.0, l)
+            } else {
+                moves(app, id, s(t, "title"), h - 2.0, r, l)
+            };
             // the list counts on every row being as tall: the space around it is inside
             row().w_full().h(h).py(1.0).child(r)
         }
