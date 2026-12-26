@@ -1,7 +1,7 @@
 //! A child started in a folder has that folder as its `PWD`, not the one of the shell wisp was started from: opencode
 //! trusts `PWD` over its real folder, so a task's agent worked in the folder `wisp serve` was typed in.
-#![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "a test: failing loudly is the point")]
+#![cfg(unix)]
 
 use wisp_proc::{Env, ExecOpts};
 
