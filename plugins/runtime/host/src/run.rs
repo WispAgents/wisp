@@ -153,6 +153,17 @@ fn shown(title: &str, summary: &str, status: &str) -> Presentation {
     Presentation { blocks: vec![hero], v: wisp_runtime_core::blocks::PARSER_VERSION, ..Presentation::default() }
 }
 
+/// Its project's setup failed in its fresh worktree: the turn waits with why (once: Start now runs it).
+fn setup_failed(s: &mut Session) -> Option<wisp_runtime_api::model::Held> {
+    let why = s.ext.get_mut("wisp.runtime").and_then(Value::as_object_mut)?.remove("setupFailed")?;
+    Some(wisp_runtime_api::model::Held {
+        by: "wisp.runtime".into(),
+        kind: "setup".into(),
+        until: None,
+        data: serde_json::json!({ "label": "Its setup", "why": why }),
+    })
+}
+
 /// ADR-0242: a call's agent talks and nothing else, and its process stays up whatever the setting says: starting one takes
 /// longer than a person waits for an answer.
 fn only_talks(s: &Session, run: &mut HarnessRun) {
@@ -213,16 +224,8 @@ impl Runtime {
         if let Some(a) = ctx.account.clone().filter(|a| !a.is_empty()) {
             turn.account = Some(a);
         }
-        // its project's setup failed in its fresh worktree: the turn waits with why (once: Start now runs it)
-        if ctx.hold.is_none()
-            && let Some(why) = s.ext.get_mut("wisp.runtime").and_then(Value::as_object_mut).and_then(|o| o.remove("setupFailed"))
-        {
-            ctx.hold = Some(wisp_runtime_api::model::Held {
-                by: "wisp.runtime".into(),
-                kind: "setup".into(),
-                until: None,
-                data: serde_json::json!({ "label": "Its setup", "why": why }),
-            });
+        if ctx.hold.is_none() {
+            ctx.hold = setup_failed(&mut s);
         }
         if let Some(h) = ctx.hold.clone() {
             return self.hold_turn(s, turn, h, &claim).await;

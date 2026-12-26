@@ -41,6 +41,12 @@ fn ways(task: &str, turn: &str, look: &Value) -> (String, Vec<Item>) {
     (format!("Edit from here · {} out, {agent} {after}{stops}", many(n, "message")), out)
 }
 
+/// What going back to before `turn` would take, asked first.
+pub(super) fn look(task: String, turn: String) -> Vec<Effect> {
+    let args = json!({ "id": task, "turnId": turn });
+    vec![Effect::Cmd { id: "runtime.rewindPreview".into(), args, then: Then::RewindLook(task, turn) }]
+}
+
 impl App {
     /// `/rewind`, `/rewind undo`.
     pub(super) fn rewind(&mut self, args: &str, task: Option<&str>) -> Vec<Effect> {
@@ -73,12 +79,19 @@ impl App {
         Vec::new()
     }
 
-    pub(super) fn rewind_look(&mut self, task: String, turn: String) -> Vec<Effect> {
-        let args = json!({ "id": task, "turnId": turn });
-        vec![Effect::Cmd { id: "runtime.rewindPreview".into(), args, then: Then::RewindLook(task, turn) }]
+    pub(super) fn rewind_answered(&mut self, then: Then, got: std::result::Result<Value, String>) {
+        match (then, got) {
+            (_, Err(e)) => self.toast(e, true),
+            (Then::RewindLook(task, turn), Ok(look)) => self.rewind_looked(&task, &turn, &look),
+            (Then::Rewound(task), Ok(v)) => self.rewound(&task, &v),
+            (_, Ok(v)) => {
+                let kept = v["kept"] == Value::Bool(true);
+                self.toast(if kept { "Back. The files changed since, so they stay" } else { "Back as it was" }, false);
+            }
+        }
     }
 
-    pub(super) fn rewind_looked(&mut self, task: &str, turn: &str, look: &Value) {
+    fn rewind_looked(&mut self, task: &str, turn: &str, look: &Value) {
         if self.sel.as_deref() == Some(task) {
             let (title, items) = ways(task, turn, look);
             self.overlay = Some(Overlay::Palette(Palette::new(&title, items), For::Everything));
@@ -86,7 +99,7 @@ impl App {
     }
 
     /// The message is in the box, over what was being written.
-    pub(super) fn rewound(&mut self, task: &str, v: &Value) {
+    fn rewound(&mut self, task: &str, v: &Value) {
         let n = v["messages"].as_u64().unwrap_or(1);
         self.toast(format!("{} out · /rewind undo brings {} back", many(n, "message"), if n == 1 { "it" } else { "them" }), false);
         if self.sel.as_deref() != Some(task) {

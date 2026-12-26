@@ -2102,7 +2102,7 @@ impl App {
                 }
                 Vec::new()
             }
-            Pick::RewindTo { task, turn } => self.rewind_look(task, turn),
+            Pick::RewindTo { task, turn } => super::rewind::look(task, turn),
             Pick::Rewind { task, turn, files, stop } => {
                 let args = json!({ "id": task, "turnId": turn, "files": files, "stop": stop });
                 vec![Effect::Cmd { id: "runtime.rewind".into(), args, then: Then::Rewound(task) }]
@@ -2452,23 +2452,8 @@ impl App {
             (Then::Nothing | Then::Answered | Then::StateSet(..) | Then::RowSet(..) | Then::OrderSet(_), Ok(_))
             | (Then::Agents, Err(_)) => {}
             // an answer refused (the ask changed: the run loop put it in plain words) is said, never sent again
-            (
-                Then::Nothing
-                | Then::Catalogue
-                | Then::Mentions(_)
-                | Then::Answered
-                | Then::Forked(_)
-                | Then::RewindLook(..)
-                | Then::Rewound(_)
-                | Then::RewindUndone,
-                Err(e),
-            ) => self.toast(e, true),
-            (Then::RewindLook(task, turn), Ok(look)) => self.rewind_looked(&task, &turn, &look),
-            (Then::Rewound(task), Ok(v)) => self.rewound(&task, &v),
-            (Then::RewindUndone, Ok(v)) => {
-                let kept = v["kept"] == Value::Bool(true);
-                self.toast(if kept { "Back. The files changed since, so they stay" } else { "Back as it was" }, false);
-            }
+            (Then::Nothing | Then::Catalogue | Then::Mentions(_) | Then::Answered | Then::Forked(_), Err(e)) => self.toast(e, true),
+            (then @ (Then::RewindLook(..) | Then::Rewound(_) | Then::RewindUndone), got) => self.rewind_answered(then, got),
             (Then::Forked(from), Ok(v)) => {
                 let id = s(&v, "id").to_owned();
                 if self.sel == from && !id.is_empty() {
