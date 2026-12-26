@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Settings → Pull requests, and sign in with `glab auth login` or an access token saved as `GITLAB_TOKEN` in Secrets. A plugin
   of yours can add another host the same way (ADR-0254).
 
+## [1.0.0-alpha.50] - 2026-12-26
+
 ### Changed
 
 - **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
@@ -25,6 +27,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
+  just stopped. It's waited for now, and if AWS keeps it you're told.
 - **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed
   unless you named an image of your own.
 - **AWS sandboxes work with `aws login`.** A profile signed in with `aws login` is found when you add an AWS destination, with
