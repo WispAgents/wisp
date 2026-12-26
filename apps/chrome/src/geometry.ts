@@ -45,6 +45,24 @@ export function composerAt(near: Rect | undefined, w: number, h: number, vw: num
   return [clampX(x), clampY(vh - h - m)];
 }
 
+/** The composer's width in a window; its height with one row of picks. */
+export const COMPOSER = { w: 560, h: 190 } as const;
+export const composerWidth = (vw: number): number => Math.min(COMPOSER.w, vw - 24);
+
+/** Whether the composer beside `near` stands over any of `rects`. */
+export function coversAny(near: Rect, rects: readonly Rect[], vw: number, vh: number): boolean {
+  const w = composerWidth(vw);
+  const [x, y] = composerAt(near, w, COMPOSER.h, vw, vh);
+  return rects.some((r) => r[0] < x + w && x < r[0] + r[2] && r[1] < y + COMPOSER.h && y < r[1] + r[3]);
+}
+
+/** A pick's thumbnail, 32 px tall: as wide as the pick is, up to 96 px; `cut` when there's more of it than shows. */
+export function thumb(r: Rect | undefined): { readonly w: number; readonly cut: boolean } {
+  if (!r || r[3] <= 0) return { w: 48, cut: false };
+  const w = Math.round((r[2] / r[3]) * 32);
+  return { w: Math.max(32, Math.min(w, 96)), cut: w > 96 };
+}
+
 /** A size like the inspector's: `362×220`. */
 export const sizeLabel = (w: number, h: number): string => `${Math.round(w)}×${Math.round(h)}`;
 

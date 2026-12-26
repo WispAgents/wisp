@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **wisp for Chrome: the box opens as soon as you pick.** It waited for Chrome to take the screenshot, seconds on a busy
+  computer, with nothing on the page to say so. Now the box opens and the picture follows. Your projects and agents are
+  fetched while you're still choosing how to point, so they're there when it opens. The thumbnail of something wide is wider
+  and fades out instead of stopping in the middle of a word.
+
 ## [1.0.0-alpha.49] - 2026-12-26
 
 ### Added
