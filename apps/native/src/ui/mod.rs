@@ -40,6 +40,7 @@ mod member;
 mod memory;
 mod messages;
 pub mod notes;
+pub mod olds;
 pub mod panel;
 pub mod parts;
 pub mod picker;

@@ -121,19 +121,18 @@ pub(super) fn ask(c: El, w: &Rewind, l: &Look) -> El {
             if w.files {
                 let named =
                     files.iter().take(NAMED).map(|f| text(f.clone()).key(f.clone()).font(theme::CODE).color(l.t.ink).truncate().w_full());
-                rows = rows.child(
-                    col()
-                        .key("lost")
-                        .w_full()
-                        .pl(28.0)
-                        .gap(4.0)
-                        .child(words("lost-what", lost(&files, commits), theme::small_b(), l.t.bad))
-                        .children(named)
-                        .children(
-                            (files.len() > NAMED)
-                                .then(|| words("lost-more", format!("and {} more", files.len() - NAMED), theme::small(), l.t.mut_)),
-                        ),
-                );
+                let named = col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(4.0)
+                    .child(words("lost-what", lost(&files, commits), theme::small_b(), l.t.bad))
+                    .children(named)
+                    .children(
+                        (files.len() > NAMED)
+                            .then(|| words("lost-more", format!("and {} more", files.len() - NAMED), theme::small(), l.t.mut_)),
+                    );
+                // under the choice's words, past its ring
+                rows = rows.child(row().key("lost").w_full().gap(12.0).child(el().size(16.0, 16.0).shrink_by(0.0)).child(named));
             }
             c = c.child(rows);
         }

@@ -172,6 +172,7 @@ command!(
     MoveStuck = "runtime.moveStuck": MoveStuckArgs => MovedStuck
 );
 command!(Sessions = "runtime.sessions": SessionsArgs => Vec<crate::harness::sessions::OutsideSession>, read_only);
+command!(PastSessions = "runtime.pastSessions": PastSessionsArgs => Vec<PastSession>, read_only);
 command!(AdoptSession = "runtime.adoptSession": AdoptSessionArgs => Created);
 command!(RestoreSession = "runtime.restoreSession": RestoreSessionArgs => Value);
 command!(TaskSetup = "runtime.setup": IdArgs => Value, read_only);

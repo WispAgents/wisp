@@ -13,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   In a worktree of its own you can put the files back too: it says first which changes and commits would go. The messages
   aren't lost: bring them back until you send the next one. Off by default: Settings → Tasks → *Edit from here* (ADR-0256).
 
+- **Bring in what you did with other agents.** Before your first task, Home says how many sessions Claude Code, Codex, opencode,
+  Cursor, Grok and Antigravity left on the computer. It opens a list by project, the last 30 days ticked, with a search and an
+  agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
+  list, older ones in Settled. Find it again in Settings, *Past sessions*.
+
 ## [1.0.0-alpha.50] - 2026-12-26
 
 ### Changed

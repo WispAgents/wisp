@@ -439,6 +439,11 @@
         "title": "Run a project's run scripts"
       },
       {
+        "id": "runtime.pastSessions",
+        "title": "Sessions other agents ran on this computer, outside wisp",
+        "readOnly": true
+      },
+      {
         "id": "runtime.discover",
         "title": "Git repos on this computer that aren't projects yet",
         "readOnly": true

@@ -41,6 +41,9 @@ pub fn view(app: &App, l: &Look) -> Option<El> {
             tx.focus("prompt", false);
         }),
     ];
+    if let Some(says) = super::olds::tip(app) {
+        rows.insert(0, tip("tip-olds", &icons::CLOCK, "Bring in your past sessions", &says, l).on_press(App::open_olds));
+    }
     if !app.machines.iter().any(|m| !crate::boxes::is_box(m)) {
         rows.push(
             tip("tip-computers", &icons::PC, "Connect your computers", "Run tasks on another one, and reach them all from anywhere", l)

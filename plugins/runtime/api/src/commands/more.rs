@@ -781,6 +781,30 @@ pub struct SessionsArgs {
     pub cwd: String,
 }
 
+/// `runtime.pastSessions`: every session run outside wisp on this computer, in any folder and across harnesses, newest
+/// first. The ones wisp ran itself aren't among them. Additive (2026-12-26).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "runtime/")]
+pub struct PastSessionsArgs {}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "runtime/")]
+pub struct PastSession {
+    #[serde(flatten)]
+    pub session: crate::harness::sessions::OutsideSession,
+    /// the project it's in: its repo's main folder, else its own folder
+    pub root: String,
+    /// its folder isn't there any more: it can be read, not gone on with
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub gone: bool,
+    /// the task it already is
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub task: Option<String>,
+}
+
 /// `runtime.adoptSession`: one of them as a wisp task; its follow-ups continue it in its CLI. Additive.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -788,6 +812,10 @@ pub struct SessionsArgs {
 pub struct AdoptSessionArgs {
     pub harness: String,
     pub id: String,
+    /// one of many brought in: it keeps its own times, and is settled when it's over a week old. Additive (2026-12-26).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub past: bool,
 }
 
 /// `runtime.restoreSession`: a harness's own session log put back into its store on this computer, for
