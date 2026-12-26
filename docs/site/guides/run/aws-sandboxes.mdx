@@ -1,0 +1,178 @@
+---
+title: Sandboxes on AWS Lambda MicroVMs
+description: Run each agent task in its own AWS Lambda MicroVM, in your own AWS account. Sign in, permissions, setup, launching, limits, cost, troubleshooting and removal.
+sidebar:
+  order: 10.3
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+A [sandbox](../machines/#sandboxes) is a computer of its own for one task: the agent can install, run and break anything
+there. With [AWS Lambda MicroVMs](https://docs.aws.amazon.com/lambda/latest/dg/lambda-microvms-guide.html) that computer is a
+small virtual machine in **your own AWS account**. AWS prepares its image once, then each sandbox starts from that image.
+
+In our tests, a task's sandbox was ready about 7 seconds after Send, and the agent's first answer came after about 16.
+Your region, agent and project change both.
+
+## What you need
+
+- **Wisp Agents 1.0.0-alpha.51 or later** (`wisp --version`).
+- **An AWS account** and a region that has Lambda MicroVMs. AWS adds regions over time, so check
+  [its documentation](https://docs.aws.amazon.com/lambda/latest/dg/lambda-microvms-guide.html) for yours.
+- **The [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)**, signed in on the computer
+  Wisp Agents runs on. You can also paste an access key instead.
+
+## 1. Sign in to AWS
+
+Sign in with the AWS CLI. Wisp Agents finds the profile and its region, and you make no permanent key:
+
+```sh
+aws login                      # or: aws configure sso
+aws sts get-caller-identity    # says which account you're in
+```
+
+This sign-in is temporary. When it ends, sign in again: Wisp Agents needs it to start, reach and delete sandboxes.
+
+<details>
+<summary>The permissions it needs</summary>
+
+An administrator can do all of this already. For a narrower user or role, allow these:
+
+| Service | Actions | On |
+|---|---|---|
+| Lambda | `CreateMicrovmImage`, `UpdateMicrovmImage`, `GetMicrovmImage`, `DeleteMicrovmImage`, `TagResource`, `RunMicrovm`, `GetMicrovm`, `ListMicrovms`, `TerminateMicrovm`, `CreateMicrovmAuthToken`, `PassNetworkConnector` | the MicroVMs and their image |
+| S3 | `CreateBucket`, `PutObject`, `DeleteObject`, `DeleteBucket` | `wisp-sandbox-<account>-<region>` |
+| IAM | `GetRole`, `CreateRole`, `PutRolePolicy`, `PassRole` | `wisp-sandbox-build-role` |
+| CloudWatch Logs | `DescribeLogStreams`, `GetLogEvents` | `/aws/lambda-microvms/wisp-sandbox-*` |
+
+To let `--prune` remove everything at the end, also allow `iam:DeleteRolePolicy`, `iam:DeleteRole` and
+`logs:DeleteLogGroup` on the same role and logs.
+
+</details>
+
+## 2. Add AWS as a place for sandboxes
+
+Sandboxes on your own accounts are off until you turn them on. Then add AWS and set it up. The setup takes a few minutes,
+once, while AWS builds the image.
+
+<Tabs syncKey="way">
+<TabItem label="Desktop app">
+1. Open **Settings** → **Sandboxes** and turn on **Sandboxes on your own accounts**.
+2. Press **Add a place** and pick **AWS (Lambda MicroVMs)**. It says *found here* when it sees your AWS sign-in.
+3. Name it `aws-vm`, check the region, and press **Add**. Leave the key fields empty to use your profile.
+4. Press **Set up** on its row, and wait for *It's ready*.
+</TabItem>
+<TabItem label="Phone app">
+1. Tap **☰** → **Settings** → **Sandboxes** and turn on **Sandboxes on your own accounts**.
+2. Tap **Add a place** and pick **AWS (Lambda MicroVMs)**. The AWS sign-in it finds is the one on the computer you're
+   connected to.
+3. Name it `aws-vm`, check the region, and tap **Add**.
+4. Tap **Set up** on its row, and wait for *It's ready*.
+</TabItem>
+<TabItem label="TUI">
+Do this step in your shell with the commands in the CLI tab. The place is then there in the TUI too.
+</TabItem>
+<TabItem label="CLI">
+```sh
+wisp settings set sandbox.byoc true
+wisp sandbox dest providers                              # aws-microvm, and the AWS sign-in it found
+wisp sandbox dest add aws-vm aws-microvm region=eu-west-1
+wisp sandbox dest setup aws-vm                           # a few minutes, once
+wisp sandbox dest test aws-vm
+```
+
+It asks for access keys: press Enter at each to use your profile. Never put a key in the command itself.
+</TabItem>
+</Tabs>
+
+You can change these when you add it:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `region` | your profile's, or `us-east-1` | Where the sandboxes run |
+| `profile` | the one found | The profile in `~/.aws` to use |
+| `memory` | `2048` | Memory in MiB, 512 to 8192. A sandbox may use up to four times as much for a while |
+| `arch` | `arm64` | `arm64` (Graviton) or `x86_64` |
+| `image` | `ghcr.io/wispagents/sandbox:slim` | What each sandbox runs. For your own tools, make a public image that is built `FROM` this one |
+
+## 3. Run a task there
+
+<Tabs syncKey="way">
+<TabItem label="Desktop app">
+Click **This computer** above New task's box, pick **Sandbox on aws-vm**, and send your prompt.
+
+To send every new sandbox there, open **Settings** → **Sandboxes**, then **⋯** on its row → **Send new sandboxes here**.
+</TabItem>
+<TabItem label="Phone app">
+In New task, tap **This computer**, pick **Sandbox on aws-vm**, and send your prompt.
+</TabItem>
+<TabItem label="TUI">
+```text
+/sandbox launch --destination aws-vm --prompt "upgrade the dependencies and fix what breaks" --cwd /path/to/project
+```
+</TabItem>
+<TabItem label="CLI">
+```sh
+wisp sandbox launch --destination aws-vm --prompt "upgrade the dependencies and fix what breaks" --cwd .
+wisp sandbox dest default aws-vm     # every new sandbox goes there from now on
+```
+</TabItem>
+</Tabs>
+
+Your project goes along, and the task is in your list like any other: follow it, reply, and bring its work back. Claude
+Code needs one sign-in for all your sandboxes, in **Settings** → **Sandboxes**.
+
+## 4. Manage your sandboxes
+
+```sh
+wisp sandbox info                    # your sandboxes, and whose each one is
+wisp sandbox dest ls                 # your places, and how many run in each
+wisp sandbox dest refresh aws-vm     # bring its image up to date
+```
+
+- **After you update Wisp Agents**, run `refresh`, or pick **Bring its image up to date** in the app. A MicroVM starts from
+  the image as it was at the last setup, with the version it had then.
+- **When you settle a task**, the app asks whether to delete its sandbox. Say yes when you're done, so AWS stops billing for it.
+- **If a sandbox is killed**, its task stays in your list with why it ended. Reply, and it goes on in a new sandbox.
+  Wisp Agents copies the conversation, commits and changes about every 15 seconds, so the last moments before the kill can
+  be lost.
+
+## Limits and cost
+
+- **8 hours at most.** AWS ends a MicroVM then. For longer work, or to run in your own subnets, add **AWS (ECS Fargate)**
+  (`aws`) as the place instead. It starts slower: about 90 seconds in our test.
+- **5 sandboxes at once** in one place.
+- **AWS bills you by the second** for each running sandbox until it's deleted or reaches its limit, plus the stored image
+  and data transfer. See [AWS Lambda pricing](https://aws.amazon.com/lambda/pricing/). Your agents run on your own
+  subscriptions, as they do on your computer.
+
+## What is in your AWS account
+
+| Made by the setup | What for |
+|---|---|
+| S3 bucket `wisp-sandbox-<account>-<region>` | The small file AWS builds the image from |
+| IAM role `wisp-sandbox-build-role` | Lets Lambda read that bucket and write the build's log, nothing else |
+| MicroVM image `wisp-sandbox-…` | What each sandbox starts from |
+| Log group `/aws/lambda-microvms/wisp-sandbox-…` | The image build's log |
+
+The image holds none of your files or sign-ins. They go from your computer to each sandbox once it runs, over HTTPS, and
+the agent runs there as an ordinary user, not as root.
+
+## When something goes wrong
+
+| You see | Do this |
+|---|---|
+| AWS isn't found, or your sign-in has ended | `aws login`, then `wisp sandbox dest test aws-vm` |
+| `AccessDenied` in the setup | Allow the action it names (step 1), then run the setup again |
+| The setup can't reach Lambda MicroVMs | The region may not have them: add the place again with another `region` |
+| `ServiceQuotaExceededException` | Your account's MicroVM memory is used up. Delete sandboxes, or ask for more in AWS's Service Quotas |
+| The image build fails | Read the log group above in CloudWatch. With your own image, check that it's public and built `FROM` ours |
+
+## Remove it
+
+```sh
+wisp sandbox dest rm aws-vm --prune
+```
+
+`--prune` also deletes what the setup made in AWS: the image, the bucket, the role and the build's log. Without it, and
+when you press **Remove…** in the app, they stay in your account. If sandboxes still run there, add `--yes` to delete them too.

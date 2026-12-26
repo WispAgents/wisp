@@ -56,7 +56,7 @@ pub fn launch(run: &HarnessRun, bin: &str, developer: bool) -> Launch {
 /// ADR-0217: what the app-server client of a `join` run opens and starts (its thread's and turn's params).
 pub fn app_start(run: &HarnessRun, developer: bool) -> AppStart {
     let (exec, input) = parts(run, developer);
-    app_server(&exec, &input, &run.cwd).1
+    AppStart { until: run.resume_at.clone(), ..app_server(&exec, &input, &run.cwd).1 }
 }
 
 /// `codex exec`'s argv and its stdin (the turn's input) for `run`.
@@ -183,6 +183,8 @@ mod tests {
         assert!(String::from_utf8_lossy(first).contains("\"method\":\"initialize\""));
         let s = app_start(&r, true);
         assert_eq!((s.prompt.as_str(), s.full, s.hook_trust, s.cwd.as_str()), ("fix the add bug", true, true, r.cwd.as_str()));
+        r.resume_at = Some("tu-1".into());
+        assert_eq!(app_start(&r, true).until.as_deref(), Some("tu-1"), "a cut copy ends at that turn");
         assert_eq!(launch(&run(), "codex", true).args[0], "exec", "without join, exec as before");
     }
 

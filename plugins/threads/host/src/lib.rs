@@ -28,7 +28,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use wisp_kernel::{Call, Ctx, Manifest, Plugin, Result, Setup, WireError};
-use wisp_runtime_api::events::{SessionCreated, SessionDeleted, TurnEnded};
+use wisp_runtime_api::events::{SessionCreated, SessionDeleted, SessionRewound, TurnEnded};
 use wisp_store::Store;
 use wisp_threads_api::{self as api, By};
 
@@ -159,6 +159,22 @@ fn events(s: &mut Setup, slot: &Slot) {
     });
 }
 
+/// The Notes go back with the conversation (ADR-0256): the agent isn't told of what it did after the message.
+fn rewound(s: &mut Setup, slot: &Slot) {
+    let sl = slot.clone();
+    s.on::<SessionRewound, _, _>(move |ctx, e| {
+        let sl = sl.clone();
+        async move {
+            let Ok(st) = state(&sl) else { return };
+            let task = e.session_id.as_str();
+            let turns = turns_now(&ctx, &ctx.root_call(), task).await;
+            if let Err(err) = notes::go_back(&st.store, task, e.since, e.at, e.undone, turns).await {
+                tracing::warn!(error = %err, task, "threads: the Notes didn't go back");
+            }
+        }
+    });
+}
+
 impl Plugin for ThreadsPlugin {
     fn manifest(&self) -> Manifest {
         Manifest::embedded(include_str!("../wisp-plugin.json"))
@@ -226,6 +242,7 @@ impl Plugin for ThreadsPlugin {
         });
         parts::register(s, &slot);
         events(s, &slot);
+        rewound(s, &slot);
         s.on_start(move |ctx| async move {
             let store = ctx.service::<Store>()?.as_ref().clone();
             store::install(&store).map_err(|e| db(&e))?;

@@ -65,7 +65,7 @@ pub const KEYS: &[(Where, &str, &str)] = &[
     (Where::Composer, "Enter", "send (queued while a turn runs)"),
     (Where::Composer, "Alt-Enter  Ctrl-J", "new line"),
     (Where::Composer, "@", "mention a task, crew member, machine, My Stuff item or file"),
-    (Where::Composer, "/", "a command (/btw a side question, /fork, /stop, /goal, any catalogue command)"),
+    (Where::Composer, "/", "a command (/btw a side question, /fork, /rewind, /stop, /goal, any catalogue command)"),
     (Where::Composer, "↑", "history, in an empty box"),
     (Where::Composer, "Ctrl-E  Ctrl-A", "edit in $EDITOR · New task: the next agent (Auto, each harness)"),
     (Where::Composer, "Alt-↑  Alt-↓  Ctrl-S", "reorder the queued follow-up · send it now"),

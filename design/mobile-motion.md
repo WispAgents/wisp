@@ -1,6 +1,6 @@
 # Phone navigation motion
 
-> Written for the older web app, which is gone (ADR-0256): the rules here still hold, the file paths don't. The app is
+> Written for the older web app, which is gone (ADR-0259): the rules here still hold, the file paths don't. The app is
 > `apps/native`.
 
 How every navigation in the phone apps moves, on Android (Material 3) and iOS (HIG). It fills in the one-line

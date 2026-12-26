@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use wisp_kernel::{BoxFuture, WireError};
 use wisp_runtime_api::Harness;
 use wisp_runtime_api::events::{
-    SessionChanged, SessionCreated, SessionDeleted, TurnActivity, TurnEnded, TurnFinished, TurnHeld, TurnLimits, TurnStarted,
+    SessionChanged, SessionCreated, SessionDeleted, SessionRewound, TurnActivity, TurnEnded, TurnFinished, TurnHeld, TurnLimits,
+    TurnStarted,
 };
 use wisp_runtime_api::hooks::BeforeRunCtx;
 use wisp_runtime_api::points::{AfterTurn, BlockType, PromptPart, Redact, RunPart, SummaryField, TurnOutcome};
@@ -18,6 +19,7 @@ pub enum Emitted {
     Created(SessionCreated),
     Changed(SessionChanged),
     Deleted(SessionDeleted),
+    Rewound(SessionRewound),
     Started(TurnStarted),
     Activity(TurnActivity),
     Finished(TurnFinished),
@@ -34,6 +36,7 @@ impl Emitted {
             Self::Created(_) => "session.created",
             Self::Changed(_) => "session.changed",
             Self::Deleted(_) => "session.deleted",
+            Self::Rewound(_) => "session.rewound",
             Self::Started(_) => "turn.started",
             Self::Activity(_) => "turn.activity",
             Self::Finished(_) => "turn.finished",

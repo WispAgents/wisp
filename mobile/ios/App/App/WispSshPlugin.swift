@@ -40,6 +40,7 @@ final class WispSshPlugin: PhonePart {
             "closeInApp",
             "share",
             "pushToken",
+            "newerBuild",
         ]
     }
 
@@ -303,6 +304,23 @@ final class WispSshPlugin: PhonePart {
             UIApplication.shared.open(url)
             call.resolve()
         }
+    }
+
+    /// The build TestFlight has for people in early access, when it's newer than this one (ADR-0258): TestFlight has no
+    /// way to ask it from the app, so testflight-newest.yml says it in a file.
+    @objc func newerBuild(_ call: PhoneCall) {
+        let mine = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
+        var ask = URLRequest(url: URL(string: "https://github.com/WispAgents/wisp/releases/download/phone/ios.json")!)
+        ask.cachePolicy = .reloadIgnoringLocalCacheData
+        ask.timeoutInterval = 15
+        URLSession.shared.dataTask(with: ask) { data, _, _ in
+            guard let data, let v = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let build = v["build"] as? Int, let url = v["url"] as? String, url.hasPrefix("https://testflight.apple.com/") else {
+                call.reject("Couldn’t look for a newer build.")
+                return
+            }
+            call.resolve(build > mine ? ["build": build, "url": url] : [:])
+        }.resume()
     }
 
     /// The sign-in page over the app (IOS-07): Safari's own view controller, as Android's Custom Tab. It shares

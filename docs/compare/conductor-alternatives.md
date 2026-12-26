@@ -6,7 +6,7 @@ lede: Conductor runs several coding agents side by side on a Mac, each in its ow
 rival: Conductor
 ---
 
-We make Wisp Agents, so read this as a view from one side. Every fact about another tool comes from its own pages, linked and checked on 24 December 2026.
+We make Wisp Agents, so read this as a view from one side. Every fact about another tool comes from its own pages, linked and checked on 26 December 2026.
 
 ## Is Conductor shutting down?
 
@@ -27,7 +27,7 @@ You might still want something else if:
 | [Paradev](https://github.com/ParadevAI/Paradev) | A polished Mac workspace with paid cloud machines | macOS, Linux (experimental) | iOS, Android, on Pro | MIT |
 | [Paseo](https://github.com/getpaseo/paseo) | The full app on your phone, with no telemetry | macOS, Windows, Linux | iOS, Android | Apache-2.0 |
 | [T3 Code](https://github.com/pingdotgg/t3code) | A fast, simple interface over your agents | macOS, Windows, Linux | iOS, Android | MIT |
-| [cmux](https://github.com/manaflow-ai/cmux) | People who want a terminal, not an orchestrator | macOS | iOS, on Pro | GPL-3.0, server parts BUSL |
+| [cmux](https://github.com/manaflow-ai/cmux) | People who want a terminal, not an orchestrator | macOS | iOS beta, on Pro | GPL-3.0, server parts BUSL |
 | [Multica](https://github.com/multica-ai/multica) | Teams that assign issues to agents | macOS, Windows, Linux | iOS, built from source | Source-available |
 
 ## Which one to pick
@@ -38,7 +38,7 @@ Both give each task a worktree and put terminals, diffs and a browser around it.
 
 ### Best on a phone: Paseo or T3 Code
 
-Paseo describes its mobile app as the full app. T3 Code shows the same threads on every device. Both have iOS and Android apps. More: [Wisp Agents vs Paseo](/guides/wisp-vs-paseo.html), [Wisp Agents vs T3 Code](/guides/wisp-vs-t3-code.html).
+Paseo's site says everything on your desktop is on your phone. T3 Code shows the same threads on every device. Both have iOS and Android apps. More: [Wisp Agents vs Paseo](/guides/wisp-vs-paseo.html), [Wisp Agents vs T3 Code](/guides/wisp-vs-t3-code.html).
 
 ### For terminal people: cmux
 

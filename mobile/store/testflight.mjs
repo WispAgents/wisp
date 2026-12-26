@@ -4,12 +4,9 @@
 //
 // env: API_KEY_ID, API_ISSUER, and the key as API_KEY (the .p8 text) or ~/.appstoreconnect/private_keys/AuthKey_<id>.p8;
 // VERSION (1.0.0), BUILD (the run number), WHATS_NEW (optional), GROUP (default "Early access"), DRY_RUN=1 (reads only).
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
+import { BUNDLE, api, must } from './asc.mjs';
 
 const env = process.env;
-const BUNDLE = 'dev.trywisp.mobile';
 const GROUP = env.GROUP || 'Early access';
 const DRY = env.DRY_RUN === '1';
 const WAIT_MS = Number(env.WAIT_MINUTES || 40) * 60_000;
@@ -17,34 +14,8 @@ const WHATS_NEW =
   env.WHATS_NEW ||
   'Sign in to wisp Cloud (Apple, GitHub or Google), open your cloud computer, then try: open a task and read its report, reply to an agent, start a new task. Send feedback from TestFlight or to hello@trywisp.dev.';
 
-const keyId = must('API_KEY_ID');
-const issuer = must('API_ISSUER');
-const key = env.API_KEY || fs.readFileSync(`${os.homedir()}/.appstoreconnect/private_keys/AuthKey_${keyId}.p8`, 'utf8');
 const version = must('VERSION');
 const build = must('BUILD');
-
-function must(name) {
-  if (!env[name]) throw new Error(`${name} is not set`);
-  return env[name];
-}
-
-function token() {
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const now = Math.floor(Date.now() / 1000);
-  const data = `${b64({ alg: 'ES256', kid: keyId, typ: 'JWT' })}.${b64({ iss: issuer, iat: now, exp: now + 900, aud: 'appstoreconnect-v1' })}`;
-  return `${data}.${crypto.sign('sha256', Buffer.from(data), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
-}
-
-async function api(path, method = 'GET', body) {
-  const r = await fetch(`https://api.appstoreconnect.apple.com${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' },
-    ...(body && { body: JSON.stringify(body) }),
-  });
-  const text = await r.text();
-  const json = text ? JSON.parse(text) : {};
-  return { status: r.status, json };
-}
 
 async function write(what, path, method, body, ok = []) {
   if (DRY) return console.log(`dry run: would ${what}`);

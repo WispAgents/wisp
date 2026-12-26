@@ -78,7 +78,7 @@ npm run dev:desktop              # the same + the app (apps/native) on it (never
 
 ## UI
 
-- **There is one UI: `apps/native`** (Rust on Rune, ADR-0226, ADR-0229, ADR-0256). The same code is the Mac, Windows and Linux
+- **There is one UI: `apps/native`** (Rust on Rune, ADR-0226, ADR-0229, ADR-0259). The same code is the Mac, Windows and Linux
   app, the iPhone and Android apps and the browser's page. Screens are in `apps/native/src/ui/`, colours in
   `crates/wisp-view/src/themes.rs`, shared pieces (rows, menus, buttons) in `apps/native/src/ui/parts.rs`. The Solid
   web app (`apps/web`, `packages/ui`, `plugins/*/ui`) is gone: don't bring it back, and don't follow an older doc or ADR to it.

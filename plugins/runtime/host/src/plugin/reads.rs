@@ -28,6 +28,9 @@ pub(super) fn reads(s: &mut Setup, slot: &Slot) {
             r.lock_list().values().map(|x| (x.id.as_str().to_owned(), x.cwd.clone())).collect();
         Ok(wisp_runtime_core::usage::breakdown(&turns, from, r.now(), tz, &|id| cwd.get(id).cloned()))
     });
+    cmd!(s, slot, c::RewindPreviewOf, |r, call, a| r.rewind_preview(&a).await);
+    cmd!(s, slot, c::Rewind, |r, call, a| r.rewind(a).await);
+    cmd!(s, slot, c::RewindUndo, |r, call, a| r.rewind_undo(a.id.as_str()).await);
     // Continue on…'s preview: what a hand-off to `agent` would carry, built by the hand-off's own note (ADR-0125)
     cmd!(s, slot, c::HandoffPreview, |r, call, a| r.handoff_preview(a.id.as_str(), &a.agent).await);
     // a vendor not answering (ADR-0168): the outages, and moving their stuck tasks to another vendor when asked

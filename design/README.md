@@ -5,7 +5,7 @@ app or site. AGENTS.md says how the code is laid out; these files say what a UI 
 like. Most of the rules here come from a bug we shipped and then fixed: the commit is named
 where it helps.
 
-**The app is `apps/native`** (Rust on Rune, ADR-0256). These files say how it should feel; where one names a CSS file, a
+**The app is `apps/native`** (Rust on Rune, ADR-0259). These files say how it should feel; where one names a CSS file, a
 `packages/` path or a `qa/*.mjs` gate, that was the web app before it, which is gone: keep the rule, not the path.
 
 Read this file before any change to what people see, then the one

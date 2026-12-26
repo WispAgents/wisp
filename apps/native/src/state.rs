@@ -205,6 +205,8 @@ pub struct App {
     /// a trigger's form that waited for a connector's events: the connector, and the trigger it changes
     /// Words came into the box by themselves: the caret goes there on the next look.
     pub to_prompt: bool,
+    /// the task that went back to before a message, and what the box held right after
+    pub went: Option<(String, String)>,
     pub next_form: Option<(String, Option<(String, Value)>)>,
     /// a task's prompt, to be kept as a saved one
     pub next_recipe: Option<Value>,
@@ -670,6 +672,7 @@ impl App {
         if std::env::var_os("WISP_URL").is_none() && me.pocket.current().is_some_and(crate::tunnel::is) {
             me.pocket_again();
         }
+        me.look_newer();
         me.as_kept(&kept);
         if let Some(id) = std::env::var(crate::here::ONE).ok().filter(|x| !x.is_empty()) {
             (me.solo, me.nav.shut) = (true, true);
@@ -769,6 +772,7 @@ impl App {
             badge: 0,
             waker: None,
             to_prompt: false,
+            went: None,
             next_form: None,
             next_recipe: None,
             machines: Vec::new(),
@@ -1537,7 +1541,7 @@ impl App {
                     })
                     .collect();
                 if self.pick.agent.is_empty()
-                    && let Some(a) = self.agents.first()
+                    && let Some(a) = self.agents.iter().find(|a| !a.out).or_else(|| self.agents.first())
                 {
                     self.pick.agent.clone_from(&a.id);
                 }
@@ -2207,6 +2211,23 @@ mod tests {
             .collect();
         a.hear(vec![News::Snapshot("list".to_owned(), rows)]);
         a
+    }
+
+    #[test]
+    fn a_new_task_starts_on_an_agent_that_is_signed_in() {
+        let row = |id: &str, on: Value| json!({ "id": id, "name": id, "available": true, "signedIn": on });
+        let first = |rows: Value| {
+            let mut a = App::with(crate::link::Link::offline());
+            a.answered(crate::link::For::Agents, Ok(rows));
+            a.pick.agent
+        };
+        assert_eq!(first(json!([row("claude", json!(false)), row("codex", json!(false)), row("opencode", Value::Null)])), "opencode");
+        assert_eq!(first(json!([row("claude", Value::Null), row("opencode", Value::Null)])), "claude");
+        assert_eq!(
+            first(json!([row("claude", json!(false)), row("codex", json!(false))])),
+            "claude",
+            "none is: the first, which offers Sign in"
+        );
     }
 
     #[test]

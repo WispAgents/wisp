@@ -68,6 +68,11 @@ pub struct Pocket {
     pub behind: bool,
     /// what the phone holds the app with
     pub held: String,
+    /// a newer build of this app, and when the phone was asked (`newer.rs`)
+    pub newer: Option<crate::newer::Newer>,
+    pub looked: Option<crate::sys::Instant>,
+    /// the last build you put off
+    pub put_off: i64,
 }
 
 fn file(name: &str) -> Option<std::path::PathBuf> {
@@ -83,6 +88,7 @@ impl Pocket {
         let mut me = Self { list: read("computers"), accounts: read("accounts"), ..Self::default() };
         me.again();
         me.on = crate::sys::kept("on", file("on.txt")).unwrap_or_default();
+        me.put_off = crate::sys::kept("put-off", file("put-off.txt")).and_then(|b| b.parse().ok()).unwrap_or(0);
         me
     }
 
@@ -119,6 +125,7 @@ impl Pocket {
         crate::sys::keep("computers", file("computers.json"), &Value::from(self.list.clone()).to_string());
         crate::sys::keep("accounts", file("accounts.json"), &Value::from(self.accounts.clone()).to_string());
         crate::sys::keep("on", file("on.txt"), &self.on);
+        crate::sys::keep("put-off", file("put-off.txt"), &self.put_off.to_string());
     }
 
     /// The computer shown last, else the first there is.
@@ -233,6 +240,12 @@ pub fn scanned(text: &str) -> Option<(String, String)> {
     let good =
         code.strip_prefix("wgp_").is_some_and(|c| c.len() >= 20 && c.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b)));
     good.then(|| (format!("{}://{host}", if near { "http" } else { "https" }), code.to_owned()))
+}
+
+/// The account's cloud computer, which sleeps until it's asked something; its own computers are on or they aren't.
+#[must_use]
+pub fn in_cloud(c: &Value) -> bool {
+    s(c, "kind") == "grid" && s(c, "computer").is_empty()
 }
 
 /// The account a sign-in let in, and every computer it reaches: the cloud one first. Ones saved before keep what else was
@@ -644,6 +657,7 @@ mod tests {
         let (a, all, up) = taken("https://g.x", &b, &listed, &had);
         assert_eq!((s(&a, "key"), s(&a, "name")), ("https://g.x#ada", "Ada"));
         assert_eq!(all.iter().map(|c| s(c, "name")).collect::<Vec<_>>(), ["Cloud", "Studio"]);
+        assert_eq!(all.iter().map(in_cloud).collect::<Vec<_>>(), [true, false]);
         assert_eq!((s(&all[0], "url"), s(&all[1], "peer")), ("https://ada.g.x", "p1"));
         assert_eq!(up.iter().map(|x| x.1).collect::<Vec<_>>(), [true, false]);
     }

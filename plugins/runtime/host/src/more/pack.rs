@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use wisp_runtime_api::commands::{TaskPack, UnpackArgs};
-use wisp_runtime_api::model::{SessionState, TurnStatus};
+use wisp_runtime_api::model::{SessionState, Turn, TurnStatus};
 use wisp_store::Query;
 
 use crate::error::{Result, RuntimeError};
@@ -17,6 +17,15 @@ use crate::runtime::Runtime;
 const LEFT_BEHIND: [&str; 1] = ["wisp.worktrees"];
 /// Runtime's own marks that belong to a run on the computer it left (`SLOT` keys).
 const RUN_MARKS: [&str; 6] = ["blocked", "grants", "approval", "terminal", "away", "machine"];
+
+/// `t` ran where its conversation stayed: the next run is told it.
+fn ran_elsewhere(t: &mut Turn, moved: &str) {
+    t.resume_id = None;
+    let slot = t.ext.entry(super::SLOT.to_owned()).or_insert_with(|| json!({}));
+    if let Some(m) = slot.as_object_mut() {
+        m.insert("moved".into(), Value::String(moved.to_owned()));
+    }
+}
 
 impl Runtime {
     /// `runtime.pack`: the task, its turns and its event log, oldest first (no conversation log: the plugin adds it).
@@ -34,7 +43,13 @@ impl Runtime {
                 Value::Object(r)
             })
             .collect();
-        Ok(TaskPack { session, turns, events, conversation: None })
+        let key = id.to_owned();
+        let removed = self
+            .repo
+            .store
+            .read_async(move |r| r.query("removed_turn", &Query::new().eq("session_id", key.as_str()).asc("started_at")))
+            .await?;
+        Ok(TaskPack { session, turns, events, conversation: None, removed: removed.into_iter().map(Value::Object).collect() })
     }
 
     /// `runtime.unpack`: `a.pack` written here as the task it is (same id, turns, events and queue), replacing one
@@ -42,7 +57,7 @@ impl Runtime {
     /// is marked as having run elsewhere (`moved`), so the next run opens with the hand-off note.
     pub async fn unpack_task(self: &Arc<Self>, a: UnpackArgs, resumes: bool) -> Result<String> {
         let UnpackArgs { pack, cwd, ext, restore, moved_from } = a;
-        let TaskPack { session: mut s, turns, events, .. } = pack;
+        let TaskPack { session: mut s, turns, events, removed, .. } = pack;
         if s.id.as_str().is_empty() {
             return Err(RuntimeError::Invalid("a packed task has its id".into()));
         }
@@ -73,6 +88,7 @@ impl Runtime {
         let mark = restore && !resumes;
         if mark {
             s.resume_id = None;
+            super::rewind::left_conversation(&mut s);
         }
         let turns: Vec<_> = turns
             .into_iter()
@@ -82,15 +98,25 @@ impl Runtime {
                     t.status = TurnStatus::Stopped;
                 }
                 if mark {
-                    t.resume_id = None;
-                    let slot = t.ext.entry(super::SLOT.to_owned()).or_insert_with(|| json!({}));
-                    if let Some(m) = slot.as_object_mut() {
-                        m.insert("moved".into(), Value::String(moved.clone()));
-                    }
+                    ran_elsewhere(&mut t, &moved);
                 }
                 t
             })
             .collect();
+        let removed = removed
+            .into_iter()
+            .filter_map(|r| {
+                let Value::Object(mut row) = r else { return None };
+                let mut t = crate::rows::turn_of(&row).ok()?;
+                t.session_id = id.clone();
+                if mark {
+                    ran_elsewhere(&mut t, &moved);
+                }
+                row.insert("session_id".into(), Value::String(id.0.clone()));
+                row.insert("body".into(), json!(t));
+                Some(row)
+            })
+            .collect::<Vec<wisp_store::Row>>();
         let rows: Vec<wisp_store::Row> = events
             .into_iter()
             .filter_map(|e| match e {
@@ -110,6 +136,9 @@ impl Runtime {
             .persist_with(&mut s, turns, move |w| {
                 if !rows.is_empty() {
                     w.append("event", rows)?;
+                }
+                for row in removed {
+                    w.upsert("removed_turn", row)?;
                 }
                 Ok(())
             })

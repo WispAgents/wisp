@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use wisp_git_api::{
     Applied, ApplyRequest, BaseMerged, BaseRef, Blobs, Body, Branch, CatchUpRequest, CaughtUp, ChangeFn, Changes, CommitRequest,
-    DiffRequest, FetchRequest, FileStat, Fut, MergeTree, PushRequest, Repo, RepoChange, RepoInfo, StageRequest, Status, Subscription,
-    Synced, Touched, WorktreeAdd, WorktreeEntry, permission,
+    DiffRequest, FetchRequest, FileStat, Fut, Loses, MergeTree, PushRequest, Repo, RepoChange, RepoInfo, StageRequest, Status,
+    Subscription, Synced, Touched, WorktreeAdd, WorktreeEntry, permission,
 };
 use wisp_kernel::{Call, CancellationToken, Result, WireError};
 
@@ -182,6 +182,10 @@ impl Repo for RepoImpl {
     fn restore(&self, call: &Call, to: &str, head: &str) -> Fut<()> {
         let (to, head) = (to.to_owned(), head.to_owned());
         guarded!(self, call, "restore", |me| me.restore(&to, &head))
+    }
+    fn restore_loses(&self, call: &Call, to: &str, head: &str) -> Fut<Loses> {
+        let (to, head) = (to.to_owned(), head.to_owned());
+        guarded!(self, call, "restore_loses", |me| me.restore_loses(&to, &head))
     }
     fn on_change(&self, call: &Call, owner: &CancellationToken, cb: ChangeFn) -> Result<Subscription> {
         guard(call, "on_change")?;

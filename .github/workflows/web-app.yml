@@ -1,7 +1,7 @@
 name: web-app
 
 # What a browser gets: the app (apps/native) built for the web, and the page for a browser that can't run it (ADR-0229,
-# ADR-0256, tools/native-web.ts). A release calls this once and puts the same folder in the npm launcher and the desktop apps; a PR
+# ADR-0259, tools/native-web.ts). A release calls this once and puts the same folder in the npm launcher and the desktop apps; a PR
 # that touches the app builds it and holds its download to apps/native/budgets.json.
 on:
   pull_request:

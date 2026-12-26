@@ -200,12 +200,14 @@ impl Runtime {
             }
         };
         let name = |id: &str| self.harness(id).map_or_else(|_| id.to_owned(), |h| h.info().name.clone());
+        // a conversation that couldn't be cut is told every turn that stayed (ADR-0256)
+        let told = crate::more::tells_all(s);
         let past: Vec<PastTurn<'_>> = all
             .iter()
             .map(|t| PastTurn {
                 env: &known.0,
                 moved: moved_of(t),
-                forked: is_forked(t),
+                forked: told || is_forked(t),
                 ..PastTurn::new(t, name(if t.agent.is_empty() { &s.agent } else { &t.agent }))
             })
             .collect();
@@ -217,6 +219,7 @@ impl Runtime {
             resume_id: s.resume_id.as_deref(),
             summary_only,
             forked_from: forked_from(s),
+            went_back: told,
             ..Handoff::default()
         };
         let note = handoff_note(&h, Render::default());

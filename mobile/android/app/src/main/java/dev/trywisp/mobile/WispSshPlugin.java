@@ -142,6 +142,23 @@ public class WispSshPlugin extends PhonePart {
         call.resolve();
     }
 
+    // Whether Google Play has a newer build for this person, whichever track they're on (ADR-0258). A build that isn't from
+    // Play is refused there, and nothing is said.
+    @PhoneMethod
+    public void newerBuild(PhoneCall call) {
+        com.google.android.play.core.appupdate.AppUpdateManagerFactory.create(getContext())
+            .getAppUpdateInfo()
+            .addOnSuccessListener(info -> {
+                JSObject r = new JSObject();
+                if (info.updateAvailability() == com.google.android.play.core.install.model.UpdateAvailability.UPDATE_AVAILABLE) {
+                    r.put("build", info.availableVersionCode());
+                    r.put("url", "https://play.google.com/store/apps/details?id=" + getContext().getPackageName());
+                }
+                call.resolve(r);
+            })
+            .addOnFailureListener(e -> call.reject("Couldn’t look for a newer build."));
+    }
+
     // A sign-in page over the app (R1-14): a Custom Tab, so it sits in the app's task, says whose page it is, and goes
     // when the app comes back (closeInApp, or the grid's dev.trywisp.mobile:// link: MainActivity is singleTask, which
     // finishes what's above it). It was a full Chrome tab that stayed in Chrome after. The Custom Tabs protocol is the
