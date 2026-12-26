@@ -244,3 +244,27 @@ async fn use_another_account_comes_back_to_the_device_code() {
     assert_eq!(r.headers()["location"].to_str().unwrap(), "/");
     g.done();
 }
+
+/// The iPhone's sign-in ended on "Device connected" with only Go to Home, a dead end over the app that waits. From a
+/// phone's app the page says it goes back there; from anywhere else it still offers Home.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_app_let_in_is_sent_back_to_the_app_not_home() {
+    let g = rig("phone-back").await;
+    let ada = g.session("ada");
+    for (app, back) in [("&app=ios", None), ("&app=android", Some("dev.trywisp.mobile://signed-in")), ("", Some("/"))] {
+        let code = g.grid.accounts.device_code("iPhone").unwrap();
+        let user_code = code["user_code"].as_str().unwrap();
+        let page = g.page(&format!("/activate?code={user_code}{app}"), &ada).await;
+        assert_eq!(page.contains(r#"name="app""#), !app.is_empty(), "{page}");
+        let r = g.form("/activate", &ada, &format!("csrf={}&code={user_code}&answer=allow{app}", csrf_in(&page))).await;
+        assert_eq!(r.status().as_u16(), 200);
+        let done = r.text().await.unwrap();
+        assert_eq!(done.contains("Going back to the wisp app."), !app.is_empty(), "{done}");
+        assert_eq!(done.contains("Go to Home"), app.is_empty(), "{done}");
+        match back {
+            Some(to) => assert!(done.contains(&format!(r#"<a class="primary tall" href="{to}">"#)), "{done}"),
+            None => assert!(!done.contains(r#"class="primary tall""#), "{done}"),
+        }
+    }
+    g.done();
+}

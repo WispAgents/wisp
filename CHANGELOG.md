@@ -5,12 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Bring in what you did with other agents.** Before your first task, Home says how many sessions Claude Code, Codex, opencode,
+  Cursor, Grok and Antigravity left on the computer. It opens a list by project, the last 30 days ticked, with a search and an
+  agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
+  list, older ones in Settled. Find it again in Settings, *Past sessions*.
+
 ### Fixed
 
 - **A task's Disk is measured wherever it works.** *Activity* said "Not measured" for good when a task worked in the project's
   own folder, and for hours in a new worktree on a busy computer. Now the open task's folder is measured in the background, and
   *Activity* and *Resources* say how much of it is builds (`target/`, `node_modules/`, `.next/`, `.turbo/`). In a shared folder
   they say it's shared, and offer no *Delete*. Agents and the terminal have it too: `wisp worktrees folder <task>`.
+- **Continue with Apple signs you in.** wisp Cloud refused Apple's answer and showed *Nothing here* with a Home button, while the
+  iPhone app kept waiting. It also goes back to the app by itself once you allow the phone, about two seconds after, on iPhone
+  and Android and with every way of signing in. If a sign-in fails or you cancel it, picking another way still connects the phone.
 
 ## [1.0.0-alpha.50] - 2026-12-26
 
@@ -26,6 +36,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **GIFs move.** The app showed the first frame of a GIF as a still picture. It plays now, in answers, in what you send and
+  when you open it, and so do animated WebP and PNG.
+- **opencode 2 starts in a new sandbox.** A task sent before wisp had looked at the installed agents ran opencode 2 with
+  version 1's flags, which it refuses (`Invalid value for flag --log-level`). wisp asks its version first now.
+- **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
+  just stopped. It's waited for now, and if AWS keeps it you're told.
 - **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed
   unless you named an image of your own.
 - **AWS sandboxes work with `aws login`.** A profile signed in with `aws login` is found when you add an AWS destination, with

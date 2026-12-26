@@ -151,10 +151,10 @@ async fn merge_keeps_a_worktree_with_uncommitted_work_and_says_so() {
     git(&path_of(&wt2), &["commit", "-qm", "the fix"]);
     std::fs::write(&f.state, json!({ "prs": {} }).to_string()).unwrap();
     f.api.cmd("ship.ship", json!({ "session": id2, "title": "Fix it again" })).await;
-    f.api.cmd("ship.merge", json!({ "session": id2 })).await;
+    let merged = f.api.cmd("ship.merge", json!({ "session": id2 })).await;
     let at = Instant::now();
     while path_of(&wt2).exists() {
-        assert!(at.elapsed() < Duration::from_secs(20), "a clean worktree goes after its merge");
+        assert!(at.elapsed() < Duration::from_secs(20), "a clean worktree goes after its merge: {merged}");
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }

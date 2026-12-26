@@ -259,7 +259,7 @@ impl Port for RuntimePort {
             // a chat that ran there: that session, carried on in its CLI; else an empty task in the folder
             let chat = ctx.run::<Sessions>(&call, SessionsArgs { cwd: item.path.clone() }).await.ok().and_then(|v| v.into_iter().next());
             let made = match chat {
-                Some(c) => ctx.run::<AdoptSession>(&call, AdoptSessionArgs { harness: c.harness, id: c.id }).await,
+                Some(c) => ctx.run::<AdoptSession>(&call, AdoptSessionArgs { harness: c.harness, id: c.id, past: false }).await,
                 None => {
                     ctx.run::<Adopt>(
                         &call,

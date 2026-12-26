@@ -25,6 +25,11 @@ pub fn view(app: &App, part: Part, l: &Look) -> El {
             .justify_center()
             .child(inner.w_full().max_w(super::COLUMN + pad * 2.0).px(pad).pt(if l.phone { 8.0 } else { 24.0 }).pb(48.0)),
     );
+    let foot = if part == Part::Past && q.is_empty() { super::olds::foot(app, l) } else { None };
+    let page = col().grow(1.0).min_w(0.0).h_full().child(page.min_h(0.0)).children(foot.map(|f| {
+        let wide = f.w_full().max_w(super::COLUMN + pad * 2.0).px(pad).pt(12.0).pb(20.0);
+        row().key("foot").w_full().shrink_by(0.0).justify_center().child(wide)
+    }));
     let bar = header(None, None, Vec::new(), l);
     if snug(l) {
         return col().w_full().h_full().child(bar).child(chooser(app, part, l)).child(page);
@@ -157,6 +162,7 @@ fn mark(p: Part) -> &'static rune::Icon {
         Part::Usage => &icons::GAUGE,
         Part::Memory => &icons::BULB,
         Part::Tasks => &icons::LIST,
+        Part::Past => &icons::CLOCK,
         Part::Pulls => &icons::BRANCH,
         Part::Worktrees => &icons::TREE,
         Part::Computers => &icons::PC,
@@ -172,7 +178,7 @@ fn mark(p: Part) -> &'static rune::Icon {
 }
 
 /// What a part's own page has besides wisp's settings, for the search to find.
-const OWN: [(Part, &str, &str); 15] = [
+const OWN: [(Part, &str, &str); 16] = [
     (Part::Look, "Light or dark", "Or as the system is"),
     (Part::Look, "Theme", "Colours, appearance: GitHub, Dracula, Tokyo Night, Catppuccin, Gruvbox"),
     (Part::Look, "Text size", "Larger or smaller words, zoom"),
@@ -182,6 +188,7 @@ const OWN: [(Part, &str, &str); 15] = [
     (Part::Privacy, "Anonymous usage", "Statistics and errors sent to the people who make wisp: telemetry"),
     (Part::Agents, "Agents and accounts", "Signing in, keys, models, other agents"),
     (Part::Usage, "Usage", "What tasks cost, prices, limits"),
+    (Part::Past, "Past sessions", "Import your history with Claude Code, Codex and other agents, and bring it in here"),
     (Part::Computers, "Computers", "Other computers, your phone"),
     (Part::Sandboxes, "Sandboxes", "The ones there are, their variables, Docker or your own cloud"),
     (Part::Secrets, "Secrets", "API keys, tokens and passwords, environment variables, 1Password"),
