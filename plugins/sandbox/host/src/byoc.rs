@@ -123,7 +123,10 @@ pub async fn drop_one(ctx: &Ctx, call: &Call, h: &Held) -> bool {
         ctx.run::<m::Remove>(call, m::IdArgs { id: h.machine.clone() }).await.map(|_| ())
     };
     match removed.await {
-        Ok(()) => true,
+        Ok(()) => {
+            crate::kept::dropped(ctx, call, h).await;
+            true
+        }
         Err(e) => {
             tracing::warn!(sandbox = %h.sandbox, dest = %h.destination, "a sandbox's drop failed, the sweep tries again: {}", e.message);
             false

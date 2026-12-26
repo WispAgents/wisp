@@ -1,4 +1,4 @@
-//! A forge from a user's plugin (ADR-0257): its manifest says which hosts it answers for, and one command of its own
+//! A forge from a user's plugin (ADR-0258): its manifest says which hosts it answers for, and one command of its own
 //! answers what ship asks. An exec plugin fills the point this way, as it can't hand over a Rust trait.
 
 use serde::de::DeserializeOwned;

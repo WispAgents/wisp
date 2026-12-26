@@ -11,7 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   approvals, threads and conflicts; *Fix what fails* sends a failing job's log back to the agent, and Merge squashes what you
   reviewed. A merge request's link in a message, `wisp_pr` and `wisp ship` work too. Off by default: switch it on in
   Settings → Pull requests, and sign in with `glab auth login` or an access token saved as `GITLAB_TOKEN` in Secrets. A plugin
-  of yours can add another host the same way (ADR-0257).
+  of yours can add another host the same way (ADR-0258).
 
 - **Bring in what you did with other agents.** Before your first task, Home says how many sessions Claude Code, Codex, opencode,
   Cursor, Grok and Antigravity left on the computer. It opens a list by project, the last 30 days ticked, with a search and an
@@ -20,6 +20,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **AWS sandboxes that start in seconds.** Pick *AWS (Lambda MicroVMs)* when you add a place for sandboxes. AWS prepares the
   sandbox image once, in a few minutes, then each sandbox starts from it. *AWS (ECS Fargate)* stays for sandboxes that
   run longer than 8 hours.
+- **A sandbox that gets killed no longer takes its task with it.** On your own Docker or cloud, wisp keeps a copy of the task
+  here while it runs: the conversation, commits and changes. If the sandbox runs out of memory or is stopped from outside,
+  the task stays in your list with why it ended and its log. Reply to go on in a new sandbox.
 
 ### Changed
 
