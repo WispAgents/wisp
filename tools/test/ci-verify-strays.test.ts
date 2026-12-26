@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SPEC_DIR, stopStrayRuns, strayRuns } from '../ci-strays.ts';
@@ -32,17 +32,19 @@ test('a_background_run_is_found_by_its_pid_file_written_since_the_start_and_only
   assert.deepEqual(strayRuns([], since), []);
 });
 
-/** A detached group like monoflow's background run (`sh -c "… verify"`, setsid): its leader and a child of it. */
+/** A detached run like monoflow's: its leader and a child of it. Node for both, so Windows runs this test too. */
 function detachedGroup(): Promise<{ leader: number; child: number }> {
+  const idle = 'setTimeout(() => {}, 60_000)';
+  const lead = `const c = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(idle)}], { stdio: 'ignore' }); console.log(c.pid); ${idle}`;
   return new Promise((done, fail) => {
-    const p = spawn('/bin/sh', ['-c', 'sleep 60 & echo $!; wait'], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    const p = spawn(process.execPath, ['-e', lead], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
     p.stdout.setEncoding('utf8').once('data', (d: string) => done({ leader: p.pid ?? 0, child: Number(d.trim()) }));
     p.once('error', fail);
     p.unref();
   });
 }
 
-test('every_background_run_the_calls_left_is_ended_with_its_children_and_an_older_one_is_left_alone', { skip: process.platform === 'win32' }, async () => {
+test('every_background_run_the_calls_left_is_ended_with_its_children_and_an_older_one_is_left_alone', async () => {
   const root = mkdtempSync(join(tmpdir(), 'wisp-ci-strays-'));
   const dir = join(root, SPEC_DIR);
   mkdirSync(dir, { recursive: true });
@@ -62,12 +64,13 @@ test('every_background_run_the_calls_left_is_ended_with_its_children_and_an_olde
     assert.ok(!alive(ours.child), 'its child (a cargo build) is gone with it');
     assert.match(said.join(''), /stopped 1 background monoflow run \(process group \d+\)/);
     assert.ok(alive(theirs.leader) && alive(theirs.child), 'a run from before this step is not ours');
+    assert.deepEqual(readdirSync(dir), ['k0.pid'], 'its pid file goes too: the pid may be another process soon');
     // nothing left: nothing to say
     assert.deepEqual(await stopStrayRuns(root, since), []);
   } finally {
-    for (const pid of [ours.leader, theirs.leader]) {
+    for (const pid of [ours.leader, ours.child, theirs.leader, theirs.child]) {
       try {
-        process.kill(-pid, 'SIGKILL');
+        process.kill(pid, 'SIGKILL');
       } catch {
         // gone
       }
