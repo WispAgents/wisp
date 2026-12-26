@@ -41,6 +41,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Agents start with less to read, and work faster for it** (ADR-0247). wisp's instructions in Chat mode are under half as
   long, and the commands an agent seldom needs are behind one tool, `wisp_command`, instead of some 190 in its list. It can
   still do all it could, under the same permissions. Your own Claude Code or Codex, outside wisp, has every command as before.
+  They are also told to do what you asked and no more: no comments, extra cases or options you didn't ask for.
 - **`wisp "…" --agent claude` starts its task about 0.5 s sooner** (ADR-0243). It no longer waits for every agent on the
   computer to be checked again first, and a new worktree's files are written by four git workers.
 - **A computer that can't be reached is said in an alert.** It was a plain line over the page, with the computer's whole

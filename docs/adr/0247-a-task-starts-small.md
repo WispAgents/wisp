@@ -32,13 +32,18 @@ We measured Claude Code 2.1.358 with Haiku 5.5. We don't know why the step is th
 4. **Chat mode's instructions are their own short text** (`CHAT_TASK`) where the agent has wisp's tools: the same rules in
    under half the length, the common blocks with their fields, the others by name. `wisp_blocks` has the fields of them all.
    They also say how long an answer is: a sentence or two for a small edit.
-5. Report mode, subagents and agents without wisp's tools keep the long text.
+5. **They say to do what was asked, like the code around it, and no more.** With "make sensible assumptions, note them" Claude
+   Code put comments nobody asked for in 10 of 20 new files and wrote 3.9 tests where three were asked for; in Paseo 0 of 20,
+   and 3.
+6. Report mode, subagents and agents without wisp's tools keep the long text.
 
 ## Consequences
 
 - The first request of the small edit is 22,000 tokens instead of 28,800.
 - Replayed, medians: the function 9.97 s instead of 11.04 s (8 runs each; 10.27 s with Paseo's flags), the small edit 3.40 s
   instead of 3.57 s (12 runs each; 3.21 s).
+- Point 5, replayed 20 times each, means: the function 11.5 s instead of 12.7 s (95 % of the difference: 0.3 to 2.1 s; 12.2 s
+  with Paseo's flags), no comments, three tests.
 - A project with a long CLAUDE.md, many skills or MCP servers starts above the step whatever wisp does: there the gain is the
   smaller request, not the step.
 - A command outside wisp's own tools costs the agent a search first.
