@@ -6,7 +6,7 @@ lede: Paradev, formerly Superset, is a polished Mac workspace with paid cloud ma
 rival: Paradev
 ---
 
-We make Wisp Agents. Facts about Paradev come from [its README](https://github.com/ParadevAI/Paradev) and [pricing page](https://paradev.com/pricing), checked on 24 December 2026.
+We make Wisp Agents. Facts about Paradev come from [its README](https://github.com/ParadevAI/Paradev) and [pricing page](https://paradev.com/pricing), checked on 26 December 2026.
 
 ## Side by side
 
@@ -24,7 +24,6 @@ We make Wisp Agents. Facts about Paradev come from [its README](https://github.c
 ## Where Paradev is better
 
 - **Bigger, managed cloud machines.** Paid plans list machines from 8 vCPUs and 16 GB up to 32 vCPUs and 64 GB. Our cloud is a preview.
-- **Previewing your app.** The [in-app browser](https://docs.paradev.com/browser) finds each workspace's ports, and you can click part of a page and describe the change.
 - **Agents in real terminals.** Any command-line agent works, in a terminal or as a chat.
 - **Company paperwork.** It has completed a SOC 2 Type II audit.
 
@@ -34,7 +33,7 @@ We make Wisp Agents. Facts about Paradev come from [its README](https://github.c
 - **Automations without a plan.** Schedules, failing checks, Slack, Linear and webhooks can all start a task. See [schedules and triggers](/docs/guides/run/schedules-and-triggers/).
 - **Setup you can review.** Agents, triggers and workflows are files in `.wisp/`, with `wisp plan` and `wisp apply`.
 - **History by line.** `wisp blame file:line` shows which task wrote a line and what it was asked.
-- **Self-hosting.** Run the same Grid [on your own server](/docs/guides/run/own-grid/), with your own sign-in.
+- **Self-hosting.** Run the same Grid [on your own server](/docs/guides/run/own-grid/), with your own sign-in. Paradev can [run agents on your server](https://docs.paradev.com/bring-your-own-cloud) too, on a paid plan and through its relay.
 
 ## Which one to pick
 
