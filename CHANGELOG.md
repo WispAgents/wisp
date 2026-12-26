@@ -24,6 +24,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   fetched while you're still choosing how to point, so they're there when it opens. The thumbnail of something wide is wider
   and fades out instead of stopping in the middle of a word.
 
+- **A waiting task you settle goes away.** When its agent had a check-in scheduled, the task stayed under Waiting and started
+  again at that time. Settling it now drops the agent's check-ins, from any app; what you scheduled yourself stays. Undo
+  brings them back.
+
 ## [1.0.0-alpha.49] - 2026-12-26
 
 ### Added
