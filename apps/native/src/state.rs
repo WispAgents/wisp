@@ -606,6 +606,13 @@ pub enum Undo {
     Do(std::rc::Rc<dyn Fn(&mut App)>),
 }
 
+/// Settling a task drops what its agent scheduled, and keeps what you did: the wisp does the same.
+fn without_wakes(o: &mut serde_json::Map<String, Value>) {
+    if let Some(all) = o.get_mut("later").and_then(Value::as_array_mut) {
+        all.retain(|x| s(x, "by") == "user");
+    }
+}
+
 #[must_use]
 pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
@@ -1882,6 +1889,9 @@ impl App {
         let Some(was) = self.tasks.rows.get(id).cloned() else { return };
         if let Some(o) = self.tasks.rows.get_mut(id).and_then(Value::as_object_mut) {
             o.insert(local.0.to_owned(), local.1);
+            if cmd == "runtime.setState" {
+                without_wakes(o);
+            }
             // a pinned one would stay in sight
             if o.remove("pinned") == Some(json!(true)) {
                 self.on(id).cmd("runtime.pin", json!({ "id": id, "pinned": false }), For::Other);
@@ -1975,6 +1985,14 @@ impl App {
             self.on(&id).cmd("runtime.forLater", json!({ "id": id, "forLater": false }), For::Other);
         } else {
             self.on(&id).cmd("runtime.setState", json!({ "id": id, "state": s(&was, "state") }), For::Other);
+            // settling dropped what its agent had scheduled
+            for x in wisp_view::sections::later(&was).iter().filter(|x| s(x, "by") != "user") {
+                let mut a = json!({ "sessionId": id, "at": x["at"], "text": x["text"], "by": x["by"] });
+                if let Some(on) = x.get("waitingOn") {
+                    a["waitingOn"] = on.clone();
+                }
+                self.on(&id).cmd("later.add", a, For::Other);
+            }
         }
         self.not_left(&id);
         if wisp_view::sections::truthy(&was, "pinned") {
@@ -2029,6 +2047,7 @@ impl App {
             self.settling.insert(id.clone());
             if let Some(o) = self.tasks.rows.get_mut(id).and_then(Value::as_object_mut) {
                 o.insert("state".to_owned(), json!("done"));
+                without_wakes(o);
             }
             self.on(id).cmd("runtime.setState", json!({ "id": id, "state": "done" }), For::Moved(id.clone(), Box::new(was)));
         }

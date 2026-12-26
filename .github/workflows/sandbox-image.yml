@@ -3,7 +3,7 @@
 # - A pull request that changes it: the slim image built for linux/amd64 and smoke-tested (the entrypoint's drop to
 #   uid 1000 with no capabilities, its fence against the host, wisp's health). Nothing is pushed.
 # - After each release, every day (new harnesses) and by hand: both targets for linux/amd64 and linux/arm64, pushed to
-#   docker.io (Cloudflare, Cloud Run), ghcr.io (Docker, Azure) and public.ecr.aws (Fargate), as `<version>`, `slim`
+#   docker.io (Cloudflare, Cloud Run), ghcr.io (Docker, Fargate, Azure) and public.ecr.aws, as `<version>`, `slim`
 #   and `latest` (full). A registry whose credentials aren't set is skipped and said so.
 name: sandbox-image
 
@@ -159,3 +159,9 @@ jobs:
             HARNESSES_AT=${{ steps.v.outputs.day }}
           tags: ${{ steps.tags.outputs.full }}
           push: true
+      # a private package answers 401 to a user's cloud, which then starts no sandbox at all
+      - name: Anyone can pull it
+        run: |
+          token="$(curl -fsS 'https://ghcr.io/token?scope=repository:wispagents/sandbox:pull' | jq -re .token)"
+          curl -fsS -o /dev/null -H "authorization: Bearer $token" \
+            -H 'accept: application/vnd.oci.image.index.v1+json' https://ghcr.io/v2/wispagents/sandbox/manifests/slim
