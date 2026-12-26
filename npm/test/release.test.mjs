@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { TARGETS, packageName } from '../wisp-agents/lib/resolve.js';
@@ -217,4 +219,26 @@ test('set-plugins stamps only the top-level version, not a service it provides',
   assert.match(out, /"history.store": \{ "version": "1.0.0" \}/);
   assert.equal(out.replace('"version": "1.0.0",', '"version": "1.0.0-alpha.1",'), json);
   assert.throws(() => stampManifestVersion(json, 'next'), /not a semver/);
+});
+
+test('set-plugins moves the phone apps with the plugins, so a release publishes them too', () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wisp-release-')));
+  try {
+    const put = (rel, body) => {
+      fs.mkdirSync(path.join(root, path.dirname(rel)), { recursive: true });
+      fs.writeFileSync(path.join(root, rel), body);
+    };
+    const at = (rel) => JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8')).version;
+    const old = '{\n  "name": "x",\n  "version": "1.0.0-alpha.1"\n}\n';
+    put('npm/scripts/release.mjs', fs.readFileSync(SCRIPT));
+    put('npm/wisp-agents/package.json', fs.readFileSync(new URL('../wisp-agents/package.json', import.meta.url)));
+    put('npm/wisp-agents/lib/resolve.js', fs.readFileSync(new URL('../wisp-agents/lib/resolve.js', import.meta.url)));
+    put('plugins/git/host/wisp-plugin.json', old);
+    put('mobile/package.json', old);
+    const r = spawnSync(process.execPath, [path.join(root, 'npm/scripts/release.mjs'), 'set-plugins', '1.0.0-alpha.2'], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual([at('plugins/git/host/wisp-plugin.json'), at('mobile/package.json')], ['1.0.0-alpha.2', '1.0.0-alpha.2']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
