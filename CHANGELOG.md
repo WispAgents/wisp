@@ -13,6 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task's Disk is measured wherever it works.** *Activity* said "Not measured" for good when a task worked in the project's
+  own folder, and for hours in a new worktree on a busy computer. Now the open task's folder is measured in the background, and
+  *Activity* and *Resources* say how much of it is builds (`target/`, `node_modules/`, `.next/`, `.turbo/`). In a shared folder
+  they say it's shared, and offer no *Delete*. Agents and the terminal have it too: `wisp worktrees folder <task>`.
 - **A question an agent asks you reads as it was written.** Its lists, bold and code showed as `**` and backticks, all in bold.
   Now the question itself is bold and what it says about it is drawn like any answer. On a call, in your lists and in
   notifications the marks are gone too.

@@ -174,6 +174,41 @@ impl Command for ViewLast {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct FolderArgs {
+    /// the task's id
+    pub id: String,
+}
+
+/// What a task's folder takes on the disk. The first ask starts measuring it (`measuring`): ask again for the size.
+#[derive(Debug)]
+pub struct Folder;
+impl Command for Folder {
+    const ID: &'static str = "worktrees.folder";
+    const READ_ONLY: bool = true;
+    type Args = FolderArgs;
+    fn args_ts() -> Option<String> {
+        Some(format!(
+            "{}{}",
+            <FolderArgs as ::ts_rs::TS>::docs().unwrap_or_default(),
+            <FolderArgs as ::ts_rs::TS>::inline(&::ts_rs::Config::default())
+        ))
+    }
+    type Out = FolderSize;
+}
+
+/// `worktrees.folder`'s answer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FolderSize {
+    /// None: not measured yet, or a folder that isn't measured (your home, one that's in no repository)
+    pub bytes: Option<u64>,
+    /// of them, the build output (`target/`, `node_modules/`, `.next/`, `.turbo/`)
+    pub build: Option<u64>,
+    /// a worktree of its own; else other work shares the folder
+    pub own: bool,
+    pub measuring: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct CleanArgs {
     /// None: every idle one
     #[serde(default)]
