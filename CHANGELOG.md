@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.50] - 2026-12-26
+
 ### Changed
 
 - **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
