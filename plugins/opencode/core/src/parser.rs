@@ -3,6 +3,11 @@
 //! prompt itself and says so on stderr ("permission requested: bash (npm publish); auto-rejecting"):
 //! those become `blocked`. Rate-limited, it retries and prints nothing: once its error log has said so
 //! for the grace, the parser asks for a stop (checked on each input: the parser has no timer).
+//!
+//! Its context full, opencode compacts: a step that writes a summary, then a prompt of its own ("Continue if you have
+//! next steps…"). Neither is the agent's answer, so neither is shown. It does that after a finished answer too, and
+//! when the instructions and tools alone fill the window, after every one, for good: a run that had answered is stopped
+//! there, its answer kept (ADR-0249).
 
 use serde_json::{Map, Value, json};
 use wisp_harness_kit::js::{self, truthy};
@@ -52,7 +57,16 @@ pub struct OpencodeParser {
     /// the model said its use is spent (`SPENT`): stopped at once, ended with its words
     spent: Option<String>,
     started: Option<i64>,
+    /// steps in a row that ended with `stop`: the answer, then (its context full) the compaction's summary
+    stops: u32,
+    /// texts that may be a compaction's summary, until what follows says so
+    held: Vec<Value>,
+    /// it had answered when opencode asked itself to go on: stopped there, a turn that went well
+    answered: bool,
 }
+
+/// How opencode's compaction prompt has the model open its summary.
+const SUMMARY: &str = "## Objective";
 
 impl OpencodeParser {
     pub fn new(o: OpencodeOptions) -> Self {
@@ -69,7 +83,38 @@ impl OpencodeParser {
             limited: false,
             spent: None,
             started: None,
+            stops: 0,
+            held: Vec::new(),
+            answered: false,
         }
+    }
+
+    fn say(&mut self, part: &Value, out: &mut Vec<Out>) {
+        let text = js::str(&part["text"]);
+        if self.last_msg.as_ref() != Some(&part["messageID"]) {
+            self.last_msg = Some(part["messageID"].clone());
+            self.text.clear();
+        }
+        self.text.push(text.clone());
+        out.push(HarnessEvent::text(text).into());
+    }
+
+    /// No compaction followed: what was held is the agent's after all.
+    fn release(&mut self, out: &mut Vec<Out>) {
+        for part in std::mem::take(&mut self.held) {
+            self.say(&part, out);
+        }
+    }
+
+    /// opencode's own "Continue if you have next steps…". One `stop` before it is the summary's: compacted mid-work, the
+    /// agent goes on. Two are an answer's and the summary's: nothing is left to do.
+    fn compacted(&mut self, out: &mut Vec<Out>) {
+        self.held.clear();
+        if self.stops >= 2 {
+            self.answered = true;
+            out.push(Out::Stop);
+        }
+        self.stops = 0;
     }
 
     fn tick(&mut self, now: i64, out: &mut Vec<Out>) {
@@ -95,6 +140,9 @@ impl OpencodeParser {
         let input = if input.is_null() { &empty } else { input };
         let tool = js::str(&part["tool"]);
         let id = js::str(&part["callID"]);
+        if tool == "execute" && self.script(&id, state, out) {
+            return;
+        }
         let mut t = describe_tool(&tool, input, &self.o.paths);
         t.id = Some(id.clone());
         let failed = state["status"] == "error";
@@ -111,6 +159,32 @@ impl OpencodeParser {
         let meta = if truthy(&state["metadata"]) { &state["metadata"] } else { &empty };
         self.changes(&tool, input, meta, out);
         out.push(HarnessEvent::ToolOutput { id, text: String::new() }.into()); // the call is over
+    }
+
+    /// Code mode's `execute` (ADR-0249): one row per MCP tool its script called, as if each was called by itself. What the
+    /// script returned goes with the last. False when it called none.
+    fn script(&self, id: &str, state: &Value, out: &mut Vec<Out>) -> bool {
+        let calls = js::arr(&state["metadata"]["toolCalls"]);
+        let empty = json!({});
+        for (i, c) in calls.iter().enumerate() {
+            let name = js::str(&c["tool"]).replace('.', "_");
+            let id = format!("{id}/{i}");
+            let last = i + 1 == calls.len();
+            let mut t = describe_tool(&name, if c["input"].is_object() { &c["input"] } else { &empty }, &self.o.paths);
+            t.id = Some(id.clone());
+            if last && let Some(o) = state["output"].as_str() {
+                t.output = Some(o.to_owned());
+            }
+            out.push(HarnessEvent::Tool(t).into());
+            let whole = last && state["status"] == "error";
+            out.push(if whole || c["status"] == "error" {
+                let text = if whole { js::str(js::or(&state["error"], &state["output"])) } else { "The call failed.".to_owned() };
+                HarnessEvent::ToolError { id: Some(id), name: Some(name), text }.into()
+            } else {
+                HarnessEvent::ToolOutput { id, text: String::new() }.into()
+            });
+        }
+        !calls.is_empty()
     }
 
     /// v1 `captureChanges`: edits carry old/new strings; anything else is diffed by the tracker.
@@ -174,22 +248,31 @@ impl LineParser for OpencodeParser {
             out.push(HarnessEvent::session(sid).into());
         }
         let part = &msg["part"];
-        match js::str_ref(&msg["type"]) {
+        let kind = js::str_ref(&msg["type"]);
+        // stopped at its answer: what the CLI still prints is the next lap's, its tokens spent all the same
+        if self.answered && kind != "step_finish" {
+            return;
+        }
+        if !self.held.is_empty() && !matches!(kind, "text" | "step_finish") {
+            self.release(out);
+        }
+        match kind {
+            "text" if part["metadata"]["compaction_continue"] == true => self.compacted(out),
             "text" => {
                 let text = js::str(&part["text"]);
                 if !js::has_text(&text) {
                     return;
                 }
-                if self.last_msg.as_ref() != Some(&part["messageID"]) {
-                    self.last_msg = Some(part["messageID"].clone());
-                    self.text.clear();
+                if self.stops > 0 || text.trim_start().starts_with(SUMMARY) {
+                    self.held.push(part.clone());
+                    return;
                 }
-                self.text.push(text.clone());
-                out.push(HarnessEvent::text(text).into());
+                self.say(part, out);
             }
             "reasoning" => out.push(HarnessEvent::Thinking { text: None }.into()),
             "tool_use" => self.tool_use(part, out),
             "step_finish" => {
+                self.stops = if part["reason"] == "stop" { self.stops + 1 } else { 0 };
                 self.tokens.0 += js::number_or_zero(&part["tokens"]["input"]);
                 self.tokens.1 += js::number_or_zero(&part["tokens"]["output"]);
                 self.cache.0 += js::number_or_zero(js::or(&part["tokens"]["cache"]["read"], &part["tokens"]["cacheRead"]));
@@ -237,6 +320,7 @@ impl LineParser for OpencodeParser {
     }
 
     fn close(&mut self, exit: &Exit, now_ms: i64, out: &mut Vec<Out>) {
+        self.release(out);
         if let Some(said) = self.spent.clone() {
             let which = if self.o.model.is_empty() { "opencode’s default model".to_owned() } else { format!("`{}`", self.o.model) };
             let text = format!("{which} can't answer: {said} Pick another model, or connect your own provider with `opencode auth login`.");
@@ -269,7 +353,7 @@ impl LineParser for OpencodeParser {
             );
             return;
         }
-        let ok = exit.code == Some(0) && self.error.is_none();
+        let ok = self.answered || (exit.code == Some(0) && self.error.is_none());
         let text = if ok {
             self.text.join("\n")
         } else {
@@ -399,5 +483,88 @@ mod tests {
         let text =
             out.iter().find_map(|o| if let Out::Event(HarnessEvent::ToolError { text, .. }) = o { Some(text.clone()) } else { None });
         assert!(text.is_some_and(|t| t.len() > 4000 && t.ends_with("TAIL_MARKER")));
+    }
+
+    fn feed(p: &mut OpencodeParser, lines: &[Value]) -> Vec<Out> {
+        let mut out = Vec::new();
+        for (i, l) in (0..).zip(lines) {
+            p.line(&l.to_string(), i, &mut out);
+        }
+        out
+    }
+
+    fn step(msg: &str, text: &str, reason: &str) -> [Value; 3] {
+        [
+            json!({"type":"step_start","sessionID":"s","part":{"messageID":msg}}),
+            json!({"type":"text","sessionID":"s","part":{"messageID":msg,"text":text}}),
+            json!({"type":"step_finish","sessionID":"s","part":{"messageID":msg,"reason":reason,"tokens":{"input":100}}}),
+        ]
+    }
+
+    fn go_on(msg: &str) -> Value {
+        json!({"type":"text","sessionID":"s","part":{"messageID":msg,"synthetic":true,"metadata":{"compaction_continue":true},
+            "text":"Continue if you have next steps, or stop and ask for clarification if you are unsure how to proceed."}})
+    }
+
+    fn said(out: &[Out]) -> Vec<&str> {
+        out.iter().filter_map(|o| if let Out::Event(HarnessEvent::Text { text, .. }) = o { Some(text.as_str()) } else { None }).collect()
+    }
+
+    /// "say oupa" with a big connector on: the tools alone filled the window, so opencode compacted after its answer, asked
+    /// itself to continue, answered that, and so on until the user pressed Stop.
+    #[test]
+    fn a_run_that_answered_ends_there_when_opencode_compacts_and_asks_itself_to_go_on() {
+        let mut p = OpencodeParser::new(OpencodeOptions::default());
+        let mut lines = step("m1", "oupa", "stop").to_vec();
+        lines.extend(step("m2", "## Objective\n- Echo words", "stop"));
+        lines.push(go_on("m3"));
+        lines.extend(step("m4", "No next steps. What would you like?", "stop"));
+        let mut out = feed(&mut p, &lines);
+        assert_eq!(said(&out), ["oupa"], "neither the summary, nor opencode's own prompt, nor its answer to that");
+        assert_eq!(out.iter().filter(|o| matches!(o, Out::Stop)).count(), 1);
+        p.close(&Exit { signal: Some("SIGTERM".into()), ..Exit::default() }, 10, &mut out);
+        let r = result(&out).unwrap();
+        assert!(!r.is_error && r.text == "oupa" && r.stopped == Some(false), "{r:?}");
+    }
+
+    #[test]
+    fn a_compaction_mid_work_goes_on_and_shows_only_the_agents_words() {
+        let mut p = OpencodeParser::new(OpencodeOptions::default());
+        let mut lines = step("m1", "Running the tests", "tool-calls").to_vec();
+        lines.extend(step("m2", "## Objective\n- Fix add", "stop"));
+        lines.push(go_on("m3"));
+        lines.extend(step("m4", "Fixed.", "stop"));
+        let mut out = feed(&mut p, &lines);
+        p.close(&Exit { code: Some(0), ..Exit::default() }, 10, &mut out);
+        assert!(!out.iter().any(|o| matches!(o, Out::Stop)), "it had work left");
+        assert_eq!(said(&out), ["Running the tests", "Fixed."]);
+        assert_eq!(result(&out).unwrap().text, "Fixed.");
+    }
+
+    #[test]
+    fn an_answer_that_opens_like_a_summary_is_still_the_answer() {
+        let mut p = OpencodeParser::new(OpencodeOptions::default());
+        let mut out = feed(&mut p, &step("m1", "## Objective\nShip it", "stop"));
+        p.close(&Exit { code: Some(0), ..Exit::default() }, 10, &mut out);
+        assert_eq!(said(&out), ["## Objective\nShip it"]);
+        assert_eq!(result(&out).unwrap().text, "## Objective\nShip it");
+    }
+
+    #[test]
+    fn a_code_mode_script_is_a_row_per_tool_it_called() {
+        let mut p = OpencodeParser::new(OpencodeOptions::default());
+        // as opencode 1.19.6 prints it
+        let out = feed(
+            &mut p,
+            &[json!({"type":"tool_use","sessionID":"s","part":{"tool":"execute","callID":"c1","state":{"status":"completed",
+                "input":{"code":"return 1"},"output":"saved","metadata":{"toolCalls":[
+                    {"tool":"linear.GetIssue","status":"error","input":{"id":"TRY-1"}},
+                    {"tool":"wisp.wisp_save","status":"completed","input":{"path":"/x/report.md"}}]}}}})],
+        );
+        let rows: Vec<_> = out.iter().filter_map(|o| if let Out::Event(HarnessEvent::Tool(t)) = o { Some(t) } else { None }).collect();
+        assert_eq!(rows.iter().map(|t| t.label.as_str()).collect::<Vec<_>>(), ["Using linear GetIssue", "Saving report.md to My Stuff"]);
+        assert_eq!((rows[0].output.as_deref(), rows[1].output.as_deref()), (None, Some("saved")));
+        assert_eq!(rows[1].id.as_deref(), Some("c1/1"));
+        assert_eq!(out.iter().filter(|o| matches!(o, Out::Event(HarnessEvent::ToolError { .. }))).count(), 1);
     }
 }

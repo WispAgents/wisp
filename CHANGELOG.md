@@ -65,6 +65,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   nobody ever spoke: its agent waited for your OK, and nothing said so. That agent runs none of the project's programs, so it
   no longer asks. When something else holds it (*Ask near the limit*), it says so aloud, and a helper that waits for your OK
   shows *Waits for you*.
+- **opencode no longer keeps asking itself to continue.** With a big connector on (Linear), its tools alone filled the
+  model's context, so after each answer opencode compacted, told itself "Continue if you have next steps…" and answered that,
+  until you pressed Stop. Now it looks connectors' and wisp's tools up as it needs them, and a turn that has answered ends
+  there. Its own prompt and summaries no longer show as the agent's words (ADR-0249).
 - **A command that finished no longer says it's running.** Activity's *Running* kept every command an agent ran until its whole
   turn was over, and Resources never said how long one took. Each now goes when it ends; one sent to the background stays
   until no background work is left. In the app, on phones and in the browser.
