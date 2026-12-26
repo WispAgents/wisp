@@ -154,7 +154,7 @@ fn asks(h: &Helper, l: &Look) -> Option<El> {
     let open = h.id.clone();
     let see = button("see", "Open its task", false, l).on_press(move |s: &mut App| s.go(crate::state::Page::Task(open.clone())));
     let r = row().w_full().gap(8.0).children(q.options.iter().enumerate().map(one)).children(q.options.is_empty().then_some(see));
-    let words = text(q.question.clone()).font(theme::body()).color(l.t.ink).max_lines(4);
+    let words = text(super::home::unmarked(&q.question)).font(theme::body()).color(l.t.ink).max_lines(4);
     Some(col().key("asks").w_full().gap(8.0).child(words).child(r))
 }
 

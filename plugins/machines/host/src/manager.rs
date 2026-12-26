@@ -1,6 +1,6 @@
 //! A peer's connection, run as one task of the plugin's scope per attempt: the transport opens the
-//! way, the manager checks wisp answers through it (`tunnel`) and finds its harnesses (`agents`),
-//! then the sync link runs until it ends. What each event means is core's `Conn` (v1's rules:
+//! way, the manager checks wisp answers through it (`tunnel`), then the sync link runs until
+//! it ends while its harnesses are asked (`agents`). What each event means is core's `Conn` (v1's rules:
 //! reconnect only once it has worked, 2/5/15/30/60 s; a bootstrap `fail` gives up).
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -18,7 +18,11 @@ use wisp_machines_core::{reply, view};
 
 use crate::error::{MachinesError, Res};
 use crate::link::{self, End};
+use crate::state::Link;
 use crate::{State, lock};
+
+/// How long a peer has to say its agents: a sandbox looks for them once its first task is under way.
+const AGENTS_MS: u64 = 60_000;
 
 /// What a transport tells the card while it connects.
 pub(crate) struct PeerIo {
@@ -196,17 +200,34 @@ async fn attempt(st: &Arc<State>, id: &str, t: &dyn Transport, token: &Cancellat
             };
         }
     };
-    let agents = if lists(AGENTS) { agents(ch.as_ref(), None).await } else { Some(Vec::new()) };
     let (now, label) = (st.now(), ch.label());
     let s = |k: &str| health.get(k).and_then(Value::as_str).map(str::to_owned);
     let pid = health.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok());
     on_conn(st, id, |c| {
-        c.online(&label, agents, s("home"), s("version"), pid, wisp_protocol::PROTO, now);
+        c.online(&label, s("home"), s("version"), pid, wisp_protocol::PROTO, now);
+        if !lists(AGENTS) {
+            c.agents(Some(Vec::new()));
+        }
         Next::Nothing
     });
     st.emit_after_writes(&Online { id: id.to_owned() });
+    if lists(AGENTS) {
+        let (st2, id2, ch2) = (st.clone(), id.to_owned(), ch.clone());
+        st.ctx.spawn(async move {
+            let agents = agents(ch2.as_ref(), None).await;
+            learn_agents(&st2, &id2, &ch2, agents);
+        });
+    }
     let end = link::run(st, id, &ch, token).await;
     after(st, id, &row.address, ch, end).await
+}
+
+/// What `ch` answered of its coding agents, unless another connection took its place meanwhile.
+fn learn_agents(st: &State, id: &str, ch: &Arc<dyn Channel>, agents: Option<Vec<RemoteAgent>>) {
+    let mine = |l: &Link| l.channel.as_ref().is_some_and(|c| same_channel(c, ch));
+    if st.with_link(id, |l| mine(l).then(|| l.conn.agents(agents))).flatten().is_some() {
+        st.publish(id);
+    }
 }
 
 /// The link ended: hung up by hand, refused (incompatible), or lost (reconnect, if it had worked).
@@ -290,11 +311,11 @@ async fn tunnel(st: &State, id: &str, ch: &dyn Channel, token: &CancellationToke
 }
 
 /// A command on the peer through `POST /api/cmd` (its own idempotency key).
-pub(crate) async fn cmd(ch: &dyn Channel, name: &str, args: Value) -> Option<Value> {
+async fn cmd(ch: &dyn Channel, name: &str, args: Value, timeout_ms: u64) -> Option<Value> {
     let key = format!("machines-{:016x}", rand::random::<u64>());
     let mut req = ChannelRequest::json("POST", "/cmd", &json!({ "cmd": name, "args": args }));
     req.headers.push(("idempotency-key".into(), key));
-    req.timeout_ms = Some(30_000);
+    req.timeout_ms = Some(timeout_ms);
     let r = ch.request(req).await.ok()?;
     let v = reply::parse_reply(&r.bytes(4 * 1024 * 1024).await);
     (v.get("ok") == Some(&Value::Bool(true))).then(|| v.get("result").cloned().unwrap_or(Value::Null))
@@ -305,7 +326,7 @@ pub(crate) async fn cmd(ch: &dyn Channel, name: &str, args: Value) -> Option<Val
 pub(crate) async fn agents(ch: &dyn Channel, fresh: Option<&str>) -> Option<Vec<RemoteAgent>> {
     let args = fresh.map_or_else(|| json!({}), |f| json!({ "fresh": f }));
     // by-name: the peer's own command, over its POST /api/cmd (another wisp's version, not a call in this kernel)
-    cmd(ch, "runtime.agents", args).await.map(|v| view::remote_agents(&v))
+    cmd(ch, "runtime.agents", args, AGENTS_MS).await.map(|v| view::remote_agents(&v))
 }
 
 /// Hung up by hand: nothing reconnects it.

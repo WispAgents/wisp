@@ -48,8 +48,9 @@ async fn a_peer_s_tasks_are_seen_and_started_from_another_wisp() {
     let added = a.cmd("machines.add", json!({ "transport": "loopback", "address": "127.0.0.1", "port": pb, "name": "studio" })).await;
     let id = added["id"].as_str().unwrap().to_owned();
     assert_eq!((added["name"].as_str(), added["transport"].as_str()), (Some("studio"), Some("loopback")));
-    // online is set once the tunnel and agents answer; the peer_id comes later, with the event stream's welcome
-    let online = until(&a, "the peer comes online", "machines.get", json!({ "id": id }), |v| v["state"] == "online").await;
+    // online is set once the tunnel answers; its agents and the peer_id (with the event stream's welcome) come later
+    until(&a, "the peer comes online", "machines.get", json!({ "id": id }), |v| v["state"] == "online").await;
+    let online = until(&a, "it says its agents", "machines.get", json!({ "id": id }), |v| v["remote"]["agents"].is_array()).await;
     until(&a, "its peer_id is learned from the welcome", "machines.get", json!({ "id": id }), |v| v["peer"].is_string()).await;
     assert!(online["steps"].as_array().unwrap().iter().all(|s| s["status"] == "done" || s["status"] == "warn"), "{online}");
     let agents = online["remote"]["agents"].as_array().unwrap();
