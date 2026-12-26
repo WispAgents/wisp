@@ -3,7 +3,7 @@
 use rune::{El, Icon, col, el, row, text};
 use wisp_view::model::s;
 
-use super::{Look, dot, ic, icon_button, key_hint, when};
+use super::{Look, ic, icon_button, key_hint, when};
 use crate::icons;
 use crate::scene::On;
 use crate::state::{App, Page, Side};
@@ -508,7 +508,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .center_y()
                 .radius(theme::round(8.0))
                 .hover_fill(l.t.hov)
-                .child(if super::home::to_merge(t).is_some() { super::asks(l) } else { dot(t, l) })
+                .child(if super::home::to_merge(t).is_some() { super::asks(l) } else { super::dot_of(app, id, t, l) })
                 .child(text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).grow(1.0).truncate())
                 // runs of one job have one name: the agent tells them apart
                 .children(

@@ -86,6 +86,12 @@ pub fn is_side(t: &Value) -> bool {
     t.get("sideOf").is_some_and(Value::is_object) && truthy(t, "parentId")
 }
 
+/// A voice call: a task of its own, or a part of the one you called from (its parent), read in that one's conversation.
+#[must_use]
+pub fn is_call(t: &Value) -> bool {
+    t.get("call").is_some_and(Value::is_object)
+}
+
 impl Tasks {
     /// All that decides where a task is in [`Self::ordered`]: the same before and after a change, nothing moved.
     pub fn place(&self, id: &str) -> Option<Place> {

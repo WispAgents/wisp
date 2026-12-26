@@ -4520,6 +4520,7 @@ name = "wisp-call-api"
 version = "1.0.0-alpha.49"
 dependencies = [
  "serde",
+ "serde_json",
  "ts-rs",
  "wisp-kernel",
 ]
@@ -4529,6 +4530,7 @@ name = "wisp-call-core"
 version = "1.0.0-alpha.49"
 dependencies = [
  "rand 0.9.5",
+ "serde_json",
 ]
 
 [[package]]

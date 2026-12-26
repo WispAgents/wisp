@@ -63,13 +63,14 @@ pub fn news(t: &Value) -> bool {
 impl App {
     /// The transcript of a task on screen: the page's, or the one beside it.
     pub fn open_of(&self, id: &str) -> Option<&Transcript> {
-        self.open.as_ref().filter(|o| o.task == id).or_else(|| self.beside.as_ref().map(|b| &b.t).filter(|t| t.task == id))
+        let beside = || self.beside.as_ref().map(|b| &b.t).filter(|t| t.task == id);
+        self.open.as_ref().filter(|o| o.task == id).or_else(beside).or_else(|| self.talks.get(id).map(|b| &b.t))
     }
 
     pub fn turns_of(&self, id: &str) -> &[Turn] {
         match &self.beside {
             Some(b) if b.t.task == id => &b.turns,
-            _ => &self.turns,
+            _ => self.talks.get(id).map_or(&self.turns, |b| &b.turns),
         }
     }
 
@@ -78,6 +79,8 @@ impl App {
     pub fn sides_of(&self, id: &str) -> Vec<(&String, &Value)> {
         let all = self.sides.get(id).into_iter().flatten().filter_map(|k| Some((k, self.task(k)?)));
         let over = self.task(id).is_some_and(settled);
+        // a call is in the conversation itself
+        let all = all.filter(|(_, t)| !wisp_view::model::is_call(t));
         let mine = |k: &str| self.beside.as_ref().is_some_and(|b| b.t.task == k);
         all.filter(|(k, t)| mine(k) || !(settled(t) && !over || Section::of(t) == Section::Archived)).collect()
     }
@@ -173,6 +176,38 @@ impl App {
             self.on(id).cmd("runtime.markRead", json!({ "id": id, "unread": false }), crate::link::For::Other);
         }
         self.show(Some(Tab::Side));
+    }
+
+    /// The calls about the task on screen that are read in its conversation: the latest, and those you opened.
+    pub fn look_calls(&mut self) {
+        const LATEST: usize = 5;
+        let of = self.page_task().and_then(|id| self.sides.get(id)).into_iter().flatten();
+        let all = of.filter(|k| self.task(k).is_some_and(|t| wisp_view::model::is_call(t) && !s(t, "parentId").is_empty()));
+        let want: Vec<String> = all.enumerate().filter(|(i, k)| *i < LATEST || self.heard.contains(*k)).map(|x| x.1.clone()).collect();
+        for k in want {
+            if self.talks.contains_key(&k) {
+                continue;
+            }
+            self.on(&k).watch(format!("session:{k}"), true);
+            let (t, turns) = self.from_kept(&k);
+            self.talks.insert(k, Seat { t, turns, dirty: Dirty::No, settled: true });
+        }
+    }
+
+    /// Reads a call that's a line in the conversation: there, or on its own page when it's a task of its own.
+    pub fn read_call(&mut self, id: &str) {
+        if self.task(id).is_some_and(|t| s(t, "parentId").is_empty()) {
+            return self.go(Page::Task(id.to_owned()));
+        }
+        self.heard.insert(id.to_owned());
+        self.look_calls();
+    }
+
+    pub fn leave_talks(&mut self) {
+        for b in std::mem::take(&mut self.talks).into_values() {
+            self.put_by(b.t, b.turns);
+        }
+        self.heard.clear();
     }
 
     /// Lets the task beside go; it stays whole in memory a while, as any task you leave.

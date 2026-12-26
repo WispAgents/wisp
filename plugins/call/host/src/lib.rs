@@ -226,6 +226,7 @@ impl Plugin for CallPlugin {
         s.contribute(&wisp_runtime_api::points::LIVE, part());
         s.contribute(&wisp_mcp_api::SESSION_POINT, part());
         s.contribute(&wisp_mcp_api::TOOL_POINT, Arc::new(parts::tool(calls.clone())));
+        s.contribute(&wisp_mcp_api::TOOL_POINT, Arc::new(parts::put(calls.clone())));
         let c = calls.clone();
         s.on::<TurnStarted, _, _>(move |_ctx, e| {
             c.news(&e.session_id.0, || In::Started { session: e.session_id.0.clone(), turn: e.turn_id.0.clone() });
@@ -237,8 +238,11 @@ impl Plugin for CallPlugin {
             async {}
         });
         let c = calls.clone();
-        s.on::<TurnEnded, _, _>(move |_ctx, e| {
+        s.on::<TurnEnded, _, _>(move |ctx, e| {
             // a turn cut short by the next message to the same agent isn't a result
+            if c.told(&e.session_id.0) {
+                ctx.spawn(calls::forget(ctx.clone(), e.session_id.clone()));
+            }
             if !e.interrupted {
                 c.news(&e.session_id.0, || In::Ended { session: e.session_id.0.clone(), turn: e.turn_id.0.clone(), end: end(&e) });
             }
@@ -256,6 +260,8 @@ impl Plugin for CallPlugin {
 
 #[cfg(test)]
 mod tests {
+    use wisp_call_api::Layout;
+
     use super::*;
 
     #[test]
@@ -275,6 +281,42 @@ mod tests {
         assert_eq!(c.of("secret").as_deref(), Some("task"));
         c.over("task");
         assert!(!c.on_line("secret", || In::Mute(true)) && c.of("secret").is_none());
+    }
+
+    /// What was put on the screen waits for the answer it's kept with, once; a call that's over keeps none for the next.
+    #[test]
+    fn what_was_shown_is_kept_with_one_answer() {
+        const NONE: [serde_json::Value; 0] = [];
+        let c = Calls::default();
+        assert!(!c.put("task", vec![json!({ "type": "markdown", "text": "nobody" })], Layout::Side));
+        assert_eq!(c.gave("task", "t1").shown, NONE);
+        let mut rx = c.open("task", "secret");
+        assert!(c.put("task", vec![json!({ "type": "link", "url": "https://a.io", "title": "A" })], Layout::Side));
+        assert!(matches!(rx.try_recv(), Ok(In::Screen(b, Layout::Side)) if b[0]["type"] == "link"), "the call draws it as a link");
+        assert_eq!(c.gave("task", "t1").shown, [json!({ "type": "markdown", "text": "[A](<https://a.io>)" })]);
+        assert_eq!(c.gave("task", "t1").shown, NONE);
+        c.put("task", vec![json!({ "type": "task", "id": "t" })], Layout::Side);
+        c.over("task");
+        assert_eq!(c.gave("task", "t1").shown, NONE);
+    }
+
+    /// What it wrote is kept with one answer too, whichever pieces it came in.
+    #[test]
+    fn what_was_written_is_kept_with_one_answer() {
+        let c = Calls::default();
+        c.writes("task", "t1", "nobody", true);
+        assert_eq!(c.gave("task", "t1").words, "");
+        let _rx = c.open("task", "secret");
+        c.writes("task", "t1", "<say>Hel", false);
+        c.writes("task", "t1", "lo.</say>", true);
+        c.writes("task", "t1", "Done.", true);
+        assert_eq!(c.gave("task", "t1").words, "<say>Hello.</say>\nDone.\n");
+        c.writes("task", "t2", "<say>Cut", false);
+        c.put("task", vec![json!({ "type": "task", "id": "t" })], Layout::Side);
+        c.writes("task", "t3", "<say>New.</say>", true);
+        let g = c.gave("task", "t3");
+        assert!(g.words == "<say>New.</say>\n" && g.shown.is_empty(), "nothing of the one talked over");
+        assert_eq!(c.gave("task", "t1").words, "");
     }
 
     /// Two people on a call with the same crew member: each hears of the job, and one hanging up takes it from nobody.

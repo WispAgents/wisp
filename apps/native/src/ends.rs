@@ -443,6 +443,9 @@ impl App {
         if let Some(b) = self.beside.as_ref().filter(|b| b.turns.iter().any(|t| t.id == turn.id)) {
             return b.t.task.clone();
         }
+        if let Some(b) = self.talks.values().find(|b| b.turns.iter().any(|t| t.id == turn.id)) {
+            return b.t.task.clone();
+        }
         self.open.as_ref().map_or_else(String::new, |o| o.task.clone())
     }
 

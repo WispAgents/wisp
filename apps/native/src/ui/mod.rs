@@ -297,13 +297,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     // a phone's sidebar is away, so the page says it
     let away = if phone { pocket::away(app, &look) } else { None };
-    let page = match away {
-        Some(a) => col()
+    let bars: Vec<El> = away.into_iter().chain(call::bar(app, &look)).collect();
+    let page = if bars.is_empty() {
+        page(app, &look)
+    } else {
+        col()
             .w_full()
             .h_full()
-            .child(a.mt(look.top))
-            .child(col().w_full().grow(1.0).min_h(0.0).child(page(app, &Look { top: 0.0, ..look }))),
-        None => page(app, &look),
+            .child(col().w_full().mt(look.top).children(bars))
+            .child(col().w_full().grow(1.0).min_h(0.0).child(page(app, &Look { top: 0.0, ..look })))
     };
     let mut root = el()
         .w_full()
@@ -346,6 +348,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .on_press(|s: &mut App| s.drawer = false);
         base = base.child(over.child(veil).child(side::view(app, &look).absolute(0.0, 0.0)));
     }
+    base = base.children(call::window(app, &look));
     base = base.children(crew::beside(app, &look));
     base = base.children(app.pocket.open.then(|| pocket::list(app, &look)));
     base = base.children(remarks::bar(app, &look));
@@ -692,6 +695,11 @@ pub fn aloud(t: &Value, title: &str) -> String {
 pub fn dot(t: &Value, l: &Look) -> El {
     // as wide as an icon, so names line up under each other whatever stands before them
     el().size(16.0, 16.0).center().shrink_by(0.0).child(state(t, l))
+}
+
+/// The same, in a list with the call you're on: its agent is done after every answer, and still on the phone with you.
+pub fn dot_of(app: &App, id: &str, t: &Value, l: &Look) -> El {
+    if app.calling(id) { el().size(16.0, 16.0).center().shrink_by(0.0).child(at_work(12.0, l)) } else { dot(t, l) }
 }
 
 fn state(t: &Value, l: &Look) -> El {

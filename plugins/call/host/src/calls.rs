@@ -7,11 +7,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use base64::Engine as _;
+use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
-use wisp_call_api::{Down, Helper, HelperState, Question, State};
+use wisp_call_api::{Down, Helper, HelperState, Layout, Question, State};
 use wisp_call_core::floor::{self, Act, Event, Floor};
-use wisp_call_core::{prompt, say::Splitter};
+use wisp_call_core::{prompt, say::Splitter, screen};
 use wisp_crew_api::{Member, commands as crew};
 use wisp_kernel::http::sse_frame;
 use wisp_kernel::{Call, Caller, Ctx, Result, WireError};
@@ -26,6 +27,8 @@ const ALONE: Duration = Duration::from_secs(20);
 const TROUBLE: &str = "Sorry, I ran into a problem. The details are on your screen.";
 /// The most of a helper's report the agent on the call reads: the rest is in the helper's own thread.
 const REPORT: usize = 2_000;
+/// The most of a call its task's own agent reads.
+const SAID: usize = 6_000;
 
 /// How a turn of the call's agent or of a helper ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +72,8 @@ pub enum In {
         ask: Option<Question>,
     },
     HandOff(HandOff),
+    /// blocks for the call's screen
+    Screen(Vec<Value>, Layout),
     /// a helper's report, read
     Report {
         name: String,
@@ -107,8 +112,25 @@ pub enum In {
 
 pub struct HandOff {
     pub to: String,
+    /// one of the user's tasks, when that's who it's for
+    pub task: Option<Theirs>,
     pub job: String,
     pub reply: oneshot::Sender<std::result::Result<String, String>>,
+}
+
+/// A task of the user's that the call didn't start.
+pub struct Theirs {
+    pub id: String,
+    pub title: String,
+    pub state: SessionState,
+}
+
+/// An answer on its way: its turn, once it has words, what's written of it, and what it put on the screen.
+#[derive(Default)]
+pub struct Giving {
+    turn: String,
+    pub words: String,
+    pub shown: Vec<Value>,
 }
 
 /// The calls going on, by their agent's task; and whose helper each helper is.
@@ -119,6 +141,10 @@ pub struct Calls {
     helpers: Mutex<HashMap<String, HashSet<String>>>,
     /// each call's agent's task, by its line: what the one who called was given, and nobody else
     lines: Mutex<HashMap<String, String>>,
+    /// the answer each call's agent is giving, as far as it goes
+    giving: Mutex<HashMap<String, Giving>>,
+    /// the tasks whose agent is reading what was said on a call about them
+    reads: Mutex<HashSet<String>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -145,6 +171,47 @@ impl Calls {
         }
     }
 
+    /// The agent of `session`'s call writes on.
+    pub fn writes(&self, session: &str, turn: &str, more: &str, end: bool) {
+        if self.tell(session, || In::Prose { turn: turn.to_owned(), more: more.to_owned(), end }) {
+            let mut all = lock(&self.giving);
+            let g = all.entry(session.to_owned()).or_default();
+            // the one before was talked over: it was never kept, and is no part of this one
+            if !g.turn.is_empty() && g.turn != turn {
+                *g = Giving::default();
+            }
+            turn.clone_into(&mut g.turn);
+            g.words.push_str(more);
+            if end {
+                g.words.push('\n');
+            }
+        }
+    }
+
+    /// The answer it gave in `turn`, once.
+    pub fn gave(&self, session: &str, turn: &str) -> Giving {
+        lock(&self.giving).remove(session).filter(|g| g.turn.is_empty() || g.turn == turn).unwrap_or_default()
+    }
+
+    /// Puts blocks on the screen of `session`'s call; false when it's on none.
+    pub fn put(&self, session: &str, blocks: Vec<Value>, layout: Layout) -> bool {
+        let kept: Vec<Value> = blocks.iter().map(screen::kept).collect();
+        let there = self.tell(session, || In::Screen(blocks, layout));
+        if there {
+            lock(&self.giving).entry(session.to_owned()).or_default().shown.extend(kept);
+        }
+        there
+    }
+
+    pub fn tells(&self, task: &str) {
+        lock(&self.reads).insert(task.to_owned());
+    }
+
+    /// Whether the turn that ended had read it: once is enough.
+    pub fn told(&self, task: &str) -> bool {
+        lock(&self.reads).remove(task)
+    }
+
     pub fn helper(&self, id: &str, call: &str) {
         lock(&self.helpers).entry(id.to_owned()).or_default().insert(call.to_owned());
     }
@@ -166,6 +233,7 @@ impl Calls {
     pub fn over(&self, call: &str) {
         lock(&self.lines).retain(|_, c| c != call);
         lock(&self.on).remove(call);
+        lock(&self.giving).remove(call);
         lock(&self.helpers).retain(|_, c| {
             c.remove(call);
             !c.is_empty()
@@ -229,6 +297,8 @@ struct Helping {
     /// it did something for this call: the task you call about is no news until then
     worked: bool,
     look: Look,
+    /// a task that was there before the call: what it's told waits behind what it's doing
+    theirs: bool,
 }
 
 /// Whether its task is being read for what it asks.
@@ -241,6 +311,7 @@ enum Look {
     Again,
 }
 
+#[allow(clippy::struct_excessive_bools)] // separate facts about the call, never a state together
 struct Line {
     ctx: Ctx,
     calls: Arc<Calls>,
@@ -269,6 +340,17 @@ struct Line {
     /// the sentences the floor thinks are being played, by number
     unplayed: VecDeque<(u32, String)>,
     helpers: Vec<Helping>,
+    /// what's on the call's screen, and the answer that put it there
+    screen: (String, Vec<Value>),
+    layout: Layout,
+    /// a call from New task is named after the first thing you say
+    named: bool,
+    /// the task it's a part of; none: it's a task of its own
+    of: Option<String>,
+    /// what was said, for that task's own agent
+    log: Vec<String>,
+    /// it was picked up
+    on: bool,
     /// jobs not handed off yet, each with the floor's turn it came in
     waiting: Vec<(u64, HandOff)>,
     /// the turn its agent is on, as the runtime says: a job from one before it is of an answer they cut off
@@ -313,6 +395,12 @@ pub async fn run(ctx: Ctx, calls: Arc<Calls>, voice: Arc<dyn VoiceService>, set:
         saying: None,
         unplayed: VecDeque::new(),
         helpers: Vec::new(),
+        screen: (String::new(), Vec::new()),
+        layout: Layout::default(),
+        of: set.main.as_ref().map(|m| m.0.clone()),
+        log: Vec::new(),
+        named: set.main.is_some() || set.who.is_some(),
+        on: false,
         waiting: Vec::new(),
         live: String::new(),
         state: None,
@@ -527,8 +615,9 @@ impl Line {
         self.out = Some(tx);
     }
 
-    /// The voice loads while the agent starts, and the call listens once both can.
+    /// The call's task is there at once, and its agent starts while the voice loads: the call listens once both can.
     async fn pick_up(&mut self, rx: &mut mpsc::UnboundedReceiver<In>) -> Result<mpsc::Receiver<Heard>> {
+        let first = self.begin().await?;
         let (tx, mut progress) = mpsc::channel(64);
         let prepare = self.voice.prepare(tx);
         tokio::pin!(prepare);
@@ -546,14 +635,30 @@ impl Line {
             }
         }
         let ear = self.voice.open(self.set.id.clone()).await?;
+        self.warm();
+        self.floor.ring();
+        self.asked = (first, self.floor.turn(), true);
+        self.on = true;
+        self.down(&Down::Ready { rate: SPOKEN_RATE });
+        for i in early {
+            self.take(i);
+        }
+        // the task, or a job of theirs, may have been waiting for you before you called
+        for id in self.helpers.iter().map(|h| h.id.clone()).collect::<Vec<_>>() {
+            self.look(&id);
+        }
+        Ok(ear)
+    }
+
+    /// Makes the call's task. Its first turn: the agent picks up.
+    async fn begin(&mut self) -> Result<String> {
         let mut start = std::mem::take(&mut self.set.start);
         start.prompt = self.hello();
-        self.warm();
         start.id = Some(SessionId(self.set.id.clone()));
         if let Some((id, working)) = self.set.main.clone() {
             self.calls.helper(&id, &self.set.id);
             let state = if working { HelperState::Working } else { HelperState::Done };
-            self.helpers.push(Helping { id, name: MAIN.to_owned(), state, ask: None, worked: working, look: Look::No });
+            self.helpers.push(Helping { id, name: MAIN.to_owned(), state, ask: None, worked: working, look: Look::No, theirs: false });
         }
         let made = self.ctx.run::<rt::Create>(&by(&self.set.user), start).await?;
         self.made = true;
@@ -564,17 +669,7 @@ impl Line {
             self.set.cwd = Some(cwd.clone());
             self.set.helper.cwd = Some(cwd);
         }
-        self.floor.ring();
-        self.asked = (made.turn_id.map(|t| t.0).unwrap_or_default(), self.floor.turn(), true);
-        self.down(&Down::Ready { rate: SPOKEN_RATE });
-        for i in early {
-            self.take(i);
-        }
-        // the task, or a job of theirs, may have been waiting for you before you called
-        for id in self.helpers.iter().map(|h| h.id.clone()).collect::<Vec<_>>() {
-            self.look(&id);
-        }
-        Ok(ear)
+        Ok(made.turn_id.map(|t| t.0).unwrap_or_default())
     }
 
     /// What the agent picks up on. A crew member's jobs under way are helpers from the start.
@@ -591,7 +686,15 @@ impl Line {
             // read as you rang; the voice may have taken a while since
             self.ctx.spawn(over_already(self.ctx.clone(), id.clone(), self.me.clone()));
             at_work.push(name.clone());
-            self.helpers.push(Helping { id: id.clone(), name, state: HelperState::Working, ask: None, worked: true, look: Look::No });
+            self.helpers.push(Helping {
+                id: id.clone(),
+                name,
+                state: HelperState::Working,
+                ask: None,
+                worked: true,
+                look: Look::No,
+                theirs: false,
+            });
         }
         let m = &w.member;
         let notebook = clip(&m.notebook, REPORT);
@@ -674,14 +777,7 @@ impl Line {
 
     fn take(&mut self, i: In) {
         match i {
-            In::Prose { turn, more, end } => {
-                if self.asked.0 == turn {
-                    self.streamed = true;
-                    let more = if end { more + "\n" } else { more };
-                    let said = self.splitter.push(&more);
-                    self.say(said);
-                }
-            }
+            In::Prose { turn, more, end } => self.wrote(&turn, &more, end),
             In::Started { session, turn } if session == self.set.id => self.live = turn,
             In::Started { session, .. } => self.helper_state(&session, HelperState::Working),
             // whichever turn it is: words said to a held one wait behind it, and it is the older one that's held again
@@ -749,6 +845,7 @@ impl Line {
                 self.waiting.push((turn, h));
                 self.decide();
             }
+            In::Screen(blocks, layout) => self.put(blocks, layout),
             In::NotHanded { id, why } => {
                 self.helper_state(&id, HelperState::Failed);
                 if let Some(h) = self.helpers.iter().find(|h| h.id == id) {
@@ -774,6 +871,7 @@ impl Line {
                     self.down(&Down::Pause);
                 }
                 self.helpers_changed();
+                self.show_screen();
             }
             In::End(_) => {}
         }
@@ -812,6 +910,7 @@ impl Line {
                 Act::Judge => self.voice.judge(&self.set.id),
                 Act::Forget => self.voice.next(&self.set.id),
                 Act::Speak(text) => {
+                    self.log.push(format!("Agent: {text}"));
                     self.n += 1;
                     self.unplayed.push_back((self.n, text.clone()));
                     self.to_say.push_back((self.n, text));
@@ -829,6 +928,8 @@ impl Line {
                 Act::Send { turn, words, cut } => {
                     self.voice.next(&self.set.id);
                     self.down(&Down::Words { text: words.clone(), sent: true });
+                    self.name(&words);
+                    self.log.push(format!("User: {words}"));
                     let now = prompt::helpers(self.helpers.iter().map(|h| (h.name.as_str(), at(h.state))));
                     self.ask(turn, prompt::said(&words, cut.as_deref()) + &now, true);
                 }
@@ -929,6 +1030,46 @@ impl Line {
         self.down(&Down::Helpers { helpers });
     }
 
+    fn wrote(&mut self, turn: &str, more: &str, end: bool) {
+        if self.asked.0 != turn {
+            return;
+        }
+        self.streamed = true;
+        let mut said = self.splitter.push(more);
+        if end {
+            said.extend(self.splitter.push("\n"));
+        }
+        self.say(said);
+    }
+
+    /// One answer may put things there one after another; the next answer's take their place.
+    fn put(&mut self, blocks: Vec<Value>, layout: Layout) {
+        if self.screen.0 != self.asked.0 || blocks.is_empty() {
+            self.screen = (self.asked.0.clone(), Vec::new());
+        }
+        self.screen.1.extend(blocks);
+        self.layout = layout;
+        self.show_screen();
+    }
+
+    fn show_screen(&mut self) {
+        self.down(&Down::Screen { blocks: self.screen.1.clone(), layout: self.layout });
+    }
+
+    /// Several calls in the list are told apart by what they were about.
+    fn name(&mut self, words: &str) {
+        if std::mem::replace(&mut self.named, true) {
+            return;
+        }
+        let args = rt::RenameArgs { id: SessionId(self.set.id.clone()), title: prompt::title(words) };
+        let ctx = self.ctx.clone();
+        self.ctx.spawn(async move {
+            if let Err(e) = ctx.run::<rt::Rename>(&ctx.root_call(), args).await {
+                tracing::warn!("call: its task wasn't named: {}", e.message);
+            }
+        });
+    }
+
     /// Reads what a helper asks, one read at a time: a change while one is on its way is looked at after it.
     fn look(&mut self, session: &str) {
         let Some(h) = self.helpers.iter_mut().find(|h| h.id == session) else { return };
@@ -956,19 +1097,39 @@ impl Line {
             let answer = if cut {
                 Err("Not handed off: the user cut in. Their words come next; answer those first.".to_owned())
             } else {
+                if let Some(t) = h.task {
+                    self.joins(t);
+                }
                 Ok(self.hand_off(&h.to, h.job))
             };
             let _ = h.reply.send(answer);
         }
     }
 
+    /// One of the user's tasks joins the call: its news is heard here from now on.
+    fn joins(&mut self, t: Theirs) {
+        if self.helpers.iter().any(|h| h.id == t.id) {
+            return;
+        }
+        self.calls.helper(&t.id, &self.set.id);
+        let state = match t.state {
+            SessionState::Running => HelperState::Working,
+            SessionState::Waiting => HelperState::Needs,
+            _ => HelperState::Done,
+        };
+        // two tasks of one name are told apart
+        let same = self.helpers.iter().filter(|h| h.name.starts_with(&clip_name(&t.title))).count();
+        let name = if same == 0 { clip_name(&t.title) } else { format!("{} {}", clip_name(&t.title), same + 1) };
+        self.helpers.push(Helping { id: t.id, name, state, ask: None, worked: false, look: Look::No, theirs: true });
+    }
+
     fn hand_off(&mut self, to: &str, job: String) -> String {
         let main = to.eq_ignore_ascii_case("task") || to.eq_ignore_ascii_case(MAIN);
         let own = self.set.main.as_ref().map(|m| m.0.clone());
         let is_own = |h: &Helping| own.as_deref() == Some(h.id.as_str());
-        let known = self.helpers.iter().position(|h| if main { is_own(h) } else { h.name.eq_ignore_ascii_case(to) });
+        let known = self.helpers.iter().position(|h| if main { is_own(h) } else { h.id == to || h.name.eq_ignore_ascii_case(to) });
         if let Some(h) = known.map(|i| &mut self.helpers[i]) {
-            let main = main || is_own(h);
+            let main = main || h.theirs || is_own(h);
             // only the user's own press on their screen answers it
             if h.state == HelperState::Needs {
                 return format!(
@@ -999,6 +1160,7 @@ impl Line {
                 ask: None,
                 worked: true,
                 look: Look::No,
+                theirs: false,
             });
             let _ = self.ask.send(Ask::Job { id, member, job });
             self.helpers_changed();
@@ -1024,7 +1186,15 @@ impl Line {
         }
         self.calls.helper(&id, &self.set.id);
         self.handed.push(id.clone());
-        self.helpers.push(Helping { id, name: name.clone(), state: HelperState::Working, ask: None, worked: true, look: Look::No });
+        self.helpers.push(Helping {
+            id,
+            name: name.clone(),
+            state: HelperState::Working,
+            ask: None,
+            worked: true,
+            look: Look::No,
+            theirs: false,
+        });
         let _ = self.ask.send(Ask::New { args: Box::new(args), own: first });
         self.helpers_changed();
         format!("{name} has it and is starting. You'll get a [helper {name}] message. Your turn is over: write nothing more.")
@@ -1047,6 +1217,9 @@ impl Line {
         if let Err(e) = ctx.run::<rt::SetExt>(&ctx.root_call(), kept).await {
             tracing::warn!(call = %id.0, "call: its length wasn't kept: {}", e.message);
         }
+        if let Some(task) = self.of.clone().filter(|_| self.log.iter().any(|x| x.starts_with("User: "))) {
+            carry(ctx, SessionId(task), &self.log.join("\n")).await;
+        }
         let _ = ctx.run::<rt::Stop>(&ctx.root_call(), rt::StopArgs { id: id.clone(), clear_queue: true }).await;
         // done: the runtime lets the harness's process go. Refused while its last turn is still being put away: asked again,
         // or that process would wait for a next turn that never comes
@@ -1054,12 +1227,45 @@ impl Line {
         for _ in 0..50 {
             let over = rt::SetStateArgs { id: id.clone(), state: SessionState::Done };
             match ctx.run::<rt::SetState>(&ctx.root_call(), over).await {
-                Ok(_) => return,
+                Ok(_) => {
+                    // a task of its own is finished like any: in the list until the user settles it. One nobody picked up isn't
+                    if self.on && self.of.is_none() {
+                        let kept = rt::SetStateArgs { id, state: SessionState::Review };
+                        if let Err(e) = ctx.run::<rt::SetState>(&ctx.root_call(), kept).await {
+                            tracing::warn!("call: it left the list: {}", e.message);
+                        }
+                    }
+                    return;
+                }
                 Err(e) => why = e.message,
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         tracing::warn!(call = %id.0, "call: its agent wasn't let go: {why}");
+    }
+}
+
+/// Keeps what was said with the task the call was about, until its agent has read it. The end of a long one: what was
+/// settled is there.
+async fn carry(ctx: &Ctx, id: SessionId, said: &str) {
+    let had = ctx.run::<rt::Get>(&ctx.root_call(), rt::IdArgs { id: id.clone() }).await;
+    let had = had.ok().and_then(|s| Some(s.ext.get(wisp_call_api::PLUGIN_ID)?["said"].as_str()?.to_owned() + "\n")).unwrap_or_default();
+    let all = had + said;
+    let skip = all.chars().count().saturating_sub(SAID);
+    let said: String = all.chars().skip(skip).collect();
+    keep(ctx, id, serde_json::json!({ "said": said })).await;
+}
+
+/// The task's agent has read it.
+pub async fn forget(ctx: Ctx, id: SessionId) {
+    keep(&ctx, id, Value::Null).await;
+}
+
+async fn keep(ctx: &Ctx, id: SessionId, value: Value) {
+    // set-ext: whole this is the slot's only content on a task that isn't a call
+    let args = rt::SetExtArgs { id, plugin: wisp_call_api::PLUGIN_ID.to_owned(), value, expect: None };
+    if let Err(e) = ctx.run::<rt::SetExt>(&ctx.root_call(), args).await {
+        tracing::warn!("call: what was said wasn't kept with its task: {}", e.message);
     }
 }
 

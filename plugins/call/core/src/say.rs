@@ -12,6 +12,13 @@ pub fn unmarked(text: &str) -> String {
     text.replace(OPEN, "").replace(CLOSE, "").trim().to_owned()
 }
 
+/// The words an answer says aloud, to read: none when it marks none.
+#[must_use]
+pub fn spoken(text: &str) -> String {
+    let parts = text.split(OPEN).skip(1).map(|p| p.split(CLOSE).next().unwrap_or_default().trim());
+    parts.filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n\n")
+}
+
 /// Reads an answer as it streams.
 #[derive(Debug, Default)]
 pub struct Splitter {

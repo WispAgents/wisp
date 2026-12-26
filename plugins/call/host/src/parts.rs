@@ -6,13 +6,23 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
+use wisp_call_api::Layout;
+use wisp_call_core::{prompt, say, screen};
+use wisp_kernel::BoxFuture;
 use wisp_mcp_api::{Audience, SessionFlags, SessionInfo, ToolContribution, ToolText};
+use wisp_runtime_api::SessionId;
+use wisp_runtime_api::commands as rt;
 use wisp_runtime_api::model::{Session, Turn};
-use wisp_runtime_api::points::{LiveText, Outcome, PromptPart, SummaryField, TurnOutcome};
+use wisp_runtime_api::points::{LiveText, Outcome, PromptPart, SummaryField, TurnNote, TurnOutcome};
 
-use crate::calls::{Calls, HandOff, In};
+use crate::calls::{Calls, HandOff, In, Theirs};
 
 pub const TOOL: &str = "hand_off";
+pub const PUT: &str = "put_in_screen";
+/// How it finds the task the user names, to put it there.
+const FIND: &str = "wisp_sessions";
+/// How it reads one of them, when a line isn't enough.
+const READ: &str = "wisp_session";
 
 pub struct Part(pub Arc<Calls>);
 
@@ -22,7 +32,15 @@ impl PromptPart for Part {
         "wisp.call"
     }
     fn part(&self, s: &Session) -> String {
-        if s.talks() { wisp_call_core::prompt::rules(TOOL) } else { String::new() }
+        if s.talks() { prompt::rules(TOOL, PUT, FIND) } else { String::new() }
+    }
+    /// The task's own agent wasn't on the call: with the next message it reads what was said there.
+    fn before(&self, q: TurnNote) -> BoxFuture<'static, String> {
+        let said = q.session.ext.get("wisp.call").and_then(|v| v["said"].as_str()).filter(|_| !q.session.talks()).map(prompt::carried);
+        if said.is_some() {
+            self.0.tells(&q.session.id.0);
+        }
+        Box::pin(async move { said.unwrap_or_default() })
     }
 }
 
@@ -35,14 +53,29 @@ impl TurnOutcome for Part {
     fn outcome(&self, s: &Session, _turn: &Turn) -> Option<Outcome> {
         s.talks().then_some(Outcome { quiet: false, filed: true, later: false })
     }
-    /// What it said aloud is read as it was heard: without the marks that say which words those are.
+    /// What it said aloud is read as it was heard: without the marks that say which words those are, and without what it
+    /// wrote beside them, which nobody heard.
     fn prepare(&self, s: &Session, turn: &mut Turn) {
-        let Some(p) = turn.presentation.as_mut().filter(|_| s.talks()) else { return };
+        if !s.talks() {
+            return;
+        }
+        let gave = self.0.gave(&s.id.0, &turn.id.0);
+        let (said, shown) = (say::spoken(&gave.words), gave.shown);
+        if turn.presentation.is_none() && said.is_empty() && shown.is_empty() {
+            return;
+        }
+        let p = turn.presentation.get_or_insert_default();
         for b in &mut p.blocks {
             if let Some(Value::String(t)) = b.get_mut("text") {
-                *t = wisp_call_core::say::unmarked(t);
+                *t = say::unmarked(t);
             }
         }
+        if !said.is_empty() {
+            p.blocks.retain(|b| b["type"] != "markdown");
+            p.blocks.insert(0, json!({ "type": "markdown", "text": said }));
+        }
+        // what it put on the screen is read again where it was said
+        p.blocks.extend(shown);
     }
 }
 
@@ -62,7 +95,7 @@ impl SummaryField for Part {
 
 impl LiveText for Part {
     fn prose(&self, session_id: &str, turn_id: &str, more: &str, end: bool) {
-        self.0.tell(session_id, || In::Prose { turn: turn_id.to_owned(), more: more.to_owned(), end });
+        self.0.writes(session_id, turn_id, more, end);
     }
 }
 
@@ -73,18 +106,23 @@ impl SessionFlags for Part {
     }
     fn flags(&self, _session: &str, ext: &Value) -> SessionInfo {
         let talks = ext.pointer("/wisp.runtime/talk").and_then(Value::as_bool) == Some(true);
-        SessionInfo { only: if talks { vec![TOOL.to_owned()] } else { Vec::new() }, ..SessionInfo::default() }
+        SessionInfo { only: if talks { [TOOL, PUT, FIND, READ].map(str::to_owned).to_vec() } else { Vec::new() }, ..SessionInfo::default() }
     }
 }
 
-/// `hand_off`: the only thing the agent on a call can do besides talking. It answers at once.
+/// A task's id, not a name for a job.
+fn uuid(to: &str) -> bool {
+    to.len() == 32 && to.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// `hand_off`: how the agent on a call has anything done. It answers at once.
 pub fn tool(calls: Arc<Calls>) -> ToolContribution {
     ToolContribution {
         tool: json!({
             "name": TOOL,
             "description": "Give a job to a helper: another agent, with all the tools you don't have. Returns at once; the helper's result comes to you later as a [helper NAME] message. Speak first, then call this, then end your turn.",
             "inputSchema": { "type": "object", "required": ["to", "job"], "properties": {
-                "to": { "type": "string", "description": "Who does it. \"task\": the agent of the task you're called about, for work that carries on what it is doing. A helper's name: that helper, to change or add to its job. Any other short name (2 to 4 words for the job, as a person would say it: \"list query\"): a new helper, for a job apart from the rest." },
+                "to": { "type": "string", "description": "Who does it. \"task\": the agent of the task you're called about, for work that carries on what it is doing. A helper's name: that helper, to change or add to its job. The id of one of the user's own tasks (wisp_sessions finds it): that task, to tell it what the user says, ask it something or have it carry on. Any other short name (2 to 4 words for the job, as a person would say it: \"list query\"): a new helper, for a job apart from the rest." },
                 "job": { "type": "string", "description": "The whole job, in words an agent who can't hear this call can act on: what the user wants, what they said about how, and what to report back." }
             } }
         }),
@@ -92,7 +130,7 @@ pub fn tool(calls: Arc<Calls>) -> ToolContribution {
         read_only: true,
         capped_off: false,
         shown: None,
-        run: Arc::new(move |_ctx, _call, tc| {
+        run: Arc::new(move |ctx, _call, tc| {
             let calls = calls.clone();
             Box::pin(async move {
                 let text = |k: &str| tc.args.get(k).and_then(Value::as_str).unwrap_or_default().trim().to_owned();
@@ -100,13 +138,76 @@ pub fn tool(calls: Arc<Calls>) -> ToolContribution {
                 if to.is_empty() || job.is_empty() {
                     return Ok(ToolText { text: None, error: Some("Say who (`to`) and the job (`job`).".into()) });
                 }
+                let mut task = None;
+                if uuid(&to) {
+                    task = match ctx.run::<rt::Get>(&ctx.root_call(), rt::IdArgs { id: SessionId(to.clone()) }).await {
+                        // a call's agent only talks: nobody works there
+                        Ok(s) if !s.talks() => Some(Theirs { id: s.id.0, title: s.title, state: s.state }),
+                        Ok(_) => return Ok(ToolText { text: None, error: Some("That's a call, with nobody at work in it.".into()) }),
+                        Err(_) => {
+                            return Ok(ToolText {
+                                text: None,
+                                error: Some(format!("No task has the id \"{to}\": wisp_sessions finds it.")),
+                            });
+                        }
+                    };
+                }
                 let (reply, answer) = oneshot::channel();
-                let sent = tc.session.as_deref().is_some_and(|s| calls.tell(s, || In::HandOff(HandOff { to, job, reply })));
+                let sent = tc.session.as_deref().is_some_and(|s| calls.tell(s, || In::HandOff(HandOff { to, task, job, reply })));
                 Ok(match answer.await {
                     Ok(Ok(t)) if sent => ToolText { text: Some(t), error: None },
                     Ok(Err(e)) => ToolText { text: None, error: Some(e) },
                     _ => ToolText { text: None, error: Some("The call is over: nobody is there to hand this to.".into()) },
                 })
+            })
+        }),
+    }
+}
+
+/// `put_in_screen`: what the user looks at while they talk (ADR-0251).
+pub fn put(calls: Arc<Calls>) -> ToolContribution {
+    ToolContribution {
+        tool: json!({
+            "name": PUT,
+            "description": "Put things on the user's screen, on the call itself: links to open, one of their tasks, a map, a picture, code, numbers. What you put in one reply stands together, in place of what was there before; an empty list clears it. It's kept in the call's task too. Speak first, then call this. Your helpers are already listed there: don't put them.",
+            "inputSchema": { "type": "object", "required": ["blocks"], "properties": {
+                "blocks": { "type": "array", "maxItems": screen::MOST, "description": "What to show, the one that matters most first. Each is one of: { type: \"link\", url, title, note? }; { type: \"task\", id, note? } (wisp_sessions finds ids); { type: \"map\", places: [{ name, address }] }; { type: \"image\", path, caption? }; { type: \"markdown\", text }; { type: \"code\", code, lang?, title? }; { type: \"stats\", items: [{ label, value }] }; { type: \"chart\", title?, items: [{ label, value }] }; { type: \"checklist\", title?, items: [{ text, done }] }; or another of wisp's blocks to look at (video, terminal, diff, flow, compare, steps, files, tree, commits, graph, tests, callout, doc). Nothing that asks: ask aloud.", "items": { "type": "object", "required": ["type"], "properties": { "type": { "type": "string", "enum": screen::KINDS } } } },
+                "layout": { "type": "string", "enum": ["side", "below", "full"], "description": "How it stands to your words. side (the default): beside them, for nearly everything. full: it takes the page and your words run under it, for one thing to look at closely: a picture, a video, a large chart or diagram. A map is a line that opens the place: not full. below: under your words, for a line or two." }
+            } }
+        }),
+        audience: Audience::Named,
+        read_only: true,
+        capped_off: false,
+        shown: None,
+        run: Arc::new(move |ctx, _call, tc| {
+            let calls = calls.clone();
+            Box::pin(async move {
+                let no = |e: String| Ok(ToolText { text: None, error: Some(e) });
+                let blocks = match screen::read(tc.args.get("blocks").unwrap_or(&Value::Null)) {
+                    Ok(b) => b,
+                    Err(e) => return no(e),
+                };
+                let layout = match tc.args.get("layout").filter(|l| !l.is_null()) {
+                    None => Layout::default(),
+                    Some(l) => match serde_json::from_value(l.clone()) {
+                        Ok(l) => l,
+                        Err(_) => return no("`layout` is one of: side, below, full.".into()),
+                    },
+                };
+                for id in blocks.iter().filter(|b| b["type"] == "task").filter_map(|b| b["id"].as_str()) {
+                    if ctx.run::<rt::Get>(&ctx.root_call(), rt::IdArgs { id: SessionId(id.to_owned()) }).await.is_err() {
+                        return no(format!("No task has the id \"{id}\": wisp_sessions finds it."));
+                    }
+                }
+                let text = if blocks.is_empty() {
+                    "The screen is clear."
+                } else {
+                    "It's on their screen. If you said so before this, your reply is over: write nothing more."
+                };
+                if !tc.session.as_deref().is_some_and(|s| calls.put(s, blocks, layout)) {
+                    return no("The call is over: nobody is there to see it.".into());
+                }
+                Ok(ToolText { text: Some(text.into()), error: None })
             })
         }),
     }

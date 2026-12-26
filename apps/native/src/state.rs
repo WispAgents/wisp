@@ -3,7 +3,7 @@
 
 use crate::sys::{Instant, SystemTime, UNIX_EPOCH};
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::time::Duration;
 
 use rune::{TextEdit, Waker};
@@ -231,6 +231,9 @@ pub struct App {
     pub turns: Vec<Turn>,
     /// a side discussion in the panel
     pub beside: Option<crate::beside::Seat>,
+    /// the calls read in the conversation of the task on screen, and the older ones you opened there
+    pub talks: BTreeMap<String, crate::beside::Seat>,
+    pub heard: HashSet<String>,
     /// the window has room for one page at a time
     pub narrow: std::cell::Cell<bool>,
     pub was_narrow: bool,
@@ -565,6 +568,8 @@ pub struct App {
     pub voice: Option<crate::voice::Voice>,
     /// a call going on: one at a time, whatever page you're on
     pub call: Option<crate::call::Call>,
+    /// where its window was left
+    pub call_at: crate::call::Place,
     pub nav: Nav,
     /// the turns something came for since they were last read
     dirty: Dirty,
@@ -725,6 +730,8 @@ impl App {
             minute: 0,
             check: None,
             beside: None,
+            talks: BTreeMap::new(),
+            heard: HashSet::new(),
             follows: Vec::new(),
             rows: BTreeMap::new(),
             login_on: String::new(),
@@ -928,6 +935,7 @@ impl App {
             no_tips: false,
             voice: None,
             call: None,
+            call_at: crate::call::Place::default(),
             spared: (0, Vec::new()),
             page_asks: std::collections::BTreeMap::new(),
             solo: false,
@@ -1060,6 +1068,7 @@ impl App {
         self.pieces.clear();
         (self.change.asking, self.change.open) = (false, None);
         self.leave_beside();
+        self.leave_talks();
         self.unfollow();
         let turns = std::mem::take(&mut self.turns);
         if let Some(t) = self.open.take() {
@@ -1167,6 +1176,9 @@ impl App {
             self.dirty = Dirty::All;
             self.kept.clear();
             if let Some(b) = &mut self.beside {
+                b.dirty = Dirty::All;
+            }
+            for b in self.talks.values_mut() {
                 b.dirty = Dirty::All;
             }
         }
@@ -1279,7 +1291,8 @@ impl App {
                         let link = self.on(id).clone();
                         let seat = self.beside.as_mut().map(|b| (&mut b.t, &mut b.dirty));
                         let main = self.open.as_mut().map(|o| (o, &mut self.dirty));
-                        if let Some((o, dirty)) = main.into_iter().chain(seat).find(|x| x.0.task == id) {
+                        let talks = self.talks.values_mut().map(|b| (&mut b.t, &mut b.dirty));
+                        if let Some((o, dirty)) = main.into_iter().chain(seat).chain(talks).find(|x| x.0.task == id) {
                             o.snapshot(rows);
                             // the first look is the latest turns; the older ones' answers and steps come right after,
                             // once: from there the window's own news keeps them current
@@ -1292,7 +1305,9 @@ impl App {
                 },
                 News::Ops(ops) => list |= self.ops(ops),
                 News::Live(v) => {
-                    for o in self.open.iter_mut().chain(self.beside.as_mut().map(|b| &mut b.t)) {
+                    for o in
+                        self.open.iter_mut().chain(self.beside.as_mut().map(|b| &mut b.t)).chain(self.talks.values_mut().map(|b| &mut b.t))
+                    {
                         o.live = LiveText::frames(o.live.take(), &v, &o.task);
                     }
                 }
@@ -1306,6 +1321,7 @@ impl App {
                 News::Taken(then, r) => (then.0)(self, r),
             }
         }
+        list |= self.call_home();
         if list {
             self.arrange();
             self.look_watch();
@@ -1323,6 +1339,7 @@ impl App {
         }
         self.read_runs();
         self.read_trace();
+        self.look_calls();
         self.read_turns();
         self.read_ends();
         self.read_ways_out();
@@ -1462,6 +1479,9 @@ impl App {
             take_in(o, &mut self.dirty, ops);
         }
         if let Some(b) = &mut self.beside {
+            take_in(&mut b.t, &mut b.dirty, ops);
+        }
+        for b in self.talks.values_mut() {
             take_in(&mut b.t, &mut b.dirty, ops);
         }
     }
@@ -1756,8 +1776,9 @@ impl App {
         for (sec, id, t) in self.tasks.ordered(None) {
             // settled is out of sight, wherever it was settled and whether or not it's still pinned
             let sec = if sec == Section::Pinned && s(t, "state") == "done" { Section::Done } else { sec };
-            // a call going on has the page, or the line over the box: it's no task of yours to pick
-            if crate::ui::call::was(t).is_some() && !matches!(sec, Section::Done | Section::Archived) {
+            // your call has its line from the start, though its agent is done after each answer; another device's has none
+            let sec = if self.call.as_ref().is_some_and(|c| c.task == *id) { Section::Working } else { sec };
+            if crate::ui::call::was(t) == Some(None) && !matches!(sec, Section::Working | Section::Done | Section::Archived) {
                 continue;
             }
             by.entry(sec).or_default().push(id.clone());
@@ -1849,6 +1870,9 @@ impl App {
             reread(o, &mut self.turns, &mut self.dirty);
         }
         if let Some(b) = &mut self.beside {
+            reread(&b.t, &mut b.turns, &mut b.dirty);
+        }
+        for b in self.talks.values_mut() {
             reread(&b.t, &mut b.turns, &mut b.dirty);
         }
     }
