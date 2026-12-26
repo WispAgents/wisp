@@ -122,6 +122,9 @@ pub fn view(app: &App, l: &Look) -> El {
             c = c.child(words("sub", sub.join(", "), theme::body(), l.t.mut_).mt(4.0));
         }
     }
+    if app.newer().is_some() {
+        c = c.child(newer(l).mt(16.0));
+    }
     if let Some(o) = app.outage() {
         c = c.children(outage(app, o, l));
     }
@@ -272,6 +275,23 @@ fn spares(app: &App, x: &crate::spare::Spare, l: &Look) -> El {
             super::icon_button("hide", &icons::X, "Hide until it resets", l)
                 .size(l.tall(28.0), l.tall(28.0))
                 .on_press(move |s: &mut App| s.hide_spare(&no)),
+        )
+}
+
+/// The app on this phone has a newer build.
+fn newer(l: &Look) -> El {
+    row()
+        .key("newer")
+        .w_full()
+        .min_h(32.0)
+        .gap(8.0)
+        .center_y()
+        .child(text("Update available").font(theme::row()).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
+        .child(super::desk::act("newer-get", &format!("Open {}", crate::newer::STORE), l).on_press(App::get_newer))
+        .child(
+            super::icon_button("newer-hide", &icons::X, "Hide until the next one", l)
+                .size(l.tall(28.0), l.tall(28.0))
+                .on_press(App::put_off_newer),
         )
 }
 

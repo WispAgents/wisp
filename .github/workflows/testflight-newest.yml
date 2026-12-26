@@ -1,0 +1,36 @@
+name: testflight-newest
+
+# Says which build of the iPhone app TestFlight has (mobile/store/newest.mjs) in ios.json on the `phone` prerelease, which
+# the app reads to say an update is out (ADR-0258). Apple lets a build out some time after ios.yml sent it and tells nobody,
+# so this looks every hour. Android needs none of it: Google Play tells the app itself.
+
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: testflight-newest
+
+permissions:
+  contents: write
+
+jobs:
+  newest:
+    if: github.repository == 'WispAgents/wisp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Look, and say it if it changed
+        env:
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node mobile/store/newest.mjs > ios.json
+          cat ios.json
+          gh release view phone >/dev/null 2>&1 || gh release create phone --prerelease --target "$GITHUB_SHA" --title "Phone app builds" --notes "Not a release: ios.json is the newest build of the iPhone app on TestFlight, read by the app to say an update is out."
+          if gh release download phone --pattern ios.json --output was.json 2>/dev/null && cmp -s ios.json was.json; then echo "Unchanged."; exit 0; fi
+          gh release upload phone ios.json --clobber
