@@ -1,0 +1,22 @@
+{
+  "version": "1.0.0-alpha.49",
+  "at": "2026-12-26",
+  "median": {
+    "make": 90598,
+    "wake": 213,
+    "copy": 615,
+    "start": 470,
+    "ready": 91896,
+    "reply": 108277
+  },
+  "runs": [
+    {
+      "make": 90598,
+      "wake": 213,
+      "copy": 615,
+      "start": 470,
+      "ready": 91896,
+      "reply": 108277
+    }
+  ]
+}

@@ -5,18 +5,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Changed
-
-- **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
-  runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
-  that has its own rule for worktrees keeps it: there your pick is for that one task.
-
 ### Fixed
 
 - **A task's Disk is measured wherever it works.** *Activity* said "Not measured" for good when a task worked in the project's
   own folder, and for hours in a new worktree on a busy computer. Now the open task's folder is measured in the background, and
   *Activity* and *Resources* say how much of it is builds (`target/`, `node_modules/`, `.next/`, `.turbo/`). In a shared folder
   they say it's shared, and offer no *Delete*. Agents and the terminal have it too: `wisp worktrees folder <task>`.
+
+## [1.0.0-alpha.50] - 2026-12-26
+
+### Changed
+
+- **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
+  runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
+  that has its own rule for worktrees keeps it: there your pick is for that one task.
+
+- **A sandbox gets to your task sooner.** Your computer no longer waits for a new sandbox to list its coding agents before it
+  uses it, and the sandbox starts the task first and looks for them after. A task's agent no longer waits for the
+  sandbox's browser to start either: it opens the first time something uses it.
+
+### Fixed
+
+- **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed
+  unless you named an image of your own.
+- **AWS sandboxes work with `aws login`.** A profile signed in with `aws login` is found when you add an AWS destination, with
+  the region you signed in to, and an expired sign-in says what to run. Before, wisp offered nothing and asked for keys.
 - **A question an agent asks you reads as it was written.** Its lists, bold and code showed as `**` and backticks, all in bold.
   Now the question itself is bold and what it says about it is drawn like any answer. On a call, in your lists and in
   notifications the marks are gone too.
@@ -27,6 +40,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   computer, with nothing on the page to say so. Now the box opens and the picture follows. Your projects and agents are
   fetched while you're still choosing how to point, so they're there when it opens. The thumbnail of something wide is wider
   and fades out instead of stopping in the middle of a word.
+
+- **A waiting task you settle goes away.** When its agent had a check-in scheduled, the task stayed under Waiting and started
+  again at that time. Settling it now drops the agent's check-ins, from any app; what you scheduled yourself stays. Undo
+  brings them back.
 
 ## [1.0.0-alpha.49] - 2026-12-26
 

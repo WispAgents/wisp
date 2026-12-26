@@ -9,6 +9,8 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use wisp_kernel::services::{Net, NetRequest, NetResponse};
 use wisp_kernel::{BoxFuture, Clock, Code};
+use wisp_proc::Exit;
+use wisp_proc::sim::{SimIo, SimProc};
 use wisp_sandbox_api::provider::{CreateSpec, DestConfig, QuietSetup, RemoteState, SandboxProvider};
 
 use super::*;
@@ -161,8 +163,18 @@ impl Clock for Time {
 }
 
 fn provider(aws: &Arc<Aws>, home: Option<std::path::PathBuf>) -> Fargate {
+    provider_with(aws, home, SimProc::new())
+}
+
+fn provider_with(aws: &Arc<Aws>, home: Option<std::path::PathBuf>, proc: SimProc) -> Fargate {
     let p = Fargate::default();
-    let env = Env { net: Arc::new(Fake(aws.clone())), clock: Arc::new(Time(AtomicI64::new(1_796_644_800_000))), home, tick_ms: 2_000 };
+    let env = Env {
+        net: Arc::new(Fake(aws.clone())),
+        clock: Arc::new(Time(AtomicI64::new(1_796_644_800_000))),
+        proc: Arc::new(proc),
+        home,
+        tick_ms: 2_000,
+    };
     let _ = p.env.set(env);
     p
 }
@@ -315,5 +327,56 @@ async fn keys_come_from_a_profile_and_an_sso_sign_in() {
     // the SSO role's keys are kept until they expire: one portal call
     p.status(&with("work")).await.unwrap();
     assert_eq!(aws.ops().iter().filter(|o| o.contains("portal.sso")).count(), 0);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// `aws login` leaves no keys in `~/.aws`: the CLI gives them, and says when the sign-in is over.
+#[tokio::test]
+async fn keys_come_from_an_aws_login() {
+    let home = std::env::temp_dir().join(format!("wisp-aws-login-{}", std::process::id()));
+    let cache = home.join(".aws/login/cache");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::write(home.join(".aws/config"), "[default]\nlogin_session = arn:aws:sts::111122223333:assumed-role/Dev/me\n").unwrap();
+    // named by the sha256 of its session, as the CLI does; another sign-in's isn't read
+    let file = "76658e151655f29d9f2f9d49e88a1a94bf408e503589df95b742524a584b9dd3.json";
+    std::fs::write(cache.join(file), r#"{"signInRegion":"eu-north-1"}"#).unwrap();
+    std::fs::write(cache.join("other.json"), r#"{"signInRegion":"us-west-2"}"#).unwrap();
+
+    let (runs, over) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(false)));
+    let (r, o) = (runs.clone(), over.clone());
+    let cli = SimProc::new().program("aws", move |io: SimIo| {
+        r.lock().unwrap().push(io.args.join(" "));
+        let over = *o.lock().unwrap();
+        async move {
+            if over {
+                io.eprint(b"\naws: [ERROR]: Your session has expired. Please reauthenticate using 'aws login'.\n").await;
+                return Exit { code: Some(255), signal: None };
+            }
+            let keys = json!({ "Version": 1, "AccessKeyId": "ASIALOGIN", "SecretAccessKey": "s", "SessionToken": "t", "Expiration": "2026-12-07T12:15:00+00:00" });
+            io.print(keys.to_string().as_bytes()).await;
+            Exit { code: Some(0), signal: None }
+        }
+    });
+    let aws = Arc::new(Aws::default());
+    let p = provider_with(&aws, Some(home.clone()), cli.clone());
+    let found = p.detect().await.unwrap().unwrap();
+    assert_eq!(found.found.as_deref(), Some("AWS profile default (eu-north-1)"));
+    let dest = DestConfig { secrets: BTreeMap::new(), config: found.config, ..dest(Value::Null) };
+    for _ in 0..2 {
+        assert!(p.status(&dest).await.unwrap().message.contains("Set up aws-work first"));
+    }
+    let auth = aws.seen.lock().unwrap().iter().flat_map(|r| r.headers.clone()).find(|(k, _)| k == "authorization").unwrap().1;
+    assert!(auth.contains("Credential=ASIALOGIN/"), "{auth}");
+    assert_eq!(*runs.lock().unwrap(), ["configure export-credentials --profile default --format process"], "asked once, then kept");
+
+    // an expired sign-in is still offered, and says what to run
+    *over.lock().unwrap() = true;
+    let p = provider_with(&aws, Some(home.clone()), cli);
+    assert!(p.detect().await.unwrap().is_some());
+    let said = p.status(&dest).await.unwrap();
+    assert!(!said.ready && said.message.contains("run `aws login --profile default`"), "{}", said.message);
+    // no CLI here any more
+    let said = provider(&aws, Some(home.clone())).status(&dest).await.unwrap();
+    assert!(said.message.contains("needs the AWS CLI"), "{}", said.message);
     let _ = std::fs::remove_dir_all(&home);
 }
