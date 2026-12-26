@@ -8,6 +8,8 @@
 //! - `POST /api/call/:line/audio`: the microphone, raw, 16 kHz mono signed 16-bit little endian, ~100 ms a request.
 //! - `POST /api/call/:line/played/:n`: sentence `n` was heard to its end (so a cut-in knows how far the user heard).
 //!
+//! The call is a task of its own from the moment it starts ([`Started::id`]), and stays one after it.
+//!
 //! `call.mute` and `call.end` do what they say. The helpers' work goes on after the call.
 
 use serde::{Deserialize, Serialize};
@@ -133,6 +135,20 @@ pub struct Question {
     pub options: Vec<String>,
 }
 
+/// How the screen of a call stands to its words: the agent's pick, by what it shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, export_to = "call/")]
+pub enum Layout {
+    /// beside them; on a phone a sheet under them
+    #[default]
+    Side,
+    /// under them, no more than a few lines
+    Below,
+    /// it has the page, and the words are its subtitles
+    Full,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export, export_to = "call/")]
@@ -184,6 +200,14 @@ pub enum Down {
     Hush,
     Helpers {
         helpers: Vec<Helper>,
+    },
+    /// what the agent put on the call's screen (`put_in_screen`), in place of what was there: wisp blocks, and links
+    /// (`{ type: "link", url, title, note? }`)
+    Screen {
+        #[ts(type = "Array<unknown>")]
+        blocks: Vec<serde_json::Value>,
+        #[serde(default)]
+        layout: Layout,
     },
     Ended {
         why: String,

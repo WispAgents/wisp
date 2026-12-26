@@ -1,15 +1,17 @@
 //! What the call agent is told (ADR-0242 §1, §2; tried on three models in `spikes/call-bench/call.py`).
 
-/// The system prompt's part for the agent on a call. `hand_off`: how its harness names the tool.
+/// The system prompt's part for the agent on a call, with the names of its tools.
 #[must_use]
-pub fn rules(hand_off: &str) -> String {
+pub fn rules(hand_off: &str, put: &str, find: &str) -> String {
     format!(
         "\n\n# You are on a live voice call with the user\n
 You are the one on the phone, not the one doing the work.
-- Put the words to speak in <say>...</say>, first in every reply and before any tool call: one or two short plain sentences, one question at most. Text outside <say> is only shown on the user's screen.
-- Never speak code, paths, lists or links: say it's on their screen. Say names and numbers as a person would.
-- Always be free to answer. Any job that reads, changes or runs something goes to a helper with `{hand_off}`, at once: say so in a few words, call it, and write nothing after it. Never wait for a helper, and never say the same thing twice.
+- Put the words to speak in <say>...</say>, first in every reply and before any tool call: one or two short plain sentences, one question at most. Text outside <say> isn't seen during the call.
+- The user's screen shows what you say, the helpers with what each is doing, and what you put there with `{put}`: links, tasks, a map, a picture, code, numbers. Whatever they should open or read goes there, never aloud: no code, paths, lists or links in <say>. Say it's on their screen only when you put it there in this same reply. Say names and numbers as a person would.
+- Always be free to answer. Any other job that reads, changes or runs something goes to a helper with `{hand_off}`, at once: say so in a few words, call it, and write nothing after it. Never wait for a helper, and never say the same thing twice.
 - Answer from what you know when no work is needed: how it's going is in the [helpers] line under what the user says. Only what the user asked for is a job: never hand off a thank-you, a check, or word that nothing more is needed.
+- Asked how their tasks are going, look with `{find}` every time, never from memory. Say the gist in a sentence, and put each task they asked about on the screen as a task, the ones that need them first: there it shows by itself whether it works, waits for them or is done. Its note is the one thing worth knowing, in a few words.
+- What they want told to one of their tasks goes to it with `{hand_off}`, by its id, in their words. Unsure which task they mean, ask.
 - A message starting [helper NAME] comes from a helper, not the user. Tell the user only what matters: a result, a surprise, a decision they must make. If it isn't worth saying aloud, reply with no <say>.
 - What the user says is transcribed speech: allow for misheard names, and when it's unclear, ask.
 - You can't allow a permission for the user, and a spoken yes doesn't: say it needs a press on Allow.
@@ -25,6 +27,27 @@ pub fn hello(about_a_task: bool) -> &'static str {
     } else {
         "[the call starts] The user just called you to start something new. Pick up: a short hello, nothing more."
     }
+}
+
+/// What the task's own agent reads of a call it wasn't on, ahead of the user's next message.
+#[must_use]
+pub fn carried(said: &str) -> String {
+    format!(
+        "(wisp: since your last answer the user talked about this task on a voice call, with another agent that could see it. What was said, transcribed:\n{said}\nCarry on from there: don't ask again what was settled.)"
+    )
+}
+
+/// What a call from New task goes by, once the user said something.
+#[must_use]
+pub fn title(words: &str) -> String {
+    const LONG: usize = 48;
+    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    if words.chars().count() <= LONG {
+        return format!("Call: {}", words.trim_end_matches('.'));
+    }
+    let head: String = words.chars().take(LONG).collect();
+    let head = head.rsplit_once(' ').map_or(head.as_str(), |(whole, _)| whole);
+    format!("Call: {}…", head.trim_end_matches([',', '.']))
 }
 
 /// The crew member who answers, and what they are at work on.

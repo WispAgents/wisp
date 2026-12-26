@@ -4097,6 +4097,7 @@ name = "wisp-call-api"
 version = "1.0.0-alpha.49"
 dependencies = [
  "serde",
+ "serde_json",
  "ts-rs",
  "wisp-kernel",
 ]

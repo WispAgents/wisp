@@ -367,7 +367,8 @@ pub fn section(title: &str, rows: Vec<El>, l: &Look) -> El {
 /// What a working task is doing now, whose job it is, and how many help it.
 fn doing(app: &App, id: &str, t: &Value) -> String {
     let live = first_line(s(t, "live"));
-    let mut say = if live.is_empty() { "Starting".to_owned() } else { live };
+    let idle = if app.calling(id) { "On a call with you" } else { "Starting" };
+    let mut say = if live.is_empty() { idle.to_owned() } else { live };
     if let Some(m) = app.member(crate::crew::of(t)) {
         say = format!("{}: {say}", s(m, "name"));
     }
@@ -419,7 +420,7 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
         .radius(theme::round(8.0))
         .my(1.0)
         .hover_fill(l.t.up)
-        .child(dot(t, l).help(by(app, id, t)))
+        .child(super::dot_of(app, id, t, l).help(by(app, id, t)))
         .child(words);
     if !l.phone {
         r = r.children(plus_minus(t, l));

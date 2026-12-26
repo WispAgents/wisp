@@ -10,11 +10,12 @@ use std::time::Duration;
 
 use rune::{Color, LiveShape};
 use serde_json::{Value, json};
-use wisp_call_api::{Down, Helper, HelperState, State};
+use wisp_call_api::{Down, Helper, HelperState, Layout, State};
 use wisp_sync::sse::SseParser;
 use wisp_view::model::s;
 
 use crate::link::{For, Link, News, Then};
+use crate::menus;
 use crate::net::{self, Ask, Piece};
 use crate::speaker::{At, Speaker};
 use crate::state::{App, Page};
@@ -52,15 +53,73 @@ pub enum Said {
     Bad(String),
 }
 
+/// Where the window of a call is, kept for the next one: from the page's right edge and its top, and how large. No height
+/// is as low as it goes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place {
+    pub right: f32,
+    pub top: f32,
+    pub w: f32,
+    pub h: Option<f32>,
+}
+
+impl Default for Place {
+    fn default() -> Self {
+        Self { right: 0.0, top: 0.0, w: 296.0, h: None }
+    }
+}
+
+impl Place {
+    pub const LOW: f32 = 90.0;
+    const THIN: f32 = 264.0;
+
+    /// What a hand on it makes of `was`: its whole, or the sides it holds. The other sides stay where they are.
+    #[must_use]
+    pub fn pulled(was: Self, held: [i8; 2], [dx, dy]: [f32; 2]) -> Self {
+        let mut p = was;
+        match held[0] {
+            -1 => p.w = (was.w - dx).max(Self::THIN),
+            1 => {
+                p.w = (was.w + dx).max(Self::THIN);
+                p.right = was.right - (p.w - was.w);
+            }
+            _ if held[1] == 0 => p.right = was.right - dx,
+            _ => {}
+        }
+        if held[1] == 1 {
+            let h = was.h.unwrap_or(Self::LOW) + dy;
+            // low enough, it's the small one again
+            p.h = (h > Self::LOW + 24.0).then_some(h);
+        } else if held == [0, 0] {
+            p.top = was.top + dy;
+        }
+        p
+    }
+
+    /// Inside a window of `w` by `h`, whatever was dragged past its edge or left there by a larger one. `end`: where the
+    /// page ends.
+    #[must_use]
+    pub fn within(self, end: f32, over: f32, [w, h]: [f32; 2]) -> Self {
+        let wide = self.w.min(w - 16.0);
+        let left = (end - self.right - wide).clamp(8.0, (w - wide - 8.0).max(8.0));
+        let tall = self.h.map(|x| x.min(h - over - 8.0));
+        let top = self.top.clamp(0.0, (h - over - tall.unwrap_or(Self::LOW) - 8.0).max(0.0));
+        Self { right: end - left - wide, top, w: wide, h: tall }
+    }
+}
+
 /// One going on.
+#[allow(clippy::struct_excessive_bools)] // each says a thing of its own
 pub struct Call {
     pub n: u64,
     /// its line on the wisp, once it answered: a secret, never shown or logged
     id: String,
-    /// the task it's about; empty while a call from New task has started none
+    /// the task whose conversation it is in: the one you called from, else its own once that's in the list
     pub key: String,
-    /// the task it began on: empty from New task
-    from: String,
+    /// the task its agent runs as, once it answered
+    pub task: String,
+    /// where you called from
+    at: Page,
     /// the crew member who was called; else empty
     pub member: String,
     link: Link,
@@ -78,6 +137,10 @@ pub struct Call {
     said: Vec<(u32, String)>,
     heard: u32,
     pub helpers: Vec<Helper>,
+    /// what the agent put on the screen, and whether you had it before you
+    pub screen: Vec<Value>,
+    pub layout: Layout,
+    pub seen: bool,
     pub wave: Arc<Wave>,
     speaker: Speaker,
     stop: Arc<AtomicU8>,
@@ -160,12 +223,16 @@ impl App {
         self.call.as_ref().filter(|c| self.its_page(c))
     }
 
+    /// The call you're on is in this task's conversation, or this is its agent.
+    #[must_use]
+    pub fn calling(&self, id: &str) -> bool {
+        self.call.as_ref().is_some_and(|c| c.key == id || c.task == id)
+    }
+
     fn its_page(&self, c: &Call) -> bool {
         match &self.page {
-            _ if !c.member.is_empty() => matches!(&self.page, Page::Member(id) if *id == c.member),
-            Page::Task(id) => *id == c.key,
-            Page::New => c.key.is_empty() || c.from.is_empty(),
-            _ => false,
+            Page::Task(id) if !c.key.is_empty() => *id == c.key,
+            page => c.key.is_empty() && *page == c.at,
         }
     }
 
@@ -192,8 +259,13 @@ impl App {
 
     /// Calls the agent of the task on screen, the crew member whose page it is, or from New task an agent of its own.
     pub fn ring(&mut self) {
-        if self.call.is_some() {
+        if self.on_call().is_some() {
             return self.unfold_call();
+        }
+        // one call at a time, and which one goes on is yours to say
+        if self.call.is_some() {
+            self.ask = Some(menus::Ask::Call);
+            return;
         }
         // one microphone: what was being dictated stays as it is
         self.voice = None;
@@ -211,9 +283,10 @@ impl App {
         self.call = Some(Call {
             n,
             id: String::new(),
-            from: key.clone(),
+            at: self.page.clone(),
             member,
             key,
+            task: String::new(),
             link: link.clone(),
             coming: Some(0.0),
             state: State::Listening,
@@ -225,6 +298,9 @@ impl App {
             said: Vec::new(),
             heard: 0,
             helpers: Vec::new(),
+            screen: Vec::new(),
+            layout: Layout::default(),
+            seen: true,
             wave: wave.clone(),
             speaker: speaker.clone(),
             stop: stop.clone(),
@@ -268,6 +344,7 @@ impl App {
         match (ours, r) {
             (Some(c), Ok(v)) => {
                 s(&v, "line").clone_into(&mut c.id);
+                s(&v, "id").clone_into(&mut c.task);
                 let _ = line.url.set(line.link.address(&format!("/api/call/{}", c.id)));
                 listen(line.clone(), 0);
             }
@@ -289,11 +366,48 @@ impl App {
         self.after_call(&c);
     }
 
-    /// A call from New task leaves you on the task it began, not on an empty New task.
+    /// Ends the one going on, for one with whom this page is about.
+    pub fn ring_instead(&mut self) {
+        self.hang_up();
+        self.ring();
+    }
+
+    /// Back where the call is, as you left it.
+    pub fn back_to_call(&mut self) {
+        let Some(c) = &self.call else { return };
+        let to = if c.key.is_empty() { c.at.clone() } else { Page::Task(c.key.clone()) };
+        self.ask = None;
+        self.focus = None;
+        self.go(to);
+    }
+
+    /// You stay in its conversation; one that was never picked up has none.
     fn after_call(&mut self, c: &Call) {
-        if c.full && self.page == Page::New && !c.key.is_empty() {
-            self.go(Page::Task(c.key.clone()));
+        // there's no other call to choose about any more
+        if matches!(self.ask, Some(menus::Ask::Call)) {
+            self.ask = None;
         }
+        if c.since.is_none() && self.page == Page::Task(c.task.clone()) {
+            self.go(c.at.clone());
+        }
+        self.arrange();
+    }
+
+    /// A call that isn't about a task is one of its own: once that's in the list you're on it, unless you went elsewhere.
+    /// True when it just came to be.
+    pub(crate) fn call_home(&mut self) -> bool {
+        let shows = self.on_call().is_some();
+        let Some(c) = self.call.as_mut() else { return false };
+        c.seen |= shows;
+        if !c.key.is_empty() || c.task.is_empty() || !self.tasks.rows.contains_key(&c.task) {
+            return false;
+        }
+        c.key.clone_from(&c.task);
+        if shows {
+            let to = Page::Task(c.key.clone());
+            self.go(to);
+        }
+        true
     }
 
     pub fn mute_call(&mut self) {
@@ -308,27 +422,17 @@ impl App {
         }
     }
 
-    /// Back to the task, with the call on a line over its box.
+    /// The conversation it's in, with the call on a line over the box.
     pub fn fold_call(&mut self) {
-        let Some(c) = self.call.as_mut() else { return };
-        c.full = false;
-        let key = c.key.clone();
-        // a call from New task whose first job began one: that's the task
-        if self.page == Page::New && !key.is_empty() {
-            self.go(Page::Task(key));
+        if let Some(c) = self.call.as_mut() {
+            c.full = false;
         }
     }
 
     pub fn unfold_call(&mut self) {
         let Some(c) = self.call.as_mut() else { return };
         c.full = true;
-        let to = match () {
-            () if !c.member.is_empty() => Page::Member(c.member.clone()),
-            () if c.key.is_empty() => Page::New,
-            () => Page::Task(c.key.clone()),
-        };
-        self.focus = None;
-        self.go(to);
+        self.back_to_call();
     }
 
     /// Answers what a helper asks, on the page of the call.
@@ -397,14 +501,12 @@ impl App {
                 }
                 c.said.push((n, text));
             }
-            Down::Helpers { helpers } => {
-                c.helpers = helpers;
-                // the first job of a call from New task is the task
-                if c.key.is_empty()
-                    && c.member.is_empty()
-                    && let Some(h) = c.helpers.first()
-                {
-                    c.key.clone_from(&h.id);
+            Down::Helpers { helpers } => c.helpers = helpers,
+            Down::Screen { blocks, layout } => {
+                c.layout = layout;
+                // said again on a new line: you've seen it, or not, as before
+                if c.screen != blocks {
+                    (c.screen, c.seen) = (blocks, false);
                 }
             }
             Down::Ended { why } => {
@@ -798,5 +900,160 @@ mod tests {
         let (member, key, args) = a.whom();
         assert!(member.is_empty() && key.is_empty() && args.get("agent").is_some() && args.get("task").is_none());
         assert_eq!(a.page, Page::New);
+    }
+    fn calling(a: &mut App, task: &str) {
+        let (tell, _) = channel();
+        let (member, key, _) = a.whom();
+        a.call = Some(Call {
+            n: 1,
+            id: "line".to_owned(),
+            at: a.page.clone(),
+            member,
+            key,
+            task: task.to_owned(),
+            link: a.link.clone(),
+            coming: Some(0.0),
+            state: State::Listening,
+            muted: false,
+            lost: false,
+            full: true,
+            since: None,
+            yours: (String::new(), false),
+            said: Vec::new(),
+            heard: 0,
+            helpers: Vec::new(),
+            screen: Vec::new(),
+            layout: Layout::default(),
+            seen: true,
+            wave: Arc::new(Wave::default()),
+            speaker: Speaker::new(tell),
+            stop: Arc::new(AtomicU8::new(GOES)),
+        });
+    }
+
+    fn list(rows: Vec<Value>) -> News {
+        let row = |v: Value| wisp_protocol::Row { e: "session".to_owned(), id: s(&v, "id").to_owned(), v };
+        News::Snapshot("list".to_owned(), rows.into_iter().map(row).collect())
+    }
+
+    fn said(d: Down) -> News {
+        News::Call(1, Box::new(Said::Down(d)))
+    }
+
+    fn listed(a: &App) -> bool {
+        a.side.iter().any(|x| matches!(x, crate::state::Side::Task(id) if id == "c"))
+    }
+
+    /// From New task a call is a task of its own: in the list at once, and you're on it, large or as its conversation.
+    #[test]
+    fn a_call_from_new_task_is_a_task_you_land_on() {
+        let mut a = App::with(Link::offline());
+        let here = Page::Task("c".to_owned());
+        a.go(Page::New);
+        calling(&mut a, "c");
+        a.hear(vec![said(Down::Loading { progress: 0.0 })]);
+        assert!(a.page == Page::New && a.on_call().is_some(), "it fills the page before its task is there");
+        let row =
+            |state: &str, call: Value| json!({ "id": "c", "state": state, "title": "Call", "createdAt": 5, "updatedAt": 5, "call": call });
+        a.hear(vec![list(vec![row("done", json!({}))])]);
+        assert!(a.page == here && listed(&a), "on it, and in the list, though its agent is done answering");
+        assert!(a.calling("c") && !a.calling("t"), "so it isn't one to bring back or to settle yet");
+        a.hear(vec![said(Down::Ready { rate: 24_000 })]);
+        a.fold_call();
+        assert!(a.page == here && a.on_call().is_some_and(|c| !c.full), "its conversation, at once");
+        a.go(Page::New);
+        a.unfold_call();
+        assert!(a.page == here && a.on_call().is_some_and(|c| c.full));
+        a.hang_up();
+        a.hear(vec![list(vec![row("review", json!({ "seconds": 9 }))])]);
+        assert!(a.page == here && listed(&a), "it stays until you settle it");
+        assert!(!a.calling("c"));
+    }
+
+    /// Never picked up: there's nothing to read, and you're back where you were.
+    #[test]
+    fn a_call_nobody_picked_up_leaves_you_where_you_were() {
+        let mut a = App::with(Link::offline());
+        a.go(Page::New);
+        calling(&mut a, "c");
+        a.hear(vec![list(vec![json!({ "id": "c", "state": "running", "title": "Call", "createdAt": 5, "call": {} })])]);
+        assert_eq!(a.page, Page::Task("c".to_owned()));
+        a.hang_up();
+        assert_eq!(a.page, Page::New);
+    }
+
+    /// From a task the call is in that task: no line of its own, and what's put on the screen waits for you elsewhere.
+    #[test]
+    fn a_call_from_a_task_stays_in_it() {
+        let mut a = App::with(Link::offline());
+        let t = json!({ "id": "t", "state": "review", "title": "T", "createdAt": 1, "updatedAt": 1 });
+        let c = json!({ "id": "c", "state": "running", "title": "Call", "createdAt": 5, "call": {}, "parentId": "t",
+            "sideOf": { "id": "t", "title": "T" } });
+        a.hear(vec![list(vec![t.clone()])]);
+        a.go(Page::Task("t".to_owned()));
+        calling(&mut a, "c");
+        a.hear(vec![list(vec![t, c])]);
+        assert!(a.page == Page::Task("t".to_owned()) && !listed(&a));
+        assert!(a.talks.contains_key("c"), "what's said is read there as it goes");
+        let seen = |a: &App| a.call.as_ref().is_some_and(|c| c.seen);
+        let link = || vec![json!({ "type": "link", "url": "https://a.io", "title": "A" })];
+        a.hear(vec![said(Down::Screen { blocks: link(), layout: Layout::Side })]);
+        assert!(seen(&a));
+        a.go(Page::New);
+        a.hear(vec![said(Down::Screen { blocks: link(), layout: Layout::Side })]);
+        assert!(seen(&a), "the same again, on a new line, is no news");
+        a.hear(vec![said(Down::Screen { blocks: vec![json!({ "type": "task", "id": "t" })], layout: Layout::Full })]);
+        assert!(!seen(&a));
+        a.unfold_call();
+        a.hear(vec![said(Down::Loading { progress: 1.0 })]);
+        assert!(seen(&a));
+    }
+
+    /// Elsewhere the call isn't that page's: calling there asks which of the two goes on.
+    #[test]
+    fn a_second_call_asks_before_it_ends_the_first() {
+        let mut a = App::with(Link::offline());
+        let t = |id: &str| json!({ "id": id, "state": "review", "title": id, "createdAt": 1, "updatedAt": 1 });
+        a.hear(vec![list(vec![t("t"), t("u")])]);
+        a.go(Page::Task("t".to_owned()));
+        calling(&mut a, "c");
+        a.hear(vec![said(Down::Ready { rate: 24_000 })]);
+        a.fold_call();
+        a.go(Page::Task("u".to_owned()));
+        assert!(a.on_call().is_none(), "it isn't in this one");
+        let n = a.call.as_ref().map(|c| c.n);
+        a.ring();
+        assert!(matches!(a.ask, Some(menus::Ask::Call)) && a.call.as_ref().map(|c| c.n) == n, "it goes on until you choose");
+        a.back_to_call();
+        assert!(a.ask.is_none() && a.page == Page::Task("t".to_owned()) && a.on_call().is_some_and(|c| !c.full));
+        a.go(Page::Task("u".to_owned()));
+        a.ring();
+        a.hear(vec![said(Down::Ended { why: String::new() })]);
+        assert!(a.ask.is_none() && a.call.is_none(), "over by itself: nothing to choose");
+    }
+
+    /// Its window goes where it's dragged, grows from the side that's pulled, and never leaves the app's.
+    #[test]
+    fn its_window_moves_and_grows_inside_the_app() {
+        let at = |p: Place| (p.right.round(), p.top.round(), p.w.round(), p.h.map(f32::round));
+        let p = Place::default();
+        assert_eq!(at(Place::pulled(p, [0, 0], [-100.0, 40.0])), (100.0, 40.0, 296.0, None));
+        assert_eq!(at(Place::pulled(p, [-1, 1], [-104.0, 200.0])), (0.0, 0.0, 400.0, Some(290.0)));
+        assert_eq!(at(Place::pulled(p, [1, 0], [50.0, 9.0])), (-50.0, 0.0, 346.0, None), "its left side stays");
+        assert_eq!(at(Place::pulled(p, [0, 1], [70.0, 10.0])), (0.0, 0.0, 296.0, None), "too little to show more");
+        assert_eq!(at(Place::pulled(p, [-1, 0], [900.0, 0.0])).2, 264.0);
+        let far = Place { right: 5_000.0, top: 5_000.0, w: 2_000.0, h: Some(3_000.0) };
+        assert_eq!(at(far.within(984.0, 52.0, [1_000.0, 700.0])), (-8.0, 0.0, 984.0, Some(640.0)));
+    }
+
+    /// The agent says how the screen stands to its words; a wisp from before it could say stands it beside them.
+    #[test]
+    fn an_older_wisp_puts_things_beside_the_words() {
+        let one = |v: Value| match serde_json::from_value(v) {
+            Ok(Down::Screen { layout, .. }) => layout,
+            other => unreachable!("{other:?}"),
+        };
+        assert_eq!(one(json!({ "type": "screen", "blocks": [] })), Layout::Side);
+        assert_eq!(one(json!({ "type": "screen", "blocks": [], "layout": "full" })), Layout::Full);
     }
 }

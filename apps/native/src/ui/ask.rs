@@ -48,6 +48,7 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
                 .child(words("why", "Their brief, hours and memory go for good. The tasks they did stay.", theme::row(), l.t.mut_))
                 .child(answers("Remove", true, l))
         }
+        Ask::Call => super::call::which(app, card("You're on another call", 420.0, l), l),
         Ask::Keys => keys(app, l),
     };
     super::holds(el().key("ask-over"))

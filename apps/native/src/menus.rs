@@ -19,6 +19,8 @@ pub enum Ask {
     Restore(String, String),
     /// a crew member leaving
     Remove(String),
+    /// a call while another goes on
+    Call,
     /// the keys there are: nothing to answer
     Keys,
 }
@@ -498,6 +500,7 @@ impl App {
                     self.go(Page::Crew);
                 }
             }
+            Some(Ask::Call) => self.ring_instead(),
             Some(Ask::Keys) | None => {}
         }
     }

@@ -29,7 +29,8 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         ));
         return col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(super::column("task", c, l));
     };
-    let gone = put_away(t);
+    // a call's agent is done after every answer, and the call isn't
+    let gone = put_away(t) && !app.calling(id);
     let acts = acts(app, id, t, gone, l);
     let lead = s(t, "parentId").to_owned();
     let under = if let Some(p) = app.task(&lead) {
@@ -100,7 +101,11 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     // a run's own task has no agent to write to: the wisp would refuse it
     // nor does a call that's over: you talk to its agent by calling
     let foot = if super::runs::only(t) || super::call::was(t).is_some() {
-        row().key("dock").w_full().justify_center().child(prompt::dock(l).children(over).child(prompt::beside_it(app, id, None, 0.0, l)))
+        row()
+            .key("dock")
+            .w_full()
+            .justify_center()
+            .child(prompt::dock(l).children(super::call::line(app, l)).children(over).child(prompt::beside_it(app, id, None, 0.0, l)))
     } else {
         prompt::view(app, Some(id), over, l)
     };
@@ -368,7 +373,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
         c = c
             .child(row().key("go-on").mt(16.0).child(button("carry-on", "Carry on", true, l).on_press(move |s: &mut App| s.carry_on(&me))));
     }
-    let settles = app.task(id).is_some_and(|t| !put_away(t) && s(t, "parentId").is_empty());
+    let settles = !app.calling(id) && app.task(id).is_some_and(|t| !put_away(t) && s(t, "parentId").is_empty());
     if let Some(at) = app.task(id).filter(|t| put_away(t)).and_then(super::lists::back) {
         let when = crate::compose::lower(&crate::clock::said(at, crate::state::now_ms()));
         c = c.child(super::words("comes-back", format!("Back {when}"), theme::row(), l.t.mut_).mt(24.0));
@@ -458,7 +463,7 @@ fn beside_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
     s.beside.as_ref().and_then(|b| b.turns.get(i)).map_or_else(|| "tail".into(), |t| t.id.as_str().into())
 }
 
-fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
+pub(super) fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     if let Some(line) = super::sender::folded(app, id, turn, l) {
         return line;
     }
@@ -752,8 +757,7 @@ fn markdown(key: &str, words: &str, streaming: bool, l: &Look) -> El {
 
 /// The turn is one of a call on screen.
 fn of_call(app: &App, turn: &Turn) -> bool {
-    let ids = app.beside.as_ref().map(|b| b.t.task.as_str()).into_iter().chain(app.page_task());
-    ids.filter(|id| app.task(id).is_some_and(|t| super::call::was(t).is_some())).any(|id| app.turns_of(id).iter().any(|t| t.id == turn.id))
+    app.task(&app.owner_of(turn)).is_some_and(|t| super::call::was(t).is_some())
 }
 
 fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &Look) -> El {

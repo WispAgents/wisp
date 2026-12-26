@@ -1,4 +1,4 @@
-use wisp_call_core::say::Splitter;
+use wisp_call_core::say::{Splitter, spoken};
 
 /// Fed `n` characters at a time: what is said, and what the end adds.
 fn read(text: &str, n: usize, user: bool) -> (Vec<String>, Vec<String>) {
@@ -48,4 +48,11 @@ fn a_sentence_that_goes_on_and_on_is_said_from_its_commas() {
     let long = format!("<say>{}and then the rest", "one two three four five six, ".repeat(8));
     let (live, _) = read(&long, 5, true);
     assert!(!live.is_empty() && live[0].ends_with(','), "{live:?}");
+}
+
+#[test]
+fn what_is_read_is_what_was_said() {
+    assert_eq!(spoken("<say>Both are on your screen.</say>\nDone."), "Both are on your screen.");
+    assert_eq!(spoken("<say>One.</say> x <say> </say><say>Two"), "One.\n\nTwo");
+    assert_eq!(spoken("Done."), "");
 }

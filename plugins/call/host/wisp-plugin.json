@@ -17,6 +17,7 @@
     "runtime:followUp",
     "runtime:get",
     "runtime:turns",
+    "runtime:rename",
     "runtime:setExt",
     "runtime:setState",
     "runtime:stop"

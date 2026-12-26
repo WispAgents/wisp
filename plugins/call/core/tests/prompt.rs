@@ -1,7 +1,7 @@
 //! What a crew member picks up a call with.
 #![allow(clippy::unwrap_used)]
 
-use wisp_call_core::prompt::{Member, held, hello_member, helper_held};
+use wisp_call_core::prompt::{Member, held, hello_member, helper_held, rules, title};
 
 #[test]
 fn a_member_picks_up_as_themselves_knowing_what_they_are_at_work_on() {
@@ -24,4 +24,19 @@ fn a_call_that_waits_says_why_and_where() {
         assert!(helper_held(kind).starts_with("It hasn't started") && helper_held(kind).contains("on their screen"), "{kind}");
     }
     assert!(held("ask").contains("usage limit") && held("trust").contains("project"));
+}
+
+/// The agent said "it's on your screen" when nothing was: it only is once the tool put it there.
+#[test]
+fn the_agent_knows_how_something_gets_on_the_screen() {
+    let r = rules("hand_off", "put_in_screen", "wisp_sessions");
+    assert!(r.contains("what you put there with `put_in_screen`") && r.contains("only when you put it there"));
+    assert!(r.contains("look with `wisp_sessions`") && r.contains("with `hand_off`, by its id"));
+}
+
+#[test]
+fn a_call_goes_by_the_first_thing_said() {
+    assert_eq!(title("Fix the login.  "), "Call: Fix the login");
+    let long = title("Give me a gorge near Neuchatel on the map, and the shortest way to get there by train");
+    assert_eq!(long, "Call: Give me a gorge near Neuchatel on the map, and…");
 }
