@@ -109,6 +109,8 @@ pub(crate) struct KernelState {
     pub(crate) work: Arc<Work>,
     pub(crate) chaos: RwLock<Chaos>,
     pub(crate) children: Arc<Children>,
+    /// cancelled once `App::start` ran every `on_start` ([`crate::Ctx::up`])
+    pub(crate) up: CancellationToken,
 }
 
 impl Default for KernelState {
@@ -126,6 +128,7 @@ impl Default for KernelState {
             work,
             chaos: RwLock::default(),
             children: Arc::default(),
+            up: CancellationToken::new(),
         }
     }
 }
