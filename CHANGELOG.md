@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed
+  unless you named an image of your own.
 - **A question an agent asks you reads as it was written.** Its lists, bold and code showed as `**` and backticks, all in bold.
   Now the question itself is bold and what it says about it is drawn like any answer. On a call, in your lists and in
   notifications the marks are gone too.

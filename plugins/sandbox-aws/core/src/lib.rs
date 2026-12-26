@@ -17,8 +17,8 @@ use wisp_cloudsign::sigv4;
 
 pub use xml::{El, parse as parse_xml};
 
-/// The image a sandbox runs unless the destination names another: AWS pulls public.ecr.aws fastest.
-pub const IMAGE: &str = "public.ecr.aws/wispagents/sandbox:slim";
+/// The image a sandbox runs unless the destination names another: the registry every release is pushed to.
+pub const IMAGE: &str = "ghcr.io/wispagents/sandbox:slim";
 /// What setup makes, by name, so a second setup (or another computer's) finds them.
 pub const CLUSTER: &str = "wisp-sandboxes";
 pub const EXEC_ROLE: &str = "wisp-sandbox-exec-role";
