@@ -100,8 +100,10 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         None => {
             let p = if app.pick.project.is_empty() { "No project".to_owned() } else { project };
             let i = if app.place == Place::Here { &icons::PC } else { &icons::CLOUD };
+            let room = line_room(app, None, l) - letters(&p) - 44.0;
+            let place = place_said(app, place, room);
             // the project keeps its name: the computer's is cut first, and with no room for a word of it, it's its mark
-            let named = line_room(app, None, l) - letters(&p) - 44.0 >= PLACE.min(letters(&place) + 44.0);
+            let named = room >= PLACE.min(letters(&place) + 44.0);
             let place = low(picker("pick-place", (i, t.mut_), place, named, Pop::Place, l), l);
             let place = if named { place.shrink_by(1000.0) } else { place.shrink_by(0.0) };
             Some(at.child(low(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l), l)).child(place))
@@ -197,6 +199,20 @@ fn line_room(app: &App, id: Option<&str>, l: &Look) -> f32 {
     let page = l.width - l.side;
     let taken = if id.is_some() { super::panel::taken(app, page, l) } else { 0.0 };
     (page - taken).min(l.col + 48.0) - 48.0 - 28.0
+}
+
+/// The computer a new task runs on, and whether in a worktree there. With little room the mark says it's this computer.
+fn place_said(app: &App, place: String, room: f32) -> String {
+    if !app.picks_tree() {
+        return place;
+    }
+    let tree = if app.own_tree(&app.pick.project) { super::picker::OWN_TREE } else { super::picker::IN_PROJECT };
+    let whole = format!("{place}, {}", crate::compose::lower(tree));
+    match app.place {
+        _ if room >= letters(&whole) + 44.0 => whole,
+        Place::Here => tree.to_owned(),
+        _ => place,
+    }
 }
 
 /// The least a computer's name is worth showing in, its mark and its edges included.
@@ -720,9 +736,6 @@ pub fn with_it(app: &App, l: &Look) -> Vec<El> {
     if let Some(f) = app.extra.file.as_ref().filter(|_| app.starts()) {
         let what = text("goes with it").font(theme::row()).color(l.t.mut_);
         v.push(part("formula", &icons::FILE, &f.name, what, |s| s.extra.file = None, l));
-    }
-    if app.extra.in_place && app.starts() {
-        v.push(part("tree", &icons::FOLDER, "In the project's own folder", el(), |s| s.extra.in_place = false, l));
     }
     v
 }

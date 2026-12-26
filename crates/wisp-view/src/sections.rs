@@ -255,6 +255,8 @@ pub struct Project {
     /// the machine it's on, as the list follows it: "" the TUI's own (this computer, or the one `/machine` picked),
     /// else a machine All computers follows
     pub on: String,
+    /// whether its tasks each get a worktree, when the project says so itself
+    pub own_tree: Option<bool>,
 }
 
 impl Project {
@@ -268,7 +270,8 @@ impl Project {
         while path.len() > 1 && path.ends_with('/') {
             path.pop();
         }
-        Self { id: id.to_owned(), path, on: String::new() }
+        let own_tree = v.pointer("/body/worktree/enabled").or_else(|| v.pointer("/worktree/enabled")).and_then(Value::as_bool);
+        Self { id: id.to_owned(), path, on: String::new(), own_tree }
     }
 }
 

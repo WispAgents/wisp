@@ -68,7 +68,7 @@ impl App {
         if let (true, Place::Sandbox(to)) = (self.starts(), self.place.clone()) {
             return self.warm_box(&to);
         }
-        if !self.starts() || self.place != Place::Here || self.extra.in_place {
+        if !self.starts() || self.place != Place::Here || !self.own_tree(&self.pick.project) {
             return;
         }
         let Some(path) = self.projects().list.iter().find(|p| p.id == self.pick.project).map(|p| p.path.clone()) else { return };
