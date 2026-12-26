@@ -2,7 +2,8 @@
 //! first line (`session_meta`) has the id and the folder. A user message that isn't Codex's own context
 //! (`<environment_context>`, `<user_instructions>`) starts a turn; the assistant's messages are its answer.
 
-use std::path::PathBuf;
+use std::io::{BufRead, BufReader, Read};
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use wisp_kernel::BoxFuture;
@@ -77,6 +78,30 @@ async fn rollouts(cap: usize) -> Vec<PathBuf> {
     out
 }
 
+/// How much of a rollout's start is read for its first prompt.
+const HEAD: u64 = 4 << 20;
+
+/// A session from its rollout's start. None: no prompt there, or a script's own run (`codex exec`), which wisp's are too.
+fn head(path: &Path) -> Option<OutsideSession> {
+    let f = std::fs::File::open(path).ok()?;
+    let updated = f.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    let mut lines = BufReader::new(f.take(HEAD)).lines();
+    let mut text = String::new();
+    while let Some(Ok(l)) = lines.next() {
+        if l.contains(r#""originator":"codex_exec""#) {
+            return None;
+        }
+        text.push_str(&l);
+        text.push('\n');
+        if l.contains(r#""role":"user""#) && parse(&l).0.prompts > 0 {
+            let (mut s, _) = parse(&text);
+            s.updated_at = i64::try_from(updated.as_millis()).unwrap_or(s.updated_at);
+            return Some(s);
+        }
+    }
+    None
+}
+
 #[derive(Debug)]
 pub struct CodexSessions;
 
@@ -113,6 +138,12 @@ impl HarnessSessions for CodexSessions {
                 }
             }
             Some(out)
+        })
+    }
+    fn all(&self) -> BoxFuture<'static, Option<Vec<OutsideSession>>> {
+        Box::pin(async move {
+            let files = rollouts(5000).await;
+            tokio::task::spawn_blocking(move || files.iter().filter_map(|p| head(p)).collect()).await.ok()
         })
     }
     fn raw(&self, id: &str) -> BoxFuture<'static, Option<Vec<u8>>> {

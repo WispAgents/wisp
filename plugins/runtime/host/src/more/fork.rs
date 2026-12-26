@@ -11,6 +11,9 @@ use super::{SLOT, with_slot};
 use crate::error::{Result, RuntimeError};
 use crate::runtime::Runtime;
 
+/// A session from the past worked on this recently stays listed (ms).
+const WEEK: i64 = 7 * 24 * 60 * 60 * 1000;
+
 /// What of its task's own slot a fork leaves behind: what belongs to one run or turn (an open question, a retry's
 /// extras, a /btw, Allow-always grants, a held queue's marks, side proposals and the applied ones its agent has yet to hear of), or the task's place among others (a side discussion's
 /// main task, a compare's group, a crew job, a pin). Everything else is the task's setup and carries over: its spec and
@@ -133,14 +136,16 @@ impl Runtime {
         // task's last pick, else the first, as `runtime.create` picks (audit I IS13: its head read "· Default model" and
         // its box "Follow up with …")
         let agent = if a.agent.trim().is_empty() && a.fresh { self.default_agent() } else { a.agent };
+        let (created_at, updated_at) = a.times.unwrap_or((now, now));
+        let listed = a.times.is_some() && now - updated_at < WEEK;
         let mut s = Session {
             id: SessionId::new(),
             title: a.title,
             agent,
             cwd: a.cwd,
-            state: SessionState::Done,
-            created_at: now,
-            updated_at: now,
+            state: if listed { SessionState::Review } else { SessionState::Done },
+            created_at,
+            updated_at,
             ..Session::default()
         };
         for (k, v) in a.ext {

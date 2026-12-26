@@ -412,6 +412,9 @@ impl App {
         match v {
             Ok(v) => {
                 r.bad.clear();
+                if key == "olds" {
+                    self.olds.came(&v);
+                }
                 r.v = Some(v);
             }
             Err(e) => r.bad = e,

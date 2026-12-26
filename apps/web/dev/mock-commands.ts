@@ -1285,6 +1285,14 @@ export const COMMANDS: Record<string, CommandFn> = {
       result: { source: str(obj(a), 'source') || 'github', issues: [], linear: false, jira: false, error: `${name} has no GitHub remote, so it has no issues to list.`, fix: 'remote' },
     };
   },
+  // what other agents did here (runtime.pastSessions, ADR-0255)
+  'runtime.pastSessions': () => ({
+    ops: [],
+    result: [
+      { harness: 'claude', id: 'old-1', cwd: '/Users/me/code/web', root: '/Users/me/code/web', title: 'Fix the checkout total', startedAt: Date.now() - 9e6, updatedAt: Date.now() - 7.2e6, prompts: 1 },
+      { harness: 'codex', id: 'old-2', cwd: '/Users/me/code/web', root: '/Users/me/code/web', title: 'Move the cart to server actions', startedAt: Date.now() - 9e7, updatedAt: Date.now() - 8.64e7, prompts: 1 },
+    ],
+  }),
   // git repos found on this machine (runtime.discover, v1 GET /discover): what v1's reference shows under Projects
   'runtime.discover': () => ({
     ops: [],
