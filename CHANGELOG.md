@@ -65,6 +65,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   nobody ever spoke: its agent waited for your OK, and nothing said so. That agent runs none of the project's programs, so it
   no longer asks. When something else holds it (*Ask near the limit*), it says so aloud, and a helper that waits for your OK
   shows *Waits for you*.
+- **opencode works in its task's folder when wisp was started from a terminal.** It took the folder `wisp serve` was typed in
+  for its own, so it read and changed files there. Every program wisp starts is now told the folder it runs in.
 - **opencode no longer keeps asking itself to continue.** With a big connector on (Linear), its tools alone filled the
   model's context, so after each answer opencode compacted, told itself "Continue if you have next steps…" and answered that,
   until you pressed Stop. Now it looks connectors' and wisp's tools up as it needs them, and a turn that has answered ends
