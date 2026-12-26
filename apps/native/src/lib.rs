@@ -4,6 +4,7 @@
 pub mod accounts;
 pub mod activity;
 pub mod adding;
+pub mod afloat;
 pub mod apps;
 pub mod autos;
 pub mod ax;
@@ -455,6 +456,7 @@ pub fn app() -> rune::App<App> {
             s.let_go();
             s.keep_now();
         })
+        .on_focus(|s, on, _| s.in_front(on))
         // a phone may end an app that's behind without a word: what's half written is kept as it goes there
         .on_visibility(|s, seen, _| {
             s.pocket.behind = !seen;
@@ -477,6 +479,7 @@ pub fn app() -> rune::App<App> {
             s.type_in(key, t);
             true
         });
+    afloat::install(app.handle());
     let behind = app.handle();
     native::while_behind(move || {
         behind.update_if(|s, _| {
@@ -564,7 +567,7 @@ fn spec() -> AppSpec<App> {
             // after the answers are in
             let found = s.seek_late(tx);
             s.post();
-            drew || found || swiped
+            s.float_call(tx) || drew || found || swiped
         }),
         ..AppSpec::new("wisp", (1280.0, 820.0), App::start, ui::view)
     }
