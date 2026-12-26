@@ -178,7 +178,9 @@ fn project(app: &App, root: &str, list: &[&Old], found: bool, l: &Look) -> El {
     let mut c = col().key(format!("old-{root}")).w_full().child(r.child(head));
     if open {
         let rows = list.iter().map(|o| session(app, o, l)).collect();
-        c = c.child(col().w_full().pl(28.0).pb(8.0).children(few(app, &format!("old-{root}"), rows, 6, l)));
+        let rows = col().grow(1.0).min_w(0.0).children(few(app, &format!("old-{root}"), rows, 6, l));
+        // under the project's name, past its tick
+        c = c.child(row().w_full().pb(8.0).gap(12.0).child(el().size(16.0, 16.0).shrink_by(0.0)).child(rows));
     }
     c
 }
