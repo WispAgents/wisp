@@ -66,6 +66,8 @@
      before;
    - `runtime.keepRunning` switched off (every parked process goes), wisp.runtime switched off or the server stops (the
      plugin's scope, as today);
+   - its folder is about to be removed (a worktree, after a merge, Done or a delete): wisp.worktrees asks through
+     `runtime.folders@1` and waits for it to exit, as Windows refuses to delete a folder a process works in (2026-12-26);
    - **more than `runtime.keepRunningMax` (int, default 8) parked processes**: the one idle longest goes. Memory is
      the reason: a Claude Code process holds 200–400 MB.
 5. **Per harness** (each its own PR after the runtime one; the switch covers only harnesses that answer `next_turn`):

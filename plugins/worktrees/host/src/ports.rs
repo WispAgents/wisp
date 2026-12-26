@@ -73,6 +73,11 @@ pub trait Port: Send + Sync + 'static {
     fn extra_in_use(&self, _path: String) -> BoxFuture<'static, bool> {
         Box::pin(async { false })
     }
+    /// `path` is about to be removed (no working task is in it): the harness processes kept there for a next turn go
+    /// first, waited on. Windows refuses to delete a folder a process works in.
+    fn let_go(&self, _path: String) -> BoxFuture<'static, ()> {
+        Box::pin(async {})
+    }
     /// of `paths`, the ones a harness session ran in outside wisp (a chat Bring in resumes); asked once per look
     fn chats_in(&self, _paths: Vec<String>) -> BoxFuture<'static, std::collections::HashSet<String>> {
         Box::pin(async { std::collections::HashSet::new() })
@@ -94,6 +99,8 @@ pub struct MemPort {
     pub brought: Mutex<Vec<(String, String)>>,
     /// the extra folders (`dirs`) of the tasks working now
     pub extras: Mutex<Vec<String>>,
+    /// each folder `let_go` was asked about, and whether it was still there
+    pub let_go: Mutex<Vec<(String, bool)>>,
     /// folders a harness chat ran in, and each `chats_in` call's folders (one call per look)
     pub chats: Mutex<Vec<String>>,
     pub asked: Mutex<Vec<Vec<String>>>,
@@ -108,6 +115,7 @@ impl MemPort {
             projects: Mutex::new(Vec::new()),
             brought: Mutex::new(Vec::new()),
             extras: Mutex::new(Vec::new()),
+            let_go: Mutex::new(Vec::new()),
             chats: Mutex::new(Vec::new()),
             asked: Mutex::new(Vec::new()),
         })
@@ -115,6 +123,13 @@ impl MemPort {
 }
 
 impl Port for MemPort {
+    fn let_go(&self, path: String) -> BoxFuture<'static, ()> {
+        let there = std::path::Path::new(&path).is_dir();
+        if let Ok(mut l) = self.let_go.lock() {
+            l.push((path, there));
+        }
+        Box::pin(async {})
+    }
     fn chats_in(&self, paths: Vec<String>) -> BoxFuture<'static, std::collections::HashSet<String>> {
         let chats = self.chats.lock().map(|c| c.clone()).unwrap_or_default();
         let hit = paths.iter().filter(|p| chats.iter().any(|c| wisp_runtime_api::paths::same_folder(c, p))).cloned().collect();

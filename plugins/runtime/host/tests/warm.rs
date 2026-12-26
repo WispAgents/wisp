@@ -257,6 +257,21 @@ async fn done_delete_and_a_scheduled_wake_let_it_go() {
     assert_eq!(r.sim.spawned().len(), 4);
 }
 
+/// A worktree about to be removed: Windows refuses to delete a folder a process works in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_to_remove_lets_its_process_go() {
+    let r = rig(true).await;
+    let id = r.task("one").await;
+    r.parked_soon(&id).await;
+    r.rt.let_go(&std::path::Path::new(&common::tmp()).join("elsewhere").to_string_lossy()).await;
+    assert!(r.parked(&id), "another folder's removal leaves it");
+    r.rt.let_go(&common::tmp()).await;
+    assert!(!r.parked(&id));
+    // the task goes on in a new process
+    r.follow(&id, "and the docs", None).await;
+    assert_eq!(r.sim.spawned().len(), 2);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_error_or_stop_is_not_parked() {
     let r = rig(true).await;

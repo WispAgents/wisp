@@ -498,11 +498,16 @@ impl Engine {
             removal::RemoveStep::Overtaken => return Ok(Removed { busy: true, ..Removed::default() }),
             // git's refusal stands (a locked worktree, a main checkout): the folder stays and the caller hears why. A
             // folder git lost track of, `worktree_remove` removes itself.
-            removal::RemoveStep::Remove => match self.repo(call, &wt.root).await {
-                Ok(root) => root.worktree_remove(call, &wt.path).await?,
-                // a leftover no repo knows: only the folder goes (`guard` said it is one of wisp's)
-                Err(_) => fsx::rm_rf(&wt.path).await,
-            },
+            removal::RemoveStep::Remove => {
+                if let Some(port) = self.port.get() {
+                    port.let_go(wt.path.clone()).await;
+                }
+                match self.repo(call, &wt.root).await {
+                    Ok(root) => root.worktree_remove(call, &wt.path).await?,
+                    // a leftover no repo knows: only the folder goes (`guard` said it is one of wisp's)
+                    Err(_) => fsx::rm_rf(&wt.path).await,
+                }
+            }
             removal::RemoveStep::Gone => {}
         }
         let branch_deleted = self.drop_branch(call, wt, opts).await;

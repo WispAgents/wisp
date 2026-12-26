@@ -89,6 +89,9 @@ async fn a_merged_tasks_fork_and_follow_up_say_where_they_are_audit_f_orchestrat
     let dir = temp("serve-auditF-merged");
     let (_serve, port) = start(&dir);
     let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    // this test removes the worktree with git itself, so its process ends with its turn here instead of being kept for the
+    // next (`runtime.keepRunning`): Windows refuses to delete a folder a process works in, and wisp's own removal lets it go
+    api.cmd("settings.set", json!({ "key": "runtime.keepRunning", "value": false })).await;
     let repo = dir.join("proj");
     std::fs::create_dir_all(&repo).unwrap();
     let repo = wisp_proc::canonical_blocking(&repo).unwrap();
