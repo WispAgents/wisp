@@ -24,8 +24,13 @@ Firecracker, up to 8 hours, reached at an HTTPS address of its own through AWS's
    that reads that bucket and writes build logs, and an image `FROM` the sandbox image with a small hook server. A few
    minutes, once; setting it up again builds a new version.
 3. **Nothing that's a sandbox's own is in the snapshot.** A process kept running through it would give every sandbox the same
-   ids, tokens and random state. So at build time wisp runs once, to have its files in memory, and is stopped and its home
+   ids, tokens and random state. So at build time wisp runs once and is stopped and its home
    emptied. Lambda's run hook starts it for each sandbox with that sandbox's claim and deadline.
+   **Its programs are in memory, not on disk.** A resumed MicroVM reads its disk at about 15 MB/s, and its page cache, mapped
+   and locked files are dropped before the snapshot; only real memory comes back at once. So the image runs what a
+   task's first minute runs (git, wisp, the agents), and every program file those read moves to a tmpfs, bound over its
+   own path. It takes the MicroVM's OS capabilities to mount; wisp and its agents still run as uid 1000 with none. An
+   image that can't mount starts from disk, slower.
 4. **Still nothing secret through AWS.** The run hook's payload is what a Fargate task's overrides were: the claim's hash and
    the deadline. Sign-ins and env go in the claim. The MicroVM has no execution role.
 5. **`SandboxProvider::access`**: headers a request needs besides the bearer, and until when. AWS's proxy wants a token of at

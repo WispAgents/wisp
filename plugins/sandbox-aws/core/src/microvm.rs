@@ -85,6 +85,8 @@ impl Image {
             "codeArtifact": { "uri": format!("s3://{}/{}.zip", bucket(&self.account, &self.region), self.name) },
             "cpuConfigurations": [{ "architecture": if self.arm64 { "ARM_64" } else { "X86_64" } }],
             "resources": [{ "minimumMemoryInMiB": self.memory_mb }],
+            // hooks.mjs mounts what it keeps in memory; wisp and its agents run as uid 1000 with none of them
+            "additionalOsCapabilities": ["ALL"],
             "hooks": {
                 "port": HOOKS,
                 "microvmHooks": { "run": "ENABLED", "runTimeoutInSeconds": 30 },
