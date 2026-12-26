@@ -130,6 +130,8 @@ pub struct Handoff<'a> {
     /// account's turns count as missed)
     pub login: Option<&'a str>,
     pub forked_from: Option<ForkedFrom>,
+    /// the user took the conversation back to before a message (ADR-0253): `turns` are the ones that stayed
+    pub went_back: bool,
     pub shared_from: Option<SharedFrom>,
     /// the task's goal while one is in progress (wisp.goal's slot)
     pub done_when: &'a str,
@@ -335,6 +337,9 @@ fn intro(h: &Handoff<'_>, missed: &[&PastTurn<'_>], others: &str, places: &str) 
             "You are carrying on a task that {who}{handle} shared from their wisp (“{}”), now in the user's own wisp. Its work so far is in this folder when it came with the share: committed work as commits, the rest as uncommitted changes. Below is what happened so far, oldest first; read the files and `git diff` for the details, then do what the follow-up asks.",
             sh.title
         );
+    }
+    if h.went_back {
+        return "The user took this conversation back to an earlier point to say something differently: you carry on from there in a new conversation. Below is what stays of it, oldest first. The folder may still hold work done after that point; read the files and `git diff` for where things stand, then do what the follow-up asks.".to_owned();
     }
     if let Some(f) = h.forked_from.as_ref().filter(|_| missed.iter().any(|t| t.forked)) {
         return format!(

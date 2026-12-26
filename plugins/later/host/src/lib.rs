@@ -673,6 +673,26 @@ fn commands(s: &mut Setup, slot: &Slot) {
 #[derive(Debug, Default)]
 pub struct LaterPlugin;
 
+/// What the agent scheduled in a message that left the conversation (ADR-0253) would wake one that never heard of it.
+fn rewound(s: &mut Setup, slot: &Slot) {
+    let slot = slot.clone();
+    s.on::<wisp_runtime_api::events::SessionRewound, _, _>(move |ctx, e| {
+        let slot = slot.clone();
+        async move {
+            let Ok(st) = state(&slot) else { return };
+            let sid = e.session_id.as_str();
+            let gone = |l: &LaterEntry| !e.undone && l.by == BY_AGENT && l.set_at >= e.since;
+            let ids: Vec<String> = st.of_task(sid).into_iter().filter(gone).map(|l| l.id).collect();
+            if ids.is_empty() {
+                return;
+            }
+            st.take(&ids);
+            logged(st.write(store::Ops { drop_entries: ids, ..store::Ops::default() }).await, "went back");
+            st.mirror(&ctx, sid).await;
+        }
+    });
+}
+
 impl Plugin for LaterPlugin {
     fn manifest(&self) -> Manifest {
         Manifest::embedded(include_str!("../wisp-plugin.json"))
@@ -730,23 +750,7 @@ impl Plugin for LaterPlugin {
                 }
             }
         });
-        // what the agent scheduled in a message that left the conversation (ADR-0253) would wake one that never heard of it
-        let rewound = slot.clone();
-        s.on::<wisp_runtime_api::events::SessionRewound, _, _>(move |ctx, e| {
-            let slot = rewound.clone();
-            async move {
-                let Ok(st) = state(&slot) else { return };
-                let sid = e.session_id.as_str();
-                let gone = |l: &LaterEntry| !e.undone && l.by == BY_AGENT && l.set_at >= e.since;
-                let ids: Vec<String> = st.of_task(sid).into_iter().filter(gone).map(|l| l.id).collect();
-                if ids.is_empty() {
-                    return;
-                }
-                st.take(&ids);
-                logged(st.write(store::Ops { drop_entries: ids, ..store::Ops::default() }).await, "went back");
-                st.mirror(&ctx, sid).await;
-            }
-        });
+        rewound(s, &slot);
         let start = slot;
         s.on_start(move |ctx| async move {
             let store = ctx.service::<Store>()?.as_ref().clone();

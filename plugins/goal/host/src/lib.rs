@@ -510,11 +510,7 @@ impl Plugin for GoalPlugin {
                 if undone || state_of(&task).is_none_or(|st| st.state != "working") {
                     return;
                 }
-                let a = wisp_goal_api::TaskArgs {
-                    id: id.clone(),
-                    why: Some("You went back in the conversation.".into()),
-                    ..Default::default()
-                };
+                let a = wisp_goal_api::TaskArgs { id: id.clone(), why: Some("You went back in the conversation.".into()) };
                 if let Err(e) = move_goal(&c, &l, &a, "paused").await {
                     tracing::warn!(task = %id, error = %e.message, "goal: not paused after going back");
                 }

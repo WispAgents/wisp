@@ -219,6 +219,7 @@ impl Runtime {
             resume_id: s.resume_id.as_deref(),
             summary_only,
             forked_from: forked_from(s),
+            went_back: told,
             ..Handoff::default()
         };
         let note = handoff_note(&h, Render::default());

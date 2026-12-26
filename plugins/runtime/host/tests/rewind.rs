@@ -140,6 +140,7 @@ async fn a_harness_that_cant_cut_starts_again_told_only_what_stayed() {
     let run = run_of(&t.runs, "other way").await;
     assert!(run.resume_id.is_none() && !run.fork);
     assert!(run.prompt.contains("first") && !run.prompt.contains("SECRET"), "{}", run.prompt);
+    assert!(run.prompt.contains("took this conversation back") && !run.prompt.contains("another coding agent"), "{}", run.prompt);
     say(&t, "goes on").await;
     done(&t.r, t.id.as_str(), 3).await;
     let run = run_of(&t.runs, "goes on").await;

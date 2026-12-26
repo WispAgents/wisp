@@ -25,6 +25,7 @@ async fn a_goal_pauses_and_the_agents_follow_ups_go_when_the_conversation_goes_b
     api.cmd("later.add", json!({ "sessionId": id, "text": "mine", "in": 30 })).await;
     api.cmd("later.agent.schedule", json!({ "session": id, "minutes": 10, "message": "the agent's" })).await;
     api.cmd("goal.set", json!({ "id": id, "text": "add adds" })).await;
+    api.cmd("goal.resume", json!({ "id": id })).await;
 
     let back = api.cmd("runtime.rewind", json!({ "id": id, "turnId": turns[1]["id"] })).await;
     assert_eq!((back["text"].as_str(), back["messages"].as_u64()), (Some("now sub"), Some(1)), "{back}");
@@ -41,5 +42,9 @@ async fn a_goal_pauses_and_the_agents_follow_ups_go_when_the_conversation_goes_b
     }
     assert_eq!(api.turns(&id).await.len(), 1);
     let rows = api.cmd("runtime.list", json!({})).await;
-    assert_eq!((&rows[0]["turnCount"], &rows[0]["rewound"]), (&json!(1), &json!(1)), "a device that has it open waits for that many: {rows}");
+    assert_eq!(
+        (&rows[0]["turnCount"], &rows[0]["rewound"]),
+        (&json!(1), &json!(1)),
+        "a device that has it open waits for that many: {rows}"
+    );
 }
