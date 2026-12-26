@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.49] - 2026-12-26
+
 ### Added
 
 - **The agent on a call can put things on your screen.** Ask for a link, another task, a map, a picture, some code or numbers
@@ -17,18 +19,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The call goes with you.** On any other page it's a small window with Mute, End and the way back. Drag it anywhere, and pull
   its sides or corners to see what's said and shown. On a phone it's a bar over the page. Press Call while you're on one and
   wisp asks which you want: back to that call, or end it and call here (ADR-0251).
-
-### Changed
-
-- **A call is part of the conversation, not a side discussion.** Call from New task and the call's own task is in your list at
-  once, named after the first thing you say. Call from a task and what you both say appears in that task as you say it, then
-  "Call ended" and how long it took; its own agent reads what was said with your next message. *Minimize* shows that
-  conversation, with the call on a line over the box (ADR-0251).
-
-## [1.0.0-alpha.49] - 2026-12-26
-
-### Added
-
 - **Themes.** Settings has a *Look* tab: light or dark, the text size, and a theme among wisp's own, GitHub, Dracula, Tokyo
   Night, Catppuccin and Gruvbox, each light and dark. Pick it once: the app, your phones, the browser and `wisp tui` change
   with it, and wisp for Chrome the next time its box opens. `wisp.yml` can set it too (`settings.theme`). Light or dark and the
@@ -54,6 +44,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A call is part of the conversation, not a side discussion.** Call from New task and the call's own task is in your list at
+  once, named after the first thing you say. Call from a task and what you both say appears in that task as you say it, then
+  "Call ended" and how long it took; its own agent reads what was said with your next message. *Minimize* shows that
+  conversation, with the call on a line over the box (ADR-0251).
 - **New tasks and follow-ups start sooner** (ADR-0243). The checkpoint a turn waits for takes about half the git calls
   it did, and no longer reads every file of a new worktree again. In chat mode agents are told to work first and write the
   answer after, and a task's tags come with its first answer instead of a call of their own. A one-word edit isn't run to be
