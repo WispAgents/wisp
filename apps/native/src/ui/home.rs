@@ -386,13 +386,13 @@ fn doing(app: &App, id: &str, t: &Value) -> String {
 
 #[must_use]
 pub fn first_line(x: &str) -> String {
-    crate::plain::plain(x)
-        .lines()
-        .map(|l| l.trim_start_matches(['#', '>', '*', '-', ' ']).trim())
-        .find(|l| !l.is_empty())
-        .unwrap_or_default()
-        .replace("**", "")
-        .replace('`', "")
+    let x = crate::plain::plain(x);
+    unmarked(x.lines().map(|l| l.trim_start_matches(['#', '>', '*', '-', ' ']).trim()).find(|l| !l.is_empty()).unwrap_or_default())
+}
+
+/// Words without the marks of bold and code, where they're drawn as they are.
+pub fn unmarked(x: &str) -> String {
+    x.replace("**", "").replace('`', "")
 }
 
 /// One task as a line: what it is, and one line under it. Under the pointer, what puts it away.
@@ -490,7 +490,7 @@ fn quick(id: &str, l: &Look) -> El {
 pub fn asks(t: &Value) -> String {
     let q = t.pointer("/ext/wisp.runtime/ask/question").and_then(Value::as_str).unwrap_or_else(|| s(t, "question"));
     if !q.is_empty() {
-        return crate::plain::plain(q).trim_end().to_owned();
+        return unmarked(crate::plain::plain(q).trim_end());
     }
     let why = first_line(s(t, "preview"));
     if let Some(r) = last_run(t).filter(|r| why.is_empty() && s(r, "state") == "failed") {
@@ -759,5 +759,6 @@ mod tests {
     #[test]
     fn a_preview_line_is_words_not_markdown() {
         assert_eq!(first_line("\n## **Fixed** the `retry`\nmore"), "Fixed the retry");
+        assert_eq!(super::asks(&serde_json::json!({ "question": "**Run** `aws login`?\n" })), "Run aws login?");
     }
 }
