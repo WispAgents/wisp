@@ -61,6 +61,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A call is always answered.** In a project with hooks or MCP servers of its own that you hadn't approved, a call rang and
+  nobody ever spoke: its agent waited for your OK, and nothing said so. That agent runs none of the project's programs, so it
+  no longer asks. When something else holds it (*Ask near the limit*), it says so aloud, and a helper that waits for your OK
+  shows *Waits for you*.
 - **Settle and For later are under a finished answer on a phone too.** They stood there by name on a computer only; on a phone
   they were two marks without a name in the top bar. In the phone apps and in a phone's browser. While a task works, they stay
   in the top bar.

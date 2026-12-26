@@ -1228,13 +1228,10 @@ fn run_ctx(s: &Session, turn: &Turn, item: &QueueItem) -> BeforeRunCtx {
         hold: None,
         account_env: BTreeMap::new(),
         once: None,
-        // a project declared without trusting its hooks or MCP servers (crate::kinds), or Run without them on a hold
-        untrusted: s
-            .ext
-            .get("wisp.runtime")
-            .and_then(|o| o.pointer("/brief/untrusted"))
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false)
+        // a project declared without trusting its hooks or MCP servers (crate::kinds), or Run without them on a hold; an
+        // agent that only talks (ADR-0242) never runs them, so nobody on a call is kept waiting to be asked about them
+        untrusted: s.talks()
+            || s.ext.get("wisp.runtime").and_then(|o| o.pointer("/brief/untrusted")).and_then(serde_json::Value::as_bool).unwrap_or(false)
             || item.opts.as_ref().and_then(|o| o.get("untrusted")).and_then(serde_json::Value::as_bool).unwrap_or(false),
         kind: if turn.idx == 0 { RunKind::First } else { RunKind::FollowUp },
         parent_id: s.parent_id.clone(),

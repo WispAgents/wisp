@@ -59,6 +59,26 @@ pub fn hello_member(m: &Member) -> String {
     p
 }
 
+/// Said when the call's own agent waits before it starts: a call that says nothing can't be told from a broken one.
+#[must_use]
+pub fn held(kind: &str) -> &'static str {
+    match kind {
+        "trust" => "I can't start yet: this project has programs of its own that need your OK. It's on your screen, in this call's task.",
+        "ask" | "plan" => "I can't answer yet: you're close to your usage limit. Start me from this call's task, on your screen.",
+        _ => "I can't start yet: something needs your OK. It's on your screen, in this call's task.",
+    }
+}
+
+/// What the call's agent hears of a helper that waits before it starts.
+#[must_use]
+pub fn helper_held(kind: &str) -> &'static str {
+    match kind {
+        "trust" => "It hasn't started: the project's own programs need the user's OK, on their screen.",
+        "ask" | "plan" => "It hasn't started: the user is close to their usage limit, and starts it on their screen.",
+        _ => "It hasn't started: it needs the user's OK, on their screen.",
+    }
+}
+
 /// The user's words, with what they cut off, if they did.
 #[must_use]
 pub fn said(words: &str, cut: Option<&str>) -> String {

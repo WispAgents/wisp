@@ -345,3 +345,29 @@ async fn a_run_that_only_talks_stays_up_until_it_is_done() {
     assert!(!r.rt.get(&id).await.unwrap().talks());
     r.turns_ended(&id, 1).await;
 }
+
+/// A call's agent runs none of the repo's own programs, so trust has nothing to ask about: held for it, the call rang and
+/// nobody ever answered. A plain task in Plan is still asked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_only_talks_is_never_held_for_the_repos_programs() {
+    let sim = SimProc::new().program("warm", warm_cli);
+    let store = Store::open(Location::Memory, Arc::new(SystemClock)).unwrap();
+    schema::install(&store).unwrap();
+    let host = Arc::new(Recorder { harnesses: vec![Warmish::harness()], hold: Some("trust".into()), ..Recorder::default() });
+    let rt = Runtime::new(Repo::new(store), host, Arc::new(sim.clone()), Arc::new(SystemClock));
+    rt.start().await.unwrap();
+    let r = Rig { rt, sim };
+    let start = |talk| StartArgs {
+        prompt: "[the call starts]".into(),
+        agent: Some("warm".into()),
+        cwd: Some(common::tmp()),
+        mode: Some(wisp_runtime_api::model::Mode::Plan),
+        talk,
+        ..StartArgs::default()
+    };
+    let plain = r.rt.create(start(false)).await.unwrap().id.0;
+    assert_eq!(r.rt.turns(&plain, None, None).await.unwrap()[0].status, TurnStatus::Held);
+    let id = r.rt.create(start(true)).await.unwrap().id.0;
+    r.turns_ended(&id, 1).await;
+    assert_eq!(r.last_text(&id).await, "did: [the call starts]");
+}
