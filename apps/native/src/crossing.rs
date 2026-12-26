@@ -63,7 +63,7 @@ impl App {
         }
         let run = self.run_of(id);
         let words = self.what_stands(id, &t, text);
-        let mut args = json!({ "prompt": words, "agent": run.agent, "mode": s(&t, "mode") });
+        let mut args = json!({ "prompt": words, "agent": run.agent, "mode": s(&t, "mode"), "worktree": self.own_tree(&name) });
         for (k, v) in [("model", &run.model), ("effort", &run.effort)] {
             if !v.is_empty() {
                 args[k] = json!(v);

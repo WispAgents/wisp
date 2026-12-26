@@ -131,6 +131,7 @@ impl App {
             "prompt": format!("Carry on from this earlier task, on today's code.\n\nIt was asked:\n{words}\n\nWhat happened:\n{}", s(v, "report")),
             "title": format!("{} (resumed)", s(t, "title")),
             "cwd": self.repo_of(project),
+            "worktree": self.own_tree(project),
             "lineage": { "forkOf": s(t, "id") },
         });
         if self.agents.iter().any(|x| x.id == s(t, "agent")) {

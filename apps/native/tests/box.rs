@@ -234,3 +234,75 @@ fn a_computer_seen_from_elsewhere_goes_by_its_own_name() {
         assert_eq!(s.home_name(), "This computer");
     });
 }
+
+/// New task over the project `web`, whose own word on worktrees is `says`.
+fn in_web(size: (f32, f32), says: &Value) -> Runtime<App> {
+    let mut rt = open(size, 1.0, &json!({}), vec![], Page::New);
+    let v = json!({ "id": "web", "body": { "path": "/code/web", "worktree": { "enabled": says } } });
+    rt.update(move |s, _| {
+        s.hear(vec![News::Snapshot("config".to_owned(), vec![Row { e: "project".to_owned(), id: "web".to_owned(), v }])]);
+        s.pick.project = "web".to_owned();
+        s.pop = Some(Pop::Place);
+    });
+    settle(&mut rt);
+    rt
+}
+
+fn press(rt: &mut Runtime<App>, key: &str) {
+    let r = at(rt, key);
+    let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    settle(rt);
+}
+
+/// The menu said "Own worktree" and nothing asked for one, so tasks worked in the project's own folder.
+#[test]
+fn a_new_task_asks_for_the_worktree_the_menu_says() {
+    for size in SIZES {
+        let mut rt = in_web(size, &Value::Null);
+        assert_eq!(rt.state.new_args("x")["worktree"], json!(true), "{size:?}");
+        press(&mut rt, "tree-project");
+        assert_eq!(rt.state.new_args("x")["worktree"], json!(false), "{size:?}");
+        assert!(rt.state.conf_is("worktrees.worktree", "off"), "kept for the next ones");
+        assert!(find(&rt, "tree-own").is_some(), "the menu stays open");
+        press(&mut rt, "tree-own");
+        assert_eq!(rt.state.new_args("x")["worktree"], json!(true), "{size:?}");
+        assert!(rt.state.conf_is("worktrees.worktree", "on"));
+    }
+}
+
+#[test]
+fn what_a_project_says_of_worktrees_stands_until_you_pick_for_one_task() {
+    let mut rt = in_web(SIZES[0], &json!(false));
+    assert_eq!(rt.state.new_args("x")["worktree"], json!(false));
+    press(&mut rt, "tree-own");
+    assert_eq!(rt.state.new_args("x")["worktree"], json!(true));
+    assert!(!rt.state.conf_is("worktrees.worktree", "on"), "Settings are for the other projects");
+    rt.update(|s, _| s.extra = wisp_native::compose::Extra::default());
+    assert_eq!(rt.state.new_args("x")["worktree"], json!(false), "the next one is as the project says");
+}
+
+#[test]
+fn where_it_works_is_asked_only_where_there_is_a_choice() {
+    use wisp_native::compose::Place;
+    let mut rt = in_web(SIZES[0], &Value::Null);
+    rt.update(|s, _| s.extra.also.push(("codex".to_owned(), String::new())));
+    settle(&mut rt);
+    assert!(find(&rt, "trees").is_none(), "side by side, each has its own");
+    rt.update(|s, _| {
+        s.set("worktrees.worktree", &json!("off"));
+        assert_eq!(s.new_args("x")["worktree"], json!(true));
+        s.extra.also.clear();
+        s.place = Place::Sandbox(String::new());
+    });
+    settle(&mut rt);
+    assert!(find(&rt, "trees").is_none() && rt.state.new_args("x").get("worktree").is_none(), "a sandbox is a copy");
+    rt.update(|s, _| {
+        s.place = Place::Here;
+        s.pick.project.clear();
+    });
+    settle(&mut rt);
+    assert!(find(&rt, "trees").is_none() && rt.state.new_args("x").get("worktree").is_none(), "no project, no folder");
+}

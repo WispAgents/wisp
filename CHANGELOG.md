@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
+  runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
+  that has its own rule for worktrees keeps it: there your pick is for that one task.
+
+### Fixed
+
+- **New tasks from the app get the worktree they say.** *Own worktree* was ticked, but the app never asked for one, so tasks
+  worked in the project's own folder; it didn't read *A worktree for each new task* in Settings either. The same goes for
+  carrying a task on from another computer, or from a saved one.
+
 ## [1.0.0-alpha.49] - 2026-12-26
 
 ### Added
