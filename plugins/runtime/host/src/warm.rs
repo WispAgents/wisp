@@ -2,7 +2,7 @@
 //! drive parks the CLI here instead of letting it go, and the task's next turn is written to it (`Harness::next_turn`)
 //! instead of spawning a new one. Done, archive, delete, a scheduled wake, a run it can't take, and more than
 //! `runtime.keepRunningMax` parked processes let one go: its entry leaves the map, which ends its drive's wait, and the
-//! drive ends the process.
+//! drive ends the process. One that waited `runtime.keepRunningFor` minutes goes too.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -19,9 +19,18 @@ use crate::run::Ctl;
 
 /// The switch (on unless switched off: ADR-0243).
 pub const KEEP_RUNNING: &str = "runtime.keepRunning";
-/// How many processes may be parked at once (each holds a CLI's memory: Claude Code takes 200–400 MB).
+/// How many processes may be parked at once (each holds a CLI's memory: Claude Code takes 200–400 MB). Its default goes by
+/// this computer's memory (`max_for`).
 pub const KEEP_RUNNING_MAX: &str = "runtime.keepRunningMax";
-pub const DEFAULT_MAX: usize = 8;
+/// The minutes a parked process waits for its task's next turn (0: no limit).
+pub const KEEP_RUNNING_FOR: &str = "runtime.keepRunningFor";
+pub const DEFAULT_MINUTES: i64 = 10;
+
+/// How many processes this much memory keeps unless the user says: one per 8 GB, 8 at most, and 3 where the OS doesn't say.
+pub fn max_for(memory: u64) -> usize {
+    const EACH: u64 = 8 << 30;
+    if memory == 0 { 3 } else { usize::try_from(memory.div_ceil(EACH)).unwrap_or(8).clamp(1, 8) }
+}
 
 /// The next turn handed to a parked process's drive.
 pub(crate) struct Resume {
@@ -88,8 +97,19 @@ impl Warm {
     pub fn put(&self, task: &str, p: Parked, max: usize) {
         let mut m = self.map();
         m.insert(task.to_owned(), p);
-        while m.len() > max.max(1) {
-            let Some(oldest) = m.iter().filter(|(k, _)| k.as_str() != task).min_by_key(|(_, p)| p.since).map(|(k, _)| k.clone()) else {
+        Self::trimmed(&mut m, max, Some(task));
+    }
+
+    /// `runtime.keepRunningMax` changed: the ones idle longest go until `max` are left.
+    pub fn trim(&self, max: usize) {
+        Self::trimmed(&mut self.map(), max, None);
+    }
+
+    /// A call's agent neither counts nor goes: it stays for the length of the call (ADR-0242).
+    fn trimmed(m: &mut HashMap<String, Parked>, max: usize, newest: Option<&str>) {
+        while m.values().filter(|p| !p.run.talk).count() > max.max(1) {
+            let idle = m.iter().filter(|(k, p)| Some(k.as_str()) != newest && !p.run.talk);
+            let Some(oldest) = idle.min_by_key(|(_, p)| p.since).map(|(k, _)| k.clone()) else {
                 break;
             };
             tracing::info!(task = %oldest, "runtime: more parked processes than runtime.keepRunningMax: the idlest goes");
@@ -202,6 +222,35 @@ mod tests {
         assert_eq!(w.len(), 2);
         assert!(w.take("a").is_none(), "the oldest went");
         assert!(ra.recv().await.is_none(), "its drive hears it go");
+    }
+
+    /// A lower `keepRunningMax` lets the extra ones go at once, never a call's agent.
+    #[test]
+    fn a_lower_cap_trims_and_spares_a_call() {
+        let w = Warm::default();
+        let (mut call, _rc, _ec) = parked(9);
+        call.run.talk = true;
+        w.put("call", call, 3);
+        let kept: Vec<_> = (1..=3u32).map(|n| (n, parked(n))).collect();
+        let mut held = Vec::new();
+        for (n, (p, r, e)) in kept {
+            w.put(&n.to_string(), p, 3);
+            held.push((r, e));
+        }
+        assert_eq!(w.len(), 4, "the call's isn't counted");
+        w.trim(1);
+        assert_eq!(w.len(), 2);
+        assert!(w.take("call").is_some());
+    }
+
+    #[test]
+    fn the_cap_goes_by_the_computers_memory() {
+        let gb = |n: u64| max_for(n << 30);
+        assert_eq!([gb(4), gb(8), gb(16), gb(24), gb(32), gb(64), gb(192)], [1, 1, 2, 3, 4, 8, 8]);
+        // Linux and Windows say a little less than what is fitted
+        assert_eq!(max_for((16 << 30) - (400 << 20)), 2);
+        assert_eq!(max_for(0), 3, "unknown");
+        assert!(wisp_proc::total_memory() > 1 << 30);
     }
 
     /// A process that exited while parked leaves only its own entry: a newer one parked under the task stays.

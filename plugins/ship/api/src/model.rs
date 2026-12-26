@@ -359,7 +359,10 @@ pub struct AttachedPr {
 pub struct PrWait {
     pub url: String,
     pub number: u64,
-    /// ms: when the agent asked
+    /// the commit it waits on, as last read
+    #[serde(default)]
+    pub head: String,
+    /// ms: when the agent asked, or when that commit was first seen
     pub since: i64,
 }
 

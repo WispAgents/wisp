@@ -461,7 +461,8 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
             el().shrink_by(0.0).min_w(QUICK).child(seen.w_full().justify_end().group_opacity(1.0, 0.0)).child(quick(id, l))
         }
     };
-    super::with_menu(r, id).child(end).on_press(move |s: &mut App| s.go(Page::Task(go.clone())))
+    let r = super::with_menu(r, id).child(end).on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
+    super::slide::swiped(app, id, super::slide::acts(app, id), r, 0.0, l)
 }
 
 /// Which agent does it, on which model and computer.
@@ -700,7 +701,7 @@ fn alike(app: &App, why: &str, list: &[(&String, &Value)], l: &Look) -> El {
             .child(text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).grow(1.0).min_w(0.0).truncate())
             .child(when(t, l))
             .on_press(move |s: &mut App| s.go(Page::Task(go.clone())));
-        super::with_menu(r, id)
+        super::slide::swiped(app, id, super::slide::acts(app, id), super::with_menu(r, id), 0.0, l)
     });
     let ids: Vec<String> = list.iter().map(|x| x.0.clone()).filter(|id| !app.is_trying(id)).collect();
     let mut c = col().key(format!("alike-{why}")).w_full().px(16.0).py(16.0).gap(12.0).radius(theme::round(12.0)).fill(l.t.up);

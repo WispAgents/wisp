@@ -1,8 +1,8 @@
 ---
 title: Wisp Agents vs Paradev (formerly Superset), compared
 h1: Wisp Agents vs Paradev
-description: Wisp Agents vs Paradev, the app formerly called Superset. Platforms, price, cloud workspaces, automations and history compared, and who should pick which.
-lede: Paradev, formerly Superset, is a polished Mac workspace with paid cloud machines. Wisp Agents also runs on Windows, and doesn't put automations or its phone apps behind a plan.
+description: Wisp Agents vs Paradev, the app formerly called Superset. Platforms, price, cloud workspaces, automations and history compared, and when to pick Wisp Agents.
+lede: Wisp Agents also runs on Windows, and doesn't put automations or its phone apps behind a plan. Paradev, formerly Superset, is a Mac workspace with paid cloud machines.
 rival: Paradev
 ---
 
@@ -21,12 +21,6 @@ We make Wisp Agents. Facts about Paradev come from [its README](https://github.c
 | Price | Free | Free for one user. Pro is $20 per user a month, or $16 billed yearly |
 | Licence | MIT | MIT |
 
-## Where Paradev is better
-
-- **Bigger, managed cloud machines.** Paid plans list machines from 8 vCPUs and 16 GB up to 32 vCPUs and 64 GB. Our cloud is a preview.
-- **Agents in real terminals.** Any command-line agent works, in a terminal or as a chat.
-- **Company paperwork.** It has completed a SOC 2 Type II audit.
-
 ## Where Wisp Agents is better
 
 - **Windows.** We have a desktop app for it. The installer isn't signed yet, so SmartScreen will ask you to confirm.
@@ -35,9 +29,7 @@ We make Wisp Agents. Facts about Paradev come from [its README](https://github.c
 - **History by line.** `wisp blame file:line` shows which task wrote a line and what it was asked.
 - **Self-hosting.** Run the same Grid [on your own server](/docs/guides/run/own-grid/), with your own sign-in. Paradev can [run agents on your server](https://docs.paradev.com/bring-your-own-cloud) too, on a paid plan and through its relay.
 
-## Which one to pick
-
-**Pick Paradev if** you're on a Mac, want large managed machines, and are happy to pay per seat.
+## When to pick Wisp Agents
 
 **Pick Wisp Agents if** you're on Windows, want automations for free, or want to host it all yourself.
 

@@ -99,7 +99,8 @@ const KNOWN: &[Known] = &[
     k("accounts.updateCheck", Part::Agents, "Look for newer versions", "Once a day"),
     k("runtime.auto", Part::Agents, "Auto", "Let wisp pick the agent and model for a task"),
     k("runtime.keepRunning", Part::Agents, "Keep agents running between messages", "The next message starts at once"),
-    k("runtime.keepRunningMax", Part::Agents, "How many stay running", ""),
+    k("runtime.keepRunningMax", Part::Agents, "How many stay running", "Each takes 200 to 400 MB of memory"),
+    k("runtime.keepRunningFor", Part::Agents, "Stop one after", "Without a message. Its next one takes about a second more"),
     k("runtime.subagentModel", Part::Agents, "Claude Code's own helpers use", ""),
     k("runtime.leanRuns", Part::Agents, "Lean Claude Code runs", "No telemetry, update checks or claude.ai connectors"),
     k("runtime.browser", Part::Agents, "The browser agents use", ""),
@@ -195,6 +196,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "runtime.auto",
             "runtime.keepRunning",
             "runtime.keepRunningMax",
+            "runtime.keepRunningFor",
             "runtime.leanRuns",
             "runtime.subagentModel",
             "accounts.updateCheck",
@@ -227,7 +229,7 @@ const BESIDE: [&str; 5] = ["settings.theme", "update.updateChannel", "secrets.en
 pub fn needs(key: &str) -> Option<(&'static str, &'static str)> {
     match key {
         "terminal.command" => Some(("terminal.terminal", "custom")),
-        "runtime.keepRunningMax" => Some(("runtime.keepRunning", "true")),
+        "runtime.keepRunningMax" | "runtime.keepRunningFor" => Some(("runtime.keepRunning", "true")),
         "runtime.followUpJoins" => Some(("runtime.followUp", "interrupt")),
         "sandbox.defaultDestination" => Some(("sandbox.byoc", "true")),
         "channels.project" => Some(("channels.acceptChannels", "true")),

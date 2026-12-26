@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Swipes in the phone app.** Drag right anywhere on a page for your tasks, and left on a task for its changes, shell or notes; drag
+  back to close them. Pull a task to the right to settle it, or further to pin it; in Settled and For later the same pull brings it back.
+  Menus go down with your finger. All of it follows the finger, and the buttons and menus are where they were.
 - **Ship it works with GitLab**, gitlab.com and your own. It opens the merge request, and the task shows its pipeline's jobs,
   approvals, threads and conflicts; *Fix what fails* sends a failing job's log back to the agent, and Merge squashes what you
   reviewed. A merge request's link in a message, `wisp_pr` and `wisp ship` work too. Off by default: switch it on in
@@ -21,8 +24,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Play or TestFlight. It shows only once the store can install the new build. Hide it on Home and it stays hidden until the
   build after that one.
 
+### Changed
+
+- **The older web page is gone.** wisp has one UI now, the app: on your desktop, your phone and in a browser. A browser that
+  can't draw it (no WebGPU) used to get the older page; it now gets a short one that says what wisp needs and how to go on:
+  another browser, the desktop app, or `wisp tui`. A phone app from before the new one has to be updated.
+- **Finished tasks leave more memory free.** wisp keeps the agents of your last tasks running so your next message starts at
+  once, 200 to 400 MB each. It kept eight, however long you left them. Now how many goes by your computer's memory (one for
+  8 GB, two for 16, eight at most), and one you haven't written to for 10 minutes stops: its next message takes about a second
+  more, and nothing of the conversation is lost. Change both in Settings, Agents: *How many stay running* and *Stop one after*
+  (ADR-0252).
+
 ### Fixed
 
+- **A pull request isn't said to have no checks right after a push.** An agent waiting on one was told its repo likely runs no CI
+  when a commit was pushed during the wait and GitHub hadn't listed its checks yet. Each new commit's checks get their time to show.
+- **Three settings that never showed in the app.** *How many stay running* (Agents), the project for tasks from a message, and
+  where new sandboxes go stayed hidden even with the switch they depend on turned on.
+- **The comparison pages on trywisp.dev say what is true today.** They missed our simulators and voice calls, and said T3
+  Code can't start work by itself. Every page was checked again against the other tool's own docs.
+- **A task cut off by a crash remembers what it was doing when you follow up.** If wisp was killed during a task's first turn,
+  *Follow up to pick it back up* began a new conversation, and the agent asked what the task was. wisp kept the agent's
+  conversation only when a turn ended; it keeps it from the moment the agent names it.
 - **A new task starts on an agent you can use.** With nothing picked yet it took the first agent, Claude Code, signed in or not. It
   now skips the ones that are signed out, so on a new cloud computer it's opencode, which needs no account. What you pick stays.
 - **The phone waits for your cloud computer to wake.** It gave up after 4 seconds and asked you to try again, when a cloud computer
@@ -55,12 +78,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   uses it, and the sandbox starts the task first and looks for them after. A task's agent no longer waits for the
   sandbox's browser to start either: it opens the first time something uses it.
 
-### Changed
-
-- **The older web page is gone.** wisp has one UI now, the app: on your desktop, your phone and in a browser. A browser that
-  can't draw it (no WebGPU) used to get the older page; it now gets a short one that says what wisp needs and how to go on:
-  another browser, the desktop app, or `wisp tui`. A phone app from before the new one has to be updated.
-
 ### Fixed
 
 - **A task's Disk is measured wherever it works.** *Activity* said "Not measured" for good when a task worked in the project's
@@ -90,8 +107,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   computer, with nothing on the page to say so. Now the box opens and the picture follows. Your projects and agents are
   fetched while you're still choosing how to point, so they're there when it opens. The thumbnail of something wide is wider
   and fades out instead of stopping in the middle of a word.
-- **The comparison pages on trywisp.dev say what is true today.** They missed our simulators and voice calls, and said T3
-  Code can't start work by itself. Every page was checked again against the other tool's own docs.
 
 - **A waiting task you settle goes away.** When its agent had a check-in scheduled, the task stayed under Waiting and started
   again at that time. Settling it now drops the agent's check-ins, from any app; what you scheduled yourself stays. Undo

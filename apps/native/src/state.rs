@@ -539,6 +539,8 @@ pub struct App {
     pub clip: Option<String>,
     /// phones: the list slides over the page
     pub drawer: bool,
+    /// what a finger is dragging
+    pub slide: crate::ui::slide::Slide,
     pub dark: Option<bool>,
     /// the theme it wears: the wisp's, or the last it had while it hasn't said
     pub theme: String,
@@ -939,6 +941,7 @@ impl App {
             uses: crate::uses::Tally::default(),
             clip: None,
             drawer: false,
+            slide: crate::ui::slide::Slide::default(),
             dark: None,
             theme: wisp_view::themes::OWN.to_owned(),
             mic: false,

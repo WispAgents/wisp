@@ -115,18 +115,17 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     } else {
         talk.children(super::seek::view(app, l)).child(feed).children(latest(app, id, l)).child(foot)
     };
-    let mid = col().grow(1.0).min_w(0.0).h_full().child(head);
-    let mid = mid.child(super::activity::beside(app, id, talk, room, l)).children(super::change::opened(app, l));
-    if app.panel.tab.is_none() {
-        if l.phone && app.panel.activity {
-            return super::activity::page(app, id, l);
-        }
-        return mid.w_full();
+    let talk = super::activity::beside(app, id, talk, room, l);
+    let mid = col().grow(1.0).min_w(0.0).h_full().child(head).child(talk).children(super::change::opened(app, l));
+    let panel = app.panel.tab.is_some();
+    if l.phone && !panel && app.panel.activity {
+        return super::activity::page(app, id, l);
     }
-    if l.phone || super::panel::wide(app, room) {
-        return row().w_full().h_full().child(super::panel::view(app, id, room, l));
+    let panel = panel.then(|| super::panel::view(app, id, room, l));
+    if l.phone || panel.is_none() {
+        return super::slide::beside(app, mid.w_full(), panel, l);
     }
-    row().w_full().h_full().child(mid).child(super::panel::view(app, id, room, l))
+    row().w_full().h_full().children((!super::panel::wide(app, room)).then_some(mid)).children(panel)
 }
 
 /// Where a task works: its project's folder, its branch, and its own worktree when it has one.

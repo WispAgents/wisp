@@ -26,7 +26,7 @@ pub fn page(key: &str, title: &str, sub: &str, rows: Vec<El>, l: &Look) -> El {
 }
 
 /// A line with a way back at its end.
-fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l: &Look) -> El {
+fn put_away(app: &App, id: &str, title: &str, under: &str, back: &str, time: Option<El>, l: &Look) -> El {
     let (go, b) = (id.to_owned(), id.to_owned());
     let r = super::with_menu(row(), id)
         .key(format!("line-{id}"))
@@ -53,7 +53,7 @@ fn put_away(id: &str, title: &str, under: &str, back: &str, time: Option<El>, l:
         );
     let back = super::desk::act(&format!("back-{id}"), back, l).on_press(move |s: &mut App| s.bring_back(&b));
     if l.finger {
-        return r.child(back.mr(-8.0));
+        return super::slide::swiped(app, id, vec![super::slide::Act::Back], r.child(back.mr(-8.0)), 0.0, l);
     }
     // the same word on every line would outweigh their names: it comes where the time stood, on the line you point at
     let time = row().w_full().h(32.0).justify_end().center_y().children(time).group_opacity(1.0, 0.0);
@@ -94,7 +94,7 @@ pub fn later(app: &App, l: &Look) -> El {
             let t = app.task(id)?;
             let back = back(t);
             let under = back.map_or_else(|| "Until you bring it back".to_owned(), |at| said(at, now_ms()));
-            Some(put_away(id, s(t, "title"), &under, "Bring back", None, l))
+            Some(put_away(app, id, s(t, "title"), &under, "Bring back", None, l))
         })
         .collect();
     let title = match rows.len() {
@@ -119,7 +119,7 @@ pub fn settled(app: &App, l: &Look) -> El {
         .take(app.settled_to)
         .filter_map(|id| {
             let t = app.task(id)?;
-            Some(put_away(id, s(t, "title"), &first_line(s(t, "preview")), "Bring back", Some(when(t, l)), l))
+            Some(put_away(app, id, s(t, "title"), &first_line(s(t, "preview")), "Bring back", Some(when(t, l)), l))
         })
         .collect();
     let mut sub = "Tasks move here when you settle them or their pull request merges. Search finds them too.".to_owned();

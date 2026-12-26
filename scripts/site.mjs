@@ -97,6 +97,10 @@ export function markdown(src, base = `${REPO}/blob/main/`) {
       const cells = (r) => r.replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => inline(c.trim().replace(/\\\|/g, '|'), base));
       const [head, , ...body] = rows;
       out.push(`<div class="table"><table><thead><tr>${cells(head).map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${cells(r).map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+    } else if ((m = l.match(/^!\[([^\]]+)\]\((\/assets\/[^)\s]+\.svg)\)$/))) {
+      const [, w, h] = fs.readFileSync(path.join(DOCS, m[2]), 'utf8').match(/ width="(\d+)" height="(\d+)"/);
+      out.push(`<p><img class="chart" src="${m[2]}" alt="${esc(m[1])}" width="${w}" height="${h}" loading="lazy" /></p>`);
+      i++;
     } else if (l.startsWith('>')) {
       const body = [];
       for (; i < lines.length && lines[i].startsWith('>'); i++) body.push(lines[i].replace(/^>\s?/, ''));
