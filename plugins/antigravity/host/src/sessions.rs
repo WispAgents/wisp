@@ -19,7 +19,9 @@ pub fn parse(text: &str) -> Vec<SessionTurn> {
         let at = iso_ms(v.get("created_at").and_then(Value::as_str).unwrap_or_default());
         match (v.get("type").and_then(Value::as_str), v.get("source").and_then(Value::as_str)) {
             (Some("USER_INPUT"), Some("USER_EXPLICIT")) => {
-                let prompt = tagged(body, "USER_REQUEST").unwrap_or_else(|| body.trim().to_owned());
+                // a long prompt is cut short, its closing tag with it
+                let cut = || body.trim().trim_start_matches("<USER_REQUEST>").trim().to_owned();
+                let prompt = tagged(body, "USER_REQUEST").unwrap_or_else(cut);
                 turns.push(SessionTurn { prompt, started_at: at, ended_at: at, ..SessionTurn::default() });
             }
             (Some("PLANNER_RESPONSE"), _) if !body.is_empty() => {
@@ -106,6 +108,12 @@ fn list_in(root: &Path, forms: &[String]) -> Vec<OutsideSession> {
     out
 }
 
+fn all_in(root: &Path) -> Vec<OutsideSession> {
+    let Ok(rd) = std::fs::read_dir(root.join("conversations")) else { return Vec::new() };
+    let ids = rd.flatten().filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".db").filter(|i| safe_id(i)).map(str::to_owned));
+    ids.filter_map(|id| load(root, &id, None)).map(|f| f.0).filter(|s| s.prompts > 0 && !s.cwd.is_empty()).collect()
+}
+
 /// Every folder a conversation with a prompt ran in: what `list_in` reads, for all folders at once.
 fn folders_in(root: &Path) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -147,6 +155,10 @@ impl HarnessSessions for AntigravitySessions {
     fn folders(&self) -> BoxFuture<'static, Option<Vec<String>>> {
         let root = self.root.clone();
         Box::pin(async move { tokio::task::spawn_blocking(move || folders_in(&root)).await.ok() })
+    }
+    fn all(&self) -> BoxFuture<'static, Option<Vec<OutsideSession>>> {
+        let root = self.root.clone();
+        Box::pin(async move { tokio::task::spawn_blocking(move || all_in(&root)).await.ok() })
     }
     fn read(&self, id: &str) -> BoxFuture<'static, Option<(OutsideSession, Vec<SessionTurn>)>> {
         let (root, id) = (self.root.clone(), id.to_owned());
@@ -191,6 +203,8 @@ mod tests {
         assert_eq!(folder_of(b"\x0a\x1cfile:///d:/\x12"), Some("d:/".to_owned()));
         let t = parse(TRANSCRIPT);
         assert_eq!((t.len(), t[0].prompt.as_str(), t[0].text.as_str()), (1, "Reply with OK.", "OK"));
+        let cut = r#"{"type":"USER_INPUT","source":"USER_EXPLICIT","content":"<USER_REQUEST>\nA long one"}"#;
+        assert_eq!(parse(cut)[0].prompt, "A long one");
         let root = home("read");
         let (s, _) = AntigravitySessions { root: root.clone() }.read(ID).await.unwrap();
         assert_eq!(

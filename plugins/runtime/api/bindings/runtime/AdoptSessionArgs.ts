@@ -3,4 +3,8 @@
 /**
  * `runtime.adoptSession`: one of them as a wisp task; its follow-ups continue it in its CLI. Additive.
  */
-export type AdoptSessionArgs = { harness: string, id: string, };
+export type AdoptSessionArgs = { harness: string, id: string, 
+/**
+ * one of many brought in: it keeps its own times, and is settled when it's over a week old. Additive (2026-12-26).
+ */
+past?: boolean, };

@@ -45,6 +45,11 @@ pub trait HarnessSessions: Send + Sync + 'static {
     fn folders(&self) -> BoxFuture<'static, Option<Vec<String>>> {
         Box::pin(async { None })
     }
+    /// every session this harness keeps, in any folder (ADR-0255), from the start of each log: a store may hold
+    /// gigabytes, so `prompts` only says there is one. None: ask `folders` and `list`. Additive (2026-12-26).
+    fn all(&self) -> BoxFuture<'static, Option<Vec<OutsideSession>>> {
+        Box::pin(async { None })
+    }
     /// one session and its turns
     fn read(&self, id: &str) -> BoxFuture<'static, Option<(OutsideSession, Vec<SessionTurn>)>>;
     /// the CLI's own log of a session, as it keeps it (what `wisp open` restores elsewhere). Additive.
