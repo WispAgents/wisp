@@ -59,7 +59,7 @@ export function verdict(t: T, p: PrDetail, s: ShipSession | undefined, ctx: Revi
   if (changes) return { tone: 'fail', text: t('wisp.ship.verdict.changesBy', { who: changes.author }) };
   if (c?.pending) return { tone: 'pending', text: t('wisp.ship.verdict.waiting', { count: c.pending }), action: 'merge' };
   if (p.draft) return { tone: 'draft', text: t('wisp.ship.verdict.draft'), action: 'merge' };
-  if (p.review === 'REVIEW_REQUIRED') return { tone: 'pending', text: t('wisp.ship.verdict.needsReview'), action: 'merge' };
+  if (p.review === 'REVIEW_REQUIRED') return { tone: 'pending', text: t('wisp.ship.verdict.needsReview', { host: p.forge ?? 'GitHub' }), action: 'merge' };
   return reviewVerdict(t, p, s, ctx);
 }
 

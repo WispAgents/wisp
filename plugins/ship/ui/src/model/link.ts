@@ -12,9 +12,12 @@ export function prKeyOf(href: string): string | undefined {
   return m ? `${(m[1] ?? '').toLowerCase()}/${(m[2] ?? '').toLowerCase()}#${m[3] ?? ''}` : undefined;
 }
 
+/** `href` is `url`, or a page of it. */
+const isUnder = (href: string, url: string): boolean => href.startsWith(url) && !/^[\w-]/.test(href.slice(url.length));
+
 /** The task's PR a link names, or undefined (not a PR link, or a PR the task doesn't have). */
 export function prOfLink(s: ShipSession | undefined, href: string | undefined): RepoPr | undefined {
-  const k = href ? prKeyOf(href) : undefined;
-  if (!k) return undefined;
-  return prsOf(s).find((x) => prKeyOf(x.pr.url) === k);
+  if (!href) return undefined;
+  const k = prKeyOf(href);
+  return prsOf(s).find((x) => (k ? prKeyOf(x.pr.url) === k : x.pr.forge !== undefined && isUnder(href.trim(), x.pr.url)));
 }

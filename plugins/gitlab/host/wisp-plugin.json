@@ -1,0 +1,24 @@
+{
+  "wispPlugin": 1,
+  "id": "wisp.gitlab",
+  "name": "GitLab",
+  "version": "1.0.0-alpha.49",
+  "api": "^1",
+  "description": "wisp.gitlab: merge requests on gitlab.com and self-hosted GitLab, a ship.forge for wisp.ship (ADR-0252). Off until you switch it on; signs in with a token saved in Secrets, or as the glab CLI",
+  "server": {
+    "builtin": "wisp-gitlab"
+  },
+  "requires": {
+    "wisp.ship": "^1.0.0-0"
+  },
+  "permissions": ["net:connect{host:*}", "proc:exec{bin:glab}", "secrets:read"],
+  "activation": [
+    "onStartup"
+  ],
+  "contributes": {
+    "settings": [
+      { "key": "gitlab.enabled", "type": "bool", "default": false, "title": "GitLab: Ship it opens merge requests for repos on GitLab, follows their pipelines and threads, and merges them. Sign in with `glab auth login`, or save an access token (scope `api`) as GITLAB_TOKEN in Secrets" },
+      { "key": "gitlab.hosts", "type": "string", "default": "", "title": "Your own GitLab servers, when their name doesn't start with gitlab. (`git.acme.com`, `https://acme.com/gitlab`; `ssh.acme.com=https://git.acme.com` when git uses another name), separated by commas" }
+    ]
+  }
+}

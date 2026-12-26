@@ -14,7 +14,6 @@ pub mod runs;
 pub mod slot;
 pub mod steward;
 pub mod text;
-pub mod time;
 pub mod write;
 
 pub use decide::Refusal;

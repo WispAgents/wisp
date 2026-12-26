@@ -229,7 +229,9 @@ fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
     let again = if busy {
         el().size(28.0, 28.0).center().child(super::at_work(13.0, l))
     } else {
-        icon_button("check-now", &icons::AGAIN, "Ask GitHub now", l).size(l.tall(28.0), l.tall(28.0)).on_press(App::check_now)
+        icon_button("check-now", &icons::AGAIN, &format!("Ask {} now", host(p)), l)
+            .size(l.tall(28.0), l.tall(28.0))
+            .on_press(App::check_now)
     };
     let more = icon_button("pr-more", &icons::MORE, "More for this pull request", l)
         .size(l.tall(28.0), l.tall(28.0))
@@ -248,7 +250,7 @@ fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
                 .color(l.t.ink)
                 .wrap()
                 .w_full()
-                .help("Open it on GitHub")
+                .help(format!("Open it on {}", host(p)))
                 .on_press(move |_: &mut App, tx: &mut rune::Tx| {
                     let _ = tx.open_url(&url);
                 }),
@@ -303,6 +305,11 @@ fn kept(app: &App, pr: Option<&Value>, l: &Look) -> Option<El> {
     )
 }
 
+/// Where a pull request is, as it's called.
+fn host(p: &Value) -> &str {
+    Some(s(p, "forge")).filter(|f| !f.is_empty()).unwrap_or("GitHub")
+}
+
 fn pr_menu(app: &App, tx: &mut rune::Tx) {
     let Some(p) = app.pull() else { return };
     let (url, id, number) = (s(p, "url").to_owned(), app.draft_key().to_owned(), n(p, "number"));
@@ -312,7 +319,7 @@ fn pr_menu(app: &App, tx: &mut rune::Tx) {
     let mode = st.map_or("off", |x| s(x, "mode"));
     let open = s(p, "state") == "OPEN";
     let gone = app.gone.get(&id).is_some_and(|g| !g.is_empty());
-    let mut m = PopupMenu::new().item(PopupItem::new("open", "Open on GitHub")).item(PopupItem::new("copy", "Copy its link"));
+    let mut m = PopupMenu::new().item(PopupItem::new("open", format!("Open on {}", host(p)))).item(PopupItem::new("copy", "Copy its link"));
     if open {
         let one = |id: &str, name: &str| PopupItem::new(id, name).checked(id.trim_start_matches("green-") == mode);
         // another agent reads the task's own work, not a pull request from elsewhere

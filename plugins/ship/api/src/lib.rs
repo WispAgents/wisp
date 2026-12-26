@@ -3,12 +3,15 @@
 //! the exact head that was reviewed. It runs git only through `git.service@^1` and gh through the
 //! kernel's proc service. Commands are its whole surface: the v1 routes are thin adapters over them.
 
+pub mod forge;
 pub mod model;
 pub mod runs;
+pub mod time;
 
 use serde::{Deserialize, Serialize};
 use wisp_kernel::{Command, Event};
 
+pub use forge::*;
 pub use model::*;
 pub use runs::*;
 

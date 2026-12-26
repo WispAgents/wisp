@@ -4110,6 +4110,7 @@ dependencies = [
  "wisp-factory-tui",
  "wisp-git",
  "wisp-github",
+ "wisp-gitlab",
  "wisp-goal",
  "wisp-goal-tui",
  "wisp-grid",
@@ -5118,6 +5119,28 @@ dependencies = [
  "thiserror 2.0.21",
  "wisp-automations-api",
  "wisp-kernel",
+]
+
+[[package]]
+name = "wisp-gitlab"
+version = "1.0.0-alpha.49"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "wisp-gitlab-core",
+ "wisp-kernel",
+ "wisp-proc",
+ "wisp-ship-api",
+]
+
+[[package]]
+name = "wisp-gitlab-core"
+version = "1.0.0-alpha.49"
+dependencies = [
+ "serde_json",
+ "wisp-ship-api",
 ]
 
 [[package]]

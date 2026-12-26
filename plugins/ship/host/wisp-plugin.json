@@ -40,7 +40,9 @@
     "git:branch.delete",
     "git:watch",
     "worktrees:remove",
-    "proc:exec{bin:gh}"
+    "proc:exec{bin:gh}",
+    "proc:exec{bin:ssh}",
+    "user:*.forge"
   ],
   "activation": [
     "onStartup"

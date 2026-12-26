@@ -5,14 +5,15 @@ use std::sync::Arc;
 
 use wisp_git_api::{CatchUpRequest, CaughtUp, CommitRequest, FetchRequest, MergeTree, PushRequest, Repo, WorktreeAdd};
 use wisp_kernel::{Call, CancellationToken, Clock};
-use wisp_ship_api::{Changed, PrSummary, RepoStatus, Synced, Worktree};
+use wisp_ship_api::{Changed, NewPr, PrSummary, RepoStatus, Synced, Worktree};
 use wisp_ship_core::Refusal;
 use wisp_ship_core::decide::{
-    HISTORY_DIR, Tidied, changed, cleans_up, commit_message, created_url, diverged, merge_plan, merged_head, pr_create_args, push_refspec,
-    push_target, repo_status, reuse_pr, tidy_note, unpushed_from,
+    HISTORY_DIR, Tidied, changed, cleans_up, commit_message, diverged, merged_head, push_refspec, push_target, repo_status, reuse_pr,
+    still_open, tidy_note, unpushed_from,
 };
 
-use crate::error::{Result, ShipError};
+use crate::error::Result;
+use crate::forges::{Asked, Forges};
 use crate::gh::Gh;
 
 /// A merged task's folder removed through the worktrees plugin (`worktrees.remove`, strict, the branch left to ship):
@@ -25,6 +26,8 @@ pub type Tidier = Arc<dyn Fn(Call, String, Worktree) -> wisp_kernel::BoxFuture<'
 pub struct Shipper {
     pub git: Arc<dyn wisp_git_api::GitService>,
     pub gh: Gh,
+    /// the hosts of pull requests: GitHub's CLI, and those switched on
+    pub more: crate::forges::More,
     /// the plugin's scope: repo handles are released with it
     pub owner: CancellationToken,
     pub clock: Arc<dyn Clock>,
@@ -47,6 +50,32 @@ pub async fn exists(path: &str) -> bool {
 impl Shipper {
     pub fn now(&self) -> i64 {
         self.clock.now_ms()
+    }
+
+    pub fn forges(&self) -> Forges {
+        Forges { gh: self.gh.clone(), more: self.more.clone() }
+    }
+
+    /// The forge `pr` is on, asked by its number in `dir`'s repo.
+    pub fn ask(&self, dir: &str, pr: &PrSummary) -> Asked {
+        self.forges().of(dir, &pr.number.to_string(), &pr.url)
+    }
+
+    /// The same, asked by its link: any repo's.
+    pub fn ask_url(&self, dir: &str, url: &str) -> Asked {
+        self.forges().of(dir, url, url)
+    }
+
+    /// The forge of the repo in `dir`, for `pr` in it.
+    pub async fn ask_repo(&self, call: &Call, dir: &str, remote: Option<&str>, pr: &str) -> Asked {
+        let forges = self.forges();
+        let mut url = None;
+        if forges.any()
+            && let Ok(repo) = self.repo(call, dir).await
+        {
+            url = repo.remote_url(call, remote.filter(|r| !r.is_empty()).unwrap_or("origin")).await.ok().flatten();
+        }
+        forges.at_remote(dir, pr, url.as_deref()).await
     }
 
     pub async fn repo(&self, call: &Call, path: &str) -> Result<Arc<dyn Repo>> {
@@ -134,12 +163,20 @@ impl Shipper {
         repo.push(call, PushRequest { remote, refspec: push_refspec(wt), set_upstream: true, delete: false }).await?;
         on_step("pr");
         let now = self.now();
-        if let Some(n) = reuse_pr(req.pr) {
-            return self.gh.pr_view(&wt.path, &n.to_string(), now).await;
+        if let Some(pr) = reuse_pr(req.pr) {
+            return self.ask(&wt.path, pr).view(now).await;
         }
-        let title = req.title.trim();
-        let out = self.gh.run(&wt.path, &pr_create_args(wt, title, req.body, req.draft), None).await?;
-        self.gh.pr_view(&wt.path, &created_url(&out), now).await
+        let asked = self.ask_repo(call, &wt.path, wt.remote.as_deref(), "").await;
+        let new = NewPr {
+            dir: wt.path.clone(),
+            remote: asked.at.remote.clone().unwrap_or_default(),
+            branch: wt.branch.clone(),
+            base: wt.base.clone(),
+            title: req.title.trim().to_owned(),
+            body: req.body.to_owned(),
+            draft: req.draft,
+        };
+        asked.create(&new, now).await
     }
 
     /// Commits on the task's branch the merged PR doesn't have, counted from the branch itself (`refs/heads/<branch>`):
@@ -164,18 +201,10 @@ impl Shipper {
         call: &Call,
         session: &str,
         wt: &Worktree,
-        number: u64,
+        pr: &PrSummary,
         admin: bool,
     ) -> Result<(PrSummary, Synced, Option<String>)> {
-        let dir = Self::dir_of(wt).await;
-        let n = number.to_string();
-        let pr = self.gh.pr_view(&dir, &n, self.now()).await?;
-        let plan = merge_plan(&pr, &n, admin)?;
-        if let Some(ready) = plan.ready {
-            self.gh.run(&dir, &ready, None).await?;
-        }
-        self.gh.run(&dir, &plan.merge, None).await.map_err(|e| held(e, pr.number))?;
-        let pr = self.gh.pr_view(&dir, &n, self.now()).await?;
+        let pr = self.squash(&self.ask(&Self::dir_of(wt).await, pr), admin).await?;
         let root = self.repo(call, &wt.root).await?;
         let mut sync = root.sync_base(call, &wt.base).await.map_or_else(
             |e| Synced { ok: false, text: wisp_git_api::not_updated(&wt.base, &e.message) },
@@ -226,13 +255,15 @@ impl Shipper {
 
     /// Squash-merge a PR attached by URL: no worktree of wisp's to sync or tidy.
     pub async fn merge_url(&self, dir: &str, url: &str, admin: bool) -> Result<PrSummary> {
-        let pr = self.gh.pr_view(dir, url, self.now()).await?;
-        let plan = merge_plan(&pr, url, admin)?;
-        if let Some(ready) = plan.ready {
-            self.gh.run(dir, &ready, None).await?;
-        }
-        self.gh.run(dir, &plan.merge, None).await.map_err(|e| held(e, pr.number))?;
-        self.gh.pr_view(dir, url, self.now()).await
+        self.squash(&self.ask_url(dir, url), admin).await
+    }
+
+    /// Reads it, merges exactly the head read, and reads it again.
+    async fn squash(&self, asked: &Asked, admin: bool) -> Result<PrSummary> {
+        let pr = asked.view(self.now()).await?;
+        still_open(&pr)?;
+        asked.merge(&pr, admin).await?;
+        asked.view(self.now()).await
     }
 
     /// Does the branch really conflict with its freshly fetched base? Asked before spending an agent run
@@ -259,14 +290,6 @@ impl Shipper {
         let base = format!("refs/remotes/{}/{}", wt.remote.as_deref().unwrap_or("origin"), wt.base);
         let m = repo.base_merged(call, &base).await?;
         Ok(if m.ok { Ok(()) } else { Err(m.why.unwrap_or_else(|| "The base is not merged in.".into())) })
-    }
-}
-
-/// gh's branch-rules refusal of a merge, typed so the UI asks to bypass or wait; any other failure as it was.
-fn held(e: ShipError, number: u64) -> ShipError {
-    match e {
-        ShipError::Gh(m) if wisp_ship_core::decide::merge_blocked(&m) => ShipError::Blocked(wisp_ship_core::decide::blocked_text(number)),
-        e => e,
     }
 }
 

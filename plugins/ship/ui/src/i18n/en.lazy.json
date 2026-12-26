@@ -128,7 +128,7 @@
   "wisp.ship.verdict.failing.other": "{count} checks failing",
   "wisp.ship.verdict.merged": "Merged into {base}",
   "wisp.ship.verdict.mergedAgo": "Merged into {base} {ago}",
-  "wisp.ship.verdict.needsReview": "Needs a review on GitHub",
+  "wisp.ship.verdict.needsReview": "Needs a review on {host}",
   "wisp.ship.verdict.ready": "Ready to merge",
   "wisp.ship.verdict.readyReviewed": "Ready to merge · reviewed",
   "wisp.ship.verdict.resolving": "Resolving the conflicts…",

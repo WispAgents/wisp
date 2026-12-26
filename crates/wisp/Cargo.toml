@@ -17,7 +17,7 @@ path = "src/main.rs"
 # scripts that name it.
 default = ["proc", "all-plugins"]
 full = ["default"]
-all-plugins = ["cli", "events", "threads", "secrets", "resources", "workflows", "factory", "share", "history", "settings", "runtime", "claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity", "acp", "accounts", "git", "worktrees", "ship", "review", "risk", "issues", "terminal", "lsp", "machine", "caches", "machines", "grid-client", "crew", "goal", "later", "budget", "router", "automations", "learn", "channels", "telegram", "slack", "discord", "github", "email", "ntfy", "push", "mcp", "connectors", "stuff", "plugins", "telemetry", "posthog", "update", "termctx", "sandbox", "sandbox-docker", "sandbox-sbx", "sandbox-aws", "sandbox-gcp", "sandbox-azure", "sandbox-vercel", "sandbox-cloudflare", "computer", "devices", "browser", "voice", "call"]
+all-plugins = ["cli", "events", "threads", "secrets", "resources", "workflows", "factory", "share", "history", "settings", "runtime", "claude", "codex", "cursor", "opencode", "copilot", "grok", "antigravity", "acp", "accounts", "git", "worktrees", "ship", "review", "risk", "issues", "terminal", "lsp", "machine", "caches", "machines", "grid-client", "crew", "goal", "later", "budget", "router", "automations", "learn", "channels", "telegram", "slack", "discord", "github", "gitlab", "email", "ntfy", "push", "mcp", "connectors", "stuff", "plugins", "telemetry", "posthog", "update", "termctx", "sandbox", "sandbox-docker", "sandbox-sbx", "sandbox-aws", "sandbox-gcp", "sandbox-azure", "sandbox-vercel", "sandbox-cloudflare", "computer", "devices", "browser", "voice", "call"]
 proc = ["dep:wisp-proc"]
 cli = ["dep:wisp-cli"]
 resources = ["dep:wisp-resources"]
@@ -77,6 +77,7 @@ telegram = ["dep:wisp-telegram"]
 slack = ["dep:wisp-slack"]
 discord = ["dep:wisp-discord"]
 github = ["dep:wisp-github"]
+gitlab = ["dep:wisp-gitlab"]
 email = ["dep:wisp-email"]
 ntfy = ["dep:wisp-ntfy"]
 push = ["dep:wisp-push"]
@@ -174,6 +175,7 @@ wisp-telegram = { path = "../../plugins/telegram/host", optional = true }
 wisp-slack = { path = "../../plugins/slack/host", optional = true }
 wisp-discord = { path = "../../plugins/discord/host", optional = true }
 wisp-github = { path = "../../plugins/github/host", optional = true }
+wisp-gitlab = { path = "../../plugins/gitlab/host", optional = true }
 wisp-email = { path = "../../plugins/email/host", optional = true }
 wisp-ntfy = { path = "../../plugins/ntfy/host", optional = true }
 wisp-push = { path = "../../plugins/push/host", optional = true }

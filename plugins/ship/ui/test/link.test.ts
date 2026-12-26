@@ -30,3 +30,10 @@ test("only the task's own PRs (shipped or attached) become its chip", () => {
   expect(prOfLink(undefined, 'https://github.com/acme/api/pull/12')).toBeUndefined();
   expect(prOfLink(task, undefined)).toBeUndefined();
 });
+
+test('a PR on another host is its chip by its own link, whatever page of it', () => {
+  const url = 'https://gitlab.com/team/app/-/merge_requests/5';
+  const s: ShipSession = { ...task, prs: [{ repo: 'app', pr: { ...pr(5, url), forge: 'GitLab' } }] };
+  for (const h of [url, `${url}/diffs`, `${url}#note_1`]) expect(prOfLink(s, h)?.pr.number, h).toBe(5);
+  for (const h of [`${url}6`, 'https://gitlab.com/team/app/-/merge_requests/6']) expect(prOfLink(s, h), h).toBeUndefined();
+});

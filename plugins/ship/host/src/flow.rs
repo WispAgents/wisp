@@ -7,7 +7,7 @@ use wisp_kernel::Call;
 use wisp_ship_api::{Attached, Draft, Merged, PrMore, PrPanel, PrSummary, RepoView, ShipTask, Shipped, Synced};
 use wisp_ship_core::decide::{self, NO_TREE, Refusal, prs_of, ship_todo, shipping_start};
 use wisp_ship_core::follow;
-use wisp_ship_core::text::{LOG_LINES, across_note, attach_text, check_log_job, detach_text, log_tail, repo_of_url};
+use wisp_ship_core::text::{LOG_LINES, across_note, attach_text, detach_text, log_tail, same_site};
 
 use crate::error::{Result, ShipError};
 use crate::ops::{ShipReq, Shipper, exists};
@@ -147,9 +147,8 @@ impl Ship {
         }
         let (mut synced, mut kept) = (Vec::new(), Vec::new());
         for i in own {
-            let (wt, number, name) =
-                (task.repos[i].worktree.clone(), task.repos[i].pr.as_ref().map_or(0, |p| p.number), task.repos[i].name.clone());
-            match self.shipper.merge(call, session, &wt, number, admin).await {
+            let (wt, pr, name) = (task.repos[i].worktree.clone(), task.repos[i].pr.clone().unwrap_or_default(), task.repos[i].name.clone());
+            match self.shipper.merge(call, session, &wt, &pr, admin).await {
                 Ok((pr, sync, left)) => {
                     task.repos[i].pr = Some(pr);
                     synced.push(sync);
@@ -191,14 +190,19 @@ impl Ship {
             return Ok(Attached { text: detach_text(&pr), pr, own: false });
         }
         let dir = Self::gh_dir(&task).await;
-        let pr = self
-            .shipper
-            .gh
-            .pr_view(&dir, &r, self.shipper.now())
+        let asked = if r.contains("://") {
+            self.shipper.ask_url(&dir, &r)
+        } else {
+            self.shipper.ask_repo(call, &dir, task.repos.first().and_then(|r| r.worktree.remote.as_deref()), &r).await
+        };
+        let pr = asked
+            .view(self.shipper.now())
             .await
-            .map_err(|e| Refusal::Invalid(format!("gh could not read that PR: {e}").chars().take(300).collect()))?;
-        let repo =
-            Some(repo_of_url(&pr.url)).filter(|s| !s.is_empty()).or_else(|| task.repos.first().map(|r| r.name.clone())).unwrap_or_default();
+            .map_err(|e| Refusal::Invalid(format!("{} could not read that PR: {e}", asked.who()).chars().take(300).collect()))?;
+        let repo = Some(asked.repo_of(&pr.url))
+            .filter(|s| !s.is_empty())
+            .or_else(|| task.repos.first().map(|r| r.name.clone()))
+            .unwrap_or_default();
         let live = self.live_branches(call, &task).await;
         let own = decide::attach(&mut task, pr.clone(), repo, &live)?;
         task.pushed_at = self.shipper.now(); // followed closely for a while
@@ -231,14 +235,14 @@ impl Ship {
         let mut jobs = Vec::new();
         for r in task.repos.iter().filter(|r| r.pr.is_some()) {
             let pr = r.pr.clone().unwrap_or_default();
-            jobs.push((r.name.clone(), Shipper::dir_of(&r.worktree).await, pr.number.to_string(), pr));
+            jobs.push((r.name.clone(), self.shipper.ask(&Shipper::dir_of(&r.worktree).await, &pr), pr));
         }
-        jobs.extend(task.prs.iter().map(|x| (x.repo.clone(), gh_dir.clone(), x.pr.url.clone(), x.pr.clone())));
+        jobs.extend(task.prs.iter().map(|x| (x.repo.clone(), self.shipper.ask_url(&gh_dir, &x.pr.url), x.pr.clone())));
         let now = self.shipper.now();
-        let got = join_all(jobs.iter().map(|(_, dir, r, _)| self.shipper.gh.pr_detail(dir, r, now))).await;
+        let got = join_all(jobs.iter().map(|(_, asked, _)| asked.detail(now))).await;
         let mut changed = false;
         let mut out = Vec::new();
-        for ((repo, _, _, prev), got) in jobs.into_iter().zip(got) {
+        for ((repo, _, prev), got) in jobs.into_iter().zip(got) {
             match got {
                 Ok(d) => {
                     changed |= PrSummary { checked_at: 0, ..d.pr.clone() } != PrSummary { checked_at: 0, ..prev.clone() };
@@ -288,17 +292,17 @@ impl Ship {
         Ok(v)
     }
 
-    /// A failing Actions job's log tail; "" for any other link (the agent looks at it).
+    /// A failing check's log tail; "" for a link that has none to read (the agent looks at it).
     pub async fn check_log(&self, session: &str, url: &str) -> Result<String> {
         let task = self.task(session)?;
-        let Some((owner, repo, job)) = check_log_job(url) else {
-            return Ok(String::new());
-        };
-        let out = self.shipper.gh.job_log(&Self::gh_dir(&task).await, &owner, &repo, &job).await;
-        Ok(log_tail(&out, LOG_LINES))
+        let dir = Self::gh_dir(&task).await;
+        // the check is on the host of the PR it's a check of
+        let on = task.repos.iter().filter_map(|r| r.pr.as_ref()).chain(task.prs.iter().map(|x| &x.pr)).find(|p| same_site(&p.url, url));
+        let asked = self.shipper.ask_url(&dir, on.map_or("", |p| p.url.as_str()));
+        Ok(log_tail(&asked.log(url).await, LOG_LINES))
     }
 
-    /// One of the task's PRs' diff (`gh pr diff <url>`): only a PR the task has.
+    /// One of the task's PRs' diff (as its host has it): only a PR the task has.
     pub async fn pr_diff(&self, session: &str, url: &str) -> Result<String> {
         let task = self.task(session)?;
         let known =
@@ -306,8 +310,7 @@ impl Ship {
         if !known {
             return Err(ShipError::NotFound(format!("{url} isn't one of this task's pull requests")));
         }
-        let args = [String::from("pr"), "diff".into(), url.into()];
-        self.shipper.gh.run(&Self::gh_dir(&task).await, &args, Some(std::time::Duration::from_secs(60))).await
+        self.shipper.ask_url(&Self::gh_dir(&task).await, url).diff().await
     }
 }
 
