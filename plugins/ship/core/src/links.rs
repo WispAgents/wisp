@@ -13,6 +13,14 @@ pub fn pr_links(text: &str) -> Vec<String> {
     links(text, parse)
 }
 
+/// The web links in `text`, tail and all, without the punctuation or bracket after them.
+pub fn urls(text: &str) -> impl Iterator<Item = &str> {
+    text.match_indices("http").map(|(at, _)| &text[at..]).filter(|u| u.starts_with("https://") || u.starts_with("http://")).map(|u| {
+        let end = u.find(|c: char| c.is_whitespace() || "<>()[]\"'`*|".contains(c)).unwrap_or(u.len());
+        u[..end].trim_end_matches(['.', ',', ';', ':', '!', '?'])
+    })
+}
+
 /// The GitHub Actions run links in `text`, as `https://github.com/<owner>/<repo>/actions/runs/<id>`, each once, at
 /// most [`MAX_PER_MESSAGE`]. A tail (`/job/<j>`, `/attempts/<n>`, `?pr=`, `#step:4:12`) is the same run; a workflow's
 /// page (`/actions/workflows/…`) is no run.
@@ -95,6 +103,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_web_link_ends_where_the_sentence_goes_on() {
+        let t = "see (https://git.acme.com/a/b/pulls/1), http://git.lan:8080/a/b/pulls/2. Not httpd://x";
+        assert_eq!(urls(t).collect::<Vec<_>>(), ["https://git.acme.com/a/b/pulls/1", "http://git.lan:8080/a/b/pulls/2"]);
+    }
+
+    #[test]
     fn a_pasted_pr_link_is_found_once_in_canonical_form() {
         let t = "look at https://github.com/WispAgents/wisp/pull/1056/files and https://github.com/WispAgents/wisp/pull/1056#discussion_r1";
         assert_eq!(pr_links(t), vec!["https://github.com/WispAgents/wisp/pull/1056"]);
@@ -104,6 +118,17 @@ mod tests {
     fn links_in_markdown_brackets_and_without_a_scheme_count() {
         let t = "[fix](https://github.com/a/b/pull/2), <http://www.github.com/a/c/pull/3>, github.com/a/d/pull/4.";
         assert_eq!(pr_links(t), vec!["https://github.com/a/b/pull/2", "https://github.com/a/c/pull/3", "https://github.com/a/d/pull/4"]);
+    }
+
+    #[test]
+    fn urls_are_cut_where_the_writing_goes_on() {
+        let t =
+            "see [it](https://gitlab.com/a/b/-/merge_requests/2), <https://x.dev/a>. Or https://gitlab.com/c/d/-/merge_requests/3#note_1.";
+        let got: Vec<&str> = urls(t).collect();
+        assert_eq!(
+            got,
+            ["https://gitlab.com/a/b/-/merge_requests/2", "https://x.dev/a", "https://gitlab.com/c/d/-/merge_requests/3#note_1"]
+        );
     }
 
     #[test]

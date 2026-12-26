@@ -143,6 +143,8 @@ const KNOWN: &[Known] = &[
     k("ship.steward", Part::Pulls, "Fix what fails", "On each pull request a task opens, until it's green"),
     k("ship.fixConflicts", Part::Pulls, "Fix conflicts by itself", ""),
     k("ship.attachPasted", Part::Pulls, "Follow ones you link", "A link in a message shows its checks on the task"),
+    k("gitlab.enabled", Part::Pulls, "GitLab", "Merge requests, their pipelines and merging, signed in as glab or with a token in Secrets"),
+    k("gitlab.hosts", Part::Pulls, "Your own GitLab", "Its address, when it doesn't start with gitlab."),
     k("git.cloneDir", Part::Pulls, "Clone into", "The folder a new clone lands in"),
     k(
         "call.on",
@@ -206,6 +208,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Afterwards", &["runtime.retentionDays", "threads.compactAudit"]),
     ("Before you merge", &["review.harness", "risk.harness"]),
     ("Once one is open", &["ship.steward", "ship.fixConflicts", "ship.attachPasted"]),
+    ("Beside GitHub", &["gitlab.enabled", "gitlab.hosts"]),
     ("Projects from GitHub", &["git.cloneDir"]),
     ("New tasks", &["worktrees.worktree", "worktrees.makeAhead", "worktrees.projectAsk"]),
     ("Cleaning up", &["worktrees.onDone", "worktrees.cleanup", "worktrees.max", "caches.enabled"]),
@@ -228,6 +231,7 @@ pub fn needs(key: &str) -> Option<(&'static str, &'static str)> {
         "runtime.followUpJoins" => Some(("runtime.followUp", "interrupt")),
         "sandbox.defaultDestination" => Some(("sandbox.byoc", "true")),
         "channels.project" => Some(("channels.acceptChannels", "true")),
+        "gitlab.hosts" => Some(("gitlab.enabled", "true")),
         _ => None,
     }
 }

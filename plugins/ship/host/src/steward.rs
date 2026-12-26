@@ -10,9 +10,7 @@ use wisp_review_api::{ReviewView, Severity, Status};
 use wisp_ship_api::{PrSummary, ShipTask, Shipping, Steward};
 use wisp_ship_core::decide::Refusal;
 use wisp_ship_core::follow::fix_ended;
-use wisp_ship_core::pull_coords;
 use wisp_ship_core::steward::{self as core, Failing, Gate, HighFinding, OpenThread, Plan, ReviewRead, Seen};
-use wisp_ship_core::text::check_log_job;
 
 use crate::error::Result;
 use crate::follow::TurnEnd;
@@ -177,9 +175,8 @@ impl Ship {
         if known || !pr.is_open() || pr.draft {
             return Ok(false);
         }
-        let Some((o, r, n)) = pull_coords(&pr.url) else { return Ok(false) };
         let dir = Self::gh_dir(&self.task(session)?).await;
-        if !self.shipper.gh.is_mine(&dir, &o, &r, n).await {
+        if !self.shipper.ask_url(&dir, &pr.url).is_mine().await {
             return Ok(false);
         }
         self.set_steward_on(session, &pr.url, mode)?;
@@ -261,33 +258,26 @@ impl Ship {
     }
 
     async fn failing(&self, dir: &str, pr: &PrSummary) -> Vec<Failing> {
-        let list = match self.shipper.gh.checks(dir, &pr.number.to_string()).await {
+        let list = match self.shipper.ask(dir, pr).checks().await {
             Ok(l) => l,
             Err(e) => {
                 tracing::warn!(error = %e, "ship: the Steward couldn't read the PR's checks");
                 return Vec::new();
             }
         };
-        let coords = pull_coords(&pr.url);
+        let asked = self.shipper.ask_url(dir, &pr.url);
         let mut out = Vec::new();
         for c in list.into_iter().filter(|c| c.state == "fail").take(MAX_FAILING) {
-            let log = match check_log_job(&c.url) {
-                Some((o, r, job)) => core::log_tail(&self.shipper.gh.job_log(dir, &o, &r, &job).await),
-                None => String::new(),
-            };
-            let on_base = match &coords {
-                Some((o, r, _)) => self.shipper.gh.fails_on_base(dir, o, r, &pr.base, &c.name).await,
-                None => false,
-            };
+            let log = core::log_tail(&asked.log(&c.url).await);
+            let on_base = asked.fails_on_base(&pr.base, &c.name).await;
             out.push(Failing { name: c.name, url: c.url, log, on_base });
         }
         out
     }
 
     async fn open_threads(&self, dir: &str, pr: &PrSummary) -> Vec<OpenThread> {
-        let Some((o, r, n)) = pull_coords(&pr.url) else { return Vec::new() };
-        match self.shipper.gh.review_threads(dir, &o, &r, n).await {
-            Ok(j) => core::threads_from(&j),
+        match self.shipper.ask_url(dir, &pr.url).threads().await {
+            Ok(t) => t,
             Err(e) => {
                 tracing::warn!(error = %e, "ship: the Steward couldn't read the PR's review threads");
                 Vec::new()

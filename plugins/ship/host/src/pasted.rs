@@ -11,7 +11,6 @@ use wisp_runtime_api::commands as rt;
 use wisp_runtime_api::events::TurnStarted;
 use wisp_runtime_api::model::Session;
 use wisp_ship_api as api;
-use wisp_ship_core::links::pr_links;
 
 use crate::ship::Ship;
 use crate::track;
@@ -63,7 +62,7 @@ pub(crate) async fn turn_started(ctx: &Ctx, ship: &Arc<Ship>, e: &TurnStarted) {
     if by_wisp(turn.by.as_deref()) {
         return;
     }
-    let prs = !new_links(ship.tasks.get(id).as_ref(), pr_links(&turn.prompt)).is_empty();
+    let prs = !new_links(ship.tasks.get(id).as_ref(), ship.shipper.forges().links(&turn.prompt)).is_empty();
     // a run link too (ADR-0176): attached without waking, since whoever pasted it is there
     let runs = !crate::run_wire::runs_in(&turn.prompt).is_empty();
     if !prs && !runs {
@@ -84,7 +83,7 @@ pub(crate) async fn turn_started(ctx: &Ctx, ship: &Arc<Ship>, e: &TurnStarted) {
 /// Attaches each new PR `text` links to a followed task, one gh read each; how many attached.
 pub async fn attach_links(ship: &Ship, call: &Call, id: &str, text: &str) -> u32 {
     let mut attached = 0;
-    for url in new_links(ship.tasks.get(id).as_ref(), pr_links(text)) {
+    for url in new_links(ship.tasks.get(id).as_ref(), ship.shipper.forges().links(text)) {
         if ship.attach(call, id, &url, false).await.is_ok() {
             attached += 1;
         }

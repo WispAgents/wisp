@@ -6,7 +6,7 @@ use serde_json::Value;
 use wisp_ship_api::{CheckItem, Note, PrDetail, PrFile, PrMore, Reviewer, Thread, ThreadNote};
 
 use crate::pr::{Class, classify, is_bot, login, pr_summary, stringish, text, text_or, uint};
-use crate::time::parse_ms;
+use wisp_ship_api::time::parse_ms;
 
 const MAX_FILES: usize = 300;
 

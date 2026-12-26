@@ -1561,6 +1561,14 @@
           "description": "Hide .env values: what a task shows of a .env file (its output, edits, blocks, Changes) leaves wisp as dots until you reveal one",
           "type": "boolean"
         },
+        "gitlab.enabled": {
+          "description": "GitLab: Ship it opens merge requests for repos on GitLab, follows their pipelines and threads, and merges them. Sign in with `glab auth login`, or save an access token (scope `api`) as GITLAB_TOKEN in Secrets",
+          "type": "boolean"
+        },
+        "gitlab.hosts": {
+          "description": "Your own GitLab servers, when their name doesn't start with gitlab. (`git.acme.com`, `https://acme.com/gitlab`; `ssh.acme.com=https://git.acme.com` when git uses another name), separated by commas",
+          "type": "string"
+        },
         "grid-client.phoneApp": {
           "description": "Suggest the wisp phone apps on Home (iPhone and Android early access) until you've asked",
           "type": "boolean"

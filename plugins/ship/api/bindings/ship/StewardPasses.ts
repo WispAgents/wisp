@@ -3,4 +3,8 @@
 /**
  * How many passes the Steward sent, per cause.
  */
-export type StewardPasses = { checks: number, threads: number, review: number, };
+export type StewardPasses = { checks: number, threads: number, review: number, 
+/**
+ * merges of the base, on a PR that isn't the task's own branch's (`conflictFix` counts those). Additive (2026-12-23).
+ */
+conflicts?: number, };

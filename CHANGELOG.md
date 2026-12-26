@@ -10,6 +10,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Swipes in the phone app.** Drag right anywhere on a page for your tasks, and left on a task for its changes, shell or notes; drag
   back to close them. Pull a task to the right to settle it, or further to pin it; in Settled and For later the same pull brings it back.
   Menus go down with your finger. All of it follows the finger, and the buttons and menus are where they were.
+- **Ship it works with GitLab**, gitlab.com and your own. It opens the merge request, and the task shows its pipeline's jobs,
+  approvals, threads and conflicts; *Fix what fails* sends a failing job's log back to the agent, and Merge squashes what you
+  reviewed. A merge request's link in a message, `wisp_pr` and `wisp ship` work too. Off by default: switch it on in
+  Settings → Pull requests, and sign in with `glab auth login` or an access token saved as `GITLAB_TOKEN` in Secrets. A plugin
+  of yours can add another host the same way (ADR-0265).
 - **Edit from here: go back to a message you sent, in the same task.** Pick it on one of your messages: the conversation goes
   back to just before it, its words and files return to the prompt box, and you carry on. The agent forgets what came after:
   Claude Code and Codex go on from a copy of their conversation cut there, the others start afresh and are told what stayed.

@@ -35,7 +35,7 @@ fn pr_ref(v: &Value) -> String {
 
 /// `#12` or `12`: a number in the task's own repo (all a capped task may name; a URL could be any repo of theirs).
 fn is_number(r: &str) -> bool {
-    let d = r.strip_prefix('#').unwrap_or(r);
+    let d = r.strip_prefix(['#', '!']).unwrap_or(r);
     !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())
 }
 
