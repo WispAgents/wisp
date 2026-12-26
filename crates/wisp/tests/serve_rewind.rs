@@ -20,7 +20,7 @@ async fn a_goal_pauses_and_the_agents_follow_ups_go_when_the_conversation_goes_b
         .await;
     let id = made["id"].as_str().unwrap().to_owned();
     api.until(&id, "the first turn ends", |t| t.last().is_some_and(ended)).await;
-    api.cmd("runtime.followUp", json!({ "id": id, "prompt": "now sub" })).await;
+    api.cmd("runtime.followUp", json!({ "id": id, "text": "now sub" })).await;
     let turns = api.until(&id, "the second turn ends", |t| t.len() == 2 && t.iter().all(ended)).await;
     api.cmd("later.add", json!({ "sessionId": id, "text": "mine", "in": 30 })).await;
     api.cmd("later.agent.schedule", json!({ "session": id, "minutes": 10, "message": "the agent's" })).await;
@@ -40,4 +40,6 @@ async fn a_goal_pauses_and_the_agents_follow_ups_go_when_the_conversation_goes_b
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert_eq!(api.turns(&id).await.len(), 1);
+    let rows = api.cmd("runtime.list", json!({})).await;
+    assert_eq!((&rows[0]["turnCount"], &rows[0]["rewound"]), (&json!(1), &json!(1)), "a device that has it open waits for that many: {rows}");
 }

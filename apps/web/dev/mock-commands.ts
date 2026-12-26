@@ -247,7 +247,7 @@ function copyTask(x: Args, ctx: CommandCtx, kind: 'rerun' | 'fork'): { ops: Enti
 }
 
 /** Edit from here (ADR-0253): a task's turns from one on, and what the last one took out, to bring back */
-const mockTaken = new Map<string, { id: string; v: unknown }[]>();
+const mockTaken = new Map<string, { id: string; v: Args }[]>();
 const turnsFrom = (ctx: CommandCtx, id: string, turn: string): { id: string; v: Args }[] => {
   const all = ctx
     .rows(own(id))
@@ -1457,7 +1457,7 @@ export const COMMANDS: Record<string, CommandFn> = {
     const v = gone[0]?.v ?? {};
     const attachments = obj(v['body'])['attachments'] ?? [];
     return {
-      ops: [...gone.map((r): EntityOp => ({ topic: own(id), e: 'turn', id: r.id, op: 'del' })), ...sessionPatch(ctx, id, [{ op: 'add', path: '/summary/rewound', value: gone.length }])],
+      ops: [...gone.map((r): EntityOp => ({ topic: own(id), e: 'turn', id: r.id, op: 'del' })), ...sessionPatch(ctx, id, [{ op: 'add', path: '/summary/rewound', value: gone.length }, { op: 'replace', path: '/summary/turnCount', value: Number(v['idx']) }])],
       result: { text: v['prompt'], attachments, messages: gone.length, how: 'native', files: x['files'] === true },
     };
   },
@@ -1466,7 +1466,7 @@ export const COMMANDS: Record<string, CommandFn> = {
     const back = mockTaken.get(id) ?? refuse('conflict', 'There’s nothing to bring back.');
     mockTaken.delete(id);
     return {
-      ops: [...back.map((r): EntityOp => ({ topic: own(id), e: 'turn', id: r.id, op: 'upsert', v: r.v as never })), ...sessionPatch(ctx, id, [{ op: 'remove', path: '/summary/rewound' }])],
+      ops: [...back.map((r): EntityOp => ({ topic: own(id), e: 'turn', id: r.id, op: 'upsert', v: r.v as never })), ...sessionPatch(ctx, id, [{ op: 'remove', path: '/summary/rewound' }, { op: 'replace', path: '/summary/turnCount', value: Number(back.at(-1)?.v['idx']) + 1 }])],
       result: { messages: back.length, kept: false },
     };
   },

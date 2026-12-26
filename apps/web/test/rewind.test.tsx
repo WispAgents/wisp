@@ -72,6 +72,7 @@ test('it_asks_first_and_the_files_stay_unless_picked', async () => {
   await until(() => part('task.takenOut') !== null && part('rewind.modal') === null);
   expect(sent.find((c) => c.id === 'runtime.rewind')?.args).toMatchObject({ files: false, stop: false });
   expect(turns().length).toBe(before - 1);
+  expect(part('split.placeholder'), 'what stayed is still drawn').toBeNull();
   await until(() => box() === last?.prompt);
   part('task.takenOut.back')?.click();
   await until(() => turns().length === before && part('task.takenOut') === null);
