@@ -79,7 +79,6 @@ impl App {
 
     pub fn ask_part(&mut self, p: Part) {
         match p {
-            Part::Look => {}
             Part::General => {
                 self.follow("plugin:wisp.update:state", "update");
                 self.read("update", "update.view", json!({}));
@@ -114,7 +113,7 @@ impl App {
                 self.read("setup-kinds", "resources.kinds", json!({}));
                 self.read("setup", "resources.export", json!({}));
             }
-            Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls | Part::Keys => {}
+            Part::Look | Part::Answers | Part::Notifications | Part::Tasks | Part::Pulls | Part::Keys => {}
         }
     }
 
