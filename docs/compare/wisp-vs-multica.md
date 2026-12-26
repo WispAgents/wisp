@@ -6,7 +6,7 @@ lede: Multica puts agents on a shared issue board next to your team. Wisp Agents
 rival: Multica
 ---
 
-We make Wisp Agents. Facts about Multica come from [its README](https://github.com/multica-ai/multica), docs and [pricing page](https://multica.ai/pricing), checked on 24 December 2026.
+We make Wisp Agents. Facts about Multica come from [its README](https://github.com/multica-ai/multica), docs and [pricing page](https://multica.ai/pricing), checked on 26 December 2026.
 
 ## Side by side
 

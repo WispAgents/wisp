@@ -6,7 +6,7 @@ lede: cmux is a Mac terminal that shows you which agent needs attention. Wisp Ag
 rival: cmux
 ---
 
-We make Wisp Agents. Facts about cmux come from [its README](https://github.com/manaflow-ai/cmux) and [pricing page](https://cmux.com/pricing), checked on 24 December 2026.
+We make Wisp Agents. Facts about cmux come from [its README](https://github.com/manaflow-ai/cmux) and [pricing page](https://cmux.com/pricing), checked on 26 December 2026.
 
 ## Side by side
 
@@ -18,7 +18,7 @@ We make Wisp Agents. Facts about cmux come from [its README](https://github.com/
 | Worktrees and pull requests | Built in, for each task | Up to you, with its CLI and custom commands |
 | When an agent needs you | A question card, a notification, or your phone | A blue ring on the pane and a lit tab |
 | Cloud | [Wisp Agents Cloud](/cloud.html), free during the preview, or your own Grid | Cloud VMs on paid plans, from $15 a month |
-| Phone | iPhone on TestFlight, Android through Play testing | iOS app from the Pro plan, $50 a month |
+| Phone | iPhone on TestFlight, Android through Play testing | iOS app in beta on TestFlight, from the Pro plan, $50 a month |
 | Licence | MIT | GPL-3.0, with server parts under BUSL |
 
 ## Where cmux is better

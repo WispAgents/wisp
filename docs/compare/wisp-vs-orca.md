@@ -6,7 +6,7 @@ lede: Pick Orca if you want one window with terminals, a browser and an editor a
 rival: Orca
 ---
 
-We make Wisp Agents. Facts about Orca come from [its README](https://github.com/stablyai/orca) and docs, checked on 24 December 2026.
+We make Wisp Agents. Facts about Orca come from [its README](https://github.com/stablyai/orca) and docs, checked on 26 December 2026.
 
 ## Side by side
 
@@ -24,20 +24,20 @@ We make Wisp Agents. Facts about Orca come from [its README](https://github.com/
 ## Where Orca is better
 
 - **Working by hand next to agents.** Terminals, an editor, diffs and a browser sit in split panes.
-- **UI work.** [Design Mode](https://orca.dev/docs/browser/design-mode) copies a clicked element's HTML, styles and selector for your agent. It can also run an iOS Simulator or Android emulator beside the agent. Wisp Agents has a Chrome extension for picking an element, but no emulator.
+- **UI work.** [Design Mode](https://orca.dev/docs/browser/design-mode) sends an element you click to your agent, and an iOS Simulator or Android emulator can run beside it. Wisp Agents has both too, but simulators and emulators are off until you turn on **Phones and simulators** in Settings.
 - **Phone apps you can just install.** Ours still go through TestFlight and Play testing.
 - **Reach.** Orca supports more agents by name and has a far larger community.
 
 ## Where Wisp Agents is better
 
 - **Your setup goes through review.** Agents, crew, rules, triggers and workflows live in `.wisp/`. `wisp plan` shows what would change, so a teammate can review it in a pull request.
-- **You can ask why a line exists.** `wisp blame file:line` names the task that wrote it and what it was asked. `wisp resume` picks that task up on today's code.
+- **You can ask why a line exists.** `wisp blame file:line` names the task that wrote it and what it was asked. Orca [marks which lines an AI wrote](https://orca.dev/docs/review/attribution), and keeps that on your computer, not in git.
 - **Goals with judges.** Set a goal and other agents check whether it's met. See [goals and judges](/docs/guides/run/goals/).
 - **A hosted option.** [Wisp Agents Cloud](/cloud.html) runs your agents on a server with nothing to install. It's free during the preview.
 
 ## Which one to pick
 
-**Pick Orca if** you like being in the room while agents work, do a lot of UI work, or use an agent we don't support.
+**Pick Orca if** you like being in the room while agents work, want everything in split panes, or use an agent we don't support.
 
 **Pick Wisp Agents if** you hand work off and review it later, share an agent setup with a team, or need to know where code came from.
 
