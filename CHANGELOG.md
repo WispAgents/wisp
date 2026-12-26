@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.49] - 2026-12-26
+
 ### Added
 
 - **Call an agent.** Beside Dictate, *Call* opens a live voice call about the task you're on. The agent on it only talks, so
