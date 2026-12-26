@@ -9,6 +9,30 @@ use crate::http::encode_component;
 /// Opens the Android app (its intent filter in mobile/android/…/AndroidManifest.xml).
 pub const APP_URL: &str = "dev.trywisp.mobile://signed-in";
 
+/// The phone app that opened the page over itself (`&app=`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhoneApp {
+    Ios,
+    Android,
+}
+
+impl PhoneApp {
+    pub fn from(id: &str) -> Option<Self> {
+        match id {
+            "ios" => Some(Self::Ios),
+            "android" => Some(Self::Android),
+            _ => None,
+        }
+    }
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Ios => "ios",
+            Self::Android => "android",
+        }
+    }
+}
+
 /// The device asking to be let in.
 #[derive(Debug, Clone, Default)]
 pub struct DeviceAsk {
@@ -28,14 +52,14 @@ pub struct ActivatePage {
     pub code: String,
     /// the code matched a device that's waiting
     pub device: Option<DeviceAsk>,
-    /// from the Android app: Allow sends it back there
-    pub app: bool,
+    /// from a phone's app: Allow sends it back there
+    pub app: Option<PhoneApp>,
     pub csrf: String,
     pub error: String,
 }
 
 pub fn activate_page(cfg: &PageCfg, user: &PageUser, p: &ActivatePage) -> String {
-    let app = if p.app { r#"<input type="hidden" name="app" value="android">"# } else { "" };
+    let app = p.app.map_or_else(String::new, |a| format!(r#"<input type="hidden" name="app" value="{}">"#, a.id()));
     let csrf = esc(&p.csrf);
     let body = match &p.device {
         None => {
@@ -48,7 +72,7 @@ pub fn activate_page(cfg: &PageCfg, user: &PageUser, p: &ActivatePage) -> String
             )
         }
         Some(d) => {
-            let back = format!("/activate?code={}{}", d.user_code, if p.app { "&app=android" } else { "" });
+            let back = format!("/activate?code={}{}", d.user_code, p.app.map_or_else(String::new, |a| format!("&app={}", a.id())));
             let mins = (d.now_ms - d.asked_at).max(0) / 60_000;
             let ago = match mins {
                 0 => "just now".to_owned(),
@@ -246,7 +270,7 @@ mod tests {
             &u,
             &ActivatePage {
                 device: Some(DeviceAsk { name: "Pixel".into(), user_code: "ABCD-EFGH".into(), ..DeviceAsk::default() }),
-                app: true,
+                app: Some(PhoneApp::Android),
                 csrf: "t".into(),
                 ..ActivatePage::default()
             },
