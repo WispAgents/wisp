@@ -61,6 +61,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A command that finished no longer says it's running.** Activity's *Running* kept every command an agent ran until its whole
+  turn was over, and Resources never said how long one took. Each now goes when it ends; one sent to the background stays
+  until no background work is left. In the app, on phones and in the browser.
 - **Settle and For later are under a finished answer on a phone too.** They stood there by name on a computer only; on a phone
   they were two marks without a name in the top bar. In the phone apps and in a phone's browser. While a task works, they stay
   in the top bar.
