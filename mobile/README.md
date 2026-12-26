@@ -28,8 +28,6 @@ android/app/src/main/java/dev/trywisp/mobile/
   Notifications.java, Alerts.java, TunnelService.java   notes, and what keeps the app running while tasks work
 ios/App/App/         the same parts in Swift (Phone.swift, WispSshPlugin.swift, SshComputers.swift, Capture.swift, …)
 ios/WispTunnel/      SSH on Apple's swift-nio-ssh; `swift test` runs it against a throwaway sshd of this Mac's
-web/                 the phone app before this one (@wisp/mobile, ADR-0065). Nothing ships it any more: it stays until the
-                     native apps have been out for a release, then goes
 ```
 
 wisp starts on an SSH computer with the desktop's own script, `plugins/machines/core/bootstrap.sh`, which both builds copy
@@ -185,8 +183,8 @@ cd mobile/android && ./gradlew testDebugUnitTest
 `ssh-keygen -lf`, moves v1's key files into the vault once and checks the password is dropped once
 the phone's key is added. `TunnelTest`'s ADR-0065 cases (a pinned fingerprint, a changed host key,
 wisp stopped there, two computers at once) run against an sshd in the test's JVM (`FakeSshd`,
-Apache MINA sshd, test-only). `ComputersTest` replays `mobile/web/test/fixtures/android-bridge.json`, the
-recording `mobile/web`'s bridge-contract suite replays too. Three older `TunnelTest` cases need a
+Apache MINA sshd, test-only). `ComputersTest` replays the recording in
+`android/app/src/test/fixtures/android-bridge.json`. Three older `TunnelTest` cases need a
 real sshd and wisp, so they run only when asked:
 
 ```sh

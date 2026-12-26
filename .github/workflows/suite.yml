@@ -5,7 +5,7 @@ name: suite
 #   lint     structure rules, fmt, spike locks, cargo deny, the tools' own tests      Linux, once
 #   clippy   the Cargo workspace, -D warnings                                        Linux (elsewhere: in `rust`)
 #   rust     the workspace's tests (cargo nextest), doctests, sdk/python, spikes     every OS
-#   node     typecheck, every npm package's tests (one vitest run), the web budgets  every OS × every Node
+#   node     typecheck, every npm package's tests (one vitest run)                   every OS × every Node
 #   budgets  the server budgets on a release build                                  Linux, once
 # Rust doesn't vary by Node version, so it's built once per OS, never once per Node leg. No network beyond the
 # installs, no accounts: tests use fakes. `rust` and `node` each upload a verify-all*.json (monoflow's shape, the
@@ -304,22 +304,6 @@ jobs:
           done
           cp verify-all-1.json verify-all.json
           [ "$failed" = 0 ]
-
-      # ADR-0011, ADR-0105: the web bundle's budgets on the production build: each look's first screen (desktop and
-      # phone, measured in the runner's Chrome: tools/first-screen.ts) at its ratchet toward 120 / 30 KB br
-      # (tools/budgets.ts FIRST_SCREEN_BUDGETS), index.html's own files at 120 / 30. A miss fails the job; the numbers go
-      # to the job summary. Once per run: Linux, the first Node of the matrix (the bundle doesn't vary by OS or Node).
-      - name: web build
-        id: web-build
-        if: (success() || failure()) && steps.install.outcome == 'success' && runner.os == 'Linux' && matrix.node == fromJSON(inputs.node)[0]
-        run: npm run build --workspace @wisp/web
-      - name: bundle budgets
-        if: (success() || failure()) && steps.web-build.outcome == 'success'
-        run: npm run budgets
-
-      # The published bundle still builds (v1 ran prepublishOnly here), once tools/bundle.ts exists.
-      - if: hashFiles('tools/bundle.ts') != ''
-        run: npm run build
 
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

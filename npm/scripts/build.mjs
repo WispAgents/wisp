@@ -2,7 +2,7 @@
 // Assembles the npm packages for one target from a built wisp binary:
 //
 //   node npm/scripts/build.mjs --target linux-x64 --binary target/x86_64-unknown-linux-musl/release/wisp \
-//     [--web apps/web/dist] [--out npm/dist] [--version 2.0.0]
+//     [--web apps/native/web/dist] [--out npm/dist] [--version 2.0.0]
 //   node npm/scripts/build.mjs --list-targets
 //
 // Writes <out>/wisp-agents-<target>/ (the binary: wisp-agents@<version>-<target>, ADR-0094) and <out>/wisp-agents/ (the
@@ -52,7 +52,7 @@ function validate(opts) {
   }
   const web = opts.web ? path.resolve(opts.web) : null;
   if (web && !(fs.existsSync(web) && fs.statSync(web).isDirectory())) {
-    throw new UsageError(`The web dir ${web} does not exist. Build it first (apps/web/dist).`);
+    throw new UsageError(`The web dir ${web} does not exist. Build it first (apps/native/web/dist).`);
   }
   const version = opts.version ?? readJson(path.join(LAUNCHER_DIR, 'package.json')).version;
   if (!SEMVER.test(version)) throw new UsageError(`"${version}" is not a semver version.`);

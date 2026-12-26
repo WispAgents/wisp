@@ -4,23 +4,13 @@ Copy this into your notes and tick it off. A UI change isn't verified until it h
 
 ## Look at it
 
-- [ ] Rendered in real Chrome (not reasoned about from the CSS) at **1440px**, **1000px** and
+- [ ] Seen drawn (not reasoned about from the code) at **1440px**, **1000px** and
       **390px** wide.
 - [ ] In **light and dark**.
 - [ ] In split view **side by side and stacked** (under 900px: the list, the task's page, Back; and
   home, if you touched the launcher or Needs you).
-- [ ] In the **phone apps** if it's `apps/native` you changed: 390 and 320 px wide, under a finger
-      (`cd mobile/ios && ./rune.sh sim --debug`). In the page before it, while that ships (`node qa/platform.mjs`, `qa/layout.mjs --phone`,
-      `qa/feedback.mjs --phone`; `cd mobile/web && npm run dev` for a look).
+- [ ] On the **phones**: 390 and 320 px wide, under a finger (`cd mobile/ios && ./rune.sh sim --debug`).
 - [ ] A screenshot of the result goes in the reply / PR.
-- [ ] `node qa/ui-audit.mjs` (every view, five sizes, light and dark) and `QUICK=1 node qa/buttons.mjs`
-      pass: no axe violation, ≤ 5 font sizes, no cut short label, 44px in the app.
-
-Use the QA runners rather than your own wisp: they start an isolated wisp with fake agents
-(`node qa/web.mjs`, `qa/platform.mjs`, `qa/desktop.mjs`; see `qa/README.md`). For a one-off check,
-install `playwright-core` in `/tmp` (not the repo) and launch the system Chrome with
-`executablePath`. Look at the screenshots, not only the exit code: layout regressions at phone width
-or in dark mode don't throw.
 
 ## Behaviour
 

@@ -1,4 +1,4 @@
-//! wisp.accounts' commands, by the ids the UI binds (plugins/accounts/ui/src/commands.ts) and v1's
+//! wisp.accounts' commands, by the ids the app calls and v1's
 //! routes (server/routes/meta.js `/agents/:id/accounts`, `/login`, `/logout`, `/trust`). Bodies are
 //! v1's (camelCase) plus the ids the route took from its path.
 

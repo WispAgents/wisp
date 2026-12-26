@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * v2: every saved SSH computer at once, one {@link Tunnel} each, keyed by the computer's id. The
- * bundle (mobile/web) asks for one with connect({id}) each time its sync stream (re)opens: a ready
+ * app asks for one with connect({id}) each time its sync stream (re)opens: a ready
  * tunnel answers at once with its local port and token; one still connecting answers when it opens,
  * so a reconnect hands back the port it came back on. The tunnel's own retry loop stays as in v1.
  * A local port per computer: each tunnel binds wisp's own port when it is free on the phone, else any

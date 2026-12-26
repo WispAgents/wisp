@@ -33,7 +33,7 @@ public protocol HostKeys {
 }
 
 public struct HostTrust: HostKeys {
-    // The page reads these two exactly (mobile/web/src/bridge.ts hostKeyRefused).
+    // The app reads these two exactly (apps/native/src/tunnel.rs).
     public static let changed = "This computer’s key changed: it is now "
     public static let notPinned = "This computer’s key isn’t the one its QR code showed: it is now "
 

@@ -17,7 +17,7 @@ import org.json.JSONObject;
  * A grid computer's device token never stays in this list (ADR-0065 §2): {@link #save} moves it
  * into the {@link Vault} (`token/<id>`), {@link #list} never answers it, and only connect's answer
  * (Reached) hands it to the page. A password is never kept. v1 kept the list in the computers
- * screen's localStorage; the bundle copies it in once (mobile/web migrate.ts) and deletes it there.
+ * screen's localStorage; an app before this one copied it in once.
  * Backups are off for the app, as for the keys. Plain Java over a {@link SealedVault.Shelf}.
  */
 final class Computers {

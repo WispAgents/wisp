@@ -3,7 +3,7 @@ import Security
 import UIKit
 import WispTunnel
 
-/// The iPhone app's native side of the bundle's bridge (mobile/web/src/bridge.ts), as
+/// What the iPhone does for the app (apps/native) that only iOS can, as
 /// mobile/android/.../WispSshPlugin.java is Android's (ADR-0173). The first iPhone app reaches wisp
 /// Cloud computers (grid): they are kept here, `{id, kind, name, url, grid, computer, account, peer?,
 /// push?}`, and a grid computer's device token goes to the Keychain (`token/<id>`), never into the list

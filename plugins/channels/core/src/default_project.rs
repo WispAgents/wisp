@@ -7,7 +7,7 @@ use wisp_channels_api::{ProjectView, SessionView};
 /// The setting a channel's default project is picked with ('' or unset: the last used).
 pub const SETTING: &str = "channels.project";
 
-/// A project's folder as one string, as the list reads it (`@wisp/shell` `projectList`): `wisp add .` kept
+/// A project's folder as one string, as the list reads it: `wisp add .` kept
 /// "/repo/." and a trailing "/", which then held none of its tasks.
 fn root(path: &str) -> &str {
     let mut r = path;

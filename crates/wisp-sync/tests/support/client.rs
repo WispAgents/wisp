@@ -1,4 +1,4 @@
-//! A Rust model of @wisp/sync's `SyncClient` (packages/sync/src/client.ts), rule for rule, so the
+//! A Rust model of `SyncClient`, rule for rule, so the
 //! property test checks the server against the client semantics that ship. It keeps the cursor for
 //! (peer, epoch), refcounts subscriptions, resends pending mutations after welcome with the same mid.
 

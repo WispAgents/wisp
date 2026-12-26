@@ -37,7 +37,7 @@ pub const PERM_KEYS: &str = "accounts:keys";
 pub const PERM_DISK: &str = "accounts:disk";
 
 /// Account rows, sign-ins and the watch: clients refetch the harness list on a change (the topic
-/// the UI subscribes to, plugins/accounts/ui/src/types.ts).
+/// the UI subscribes to).
 pub const TOPIC: &str = "plugin:wisp.accounts:harnesses";
 
 /// The `held.kind` of a turn the harness watch holds (`held.by` is [`PLUGIN_ID`]).

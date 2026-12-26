@@ -18,7 +18,7 @@ on:
       - 'plugins/mcp/core/defs/**'
       - 'plugins/plugins/core/data/**'
       - 'plugins/runtime/core/tests/goldens/system-prompt.txt'
-      - 'packages/shell/src/remote/kit.json'
+      - 'plugins/plugins/core/data/kit.json'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 

@@ -425,7 +425,7 @@ mod tests {
 
     #[test]
     fn the_theme_is_wisps_tokens() {
-        let j: serde_json::Value = serde_json::from_str(include_str!("../../../../packages/tokens/tokens/color.json")).unwrap();
+        let j: serde_json::Value = serde_json::from_str(include_str!("../tokens/color.json")).unwrap();
         for (t, m) in [(crate::tokens::DARK, "dark"), (crate::tokens::LIGHT, "light")] {
             let pairs = t.pairs();
             assert!(pairs.len() > 40, "every token is generated");

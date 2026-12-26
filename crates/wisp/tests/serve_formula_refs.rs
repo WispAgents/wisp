@@ -263,7 +263,7 @@ async fn a_declared_task_under_a_formula_runs_in_its_own_worktree_audit_g9() {
 
 /// Audit I4: New task with a task file picked (`agent: critic`; critic is codex, gpt-5, high in its formula) sent the
 /// bar's `"model":"opus"` beside the file's agent, and codex ran `-m opus`. New task now sends what the file says
-/// (packages/shell `barArgs`, `a_picked_task_files_agent_runs_its_own_model_never_the_bars_audit_I4`): this is that body,
+/// (audit I4): this is that body,
 /// as `resources.overlay` reads the file, and the harness runs the file's model and thinking.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_picked_task_file_runs_its_agents_model_not_the_bars_audit_i4() {

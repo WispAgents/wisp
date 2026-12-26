@@ -1,5 +1,5 @@
 //! What a phone's screen says it holds (its accessibility tree), and which of it a mark is about. Places come as
-//! fractions of the screen as it's seen; the notes keep them in points, like the tree (`plugins/design/ui/src/device.ts`).
+//! fractions of the screen as it's seen; the notes keep them in points, like the tree.
 
 use serde_json::{Value, json};
 use wisp_view::model::s;

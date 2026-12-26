@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 
 /**
- * The page's sealed store (`@wisp/shell/platform` SecureStore: secureGet/secureSet/secureRemove):
+ * The app's sealed store (secureGet/secureSet/secureRemove):
  * wisp Cloud's device tokens and whatever else the page must never keep in web storage. Each value
  * is sealed in the app's {@link SealedVault} under `secure/<key>`, apart from {@link Keys}' `key/` and
  * {@link Computers}' `token/`, so the page can't read or overwrite those.

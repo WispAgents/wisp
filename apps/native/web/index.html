@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>wisp</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<style>
+  :root { --bg: #fff; --ink: #1a1a1a; --muted: #666; --soft: #f2f2f0; --accent: #177b50; --on: #fff }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111; --ink: #ededed; --muted: #a0a0a0; --soft: #1c1c1c; --accent: #5fc998; --on: #111 } }
+  * { box-sizing: border-box }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif }
+  main { width: 100%; max-width: 420px }
+  h1 { margin: 0 0 8px; font-size: 24px; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance }
+  p { margin: 0 0 20px; color: var(--muted) }
+  ul { margin: 0 0 24px; padding: 0; list-style: none }
+  li { padding: 12px 0; border-top: 1px solid var(--soft) }
+  li b { display: block; font-weight: 600 }
+  li span { color: var(--muted) }
+  code { padding: 2px 6px; border-radius: 6px; background: var(--soft); font: 13px ui-monospace, Menlo, Consolas, monospace }
+  a { color: var(--accent) }
+  button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on); font: inherit; font-weight: 600; cursor: pointer }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+</style>
+</head>
+<body>
+<main>
+  <h1>This browser can’t show wisp</h1>
+  <p>wisp is drawn on the graphics card, through WebGPU. This browser doesn’t have it, or can’t reach the card.</p>
+  <ul>
+    <li><b>Another browser</b><span>An up to date Chrome, Edge or Safari, with hardware acceleration on.</span></li>
+    <li><b>The app</b><span><a href="https://trywisp.dev/">Get wisp for Mac, Windows or Linux</a></span></li>
+    <li><b>A terminal</b><span>Run <code>wisp tui</code> on this computer.</span></li>
+  </ul>
+  <button type="button">Try again</button>
+</main>
+<script>
+  // app.html sent this browser here and left a cookie saying so: without it, wisp sends the app again
+  document.querySelector('button').onclick = async () => {
+    document.cookie = 'wisp_classic=;path=/;max-age=0;samesite=lax';
+    try { await caches.delete('wisp-v2'); } catch {}
+    location.replace('/');
+  };
+</script>
+</body>
+</html>

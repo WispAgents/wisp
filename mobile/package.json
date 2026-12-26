@@ -6,7 +6,6 @@
   "type": "module",
   "scripts": {
     "android": "android/rune.sh all && cd android && ./gradlew assembleDebug",
-    "ios": "ios/rune.sh all && open ios/App/App.xcodeproj",
-    "web": "cd web && vite build"
+    "ios": "ios/rune.sh all && open ios/App/App.xcodeproj"
   }
 }

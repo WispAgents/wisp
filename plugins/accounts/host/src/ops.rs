@@ -1,4 +1,4 @@
-//! wisp.accounts' commands (ids as plugins/accounts/ui/src/commands.ts binds them).
+//! wisp.accounts' commands.
 
 use std::sync::Arc;
 

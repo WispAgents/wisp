@@ -1,6 +1,6 @@
 //! `wisp_plugin_schema`: the complete reference for writing an untrusted plugin (ADR-0048), made from the real
 //! types so it never drifts: the manifest keys the kernel's checker knows (`wisp_kernel::manifest`), the kit an
-//! untrusted UI may describe (`packages/shell/src/remote/kit.json`, the shell renderer's own list), the commands wisp has (the
+//! untrusted UI may describe (`data/kit.json`), the commands wisp has (the
 //! catalogue, with the permission each needs) and worked examples that pass `check`.
 
 use std::collections::BTreeMap;

@@ -24,7 +24,7 @@ fn env(k: &str) -> Option<String> {
 }
 
 /// The built web app: `WISP_WEB_DIR`, else `web/` beside or above the binary, else (a dev build) the
-/// checkout's apps/web/dist.
+/// checkout's apps/native/web/dist (`npm run build`).
 pub fn web_dir() -> Option<PathBuf> {
     if let Some(d) = env("WISP_WEB_DIR") {
         return Some(PathBuf::from(d));
@@ -33,7 +33,7 @@ pub fn web_dir() -> Option<PathBuf> {
     let at = exe.parent()?;
     let mut tries = vec![at.join("web"), at.join("../web")];
     if cfg!(debug_assertions) {
-        tries.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/dist"));
+        tries.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/native/web/dist"));
     }
     tries.into_iter().find(|d| d.join("index.html").is_file())
 }

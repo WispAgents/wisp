@@ -4,7 +4,6 @@
 import { join, posix, sep, win32 } from 'node:path';
 
 export const DEFAULT_PORT = 4800;
-export const DEFAULT_VITE_PORT = 5180;
 /** An installed wisp (v1 and v2's default 4477, the grid/preview 4791): a dev run never listens there or talks to it. */
 export const RESERVED_PORTS: readonly number[] = [4477, 4791];
 /** Homes a dev run must never write to: the installed wisp's and the v2 preview's. */
@@ -12,13 +11,10 @@ export const RESERVED_HOMES: readonly string[] = ['.wisp', '.wisp-v2-preview'];
 export const DEV_HOME = '.wisp-dev';
 /** How many ports past the asked one a busy port falls back through. */
 export const PORT_TRIES = 50;
-/** The desktop dev build's bundle identifier: its own single-instance lock and data dir, never dev.wisp.app's. */
-export const DESKTOP_DEV_IDENTIFIER = 'dev.wisp.dev';
 
 export interface DevArgs {
   desktop: boolean;
   port: number;
-  vitePort: number;
   /** The wisp home for the dev server; undefined = ~/.wisp-dev. */
   home: string | undefined;
   /** Rebuild and restart the server when crates/ or plugins/x/host change. */
@@ -35,9 +31,9 @@ function portArg(name: string, v: string | undefined): number {
   return n;
 }
 
-/** `node tools/dev.ts [--desktop] [--port N] [--vite-port N] [--home DIR] [--no-watch]`; env WISP_DEV_PORT / WISP_DEV_HOME too. */
+/** `node tools/dev.ts [--desktop] [--port N] [--home DIR] [--no-watch]`; env WISP_DEV_PORT / WISP_DEV_HOME too. */
 export function parseArgs(argv: readonly string[], env: Readonly<Record<string, string | undefined>> = {}): DevArgs {
-  const out: DevArgs = { desktop: false, port: DEFAULT_PORT, vitePort: DEFAULT_VITE_PORT, home: undefined, watch: true, help: false };
+  const out: DevArgs = { desktop: false, port: DEFAULT_PORT, home: undefined, watch: true, help: false };
   if (env['WISP_DEV_PORT']) out.port = portArg('WISP_DEV_PORT', env['WISP_DEV_PORT']);
   if (env['WISP_DEV_HOME']) out.home = env['WISP_DEV_HOME'];
   for (let i = 0; i < argv.length; i++) {
@@ -47,7 +43,6 @@ export function parseArgs(argv: readonly string[], env: Readonly<Record<string, 
     switch (flag) {
       case '--desktop': out.desktop = true; break;
       case '--port': out.port = portArg('--port', value()); break;
-      case '--vite-port': out.vitePort = portArg('--vite-port', value()); break;
       case '--home': {
         const h = value();
         if (!h) throw new DevArgError('--home needs a folder');
@@ -62,16 +57,14 @@ export function parseArgs(argv: readonly string[], env: Readonly<Record<string, 
   return out;
 }
 
-export const USAGE = `npm run dev [-- options]          the wisp server from this checkout + Vite with HMR
-npm run dev:desktop [-- options]  the same, plus the Tauri window on Vite's URL
+export const USAGE = `npm run dev [-- options]          the wisp server from this checkout
+npm run dev:desktop [-- options]  the same, plus the app (apps/native) on it
 
   --port N        the dev server's port (default ${DEFAULT_PORT}, WISP_DEV_PORT; the next free one if busy)
-  --vite-port N   Vite's port (default ${DEFAULT_VITE_PORT}; the next free one if busy)
   --home DIR      the dev server's wisp home (default ~/${DEV_HOME}, WISP_DEV_HOME; never ~/.wisp)
   --no-watch      don't rebuild on Rust changes (press r + Enter to rebuild and restart)
 
-Without apps/web/dist it builds the web app once first, so pages that reach the server itself (the grid tunnel to
-this computer) get a UI; run \`npm run build\` to refresh that copy. Vite's page always hot reloads.
+A browser gets what \`npm run build\` left in apps/native/web/dist (\`npm run build -- --dev\`: quicker to make).
 
 Keys: r + Enter rebuilds and restarts the server, q + Enter (or Ctrl-C) stops everything.`;
 
@@ -114,46 +107,19 @@ export function serverEnv(base: Readonly<Env>, port: number, home: string): Env 
   return env;
 }
 
-/** The web build a debug `wisp serve` falls back to (crates/wisp/src/serve.rs `web_dir()`: CARGO_MANIFEST_DIR/../../apps/web/dist).
- * Pages that skip Vite need it: the grid tunnel forwards `/` to the server's port, not Vite's. */
+/** The web build a debug `wisp serve` falls back to (crates/wisp/src/serve.rs `web_dir()`). */
 export function webIndex(root: string): string {
-  return join(root, 'apps', 'web', 'dist', 'index.html');
+  return join(root, 'apps', 'native', 'web', 'dist', 'index.html');
 }
 
 export function apiUrl(port: number): string {
   return `http://127.0.0.1:${port}`;
 }
 
-export function viteUrl(port: number): string {
-  return `http://localhost:${port}`;
-}
-
-/** Vite's env: the real server instead of the mock peer (apps/web/vite.config.ts reads WISP_DEV_API). */
-export function viteEnv(base: Readonly<Env>, vitePort: number, apiPort: number): Env {
-  return { ...base, PORT: String(vitePort), WISP_MOCK: '0', WISP_DEV_API: apiUrl(apiPort) };
-}
-
-/** The Tauri dev build's config overlay (desktop/src-tauri/tauri.dev.conf.json), as TAURI_CONFIG takes it. */
-export interface DesktopOverlay {
-  identifier: string;
-  productName?: string;
-}
-
-/** The desktop shell's env: attach to the dev server's port (never 4477), load Vite's page, a dev identifier. */
-export function desktopEnv(base: Readonly<Env>, apiPort: number, vitePort: number, home: string, overlay: DesktopOverlay, targetDir: string, serverBin: string): Env {
-  if (overlay.identifier !== DESKTOP_DEV_IDENTIFIER) throw new DevArgError(`the desktop dev identifier must be ${DESKTOP_DEV_IDENTIFIER}, got ${overlay.identifier}`);
-  const env: Env = {
-    ...base,
-    WISP_PORT: String(apiPort),
-    WISP_HOME: home,
-    WISP_DEV_URL: viteUrl(vitePort),
-    // should it ever find the port empty (a restart just then), it starts this build's server, not a stale one
-    WISP_BIN: serverBin,
-    TAURI_CONFIG: JSON.stringify(overlay),
-    // Always its own target dir: the shell's binary is also called `wisp` (it would overwrite the server's), and the
-    // dev identifier is compiled in (tauri-build reads TAURI_CONFIG), so a shared one would rebuild both ways.
-    CARGO_TARGET_DIR: targetDir,
-  };
+/** The app's env: the dev server, never an installed wisp's. */
+export function appEnv(base: Readonly<Env>, port: number): Env {
+  const env: Env = { ...base, WISP_URL: apiUrl(port) };
+  for (const k of ['WISP_PORT', 'WISP_BIN', 'WISP_HOME']) delete env[k];
   return env;
 }
 

@@ -1,4 +1,4 @@
-//! `@wisp/sync`'s client rules (packages/sync/test/client.test.ts), one by one, on the Rust port.
+//! The sync client's rules, one by one.
 use serde_json::{Value, json};
 use wisp_protocol::ServerMessage;
 

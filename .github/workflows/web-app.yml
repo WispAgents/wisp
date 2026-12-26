@@ -1,7 +1,7 @@
 name: web-app
 
-# What a browser gets: today's page and the app (apps/native) built for the web beside it (ADR-0229,
-# tools/native-web.ts). A release calls this once and puts the same folder in the npm launcher and the desktop apps; a PR
+# What a browser gets: the app (apps/native) built for the web, and the page for a browser that can't run it (ADR-0229,
+# ADR-0253, tools/native-web.ts). A release calls this once and puts the same folder in the npm launcher and the desktop apps; a PR
 # that touches the app builds it and holds its download to apps/native/budgets.json.
 on:
   pull_request:
@@ -55,11 +55,10 @@ jobs:
           echo "$RUNNER_TEMP/binaryen/bin" >> "$GITHUB_PATH"
       - run: npm ci
       - run: npm run build
-      - run: node tools/native-web.ts
-      - run: node tools/native-size.ts web apps/web/dist/assets/native-*/app_bg.wasm.br
+      - run: node tools/native-size.ts web apps/native/web/dist/assets/native-*/app_bg.wasm.br
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wisp-web
-          path: apps/web/dist
+          path: apps/native/web/dist
           if-no-files-found: error
           include-hidden-files: true

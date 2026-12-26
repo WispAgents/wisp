@@ -3,6 +3,8 @@
 The native app (`apps/native`, ADR-0226 and ADR-0229) replaces the web page inside the desktop window, on the phone and in
 the browser. This is the check that nothing was lost on the way (2026-12-24).
 
+The older app is gone since (ADR-0253); this stays as the record of what it did.
+
 **How it was checked.** Every command, topic and setting the older UI names (474 of them, in `packages/shell`,
 `packages/client` and `plugins/*/ui`) was looked for in `apps/native` and `crates/wisp-view`. About 40 weren't there by
 that name. Each was read in the code: most are the same thing under another name (a held turn is `runtime.held`, not
@@ -42,5 +44,5 @@ you do, not by name.
 
 ## Not on every device
 
-A plugin's own page isn't on Android. Voice, the camera and notifications use what the device has. The older page is still
-what a browser without WebGPU gets.
+A plugin's own page isn't on Android. Voice, the camera and notifications use what the device has. A browser without WebGPU gets a
+short page that says what it needs (ADR-0253).

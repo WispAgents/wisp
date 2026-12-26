@@ -126,7 +126,7 @@ fn the_checklist_ticks_from_its_cookie_and_goes_once_done_or_dismissed() {
 
 #[test]
 fn every_wisp_link_lands_on_its_place() {
-    // the settings sheet as the wisp's URL reads it (packages/client/src/nav-url.ts): `?o=viewer:<id>:<json>`
+    // the settings sheet as the wisp's URL reads it (apps/native/src/route.rs): `?o=viewer:<id>:<json>`
     assert_eq!(
         wisp_settings("agents"),
         "/go?path=%2F%3Fo%3Dviewer%253Ashell-settings.sheet%253A%257B%2522pane%2522%253A%2522agents%2522%257D"

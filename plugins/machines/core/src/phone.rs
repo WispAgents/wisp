@@ -1,5 +1,5 @@
 //! *Add to your phone* (ADR-0065 §2, ADR-0161): the code the phone app's *Scan from your computer* reads,
-//! `wisp+ssh://you@host:port?fp=SHA256:…&name=Studio` (`mobile/web/src/pair.ts` parses it), and its QR. The
+//! `wisp+ssh://you@host:port?fp=SHA256:…&name=Studio` (`apps/native/src/pocket.rs` parses it), and its QR. The
 //! fingerprint is the host key the phone's SSH (sshj) is offered first, `ssh-ed25519`: the phone refuses any other
 //! key from the first connect on. Through Tailscale SSH the tailnet answers with tailscale's own key, not sshd's.
 use std::fmt::Write as _;
