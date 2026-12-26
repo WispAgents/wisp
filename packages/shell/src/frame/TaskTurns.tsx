@@ -14,6 +14,8 @@ import type { SessionRow } from '../rows.ts';
 
 // a side discussion's proposed changes (audit user-side-edits-for-approval): their own chunk, loaded with the first one
 const Proposals = lazy(() => import('./Proposals.tsx'));
+// where Edit from here took messages out (ADR-0253): its own chunk
+const TakenOut = lazy(() => import('./TakenOut.tsx').then((m) => ({ default: m.TakenOut })));
 // Find in task (mod+f, R4-3): its own chunk, loaded when it first opens
 const TaskFind = lazy(() => import('./TaskFind.tsx'));
 
@@ -115,6 +117,7 @@ export function TaskTurns(props: { readonly p: TaskPage; readonly s: () => Sessi
         tools={turns().length > LEDGER_TOOLS}
       />
       </TaskLinks>
+      <Show when={Number(row()?.summary['rewound'] ?? 0)}>{(n) => <TakenOut id={key} n={n()} />}</Show>
       {/* the /btw side questions asked on it (v1 btw.js), after its turns: answered on the side, the run carries on */}
       <BtwList
         items={btwOf(row()).map((b) => ({

@@ -137,6 +137,16 @@ export function shellUi(ctx: ShellContext): PluginUiDef {
         component: lazy(() => import('./frame/Fork.tsx')),
         title: () => ctx.t('shell.fork.title'),
       }),
+      // Edit from here… (ADR-0253): the conversation back to before a message, the files too if picked
+      defineView({
+        kind: 'shell.rewind',
+        slot: 'overlay',
+        overlay: 'dialog',
+        part: 'rewind.modal',
+        parse: (p) => ({ id: String((p as { id?: unknown } | null)?.id ?? ''), turn: String((p as { turn?: unknown } | null)?.turn ?? '') }),
+        component: lazy(() => import('./frame/Rewind.tsx')),
+        title: () => ctx.t('shell.rewind.title'),
+      }),
       // Send feedback (v1 feedback.js openFeedback): ⌘K, Home's foot, `/feedback` with no words
       defineView({
         kind: 'shell.feedback',

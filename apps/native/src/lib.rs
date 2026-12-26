@@ -77,6 +77,7 @@ pub mod reach;
 mod remake;
 mod remarks;
 pub mod review;
+mod rewind;
 pub mod route;
 pub mod saved;
 pub mod scene;

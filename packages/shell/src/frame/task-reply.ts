@@ -20,6 +20,7 @@ import { runPick, useDefaultWords, type Runner } from './runner.ts';
 import type { When } from './pickers.ts';
 import { teamFromSetting, type Delegate } from './team.ts';
 import { useReplySend } from './reply-send.ts';
+import { over, setWentBack, wentBack } from './rewind.ts';
 import { openedByStep } from './stepped.ts';
 import { mayTakeCaret } from './reply-focus.ts';
 import type { useShell } from '../context.tsx';
@@ -202,6 +203,22 @@ const draft = (v: string): void => {
   input?.focus();
   toEnd();
 };
+// Edit from here (ADR-0253): the message's words and files, over what was being written
+let filled: string | undefined;
+createEffect(() => {
+  const w = wentBack();
+  if (w?.key !== key) return;
+  untrack(() => {
+    if (!w.undone) {
+      att.have(w.attachments);
+      draft((filled = over(w.text, text())));
+    } else if (filled !== undefined && text() === filled) {
+      files().forEach(att.remove);
+      setText('');
+    }
+    setWentBack(undefined);
+  });
+});
 // TRY-22: Tab fills one of the newest answer's suggested follow-ups (not while it works: those were for an older one)
 const followUps = createMemo((): string[] => (busyNow() ? [] : suggestedFollowUps(lastTurn()?.presentation?.blocks)));
 const ghost = (): { rest: string; key: string; full: string } | undefined => {

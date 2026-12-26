@@ -208,6 +208,10 @@ pub enum Then {
     Answered,
     /// a /btw on this task: its entry (the question, the answer when it lands) goes in the transcript
     Btw(String),
+    /// `/rewind` on this task: what going back to before this turn would do, the message back in the box, undone
+    RewindLook(String, String),
+    Rewound(String),
+    RewindUndone,
     /// `e`'s Mark done or Reopen of this task: refused, its row goes back to what it was (the whole row: the mark
     /// took it out of For later too)
     StateSet(String, Value),
@@ -1639,7 +1643,7 @@ impl App {
         vec![Effect::Cmd { id: "sandbox.warm".into(), args: a, then: Then::Nothing }]
     }
 
-    /// `/btw …`, `/fork`, `/stop`, or `/<catalogue command> [json args]` (the open task's id by default).
+    /// `/btw …`, `/fork`, `/rewind`, `/stop`, or `/<catalogue command> [json args]` (the open task's id by default).
     fn slash(&mut self, rest: &str, task: Option<&str>) -> Option<Vec<Effect>> {
         let (word, args) = rest.split_once(char::is_whitespace).map_or((rest, ""), |(w, a)| (w, a.trim()));
         let id = task.unwrap_or_default();
@@ -1658,6 +1662,7 @@ impl App {
             }
             "sandbox" if task.is_none() => return Some(self.start_sandbox(args)),
             "fork" => Effect::Cmd { id: "runtime.fork".into(), args: json!({ "id": id }), then: Then::Forked(task.map(str::to_owned)) },
+            "rewind" => return Some(self.rewind(args, task)),
             "stop" => return Some(self.ask_stop()),
             "help" => {
                 self.overlay = Some(Overlay::Help);
@@ -1927,7 +1932,7 @@ impl App {
 
     fn picker(&mut self, f: For) -> Vec<Effect> {
         let items: Vec<Item> = if f == For::Slash {
-            ["btw", "fork", "stop", "sandbox", "help"]
+            ["btw", "fork", "rewind", "stop", "sandbox", "help"]
                 .iter()
                 .map(|c| Item { label: (*c).to_owned(), kind: "wisp".into(), pick: Pick::Insert(format!("/{c} ")) })
                 .chain(super::commands::items(&self.cat, true))
@@ -2096,6 +2101,11 @@ impl App {
                         .toast(format!("New sandboxes run on {}", if name == super::sandbox::GRID { "wisp Grid" } else { &name }), false),
                 }
                 Vec::new()
+            }
+            Pick::RewindTo { task, turn } => self.rewind_look(task, turn),
+            Pick::Rewind { task, turn, files, stop } => {
+                let args = json!({ "id": task, "turnId": turn, "files": files, "stop": stop });
+                vec![Effect::Cmd { id: "runtime.rewind".into(), args, then: Then::Rewound(task) }]
             }
             Pick::TaskOrder(op) => self.reorder_sel(op),
             // completed in the palette, never picked
@@ -2442,7 +2452,23 @@ impl App {
             (Then::Nothing | Then::Answered | Then::StateSet(..) | Then::RowSet(..) | Then::OrderSet(_), Ok(_))
             | (Then::Agents, Err(_)) => {}
             // an answer refused (the ask changed: the run loop put it in plain words) is said, never sent again
-            (Then::Nothing | Then::Catalogue | Then::Mentions(_) | Then::Answered | Then::Forked(_), Err(e)) => self.toast(e, true),
+            (
+                Then::Nothing
+                | Then::Catalogue
+                | Then::Mentions(_)
+                | Then::Answered
+                | Then::Forked(_)
+                | Then::RewindLook(..)
+                | Then::Rewound(_)
+                | Then::RewindUndone,
+                Err(e),
+            ) => self.toast(e, true),
+            (Then::RewindLook(task, turn), Ok(look)) => self.rewind_looked(&task, &turn, &look),
+            (Then::Rewound(task), Ok(v)) => self.rewound(&task, &v),
+            (Then::RewindUndone, Ok(v)) => {
+                let kept = v["kept"] == Value::Bool(true);
+                self.toast(if kept { "Back. The files changed since, so they stay" } else { "Back as it was" }, false);
+            }
             (Then::Forked(from), Ok(v)) => {
                 let id = s(&v, "id").to_owned();
                 if self.sel == from && !id.is_empty() {

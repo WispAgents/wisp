@@ -35,6 +35,7 @@ export const KEYS = {
   contextPeek: 'runtime.contextPeek', // bool, on by default (ADR-0215)
   nameTasks: 'runtime.nameTasks', // bool, on by default (ADR-0223)
   makeAhead: 'worktrees.makeAhead', // bool, off by default (ADR-0198)
+  rewind: 'runtime.rewind', // bool, off by default (ADR-0253)
   taskMessages: 'runtime.taskMessages', // bool, off by default (ADR-0184)
   apps: 'runtime.apps', // on unless 'off'
   transcript: 'settings.transcript', // Chat mode, on unless 'off'; Settings shows it inverted as Ledger mode (wisp.settings)

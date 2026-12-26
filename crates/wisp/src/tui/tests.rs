@@ -463,6 +463,32 @@ fn slash_fork_opens_the_fork() {
     assert_eq!(a.done(then.clone(), Ok(json!({ "id": "t10" }))), vec![]);
 }
 
+/// /rewind lists what you sent; the files stay unless the line that says what they'd lose is picked (ADR-0253).
+#[test]
+fn slash_rewind_asks_which_message_and_says_what_the_files_lose() {
+    let mut a = opened();
+    a.key(ch('i'));
+    assert_eq!(said(&mut a, "/rewind"), vec![]);
+    let Some(Overlay::Palette(p, _)) = &a.overlay else { panic!("{:?}", a.overlay) };
+    assert_eq!(p.items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), ["Add dark mode", "Make sessions last longer"]);
+    let fx = a.key(key(KeyCode::Enter));
+    let [Effect::Cmd { id, args, then }] = fx.as_slice() else { panic!("{fx:?}") };
+    assert_eq!((id.as_str(), args), ("runtime.rewindPreview", &json!({ "id": "t2", "turnId": "T2" })));
+    let look =
+        json!({ "messages": 1, "agent": "Codex", "how": "native", "running": true, "files": { "files": ["a.rs", "b.rs"], "commits": 1 } });
+    a.done(then.clone(), Ok(look));
+    let Some(Overlay::Palette(p, _)) = &a.overlay else { panic!("{:?}", a.overlay) };
+    assert_eq!(p.title, "Edit from here · 1 message out, Codex forgets it · stops it first");
+    assert_eq!(p.items[1].label, "Put the files back too: loses changes to 2 files and 1 commit");
+    let fx = a.key(key(KeyCode::Enter));
+    let [Effect::Cmd { id, args, then }] = fx.as_slice() else { panic!("{fx:?}") };
+    assert_eq!((id.as_str(), args), ("runtime.rewind", &json!({ "id": "t2", "turnId": "T2", "files": false, "stop": true })));
+    a.done(then.clone(), Ok(json!({ "text": "Add dark mode", "attachments": [], "messages": 1 })));
+    assert_eq!(a.composer.text(), "Add dark mode");
+    let fx = said(&mut a, "/rewind undo");
+    assert!(matches!(fx.as_slice(), [Effect::Cmd { id, .. }] if id == "runtime.rewindUndo"), "{fx:?}");
+}
+
 /// /btw sent `{id, text}`, which runtime.btw (`BtwArgs`: `question`) refused every time, and its answer went nowhere.
 #[test]
 fn btw_asks_with_question_on_the_open_task_and_shows_the_answer() {

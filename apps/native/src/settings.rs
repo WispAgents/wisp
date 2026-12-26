@@ -121,6 +121,7 @@ const KNOWN: &[Known] = &[
     ),
     k("runtime.followUp", Part::Tasks, "A message while it works", ""),
     k("runtime.followUpJoins", Part::Tasks, "Read messages between steps", "It takes yours in and carries on, where the agent can"),
+    k("runtime.rewind", Part::Tasks, "Edit from here", "Take a chat back to a message you sent, and write it again"),
     k("runtime.taskMessages", Part::Tasks, "Tasks may message each other", "What they say waits in the other's queue"),
     k("runtime.backgroundWait", Part::Tasks, "Wait for background commands", "Minutes, before they're stopped"),
     k(
@@ -200,7 +201,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Limits", &["budget.limitHold", "runtime.limitWait", "budget.silentStop", "budget.burnWatch", "budget.liveLimits"]),
     ("Learning", &["learn.enabled"]),
     ("Starting one", &["runtime.nameTasks", "terminal.terminalSessions", "termctx.enabled"]),
-    ("While one works", &["runtime.followUp", "runtime.followUpJoins", "runtime.taskMessages", "runtime.backgroundWait"]),
+    ("While one works", &["runtime.followUp", "runtime.followUpJoins", "runtime.rewind", "runtime.taskMessages", "runtime.backgroundWait"]),
     ("Afterwards", &["runtime.retentionDays", "threads.compactAudit"]),
     ("Before you merge", &["review.harness", "risk.harness"]),
     ("Once one is open", &["ship.steward", "ship.fixConflicts", "ship.attachPasted"]),

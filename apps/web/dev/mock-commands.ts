@@ -246,6 +246,19 @@ function copyTask(x: Args, ctx: CommandCtx, kind: 'rerun' | 'fork'): { ops: Enti
   };
 }
 
+/** Edit from here (ADR-0253): a task's turns from one on, and what the last one took out, to bring back */
+const mockTaken = new Map<string, { id: string; v: unknown }[]>();
+const turnsFrom = (ctx: CommandCtx, id: string, turn: string): { id: string; v: Args }[] => {
+  const all = ctx
+    .rows(own(id))
+    .filter((r) => r.e === 'turn')
+    .map((r) => ({ id: r.id, v: obj(r.v) }))
+    .toSorted((a, b) => Number(a.v['idx']) - Number(b.v['idx']));
+  const at = all.findIndex((r) => r.id === turn || r.id.endsWith(`:${turn}`));
+  if (at < 0) refuse('conflict', 'That message isn’t in the conversation any more.');
+  return all.slice(at);
+};
+
 /** the Org layout the mock keeps between calls */
 const mockLayout: { value: Record<string, unknown> } = { value: {} };
 
@@ -1430,6 +1443,33 @@ export const COMMANDS: Record<string, CommandFn> = {
   'plugins.styles': () => ({ ops: [], result: [] }),
   'git.tools': () => ({ ops: [], result: { git: { installed: true }, gh: { installed: true, signedIn: true } } }), // Home's GitHub tip: gh signed in, so no tip // trusted themes' part styles: none in the mock
   'runtime.fork': (a, ctx) => copyTask(obj(a), ctx, 'fork'),
+  'runtime.rewindPreview': (a, ctx) => {
+    const x = obj(a);
+    const gone = turnsFrom(ctx, str(x, 'id'), str(x, 'turnId'));
+    const files = { files: ['src/session.ts', 'src/cookie.ts', 'test/session.test.ts', 'README.md'], commits: 1 };
+    return { ops: [], result: { messages: gone.length, agent: 'Claude Code', how: 'native', running: false, helpers: [], queued: 0, files } };
+  },
+  'runtime.rewind': (a, ctx) => {
+    const x = obj(a);
+    const id = str(x, 'id');
+    const gone = turnsFrom(ctx, id, str(x, 'turnId'));
+    mockTaken.set(id, gone);
+    const v = gone[0]?.v ?? {};
+    const attachments = obj(v['body'])['attachments'] ?? [];
+    return {
+      ops: [...gone.map((r): EntityOp => ({ topic: own(id), e: 'turn', id: r.id, op: 'del' })), ...sessionPatch(ctx, id, [{ op: 'add', path: '/summary/rewound', value: gone.length }])],
+      result: { text: v['prompt'], attachments, messages: gone.length, how: 'native', files: x['files'] === true },
+    };
+  },
+  'runtime.rewindUndo': (a, ctx) => {
+    const id = str(obj(a), 'id');
+    const back = mockTaken.get(id) ?? refuse('conflict', 'There’s nothing to bring back.');
+    mockTaken.delete(id);
+    return {
+      ops: [...back.map((r): EntityOp => ({ topic: own(id), e: 'turn', id: r.id, op: 'upsert', v: r.v as never })), ...sessionPatch(ctx, id, [{ op: 'remove', path: '/summary/rewound' }])],
+      result: { messages: back.length, kept: false },
+    };
+  },
   'runtime.setMode': (a, ctx) => {
     const x = obj(a);
     const mode = str(x, 'mode');

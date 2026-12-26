@@ -21,6 +21,7 @@ pub mod mention;
 pub use wisp_view::{model, sections};
 pub mod palette;
 mod rail;
+mod rewind;
 pub mod sandbox;
 pub mod themed;
 pub mod thread;

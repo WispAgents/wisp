@@ -17,6 +17,8 @@ pub enum Ask {
     Delete(String),
     /// the files as they were before a message: its task and its turn
     Restore(String, String),
+    /// the conversation as it was before a message
+    Rewind(crate::rewind::Rewind),
     /// a crew member leaving
     Remove(String),
     /// a call while another goes on
@@ -500,6 +502,7 @@ impl App {
                     self.go(Page::Crew);
                 }
             }
+            Some(Ask::Rewind(w)) => self.go_back(w),
             Some(Ask::Call) => self.ring_instead(),
             Some(Ask::Keys) | None => {}
         }
@@ -527,9 +530,11 @@ impl App {
         if !t.answer.is_empty() {
             m = m.item(item("answer", "Copy answer"));
         }
+        m = m.item(item("prompt", "Copy your message")).separator();
+        if self.can_rewind(task, t) {
+            m = m.item(item("rewind", "Edit from here…"));
+        }
         m = m
-            .item(item("prompt", "Copy your message"))
-            .separator()
             .item(item("edit", "Write it again"))
             .item(item("fork", "Fork from here"))
             .separator()
@@ -575,6 +580,7 @@ impl App {
                 }
                 Some("restore") => s.ask = Some(Ask::Restore(id, turn)),
                 Some("fork") => s.fork(&id, Some(&turn)),
+                Some("rewind") => s.ask_rewind(&id, &turn),
                 _ => {}
             }
         });
