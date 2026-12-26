@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.worktrees",
   "name": "Worktrees",
-  "version": "1.0.0-alpha.48",
+  "version": "1.0.0-alpha.51",
   "api": "1",
   "description": "A checkout per session: made from the fresh base, prepared (.worktreeinclude, setup steps), brought back, removed only when nothing would be lost; Settings → Worktrees and the hourly sweep; Done's folders; project trust, a before:run guard that holds a turn until the repo's own programs are trusted.",
   "kind": "plugin",
@@ -88,6 +88,11 @@
         "title": "Worktrees on disk, as last looked",
         "readOnly": true,
         "uiOnly": "the Machine page's frequent read of the last look; an agent uses worktrees.view"
+      },
+      {
+        "id": "worktrees.folder",
+        "title": "What a task's folder takes on the disk, and its build output",
+        "readOnly": true
       },
       {
         "id": "worktrees.clean",

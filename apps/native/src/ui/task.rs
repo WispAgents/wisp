@@ -29,7 +29,8 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         ));
         return col().w_full().h_full().child(header(None, None, Vec::new(), l)).child(super::column("task", c, l));
     };
-    let gone = put_away(t);
+    // a call's agent is done after every answer, and the call isn't
+    let gone = put_away(t) && !app.calling(id);
     let acts = acts(app, id, t, gone, l);
     let lead = s(t, "parentId").to_owned();
     let under = if let Some(p) = app.task(&lead) {
@@ -98,8 +99,13 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
         .chain(super::vault::asks(app, id, l))
         .collect();
     // a run's own task has no agent to write to: the wisp would refuse it
-    let foot = if super::runs::only(t) {
-        row().key("dock").w_full().justify_center().child(prompt::dock(l).children(over).child(prompt::beside_it(app, id, None, 0.0, l)))
+    // nor does a call that's over: you talk to its agent by calling
+    let foot = if super::runs::only(t) || super::call::was(t).is_some() {
+        row()
+            .key("dock")
+            .w_full()
+            .justify_center()
+            .child(prompt::dock(l).children(super::call::line(app, l)).children(over).child(prompt::beside_it(app, id, None, 0.0, l)))
     } else {
         prompt::view(app, Some(id), over, l)
     };
@@ -220,7 +226,9 @@ fn feed(app: &App, id: &str, l: &Look) -> El {
     let follow = rune::ScrollSpec { stick_bottom: !(here && app.spot.still) };
     // what goes on below fades out before what stands over the box; at the end nothing does, and the last line is whole
     let fade = rune::ScrollFade::feather(FADE).end_only();
-    let mut all = col().key(crate::spot::feed(id)).grow(1.0).min_h(0.0).w_full().scroll(follow).scroll_fade(fade);
+    let all = col().key(crate::spot::feed(id)).grow(1.0).min_h(0.0).w_full().scroll(follow);
+    // faded, it's drawn as one layer, and a page that runs in it would be a blank
+    let mut all = if app.runs_in(id) { all } else { all.scroll_fade(fade) };
     if here {
         let of = id.to_owned();
         all = all.on_scroll_offset_state(move |s: &mut App, at, tx| s.scrolled(&of, at, tx));
@@ -240,13 +248,12 @@ pub fn beside(app: &App, l: &Look) -> El {
     let look = Look { width: w + l.side, trail: 0.0, col: COLUMN, ..*l };
     let now =
         b.turns.last().filter(|_| b.t.running().is_some()).map(|_| row().px(4.0).child(super::shine("Working on it", theme::row(), l)));
-    col()
-        .key("beside")
-        .grow(1.0)
-        .min_h(0.0)
-        .w_full()
-        .child(feed(app, id, &look))
-        .child(col().w_full().px(16.0).pb(16.0).gap(8.0).children(now).child(prompt::small(app, id, &look)))
+    col().key("beside").grow(1.0).min_h(0.0).w_full().child(feed(app, id, &look)).children(
+        // a call that's over has nobody to write to
+        app.task(id)
+            .is_none_or(|t| super::call::was(t).is_none())
+            .then(|| col().w_full().px(16.0).pb(16.0).gap(8.0).children(now).child(prompt::small(app, id, &look))),
+    )
 }
 
 /// Out of the way, whatever still waits in it: settled with a time to come back at counts too.
@@ -297,7 +304,8 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         if l.width >= 350.0 {
             acts.push(button("bring", "Bring back", false, l).on_press(move |s: &mut App| s.bring_back(&idv)));
         }
-    } else if l.phone {
+    } else if l.phone && (working || !s(t, "parentId").is_empty()) {
+        // once its answer is in, they stand under it by name
         let other = idv.clone();
         // on a small phone or with large words its name needs the room; the menu has it too
         if l.width >= 350.0 {
@@ -347,7 +355,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
                 .w_full()
                 .mt(20.0)
                 .gap(12.0)
-                .child(text(app.plainly(&a.question).trim_end().to_owned()).font(theme::strong()).color(l.t.ink).wrap().w_full())
+                .child(question(&app.plainly(&a.question), l))
                 .child(answers(app, id, Some(&a.id), &a.options, l))
                 .children(app.task(id).and_then(|t| super::home::way_on(app, id, t, l))),
         );
@@ -365,12 +373,12 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
         c = c
             .child(row().key("go-on").mt(16.0).child(button("carry-on", "Carry on", true, l).on_press(move |s: &mut App| s.carry_on(&me))));
     }
-    let settles = app.task(id).is_some_and(|t| !put_away(t) && s(t, "parentId").is_empty());
+    let settles = !app.calling(id) && app.task(id).is_some_and(|t| !put_away(t) && s(t, "parentId").is_empty());
     if let Some(at) = app.task(id).filter(|t| put_away(t)).and_then(super::lists::back) {
         let when = crate::compose::lower(&crate::clock::said(at, crate::state::now_ms()));
         c = c.child(super::words("comes-back", format!("Back {when}"), theme::row(), l.t.mut_).mt(24.0));
     }
-    if ended && settles && !l.phone {
+    if ended && settles {
         c = c.child(work::away(app, id, l));
     }
     c
@@ -411,12 +419,44 @@ fn proposals(app: &App, id: &str, l: &Look) -> Vec<El> {
         .collect()
 }
 
+/// What it asks stands out, what it says about it reads as an answer does.
+fn question(words: &str, l: &Look) -> El {
+    let (asked, about) = lead(words);
+    let part = |key: &str, words: &str, font| {
+        (!words.is_empty()).then(|| {
+            let style = crate::reading(&l.t).body_font(font);
+            marked(key, words, false, l).style(style).build(&crate::kit(&l.t)).w_full()
+        })
+    };
+    let asked = part("ask-q", asked, theme::strong());
+    col().w_full().gap(8.0).children(asked).children(part("ask-about", about, theme::body()))
+}
+
+/// A question's first paragraph, and what follows it. One that begins with a list, a heading or code has none.
+fn lead(words: &str) -> (&str, &str) {
+    let words = words.trim();
+    let block = |line: &str| {
+        let line = line.trim_start();
+        let after = line.trim_start_matches(|c: char| c.is_ascii_digit());
+        ["- ", "* ", "+ ", "#", ">", "```", "|"].iter().any(|m| line.starts_with(m))
+            || after.len() < line.len() && (after.starts_with(". ") || after.starts_with(") "))
+    };
+    let mut at = 0;
+    for line in words.split_inclusive('\n') {
+        if line.trim().is_empty() || block(line) {
+            break;
+        }
+        at += line.len();
+    }
+    (words[..at].trim_end(), words[at..].trim_start_matches(['\r', '\n']))
+}
+
 /// A question asked on the side, and what came back.
 fn aside(id: &str, x: &Value, l: &Look) -> El {
     let (task, me) = (id.to_owned(), s(x, "id").to_owned());
     let said = match (s(x, "answer"), s(x, "error")) {
         ("", "") => row().gap(8.0).center_y().mt(8.0).child(text("Asking on the side").font(theme::row()).color(l.t.mut_)),
-        ("", e) => super::words("aside-failed", e, theme::row(), l.t.bad).mt(6.0),
+        ("", e) => super::wrong("aside-failed", e, l).mt(6.0),
         // the wisp marks a report's state with a sign and a word: here it's only the answer
         (a, _) => prose(&format!("aside-{me}"), &a.replace("✅ **Done** — ", ""), false, l),
     };
@@ -455,7 +495,7 @@ fn beside_key(s: &App, i: usize) -> std::borrow::Cow<'_, str> {
     s.beside.as_ref().and_then(|b| b.turns.get(i)).map_or_else(|| "tail".into(), |t| t.id.as_str().into())
 }
 
-fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
+pub(super) fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     if let Some(line) = super::sender::folded(app, id, turn, l) {
         return line;
     }
@@ -527,12 +567,13 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
         c = c.child(passage(&format!("answer-{}", turn.id), &turn.answer, false, l));
     }
     if let Some(x) = app.open_of(id).and_then(|o| o.live.as_ref()).filter(|x| live && last && !x.thinking && !x.ended) {
-        c = c.child(passage("live", &crate::state::without_blocks(&x.text), true, l));
+        let words = crate::state::without_blocks(&x.text);
+        c = c.child(passage("live", &if of_call(app, turn) { crate::state::unmarked(&words) } else { words }, true, l));
     }
     c = c.children(super::notes::after(o, &turn.id, l));
     c = c.children(ends::since(app, id, turn, l)).children(ends::holding(app, id, turn, l));
     if turn.status == "error" && !short && why.is_empty() {
-        c = c.child(super::words("failed", "It stopped before it finished.", theme::row(), l.t.bad).mt(8.0));
+        c = c.child(super::wrong("failed", "It stopped before it finished.", l).mt(8.0));
     }
     let again = |b: &Value| !why.is_empty() && s(b, "type") == "terminal" && s(b, "output").trim() == why;
     for (i, b) in turn.blocks.iter().enumerate().filter(|(_, b)| !short && !again(b)) {
@@ -564,7 +605,7 @@ fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) -> El {
     if matches!(turn.status.as_str(), "done" | "error" | "stopped") {
         c = c.hover_group().child(ends::foot(app, id, turn, l));
     }
-    c.children(super::answers::under(app, id, &turn.id, l))
+    c.children(super::answers::under(app, id, &turn.id, l)).children(super::call::after(app, id, turn, l))
 }
 
 /// Why a run failed: in words when it's known, then what the agent itself said.
@@ -591,7 +632,11 @@ fn still_asks(o: &wisp_view::model::Transcript, words: &str) -> bool {
 }
 
 fn is_answer(turn: &Turn, reducer: &Reducer, r: &Row) -> bool {
-    said(reducer, r, turn.took).is_some_and(|w| crate::state::without_blocks(&w.text) == turn.answer)
+    said(reducer, r, turn.took).is_some_and(|w| {
+        let words = crate::state::without_blocks(&w.text);
+        // on a call the answer is kept without its marks
+        words == turn.answer || words.contains("<say>") && crate::state::unmarked(&words) == turn.answer
+    })
 }
 
 /// Your words, and what they ran on: that line is there only while the pointer (or a finger) is on them.
@@ -729,6 +774,10 @@ fn passage(key: &str, words: &str, streaming: bool, l: &Look) -> El {
 }
 
 fn markdown(key: &str, words: &str, streaming: bool, l: &Look) -> El {
+    marked(key, words, streaming, l).build(&crate::kit(&l.t)).w_full()
+}
+
+fn marked(key: &str, words: &str, streaming: bool, l: &Look) -> Markdown {
     Markdown::new(words.to_owned())
         .key(format!("md-{key}"))
         .streaming(streaming)
@@ -738,8 +787,11 @@ fn markdown(key: &str, words: &str, streaming: bool, l: &Look) -> El {
         .style(crate::reading(&l.t))
         .highlights(crate::seek::marks(words))
         .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
-        .build(&crate::kit(&l.t))
-        .w_full()
+}
+
+/// The turn is one of a call on screen.
+fn of_call(app: &App, turn: &Turn) -> bool {
+    app.task(&app.owner_of(turn)).is_some_and(|t| super::call::was(t).is_some())
 }
 
 fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &Look) -> El {
@@ -750,6 +802,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
         }
         Mark::Prose => {
             let said = crate::state::without_blocks(&w.text);
+            let said = if of_call(app, turn) { crate::state::unmarked(&said) } else { said };
             // why it failed is wisp's own words, an agent's answer is left as it wrote it
             let said = if turn.status == "error" { app.as_there(app.draft_key(), said) } else { said };
             return passage(&format!("p-{}-{}", turn.id, r.id), &said, false, l);
@@ -1072,7 +1125,18 @@ pub fn took(ms: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{fell_says, tree_of, worked};
+    use super::{fell_says, lead, tree_of, worked};
+
+    #[test]
+    fn a_question_is_its_first_paragraph() {
+        assert_eq!(lead("Which branch?\n"), ("Which branch?", ""));
+        assert_eq!(lead("May I?\n\nWhat this covers:\n\n- **One**\n"), ("May I?", "What this covers:\n\n- **One**"));
+        assert_eq!(lead("May I\ndo it?\n- one\n- two"), ("May I\ndo it?", "- one\n- two"));
+        assert_eq!(lead("Which?\r\n\r\n1. a\r\n2) b"), ("Which?", "1. a\r\n2) b"));
+        assert_eq!(lead("**Ship** it?\n2026 is near"), ("**Ship** it?\n2026 is near", ""));
+        assert_eq!(lead("- one\n- two"), ("", "- one\n- two"));
+        assert_eq!(lead(""), ("", ""));
+    }
 
     #[test]
     fn a_task_in_its_own_worktree_names_it() {

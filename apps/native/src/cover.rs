@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use wisp_view::model::s;
 
 use crate::link::{News, Take};
@@ -39,9 +39,12 @@ pub enum Phase {
 pub struct Live {
     /// the answer it's in, and which of its blocks
     pub at: String,
+    task: String,
     pub url: String,
     /// where it's really read from: another computer's page comes through a port of this one
     from: String,
+    /// a phone's link to it, good once
+    once: bool,
     pub phase: Phase,
     pub web: Option<Web>,
     /// the page's own size, before it's drawn to fit
@@ -111,7 +114,7 @@ impl App {
             return;
         }
         self.covers.by.insert(url.to_owned(), None);
-        if crate::preview::address_in(url).is_some() && self.machine_of(task).is_none() && self.keeps {
+        if crate::preview::address_in(url).is_some() && self.is_here(task) && self.keeps {
             let (dark, of) = (self.dark_now.get(), url.to_owned());
             self.aside(
                 url,
@@ -151,29 +154,37 @@ impl App {
 
     /// The page itself, in its place. `at` says which one of the conversation was pressed.
     pub fn show_live(&mut self, task: &str, at: &str, url: &str, size: (u16, u16)) {
-        if !crate::web::CAN {
-            self.visit = Some(url.to_owned());
-            return;
+        let own = crate::door::own_page(url);
+        // a browser shows a page of a task's computer here, and one of the web in a tab: most of those can't be framed
+        let shows = crate::web::CAN || (crate::web::APPS && own.is_some());
+        if !shows {
+            return self.go_out(task, url);
         }
         if self.mini.as_ref().is_some_and(|m| m.here) {
             self.mini = None;
         }
-        let new = |phase| Live { at: at.to_owned(), url: url.to_owned(), from: url.to_owned(), phase, web: None, size, zoom: (1.0, 0.0) };
+        let new = |phase| Live {
+            at: at.to_owned(),
+            task: task.to_owned(),
+            url: url.to_owned(),
+            from: url.to_owned(),
+            once: false,
+            phase,
+            web: None,
+            size,
+            zoom: (1.0, 0.0),
+        };
         self.covers.live = Some(new(Phase::Asking));
         // it opens taller than its cover: all of it stays in sight
         self.reveal = Some("live".to_owned());
-        let Some((port, path)) = crate::preview::address_in(url) else { return self.open_live(at, url.to_owned()) };
+        let Some((port, path)) = own else { return self.open_live(at, url.to_owned(), false) };
         let at = at.to_owned();
-        // on another computer: through a port of this one
-        if let Some(m) = self.machine_of(task).map(str::to_owned) {
-            let then = crate::link::Then::new(move |s: &mut Self, r: Result<Value, String>| match r {
-                Ok(v) => match v.get("port").and_then(Value::as_u64) {
-                    Some(p) => s.open_live(&at, format!("http://localhost:{p}{path}")),
-                    None => s.live_gone(&at, "That computer can't show its pages here.".to_owned()),
-                },
+        // on another computer, or in a browser, which can't read another address's page to see whether it's there
+        if !self.is_here(task) || !crate::web::CAN {
+            return self.way_to(task, port, &path, move |s, r| match r {
+                Ok(w) => s.open_live(&at, w.url, w.alone),
                 Err(e) => s.live_gone(&at, e),
             });
-            return self.link.cmd("machines.forward", json!({ "id": m, "port": port }), crate::link::For::Then(then));
         }
         let dark = self.dark_now.get();
         self.aside(url, |r| r, {
@@ -182,17 +193,17 @@ impl App {
                 Ok(html) => {
                     s.covers.by.insert(url.clone(), Some(Portrait::of(&html, dark)));
                     s.covers.dead.remove(&url);
-                    s.open_live(&at, url);
+                    s.open_live(&at, url, false);
                 }
                 Err(e) => s.live_gone(&at, e),
             }
         });
     }
 
-    fn open_live(&mut self, at: &str, from: String) {
+    fn open_live(&mut self, at: &str, from: String, once: bool) {
         let Some(x) = self.covers.live.as_mut().filter(|x| x.at == at && x.phase == Phase::Asking) else { return };
         (x.web, x.phase) = (Some(Web::site(&from, x.size.0)), Phase::Opening);
-        x.from = from;
+        (x.from, x.once) = (from, once);
         self.link.wake_ms(0);
     }
 
@@ -203,6 +214,10 @@ impl App {
     }
 
     pub fn live_again(&mut self) {
+        if let Some(x) = self.covers.live.as_ref().filter(|x| x.once && x.web.is_some()) {
+            let (task, at, url, size) = (x.task.clone(), x.at.clone(), x.url.clone(), x.size);
+            return self.show_live(&task, &at, &url, size);
+        }
         if let Some(x) = self.covers.live.as_mut().filter(|x| x.web.is_some()) {
             (x.web, x.phase, x.zoom.1) = (Some(Web::site(&x.from, x.size.0)), Phase::Opening, 0.0);
         }
@@ -221,6 +236,12 @@ impl App {
         if cfg!(target_os = "ios") {
             self.live_again();
         }
+    }
+
+    /// A page or a small app is running in `task`'s conversation, where the answer has it.
+    #[must_use]
+    pub fn runs_in(&self, task: &str) -> bool {
+        self.covers.live.as_ref().is_some_and(|x| x.task == task) || self.mini.as_ref().is_some_and(|m| m.here && m.task == task)
     }
 
     /// Its page is drawn to fit `wide` points.

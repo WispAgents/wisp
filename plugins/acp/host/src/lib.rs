@@ -96,7 +96,13 @@ impl State {
         let fresh = Some(id.unwrap_or("all").to_owned());
         self.ctx.spawn(async move {
             let call = ctx.root_call();
-            if let Err(e) = ctx.run::<wisp_runtime_api::commands::Agents>(&call, wisp_runtime_api::commands::AgentsArgs { fresh }).await {
+            if let Err(e) = ctx
+                .run::<wisp_runtime_api::commands::Agents>(
+                    &call,
+                    wisp_runtime_api::commands::AgentsArgs { fresh, ..wisp_runtime_api::commands::AgentsArgs::default() },
+                )
+                .await
+            {
                 tracing::warn!(error = %e.message, "acp: runtime.agents after a change");
             }
         });

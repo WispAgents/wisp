@@ -69,6 +69,7 @@ pub const KEYS: &[(Where, &str, &str)] = &[
     (Where::Composer, "↑", "history, in an empty box"),
     (Where::Composer, "Ctrl-E  Ctrl-A", "edit in $EDITOR · New task: the next agent (Auto, each harness)"),
     (Where::Composer, "Alt-↑  Alt-↓  Ctrl-S", "reorder the queued follow-up · send it now"),
+    (Where::Composer, "Alt-Q", "show every queued follow-up, or only the first"),
     (Where::Composer, "Esc", "leave the composer (never stops the task: s does, and asks first)"),
     (Where::View, "j k", "move"),
     (Where::View, "a letter", "the row's action (shown in the view's footer)"),

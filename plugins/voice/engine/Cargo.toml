@@ -14,6 +14,9 @@ publish = false
 # speech recognition (Moonshine, Silero VAD) on ONNX Runtime, linked statically from the project's prebuilt archive
 sherpa-onnx = "=2.0.4"
 serde_json = "1"
+# whether a pause ends the turn (ADR-0242): Smart Turn on the ONNX Runtime sherpa-onnx already links, so none of its own
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "alternative-backend", "api-17"] }
+rustfft = "=6.4.1"
 # the model download (`wisp-voice fetch`): HTTPS, .tar.bz2 (pure Rust bzip2), checked by sha256
 ureq = "=3.6.0"
 bzip2 = "=0.6.1"

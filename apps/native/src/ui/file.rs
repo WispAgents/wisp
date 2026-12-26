@@ -4,7 +4,7 @@ use rune::{El, col, el, row, text, text_input};
 use rune_kit::CodeEditor;
 
 use super::desk::{act, card};
-use super::{Look, button, ic, icon_button, words};
+use super::{Look, button, ic, icon_button};
 use crate::files::Opened;
 use crate::icons;
 use crate::state::App;
@@ -36,11 +36,10 @@ pub fn view(app: &App, f: &Opened, l: &Look) -> El {
         .children(f.bad.is_empty().then(|| act("file-ask", "Ask about it", l).on_press(App::ask_about_file)))
         .children(f.bad.is_empty().then(|| button("file-save", "Save", f.changed() && !f.busy, l).on_press(App::save_file)));
     if !f.bad.is_empty() {
-        return col().grow(1.0).min_h(0.0).w_full().child(head).child(col().px(20.0).py(12.0).child(words(
+        return col().grow(1.0).min_h(0.0).w_full().child(head).child(col().px(20.0).py(12.0).child(super::warned(
             "bad",
             f.bad.clone(),
-            theme::row(),
-            l.t.mut_,
+            l,
         )));
     }
     let foot = writer.map(|(_, task, title)| {

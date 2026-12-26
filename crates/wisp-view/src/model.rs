@@ -59,7 +59,7 @@ pub const CHAT_KEYS: [&str; 2] = ["settings.chatFeed", "settings.chatThinking"];
 pub const PROJECT_ORDER: &str = "runtime.projectOrder";
 
 fn kept(id: &str) -> bool {
-    id == PROJECT_ORDER || CHAT_KEYS.contains(&id)
+    id == PROJECT_ORDER || id == crate::themes::THEME || CHAT_KEYS.contains(&id)
 }
 
 /// A task's section, whether it's another's helper, its project, and where it sorts in the section.
@@ -84,6 +84,12 @@ fn sort_key(sec: Section, id: &str, t: &Value, order: &[String]) -> (usize, i64,
 #[must_use]
 pub fn is_side(t: &Value) -> bool {
     t.get("sideOf").is_some_and(Value::is_object) && truthy(t, "parentId")
+}
+
+/// A voice call: a task of its own, or a part of the one you called from (its parent), read in that one's conversation.
+#[must_use]
+pub fn is_call(t: &Value) -> bool {
+    t.get("call").is_some_and(Value::is_object)
 }
 
 impl Tasks {
@@ -182,6 +188,11 @@ impl Tasks {
             thinking,
             opened: Vec::new(),
         }
+    }
+
+    /// The theme you picked (`settings.theme`): its name, or `wisp`.
+    pub fn theme(&self) -> &str {
+        self.chat.get(crate::themes::THEME).and_then(|v| v.get("value").unwrap_or(v).as_str()).unwrap_or(crate::themes::OWN)
     }
 
     /// Your projects' names in the order you put them; the ones you never moved aren't in it.

@@ -14,7 +14,7 @@ name: android
 # says. Notes: scripts/play.mjs.
 #
 # versionCode is 100 + the run number, so each build can go to Play after the last (builds made by
-# hand went up to 20). versionName is mobile/package.json's version: bump it there for a release.
+# hand went up to 20). versionName is mobile/package.json's version: each wisp release sets it (release.mjs set-plugins).
 #
 # Secrets (optional; without the first two the bundle is unsigned, without the third nothing is
 # published):
@@ -50,8 +50,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # a run by hand uploads: the next merge to main must not cancel it
-  group: android-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'push' }}
+  # a release's push and a run by hand upload: the next merge to main must not cancel them
+  group: android-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'release:')) && github.run_id || 'push' }}
   cancel-in-progress: true
 
 permissions:

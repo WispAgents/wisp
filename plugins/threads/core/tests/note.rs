@@ -100,9 +100,10 @@ fn the_note_carries_the_notes_what_you_changed_and_the_nudge() {
     assert!(!seen.contains("user edited"), "seen: not said again");
     let back = turn_note(&NoteIn { prompt: "Actually, use Postgres instead", ..n }).unwrap();
     assert!(back.contains("rewrite that section of the Notes with `mcp__wisp__wisp_notes`"));
-    // no Notes: a nudge now and then, from the third turn on; nothing on the first turn
+    // no Notes: a nudge now and then, from the seventh turn on; nothing on the first turn
     let none = NoteIn { notes: "", ..n };
-    assert!(turn_note(&NoteIn { turn: 2, ..none }).unwrap().contains("no Notes yet"));
+    assert!(turn_note(&NoteIn { turn: 6, ..none }).unwrap().contains("no Notes yet"));
+    assert_eq!(turn_note(&NoteIn { turn: 2, ..none }), None, "a short task isn't asked again");
     assert_eq!(turn_note(&NoteIn { turn: 3, ..none }), None);
     assert_eq!(turn_note(&NoteIn { turn: 0, prompt: "actually do it", ..none }), None, "the first turn takes nothing back");
     assert!(lead_note("## Goal\nG").unwrap().starts_with("<lead-notes>"));

@@ -180,7 +180,12 @@ async fn the_catalogue_is_wisps_mcp_tools() {
     let runs = common::until_records(&rec.join("claude.jsonl"), "the run's record", |r| !r.is_empty()).await;
     let token = common::wisp_token(&runs[0]);
     let agent = [("x-wisp-token", token.as_str()), ("x-wisp-session", id.as_str())];
-    let theirs = names(&mcp(&api.http, port, &agent, json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" })).await);
+    let mut theirs = names(&mcp(&api.http, port, &agent, json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" })).await);
+    // a task's agent reaches the commands through `wisp_command`, which lists them when asked nothing (ADR-0247)
+    assert!(theirs.contains(&"wisp_command".to_owned()) && !theirs.contains(&"crew_list".to_owned()), "{theirs:?}");
+    let ask = json!({ "jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": { "name": "wisp_command", "arguments": {} } });
+    let folded = mcp(&api.http, port, &agent, ask).await;
+    theirs.extend(folded["result"]["content"][0]["text"].as_str().unwrap().lines().map(str::to_owned));
     assert!(theirs.contains(&"crew_list".to_owned()) && theirs.contains(&"runtime_get".to_owned()), "{theirs:?}");
     assert!(
         !theirs.contains(&"history_resumeAnswer".to_owned()) && !theirs.contains(&"resources_apply".to_owned()),

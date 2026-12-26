@@ -12,7 +12,7 @@ use crate::sys::{Instant, SystemTime, UNIX_EPOCH};
 
 use rune::Waker;
 use serde_json::{Value, json};
-use wisp_protocol::{ClientMessage, EntityOp, Row};
+use wisp_protocol::{ClientMessage, EntityOp, Row, ServerMessage};
 use wisp_sync::client::{Input, Options, Output, State, SyncClient};
 use wisp_sync::sse::{SseParser, decode_frame};
 
@@ -66,8 +66,6 @@ pub enum For {
     Started(u64),
     /// where this task's app runs, and the page it shows
     Run(String),
-    /// the port here that reaches the page on the computer it runs on
-    Forwarded(String),
     /// a note's picture: its task and its number
     Shot(String, u64),
     /// a key on its way to a program: nothing to do either way
@@ -122,6 +120,8 @@ pub enum News {
     Here(crate::here::Stage),
     /// the process that answers, and whether this app just started it
     Serves(u64, bool),
+    /// what the wisp calls the computer it's on
+    Named(String),
     State(State),
     Snapshot(String, Vec<Row>),
     Ops(Vec<EntityOp>),
@@ -129,6 +129,8 @@ pub enum News {
     Live(Value),
     /// a dictation, by its number
     Heard(u64, crate::voice::Heard),
+    /// a call, by its number
+    Call(u64, Box<crate::call::Said>),
     /// a plugin was switched, trusted, put in or taken out
     Plugins,
     /// something the wisp says to every window
@@ -461,6 +463,11 @@ impl Wire {
             In::Chunk(n, bytes) if n == self.stream.load(Ordering::Relaxed) => {
                 for e in self.parser.push(&bytes) {
                     if let Some((id, messages)) = decode_frame(&e) {
+                        for m in &messages {
+                            if let ServerMessage::Welcome(w) = m {
+                                put(&self.out, News::Named(w.peer.name.clone()));
+                            }
+                        }
                         self.step(Input::Frame { id, messages });
                     }
                 }

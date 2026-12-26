@@ -332,7 +332,19 @@ async fn page_on() -> u16 {
             tokio::spawn(async move {
                 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
                 let mut buf = [0u8; 4096];
-                let _ = s.read(&mut buf).await;
+                let n = s.read(&mut buf).await.unwrap_or(0);
+                let asked = String::from_utf8_lossy(&buf[..n]).to_lowercase();
+                // its live reload: takes a websocket from its own address only, then says back what it hears, louder
+                if asked.contains("upgrade: websocket") {
+                    let own = asked.contains(&format!("origin: http://localhost:{port}\r\n"));
+                    let says = if own { "101 Switching Protocols" } else { "403 Forbidden" };
+                    let head = format!("HTTP/1.1 {says}\r\nconnection: upgrade\r\nupgrade: websocket\r\nsec-websocket-accept: yes\r\n\r\n");
+                    let _ = s.write_all(head.as_bytes()).await;
+                    while let Ok(n @ 1..) = s.read(&mut buf).await {
+                        let _ = s.write_all(buf[..n].to_ascii_uppercase().as_slice()).await;
+                    }
+                    return;
+                }
                 let _ = s
                     .write_all(b"HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: 5\r\nconnection: close\r\n\r\nhello")
                     .await;
@@ -394,18 +406,46 @@ async fn a_computer_and_a_box_through_the_grid() {
     assert_eq!(code, 0, "{out}{err}");
     assert!(at.elapsed() < Duration::from_secs(10), "{:?}", at.elapsed());
 
-    // previews_pass_only_when_the_setting_is_on
+    // a_page_passes_unless_local_pages_were_turned_off (on by default, ADR-0244)
     let token = device_token(&g, "ada").await;
     let p = page_on().await;
     let host = format!("p{p}--studio--ada.wisp.localhost");
     let web = browser(g.port, &[host.as_str(), "studio--ada.wisp.localhost", "ada.wisp.localhost"]);
     let url = format!("http://{host}:{}/", g.port);
     let r = web.get(&url).bearer_auth(&token).send().await.unwrap();
-    assert_eq!(r.status(), 403);
-    assert!(r.text().await.unwrap().contains("Show local pages in previews"));
-    a.cmd("settings.set", json!({ "key": "grid-client.previews", "value": true })).await;
-    let r = web.get(&url).bearer_auth(&token).send().await.unwrap();
     assert_eq!((r.status().as_u16(), r.text().await.unwrap()), (200, "hello".to_owned()));
+    // its websocket too, both ways, as from this computer
+    let link = format!("http://studio--ada.wisp.localhost:{}/_grid/preview?port={p}&path=%2F", g.port);
+    let link: Value = web.get(&link).bearer_auth(&token).header("accept", "application/json").send().await.unwrap().json().await.unwrap();
+    let r = web.get(link["url"].as_str().unwrap()).send().await.unwrap();
+    let cookie = r.headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_owned();
+    let ws = |origin: String| {
+        let w =
+            web.get(&url).header("cookie", &cookie).header("connection", "Upgrade").header("upgrade", "websocket").header("origin", origin);
+        async move { w.send().await.unwrap() }
+    };
+    let r = ws(format!("http://{host}:{}", g.port)).await;
+    assert_eq!((r.status().as_u16(), r.headers()["sec-websocket-accept"].to_str().unwrap()), (101, "yes"));
+    {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let mut up = r.upgrade().await.unwrap();
+        for said in ["hot", "reload"] {
+            up.write_all(said.as_bytes()).await.unwrap();
+            let mut got = vec![0u8; said.len()];
+            tokio::time::timeout(Duration::from_secs(10), up.read_exact(&mut got)).await.unwrap().unwrap();
+            assert_eq!(got, said.to_ascii_uppercase().as_bytes());
+        }
+    }
+    assert_eq!(ws("http://evil.example".to_owned()).await.status(), 403, "another site's page can't open it");
+    // never this wisp's own port
+    let own = format!("p{pa}--studio--ada.wisp.localhost");
+    let r = browser(g.port, &[own.as_str()]).get(format!("http://{own}:{}/api/health", g.port)).bearer_auth(&token).send().await.unwrap();
+    assert_eq!(r.status(), 404);
+    // turned off: said in the page's place
+    a.cmd("settings.set", json!({ "key": "grid-client.previews", "value": false })).await;
+    let r = web.get(&url).bearer_auth(&token).header("accept", "text/html").send().await.unwrap();
+    assert_eq!((r.status().as_u16(), r.headers()["content-type"].to_str().unwrap()), (403, "text/html; charset=utf-8"));
+    assert!(r.text().await.unwrap().contains("Show local pages from your other devices"));
     // a_box_never_gets_a_laptop_token (the grid's side): a Box credential whose secret isn't the running box's proves
     // nobody, so it gets no further than v1's "Sign in again." (401; a browser would be sent to /go for a ticket,
     // ADR-0098); a verified box is refused by the trust table (403: apps/grid/tests/box_reach.rs). Either way it

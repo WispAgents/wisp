@@ -7,7 +7,7 @@ use wisp_view::model::s;
 use super::desk::{act, line, part, quiet};
 use super::parts::note;
 use super::settings::{segments, setting, switch};
-use super::{Look, button, ic, icon_button, words};
+use super::{Look, button, ic, icon_button, words, wrong, wrong_in};
 use crate::desk::{Kind, Sheet, field};
 use crate::icons;
 use crate::state::App;
@@ -137,7 +137,7 @@ fn yes(v: &Value, k: &str) -> bool {
 fn auto(app: &App, l: &Look) -> El {
     let v = app.got("auto");
     if let Some(say) = app.unread("auto") {
-        return part("How Auto picks", Vec::new(), vec![quiet(&say, l)], l);
+        return part("How Auto picks", Vec::new(), vec![super::desk::unread(app, "auto", &say, l)], l);
     }
     let set = &v["settings"];
     let pair = |x: &[(&str, &str)]| -> Vec<(String, String)> { x.iter().map(|(a, b)| ((*a).to_owned(), (*b).to_owned())).collect() };
@@ -377,7 +377,7 @@ fn theirs(app: &App, a: &Value, l: &Look) -> El {
     if let Some(g) = a.get("signing").filter(|g| g.is_object()) {
         out = out.child(signing(app, &id, g, l));
     } else if let Some(e) = t.map(|t| s(t, "error")).filter(|e| on && !e.is_empty()) {
-        out = out.child(words("why", e.to_owned(), theme::row(), l.t.bad).selectable(true).max_lines(4).pl(36.0).pb(8.0));
+        out = out.child(wrong_in("why", e.to_owned(), 4, l).pl(36.0).pb(8.0));
     }
     out
 }
@@ -391,7 +391,7 @@ fn signing(app: &App, id: &str, g: &Value, l: &Look) -> El {
     let mut c = col().key("signing").w_full().pl(36.0).pb(12.0).gap(8.0);
     let bad = s(g, "error");
     if !bad.is_empty() {
-        c = c.child(words("bad", bad.to_owned(), theme::row(), l.t.bad).selectable(true));
+        c = c.child(wrong("bad", bad.to_owned(), l));
     }
     if !yes(g, "live") {
         return c;
@@ -438,7 +438,7 @@ pub fn registry(app: &App, l: &Look) -> El {
     let q = app.pop_q.text.trim().to_lowercase();
     let mut c = col().key("registry").w_full();
     if let Some(say) = app.unread("registry") {
-        c = c.child(quiet(&say, l));
+        c = c.child(super::desk::unread(app, "registry", &say, l));
     }
     let v = app.got("registry");
     for e in v.get("entries").and_then(Value::as_array).into_iter().flatten() {

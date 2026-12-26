@@ -5,10 +5,187 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **The phone app says when an update is out.** A line on Home, and in Settings, General, says *Update available* and opens Google
+  Play or TestFlight. It shows only once the store can install the new build. Hide it on Home and it stays hidden until the
+  build after that one.
+
+### Fixed
+
+- **A new task starts on an agent you can use.** With nothing picked yet it took the first agent, Claude Code, signed in or not. It
+  now skips the ones that are signed out, so on a new cloud computer it's opencode, which needs no account. What you pick stays.
+- **The phone waits for your cloud computer to wake.** It gave up after 4 seconds and asked you to try again, when a cloud computer
+  takes up to a minute the first time. Now it says so and opens by itself.
+
+## [1.0.0-alpha.51] - 2026-12-26
+
+### Added
+
+- **Bring in what you did with other agents.** Before your first task, Home says how many sessions Claude Code, Codex, opencode,
+  Cursor, Grok and Antigravity left on the computer. It opens a list by project, the last 30 days ticked, with a search and an
+  agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
+  list, older ones in Settled. Find it again in Settings, *Past sessions*.
+- **AWS sandboxes that start in seconds.** Pick *AWS (Lambda MicroVMs)* when you add a place for sandboxes. AWS prepares the
+  sandbox image once, in a few minutes, then each sandbox starts from it. *AWS (ECS Fargate)* stays for sandboxes that
+  run longer than 8 hours.
+- **A sandbox that gets killed no longer takes its task with it.** On your own Docker or cloud, wisp keeps a copy of the task
+  here while it runs: the conversation, commits and changes. If the sandbox runs out of memory or is stopped from outside,
+  the task stays in your list with why it ended and its log. Reply to go on in a new sandbox.
+
+### Changed
+
+- **The phone apps come out with every wisp release.** Each release now also goes to Google Play's testing tracks and to
+  TestFlight. They had stayed at 1.0.0-alpha.39's version since 12 December, apart from builds sent by hand.
+- **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
+  runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
+  that has its own rule for worktrees keeps it: there your pick is for that one task.
+
+- **A sandbox gets to your task sooner.** Your computer no longer waits for a new sandbox to list its coding agents before it
+  uses it, and the sandbox starts the task first and looks for them after. A task's agent no longer waits for the
+  sandbox's browser to start either: it opens the first time something uses it.
+
+### Fixed
+
+- **A task's Disk is measured wherever it works.** *Activity* said "Not measured" for good when a task worked in the project's
+  own folder, and for hours in a new worktree on a busy computer. Now the open task's folder is measured in the background, and
+  *Activity* and *Resources* say how much of it is builds (`target/`, `node_modules/`, `.next/`, `.turbo/`). In a shared folder
+  they say it's shared, and offer no *Delete*. Agents and the terminal have it too: `wisp worktrees folder <task>`.
+- **Continue with Apple signs you in.** wisp Cloud refused Apple's answer and showed *Nothing here* with a Home button, while the
+  iPhone app kept waiting. It also goes back to the app by itself once you allow the phone, about two seconds after, on iPhone
+  and Android and with every way of signing in. If a sign-in fails or you cancel it, picking another way still connects the phone.
+- **opencode 2 starts in a new sandbox.** A task sent before wisp had looked at the installed agents ran opencode 2 with
+  version 1's flags, which it refuses (`Invalid value for flag --log-level`). wisp asks its version first now.
+- **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
+  just stopped. It's waited for now, and if AWS keeps it you're told.
+- **GIFs move.** The app showed the first frame of a GIF as a still picture. It plays now, in answers, in what you send and
+  when you open it, and so do animated WebP and PNG.
+- **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed
+  unless you named an image of your own.
+- **AWS sandboxes work with `aws login`.** A profile signed in with `aws login` is found when you add an AWS destination, with
+  the region you signed in to, and an expired sign-in says what to run. Before, wisp offered nothing and asked for keys.
+- **A question an agent asks you reads as it was written.** Its lists, bold and code showed as `**` and backticks, all in bold.
+  Now the question itself is bold and what it says about it is drawn like any answer. On a call, in your lists and in
+  notifications the marks are gone too.
+- **New tasks from the app get the worktree they say.** *Own worktree* was ticked, but the app never asked for one, so tasks
+  worked in the project's own folder; it didn't read *A worktree for each new task* in Settings either. The same goes for
+  carrying a task on from another computer, or from a saved one.
+- **wisp for Chrome: the box opens as soon as you pick.** It waited for Chrome to take the screenshot, seconds on a busy
+  computer, with nothing on the page to say so. Now the box opens and the picture follows. Your projects and agents are
+  fetched while you're still choosing how to point, so they're there when it opens. The thumbnail of something wide is wider
+  and fades out instead of stopping in the middle of a word.
+- **The comparison pages on trywisp.dev say what is true today.** They missed our simulators and voice calls, and said T3
+  Code can't start work by itself. Every page was checked again against the other tool's own docs.
+
+- **A waiting task you settle goes away.** When its agent had a check-in scheduled, the task stayed under Waiting and started
+  again at that time. Settling it now drops the agent's check-ins, from any app; what you scheduled yourself stays. Undo
+  brings them back.
+
+## [1.0.0-alpha.49] - 2026-12-26
+
+### Added
+
+- **The agent on a call can put things on your screen.** Ask for a link, another task, a map, a picture, some code or numbers
+  and it's there beside what it says, to press or read, or on the whole page when it's a picture or a large chart to look at closely;
+  what it shows next takes its place. It's kept with the answer too, so
+  you find it in the conversation afterwards. The tool is `put_in_screen` (ADR-0251).
+- **Ask on a call how your tasks are going, and tell them things.** The agent puts the ones you ask about on the screen: whether
+  each works, needs you or is done, and what it's doing right now. "Tell the login task to..." goes to that task, and its
+  answer comes back to you on the call (ADR-0251).
+- **The call goes with you.** On any other page it's a small window with Mute, End and the way back. Drag it anywhere, and pull
+  its sides or corners to see what's said and shown. On a phone it's a bar over the page. Press Call while you're on one and
+  wisp asks which you want: back to that call, or end it and call here (ADR-0251).
+- **Themes.** Settings has a *Look* tab: light or dark, the text size, and a theme among wisp's own, GitHub, Dracula, Tokyo
+  Night, Catppuccin and Gruvbox, each light and dark. Pick it once: the app, your phones, the browser and `wisp tui` change
+  with it, and wisp for Chrome the next time its box opens. `wisp.yml` can set it too (`settings.theme`). Light or dark and the
+  text size stay with each device. A plugin that brings its own colours still wins, and the tab says so (ADR-0250).
+- **Call an agent.** Beside Dictate, *Call* opens a live voice call about the task you're on. The agent on it only talks, so
+  it's free to answer the moment you speak: the work goes to helpers, and it tells you when one finishes or needs you. Talk
+  over it and it stops; the work doesn't. It says a sentence or two aloud and leaves the rest on your screen. The call fills
+  the page or folds to a line over the box. Your voice and its own are worked out on the computer wisp runs on, by no outside
+  service; the words go to your agent as any message does. The first call downloads about 350 MB.
+  Settings, *Calls* turns it off. In the app, on phones and in the browser; not in `wisp tui` yet (ADR-0242, ADR-0245).
+- **Call a crew member.** *Call* in their prompt box rings them: they answer as themselves, know what they're at work on, and
+  what you ask for becomes a job of theirs. Each speaks with a voice you pick among twelve (Edit, *Voice on a call*; an agent
+  or `wisp.yml` can set it too). Six of the voices are from VCTK, University of Edinburgh, CC BY 4.0 (ADR-0246).
+- **An empty New task says what else you can do.** With no task on the page, three tips lead to where it's done: set up your
+  agents (it says which are ready), change wisp itself, and connect your computers. Hide puts them away for good, and the one
+  about computers goes once you have one. The same in the app, on phones and in the browser; `wisp tui` lists the keys to begin
+  with before your first task. Settings, Computers also says how to connect one from anywhere, through wisp Grid.
+- **What an agent serves opens wherever you are** (ADR-0244). A dev server an agent starts on your computer, your cloud box or
+  a sandbox said `localhost`, which on your phone or in a browser is the device in your hand. Now Preview, the page in an
+  answer, Watch, Activity's servers and `localhost` links all open through your wisp Grid (or SSH), live reload included. In
+  the browser, Preview is in the side panel, with Point. On an iPhone the page shows in the app without Point; on Android it
+  opens in the browser. Only you, signed in, can open these pages.
+
+### Changed
+
+- **A call is part of the conversation, not a side discussion.** Call from New task and the call's own task is in your list at
+  once, named after the first thing you say. Call from a task and what you both say appears in that task as you say it, then
+  "Call ended" and how long it took; its own agent reads what was said with your next message. *Minimize* shows that
+  conversation, with the call on a line over the box (ADR-0251).
+- **New tasks and follow-ups start sooner** (ADR-0243). The checkpoint a turn waits for takes about half the git calls
+  it did, and no longer reads every file of a new worktree again. In chat mode agents are told to work first and write the
+  answer after, and a task's tags come with its first answer instead of a call of their own. A one-word edit isn't run to be
+  checked, and how to keep the task's Notes is no longer put in front of your first message.
+  A task's next checkpoint is ready before you reply, so a follow-up reaches a running agent in about 0.05 s.
+- **Agents stay up between your messages by default** (ADR-0243), so a follow-up starts at once instead of starting the agent
+  again. At most 8 stay up, a Claude Code taking 200 to 400 MB; each stops when its task is done or archived. *Keep agents
+  running between messages* in Settings switches it off.
+- **Claude Code works faster in Full auto** (ADR-0243). It has its own question tool again, and what it asks comes as wisp's
+  question card. Without that tool, most sessions waited about 0.4 s before every shell command they wrote.
+- **Agents start with less to read, and work faster for it** (ADR-0247). wisp's instructions in Chat mode are under half as
+  long, and the commands an agent seldom needs are behind one tool, `wisp_command`, instead of some 190 in its list. It can
+  still do all it could, under the same permissions. Your own Claude Code or Codex, outside wisp, has every command as before.
+  They are also told to do what you asked and no more: no comments, extra cases or options you didn't ask for.
+- **`wisp "…" --agent claude` starts its task about 0.5 s sooner** (ADR-0243). It no longer waits for every agent on the
+  computer to be checked again first, and a new worktree's files are written by four git workers.
+- **A computer that can't be reached is said in an alert.** It was a plain line over the page, with the computer's whole
+  address in it. Now it's a card that says which computer by its name, with *Retry* to try at once and *Switch* when you have
+  several. The same in the app's sidebar, on phones and in the browser; a line that comes back within two seconds says nothing.
+
+- **What went wrong looks the same everywhere.** Errors were whole paragraphs in red, each page its own way. Now a small mark
+  has the colour and the words read like any others. A page that couldn't be read says so and has *Try again*; about twenty of
+  them looked as if they were still loading. The same in the app, on phones and in the browser.
+
+- **Computers on your wisp Grid show their local pages to your other devices by default.** Any server on that computer's
+  `localhost` can be opened by you from your other devices. Turn it off in Settings: *Show local pages from your other
+  devices*. If you had turned it off, it stays off. wisp's own port is never shown this way.
+- **What waits for a working task takes one line over the box.** Several queued messages and check-ins stood there a line each,
+  half a phone's screen. Now it's the first one and *4 more* beside it: a press shows them all, to send, change, move or drop,
+  and *Show less* over them folds them. The same in the app, on phones and in the browser; in `wisp tui`, `Alt-Q` shows them.
+
+### Fixed
+
+- **A call is always answered.** In a project with hooks or MCP servers of its own that you hadn't approved, a call rang and
+  nobody ever spoke: its agent waited for your OK, and nothing said so. That agent runs none of the project's programs, so it
+  no longer asks. When something else holds it (*Ask near the limit*), it says so aloud, and a helper that waits for your OK
+  shows *Waits for you*.
+- **opencode works in its task's folder when wisp was started from a terminal.** It took the folder `wisp serve` was typed in
+  for its own, so it read and changed files there. Every program wisp starts is now told the folder it runs in.
+- **opencode no longer keeps asking itself to continue.** With a big connector on (Linear), its tools alone filled the
+  model's context, so after each answer opencode compacted, told itself "Continue if you have next steps…" and answered that,
+  until you pressed Stop. Now it looks connectors' and wisp's tools up as it needs them, and a turn that has answered ends
+  there. Its own prompt and summaries no longer show as the agent's words (ADR-0249).
+- **A command that finished no longer says it's running.** Activity's *Running* kept every command an agent ran until its whole
+  turn was over, and Resources never said how long one took. Each now goes when it ends; one sent to the background stays
+  until no background work is left. In the app, on phones and in the browser.
+- **Settle and For later are under a finished answer on a phone too.** They stood there by name on a computer only; on a phone
+  they were two marks without a name in the top bar. In the phone apps and in a phone's browser. While a task works, they stay
+  in the top bar.
+- **A page or small app running in an answer stays on screen as you scroll up the chat** (Mac and browser). It went blank
+  whenever the chat wasn't at its end.
+- **New task on a phone shows your project's name again.** Away from your computer, the computer beside it went by its whole wisp
+  Grid address and squeezed the project to "No pr…". It now goes by its own name ("Ada's Studio"), in the app, on phones and in
+  the browser. When the line is short, the computer's name is cut first, down to its icon.
+
 ## [1.0.0-alpha.48] - 2026-12-25
 
 ### Added
 
+- **A blog on the site**, starting with [what git worktrees don't isolate](https://trywisp.dev/blog/what-git-worktrees-dont-isolate.html)
+  between coding agents, what `git worktree remove` deletes without asking, what ten worktrees cost, and which prompt wrote a
+  line. Each is an experiment with commands to try.
 - **Side discussions have a place of their own, and the panel takes more tabs** (ADR-0241). The Side tab shows one of a
   task's side discussions, and the line over it picks another or starts one; it's there as long as the task has one, on a
   phone too. Activity has a *Side discussions* part. They were counted as helpers, over the reply box, in Activity and on
@@ -35,12 +212,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   New task and set its title, and can write its page, card or section in plain HTML. Nothing moves while you're in another
   window or asked for less motion. Asking for a change now tells the agent exactly what the app draws, and the check says what
   would be ignored instead of dropping it.
+- **How wisp compares, on the site**: [Conductor alternatives](https://trywisp.dev/guides/conductor-alternatives.html), and wisp
+  next to Orca, Paradev, Paseo, T3 Code, cmux, Multica and Claude Code Projects. Each says where the other is the better pick
+  and links to where its facts come from. Their old addresses had been sending readers to the home page.
 - **⌘1 to ⌘9 open the first nine tasks of the sidebar**, top to bottom, while you type too (Ctrl on Windows and Linux). Hold ⌘
   and each row shows its number where its time was. What's folded away isn't counted. In `wisp tui` it's Alt-1 to Alt-9. ⌘1
   used to open New task, which is ⌘N.
 - **The last things the older app had are in the native one**: *End answers with a report* for one task (its ⋯ menu), your
   recipes in the + menu, an agent's name finds its tasks in Search, `.md` files dropped on a crew member's page join what they
   know, and an agent with no key says it has free models only. `docs/native-parity.md` lists where everything went.
+- **What "agents as code" means** has [a page of its own](https://trywisp.dev/agents-as-code.html), with a working example, how it
+  differs from AGENTS.md, and when it isn't worth it.
 
 ### Changed
 

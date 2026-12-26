@@ -1,10 +1,9 @@
 //! The one sidebar: where to go, then every task you still have, by project, one line each.
 
 use rune::{El, Icon, col, el, row, text};
-use wisp_sync::client::State as Conn;
 use wisp_view::model::s;
 
-use super::{Look, dot, ic, icon_button, key_hint, when};
+use super::{Look, ic, icon_button, key_hint, when};
 use crate::icons;
 use crate::scene::On;
 use crate::state::{App, Page, Side};
@@ -35,25 +34,6 @@ fn place(key: &str, i: &'static Icon, label: &str, on: bool, tail: Option<El>, l
         Some(x) => r.child(x),
         None => r,
     }
-}
-
-/// What's here is what it last said: worth knowing before you act on it.
-fn lost(app: &App, l: &Look) -> Option<El> {
-    let lost = match app.conn {
-        Conn::Live => None,
-        Conn::Incompatible => Some("This app and its wisp are too far apart. Update both."),
-        _ => Some("Reconnecting"),
-    };
-    lost.filter(|_| app.loaded).map(|say| {
-        row()
-            .key("lost")
-            .role("status")
-            .px(12.0)
-            .py(6.0)
-            .gap(8.0)
-            .center_y()
-            .child(text(say).font(theme::small()).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
-    })
 }
 
 /// The apps of My Stuff you keep in the sidebar.
@@ -166,7 +146,7 @@ pub fn view(app: &App, l: &Look) -> El {
         .children((!l.phone).then(|| el().key("side-bar").window_drag().absolute(0.0, 0.0).w_full().h(super::BAR + l.clock)))
         .children(over)
         .child(list)
-        .children(lost(app, l))
+        .children(super::pocket::lost(app, l))
         .children(newer(app, row_h, l))
         .child(foot(app, row_h, l))
         .child(told(app))
@@ -444,6 +424,9 @@ fn others(id: &str, runs: bool, n: usize, open: bool, l: &Look) -> El {
 
 /// When something last came of it; while ⌘ is held, the key that opens it, in the same room so nothing moves.
 fn ends(app: &App, i: usize, t: &serde_json::Value, l: &Look) -> El {
+    if let Some(c) = super::call::on_row(app, s(t, "id"), l) {
+        return c;
+    }
     let Some(n) = app.number_of(i) else { return when(t, l) };
     el().child(when(t, l).opacity(0.0)).child(
         row()
@@ -525,7 +508,7 @@ fn line(app: &App, i: usize, l: &Look) -> El {
                 .center_y()
                 .radius(theme::round(8.0))
                 .hover_fill(l.t.hov)
-                .child(if super::home::to_merge(t).is_some() { super::asks(l) } else { dot(t, l) })
+                .child(if super::home::to_merge(t).is_some() { super::asks(l) } else { super::dot_of(app, id, t, l) })
                 .child(text(s(t, "title").to_owned()).font(theme::row()).color(l.t.ink).grow(1.0).truncate())
                 // runs of one job have one name: the agent tells them apart
                 .children(

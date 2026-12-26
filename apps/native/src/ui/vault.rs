@@ -169,8 +169,11 @@ pub fn pick(app: &App, l: &Look) -> El {
             .child(c),
     );
     if p.busy || !p.bad.is_empty() {
-        let (say, tone) = if p.busy { ("One moment", l.t.mut_) } else { (p.bad.as_str(), l.t.bad) };
-        body = body.child(words("vault-said", say.to_owned(), theme::row(), tone));
+        body = body.child(if p.busy {
+            words("vault-said", "One moment", theme::row(), l.t.mut_)
+        } else {
+            super::wrong("vault-said", p.bad.clone(), l)
+        });
     }
     card(&title, 460.0, body, |s| (s.picking, s.card) = (None, None), l)
 }

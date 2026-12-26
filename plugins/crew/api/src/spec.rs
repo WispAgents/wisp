@@ -17,6 +17,9 @@ pub struct CrewSpec {
     pub avatar: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub color: String,
+    /// the voice they speak with on a call (`marius`, `caro_davy`, …; '' the usual one)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub voice: String,
     /// the standing instructions every job of theirs starts with
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub brief: String,

@@ -14,6 +14,7 @@ pub mod feed;
 pub mod feed_project;
 pub mod feed_reduce;
 pub mod feed_words;
+pub mod folders;
 pub mod harness;
 pub mod hooks;
 pub mod model;

@@ -37,6 +37,12 @@ pub fn sum_of(sums: &str, name: &str) -> Option<String> {
     })
 }
 
+/// `bytes`' sha256, in hex.
+pub fn sha256(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    hex(&sha2::Sha256::digest(bytes))
+}
+
 fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
     bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut s, b| {
@@ -48,7 +54,6 @@ fn hex(bytes: &[u8]) -> String {
 /// Downloads this platform's engine from the release wisp came from, checks it against the release's SHA256SUMS.txt,
 /// and unpacks it into `bin_dir` (with the system's `tar`, on every platform wisp's voice runs on).
 pub async fn install(ctx: &Ctx, proc: &Proc, bin_dir: &Path) -> Result<()> {
-    use sha2::Digest;
     let t = target(std::env::consts::OS, std::env::consts::ARCH)
         .ok_or_else(|| WireError::unavailable("wisp's voice has no engine for this computer's system yet"))?;
     let base = std::env::var("WISP_VOICE_RELEASE")
@@ -75,7 +80,7 @@ pub async fn install(ctx: &Ctx, proc: &Proc, bin_dir: &Path) -> Result<()> {
     if r.status != 200 {
         return Err(WireError::unavailable(format!("wisp's voice engine didn't download (HTTP {})", r.status)));
     }
-    if hex(&sha2::Sha256::digest(&r.body)) != want {
+    if sha256(&r.body) != want {
         return Err(WireError::unavailable("wisp's voice engine didn't match its checksum: not installed"));
     }
     // unpacked aside, then moved in whole: a failed unpack (a full disk, a timeout) never leaves a cut engine where

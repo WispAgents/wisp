@@ -152,7 +152,7 @@ fn quoted(x: &str) -> String {
 
 pub fn view(app: &App, l: &Look) -> Vec<El> {
     if let Some(say) = app.unread("connectors") {
-        return vec![quiet(&say, l)];
+        return vec![super::desk::unread(app, "connectors", &say, l)];
     }
     let v = app.got("connectors");
     let all = |k: &str| -> Vec<&Value> { v.get(k).and_then(Value::as_array).into_iter().flatten().collect() };
@@ -240,7 +240,7 @@ fn connector(c: &Value, l: &Look) -> El {
     );
     let mut out = col().key(format!("of-{id}")).w_full().child(line(&id, None, &name, &says, right, l));
     if let Some(e) = t.filter(|_| on && !auth).map(|t| s(t, "error")).filter(|e| !e.is_empty()) {
-        out = out.child(super::words("why", why(e), crate::theme::row(), l.t.bad).selectable(true).max_lines(4).pb(8.0));
+        out = out.child(super::wrong_in("why", why(e), 4, l).pb(8.0));
     }
     let cant: Vec<&str> = c.get("cantReach").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
     if !cant.is_empty() {

@@ -31,11 +31,12 @@ calibration is marked † and left out of its median while the clean rounds are 
 marked is *too noisy to judge*: exit 3, an `::error` that says so, never a pass. Noise only ever slows a measure, so a
 pass on a noisy runner is a pass. The table shows every round's value and the calibration's range.
 
-**Cold start is judged per machine (ADR-0163).** GitHub's ubuntu runners come in several speeds, and cold start is
-about 20× the runner's steady calibration on all of them, so the same wisp measured 96.9 ms on one and 151.3 on
-another. Cold start's budget is 150 ms on a runner whose second-fastest calibration is 5.5 ms, scaled by this job's
-own (`steady`, `cold_budget`: the fastest can be a fluke, the median a slow spell); the measured value stays raw. The
-report prints the scaled budget and the CPU's model name.
+**Cold start is judged per machine (ADR-0163, ADR-0248).** GitHub's ubuntu runners come in several speeds, and cold start is
+about 18× the runner's steady calibration on most of them, so the same wisp measured 96.9 ms on one and 151.3 on
+another. Cold start's budget is 150 ms on a runner whose steady calibration is 5.7 ms, scaled by this job's own: the
+lower quartile of the calibrations around its rounds (`steady`, `cold_budget`: the fastest ones can be flukes, the median
+a slow spell). Its rounds are marked † against that speed too, not the job's fastest. The measured value stays raw. The
+report prints the scaled budget, the speed it used and the CPU's model name.
 
 It also prints where the list's time goes (the first page's query, every task in one query, and the change-feed replay a
 first look made before ADR-0081), measured in process. And where the idle RSS is (ADR-0087, reported, not gated): on

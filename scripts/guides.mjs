@@ -1,6 +1,7 @@
 // The guides moved to the docs (trywisp.dev/docs/guides, ADR-0039: the marketing site links into the docs and stops
 // carrying guides). The addresses people, search engines and older wisps link to stay alive: scripts/site.mjs writes
-// each one as a page that sends its reader to where that topic lives now. Never drop a row: a link out there breaks.
+// each one as a page that sends its reader to where that topic lives now. Never drop a row: a link out there breaks
+// (unless a page of its own takes the address, as COMPARE's do).
 //
 //   [old slug under /guides/, where it lives now, that page's title]
 
@@ -36,12 +37,17 @@ export const MOVED_GUIDES = [
   ['keep-what-your-coding-agents-make', `${G}/track/track-agent-work/`, 'Track your agents’ work beside your code'],
   ['publish-an-app-your-agent-built', '/cloud.html', 'Wisp Agents Cloud'],
   ['organize-your-ai-agent-crew', `${G}/run/crew-and-check-ins/`, 'Crew and check-ins'],
-  ['conductor-alternatives', '/', 'wisp'],
-  ['wisp-vs-orca', '/', 'wisp'],
-  ['wisp-vs-t3-code', '/', 'wisp'],
-  ['wisp-vs-paseo', '/', 'wisp'],
-  ['wisp-vs-cmux', '/', 'wisp'],
-  ['wisp-vs-multica', '/', 'wisp'],
-  ['wisp-vs-paradev', '/', 'wisp'],
-  ['wisp-vs-claude-code-projects', '/', 'wisp'],
+];
+
+// The pages that compare wisp with another tool, at their old addresses: docs/compare/<slug>.md. The docs have no page
+// that answers "Conductor alternatives", so these are the site's own. The first is the hub the others link up to.
+export const COMPARE = [
+  'conductor-alternatives',
+  'wisp-vs-orca',
+  'wisp-vs-t3-code',
+  'wisp-vs-paseo',
+  'wisp-vs-cmux',
+  'wisp-vs-multica',
+  'wisp-vs-paradev',
+  'wisp-vs-claude-code-projects',
 ];

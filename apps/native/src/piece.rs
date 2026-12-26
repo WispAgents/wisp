@@ -270,7 +270,7 @@ impl App {
         if !self.pieces.iter().any(|p| p.html.is_some() && !p.told.0.is_null()) {
             return;
         }
-        let worn = colours(&self.worn[usize::from(self.dark_now.get())], &self.shape.font);
+        let worn = colours(self.now(), &self.shape.font);
         let rests = !self.looked_at.get();
         for p in self.pieces.iter_mut().filter(|p| p.html.is_some() && !p.told.0.is_null()) {
             if p.told.0 != worn {
@@ -341,11 +341,12 @@ impl App {
 
     fn piece_said(&mut self, i: usize, m: &Value) {
         // it may have gone with what was said just before
+        let now = *self.now();
         let Some(p) = self.pieces.get_mut(i) else { return };
         match s(m, "t") {
             "ready" => {
                 if let Some(h) = &p.html {
-                    p.told = (colours(&self.worn[usize::from(self.dark_now.get())], &self.shape.font), !self.looked_at.get());
+                    p.told = (colours(&now, &self.shape.font), !self.looked_at.get());
                     p.web.call(&format!("stage.load({},{},{})", json!(h), p.told.0, p.told.1));
                 } else {
                     p.post(&json!({ "t": "load", "code": p.module }));

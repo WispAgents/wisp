@@ -288,10 +288,10 @@ async fn a_stop_keeps_a_follow_up_the_cli_never_took() {
     assert_eq!(r.sim.spawned().len(), 1);
 }
 
-/// Switched off: a follow-up interrupts the running turn and runs as its own, as before.
+/// Switched off (and no process kept between turns): a follow-up interrupts the running turn and runs as its own, as before.
 #[tokio::test(flavor = "multi_thread")]
 async fn switched_off_a_follow_up_interrupts() {
-    let r = rig(&[("runtime.followUpJoins", json!(false))]).await;
+    let r = rig(&[("runtime.followUpJoins", json!(false)), ("runtime.keepRunning", json!(false))]).await;
     let id = r.running("slow work").await;
     let out = r.follow(&id, "more: also the tests").await;
     assert!(out.interrupts && !out.joins, "{out:?}");

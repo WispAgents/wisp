@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use wisp_runtime_core::blocks::parse_chat;
-use wisp_runtime_core::prompt::system::{SystemOpts, system_prompt};
+use wisp_runtime_core::prompt::system::{SystemOpts, block_docs, system_prompt};
 
 #[test]
 fn chat_mode_prompt_drops_report_and_keeps_blocks_independent() {
@@ -30,7 +30,7 @@ fn chat_mode_prompt_keeps_picking_blocks_and_names_the_task_without_a_hero() {
     // opening sentence and a top-level topic do its jobs
     assert!(!chat.contains("\"type\":\"hero\""), "{chat}");
     assert!(!chat.contains("Always first"));
-    assert!(chat.contains("{\"topic\":\"Rate limit on /login\",\"status\":\"done\",\"blocks\":["));
+    assert!(chat.contains("{\"topic\":\"Rate limit on /login\",\"tags\":[\"auth\",\"rate-limit\"],\"status\":\"done\",\"blocks\":["));
     assert!(chat.contains("Your last message is the turn's answer"));
     // the order a reader meets them in
     let at = |s: &str| chat.find(s).unwrap();
@@ -82,6 +82,22 @@ fn parse_chat_unclosed_wisp_fence_keeps_the_prose_and_the_next_fence() {
     assert_eq!(closed.blocks[1]["text"], "tail");
 }
 
+/// ADR-0243: the answer's block carries the task's tags, so the agent isn't told to call a tool for them first.
+#[test]
+fn a_chat_answer_carries_the_tasks_tags() {
+    let p = parse_chat(
+        "Done.\n\n```wisp\n{\"topic\":\"Login limit\",\"tags\":[\"Rate Limit\",\"#auth\",\"auth\"],\"status\":\"done\",\"blocks\":[]}\n```",
+    );
+    assert_eq!(p.tags, vec!["rate-limit", "auth"]);
+    assert_eq!(parse_chat("Just prose.").tags, Vec::<String>::new());
+    let chat = system_prompt(&SystemOpts { chat_mode: true, ..SystemOpts::default() });
+    assert!(chat.contains("\"tags\":[") && !chat.contains("wisp_tag"));
+    // without blocks there is nothing to carry them, and the report's rules are as they were
+    for o in [SystemOpts { chat_mode: true, blocks: false, ..SystemOpts::default() }, SystemOpts::default()] {
+        assert!(system_prompt(&o).contains("wisp_tag"));
+    }
+}
+
 #[test]
 fn a_chat_answer_says_how_it_ended_with_a_top_level_status() {
     // Chat mode has no hero: the last wisp block's status is the answer's (the row's and the notification's)
@@ -91,4 +107,26 @@ fn a_chat_answer_says_how_it_ended_with_a_top_level_status() {
     assert_eq!(p.blocks.len(), 3, "a status-only fence shows nothing: {:?}", p.blocks);
     // not one of done, partial, blocked, info: no status
     assert_eq!(parse_chat("x\n```wisp\n{\"status\":\"great\",\"blocks\":[{\"type\":\"next\",\"items\":[\"a\"]}]}\n```").status, None);
+}
+
+/// ADR-0247: with wisp's tools, Chat mode's instructions stay short, and every block type they name without its fields is
+/// one `wisp_blocks` describes.
+#[test]
+fn chat_mode_with_tools_is_short_and_wisp_blocks_has_what_it_leaves_out() {
+    let chat = system_prompt(&SystemOpts { chat_mode: true, apps: true, watch: true, ..SystemOpts::default() });
+    assert!(chat.len() < 7_200, "{} bytes", chat.len());
+    assert!(!chat.contains("{{") && !chat.contains("{tool}"), "{chat}");
+    assert!(chat.contains("mcp__wisp__ask_user") && chat.contains("`wisp_watch`") && chat.contains(", app ("));
+    for t in
+        ["steps", "stats", "files", "commits", "graph", "tree", "code", "compare", "flow", "chart", "terminal", "map", "blocked", "app"]
+    {
+        assert!(chat.contains(t), "{t} is named");
+        let doc = block_docs(&[t.to_owned()]);
+        assert!(doc.starts_with(&format!("- {{\"type\":\"{t}\"")) && doc.matches("\n- {").count() == 0, "{t}: {doc}");
+    }
+    let bare = system_prompt(&SystemOpts { chat_mode: true, ..SystemOpts::default() });
+    assert!(!bare.contains("wisp_watch") && !bare.contains(", app ("));
+    // no tools to read them with: the fields are all there
+    let without = system_prompt(&SystemOpts { chat_mode: true, ask_tool: None, ..SystemOpts::default() });
+    assert!(without.contains("\"type\":\"flow\"") && without.contains("Your responses in Chat mode"));
 }

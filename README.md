@@ -4,7 +4,7 @@
 
 # Wisp Agents
 
-**Your coding agents, as code.**
+**Your coding agents, as code.** ([What that means](https://trywisp.dev/agents-as-code.html))
 
 Declare them. Run them anywhere, many at once. Track every line they write, right next to your code. From the desktop app, the terminal UI, the command line or your phone.
 

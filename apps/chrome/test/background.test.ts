@@ -1,4 +1,4 @@
-// The service worker's pairing, on a fake Chrome and a fake wisp: Cancel ends the wait, so Connect asks again.
+// The service worker on a fake Chrome and a fake wisp: screenshots, what the prompt box offers, and pairing.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PairView, ToWorker } from '../src/wire.ts';
 
@@ -32,6 +32,7 @@ const fake = vi.hoisted(() => {
 });
 import '../src/background.ts';
 
+const ask = <T,>(m: ToWorker): Promise<T> => new Promise((done) => fake.heard.forEach((f) => f(m, { tab: { id: 1, windowId: 1 } }, done as (a: unknown) => void)));
 const pair = (): PairView | undefined => fake.local.get('pair') as PairView | undefined;
 
 describe('screenshots', () => {
@@ -48,10 +49,51 @@ describe('screenshots', () => {
       },
     );
     const rects = [[0, 0, 10, 10], [20, 0, 10, 10], [40, 0, 10, 10]] as const;
-    const got = await new Promise<unknown>((done) => fake.heard.forEach((f) => f({ t: 'shots', rects, dpr: 2 } satisfies ToWorker, { tab: { id: 1, windowId: 1 } }, done)));
-    expect(got).toHaveLength(3);
+    const pick = { id: 'a', kind: 'element', tag: 'b', text: '', selector: '', html: '', styles: '', shot: 'pick-1.png' };
+    const k = await ask<string>({ t: 'compose', draft: { url: 'http://x/', title: '', picks: [pick] } });
+    // the box asks before there's anything to give
+    const images = ask<string[]>({ t: 'images', k });
+    expect(await ask({ t: 'capture', k })).toBe(true);
+    await ask({ t: 'crop', k, rects, dpr: 2 });
+    expect(await images).toHaveLength(3);
     expect(took).toHaveBeenCalledTimes(1);
     expect(drawn).toEqual([[0, 0, 20, 20], [40, 0, 20, 20], [80, 0, 20, 20]]);
+  });
+
+  it('gives the box none when Chrome never takes the picture', async () => {
+    vi.useFakeTimers();
+    try {
+      const pick = { id: 'a', kind: 'element', tag: 'b', text: '', selector: '', html: '', styles: '', shot: 'pick-1.png' };
+      const k = await ask<string>({ t: 'compose', draft: { url: 'http://x/', title: '', picks: [pick] } });
+      const images = ask<string[]>({ t: 'images', k });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await images).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('what the prompt box offers', () => {
+  it('is asked for once, before the box opens, and again for another page or after a failure', async () => {
+    fake.local.clear();
+    fake.session.clear();
+    await fake.chrome.storage.local.set({ key: 'K' });
+    const asked: string[] = [];
+    let down = false;
+    vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+      asked.push((JSON.parse(String(init.body)) as { args: { url: string } }).args.url);
+      if (down) throw new TypeError('Failed to fetch');
+      return Response.json({ ok: true, result: { projects: [] } });
+    });
+    const [a, b] = await Promise.all([ask({ t: 'warm', url: 'http://a/' }), ask({ t: 'warm', url: 'http://a/' })]);
+    expect([a, b, await ask({ t: 'warm', url: 'http://a/' })]).toEqual([{ projects: [] }, { projects: [] }, { projects: [] }]);
+    expect(asked).toEqual(['http://a/']);
+    down = true;
+    expect(await ask({ t: 'warm', url: 'http://b/' })).toHaveProperty('error');
+    down = false;
+    expect(await ask({ t: 'warm', url: 'http://b/' })).toEqual({ projects: [] });
+    expect(asked).toEqual(['http://a/', 'http://b/', 'http://b/']);
   });
 });
 

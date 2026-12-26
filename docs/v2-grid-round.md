@@ -27,7 +27,7 @@ What this round built, by concern, and what's left. The edge cases are in ADR-00
   - It dials out with `Upgrade: wisp-tunnel`, then serves HTTP/2 on the upgraded connection.
   - Each request is forwarded to this wisp's loopback, made to look local (`core::local_headers`, mark compared in constant time).
   - It redials after 1/2/5/15/30 s and stops on 401/404.
-  - Previews pass only while `grid-client.previews` is on.
+  - Previews pass unless `grid-client.previews` was turned off (on by default since ADR-0244).
   - On a box (`WISP_BOX`) it refuses to run. The kernel's `box` set also denies `grid-client:computer`.
 - **wisp Cloud** (`cloud.rs`):
   - the `wisp-cloud` destination for `share.destination@1`;

@@ -82,7 +82,7 @@ pub async fn sign_in_done(ctx: &Ctx, agent: &str, account: &str) {
 
 /// `runtime.agents`: every harness as runtime sees it (`fresh: Some("all")` detects them all again).
 pub async fn agents(ctx: &Ctx, fresh: Option<&str>) -> Result<Vec<AgentStatus>> {
-    ctx.run::<r::Agents>(&ctx.root_call(), r::AgentsArgs { fresh: fresh.map(str::to_owned) }).await
+    ctx.run::<r::Agents>(&ctx.root_call(), r::AgentsArgs { fresh: fresh.map(str::to_owned), ..r::AgentsArgs::default() }).await
 }
 
 /// `git.tools`: git's and gh's install state (None, logged at debug, when refused: asked on every publish).

@@ -388,6 +388,10 @@ pub struct Presentation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub topic: Option<String>,
+    /// the answer's top-level tags, normalised (the words the user finds the task by, as `wisp_tag` sets them)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub tags: Vec<String>,
     /// the answer's top-level status (done, partial, blocked, info): how it ended when no hero says so (Chat mode)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -634,6 +638,11 @@ impl Session {
     /// A plugin's slot, or `Null`.
     pub fn ext_of(&self, plugin: &str) -> &Value {
         self.ext.get(plugin).unwrap_or(&Value::Null)
+    }
+
+    /// Its agent only talks (`StartArgs::talk`, ADR-0242: a call's).
+    pub fn talks(&self) -> bool {
+        self.ext_of("wisp.runtime").get("talk").and_then(Value::as_bool) == Some(true)
     }
 
     /// The main task a side discussion is about (`ext["wisp.runtime"].sideOf`, which only the user's own create writes).

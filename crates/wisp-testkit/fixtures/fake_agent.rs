@@ -612,25 +612,47 @@ fn main() {
         std::process::exit(code);
     }
     // claude with `--input-format stream-json` and agy take it as a stream-json `user` event on an input that stays
-    // open (ADR-0217: a follow-up may join), so only its first line is read now; grok takes it as a file
+    // open (ADR-0217: a follow-up may join); grok takes it as a file
     let streamed = name == "agy" || (name == "claude" && argv.windows(2).any(|w| w[0] == "--input-format" && w[1] == "stream-json"));
     let mut input = std::io::stdin().lock();
-    let mut prompt = String::new();
     if streamed {
-        use std::io::BufRead as _;
-        let _ = input.read_line(&mut prompt);
-        prompt = serde_json::from_str::<Value>(prompt.trim()).ok().map(|v| user_text(&v["message"]["content"])).unwrap_or_default();
-    } else {
-        let _ = input.read_to_string(&mut prompt);
+        turn(&name, &argv, &next_message(&mut input).unwrap_or_default());
+        // as the real CLIs: each message after it is a turn of its own (a process kept between turns, ADR-0183), and
+        // it's done once wisp closes the input
+        while let Some(prompt) = next_message(&mut input) {
+            turn(&name, &argv, &prompt);
+        }
+        return;
     }
+    let mut prompt = String::new();
+    let _ = input.read_to_string(&mut prompt);
     if let Some(i) = argv.iter().position(|a| a == "--prompt-file") {
         prompt = std::fs::read_to_string(argv.get(i + 1).map_or("", String::as_str)).unwrap_or_default();
     }
-    if naming(&prompt) {
+    turn(&name, &argv, &prompt);
+}
+
+/// The next stream-json `user` message's words (anything else on the input is passed over); `None` once it closes.
+fn next_message(input: &mut impl std::io::BufRead) -> Option<String> {
+    let mut line = String::new();
+    while matches!(input.read_line(&mut line), Ok(n) if n > 0) {
+        if let Ok(v) = serde_json::from_str::<Value>(line.trim())
+            && v.get("message").is_some()
+        {
+            return Some(user_text(&v["message"]["content"]));
+        }
+        line.clear();
+    }
+    None
+}
+
+/// One prompt, answered.
+fn turn(name: &str, argv: &[String], prompt: &str) {
+    if naming(prompt) {
         eprintln!("Error: the fake {name} names no task");
         std::process::exit(1);
     }
-    record(&name, &argv, &prompt);
+    record(name, argv, prompt);
     // Claude's context probe (`claude -p /context`, ADR-0208) is answered by the CLI itself: no model, no tools, so no
     // edit. As a run it re-wrote math.js in the task's folder whenever it landed (after its first turn), which left a
     // factory build's worktree dirty after its check had cleaned it (serve_factory stop_and_delete_..., Windows)
@@ -657,25 +679,21 @@ fn main() {
     // answers at once, or every `runtime.agents` paid FAKE_DELAY per probe (serve_mcp_tools' sweep took 274 s)
     if run {
         wait_ms("FAKE_DELAY");
-        wait_gate(&name, &prompt);
+        wait_gate(name, prompt);
     }
     let target = std::env::current_dir().unwrap_or_default().join("math.js");
     let before = std::fs::read_to_string(&target).unwrap_or_default();
     let after = before.replace("a - b", "a + b");
-    match name.as_str() {
-        "claude" => claude(&prompt, &target, &before, &after),
-        "codex" => codex(&prompt, &target, &after),
-        n if recorded(n).is_some() => replay_turn(n, recorded(n).unwrap_or_default(), &prompt, &target, &after),
+    match name {
+        "claude" => claude(prompt, &target, &before, &after),
+        "codex" => codex(prompt, &target, &after),
+        n if recorded(n).is_some() => replay_turn(n, recorded(n).unwrap_or_default(), prompt, &target, &after),
         _ => {
             edit(&target, &after);
-            println!("{}", final_text(&name, &prompt));
+            println!("{}", final_text(name, prompt));
         }
     }
     wait_ms("FAKE_LINGER");
-    // as the real CLIs: done once wisp closes the input (it does after the answer)
-    if streamed {
-        let _ = std::io::copy(&mut input, &mut std::io::sink());
-    }
 }
 
 /// A stream-json `user` message's words: agy's plain string, or Claude Code's text blocks.

@@ -119,6 +119,7 @@ fn facts(app: &App, m: &Value, l: &Look) -> El {
         .child(fact("Runs on", on))
         .child(fact("Works in", format!("{dir}, {place}{copy}")))
         .child(fact("May", super::prompt::mode_name(s(m, "mode")).to_owned()))
+        .children(app.calls().then(|| fact("Speaks as", crate::member::voice_said(s(m, "voice")))))
         .child(fact("At once", count(usize::try_from(n).unwrap_or(2), "job")))
         .child(fact("Jobs so far", jobs.to_string()))
 }
@@ -352,7 +353,7 @@ pub fn record(app: &App, l: &Look) -> El {
     });
     let mut c = col().key("record").w_full().gap(4.0).child(row().mb(8.0).child(pick));
     if let Some(say) = app.unread("record") {
-        return c.child(quiet(&say, l));
+        return c.child(super::desk::unread(app, "record", &say, l));
     }
     let mut list: Vec<&Value> = app.got("record").as_array().into_iter().flatten().filter(|x| num(x, "jobs") > 0).collect();
     list.sort_by_key(|x| std::cmp::Reverse(num(x, "tokens")));

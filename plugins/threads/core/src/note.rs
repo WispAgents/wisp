@@ -86,7 +86,8 @@ pub fn turn_note(n: &NoteIn<'_>) -> Option<String> {
             "<task-notes rev=\"{}\">\nwisp keeps this task's Notes: its state as it is now, newer than anything you may remember from earlier in the conversation (which may have been compacted). {yours}Keep them current with `{tool}` as you work.\n\n{}\n</task-notes>",
             n.rev, n.notes
         ));
-    } else if n.turn >= 2 && n.turn % 4 == 2 {
+    // the system prompt asks for them already: said again only once the task is long (each time costs its reply ~0.3 s)
+    } else if n.turn >= 6 && n.turn % 4 == 2 {
         parts.push(format!("This task has no Notes yet. If it is more than a quick answer, write them with `{tool}` (goal, constraints, decisions and why, what failed and why, where it stands), so they survive compaction and fresh threads."));
     }
     if n.turn > 0 && supersedes(n.prompt) {

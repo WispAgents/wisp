@@ -371,13 +371,13 @@ pub(crate) async fn assign(ctx: &Ctx, call: &Call, st: &State, m: &Member, w: Wa
                     let back = WaitingJob { id: id.clone(), at, ..w };
                     st.update(&m.id, |live| live.queue.insert(0, back)).ok_or_else(gone)?;
                     st.save().await;
-                    Ok(c::Started { queued: Some(id), position: Some(1), session: None })
+                    Ok(c::Started { queued: Some(id), position: Some(1), session: None, why: Some(e.message) })
                 }
             }
         }
         (None, position) => {
             st.save().await;
-            Ok(c::Started { queued: Some(id), position: Some(position), session: None })
+            Ok(c::Started { queued: Some(id), position: Some(position), ..c::Started::default() })
         }
     }
 }

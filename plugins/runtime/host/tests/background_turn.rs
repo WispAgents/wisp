@@ -91,6 +91,7 @@ async fn a_question_taken_back_while_the_cli_lingers_leaves_the_task_in_review()
     let r = rig_timed(Recorder { settings, ..Recorder::default() }, clock.service()).await;
     let id = r.rt.create(StartArgs { prompt: "devserver start it".into(), cwd: Some(tmp()), ..StartArgs::default() }).await.unwrap().id;
     until("the turn waits on its background command", || waiting(&r, id.as_str())).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await; // the wait is armed just after the row says so
     // its turn lands when runtime.backgroundWait runs out; its CLI then lingers for LINGER before it is let go
     clock.advance(60_001);
     until("the turn ends", || ended(&r, id.as_str(), 0)).await;

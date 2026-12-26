@@ -40,7 +40,8 @@ presentation you put in your final message. Work autonomously:
   steps as subtasks of this task on any harness (needs, foreach over an earlier step's list, matrix, phases), the user
   watches it live here, and wisp sends you every step's result when it ends. Use `delegate` for one or two quick asks.
 - If the task is done but there is a choice for later, end with a "question" block instead.
-- Verify your work where it is cheap (tests, type-check, lint, build) and report results honestly,
+- Check your work as far as the change can go wrong, where it is cheap: run the tests, type-check, lint or build it can
+  break. A small edit you can see is right (a word, a value, a comment) needs no run of its own. Report results honestly,
   including failures. Never claim something passes that you did not run.
 - Your final message ends the task. Don't end a turn with "I'll report once it has finished": wait for
   background work (builds, test runs, background shells) to finish, then report its result. Anything

@@ -57,6 +57,16 @@ mod ios {
         native::sound(rate, if part.is_null() { &[] } else { unsafe { std::slice::from_raw_parts(part, len) } });
     }
 
+    /// What a call's agent says next, one channel. False: there's no call, and nothing was written.
+    ///
+    /// # Safety
+    /// `out` is null, or room for `len` samples nobody else touches until this returns.
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn wisp_phone_speak(rate: u32, out: *mut f32, len: usize) -> bool {
+        // SAFETY: not null, and the caller promises the rest
+        !out.is_null() && native::speak(rate, unsafe { std::slice::from_raw_parts_mut(out, len) })
+    }
+
     /// # Safety
     /// `name` and `body` are null, or C strings that live until this returns.
     #[unsafe(no_mangle)]
@@ -131,6 +141,23 @@ mod android {
             let b: Vec<f32> = b.into_iter().map(|x| f32::from(x) / 32_768.0).collect();
             native::sound(u32::try_from(rate).unwrap_or(16_000), &b);
         }
+    }
+
+    /// What a call's agent says next, 16-bit and one channel. False: there's no call.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_dev_trywisp_mobile_Native_speak(
+        env: JNIEnv<'_>,
+        _: JClass<'_>,
+        rate: jint,
+        part: JShortArray<'_>,
+    ) -> jboolean {
+        let mut b = vec![0.0_f32; usize::try_from(env.get_array_length(&part).unwrap_or_default()).unwrap_or_default()];
+        if !native::speak(u32::try_from(rate).unwrap_or(48_000), &mut b) {
+            return 0;
+        }
+        #[allow(clippy::cast_possible_truncation)]
+        let b: Vec<i16> = b.into_iter().map(|x| (x.clamp(-1.0, 1.0) * 32_767.0) as i16).collect();
+        u8::from(env.set_short_array_region(&part, 0, &b).is_ok())
     }
 
     #[unsafe(no_mangle)]

@@ -28,6 +28,8 @@ export interface Compose {
   readonly matched?: { readonly path: string; readonly why: 'repo' | 'site' | 'only' };
   readonly harnesses: readonly HarnessChoice[];
   readonly pick: DefaultPick;
+  /** the theme wisp wears; a wisp from before themes says none */
+  readonly theme?: string;
 }
 export interface Pick {
   /** `element`, `area`, `page` or `text` */
@@ -73,10 +75,9 @@ export interface TaskCard {
   readonly key: string;
 }
 
-/** A pick as the page made it: its screenshot still a data: URL, uploaded at Start. */
+/** A pick with what only the extension keeps. */
 export interface PagePick extends Pick {
   readonly id: string;
-  readonly image?: string;
 }
 
 /** What the composer opens on: the page and what was picked on it. */
@@ -102,9 +103,15 @@ export type PairView =
 /** Messages to the service worker. */
 export type ToWorker =
   | { readonly t: 'point'; readonly mode: PickMode }
-  | { readonly t: 'shots'; readonly rects: readonly (readonly [number, number, number, number])[]; readonly dpr: number }
   | { readonly t: 'compose'; readonly draft: Draft }
   | { readonly t: 'draft'; readonly k: string }
+  /** the visible tab, now, for the draft `k`; then its boxes cut from it (none: it can't be used) */
+  | { readonly t: 'capture'; readonly k: string }
+  | { readonly t: 'crop'; readonly k: string; readonly rects: readonly (readonly [number, number, number, number])[]; readonly dpr: number }
+  /** the draft's screenshots, once they're cut: one per pick that has a `shot` */
+  | { readonly t: 'images'; readonly k: string }
+  /** what the prompt box offers on this page, fetched before it opens */
+  | { readonly t: 'warm'; readonly url: string }
   | { readonly t: 'frame'; readonly frame: FrameMsg }
   | { readonly t: 'pair'; readonly resume?: boolean }
   | { readonly t: 'unpair' };

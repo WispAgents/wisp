@@ -817,7 +817,15 @@ fn contrast(a: ratatui::style::Color, b: ratatui::style::Color) -> f64 {
 /// themes, reads at 3:1 or better against its own background (rules and bars, which are decoration, aside).
 #[test]
 fn no_ghost_text_every_glyph_reads_against_its_background() {
-    for th in [Theme::DARK, Theme::LIGHT] {
+    let of = |id: &str, side: &'static str| {
+        super::themed::themed(id, &move |k| match k {
+            "COLORTERM" => Some("truecolor".into()),
+            "WISP_THEME" => Some(side.into()),
+            _ => None,
+        })
+    };
+    let picked = wisp_view::themes::THEMES.iter().flat_map(|t| [of(t.id, "dark"), of(t.id, "light")]);
+    for th in [Theme::DARK, Theme::LIGHT].into_iter().chain(picked) {
         let mut views: Vec<App> = vec![home()];
         for focus in [Zone::List, Zone::Task] {
             let mut a = opened();
@@ -1636,6 +1644,37 @@ fn a_message_from_another_task_names_its_sender_on_the_turn_and_the_queue_adr_01
     let s = screen(&a, 120, 30);
     assert!(s.contains("Message from Fix the login"), "{s}");
     assert!(s.contains("1 queued  Message from 01gone99  and the toggle"), "{s}");
+}
+
+/// Several queued follow-ups take one line, which says how many more; Alt-Q shows them, and moving one does too.
+#[test]
+fn queued_follow_ups_take_one_line_until_asked_for() {
+    let mut a = app();
+    let _ = a.listed(&[]);
+    let _ = a.key(ch('j'));
+    let queue =
+        |n: usize| (1..=n).map(|i| json!({ "id": format!("u{i}"), "text": format!("job number {i}"), "at": i })).collect::<Vec<_>>();
+    let fill = |a: &mut App, n: usize| {
+        a.open.as_mut().unwrap().snapshot(vec![
+            row("session", "t2", json!({ "id": "t2", "title": "Add dark mode", "state": "running", "cwd": "/w/api", "agent": "codex", "body": { "queue": queue(n) } })),
+            row("turn", "T1", json!({ "id": "T1", "idx": 0, "body": { "status": "running", "prompt": "go" } })),
+        ]);
+    };
+    fill(&mut a, 3);
+    a.focus = Zone::Composer;
+    let s = screen(&a, 120, 40);
+    assert!(s.contains("job number 1  2 more") && !s.contains("job number 2"), "{s}");
+    a.key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::ALT));
+    let s = screen(&a, 120, 40);
+    assert!(s.contains("job number 2") && s.contains("job number 3") && !s.contains("2 more"), "{s}");
+    a.key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::ALT));
+    assert!(!screen(&a, 120, 40).contains("job number 2"), "folded again");
+    a.key(KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));
+    assert!(screen(&a, 120, 40).contains("job number 3"), "what moves is in sight");
+    // a long one: the first, the last ones and how many are between, and the keys still show
+    fill(&mut a, 12);
+    let s = screen(&a, 120, 40);
+    assert!(s.contains("job number 1  6 more") && s.contains("job number 12") && s.contains("only the first"), "{s}");
 }
 
 /// The sidebar is the app's (ADR-0233): Pinned, then each project's tasks with what needs you first and Working in launch
@@ -2618,4 +2657,16 @@ fn a_long_question_before_an_action_shows_whole() {
         let s = screen(&a, w, 40);
         assert!(s.matches("word").count() == 16 && s.contains("any key no"), "{s}");
     }
+}
+
+/// Before the first task Home says where to begin; a task takes the tips' place.
+#[test]
+fn home_with_no_task_says_where_to_begin() {
+    let mut a = app();
+    a.go_home();
+    assert!(!screen(&a, 120, 40).contains("your computers: tasks can run"), "there are tasks");
+    a.tasks.rows.clear();
+    a.go_home();
+    let sc = screen(&a, 120, 40);
+    assert!(sc.contains("starts a task, and Ctrl-A") && sc.contains("your computers: tasks can run") && sc.contains("every key"), "{sc}");
 }

@@ -54,6 +54,21 @@ pub fn of(t: &Value) -> (Who, String) {
     }
 }
 
+/// What reached the agent on a call (`wisp_call_core::prompt`): your words as you said them, without what wisp told it
+/// around them; a helper's report under its name.
+#[must_use]
+pub fn heard(prompt: &str) -> (Who, String) {
+    if prompt.starts_with("[the call starts]") {
+        return (Who::Wisp, "You called".to_owned());
+    }
+    if let Some((name, said)) = prompt.strip_prefix("[helper ").and_then(|r| r.split_once("] ")) {
+        return (Who::Wisp, format!("{name}: {said}"));
+    }
+    let words = prompt.strip_prefix("[spoken").and_then(|r| r.split_once("] ")).map_or(prompt, |x| x.1);
+    let words = words.rsplit_once("\n[helpers] ").map_or(words, |x| x.0);
+    (Who::You, words.trim().to_owned())
+}
+
 /// "(wisp: this is the follow-up you scheduled at … Carry on from where this conversation left off.)": who set it, and
 /// what comes after.
 fn note(prompt: &str) -> Option<(&str, &str)> {
@@ -103,6 +118,16 @@ mod tests {
         assert_eq!(who("task:9f").0, Who::Task("9f".to_owned()));
         assert_eq!(who("workflow").0, Who::Wisp);
         assert_eq!(who("compact"), (Who::Shorter, String::new()));
+    }
+
+    #[test]
+    fn a_call_reads_as_it_was_said() {
+        let you = |p: &str| assert_eq!(super::heard(p), (Who::You, "How is it going?".to_owned()), "{p}");
+        you("[spoken] How is it going?\n[helpers] the task: working; tests: done");
+        you("[spoken, over you: they heard you only up to \u{201c}I am\u{201d}] How is it going?");
+        you("How is it going?");
+        assert_eq!(super::heard("[helper tests] It's done. All pass"), (Who::Wisp, "tests: It's done. All pass".to_owned()));
+        assert_eq!(super::heard("[the call starts] The user just called").1, "You called");
     }
 
     #[test]

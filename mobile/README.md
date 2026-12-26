@@ -43,7 +43,7 @@ can read it, ADR-0180); a computer reached over SSH alone can only tell you whil
 after you leave it. iOS gives no other app a way to share into wisp here: the share sheet has wisp on Android only.
 
 No Xcode is needed to ship it: `.github/workflows/ios.yml` builds it on macOS and archives it signed on this repo's PRs. A
-version bump in `mobile/package.json` on main, or `gh workflow run ios` (optionally `-f whats_new=…`), uploads it to
+version bump in `mobile/package.json` on main (every wisp release makes one), or `gh workflow run ios` (optionally `-f whats_new=…`), uploads it to
 TestFlight; then `store/testflight.mjs` waits for Apple's processing, adds it to the external *Early access* group (whose
 public link the grid emails, ADR-0174) and submits it for beta review. With Xcode:
 

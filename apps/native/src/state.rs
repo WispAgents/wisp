@@ -3,7 +3,7 @@
 
 use crate::sys::{Instant, SystemTime, UNIX_EPOCH};
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::time::Duration;
 
 use rune::{TextEdit, Waker};
@@ -231,6 +231,9 @@ pub struct App {
     pub turns: Vec<Turn>,
     /// a side discussion in the panel
     pub beside: Option<crate::beside::Seat>,
+    /// the calls read in the conversation of the task on screen, and the older ones you opened there
+    pub talks: BTreeMap<String, crate::beside::Seat>,
+    pub heard: HashSet<String>,
     /// the window has room for one page at a time
     pub narrow: std::cell::Cell<bool>,
     pub was_narrow: bool,
@@ -344,6 +347,7 @@ pub struct App {
     pub noting: Option<crate::remarks::Noting>,
     pub offers: BTreeMap<String, Vec<Value>>,
     pub setup: crate::setup::Setup,
+    pub olds: crate::olds::Olds,
     /// a task dragged over another: which, and whether it lands after it
     pub over: Option<(String, bool)>,
     /// a project in hand, and where it went last, in words
@@ -534,6 +538,8 @@ pub struct App {
     /// phones: the list slides over the page
     pub drawer: bool,
     pub dark: Option<bool>,
+    /// the theme it wears: the wisp's, or the last it had while it hasn't said
+    pub theme: String,
     /// the microphone is in the prompt box
     pub mic: bool,
     /// how large everything is drawn, in percent
@@ -542,6 +548,8 @@ pub struct App {
     pub spells: bool,
     /// who cleans what was said (`agent` or `agent:model`): empty, it stays as said
     pub cleans: String,
+    /// the tips of an empty New task are put away
+    pub no_tips: bool,
     /// a window of its own for one task: what it's like isn't remembered
     pub solo: bool,
     /// an update put a newer app here: this one goes, and opens that one when nobody else does
@@ -559,6 +567,10 @@ pub struct App {
     pub page_asks: std::collections::BTreeMap<String, u64>,
     /// a dictation going on
     pub voice: Option<crate::voice::Voice>,
+    /// a call going on: one at a time, whatever page you're on
+    pub call: Option<crate::call::Call>,
+    /// where its window was left
+    pub call_at: crate::call::Place,
     pub nav: Nav,
     /// the turns something came for since they were last read
     dirty: Dirty,
@@ -593,6 +605,13 @@ pub enum Undo {
     /// puts a task back as it was
     Task(String, Value),
     Do(std::rc::Rc<dyn Fn(&mut App)>),
+}
+
+/// Settling a task drops what its agent scheduled, and keeps what you did: the wisp does the same.
+fn without_wakes(o: &mut serde_json::Map<String, Value>) {
+    if let Some(all) = o.get_mut("later").and_then(Value::as_array_mut) {
+        all.retain(|x| s(x, "by") == "user");
+    }
 }
 
 #[must_use]
@@ -651,6 +670,7 @@ impl App {
         if std::env::var_os("WISP_URL").is_none() && me.pocket.current().is_some_and(crate::tunnel::is) {
             me.pocket_again();
         }
+        me.look_newer();
         me.as_kept(&kept);
         if let Some(id) = std::env::var(crate::here::ONE).ok().filter(|x| !x.is_empty()) {
             (me.solo, me.nav.shut) = (true, true);
@@ -671,6 +691,10 @@ impl App {
     /// computer it showed before this one.
     pub fn as_kept(&mut self, kept: &Value) {
         self.dark = kept.get("dark").and_then(Value::as_bool);
+        if let Some(t) = kept.get("theme").and_then(Value::as_str) {
+            t.clone_into(&mut self.theme);
+            self.worn = [false, true].map(|dark| crate::theme::Theme::named(t, dark));
+        }
         let keys = kept.get("keys").and_then(Value::as_object).into_iter().flatten();
         self.keys = keys.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect();
         self.take_up(kept.get("middle").unwrap_or(&Value::Null));
@@ -686,6 +710,7 @@ impl App {
         self.take_more(kept.get("more").unwrap_or(&Value::Null));
         self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(kept, "cleans").clone_into(&mut self.cleans);
+        self.no_tips = kept.get("noTips") == Some(&Value::Bool(true));
         self.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.panel.activity = kept.pointer("/activity/0") == Some(&Value::Bool(true)) && !crate::pocket::is();
         #[allow(clippy::cast_possible_truncation)] // a width in points
@@ -714,6 +739,8 @@ impl App {
             minute: 0,
             check: None,
             beside: None,
+            talks: BTreeMap::new(),
+            heard: HashSet::new(),
             follows: Vec::new(),
             rows: BTreeMap::new(),
             login_on: String::new(),
@@ -814,6 +841,7 @@ impl App {
             noting: None,
             offers: BTreeMap::new(),
             setup: crate::setup::Setup::default(),
+            olds: crate::olds::Olds::default(),
             over: None,
             lift: None,
             moved_to: String::new(),
@@ -909,11 +937,15 @@ impl App {
             clip: None,
             drawer: false,
             dark: None,
+            theme: wisp_view::themes::OWN.to_owned(),
             mic: false,
             size: 100,
             spells: true,
             cleans: String::new(),
+            no_tips: false,
             voice: None,
+            call: None,
+            call_at: crate::call::Place::default(),
             spared: (0, Vec::new()),
             page_asks: std::collections::BTreeMap::new(),
             solo: false,
@@ -1046,6 +1078,7 @@ impl App {
         self.pieces.clear();
         (self.change.asking, self.change.open) = (false, None);
         self.leave_beside();
+        self.leave_talks();
         self.unfollow();
         let turns = std::mem::take(&mut self.turns);
         if let Some(t) = self.open.take() {
@@ -1146,10 +1179,16 @@ impl App {
 
     /// The turns are worked out again when a setting changes how they show.
     pub fn redraws(&mut self, key: &str) {
+        if key == wisp_view::themes::THEME {
+            self.themed();
+        }
         if matches!(key, "settings.chatFeed" | "settings.chatThinking") {
             self.dirty = Dirty::All;
             self.kept.clear();
             if let Some(b) = &mut self.beside {
+                b.dirty = Dirty::All;
+            }
+            for b in self.talks.values_mut() {
                 b.dirty = Dirty::All;
             }
         }
@@ -1168,6 +1207,8 @@ impl App {
             | self.poll_watch()
             | self.poll_device()
             | self.look_launch();
+        #[cfg(target_arch = "wasm32")]
+        self.poll_own_pages();
         self.stuff_due();
         self.words_due();
         self.skip_due();
@@ -1222,6 +1263,7 @@ impl App {
             match n {
                 News::Here(st) => self.here_is(st),
                 News::Serves(pid, new) => self.serves(pid, new),
+                News::Named(name) => self.here.called = name,
                 News::State(c) => self.conn_is(c),
                 News::Snapshot(topic, rows) => match topic.as_str() {
                     "list" => {
@@ -1231,12 +1273,14 @@ impl App {
                         self.take_shared();
                         self.wants.clear();
                         self.look_wants();
+                        self.wonder_olds();
                         list = true;
                     }
                     "config" => {
                         self.tasks.fold_task_order(Some(&rows), &[]);
                         self.conf = rows.iter().filter(|r| r.e == "setting").map(|r| (r.id.clone(), r.v.clone())).collect();
                         self.said.clone_from(&self.conf);
+                        self.themed();
                         self.notify = rows.iter().any(|r| r.e == "setting" && r.id == NOTIFY && on(&r.v));
                         self.pair_push();
                         self.tasks.projects.fold_on(None, Some(rows), Vec::new());
@@ -1258,7 +1302,8 @@ impl App {
                         let link = self.on(id).clone();
                         let seat = self.beside.as_mut().map(|b| (&mut b.t, &mut b.dirty));
                         let main = self.open.as_mut().map(|o| (o, &mut self.dirty));
-                        if let Some((o, dirty)) = main.into_iter().chain(seat).find(|x| x.0.task == id) {
+                        let talks = self.talks.values_mut().map(|b| (&mut b.t, &mut b.dirty));
+                        if let Some((o, dirty)) = main.into_iter().chain(seat).chain(talks).find(|x| x.0.task == id) {
                             o.snapshot(rows);
                             // the first look is the latest turns; the older ones' answers and steps come right after,
                             // once: from there the window's own news keeps them current
@@ -1271,19 +1316,23 @@ impl App {
                 },
                 News::Ops(ops) => list |= self.ops(ops),
                 News::Live(v) => {
-                    for o in self.open.iter_mut().chain(self.beside.as_mut().map(|b| &mut b.t)) {
+                    for o in
+                        self.open.iter_mut().chain(self.beside.as_mut().map(|b| &mut b.t)).chain(self.talks.values_mut().map(|b| &mut b.t))
+                    {
                         o.live = LiveText::frames(o.live.take(), &v, &o.task);
                     }
                 }
                 News::Plugins => self.plugins_changed(),
                 News::Told(v) => self.told(&v),
                 News::Heard(n, h) => self.dictated(n, h),
+                News::Call(n, said) => self.called(n, *said),
                 News::Answer(why, r) => self.answered(why, r),
                 News::Term(key, said) => self.term_said(key, &said),
                 News::Bytes(key, r) => self.pic_came(&key, r),
                 News::Taken(then, r) => (then.0)(self, r),
             }
         }
+        list |= self.call_home();
         if list {
             self.arrange();
             self.look_watch();
@@ -1301,6 +1350,7 @@ impl App {
         }
         self.read_runs();
         self.read_trace();
+        self.look_calls();
         self.read_turns();
         self.read_ends();
         self.read_ways_out();
@@ -1353,6 +1403,9 @@ impl App {
             return;
         }
         self.as_said(&op.id);
+        if op.id == wisp_view::themes::THEME {
+            self.themed();
+        }
         if op.id == NOTIFY {
             self.notify = self.conf.get(NOTIFY).is_some_and(on);
             if self.notify {
@@ -1439,6 +1492,9 @@ impl App {
         if let Some(b) = &mut self.beside {
             take_in(&mut b.t, &mut b.dirty, ops);
         }
+        for b in self.talks.values_mut() {
+            take_in(&mut b.t, &mut b.dirty, ops);
+        }
     }
 
     fn answered(&mut self, why: For, r: Result<Value, String>) {
@@ -1482,7 +1538,7 @@ impl App {
                     })
                     .collect();
                 if self.pick.agent.is_empty()
-                    && let Some(a) = self.agents.first()
+                    && let Some(a) = self.agents.iter().find(|a| !a.out).or_else(|| self.agents.first())
                 {
                     self.pick.agent.clone_from(&a.id);
                 }
@@ -1499,7 +1555,6 @@ impl App {
             (For::Said(_), Err(e)) => self.say(e),
             (For::Started(key), r) => self.term_started(key, r),
             (For::Run(id), r) => self.run_info(&id, r),
-            (For::Forwarded(id), r) => self.forwarded(&id, r),
             (For::Shot(id, n), r) => self.shot_up(&id, n, r),
             (For::Found(q), Ok(v)) => self.found(&q, &v),
             (For::Uploaded(key, n), r) => self.attached(&key, n, r),
@@ -1636,6 +1691,7 @@ impl App {
                     for x in l.iter().filter(|x| !x.get("value").unwrap_or(&Value::Null).is_null()) {
                         self.conf.insert(s(x, "key").to_owned(), json!({ "value": x["value"] }));
                     }
+                    self.themed();
                     self.last_pick();
                 } else {
                     self.link.cmd("settings.list", json!({}), For::Settings);
@@ -1731,6 +1787,11 @@ impl App {
         for (sec, id, t) in self.tasks.ordered(None) {
             // settled is out of sight, wherever it was settled and whether or not it's still pinned
             let sec = if sec == Section::Pinned && s(t, "state") == "done" { Section::Done } else { sec };
+            // your call has its line from the start, though its agent is done after each answer; another device's has none
+            let sec = if self.call.as_ref().is_some_and(|c| c.task == *id) { Section::Working } else { sec };
+            if crate::ui::call::was(t) == Some(None) && !matches!(sec, Section::Working | Section::Done | Section::Archived) {
+                continue;
+            }
             by.entry(sec).or_default().push(id.clone());
             if self.nav.only.as_ref().is_some_and(|o| crate::crew::of(t) != o) {
                 continue;
@@ -1779,6 +1840,9 @@ impl App {
         for (id, t) in &self.tasks.rows {
             if wisp_view::model::is_side(t) {
                 self.sides.entry(s(t, "parentId").to_owned()).or_default().push(id.clone());
+            } else if let Some(began) = t.pointer("/call/task").and_then(Value::as_str) {
+                // a call from New task, kept with the task it began
+                self.sides.entry(began.to_owned()).or_default().push(id.clone());
             } else if !s(t, "parentId").is_empty() {
                 self.kids.entry(s(t, "parentId").to_owned()).or_default().push(id.clone());
             }
@@ -1819,6 +1883,9 @@ impl App {
         if let Some(b) = &mut self.beside {
             reread(&b.t, &mut b.turns, &mut b.dirty);
         }
+        for b in self.talks.values_mut() {
+            reread(&b.t, &mut b.turns, &mut b.dirty);
+        }
     }
 
     /// A task leaves Home and the sidebar at once; the wisp hears about it after, and Undo puts it back.
@@ -1826,6 +1893,9 @@ impl App {
         let Some(was) = self.tasks.rows.get(id).cloned() else { return };
         if let Some(o) = self.tasks.rows.get_mut(id).and_then(Value::as_object_mut) {
             o.insert(local.0.to_owned(), local.1);
+            if cmd == "runtime.setState" {
+                without_wakes(o);
+            }
             // a pinned one would stay in sight
             if o.remove("pinned") == Some(json!(true)) {
                 self.on(id).cmd("runtime.pin", json!({ "id": id, "pinned": false }), For::Other);
@@ -1919,6 +1989,14 @@ impl App {
             self.on(&id).cmd("runtime.forLater", json!({ "id": id, "forLater": false }), For::Other);
         } else {
             self.on(&id).cmd("runtime.setState", json!({ "id": id, "state": s(&was, "state") }), For::Other);
+            // settling dropped what its agent had scheduled
+            for x in wisp_view::sections::later(&was).iter().filter(|x| s(x, "by") != "user") {
+                let mut a = json!({ "sessionId": id, "at": x["at"], "text": x["text"], "by": x["by"] });
+                if let Some(on) = x.get("waitingOn") {
+                    a["waitingOn"] = on.clone();
+                }
+                self.on(&id).cmd("later.add", a, For::Other);
+            }
         }
         self.not_left(&id);
         if wisp_view::sections::truthy(&was, "pinned") {
@@ -1973,6 +2051,7 @@ impl App {
             self.settling.insert(id.clone());
             if let Some(o) = self.tasks.rows.get_mut(id).and_then(Value::as_object_mut) {
                 o.insert("state".to_owned(), json!("done"));
+                without_wakes(o);
             }
             self.on(id).cmd("runtime.setState", json!({ "id": id, "state": "done" }), For::Moved(id.clone(), Box::new(was)));
         }
@@ -2040,7 +2119,8 @@ fn reread(o: &Transcript, turns: &mut Vec<Turn>, dirty: &mut Dirty) {
 fn read_turn(session: &Value, t: &Value) -> Turn {
     let pick = |k: &str| if s(t, k).is_empty() { s(session, k).to_owned() } else { s(t, k).to_owned() };
     let started = t.get("started_at").and_then(Value::as_i64).unwrap_or(0);
-    let (who, prompt) = crate::sender::of(t);
+    let call = session.pointer("/ext/wisp.runtime/talk").and_then(Value::as_bool) == Some(true);
+    let (who, prompt) = if call { crate::sender::heard(s(t, "prompt")) } else { crate::sender::of(t) };
     Turn {
         id: s(t, "id").to_owned(),
         idx: t.get("idx").and_then(Value::as_i64).unwrap_or(0),
@@ -2053,7 +2133,7 @@ fn read_turn(session: &Value, t: &Value) -> Turn {
             .iter()
             .filter_map(|k| t.pointer(k).and_then(Value::as_i64))
             .sum(),
-        answer: without_blocks(s(t, "answer")),
+        answer: if call { unmarked(s(t, "answer")) } else { without_blocks(s(t, "answer")) },
         blocks: t.pointer("/presentation/blocks").and_then(Value::as_array).cloned().unwrap_or_default(),
         changes: t.pointer("/ext/wisp.runtime/changes").and_then(Value::as_array).cloned().unwrap_or_default(),
         edits: OnceCell::new(),
@@ -2069,6 +2149,12 @@ impl Turn {
     pub fn feed(&self, o: &Transcript, prefs: &Prefs) -> &(Reducer, Vec<Row>) {
         self.feed.get_or_init(|| o.turn(&self.id).map_or_else(|| (Reducer::default(), Vec::new()), |t| o.feed(&t, prefs)))
     }
+}
+
+/// What an agent on a call wrote, without the marks around what it said aloud.
+#[must_use]
+pub fn unmarked(text: &str) -> String {
+    text.replace("<say>", "").replace("</say>", "").trim().to_owned()
 }
 
 /// The answer's prose: its fenced `wisp` blocks are drawn as blocks, not as code.
@@ -2122,6 +2208,23 @@ mod tests {
             .collect();
         a.hear(vec![News::Snapshot("list".to_owned(), rows)]);
         a
+    }
+
+    #[test]
+    fn a_new_task_starts_on_an_agent_that_is_signed_in() {
+        let row = |id: &str, on: Value| json!({ "id": id, "name": id, "available": true, "signedIn": on });
+        let first = |rows: Value| {
+            let mut a = App::with(crate::link::Link::offline());
+            a.answered(crate::link::For::Agents, Ok(rows));
+            a.pick.agent
+        };
+        assert_eq!(first(json!([row("claude", json!(false)), row("codex", json!(false)), row("opencode", Value::Null)])), "opencode");
+        assert_eq!(first(json!([row("claude", Value::Null), row("opencode", Value::Null)])), "claude");
+        assert_eq!(
+            first(json!([row("claude", json!(false)), row("codex", json!(false))])),
+            "claude",
+            "none is: the first, which offers Sign in"
+        );
     }
 
     #[test]

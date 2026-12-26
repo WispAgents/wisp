@@ -8,10 +8,10 @@
 // surface of their own.
 
 import { ext } from './chrome.ts';
-import { around, dragBox, sizeLabel, type Rect } from './geometry.ts';
+import { around, coversAny, dragBox, sizeLabel, type Rect } from './geometry.ts';
 import { onPage } from './i18n.ts';
 import { icon, type IconName } from './icons.ts';
-import { CONTROLS, TOKENS, wear } from './look.ts';
+import { CONTROLS, wear } from './look.ts';
 import { htmlOf, selectorOf, shortName, stylesOf, wordsOf } from './pick.ts';
 import type { Draft, FrameMsg, PagePick, PickMode, ToPage, ToWorker } from './wire.ts';
 
@@ -45,6 +45,7 @@ const PAGE = `
 /* Chrome paints a frame opaque when its page's color scheme differs from its element's (a white sheet over the whole site
    in dark mode). compose.html says light dark; the element says the same, whatever the site declares. */
 [data-ui="frame"] { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: light dark; }
+[data-ui="frame"][data-unseen] { opacity: 0; }
 [data-ui="frame"][data-card] { inset: auto 16px 16px auto; width: min(380px, calc(100% - 32px)); height: 142px; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 36px var(--shade), 0 1px 3px var(--shade); }
 `;
 
@@ -56,7 +57,9 @@ const MODES: readonly { mode: PickMode; icon: IconName }[] = [
 
 const chrome = ext();
 const send = <T>(m: ToWorker): Promise<T> => chrome.runtime.sendMessage<T>(m);
-const nextFrame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+const after = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/** The picker is off the screen. A page Chrome isn't drawing has no frames to wait for. */
+const nextFrame = (): Promise<void> => Promise.race([new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))), after(200)]);
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, ui: string, parent?: Node): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
@@ -81,6 +84,9 @@ function visible([x, y, w, h]: Rect): Rect {
   return [x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)];
 }
 
+/** Enough of it on screen to be worth a screenshot. */
+const big = (r: Rect): boolean => r[2] >= 2 && r[3] >= 2;
+
 const rectOf = (el: Element): Rect => {
   const r = el.getBoundingClientRect();
   return [r.left, r.top, r.width, r.height];
@@ -89,7 +95,7 @@ const rectOf = (el: Element): Rect => {
 function makePicker(): Picker {
   const host = document.createElement('wisp-for-chrome');
   const root = host.attachShadow({ mode: 'closed' });
-  wear(root, TOKENS, CONTROLS, PAGE);
+  wear(root, CONTROLS, PAGE);
 
   let layer: HTMLDivElement | undefined;
   let frame: HTMLIFrameElement | undefined;
@@ -274,8 +280,8 @@ function makePicker(): Picker {
     draw();
   }
 
-  /** Each pick described, its screenshot taken with the picker hidden, then the composer beside them. A failure says so in the
-   *  page's console, never silently leaves you with nothing. */
+  /** Each pick described, then the composer beside them. A failure says so in the page's console, never silently leaves you
+   *  with nothing. */
   async function finish(picks: { el?: Element; rect: Rect; kind: 'element' | 'area' | 'page' }[]): Promise<void> {
     try {
       await compose(picks);
@@ -288,19 +294,11 @@ function makePicker(): Picker {
     if (!picks.length) return;
     const chosen = picks.map((p) => ({ ...p, rect: p.el ? rectOf(p.el) : p.rect }));
     stop();
-    await nextFrame();
     const seen = chosen.map((p) => visible(p.rect));
-    const shown = seen.filter((b) => b[2] >= 2 && b[3] >= 2);
-    const taken = shown.length ? await send<string[] | { error: string }>({ t: 'shots', rects: shown, dpr: devicePixelRatio }).catch(() => undefined) : undefined;
-    const out: PagePick[] = [];
-    let n = 0;
-    for (const p of chosen) {
-      n += 1;
-      const at = shown.indexOf(seen[n - 1] ?? [0, 0, 0, 0]);
-      const image = Array.isArray(taken) ? taken[at] : undefined;
-      const shot = image ? `pick-${n}.png` : '';
+    const shown = seen.filter(big);
+    const out = chosen.map((p, i): PagePick => {
       const el = p.el;
-      out.push({
+      return {
         id: crypto.randomUUID(),
         kind: p.kind,
         tag: el ? shortName(el) : p.kind === 'page' ? document.title.slice(0, 80) : sizeLabel(p.rect[2], p.rect[3]),
@@ -309,14 +307,32 @@ function makePicker(): Picker {
         html: el ? htmlOf(el) : '',
         styles: el ? stylesOf(getComputedStyle(el)) : '',
         rect: [Math.round(p.rect[0] + scrollX), Math.round(p.rect[1] + scrollY), Math.round(p.rect[2]), Math.round(p.rect[3])],
-        shot,
-        ...(image && { image }),
-      });
-    }
+        shot: big(seen[i] ?? [0, 0, 0, 0]) ? `pick-${i + 1}.png` : '',
+      };
+    });
     const near = chosen[0]?.kind === 'page' ? undefined : around(seen);
     const draft: Draft = { url: location.href, title: document.title, picks: out, ...(near && { near }) };
-    const k = await send<string>({ t: 'compose', draft });
-    open(k, chosen.filter((p) => p.kind !== 'page'));
+    const k = await send<string | { error: string }>({ t: 'compose', draft });
+    if (typeof k !== 'string') throw new Error(k.error);
+    open(k);
+    const mine = frame;
+    if (!mine) return;
+    const outlined = chosen.filter((p) => p.kind !== 'page');
+    if (!shown.length) return mark(outlined);
+    // Chrome can take seconds over a screenshot, so the box doesn't wait for one it stays out of. It loads unseen meanwhile.
+    mine.dataset['unseen'] = '';
+    const from = [scrollX, scrollY];
+    const covers = !near || coversAny(near, shown, innerWidth, innerHeight);
+    const taken = nextFrame()
+      .then(() => send<boolean | { error: string }>({ t: 'capture', k }))
+      .then((ok) => ok === true, () => false);
+    const inTime = await Promise.race([taken, after(covers ? 1500 : 250).then(() => undefined)]);
+    delete mine.dataset['unseen'];
+    const ok = await taken;
+    const usable = ok && (inTime !== undefined || !covers) && scrollX === from[0] && scrollY === from[1];
+    void send({ t: 'crop', k, rects: usable ? shown : [], dpr: devicePixelRatio });
+    // outlined only now: they'd be in the screenshot
+    if (frame === mine && mine.dataset['card'] === undefined) mark(outlined);
   }
 
   function unmark(): void {
@@ -332,19 +348,24 @@ function makePicker(): Picker {
     unmark();
   }
 
-  function open(k: string, picked: readonly { el?: Element; rect: Rect }[] = []): void {
+  /** The picks outlined under the composer. */
+  function mark(picked: readonly { el?: Element; rect: Rect }[]): void {
+    if (!picked.length) return;
+    const on = make('div', 'layer');
+    root.insertBefore(on, frame ?? null);
+    marks = on;
+    // the page can still scroll under the composer: an element's outline goes with it
+    const now = (p: { el?: Element; rect: Rect }): Rect => visible(p.el ? rectOf(p.el) : p.rect);
+    const all = picked.map((p, i) => outline(now(p), picked.length > 1 ? i + 1 : undefined, on));
+    const follow = (): void => picked.forEach((p, i) => p.el && all[i] && place(all[i], now(p)));
+    window.addEventListener('scroll', follow, true);
+    unfollow = () => window.removeEventListener('scroll', follow, true);
+  }
+
+  function open(k: string): void {
     stop();
     closeFrame();
     mount();
-    if (picked.length) {
-      const on = make('div', 'layer', root);
-      marks = on;
-      const all = picked.map((p, i) => outline(visible(p.rect), picked.length > 1 ? i + 1 : undefined, on));
-      // the page can still scroll under the composer: an element's outline goes with it
-      const follow = (): void => picked.forEach((p, i) => p.el && all[i] && place(all[i], visible(rectOf(p.el))));
-      window.addEventListener('scroll', follow, true);
-      unfollow = () => window.removeEventListener('scroll', follow, true);
-    }
     frame = document.createElement('iframe');
     frame.dataset['ui'] = 'frame';
     frame.title = 'wisp';

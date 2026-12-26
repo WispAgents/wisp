@@ -170,7 +170,8 @@ impl App {
                         self.far_ops(&id, list);
                         rest.push(News::Ops(mine));
                     }
-                    News::State(_) => {}
+                    // another computer's name is its row's, never this one's
+                    News::State(_) | News::Named(_) => {}
                     n => rest.push(n),
                 }
             }

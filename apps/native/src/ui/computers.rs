@@ -4,10 +4,10 @@ use rune::{El, PopupItem, PopupMenu, col, el, row};
 use serde_json::{Value, json};
 use wisp_view::model::s;
 
-use super::desk::{act, line, part, quiet};
+use super::desk::{act, line, part};
 use super::parts::note;
 use super::trees::many;
-use super::{Look, button, ic, icon_button, words};
+use super::{Look, button, ic, icon_button, words, wrong};
 use crate::desk::{Kind, Sheet, field};
 use crate::icons;
 use crate::state::App;
@@ -80,11 +80,12 @@ pub fn view(app: &App, l: &Look) -> Vec<El> {
     let mut rows: Vec<El> =
         app.got("machines").as_array().into_iter().flatten().filter(|m| !crate::boxes::is_box(m)).map(|m| computer(app, m, l)).collect();
     if rows.is_empty() {
-        rows = super::desk::instead(app, "machines", "None yet. A task can run on any computer you reach over SSH, or on your grid.", l);
+        rows = super::desk::instead(app, "machines", "None yet. A task can run on any computer you reach over SSH.", l);
     }
     let add = button("add-computer", "Add a computer", false, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.add_computer("", "", tx));
     out.extend(super::settings::group_of(app, "When this computer is busy", l));
     out.push(part("Your other computers", vec![add], rows, l));
+    out.push(part("From anywhere", Vec::new(), vec![super::tips::anywhere(l)], l));
     let found: Vec<El> = app.got("found").as_array().into_iter().flatten().map(|h| host(h, l)).collect();
     if !found.is_empty() {
         out.push(part("This one already knows how to reach", Vec::new(), found, l));
@@ -224,7 +225,7 @@ fn computer(app: &App, m: &Value, l: &Look) -> El {
 fn trouble(id: &str, name: &str, bad: &str, hint: Option<&Value>, l: &Look) -> El {
     let mut c = col().key("trouble").w_full().pl(36.0).pb(8.0).gap(6.0);
     if !bad.is_empty() {
-        c = c.child(words("bad", bad.to_owned(), theme::row(), l.t.bad).selectable(true));
+        c = c.child(wrong("bad", bad.to_owned(), l));
     }
     let Some(h) = hint else { return c };
     if !s(h, "text").is_empty() {
@@ -320,7 +321,7 @@ pub fn phone(app: &App, l: &Look) -> El {
             act("copy", "Copy the code instead", l).on_press(move |s: &mut App, tx: &mut rune::Tx| s.copied(copy.clone(), "the code", tx)),
         );
     } else if let Some(say) = app.unread("phone") {
-        c = c.child(quiet(&say, l));
+        c = c.child(super::desk::unread(app, "phone", &say, l));
     } else {
         let off = app.got("phone").pointer("/ssh/running") == Some(&Value::Bool(false));
         c = c.child(words(
@@ -343,7 +344,7 @@ pub fn phone(app: &App, l: &Look) -> El {
 pub fn providers(app: &App, l: &Look) -> El {
     let mut c = col().w_full().gap(2.0);
     if let Some(say) = app.unread("providers") {
-        c = c.child(quiet(&say, l));
+        c = c.child(super::desk::unread(app, "providers", &say, l));
     }
     for p in app.got("providers").get("providers").and_then(Value::as_array).into_iter().flatten() {
         let (m, id) = (p["meta"].clone(), s(&p["meta"], "id").to_owned());

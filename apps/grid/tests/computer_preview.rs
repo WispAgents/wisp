@@ -119,6 +119,9 @@ async fn the_phone_opens_a_page_on_its_computer_through_a_one_time_link_grid_com
     assert_eq!(r.status(), 200);
     let r = web.post(&page).header("cookie", &pv).header("origin", "http://evil.example").send().await.unwrap();
     assert_eq!(r.status(), 403);
+    let r =
+        web.get(&page).header("cookie", &pv).header("origin", "http://evil.example").header("upgrade", "websocket").send().await.unwrap();
+    assert_eq!(r.status(), 403, "nor open its websocket");
     // signed out: a browser is sent to the computer's address for a link back to the same page; a fetch hears 401
     let r = web.get(&page).header("accept", "text/html").send().await.unwrap();
     assert_eq!(r.status(), 302);

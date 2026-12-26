@@ -157,7 +157,7 @@ impl Env for KernelEnv {
         Box::pin(async move { v })
     }
     fn agents(&self, call: &Call) -> Fut<Vec<Agent>> {
-        let f = self.0.run::<rt::Agents>(call, rt::AgentsArgs { fresh: None });
+        let f = self.0.run::<rt::Agents>(call, rt::AgentsArgs { fresh: None, ..rt::AgentsArgs::default() });
         Box::pin(async move {
             f.await
                 .unwrap_or_default()

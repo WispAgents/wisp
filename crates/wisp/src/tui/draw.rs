@@ -1118,19 +1118,39 @@ fn message_from(app: &App, by: &str) -> Option<String> {
     Some(format!("Message from {}", title.unwrap_or_else(|| id.chars().take(8).collect())))
 }
 
+/// Queued follow-ups in sight once they're all asked for: more would push the conversation off a small screen.
+const QUEUE_SHOWN: usize = 6;
+
+/// What waits for the run: the first and how many more on its line, each on its own once Alt-Q asks for them.
 pub(super) fn queue_lines(app: &App, w: usize) -> Vec<Line<'static>> {
     let th = &app.th;
     let mut out: Vec<Line<'static>> = Vec::new();
     let queued = app.open.as_ref().map(Transcript::queue).unwrap_or_default();
+    let many = queued.len() > 1;
+    let open = many && app.queue_open.is_some() && app.queue_open == app.sel;
+    // the last is what Alt-arrows move, so it's always one of those in sight
+    let first = if open && queued.len() > QUEUE_SHOWN { queued.len() - (QUEUE_SHOWN - 1) } else { 1 };
     for (i, (_, text, by)) in queued.iter().enumerate() {
+        if i > 0 && (!open || i < first) {
+            continue;
+        }
+        let hidden = if i > 0 {
+            0
+        } else if open {
+            first - 1
+        } else {
+            queued.len() - 1
+        };
+        let more = if hidden > 0 { format!("  {hidden} more") } else { String::new() };
         let mut spans = vec![Span::styled(format!("{} queued  ", i + 1), th.dim())];
         // a message another task sent (ADR-0184): its sender first, as the GUI's chip
         let from = message_from(app, by).map(|m| format!("{}  ", cut(&m, w / 2)));
-        let left = w.saturating_sub(12 + from.as_deref().map_or(0, |f| f.chars().count()));
+        let left = w.saturating_sub(12 + more.chars().count() + from.as_deref().map_or(0, |f| f.chars().count()));
         if let Some(f) = from {
             spans.push(Span::styled(f, Style::default().fg(th.accent_ink)));
         }
         spans.push(Span::styled(cut(text.lines().next().unwrap_or_default(), left), th.text()));
+        spans.push(Span::styled(more, th.dim()));
         out.push(Line::from(spans));
     }
     for super::app::Sending { text, .. } in app.sending.iter().filter(|x| Some(&x.task) == app.sel.as_ref()) {
@@ -1140,7 +1160,12 @@ pub(super) fn queue_lines(app: &App, w: usize) -> Vec<Line<'static>> {
         ]));
     }
     if !queued.is_empty() {
-        out.push(Line::from(hints(th, &[("Alt-↑↓", "reorder"), ("Ctrl-S", "send the first now")])));
+        let mut keys = Vec::new();
+        if many {
+            keys.extend([("Alt-Q", if open { "only the first" } else { "show all" }), ("Alt-↑↓", "reorder")]);
+        }
+        keys.push(("Ctrl-S", "send the first now"));
+        out.push(Line::from(hints(th, &keys)));
     }
     out
 }

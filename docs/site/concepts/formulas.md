@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-A **formula** is your Wisp Agents setup written as files. In a repo it's the `.wisp/` folder: Wisp Agents reads every
+A **formula** is your Wisp Agents setup written as files: [agents as code](https://trywisp.dev/agents-as-code.html). In a repo it's the `.wisp/` folder: Wisp Agents reads every
 `*.wisp.yml` (or `.json`, `.toml`) in it as one setup, the way Terraform reads every `.tf` in a folder. Split it
 however you like: `agents.wisp.yml`, `crew.wisp.yml`, `workflows/release.wisp.yml`.
 

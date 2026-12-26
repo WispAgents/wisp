@@ -17,6 +17,8 @@ private func wispPhoneEvent(_ name: UnsafePointer<CChar>?, _ body: UnsafePointer
 
 @_silgen_name("wisp_phone_sound")
 func wispPhoneSound(_ rate: UInt32, _ part: UnsafePointer<Float>?, _ len: Int)
+@_silgen_name("wisp_phone_speak")
+func wispPhoneSpeak(_ rate: UInt32, _ out: UnsafeMutablePointer<Float>?, _ len: Int) -> Bool
 
 private func json(_ v: [String: Any]) -> String {
     guard JSONSerialization.isValidJSONObject(v), let d = try? JSONSerialization.data(withJSONObject: v) else { return "{}" }

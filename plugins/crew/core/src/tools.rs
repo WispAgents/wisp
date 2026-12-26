@@ -5,6 +5,8 @@ use serde_json::{Map, Value, json};
 use wisp_crew_api::MemberView;
 
 fn member_props() -> Map<String, Value> {
+    let voices: Vec<&str> = std::iter::once("").chain(wisp_call_api::VOICES.iter().map(|v| v.id)).collect();
+    let said: Vec<String> = wisp_call_api::VOICES.iter().map(|v| format!("{} ({})", v.id, v.sounds)).collect();
     let v = json!({
         "name": { "type": "string", "description": "Up to 24 letters, digits, spaces, dots, dashes or underscores; unique. The user tags them as @Name." },
         "role": { "type": "string", "description": "A few words, e.g. \"CI watcher\", \"Docs writer\"." },
@@ -19,7 +21,8 @@ fn member_props() -> Map<String, Value> {
         "cron": { "type": "string", "description": "When they check in on their own, in words (\"every monday\", \"8am every weekday\", \"every 30 min\") or a 5-field cron, local time. \"\" = only when given work." },
         "parallel": { "type": "integer", "minimum": 1, "maximum": 5, "description": "Jobs at once; more wait in their queue. Default 2." },
         "paused": { "type": "boolean", "description": "Paused members skip check-ins; work for them waits." },
-        "avatar": { "type": "string", "description": "An emoji. Default: one rolled from the name." }
+        "avatar": { "type": "string", "description": "An emoji. Default: one rolled from the name." },
+        "voice": { "type": "string", "enum": voices, "description": format!("The voice they speak with when the user calls them: {}. \"\" for the usual one.", said.join(", ")) }
     });
     v.as_object().cloned().unwrap_or_default()
 }
@@ -33,8 +36,23 @@ fn notebook_props() -> Map<String, Value> {
 }
 
 /// The fields the tools may set (the rest is the member's memory and wisp's bookkeeping).
-pub const CREW_FIELDS: [&str; 14] =
-    ["name", "role", "brief", "cwd", "dirs", "agent", "model", "effort", "fallbacks", "mode", "cron", "parallel", "paused", "avatar"];
+pub const CREW_FIELDS: [&str; 15] = [
+    "name",
+    "role",
+    "brief",
+    "cwd",
+    "dirs",
+    "agent",
+    "model",
+    "effort",
+    "fallbacks",
+    "mode",
+    "cron",
+    "parallel",
+    "paused",
+    "avatar",
+    "voice",
+];
 
 fn with(mut a: Map<String, Value>, b: Map<String, Value>) -> Value {
     a.extend(b);

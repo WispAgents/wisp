@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Call mode (mocks, ADR-0242)</title>
+<style>
+:root{--bg:#fff;--side:#f7f7f6;--up:#f3f3f2;--hov:#ececea;--line:#e6e6e4;--ink:#1b1b1b;--mut:#666;--ask:#8f5400;--run:#2f5bea;--fin:#147a4e;--bad:#bd3a2c;--onbad:#fff}
+[data-theme=dark]{--bg:#111;--side:#0c0c0c;--up:#1b1b1b;--hov:#262626;--line:#262626;--ink:#ededed;--mut:#a0a0a0;--ask:#f0b35a;--run:#7d9bff;--fin:#5fc99a;--bad:#c9483b;--onbad:#fff}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/23px -apple-system,BlinkMacSystemFont,Inter,sans-serif;display:flex;overflow:hidden}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+nav{width:300px;background:var(--side);padding:62px 9px;flex:none;font-size:14px;line-height:20px}nav div{height:36px;display:flex;gap:10px;align-items:center;padding:0 14px;border-radius:10px}nav .on{background:var(--hov)}nav .h{color:var(--mut);margin-top:16px}nav span{margin-left:auto;color:var(--mut)}nav b{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.top{height:58px;display:flex;align-items:center;padding:0 27px;font-weight:600;flex:none;white-space:nowrap}
+.feed{flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;width:100%;max-width:832px;margin:0 auto;padding:0 24px 20px;gap:18px}
+.me{align-self:flex-end;background:var(--up);border-radius:20px;padding:10px 18px;max-width:80%}.wk{color:var(--mut)}
+.said{display:flex;gap:10px}.said svg{color:var(--mut);margin-top:3px;width:16px;height:16px}
+.f{font:13px/20px ui-monospace,Menlo,monospace;color:var(--mut)}.ok{color:var(--fin)}
+.dock{width:100%;max-width:832px;margin:0 auto;padding:0 24px 20px;flex:none}
+.box{background:var(--up);border:1px solid var(--line);border-radius:18px;padding:12px 10px 8px 17px;box-shadow:0 6px 22px #0000000d}
+.cap{min-height:46px;display:flex;align-items:flex-end;padding-right:8px}.cap p{margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.dim{color:var(--mut)}
+.bar{display:flex;align-items:center;gap:8px;height:40px;font-size:14px;white-space:nowrap}.bar .st{min-width:0;overflow:hidden;text-overflow:ellipsis}
+canvas{height:28px;flex:1;min-width:30px;width:0}.time{color:var(--mut);font-variant-numeric:tabular-nums;font-size:13px}
+.ib{width:36px;height:36px;border-radius:18px;display:grid;place-items:center;color:var(--mut);flex:none}.ib:hover{background:var(--hov)}.ib.off{background:var(--ink);color:var(--bg)}
+.end{height:34px;padding:0 15px;border-radius:17px;background:var(--bad);color:var(--onbad);font-weight:560;font-size:14px;flex:none}
+.send{width:32px;height:32px;border-radius:16px;background:var(--hov);display:grid;place-items:center;color:var(--mut);margin-left:4px}
+.callbar{padding:0 10px 6px 17px}
+.need{display:flex;gap:8px;align-items:center;padding:2px 0 8px;flex-wrap:wrap}.need code{font:13px ui-monospace,Menlo,monospace;margin-right:auto}.b{height:32px;padding:0 13px;border-radius:9px;background:var(--hov);font-size:14px;font-weight:560}.b.p{background:var(--ink);color:var(--bg)}
+.stage{flex:1;display:flex;flex-direction:column;justify-content:center;max-width:780px;width:100%;margin:0 auto;padding:0 32px;gap:22px}.stage .big{font-size:28px;line-height:37px;font-weight:560;letter-spacing:-.4px;margin:0}.stage .prev{color:var(--mut);margin:0}.stage canvas{flex:none;width:100%;height:64px}.ctl{display:flex;justify-content:center;align-items:center;gap:14px;padding:0 0 34px;font-size:14px}.ctl .ib{width:48px;height:48px;border-radius:24px;background:var(--up)}.ctl .ib.off{background:var(--ink)}.ctl .end{height:48px;border-radius:24px;padding:0 26px}
+#pick{position:fixed;bottom:8px;left:14px;display:flex;gap:14px;font-size:13px;color:var(--mut);z-index:3}#pick button.on{color:var(--ink);font-weight:600}
+@media(max-width:700px){nav{display:none}.top{padding:44px 20px 0;height:88px;font-size:15px}.feed{padding:0 16px 14px}.dock{padding:0 12px 16px}.me{max-width:88%}.stage{padding:0 22px}.stage .big{font-size:25px;line-height:33px}.bar canvas{max-width:none}.hidep{display:none}.callbar{gap:5px;padding:0 4px 6px 12px}.callbar .st{flex:none}.callbar canvas{min-width:10px}.need code{width:100%}.need .b{flex:1}}
+.back{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:14px;font-weight:500;color:var(--mut);height:36px;padding:0 10px;border-radius:9px}.back:hover{background:var(--hov)}.jobs{display:flex;flex-direction:column;gap:10px;font-size:14px}.jobs div{display:flex;gap:10px;align-items:center}.jobs b{color:var(--ink);font-weight:500}.jobs span{color:var(--mut)}.jobs svg{width:16px;height:16px}</style></head><body><nav><div>New task</div><div>Search</div><div>Crew</div><div class="h">shop</div><div class="on"><b>Add rate limiting to /login</b><span id="nt"></span></div><div><b>Sign the macOS build</b><span>1m</span></div><div><b>Why is the list query slow</b><span>1m</span></div></nav><main id="m"></main><div id="pick"></div>
+<script>
+const q=new URLSearchParams(location.search);let look=q.get('look')||'C',state=q.get('state')||'speaking',theme=q.get('theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'),play=q.has('play');
+document.documentElement.dataset.theme=theme;
+const I={mic:'M12 4a2.7 2.7 0 0 1 2.7 2.7v4.6a2.7 2.7 0 0 1-5.4 0V6.7A2.7 2.7 0 0 1 12 4zM6.5 11.3a5.5 5.5 0 0 0 11 0M12 16.8V20',off:'M12 4a2.7 2.7 0 0 1 2.7 2.7v4.6a2.7 2.7 0 0 1-5.4 0V6.7A2.7 2.7 0 0 1 12 4zM6.5 11.3a5.5 5.5 0 0 0 11 0M12 16.8V20M4.5 4.5l15 15',call:'M6.6 4.5h2.6l1.4 3.8-1.8 1.4a11.5 11.5 0 0 0 5.5 5.5l1.4-1.8 3.8 1.4v2.6a1.9 1.9 0 0 1-2 1.9A13.6 13.6 0 0 1 4.7 6.5a1.9 1.9 0 0 1 1.9-2z',up:'M12 19V5M6 11l6-6 6 6',plus:'M12 5v14M5 12h14',grow:'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',back:'M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6',run:'M12 4a8 8 0 1 0 8 8',ok:'M5 12.5l4.5 4.500L19 7.500'};
+const ic=n=>`<svg viewBox="0 0 24 24"><path d="${I[n]}"/></svg>`;
+// who: whose voice moves the line; st: the word beside it; cap: what is being said
+const S={
+ idle:{},
+ starting:{st:'Calling Claude',cap:'',who:'',t:'0:00'},
+ listening:{st:'Listening',cap:'Can you also make sure one office behind the same address',mine:1,who:'me',t:'0:14'},
+ thinking:{st:'Thinking',cap:'Can you also make sure one office behind the same address can’t lock itself out?',mine:1,who:'think',t:'0:17'},
+ speaking:{st:'Speaking',cap:'Good catch. I’ve put someone on it, and they’ll run the tests too.',who:'agent',t:'0:20'},
+ working:{st:'Listening',also:', 2 at work',cap:'The list query is being looked at separately. Ask me anything meanwhile.',old:1,who:'',t:'1:06',wk:1},
+ needs:{st:'Needs your yes',cap:'The login limit is ready. Pushing goes to the shared branch, so I need you to press Allow.',who:'agent',t:'2:31',wk:1,done:1,need:1},
+ muted:{st:'You’re muted',cap:'Say something once you’re back. I’ll keep going.',old:1,who:'',t:'1:40',wk:1,mute:1},
+ ended:{}
+};
+const wave=()=>'<canvas></canvas>';
+const ctl=s=>`<button class="ib ${s.mute?'off':''}" aria-label="${s.mute?'Unmute':'Mute'}" onclick="set(state=='muted'?'working':'muted')">${ic(s.mute?'off':'mic')}</button><button class="end" onclick="set('ended')">End</button>`;
+const jobs=s=>!s.wk?'':'<div class="jobs">'+[[s.done?'ok':'run','Login limit',s.done?'34 tests pass':'Running npm test'],['run','Slow list query','Reading the query plan']].map(j=>`<div style="color:var(--${j[0]=='ok'?'fin':'run'})">${ic(j[0])}<b>${j[1]}</b><span>${j[2]}</span></div>`).join('')+'</div>';
+const need=s=>s.need?`<div class="need"><code>git push origin task-3fbad9</code><button class="b">Don’t allow</button><button class="b p" onclick="set('ended')">Allow</button></div>`:'';
+function feed(s){let ended=state=='ended',h=`<div class="me">Limit /login so nobody can guess passwords.</div><div><b>Login now allows 5 tries a minute.</b> The sixth gets a 429 with the time to wait.</div>`;
+ if(ended)return h+`<div class="me">Can you also make sure one office behind the same address can’t lock itself out?</div><div>Tries are counted per address and per account now, so one office can’t lock itself out.<div class="f" style="margin-top:8px"><span class="ok">✓</span> 34 passed, npm test<br>M src/auth/limit.ts</div></div><div class="said wk">${ic('call')}<span>Call with Claude, 2 min</span></div>`;
+ if(state=='idle'||state=='starting')return h;
+ if(look!='A'||s.wk||(!s.mine)) h+=`<div class="me">Can you also make sure one office behind the same address${state=='listening'?'':' can’t lock itself out?'}</div>`;
+ if(look=='B'&&!s.mine)h+=`<div class="said">${ic('call')}<span>${s.cap}</span></div>`;
+ if(s.wk)h+=s.done?`<div>Tries are counted per address and per account now.<div class="f" style="margin-top:8px"><span class="ok">✓</span> 34 passed, npm test<br>M src/auth/limit.ts</div></div>`:`<div class="wk">Working, 3 steps<div class="f">Edited src/auth/limit.ts<br>Running npm test</div></div>`;
+ return h}
+const plain=(ph,right)=>`<div class="box"><div class="dim" style="height:26px">${ph}</div><div class="bar"><span class="ib">${ic('plus')}</span><span>Claude Code</span><span class="dim hidep" style="margin-left:10px">Full auto</span><span style="flex:1"></span>${right}<span class="send">${ic('up')}</span></div></div>`;
+function draw(){const s=S[state],m=document.getElementById('m');document.getElementById('nt').textContent=s.st?s.t:'now';
+ const top='<div class="top">Add rate limiting to /login</div>',st=`<span class="st" style="${s.need?'color:var(--ask)':''}">${s.st||''}${look=='B'&&s.also||''}</span>`;
+ if(!s.st){m.innerHTML=top+`<div class="feed">${feed(s)}</div><div class="dock">${plain('Follow up',`<button class="ib" aria-label="Dictate">${ic('mic')}</button><button class="ib" aria-label="Call Claude" onclick="run()">${ic('call')}</button>`)}</div>`}
+ else if(look=='A')m.innerHTML=top+`<div class="feed">${feed(s)}</div><div class="dock"><div class="box"><div class="cap"><p class="${s.mine||s.old?'dim':''}">${s.cap||'<span class="dim">Talk when you hear the tone. You can type here too.</span>'}</p></div>${need(s)}<div class="bar">${st}${wave()}<span class="time">${s.t}</span>${ctl(s)}</div></div></div>`;
+ else if(look=='B')m.innerHTML=top+`<div class="feed">${feed(s)}</div><div class="dock">${need(s)}<div class="bar callbar"><button class="ib" style="margin-left:-9px" aria-label="Expand the call" title="Expand the call" onclick="look='C';draw()">${ic('grow')}</button>${st}${wave()}<span class="time">${s.t}</span>${ctl(s)}</div>${plain('Type, or paste a link','')}</div>`;
+ else m.innerHTML='<div class="top">Add rate limiting to /login<button class="back" onclick="look=\'B\';draw()">'+ic('back')+'Back to the task</button></div>'+`<div class="stage">${s.mine?'':'<p class="prev">Can you also make sure one office behind the same address can’t lock itself out?</p>'}<p class="big ${s.old?'dim':''}">${s.cap||'Calling Claude'}</p>${wave()}${need(s)}${jobs(s)}</div><div class="ctl">${st}<span class="time">${s.t}</span>${ctl(s)}</div>`;
+ const p=document.getElementById('pick');p.innerHTML=q.has('bare')?'':`<button onclick="run()">Play the call</button><button onclick="theme=theme=='dark'?'light':'dark';document.documentElement.dataset.theme=theme">Theme</button>`}
+let timers=[];function set(x){timers.forEach(clearTimeout);timers=[];state=x;draw()}
+function run(){timers.forEach(clearTimeout);timers=[];let at=0;for(const[x,d]of[['starting',900],['listening',2600],['thinking',1100],['speaking',3600],['working',3800],['needs',4500],['ended',0]]){timers.push(setTimeout(()=>{state=x;draw()},at));at+=d}}
+// one line, no orb: still when nobody speaks, ink for you, blue for the agent
+function tick(now){const c=document.querySelector('canvas');if(c){const w=c.clientWidth,h=c.clientHeight,r=devicePixelRatio||1;if(c.width!=w*r){c.width=w*r;c.height=h*r}const g=c.getContext('2d'),s=S[state],cs=getComputedStyle(document.documentElement);g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);const t=now/1000,on=s.who=='me'||s.who=='agent';g.strokeStyle=cs.getPropertyValue(s.who=='agent'?'--run':s.who=='me'?'--ink':'--mut');g.globalAlpha=on?1:.45;g.lineWidth=1.8;g.lineCap='round';g.beginPath();const loud=on?.55+.45*Math.abs(Math.sin(t*2.3)*Math.sin(t*5.1+1)):0;for(let x=2;x<=w-2;x+=1.5){const e=Math.sin(Math.PI*x/w)**1.4;let y=(Math.sin(x*.085-t*9)+.6*Math.sin(x*.19+t*7)+.35*Math.sin(x*.37-t*13))/1.95*loud*e*h*.46;if(s.who=='think'){const d=(x/w-(t*.7%1.3)+.15)*9;y=-Math.exp(-d*d)*h*.2}x==2?g.moveTo(x,h/2+y):g.lineTo(x,h/2+y)}g.stroke()}if(!matchMedia('(prefers-reduced-motion:reduce)').matches||now<100||1)requestAnimationFrame(tick)}
+draw();requestAnimationFrame(tick);if(play)run();
+</script></body></html>

@@ -7,7 +7,7 @@ use wisp_view::model::s;
 use super::desk::{act, line, part, quiet};
 use super::parts::note;
 use super::settings::switch;
-use super::{Look, button, words};
+use super::{Look, button, wrong};
 use crate::desk::{Kind, Sheet, field};
 use crate::state::App;
 use crate::theme;
@@ -148,7 +148,7 @@ impl App {
 
 pub fn view(app: &App, l: &Look) -> Vec<El> {
     if let Some(say) = app.unread("phone-apps") {
-        return vec![quiet(&say, l)];
+        return vec![super::desk::unread(app, "phone-apps", &say, l)];
     }
     let v = app.got("phone-apps");
     let of = |id: &str| v.get("channels").and_then(Value::as_array).and_then(|c| c.iter().find(|x| s(x, "transport") == id));
@@ -212,7 +212,7 @@ fn one(app: &App, a: &'static AppOf, c: &Value, l: &Look) -> El {
     let mut out = col().key(format!("app-{}", a.id)).w_full().child(head);
     let bad = s(c, "error");
     if on && !bad.is_empty() {
-        out = out.child(words("bad", bad.to_owned(), theme::row(), l.t.bad).selectable(true).pb(8.0));
+        out = out.child(wrong("bad", bad.to_owned(), l).pb(8.0));
     }
     if on && !s(c, "linkCode").is_empty() {
         out = out.child(link(a.id, s(c, "linkCode"), l));

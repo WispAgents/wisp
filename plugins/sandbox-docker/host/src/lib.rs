@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 use wisp_kernel::{BoxFuture, Ctx, Manifest, Plugin, Result, Setup, WireError};
 use wisp_proc::{ExecOpts, ExecResult, Proc};
 use wisp_sandbox_api::provider::{
-    BootstrapOut, CreateSpec, CreatedSandbox, DestConfig, DetectedConfig, FieldSpec, PROVIDER, ProviderCaps, ProviderMeta, ProviderStatus,
-    RemoteSandbox, RemoteState, SandboxProvider, SetupIo, StepState,
+    BootstrapOut, CreateSpec, CreatedSandbox, DestConfig, DetectedConfig, FieldSpec, LastWords, PROVIDER, ProviderCaps, ProviderMeta,
+    ProviderStatus, RemoteSandbox, RemoteState, SandboxProvider, SetupIo, StepState,
 };
 use wisp_sandbox_docker_core as core;
 use wisp_sandbox_docker_core::{Engine, RunOpts, Runtime};
@@ -251,6 +251,17 @@ impl SandboxProvider for Docker {
             } else {
                 Err(WireError::unavailable(format!("{} couldn't say how {id} is: {}", e.label(), said(&r))))
             }
+        })
+    }
+
+    fn last_words<'a>(&'a self, dest: &'a DestConfig, id: &'a str) -> BoxFuture<'a, LastWords> {
+        Box::pin(async move {
+            let e = engine(dest);
+            let how = self.ok(e, args(&["inspect", "-f", "{{.State.OOMKilled}} {{.State.ExitCode}}", id]), QUICK).await.unwrap_or_default();
+            let log = self.exec(e, args(&["logs", "--tail", "1000", id]), QUICK).await;
+            // wisp's own log is on stderr, its greeting on stdout
+            let log = log.ok().filter(|r| r.exit.success()).map(|r| r.stdout_text() + &r.stderr_text()).unwrap_or_default();
+            LastWords { why: core::ended(&how), log }
         })
     }
 }

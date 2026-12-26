@@ -42,7 +42,7 @@ fn list<'a>(v: &'a Value, k: &str) -> Vec<&'a Value> {
 
 pub fn view(app: &App, l: &Look) -> Vec<El> {
     if let Some(say) = app.unread("trees") {
-        return vec![quiet(&say, l)];
+        return vec![super::desk::unread(app, "trees", &say, l)];
     }
     let v = app.got("trees");
     let (mut items, mut left) = (list(v, "items"), list(v, "leftovers"));

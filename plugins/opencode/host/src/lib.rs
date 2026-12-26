@@ -30,6 +30,9 @@ use crate::tools::{binary_dest, platform_package, tools_bins};
 
 pub const DEFAULT_BIN: &str = "opencode";
 
+/// opencode 1's code mode: every MCP tool behind one `execute` tool that searches and calls them (ADR-0249).
+const CODE_MODE: &str = "OPENCODE_EXPERIMENTAL_CODE_MODE";
+
 static VERBOSE_MODEL: Re = Re::new(r"(?m)^([\w.-]+/\S+)\n(\{[\s\S]*?\n\})$");
 static PLAIN_MODEL: Re = Re::new(r"^[\w.-]+/\S+$");
 
@@ -156,6 +159,11 @@ pub fn launch(run: &HarnessRun, bin: &str, v2: bool, user_config: Option<&str>) 
     if let Some(c) = config(user_config, &run.mcp_servers, &run.grants, mode(run.mode), run.delegating, run.capped, run.plan_commands) {
         env.insert("OPENCODE_CONFIG_CONTENT".to_owned(), c);
     }
+    // opencode 1 puts every MCP tool's whole schema in each request: Linear, wisp and the computer are 235,000 tokens, more
+    // than most windows. opencode 2 has code mode on by itself; a value the user set stays.
+    if !v2 && !run.env.contains_key(CODE_MODE) && std::env::var_os(CODE_MODE).is_none() {
+        env.insert(CODE_MODE.to_owned(), "1".to_owned());
+    }
     let notes: Vec<FileNote> =
         run.attachments.iter().filter_map(|a| a.path.clone().map(|path| FileNote { path, mime: a.mime.clone(), size: a.size })).collect();
     let input = format!("{}{}", run.prompt, attachment_note(&notes, Some("They are also attached to this message")));
@@ -172,6 +180,32 @@ pub fn launch(run: &HarnessRun, bin: &str, v2: bool, user_config: Option<&str>) 
 impl OpencodeHarness {
     fn found(&self) -> Found {
         self.found.lock().map(|f| f.clone()).unwrap_or_default()
+    }
+
+    /// Which `opencode` this computer has and its version, noted for `launch`.
+    async fn find(&self, sys: &dyn HarnessSys) -> Option<(String, String)> {
+        let mut tries: Vec<String> = match sys.env("WISP_OPENCODE_BIN").filter(|b| !b.is_empty()) {
+            Some(b) => vec![b],
+            None => sys
+                .which(DEFAULT_BIN)
+                .await
+                .into_iter()
+                .chain(tools_bins(sys.env("WISP_HOME"), &sys.home(), &sys.platform()))
+                .chain([format!("{}/.opencode/bin/opencode", sys.home())])
+                .collect(),
+        };
+        let mut hit = None;
+        for b in tries.drain(..) {
+            if let Some(v) = output(sys, &b, &["--version"]).await {
+                hit = Some((b, v.trim().to_owned()));
+                break;
+            }
+        }
+        let (bin, version) = hit?;
+        if let Ok(mut f) = self.found.lock() {
+            *f = Found { bin: Some(bin.clone()), v2: major_version(&version) >= 2 };
+        }
+        Some((bin, version))
     }
 }
 
@@ -195,30 +229,9 @@ impl Harness for OpencodeHarness {
 
     fn detect<'a>(&'a self, sys: &'a dyn HarnessSys) -> BoxFuture<'a, HarnessFound> {
         Box::pin(async move {
-            let mut tries: Vec<String> = match sys.env("WISP_OPENCODE_BIN").filter(|b| !b.is_empty()) {
-                Some(b) => vec![b],
-                None => sys
-                    .which(DEFAULT_BIN)
-                    .await
-                    .into_iter()
-                    .chain(tools_bins(sys.env("WISP_HOME"), &sys.home(), &sys.platform()))
-                    .chain([format!("{}/.opencode/bin/opencode", sys.home())])
-                    .collect(),
-            };
-            let mut hit = None;
-            for b in tries.drain(..) {
-                if let Some(v) = output(sys, &b, &["--version"]).await {
-                    hit = Some((b, v.trim().to_owned()));
-                    break;
-                }
-            }
-            let Some((bin, version)) = hit else {
+            let Some((bin, version)) = self.find(sys).await else {
                 return HarnessFound { available: false, error: Some("opencode isn't installed".into()), ..HarnessFound::default() };
             };
-            let v2 = major_version(&version) >= 2;
-            if let Ok(mut f) = self.found.lock() {
-                *f = Found { bin: Some(bin.clone()), v2 };
-            }
             // the three at once (the plain list only read, and waited for, when the verbose one lists nothing): a CLI
             // that hangs costs one time limit, not three
             let verbose = async { Some(verbose_models(&output(sys, &bin, &["models", "--verbose"]).await?)).filter(|m| !m.is_empty()) };
@@ -268,6 +281,16 @@ impl Harness for OpencodeHarness {
                 "costDays": 7,
                 "tokens": { "input": s.input, "output": s.output, "cacheRead": s.cache_read, "cacheWrite": s.cache_write },
             }))
+        })
+    }
+
+    /// A task can start before the first detect is in (a sandbox puts it off until its task runs): opencode 2 refuses
+    /// 1.x's flags, so its version has to be known first.
+    fn before_launch<'a>(&'a self, sys: &'a dyn HarnessSys, _run: &'a HarnessRun) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if self.found().bin.is_none() {
+                self.find(sys).await;
+            }
         })
     }
 
@@ -423,6 +446,16 @@ mod tests {
         assert!(!launch(&edits, "opencode", false, None).env.contains_key("OPENCODE_CONFIG_CONTENT"), "Edits as it was");
     }
 
+    /// ADR-0249: a big connector's schemas filled the window before the first word, and the run never ended.
+    #[test]
+    fn opencode_1_reaches_mcp_tools_through_code_mode() {
+        let mut run = HarnessRun { cwd: "/w".into(), prompt: "x".into(), ..HarnessRun::default() };
+        assert_eq!(launch(&run, "opencode", false, None).env.get(CODE_MODE).map(String::as_str), Some("1"));
+        assert!(!launch(&run, "opencode", true, None).env.contains_key(CODE_MODE), "opencode 2 has it on by itself");
+        run.env.insert(CODE_MODE.into(), "0".into());
+        assert!(!launch(&run, "opencode", false, None).env.contains_key(CODE_MODE), "the user's own value stays");
+    }
+
     /// A computer with only the CLI's answers (`exec` by its arguments), its folders and its files: no real process.
     #[derive(Default)]
     struct FakeSys {
@@ -482,5 +515,19 @@ mod tests {
         assert_eq!(got["tokens"]["cacheRead"].as_u64(), Some(253_500_000));
         assert_eq!(sys.seen.lock().map(|s| s.clone()).unwrap_or_default(), [["stats", "--days", "7"]]);
         assert_eq!(h.live_limits(&FakeSys::default(), &BTreeMap::new()).await, None, "stats failed: nothing made up");
+    }
+
+    /// A task that starts before any detect still gets the flags of the opencode it runs, which is asked once.
+    #[tokio::test]
+    async fn a_run_before_the_first_detect_knows_the_version() {
+        let mut sys = FakeSys::default();
+        sys.out.insert("--version".into(), (0, "2.4.1\n".into()));
+        let h = OpencodeHarness::default();
+        let run = HarnessRun { prompt: "hi".into(), ..HarnessRun::default() };
+        h.before_launch(&sys, &run).await;
+        h.before_launch(&sys, &run).await;
+        let args = h.launch(&run).map(|l| l.args).unwrap_or_default();
+        assert!(args.windows(2).any(|w| w == ["--log-level", "error"]), "{args:?}");
+        assert_eq!(sys.seen.lock().map(|s| s.len()).unwrap_or_default(), 1);
     }
 }

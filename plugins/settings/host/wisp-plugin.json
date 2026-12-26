@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.settings",
   "name": "Settings",
-  "version": "1.0.0-alpha.48",
+  "version": "1.0.0-alpha.51",
   "api": "^1",
   "description": "wisp.settings: list, read and change every plugin's settings (the kernel's registry), and v1's /config",
   "server": {
@@ -39,6 +39,20 @@
         "default": "",
         "scope": "server",
         "title": "Time zone: the one scheduled times are read in, an IANA name like Europe/Zurich (the app sets it from your device)"
+      },
+      {
+        "key": "settings.theme",
+        "type": "enum",
+        "values": [
+          "wisp",
+          "github",
+          "dracula",
+          "tokyo-night",
+          "catppuccin",
+          "gruvbox"
+        ],
+        "default": "wisp",
+        "title": "Theme: the colours wisp has in the app, wisp tui and wisp for Chrome, each light and dark"
       },
       {
         "key": "settings.editor",

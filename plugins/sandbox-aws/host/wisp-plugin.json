@@ -2,9 +2,9 @@
   "wispPlugin": 1,
   "id": "wisp.sandbox-aws",
   "name": "AWS sandboxes",
-  "version": "1.0.0-alpha.48",
+  "version": "1.0.0-alpha.51",
   "api": "^1",
-  "description": "wisp.sandbox-aws: sandboxes on ECS Fargate in your own AWS account, signed with your own keys or ~/.aws profile, a sandbox.provider for wisp.sandbox (ADR-0192 §6.4). Each sandbox serves TLS with its own certificate, trusted by its pin; it holds no AWS identity and is started with nothing secret.",
+  "description": "wisp.sandbox-aws: sandboxes on Lambda MicroVMs or ECS Fargate in your own AWS account, signed with your own keys or ~/.aws profile, two sandbox.providers for wisp.sandbox (ADR-0192 §6.4, ADR-0254). A sandbox holds no AWS identity and is started with nothing secret.",
   "server": {
     "builtin": "wisp-sandbox-aws"
   },
@@ -13,7 +13,8 @@
   },
   "permissions": [
     "net:connect{host:*}",
-    "fs:read{scope:home}"
+    "fs:read{scope:home}",
+    "proc:exec{bin:aws}"
   ],
   "activation": [
     "onStartup"

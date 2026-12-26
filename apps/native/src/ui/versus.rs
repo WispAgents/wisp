@@ -161,8 +161,9 @@ fn says(app: &App, id: &str, turns: &[Value], r: &Run, l: &Look) -> El {
         return c.child(words("live", live, theme::row(), l.t.mut_));
     }
     let Some(last) = turns.last() else {
-        let say = app.unread(&format!("run:{id}")).unwrap_or_else(|| "It said nothing.".to_owned());
-        return c.child(words("none", say, theme::row(), l.t.mut_));
+        let key = format!("run:{id}");
+        let say = app.unread(&key).unwrap_or_else(|| "It said nothing.".to_owned());
+        return c.child(super::desk::unread(app, &key, &say, l));
     };
     let blocks = last.pointer("/presentation/blocks").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
     c.children(blocks.iter().enumerate().map(|(i, b)| {

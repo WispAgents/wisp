@@ -153,6 +153,15 @@ impl Runtime {
     /// [`Runtime::agents`], each answer changed by `adjust` (what `harnesses:` declares) before it's written to the
     /// `harnesses` topic and returned. The round runs on its own task: dropped, the caller only stops waiting.
     pub async fn agents_as(self: &Arc<Self>, a: &AgentsArgs, adjust: Adjust) -> Vec<AgentStatus> {
+        if a.known {
+            let seen = self.harness_rows().await;
+            let last = |h: &Arc<dyn Harness>| {
+                let mut s = seen.get(&h.info().id).cloned().flatten().unwrap_or_else(|| declared_status(h.as_ref()));
+                adjust(&mut s);
+                s
+            };
+            return self.host.harnesses().iter().map(last).collect();
+        }
         let (tx, rx) = futures::channel::oneshot::channel();
         let (me, a) = (self.clone(), a.clone());
         self.host.spawn(Box::pin(async move {
@@ -266,7 +275,7 @@ impl Runtime {
 
     /// The topic's rows by id, each with what its `agent` says. By the row's id: one whose `agent` no longer reads (an
     /// older shape) is still deleted when its harness goes.
-    async fn harness_rows(&self) -> HashMap<String, Option<AgentStatus>> {
+    pub(crate) async fn harness_rows(&self) -> HashMap<String, Option<AgentStatus>> {
         let read = self.repo.store.read_async(|r| {
             Ok(r.query(HARNESS.kind, &Query::new())?
                 .into_iter()

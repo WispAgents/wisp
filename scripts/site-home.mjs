@@ -111,7 +111,7 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, 
   </section>
   <section id="how" aria-label="How it works">
     <ul class="rows">
-      ${line('Declare', 'Your agents live in a file in your repo.', '<i>fixer</i>: { harness: claude }', '/docs/guides/declare/presets/')}
+      ${line('Declare', '<a href="/agents-as-code.html">Agents as code</a>: they live in a file in your repo.', '<i>fixer</i>: { harness: claude }', '/docs/guides/declare/presets/')}
       ${line('Run', 'Each task on its own branch, here or in the cloud.', 'wisp "fix the flaky test"', '/docs/guides/run/worktrees-and-shipping/')}
       ${line('Track', 'Ask any line why it’s there.', 'wisp blame src/sync.ts:118', '/docs/guides/track/track-agent-work/')}
       ${line('Any agent', 'Claude Code, Codex, Cursor, opencode, Copilot, Grok Build, Antigravity and any ACP agent.', '', '/agents/')}

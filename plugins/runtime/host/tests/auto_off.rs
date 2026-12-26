@@ -10,8 +10,11 @@ use std::sync::{Arc, Mutex};
 
 use common::{Fake, rig_on};
 use serde_json::json;
+use wisp_kernel::BoxFuture;
 use wisp_runtime::Recorder;
-use wisp_runtime_api::commands::StartArgs;
+use wisp_runtime_api::Harness;
+use wisp_runtime_api::commands::{AgentsArgs, StartArgs};
+use wisp_runtime_api::harness::{HarnessFound, HarnessInfo, HarnessRun, HarnessSys, Launch, RunDriver};
 
 /// A router that would always pick `two`, and counts how often it's asked.
 #[derive(Default)]
@@ -116,4 +119,41 @@ async fn a_task_that_names_no_harness_gets_the_saved_harness_model_and_level_aud
     let other = StartArgs { model: Some("haiku".into()), ..start(None) };
     assert_eq!(get(other).await, ("three".into(), "haiku".into(), String::new()));
     assert_eq!(get(start(Some("four"))).await, ("four".into(), "four-m".into(), String::new()), "four has no max");
+}
+
+/// A harness that's here, and what it says of its sign-in.
+struct Login(Arc<dyn Harness>, Option<bool>);
+
+impl Harness for Login {
+    fn info(&self) -> &HarnessInfo {
+        self.0.info()
+    }
+    fn detect<'a>(&'a self, _sys: &'a dyn HarnessSys) -> BoxFuture<'a, HarnessFound> {
+        Box::pin(async move { HarnessFound { available: true, signed_in: self.1, ..HarnessFound::default() } })
+    }
+    fn launch(&self, run: &HarnessRun) -> wisp_kernel::Result<Launch> {
+        self.0.launch(run)
+    }
+    fn driver(&self, run: &HarnessRun) -> Box<dyn RunDriver> {
+        self.0.driver(run)
+    }
+}
+
+/// A new cloud computer has every agent installed and nobody signed in: its first task ran on Claude Code and failed,
+/// with opencode there and needing no account.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_with_no_harness_skips_the_ones_signed_out() {
+    for (logins, runs_on) in
+        [([Some(false), Some(false), None], "three"), ([None, Some(true), None], "one"), ([Some(false), Some(false), Some(false)], "one")]
+    {
+        let harnesses: Vec<Arc<dyn Harness>> = ["one", "two", "three"]
+            .iter()
+            .zip(logins)
+            .map(|(id, on)| Arc::new(Login(Fake::named(id, id, &[]), on)) as Arc<dyn Harness>)
+            .collect();
+        let r = rig_on(Recorder::default(), harnesses).await;
+        r.rt.agents(&AgentsArgs::default()).await;
+        let id = r.rt.create(start(None)).await.unwrap().id;
+        assert_eq!(r.rt.get(id.as_str()).await.unwrap().agent, runs_on, "{logins:?}");
+    }
 }

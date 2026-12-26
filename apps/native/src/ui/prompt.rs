@@ -48,14 +48,12 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         (Some(id), ..) => follow_hint(app, asked, working, app.queues(id), has),
     };
     let empty = empty(app);
-    let mut above = over;
-    above.extend(on_way(app, l));
+    let mut above: Vec<El> = super::call::line(app, l).into_iter().chain(over).chain(on_way(app, l)).collect();
     if id.is_none() {
         above.extend(app.sent.as_ref().map(|x| super::share::sent(app, x, l)));
     }
     if let Some(id) = id.filter(|_| !l.tight()) {
-        above.extend(super::ways::due(app, id, l));
-        above.extend(super::ways::queue(app, id, l));
+        above.extend(super::ways::next(app, id, l));
         above.extend(super::ways::cold(app, id, l));
     }
     above.extend(super::ways::held(app, l));
@@ -102,10 +100,13 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
         None => {
             let p = if app.pick.project.is_empty() { "No project".to_owned() } else { project };
             let i = if app.place == Place::Here { &icons::PC } else { &icons::CLOUD };
-            Some(
-                at.child(low(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l), l))
-                    .child(low(picker("pick-place", (i, t.mut_), place, true, Pop::Place, l), l)),
-            )
+            let room = line_room(app, None, l) - letters(&p) - 44.0;
+            let place = place_said(app, place, room);
+            // the project keeps its name: the computer's is cut first, and with no room for a word of it, it's its mark
+            let named = room >= PLACE.min(letters(&place) + 44.0);
+            let place = low(picker("pick-place", (i, t.mut_), place, named, Pop::Place, l), l);
+            let place = if named { place.shrink_by(1000.0) } else { place.shrink_by(0.0) };
+            Some(at.child(low(picker("pick-project", (&icons::FOLDER, t.mut_), p, true, Pop::Project, l), l)).child(place))
         }
         Some(id) => {
             let to = app.goes_on(id);
@@ -125,7 +126,7 @@ pub fn view(app: &App, id: Option<&str>, over: Vec<El>, l: &Look) -> El {
     let runs = |id: &str| app.wants.contains_key(id) || app.task(id).is_some_and(|t| s(t, "state") == "running");
     let stop = empty && (working || id.is_some_and(runs));
     let go = send_button(app, stop, empty, l);
-    let bar = bar.children(voice(app, l)).child(match (stop, id) {
+    let bar = bar.children(voice(app, l)).children(super::call::press(app, l)).child(match (stop, id) {
         (true, Some(id)) => {
             let id = id.to_owned();
             go.on_press(move |s: &mut App| s.ask_stop(&id))
@@ -199,6 +200,23 @@ fn line_room(app: &App, id: Option<&str>, l: &Look) -> f32 {
     let taken = if id.is_some() { super::panel::taken(app, page, l) } else { 0.0 };
     (page - taken).min(l.col + 48.0) - 48.0 - 28.0
 }
+
+/// The computer a new task runs on, and whether in a worktree there. With little room the mark says it's this computer.
+fn place_said(app: &App, place: String, room: f32) -> String {
+    if !app.picks_tree() {
+        return place;
+    }
+    let tree = if app.own_tree(&app.pick.project) { super::picker::OWN_TREE } else { super::picker::IN_PROJECT };
+    let whole = format!("{place}, {}", crate::compose::lower(tree));
+    match app.place {
+        _ if room >= letters(&whole) + 44.0 => whole,
+        Place::Here => tree.to_owned(),
+        _ => place,
+    }
+}
+
+/// The least a computer's name is worth showing in, its mark and its edges included.
+const PLACE: f32 = 100.0;
 
 /// What the line needs with these names in it: each its mark and its letters, then the plus, the microphone and Send.
 #[allow(clippy::cast_precision_loss)] // a line of words
@@ -552,6 +570,7 @@ fn plus(l: &Look) -> El {
 fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
     let Some(m) = app.member(id) else { return el() };
     let hint = format!("Give {} a job", s(m, "name"));
+    let over: Vec<El> = super::call::line(app, l).into_iter().chain(over).collect();
     let Some(field) = field(app, &hint, !over.is_empty(), l) else { return el() };
     let (agent, model) = app.named(s(m, "agent"), s(m, "model"));
     let fixed = |i: (&'static Icon, rune::Color), w: String| {
@@ -573,11 +592,13 @@ fn for_member(app: &App, id: &str, over: Vec<El>, l: &Look) -> El {
         .gap(4.0)
         .center_y()
         .child(attach)
-        .child(fixed(logo, whom))
+        // a long name gives way before what can be pressed does
+        .child(fixed(logo, whom).shrink().min_w(0.0))
         .child(fixed((&icons::SHIELD, l.t.mut_), mode.to_owned()))
         .children(theirs)
         .child(el().grow(1.0))
         .children(voice(app, l))
+        .children(super::call::press(app, l))
         .child(send_button(app, false, empty(app), l).on_press(|s: &mut App, tx: &mut rune::Tx| s.send(tx)));
     row().key("dock").w_full().justify_center().child(dock(l).children(stood(app, over, l)).children(on_way(app, l)).child(inside(
         app,
@@ -715,9 +736,6 @@ pub fn with_it(app: &App, l: &Look) -> Vec<El> {
     if let Some(f) = app.extra.file.as_ref().filter(|_| app.starts()) {
         let what = text("goes with it").font(theme::row()).color(l.t.mut_);
         v.push(part("formula", &icons::FILE, &f.name, what, |s| s.extra.file = None, l));
-    }
-    if app.extra.in_place && app.starts() {
-        v.push(part("tree", &icons::FOLDER, "In the project's own folder", el(), |s| s.extra.in_place = false, l));
     }
     v
 }

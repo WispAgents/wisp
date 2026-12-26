@@ -31,7 +31,7 @@ export const KEYS = {
   fixConflicts: 'ship.fixConflicts', // off unless 'on'
   readTimes: 'settings.readTimes', // on unless 'off'
   watch: 'runtime.watch', // on unless 'off'
-  keepRunning: 'runtime.keepRunning', // bool, off by default (ADR-0183)
+  keepRunning: 'runtime.keepRunning', // bool, on by default (ADR-0183, ADR-0243)
   contextPeek: 'runtime.contextPeek', // bool, on by default (ADR-0215)
   nameTasks: 'runtime.nameTasks', // bool, on by default (ADR-0223)
   makeAhead: 'worktrees.makeAhead', // bool, off by default (ADR-0198)

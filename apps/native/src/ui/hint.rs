@@ -51,7 +51,7 @@ pub fn view(app: &App, l: &Look) -> El {
     let v = app.got(READ);
     let says = s(v, "hover");
     let inner = if let Some(say) = app.unread(READ) {
-        super::desk::quiet(&say, l)
+        super::desk::unread(app, READ, &say, l)
     } else if !says.is_empty() {
         super::task::prose("hint", says, false, l)
     } else if s(v, "lsp").is_empty() {

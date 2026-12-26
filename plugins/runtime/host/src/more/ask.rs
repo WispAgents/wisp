@@ -18,6 +18,8 @@ pub(crate) const ASK_TIMEOUT_MS: i64 = 30 * 60_000;
 pub(crate) const APPROVAL_ALLOW: &str = "Allow";
 pub(crate) const APPROVAL_ALWAYS: &str = "Always allow in this task";
 pub(crate) const APPROVAL_DENY: &str = "Deny";
+/// A call Claude Code asks about even in Full auto, where wisp asks nothing.
+pub(crate) const AUTO_REFUSED: &str = "Claude Code doesn't run this without the user's yes, and Full auto shows no permission cards. Carry on without it and say what was skipped.";
 /// A question asked while a setup card is open (ADR-0113).
 pub(crate) const SETUP_OPEN: &str = "A change to the user's setup is waiting on their answer: ask again once they've answered it.";
 /// What a setup card's agent reads when the card goes without the user's answer (its turn ended, the task stopped).
@@ -582,6 +584,10 @@ impl Runtime {
                 .await?;
             }
             return Ok(json!({ "behavior": "allow", "updatedInput": a.input }));
+        }
+        // Full auto shows no permission cards: what Claude Code still refuses there stays refused (ADR-0243)
+        if self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(a.id.as_str()).is_some_and(|l| l.questions_only) {
+            return Ok(json!({ "behavior": "deny", "message": AUTO_REFUSED }));
         }
         let options = [APPROVAL_ALLOW, APPROVAL_ALWAYS, APPROVAL_DENY].map(str::to_owned);
         let question = format!("Allow {} to {}?", h.info().name, p.action);

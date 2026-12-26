@@ -7,7 +7,8 @@ import { logoOf } from '../src/compose/logos.ts';
 import { MODES, levelWord } from '../src/compose/model.ts';
 import { t } from '../src/i18n.ts';
 import { ICONS } from '../src/icons.ts';
-import { CONTROLS, PAGES, TOKENS } from '../src/look.ts';
+import { CONTROLS, PAGES, TOKENS, tokensOf } from '../src/look.ts';
+import { THEMES } from '../src/themes.ts';
 
 const app = (f: string): string => readFileSync(join(import.meta.dirname, '../../native/src', f), 'utf8');
 
@@ -26,6 +27,21 @@ describe('the app’s look', () => {
       expect(of(lightOnes), theirs).toBeDefined();
       expect([ours, token(ours, false), token(ours, true)]).toEqual([ours, of(lightOnes), of(darkOnes)]);
     }
+  });
+
+  it('has its themes, light and dark', () => {
+    const rust = app('../../../crates/wisp-view/src/themes.rs');
+    const names = ['bg', 'side', 'up', 'hov', 'line', 'ink', 'mut', 'ask', 'run', 'fin', 'bad', 'main', 'on-main'];
+    const sheet = (colours: string): string =>
+      (colours.match(/#[0-9a-f]{6}/g) ?? []).flatMap((c, i) => (names[i] === 'side' ? [] : [`--${names[i]}:${c}`])).join(';');
+    const all = [...rust.matchAll(/id: "([\w-]+)".*?light: p\(\[(.*?)\]\).*?dark: p\(\[(.*?)\]\)/gs)];
+    expect(all.length).toBeGreaterThan(4);
+    expect(THEMES).toEqual(Object.fromEntries(all.map(([, id, light, dark]) => [id, [sheet(light ?? ''), sheet(dark ?? '')]])));
+  });
+
+  it('keeps wisp’s own look for a theme it doesn’t have', () => {
+    expect(tokensOf('dracula')).toContain('--bg:#282a36');
+    for (const none of ['wisp', '', undefined, 7, 'toString', 'one-a-newer-wisp-has']) expect(tokensOf(none)).toBe(TOKENS);
   });
 
   it('turns over what’s at work, and nothing else (ADR-0240)', () => {

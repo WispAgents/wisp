@@ -111,6 +111,20 @@ fn parent_env() -> Vec<(String, String)> {
     vars
 }
 
+/// A child started in a folder is told that folder as its `PWD`. It inherited the one of the shell wisp was started from,
+/// and a program that trusts it over its real folder (opencode) then worked there, not in its task's.
+fn with_pwd(mut env: crate::Env, cwd: Option<&std::path::Path>) -> crate::Env {
+    let says = env.clear || env.set.iter().any(|(k, _)| k == "PWD") || env.remove.iter().any(|k| k == "PWD");
+    if let Some(dir) = cwd.filter(|_| cfg!(unix) && !says) {
+        // absolute, as a shell's is; a path that isn't UTF-8 leaves none rather than a wrong one
+        match std::path::absolute(dir).ok().and_then(|d| d.to_str().map(str::to_owned)) {
+            Some(d) => env.set.push(("PWD".to_owned(), d)),
+            None => env.remove.push("PWD".to_owned()),
+        }
+    }
+    env
+}
+
 /// A child inherits this process's PATH unless told: the handed-over one goes in, where the caller didn't say.
 fn with_handed_path(mut env: crate::Env) -> crate::Env {
     let says = |env: &crate::Env, key: &str| env.clear || env.set.iter().any(|(k, _)| k == key) || env.remove.iter().any(|k| k == key);
@@ -159,7 +173,7 @@ impl ProcService for LocalProc {
     }
 
     fn spawn(&self, bin: &str, args: &[String], mut opts: SpawnOpts) -> Result<Child> {
-        opts.env = with_handed_path(opts.env.for_program(bin));
+        opts.env = with_pwd(with_handed_path(opts.env.for_program(bin)), opts.cwd.as_deref());
         let span = tracing::debug_span!("proc.spawn", bin, pty = opts.pty.is_some());
         let _entered = span.enter();
         check_cwd(opts.cwd.as_deref())?;
@@ -206,7 +220,7 @@ impl ProcService for LocalProc {
     }
 
     fn spawn_detached(&self, bin: &str, args: &[String], mut opts: SpawnOpts) -> Result<u32> {
-        opts.env = with_handed_path(opts.env.for_program(bin));
+        opts.env = with_pwd(with_handed_path(opts.env.for_program(bin)), opts.cwd.as_deref());
         check_cwd(opts.cwd.as_deref())?;
         let r = resolve_for(bin, args, &opts);
         let mut cmd = tokio::process::Command::new(&r.command);

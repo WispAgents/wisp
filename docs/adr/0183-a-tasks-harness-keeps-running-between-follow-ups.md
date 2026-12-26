@@ -31,7 +31,7 @@
 
 ## Decision
 
-1. **`runtime.keepRunning` (bool, off by default, D-0023)**: a task's harness process stays up after its turn and
+1. **`runtime.keepRunning` (bool, off by default, D-0023; on by default since [ADR-0243](0243-less-between-you-and-the-agent.md))**: a task's harness process stays up after its turn and
    takes the next follow-up. Off: today's behaviour, unchanged.
 2. **The contract (`runtime.harness@1`, additive):**
    - `HarnessRun::keep_running: bool`: set by the runtime on a task's turn when the switch is on and the run may stay
@@ -66,6 +66,8 @@
      before;
    - `runtime.keepRunning` switched off (every parked process goes), wisp.runtime switched off or the server stops (the
      plugin's scope, as today);
+   - its folder is about to be removed (a worktree, after a merge, Done or a delete): wisp.worktrees asks through
+     `runtime.folders@1` and waits for it to exit, as Windows refuses to delete a folder a process works in (2026-12-26);
    - **more than `runtime.keepRunningMax` (int, default 8) parked processes**: the one idle longest goes. Memory is
      the reason: a Claude Code process holds 200–400 MB.
 5. **Per harness** (each its own PR after the runtime one; the switch covers only harnesses that answer `next_turn`):
@@ -104,7 +106,7 @@
 | What | Test |
 |---|---|
 | A finished turn's process is parked and the next turn reuses it (one spawn, two turns) | `plugins/runtime/host/tests/warm.rs` `a_follow_up_reuses_the_parked_process` |
-| Off by default: two turns spawn twice | same file, `off_by_default_every_turn_spawns` |
+| On by default; switched off, two turns spawn twice | same file, `on_by_default_a_follow_up_reuses_the_process`, `switched_off_every_turn_spawns` |
 | A turn the process can't run (`next_turn` → None) lets it go and spawns | same file, `a_changed_run_lets_the_parked_process_go` |
 | Done, delete and an agent's `resume_later` let it go | same file, `done_delete_and_a_scheduled_wake_let_it_go` |
 | An error or Stop isn't parked | same file, `an_error_or_stop_is_not_parked` |

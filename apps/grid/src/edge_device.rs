@@ -39,7 +39,7 @@ impl Grid {
                     ["auth", "dev"] | ["events" | "signin"] | ["auth", _, "start" | "callback"] | ["api", "me" | "computers"] | ["saml", _]
                 )
             )
-            || matches!((m, p), ("POST", ["saml", _, "acs"]))
+            || matches!((m, p), ("POST", ["saml", _, "acs"] | ["auth", _, "callback"]))
             || matches!((m, p), ("GET" | "POST", ["signin", "password"]));
         if !ours {
             return None;
@@ -217,6 +217,7 @@ impl Grid {
             return self.activate_answer(h, bytes, &user.id, &csrf);
         }
         let code = query(q, "code").unwrap_or_default();
+        let app = pages::PhoneApp::from(&query(q, "app").unwrap_or_default());
         let device = if code.is_empty() {
             None
         } else {
@@ -234,7 +235,7 @@ impl Grid {
         } else {
             String::new()
         };
-        Ok(html(200, pages::activate_page(&self.page, &pu, &ActivatePage { code, device, app: false, csrf, error }), &[]))
+        Ok(html(200, pages::activate_page(&self.page, &pu, &ActivatePage { code, device, app, csrf, error }), &[]))
     }
 
     /// `POST /activate`: the person's Allow or Don't allow for a device's code (with the page's CSRF token).
@@ -248,7 +249,10 @@ impl Grid {
         let name = self.accounts.pending(&field("code"))?.unwrap_or_else(|| "That device".to_owned());
         self.accounts.decide(&field("code"), user_id, allow)?;
         // not a dead end (docs/ux/2026-11-18-grid.md #7): what it can do now, and Home, where it shows
-        let text = if allow {
+        let app = pages::PhoneApp::from(&field("app"));
+        let text = if allow && app.is_some() {
+            "Going back to the wisp app.".to_owned()
+        } else if allow {
             format!("{name} can use your wisp now. It’s listed on Account, under Signed-in devices. Go back to it, or to your grid.")
         } else {
             format!("{name} wasn't let in.")
@@ -258,9 +262,20 @@ impl Grid {
             pages::message_page(
                 &self.page,
                 &MessagePage {
-                    title: if allow { "Device connected".into() } else { "Not allowed".into() },
+                    title: if allow && app.is_some() {
+                        "You’re signed in".into()
+                    } else if allow {
+                        "Device connected".into()
+                    } else {
+                        "Not allowed".into()
+                    },
                     text,
-                    link: Some(("/".into(), "Go to Home".into())),
+                    // a phone's app closes this page itself; Home here would leave it waiting behind
+                    link: match app {
+                        Some(pages::PhoneApp::Android) => Some((pages::APP_URL.into(), "Back to wisp".into())),
+                        Some(pages::PhoneApp::Ios) => None,
+                        None => Some(("/".into(), "Go to Home".into())),
+                    },
                     tone: Tone::Plain,
                     user: self.viewer(h),
                 },

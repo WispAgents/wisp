@@ -13,7 +13,9 @@ use wisp_kernel::services::Paths;
 use wisp_kernel::{Call, Ctx, Result, WireError};
 use wisp_machines_api::{Body, ChannelRequest, MachinesService};
 use wisp_runtime_api::commands as rt;
+use wisp_runtime_api::model::{SessionState, TurnStatus};
 use wisp_sandbox_api as api;
+use wisp_sandbox_api::provider::{LastWords, RemoteState};
 use wisp_sandbox_core::{self as core, Held, Owner};
 
 /// What a keep left in `<plugin>/kept/<task>/meta.json`: how the work goes back into a new sandbox.
@@ -48,7 +50,7 @@ fn io(what: &str) -> impl Fn(std::io::Error) -> WireError + '_ {
 }
 
 /// A part a keep packed there, read whole into `to`.
-async fn fetch(peers: &Arc<dyn MachinesService>, call: &Call, machine: &str, key: &str, part: &str, to: &Path) -> Result<()> {
+async fn fetch(peers: &Arc<dyn MachinesService>, call: &Call, machine: &str, key: &str, part: &str, to: &Path) -> Result<u64> {
     let mut req = ChannelRequest::get(format!("/sandbox/kept/{key}/{part}"));
     req.timeout_ms = Some(600_000);
     let mut resp = peers.stream(call, machine, req).await?;
@@ -67,7 +69,9 @@ async fn fetch(peers: &Arc<dyn MachinesService>, call: &Call, machine: &str, key
             ));
         }
     }
-    tokio::fs::write(to, bytes).await.map_err(io("the kept task's folder"))
+    let size = bytes.len() as u64;
+    tokio::fs::write(to, bytes).await.map_err(io("the kept task's folder"))?;
+    Ok(size)
 }
 
 /// Keeps the task `h` owns, here, before `h` goes: true when it's kept (or there's nothing to keep: its task was deleted
@@ -88,27 +92,163 @@ pub(crate) async fn keep_before_drop(ctx: &Ctx, call: &Call, h: &Held) -> Result
         Err(e) if e.code == wisp_kernel::Code::NotFound && e.message.contains(&id) => return Ok(true),
         Err(e) => return Err(failed(e)),
     }
-    let kept = crate::make::route_up::<api::Keep>(ctx, call, &h.machine, api::KeepArgs { task: id.clone() }).await.map_err(failed)?;
-    let dir = dir_of(ctx, &id)?;
-    let _ = wisp_proc::remove_tree(&dir).await;
-    tokio::fs::create_dir_all(&dir).await.map_err(io("the kept task's folder"))?;
-    let peers = ctx.use_service::<wisp_machines_api::service::Peers>()?;
-    for part in core::KEPT_PARTS {
-        fetch(&peers, call, &h.machine, &kept.key, part, &dir.join(part)).await?;
+    copy(ctx, call, h, &id).await.map_err(failed)?;
+    land(ctx, call, &id, None).await.map_err(failed)?;
+    tracing::info!(task = %id, machine = %h.machine, "sandbox: its task is kept here before the sandbox goes");
+    Ok(true)
+}
+
+/// Task `id` and its work, as they are in its sandbox now, into its kept folder here, whole or not at all: an earlier
+/// copy stays until this one is in. How many bytes it took.
+async fn copy(ctx: &Ctx, call: &Call, h: &Held, id: &str) -> Result<u64> {
+    let kept = crate::make::route_up::<api::Keep>(ctx, call, &h.machine, api::KeepArgs { task: id.to_owned() }).await?;
+    let dir = dir_of(ctx, id)?;
+    let new = dir.with_file_name(format!("{}.{}", core::bare(id), wisp_kernel::ids::uuid7()));
+    tokio::fs::create_dir_all(&new).await.map_err(io("the kept task's folder"))?;
+    let got = async {
+        let peers = ctx.use_service::<wisp_machines_api::service::Peers>()?;
+        let mut size = 0;
+        for part in core::KEPT_PARTS {
+            size += fetch(&peers, call, &h.machine, &kept.key, part, &new.join(part)).await?;
+        }
+        let meta = Meta { kept, destination: h.destination.clone(), at: crate::make::now(ctx) };
+        let m = serde_json::to_vec_pretty(&meta).map_err(|e| WireError::internal(e.to_string()))?;
+        tokio::fs::write(new.join("meta.json"), m).await.map_err(io("the kept task's folder"))?;
+        let _ = wisp_proc::remove_tree(&dir).await;
+        tokio::fs::rename(&new, &dir).await.map_err(io("the kept task's folder"))?;
+        Ok(size)
     }
-    let at = crate::make::now(ctx);
-    let meta = Meta { kept: kept.clone(), destination: h.destination.clone(), at };
-    let m = serde_json::to_vec_pretty(&meta).map_err(|e| WireError::internal(e.to_string()))?;
-    tokio::fs::write(dir.join("meta.json"), m).await.map_err(io("the kept task's folder"))?;
+    .await;
+    if got.is_err() {
+        let _ = wisp_proc::remove_tree(&new).await;
+    }
+    got
+}
+
+async fn meta_of(dir: &Path) -> Option<Meta> {
+    serde_json::from_slice(&tokio::fs::read(dir.join("meta.json")).await.ok()?).ok()
+}
+
+/// The copy in `id`'s kept folder becomes a task here, under its own id. `ended`: its sandbox was killed, so the run it
+/// was in ends with what's known of that.
+async fn land(ctx: &Ctx, call: &Call, id: &str, ended: Option<&LastWords>) -> Result<()> {
+    let dir = dir_of(ctx, id)?;
+    let meta = meta_of(&dir).await.ok_or_else(|| WireError::not_found("No copy of this task is here."))?;
     let bytes = tokio::fs::read(dir.join("task")).await.map_err(io("the kept task"))?;
     let mut pack: rt::TaskPack = serde_json::from_slice(&bytes).map_err(|e| WireError::internal(format!("the kept task: {e}")))?;
     // the conversation log stays in the kept file, for the reopen: this computer's harness never resumes it
     pack.conversation = None;
-    let slot = json!({ "kept": { "at": at, "name": kept.name, "destination": h.destination } });
+    if let Some(w) = ended {
+        let log = dir.join("sandbox.log");
+        if !w.log.trim().is_empty() {
+            tokio::fs::write(&log, &w.log).await.map_err(io("the sandbox's log"))?;
+        }
+        let at = (!w.log.trim().is_empty()).then(|| log.display().to_string());
+        if let Some(t) = pack.turns.iter_mut().max_by_key(|t| t.idx).filter(|t| t.status.is_live()) {
+            let ago = crate::make::now(ctx).saturating_sub(meta.at) / 1000;
+            t.status = TurnStatus::Error;
+            t.is_error = true;
+            t.ended_at = Some(meta.at);
+            t.text = Some(core::killed(&w.why, ago, at.as_deref()));
+            pack.session.state = SessionState::Error;
+        }
+    }
+    let slot = json!({ "kept": { "at": meta.at, "name": meta.kept.name, "destination": meta.destination } });
     let args = rt::UnpackArgs { pack, ext: serde_json::Map::from_iter([(api::EXT.to_owned(), slot)]), ..rt::UnpackArgs::default() };
     ctx.run::<rt::Unpack>(call, args).await?;
-    tracing::info!(task = %id, machine = %h.machine, "sandbox: its task is kept here before the sandbox goes");
-    Ok(true)
+    Ok(())
+}
+
+/// When each running task's next copy is due, by task (ADR-0257).
+#[derive(Default)]
+pub(crate) struct Copies(BTreeMap<String, Copied>);
+
+struct Copied {
+    /// the task as it was then: one that didn't change isn't copied again
+    rev: u64,
+    next: i64,
+}
+
+/// A look at each task's sandbox on the user's own destinations (the grid keeps its boxes' disks): one online is copied
+/// here when it's due, one its provider says is gone leaves its task here (ADR-0257).
+pub(crate) async fn look(ctx: &Ctx, seen: &mut Copies) {
+    let call = ctx.root_call();
+    let all = crate::make::held(ctx, &call).await;
+    let mine: Vec<(&Held, String)> = all.iter().filter_map(|h| Some((h, core::copied(h)?.to_owned()))).collect();
+    seen.0.retain(|id, _| mine.iter().any(|(_, m)| m == id));
+    let looks = mine.into_iter().map(|(h, id)| {
+        let (call, last) = (&call, seen.0.get(&id).map(|c| (c.rev, c.next)));
+        async move {
+            if h.state == "online" {
+                // a request to a sandbox killed under it waits for minutes: the provider knows sooner
+                tokio::select! {
+                    r = refresh(ctx, call, h, &id, last) => return r.map(|c| (id, c)),
+                    () = ended(ctx, h) => {}
+                }
+            }
+            if let Err(e) = gone(ctx, call, h, &id).await {
+                tracing::warn!(task = %id, machine = %h.machine, "sandbox: it's gone, and its task couldn't be kept: {}", e.message);
+            }
+            None
+        }
+    });
+    for (id, c) in futures::future::join_all(looks).await.into_iter().flatten() {
+        seen.0.insert(id, c);
+    }
+}
+
+/// `h`'s task copied here, when it's due and has something new. None: nothing was copied.
+async fn refresh(ctx: &Ctx, call: &Call, h: &Held, id: &str, last: Option<(u64, i64)>) -> Option<Copied> {
+    if last.is_some_and(|(_, next)| crate::make::now(ctx) < next) {
+        return None;
+    }
+    let task = crate::calls::route::<rt::Get>(ctx, call, &h.machine, rt::IdArgs { id: id.into() }).await.ok()?;
+    if last.is_some_and(|(rev, _)| rev == task.rev) && task.state != SessionState::Running {
+        return None;
+    }
+    match copy(ctx, call, h, id).await {
+        Ok(size) => Some(Copied { rev: task.rev, next: crate::make::now(ctx) + core::copy_gap(size) }),
+        Err(e) => {
+            tracing::debug!(task = %id, machine = %h.machine, "sandbox: its task wasn't copied here this time: {}", e.message);
+            None
+        }
+    }
+}
+
+/// Returns once `h`'s provider says it's gone, asked every [`crate::COPY_LOOK_MS`].
+async fn ended(ctx: &Ctx, h: &Held) {
+    let Ok(clock) = ctx.clock() else { return std::future::pending().await };
+    loop {
+        clock.sleep(crate::COPY_LOOK_MS).await;
+        if let Ok(r) = crate::dest::resolve(ctx, &h.destination).await
+            && matches!(r.provider.probe(&r.cfg, &h.remote).await, Ok(RemoteState::Gone))
+        {
+            return;
+        }
+    }
+}
+
+/// When `h`'s provider says it's gone, its task is kept here from the last copy, with why it ended and
+/// its log, then what's left of it goes. With no copy it stays as it is, for its owner to see.
+async fn gone(ctx: &Ctx, call: &Call, h: &Held, id: &str) -> Result<()> {
+    let r = crate::dest::resolve(ctx, &h.destination).await?;
+    if r.provider.probe(&r.cfg, &h.remote).await? != RemoteState::Gone || meta_of(&dir_of(ctx, id)?).await.is_none() {
+        return Ok(());
+    }
+    let words = r.provider.last_words(&r.cfg, &h.remote).await;
+    land(ctx, call, id, Some(&words)).await?;
+    tracing::warn!(task = %id, machine = %h.machine, "sandbox: it ended ({}); its task is kept here", words.why);
+    crate::make::drop_one(ctx, call, &h.machine, &h.sandbox).await;
+    Ok(())
+}
+
+/// A sandbox went: the copy of its task goes too, unless the task lives here now.
+pub(crate) async fn dropped(ctx: &Ctx, call: &Call, h: &Held) {
+    let Some(id) = core::copied(h) else { return };
+    let here = ctx.run::<rt::Get>(call, rt::IdArgs { id: id.into() }).await;
+    if !here.is_ok_and(|t| core::is_kept(t.ext.get(api::EXT))) {
+        drop_files(ctx, id).await;
+    }
 }
 
 /// What a reopen sends with its seed: the kept work and the task, packed here now (its title, its state) with the
@@ -122,10 +262,8 @@ pub(crate) struct Reopen {
 /// The kept task `id` and its parts, ready to go into a new sandbox.
 pub(crate) async fn reopening(ctx: &Ctx, call: &Call, id: &str) -> Result<Reopen> {
     let dir = dir_of(ctx, id)?;
-    let meta: Meta = tokio::fs::read(dir.join("meta.json"))
+    let meta = meta_of(&dir)
         .await
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
         .ok_or_else(|| WireError::not_found("This task's kept work isn't here any more: it can't reopen in a sandbox."))?;
     let mut task = ctx.run::<rt::Pack>(call, rt::PackArgs { id: core::bare(id).to_owned() }).await?;
     if !core::is_kept(task.session.ext.get(api::EXT)) {
@@ -286,7 +424,7 @@ pub(crate) fn intercept(s: &mut wisp_kernel::Setup) {
             });
             Verdict::Veto {
                 code: api::REOPEN_CODE.into(),
-                message: "This task's sandbox was deleted: it reopens in a new sandbox, with your message as its follow-up.".into(),
+                message: "This task's sandbox is gone: it reopens in a new sandbox, with your message as its follow-up.".into(),
                 then: vec![FollowUp { cmd: "sandbox.start".into(), args }],
             }
         },

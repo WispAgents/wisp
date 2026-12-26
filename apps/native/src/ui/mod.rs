@@ -10,6 +10,7 @@ mod autopick;
 pub mod autos;
 pub mod blocks;
 pub mod boxes;
+pub mod call;
 pub mod change;
 pub mod check;
 mod cloud;
@@ -33,11 +34,13 @@ mod leaves;
 mod lens;
 mod lift;
 pub mod lists;
+mod looks;
 mod machine;
 mod member;
 mod memory;
 mod messages;
 pub mod notes;
+pub mod olds;
 pub mod panel;
 pub mod parts;
 pub mod picker;
@@ -69,6 +72,7 @@ pub mod stuff;
 mod talks;
 pub mod task;
 pub mod team;
+pub mod tips;
 mod trace;
 pub mod trees;
 pub mod used;
@@ -226,6 +230,7 @@ fn page(app: &App, l: &Look) -> El {
     match &app.page {
         _ if !app.loaded && crate::pocket::is() => pocket::view(app, l),
         p if !app.loaded && !matches!(p, Page::Settings(_)) => here::view(app, l),
+        _ if app.on_call().is_some_and(|c| c.full) => app.on_call().map_or_else(el, |c| call::view(app, c, l)),
         Page::New => home::view(app, l),
         Page::Task(id) => task::view(app, id, l),
         Page::Launch(id) => boxes::page(app, id, l),
@@ -293,13 +298,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     // a phone's sidebar is away, so the page says it
     let away = if phone { pocket::away(app, &look) } else { None };
-    let page = match away {
-        Some(a) => col()
+    let bars: Vec<El> = away.into_iter().chain(call::bar(app, &look)).collect();
+    let page = if bars.is_empty() {
+        page(app, &look)
+    } else {
+        col()
             .w_full()
             .h_full()
-            .child(a.mt(look.top))
-            .child(col().w_full().grow(1.0).min_h(0.0).child(page(app, &Look { top: 0.0, ..look }))),
-        None => page(app, &look),
+            .child(col().w_full().mt(look.top).children(bars))
+            .child(col().w_full().grow(1.0).min_h(0.0).child(page(app, &Look { top: 0.0, ..look })))
     };
     let mut root = el()
         .w_full()
@@ -342,6 +349,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .on_press(|s: &mut App| s.drawer = false);
         base = base.child(over.child(veil).child(side::view(app, &look).absolute(0.0, 0.0)));
     }
+    base = base.children(call::window(app, &look));
     base = base.children(crew::beside(app, &look));
     base = base.children(app.pocket.open.then(|| pocket::list(app, &look)));
     base = base.children(remarks::bar(app, &look));
@@ -425,8 +433,8 @@ fn system_menu(app: &App, l: &Look) -> Vec<El> {
 
 /// What the app says over the page: where files held over the window would go, else what just happened.
 fn said(app: &App, l: &Look) -> Option<El> {
-    // under the line that says a computer is away
-    let l = &Look { top: l.top + if l.phone && pocket::away(app, l).is_some() { 48.0 } else { 0.0 }, ..*l };
+    // under the alert that says a computer is away
+    let l = &Look { top: l.top + if l.phone { pocket::away_h(app) } else { 0.0 }, ..*l };
     if app.dropping == 0 {
         return (!app.toasts.is_empty()).then(|| toasts(&app.toasts, docked(app, l), app.pop.is_some(), l));
     }
@@ -690,6 +698,11 @@ pub fn dot(t: &Value, l: &Look) -> El {
     el().size(16.0, 16.0).center().shrink_by(0.0).child(state(t, l))
 }
 
+/// The same, in a list with the call you're on: its agent is done after every answer, and still on the phone with you.
+pub fn dot_of(app: &App, id: &str, t: &Value, l: &Look) -> El {
+    if app.calling(id) { el().size(16.0, 16.0).center().shrink_by(0.0).child(at_work(12.0, l)) } else { dot(t, l) }
+}
+
 fn state(t: &Value, l: &Look) -> El {
     match s(t, "state") {
         "running" | "starting" | "queued" => at_work(12.0, l),
@@ -883,6 +896,28 @@ pub fn header_by(title: Option<&str>, who: Option<El>, under: Vec<(usize, El)>, 
 /// The same, for an answer's words: they can be selected, to copy or to comment on.
 pub fn reads(key: &'static str, body: impl Into<String>, style: TextStyle, c: rune::Color) -> El {
     words(key, body, style, c).selectable(true)
+}
+
+/// What went wrong, where it did: the mark has the colour, the words read like any others. All of a page's trouble is
+/// said this way; what holds a whole page up is a card (`pocket::away`).
+pub fn wrong(key: &'static str, why: impl Into<String>, l: &Look) -> El {
+    marked(key, words("say", why, theme::row(), l.t.ink), l.t.bad)
+}
+
+/// The same for what a program said, which can go on: its first `most` lines.
+pub fn wrong_in(key: &'static str, why: impl Into<String>, most: usize, l: &Look) -> El {
+    marked(key, words("say", why, theme::row(), l.t.ink).max_lines(most), l.t.bad)
+}
+
+/// Worth knowing, and nothing broke.
+pub fn warned(key: &'static str, why: impl Into<String>, l: &Look) -> El {
+    marked(key, words("say", why, theme::row(), l.t.ink), l.t.ask).role("status")
+}
+
+fn marked(key: &'static str, say: El, c: rune::Color) -> El {
+    // as tall as a line of the words, so it stands beside the first of them
+    let mark = row().h(20.0).center_y().shrink_by(0.0).child(ic(&icons::ALERT, 16.0, c));
+    row().key(key).role("alert").w_full().gap(8.0).items_start().child(mark).child(say.selectable(true).grow(1.0).min_w(0.0))
 }
 
 pub fn words(key: &'static str, body: impl Into<String>, style: TextStyle, c: rune::Color) -> El {

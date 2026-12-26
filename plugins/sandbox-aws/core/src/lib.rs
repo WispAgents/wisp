@@ -10,6 +10,7 @@ pub mod ec2;
 pub mod ecs;
 pub mod iam;
 pub mod logs;
+pub mod microvm;
 mod xml;
 
 use serde_json::Value;
@@ -17,8 +18,8 @@ use wisp_cloudsign::sigv4;
 
 pub use xml::{El, parse as parse_xml};
 
-/// The image a sandbox runs unless the destination names another: AWS pulls public.ecr.aws fastest.
-pub const IMAGE: &str = "public.ecr.aws/wispagents/sandbox:slim";
+/// The image a sandbox runs unless the destination names another: the registry every release is pushed to.
+pub const IMAGE: &str = "ghcr.io/wispagents/sandbox:slim";
 /// What setup makes, by name, so a second setup (or another computer's) finds them.
 pub const CLUSTER: &str = "wisp-sandboxes";
 pub const EXEC_ROLE: &str = "wisp-sandbox-exec-role";
@@ -38,7 +39,7 @@ pub const CHECKIP: &str = "https://checkip.amazonaws.com/";
 /// One request to AWS, unsigned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Call {
-    /// the signing name: `ecs`, `ec2`, `iam`, `logs`, `sts`
+    /// the signing name: `ecs`, `ec2`, `iam`, `lambda`, `logs`, `s3`, `sts`
     pub service: &'static str,
     /// the region it's signed for (IAM's is `us-east-1`)
     pub region: String,
@@ -46,6 +47,8 @@ pub struct Call {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+    /// a REST call's operation (its URL doesn't say it); empty for the others
+    pub name: &'static str,
 }
 
 /// Who signs: an access key, its secret and (temporary credentials) a session token.
@@ -92,6 +95,7 @@ impl Call {
             url: endpoint(service, region),
             headers: vec![("content-type".into(), "application/x-amz-json-1.1".into()), ("x-amz-target".into(), target.to_owned())],
             body: body.to_string().into_bytes(),
+            name: "",
         }
     }
 
@@ -109,11 +113,15 @@ impl Call {
             url,
             headers: vec![("content-type".into(), "application/x-www-form-urlencoded; charset=utf-8".into())],
             body: f.finish().into_bytes(),
+            name: "",
         }
     }
 
-    /// What it does, for an error's words: the JSON target's operation, else the Query API's `Action`.
+    /// What it does, for an error's words: its name, the JSON target's operation, else the Query API's `Action`.
     pub fn op(&self) -> String {
+        if !self.name.is_empty() {
+            return self.name.to_owned();
+        }
         if let Some((_, t)) = self.headers.iter().find(|(k, _)| k == "x-amz-target") {
             return t.rsplit('.').next().unwrap_or(t).to_owned();
         }

@@ -21,6 +21,10 @@ pub struct Frame {
     /// the block ended: its stored step is on its way, drop the live text once it is there
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub end: bool,
+    /// with `end`: the last words, held back until the block was whole. The watchers get them with the stored step;
+    /// `runtime.live@1` gets them here, ahead of it. Masked like the rest.
+    #[serde(skip)]
+    pub rest: String,
 }
 
 #[derive(Debug, Clone)]
@@ -50,9 +54,9 @@ impl Live {
 
     /// A piece of the block being written. A piece of the other kind (prose after a thought) ends the open block
     /// first: its end frame is returned. `after`: the turn's last stored step now.
-    pub fn delta(&mut self, text: &str, thinking: bool, after: u64) -> Option<Frame> {
+    pub fn delta(&mut self, text: &str, thinking: bool, after: u64, values: &[String]) -> Option<Frame> {
         let ended = match &self.open {
-            Some(b) if b.thinking != thinking => self.end(),
+            Some(b) if b.thinking != thinking => self.end(values),
             _ => None,
         };
         let b = self.open.get_or_insert_with(|| {
@@ -83,16 +87,19 @@ impl Live {
             offset: b.sent[..same].encode_utf16().count(),
             text: masked[same..].to_owned(),
             end: false,
+            rest: String::new(),
         };
         b.sent = masked;
         Some(frame)
     }
 
     /// The block ended (its whole step was just stored, or the turn ended): the frame that says so.
-    pub fn end(&mut self) -> Option<Frame> {
+    pub fn end(&mut self, values: &[String]) -> Option<Frame> {
         let b = self.open.take()?;
+        let whole = wisp_envmask::mask_spans(&b.raw, &wisp_envmask::raw_prose_spans(&b.raw, values));
+        let rest = whole[common_prefix(&b.sent, &whole)..].to_owned();
         let offset = b.sent.encode_utf16().count();
-        Some(Frame { key: b.key, thinking: b.thinking, after: b.after, offset, text: String::new(), end: true })
+        Some(Frame { key: b.key, thinking: b.thinking, after: b.after, offset, text: String::new(), end: true, rest })
     }
 
     /// The block being written is prose (`Some(false)`) or a thought (`Some(true)`); `None`: none is.
@@ -137,13 +144,14 @@ mod tests {
         let mut l = Live::new("t1");
         let mut frames = Vec::new();
         for piece in ["Hel", "lo wor", "ld, ça ", "va 🙂 ", "bien"] {
-            assert!(l.delta(piece, false, 7).is_none());
+            assert!(l.delta(piece, false, 7, &[]).is_none());
             frames.extend(l.take(&[]));
         }
         assert_eq!(replay(&frames), "Hello world, ça va 🙂 ", "the last word waits for its space");
         assert!(frames.iter().all(|f| f.key == "t1:1" && f.after == 7));
-        let end = l.end().unwrap();
+        let end = l.end(&[]).unwrap();
         assert!(end.end);
+        assert_eq!(end.rest, "bien", "the end has the word held back");
         assert!(!l.is_open());
     }
 
@@ -153,7 +161,7 @@ mod tests {
         let mut l = Live::new("t");
         let mut frames = Vec::new();
         for piece in ["The key is sk-li", "ve-4f9a8b", "7c6d5e and", " it works "] {
-            l.delta(piece, false, 1);
+            l.delta(piece, false, 1, &[]);
             frames.extend(l.take(std::slice::from_ref(&secret)));
         }
         for f in &frames {
@@ -166,10 +174,10 @@ mod tests {
     #[test]
     fn a_thought_then_prose_are_two_blocks() {
         let mut l = Live::new("t");
-        l.delta("thinking about it ", true, 3);
+        l.delta("thinking about it ", true, 3, &[]);
         let a = l.take(&[]).unwrap();
         assert!(a.thinking);
-        let ended = l.delta("Here it is ", false, 4).unwrap();
+        let ended = l.delta("Here it is ", false, 4, &[]).unwrap();
         assert!(ended.end && ended.thinking && ended.key == "t:1");
         let b = l.take(&[]).unwrap();
         assert_eq!((b.key.as_str(), b.thinking, b.after), ("t:2", false, 4));
@@ -178,23 +186,23 @@ mod tests {
     #[test]
     fn a_thought_is_told_at_its_start_even_with_no_words() {
         let mut l = Live::new("t");
-        assert!(l.delta("", true, 3).is_none());
+        assert!(l.delta("", true, 3, &[]).is_none());
         let f = l.take(&[]).unwrap();
         assert!(f.thinking && f.text.is_empty() && !f.end, "the first frame says a thought began");
         assert!(l.take(&[]).is_none(), "and only once");
         // prose with no whole word yet sends nothing
         let mut p = Live::new("t");
-        p.delta("half", false, 3);
+        p.delta("half", false, 3, &[]);
         assert!(p.take(&[]).is_none());
     }
 
     #[test]
     fn nothing_new_sends_nothing() {
         let mut l = Live::new("t");
-        l.delta("one two", false, 0);
+        l.delta("one two", false, 0, &[]);
         assert!(l.take(&[]).is_some());
         assert!(l.take(&[]).is_none());
-        l.delta("three", false, 0);
+        l.delta("three", false, 0, &[]);
         assert!(l.take(&[]).is_none(), "\"twothree\" is still one unfinished word");
     }
 }

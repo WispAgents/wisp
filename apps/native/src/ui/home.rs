@@ -107,6 +107,7 @@ pub fn view(app: &App, l: &Look) -> El {
     done.sort_by_key(|(_, t)| std::cmp::Reverse(wisp_view::model::updated(t)));
     let (stop, done): (Vec<_>, Vec<_>) = done.into_iter().partition(|(_, t)| halted_by_you(t));
     let wait: Vec<_> = of(Section::Scheduled).into_iter().filter(|(_, t)| to_merge(t).is_none()).collect();
+    let bare = app.loaded && ask.is_empty() && work.is_empty() && wait.is_empty() && done.is_empty() && stop.is_empty();
     let mut c = col().w_full();
     if app.loaded && app.tasks.rows.is_empty() {
         c = c.child(first(app, l));
@@ -120,6 +121,9 @@ pub fn view(app: &App, l: &Look) -> El {
         if !sub.is_empty() {
             c = c.child(words("sub", sub.join(", "), theme::body(), l.t.mut_).mt(4.0));
         }
+    }
+    if app.newer().is_some() {
+        c = c.child(newer(l).mt(16.0));
     }
     if let Some(o) = app.outage() {
         c = c.children(outage(app, o, l));
@@ -147,6 +151,9 @@ pub fn view(app: &App, l: &Look) -> El {
     }
     if !stop.is_empty() {
         c = c.child(over(app, "Stopped", &stop, l));
+    }
+    if bare {
+        c = c.children(super::tips::view(app, l));
     }
     c = c.children(super::change::sections(app, true, l));
     let mut page = column("new", c, l);
@@ -271,6 +278,23 @@ fn spares(app: &App, x: &crate::spare::Spare, l: &Look) -> El {
         )
 }
 
+/// The app on this phone has a newer build.
+fn newer(l: &Look) -> El {
+    row()
+        .key("newer")
+        .w_full()
+        .min_h(32.0)
+        .gap(8.0)
+        .center_y()
+        .child(text("Update available").font(theme::row()).color(l.t.mut_).wrap().grow(1.0).min_w(0.0))
+        .child(super::desk::act("newer-get", &format!("Open {}", crate::newer::STORE), l).on_press(App::get_newer))
+        .child(
+            super::icon_button("newer-hide", &icons::X, "Hide until the next one", l)
+                .size(l.tall(28.0), l.tall(28.0))
+                .on_press(App::put_off_newer),
+        )
+}
+
 /// An agent whose maker isn't answering, and the tasks stuck on it: they go on elsewhere together, or stay.
 fn outage(app: &App, o: &Value, l: &Look) -> Option<El> {
     let tasks = app.stuck_on(o);
@@ -363,7 +387,8 @@ pub fn section(title: &str, rows: Vec<El>, l: &Look) -> El {
 /// What a working task is doing now, whose job it is, and how many help it.
 fn doing(app: &App, id: &str, t: &Value) -> String {
     let live = first_line(s(t, "live"));
-    let mut say = if live.is_empty() { "Starting".to_owned() } else { live };
+    let idle = if app.calling(id) { "On a call with you" } else { "Starting" };
+    let mut say = if live.is_empty() { idle.to_owned() } else { live };
     if let Some(m) = app.member(crate::crew::of(t)) {
         say = format!("{}: {say}", s(m, "name"));
     }
@@ -381,13 +406,13 @@ fn doing(app: &App, id: &str, t: &Value) -> String {
 
 #[must_use]
 pub fn first_line(x: &str) -> String {
-    crate::plain::plain(x)
-        .lines()
-        .map(|l| l.trim_start_matches(['#', '>', '*', '-', ' ']).trim())
-        .find(|l| !l.is_empty())
-        .unwrap_or_default()
-        .replace("**", "")
-        .replace('`', "")
+    let x = crate::plain::plain(x);
+    unmarked(x.lines().map(|l| l.trim_start_matches(['#', '>', '*', '-', ' ']).trim()).find(|l| !l.is_empty()).unwrap_or_default())
+}
+
+/// Words without the marks of bold and code, where they're drawn as they are.
+pub fn unmarked(x: &str) -> String {
+    x.replace("**", "").replace('`', "")
 }
 
 /// One task as a line: what it is, and one line under it. Under the pointer, what puts it away.
@@ -415,7 +440,7 @@ pub fn line(app: &App, id: &str, t: &Value, title: &str, under: &str, l: &Look) 
         .radius(theme::round(8.0))
         .my(1.0)
         .hover_fill(l.t.up)
-        .child(dot(t, l).help(by(app, id, t)))
+        .child(super::dot_of(app, id, t, l).help(by(app, id, t)))
         .child(words);
     if !l.phone {
         r = r.children(plus_minus(t, l));
@@ -485,7 +510,7 @@ fn quick(id: &str, l: &Look) -> El {
 pub fn asks(t: &Value) -> String {
     let q = t.pointer("/ext/wisp.runtime/ask/question").and_then(Value::as_str).unwrap_or_else(|| s(t, "question"));
     if !q.is_empty() {
-        return crate::plain::plain(q).trim_end().to_owned();
+        return unmarked(crate::plain::plain(q).trim_end());
     }
     let why = first_line(s(t, "preview"));
     if let Some(r) = last_run(t).filter(|r| why.is_empty() && s(r, "state") == "failed") {
@@ -754,5 +779,6 @@ mod tests {
     #[test]
     fn a_preview_line_is_words_not_markdown() {
         assert_eq!(first_line("\n## **Fixed** the `retry`\nmore"), "Fixed the retry");
+        assert_eq!(super::asks(&serde_json::json!({ "question": "**Run** `aws login`?\n" })), "Run aws login?");
     }
 }

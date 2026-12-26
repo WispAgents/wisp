@@ -406,6 +406,10 @@ pub struct Member {
     /// the list's tint while they're picked on the rail (v1 `bg`): '' their glow, 'none', or a crew colour. Additive.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub bg: String,
+    /// the voice they speak with on a call (`wisp_call_api::VOICES`): '' the usual one. Additive.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
+    pub voice: String,
     #[serde(default)]
     pub brief: String,
     #[serde(default)]

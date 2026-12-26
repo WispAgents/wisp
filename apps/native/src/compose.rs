@@ -39,8 +39,8 @@ pub struct Extra {
     pub way: crate::launch::Way,
     /// other folders it may work in
     pub dirs: Vec<String>,
-    /// work in the project's own folder, not a worktree
-    pub in_place: bool,
+    /// a worktree of its own or not, as picked for this project over what the project says
+    pub tree: Option<(String, bool)>,
     /// send it then, not now
     pub when: Option<Back>,
     /// a formula or a task file it starts from
@@ -101,6 +101,46 @@ impl App {
     /// Whether a message sent while it works waits its turn, rather than steering it.
     pub fn queues(&self, id: &str) -> bool {
         self.queued.get(id).copied().unwrap_or_else(|| self.conf_is("runtime.followUp", "queue"))
+    }
+
+    /// Whether a new task here works in a project's folder or a worktree of it: a sandbox has a copy of its own.
+    fn place_has_trees(&self) -> bool {
+        let id = &self.pick.project;
+        let has = |l: &[wisp_view::sections::Project]| l.iter().any(|p| p.id == *id && !p.path.is_empty());
+        !matches!(self.place, Place::Sandbox(_)) && (has(&self.projects().list) || self.to_set_up().is_some())
+    }
+
+    /// Whether that's yours to pick: agents side by side each need a worktree, and a file you started from may have said.
+    pub fn picks_tree(&self) -> bool {
+        let x = &self.extra;
+        self.place_has_trees() && x.also.is_empty() && !x.way.differs() && x.file.as_ref().is_none_or(|f| !f.adds.contains_key("worktree"))
+    }
+
+    /// Whether a new task in this project gets a worktree: as you picked, else as the project says, else as Settings does.
+    pub fn own_tree(&self, project: &str) -> bool {
+        if !self.extra.also.is_empty() || self.extra.way.differs() {
+            return true;
+        }
+        let picked = self.extra.tree.as_ref().filter(|t| t.0 == project).map(|t| t.1);
+        picked.or_else(|| self.project_tree(project)).unwrap_or_else(|| !self.conf_is("worktrees.worktree", "off"))
+    }
+
+    fn project_tree(&self, project: &str) -> Option<bool> {
+        let of = |l: &[wisp_view::sections::Project]| l.iter().find(|p| p.id == project).map(|p| p.own_tree);
+        of(&self.projects().list).or_else(|| of(&self.tasks.projects.list)).flatten()
+    }
+
+    /// Kept for the next tasks too, except where the project says otherwise: there it's for this one.
+    pub fn pick_tree(&mut self, own: bool) {
+        let project = self.pick.project.clone();
+        if self.own_tree(&project) == own {
+            return;
+        }
+        if self.project_tree(&project).is_some() {
+            self.extra.tree = Some((project, own));
+        } else {
+            self.set("worktrees.worktree", &json!(if own { "on" } else { "off" }));
+        }
     }
 
     /// Whether the prompt box starts a new task, rather than carrying one on.
@@ -309,6 +349,20 @@ impl App {
             self.link.cmd("crew.assign", json!({ "id": id, "prompt": job, "attachments": files }), self.created());
             return true;
         }
+        let mut a = self.new_args(text);
+        if let Some(g) = goal {
+            a["goal"] = self.goal_with(&g);
+        }
+        if let Some(path) = self.to_set_up() {
+            self.set_up_then(&path, text, a, files);
+            return true;
+        }
+        self.go_new(text, a, files)
+    }
+
+    /// What a new task is made of, as the box has it picked.
+    #[must_use]
+    pub fn new_args(&self, text: &str) -> Value {
         let mut a = json!({ "prompt": text, "agent": self.pick.agent });
         for (k, v) in
             [("model", &self.pick.model), ("mode", &self.pick.mode), ("effort", &self.pick.effort), ("account", &self.pick.account)]
@@ -320,14 +374,10 @@ impl App {
         if let Some(p) = self.projects().list.iter().find(|p| p.id == self.pick.project).filter(|p| !p.path.is_empty()) {
             a["cwd"] = json!(p.path);
         }
-        if let Some(g) = goal {
-            a["goal"] = self.goal_with(&g);
+        if self.place_has_trees() {
+            a["worktree"] = json!(self.own_tree(&self.pick.project));
         }
-        if let Some(path) = self.to_set_up() {
-            self.set_up_then(&path, text, a, files);
-            return true;
-        }
-        self.go_new(text, a, files)
+        a
     }
 
     /// The rest of a new task: where it goes, and when.
@@ -357,9 +407,6 @@ impl App {
             a["autoOverride"] = x;
         }
         self.auto_shown = false;
-        if self.extra.in_place {
-            a["worktree"] = json!(false);
-        }
         if let Some(at) = self.extra.when.and_then(|b| clock::back_at(b, now_ms())) {
             self.there().cmd("later.plan", json!({ "kind": "task", "at": at, "body": a }), For::Plans);
             self.say(format!("It starts {}", lower(&clock::said(at, now_ms()))));

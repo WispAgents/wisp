@@ -257,8 +257,15 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
         }
         "task" => {
             let to = s(b, "id").to_owned();
-            let name = app.task(&to).map_or("A task", |t| s(t, "title")).to_owned();
-            open_row(c, &name, s(b, "note"), l, move |s, _| s.go(crate::state::Page::Task(to.clone())))
+            let t = app.task(&to);
+            let name = t.map_or("A task", |t| s(t, "title")).to_owned();
+            // no word on it: how it stands
+            let note = if s(b, "note").is_empty() {
+                t.map_or_else(String::new, |t| crate::settings::capital(super::stands(t)))
+            } else {
+                s(b, "note").to_owned()
+            };
+            open_row(c, &name, &note, l, move |s, _| s.go(crate::state::Page::Task(to.clone())))
         }
         "video" => {
             let path = s(b, "path").to_owned();

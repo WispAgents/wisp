@@ -192,7 +192,7 @@ async fn fresh_starts_a_new_conversation_from_the_brief_and_marks_its_turn() {
 }
 
 #[tokio::test]
-async fn a_fresh_turn_hears_how_to_keep_the_notes_and_health_counts_from_it() {
+async fn a_fresh_turn_gets_no_note_and_health_counts_from_it() {
     let f = kernel("note").await;
     set(&f.k, "goal", "Import CSV files").await;
     let part = f.k.ctx("wisp.runtime").unwrap().contributions(&PROMPT).into_iter().next().unwrap();
@@ -200,7 +200,7 @@ async fn a_fresh_turn_hears_how_to_keep_the_notes_and_health_counts_from_it() {
     let mut fresh = Turn { idx: 40, prompt: "# Fresh thread …".into(), ..Default::default() };
     fresh.ext.insert("wisp.runtime".into(), json!({ "fresh": true, "after": "old-conversation" }));
     let note = part.before(TurnNote { session: task, turn: fresh.clone(), tools: Some("mcp__wisp__".into()) }).await;
-    assert!(note.contains("mcp__wisp__wisp_notes") && !note.contains("<task-notes"), "the brief has the Notes already: {note}");
+    assert_eq!(note, "", "the brief has the Notes already, the system prompt how to keep them");
     let compact = |idx: u32| Turn {
         id: format!("c{idx}").as_str().into(),
         idx,

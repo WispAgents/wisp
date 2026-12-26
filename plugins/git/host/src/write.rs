@@ -3,7 +3,8 @@
 //!
 //! size-ok: every repo write takes the same per-repo turn and announces itself the same way
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use wisp_git_api::{Applied, ApplyRequest, CommitRequest, FetchRequest, PushRequest, StageRequest, Synced, WorktreeAdd, WorktreeEntry};
 use wisp_git_core::{SNAPSHOT_ENV, porcelain};
@@ -42,7 +43,8 @@ impl Inner {
         if let Some(parent) = Path::new(&req.path).parent() {
             tokio::fs::create_dir_all(parent).await?;
         }
-        let mut a = args(&["worktree", "add", "--quiet"]);
+        // several workers write the files (git uses them from 100 files up): a fifth faster on 2,000 files (ADR-0243)
+        let mut a = args(&["-c", "checkout.workers=4", "worktree", "add", "--quiet"]);
         match &req.start {
             Some(start) => a.extend(args(&["--no-track", "-b", &req.branch, &req.path, start])),
             None => a.extend(args(&[&req.path, &req.branch])),
@@ -269,21 +271,54 @@ impl Inner {
     /// The folder as it is (untracked included, ignored not) as a commit on top of HEAD that no branch
     /// points at, through a temporary index: the user's index and folder are only read. None when it
     /// is HEAD's tree, or outside a repo with commits.
-    pub async fn snapshot(&self) -> Result<Option<String>> {
-        let Some(head) = self.rev_parse("HEAD").await? else {
-            return Ok(None);
+    pub async fn snapshot(self: &Arc<Self>) -> Result<Option<String>> {
+        // one call for the three: each one is a process, and a turn waits for all of them
+        let what = ["rev-parse", "--absolute-git-dir", "HEAD^{commit}", "HEAD^{tree}"];
+        // beside it: whether the folder is still what the last snapshot holds, which is then this one too
+        let (asked, last) = tokio::join!(self.git.quiet(&self.dir, &what), self.unchanged());
+        let mut lines = asked.lines();
+        let (Some(git_dir), Some(head), Some(head_tree)) = (lines.next(), lines.next(), lines.next()) else {
+            // no commit yet: nothing to keep. With one, a turn must not pass HEAD off as the folder's checkpoint
+            return match self.rev_parse("HEAD").await? {
+                None => Ok(None),
+                Some(_) => Err(GitError::Refused("git couldn't read this folder's HEAD and git dir".into())),
+            };
         };
-        let Some(tree) = self.work_tree().await? else {
-            return Ok(None);
-        };
-        if self.git.quiet(&self.dir, &["rev-parse", "HEAD^{tree}"]).await == tree {
+        if let Some(last) = last.filter(|l| l.head == head) {
+            return Ok(last.commit.clone());
+        }
+        let git_dir = PathBuf::from(git_dir);
+        // a new task's folder is a fresh checkout: one `status` says so, sparing the copied index and its tree
+        if self.shared.first_snapshot(&git_dir) && self.is_clean().await {
+            self.warm(git_dir);
             return Ok(None);
         }
+        let from = self.index_stamp(&git_dir).await;
         let index = temp_index();
-        let o = Opts { env: snapshot_env(&index), ..Opts::default() };
-        let sha = self.git.run(&self.dir, &args(&["commit-tree", &tree, "-p", &head, "-m", "wisp: work in progress"]), o).await;
+        let made = self.commit_through(&git_dir, &index, head, head_tree).await;
+        if let Ok(commit) = &made {
+            self.keep_last(&git_dir, &index, from, head, commit.clone()).await;
+        }
         let _ = tokio::fs::remove_file(&index).await;
+        self.warm(git_dir);
+        made
+    }
+
+    /// The folder's tree through `index`, as a commit on `head`; None when it is `head`'s own tree.
+    async fn commit_through(&self, git_dir: &Path, index: &Path, head: &str, head_tree: &str) -> Result<Option<String>> {
+        let tree = self.tree_in(git_dir, index).await?;
+        if tree == head_tree {
+            return Ok(None);
+        }
+        let o = Opts { env: SNAPSHOT_ENV.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect(), ..Opts::default() };
+        let sha = self.git.run(&self.dir, &args(&["commit-tree", &tree, "-p", head, "-m", "wisp: work in progress"]), o).await;
         sha.map(Some)
+    }
+
+    /// Nothing staged, edited or untracked, whatever the user's `status.*` settings hide. A status that fails is a no.
+    async fn is_clean(&self) -> bool {
+        let status = ["status", "--porcelain", "-z", "--untracked-files=normal", "--ignore-submodules=none"];
+        self.git.read(&self.dir, &status).await.is_ok_and(|out| out.is_empty())
     }
 
     /// The folder back as `to` has it, the branch back at `head` (see `Repo::restore`). Untracked files `to`
@@ -332,23 +367,29 @@ impl Inner {
         if self.rev_parse("HEAD").await?.is_none() {
             return Ok(None);
         }
-        let index = temp_index();
-        let o = || Opts { env: snapshot_env(&index), timeout: Some(std::time::Duration::from_secs(120)), ..Opts::default() };
         let git_dir = self.git.quiet(&self.dir, &["rev-parse", "--absolute-git-dir"]).await;
-        let go = async {
-            let seeded = !git_dir.is_empty()
-                && wisp_proc::copy_index(Path::new(&git_dir).join("index"), index.clone()).await
-                && self.git.run(&self.dir, &args(&["add", "-A"]), o()).await.is_ok();
-            if !seeded {
-                let _ = tokio::fs::remove_file(&index).await;
-                self.git.run(&self.dir, &args(&["read-tree", "HEAD"]), o()).await?;
-                self.git.run(&self.dir, &args(&["add", "-A"]), o()).await?;
-            }
-            self.git.run(&self.dir, &read_args(&["write-tree"]), o()).await
-        };
-        let tree = go.await;
+        self.tree_through(Path::new(&git_dir)).await.map(Some)
+    }
+
+    async fn tree_through(&self, git_dir: &Path) -> Result<String> {
+        let index = temp_index();
+        let tree = self.tree_in(git_dir, &index).await;
         let _ = tokio::fs::remove_file(&index).await;
-        tree.map(Some)
+        tree
+    }
+
+    /// The folder's tree, written through `index` (made here, left for the caller to remove).
+    async fn tree_in(&self, git_dir: &Path, index: &Path) -> Result<String> {
+        let o = || Opts { env: snapshot_env(index), timeout: Some(std::time::Duration::from_secs(120)), ..Opts::default() };
+        let seeded = !git_dir.as_os_str().is_empty()
+            && wisp_proc::copy_index(self.seed(git_dir).await, index.to_path_buf()).await
+            && self.git.run(&self.dir, &args(&["add", "-A"]), o()).await.is_ok();
+        if !seeded {
+            let _ = tokio::fs::remove_file(index).await;
+            self.git.run(&self.dir, &args(&["read-tree", "HEAD"]), o()).await?;
+            self.git.run(&self.dir, &args(&["add", "-A"]), o()).await?;
+        }
+        self.git.run(&self.dir, &read_args(&["write-tree"]), o()).await
     }
 }
 

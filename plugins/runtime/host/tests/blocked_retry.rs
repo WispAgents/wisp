@@ -69,10 +69,20 @@ async fn an_unscoped_retry_runs_in_full_auto_and_the_prompt_before_it_doesnt_doc
 /// queued behind it came in between, and the prompt ran.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_prompt_queued_behind_a_setup_card_waits_when_the_lingering_run_is_let_go() {
+    queued_behind_a_card(false).await;
+}
+
+/// The same with the CLI kept for the next turn (ADR-0183, the default): it is there to take the prompt, and doesn't.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_prompt_queued_behind_a_setup_card_waits_when_the_run_is_parked() {
+    queued_behind_a_card(true).await;
+}
+
+async fn queued_behind_a_card(keep: bool) {
     use wisp_proc::ProcService as _;
     let clock = wisp_testkit::FakeClock::at(1_700_000_000_000);
     let (fake, runs) = Recording::of(Fake::harness());
-    let settings = [("runtime.backgroundWait".to_owned(), json!(1))].into();
+    let settings = [("runtime.backgroundWait".to_owned(), json!(1)), ("runtime.keepRunning".to_owned(), json!(keep))].into();
     let r = common::rig_timed(Recorder { settings, harnesses: vec![fake], ..Recorder::default() }, clock.service()).await;
     let id =
         r.rt.create(StartArgs { prompt: "devserver start it".into(), cwd: Some(common::tmp()), ..StartArgs::default() }).await.unwrap().id;
@@ -92,7 +102,7 @@ async fn a_prompt_queued_behind_a_setup_card_waits_when_the_lingering_run_is_let
     let behind = FollowUpArgs { id: id.clone(), text: "queued behind".into(), queue: Some(true), ..FollowUpArgs::default() };
     r.rt.follow_up(behind).await.unwrap();
     clock.advance(600_000);
-    until("its run is let go", || async { r.sim.live() == 0 }).await;
+    until("its run is let go", || async { if keep { r.rt.is_parked(id.as_str()) } else { r.sim.live() == 0 } }).await;
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     let ran: Vec<String> = runs.lock().unwrap().iter().map(|x| x.prompt.clone()).collect();
     assert_eq!(r.rt.get(id.as_str()).await.unwrap().queue.len(), 1, "it still waits behind the card: ran {ran:?}");

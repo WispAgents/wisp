@@ -3,12 +3,25 @@
 // lives in a shadow root on someone else's page, where a stylesheet file can't reach (ADR-0235). What it styles is named by
 // `data-ui`; nothing here is wisp's web kit, which the web app keeps.
 
+import { ext } from './chrome.ts';
+import { THEMES } from './themes.ts';
+
 const LIGHT = '--bg:#ffffff;--up:#f3f3f2;--hov:#ececea;--line:#e6e6e4;--ink:#1b1b1b;--mut:#666666;--ask:#8f5400;--run:#2f5bea;--fin:#147a4e;--bad:#bd3a2c;--main:#1b1b1b;--on-main:#ffffff;--shade:rgba(0,0,0,.08)';
 const DARK = '--bg:#111111;--up:#1b1b1b;--hov:#1e1e1e;--line:#262626;--ink:#ededed;--mut:#a0a0a0;--ask:#f0b35a;--run:#7d9bff;--fin:#5fc99a;--bad:#f08a80;--main:#ededed;--on-main:#111111;--shade:rgba(0,0,0,.4)';
 
 export const TOKENS = `
 :root, :host { ${LIGHT}; --hold: #e2e2df; }
 @media (prefers-color-scheme: dark) { :root, :host { ${DARK}; --hold: #2a2a2a; } }`;
+
+/** The same in the theme wisp wears; its own look when it wears none, or one this extension doesn't have. */
+export function tokensOf(theme: unknown): string {
+  const own = typeof theme === 'string' && Object.hasOwn(THEMES, theme) ? THEMES[theme] : undefined;
+  if (!own) return TOKENS;
+  const hold = '--hold:color-mix(in srgb, var(--hov) 90%, var(--ink))';
+  return `
+:root, :host { ${own[0]}; --shade:rgba(0,0,0,.08); ${hold}; }
+@media (prefers-color-scheme: dark) { :root, :host { ${own[1]}; --shade:rgba(0,0,0,.4); ${hold}; } }`;
+}
 
 /** Buttons, icons and rows: what every part of the extension is made of. */
 export const CONTROLS = `
@@ -105,7 +118,11 @@ button[data-ui="pick"]:hover, button[data-ui="pick"][aria-expanded="true"] { bac
 textarea[data-ui="words"]:focus-visible { outline: none; }
 [data-ui="shots"] { display: flex; flex-wrap: wrap; gap: 6px; max-height: 132px; overflow-y: auto; padding: 2px 8px 8px; }
 [data-ui="shot"] { display: flex; align-items: center; gap: 8px; height: 40px; padding-left: 4px; padding-right: 6px; border-radius: 8px; background: var(--hov); max-width: 100%; }
-[data-ui="shot"] img { width: 48px; height: 32px; border-radius: 6px; object-fit: cover; object-position: left top; }
+[data-ui="thumb"] { flex: none; width: var(--w); height: 32px; border-radius: 6px; background: var(--hold); overflow: hidden; }
+[data-ui="thumb"] img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; }
+/* more of it than shows: it fades out, never stops in the middle of a word */
+[data-ui="thumb"][data-cut] { background: none; }
+[data-ui="thumb"][data-cut] img { mask-image: linear-gradient(to right, #000 55%, transparent); }
 [data-ui="shot"] > svg { margin: 0 4px 0 8px; color: var(--mut); }
 [data-ui="shot"] [data-ui="cut"] { max-width: 180px; font-size: 13px; line-height: 18px; }
 [data-ui="shot"] [data-ui="icon"] { width: 24px; height: 24px; }
@@ -167,11 +184,21 @@ button[data-ui="toggle"][aria-checked="true"] { color: var(--ink); }
 [data-ui="toggle"][aria-checked="false"] [data-ui="tick"] svg { visibility: hidden; }
 `;
 
-/** Gives a page or a shadow root its look. */
+/** Gives a page or a shadow root its look, in the theme wisp had when it last said, and in each one it says after. */
 export function wear(root: Document | ShadowRoot, ...sheets: readonly string[]): void {
-  root.adoptedStyleSheets = sheets.map((css) => {
-    const s = new CSSStyleSheet();
-    s.replaceSync(css);
-    return s;
+  const colours = new CSSStyleSheet();
+  colours.replaceSync(TOKENS);
+  root.adoptedStyleSheets = [
+    colours,
+    ...sheets.map((css) => {
+      const s = new CSSStyleSheet();
+      s.replaceSync(css);
+      return s;
+    }),
+  ];
+  const { storage } = ext();
+  void storage.local.get('theme').then((v) => colours.replaceSync(tokensOf(v['theme'])));
+  storage.onChanged.addListener((c, area) => {
+    if (area === 'local' && c['theme']) colours.replaceSync(tokensOf(c['theme'].newValue));
   });
 }

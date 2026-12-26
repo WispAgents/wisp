@@ -55,6 +55,8 @@ pub struct Blueprint {
     pub avatar: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<String>,
     pub brief: String,
     pub cron: String,
     pub on: Vec<String>,
@@ -227,6 +229,8 @@ pub fn normalize_blueprint(raw: &Value, words: &dyn Words) -> Result<Blueprint> 
         role: clip(&squash(&str_of(raw.get("role"))), 60),
         avatar: avatar_of(&str_of(raw.get("avatar"))),
         color,
+        // one this wisp doesn't have is no reason to refuse them: they speak with the usual one
+        voice: raw.get("voice").and_then(Value::as_str).filter(|v| wisp_call_api::VOICES.iter().any(|x| x.id == *v)).map(str::to_owned),
         brief,
         cron,
         on,

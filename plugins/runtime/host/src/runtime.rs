@@ -113,6 +113,15 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Only the argument makes a task talk (ADR-0242): one a caller wrote in the slot itself is dropped.
+fn only_talks(talk: bool, s: &mut Session, own: &mut serde_json::Map<String, serde_json::Value>) {
+    own.remove("talk");
+    if talk {
+        own.insert("talk".into(), true.into());
+        s.mode = wisp_runtime_api::model::Mode::Plan;
+    }
+}
+
 impl Runtime {
     pub fn new(repo: Repo, host: Arc<dyn Host>, proc: Proc, clock: Arc<dyn Clock>) -> Arc<Self> {
         Arc::new(Self {
@@ -330,14 +339,14 @@ impl Runtime {
             .map_or(wisp_runtime_core::activity::BACKGROUND_WAIT_MS, |m| m.saturating_mul(60_000))
     }
 
-    /// `runtime.keepRunning` (ADR-0183): a task's harness process stays up for its next turn. Off by default.
     /// ADR-0217: `runtime.followUpJoins` (on unless turned off): a follow-up joins a running turn that can take it.
     pub(crate) fn follow_up_joins(&self) -> bool {
         self.on_unless_off("runtime.followUpJoins")
     }
 
+    /// `runtime.keepRunning` (ADR-0183): a task's harness process stays up for its next turn. On unless switched off (ADR-0243).
     pub(crate) fn keep_running(&self) -> bool {
-        self.host.setting(crate::warm::KEEP_RUNNING).and_then(|v| v.as_bool()).unwrap_or(false)
+        self.on_unless_off(crate::warm::KEEP_RUNNING)
     }
 
     /// ADR-0183: whether the task's process is parked for its next turn: in the warm pool and its run let go, so a
@@ -506,7 +515,8 @@ impl Runtime {
         let summary = Arc::new(written);
         // ADR-0183 §4: a task marked Done or archived lets its parked process go, once that is stored (a turn parking
         // meanwhile reads the task after it parked: one of the two lets it go)
-        if s.state == SessionState::Done || s.archived {
+        // a call's agent is Done after every answer: marking it Done (`set_state`: hanging up) lets it go, a save doesn't
+        if (s.state == SessionState::Done && !s.talks()) || s.archived {
             self.warm.cool(s.id.as_str());
         }
         self.note_cap(s);
@@ -588,9 +598,18 @@ impl Runtime {
         self.host.harnesses().into_iter().find(|h| h.info().id == id)
     }
 
-    /// The harness a task that names none runs on: New task's last pick, else the first installed (as `create`).
-    pub(crate) fn default_agent(&self) -> String {
-        self.last_pick().or_else(|| self.host.harnesses().into_iter().next()).map(|h| h.info().id.clone()).unwrap_or_default()
+    /// The harness a task that names none runs on: New task's last pick, else the first here that isn't signed out, as
+    /// the last look found them; else the first.
+    pub(crate) async fn default_agent(&self) -> String {
+        if let Some(h) = self.last_pick() {
+            return h.info().id.clone();
+        }
+        let ids: Vec<String> = self.host.harnesses().iter().map(|h| h.info().id.clone()).collect();
+        let seen = self.harness_rows().await;
+        let out = |id: &String| seen.get(id).and_then(Option::as_ref).is_some_and(|a| a.signed_in == Some(false));
+        let ready = |id: &String| seen.get(id).and_then(Option::as_ref).is_some_and(|a| a.available && a.signed_in != Some(false));
+        let first = ids.first().filter(|id| !out(id)).or_else(|| ids.iter().find(|id| ready(id))).or_else(|| ids.first());
+        first.cloned().unwrap_or_default()
     }
 
     /// Auto's pick for a new task, or `None` (no router on, or nothing allowed can run now: the first
@@ -709,16 +728,14 @@ impl Runtime {
         if a.prompt.trim().is_empty() {
             return Err(RuntimeError::Invalid("a task needs a prompt".into()));
         }
-        // nothing named (or `auto`), Auto off: New task's last pick (v1 config.defaults.agent), else the first harness
-        let first = self.last_pick().or_else(|| self.host.harnesses().into_iter().next());
         // Auto (v1 router.js): nothing named, or `auto`: the router picks harness, model and level, while Auto is on
         let pick = if self.auto_on() && a.agent.as_deref().is_none_or(|x| x.is_empty() || x == "auto") { self.auto_pick(&a) } else { None };
-        let agent = pick
-            .as_ref()
-            .map(|p| p.agent.clone())
-            .or_else(|| a.agent.clone().filter(|x| !x.is_empty() && x != "auto"))
-            .or_else(|| first.as_ref().map(|h| h.info().id.clone()))
-            .unwrap_or_default();
+        let named = pick.as_ref().map(|p| p.agent.clone()).or_else(|| a.agent.clone().filter(|x| !x.is_empty() && x != "auto"));
+        // nothing named (or `auto`), Auto off: the default (v1 config.defaults.agent)
+        let agent = match named {
+            Some(id) => id,
+            None => self.default_agent().await,
+        };
         let (model, effort) = self.model_and_effort(pick.as_ref(), &a, &agent);
         // under its client's id: a Stop before its row is in finds it (the create handler took it first; a trial's run now)
         let _made = a.id.as_ref().and_then(|id| self.creating.begin(id.as_str()));
@@ -774,6 +791,7 @@ impl Runtime {
         if let Some(v) = self.variant_slot(&a, &s.agent)? {
             own.insert("variant".into(), v);
         }
+        only_talks(a.talk, &mut s, &mut own);
         if a.terminal {
             own.insert("terminal".into(), serde_json::json!({ "prompt": a.prompt, "opened": false }));
         }

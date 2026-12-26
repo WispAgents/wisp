@@ -162,9 +162,9 @@ impl Theme {
         }
     }
 
-    /// Every colour as the nearest of the 256 (a terminal without true colour: no `COLORTERM=truecolor`).
+    /// Every colour as the nearest of the 256, and no more: a theme of its own colour keeps it.
     #[must_use]
-    pub fn indexed(mut self) -> Self {
+    pub fn nearest(mut self) -> Self {
         let f = to_256;
         for c in [
             &mut self.bg,
@@ -199,18 +199,25 @@ impl Theme {
         for c in &mut self.tk {
             *c = f(*c);
         }
+        self
+    }
+
+    /// Every colour as the nearest of the 256 (a terminal without true colour: no `COLORTERM=truecolor`).
+    #[must_use]
+    pub fn indexed(self) -> Self {
+        let mut t = self.nearest();
         // the surfaces are a shade apart, which the nearest of 256 loses: the page, the sidebar, a card and the selected
         // row each get the ramp's next grey (high contrast keeps its black)
-        let greys = match self.mode {
+        let greys = match t.mode {
             Mode::Dark => Some([233, 232, 234, 235]),
             Mode::Light => Some([231, 255, 255, 254]),
             Mode::Contrast => None,
         };
         if let Some([bg, rail, up, sel]) = greys.map(|x| x.map(Color::Indexed)) {
-            (self.bg, self.rail, self.sel) = (bg, rail, sel);
-            (self.bg2, self.panel, self.surface) = (up, up, up);
+            (t.bg, t.rail, t.sel) = (bg, rail, sel);
+            (t.bg2, t.panel, t.surface) = (up, up, up);
         }
-        self
+        t
     }
 
     /// Every colour as the nearest of the 16 ANSI ones (`WISP_TUI_COLOR=16`); the page's own background stays

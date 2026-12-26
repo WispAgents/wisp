@@ -18,6 +18,9 @@ const SIDE_FREE: [&str; 3] = ["Bash", "WebFetch", "WebSearch"];
 /// A side run that only answers (v1 claude.js:21).
 const LEAN: [&str; 7] =
     ["--tools", "", "--strict-mcp-config", "--setting-sources", "user", "--disable-slash-commands", "--no-session-persistence"];
+/// A run that only talks (`HarnessRun::talk`, ADR-0242): no tools but wisp's, none of the project's hooks, servers or
+/// skills. Less to read, too, before its first word.
+const TALK: [&str; 6] = ["--tools", "", "--strict-mcp-config", "--setting-sources", "user", "--disable-slash-commands"];
 /// A repo the user hasn't trusted: none of its hooks or MCP servers (v1 claude.js:25).
 const UNTRUSTED: [&str; 3] = ["--setting-sources", "user", "--strict-mcp-config"];
 /// A parent Claude Code session must not leak into the child (v1 pty.js:131), nor costly extras (:135).
@@ -35,6 +38,8 @@ pub const ENV_REMOVE: [&str; 10] = [
 ];
 const SUBAGENT_MODELS: [&str; 2] = ["haiku", "sonnet"];
 pub const APPROVE_TOOL: &str = "mcp__wisp__approve";
+/// Claude Code's own way in and out of Plan mode: a task's mode is the user's to change, in wisp.
+const PLAN_TOOLS: [&str; 2] = ["EnterPlanMode", "ExitPlanMode"];
 /// Claude Code's own wake-ups and session crons: under `-p` the process ends with the turn, so they never fire. Off
 /// where wisp's server gives the agent `resume_later`, wisp's scheduler, which brings it back.
 pub const WAKE_TOOLS: [&str; 4] = ["ScheduleWakeup", "CronCreate", "CronDelete", "CronList"];
@@ -169,6 +174,18 @@ fn add_dirs(run: &HarnessRun) -> Vec<String> {
         .collect()
 }
 
+/// Its built-in subagents would bypass the user's team; Plan that runs commands has its edit tools off; its own
+/// schedulers die with the turn, so it waits with wisp's `resume_later`.
+fn blocked_tools(run: &HarnessRun, plan_runs: bool) -> Vec<&'static str> {
+    if run.delegating { vec!["Task", "Agent", "Workflow"] } else { Vec::new() }
+        .into_iter()
+        .chain(EDIT_TOOLS.into_iter().filter(|_| plan_runs))
+        // Full auto passes `approve` for its questions (ADR-0243), which offers these too: nobody is there to leave Plan
+        .chain(PLAN_TOOLS.into_iter().filter(|_| run.mode == Mode::Auto && run.approves()))
+        .chain(WAKE_TOOLS.into_iter().filter(|_| run.mcp_servers.contains_key("wisp")))
+        .collect()
+}
+
 /// The launch for `run`, with `bin` the program to start.
 pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
     // Plan that runs commands: a task you started (the runtime says), never past a /btw's gate, and only
@@ -177,11 +194,12 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
     let dirs = add_dirs(run);
     let deny: Vec<String> = std::iter::once(run.cwd.clone()).chain(dirs.iter().filter(|d| **d != run.cwd).cloned()).collect();
     let mut args: Vec<String> = vec!["-p".into(), "--output-format".into(), "stream-json".into()];
-    args.push(if run.lean { "--system-prompt" } else { "--append-system-prompt" }.into());
+    args.push(if run.lean || run.talk { "--system-prompt" } else { "--append-system-prompt" }.into());
     args.push(if plan_runs { format!("{}{PLAN_NOTE}", run.system_prompt) } else { run.system_prompt.clone() });
     args.push("--permission-mode".into());
     args.push(
-        if run.gate {
+        // it has no tool to hold back, and plan mode would tell it to write a plan
+        if run.gate || run.talk {
             "default"
         } else if plan_runs {
             "bypassPermissions"
@@ -196,6 +214,8 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
     }
     if run.lean {
         args.extend(LEAN.iter().map(|s| (*s).to_owned()));
+    } else if run.talk {
+        args.extend(TALK.iter().map(|s| (*s).to_owned()));
     } else if run.untrusted {
         args.extend(UNTRUSTED.iter().map(|s| (*s).to_owned()));
     } else if plan_runs {
@@ -204,7 +224,7 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
     }
     let chrome = chrome_flag(run, &mut args);
     let compact = run.prompt.trim().strip_prefix("/compact").is_some_and(|r| r.is_empty() || r.starts_with(char::is_whitespace));
-    if run.skills == "off" && !run.lean && !compact {
+    if run.skills == "off" && !run.lean && !run.talk && !compact {
         args.push("--disable-slash-commands".into());
     }
     for (flag, v) in [("--model", &run.model), ("--effort", &run.effort)] {
@@ -223,10 +243,9 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
         files.push(LaunchFile { path: MCP_CONFIG_FILE.into(), contents: serde_json::json!({ "mcpServers": run.mcp_servers }).to_string() });
     }
     if run.approves() {
-        args.push("--permission-prompt-tool".into());
-        args.push(APPROVE_TOOL.into());
+        args.extend(["--permission-prompt-tool".into(), APPROVE_TOOL.into()]);
     }
-    let free = SIDE_FREE.iter().filter(|_| run.side).map(|t| (*t).to_owned());
+    let free = SIDE_FREE.iter().filter(|_| run.side && !run.talk).map(|t| (*t).to_owned());
     // wisp's own servers run without a card; a connector's tools ask through the approval tool in Edits (allowed, every
     // one of a user's servers ran unasked there), and Full auto asks nothing anyway
     let allowed: Vec<String> = run
@@ -242,13 +261,7 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
         args.push("--allowedTools".into());
         args.extend(allowed);
     }
-    // its built-in subagents would bypass the user's team; Plan that runs commands has its edit tools off; its own
-    // schedulers die with the turn, so it waits with wisp's `resume_later`
-    let off: Vec<&str> = if run.delegating { vec!["Task", "Agent", "Workflow"] } else { Vec::new() }
-        .into_iter()
-        .chain(EDIT_TOOLS.into_iter().filter(|_| plan_runs))
-        .chain(WAKE_TOOLS.into_iter().filter(|_| run.mcp_servers.contains_key("wisp")))
-        .collect();
+    let off = blocked_tools(run, plan_runs);
     if !off.is_empty() {
         args.push("--disallowedTools".into());
         args.extend(off.into_iter().map(str::to_owned));
@@ -721,6 +734,28 @@ mod tests {
         let msg: serde_json::Value = serde_json::from_slice(&line).unwrap();
         assert_eq!((msg["type"].as_str(), msg["message"]["content"][0]["text"].as_str()), (Some("user"), Some("also the tests")));
         assert!(line.ends_with(b"\n"));
+    }
+
+    /// ADR-0242: a call's agent has wisp's tools and no other, and its process stays for the next thing said.
+    #[test]
+    fn a_talk_run_has_no_tools_but_wisps_and_stays_up() {
+        let r = HarnessRun {
+            talk: true,
+            side: true,
+            keep_running: true,
+            mode: Mode::Plan,
+            system_prompt: "ON A CALL".into(),
+            mcp_servers: [("wisp".to_owned(), serde_json::json!({}))].into(),
+            ..run()
+        };
+        let a = launch(&r, "claude").args;
+        assert_eq!(flag(&a, "--tools"), "");
+        assert_eq!(flag(&a, "--system-prompt"), "ON A CALL");
+        assert_eq!(flag(&a, "--permission-mode"), "default", "plan mode would have it write a plan");
+        assert_eq!(flag(&a, "--allowedTools"), "mcp__wisp");
+        assert!(a.iter().any(|x| x == "--strict-mcp-config"));
+        assert!(!a.iter().any(|x| x == "--permission-prompt-tool"));
+        assert_eq!(flag(&a, "--input-format"), "stream-json");
     }
 
     /// The next turn is a user line when the process can run it; a new launch, a slash command or an attachment in a

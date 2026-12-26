@@ -46,7 +46,7 @@ fn part(a: f64, of: f64) -> f64 {
     if of > 0.0 { (a / of).clamp(0.0, 1.0) } else { 0.0 }
 }
 
-fn gauges(t: &Value, u: Option<&Uses>, l: &Look) -> El {
+fn gauges(app: &App, t: &Value, u: Option<&Uses>, l: &Look) -> El {
     let mut all = Vec::new();
     if let Some((has, of, p)) = used::share(t) {
         all.push(gauge("Context", used::much(has), format!("of {} tokens", used::much(of)), p, l));
@@ -57,8 +57,9 @@ fn gauges(t: &Value, u: Option<&Uses>, l: &Look) -> El {
             all.push(gauge("Processor", pct(u.processor()), format!("of {:.0} cores", u.cores), u.processor(), l));
             all.push(gauge("Memory", size(u.memory), format!("of {}", size(u.all_memory)), part(u.memory, u.all_memory), l));
         }
-        if let Some(b) = u.folder {
-            all.push(gauge("Disk", size(b), "its folder".to_owned(), part(b, u.all_disk), l));
+        if let Some((b, f)) = app.uses.place().and_then(|f| Some((f.bytes?, f))) {
+            let whose = if f.own { "its folder" } else { "the project's folder" };
+            all.push(gauge("Disk", size(b), whose.to_owned(), part(b, u.all_disk), l));
         }
     }
     // two by two, so a third never stands alone at another width
@@ -133,18 +134,25 @@ fn running(u: &Uses, l: &Look) -> Vec<El> {
 }
 
 fn folder(app: &App, u: &Uses, l: &Look) -> Option<El> {
-    if u.build <= 0.0 {
+    let f = app.uses.place()?;
+    if f.build <= 0.0 {
         return None;
     }
-    let says = if u.busy { "It can go once the task is finished" } else { "The next build makes it again" };
+    let says = if !f.own {
+        "In the project's folder, shared by all that works in it"
+    } else if u.busy {
+        "It can go once the task is finished"
+    } else {
+        "The next build makes it again"
+    };
     let right = if app.uses.clearing {
         vec![text("Deleting").font(theme::row()).color(l.t.mut_)]
-    } else if u.busy {
+    } else if u.busy || !f.own || u.build <= 0.0 {
         Vec::new()
     } else {
         vec![button("clear", "Delete", false, l).on_press(App::clear_build)]
     };
-    Some(line("build", None, &format!("{} of build output", size(u.build)), says, right, l))
+    Some(line("build", None, &format!("{} of build output", size(f.build)), says, right, l))
 }
 
 fn commands(app: &App, l: &Look) -> Vec<El> {
@@ -165,17 +173,20 @@ fn commands(app: &App, l: &Look) -> Vec<El> {
 pub fn view(app: &App, id: &str, l: &Look) -> El {
     let Some(t) = app.task(id) else { return rune::el() };
     let u = app.uses.now.as_ref().filter(|_| app.uses.task == id);
-    let mut c = col().key("uses").w_full().px(24.0).pt(12.0).pb(32.0).child(gauges(t, u, l));
+    let mut c = col().key("uses").w_full().px(24.0).pt(12.0).pb(32.0).child(gauges(app, t, u, l));
     c = c.children(used::compact(id, t, l));
     if !app.uses.bad.is_empty() && u.is_none() {
-        c = c.child(quiet(&app.uses.bad, l));
+        c = c.child(super::warned("quiet", app.uses.bad.clone(), l).py(8.0));
     } else if u.is_none() {
         c = c.child(quiet("Reading what it uses\u{2026}", l));
     }
     if let Some(u) = u {
         if u.on.is_empty() && u.left.is_empty() {
-            let place =
-                if u.folder.is_some() { "Nothing of it is running." } else { "Nothing of it is running, and it has no folder of its own." };
+            let place = if app.uses.place().is_none_or(|f| f.own) {
+                "Nothing of it is running."
+            } else {
+                "Nothing of it is running, and it has no folder of its own."
+            };
             c = c.child(words("idle", place, theme::row(), l.t.mut_).pt(20.0));
         }
         c = c.children(running(u, l));

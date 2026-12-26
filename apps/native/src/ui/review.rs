@@ -9,7 +9,7 @@ use serde_json::Value;
 use wisp_view::model::s;
 
 use super::desk::act;
-use super::{Look, button, ic, icon_button, words};
+use super::{Look, button, ic, icon_button, warned, words};
 use crate::icons;
 use crate::panel::{At, File, Keep, Stand, pr_item, run_item, tone};
 use crate::review::{self, Act, Line, More, Step, count, list, n, yes};
@@ -265,10 +265,7 @@ fn title(app: &App, pr: Option<&Value>, l: &Look) -> El {
                 .child(more),
         )
         // one that's merged or closed has nothing left to ask GitHub about
-        .children(
-            (!error.is_empty() && matches!(s(p, "state"), "" | "OPEN"))
-                .then(|| words("pr-error", error.to_owned(), theme::small(), l.t.ask)),
-        )
+        .children((!error.is_empty() && matches!(s(p, "state"), "" | "OPEN")).then(|| warned("pr-error", error.to_owned(), l)))
 }
 
 /// The task goes on fixing what fails on this one by itself.

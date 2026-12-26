@@ -273,7 +273,10 @@ async fn a_follow_up_to_a_waiting_lead_takes_its_delegates_over_and_hears_who_st
     let t = turns(&r, id.as_str()).await;
     assert!(records(&t[0]).is_empty(), "moved off the old turn: {:?}", records(&t[0]));
     assert_eq!(records(&t[1])[0]["sessionId"], kids[0].as_str());
-    let told = r.sim.spawned().into_iter().find(|s| s.args.first().is_some_and(|a| a.contains("gate over-l2"))).unwrap();
+    // the turn is saved before its process spawns
+    let spawned = || r.sim.spawned().into_iter().find(|s| s.args.first().is_some_and(|a| a.contains("gate over-l2")));
+    until("its process spawns", || std::future::ready(spawned().is_some())).await;
+    let told = spawned().unwrap();
     assert!(
         told.args[0].starts_with(&format!(
             "Subagents you delegated to before this message are still on it, or done and not yet read: kid (id {})",

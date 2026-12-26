@@ -1,6 +1,7 @@
 //! What a task takes of its computer: memory, processor, its folder on the disk, what it has running and the commands it
 //! ran. Read again every few seconds while its Resources tab is on the page, and only then.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -11,6 +12,10 @@ use crate::state::{App, now_ms};
 use crate::sys::Instant;
 
 const EVERY: Duration = Duration::from_secs(5);
+/// What a command sent to the background answers with, at once.
+const BEHIND: &str = "Command running in background";
+/// The runtime's step once a turn's background work is over (`waiting_step`).
+const NONE_LEFT: &str = "Background work finished";
 /// The commands kept, the newest first.
 const MOST: usize = 150;
 
@@ -57,6 +62,24 @@ pub struct Uses {
     pub cores: f64,
     pub all_memory: f64,
     pub all_disk: f64,
+}
+
+/// The folder a task works in, as `worktrees.folder` says it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Folder {
+    pub bytes: Option<f64>,
+    pub build: f64,
+    /// made for it, not the project's folder
+    pub own: bool,
+    pub measuring: bool,
+}
+
+impl Folder {
+    #[must_use]
+    pub fn of(v: &Value) -> Self {
+        let is = |k: &str| v.get(k) == Some(&Value::Bool(true));
+        Self { bytes: v.get("bytes").and_then(Value::as_f64), build: num(v, "build"), own: is("own"), measuring: is("measuring") }
+    }
 }
 
 fn num(v: &Value, k: &str) -> f64 {
@@ -112,10 +135,38 @@ impl Uses {
     }
 }
 
+/// When each call ended, by its id: its output or its error is a step of its own. A command sent to the background
+/// answers at once and goes on: it ends when a later step says no background work is left (or with its turn).
+fn ends(o: &Transcript) -> HashMap<&str, i64> {
+    let (mut ends, mut behind, mut idle) = (HashMap::new(), Vec::new(), HashMap::<&str, (i64, i64)>::new());
+    for v in o.of("event") {
+        let Some(b) = v.get("body") else { continue };
+        let (turn, seq, t) = (s(v, "turn_id"), int(v, "seq").unwrap_or(0), int(v, "t").unwrap_or(0));
+        match s(b, "kind") {
+            "tool_output" if s(b, "text").starts_with(BEHIND) => behind.push((s(b, "callId"), turn, seq)),
+            "tool_output" | "tool_error" if !s(b, "callId").is_empty() => {
+                ends.insert(s(b, "callId"), t);
+            }
+            "tool" if s(b, "tool") == "background" && s(b, "label").starts_with(NONE_LEFT) => {
+                let last = idle.entry(turn).or_insert((seq, t));
+                *last = (*last).max((seq, t));
+            }
+            _ => {}
+        }
+    }
+    for (call, turn, seq) in behind {
+        if let Some((_, t)) = idle.get(turn).filter(|x| x.0 > seq) {
+            ends.insert(call, *t);
+        }
+    }
+    ends
+}
+
 /// The shell commands it ran, the newest first.
 #[must_use]
 pub fn ran(o: &Transcript) -> Vec<Ran> {
     let now = o.running().map(|t| s(&t, "id").to_owned());
+    let ends = ends(o);
     let mut all: Vec<(i64, Ran)> = o
         .of("event")
         .filter_map(|v| {
@@ -125,7 +176,7 @@ pub fn ran(o: &Transcript) -> Vec<Ran> {
                 return None;
             }
             let what = [s(b, "title"), s(b, "label")].into_iter().find(|x| !x.trim().is_empty()).unwrap_or_default().trim();
-            let (at, seq, end) = (int(v, "t").unwrap_or(0), int(v, "seq").unwrap_or(0), int(b, "outAt"));
+            let (at, seq, end) = (int(v, "t").unwrap_or(0), int(v, "seq").unwrap_or(0), ends.get(s(b, "callId")).copied());
             Some((
                 seq,
                 Ran {
@@ -158,6 +209,8 @@ pub fn took(ms: i64) -> String {
 pub struct Tally {
     pub task: String,
     pub now: Option<Uses>,
+    /// its folder, once its wisp answered
+    pub folder: Option<Folder>,
     pub ran: Vec<Ran>,
     /// why nothing could be read
     pub bad: String,
@@ -167,6 +220,18 @@ pub struct Tally {
     pub clearing: bool,
     asked: Option<Instant>,
     busy: bool,
+}
+
+impl Tally {
+    /// The task's folder: as measured for it, else as the computer's own look has it (worktrees only, and all an older
+    /// wisp says).
+    #[must_use]
+    pub fn place(&self) -> Option<Folder> {
+        let said = self.folder?;
+        let looked =
+            self.now.as_ref().and_then(|u| u.folder.map(|b| Folder { bytes: Some(b), build: u.build, own: true, measuring: false }));
+        Some(if said.bytes.is_some() { said } else { looked.unwrap_or(said) })
+    }
 }
 
 impl App {
@@ -192,6 +257,12 @@ impl App {
         (self.uses.asked, self.uses.busy) = (Some(Instant::now()), true);
         let is = self.open.as_ref().map_or_default(ran);
         let moved = std::mem::replace(&mut self.uses.ran, is) != self.uses.ran;
+        let of = id.clone();
+        self.then(&id, "worktrees.folder", json!({ "id": id }), move |me, r| {
+            if me.uses.task == of {
+                me.uses.folder = Some(r.map_or_else(|_| Folder::default(), |v| Folder::of(&v)));
+            }
+        });
         let of = id.clone();
         self.then(&id, "machine.read", json!({}), move |me, r| {
             if me.uses.task != of {
@@ -254,6 +325,20 @@ mod tests {
     use wisp_protocol::Row;
 
     #[test]
+    fn a_folder_is_as_measured_else_as_the_computer_looked() {
+        let said = Folder::of(&json!({ "bytes": 16e9, "build": 9e9, "own": false, "measuring": false }));
+        assert_eq!(said, Folder { bytes: Some(16e9), build: 9e9, own: false, measuring: false });
+        let looked = Uses { folder: Some(4e9), build: 3e9, ..Uses::default() };
+        let of = |folder, now| Tally { now, folder, ..Tally::default() }.place();
+        assert_eq!(of(None, Some(looked.clone())), None, "not asked yet");
+        assert_eq!(of(Some(said), Some(looked.clone())), Some(said));
+        let first = Folder::of(&json!({ "bytes": null, "build": null, "own": true, "measuring": true }));
+        assert_eq!(of(Some(first), Some(looked)).unwrap().bytes, Some(4e9));
+        assert!(of(Some(first), None).unwrap().measuring);
+        assert_eq!(of(Some(Folder::default()), None), Some(Folder::default()), "a folder nobody measures");
+    }
+
+    #[test]
     fn a_task_reads_only_its_own_part() {
         let m = json!({
             "cpu": { "cores": 8 }, "mem": { "total": 16e9 }, "disk": { "total": 1e12 },
@@ -285,15 +370,44 @@ mod tests {
         o.snapshot(vec![
             Row { e: "turn".into(), id: "t1".into(), v: json!({ "id": "t1", "idx": 0, "status": "done" }) },
             Row { e: "turn".into(), id: "t2".into(), v: json!({ "id": "t2", "idx": 1, "status": "running" }) },
-            row(1, "t1", json!({ "kind": "tool", "tool": "run", "detail": "npm test", "label": "Run the tests", "outAt": 13_000 })),
+            row(1, "t1", json!({ "kind": "tool", "tool": "run", "detail": "npm test", "label": "Run the tests", "callId": "c1" })),
             row(2, "t1", json!({ "kind": "tool", "tool": "run", "detail": "" })),
             row(3, "t1", json!({ "kind": "tool", "tool": "read", "detail": "a.rs" })),
-            row(4, "t2", json!({ "kind": "tool", "tool": "run", "detail": "cargo build", "label": "cargo build" })),
+            row(4, "t2", json!({ "kind": "tool", "tool": "run", "detail": "cargo build", "label": "cargo build", "callId": "c4" })),
+            row(13, "t1", json!({ "kind": "tool_output", "callId": "c1", "text": "ok" })),
         ]);
         let r = ran(&o);
         assert_eq!(r.iter().map(|x| x.command.as_str()).collect::<Vec<_>>(), ["cargo build", "npm test"]);
         assert_eq!((r[0].running, r[0].what.as_str(), r[0].took), (true, "", None));
         assert_eq!((r[1].running, r[1].what.as_str(), r[1].took), (false, "Run the tests", Some(12_000)));
         assert_eq!([took(0), took(800), took(12_400), took(200_000)], ["1 ms", "800 ms", "12 s", "3 min"]);
+    }
+
+    #[test]
+    fn a_command_stops_running_when_it_ends_not_when_its_turn_does() {
+        let row = |seq: i64, body: Value| Row {
+            e: "event".into(),
+            id: format!("t:{seq}"),
+            v: json!({ "seq": seq, "turn_id": "t", "t": 1_000 * seq, "body": body }),
+        };
+        let run = |seq: i64, call: &str| row(seq, json!({ "kind": "tool", "tool": "run", "detail": call, "callId": call }));
+        let mut o = Transcript::new("a");
+        let mut rows = vec![
+            Row { e: "turn".into(), id: "t".into(), v: json!({ "id": "t", "idx": 0, "status": "running" }) },
+            run(1, "ends"),
+            run(2, "fails"),
+            run(3, "behind"),
+            run(4, "at work"),
+            row(5, json!({ "kind": "tool_output", "callId": "ends", "text": "" })),
+            row(6, json!({ "kind": "tool_error", "callId": "fails", "text": "exit 1" })),
+            row(7, json!({ "kind": "tool_output", "callId": "behind", "text": "Command running in background with ID: b1." })),
+        ];
+        let running = |o: &Transcript| ran(o).into_iter().filter(|r| r.running).map(|r| r.command).collect::<Vec<_>>();
+        o.snapshot(rows.clone());
+        assert_eq!(running(&o), ["at work", "behind"]);
+        rows.push(row(9, json!({ "kind": "tool", "tool": "background", "label": "Background work finished, wrapping up" })));
+        o.snapshot(rows);
+        assert_eq!(running(&o), ["at work"]);
+        assert_eq!(ran(&o).iter().map(|r| r.took).collect::<Vec<_>>(), [None, Some(6_000), Some(4_000), Some(4_000)]);
     }
 }

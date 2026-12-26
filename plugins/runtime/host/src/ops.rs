@@ -200,6 +200,7 @@ impl Runtime {
         .await
         .map(|s| {
             if state == SessionState::Done {
+                self.warm.cool(id);
                 self.host.emit(crate::host::Emitted::Task("task.done", crate::host::fact(&s, None, "marked", "", None)));
             }
         })

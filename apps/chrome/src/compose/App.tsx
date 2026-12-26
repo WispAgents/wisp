@@ -5,7 +5,7 @@
 import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { DEFAULT_WISP, client, hostOf, isHere, type Kept } from '../api.ts';
 import { ext } from '../chrome.ts';
-import { composerAt } from '../geometry.ts';
+import { composerAt, composerWidth, thumb } from '../geometry.ts';
 import { t } from '../i18n.ts';
 import { AtWork, Button, Icon, IconButton } from '../ui.tsx';
 import type { Compose, Draft, FrameMsg, PagePick, ToWorker } from '../wire.ts';
@@ -17,8 +17,14 @@ const chrome = ext();
 const send = <T,>(m: ToWorker): Promise<T> => chrome.runtime.sendMessage<T>(m);
 const frame = (f: FrameMsg): Promise<unknown> => send({ t: 'frame', frame: f });
 
-const WIDTH = 560;
 const NO_PROJECT = '';
+
+/** What the box offers here: the worker asked for it as you started pointing. */
+async function warm(url: string): Promise<Compose> {
+  const got = await send<Compose | { error: string }>({ t: 'warm', url });
+  if ('error' in got) throw new Error(got.error);
+  return got;
+}
 
 async function kept(): Promise<Kept> {
   const v = await chrome.storage.local.get(['wisp', 'key']);
@@ -46,7 +52,7 @@ export function App(): JSX.Element {
   return (
     <Show when={conn()} keyed>
       {(cn) => (
-        <Show when={sent()} keyed fallback={<Show when={draft()} keyed>{(d) => <Composer draft={d} conn={cn} onSent={setSent} />}</Show>}>
+        <Show when={sent()} keyed fallback={<Show when={draft()} keyed>{(d) => <Composer k={k} draft={d} conn={cn} onSent={setSent} />}</Show>}>
           {(s) => <CardView sent={s} base={cn.c.wisp} api={cn.api} />}
         </Show>
       )}
@@ -62,12 +68,20 @@ interface Wrong {
   readonly act?: { readonly name: string; readonly go: () => void };
 }
 
-function Composer(props: { readonly draft: Draft; readonly conn: { c: Kept; api: ReturnType<typeof client> }; readonly onSent: (s: Sent) => void }): JSX.Element {
+function Composer(props: { readonly k: string; readonly draft: Draft; readonly conn: { c: Kept; api: ReturnType<typeof client> }; readonly onSent: (s: Sent) => void }): JSX.Element {
   const { api, base } = { api: props.conn.api, base: props.conn.c.wisp };
   const [c, setC] = createSignal<Compose | undefined>();
   const [wrong, setWrong] = createSignal<Wrong | undefined>();
   const [text, setText] = createSignal('');
   const [picks, setPicks] = createSignal<readonly PagePick[]>(props.draft.picks);
+  // the screenshots come after the box: until then each pick holds its place
+  const shot = props.draft.picks.filter((p) => p.shot);
+  const [images, setImages] = createSignal<ReadonlyMap<string, string> | undefined>(shot.length ? undefined : new Map());
+  const pictured = (shot.length ? send<string[] | { error: string }>({ t: 'images', k: props.k }).catch(() => []) : Promise.resolve([])).then((got) => {
+    const by = new Map(shot.flatMap((p, i) => (Array.isArray(got) && got[i] ? [[p.id, got[i]] as const] : [])));
+    setImages(by);
+    return by;
+  });
   const [cwd, setCwd] = createSignal(NO_PROJECT);
   const [moved, setMoved] = createSignal(false);
   const [run, setRun] = createSignal<Run>({ agent: '', model: '', effort: '' });
@@ -83,9 +97,10 @@ function Composer(props: { readonly draft: Draft; readonly conn: { c: Kept; api:
   const settings = (): void => void chrome.tabs.create({ url: `${base}/settings/agents` });
   const load = (): void => {
     setWrong(undefined);
-    api.compose(props.draft.url).then(
+    warm(props.draft.url).then(
       (got) => {
         setC(got);
+        void chrome.storage.local.set({ theme: got.theme ?? '' });
         setCwd(got.matched?.path ?? got.projects[0]?.path ?? NO_PROJECT);
         setRun({ agent: got.pick.agent, model: got.pick.model, effort: got.pick.effort });
         setMode(asMode(got.pick.mode));
@@ -107,7 +122,7 @@ function Composer(props: { readonly draft: Draft; readonly conn: { c: Kept; api:
   const onSize = (): void => void setView([innerWidth, innerHeight]);
   window.addEventListener('resize', onSize);
   onCleanup(() => window.removeEventListener('resize', onSize));
-  const width = (): number => Math.min(WIDTH, view()[0] - 24);
+  const width = (): number => composerWidth(view()[0]);
   const at = createMemo(() => composerAt(props.draft.near, width(), height(), view()[0], view()[1]));
   const harness = createMemo(() => c()?.harnesses.find((h) => h.id === run().agent));
   const project = createMemo(() => ((x) => x && projectOf(x, cwd()))(c()));
@@ -129,9 +144,11 @@ function Composer(props: { readonly draft: Draft; readonly conn: { c: Kept; api:
     setList(undefined);
     try {
       const attachments = [];
+      const got = await pictured;
       for (const p of picks()) {
-        if (!p.image || !p.shot) continue;
-        const blob = await (await fetch(p.image)).blob();
+        const image = got.get(p.id);
+        if (!image) continue;
+        const blob = await (await fetch(image)).blob();
         attachments.push(await api.upload(p.shot, blob));
       }
       const r = run();
@@ -139,7 +156,7 @@ function Composer(props: { readonly draft: Draft; readonly conn: { c: Kept; api:
         url: props.draft.url,
         title: props.draft.title,
         prompt: text(),
-        picks: picks().map(({ id: _id, image: _image, ...p }) => p),
+        picks: picks().map(({ id, ...p }) => ({ ...p, shot: got.has(id) ? p.shot : '' })),
         ...(cwd() && { cwd: cwd() }),
         ...(r.agent && { agent: r.agent }),
         ...(r.model && { model: r.model }),
@@ -216,11 +233,14 @@ function Composer(props: { readonly draft: Draft; readonly conn: { c: Kept; api:
             <For each={picks()}>
               {(p) => {
                 const chip = chipOf(p);
+                const size = thumb(p.rect);
                 const n = props.draft.picks.indexOf(p) + 1;
                 return (
                   <div data-ui="shot" role="listitem" title={p.selector || chip.label}>
-                    <Show when={p.image} fallback={<Icon name={chip.icon} />}>
-                      {(src) => <img src={src()} alt="" />}
+                    <Show when={p.shot && (!images() || images()?.has(p.id))} fallback={<Icon name={chip.icon} />}>
+                      <span data-ui="thumb" data-cut={size.cut ? '' : undefined} style={{ '--w': `${size.w}px` }}>
+                        <Show when={images()?.get(p.id)}>{(src) => <img src={src()} alt="" />}</Show>
+                      </span>
                     </Show>
                     <Show when={props.draft.picks.length > 1}>
                       <b>{n}</b>

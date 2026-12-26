@@ -6,7 +6,8 @@ use wisp_view::model::s;
 
 use super::desk::{card, part, quiet};
 use super::leaves::tick;
-use super::{Look, button, words};
+use super::{Look, button, ic, words, wrong};
+use crate::icons;
 use crate::setup::{Planned, called, changes, key};
 use crate::state::App;
 use crate::theme;
@@ -14,8 +15,8 @@ use crate::theme;
 pub fn view(app: &App, l: &Look) -> Vec<El> {
     let mut rows = Vec::new();
     let kinds = app.setup_kinds();
-    if let Some(say) = app.unread("setup").or_else(|| app.unread("setup-kinds")) {
-        rows.push(quiet(&say, l));
+    if let Some((key, say)) = ["setup", "setup-kinds"].iter().find_map(|k| Some((*k, app.unread(k)?))) {
+        rows.push(super::desk::unread(app, key, &say, l));
     } else if kinds.is_empty() {
         rows.push(quiet("Nothing is set up yet.", l));
     }
@@ -68,13 +69,19 @@ pub fn plan(app: &App, l: &Look) -> El {
         c = c.child(words("same", "You already have everything in it.", theme::row(), l.t.mut_));
     }
     let say = |id: &str, title: &str, list: &[String], bad: bool| {
-        let ink = if bad { l.t.bad } else { l.t.ink };
         (!list.is_empty()).then(|| {
             col()
                 .key(id.to_owned())
                 .w_full()
                 .gap(4.0)
-                .child(text(title.to_owned()).font(theme::row_b()).color(ink).wrap().w_full())
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .center_y()
+                        .children(bad.then(|| ic(&icons::ALERT, 16.0, l.t.bad)))
+                        .child(text(title.to_owned()).font(theme::row_b()).color(l.t.ink).wrap().grow(1.0).min_w(0.0)),
+                )
                 .children(
                     list.iter()
                         .enumerate()
@@ -97,7 +104,7 @@ pub fn plan(app: &App, l: &Look) -> El {
         false,
     ));
     if !p.bad.is_empty() {
-        c = c.child(words("bad", p.bad.clone(), theme::row(), l.t.bad));
+        c = c.child(wrong("bad", p.bad.clone(), l));
     }
     let n = p.count();
     let ready = n > 0 && p.problems.is_empty() && !p.busy;

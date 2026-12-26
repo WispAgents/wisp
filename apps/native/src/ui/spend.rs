@@ -150,7 +150,7 @@ fn plan(app: &App, agent: &str, name: &str, v: &Value, l: &Look) -> El {
         c = c.child(note(&format!("{n} saved {} you can use in {name}", if n == 1 { "reset" } else { "resets" }), l));
     }
     if let Some(n) = v.pointer("/overage/runs").and_then(Value::as_i64).filter(|n| *n > 0) {
-        c = c.child(note(&format!("{n} {} billed past the plan this week", if n == 1 { "run" } else { "runs" }), l).color(l.t.ask));
+        c = c.child(super::warned("past", format!("{n} {} billed past the plan this week", if n == 1 { "run" } else { "runs" }), l));
     }
     c
 }
@@ -231,7 +231,8 @@ fn said(key: &str, what: &str, c: rune::Color, go: &str, l: &Look, does: impl Fn
         .w_full()
         .gap(8.0)
         .center_y()
-        .child(text(what.to_owned()).font(theme::row()).color(c).wrap().shrink().min_w(0.0))
+        .children((c == l.t.ask).then(|| ic(&crate::icons::ALERT, 16.0, c)))
+        .child(text(what.to_owned()).font(theme::row()).color(if c == l.t.ask { l.t.ink } else { c }).wrap().shrink().min_w(0.0))
         .child(act("go", go, l).on_press(does))
 }
 
@@ -342,7 +343,7 @@ fn spent(app: &App, l: &Look) -> El {
     let u = app.got("spent");
     let n = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
     if let Some(say) = app.unread("spent") {
-        return whole(vec![quiet(&say, l)]);
+        return whole(vec![super::desk::unread(app, "spent", &say, l)]);
     }
     if n(u, "turns") < 1.0 {
         return whole(vec![quiet("Nothing ran in this time.", l)]);

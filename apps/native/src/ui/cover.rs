@@ -197,8 +197,9 @@ fn under(url: &str, name: &str, phase: &Phase, size: (u16, u16), l: &Look) -> El
                 s.show_page(&beside);
             })
         }))
-        .child(tool("live-out", &icons::OPEN, "Open it in your browser", l).on_press(move |_: &mut App, tx: &mut rune::Tx| {
-            let _ = tx.open_url(&to);
+        .child(tool("live-out", &icons::OPEN, "Open it in your browser", l).on_press(move |s: &mut App| {
+            let id = s.draft_key().to_owned();
+            s.go_out(&id, &to);
         }))
         .child(apart(l))
         .child(tool("live-shut", &icons::X, "Put it away", l).on_press(|s: &mut App| s.covers.end()))

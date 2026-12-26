@@ -131,10 +131,16 @@ struct Rig {
 }
 
 async fn rig(keep: bool) -> Rig {
+    rig_with(Some(keep)).await
+}
+
+/// `keep`: the switch as the user set it, None untouched.
+async fn rig_with(keep: Option<bool>) -> Rig {
     let store = Store::open(Location::Memory, Arc::new(SystemClock)).unwrap();
     schema::install(&store).unwrap();
     let sim = SimProc::new().program("warm", warm_cli);
-    let settings = BTreeMap::from([("runtime.keepRunning".to_owned(), json!(keep)), ("runtime.keepRunningMax".to_owned(), json!(2))]);
+    let mut settings = BTreeMap::from([("runtime.keepRunningMax".to_owned(), json!(2))]);
+    settings.extend(keep.map(|k| ("runtime.keepRunning".to_owned(), json!(k))));
     let host = Arc::new(Recorder { harnesses: vec![Warmish::harness()], settings, ..Recorder::default() });
     let rt = Runtime::new(Repo::new(store), host, Arc::new(sim.clone()), Arc::new(SystemClock));
     rt.start().await.unwrap();
@@ -198,13 +204,22 @@ async fn a_follow_up_reuses_the_parked_process() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn off_by_default_every_turn_spawns() {
+async fn switched_off_every_turn_spawns() {
     let r = rig(false).await;
     let id = r.task("fix the login").await;
     r.follow(&id, "now the tests", None).await;
     assert_eq!(r.sim.spawned().len(), 2);
     assert!(!r.sim.spawned()[0].args.iter().any(|a| a == "--stay"));
     assert!(!r.parked(&id));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn on_by_default_a_follow_up_reuses_the_process() {
+    let r = rig_with(None).await;
+    let id = r.task("fix the login").await;
+    r.parked_soon(&id).await;
+    r.follow(&id, "now the tests", None).await;
+    assert_eq!(r.sim.spawned().len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -240,6 +255,21 @@ async fn done_delete_and_a_scheduled_wake_let_it_go() {
     // its next turn (the wake) starts a new process
     r.follow(&woken, "woke up", None).await;
     assert_eq!(r.sim.spawned().len(), 4);
+}
+
+/// A worktree about to be removed: Windows refuses to delete a folder a process works in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_to_remove_lets_its_process_go() {
+    let r = rig(true).await;
+    let id = r.task("one").await;
+    r.parked_soon(&id).await;
+    r.rt.let_go(&std::path::Path::new(&common::tmp()).join("elsewhere").to_string_lossy()).await;
+    assert!(r.parked(&id), "another folder's removal leaves it");
+    r.rt.let_go(&common::tmp()).await;
+    assert!(!r.parked(&id));
+    // the task goes on in a new process
+    r.follow(&id, "and the docs", None).await;
+    assert_eq!(r.sim.spawned().len(), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -282,4 +312,62 @@ async fn an_interrupting_follow_up_keeps_the_process() {
     assert_eq!(r.sim.spawned().len(), 1, "the interrupted process took the follow-up");
     assert_eq!(r.last_text(&id).await, "did: faster");
     r.parked_soon(&id).await;
+}
+
+/// ADR-0242: the agent on a call keeps its process from answer to answer though the setting is off and it reads, and lets
+/// it go once the call hangs up (Done). It hears its call's rules, not wisp's, and never leaves Plan.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_only_talks_stays_up_until_it_is_done() {
+    let r = rig(false).await;
+    let start = StartArgs {
+        prompt: "[the call starts]".into(),
+        agent: Some("warm".into()),
+        cwd: Some(common::tmp()),
+        mode: Some(wisp_runtime_api::model::Mode::Auto),
+        talk: true,
+        ..StartArgs::default()
+    };
+    let id = r.rt.create(start).await.unwrap().id.0;
+    r.turns_ended(&id, 1).await;
+    r.parked_soon(&id).await;
+    r.follow(&id, "how is it going", None).await;
+    assert_eq!(r.sim.spawned().len(), 1, "one process for the whole call");
+    let s = r.rt.get(&id).await.unwrap();
+    assert!(s.talks());
+    assert_eq!(s.mode, wisp_runtime_api::model::Mode::Plan);
+    r.parked_soon(&id).await;
+    r.rt.set_state(&id, SessionState::Done).await.unwrap();
+    r.gone_soon(&id).await;
+    // a task can't make itself one by writing the slot
+    let ext = BTreeMap::from([("wisp.runtime".to_owned(), json!({ "talk": true }))]);
+    let plain = StartArgs { prompt: "x".into(), agent: Some("warm".into()), cwd: Some(common::tmp()), ext, ..StartArgs::default() };
+    let id = r.rt.create(plain).await.unwrap().id.0;
+    assert!(!r.rt.get(&id).await.unwrap().talks());
+    r.turns_ended(&id, 1).await;
+}
+
+/// A call's agent runs none of the repo's own programs, so trust has nothing to ask about: held for it, the call rang and
+/// nobody ever answered. A plain task in Plan is still asked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_only_talks_is_never_held_for_the_repos_programs() {
+    let sim = SimProc::new().program("warm", warm_cli);
+    let store = Store::open(Location::Memory, Arc::new(SystemClock)).unwrap();
+    schema::install(&store).unwrap();
+    let host = Arc::new(Recorder { harnesses: vec![Warmish::harness()], hold: Some("trust".into()), ..Recorder::default() });
+    let rt = Runtime::new(Repo::new(store), host, Arc::new(sim.clone()), Arc::new(SystemClock));
+    rt.start().await.unwrap();
+    let r = Rig { rt, sim };
+    let start = |talk| StartArgs {
+        prompt: "[the call starts]".into(),
+        agent: Some("warm".into()),
+        cwd: Some(common::tmp()),
+        mode: Some(wisp_runtime_api::model::Mode::Plan),
+        talk,
+        ..StartArgs::default()
+    };
+    let plain = r.rt.create(start(false)).await.unwrap().id.0;
+    assert_eq!(r.rt.turns(&plain, None, None).await.unwrap()[0].status, TurnStatus::Held);
+    let id = r.rt.create(start(true)).await.unwrap().id.0;
+    r.turns_ended(&id, 1).await;
+    assert_eq!(r.last_text(&id).await, "did: [the call starts]");
 }

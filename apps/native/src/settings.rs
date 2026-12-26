@@ -11,6 +11,7 @@ use crate::state::App;
 pub enum Part {
     #[default]
     General,
+    Look,
     Answers,
     Notifications,
     Privacy,
@@ -18,6 +19,7 @@ pub enum Part {
     Usage,
     Memory,
     Tasks,
+    Past,
     Pulls,
     Worktrees,
     Computers,
@@ -33,9 +35,15 @@ pub enum Part {
 
 /// The parts as the list beside them has them, a group after a group.
 pub const PARTS: [&[(Part, &str)]; 5] = [
-    &[(Part::General, "General"), (Part::Answers, "Answers"), (Part::Notifications, "Notifications"), (Part::Privacy, "Privacy")],
+    &[
+        (Part::General, "General"),
+        (Part::Look, "Look"),
+        (Part::Answers, "Answers"),
+        (Part::Notifications, "Notifications"),
+        (Part::Privacy, "Privacy"),
+    ],
     &[(Part::Agents, "Agents"), (Part::Usage, "Usage and limits"), (Part::Memory, "Memory")],
-    &[(Part::Tasks, "Tasks"), (Part::Pulls, "Pull requests"), (Part::Worktrees, "Worktrees")],
+    &[(Part::Tasks, "Tasks"), (Part::Past, "Past sessions"), (Part::Pulls, "Pull requests"), (Part::Worktrees, "Worktrees")],
     &[
         (Part::Computers, "Computers"),
         (Part::Sandboxes, "Sandboxes"),
@@ -74,6 +82,7 @@ const KNOWN: &[Known] = &[
     k("terminal.command", Part::General, "Your own terminal command", "{cwd} and {cmd} are filled in"),
     k("terminal.design", Part::General, "Design mode", "Point at the page a task built and say what to change"),
     k("update.updateChannel", Part::General, "Which ones", "Beta and nightly get changes sooner, and break sooner"),
+    k("settings.theme", Part::Look, "Theme", ""),
     k("settings.chatFeed", Part::Answers, "Steps while it works", "Quiet folds them into one line. Detailed shows each one"),
     k("settings.chatThinking", Part::Answers, "Show its thinking", ""),
     k("settings.chatWidth", Part::Answers, "Reading width", ""),
@@ -134,6 +143,13 @@ const KNOWN: &[Known] = &[
     k("ship.fixConflicts", Part::Pulls, "Fix conflicts by itself", ""),
     k("ship.attachPasted", Part::Pulls, "Follow ones you link", "A link in a message shows its checks on the task"),
     k("git.cloneDir", Part::Pulls, "Clone into", "The folder a new clone lands in"),
+    k(
+        "call.on",
+        Part::General,
+        "Call an agent",
+        "A button beside the prompt. One agent is always free to talk while others do the work. Its voice runs on the computer wisp runs on, and downloads the first time (350 MB)",
+    ),
+    k("call.model", Part::General, "Who talks", "The model on the call. The work is done by the task's own"),
     k("worktrees.worktree", Part::Worktrees, "A worktree for each new task", "Your own files stay as they are"),
     k("worktrees.makeAhead", Part::Worktrees, "Make it while you type", "So the task starts at once"),
     k("worktrees.onDone", Part::Worktrees, "When you settle a task", "What becomes of its worktree"),
@@ -162,6 +178,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Writing", &["settings.sendShortcut", "settings.readTimes"]),
     ("Opening things", &["settings.editor", "terminal.terminal", "terminal.command"]),
     ("Time", &["settings.timeFormat", "settings.timeZone"]),
+    ("Calls", &["call.on", "call.model"]),
     ("While it works", &["settings.chatFeed", "settings.chatThinking"]),
     ("How they read", &["settings.chatWidth", "settings.transcript", "runtime.blocks", "runtime.apps"]),
     ("What an agent sees", &["runtime.contextPeek"]),
@@ -199,7 +216,7 @@ const GROUPS: &[(&str, &[&str])] = &[
 ];
 
 /// Shown beside what they're about, not in a group.
-const BESIDE: [&str; 4] = ["update.updateChannel", "secrets.enabled", "sandbox.byoc", "sandbox.defaultDestination"];
+const BESIDE: [&str; 5] = ["settings.theme", "update.updateChannel", "secrets.enabled", "sandbox.byoc", "sandbox.defaultDestination"];
 
 /// Settings that only mean something once another one is on.
 #[must_use]
@@ -250,6 +267,7 @@ pub fn choice(key: &str, v: &str) -> String {
         ("settings.sendShortcut", "mod-enter-multiline") => "Return, or \u{2318}Return after a new line",
         ("settings.sendShortcut", "mod-enter") => "\u{2318}Return",
         ("settings.timeFormat", "locale") | ("runtime.browser", "default") => "Same as the system",
+        ("settings.theme", "wisp") => "wisp",
         ("settings.timeFormat", "12-hour") => "2:30 PM",
         ("settings.timeFormat", "24-hour") => "14:30",
         ("runtime.followUp", "interrupt") => "Interrupts it",
@@ -270,6 +288,9 @@ pub fn choice(key: &str, v: &str) -> String {
         (_, "on") => "On",
         _ => "",
     };
+    if let Some(t) = wisp_view::themes::named(v).filter(|_| key == wisp_view::themes::THEME) {
+        return t.name.to_owned();
+    }
     if !words.is_empty() {
         return words.to_owned();
     }

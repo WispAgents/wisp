@@ -330,6 +330,31 @@ async fn the_same_session_is_adopted_once_and_the_pr_comes_from_gh() {
     assert_eq!(task_of(&out), first);
     let turns = api.turns(&first).await;
     assert_eq!((turns.len(), turns[1]["prompt"].clone()), (2, json!("and the docs")));
+    // every_past_session_is_listed_in_its_repo_but_a_scripts_own, with the task it already is
+    let mut old = line("user", "why is it slow", "2026-10-01T10:00:00.000Z");
+    old["cwd"] = json!(repo.join("sub"));
+    std::fs::create_dir_all(repo.join("sub")).unwrap();
+    let other = dir.join("claude-cfg/projects/other");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("old-1.jsonl"), format!("{old}\n{}\n", line("assistant", "An index.", "2026-10-01T10:00:09.000Z"))).unwrap();
+    let mut script = line("user", "a script's", "2026-10-01T10:00:00.000Z");
+    script["entrypoint"] = json!("sdk-cli");
+    std::fs::write(other.join("script-1.jsonl"), format!("{script}\n")).unwrap();
+    let past = api.cmd("runtime.pastSessions", json!({})).await;
+    let mine: Vec<&Value> = past.as_array().unwrap().iter().filter(|p| p["harness"] == "claude").collect();
+    let of = |id: &str| mine.iter().find(|p| p["id"] == id);
+    assert_eq!(of(sid).unwrap()["task"], first.as_str(), "{past}");
+    let old = of("old-1").unwrap();
+    assert!(old["root"].as_str().unwrap().ends_with(repo.file_name().unwrap().to_str().unwrap()) && old["task"].is_null(), "{old}");
+    assert!(of("script-1").is_none(), "{past}");
+    // one_from_the_past_keeps_its_times: over a week old, it's settled; a recent one stays listed
+    let now = i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap();
+    let made = api.cmd("runtime.adoptSession", json!({ "harness": "claude", "id": "old-1", "past": true })).await;
+    let got = api.cmd("runtime.get", json!({ "id": made["id"] })).await;
+    let task = if got["session"].is_object() { &got["session"] } else { &got };
+    assert_eq!((task["state"].as_str(), task["title"].as_str()), (Some("done"), Some("why is it slow")), "{got}");
+    assert!(task["updatedAt"].as_i64().unwrap() < now - 7 * 86_400_000, "{got}");
+
     // a_session_id_never_leaves_the_store
     let bad = api.try_cmd("runtime.adoptSession", json!({ "harness": "claude", "id": "../../etc/passwd" })).await;
     assert!(bad["ok"] == false && bad.to_string().contains("isn't a session id"), "{bad}");

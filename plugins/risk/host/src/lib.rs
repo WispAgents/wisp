@@ -90,7 +90,7 @@ async fn judge(ctx: &Ctx, call: &Call, a: &JudgeArgs) -> Result<Judged> {
     let first = turns.iter().min_by_key(|t| t.idx).map(|t| t.prompt.clone()).unwrap_or_default();
     let authors = core::authors_of(&task.agent, turns.iter().map(|t| t.agent.as_str()));
     let agents: Vec<Agent> = ctx
-        .run::<rt::Agents>(call, rt::AgentsArgs { fresh: None })
+        .run::<rt::Agents>(call, rt::AgentsArgs { fresh: None, ..rt::AgentsArgs::default() })
         .await
         .unwrap_or_default()
         .into_iter()

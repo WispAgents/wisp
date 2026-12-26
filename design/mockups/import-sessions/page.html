@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bring in past sessions</title>
+<style>
+@font-face{font-family:Inter;font-weight:400;src:local('Inter'),url(Inter-Regular.ttf)}
+@font-face{font-family:Inter;font-weight:500;src:local('Inter Medium'),url(Inter-Medium.ttf)}
+@font-face{font-family:Inter;font-weight:600;src:local('Inter SemiBold'),url(Inter-SemiBold.ttf)}
+:root{--bg:#fff;--side:#f7f7f6;--up:#f3f3f2;--hov:#ececea;--line:#e6e6e4;--ink:#1b1b1b;--mut:#666;--fin:#147a4e;--shade:rgba(0,0,0,.08)}
+[data-theme=dark]{--bg:#111;--side:#0c0c0c;--up:#1b1b1b;--hov:#1e1e1e;--line:#262626;--ink:#ededed;--mut:#a0a0a0;--fin:#5fc99a;--shade:rgba(0,0,0,.4)}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:400 14px/20px Inter,-apple-system,sans-serif;height:100dvh;overflow:hidden}
+button,input{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+input{cursor:text;outline:0}
+:focus-visible{outline:2px solid var(--mut);outline-offset:2px}
+svg{width:16px;height:16px;flex:none;display:block}
+.app{display:flex;height:100%}
+.side{width:272px;background:var(--side);padding:8px;display:flex;flex-direction:column;flex:none}
+.side .r{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:8px;margin-bottom:2px;width:100%}
+.side .r svg,.mut{color:var(--mut)}
+.side .r span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.side .r.on,.side .r:hover{background:var(--hov)}
+.side .tasks{flex:1;overflow:hidden}
+.side h4{font:500 13px/18px Inter;color:var(--mut);padding:16px 12px 6px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.scroll{flex:1;overflow:auto;padding:76px 48px 24px}
+.col{max-width:696px;margin:0 auto}
+h1{font:600 28px/35px Inter;letter-spacing:-.5px}
+.sub{font-size:15px;line-height:23px;color:var(--mut);margin-top:4px}
+b,.b{font-weight:600}
+.start{display:block;padding:8px 12px;margin:1px -12px;border-radius:8px;width:calc(100% + 24px)}
+.start:hover{background:var(--up)}
+.start p{color:var(--mut);margin-top:2px}
+.start.ic{display:flex;gap:16px;align-items:center}
+.sec{display:flex;justify-content:space-between;margin:40px 0 12px;color:var(--mut);font:500 13px/18px Inter}
+.btn{height:32px;padding:0 12px;border-radius:8px;background:var(--up);font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;gap:8px;flex:none}
+.btn:hover{background:var(--hov)}
+.btn.main{flex:none;display:inline-flex;flex-direction:row;background:var(--ink);color:var(--bg)}
+.btn:disabled{opacity:.5}
+.plain{color:var(--mut);height:32px;padding:0 4px;white-space:nowrap}
+.plain:hover{color:var(--ink)}
+.tools{display:flex;gap:8px;margin:24px 0 8px}
+.field{flex:1;min-width:0;height:32px;border-radius:8px;background:var(--up);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--mut)}
+.field input{flex:1;min-width:0;color:var(--ink)}
+.proj,.sess{display:flex;align-items:center;gap:12px;width:calc(100% + 24px);margin:0 -12px;padding:0 12px;border-radius:8px}
+.proj{height:40px}.sess{height:32px;padding-left:40px}
+.proj:hover,.sess:hover{background:var(--up)}
+.proj .n,.sess .n{color:var(--mut);white-space:nowrap;font-size:13px}
+.name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.name i{font-style:normal;color:var(--mut);margin-left:8px;font-weight:400}
+.open{flex:1;min-width:0;display:flex;align-items:center;gap:12px;height:100%}
+.open svg.chev{transition:transform .15s;color:var(--mut);width:14px}
+.open.o svg.chev{transform:rotate(90deg)}
+.tick{width:16px;height:16px;border-radius:5px;border:1.4px solid var(--mut);display:grid;place-items:center;flex:none;color:var(--bg)}
+.tick svg{width:12px;height:12px}
+.tick.on,.tick.part{background:var(--ink);border-color:var(--ink)}
+.tick.part::after{content:'';width:8px;height:1.6px;background:var(--bg);border-radius:1px}
+.in{opacity:.6}
+.more{padding-left:40px;color:var(--mut);height:32px;display:flex;align-items:center}
+.foot{padding:12px 48px 20px}
+.foot .col{display:flex;align-items:center;gap:12px}
+.foot .say{flex:1;color:var(--mut);font-size:13px;line-height:18px}
+.agent{display:flex;align-items:center;gap:12px;min-height:52px;width:calc(100% + 24px);margin:0 -12px;padding:0 12px;border-radius:8px}
+.agent:hover{background:var(--up)}
+.agent>svg{width:20px;height:20px}
+.agent p{color:var(--mut)}
+.seg{display:flex;background:var(--up);border-radius:8px;padding:2px}
+.seg button{height:28px;padding:0 12px;border-radius:6px;color:var(--mut);font-weight:500;white-space:nowrap}
+.seg .on{background:var(--bg);color:var(--ink)}
+.line{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:24px}
+.prompt{padding:0 48px 16px}
+.chips{display:flex;gap:16px;padding:0 16px 8px;color:var(--mut)}
+.chips span,.pb span{display:flex;gap:8px;align-items:center;white-space:nowrap}
+.pbox{border:1px solid var(--line);background:var(--up);border-radius:16px;padding:12px 8px 8px 16px;box-shadow:0 4px 16px var(--shade);color:var(--mut)}
+.pb{display:flex;gap:20px;align-items:center;margin-top:8px}
+.send{margin-left:auto;width:32px;height:32px;border-radius:16px;background:var(--hov);display:grid!important;place-items:center}
+.set{display:flex;flex:1;min-height:0;padding:0 0 0 24px}
+.parts{width:180px;padding-top:76px;overflow:hidden;flex:none}
+.parts .p{display:flex;gap:10px;align-items:center;height:32px;padding:0 12px;border-radius:8px;color:var(--mut);margin-bottom:2px;white-space:nowrap;width:100%}
+.parts .p.on{background:var(--up);color:var(--ink);font-weight:600}
+.parts .gap{height:12px}
+.bar{height:3px;border-radius:2px;background:var(--up);margin-top:24px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ink);transition:width .2s}
+.ask{background:var(--up);border-radius:16px;padding:10px 16px;margin:24px 0 16px auto;width:fit-content;max-width:80%}
+.said{font-size:15px;line-height:23px}
+.from{color:var(--mut);font-size:13px;display:flex;gap:8px;align-items:center;margin-top:28px}
+.top{display:none;height:52px;flex:none;align-items:center;padding:0 16px;color:var(--mut)}
+.phone-part{display:none}
+.demo{position:fixed;right:12px;top:10px;display:flex;gap:4px;font-size:12px;color:var(--mut);z-index:9;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:2px}
+.demo button{padding:2px 8px;border-radius:6px;white-space:nowrap}.demo .on{background:var(--hov);color:var(--ink)}
+@media(max-width:700px){
+ .side,.parts{display:none}.top{display:flex}
+ .scroll{padding:8px 16px 24px}.prompt{padding:0 12px 12px}.foot{padding:12px 16px 24px}
+ .set{padding:0}.phone-part{display:flex;gap:8px;margin-bottom:16px}
+ .btn,.field{height:44px}.proj{height:52px}.sess{height:44px;padding-left:36px}.more{height:44px}.plain{height:44px}
+ .foot .col{flex-wrap:wrap}.foot .say{flex:1 0 100%}.foot .btn.main{flex:1;justify-content:center}
+ .line{align-items:center;flex-wrap:wrap}.seg button{height:40px}.agent{min-height:60px}
+ .demo{top:auto;bottom:0;left:0;right:0;border-radius:0;overflow:auto}
+}
+</style></head><body><div id="app"></div>
+<script>
+const I=/*ICONS*/{};
+const q=new URLSearchParams(location.search);
+document.documentElement.dataset.theme=q.get('theme')||'light';
+const ic=(n,c='')=>`<svg viewBox="0 0 24 24" class="${c}" ${n==='claude'?'style="color:#D97757"':''}>${I[n]||''}</svg>`;
+const AG={claude:'Claude Code',codex:'Codex',opencode:'opencode',cursor:'Cursor'};
+const P=[
+ ['storefront','~/code/storefront',86,[['claude','Fix the checkout total when a coupon is removed','2 h'],['codex','Move the cart to server actions','Yesterday'],['claude','Why does the product page load twice?','2 days'],['cursor','Add Apple Pay to the payment step','4 days'],['claude','Upgrade Stripe and fix the types','6 days']]],
+ ['billing-api','~/code/billing-api',52,[['claude','Retry webhooks that time out','Yesterday'],['codex','Invoices are off by a cent in EUR','3 days'],['claude','Write the migration for tax ids','5 days']]],
+ ['mobile','~/code/mobile',41,[['claude','The keyboard covers the message field','3 days'],['opencode','Cut the cold start on Android','1 week']]],
+ ['infra','~/code/infra',23,[['codex','Move staging to the new cluster','6 days'],['claude','Alert when the queue backs up','2 weeks']]],
+ ['No project','Your home folder',12,[['claude','Compare three ways to back up photos','1 week'],['claude','Rename these files by date','3 weeks']]]];
+const RECENT=[[14,9],[9,6],[5,4],[3,2],[2,2]].map(x=>x[0]);
+let S={v:q.get('v')||'b',s:q.get('s')||'first',open:new Set([0]),off:new Set(),full:new Set(),find:'',agent:'',days:'30',ag:new Set(['claude','codex','opencode','cursor']),n:0};
+const inWisp=(p,i)=>S.s==='settings'&&(p===0&&i>1||p===1&&i>0);
+if(S.s==='settings'){S.off=new Set(['1','2','3','4','0.1'])}
+const total=P.reduce((a,p)=>a+p[2],0);
+const picked=()=>{let n=0;P.forEach((p,i)=>{
+ if(S.full.has(i)){n+=p[2];return}
+ p[3].forEach((_,j)=>{if(on(i,j)&&!inWisp(i,j))n++});
+ if(S.s!=='settings'&&!S.off.has(''+i))n+=RECENT[i]-Math.min(RECENT[i],p[3].length)});return n};
+const on=(i,j)=>!S.off.has(''+i)&&!S.off.has(i+'.'+j);
+const tick=(k)=>`<span class="tick ${k}">${k==='on'?ic('CHECK'):''}</span>`;
+function side(){
+ const t=S.s==='done'||S.s==='task'||S.s==='settings';
+ return `<nav class="side"><div style="height:44px;display:flex;justify-content:flex-end;align-items:center;padding:0 12px" class="mut">${ic('PANEL')||ic('SIDE')}</div>
+ <button class="r ${S.s==='settings'||S.s==='task'?'':'on'}" data-go="first">${ic('EDIT')}<span>New task</span><small class="mut">N</small></button>
+ <button class="r">${ic('SEARCH')}<span>Search</span><small class="mut">⌘K</small></button><button class="r">${ic('CREW')}<span>Crew</span></button><button class="r">${ic('BOLT')}<span>Automations</span></button><button class="r">${ic('STUFF')}<span>My Stuff</span></button>
+ <div class="tasks">${t?P.slice(0,3).map((p,i)=>`<h4>${p[0]}</h4>`+p[3].slice(0,3).map((x,j)=>`<button class="r ${S.s==='task'&&!i&&!j?'on':''}" data-go="task">${ic(x[0])}<span>${x[1]}</span></button>`).join('')).join(''):''}</div>
+ <button class="r">${ic('SETTLED')}<span class="mut">Settled</span></button><button class="r" data-go="settings">${ic('GEAR')}<span class="mut">Settings</span></button></nav>`}
+const prompt=(w='Say it in your own words',chips=1)=>`<div class="prompt"><div class="col">${chips?`<div class="chips"><span>${ic('FOLDER')}No project</span><span>${ic('PC')}This computer</span></div>`:''}<div class="pbox">${w}<div class="pb"><span>${ic('PLUS')}</span><span>${ic('claude')}Claude Code</span><span>${ic('SHIELD')}Full auto</span><span class="send">${ic('UP')}</span></div></div></div></div>`;
+function list(){
+ const f=S.find.toLowerCase(),set=S.s==='settings';
+ const h=P.map((p,i)=>{
+  const rows=p[3].map((x,j)=>[x,j]).filter(([x])=>(!f||x[1].toLowerCase().includes(f)||p[0].includes(f))&&(!S.agent||x[0]===S.agent));
+  if(!rows.length)return'';
+  const free=rows.filter(([,j])=>!inWisp(i,j)),yes=free.filter(([,j])=>on(i,j)).length;
+  const k=!yes?'':S.full.has(i)||yes===free.length&&!set?'on':'part',o=S.open.has(i)||f||S.agent;
+  const left=p[2]-rows.length,recent=RECENT[i];
+  const n=S.full.has(i)?`all ${p[2]}`:set?`${p[2]}`:yes?`${Math.min(recent,p[2])} of ${p[2]}`:`${p[2]}`;
+  return `<div class="proj"><button data-p="${i}" role="checkbox" aria-checked="${k==='on'?'true':k?'mixed':'false'}" aria-label="${p[0]}">${tick(k)}</button><button class="open ${o?'o':''}" data-o="${i}" aria-expanded="${!!o}"><span class="name b">${p[0]}<i>${p[1]}</i></span><span class="n">${n}</span>${ic('CHEV','chev')}</button></div>`+
+  (o?rows.map(([x,j])=>inWisp(i,j)?`<div class="sess in"><span style="width:16px"></span>${ic(x[0])}<span class="name">${x[1]}</span><span class="n">In wisp</span></div>`:
+  `<button class="sess" data-s="${i}.${j}" role="checkbox" aria-checked="${on(i,j)}">${tick(on(i,j)?'on':'')}${ic(x[0])}<span class="name">${x[1]}</span><span class="n">${x[2]}</span></button>`).join('')+
+  (left>0&&!f&&!S.agent?`<button class="more" data-f="${i}">${S.full.has(i)?'Only the last 30 days':`Tick all ${p[2]}`}</button>`:''):'')}).join('');
+ return h||`<p class="mut" style="padding:24px 0">No session matches “${S.find}”.</p>`}
+const tools=()=>`<div class="tools"><label class="field">${ic('SEARCH')}<input id="find" placeholder="Search sessions" value="${S.find}"></label><button class="btn" data-ag>${S.agent?AG[S.agent]:'All agents'}${ic('CHEV').replace('<svg','<svg style="transform:rotate(90deg);width:12px"')}</button></div>`;
+const foot=(say,no)=>{const n=picked();return `<div class="foot"><div class="col"><span class="say">${say}</span>${no?`<button class="btn" data-go="home">Not now</button>`:''}<button class="btn main" data-bring ${n?'':'disabled'}>${n?`Bring in ${n}`:'Bring in'}</button></div></div>`};
+const make=(first)=>`<div class="sec"><span>Make it yours</span><button class="mut">Hide</button></div>${first?`<button class="start ic" data-go="pick">${ic('CLOCK')}<div><b>Bring in your past sessions</b><p>${total} from Claude Code and 3 others are on this computer</p></div></button>`:''}
+<button class="start ic">${ic('SPARK')}<div><b>Set up your agents</b><p>Claude Code and 3 others are ready. Pick models, or let wisp choose</p></div></button><button class="start ic">${ic('EDIT')}<div><b>Change wisp itself</b><p>Say how it should look or what it should do, and an agent makes the change</p></div></button><button class="start ic">${ic('PC')}<div><b>Connect your computers</b><p>Run tasks on another one, and reach them all from anywhere</p></div></button>`;
+const home=()=>`<div class="scroll"><div class="col"><h1>What should get done?</h1><p class="sub" style="margin-bottom:16px">Write it below. An agent works on it, and this page says when it needs you.</p>
+<button class="start"><b>Make a small page</b><p>Make a one-page website with a clock on it, and show it to me.</p></button><button class="start"><b>Look something up</b><p>Compare three ways to back up my photos, and say which you'd pick.</p></button><button class="start"><b>Set up a project</b><p>Start a new project for a small command-line tool, and ask me what it should do.</p></button>${make(true)}</div></div>${prompt()}`;
+const pick=()=>`<div class="scroll"><div class="col"><h1>Pick up where you left off</h1><p class="sub">You have ${total} sessions with other agents on this computer. The last 30 days are ticked.</p>${tools()}${list()}</div></div>${foot('They stay where they are too. Later: Settings, Past sessions.',1)}`;
+const NUM={claude:[19,6,131],codex:[8,3,47],opencode:[2,1,14],cursor:[4,1,22]};
+const agents=()=>{const c=S.days==='7'?1:S.days==='30'?0:2;const n=[...S.ag].reduce((a,x)=>a+NUM[x][c],0);
+ return `<div class="scroll"><div class="col"><h1>Pick up where you left off</h1><p class="sub" style="margin-bottom:24px">Bring in what you did with other agents, and go on from here.</p>
+ ${Object.keys(AG).map(a=>`<button class="agent" data-a="${a}" role="checkbox" aria-checked="${S.ag.has(a)}">${tick(S.ag.has(a)?'on':'')}${ic(a)}<span class="name b">${AG[a]}</span><span class="mut">${NUM[a][c]} sessions</span></button>`).join('')}
+ <div class="line"><b>How far back</b><div class="seg">${[['7','7 days'],['30','30 days'],['all','Everything']].map(x=>`<button data-d="${x[0]}" class="${S.days===x[0]?'on':''}">${x[1]}</button>`).join('')}</div></div></div></div>
+ <div class="foot"><div class="col"><span class="say">They stay where they are too. Later: Settings, Past sessions.</span><button class="btn" data-go="home">Not now</button><button class="btn main" data-bring ${n?'':'disabled'}>Bring in ${n||''}</button></div></div>`};
+const busy=()=>`<div class="scroll"><div class="col"><h1>Bringing them in</h1><p class="sub">${S.n} of ${S.of}. You can start working, this goes on by itself.</p><div class="bar"><i style="width:${S.n/S.of*100}%"></i></div></div></div>${prompt()}`;
+const done=()=>`<div class="scroll"><div class="col"><h1>What should get done?</h1><p class="sub">${S.of||33} sessions are in. The last 7 days are beside this, older ones are in Settled.</p>
+<div class="sec" style="margin-top:32px"><span>Go on with</span></div>${P[0][3].slice(0,2).concat(P[1][3].slice(0,1)).map((x,i)=>`<button class="start ic" data-go="task">${ic(x[0])}<div><b>${x[1]}</b><p>${i<2?'storefront':'billing-api'}, ${i?'yesterday':'2 hours ago'}</p></div></button>`).join('')}${make(false)}</div></div>${prompt()}`;
+const task=()=>`<div class="scroll" style="padding-top:28px"><div class="col"><b>Fix the checkout total when a coupon is removed</b><div class="ask">Removing a coupon leaves the discounted total on the checkout page. Find out why and fix it.</div><div class="said">The total was cached per cart id and only cleared when a coupon was <i>added</i>. <span style="font-family:ui-monospace,monospace;font-size:13px">removeCoupon()</span> now clears it too, and a test covers both ways.</div>
+<div class="ask">and the tax line?</div><div class="said">Same cache, so it is right now as well. I checked it with a 20% coupon in the browser.</div><div class="from">${ic('claude')}From Claude Code, 2 hours ago. What you write goes on in the same session.</div></div></div>${prompt('Go on with this',0)}`;
+const G=[['GEAR','General'],['PAINT','Look'],['ANSWER','Answers'],['BELL','Notifications'],['LOCK','Privacy'],0,['SPARK','Agents'],['GAUGE','Usage and limits'],['BULB','Memory'],0,['LIST','Tasks'],['CLOCK','Past sessions'],['BRANCH','Pull requests'],['TREE','Worktrees'],0,['PC','Computers'],['BOX','Sandboxes'],['CLOUD','wisp Grid'],['PLUG','Connectors'],['KEY','Secrets'],['MAIL','Messages']];
+const settings=()=>`<div class="set"><div class="parts"><label class="field" style="margin-bottom:9px">${ic('SEARCH')}Search</label>${G.map(g=>g?`<button class="p ${g[1]==='Past sessions'?'on':''}">${ic(g[0])}${g[1]}</button>`:'<div class="gap"></div>').join('')}</div>
+<div class="main"><div class="scroll"><div class="col"><div class="phone-part"><span class="btn">Past sessions ${ic('CHEV')}</span><span class="field">${ic('SEARCH')}Search</span></div><h1>Past sessions</h1><p class="sub">What you did with other agents on this computer. Bring one in to go on with it here.</p>${tools()}${list()}</div></div>${foot('They stay where they are too.')}</div></div>`;
+const none=()=>`<div class="set"><div class="parts"><label class="field" style="margin-bottom:9px">${ic('SEARCH')}Search</label>${G.map(g=>g?`<button class="p ${g[1]==='Past sessions'?'on':''}">${ic(g[0])}${g[1]}</button>`:'<div class="gap"></div>').join('')}</div><div class="main"><div class="scroll"><div class="col"><h1>Past sessions</h1><p class="sub">No sessions from Claude Code, Codex, opencode, Cursor, Grok or Antigravity on this computer yet.</p></div></div></div></div>`;
+function draw(){
+ const first=S.v==='a'?home:S.v==='c'?agents:pick;
+ const body={first,home,pick,busy,done,task,settings,none}[S.s]();
+ const at=document.querySelector('.scroll')?.scrollTop||0;
+ app.innerHTML=`<div class="app">${side()}<main class="main"><div class="top">${ic('MENU')}</div>${body}</main></div>`+(q.has('bare')?'':`<div class="demo">${[['a','A'],['b','B'],['c','C']].map(x=>`<button data-v="${x[0]}" class="${S.v===x[0]&&S.s==='first'?'on':''}">${x[1]}</button>`).join('')}<button data-go="done" class="${S.s==='done'?'on':''}">After</button><button data-go="task" class="${S.s==='task'?'on':''}">Task</button><button data-go="settings" class="${S.s==='settings'?'on':''}">Settings</button><button data-t>Light/dark</button></div>`);
+ document.querySelector('.scroll').scrollTop=at}
+const app=document.getElementById('app');app.style.height='100%';
+document.addEventListener('input',e=>{if(e.target.id==='find'){S.find=e.target.value;const c=e.target.selectionStart;draw();const f=document.getElementById('find');f.focus();f.setSelectionRange(c,c)}});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ const flip=(s,k)=>s.has(k)?s.delete(k):s.add(k);
+ if(d.v)S={...S,v:d.v,s:'first'};
+ else if(d.go){S.s=d.go;S.off=new Set(d.go==='settings'?['1','2','3','4','0.1']:[]);S.full=new Set()}
+ else if('t' in d){const r=document.documentElement.dataset;r.theme=r.theme==='dark'?'light':'dark'}
+ else if(d.o)flip(S.open,+d.o);
+ else if(d.p){const i=d.p,any=P[i][3].some((_,j)=>on(+i,j));P[i][3].forEach((_,j)=>S.off.delete(i+'.'+j));any?(S.off.add(i),S.full.delete(+i)):S.off.delete(i)}
+ else if(d.s){const[i]=d.s.split('.');if(S.off.has(i)){S.off.delete(i);P[i][3].forEach((_,j)=>S.off.add(i+'.'+j));S.off.delete(d.s)}else flip(S.off,d.s)}
+ else if(d.f){flip(S.full,+d.f);S.off.delete(d.f)}
+ else if('ag' in d){const k=['',...Object.keys(AG)];S.agent=k[(k.indexOf(S.agent)+1)%k.length]}
+ else if(d.a)flip(S.ag,d.a);else if(d.d)S.days=d.d;
+ else if('bring' in d){S.of=+b.textContent.replace(/\D/g,'');S.n=0;S.s='busy';const t=setInterval(()=>{S.n=Math.min(S.of,S.n+Math.ceil(S.of/12));if(S.s!=='busy')return clearInterval(t);if(S.n>=S.of){clearInterval(t);S.s='done'}draw()},150)}
+ else return;draw()});
+if(S.s==='busy'){S.n=14;S.of=33}
+draw();
+</script></body></html>

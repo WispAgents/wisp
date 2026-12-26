@@ -27,6 +27,8 @@ pub struct Parsed {
     pub notes: Option<String>,
     /// the block's top-level topic, trimmed (names the task when no hero does)
     pub topic: Option<String>,
+    /// the block's top-level tags normalised (the words the user finds the task by); empty when none
+    pub tags: Vec<String>,
     /// the block's top-level status (done, partial, blocked, info): how the answer ended when no hero says so
     pub status: Option<String>,
     /// the agent ignored or broke the protocol: `blocks` is its answer as one markdown block
@@ -64,13 +66,16 @@ pub fn parse_chat(text: &str) -> Parsed {
     }
     let mut blocks: Vec<Value> = Vec::new();
     let mut topic: Option<String> = None;
+    let mut tags: Vec<String> = Vec::new();
     let mut status: Option<String> = None;
     let mut cursor = 0_usize;
     for &(at, body) in &opens {
         if at < cursor {
             continue;
         }
-        let Some(Inline { blocks: list, topic: block_topic, status: block_status, after: next }) = read_inline_block(text, body) else {
+        let Some(Inline { blocks: list, topic: block_topic, tags: block_tags, status: block_status, after: next }) =
+            read_inline_block(text, body)
+        else {
             continue;
         };
         let before = js::trim(&text[cursor..at]);
@@ -79,6 +84,9 @@ pub fn parse_chat(text: &str) -> Parsed {
         }
         if topic.is_none() {
             topic = block_topic;
+        }
+        if tags.is_empty() {
+            tags = block_tags;
         }
         // the last block that says how the answer ended has the final word
         if block_status.is_some() {
@@ -95,13 +103,14 @@ pub fn parse_chat(text: &str) -> Parsed {
     if !tail.is_empty() {
         blocks.push(markdown(tail.to_owned()));
     }
-    Parsed { blocks, topic, status, notes: None, fallback: false }
+    Parsed { blocks, topic, tags, status, notes: None, fallback: false }
 }
 
 /// One inline ` ```wisp ` block, read.
 struct Inline {
     blocks: Vec<Value>,
     topic: Option<String>,
+    tags: Vec<String>,
     status: Option<String>,
     /// the byte index just past its closing fence
     after: usize,
@@ -110,6 +119,11 @@ struct Inline {
 /// A wisp block's top-level `topic`, trimmed; None when it is missing or blank.
 fn top_topic(json: &Value) -> Option<String> {
     json.as_object()?.get("topic").and_then(Value::as_str).map(js::trim).filter(|t| !t.is_empty()).map(str::to_owned)
+}
+
+/// A wisp block's top-level `tags`, normalised as `wisp_tag`'s are.
+fn top_tags(json: &Value) -> Vec<String> {
+    json.get("tags").map(crate::tags::normalize).unwrap_or_default()
 }
 
 /// The statuses a hero (and a block's top-level `status`) may say.
@@ -136,7 +150,7 @@ fn read_inline_block(text: &str, body: usize) -> Option<Inline> {
     } else {
         return None;
     };
-    let (topic, status) = (top_topic(&json), top_status(&json));
+    let (topic, tags, status) = (top_topic(&json), top_tags(&json), top_status(&json));
     let list = match json {
         Value::Array(a) => a,
         Value::Object(mut o) => match o.remove("blocks") {
@@ -158,7 +172,7 @@ fn read_inline_block(text: &str, body: usize) -> Option<Inline> {
         }
         _ => body + json_len,
     };
-    Some(Inline { blocks: valid, topic, status, after })
+    Some(Inline { blocks: valid, topic, tags, status, after })
 }
 
 /// The first `hero` block.
@@ -253,7 +267,7 @@ fn is_payload(v: &Value) -> bool {
 fn from_block(text: &str, at: usize, json: Option<Value>) -> Option<Parsed> {
     let json = json?;
     // A top-level topic names the task when no hero does (runner finishTurn).
-    let (topic, status) = (top_topic(&json), top_status(&json));
+    let (topic, tags, status) = (top_topic(&json), top_tags(&json), top_status(&json));
     let extra = js::trim(&text[..at]);
     let blocks = match json {
         Value::Array(a) => Some(Some(a)),
@@ -268,6 +282,7 @@ fn from_block(text: &str, at: usize, json: Option<Value>) -> Option<Parsed> {
             blocks: list.into_iter().filter(|b| b.get("type").is_some_and(Value::is_string)).collect(),
             notes: (!extra.is_empty()).then(|| extra.to_owned()),
             topic,
+            tags,
             status,
             fallback: false,
         })),
@@ -275,7 +290,7 @@ fn from_block(text: &str, at: usize, json: Option<Value>) -> Option<Parsed> {
         // it is (not a slip, so no fallback), and the block shows nothing.
         None | Some(Some(_)) if topic.is_some() || status.is_some() => {
             let text = if extra.is_empty() { EMPTY } else { extra };
-            Some(Parsed { blocks: vec![markdown(text.to_owned())], topic, status, ..Parsed::default() })
+            Some(Parsed { blocks: vec![markdown(text.to_owned())], topic, tags, status, ..Parsed::default() })
         }
         _ => None,
     }

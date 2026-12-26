@@ -1,0 +1,38 @@
+{
+  "version": "1.0.0-alpha.50",
+  "at": "2026-12-26",
+  "median": {
+    "make": 3745,
+    "wake": 824,
+    "copy": 780,
+    "start": 219,
+    "ready": 6777,
+    "reply": 16281
+  },
+  "runs": [
+    {
+      "make": 4237,
+      "wake": 811,
+      "copy": 2399,
+      "start": 285,
+      "ready": 7733,
+      "reply": 19802
+    },
+    {
+      "make": 3745,
+      "wake": 2344,
+      "copy": 468,
+      "start": 219,
+      "ready": 6777,
+      "reply": 16281
+    },
+    {
+      "make": 1743,
+      "wake": 824,
+      "copy": 780,
+      "start": 203,
+      "ready": 3550,
+      "reply": 12612
+    }
+  ]
+}

@@ -50,7 +50,7 @@ fn told(line: &str) -> (String, String) {
 pub fn view(app: &App, l: &Look) -> El {
     let close = |s: &mut App| s.card = None;
     if let Some(say) = app.unread(READ) {
-        return super::desk::card("What it did", 600.0, super::desk::quiet(&say, l), close, l);
+        return super::desk::card("What it did", 600.0, super::desk::unread(app, READ, &say, l), close, l);
     }
     let v = app.got(READ);
     let mut c = col().key("rounds").w_full().gap(16.0);

@@ -92,7 +92,8 @@ pub(crate) async fn compose(ctx: Ctx, st: Arc<State>, url: String) -> Result<Com
     let agents = ctx.run::<rt::Agents>(&ctx.root_call(), rt::AgentsArgs::default()).await.unwrap_or_default();
     let harnesses: Vec<HarnessChoice> = agents.into_iter().filter(|a| a.available).map(harness_of).collect();
     let pick = default_pick(ctx.setting("runtime.launch").as_ref(), &harnesses);
-    Ok(Compose { projects: all.into_iter().map(|k| k.project).collect(), matched, harnesses, pick })
+    let theme = ctx.setting("settings.theme").and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
+    Ok(Compose { projects: all.into_iter().map(|k| k.project).collect(), matched, harnesses, pick, theme })
 }
 
 /// `call`: who asked. A paired browser's set has no `runtime:create`, so its task is made as wisp's own (its project,

@@ -53,7 +53,7 @@ impl Made {
 }
 
 /// One step: said as it starts, then done (with what it found) or failed (with why).
-async fn step<T>(io: &dyn SetupIo, id: &str, label: &str, f: impl Future<Output = Result<(T, String)>>) -> Result<T> {
+pub(crate) async fn step<T>(io: &dyn SetupIo, id: &str, label: &str, f: impl Future<Output = Result<(T, String)>>) -> Result<T> {
     io.step(id, label, StepState::Run, None);
     match f.await {
         Ok((v, detail)) => {
@@ -68,7 +68,7 @@ async fn step<T>(io: &dyn SetupIo, id: &str, label: &str, f: impl Future<Output 
 }
 
 /// `r`, or Ok when AWS said one of `fine` (it's there already).
-fn unless<T: Default>(r: Out<T>, fine: &[&str]) -> Out<T> {
+pub(crate) fn unless<T: Default>(r: Out<T>, fine: &[&str]) -> Out<T> {
     match r {
         Err(f) if fine.contains(&f.code()) => Ok(T::default()),
         r => r,
@@ -180,17 +180,33 @@ pub(crate) async fn bootstrap(aws: &Aws, dest: &DestConfig, io: &dyn SetupIo) ->
 }
 
 /// Best effort: said in the log, never the user's error (the next teardown tries again).
-fn tried<T>(what: &str, r: Out<T>) {
+pub(crate) fn tried<T>(what: &str, r: Out<T>) {
     if let Err(f) = r {
         tracing::warn!("sandbox-aws teardown: {what}: {}", WireError::from(f).message);
     }
 }
 
-pub(crate) async fn teardown(aws: &Aws, dest: &DestConfig, others_left: bool) {
+/// How long a stopped task may still hold the security group.
+const RELEASE_MS: i64 = 120_000;
+
+/// Deletes the security group: a stopped task's network interface holds it for up to a minute or two.
+async fn drop_group(aws: &Aws, group: &str) -> Result<()> {
+    let until = aws.env().now_ms() + RELEASE_MS;
+    loop {
+        match aws.send(ec2::delete_security_group(&aws.region, group)).await {
+            Ok(_) => return Ok(()),
+            Err(f) if f.code() == "InvalidGroup.NotFound" => return Ok(()),
+            Err(f) if f.code() == "DependencyViolation" && aws.env().now_ms() < until => aws.env().sleep().await,
+            Err(f) => return Err(f.into()),
+        }
+    }
+}
+
+pub(crate) async fn teardown(aws: &Aws, dest: &DestConfig, others_left: bool) -> Result<()> {
     let r = aws.region.clone();
     if others_left {
         // another computer's sandboxes still run there: what they share stays
-        return;
+        return Ok(());
     }
     if let Ok(v) = aws.json(ecs::list_task_definitions(&r)).await {
         for arn in ecs::parse_task_definitions(&v) {
@@ -198,16 +214,17 @@ pub(crate) async fn teardown(aws: &Aws, dest: &DestConfig, others_left: bool) {
         }
     }
     tried("delete the cluster", unless(aws.send(ecs::delete_cluster(&r, CLUSTER)).await.map(|_| ()), &["ClusterNotFoundException"]));
-    if let Some(g) = dest.bootstrap_state.get("securityGroup").and_then(Value::as_str) {
-        // a stopped task's interface may hold the group for a minute: then it stays, said in the log
-        tried(
-            "delete the security group",
-            unless(aws.send(ec2::delete_security_group(&r, g)).await.map(|_| ()), &["InvalidGroup.NotFound"]),
-        );
-    }
-    tried("delete the log group", unless(aws.send(logs::delete_group(&r)).await.map(|_| ()), &["ResourceNotFoundException"]));
+    tried(
+        "delete the log group",
+        unless(aws.send(logs::delete_group(&r, wisp_sandbox_aws_core::LOG_GROUP)).await.map(|_| ()), &["ResourceNotFoundException"]),
+    );
     tried("detach the role's policy", unless(aws.send(iam::detach_policy()).await.map(|_| ()), &["NoSuchEntity"]));
     tried("delete the role", unless(aws.send(iam::delete_role()).await.map(|_| ()), &["NoSuchEntity"]));
+    // last: it may wait, and the user hears of one that stays
+    match dest.bootstrap_state.get("securityGroup").and_then(Value::as_str) {
+        Some(g) => drop_group(aws, g).await,
+        None => Ok(()),
+    }
 }
 
 impl From<WireError> for Fail {

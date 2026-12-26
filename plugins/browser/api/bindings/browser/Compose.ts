@@ -7,4 +7,8 @@ import type { ProjectChoice } from "./ProjectChoice";
 /**
  * `browser.compose`: everything the composer shows, in one call.
  */
-export type Compose = { projects: Array<ProjectChoice>, matched?: Matched, harnesses: Array<HarnessChoice>, pick: DefaultPick, };
+export type Compose = { projects: Array<ProjectChoice>, matched?: Matched, harnesses: Array<HarnessChoice>, pick: DefaultPick, 
+/**
+ * the theme wisp wears (`settings.theme`), for wisp for Chrome to wear too
+ */
+theme: string, };

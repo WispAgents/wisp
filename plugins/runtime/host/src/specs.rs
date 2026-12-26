@@ -707,6 +707,7 @@ pub fn adopted(
         ext,
         resume_id: Some(s.id.clone()),
         fresh: false,
+        times: None,
     }
 }
 

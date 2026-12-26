@@ -116,7 +116,7 @@ pub struct Pane {
     /// its address opens it once: loading it again asks for another
     once: bool,
     /// drawn dark, as it was last told
-    dark: Option<bool>,
+    drawn: Option<crate::theme::Theme>,
     /// it wants to know when the tasks change, and what it was last told
     watching: bool,
     told: String,
@@ -135,7 +135,7 @@ pub struct Door {
     pub url: String,
     /// it can be shown in here
     inside: bool,
-    once: bool,
+    pub once: bool,
 }
 
 /// `http://localhost:4100/a` is port 4100 and `/a`.
@@ -240,7 +240,7 @@ impl App {
             web: None,
             tab: String::new(),
             once: false,
-            dark: None,
+            drawn: None,
             watching: false,
             told: String::new(),
             writes: Vec::new(),
@@ -298,7 +298,7 @@ impl App {
 
     /// Where a page its computer serves for itself (`http://localhost:4100/`) opens from here (ADR-0199): as it is on
     /// that computer, through the tunnel over SSH, and at the grid's own address for it through a grid.
-    fn door(&mut self, url: &str, then: impl FnOnce(&mut Self, Result<Door, String>) + Send + 'static) {
+    pub fn door(&mut self, url: &str, then: impl FnOnce(&mut Self, Result<Door, String>) + Send + 'static) {
         let Some((port, path)) = port_of(url) else { return then(self, Err("It has no address.".to_owned())) };
         let ssh = self.pocket.current().filter(|c| crate::pocket::is() && s(c, "kind") == "ssh").map(|c| s(c, "id").to_owned());
         if let Some(id) = ssh {
@@ -321,7 +321,7 @@ impl App {
                     Some(v) if r.fine() && s(&v, "url").starts_with("http") => Ok(v),
                     // its previews are off
                     Some(_) if r.status == 400 => {
-                        Err("This grid doesn't show apps from its computers yet. Its owner can turn previews on.".to_owned())
+                        Err("This grid doesn't show its computers' pages yet. Its owner can turn previews on.".to_owned())
                     }
                     Some(v) if !s(&v, "error").is_empty() => Err(s(&v, "error").to_owned()),
                     _ => Err(away),
@@ -378,11 +378,11 @@ impl App {
 
     /// What shows around the app, and before it's there: the window's own colour.
     fn tone(&self) {
-        let c = if self.dark_now.get() { "#111111" } else { "#ffffff" };
+        let c = self.now().bg.hex();
         if let Some(w) = self.pane.as_ref().and_then(|p| p.web.as_ref()) {
             w.call(&format!("stage.tone(\"{c}\")"));
             #[cfg(target_os = "ios")]
-            w.tint(self.dark_now.get());
+            w.tint(self.now().bg);
         }
     }
 
@@ -396,6 +396,7 @@ impl App {
     /// What the app said since the last frame.
     pub fn poll_app(&mut self) -> bool {
         let waker = self.waker.clone();
+        let now = *self.now();
         let Some(p) = &mut self.pane else { return false };
         let Some(w) = &mut p.web else { return false };
         if let Err(e) = w.fill(waker) {
@@ -405,7 +406,7 @@ impl App {
         }
         let said = w.take();
         // the window is drawn the other way now: so is the app in it
-        if p.dark.replace(self.dark_now.get()).is_some_and(|was| was != self.dark_now.get()) {
+        if p.drawn.replace(now).is_some_and(|was| was != now) {
             self.tell_where();
         }
         for m in &said {

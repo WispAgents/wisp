@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use wisp_view::model::s;
 
 use super::desk::{act, line, part, quiet};
-use super::{Look, button, column, header, ic, icon_button, words};
+use super::{Look, button, column, header, ic, icon_button, words, wrong};
 use crate::boxes::{At, steps};
 use crate::icons;
 use crate::state::{App, Page};
@@ -189,7 +189,7 @@ fn sign_in(app: &App, l: &Look) -> El {
         other => {
             let c = if other == "failed" {
                 let why = if s(&v, "error").is_empty() { "That didn't sign in." } else { s(&v, "error") };
-                c.child(words("why", why.to_owned(), theme::row(), l.t.bad))
+                c.child(wrong("why", why.to_owned(), l))
             } else {
                 c
             };

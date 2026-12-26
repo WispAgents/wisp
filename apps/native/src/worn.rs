@@ -200,13 +200,15 @@ pub fn named(t: &Theme, name: &str) -> Option<Color> {
     })
 }
 
-/// The app's colours with what these plugins set, one after the other.
+/// A theme's colours with what these plugins set, one after the other.
 #[must_use]
-pub fn worn(dark: bool, styles: &Value) -> Theme {
-    let mut t = Theme::of(dark);
+pub fn worn(theme: Theme, styles: &Value) -> Theme {
+    let dark = theme.dark;
+    let mut t = theme;
     for p in styles.as_array().into_iter().flatten() {
         if let Some(l) = p.get("look") {
-            // one look's colours were read together: two looks' would mix into words nobody checked, so the last one's stand
+            // one look's colours were read together: two looks', or a look's
+            // over a theme's, would mix into words nobody checked, so the last one's stand on wisp's own
             if l.get(if dark { "dark" } else { "light" }).is_some() {
                 t = Theme::of(dark);
             }
@@ -285,6 +287,31 @@ impl App {
         self.link.cmd("plugins.ui", json!({}), For::Then(then));
     }
 
+    /// The theme you picked, as this wisp has it, or as it's shown before it has said (`settings.theme`).
+    pub fn themed(&mut self) {
+        let name = self.conf(wisp_view::themes::THEME).as_str().unwrap_or(wisp_view::themes::OWN).to_owned();
+        if name != self.theme {
+            self.theme = name;
+            self.dress();
+            // the next window opens in it, before it has reached its wisp
+            self.keep();
+        }
+    }
+
+    /// The colours on the screen.
+    #[must_use]
+    pub fn now(&self) -> &Theme {
+        &self.worn[usize::from(self.dark_now.get())]
+    }
+
+    /// The name of the plugin whose look has colours of its own for what's on the screen, over any theme.
+    #[must_use]
+    pub fn painted_by(&self) -> Option<String> {
+        let side = if self.dark_now.get() { "dark" } else { "light" };
+        let p = self.change.styles.as_array()?.iter().rev().find(|p| p.pointer(&format!("/look/{side}")).is_some())?;
+        Some(s(p, "plugin").to_owned())
+    }
+
     /// Its looks made again: those of the plugins that are on, then the one being tried here.
     pub fn dress(&mut self) {
         let mut all = self.change.styles.as_array().cloned().unwrap_or_default();
@@ -294,7 +321,7 @@ impl App {
         }
         self.shape = all.iter().filter_map(|p| p.get("look")).fold(Shape::default(), |s, l| s.with(l));
         let all = Value::Array(all);
-        self.worn = [worn(false, &all), worn(true, &all)];
+        self.worn = [false, true].map(|dark| worn(Theme::named(&self.theme, dark), &all));
         self.set_scenes(&all);
         self.home_pieces();
         self.stop_box();
@@ -316,7 +343,7 @@ mod tests {
             { "plugin": "user.b", "look": { "dark": { "background": "#f4f4f4", "text": "#111111" } } },
             { "plugin": "user.c", "look": { "dark": { "background": "#101820" } } },
         ]);
-        let t = worn(true, &two);
+        let t = worn(Theme::of(true), &two);
         assert_eq!((t.bg, t.ink), (rune::hex("#101820").unwrap(), Theme::of(true).ink));
     }
 
@@ -328,7 +355,7 @@ mod tests {
 
     #[test]
     fn a_theme_colours_what_has_a_twin_here_light_and_dark() {
-        let (l, d) = (worn(false, &pink()), worn(true, &pink()));
+        let (l, d) = (worn(Theme::of(false), &pink()), worn(Theme::of(true), &pink()));
         assert_eq!(l.main, rune::hex("#d6336c").unwrap());
         assert_eq!(l.send, Some((l.main, Color::WHITE)));
         assert_eq!((d.main, d.on_main), (rune::hex("#ff7aa8").unwrap(), Color::BLACK));
@@ -345,7 +372,7 @@ mod tests {
         assert_eq!(color(&json!("rgb(255 0 0)")), rune::hex("#ff0000"));
         assert_eq!(color(&json!("rgba(0, 0, 0, 0.5)")), Some(Color::BLACK.alpha(0.5)));
         for none in [json!(null), json!([]), json!([{ "plugin": "user.x" }]), json!([{ "partStyles": { ":root": 3 } }])] {
-            assert_eq!(worn(true, &none).main, Theme::of(true).main);
+            assert_eq!(worn(Theme::of(true), &none).main, Theme::of(true).main);
         }
     }
 
@@ -367,13 +394,13 @@ mod tests {
                     if let Some((_, base)) = base {
                         own[part][base] = json!("#777777");
                     }
-                    all(&worn(true, &json!([{ "plugin": "user.x", "partStyles": own }])))
+                    all(&worn(Theme::of(true), &json!([{ "plugin": "user.x", "partStyles": own }])))
                 };
                 assert_ne!(with("#123456"), with("#654321"), "{part} {n}");
             }
         }
         for (part, n) in [(":root", "--space-3"), (":root", "--side"), ("composer.send", "border-radius"), ("row", "background")] {
-            let t = worn(true, &json!([{ "plugin": "user.x", "partStyles": { (part): { (n): "#123456" } } }]));
+            let t = worn(Theme::of(true), &json!([{ "plugin": "user.x", "partStyles": { (part): { (n): "#123456" } } }]));
             assert_eq!(all(&t), all(&Theme::of(true)), "{part} {n}");
         }
     }
@@ -400,7 +427,7 @@ mod tests {
         let s = super::Shape::default().with(&a).with(&json!({ "corners": 99, "font": "mono" }));
         assert_eq!((s.rows, s.corners, s.hide.as_slice(), s.letters()), (8.0, 16.0, &["crew".to_owned()][..], rune::Family::Mono));
         let t = worn(
-            true,
+            Theme::of(true),
             &json!([{ "plugin": "user.a", "look": { "dark": { "background": "#0d1420" }, "light": { "background": "#ffffff" } } }]),
         );
         assert_eq!((t.bg, t.ink), (rune::hex("#0d1420").unwrap(), Theme::of(true).ink));
@@ -410,5 +437,27 @@ mod tests {
     fn words_on_a_colour_can_be_read() {
         assert_eq!(on(rune::hex("#ffe066").unwrap()), Color::BLACK);
         assert_eq!(on(rune::hex("#4b1d80").unwrap()), Color::WHITE);
+    }
+
+    #[test]
+    fn the_theme_you_pick_is_worn_and_goes_back_when_its_refused() {
+        let mut a = crate::state::App::with(crate::link::Link::offline());
+        let bg = |id: &str| [false, true].map(|d| Theme::named(id, d).bg);
+        assert_eq!(a.worn.map(|t| t.bg), bg("wisp"));
+        a.set(wisp_view::themes::THEME, &json!("dracula"));
+        assert_eq!((a.theme.as_str(), a.worn.map(|t| t.bg)), ("dracula", bg("dracula")));
+        // as `set` does when the wisp says no
+        a.conf.remove(wisp_view::themes::THEME);
+        a.redraws(wisp_view::themes::THEME);
+        assert_eq!((a.theme.as_str(), a.worn.map(|t| t.bg)), ("wisp", bg("wisp")));
+    }
+
+    /// A look's colours were read together on wisp's own; what it doesn't colour keeps the theme.
+    #[test]
+    fn a_plugins_colours_go_over_a_theme_only_on_the_side_they_say() {
+        let look = json!([{ "plugin": "user.a", "look": { "dark": { "background": "#0d1420" }, "rows": "roomy" } }]);
+        let [light, dark] = [false, true].map(|d| worn(Theme::named("gruvbox", d), &look));
+        assert!(light == Theme::named("gruvbox", false));
+        assert_eq!((dark.bg, dark.ink), (rune::hex("#0d1420").unwrap(), Theme::of(true).ink));
     }
 }

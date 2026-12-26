@@ -3,7 +3,7 @@
 use rune::{El, col, el, row, text, text_input};
 
 use super::desk::card;
-use super::{Look, button, ic, words};
+use super::{Look, button, ic, wrong};
 use crate::icons;
 use crate::state::App;
 use crate::theme;
@@ -32,7 +32,7 @@ pub fn view(app: &App, l: &Look) -> El {
         );
     let mut c = col().w_full().gap(12.0).child(input);
     if !a.bad.is_empty() {
-        c = c.child(words("bad", a.bad.clone(), theme::row(), l.t.bad));
+        c = c.child(wrong("bad", a.bad.clone(), l));
     }
     let offers = app.adding_offers();
     if !offers.is_empty() && !busy {

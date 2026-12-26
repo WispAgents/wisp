@@ -60,7 +60,7 @@ fn typed((scope, kind): &List, at: Option<usize>) -> String {
 
 pub fn view(app: &App, l: &Look) -> Vec<El> {
     if let Some(say) = app.unread("learn") {
-        return vec![quiet(&say, l)];
+        return vec![super::desk::unread(app, "learn", &say, l)];
     }
     let v = app.got("learn");
     let mut scopes: Vec<(String, String)> = vec![("global".to_owned(), "Everywhere".to_owned())];

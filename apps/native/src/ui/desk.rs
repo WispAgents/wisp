@@ -62,14 +62,24 @@ pub fn quiet(say: &str, l: &Look) -> El {
 #[must_use]
 pub fn instead(app: &App, key: &str, none: &str, l: &Look) -> Vec<El> {
     let Some(say) = app.unread(key) else { return vec![quiet(none, l)] };
-    if app.reads.get(key).is_none_or(|r| r.bad.is_empty()) {
-        return vec![quiet(&say, l)];
+    vec![unread(app, key, &say, l)]
+}
+
+/// Why a read isn't here: it's on its way, or it failed, with a way to ask again.
+pub fn unread(app: &App, key: &str, say: &str, l: &Look) -> El {
+    if app.reads.get(key).is_none_or(|r| r.v.is_some() || r.bad.is_empty()) {
+        return quiet(say, l);
     }
     let of = [key.to_owned()];
-    vec![
-        quiet(&format!("This couldn\u{2019}t be read. {say}"), l),
-        act(&format!("try-{key}"), "Try again", l).ml(-8.0).self_start().on_press(move |s: &mut App| s.reread(&of)),
-    ]
+    col()
+        .w_full()
+        .child(super::warned("quiet", format!("This couldn\u{2019}t be read. {say}"), l).py(8.0))
+        .child(again(&format!("try-{key}"), l).on_press(move |s: &mut App| s.reread(&of)))
+}
+
+/// Try again, under the words that say what failed.
+pub fn again(key: &str, l: &Look) -> El {
+    act(key, "Try again", l).ml(16.0).self_start()
 }
 
 /// A page of which nothing could be read: why, once, and one way to ask for all of it.
@@ -79,8 +89,8 @@ pub fn unread_all(app: &App, keys: &[&str], l: &Look) -> El {
     col()
         .w_full()
         .mt(16.0)
-        .child(quiet(&format!("This couldn\u{2019}t be read. {say}"), l))
-        .child(act("try-all", "Try again", l).ml(-8.0).self_start().on_press(move |s: &mut App| s.reread(&of)))
+        .child(super::warned("quiet", format!("This couldn\u{2019}t be read. {say}"), l).py(8.0))
+        .child(again("try-all", l).on_press(move |s: &mut App| s.reread(&of)))
 }
 
 /// Something small to press at the end of a line.
@@ -161,7 +171,7 @@ pub fn meter(part_gone: f32, l: &Look) -> El {
 const LOW: f32 = 280.0;
 
 fn wrong(s: &Sheet, l: &Look) -> El {
-    text(s.complaint()).key("sheet-bad").font(theme::row()).color(l.t.bad).wrap().max_lines(4)
+    super::wrong_in("sheet-bad", s.complaint(), 4, l)
 }
 
 /// What's dimmed behind a form.

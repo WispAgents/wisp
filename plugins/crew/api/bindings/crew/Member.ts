@@ -21,7 +21,11 @@ avatar: string, color: string,
 /**
  * the list's tint while they're picked on the rail (v1 `bg`): '' their glow, 'none', or a crew colour. Additive.
  */
-bg?: string, brief: string, cwd: string, 
+bg?: string, 
+/**
+ * the voice they speak with on a call (`wisp_call_api::VOICES`): '' the usual one. Additive.
+ */
+voice?: string, brief: string, cwd: string, 
 /**
  * more folders their jobs may work in, beside `cwd` (where a job starts). Additive (2026-11-27).
  */

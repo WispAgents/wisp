@@ -949,6 +949,9 @@ fn spots(app: &App, l: &Look) -> El {
     lines(rows)
 }
 
+pub const OWN_TREE: &str = "Own worktree";
+pub const IN_PROJECT: &str = "Project folder";
+
 /// Where a new task runs: here, one of your computers, or a sandbox.
 fn places(app: &App, l: &Look) -> El {
     let mut rows =
@@ -977,7 +980,15 @@ fn places(app: &App, l: &Look) -> El {
             .on_press(move |s: &mut App| s.pick_place(to.clone())),
         );
     }
-    col().w_full().child(lines(rows)).child(rule(l)).child(
+    let mut all = col().w_full().child(lines(rows)).child(rule(l));
+    if app.picks_tree() {
+        let own = app.own_tree(&app.pick.project);
+        let each = [("tree-own", OWN_TREE, true), ("tree-project", IN_PROJECT, false)].map(|(key, name, tree)| {
+            one_of(key.to_owned(), name.to_owned(), own == tree, l).on_press(move |s: &mut App| s.pick_tree(tree))
+        });
+        all = all.child(choice("Works in", "trees", each.into(), l).px(16.0)).child(rule(l));
+    }
+    all.child(
         foot("add-computer", &icons::PLUS, "Add a computer", l)
             .on_press(|s: &mut App| s.go(Page::Settings(crate::settings::Part::Computers))),
     )
@@ -1072,10 +1083,6 @@ fn pluses(app: &App, id: Option<&str>, l: &Look) -> El {
         rows.push(
             one(&icons::FILE, "add-formula", "A formula or task file", "A wisp.yml of its own, for this task", x.file.is_some())
                 .on_press(App::pick_formula),
-        );
-        rows.push(
-            one(&icons::BRANCH, "add-tree", "Own worktree", "Your files stay as they are", !x.in_place)
-                .on_press(|s: &mut App| s.extra.in_place = !s.extra.in_place),
         );
     }
     rows.push(

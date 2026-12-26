@@ -170,6 +170,8 @@ async fn a_folder_gone_opens_at_its_base() {
     let rec = dir.join("rec");
     let (serve, port) = start_with(&dir, &[("FAKE_RECORD", rec.to_str().unwrap())]);
     let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
+    // each run's process ends with its turn here, not kept for the next (`runtime.keepRunning`)
+    api.cmd("settings.set", json!({ "key": "runtime.keepRunning", "value": false })).await;
     let made = api.cmd("runtime.create", json!({ "prompt": "fix it", "cwd": repo, "agent": "claude", "worktree": true })).await;
     let id = made["id"].as_str().unwrap().to_owned();
     api.until(&id, "the turn ends", |t| t.last().is_some_and(ended)).await;

@@ -274,6 +274,27 @@ pub fn to_check(all: &[Held]) -> Vec<(&Held, &str)> {
     all.iter().filter(|h| !h.dropping && h.state == "online").filter_map(|h| checkable(h).map(|id| (h, id))).collect()
 }
 
+/// The task a copy is kept of here while `h` runs it (ADR-0257): a task's own sandbox on one of the user's destinations.
+pub fn copied(h: &Held) -> Option<&str> {
+    let Some(Owner::Task { task }) = &h.owner else { return None };
+    (!h.dropping && !h.destination.is_empty() && !h.remote.is_empty()).then(|| bare(task)).filter(|id| !id.is_empty())
+}
+
+/// How long until a running task is copied again: a quarter of a minute, longer when it's big (at most 100 KB a second).
+pub fn copy_gap(size: u64) -> i64 {
+    i64::try_from(size / 100).unwrap_or(i64::MAX).max(15_000)
+}
+
+/// What a run says when its sandbox was killed under it: why, how old the copy here is, and where its log is.
+pub fn killed(why: &str, ago_s: i64, log: Option<&str>) -> String {
+    let why = why.trim().trim_end_matches('.');
+    let why = if why.is_empty() { String::new() } else { format!(": {why}") };
+    let log = log.map(|l| format!(" The sandbox's log is in `{l}`.")).unwrap_or_default();
+    format!(
+        "The sandbox ended while this ran{why}. The conversation and the changes are kept here, up to {ago_s} s before wisp noticed. Reply to go on in a new sandbox.{log}"
+    )
+}
+
 /// What the sweep drops: a drop that failed, a launch that never got its task, and a crew job's sandbox never named
 /// (crew stopped before `sandbox.own`) [`PENDING_MS`] after its machine was added: it would hold one of the user's
 /// few sandboxes for good. One with no owner at all stays: `wisp sandbox new` makes the user's own that way (a make

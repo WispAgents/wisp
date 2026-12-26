@@ -22,6 +22,7 @@ pub use wisp_view::{model, sections};
 pub mod palette;
 mod rail;
 pub mod sandbox;
+pub mod themed;
 pub mod thread;
 pub mod views;
 
@@ -251,6 +252,9 @@ fn fold_config_on(app: &mut App, on: Option<&str>, got: Vec<Got>) {
                 app.tasks.projects.fold_on(on, None, ops);
             }
         }
+    }
+    if on.is_none() {
+        app.th = themed::themed(app.tasks.theme(), &|k| std::env::var(k).ok());
     }
 }
 

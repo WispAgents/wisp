@@ -28,6 +28,7 @@ mod hub_peers;
 mod hubs;
 mod keys;
 mod net;
+mod page_socket;
 mod peers;
 mod phone;
 pub mod preview;

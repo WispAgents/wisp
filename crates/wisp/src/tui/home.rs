@@ -238,6 +238,19 @@ fn doing(helpers: &BTreeMap<&str, usize>, id: &str, t: &Value) -> String {
     }
 }
 
+/// Before the first task: where to begin, and what else can be set up, each with its keys.
+fn tips(th: &wisp_tui_api::Theme) -> Vec<Line<'static>> {
+    [
+        ("n", "starts a task, and Ctrl-A there picks its agent"),
+        ("g m", "your computers: tasks can run on any of them"),
+        ("g ,", "settings: how wisp and your agents work"),
+        ("?", "every key"),
+    ]
+    .into_iter()
+    .map(|(k, says)| Line::from(vec![Span::styled(format!("  {k:<6}"), th.strong()), Span::styled(says, th.dim())]))
+    .collect()
+}
+
 /// Home's lines at `w` columns, each with the task it belongs to.
 fn lines(app: &App, w: usize) -> Vec<(Line<'static>, Option<String>)> {
     let th = &app.th;
@@ -249,6 +262,9 @@ fn lines(app: &App, w: usize) -> Vec<(Line<'static>, Option<String>)> {
         (Line::from(Span::styled(sub.into_iter().flatten().collect::<Vec<_>>().join(", "), th.dim())), None),
         (Line::from(""), None),
     ];
+    if app.tasks.rows.is_empty() {
+        out.extend(tips(th).into_iter().map(|l| (l, None)));
+    }
     for id in &p.needs {
         out.extend(asks(app, id, w).into_iter().map(|l| (l, Some(id.clone()))));
     }

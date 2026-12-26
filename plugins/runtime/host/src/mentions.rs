@@ -17,6 +17,11 @@ pub fn session_tool(info: &HarnessInfo) -> Option<String> {
         .map(|a| a.rsplit_once("ask_user").map_or_else(|| "wisp_session".to_owned(), |(pre, _)| format!("{pre}wisp_session")))
 }
 
+/// How this harness names wisp's tools (`mcp__wisp__`); None: its runs can't take them.
+pub(crate) fn tool_prefix(info: &HarnessInfo) -> Option<String> {
+    info.ask_tool.as_deref().map(|a| a.rsplit_once("ask_user").map_or_else(String::new, |(pre, _)| pre.to_owned()))
+}
+
 impl Runtime {
     /// The things from My Stuff the prompt points at (v1 `stuffNote`): each as `stuff.describe` says it (its path,
     /// a doc's text), so the agent can use it, or save a new version with `wisp_save` when it has the tool.
@@ -51,7 +56,7 @@ impl Runtime {
         if t.by.as_deref() == Some("compact") {
             return;
         }
-        let tools = info.ask_tool.as_deref().map(|a| a.rsplit_once("ask_user").map_or_else(String::new, |(pre, _)| pre.to_owned()));
+        let tools = tool_prefix(info);
         let mut notes = Vec::new();
         for p in self.host.prompt_parts() {
             let q = wisp_runtime_api::points::TurnNote { session: s.clone(), turn: t.clone(), tools: tools.clone() };
