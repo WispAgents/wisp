@@ -1,4 +1,4 @@
-//! `ship.forge@1` (ADR-0254): where a repo's pull requests live. Ship asks the forge that claims the repo's remote,
+//! `ship.forge@1` (ADR-0257): where a repo's pull requests live. Ship asks the forge that claims the repo's remote,
 //! or the pull request's link; what none claims goes to GitHub's CLI, as before. A built-in host (wisp.gitlab)
 //! contributes a [`Forge`]; a user's plugin says the same in its manifest (`contributes["ship.forge"]`, a
 //! [`ForgeItem`]) and answers [`ForgeAsk`]s with one command.

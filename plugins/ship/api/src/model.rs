@@ -51,7 +51,7 @@ pub struct PrSummary {
     pub waiting_checks: bool,
     /// ms since the epoch: when wisp last asked GitHub
     pub checked_at: i64,
-    /// the host it's on when that isn't GitHub (`GitLab`, ADR-0254). Additive (2026-12-26).
+    /// the host it's on when that isn't GitHub (`GitLab`, ADR-0257). Additive (2026-12-26).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[ts(optional, as = "Option<String>")]
     pub forge: String,

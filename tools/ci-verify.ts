@@ -292,6 +292,8 @@ if (import.meta.main) {
     const t0 = performance.now();
     // --no-fix: CI never rewrites the checkout (a reformatted file is uncommitted work, which starts a background run)
     const r = await monoflow(['verify', `--package=${c.name}`, '--json', '--no-fix', ...c.args, ...noCache], false);
+    // now, not after the last call: a background run holds cargo's lock and the CPU the calls after this one need
+    await stopStrayRuns(ROOT, startedAt, (l) => process.stdout.write(l));
     const piece = monoflowPiece(parse(r.out), performance.now() - t0, c.via);
     process.stdout.write(`  ${piece.ok ? 'ok  ' : 'FAIL'} ${c.name} (${c.via}, ${(piece.ms / 1000).toFixed(1)} s)\n`);
     return { call: c, piece };
@@ -337,6 +339,9 @@ if (import.meta.main) {
   })();
 
   const [mf, vt, tc] = await Promise.all([monoflowRuns, vitestRun, typecheckRun]);
+  // uncommitted files are what starts a background run (ci-strays.ts): said, so the cause can be fixed
+  const dirty = git(['status', '--porcelain', '--', '.', ':(exclude).agents']).trimEnd();
+  if (dirty) process.stdout.write(`ci-verify: uncommitted files in the checkout:\n${dirty.split('\n').slice(0, 20).join('\n')}\n`);
   // what the calls started in the background ends here, before the server budgets step times anything
   await stopStrayRuns(ROOT, startedAt, (l) => process.stdout.write(l));
 

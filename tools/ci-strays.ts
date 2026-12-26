@@ -1,6 +1,7 @@
 // The background runs tools/ci-verify.ts's monoflow calls leave behind, found and ended before its step does, so
 // nothing it started runs through the steps after it (the server budgets step times a cold start).
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Where monoflow keeps its background verifies' pid files (`<key>.pid`, cmd/monoflow/speculate.go specDir). */
@@ -31,9 +32,10 @@ const alive = (pid: number): boolean => {
 };
 
 /** Ends the background verifies the calls left (each pid file's process group: SIGTERM, then SIGKILL after 2 s, as
- * monoflow's own `killGroup` signals it) and says so. POSIX only: on Windows a detached run has no group to signal. */
+ * monoflow's own `killGroup` signals it) and says so. Windows has no group to signal: `taskkill /T` ends the run and
+ * everything under it. Left alone there, they built the whole workspace through the nightly's second and third runs,
+ * which took 2 to 3 times the first (nightly 2026-12-24..26). */
 export async function stopStrayRuns(root: string, since: number, say: (line: string) => void = () => {}): Promise<number[]> {
-  if (process.platform === 'win32') return [];
   const dir = join(root, SPEC_DIR);
   const names = existsSync(dir) ? readdirSync(dir) : [];
   const files = names.map((name) => {
@@ -44,6 +46,8 @@ export async function stopStrayRuns(root: string, since: number, say: (line: str
     }
   });
   const pids = strayRuns(files, since).filter(alive);
+  // the pid files go with their runs: Windows gives a pid out again soon, and a later call must not end its new owner
+  for (const f of files) if (strayRuns([f], since).length) rmSync(join(dir, f.name), { force: true });
   if (!pids.length) return [];
   const signal = (sig: NodeJS.Signals): void => {
     for (const pid of pids) {
@@ -54,9 +58,13 @@ export async function stopStrayRuns(root: string, since: number, say: (line: str
       }
     }
   };
-  signal('SIGTERM');
-  for (let i = 0; i < 20 && pids.some(alive); i++) await new Promise((r) => setTimeout(r, 100));
-  signal('SIGKILL');
+  if (process.platform === 'win32') {
+    for (const pid of pids) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+  } else {
+    signal('SIGTERM');
+    for (let i = 0; i < 20 && pids.some(alive); i++) await new Promise((r) => setTimeout(r, 100));
+    signal('SIGKILL');
+  }
   say(`ci-verify: stopped ${pids.length} background monoflow run${pids.length === 1 ? '' : 's'} (process group ${pids.join(', ')}): nothing outlives this step\n`);
   return pids;
 }

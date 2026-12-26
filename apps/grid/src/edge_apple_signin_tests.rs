@@ -140,6 +140,13 @@ async fn start(g: &Grid) -> (HashMap<String, String>, HeaderMap) {
     (q, h)
 }
 
+/// The provider's own page posts to the callback, by the grid's routes as a browser's request takes them.
+async fn post(g: &Grid, id: &str, form: &[u8]) -> Resp {
+    let to = ["auth", id, "callback"];
+    let r = g.account_routes(&http::Method::POST, &to, "", &form_headers(), None, form, &super::super::Who::Nobody).await;
+    r.expect("the callback takes a POST").unwrap()
+}
+
 fn token_claims(g: &Grid, q: &HashMap<String, String>, sub: &str) -> Value {
     let now = g.clock.now_ms() / 1000;
     json!({ "iss": APPLE_ISSUER, "aud": "dev.trywisp.grid", "sub": sub, "nonce": q["nonce"], "exp": now + 600, "iat": now,
@@ -161,7 +168,7 @@ async fn apple_posts_back_the_grid_redirects_to_the_callback_and_signs_in_by_sub
 
     // back: Apple's cross-site POST carries no cookie; the grid sends the browser to the GET callback
     let user = r#"{"name":{"firstName":"Ada","lastName":"Lovelace"},"email":"x7k2@privaterelay.appleid.com"}"#;
-    let posted = g.auth_form_post(&form_headers(), "apple", &form(&[("code", "c1"), ("state", &q["state"]), ("user", user)]));
+    let posted = post(&g, "apple", &form(&[("code", "c1"), ("state", &q["state"]), ("user", user)])).await;
     assert_eq!(posted.status().as_u16(), 302);
     let to = location(&posted);
     assert_eq!(to, format!("/auth/apple/callback?code=c1&state={}", q["state"]));
@@ -200,7 +207,7 @@ async fn apple_posts_back_the_grid_redirects_to_the_callback_and_signs_in_by_sub
     // again: the same sub is the same account, and a name in a (replayed) answer never renames it
     let (q2, cookie2) = start(&g).await;
     let other = r#"{"name":{"firstName":"Mallory","lastName":""}}"#;
-    let to2 = location(&g.auth_form_post(&form_headers(), "apple", &form(&[("code", "c2"), ("state", &q2["state"]), ("user", other)])));
+    let to2 = location(&post(&g, "apple", &form(&[("code", "c2"), ("state", &q2["state"]), ("user", other)])).await);
     *apple.claims.lock().unwrap() = token_claims(&g, &q2, "001234.abcd.0042");
     let again = g.auth_callback(&cookie2, "apple", to2.split_once('?').unwrap().1).await;
     let s2 = set_cookie(&again, super::super::COOKIE).unwrap();
@@ -217,22 +224,23 @@ async fn a_post_callback_without_the_flow_cookie_or_for_another_provider_signs_n
     *apple.claims.lock().unwrap() = token_claims(&g, &q, "001234.abcd.0042");
 
     // another browser (no flow cookie) follows the redirect: refused, no session
-    let to = location(&g.auth_form_post(&form_headers(), "apple", &form(&[("code", "c1"), ("state", &q["state"])])));
+    let to = location(&post(&g, "apple", &form(&[("code", "c1"), ("state", &q["state"])])).await);
     let r = g.auth_callback(&HeaderMap::new(), "apple", to.split_once('?').unwrap().1).await;
     assert_eq!(r.status().as_u16(), 400);
     assert!(set_cookie(&r, super::super::COOKIE).is_none());
 
     // GitHub answers with a GET: a POST to its callback is refused outright
-    let gh = g.auth_form_post(&form_headers(), "github", &form(&[("code", "c1"), ("state", &q["state"])]));
+    let gh = post(&g, "github", &form(&[("code", "c1"), ("state", &q["state"])])).await;
     assert_eq!(gh.status().as_u16(), 405);
 
     // the person cancelled at Apple: told so in words, nobody signed in
     let (q3, cookie3) = start(&g).await;
-    let to3 =
-        location(&g.auth_form_post(&form_headers(), "apple", &form(&[("error", "user_cancelled_authorize"), ("state", &q3["state"])])));
+    let to3 = location(&post(&g, "apple", &form(&[("error", "user_cancelled_authorize"), ("state", &q3["state"])])).await);
     let r3 = g.auth_callback(&cookie3, "apple", to3.split_once('?').unwrap().1).await;
     assert!(set_cookie(&r3, super::super::COOKIE).is_none());
-    assert!(text(r3).await.contains("You cancelled signing in with Apple."));
+    let page = text(r3).await;
+    assert!(page.contains("You cancelled signing in with Apple."));
+    assert!(page.contains("/auth/github/start?return=%2Fgallery"), "another way in still goes where this one did: {page}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -247,7 +255,7 @@ async fn an_id_token_for_another_app_or_flow_is_refused() {
             c[k] = v.clone();
         }
         *apple.claims.lock().unwrap() = c;
-        let to = location(&g.auth_form_post(&form_headers(), "apple", &form(&[("code", "c1"), ("state", &q["state"])])));
+        let to = location(&post(&g, "apple", &form(&[("code", "c1"), ("state", &q["state"])])).await);
         let r = g.auth_callback(&cookie, "apple", to.split_once('?').unwrap().1).await;
         assert!(set_cookie(&r, super::super::COOKIE).is_none(), "{bad}");
     }

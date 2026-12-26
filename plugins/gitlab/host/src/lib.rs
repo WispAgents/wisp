@@ -1,4 +1,4 @@
-//! wisp-gitlab: a `ship.forge` for merge requests on gitlab.com and self-hosted GitLab (ADR-0254), over its REST API
+//! wisp-gitlab: a `ship.forge` for merge requests on gitlab.com and self-hosted GitLab (ADR-0257), over its REST API
 //! v4. Off until `gitlab.enabled`: then ship's own dialog, card, panel, Steward, `wisp_pr` and CLI work on them.
 
 mod api;

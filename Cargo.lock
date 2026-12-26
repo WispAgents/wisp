@@ -6141,9 +6141,11 @@ dependencies = [
 name = "wisp-sandbox-aws-core"
 version = "1.0.0-alpha.50"
 dependencies = [
+ "flate2",
  "jiff",
  "quick-xml",
  "serde_json",
+ "sha2",
  "url",
  "wisp-cloudsign",
  "wisp-sandbox-api",

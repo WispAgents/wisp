@@ -1,4 +1,4 @@
-//! ADR-0254: ship asks the forge a repo or a pull request is on, and GitHub's CLI for everything no forge claims. A
+//! ADR-0257: ship asks the forge a repo or a pull request is on, and GitHub's CLI for everything no forge claims. A
 //! fake host stands in for GitLab; the last tests read the point through a kernel, as a user's plugin fills it.
 
 use std::sync::{Arc, Mutex};

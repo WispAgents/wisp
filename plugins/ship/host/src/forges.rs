@@ -1,4 +1,4 @@
-//! Which host a pull request is on (ADR-0254): the `ship.forge@1` contribution that claims its link or its repo's
+//! Which host a pull request is on (ADR-0257): the `ship.forge@1` contribution that claims its link or its repo's
 //! remote, else GitHub's CLI, which is what ship always asked. With no other forge switched on nothing is read to
 //! decide it, so GitHub goes exactly as before.
 
