@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0-alpha.51] - 2026-12-26
+
 ### Added
 
 - **Bring in what you did with other agents.** Before your first task, Home says how many sessions Claude Code, Codex, opencode,
@@ -22,6 +24,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **The phone apps come out with every wisp release.** Each release now also goes to Google Play's testing tracks and to
   TestFlight. They had stayed at 1.0.0-alpha.39's version since 12 December, apart from builds sent by hand.
+- **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
+  runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
+  that has its own rule for worktrees keeps it: there your pick is for that one task.
+
+- **A sandbox gets to your task sooner.** Your computer no longer waits for a new sandbox to list its coding agents before it
+  uses it, and the sandbox starts the task first and looks for them after. A task's agent no longer waits for the
+  sandbox's browser to start either: it opens the first time something uses it.
 
 ### Fixed
 
@@ -36,27 +45,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   version 1's flags, which it refuses (`Invalid value for flag --log-level`). wisp asks its version first now.
 - **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
   just stopped. It's waited for now, and if AWS keeps it you're told.
-
-## [1.0.0-alpha.50] - 2026-12-26
-
-### Changed
-
-- **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
-  runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
-  that has its own rule for worktrees keeps it: there your pick is for that one task.
-
-- **A sandbox gets to your task sooner.** Your computer no longer waits for a new sandbox to list its coding agents before it
-  uses it, and the sandbox starts the task first and looks for them after. A task's agent no longer waits for the
-  sandbox's browser to start either: it opens the first time something uses it.
-
-### Fixed
-
 - **GIFs move.** The app showed the first frame of a GIF as a still picture. It plays now, in answers, in what you send and
   when you open it, and so do animated WebP and PNG.
-- **opencode 2 starts in a new sandbox.** A task sent before wisp had looked at the installed agents ran opencode 2 with
-  version 1's flags, which it refuses (`Invalid value for flag --log-level`). wisp asks its version first now.
-- **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
-  just stopped. It's waited for now, and if AWS keeps it you're told.
 - **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed
   unless you named an image of your own.
 - **AWS sandboxes work with `aws login`.** A profile signed in with `aws login` is found when you add an AWS destination, with
