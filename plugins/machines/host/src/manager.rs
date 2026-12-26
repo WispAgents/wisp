@@ -311,11 +311,7 @@ async fn tunnel(st: &State, id: &str, ch: &dyn Channel, token: &CancellationToke
 }
 
 /// A command on the peer through `POST /api/cmd` (its own idempotency key).
-pub(crate) async fn cmd(ch: &dyn Channel, name: &str, args: Value) -> Option<Value> {
-    cmd_within(ch, name, args, 30_000).await
-}
-
-async fn cmd_within(ch: &dyn Channel, name: &str, args: Value, timeout_ms: u64) -> Option<Value> {
+async fn cmd(ch: &dyn Channel, name: &str, args: Value, timeout_ms: u64) -> Option<Value> {
     let key = format!("machines-{:016x}", rand::random::<u64>());
     let mut req = ChannelRequest::json("POST", "/cmd", &json!({ "cmd": name, "args": args }));
     req.headers.push(("idempotency-key".into(), key));
@@ -330,7 +326,7 @@ async fn cmd_within(ch: &dyn Channel, name: &str, args: Value, timeout_ms: u64) 
 pub(crate) async fn agents(ch: &dyn Channel, fresh: Option<&str>) -> Option<Vec<RemoteAgent>> {
     let args = fresh.map_or_else(|| json!({}), |f| json!({ "fresh": f }));
     // by-name: the peer's own command, over its POST /api/cmd (another wisp's version, not a call in this kernel)
-    cmd_within(ch, "runtime.agents", args, AGENTS_MS).await.map(|v| view::remote_agents(&v))
+    cmd(ch, "runtime.agents", args, AGENTS_MS).await.map(|v| view::remote_agents(&v))
 }
 
 /// Hung up by hand: nothing reconnects it.
