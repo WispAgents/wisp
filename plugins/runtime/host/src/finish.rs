@@ -331,6 +331,26 @@ impl Runtime {
         self.persist(&mut s, vec![t]).await.map(drop)
     }
 
+    /// The conversation the running turn's CLI named, on the task at once: `end_turn` writes it too, but a crash or a
+    /// restart before the turn's end lost it there, and the follow-up began a conversation that knew nothing of the
+    /// task. Not once the turn ended, nor for a task handed to another harness meanwhile.
+    pub(crate) async fn keep_conversation(self: &Arc<Self>, sid: &str, tid: &str, id: &str) {
+        let _guard = self.task_lock(sid).await;
+        let (Ok(s), Ok(t)) = (self.repo.session(sid).await, self.repo.turn(tid).await) else { return };
+        if t.status != TurnStatus::Running || s.agent != t.agent || s.resume_id.as_deref() == Some(id) {
+            return;
+        }
+        // on the shared activity window (ADR-0083): it rides that commit instead of opening one of its own. The agent is
+        // tested in it: a task handed over before the window closes doesn't get the old harness's conversation back
+        let ops = vec![
+            wisp_store::PatchOp::Test { path: "/agent".into(), value: t.agent.into() },
+            wisp_store::PatchOp::Add { path: "/body/resumeId".into(), value: id.into() },
+        ];
+        if let Err(err) = self.coalescer().patch("session", sid, ops) {
+            tracing::warn!(task = %sid, %err, "a running task's conversation was not recorded");
+        }
+    }
+
     /// A turn a crash or restart left running never finished: it shows stopped (v1 `restartReason`).
     pub(crate) async fn end_unfinished(self: &Arc<Self>, mut s: Session, mut t: Turn) -> Result<()> {
         // its setup card goes with the run that asked (ADR-0113): nobody is left to read the answer
