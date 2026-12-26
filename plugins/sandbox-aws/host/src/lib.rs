@@ -20,10 +20,10 @@ use std::sync::{Arc, OnceLock};
 use wisp_kernel::{BoxFuture, Ctx, Manifest, Plugin, Result, Setup, WireError};
 use wisp_proc::Proc;
 use wisp_sandbox_api::provider::{
-    BootstrapOut, CreateSpec, CreatedSandbox, DestConfig, DetectedConfig, FieldSpec, PROVIDER, ProviderCaps, ProviderMeta, ProviderStatus,
-    RemoteSandbox, RemoteState, SandboxProvider, SetupIo,
+    BootstrapOut, CreateSpec, CreatedSandbox, DestConfig, DetectedConfig, FieldSpec, LastWords, PROVIDER, ProviderCaps, ProviderMeta,
+    ProviderStatus, RemoteSandbox, RemoteState, SandboxProvider, SetupIo,
 };
-use wisp_sandbox_aws_core::{CLUSTER, IMAGE, caller_identity, ecs, parse_account};
+use wisp_sandbox_aws_core::{CLUSTER, IMAGE, LOG_GROUP, caller_identity, ecs, logs, parse_account};
 
 use client::{Env, KeyCache};
 use setup::Made;
@@ -201,6 +201,17 @@ impl SandboxProvider for Fargate {
                 Err(f) if f.code() == "ClusterNotFoundException" => Ok(RemoteState::Gone),
                 Err(f) => Err(f.into()),
             }
+        })
+    }
+
+    fn last_words<'a>(&'a self, dest: &'a DestConfig, id: &'a str) -> BoxFuture<'a, LastWords> {
+        Box::pin(async move {
+            let Ok(aws) = self.aws(dest).await else { return LastWords::default() };
+            let task = aws.json(ecs::describe_tasks(&aws.region, CLUSTER, &[id.to_owned()])).await;
+            let why = task.ok().and_then(|v| ecs::parse_tasks(&v).0.into_iter().next()).map(|t| t.stopped_reason).unwrap_or_default();
+            let stream = logs::stream(id.rsplit('/').next().unwrap_or(id));
+            let log = aws.json(logs::last_events(&aws.region, LOG_GROUP, &stream)).await;
+            LastWords { why, log: log.map(|v| logs::tail(&v, 1000)).unwrap_or_default() }
         })
     }
 }

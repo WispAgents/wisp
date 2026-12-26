@@ -32,12 +32,24 @@ fn s(v: &[&str]) -> Vec<String> {
     v.iter().map(|x| (*x).to_owned()).collect()
 }
 
+/// What earlier keeps packed, once there was time to read it.
+async fn drop_read(home: &Path) {
+    let Ok(mut dirs) = tokio::fs::read_dir(home.join(".sandbox").join("outgoing")).await else { return };
+    while let Ok(Some(d)) = dirs.next_entry().await {
+        let old = d.metadata().await.ok().and_then(|m| m.modified().ok()?.elapsed().ok()).is_some_and(|t| t.as_secs() > 600);
+        if old {
+            let _ = wisp_proc::remove_tree(&d.path()).await;
+        }
+    }
+}
+
 /// `sandbox.keep`: the task (`runtime.pack`, its conversation log with it), the commits of its folder no remote has,
 /// and what isn't committed, each a file under `~/.sandbox/outgoing/<key>/`.
 pub async fn keep(ctx: &Ctx, home: &Path, a: &api::KeepArgs) -> Result<api::Kept> {
     let call = ctx.root_call();
     let task = ctx.run::<rt::Get>(&call, rt::IdArgs { id: a.task.as_str().into() }).await?;
     let pack = ctx.run::<rt::Pack>(&call, rt::PackArgs { id: a.task.clone() }).await?;
+    drop_read(home).await;
     let key = format!("keep-{}", wisp_kernel::ids::uuid7());
     let out = outgoing(home, &key)?;
     let io = |e: std::io::Error| WireError::internal(format!("~/.sandbox/outgoing: {e}"));
