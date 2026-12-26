@@ -3,7 +3,7 @@
 // wisp shows while it asks, and the address to change. It's drawn once what Chrome kept is read, so it never changes size
 // under the pointer as it opens.
 
-import { Match, Show, Switch, createResource, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
+import { Match, Show, Switch, createEffect, createResource, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { DEFAULT_WISP, client, hostOf, isHere, wispAddress } from '../api.ts';
 import { ext } from '../chrome.ts';
 import { t } from '../i18n.ts';
@@ -38,6 +38,11 @@ export function Popup(): JSX.Element {
     // a request the worker stopped waiting on (Chrome stops idle workers): wait on it again
     if (p.state === 'asking') void send({ t: 'pair', resume: true });
   };
+  // what the prompt box will need, while you're still choosing how to point
+  createEffect(() => {
+    const url = tab()?.url;
+    if (is('paired') && url && pickable(url)) void send({ t: 'warm', url });
+  });
   const onChange = (): void => void load();
   onMount(() => {
     void load();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { around, composerAt, cropBox, dragBox, menuAt, sizeLabel } from '../src/geometry.ts';
+import { around, composerAt, coversAny, cropBox, dragBox, menuAt, sizeLabel, thumb } from '../src/geometry.ts';
 
 describe('the picker geometry', () => {
   it('crops a CSS box at the screen scale, inside the capture', () => {
@@ -41,5 +41,17 @@ describe('the picker geometry', () => {
     // near the right edge, and wider than the window
     expect(menuAt(1200, 200, 380, 320, 180, 1280, 800).x).toBe(948);
     expect(menuAt(20, 200, 300, 560, 100, 360, 640)).toEqual({ x: 12, y: 306, w: 336, h: 100 });
+  });
+});
+
+describe('the composer and the screenshot', () => {
+  it('stays out of a pick it fits beside, and stands over one that fills the window', () => {
+    expect(coversAny([0, 0, 1200, 42], [[0, 0, 1200, 42]], 1200, 800)).toBe(false);
+    expect(coversAny([0, 0, 1200, 800], [[0, 0, 1200, 800]], 1200, 800)).toBe(true);
+  });
+  it('gives a thumbnail the shape of its pick, and says when it is cut', () => {
+    expect(thumb([0, 0, 1200, 42])).toEqual({ w: 96, cut: true });
+    expect(thumb([0, 0, 80, 40])).toEqual({ w: 64, cut: false });
+    expect(thumb([0, 0, 10, 400])).toEqual({ w: 32, cut: false });
   });
 });
