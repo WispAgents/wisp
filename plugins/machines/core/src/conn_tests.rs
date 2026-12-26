@@ -8,7 +8,7 @@ fn ssh() -> Conn {
 }
 
 fn online(c: &mut Conn) {
-    c.online("me@devbox", Some(Vec::new()), None, Some("2.0.0".into()), Some(42), 2, 1_000);
+    c.online("me@devbox", None, Some("2.0.0".into()), Some(42), 2, 1_000);
 }
 
 #[test]
@@ -125,13 +125,16 @@ fn wake_answers() {
 #[test]
 fn a_peer_that_doesnt_say_its_agents_isnt_said_to_have_none() {
     let mut c = ssh();
-    c.online("me@devbox", None, None, Some("0.58.0".into()), Some(42), 2, 1_000);
+    c.online("me@devbox", None, Some("0.58.0".into()), Some(42), 2, 1_000);
+    assert_eq!(c.status.state, PeerState::Online, "it is used before it says its agents");
+    c.agents(None);
     let s = c.status.steps.iter().find(|s| s.id == AGENTS).unwrap_or_else(|| panic!("an agents step"));
     assert!(!s.detail.contains("No coding agent"), "{}", s.detail);
     assert!(s.detail.contains("update"), "{}", s.detail);
     assert_eq!(c.status.remote.as_ref().and_then(|r| r.agents.clone()), None);
     let mut c = ssh();
-    c.online("me@devbox", Some(Vec::new()), None, Some("2.0.0".into()), Some(42), 2, 1_000);
+    c.online("me@devbox", None, Some("2.0.0".into()), Some(42), 2, 1_000);
+    c.agents(Some(Vec::new()));
     let s = c.status.steps.iter().find(|s| s.id == AGENTS).unwrap_or_else(|| panic!("an agents step"));
     assert!(s.detail.contains("No coding agent"), "an answer with none still says so: {}", s.detail);
 }

@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
   that has its own rule for worktrees keeps it: there your pick is for that one task.
 
+- **A sandbox gets to your task sooner.** Your computer no longer waits for a new sandbox to list its coding agents before it
+  uses it, and the sandbox starts the task first and looks for them after. A task's agent no longer waits for the
+  sandbox's browser to start either: it opens the first time something uses it.
+
 ### Fixed
 
 - **New tasks from the app get the worktree they say.** *Own worktree* was ticked, but the app never asked for one, so tasks

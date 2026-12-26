@@ -100,4 +100,5 @@ RUN arch="$(dpkg --print-architecture | sed 's/amd64/x86_64/')" && f="cua-driver
 ENV WISP_COMPUTER=on WISP_COMPUTER_DRIVER=/usr/local/bin/wisp-computer \
     CUA_DRIVER_RS_TELEMETRY_ENABLED=0 CUA_TELEMETRY_ENABLED=0 CUA_DRIVER_RS_UPDATE_CHECK=false
 COPY apps/grid/deploy/image/sandbox/wisp-desktop apps/grid/deploy/image/sandbox/wisp-browser-mcp apps/grid/deploy/image/sandbox/wisp-computer /usr/local/bin/
+COPY apps/grid/deploy/image/sandbox/on-desktop.mjs /usr/local/lib/wisp/
 COPY apps/grid/deploy/image/sandbox/wisp.html /usr/share/novnc/
