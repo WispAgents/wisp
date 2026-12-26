@@ -57,7 +57,7 @@
   ],
   "migrations": "runtime",
   "contributes": {
-    "events": [{"type": "session.asked", "durable": true}, "session.changed", "session.created", "session.deleted", "turn.activity", {"type": "turn.ended", "durable": true}, {"type": "turn.finished", "durable": true}, {"type": "turn.held", "durable": true}, "turn.limits", "turn.started", {"type": "task.finished", "durable": true}, {"type": "task.failed", "durable": true}, {"type": "task.held", "durable": true}, {"type": "task.asked", "durable": true}, {"type": "task.done", "durable": true}],
+    "events": [{"type": "session.asked", "durable": true}, "session.changed", "session.created", "session.deleted", "session.rewound", "turn.activity", {"type": "turn.ended", "durable": true}, {"type": "turn.finished", "durable": true}, {"type": "turn.held", "durable": true}, "turn.limits", "turn.started", {"type": "task.finished", "durable": true}, {"type": "task.failed", "durable": true}, {"type": "task.held", "durable": true}, {"type": "task.asked", "durable": true}, {"type": "task.done", "durable": true}],
     "commands": [
       {
         "id": "runtime.create",
@@ -296,6 +296,24 @@
         "title": "Fork the task from a turn"
       },
       {
+        "id": "runtime.rewindPreview",
+        "title": "What going back to before a message would do, and what putting the files back would lose",
+        "readOnly": true
+      },
+      {
+        "id": "runtime.rewind",
+        "title": "Edit from here: the conversation back to just before one of your messages, in the same task"
+      },
+      {
+        "id": "runtime.rewindUndo",
+        "title": "Bring back the messages the last Edit from here took out"
+      },
+      {
+        "id": "runtime.removedTurns",
+        "title": "The turns Edit from here took out of a task",
+        "readOnly": true
+      },
+      {
         "id": "runtime.pack",
         "title": "A whole task as one value (its turns, events and the harness's conversation log), to go to another wisp",
         "readOnly": true,
@@ -522,6 +540,7 @@
       { "key": "runtime.picker", "type": "json", "default": {}, "title": "The runner picker's Recent (the last 5 harness + model picks, latest first) and Favourites (starred): { recent: [{ agent, model }], favourites: [{ agent, model }] }" },
       { "key": "runtime.teams", "type": "json", "default": [], "title": "Delegate's saved teams (presets): [{ id, name, members: [{ name, agent, model?, effort?, use?, count?, machine? }] }]; Presets picks one, Save as preset keeps one (v1 config.teams)" },
       { "key": "runtime.limitWait", "type": "bool", "default": false, "title": "Wait for the reset: a task at its usage limit carries on by itself after the reset, in the same conversation" },
+      { "key": "runtime.rewind", "type": "bool", "default": false, "title": "Edit from here: on a message you sent, take the conversation back to just before it and write it again in the same task, the files too if you choose (ADR-0253)" },
       { "key": "runtime.vendorDown", "type": "bool", "default": false, "title": "Vendor down: when one harness fails the same way on 3 or more tasks (model at capacity, server errors, account turned away), offer to move them all to another vendor in one click, and tell your phone" },
       { "key": "runtime.taskMessages", "type": "bool", "default": false, "title": "Messages between tasks: an agent may leave a message for another of your tasks (wisp_message); it waits in that task's queue, marked as from the task that sent it" },
       { "key": "runtime.followUp", "type": "enum", "values": ["interrupt", "queue"], "default": "interrupt", "title": "A follow-up while a task works: interrupt it, or queue after it" },

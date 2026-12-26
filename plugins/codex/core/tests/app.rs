@@ -176,3 +176,20 @@ fn another_threads_events_and_the_servers_requests_never_stall_the_turn() {
     let odd = json!({ "id": "r8", "method": "item/tool/requestUserInput", "params": {} });
     assert_eq!(writes(&step(&mut c, &odd))[0]["error"]["code"], -32601);
 }
+
+/// ADR-0253: a copy of the thread ends with the turn asked, and each turn says which one it is.
+#[test]
+fn a_fork_can_end_at_a_turn_and_a_turn_says_its_id() {
+    let mut c = AppClient::new(AppStart { resume: Some("th-0".into()), fork: true, until: Some("tu-0".into()), ..start() });
+    let w = writes(&step(&mut c, &json!({ "id": 0, "result": {} })));
+    assert_eq!((&w[1]["method"], &w[1]["params"]["lastTurnId"]), (&json!("thread/fork"), &json!("tu-0")));
+    let s = step(&mut c, &json!({ "id": w[1]["id"], "result": { "thread": { "id": "th-1" } } }));
+    let turn = writes(&s)[0]["id"].clone();
+    let s = step(&mut c, &json!({ "id": turn, "result": { "turn": { "id": "tu-1" } } }));
+    let mut p = CodexParser::new(CodexOptions::default());
+    let mut ev = Vec::new();
+    for l in &s.lines {
+        p.line(l, 0, &mut ev);
+    }
+    assert!(ev.contains(&Out::Event(HarnessEvent::Session { id: "th-1".into(), at: Some("tu-1".into()) })), "{ev:?}");
+}

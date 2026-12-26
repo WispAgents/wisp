@@ -65,6 +65,16 @@ pub const MIGRATIONS: &[Migration] = &[
            WHERE parent_id IS NOT NULL AND summary IS NOT NULL
              AND json_type(body, '$.ext."wisp.runtime".sideOf') = 'object';"#,
     ),
+    // ADR-0253: the turns a rewind took out of their task, whole, by the rewind that did (`batch`); their events stay
+    // where they are
+    Migration::sql(
+        7,
+        "CREATE TABLE runtime_removed_turn (
+           id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES runtime_session (id) ON DELETE CASCADE,
+           batch INTEGER NOT NULL, idx INTEGER NOT NULL, started_at INTEGER NOT NULL, body TEXT NOT NULL) STRICT;
+         CREATE INDEX runtime_removed_turn_session ON runtime_removed_turn (session_id, batch, idx);
+         CREATE INDEX runtime_removed_turn_started ON runtime_removed_turn (started_at);",
+    ),
 ];
 
 fn session_of(r: &Row, key: &str) -> String {
@@ -122,6 +132,29 @@ pub const TURN: EntityDef = EntityDef {
     parent: None,
     seq: None,
     topics: child_topics,
+};
+
+fn removed_topics(_: &Row) -> Vec<String> {
+    vec!["plugin:wisp.runtime:removed".into()]
+}
+
+/// A turn a rewind took out of its task (ADR-0253). Off its task's topic, so its pages drop it: `runtime.removedTurns` reads it.
+pub const REMOVED_TURN: EntityDef = EntityDef {
+    kind: "removed_turn",
+    table: "runtime_removed_turn",
+    key: "id",
+    columns: &[
+        ("id", Col::Text),
+        ("session_id", Col::Text),
+        ("batch", Col::Int),
+        ("idx", Col::Int),
+        ("started_at", Col::Int),
+        ("body", Col::Text),
+    ],
+    json_columns: &["body"],
+    parent: None,
+    seq: None,
+    topics: removed_topics,
 };
 
 pub const EVENT: EntityDef = EntityDef {
@@ -245,7 +278,7 @@ pub const HARNESS: EntityDef = EntityDef {
 /// Runs the migrations and registers the kinds and the search index. At start, before any command.
 pub fn install(store: &wisp_store::Store) -> wisp_store::Result<()> {
     store.migrate(OWNER, MIGRATIONS)?;
-    for def in [SESSION, TURN, EVENT, QUEUE_ITEM, PROFILE, FORMULA, SETUP, WATCH, WATCH_PAGE, HARNESS] {
+    for def in [SESSION, TURN, REMOVED_TURN, EVENT, QUEUE_ITEM, PROFILE, FORMULA, SETUP, WATCH, WATCH_PAGE, HARNESS] {
         store.define_entity(def)?;
     }
     store.define_search("session", &["title"])?;

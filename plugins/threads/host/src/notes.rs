@@ -118,6 +118,32 @@ pub async fn update(
     Ok(Ok(Wrote { notes, changed }))
 }
 
+/// The task went back to before a message (ADR-0253): each section the agent rewrote since `since` reads as it did then,
+/// unless you have changed it after. `undone`: the sections that rewind (`at`) put back read as before it again.
+pub async fn go_back(st: &Store, task: &str, since: i64, at: i64, undone: bool, turns: u32) -> wisp_store::Result<()> {
+    let all = revisions(st, task, None).await?;
+    for m in META {
+        let mine: Vec<&Revision> = all.iter().filter(|r| r.section == m.id).collect();
+        let Some(last) = mine.last() else { continue };
+        let then = if undone {
+            if last.at != at || last.by != By::Agent {
+                continue;
+            }
+            mine.iter().rev().nth(1)
+        } else {
+            if last.by == By::You || last.at < since {
+                continue;
+            }
+            mine.iter().rev().find(|r| r.at < since)
+        };
+        let text = then.map(|r| r.text.clone()).unwrap_or_default();
+        if let Err(why) = update(st, task, m.id, &text, By::Agent, if undone { at + 1 } else { at }, turns).await? {
+            tracing::warn!(task, section = m.id, why, "threads: a section didn't go back");
+        }
+    }
+    Ok(())
+}
+
 /// The agent has read the Notes at `rev` (they went in front of its turn).
 pub async fn mark_seen(st: &Store, task: &str, rev: u32) -> wisp_store::Result<()> {
     let t = task.to_owned();

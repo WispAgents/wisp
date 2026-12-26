@@ -72,6 +72,7 @@ pub const PERMISSIONS: &[(&str, &str)] = &[
     ("snapshot", "git:snapshot"),
     ("patch", "git:snapshot"),
     ("restore", "git:restore"),
+    ("restore_loses", "git:snapshot"),
     ("on_change", "git:watch"),
     ("touch", "git:watch"),
 ];
@@ -194,6 +195,11 @@ pub trait Repo: Send + Sync + std::fmt::Debug + 'static {
     /// was then): files made since go, changed ones come back, commits made since leave the branch (the
     /// reflog keeps them). A turn's rollback. Additive (2026-11-10): a repo without it refuses.
     fn restore(&self, call: &Call, to: &str, head: &str) -> Fut<()> {
+        let _ = (call, to, head);
+        Box::pin(async { Err(wisp_kernel::WireError::invalid("this repo can't restore a checkpoint")) })
+    }
+    /// What `restore(to, head)` would lose now (ADR-0253). Additive (2026-12-26): a repo without it refuses.
+    fn restore_loses(&self, call: &Call, to: &str, head: &str) -> Fut<Loses> {
         let _ = (call, to, head);
         Box::pin(async { Err(wisp_kernel::WireError::invalid("this repo can't restore a checkpoint")) })
     }
@@ -320,6 +326,19 @@ pub struct CatchUpRequest {
     pub subject_start: String,
     #[serde(default)]
     pub subject_end: String,
+}
+
+/// What [`Repo::restore`] would lose.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Loses {
+    /// the files that aren't as they were, whoever changed them
+    pub files: Vec<String>,
+    /// the commits made since, which leave the branch
+    pub commits: u32,
+    /// how many of those a remote has: taking them off the branch would leave it behind its own remote
+    pub pushed: u32,
+    /// the branch no longer holds the commit it was on then (rebased, or another branch checked out)
+    pub moved: bool,
 }
 
 /// What [`Repo::catch_up`] found.

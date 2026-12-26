@@ -190,6 +190,10 @@ impl Runtime {
         // another harness taking over: the turn says from what to what, and what it carried (ADR-0125); the Timeline
         // draws it as a divider
         crate::handoff::mark_turn(&mut turn, fresh, (&was, &was_model), (&s.agent, &s.model), item.opts.as_ref());
+        // the first message after a rewind says so, and what left can't come back from here (ADR-0253)
+        if let Some(r) = crate::more::sent_after(&mut s) {
+            crate::finish::keep_in_slot(&mut turn, [("rewound", r)]);
+        }
         let ctx = run_ctx(&s, &turn, &item);
         // its folder first (a worktree archiving removed comes back on its branch), before anything reads it
         if let Err(why) = self.folder_ready(&s, Some(&turn.id)).await {
@@ -263,6 +267,7 @@ impl Runtime {
         // what plugins put right before the user's words (a long thread's Notes, ADR-0079)
         self.turn_notes(&s, &turn, harness.info(), &mut asked.prompt).await;
         crate::more::still_working(&s, &turn, &taken, &mut asked.prompt);
+        let resumed = crate::more::as_resumed(&s);
         // a message from another task (ADR-0184): its agent hears who sent it and how to answer
         if let Some(h) = self.message_header(turn.by.as_deref()).await {
             asked.prompt.insert_str(0, &h);
@@ -271,8 +276,8 @@ impl Runtime {
             asked.prompt.insert_str(0, note);
         }
         // another harness taking over: what it missed goes first, with the user's rules (v1 handoff.js)
-        let asked = Turn { prompt: Box::pin(self.with_handoff(&s, &asked, asked.prompt.clone())).await, ..asked };
-        let mut run = self.harness_run(&s, &asked, &ctx, harness.as_ref());
+        let asked = Turn { prompt: Box::pin(self.with_handoff(&resumed, &asked, asked.prompt.clone())).await, ..asked };
+        let mut run = self.harness_run(&resumed, &asked, &ctx, harness.as_ref());
         // the files the turn names by upload id, on disk where the harness can read them (orch #1)
         run.attachments = self.files_for_run(&run.attachments).await;
         // a side discussion runs in the main task's folder, with where it stands before the user's words (orch #5)
@@ -280,6 +285,7 @@ impl Runtime {
             self.side_discussion_run(&s, &mut run, &hooked.prompt).await;
         }
         with_next(&mut run, &next, harness.info().fork);
+        crate::more::cut_run(&s, &mut run);
         // a resumed conversation's counters are its running total: what its last turn here left comes off
         (run.prior, run.unknown_prior) = self.prior_of(&s, &turn, run.resume_id.as_deref()).await;
         run.mode = wisp_runtime_core::cap::at_cap(run.mode, capped);

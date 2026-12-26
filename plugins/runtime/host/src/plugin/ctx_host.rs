@@ -151,6 +151,7 @@ enum Out<'a> {
     Created(&'a wisp_runtime_api::events::SessionCreated),
     Changed(&'a wisp_runtime_api::events::SessionChanged),
     Deleted(&'a wisp_runtime_api::events::SessionDeleted),
+    Rewound(&'a wisp_runtime_api::events::SessionRewound),
     Started(&'a wisp_runtime_api::events::TurnStarted),
     Activity(&'a wisp_runtime_api::events::TurnActivity),
     Finished(&'a wisp_runtime_api::events::TurnFinished),
@@ -167,6 +168,7 @@ macro_rules! each {
             Out::Created($e) => $body,
             Out::Changed($e) => $body,
             Out::Deleted($e) => $body,
+            Out::Rewound($e) => $body,
             Out::Started($e) => $body,
             Out::Activity($e) => $body,
             Out::Finished($e) => $body,
@@ -214,6 +216,7 @@ fn send(ctx: &Ctx, e: Emitted, put: &mut dyn FnMut(Out<'_>)) {
         Emitted::Created(x) => put(Out::Created(&x)),
         Emitted::Changed(x) => put(Out::Changed(&x)),
         Emitted::Deleted(x) => put(Out::Deleted(&x)),
+        Emitted::Rewound(x) => put(Out::Rewound(&x)),
         Emitted::Started(x) => put(Out::Started(&x)),
         Emitted::Activity(mut x) => {
             if crate::env_view::on(ctx) {

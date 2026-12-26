@@ -501,6 +501,26 @@ impl Plugin for GoalPlugin {
             });
             async {}
         });
+        // the agent no longer knows the goal's rounds after the message gone back to (ADR-0253): it waits for the user
+        let lr = live.clone();
+        s.on::<wisp_runtime_api::events::SessionRewound, _, _>(move |ctx, e| {
+            let (id, undone, c, l) = (e.session_id.0.clone(), e.undone, ctx.clone(), lr.clone());
+            ctx.spawn(async move {
+                let Ok(task) = calls::task_of(&c, &c.root_call(), &id).await else { return };
+                if undone || state_of(&task).is_none_or(|st| st.state != "working") {
+                    return;
+                }
+                let a = wisp_goal_api::TaskArgs {
+                    id: id.clone(),
+                    why: Some("You went back in the conversation.".into()),
+                    ..Default::default()
+                };
+                if let Err(e) = move_goal(&c, &l, &a, "paused").await {
+                    tracing::warn!(task = %id, error = %e.message, "goal: not paused after going back");
+                }
+            });
+            async {}
+        });
         let (dw, lw) = (Arc::clone(&defaults), live);
         s.on::<wisp_later_api::Dropped, _, _>(move |ctx, e| {
             let (d, l, ev, c) = (dw.clone(), lw.clone(), e.clone(), ctx.clone());

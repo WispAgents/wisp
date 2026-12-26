@@ -17,12 +17,15 @@ use wisp_runtime_core::task_usage::{Own, SubUsage, TurnUsage, own_of, plan_key, 
 use crate::error::Result;
 use crate::runtime::Runtime;
 
-/// Each task's turns' parts, by index; filled on a task's first write after a start.
+/// A task's turns by where they stand: the ones a rewind took out (ADR-0253) first, by when they started, then its own.
+type Parts = BTreeMap<(bool, i64), TurnUsage>;
+
+/// Each task's turns' parts; filled on a task's first write after a start.
 #[derive(Debug, Default)]
-pub(crate) struct UsageCache(Mutex<HashMap<String, BTreeMap<u32, TurnUsage>>>);
+pub(crate) struct UsageCache(Mutex<HashMap<String, Parts>>);
 
 impl UsageCache {
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, BTreeMap<u32, TurnUsage>>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Parts>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
     pub(crate) fn forget(&self, id: &str) {
@@ -77,11 +80,16 @@ impl Runtime {
         let id = s.id.as_str();
         let known = self.usage.lock().contains_key(id);
         let all = if known { Vec::new() } else { self.repo.turns(id, None, None).await? };
+        let gone = if known { Vec::new() } else { self.repo.removed_turns(id, None).await? };
         let own = {
             let mut cache = self.usage.lock();
             let parts = cache.entry(id.to_owned()).or_default();
+            for t in &gone {
+                // what it cost counts; how large the conversation was after it says nothing of the one there is now
+                parts.insert((false, t.started_at), TurnUsage { context: None, output: 0, running: false, ..turn_usage(t) });
+            }
             for t in all.iter().chain(turns) {
-                parts.insert(t.idx, turn_usage(t));
+                parts.insert((true, t.idx.into()), turn_usage(t));
             }
             own_of(&parts.values().cloned().collect::<Vec<_>>())
         };

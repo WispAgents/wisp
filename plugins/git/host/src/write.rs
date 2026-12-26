@@ -6,7 +6,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use wisp_git_api::{Applied, ApplyRequest, CommitRequest, FetchRequest, PushRequest, StageRequest, Synced, WorktreeAdd, WorktreeEntry};
+use wisp_git_api::{
+    Applied, ApplyRequest, CommitRequest, FetchRequest, Loses, PushRequest, StageRequest, Synced, WorktreeAdd, WorktreeEntry,
+};
 use wisp_git_core::{SNAPSHOT_ENV, porcelain};
 
 use crate::error::{GitError, Result};
@@ -349,6 +351,22 @@ impl Inner {
         // the folder is what it was: whoever counts it (the task head's Changes figures) counts it again
         self.notify("status");
         Ok(())
+    }
+
+    /// What `restore(to, head)` would lose of the folder and the branch as they are now.
+    pub async fn restore_loses(&self, to: &str, head: &str) -> Result<Loses> {
+        if self.rev_parse(to).await?.is_none() || self.rev_parse(head).await?.is_none() {
+            return Err(GitError::Refused(format!("no checkpoint {to} in this repo")));
+        }
+        let Some(tree) = self.work_tree().await? else {
+            return Err(GitError::Refused("this repo has no commit".into()));
+        };
+        let out = self.git.raw(&self.dir, &["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", to, &tree]).await?;
+        let files = out.split(|b| *b == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).into_owned()).collect();
+        let commits = self.count(&format!("{head}..HEAD")).await?.unwrap_or(0);
+        let mine = self.git.read(&self.dir, &["rev-list", "--count", "HEAD", "--not", head, "--remotes"]).await?;
+        let mine: u32 = mine.trim().parse().unwrap_or(0);
+        Ok(Loses { files, commits, pushed: commits.saturating_sub(mine), moved: !self.is_ancestor(head, "HEAD").await? })
     }
 
     /// A binary patch of the folder against `base`, untracked included; "" when nothing changed.
