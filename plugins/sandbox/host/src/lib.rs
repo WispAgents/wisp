@@ -52,6 +52,8 @@ pub struct SandboxPlugin {
 const OWNERS_MS: u64 = 60_000;
 /// How long one sandbox is asked about its task, at most (kept: asked again the next minute).
 const CHECK_MS: u64 = 10_000;
+/// How often a task's sandbox is looked at for its copy here (ADR-0257).
+pub(crate) const COPY_LOOK_MS: u64 = 15_000;
 
 /// `$HOME` (else the temp folder), spelled as every path in wisp is (ADR-0071: an 8.3 short name spelled out), so a
 /// project under `~/code` compares with the task folders runtime stores. Startup only (blocking).
@@ -251,6 +253,17 @@ fn watch(s: &mut Setup) {
         let every = std::env::var("WISP_SANDBOX_TICK_MS").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(OWNERS_MS).max(200);
         let scope = ctx.scope().clone();
         let c = ctx.clone();
+        let (c2, clock2, scope2) = (ctx.clone(), clock.clone(), scope.clone());
+        ctx.spawn(async move {
+            let mut copies = kept::Copies::default();
+            loop {
+                tokio::select! {
+                    () = scope2.cancelled() => return,
+                    () = clock2.sleep(every.min(COPY_LOOK_MS)) => {}
+                }
+                kept::look(&c2, &mut copies).await;
+            }
+        });
         ctx.spawn(async move {
             let mut since_sweep = core::SWEEP_MS;
             loop {

@@ -68,6 +68,11 @@ pub struct Pocket {
     pub behind: bool,
     /// what the phone holds the app with
     pub held: String,
+    /// a newer build of this app, and when the phone was asked (`newer.rs`)
+    pub newer: Option<crate::newer::Newer>,
+    pub looked: Option<crate::sys::Instant>,
+    /// the last build you put off
+    pub put_off: i64,
 }
 
 fn file(name: &str) -> Option<std::path::PathBuf> {
@@ -83,6 +88,7 @@ impl Pocket {
         let mut me = Self { list: read("computers"), accounts: read("accounts"), ..Self::default() };
         me.again();
         me.on = crate::sys::kept("on", file("on.txt")).unwrap_or_default();
+        me.put_off = crate::sys::kept("put-off", file("put-off.txt")).and_then(|b| b.parse().ok()).unwrap_or(0);
         me
     }
 
@@ -119,6 +125,7 @@ impl Pocket {
         crate::sys::keep("computers", file("computers.json"), &Value::from(self.list.clone()).to_string());
         crate::sys::keep("accounts", file("accounts.json"), &Value::from(self.accounts.clone()).to_string());
         crate::sys::keep("on", file("on.txt"), &self.on);
+        crate::sys::keep("put-off", file("put-off.txt"), &self.put_off.to_string());
     }
 
     /// The computer shown last, else the first there is.

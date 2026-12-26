@@ -53,7 +53,7 @@ impl Made {
 }
 
 /// One step: said as it starts, then done (with what it found) or failed (with why).
-async fn step<T>(io: &dyn SetupIo, id: &str, label: &str, f: impl Future<Output = Result<(T, String)>>) -> Result<T> {
+pub(crate) async fn step<T>(io: &dyn SetupIo, id: &str, label: &str, f: impl Future<Output = Result<(T, String)>>) -> Result<T> {
     io.step(id, label, StepState::Run, None);
     match f.await {
         Ok((v, detail)) => {
@@ -68,7 +68,7 @@ async fn step<T>(io: &dyn SetupIo, id: &str, label: &str, f: impl Future<Output 
 }
 
 /// `r`, or Ok when AWS said one of `fine` (it's there already).
-fn unless<T: Default>(r: Out<T>, fine: &[&str]) -> Out<T> {
+pub(crate) fn unless<T: Default>(r: Out<T>, fine: &[&str]) -> Out<T> {
     match r {
         Err(f) if fine.contains(&f.code()) => Ok(T::default()),
         r => r,
@@ -180,7 +180,7 @@ pub(crate) async fn bootstrap(aws: &Aws, dest: &DestConfig, io: &dyn SetupIo) ->
 }
 
 /// Best effort: said in the log, never the user's error (the next teardown tries again).
-fn tried<T>(what: &str, r: Out<T>) {
+pub(crate) fn tried<T>(what: &str, r: Out<T>) {
     if let Err(f) = r {
         tracing::warn!("sandbox-aws teardown: {what}: {}", WireError::from(f).message);
     }
@@ -214,7 +214,10 @@ pub(crate) async fn teardown(aws: &Aws, dest: &DestConfig, others_left: bool) ->
         }
     }
     tried("delete the cluster", unless(aws.send(ecs::delete_cluster(&r, CLUSTER)).await.map(|_| ()), &["ClusterNotFoundException"]));
-    tried("delete the log group", unless(aws.send(logs::delete_group(&r)).await.map(|_| ()), &["ResourceNotFoundException"]));
+    tried(
+        "delete the log group",
+        unless(aws.send(logs::delete_group(&r, wisp_sandbox_aws_core::LOG_GROUP)).await.map(|_| ()), &["ResourceNotFoundException"]),
+    );
     tried("detach the role's policy", unless(aws.send(iam::detach_policy()).await.map(|_| ()), &["NoSuchEntity"]));
     tried("delete the role", unless(aws.send(iam::delete_role()).await.map(|_| ()), &["NoSuchEntity"]));
     // last: it may wait, and the user hears of one that stays
