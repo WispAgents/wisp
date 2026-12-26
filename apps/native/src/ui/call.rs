@@ -332,7 +332,7 @@ pub fn view(app: &App, c: &Call, l: &Look) -> El {
         return page.child(body).child(foot);
     }
     // it goes on past the lower edge, so only its upper corners are round
-    let round = 18.0;
+    let round = 16.0;
     let sheet = col().w_full().flex_basis(0.0).grow(1.5).min_h(0.0).mb(-round).pb(round).radius(round).fill(l.t.up);
     let on = col().w_full().grow(1.0).min_h(0.0).px(20.0).pt(16.0).scroll(rune::ScrollSpec::default()).child(things(app, c, l));
     page.child(body).child(sheet.child(on).child(foot))
@@ -415,7 +415,7 @@ fn stage(app: &App, c: &Call, how: Stand, shown: El, l: &Look) -> El {
                 .max_h_full()
                 .px(20.0)
                 .py(16.0)
-                .radius(theme::round(14.0))
+                .radius(theme::round(12.0))
                 .fill(l.t.up)
                 .scroll(rune::ScrollSpec::default())
                 .child(things(app, c, &Look { col: col_w.min(l.col), ..*l }));
