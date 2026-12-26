@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Cursor, Grok and Antigravity left on the computer. It opens a list by project, the last 30 days ticked, with a search and an
   agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
   list, older ones in Settled. Find it again in Settings, *Past sessions*.
+- **AWS sandboxes that start in seconds.** Pick *AWS (Lambda MicroVMs)* when you add a place for sandboxes. AWS prepares the
+  sandbox image once, in a few minutes, then each sandbox starts from it. *AWS (ECS Fargate)* stays for sandboxes that
+  run longer than 8 hours.
 
 ### Changed
 
@@ -26,6 +29,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Continue with Apple signs you in.** wisp Cloud refused Apple's answer and showed *Nothing here* with a Home button, while the
   iPhone app kept waiting. It also goes back to the app by itself once you allow the phone, about two seconds after, on iPhone
   and Android and with every way of signing in. If a sign-in fails or you cancel it, picking another way still connects the phone.
+- **opencode 2 starts in a new sandbox.** A task sent before wisp had looked at the installed agents ran opencode 2 with
+  version 1's flags, which it refuses (`Invalid value for flag --log-level`). wisp asks its version first now.
+- **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
+  just stopped. It's waited for now, and if AWS keeps it you're told.
 
 ## [1.0.0-alpha.50] - 2026-12-26
 

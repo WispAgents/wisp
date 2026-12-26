@@ -15,13 +15,16 @@ use wisp_machines_api::{
     AddArgs, AutoStart, Body, Channel, ChannelEnd, ChannelRequest, ChannelResponse, Cleaned, ConnectIo, EndReason, FailKind, Failing, Hint,
     PeerRow, Probe, StepStatus, Transport, TransportFailure,
 };
-use wisp_sandbox_api::provider::{RemoteState, SANDBOX_HTTP};
+use wisp_sandbox_api::provider::{Access, RemoteState, SANDBOX_HTTP};
 use wisp_sandbox_core::dest as cd;
 
 const WAKE: &str = "wake";
 /// How long a connect waits for the box's wisp to answer.
 const UP: Duration = Duration::from_secs(90);
 const GAP: Duration = Duration::from_millis(500);
+/// How often a new box is asked whether it's up, and how many of those may be waiting at once.
+const LOOK: Duration = Duration::from_millis(200);
+const LOOKS: usize = 8;
 
 /// This computer's own wisp's port (refused as a sandbox's endpoint); 0 when it can't be told.
 pub fn host_port(ctx: &Ctx) -> u16 {
@@ -36,6 +39,48 @@ pub fn host_port(ctx: &Ctx) -> u16 {
 pub struct Target {
     pub origin: String,
     pub client: reqwest::Client,
+    pub door: Door,
+}
+
+/// What a request carries for the cloud's proxy in front of a sandbox ([`Access`]): asked from its provider, kept until
+/// it says to ask again. A sandbox with nothing in front has none.
+#[derive(Clone, Default)]
+pub struct Door(Option<Arc<Inner>>);
+
+struct Inner {
+    ctx: Ctx,
+    dest: String,
+    remote: String,
+    kept: tokio::sync::Mutex<Option<Access>>,
+}
+
+impl std::fmt::Debug for Door {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Door").field("dest", &self.0.as_ref().map(|i| &i.dest)).finish_non_exhaustive()
+    }
+}
+
+impl Door {
+    pub fn new(ctx: &Ctx, dest: &str, remote: &str) -> Self {
+        Self(Some(Arc::new(Inner {
+            ctx: ctx.clone(),
+            dest: dest.to_owned(),
+            remote: remote.to_owned(),
+            kept: tokio::sync::Mutex::default(),
+        })))
+    }
+
+    async fn headers(&self) -> Result<Vec<(String, String)>> {
+        let Some(i) = &self.0 else { return Ok(Vec::new()) };
+        let mut kept = i.kept.lock().await;
+        let now = crate::make::now(&i.ctx);
+        if let Some(a) = kept.as_ref().filter(|a| a.until_ms.is_none_or(|u| u > now)) {
+            return Ok(a.headers.clone());
+        }
+        let r = crate::dest::resolve(&i.ctx, &i.dest).await?;
+        let a = r.provider.access(&r.cfg, &i.remote).await?;
+        Ok(kept.insert(a).headers.clone())
+    }
 }
 
 /// The guard every endpoint passes (ADR-0192 §3.3). `local`: the destination's provider is on this computer;
@@ -87,7 +132,7 @@ pub async fn target(endpoint: &str, local: bool, private: bool, host_port: u16, 
         b = b.tls_backend_preconfigured(crate::pin::config(p)?);
     }
     let client = b.build().map_err(|e| e.to_string())?;
-    Ok(Target { origin, client })
+    Ok(Target { origin, client, door: Door::default() })
 }
 
 /// One request to a sandbox's own wisp (its health, its claim): `(status, JSON body)`.
@@ -101,6 +146,9 @@ pub async fn call(
 ) -> Result<(u16, Value)> {
     let m = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| WireError::invalid(e.to_string()))?;
     let mut b = t.client.request(m, format!("{}{path}", t.origin)).timeout(timeout);
+    for (k, v) in t.door.headers().await? {
+        b = b.header(k, v);
+    }
     if let Some(tok) = bearer {
         b = b.bearer_auth(tok);
     }
@@ -113,21 +161,27 @@ pub async fn call(
     Ok((status, serde_json::from_slice(&bytes).unwrap_or(Value::Null)))
 }
 
-/// Waits for a new box's wisp to answer its unauthenticated health (`{"ok":true}`), up to `within`.
+/// Waits for a new box's wisp to answer its unauthenticated health (`{"ok":true}`), up to `within`. A cloud's proxy can
+/// hold a request for a second before saying nobody's there, so the next one is asked without waiting for it.
 pub async fn wait_health(t: &Target, within: Duration) -> Result<()> {
     let until = tokio::time::Instant::now() + within;
+    let mut tick = tokio::time::interval(LOOK);
+    let mut asked = futures::stream::FuturesUnordered::new();
+    let mut last = "no answer".to_owned();
     loop {
-        let last = match call(t, "GET", "/api/health", None, None, Duration::from_secs(5)).await {
-            Ok((200, v)) if v.get("ok").and_then(Value::as_bool) == Some(true) || v.get("name").and_then(Value::as_str) == Some("wisp") => {
-                return Ok(());
+        tokio::select! {
+            _ = tick.tick(), if asked.len() < LOOKS => asked.push(call(t, "GET", "/api/health", None, None, Duration::from_secs(5))),
+            Some(r) = asked.next() => last = match r {
+                Ok((200, v)) if v.get("ok").and_then(Value::as_bool) == Some(true) || v.get("name").and_then(Value::as_str) == Some("wisp") => {
+                    return Ok(());
+                }
+                Ok((s, _)) => format!("HTTP {s}"),
+                Err(e) => e.message,
+            },
+            () = tokio::time::sleep_until(until) => {
+                return Err(WireError::unavailable(format!("The sandbox's wisp didn't answer in {} s ({last}).", within.as_secs())));
             }
-            Ok((s, _)) => format!("HTTP {s}"),
-            Err(e) => e.message,
-        };
-        if tokio::time::Instant::now() >= until {
-            return Err(WireError::unavailable(format!("The sandbox's wisp didn't answer in {} s ({last}).", within.as_secs())));
         }
-        tokio::time::sleep(GAP).await;
     }
 }
 
@@ -149,6 +203,7 @@ pub struct SandboxChannel {
     origin: String,
     bearer: String,
     client: reqwest::Client,
+    door: Door,
     scope: CancellationToken,
     end: Arc<Mutex<Option<ChannelEnd>>>,
 }
@@ -166,6 +221,7 @@ impl SandboxChannel {
             origin: t.origin,
             bearer,
             client: t.client,
+            door: t.door,
             scope,
             end: Arc::new(Mutex::new(None)),
         })
@@ -195,12 +251,15 @@ fn body_of(b: Body) -> Option<reqwest::Body> {
 impl Channel for SandboxChannel {
     fn request(&self, req: ChannelRequest) -> BoxFuture<'static, Result<ChannelResponse>> {
         let url = format!("{}{}", self.base, req.path);
-        let (client, scope, bearer, origin, end) =
-            (self.client.clone(), self.scope.clone(), self.bearer.clone(), self.origin.clone(), self.end.clone());
+        let (client, door, scope, bearer, origin, end) =
+            (self.client.clone(), self.door.clone(), self.scope.clone(), self.bearer.clone(), self.origin.clone(), self.end.clone());
         Box::pin(async move {
             let method =
                 reqwest::Method::from_bytes(req.method.to_ascii_uppercase().as_bytes()).map_err(|e| WireError::invalid(e.to_string()))?;
             let mut b = client.request(method, &url).bearer_auth(&bearer);
+            for (k, v) in door.headers().await? {
+                b = b.header(k, v);
+            }
             for (k, v) in &req.headers {
                 // the bearer is the channel's own: a caller's Authorization never replaces it
                 if !k.eq_ignore_ascii_case("authorization") {
@@ -328,16 +387,20 @@ impl Transport for SandboxHttp {
         })
     }
     fn connect(&self, peer: PeerRow, io: Arc<dyn ConnectIo>, cancel: CancellationToken) -> BoxFuture<'static, Failing<Arc<dyn Channel>>> {
-        let port = self.ctx.get().map_or(0, host_port);
+        let ctx = self.ctx.get().cloned();
+        let port = ctx.as_ref().map_or(0, host_port);
         Box::pin(async move {
             let url = data_str(&peer, "url").ok_or_else(|| gone("This sandbox has no address: delete it and make another."))?.to_owned();
             let bearer = io
                 .secret()
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| gone("This computer lost the sandbox's key: delete it and make another."))?;
-            let t = target(&url, data_bool(&peer, "local"), data_bool(&peer, "private"), port, data_str(&peer, "tlsPin"))
+            let mut t = target(&url, data_bool(&peer, "local"), data_bool(&peer, "private"), port, data_str(&peer, "tlsPin"))
                 .await
                 .map_err(|e| TransportFailure::new(e).final_())?;
+            if let (Some(ctx), Some(dest), Some(remote)) = (&ctx, data_str(&peer, "destination"), data_str(&peer, "remote")) {
+                t.door = Door::new(ctx, dest, remote);
+            }
             let until = tokio::time::Instant::now() + UP;
             loop {
                 if cancel.is_cancelled() {
@@ -388,6 +451,26 @@ impl Transport for SandboxHttp {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+
+    /// A proxy that holds each request a second before refusing it doesn't make a box that came up wait its turn.
+    #[tokio::test]
+    async fn a_box_that_is_up_is_seen_while_an_earlier_look_still_waits() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            // the first one is never answered
+            let _held = l.accept().await.unwrap();
+            loop {
+                let (mut s, _) = l.accept().await.unwrap();
+                let _ = s.read(&mut [0; 1024]).await;
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{\"ok\":true}").await;
+            }
+        });
+        let t = super::target(&format!("http://127.0.0.1:{port}"), true, false, 4477, None).await.unwrap();
+        // the held one alone would take its whole 5 s
+        super::wait_health(&t, std::time::Duration::from_secs(4)).await.unwrap();
+    }
 
     #[tokio::test]
     async fn an_endpoints_path_stays_in_front_of_every_call() {
