@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// What `wisp serve` sends a browser (ADR-0229, ADR-0253), written to apps/native/web/dist: the app, built for the web with the
+// What `wisp serve` sends a browser (ADR-0229, ADR-0254), written to apps/native/web/dist: the app, built for the web with the
 // pinned Rune's own script, as `assets/native-<hash>/` with its page `app.html`; its service worker, icons and manifest;
 // and `index.html`, for a browser that can't run the app.
 //

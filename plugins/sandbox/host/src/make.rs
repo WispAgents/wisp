@@ -21,6 +21,8 @@ use crate::{calls, dest};
 /// How long a new sandbox has to come up (a cold start is ~25 s on a real grid).
 const UP_MS: u64 = 90_000;
 const POLL_MS: u64 = 1_500;
+/// Between two looks at one that is on its way: the launch goes on the moment it is up.
+const SOON_MS: u64 = 100;
 
 pub(crate) fn now(ctx: &Ctx) -> i64 {
     ctx.clock().map_or(0, |c| c.now_ms())
@@ -163,10 +165,8 @@ pub(crate) async fn wait_up(ctx: &Ctx, call: &Call, machine: &str) -> Result<Str
         }
         // a new box sleeps until it's used: one real request wakes it (a passive watch never does). Once it answers,
         // its link connects now: machines' watch of an asleep box only looks every 20 s
-        if state == PeerState::Asleep
-            && calls::wake(ctx, call, machine).await
-            && calls::machine(ctx, call, machine).await.is_ok_and(|m| m.state == PeerState::Asleep)
-        {
+        let woken = state == PeerState::Asleep && calls::wake(ctx, call, machine).await;
+        if woken && calls::machine(ctx, call, machine).await.is_ok_and(|m| m.state == PeerState::Asleep) {
             calls::connect(ctx, call, machine).await;
         }
         if clock.now_ms() > until {
@@ -174,7 +174,8 @@ pub(crate) async fn wait_up(ctx: &Ctx, call: &Call, machine: &str) -> Result<Str
             let state = serde_json::to_value(state).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
             return Err(WireError::unavailable(format!("The sandbox didn't come up ({state}): {why}")));
         }
-        clock.sleep(POLL_MS).await;
+        let soon = woken || matches!(state, PeerState::Connecting | PeerState::Reconnecting);
+        clock.sleep(if soon { SOON_MS } else { POLL_MS }).await;
     }
 }
 

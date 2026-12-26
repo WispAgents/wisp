@@ -18,7 +18,7 @@ hosts **plugins**: every feature's backend is a plugin crate. A **store** (SQLit
 **change feed**. The **sync** layer turns that feed into topics, which every client and every peer
 subscribes to by cursor. The app is one Rust program drawn on the graphics card (`apps/native`, on Rune): the same on
 the desktop (ADR-0226), on both phones and in a browser that has WebGPU (ADR-0229). A browser without it gets a
-short page that says what it needs (`apps/native/web/index.html`, ADR-0253). There is no other UI.
+short page that says what it needs (`apps/native/web/index.html`, ADR-0254). There is no other UI.
 
 ```
  apps/native (Rune)      ── the desktop app, the iPhone and Android apps, and the browser's page (WebAssembly)
