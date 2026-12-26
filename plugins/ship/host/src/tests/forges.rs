@@ -1,4 +1,4 @@
-//! ADR-0252: ship asks the forge a repo or a pull request is on, and GitHub's CLI for everything no forge claims. A
+//! ADR-0254: ship asks the forge a repo or a pull request is on, and GitHub's CLI for everything no forge claims. A
 //! fake host stands in for GitLab; the last tests read the point through a kernel, as a user's plugin fills it.
 
 use std::sync::{Arc, Mutex};
@@ -187,6 +187,22 @@ async fn github_keeps_its_path_while_another_host_is_on() {
     );
     h.ship.merge_all(&h.call, "t", false).await.unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(host.asked(), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_repo_on_a_host_that_is_off_says_where_to_switch_it_on() {
+    for (remote, hint) in
+        [("git@gitlab.acme.com:team/app.git", true), ("git@github.com:acme/repo.git", false), ("git@work:acme/repo.git", false)]
+    {
+        let h = h();
+        let wts = h.track("t", &[("repo", None)]);
+        h.git.lock().origin_url = Some(remote.into());
+        h.gh.lock().create_fails = Some("please run: gh auth login".into());
+        h.dirty(&wts[0], 1);
+        let e = h.ship.ship_all(&h.call, "t", "feat: x", "", false).await.unwrap_err().to_string();
+        assert!(e.starts_with("please run: gh auth login"), "{e}");
+        assert_eq!(e.contains("This repo is on gitlab.acme.com"), hint, "{e}");
+    }
 }
 
 #[tokio::test]

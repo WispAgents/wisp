@@ -1,4 +1,4 @@
-# ADR-0252: Pull requests on any host
+# ADR-0254: Pull requests on any host
 
 - Status: accepted
 - Date: 2026-12-26
@@ -39,7 +39,9 @@ panel, the Steward, `wisp_pr` and the CLI read that, not gh's JSON. Only where i
    - It is read when a request is made (vault references too, ADR-0190), sent as `Authorization: Bearer`, which the HTTP client
      drops when a redirect leaves the host, and is in no error, log, row or command line. Plain http only where the setting says `http://`.
    - `GITLAB_TOKEN` in wisp's own environment is taken out for glab unless it is meant for that host: glab would send it to any.
-5. **Off by default** (D-0023), a switch per host: `gitlab.enabled`. Off, it claims no remote and no link.
+5. **Off by default** (D-0023), a switch per host: `gitlab.enabled`. Off, it claims no remote and no link. When `gh` then can't
+   open a pull request for a repo that isn't on github.com, its error is followed by which host the repo is on and that hosts
+   are switched on in Settings: gh alone only says to sign in to GitHub.
 6. **Merging keeps ship's promise**: squash, exactly the head that was reviewed, a draft readied first, the branch left for
    ship to tidy. `ForgeError::Blocked` is only for a host that lets an admin past its rules; the others say what's in the way.
 
@@ -87,6 +89,7 @@ a pull request say its host. No screen changed.
 | another host is on: GitHub's repos still go through `gh` alone | `github_keeps_its_path_while_another_host_is_on`, and ship's whole suite with none on |
 | create, read, diff, log and merge reach the host; `gh` is never run | `a_repo_on_another_host_ships_and_merges_there_and_gh_is_never_asked` |
 | an ssh alias; credentials in a remote; a path on disk | `an_ssh_alias_is_the_host_it_stands_for`, `a_remote_is_read_however_git_spells_it_and_never_keeps_its_credentials` |
+| the host is off: gh's own error isn't left alone to mislead | `a_repo_on_a_host_that_is_off_says_where_to_switch_it_on` |
 | a user's plugin as a host | `a_users_plugin_adds_a_host_with_its_manifest_and_one_command` |
 | a red job goes to the agent, unless the base fails too | `a_red_job_goes_back_to_the_agent_with_its_log_unless_the_base_fails_too` |
 | a link to a lookalike host, `user@host` in a link, `..` in a path | `a_link_is_read_whatever_its_tail_and_only_on_a_known_gitlab` |

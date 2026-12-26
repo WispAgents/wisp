@@ -13,10 +13,9 @@ pub fn pr_links(text: &str) -> Vec<String> {
     links(text, parse)
 }
 
-/// The https links in `text`, tail and all, without the punctuation or bracket after them.
+/// The web links in `text`, tail and all, without the punctuation or bracket after them.
 pub fn urls(text: &str) -> impl Iterator<Item = &str> {
-    text.match_indices("https://").map(|(at, _)| {
-        let u = &text[at..];
+    text.match_indices("http").map(|(at, _)| &text[at..]).filter(|u| u.starts_with("https://") || u.starts_with("http://")).map(|u| {
         let end = u.find(|c: char| c.is_whitespace() || "<>()[]\"'`*|".contains(c)).unwrap_or(u.len());
         u[..end].trim_end_matches(['.', ',', ';', ':', '!', '?'])
     })
@@ -102,6 +101,12 @@ pub(crate) fn name(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_web_link_ends_where_the_sentence_goes_on() {
+        let t = "see (https://git.acme.com/a/b/pulls/1), http://git.lan:8080/a/b/pulls/2. Not httpd://x";
+        assert_eq!(urls(t).collect::<Vec<_>>(), ["https://git.acme.com/a/b/pulls/1", "http://git.lan:8080/a/b/pulls/2"]);
+    }
 
     #[test]
     fn a_pasted_pr_link_is_found_once_in_canonical_form() {

@@ -5,14 +5,14 @@ use std::sync::Arc;
 
 use wisp_git_api::{CatchUpRequest, CaughtUp, CommitRequest, FetchRequest, MergeTree, PushRequest, Repo, WorktreeAdd};
 use wisp_kernel::{Call, CancellationToken, Clock};
-use wisp_ship_api::{Changed, NewPr, PrSummary, RepoStatus, Synced, Worktree};
+use wisp_ship_api::{Changed, NewPr, PrSummary, Remote, RepoStatus, Synced, Worktree};
 use wisp_ship_core::Refusal;
 use wisp_ship_core::decide::{
     HISTORY_DIR, Tidied, changed, cleans_up, commit_message, diverged, merged_head, push_refspec, push_target, repo_status, reuse_pr,
     still_open, tidy_note, unpushed_from,
 };
 
-use crate::error::Result;
+use crate::error::{Result, ShipError};
 use crate::forges::{Asked, Forges};
 use crate::gh::Gh;
 
@@ -45,6 +45,11 @@ pub type OnStep<'a> = &'a (dyn Fn(&str) + Send + Sync);
 
 pub async fn exists(path: &str) -> bool {
     !path.is_empty() && tokio::fs::try_exists(path).await.unwrap_or(false)
+}
+
+/// A host other than github.com; an ssh alias says nothing.
+fn elsewhere(host: &str) -> bool {
+    host.contains('.') && host != "github.com" && host != "ssh.github.com"
 }
 
 impl Shipper {
@@ -176,7 +181,17 @@ impl Shipper {
             body: req.body.to_owned(),
             draft: req.draft,
         };
-        asked.create(&new, now).await
+        match asked.create(&new, now).await {
+            // gh only says to sign in to GitHub: on another host that is the wrong thing to do
+            Err(ShipError::Gh(why)) if asked.gh => {
+                let origin = repo.remote_url(call, wt.remote.as_deref().unwrap_or("origin")).await.ok().flatten();
+                Err(ShipError::Gh(match origin.as_deref().and_then(Remote::parse).filter(|r| elsewhere(&r.host)) {
+                    Some(r) => format!("{why} This repo is on {}: if that isn't GitHub, switch its host on in Settings.", r.host),
+                    None => why,
+                }))
+            }
+            made => made,
+        }
     }
 
     /// Commits on the task's branch the merged PR doesn't have, counted from the branch itself (`refs/heads/<branch>`):

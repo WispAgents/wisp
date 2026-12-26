@@ -25,7 +25,7 @@ export interface PrSummary {
   /** just pushed and GitHub lists no checks yet: they're coming, not passed (ship-api `waitingChecks`) */
   readonly waitingChecks?: boolean;
   readonly checkedAt?: number;
-  /** the host it's on when that isn't GitHub: `GitLab` (ADR-0252) */
+  /** the host it's on when that isn't GitHub: `GitLab` (ADR-0254) */
   readonly forge?: string;
 }
 

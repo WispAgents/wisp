@@ -11,7 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   approvals, threads and conflicts; *Fix what fails* sends a failing job's log back to the agent, and Merge squashes what you
   reviewed. A merge request's link in a message, `wisp_pr` and `wisp ship` work too. Off by default: switch it on in
   Settings → Pull requests, and sign in with `glab auth login` or an access token saved as `GITLAB_TOKEN` in Secrets. A plugin
-  of yours can add another host the same way (ADR-0252).
+  of yours can add another host the same way (ADR-0254).
 
 ### Changed
 
