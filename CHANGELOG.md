@@ -12,6 +12,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
   list, older ones in Settled. Find it again in Settings, *Past sessions*.
 
+### Changed
+
+- **The phone apps come out with every wisp release.** Each release now also goes to Google Play's testing tracks and to
+  TestFlight. They had stayed at 1.0.0-alpha.39's version since 12 December, apart from builds sent by hand.
+
 ### Fixed
 
 - **Continue with Apple signs you in.** wisp Cloud refused Apple's answer and showed *Nothing here* with a Home button, while the
