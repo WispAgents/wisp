@@ -1,6 +1,7 @@
 //! IAM (Query API, global): the execution role ECS pulls the image and writes the logs with. It's the task's
 //! *execution* role only: no task role is ever made or named, so nothing in the box can act as the user's AWS account.
 
+use crate::microvm::BUILD_ROLE;
 use crate::{Call, EXEC_ROLE, xml};
 
 const VERSION: &str = "2010-05-08";
@@ -48,6 +49,62 @@ pub fn detach_policy() -> Call {
 
 pub fn delete_role() -> Call {
     call("DeleteRole", &[role()])
+}
+
+fn build_role() -> (String, String) {
+    ("RoleName".into(), BUILD_ROLE.into())
+}
+
+pub fn get_build_role() -> Call {
+    call("GetRole", &[build_role()])
+}
+
+/// The role Lambda builds a `MicroVM`'s image with: only this account's Lambda may take it on.
+pub fn create_build_role(account: &str) -> Call {
+    let trust = serde_json::json!({
+        "Version": "2012-10-17",
+        "Statement": [{
+            "Effect": "Allow", "Principal": { "Service": "lambda.amazonaws.com" }, "Action": ["sts:AssumeRole", "sts:TagSession"],
+            "Condition": { "StringEquals": { "aws:SourceAccount": account } },
+        }],
+    });
+    call(
+        "CreateRole",
+        &[
+            build_role(),
+            ("AssumeRolePolicyDocument".into(), trust.to_string()),
+            ("Description".into(), "wisp sandboxes: lets Lambda build the MicroVM image and write its build log".into()),
+            ("Tags.member.1.Key".into(), "wisp-managed".into()),
+            ("Tags.member.1.Value".into(), "true".into()),
+        ],
+    )
+}
+
+/// It reads wisp's own buckets and writes its builds' logs, nothing else.
+pub fn put_build_policy(account: &str) -> Call {
+    let policy = serde_json::json!({
+        "Version": "2012-10-17",
+        "Statement": [
+            { "Effect": "Allow", "Action": "s3:GetObject", "Resource": format!("arn:aws:s3:::wisp-sandbox-{account}-*/*") },
+            {
+                "Effect": "Allow", "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+                "Resource": format!("arn:aws:logs:*:{account}:log-group:/aws/lambda-microvms/wisp-sandbox-*"),
+            },
+        ],
+    });
+    call("PutRolePolicy", &[build_role(), build_policy(), ("PolicyDocument".into(), policy.to_string())])
+}
+
+fn build_policy() -> (String, String) {
+    ("PolicyName".into(), "build".into())
+}
+
+pub fn delete_build_policy() -> Call {
+    call("DeleteRolePolicy", &[build_role(), build_policy()])
+}
+
+pub fn delete_build_role() -> Call {
+    call("DeleteRole", &[build_role()])
 }
 
 /// `GetRole`'s or `CreateRole`'s role ARN.

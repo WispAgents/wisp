@@ -11,7 +11,7 @@
 //   node npm/scripts/release.mjs packages <dist-dir>    # package dirs in publish order, one per line
 //   node npm/scripts/release.mjs publish-tag <pkg-version> <version> <tag>  # a tarball's dist-tag (a binary's: platform-<target>)
 //   node npm/scripts/release.mjs stamp-cargo <version>  # a nightly's version into Cargo.toml's [workspace.package]
-//   node npm/scripts/release.mjs set-plugins <version>  # a release's version into every built-in plugin's manifest
+//   node npm/scripts/release.mjs set-plugins <version>  # a release's version into every built-in plugin's manifest and the phone apps'
 //                                                       # (then `cargo update --workspace` moves Cargo.lock with it)
 
 import fs from 'node:fs';
@@ -58,6 +58,9 @@ export function manifestVersions(root = ROOT) {
   }
   return out;
 }
+
+// The phone apps' version, moved with every release.
+export const PHONE = path.join('mobile', 'package.json');
 
 // A manifest with its top-level "version" set (the first "version" key at two-space indent: a `provides` entry's
 // own version is deeper and stays).
@@ -231,7 +234,8 @@ function main([cmd, ...args]) {
     case 'set-plugins':
       // a release bump: every built-in plugin's manifest says the new version (never a nightly's: built-ins require
       // each other with ranges a nightly pre-release of another patch wouldn't satisfy)
-      for (const file of Object.keys(manifestVersions())) fs.writeFileSync(path.join(ROOT, file), stampManifestVersion(read(file), args[0]));
+      // and mobile/package.json does too: the push that changes it is what android.yml and ios.yml publish
+      for (const file of [...Object.keys(manifestVersions()), PHONE]) fs.writeFileSync(path.join(ROOT, file), stampManifestVersion(read(file), args[0]));
       return 0;
     case 'stamp-cargo':
       fs.writeFileSync(path.join(ROOT, 'Cargo.toml'), stampCargoVersion(read('Cargo.toml'), args[0]));
