@@ -379,6 +379,13 @@ impl Ctx {
         let b = k.service::<Arc<dyn SettingsBackend>>();
         k.settings.set(key, value, b.as_deref().map(|b| &**b))
     }
+    /// The default of one of this plugin's own settings, for one that depends on the computer it runs on. Additive
+    /// (2026-12-26).
+    pub fn default_setting(&self, key: &str, value: Value) {
+        if let Ok(k) = self.k() {
+            k.settings.default_to(self.plugin(), key, value);
+        }
+    }
     /// Calls `f` with the new value whenever `key` changes. Dropped when this plugin goes off.
     pub fn watch_setting(&self, key: &str, f: impl Fn(Option<Value>) + Send + Sync + 'static) {
         if let Ok(k) = self.k() {

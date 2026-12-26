@@ -64,6 +64,9 @@ impl Driven {
 /// How long a CLI interrupted in place has to end its turn before it is stopped as before.
 const IN_PLACE_WAIT: Duration = Duration::from_secs(10);
 
+/// How often a parked process's time limit is read again (ms).
+const LOOK_AGAIN: i64 = 60_000;
+
 /// The CLI a drive reads, for as long as it lives (one turn, or several with `runtime.keepRunning`: ADR-0183).
 pub(crate) struct Process {
     pub handle: ChildHandle,
@@ -231,6 +234,8 @@ impl Runtime {
     async fn park(self: &Arc<Self>, run: Driven, p: &mut Process) -> Option<crate::warm::Resume> {
         let (tx, mut next) = mpsc::channel(1);
         let Driven { sid, agent, run, .. } = run;
+        // a call's agent stays for the length of the call (ADR-0242)
+        let (talks, since, mut waits) = (run.talk, self.now(), true);
         self.warm.put(&sid, crate::warm::Parked::new(agent, run, p.pid, p.ended.clone(), tx), self.keep_running_max());
         // marked Done or archived while its turn ended: that write's let-go may have come before the park
         // (a call's agent is Done after each answer: only archiving it, which hanging up does, lets it go)
@@ -241,7 +246,16 @@ impl Runtime {
         tracing::debug!(task = %sid, pid = p.pid, "runtime: its process waits for the next turn");
         self.release_run(&sid).await;
         loop {
+            // looked at again each minute, so a limit changed meanwhile counts
+            let left = if talks { None } else { self.keep_running_ms().map(|ms| since + ms - self.now()) };
+            let look = left.unwrap_or(LOOK_AGAIN).clamp(0, LOOK_AGAIN).unsigned_abs();
             tokio::select! {
+                () = self.clock.sleep(look), if waits => if left.is_some_and(|l| l <= LOOK_AGAIN) {
+                    // out of the pool, `next` closes; a turn already on its way to it is still taken
+                    tracing::info!(task = %sid, "runtime: its process waited runtime.keepRunningFor: it goes");
+                    waits = false;
+                    self.warm.drop_if(&sid, p.pid);
+                },
                 o = p.rx.recv() => if o.is_none() {
                     // it exited while parked: nothing to finish, its entry goes
                     self.warm.drop_if(&sid, p.pid);

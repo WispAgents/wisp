@@ -177,6 +177,16 @@ pub fn processes() -> io::Result<Vec<ProcInfo>> {
 /// close-on-exec, so no child holds this process's stdio unless it asks for it.
 pub fn keep_std_handles() {}
 
+pub fn total_memory() -> u64 {
+    // SAFETY: sysconf takes a plain integer and touches no memory of ours.
+    #[allow(unsafe_code)]
+    let pages = unsafe { libc::sysconf(libc::_SC_PHYS_PAGES) };
+    // SAFETY: as above.
+    #[allow(unsafe_code)]
+    let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    u64::try_from(pages).unwrap_or(0) * u64::try_from(size).unwrap_or(0)
+}
+
 /// glibc (ADR-0084): hands the free pages of every malloc arena back to the OS. glibc keeps what a thread freed in
 /// that thread's arena and trims only an arena's top, so the garbage of a big read stays resident (a 5 000-task list
 /// read left ~5 MB a read, 300 MB in CI, where macOS gave it back). True when memory was released.

@@ -216,6 +216,22 @@ async fn settings_declared_watched_and_typed() {
     assert_eq!(k.registrations("wisp.claude"), 0, "the watcher went with the plugin");
 }
 
+/// ADR-0252: a plugin's own setting whose default depends on the computer; never another plugin's.
+#[tokio::test]
+async fn a_default_worked_out_where_it_runs() {
+    let own = json!({ "contributes": { "settings": [{ "key": "mine.max", "type": "int", "min": 1 }] } });
+    let p = common::plugin("acme.mine", own, |s| s.ctx().default_setting("mine.max", json!(3)));
+    let theirs = json!({ "contributes": { "settings": [{ "key": "theirs.max", "type": "int", "default": 1 }] } });
+    let q = common::plugin("acme.theirs", theirs, |s| s.ctx().default_setting("mine.max", json!(9)));
+    let k = common::start(PluginGroup::new().add(p).add(q)).await;
+    assert_eq!(k.setting("mine.max"), Some(json!(3)));
+    assert_eq!(k.setting_info("mine.max").unwrap().decl.default, Some(json!(3)));
+    k.set_setting("mine.max", Some(json!(5))).unwrap();
+    assert_eq!(k.setting("mine.max"), Some(json!(5)));
+    k.set_setting("mine.max", None).unwrap();
+    assert_eq!(k.setting("mine.max"), Some(json!(3)));
+}
+
 #[tokio::test]
 async fn schedules_and_named_wakes() {
     let p = common::bare("acme.nightly", json!({ "activation": ["onSchedule:30ms"] }));

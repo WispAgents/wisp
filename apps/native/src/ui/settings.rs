@@ -256,7 +256,7 @@ fn shows(app: &App, x: &Value) -> bool {
         && (app.is_local() || !elsewhere.contains(&s(x, "key")))
         && needs(s(x, "key")).is_none_or(|(k, v)| {
             let now = app.conf(k);
-            now.as_str().map_or_else(|| now == v, |t| t == v)
+            now.as_str().map_or_else(|| now.as_bool() == Some(v == "true"), |t| t == v)
         })
 }
 
@@ -376,7 +376,16 @@ fn one(app: &App, x: &Value, l: &Look) -> El {
     let ty = s(d, "type");
     let k = key.clone();
     if let Some((list, now)) = app.list_for(&key, now, l) {
-        return setting(&key, &name, &says, chooses(&key, list, &now, l, move |s: &mut App, v: &str| s.set(&k, &json!(v))), l);
+        let int = ty == "int";
+        return setting(
+            &key,
+            &name,
+            &says,
+            chooses(&key, list, &now, l, move |s: &mut App, v: &str| {
+                s.set(&k, &if int { json!(v.parse::<i64>().unwrap_or_default()) } else { json!(v) });
+            }),
+            l,
+        );
     }
     let control = match ty {
         "bool" => {

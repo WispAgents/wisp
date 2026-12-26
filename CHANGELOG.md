@@ -58,6 +58,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   uses it, and the sandbox starts the task first and looks for them after. A task's agent no longer waits for the
   sandbox's browser to start either: it opens the first time something uses it.
 
+### Changed
+
+- **Finished tasks leave more memory free.** wisp keeps the agents of your last tasks running so your next message starts at
+  once, 200 to 400 MB each. It kept eight, however long you left them. Now how many goes by your computer's memory (one for
+  8 GB, two for 16, eight at most), and one you haven't written to for 10 minutes stops: its next message takes about a second
+  more, and nothing of the conversation is lost. Change both in Settings, Agents: *How many stay running* and *Stop one after*
+  (ADR-0252).
+
 ### Fixed
 
 - **A pull request isn't said to have no checks right after a push.** An agent waiting on one was told its repo likely runs no CI
@@ -69,6 +77,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Continue with Apple signs you in.** wisp Cloud refused Apple's answer and showed *Nothing here* with a Home button, while the
   iPhone app kept waiting. It also goes back to the app by itself once you allow the phone, about two seconds after, on iPhone
   and Android and with every way of signing in. If a sign-in fails or you cancel it, picking another way still connects the phone.
+- **Three settings that never showed in the app.** *How many stay running* (Agents), the project for tasks from a message, and
+  where new sandboxes go stayed hidden even with the switch they depend on turned on.
 - **opencode 2 starts in a new sandbox.** A task sent before wisp had looked at the installed agents ran opencode 2 with
   version 1's flags, which it refuses (`Invalid value for flag --log-level`). wisp asks its version first now.
 - **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had

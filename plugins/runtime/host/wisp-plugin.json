@@ -511,9 +511,15 @@
       {
         "key": "runtime.keepRunningMax",
         "type": "int",
-        "default": 8,
         "min": 1,
-        "title": "How many agents may stay running between follow-ups at once; past it, the one idle longest stops"
+        "title": "How many agents may stay running between follow-ups at once; past it, the one idle longest stops (unless set: one per 8 GB of this computer's memory, 8 at most)"
+      },
+      {
+        "key": "runtime.keepRunningFor",
+        "type": "int",
+        "default": 10,
+        "min": 0,
+        "title": "Minutes an agent stays running without a follow-up before it stops (0: no limit)"
       },
       {
         "key": "runtime.backgroundWait",

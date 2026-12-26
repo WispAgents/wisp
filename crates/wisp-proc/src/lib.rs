@@ -330,6 +330,11 @@ pub fn trim_heap() -> bool {
     sys::trim_heap()
 }
 
+/// This computer's memory in bytes; 0 when the OS doesn't say.
+pub fn total_memory() -> u64 {
+    sys::total_memory()
+}
+
 /// Keeps processes of the same user out of this one's memory where the OS can (Linux: not dumpable, so no ptrace and
 /// no `/proc/<pid>/mem`): a BYOC sandbox's wisp holds its bearer and its runs' sign-ins (ADR-0192 §3.1). True when
 /// taken; false where there is nothing to do.

@@ -136,13 +136,19 @@ async fn rig(keep: bool) -> Rig {
 
 /// `keep`: the switch as the user set it, None untouched.
 async fn rig_with(keep: Option<bool>) -> Rig {
+    rig_on(keep, None, Arc::new(SystemClock)).await
+}
+
+/// `minutes`: `runtime.keepRunningFor` as the user set it.
+async fn rig_on(keep: Option<bool>, minutes: Option<i64>, clock: Arc<dyn wisp_kernel::Clock>) -> Rig {
     let store = Store::open(Location::Memory, Arc::new(SystemClock)).unwrap();
     schema::install(&store).unwrap();
     let sim = SimProc::new().program("warm", warm_cli);
     let mut settings = BTreeMap::from([("runtime.keepRunningMax".to_owned(), json!(2))]);
     settings.extend(keep.map(|k| ("runtime.keepRunning".to_owned(), json!(k))));
+    settings.extend(minutes.map(|m| ("runtime.keepRunningFor".to_owned(), json!(m))));
     let host = Arc::new(Recorder { harnesses: vec![Warmish::harness()], settings, ..Recorder::default() });
-    let rt = Runtime::new(Repo::new(store), host, Arc::new(sim.clone()), Arc::new(SystemClock));
+    let rt = Runtime::new(Repo::new(store), host, Arc::new(sim.clone()), clock);
     rt.start().await.unwrap();
     Rig { rt, sim }
 }
@@ -293,6 +299,54 @@ async fn the_idlest_goes_past_the_cap() {
     r.parked_soon(&c).await;
     r.gone_soon(&a).await;
     assert!(r.parked(&b) && r.parked(&c), "keepRunningMax 2: the oldest went");
+}
+
+/// Ten minutes without a follow-up unless the user says, and the next one starts a new process on the same session.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_that_waited_too_long_goes() {
+    let clock = wisp_testkit::FakeClock::at(1_700_000_000_000);
+    let r = rig_on(None, None, clock.service()).await;
+    let id = r.task("a").await;
+    r.parked_soon(&id).await;
+    minutes(&clock, 9).await;
+    assert!(r.parked(&id), "not before its ten minutes");
+    minutes(&clock, 1).await;
+    r.gone_soon(&id).await;
+    r.follow(&id, "still there?", None).await;
+    assert_eq!(r.sim.spawned().len(), 2);
+    assert_eq!(r.last_text(&id).await, "did: still there?");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn zero_minutes_is_no_limit_and_a_call_has_none() {
+    let clock = wisp_testkit::FakeClock::at(1_700_000_000_000);
+    let r = rig_on(None, Some(0), clock.service()).await;
+    let id = r.task("a").await;
+    r.parked_soon(&id).await;
+    minutes(&clock, 30).await;
+    assert!(r.parked(&id));
+    let r = rig_on(None, Some(1), clock.service()).await;
+    let call = StartArgs {
+        prompt: "[the call starts]".into(),
+        agent: Some("warm".into()),
+        cwd: Some(common::tmp()),
+        talk: true,
+        ..StartArgs::default()
+    };
+    let id = r.rt.create(call).await.unwrap().id.0;
+    r.turns_ended(&id, 1).await;
+    r.parked_soon(&id).await;
+    minutes(&clock, 5).await;
+    assert!(r.parked(&id));
+}
+
+/// A minute at a time, as the parked process looks at its limit.
+async fn minutes(clock: &wisp_testkit::FakeClock, n: u32) {
+    for _ in 0..n {
+        tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+        clock.advance(60_000);
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
 }
 
 /// A follow-up that interrupts a running turn (the default) ends that turn in place: the same process takes it.
