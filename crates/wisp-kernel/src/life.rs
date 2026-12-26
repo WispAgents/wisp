@@ -112,6 +112,7 @@ pub(crate) async fn start(app: App) -> Result<Kernel> {
         }
     }
     reconcile(&k).await;
+    k.up.cancel();
     Ok(Kernel { state: k })
 }
 

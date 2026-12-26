@@ -55,3 +55,24 @@ async fn a_follow_up_is_scheduled_sent_and_mirrored_on_its_task() {
     assert!(next["at"].is_number(), "{next}");
     drop(serve);
 }
+
+/// A settled task stayed under Waiting for its agent's check-in, which then started it again. The second time in a day
+/// counts too: `task.done` is told once for both.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_settled_task_drops_its_agents_check_ins_each_time_and_keeps_yours() {
+    let dir = temp("serve-settled");
+    let (serve, port) = start(&dir);
+    let api = Arc::new(Api { http: reqwest::Client::new(), port, n: 0.into() });
+    let (_, task) = run_task(&api, &dir, "claude").await;
+    let id = task["id"].as_str().unwrap().to_owned();
+    api.cmd("later.add", json!({ "sessionId": id, "text": "mine", "in": 60 })).await;
+    for _ in 0..2 {
+        api.cmd("later.agent.schedule", json!({ "session": id, "minutes": 10, "message": "is it out" })).await;
+        api.cmd("runtime.setState", json!({ "id": id, "state": "done" })).await;
+        let t = api.cmd("runtime.get", json!({ "id": id })).await;
+        let left = t["ext"]["wisp.later"]["later"].as_array().unwrap();
+        assert_eq!((t["state"].as_str(), left.len(), left[0]["text"].as_str()), (Some("done"), 1, Some("mine")), "{t}");
+        api.cmd("runtime.setState", json!({ "id": id, "state": "review" })).await;
+    }
+    drop(serve);
+}

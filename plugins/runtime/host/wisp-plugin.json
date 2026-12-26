@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.runtime",
   "name": "Tasks",
-  "version": "1.0.0-alpha.49",
+  "version": "1.0.0-alpha.50",
   "api": "1",
   "description": "Tasks (sessions), their turns and activity, the follow-up queue and the harness lifecycle",
   "author": "wisp",
@@ -48,7 +48,7 @@
       "version": "1.0.0"
     }
   },
-  "permissions": ["router:read", "router:write", "stuff:read", "fs:read{path:~/.wisp/sessions}", "fs:write{path:~/.wisp/sessions}", "fs:write{path:~/.wisp/shots}", "proc:exec{bin:*}", "proc:spawn{bin:*}", "store:write{owner:runtime}", "telemetry:track", "worktrees:create", "accounts:write", "budget:read", "terminal:open", "terminal:input", "terminal:read", "terminal:close", "sandbox:place", "sandbox:bring", "sandbox:info", "machines:route", "machines:list", "machines:carry", "machines:bring", "machines:uncarry", "git:clone", "crew:read", "crew:assign", "crew:write", "connectors:agent.add", "mcp:session.set", "channels:send"],
+  "permissions": ["router:read", "router:write", "stuff:read", "fs:read{path:~/.wisp/sessions}", "fs:write{path:~/.wisp/sessions}", "fs:write{path:~/.wisp/shots}", "proc:exec{bin:*}", "proc:spawn{bin:*}", "store:write{owner:runtime}", "telemetry:track", "worktrees:create", "accounts:write", "budget:read", "terminal:open", "terminal:input", "terminal:read", "terminal:close", "sandbox:place", "sandbox:bring", "sandbox:info", "machines:route", "machines:list", "machines:carry", "machines:bring", "machines:uncarry", "git:clone", "crew:read", "crew:assign", "crew:write", "connectors:agent.add", "mcp:session.set", "channels:send", "later:done"],
   "server": {
     "builtin": "wisp-runtime"
   },

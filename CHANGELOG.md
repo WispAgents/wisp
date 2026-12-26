@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Cursor, Grok and Antigravity left on the computer. It opens a list by project, the last 30 days ticked, with a search and an
   agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
   list, older ones in Settled. Find it again in Settings, *Past sessions*.
+## [1.0.0-alpha.50] - 2026-12-26
 
 ### Changed
 
@@ -18,8 +19,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
   that has its own rule for worktrees keeps it: there your pick is for that one task.
 
+- **A sandbox gets to your task sooner.** Your computer no longer waits for a new sandbox to list its coding agents before it
+  uses it, and the sandbox starts the task first and looks for them after. A task's agent no longer waits for the
+  sandbox's browser to start either: it opens the first time something uses it.
+
 ### Fixed
 
+- **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
+  just stopped. It's waited for now, and if AWS keeps it you're told.
+- **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed
+  unless you named an image of your own.
+- **AWS sandboxes work with `aws login`.** A profile signed in with `aws login` is found when you add an AWS destination, with
+  the region you signed in to, and an expired sign-in says what to run. Before, wisp offered nothing and asked for keys.
 - **A question an agent asks you reads as it was written.** Its lists, bold and code showed as `**` and backticks, all in bold.
   Now the question itself is bold and what it says about it is drawn like any answer. On a call, in your lists and in
   notifications the marks are gone too.
@@ -30,6 +41,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   computer, with nothing on the page to say so. Now the box opens and the picture follows. Your projects and agents are
   fetched while you're still choosing how to point, so they're there when it opens. The thumbnail of something wide is wider
   and fades out instead of stopping in the middle of a word.
+
+- **A waiting task you settle goes away.** When its agent had a check-in scheduled, the task stayed under Waiting and started
+  again at that time. Settling it now drops the agent's check-ins, from any app; what you scheduled yourself stays. Undo
+  brings them back.
 
 ## [1.0.0-alpha.49] - 2026-12-26
 
