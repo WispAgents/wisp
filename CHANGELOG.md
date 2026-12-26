@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
   runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
   that has its own rule for worktrees keeps it: there your pick is for that one task.
+- **The older web page is gone.** wisp has one UI now, the app: on your desktop, your phone and in a browser. A browser that
+  can't draw it (no WebGPU) used to get the older page; it now gets a short one that says what wisp needs and how to go on:
+  another browser, the desktop app, or `wisp tui`. A phone app from before the new one has to be updated.
 
 ### Fixed
 

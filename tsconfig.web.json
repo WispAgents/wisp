@@ -6,13 +6,14 @@
       "dom",
       "dom.iterable"
     ],
-    "types": [],
+    "types": ["node"],
     "jsx": "preserve",
     "jsxImportSource": "solid-js",
     "module": "esnext",
     "moduleResolution": "bundler"
   },
   "include": [
+    "apps/native/web/*.ts",
     "apps/chrome/src/**/*",
     "apps/chrome/test/**/*"
   ],

@@ -41,7 +41,9 @@ jobs:
             apps/native/target
           key: tauri-windows-qa-${{ hashFiles('apps/native/Cargo.lock') }}-${{ github.sha }}
           restore-keys: tauri-windows-qa-${{ hashFiles('apps/native/Cargo.lock') }}-
-      - run: npm ci # the web build the app carries (desktop/scripts/package.mjs)
+      - run: npm ci
+      # the browser's page the app carries, without the program in it: a release's is made by web-app.yml
+      - run: node tools/native-web.ts --page && echo "WISP_WEB_DIR=$GITHUB_WORKSPACE/apps/native/web/dist" >> "$GITHUB_ENV"
       - run: node desktop/scripts/package.mjs --target x86_64-pc-windows-msvc
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

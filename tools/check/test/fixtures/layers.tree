@@ -1,4 +1,4 @@
-Layers: packages ← plugin api ← plugin host/ui ← apps, node: kept out of page and api code.
+Layers: packages ← plugin api ← plugin host ← apps, node: kept out of page and api code.
 === packages/base/package.json
 { "name": "@f/base", "exports": { ".": "./src/index.ts" } }
 === packages/base/src/index.ts
@@ -42,26 +42,18 @@ export interface Wt { path: string }
 import { gitCommands } from '@f/git-api';
 import git from '@f/git';
 import { kit } from '@f/ui';
-import { panel } from '@f/wt-ui';
-export default { gitCommands, git, kit, panel };
-=== plugins/wt/ui/package.json
-{ "name": "@f/wt-ui", "exports": { ".": "./src/index.tsx" } }
-=== plugins/wt/ui/src/index.tsx
-import { kit } from '@f/ui';
-import host from '@f/wt';
-import { readFileSync } from 'node:fs';
-import type { Wt } from '@f/wt-api';
-export const panel = { kit, host, readFileSync } as { wt?: Wt };
+import server from '@f/server';
+export default { gitCommands, git, kit, server };
 === apps/server/package.json
 { "name": "@f/server", "exports": { ".": "./src/main.ts" } }
 === apps/server/src/main.ts
 import git from '@f/git';
 import { readFileSync } from 'node:fs';
 export default { git, readFileSync };
-=== apps/web/package.json
-{ "name": "@f/web", "exports": { ".": "./src/main.ts" } }
-=== apps/web/src/main.ts
-import { panel } from '@f/wt-ui';
+=== apps/chrome/package.json
+{ "name": "@f/chrome", "exports": { ".": "./src/main.ts" } }
+=== apps/chrome/src/main.ts
+import { readFileSync } from 'node:fs';
 import git from '@f/git';
 import server from '@f/server';
-export default { panel, git, server };
+export default { readFileSync, git, server };

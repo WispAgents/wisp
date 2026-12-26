@@ -7,24 +7,23 @@ import { fixture, messages, run } from './helpers.ts';
 
 test('layers: each layer imports only below it, plugins meet through api', async () => {
   assert.deepEqual(await run(layers, fixture('layers')), [
-    'apps/web/src/main.ts:2 layers', // page code importing a plugin host
-    'apps/web/src/main.ts:3 layers', // app → app
+    'apps/chrome/src/main.ts:1 layers', // node: in page code
+    'apps/chrome/src/main.ts:2 layers', // page code importing a plugin host
+    'apps/chrome/src/main.ts:3 layers', // app → app
     'packages/base/src/index.ts:1 layers', // package → plugin api
     'plugins/git/api/src/index.ts:1 layers', // node: in an api
     'plugins/git/api/src/index.ts:2 layers', // runtime library in an api
     'plugins/git/api/src/index.ts:5 layers', // module-level let in an api
     'plugins/git/api/src/index.ts:6 layers', // side effect in an api
     'plugins/wt/host/src/index.ts:2 layers', // another plugin's host
-    'plugins/wt/host/src/index.ts:4 layers', // own ui from host
-    'plugins/wt/ui/src/index.tsx:2 layers', // own host from ui
-    'plugins/wt/ui/src/index.tsx:3 layers', // node: in ui code
+    'plugins/wt/host/src/index.ts:4 layers', // an app from a host
   ]);
 });
 
 test('layers: messages name the way out', async () => {
   const all = (await messages(layers, fixture('layers'))).join('\n');
   assert.match(all, /import git's api, never its host \(@f\/git\)/);
-  assert.match(all, /ui code runs in the page: no node:fs/);
+  assert.match(all, /page code runs in a browser: no node:fs/);
   assert.match(all, /use import type/);
 });
 

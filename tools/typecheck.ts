@@ -1,7 +1,7 @@
 // `npm run typecheck`: every TypeScript program, tests included, in parallel (one tsc per program).
 // The programs, between them, cover each package's own tsconfig.json (what monoflow verify runs per package):
-// - tsconfig.json: protocol, tools, and the browser page's service worker
-// - tsconfig.web.json: apps/chrome, whose own tsconfig.json extends it
+// - tsconfig.json: protocol and tools
+// - tsconfig.web.json: the browser page's service worker, and apps/chrome, whose own tsconfig.json extends it
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 

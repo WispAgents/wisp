@@ -14,15 +14,15 @@ export interface Finding {
 }
 
 /** Where a workspace package sits in the layers (ARCHITECTURE.md rule 1). */
-export type PkgKind = 'package' | 'plugin-api' | 'plugin-host' | 'plugin-ui' | 'app';
+export type PkgKind = 'package' | 'plugin-api' | 'plugin-host' | 'app';
 
 export interface Pkg {
   name: string;
   dir: string; // repo-relative, posix, no trailing slash
   kind: PkgKind;
-  /** the plugin folder name for plugins/<plugin>/{api,host,ui} */
+  /** the plugin folder name for plugins/<plugin>/{api,host} */
   plugin: string | undefined;
-  /** runs in the page: packages/ui, plugins/*\/ui, apps/web */
+  /** runs in a browser: apps/chrome */
   ui: boolean;
   /** workspace dependencies declared in package.json (dependencies, devDependencies, peerDependencies) */
   declared: Set<string>;

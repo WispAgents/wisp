@@ -30,4 +30,4 @@ What the phone apps did when they were a web page in Capacitor, line by line, an
 
 In a browser: links and Back and Forward, copy, cut and paste, dictation, a call, files, sign-in through a grid, and today's page
 for a browser without WebGPU, tried in Chrome. Safari's engine on a Mac draws the app too (first screen in 0.44 s). Safari
-in Apple's simulator has no graphics card for WebGPU and gets today's page; Safari on a real iPhone and Firefox are untried.
+in Apple's simulator has no graphics card for WebGPU and gets the page that says what wisp needs; Safari on a real iPhone and Firefox are untried.

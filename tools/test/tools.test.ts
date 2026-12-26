@@ -94,7 +94,7 @@ test('monoflow-report: an execution_failure with no file resolves its target to 
   // the real resolver, from cargo metadata and the npm workspaces of this repo
   const folders = packageFolders();
   assert.equal(folders.get('wisp'), 'crates/wisp');
-  assert.equal(folders.get('@wisp/ui'), 'packages/ui');
+  assert.equal(folders.get('@wisp/protocol'), 'packages/protocol');
   // a target nobody knows keeps the target names as the folder (and so the test script hint)
   const unknown = readVerify({ errors: [{ code: 'execution_failure', targets: ['nope'], message: '' }] }, () => undefined);
   assert.match(unknown.details.at(-1) ?? '', /the test script in nope$/);
@@ -290,11 +290,9 @@ test("ci-verify: a package's tsconfig is covered only by a program with its opti
   assert.equal(covers(pkg, [{ files: pkg.files, options: '{"strict":true,"types":["node"]}' }]), false, 'other options');
   assert.equal(covers({ files: [], options: '{}' }, [{ files: [], options: '{}' }]), false, "no inputs is tsc's own error");
   assert.equal(covers(undefined, [pkg]), false, "a config that doesn't parse");
-  // the repo's own: a plugin UI's config is the web program's; the web app's dev config is only its own program's
+  // the repo's own
   const programs = PROGRAMS.map((p) => readProgram(p));
-  assert.equal(covers(readProgram('plugins/goal/ui/tsconfig.json'), programs), true);
-  assert.equal(covers(readProgram('packages/tokens/tsconfig.json'), programs), true);
-  assert.equal(covers(readProgram('apps/web/tsconfig.dev.json'), programs.filter((_, i) => PROGRAMS[i] !== 'apps/web/tsconfig.dev.json')), false, 'node and vite types: no other program has its options');
+  assert.equal(covers(readProgram('packages/protocol/tsconfig.json'), programs), true);
 });
 
 test("ci-verify: npm run typecheck's errors by file, pretty or not, and whether it finished", () => {

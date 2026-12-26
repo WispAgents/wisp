@@ -1,6 +1,6 @@
 // ARCHITECTURE.md rule 1 (plan §3.1 rule 7, §6.0.3 rule 1):
-//   packages/* ← plugins/*/api ← plugins/*/host, plugins/*/ui ← apps/*
-// A plugin reaches another plugin through its api only. Page code (ui packages) never imports node:,
+//   packages/* ← plugins/*/api ← plugins/*/host ← apps/*
+// A plugin reaches another plugin through its api only. Page code (apps/chrome) never imports node:,
 // and an api package holds contracts: no node:, no runtime libraries, no top-level side effects.
 // api → another plugin's api is allowed: contracts may share row types; the cycles rule keeps it a DAG.
 
@@ -24,10 +24,8 @@ export function layerViolation(from: Pkg, to: Pkg): string | undefined {
     case 'plugin-api':
       return to.kind === 'package' || to.kind === 'plugin-api' ? undefined : `an api package may import packages and other api packages only, not ${describe(to)}`;
     case 'plugin-host':
-    case 'plugin-ui':
       if (to.kind === 'package' || to.kind === 'plugin-api') return undefined;
       if (to.kind === 'app') return `plugins may not import apps: ${describe(to)}`;
-      if (to.plugin === from.plugin) return `a plugin's host and ui meet through its api, not ${describe(to)}`;
       return `import ${to.plugin ?? 'the plugin'}'s api, never its ${to.kind.slice('plugin-'.length)} (${to.name})`;
     case 'app':
       if (to.kind === 'app') return `apps don't import each other: ${describe(to)}`;
@@ -64,7 +62,7 @@ export const layers: Rule = {
           if (why) out.push(finding(file, imp.line, ID, why));
         }
         if (r.kind === 'node' && shipped && !imp.typeOnly) {
-          if (own.ui) out.push(finding(file, imp.line, ID, `ui code runs in the page: no ${imp.spec}`));
+          if (own.ui) out.push(finding(file, imp.line, ID, `page code runs in a browser: no ${imp.spec}`));
           else if (own.kind === 'plugin-api') out.push(finding(file, imp.line, ID, `api packages hold contracts only: no ${imp.spec}`));
         }
         if (r.kind === 'external' && shipped && !imp.typeOnly && own.kind === 'plugin-api') {
