@@ -7,12 +7,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use wisp_kernel::services::{Net, NetRequest};
 use wisp_kernel::{Clock, Result, WireError};
 use wisp_proc::{ExecOpts, Proc, ProcError};
-use wisp_sandbox_api::provider::DestConfig;
+use wisp_sandbox_api::provider::{DestConfig, DetectedConfig};
 use wisp_sandbox_aws_core::creds::{self, Source};
 use wisp_sandbox_aws_core::{AwsError, Call, Keys, commercial, error_of};
 
@@ -88,6 +88,21 @@ pub(crate) type Out<T> = std::result::Result<T, Fail>;
 /// The destination's region (`us-east-1` unless it says), only a commercial one.
 pub(crate) fn region(dest: &DestConfig) -> Result<String> {
     commercial(dest.str("region").unwrap_or("us-east-1").trim()).map(str::to_owned).map_err(WireError::invalid)
+}
+
+/// The first profile in `~/.aws` (or `AWS_PROFILE`'s) and the region it works in.
+pub(crate) async fn detect(env: &Env) -> Result<Option<DetectedConfig>> {
+    let (c, f) = env.profiles().await?;
+    let names = creds::profiles(&c, &f);
+    let wanted = wisp_proc::var("AWS_PROFILE").filter(|p| names.contains(p));
+    let Some(profile) = wanted.or_else(|| names.first().cloned()) else { return Ok(None) };
+    let Ok(source) = creds::profile(&c, &f, &profile) else { return Ok(None) };
+    let region = env.profile_region(&f, &profile, &source).await.unwrap_or_else(|| "us-east-1".into());
+    let found = format!("AWS profile {profile} ({region})");
+    Ok(Some(DetectedConfig {
+        config: [("profile".into(), json!(profile)), ("region".into(), json!(region))].into_iter().collect(),
+        found: Some(found),
+    }))
 }
 
 pub(crate) struct Aws {
@@ -241,7 +256,13 @@ impl Aws {
         let req = NetRequest { method: c.method.into(), url: c.url.clone(), headers, body: c.body, timeout_ms: 30_000 };
         let r = self.env.net.fetch(req).await.map_err(Fail::Net)?;
         match error_of(r.status, &r.body) {
-            Some(err) => Err(Fail::Aws { op, err }),
+            Some(mut err) => {
+                // the REST APIs name the error in a header
+                if let Some((_, ty)) = r.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("x-amzn-errortype")) {
+                    ty.split(':').next().unwrap_or(ty).clone_into(&mut err.code);
+                }
+                Err(Fail::Aws { op, err })
+            }
             None => Ok(r.body),
         }
     }

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use wisp_kernel::BoxFuture;
 use wisp_runtime::{Emitted, Recorder};
 use wisp_runtime_api::SessionId;
-use wisp_runtime_api::commands::{FollowUpArgs, RewindArgs, RewindHow, RewindPreviewArgs, StartArgs};
+use wisp_runtime_api::commands::{FollowUpArgs, RewindArgs, RewindHow, RewindPreviewArgs, StartArgs, UnpackArgs};
 use wisp_runtime_api::harness::HarnessRun;
 use wisp_runtime_api::model::{Attachment, Session, SessionState, Turn, TurnStatus};
 use wisp_runtime_api::points::{GoingBack, RunPart};
@@ -395,4 +395,39 @@ async fn other_plugins_hear_it() {
             .filter_map(|e| if let Emitted::Rewound(x) = e { Some((x.since, x.undone)) } else { None })
             .collect();
     assert_eq!(heard, [(was[1].started_at, false), (was[1].started_at, true)]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_that_went_back_takes_what_left_to_another_computer_and_can_still_undo() {
+    let t = task(Fake::forks("fake", "Fake CLI"), &["first mark:msg-1", "second", "third"]).await;
+    let id = t.id.as_str();
+    let was = t.r.rt.turns(id, None, None).await.unwrap();
+    assert_eq!(back(&t, &was[1], false).await.how, RewindHow::Native);
+    let pack = t.r.rt.pack_task(id).await.unwrap();
+    assert_eq!(pack.removed.len(), 2);
+
+    for undo in [true, false] {
+        let folder = Arc::new(Folder::default());
+        let (h, runs) = Recording::of(Fake::forks("fake", "Fake CLI"));
+        let there = T { r: rig_on(host(&folder), vec![h]).await, runs, folder, id: t.id.clone() };
+        let a = UnpackArgs {
+            pack: pack.clone(),
+            cwd: Some(common::tmp()),
+            restore: true,
+            moved_from: "a sandbox".into(),
+            ..UnpackArgs::default()
+        };
+        there.r.rt.unpack_task(a, false).await.unwrap();
+        assert_eq!(prompts(&there.r.rt.repo.removed_turns(id, None).await.unwrap()), ["second", "third"]);
+        if undo {
+            assert_eq!(there.r.rt.rewind_undo(id).await.unwrap().messages, 2);
+            assert_eq!(prompts(&there.r.rt.turns(id, None, None).await.unwrap()), ["first mark:msg-1", "second", "third"]);
+        }
+        say(&there, "go on").await;
+        done(&there.r, id, if undo { 4 } else { 2 }).await;
+        let run = there.runs.lock().unwrap().last().unwrap().clone();
+        assert_eq!((run.resume_id, run.resume_at), (None, None), "that conversation isn't on this computer");
+        assert!(run.prompt.contains("### Turn 1"), "{}", run.prompt);
+        assert_eq!(run.prompt.contains("third"), undo, "{}", run.prompt);
+    }
 }

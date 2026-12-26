@@ -270,6 +270,29 @@ pub struct RemoteSandbox {
     pub state: RemoteState,
 }
 
+/// What each request to a sandbox carries besides its bearer: a cloud proxy's own token.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Access {
+    pub headers: Vec<(String, String)>,
+    /// UTC unix ms to ask again at; None: they don't change
+    pub until_ms: Option<i64>,
+}
+
+impl std::fmt::Debug for Access {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // never a header's value
+        f.debug_struct("Access").field("headers", &self.headers.iter().map(|(k, _)| k).collect::<Vec<_>>()).finish_non_exhaustive()
+    }
+}
+
+/// [`SandboxProvider::last_words`]: each empty when the provider doesn't say.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LastWords {
+    /// after "its sandbox ended: ", as in "it ran out of memory"
+    pub why: String,
+    pub log: String,
+}
+
 pub trait SandboxProvider: Send + Sync + 'static {
     fn meta(&self) -> ProviderMeta;
     /// What's here already (a running engine, local credentials); None: nothing found.
@@ -290,6 +313,15 @@ pub trait SandboxProvider: Send + Sync + 'static {
     fn remove<'a>(&'a self, dest: &'a DestConfig, remote_id: &'a str) -> BoxFuture<'a, Result<()>>;
     /// Its state from the control plane only: never a request that wakes it.
     fn probe<'a>(&'a self, dest: &'a DestConfig, remote_id: &'a str) -> BoxFuture<'a, Result<RemoteState>>;
+    /// What's known of a sandbox that ended: why, and its last log lines (ADR-0257). Asked before it's removed.
+    fn last_words<'a>(&'a self, _dest: &'a DestConfig, _remote_id: &'a str) -> BoxFuture<'a, LastWords> {
+        Box::pin(async { LastWords::default() })
+    }
+    /// What a request to it needs besides its bearer; most need nothing.
+    fn access<'a>(&'a self, dest: &'a DestConfig, remote_id: &'a str) -> BoxFuture<'a, Result<Access>> {
+        let _ = (dest, remote_id);
+        Box::pin(async { Ok(Access::default()) })
+    }
     /// Wakes one asleep; its endpoint when that changed.
     fn wake<'a>(&'a self, dest: &'a DestConfig, remote_id: &'a str) -> BoxFuture<'a, Result<Option<String>>> {
         let _ = (dest, remote_id);

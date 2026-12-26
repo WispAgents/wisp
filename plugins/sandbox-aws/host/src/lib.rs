@@ -4,6 +4,8 @@
 //! TLS with a certificate it made; the host trusts exactly that certificate, its pin read from `CloudWatch` Logs. The
 //! task has no AWS identity (no task role) and is started with nothing secret: its sign-ins come in its claim.
 //!
+//! [`vm`] is the other way there, on Lambda `MicroVMs` (ADR-0254): seconds to start instead of a minute and a half.
+//!
 //! Nothing runs until the user adds an AWS destination (behind `sandbox.byoc`, off by default).
 
 mod client;
@@ -11,18 +13,17 @@ mod run;
 mod setup;
 #[cfg(test)]
 mod tests;
+mod vm;
 
 use std::sync::{Arc, OnceLock};
 
-use serde_json::json;
 use wisp_kernel::{BoxFuture, Ctx, Manifest, Plugin, Result, Setup, WireError};
 use wisp_proc::Proc;
 use wisp_sandbox_api::provider::{
-    BootstrapOut, CreateSpec, CreatedSandbox, DestConfig, DetectedConfig, FieldSpec, PROVIDER, ProviderCaps, ProviderMeta, ProviderStatus,
-    RemoteSandbox, RemoteState, SandboxProvider, SetupIo,
+    BootstrapOut, CreateSpec, CreatedSandbox, DestConfig, DetectedConfig, FieldSpec, LastWords, PROVIDER, ProviderCaps, ProviderMeta,
+    ProviderStatus, RemoteSandbox, RemoteState, SandboxProvider, SetupIo,
 };
-use wisp_sandbox_aws_core::creds;
-use wisp_sandbox_aws_core::{CLUSTER, IMAGE, caller_identity, ecs, parse_account};
+use wisp_sandbox_aws_core::{CLUSTER, IMAGE, LOG_GROUP, caller_identity, ecs, logs, parse_account};
 
 use client::{Env, KeyCache};
 use setup::Made;
@@ -42,7 +43,7 @@ pub(crate) struct Fargate {
     keys: KeyCache,
 }
 
-fn field(key: &str, label: &str, default: Option<&str>, help: &str) -> FieldSpec {
+pub(crate) fn field(key: &str, label: &str, default: Option<&str>, help: &str) -> FieldSpec {
     FieldSpec {
         key: key.into(),
         label: label.into(),
@@ -55,6 +56,17 @@ fn field(key: &str, label: &str, default: Option<&str>, help: &str) -> FieldSpec
 
 fn secret(key: &str, label: &str, help: &str) -> FieldSpec {
     FieldSpec { secret: true, ..field(key, label, None, help) }
+}
+
+/// Which account and region, however they're signed in.
+pub(crate) fn account_fields() -> Vec<FieldSpec> {
+    vec![
+        FieldSpec { optional: false, ..field("region", "Region", Some("us-east-1"), "Where the sandboxes run, like eu-west-1.") },
+        secret("access_key_id", "Access key ID", "An IAM user's access key. Or leave the keys empty and name a profile."),
+        secret("secret_access_key", "Secret access key", "Kept on this computer only, in ~/.wisp/secrets.json."),
+        secret("session_token", "Session token", "Only for temporary keys."),
+        field("profile", "Profile", None, "A profile from ~/.aws (keys, SSO or aws login) used when no key is pasted."),
+    ]
 }
 
 impl Fargate {
@@ -108,37 +120,19 @@ impl SandboxProvider for Fargate {
             ]
             .map(str::to_owned)
             .to_vec(),
-            fields: vec![
-                FieldSpec { optional: false, ..field("region", "Region", Some("us-east-1"), "Where the sandboxes run, like eu-west-1.") },
-                secret("access_key_id", "Access key ID", "An IAM user's access key. Or leave the keys empty and name a profile."),
-                secret("secret_access_key", "Secret access key", "Kept on this computer only, in ~/.wisp/secrets.json."),
-                secret("session_token", "Session token", "Only for temporary keys."),
-                field("profile", "Profile", None, "A profile from ~/.aws (keys, SSO or aws login) used when no key is pasted."),
+            fields: account_fields().into_iter().chain([
                 field("subnets", "Subnets", None, "Comma-separated public subnets; the default VPC's otherwise."),
                 field("image", "Image", Some(IMAGE), "The image each sandbox runs (it must run `wisp serve`)."),
                 field("arch", "Architecture", Some("x86_64"), "x86_64 or arm64 (Graviton: cheaper)."),
                 field("disk", "Disk (GiB)", Some("20"), "Each sandbox's disk, 20 to 200 GiB."),
-            ],
+            ]).collect(),
             caps: ProviderCaps { custom_image: true, ..ProviderCaps::default() },
             ..ProviderMeta::default()
         }
     }
 
     fn detect(&self) -> BoxFuture<'_, Result<Option<DetectedConfig>>> {
-        Box::pin(async move {
-            let env = self.env()?;
-            let (c, f) = env.profiles().await?;
-            let names = creds::profiles(&c, &f);
-            let wanted = wisp_proc::var("AWS_PROFILE").filter(|p| names.contains(p));
-            let Some(profile) = wanted.or_else(|| names.first().cloned()) else { return Ok(None) };
-            let Ok(source) = creds::profile(&c, &f, &profile) else { return Ok(None) };
-            let region = env.profile_region(&f, &profile, &source).await.unwrap_or_else(|| "us-east-1".into());
-            let found = format!("AWS profile {profile} ({region})");
-            Ok(Some(DetectedConfig {
-                config: [("profile".into(), json!(profile)), ("region".into(), json!(region))].into_iter().collect(),
-                found: Some(found),
-            }))
-        })
+        Box::pin(async move { client::detect(self.env()?).await })
     }
 
     fn status<'a>(&'a self, dest: &'a DestConfig) -> BoxFuture<'a, Result<ProviderStatus>> {
@@ -209,6 +203,17 @@ impl SandboxProvider for Fargate {
             }
         })
     }
+
+    fn last_words<'a>(&'a self, dest: &'a DestConfig, id: &'a str) -> BoxFuture<'a, LastWords> {
+        Box::pin(async move {
+            let Ok(aws) = self.aws(dest).await else { return LastWords::default() };
+            let task = aws.json(ecs::describe_tasks(&aws.region, CLUSTER, &[id.to_owned()])).await;
+            let why = task.ok().and_then(|v| ecs::parse_tasks(&v).0.into_iter().next()).map(|t| t.stopped_reason).unwrap_or_default();
+            let stream = logs::stream(id.rsplit('/').next().unwrap_or(id));
+            let log = aws.json(logs::last_events(&aws.region, LOG_GROUP, &stream)).await;
+            LastWords { why, log: log.map(|v| logs::tail(&v, 1000)).unwrap_or_default() }
+        })
+    }
 }
 
 fn home() -> Option<std::path::PathBuf> {
@@ -222,7 +227,9 @@ impl Plugin for AwsPlugin {
 
     fn setup(&self, s: &mut Setup) -> Result<()> {
         let p = Fargate::default();
+        let vms = vm::MicroVms::new(p.env.clone());
         let slot = p.env.clone();
+        s.contribute(&PROVIDER, Arc::new(vms) as Arc<dyn SandboxProvider>);
         s.contribute(&PROVIDER, Arc::new(p) as Arc<dyn SandboxProvider>);
         s.on_start(move |ctx: Ctx| async move {
             let env = Env {

@@ -69,9 +69,10 @@ pub async fn make(ctx: &Ctx, call: &Call, dest_name: &str, name: &str) -> Result
             // never trusted on first use: without the pin from its control plane, nothing proves who answers
             return Err(WireError::unavailable(format!("{} made a sandbox but gave no certificate pin for it.", r.meta.label)));
         }
-        let t = http::target(&created.endpoint, r.meta.local, private(&r), http::host_port(ctx), created.tls_pin.as_deref())
+        let mut t = http::target(&created.endpoint, r.meta.local, private(&r), http::host_port(ctx), created.tls_pin.as_deref())
             .await
             .map_err(WireError::invalid)?;
+        t.door = http::Door::new(ctx, dest_name, &created.id);
         http::wait_health(&t, Duration::from_millis(r.meta.boot_timeout_ms.max(5_000))).await?;
         let (logins, env) = dest::local_secrets(ctx).await?;
         http::claim(&t, &hex(&nonce), &bearer, &cd::claim_env(&logins, &env)).await?;
@@ -122,7 +123,10 @@ pub async fn drop_one(ctx: &Ctx, call: &Call, h: &Held) -> bool {
         ctx.run::<m::Remove>(call, m::IdArgs { id: h.machine.clone() }).await.map(|_| ())
     };
     match removed.await {
-        Ok(()) => true,
+        Ok(()) => {
+            crate::kept::dropped(ctx, call, h).await;
+            true
+        }
         Err(e) => {
             tracing::warn!(sandbox = %h.sandbox, dest = %h.destination, "a sandbox's drop failed, the sweep tries again: {}", e.message);
             false
@@ -158,7 +162,7 @@ pub async fn elsewhere(ctx: &Ctx, held: &[Held]) -> Vec<SandboxView> {
         let Ok(r) = dest::resolve(ctx, name).await else { continue };
         let Ok(list) = r.provider.list(&r.cfg).await else { continue };
         for s in list {
-            let kept = held.iter().any(|h| h.destination == name && h.sandbox == s.sandbox);
+            let kept = held.iter().any(|h| h.destination == name && (h.sandbox == s.sandbox || h.remote == s.id));
             if kept || !cd::offered(&s.host, &r.cfg.host, false) {
                 continue;
             }

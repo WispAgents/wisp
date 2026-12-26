@@ -29,6 +29,10 @@ pub struct TaskPack {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub conversation: Option<String>,
+    /// the turns an "Edit from here" took out (ADR-0256): `{id, session_id, batch, idx, started_at, body}`. Additive (2026-12-26).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(type = "unknown[]", optional)]
+    pub removed: Vec<Value>,
 }
 
 /// `runtime.unpack`: a packed task written here under its own id (one already here is replaced whole).

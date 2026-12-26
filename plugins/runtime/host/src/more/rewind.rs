@@ -91,6 +91,17 @@ pub(crate) fn has_conversation(s: &mut Session) {
     }
 }
 
+/// The task goes on without the conversations it had: none to cut, and none an undo gives back.
+pub(crate) fn left_conversation(s: &mut Session) {
+    with_slot(&mut s.ext, |m| {
+        m.remove(CUT);
+        if let Some(was) = m.get_mut(DONE).and_then(|d| d.get_mut("was")) {
+            was["resumeId"] = Value::Null;
+            was[CUT] = Value::Null;
+        }
+    });
+}
+
 /// Whether the task's own turns say less than the conversation its last one names holds (a rewind took some out).
 pub(crate) fn is_cut(s: &Session) -> bool {
     s.resume_id.is_none() && slot(s).is_some_and(|m| m.contains_key(CUT))

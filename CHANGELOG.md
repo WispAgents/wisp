@@ -17,6 +17,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Cursor, Grok and Antigravity left on the computer. It opens a list by project, the last 30 days ticked, with a search and an
   agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
   list, older ones in Settled. Find it again in Settings, *Past sessions*.
+- **AWS sandboxes that start in seconds.** Pick *AWS (Lambda MicroVMs)* when you add a place for sandboxes. AWS prepares the
+  sandbox image once, in a few minutes, then each sandbox starts from it. *AWS (ECS Fargate)* stays for sandboxes that
+  run longer than 8 hours.
+- **A sandbox that gets killed no longer takes its task with it.** On your own Docker or cloud, wisp keeps a copy of the task
+  here while it runs: the conversation, commits and changes. If the sandbox runs out of memory or is stopped from outside,
+  the task stays in your list with why it ended and its log. Reply to go on in a new sandbox.
+
+### Changed
+
+- **The phone apps come out with every wisp release.** Each release now also goes to Google Play's testing tracks and to
+  TestFlight. They had stayed at 1.0.0-alpha.39's version since 12 December, apart from builds sent by hand.
+
+### Fixed
+
+- **A task's Disk is measured wherever it works.** *Activity* said "Not measured" for good when a task worked in the project's
+  own folder, and for hours in a new worktree on a busy computer. Now the open task's folder is measured in the background, and
+  *Activity* and *Resources* say how much of it is builds (`target/`, `node_modules/`, `.next/`, `.turbo/`). In a shared folder
+  they say it's shared, and offer no *Delete*. Agents and the terminal have it too: `wisp worktrees folder <task>`.
+- **Continue with Apple signs you in.** wisp Cloud refused Apple's answer and showed *Nothing here* with a Home button, while the
+  iPhone app kept waiting. It also goes back to the app by itself once you allow the phone, about two seconds after, on iPhone
+  and Android and with every way of signing in. If a sign-in fails or you cancel it, picking another way still connects the phone.
+- **opencode 2 starts in a new sandbox.** A task sent before wisp had looked at the installed agents ran opencode 2 with
+  version 1's flags, which it refuses (`Invalid value for flag --log-level`). wisp asks its version first now.
+- **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
+  just stopped. It's waited for now, and if AWS keeps it you're told.
 
 ## [1.0.0-alpha.50] - 2026-12-26
 
@@ -32,6 +57,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **GIFs move.** The app showed the first frame of a GIF as a still picture. It plays now, in answers, in what you send and
+  when you open it, and so do animated WebP and PNG.
+- **opencode 2 starts in a new sandbox.** A task sent before wisp had looked at the installed agents ran opencode 2 with
+  version 1's flags, which it refuses (`Invalid value for flag --log-level`). wisp asks its version first now.
 - **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
   just stopped. It's waited for now, and if AWS keeps it you're told.
 - **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed
