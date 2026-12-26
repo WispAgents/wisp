@@ -4,10 +4,12 @@
 import { DEFAULT_WISP, WispError, client, type Kept } from './api.ts';
 import { ext, type Tab } from './chrome.ts';
 import { cropBox } from './geometry.ts';
-import type { Draft, PairView, PickMode, ToPage, ToWorker } from './wire.ts';
+import type { Compose, Draft, PairView, PickMode, ToPage, ToWorker } from './wire.ts';
 
 const chrome = ext();
 const PAIR_FOR_MS = 10 * 60_000;
+const WARM_FOR_MS = 60_000;
+const IMAGES_WITHIN_MS = 5000;
 
 export async function kept(): Promise<Kept> {
   const v = await chrome.storage.local.get(['wisp', 'key', 'pairId']);
@@ -20,6 +22,7 @@ const show = (pair: PairView): Promise<void> => chrome.storage.local.set({ pair 
 /** The picker in this tab: injected on demand (activeTab: the press that brought us here granted it). */
 async function point(tab: Tab | undefined, mode: PickMode): Promise<void> {
   if (tab?.id === undefined || !/^https?:|^file:/.test(tab.url ?? 'http:')) return;
+  if (tab.url) void warm(tab.url).catch(() => undefined);
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
   const msg: ToPage = { t: 'pick', mode };
   await chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 });
@@ -28,6 +31,7 @@ async function point(tab: Tab | undefined, mode: PickMode): Promise<void> {
 /** A right-clicked selection goes straight to the composer, as a text pick. */
 async function askAboutText(tab: Tab | undefined, text: string): Promise<void> {
   if (tab?.id === undefined) return;
+  if (tab.url) void warm(tab.url).catch(() => undefined);
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
   const draft: Draft = {
     url: tab.url ?? '',
@@ -39,9 +43,67 @@ async function askAboutText(tab: Tab | undefined, text: string): Promise<void> {
   await chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 });
 }
 
-/** The visible tab, cropped to each of `rects` (CSS px) at the screen's scale. Taken once: Chrome allows two a second. */
-async function shots(tab: Tab, rects: readonly (readonly [number, number, number, number])[], dpr: number): Promise<string[]> {
-  const url = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+interface Warm {
+  readonly of: string;
+  readonly at: number;
+  readonly got: Compose;
+}
+let warming: { readonly of: string; readonly got: Promise<Compose> } | undefined;
+
+/** The projects and agents for a page, asked for when the popup opens or the picker starts, so the prompt box has them when
+ *  it opens. Kept a minute, in storage.session: Chrome stops an idle worker sooner than that. */
+async function warm(url: string): Promise<Compose> {
+  const k = await kept();
+  if (!k.key) throw new WispError('This browser isn’t connected to wisp.', 403);
+  const of = `${k.wisp} ${k.key} ${url}`;
+  if (warming?.of === of) return warming.got;
+  const ask = async (): Promise<Compose> => {
+    const had = (await chrome.storage.session.get('warm'))['warm'] as Warm | undefined;
+    if (had?.of === of && Date.now() - had.at < WARM_FOR_MS) return had.got;
+    const got = await client(k).compose(url);
+    await chrome.storage.session.set({ warm: { of, at: Date.now(), got } satisfies Warm });
+    return got;
+  };
+  const mine = {
+    of,
+    got: ask().finally(() => {
+      if (warming === mine) warming = undefined;
+    }),
+  };
+  warming = mine;
+  return mine.got;
+}
+
+/** The screenshots of a draft whose prompt box is already open: it asks for them, and gets none if they take too long. */
+interface Shots {
+  page?: string;
+  readonly images: Promise<string[]>;
+  readonly give: (images: string[]) => void;
+}
+const shots = new Map<string, Shots>();
+
+function expectShots(k: string): void {
+  let give!: (images: string[]) => void;
+  const images = new Promise<string[]>((r) => (give = r));
+  shots.set(k, { images, give });
+  setTimeout(() => give([]), IMAGES_WITHIN_MS);
+}
+
+/** The visible tab, taken once however many things were picked: Chrome allows two a second. */
+async function capture(tab: Tab, k: string): Promise<boolean> {
+  const page = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+  const s = shots.get(k);
+  if (s) s.page = page;
+  return s !== undefined;
+}
+
+/** Cuts each of `rects` (CSS px) from the capture, at the screen's scale. */
+async function cut(k: string, rects: readonly (readonly [number, number, number, number])[], dpr: number): Promise<void> {
+  const s = shots.get(k);
+  s?.give(s.page && rects.length ? await crops(s.page, rects, dpr).catch(() => []) : []);
+}
+
+async function crops(url: string, rects: readonly (readonly [number, number, number, number])[], dpr: number): Promise<string[]> {
   const img = await createImageBitmap(await (await fetch(url)).blob());
   return Promise.all(rects.map((rect) => crop(url, img, rect, dpr)));
 }
@@ -62,6 +124,7 @@ async function crop(url: string, img: ImageBitmap, rect: readonly [number, numbe
 /** The draft, by a one-time name the composer's frame asks for (storage.session: gone with the browser). */
 async function keep(draft: Draft): Promise<string> {
   const k = crypto.randomUUID();
+  if (draft.picks.some((p) => p.shot)) expectShots(k);
   await chrome.storage.session.set({ [`draft:${k}`]: draft });
   return k;
 }
@@ -163,8 +226,14 @@ chrome.runtime.onMessage.addListener((raw, sender, respond) => {
   switch (msg.t) {
     case 'point':
       return answer(chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => point(tab, msg.mode)));
-    case 'shots':
-      return sender.tab ? answer(shots(sender.tab, msg.rects, msg.dpr)) : undefined;
+    case 'capture':
+      return sender.tab ? answer(capture(sender.tab, msg.k)) : undefined;
+    case 'crop':
+      return answer(cut(msg.k, msg.rects, msg.dpr));
+    case 'images':
+      return answer(Promise.resolve(shots.get(msg.k)?.images ?? []).finally(() => shots.delete(msg.k)));
+    case 'warm':
+      return answer(warm(msg.url));
     case 'compose':
       return answer(keep(msg.draft));
     case 'draft':

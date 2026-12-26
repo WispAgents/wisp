@@ -118,7 +118,11 @@ button[data-ui="pick"]:hover, button[data-ui="pick"][aria-expanded="true"] { bac
 textarea[data-ui="words"]:focus-visible { outline: none; }
 [data-ui="shots"] { display: flex; flex-wrap: wrap; gap: 6px; max-height: 132px; overflow-y: auto; padding: 2px 8px 8px; }
 [data-ui="shot"] { display: flex; align-items: center; gap: 8px; height: 40px; padding-left: 4px; padding-right: 6px; border-radius: 8px; background: var(--hov); max-width: 100%; }
-[data-ui="shot"] img { width: 48px; height: 32px; border-radius: 6px; object-fit: cover; object-position: left top; }
+[data-ui="thumb"] { flex: none; width: var(--w); height: 32px; border-radius: 6px; background: var(--hold); overflow: hidden; }
+[data-ui="thumb"] img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; }
+/* more of it than shows: it fades out, never stops in the middle of a word */
+[data-ui="thumb"][data-cut] { background: none; }
+[data-ui="thumb"][data-cut] img { mask-image: linear-gradient(to right, #000 55%, transparent); }
 [data-ui="shot"] > svg { margin: 0 4px 0 8px; color: var(--mut); }
 [data-ui="shot"] [data-ui="cut"] { max-width: 180px; font-size: 13px; line-height: 18px; }
 [data-ui="shot"] [data-ui="icon"] { width: 24px; height: 24px; }

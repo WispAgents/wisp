@@ -16,6 +16,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **New tasks from the app get the worktree they say.** *Own worktree* was ticked, but the app never asked for one, so tasks
   worked in the project's own folder; it didn't read *A worktree for each new task* in Settings either. The same goes for
   carrying a task on from another computer, or from a saved one.
+- **wisp for Chrome: the box opens as soon as you pick.** It waited for Chrome to take the screenshot, seconds on a busy
+  computer, with nothing on the page to say so. Now the box opens and the picture follows. Your projects and agents are
+  fetched while you're still choosing how to point, so they're there when it opens. The thumbnail of something wide is wider
+  and fades out instead of stopping in the middle of a word.
 
 ## [1.0.0-alpha.49] - 2026-12-26
 
