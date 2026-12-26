@@ -13,6 +13,7 @@ mod repo;
 pub mod run;
 pub mod service;
 mod shared;
+mod warm;
 mod write;
 
 use std::sync::Arc;

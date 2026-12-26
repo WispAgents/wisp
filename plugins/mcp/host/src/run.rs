@@ -4,7 +4,7 @@
 
 use serde_json::{Map, Value, json};
 use wisp_kernel::{Call, Command, Ctx};
-use wisp_mcp_core::{AgentAction, Outcome, Step, Who, agent_action, owner_text, user, words};
+use wisp_mcp_core::{AgentAction, Outcome, Question, Step, Who, agent_action, owner_text, user, words};
 use wisp_runtime_api::commands as rt;
 
 use crate::{Sessions, extras_for, who as who_of};
@@ -30,7 +30,13 @@ pub async fn rpc(ctx: &Ctx, call: &Call, sessions: &Sessions, text: &str, cwd: O
 /// `rpc`, where a single request may be answered with a stream (`can_stream`: one message over HTTP).
 pub async fn answer(ctx: &Ctx, call: &Call, sessions: &Sessions, text: &str, cwd: Option<String>, can_stream: bool) -> Answer {
     let (w, only) = caller(ctx, call, sessions).await;
-    let (ex, contributed) = extras_for(ctx, call);
+    let (mut ex, contributed) = extras_for(ctx, call);
+    if only.is_some() {
+        // a formula names this agent's tools: each is listed, for its `tools:` to pick from
+        for e in &mut ex {
+            e.folded = false;
+        }
+    }
     let methods = ctx.contributions(&wisp_mcp_api::METHOD_POINT);
     let plan = wisp_mcp_core::plan_served(text, &w, &ex, &served(&methods));
     let auto_off = crate::auto_off(ctx);
@@ -302,6 +308,27 @@ async fn wait_answer(ctx: &Ctx, call: &Call, ask_id: &str, wait_ms: i64) -> Opti
     }
 }
 
+/// `AskUserQuestion`'s questions, one card after the other; the tool takes the answers in its own input, each under its
+/// question's words. One left unanswered ends it, as `ask_user` says it.
+async fn ask_each(ctx: &Ctx, call: &Call, session: &str, mut input: Value, questions: Vec<Question>) -> Outcome {
+    let mut answers = serde_json::Map::new();
+    for Question { question, context, options } in questions {
+        let shown = context.map_or_else(|| question.clone(), |c| format!("{question}\n\n{c}"));
+        let id = match typed::<rt::Ask>(ctx, call, rt::AskArgs { id: session.into(), question: shown, options, details: None }).await {
+            Ok(v) => v.get("askId").and_then(Value::as_str).unwrap_or_default().to_owned(),
+            Err(e) => return Outcome::Failed(e),
+        };
+        let Some(answer) = wait_answer(ctx, call, &id, ASK_WAIT_MS).await else {
+            return Outcome::Text(words::deny_json(words::ASK_CANCELLED));
+        };
+        answers.insert(question, Value::String(answer));
+    }
+    if let Some(o) = input.as_object_mut() {
+        o.insert("answers".into(), Value::Object(answers));
+    }
+    Outcome::Text(words::allow_json(&input))
+}
+
 async fn agent_tool(ctx: &Ctx, call: &Call, session: &str, a: AgentAction) -> Outcome {
     match a {
         AgentAction::Owner { command, args } => text_of(owner(ctx, call, command, args).await),
@@ -315,6 +342,7 @@ async fn agent_tool(ctx: &Ctx, call: &Call, session: &str, a: AgentAction) -> Ou
                 Err(e) => Outcome::Failed(e),
             }
         }
+        AgentAction::Questions { input, questions } => ask_each(ctx, call, session, input, questions).await,
         AgentAction::Approve { args, input } => {
             let a = json!({ "id": session, "tool": args.get("tool"), "input": input, "toolUseId": args.get("tool_use_id") });
             match typed_json::<rt::Approval>(ctx, call, a).await {

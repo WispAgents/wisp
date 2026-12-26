@@ -479,7 +479,7 @@
       {
         "key": "runtime.keepRunning",
         "type": "bool",
-        "default": false,
+        "default": true,
         "title": "Keep agents running between follow-ups: a task's harness stays up after its turn and takes the next one at once, until the task is done, archived or waits on a schedule (ADR-0183)"
       },
       {

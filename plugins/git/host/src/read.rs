@@ -105,7 +105,7 @@ impl Inner {
 
     /// Files changed since the merge-base with `base`, uncommitted edits and new files; `head` is a
     /// commit of the work as it stands (a snapshot through a temporary index when there are edits). One read after another.
-    pub async fn touched(&self, base_ref: &str) -> Result<Option<Touched>> {
+    pub async fn touched(self: &std::sync::Arc<Self>, base_ref: &str) -> Result<Option<Touched>> {
         let Some(at) = self.merge_base("HEAD", base_ref).await? else {
             return Ok(None);
         };

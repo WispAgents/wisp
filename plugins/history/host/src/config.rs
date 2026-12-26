@@ -28,13 +28,30 @@ pub(crate) async fn is_app_home(dot_wisp: &Path, home: Option<&Path>) -> bool {
         || tokio::fs::metadata(dot_wisp.join("worktrees")).await.is_ok_and(|m| m.is_dir())
 }
 
+/// Git's top folder of `dir`. Unix: the nearest folder up with a `.git` (a folder with its HEAD, or a worktree's file),
+/// spelled as git spells it, with no git spawned: every turn starts with this. Windows asks git, whose spelling the rest
+/// expects; so does a `.git` that isn't a repo's.
+async fn git_top(proc: &Proc, dir: &Path) -> Option<PathBuf> {
+    #[cfg(unix)]
+    if let Ok(real) = wisp_proc::canonical(dir).await {
+        for d in real.ancestors() {
+            let dot = d.join(".git");
+            let Ok(m) = tokio::fs::metadata(&dot).await else { continue };
+            if m.is_file() || tokio::fs::metadata(dot.join("HEAD")).await.is_ok() {
+                return Some(d.to_owned());
+            }
+            break;
+        }
+    }
+    git::run(proc, "git", dir, &["rev-parse", "--show-toplevel"]).await.map(|t| PathBuf::from(t.trim()))
+}
+
 /// The repo a folder belongs to: the nearest folder up (within git's top, never crossing into `~/.wisp`)
 /// with a project `.wisp/`, else git's top, else the folder.
 pub(crate) async fn root_of(proc: &Proc, home: Option<&Path>, cwd: &str) -> PathBuf {
     let start = Path::new(cwd);
     let exists = tokio::fs::metadata(start).await.is_ok();
-    let top =
-        if exists { git::run(proc, "git", start, &["rev-parse", "--show-toplevel"]).await.map(|t| PathBuf::from(t.trim())) } else { None };
+    let top = if exists { git_top(proc, start).await } else { None };
     if exists {
         for d in start.ancestors() {
             let dot = d.join(".wisp");

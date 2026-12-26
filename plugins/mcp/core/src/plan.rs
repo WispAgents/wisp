@@ -10,6 +10,15 @@ use crate::{McpError, words};
 
 type Args = Map<String, Value>;
 
+/// One of `AskUserQuestion`'s questions, as a card shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Question {
+    pub question: String,
+    /// what each option means, and that several may be picked
+    pub context: Option<String>,
+    pub options: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum AgentAction {
     /// one owner command: its `{ text }` is the answer, its `{ error }` the refusal
@@ -18,6 +27,8 @@ pub enum AgentAction {
     Ask { question: String, context: Option<String>, options: Vec<String> },
     /// `approve`: the owner decides at once or opens a prompt to wait on
     Approve { args: Value, input: Value },
+    /// `approve` for Claude Code's own `AskUserQuestion`: the questions, shown one after the other as `ask_user`'s are
+    Questions { input: Value, questions: Vec<Question> },
     /// a change to the user's setup (`wisp_connector_add`, `wisp_crew_add`/`_edit`/`_remove`, `runtime_projectAdd`):
     /// a card the user answers (ADR-0113, `runtime.setup.ask`), waited on; the write runs only on their Allow
     Setup { command: &'static str, args: Value },
@@ -183,13 +194,43 @@ fn launch(mut a: Args, s: &str) -> AgentAction {
     AgentAction::Launch { args: with_session(a, s), wait, wait_ms }
 }
 
+/// Claude Code's own question tool: it needs the user whatever the mode, so its call comes as a permission prompt.
+const ASK_TOOL: &str = "AskUserQuestion";
+
 fn approve(a: &Args, s: &str) -> AgentAction {
     let input = a.get("input").cloned().unwrap_or_else(|| json!({}));
+    if a.get("tool_name").and_then(Value::as_str) == Some(ASK_TOOL) {
+        return AgentAction::Questions { questions: questions(&input), input };
+    }
     let mut args = json!({ "session": s, "tool": a.get("tool_name"), "input": input });
     if let (Some(id), Some(o)) = (a.get("tool_use_id"), args.as_object_mut()) {
         o.insert("tool_use_id".into(), id.clone());
     }
     AgentAction::Approve { args, input }
+}
+
+fn questions(input: &Value) -> Vec<Question> {
+    let list = |v: &Value, key: &str| v.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+    list(input, "questions")
+        .iter()
+        .map(|q| {
+            let options = list(q, "options");
+            let mut said: Vec<String> = options
+                .iter()
+                .filter(|o| o.get("description").is_some_and(truthy))
+                .map(|o| format!("- {}: {}", text(o.get("label")), text(o.get("description"))))
+                .collect();
+            if q.get("multiSelect").is_some_and(truthy) {
+                said.push("More than one can apply: type them, separated by commas.".into());
+            }
+            Question {
+                question: text(q.get("question")),
+                context: (!said.is_empty()).then(|| said.join("\n")),
+                options: options.iter().map(|o| text(o.get("label"))).collect(),
+            }
+        })
+        .filter(|q| !q.question.trim().is_empty())
+        .collect()
 }
 
 fn results(a: &Args, s: &str, info: &SessionInfo) -> AgentAction {
@@ -234,5 +275,22 @@ mod tests {
         let plain = agent_action("wisp_pr", args(json!({ "pr": "7", "remove": true })), "t1", &SessionInfo::default());
         let want = AgentAction::Owner { command: owners::PR, args: json!({ "session": "t1", "pr": "7", "remove": true, "wait": false }) };
         assert_eq!(plain.ok().flatten(), Some(want));
+    }
+
+    #[test]
+    fn claude_codes_own_question_tool_is_asked_not_approved_adr_0243() {
+        let input = json!({ "questions": [
+            { "question": "Which tone?", "header": "Tone", "options": [{ "label": "Formal", "description": "polite" }, { "label": "Casual" }] },
+            { "question": "Which files?", "multiSelect": true, "options": [{ "label": "a.js" }, { "label": "b.js" }] },
+        ] });
+        let info = SessionInfo { approve: true, ..SessionInfo::default() };
+        let got = agent_action("approve", args(json!({ "tool_name": "AskUserQuestion", "input": input })), "t1", &info);
+        let Ok(Some(AgentAction::Questions { input: given, questions })) = got else { unreachable!("{got:?}") };
+        assert_eq!(given, input);
+        assert_eq!(questions[0].context.as_deref(), Some("- Formal: polite"));
+        assert_eq!(questions[0].options, ["Formal", "Casual"]);
+        assert_eq!(questions[1].context.as_deref(), Some("More than one can apply: type them, separated by commas."));
+        let bash = agent_action("approve", args(json!({ "tool_name": "Bash", "input": { "command": "ls" } })), "t1", &info);
+        assert!(matches!(bash, Ok(Some(AgentAction::Approve { .. }))), "anything else still asks for a yes: {bash:?}");
     }
 }

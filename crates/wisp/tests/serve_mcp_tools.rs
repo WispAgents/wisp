@@ -92,7 +92,15 @@ impl Agent {
         (if text.is_empty() { r.to_string() } else { text }, res["isError"] == true || r.get("error").is_some())
     }
 
+    /// What it can call: the tools listed, and for an agent the commands `wisp_command` reaches (ADR-0247).
     async fn names(&self, agent: bool) -> Vec<String> {
+        let mut names = self.listed(agent).await;
+        if names.iter().any(|n| n == "wisp_command") {
+            names.extend(self.call("wisp_command", json!({})).await.0.lines().map(str::to_owned));
+        }
+        names
+    }
+    async fn listed(&self, agent: bool) -> Vec<String> {
         let list = self.post(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }), agent).await;
         list["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect()
     }
@@ -117,6 +125,35 @@ async fn every_builtin_tool_reaches_a_registered_owner() {
     for t in ["wisp_crew", "wisp_crew_add", "wisp_crew_edit", "wisp_crew_remove", "wisp_list", "wisp_agents"] {
         reached(t, &a.user_call(t, json!({})).await);
     }
+    a.serve.stop();
+}
+
+/// ADR-0247: a task's agent is listed wisp's own tools, not one per command, and runs any command through `wisp_command`
+/// as if it had called its tool: the same answer, and the same refusal. The user's harness still has every one listed.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_reaches_the_commands_it_isnt_listed_through_wisp_command() {
+    let a = Agent::start("mcp-folded").await;
+    let (listed, all, user) = (a.listed(true).await, a.names(true).await, a.listed(false).await);
+    assert!(listed.len() < 45, "{}: {listed:?}", listed.len());
+    assert!(all.len() > 150, "{}", all.len());
+    for t in ["wisp_command", "ask_user", "wisp_notes", "workflows_run"] {
+        assert!(listed.iter().any(|n| n == t), "{t} is listed: {listed:?}");
+    }
+    assert!(!listed.iter().any(|n| n == "crew_list") && all.iter().any(|n| n == "crew_list"));
+    assert!(user.iter().any(|n| n == "crew_list") && !user.iter().any(|n| n == "wisp_command"), "the user's harness as before");
+    // the same answers, called either way, and by the command's id
+    let own = a.call("crew_list", json!({})).await;
+    assert!(!own.1, "{own:?}");
+    for name in ["crew_list", "crew.list"] {
+        assert_eq!(a.call("wisp_command", json!({ "name": name })).await, own);
+    }
+    // the same refusals: a field it doesn't take, and a command that isn't an agent's
+    let bad = json!({ "nope": 1 });
+    assert_eq!(a.call("wisp_command", json!({ "name": "crew_list", "args": bad.clone() })).await, a.call("crew_list", bad).await);
+    let (said, failed) = a.call("wisp_command", json!({ "name": "runtime_exec", "args": { "id": "x", "command": "ls" } })).await;
+    assert!(failed && said.contains("no command runtime_exec"), "{said}");
+    let (found, failed) = a.call("wisp_command", json!({ "find": "crew member" })).await;
+    assert!(!failed && found.contains("inputSchema") && found.contains("crew_"), "{found}");
     a.serve.stop();
 }
 

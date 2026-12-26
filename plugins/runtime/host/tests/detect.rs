@@ -179,7 +179,7 @@ async fn an_older_rounds_late_answer_never_overwrites_a_newer_one() {
     let old = tokio::spawn(async move { rt.agents(&AgentsArgs::default()).await });
     topic_is(&r.store, &[("h", "checking")]).await;
     wait_runs(&h, 1).await;
-    let fresh = tokio::time::timeout(Duration::from_secs(5), r.rt.agents(&AgentsArgs { fresh: Some("h".into()) }))
+    let fresh = tokio::time::timeout(Duration::from_secs(5), r.rt.agents(&AgentsArgs { fresh: Some("h".into()), ..AgentsArgs::default() }))
         .await
         .expect("fresh round timed out");
     assert_eq!(fresh[0].version.as_deref(), Some("h 2.0"));
@@ -219,7 +219,7 @@ async fn an_older_answer_never_lands_over_a_newer_rounds_checking() {
     // wait until `old` is actually blocked on `old_rx` before spawning `recheck` (otherwise `recheck` can grab `old_rx`)
     wait_runs(&h, 1).await;
     let rt = r.rt.clone();
-    let recheck = tokio::spawn(async move { rt.agents(&AgentsArgs { fresh: Some("all".into()) }).await });
+    let recheck = tokio::spawn(async move { rt.agents(&AgentsArgs { fresh: Some("all".into()), ..AgentsArgs::default() }).await });
     // both rounds are waiting on their detects (the Re-check's wrote its checking before its detect started)
     wait_runs(&h, 2).await;
     old_go.send(true).unwrap();
@@ -280,7 +280,7 @@ async fn a_round_that_finds_what_the_rows_already_say_writes_nothing_and_a_reche
     let (x, y, z) = tokio::join!(r.rt.agents(&plain), r.rt.agents(&plain), r.rt.agents(&plain));
     assert!([x, y, z].iter().all(|l| l.len() == 2 && l.iter().all(|a| a.available)), "every round still answers its caller");
     assert_eq!(harness_writes(&r.store, head).await, Vec::<(String, String)>::new(), "rounds that found nothing new rewrote rows");
-    r.rt.agents(&AgentsArgs { fresh: Some("all".into()) }).await;
+    r.rt.agents(&AgentsArgs { fresh: Some("all".into()), ..AgentsArgs::default() }).await;
     let wrote = harness_writes(&r.store, head).await;
     let states: Vec<&str> = wrote.iter().map(|w| w.1.as_str()).collect();
     assert_eq!(states, ["checking", "checking", "installed", "installed"], "a Re-check shows checking, then the answer: {wrote:?}");
@@ -317,11 +317,23 @@ async fn a_harness_whose_own_check_hasnt_answered_stays_checking_until_it_has() 
     let tested = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let h = Arc::new(Untested { inner: Fake::named("u", "U", &[]), tested: tested.clone() }) as Arc<dyn Harness>;
     let r = rig_on(Recorder::default(), vec![h]).await;
-    let list = r.rt.agents(&AgentsArgs { fresh: Some("u".into()) }).await;
+    let list = r.rt.agents(&AgentsArgs { fresh: Some("u".into()), ..AgentsArgs::default() }).await;
     assert!(list[0].available, "runtime.agents still finds it: {list:?}");
     let rows = topic_is(&r.store, &[("u", "checking")]).await;
     assert_eq!(rows[0].3.as_deref(), Some("u 1.0"), "the row has what its detect found, still checking");
     tested.store(true, std::sync::atomic::Ordering::SeqCst);
-    r.rt.agents(&AgentsArgs { fresh: Some("u".into()) }).await;
+    r.rt.agents(&AgentsArgs { fresh: Some("u".into()), ..AgentsArgs::default() }).await;
     topic_is(&r.store, &[("u", "installed")]).await;
+}
+
+/// `wisp "…" --agent claude` checks the name before it launches: it waited for every CLI's own checks to run again.
+#[tokio::test(flavor = "multi_thread")]
+async fn asked_for_what_is_known_it_answers_at_once_and_detects_nothing() {
+    let (_never, rx) = tokio::sync::watch::channel(false);
+    let h = Gated::new("h", true, vec![rx]);
+    let r = rig_on(Recorder::default(), vec![h.clone() as Arc<dyn Harness>]).await;
+    let known = AgentsArgs { known: true, ..AgentsArgs::default() };
+    let list = tokio::time::timeout(Duration::from_secs(5), r.rt.agents(&known)).await.expect("no CLI is waited for");
+    assert_eq!(list.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["h"]);
+    assert_eq!(h.runs.load(std::sync::atomic::Ordering::SeqCst), 0, "nothing ran");
 }

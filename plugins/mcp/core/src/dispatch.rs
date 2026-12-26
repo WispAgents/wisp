@@ -11,6 +11,7 @@ use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 use wisp_mcp_api::{Audience, SessionInfo};
 
+use crate::folded;
 use crate::rpc::{self, Incoming, Message};
 use crate::table::{self, OwnFlags, Refusal};
 use crate::{McpError, words};
@@ -49,6 +50,8 @@ pub struct Extra {
     pub raw: String,
     pub audience: Audience,
     pub flags: OwnFlags,
+    /// a task's agent reaches it through `wisp_command` instead of seeing it in its list (ADR-0247)
+    pub folded: bool,
 }
 
 impl Extra {
@@ -224,14 +227,13 @@ pub fn tools_list(who: &Who, extras: &[Extra]) -> String {
     let Ok(t) = table::table() else { return "{\"tools\":[]}".into() };
     let (base, own): (std::borrow::Cow<'_, str>, Vec<&str>) = match who {
         Who::User { .. } => (t.user_list().into(), extras.iter().filter(|e| e.for_user()).map(|e| e.raw.as_str()).collect()),
-        Who::Agent { info, .. } => (
-            table::agent_list(t, info),
-            extras
-                .iter()
-                .filter(|e| e.for_agent(info) && table::not_offered(&e.name, info, Some(e.flags)).is_none())
-                .map(|e| e.raw.as_str())
-                .collect(),
-        ),
+        Who::Agent { info, .. } => {
+            let mut own: Vec<&str> = extras.iter().filter(|e| !e.folded && offered(e, info)).map(|e| e.raw.as_str()).collect();
+            if folds(extras, info) {
+                own.push(folded::RAW);
+            }
+            (table::agent_list(t, info), own)
+        }
     };
     let mut s = String::with_capacity(base.len() + own.iter().map(|r| r.len() + 1).sum::<usize>() + 12);
     s.push_str("{\"tools\":[");
@@ -246,8 +248,30 @@ pub fn tools_list(who: &Who, extras: &[Extra]) -> String {
     s
 }
 
+/// Whether this agent may call a contributed tool.
+fn offered(e: &Extra, info: &SessionInfo) -> bool {
+    e.for_agent(info) && table::not_offered(&e.name, info, Some(e.flags)).is_none()
+}
+
+/// Whether this agent has `wisp_command`: it has commands to reach through it, and isn't held to named tools.
+fn folds(extras: &[Extra], info: &SessionInfo) -> bool {
+    info.only.is_empty() && extras.iter().any(|e| e.folded && offered(e, info))
+}
+
 fn call(id: Box<RawValue>, mut m: Message, who: &Who, extras: &[Extra]) -> Step {
-    let name = m.tool().unwrap_or_default().to_owned();
+    let mut name = m.tool().unwrap_or_default().to_owned();
+    let mut args = m.take_arguments();
+    if let Who::Agent { info, .. } = who
+        && name == folded::NAME
+        && folds(extras, info)
+    {
+        // every folded command, those it's refused too: a refusal below says why (Plan, a capped task)
+        let all: Vec<&Extra> = extras.iter().filter(|e| e.folded && (offered(e, info) || args.contains_key("name"))).collect();
+        match folded::asked(args, &all) {
+            folded::Asked::Say(text, failed) => return Step::Reply(rpc::result(&id, &rpc::tool_text(&text, failed))),
+            folded::Asked::Run(tool, a) => (name, args) = (tool, a),
+        }
+    }
     match who {
         Who::Agent { info, .. } => {
             let extra = extras.iter().position(|e| e.name == name && e.for_agent(info));
@@ -266,7 +290,7 @@ fn call(id: Box<RawValue>, mut m: Message, who: &Who, extras: &[Extra]) -> Step 
                 // tools/call", which names the method)
                 return Step::Reply(rpc::error(&id, rpc::INVALID_PARAMS, &McpError::UnknownTool(name).to_string()));
             }
-            Step::Call(Call { id, name, args: m.take_arguments(), extra: if builtin { None } else { extra } })
+            Step::Call(Call { id, name, args, extra: if builtin { None } else { extra } })
         }
         Who::User { .. } => {
             let builtin = table::table().is_ok_and(|t| t.user.iter().any(|d| d.name == name)) || table::USER_CREW.contains(&name.as_str());
@@ -274,7 +298,7 @@ fn call(id: Box<RawValue>, mut m: Message, who: &Who, extras: &[Extra]) -> Step 
             if !builtin && extra.is_none() {
                 return Step::Reply(rpc::error(&id, rpc::INVALID_PARAMS, &McpError::UnknownTool(name).to_string()));
             }
-            Step::Call(Call { id, name, args: m.take_arguments(), extra: if builtin { None } else { extra } })
+            Step::Call(Call { id, name, args, extra: if builtin { None } else { extra } })
         }
     }
 }
@@ -393,5 +417,41 @@ mod tests {
             rpc::completed(r#"{"jsonrpc":"2.0","id":1,"error":{"code":1,"message":"x"}}"#),
             r#"{"jsonrpc":"2.0","id":1,"error":{"code":1,"message":"x"}}"#
         );
+    }
+
+    /// ADR-0247: `wisp_command` gives nothing the tool itself wouldn't: in Plan a command that writes is refused in the
+    /// same words and isn't among those it lists, one that reads runs as its own call; the user has no such tool.
+    #[test]
+    fn a_command_run_through_wisp_command_is_held_to_what_its_tool_is() {
+        let extra = |name: &str, read_only| Extra {
+            name: name.into(),
+            raw: serde_json::json!({ "name": name, "description": "x" }).to_string(),
+            audience: Audience::Both,
+            flags: OwnFlags { read_only, capped_off: false },
+            folded: true,
+        };
+        let all = [extra("crew_list", true), extra("crew_assign", false)];
+        let plan = Who::Agent { session: "s".into(), info: SessionInfo { read_only: true, ..SessionInfo::default() } };
+        let run = |who: &Who, tool: &str, args: Value| {
+            let m = serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
+            super::plan(&m.to_string(), who, &all).steps.pop().unwrap()
+        };
+        let said = |s: Step| match s {
+            Step::Reply(r) => r,
+            other => panic!("answered at once: {other:?}"),
+        };
+        let through = said(run(&plan, "wisp_command", serde_json::json!({ "name": "crew_assign" })));
+        assert_eq!(through, said(run(&plan, "crew_assign", serde_json::json!({}))));
+        assert!(through.contains("isError"), "{through}");
+        let listed = said(run(&plan, "wisp_command", serde_json::json!({})));
+        assert!(listed.contains("crew_list") && !listed.contains("crew_assign"), "{listed}");
+        let Step::Call(c) = run(&plan, "wisp_command", serde_json::json!({ "name": "crew_list", "args": { "a": 1 } })) else {
+            panic!("runs")
+        };
+        assert_eq!((c.name.as_str(), c.args.len(), c.extra), ("crew_list", 1, Some(0)));
+        assert!(said(run(&user(), "wisp_command", serde_json::json!({}))).contains("error"));
+        let one = Who::Agent { session: "s".into(), info: SessionInfo { only: vec!["hand_off".into()], ..SessionInfo::default() } };
+        assert!(!tools_list(&one, &all).contains("wisp_command"), "an agent held to named tools");
+        assert!(said(run(&one, "wisp_command", serde_json::json!({ "name": "crew_list" }))).contains("rror"));
     }
 }

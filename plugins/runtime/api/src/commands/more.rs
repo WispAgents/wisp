@@ -434,6 +434,11 @@ pub struct AgentsArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub fresh: Option<String>,
+    /// the harnesses as they were last seen, none detected: a name to check (`--agent`) needn't wait for every CLI.
+    /// Additive (2026-12-25).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub known: bool,
 }
 
 /// `runtime.defaultModel`: what `agent`'s Default runs in `cwd` (the picked project, a task's folder; none: this

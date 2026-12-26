@@ -28,6 +28,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **New tasks and follow-ups start sooner** (ADR-0243). The checkpoint a turn waits for takes about half the git calls
+  it did, and no longer reads every file of a new worktree again. In chat mode agents are told to work first and write the
+  answer after, and a task's tags come with its first answer instead of a call of their own. A one-word edit isn't run to be
+  checked, and how to keep the task's Notes is no longer put in front of your first message.
+  A task's next checkpoint is ready before you reply, so a follow-up reaches a running agent in about 0.05 s.
+- **Agents stay up between your messages by default** (ADR-0243), so a follow-up starts at once instead of starting the agent
+  again. At most 8 stay up, a Claude Code taking 200 to 400 MB; each stops when its task is done or archived. *Keep agents
+  running between messages* in Settings switches it off.
+- **Claude Code works faster in Full auto** (ADR-0243). It has its own question tool again, and what it asks comes as wisp's
+  question card. Without that tool, most sessions waited about 0.4 s before every shell command they wrote.
+- **Agents start with less to read, and work faster for it** (ADR-0247). wisp's instructions in Chat mode are under half as
+  long, and the commands an agent seldom needs are behind one tool, `wisp_command`, instead of some 190 in its list. It can
+  still do all it could, under the same permissions. Your own Claude Code or Codex, outside wisp, has every command as before.
+  They are also told to do what you asked and no more: no comments, extra cases or options you didn't ask for.
+- **`wisp "…" --agent claude` starts its task about 0.5 s sooner** (ADR-0243). It no longer waits for every agent on the
+  computer to be checked again first, and a new worktree's files are written by four git workers.
 - **A computer that can't be reached is said in an alert.** It was a plain line over the page, with the computer's whole
   address in it. Now it's a card that says which computer by its name, with *Retry* to try at once and *Switch* when you have
   several. The same in the app's sidebar, on phones and in the browser; a line that comes back within two seconds says nothing.

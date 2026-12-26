@@ -50,6 +50,9 @@ pub(crate) struct Live {
     pub in_place: bool,
     /// ADR-0217: the turn was launched so a follow-up can join it (`HarnessRun::join` and a harness with `join`)
     pub joinable: bool,
+    /// started in Full auto, its permission prompts wisp's only for the agent's questions (ADR-0243): what else it asks
+    /// about is refused, whatever mode the task was switched to since
+    pub questions_only: bool,
     /// the running turn's last step that isn't text (the row's live line)
     pub label: Option<String>,
     /// the account the run is on (what `before:run` picked): its usage reports are that account's
@@ -601,7 +604,9 @@ impl Runtime {
 
     fn harness_run(&self, s: &Session, t: &Turn, ctx: &BeforeRunCtx, h: &dyn Harness) -> HarnessRun {
         let info = h.info();
-        let parts: Vec<String> = self.host.prompt_parts().iter().map(|p| p.part(s)).filter(|p| !p.is_empty()).collect();
+        let tools = crate::mentions::tool_prefix(info);
+        let parts: Vec<String> =
+            self.host.prompt_parts().iter().map(|p| p.part_with(s, tools.as_deref())).filter(|p| !p.is_empty()).collect();
         let mut system = self.own_system(s, info);
         for p in &parts {
             system.push_str("\n\n");
@@ -761,7 +766,7 @@ impl Runtime {
             let (handle, rx) = child.split();
             let (ended_tx, ended) = tokio::sync::watch::channel(());
             let mut all = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            let ctl_rx = self.insert_live(&mut all, s, t, (pid, joinable(h.as_ref(), run)), ended);
+            let ctl_rx = self.insert_live(&mut all, s, t, (pid, joinable(h.as_ref(), run), questions_only(run)), ended);
             drop(all);
             Ok((handle, rx, ctl_rx, ended_tx, pid))
         });
@@ -802,7 +807,7 @@ impl Runtime {
         all: &mut HashMap<String, Live>,
         s: &Session,
         t: &Turn,
-        (pid, joinable): (u32, bool),
+        (pid, joinable, questions_only): (u32, bool, bool),
         ended: tokio::sync::watch::Receiver<()>,
     ) -> mpsc::UnboundedReceiver<Ctl> {
         let (ctl, ctl_rx) = mpsc::unbounded_channel();
@@ -827,6 +832,7 @@ impl Runtime {
             interrupting,
             in_place: false,
             joinable,
+            questions_only,
             label: None,
             account: t.account.clone(),
             changes: Vec::new(),
@@ -858,7 +864,7 @@ impl Runtime {
                 return false;
             };
             let mut all = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            let ctl = self.insert_live(&mut all, s, t, (parked.pid, joinable(h.as_ref(), run)), parked.ended.clone());
+            let ctl = self.insert_live(&mut all, s, t, (parked.pid, joinable(h.as_ref(), run), questions_only(run)), parked.ended.clone());
             drop(all);
             let run = crate::drive::Driven::new(s, t, h.as_ref(), run);
             permit.send(crate::warm::Resume { run, driver, ctl, bytes });
@@ -978,6 +984,11 @@ impl Runtime {
             o.insert("joins".to_owned(), Value::Bool(true));
         }
     }
+}
+
+/// `Live::questions_only` for `run`.
+fn questions_only(run: &HarnessRun) -> bool {
+    run.mode == Mode::Auto && run.approves()
 }
 
 /// ADR-0217: a run that asks to be joinable, to ask a harness whether it can be before the turn's own run is made.

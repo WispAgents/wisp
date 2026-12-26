@@ -134,8 +134,11 @@ async fn the_note_before_a_follow_up_carries_the_notes_your_edit_and_the_take_ba
         turn: Turn { idx, prompt: prompt.into(), ..Default::default() },
         tools: tools.map(Into::into),
     };
+    let system = part.part_with(&q(0, "", None).session, Some("mcp__wisp__"));
+    assert!(system.contains("mcp__wisp__wisp_notes"), "the system prompt says how to keep them: {system}");
+    assert_eq!(part.part_with(&q(0, "", None).session, None), "", "not to a run without wisp's tools");
     let first = part.before(q(0, "build the importer", Some("mcp__wisp__"))).await;
-    assert!(first.contains("mcp__wisp__wisp_notes"), "the first turn is told how to keep them: {first}");
+    assert!(!first.contains("wisp_notes`: its goal"), "never in front of the user's words: {first}");
     assert_eq!(part.before(q(3, "go on", None)).await, "", "a run without wisp's tools gets no note");
     set(&f.k, "t1", "goal", "Import CSV files", "agent").await.unwrap();
     set(&f.k, "t1", "constraints", "No new dependencies", "you").await.unwrap();

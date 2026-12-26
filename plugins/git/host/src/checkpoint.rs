@@ -3,7 +3,8 @@
 //! `git.restoreTurn` puts the folder and the branch back there. Nothing of the user's is touched to keep it:
 //! the snapshot is a commit no branch points at, made through a temporary index.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -11,6 +12,7 @@ use wisp_git_api::GitService;
 use wisp_kernel::{BoxFuture, Command, Ctx, Setup, WireError};
 use wisp_runtime_api::SessionId;
 use wisp_runtime_api::commands as rt;
+use wisp_runtime_api::events::TurnEnded;
 use wisp_runtime_api::model::{Ext, Session};
 use wisp_runtime_api::points::{RUN, RunPart};
 
@@ -33,7 +35,11 @@ pub fn of_turn(ext: &Ext) -> Option<Checkpoint> {
 struct Keep {
     ctx: Ctx,
     svc: Service,
+    /// the folder of each running turn's task, for its end
+    at: Folders,
 }
+
+type Folders = Arc<Mutex<HashMap<String, String>>>;
 
 impl RunPart for Keep {
     fn id(&self) -> &str {
@@ -41,19 +47,24 @@ impl RunPart for Keep {
     }
     fn before_turn(&self, session: &Session) -> BoxFuture<'static, Option<(String, Value)>> {
         let (ctx, svc, cwd) = (self.ctx.clone(), self.svc.clone(), session.cwd.clone());
+        if let Ok(mut m) = self.at.lock() {
+            m.insert(session.id.0.clone(), cwd.clone());
+        }
         Box::pin(async move {
             let call = ctx.root_call();
             // not a repo: nothing to keep, and nothing to say
             let repo = svc.repo(&call, ctx.scope(), &cwd).await.ok()?;
             // a repo with no commit yet: the same
-            let head = match repo.rev_parse(&call, "HEAD").await {
+            // together: the turn waits for both
+            let (head, snap) = tokio::join!(repo.rev_parse(&call, "HEAD"), repo.snapshot(&call));
+            let head = match head {
                 Ok(head) => head?,
                 Err(err) => {
                     tracing::warn!(error = %err.message, cwd = %cwd, "git: no checkpoint for this turn (HEAD)");
                     return None;
                 }
             };
-            let to = match repo.snapshot(&call).await {
+            let to = match snap {
                 Ok(snap) => snap.unwrap_or_else(|| head.clone()),
                 // as before: HEAD alone (the branch comes back; the uncommitted work isn't in it)
                 Err(err) => {
@@ -126,8 +137,27 @@ async fn restore(ctx: &Ctx, svc: &Service, a: RestoreTurnArgs) -> Result<Restore
 }
 
 pub(crate) fn register(s: &mut Setup, svc: &Arc<GitServiceImpl>) {
-    let part: Arc<dyn RunPart> = Arc::new(Keep { ctx: s.ctx(), svc: Service(svc.clone()) });
+    let at = Folders::default();
+    let part: Arc<dyn RunPart> = Arc::new(Keep { ctx: s.ctx(), svc: Service(svc.clone()), at: at.clone() });
     s.contribute(&RUN, part);
+    // the next turn's checkpoint is made as this one ends, while nobody waits: that turn then only has to see that the
+    // folder is still the same (ADR-0243)
+    let sv = Service(svc.clone());
+    s.on::<TurnEnded, _, _>(move |ctx, e| {
+        let cwd = at.lock().ok().and_then(|mut m| m.remove(&e.session_id.0));
+        let sv = sv.clone();
+        async move {
+            let Some(cwd) = cwd else { return };
+            let c = ctx.clone();
+            ctx.spawn(async move {
+                let call = c.root_call();
+                // not a repo any more, or git failed: the next turn makes its own
+                if let Ok(repo) = sv.repo(&call, c.scope(), &cwd).await {
+                    let _ = repo.snapshot(&call).await;
+                }
+            });
+        }
+    });
     let sv = Service(svc.clone());
     s.command::<RestoreTurn, _, _>(move |ctx, _call, a| {
         let sv = sv.clone();

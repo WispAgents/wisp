@@ -133,7 +133,7 @@ impl Plugin for RuntimePlugin {
             // ADR-0183: switched off, every process parked for its task's next turn goes
             let rt = runtime.clone();
             ctx.watch_setting(crate::warm::KEEP_RUNNING, move |v| {
-                if v.and_then(|v| v.as_bool()) != Some(true) {
+                if v.and_then(|v| v.as_bool()) == Some(false) {
                     rt.warm.cool_all();
                 }
             });
@@ -152,7 +152,12 @@ impl Plugin for RuntimePlugin {
                 }
                 rt.clock.sleep(SECOND_LOOK_MS).await;
                 for id in missed {
-                    more::detect(&rt, &harness_kind, &wisp_runtime_api::commands::AgentsArgs { fresh: Some(id) }).await;
+                    more::detect(
+                        &rt,
+                        &harness_kind,
+                        &wisp_runtime_api::commands::AgentsArgs { fresh: Some(id), ..wisp_runtime_api::commands::AgentsArgs::default() },
+                    )
+                    .await;
                 }
             }));
             Ok(())

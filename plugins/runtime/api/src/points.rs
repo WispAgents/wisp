@@ -64,6 +64,12 @@ pub trait SummaryField: Send + Sync + 'static {
 pub trait PromptPart: Send + Sync + 'static {
     fn id(&self) -> &str;
     fn part(&self, session: &Session) -> String;
+    /// [`part`](Self::part) for a run whose tools it names: `tools` as [`TurnNote::tools`]. What holds for a whole task
+    /// goes here, not in `before`: in front of the user's words an agent takes it as part of the ask (ADR-0243).
+    /// Additive (2026-12-25).
+    fn part_with(&self, session: &Session, _tools: Option<&str>) -> String {
+        self.part(session)
+    }
     /// text put ahead of one turn's prompt (a scheduled follow-up's note)
     fn prefix(&self, _session: &Session, _turn: &Turn) -> String {
         String::new()

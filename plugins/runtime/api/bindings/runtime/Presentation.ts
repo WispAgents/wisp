@@ -15,6 +15,10 @@ dropped?: Array<string>,
  */
 topic?: string, 
 /**
+ * the answer's top-level tags, normalised (the words the user finds the task by, as `wisp_tag` sets them)
+ */
+tags?: Array<string>, 
+/**
  * the answer's top-level status (done, partial, blocked, info): how it ended when no hero says so (Chat mode)
  */
 status?: string, 

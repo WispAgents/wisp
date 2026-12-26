@@ -210,6 +210,7 @@ fn presentation(v: Option<&Value>) -> Option<Presentation> {
         v: 0,
         dropped: Vec::new(),
         topic: opt(o, "topic"),
+        tags: Vec::new(),
         status: opt(o, "status"),
         notes: opt(o, "notes"),
         fallback: flag(o, "fallback"),
