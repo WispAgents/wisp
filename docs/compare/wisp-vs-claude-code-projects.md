@@ -6,7 +6,7 @@ lede: Projects lets Claude plan the work and run it in Anthropic's cloud. Wisp A
 rival: Claude Code Projects
 ---
 
-We make Wisp Agents. Facts about Projects come from [Anthropic's docs](https://code.claude.com/docs/en/claude-projects), checked on 24 December 2026. Projects is in public beta and still rolling out, so details may change.
+We make Wisp Agents. Facts about Projects come from [Anthropic's docs](https://code.claude.com/docs/en/claude-projects), checked on 26 December 2026. Projects is in public beta and still rolling out, so details may change.
 
 ## Side by side
 

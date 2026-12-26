@@ -74,6 +74,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   computer, with nothing on the page to say so. Now the box opens and the picture follows. Your projects and agents are
   fetched while you're still choosing how to point, so they're there when it opens. The thumbnail of something wide is wider
   and fades out instead of stopping in the middle of a word.
+- **The comparison pages on trywisp.dev say what is true today.** They missed our simulators and voice calls, and said T3
+  Code can't start work by itself. Every page was checked again against the other tool's own docs.
 
 - **A waiting task you settle goes away.** When its agent had a check-in scheduled, the task stayed under Waiting and started
   again at that time. Settling it now drops the agent's check-ins, from any app; what you scheduled yourself stays. Undo
