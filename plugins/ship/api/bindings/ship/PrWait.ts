@@ -5,6 +5,10 @@
  */
 export type PrWait = { url: string, number: bigint, 
 /**
- * ms: when the agent asked
+ * the commit it waits on, as last read
+ */
+head: string, 
+/**
+ * ms: when the agent asked, or when that commit was first seen
  */
 since: bigint, };

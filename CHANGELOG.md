@@ -12,6 +12,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
   list, older ones in Settled. Find it again in Settings, *Past sessions*.
 
+### Fixed
+
+- **A pull request isn't said to have no checks right after a push.** An agent waiting on one was told its repo likely runs no CI
+  when a commit was pushed during the wait and GitHub hadn't listed its checks yet. Each new commit's checks get their time to show.
+
 ## [1.0.0-alpha.50] - 2026-12-26
 
 ### Changed

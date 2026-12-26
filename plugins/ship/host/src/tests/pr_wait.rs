@@ -55,6 +55,28 @@ async fn a_pr_the_agent_waits_on_wakes_the_task_once_when_its_checks_finish() {
 }
 
 #[tokio::test]
+async fn a_push_during_the_wait_gives_the_new_commits_checks_time_to_show() {
+    let h = h();
+    attach(&h);
+    let a = h.ship.attach(&h.call, "t", URL, false).await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(h.ship.wait_on("t", &a.pr).unwrap_or_else(|e| panic!("{e}")));
+    // long into the wait a commit is pushed: GitHub lists none of its checks yet
+    later(&h, 600_000);
+    h.gh.lock().heads.insert("docs-x".into(), "def".into());
+    h.gh.lock().checks = Some(json!([]));
+    h.ship.poll(&h.call).await;
+    assert!(wakes(&h).is_empty(), "its checks are on their way: {:?}", h.outs());
+    h.gh.lock().checks = Some(json!([{ "__typename": "CheckRun", "name": "test", "status": "QUEUED", "conclusion": "" }]));
+    later(&h, 200_000);
+    h.ship.poll(&h.call).await;
+    assert!(wakes(&h).is_empty(), "queued isn't none: {:?}", h.outs());
+    h.gh.lock().checks = Some(json!([{ "__typename": "CheckRun", "name": "test", "conclusion": "SUCCESS" }]));
+    later(&h, 11_000);
+    h.ship.poll(&h.call).await;
+    assert!(wakes(&h)[0].contains("1 passed"), "{:?}", h.outs());
+}
+
+#[tokio::test]
 async fn an_attached_pr_nobody_waits_on_never_wakes_the_task() {
     let h = h();
     attach(&h);
