@@ -749,6 +749,7 @@ impl Runtime {
         let mut set: Vec<(String, String)> = run.env.iter().chain(&run.account_env).map(|(k, v)| (k.clone(), v.clone())).collect();
         set.extend(launch.env.iter().map(|(k, v)| (k.clone(), fill(v))));
         let cwd = run_folder(&launch.cwd, &s.cwd, &s.id.0).await?;
+        let home = cwd.clone();
         let opts = SpawnOpts {
             cwd: Some(cwd),
             env: Env { clear: false, set, remove: launch.env_remove.clone() },
@@ -765,6 +766,7 @@ impl Runtime {
             let pid = child.pid();
             let (handle, rx) = child.split();
             let (ended_tx, ended) = tokio::sync::watch::channel(());
+            self.warm.spawned(&s.id.0, pid, home, ended.clone());
             let mut all = self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let ctl_rx = self.insert_live(&mut all, s, t, (pid, joinable(h.as_ref(), run), questions_only(run)), ended);
             drop(all);
@@ -954,6 +956,14 @@ impl Runtime {
         };
         if tokio::time::timeout(STOP_WAIT, all).await.is_err() {
             tracing::warn!(task = id, "runtime: a stopped run didn't let go in {} s", STOP_WAIT.as_secs());
+        }
+    }
+
+    /// The processes kept for their tasks' next turns in `path`, a folder about to be removed, let go; returns once none
+    /// is left there (at most `STOP_WAIT`). Windows refuses to delete a folder a process works in.
+    pub async fn let_go(&self, path: &str) {
+        if !self.warm.let_go(path, STOP_WAIT).await {
+            tracing::warn!(path, "runtime: a process is still in a folder to remove after {} s", STOP_WAIT.as_secs());
         }
     }
 

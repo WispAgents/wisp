@@ -142,9 +142,12 @@ async fn a_shared_kept_folder_stays_while_any_task_works_in_it() {
     let r = archived::tidy_ended(&e, &user(), &ended, e.mark(), &[], false).await.map(|(_, r)| r).unwrap();
     assert!(!r.removed && Path::new(&wt.path).is_dir(), "A's run done: {r:?}");
 
+    assert!(port.let_go.lock().unwrap().is_empty(), "a folder that stays keeps its processes");
     set(&port, "b", |x| x.busy = false);
     c.sweep(limits).await;
     assert!(!Path::new(&wt.path).exists(), "B stopped: the sweep takes it");
+    // its kept processes were let go before the folder went (Windows refuses to delete one a process works in)
+    assert_eq!(*port.let_go.lock().unwrap(), [(wt.path.clone(), true)]);
 }
 
 /// `Engine::remove` never deletes the repo itself, a folder outside `<home>/worktrees` that no task made, a worktree

@@ -47,6 +47,7 @@ mod agent_tools;
 mod create;
 mod ctx_host;
 mod edits;
+mod folders;
 mod more;
 mod projects;
 mod reads;
@@ -107,6 +108,7 @@ impl Plugin for RuntimePlugin {
         s.route(crate::media::route(&slot));
         // My Stuff asks a task its title, its Full auto and the file Save to My Stuff copies
         task_files::provide(s, &slot);
+        folders::provide(s, &slot);
         // who is under whom, for the kernel's agent-token scope (v1 edge case HTTP #3)
         s.contribute(&wisp_kernel::scope::TASKS, Arc::new(Tree(slot.clone())) as Arc<dyn wisp_kernel::scope::TaskTree>);
         // This computer's runs: each by the pid wisp spawned (audit I IS12)
