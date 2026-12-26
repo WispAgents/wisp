@@ -19,6 +19,7 @@ use windows_sys::Win32::System::JobObjects::{
     JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicAccountingInformation,
     JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
 };
+use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, OpenProcess, OpenThread, PROCESS_SET_QUOTA, PROCESS_TERMINATE, ResumeThread, THREAD_SUSPEND_RESUME, TerminateProcess,
 };
@@ -360,4 +361,15 @@ pub fn processes() -> io::Result<Vec<ProcInfo>> {
         more = next;
     }
     Ok(out)
+}
+
+pub fn total_memory() -> u64 {
+    // SAFETY: MEMORYSTATUSEX is plain data; all-zero is valid before dwLength is set.
+    #[allow(unsafe_code)]
+    let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+    m.dwLength = u32::try_from(size_of_val(&m)).unwrap_or(0);
+    // SAFETY: `m` is writable with dwLength set.
+    #[allow(unsafe_code)]
+    let read = unsafe { GlobalMemoryStatusEx(&raw mut m) };
+    if read == FALSE { 0 } else { m.ullTotalPhys }
 }

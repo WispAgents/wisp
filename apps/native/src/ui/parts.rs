@@ -68,8 +68,23 @@ impl App {
                     (n.to_owned(), n.to_owned())
                 }))
                 .collect(),
+            "runtime.keepRunningMax" => {
+                let advised = self.settings.iter().find(|x| s(x, "key") == key)?.pointer("/decl/default").and_then(Value::as_u64);
+                [1, 2, 3, 4, 5, 6, 8, 12, 16]
+                    .iter()
+                    .map(|n| (n.to_string(), if Some(*n) == advised { format!("{n}, best for this computer") } else { n.to_string() }))
+                    .collect()
+            }
+            "runtime.keepRunningFor" => [5, 10, 20, 30, 60, 0].iter().map(|n: &u64| (n.to_string(), idle(*n))).collect(),
             _ => return None,
         };
+        if let Some(n) = now.as_u64() {
+            let now = n.to_string();
+            if !list.iter().any(|x| x.0 == now) {
+                list.push((now.clone(), if key == "runtime.keepRunningFor" { idle(n) } else { now.clone() }));
+            }
+            return Some((list, now));
+        }
         let now = now.as_str().unwrap_or(if key == "settings.editor" { "vscode" } else { "" }).to_owned();
         if !list.iter().any(|x| x.0 == now) {
             list.push((now.clone(), now.clone()));
@@ -141,6 +156,14 @@ impl App {
             sheet = sheet.with(field("with", "Say which task it's about", Kind::Switch).hint("Its id only, never what's in it"));
         }
         self.open_sheet(sheet, tx);
+    }
+}
+
+fn idle(minutes: u64) -> String {
+    match minutes {
+        0 => "Never".to_owned(),
+        1 => "1 minute".to_owned(),
+        n => format!("{n} minutes"),
     }
 }
 

@@ -120,6 +120,15 @@ impl Settings {
         Ok(())
     }
 
+    /// The default of `owner`'s own setting, worked out where it runs.
+    pub(crate) fn default_to(&self, owner: &str, key: &str, value: Value) {
+        if let Ok(mut i) = self.lock()
+            && let Some((_, d)) = i.decls.get_mut(key).filter(|(o, _)| o == owner)
+        {
+            d.default = Some(value);
+        }
+    }
+
     pub(crate) fn undeclare(&self, owner: &str) {
         if let Ok(mut i) = self.lock() {
             i.decls.retain(|_, (o, _)| o != owner);

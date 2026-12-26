@@ -363,7 +363,13 @@ impl Runtime {
             .and_then(|v| v.as_u64())
             .and_then(|n| usize::try_from(n).ok())
             .filter(|n| *n >= 1)
-            .unwrap_or(crate::warm::DEFAULT_MAX)
+            .unwrap_or_else(|| crate::warm::max_for(wisp_proc::total_memory()))
+    }
+
+    /// `runtime.keepRunningFor` in ms: how long a process waits for its task's next turn (None: no limit).
+    pub(crate) fn keep_running_ms(&self) -> Option<i64> {
+        let minutes = self.host.setting(crate::warm::KEEP_RUNNING_FOR).and_then(|v| v.as_i64()).filter(|m| *m >= 0);
+        Some(minutes.unwrap_or(crate::warm::DEFAULT_MINUTES).saturating_mul(60_000)).filter(|ms| *ms > 0)
     }
 
     /// A setting's text value ('' when unset).

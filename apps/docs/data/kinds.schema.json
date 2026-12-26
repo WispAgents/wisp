@@ -1696,8 +1696,13 @@
           "description": "Keep agents running between follow-ups: a task's harness stays up after its turn and takes the next one at once, until the task is done, archived or waits on a schedule (ADR-0183)",
           "type": "boolean"
         },
+        "runtime.keepRunningFor": {
+          "description": "Minutes an agent stays running without a follow-up before it stops (0: no limit)",
+          "minimum": 0.0,
+          "type": "integer"
+        },
         "runtime.keepRunningMax": {
-          "description": "How many agents may stay running between follow-ups at once; past it, the one idle longest stops",
+          "description": "How many agents may stay running between follow-ups at once; past it, the one idle longest stops (unless set: one per 8 GB of this computer's memory, 8 at most)",
           "minimum": 1.0,
           "type": "integer"
         },

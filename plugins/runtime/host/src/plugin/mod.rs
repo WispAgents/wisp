@@ -132,6 +132,9 @@ impl Plugin for RuntimePlugin {
             let runtime = Runtime::new(Repo::new((*store).clone()), host, (*proc).clone(), clock);
             runtime.start().await.map_err(WireError::from)?;
             let _ = slot.set(runtime.clone());
+            ctx.default_setting(crate::warm::KEEP_RUNNING_MAX, crate::warm::max_for(wisp_proc::total_memory()).into());
+            let rt = runtime.clone();
+            ctx.watch_setting(crate::warm::KEEP_RUNNING_MAX, move |_| rt.warm.trim(rt.keep_running_max()));
             // ADR-0183: switched off, every process parked for its task's next turn goes
             let rt = runtime.clone();
             ctx.watch_setting(crate::warm::KEEP_RUNNING, move |v| {

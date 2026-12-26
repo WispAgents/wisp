@@ -7,12 +7,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Finished tasks leave more memory free.** wisp keeps the agents of your last tasks running so your next message starts at
+  once, 200 to 400 MB each. It kept eight, however long you left them. Now how many goes by your computer's memory (one for
+  8 GB, two for 16, eight at most), and one you haven't written to for 10 minutes stops: its next message takes about a second
+  more, and nothing of the conversation is lost. Change both in Settings, Agents: *How many stay running* and *Stop one after*
+  (ADR-0252).
 - **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
   runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
   that has its own rule for worktrees keeps it: there your pick is for that one task.
 
 ### Fixed
 
+- **Three settings that never showed in the app.** *How many stay running* (Agents), the project for tasks from a message, and
+  where new sandboxes go stayed hidden even with the switch they depend on turned on.
 - **New tasks from the app get the worktree they say.** *Own worktree* was ticked, but the app never asked for one, so tasks
   worked in the project's own folder; it didn't read *A worktree for each new task* in Settings either. The same goes for
   carrying a task on from another computer, or from a saved one.
