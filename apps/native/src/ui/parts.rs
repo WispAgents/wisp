@@ -252,7 +252,12 @@ fn updates(app: &App, l: &Look) -> Vec<El> {
                 .on_press(move |s: &mut App| if name == "Update" { s.update() } else { s.act("update.check", json!({}), "", &["update"]) })
         },
     );
+    let phone = app.pocket.newer.as_ref().map(|_| {
+        let open = button("newer-get", &format!("Open {}", crate::newer::STORE), false, l).on_press(App::get_newer);
+        setting("newer", "The app on this phone", "Update available", open, l)
+    });
     let lines = std::iter::once(setting("version", "wisp", &says, update, l))
+        .chain(phone)
         .chain(super::settings::line_of(app, "update.updateChannel", l))
         .collect();
     let mut all = vec![part("Updates", Vec::new(), lines, l)];
