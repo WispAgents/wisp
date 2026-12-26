@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **A pull request isn't said to have no checks right after a push.** An agent waiting on one was told its repo likely runs no CI
   when a commit was pushed during the wait and GitHub hadn't listed its checks yet. Each new commit's checks get their time to show.
+- **Continue with Apple signs you in.** wisp Cloud refused Apple's answer and showed *Nothing here* with a Home button, while the
+  iPhone app kept waiting. It also goes back to the app by itself once you allow the phone, about two seconds after, on iPhone
+  and Android and with every way of signing in. If a sign-in fails or you cancel it, picking another way still connects the phone.
 
 ## [1.0.0-alpha.50] - 2026-12-26
 
