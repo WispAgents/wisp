@@ -477,6 +477,10 @@ impl App {
             self.nav.before = None;
             self.end_design();
         }
+        // what a swipe brings back
+        if matches!(self.panel.tab, Some(Tab::Review | Tab::Shell | Tab::Notes)) {
+            self.slide.tab = self.panel.tab;
+        }
         (self.panel.tab, self.panel.nth) = (tab, nth);
         if tab == Some(Tab::Preview) && nth == 0 {
             let id = self.draft_key().to_owned();

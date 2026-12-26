@@ -14,6 +14,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **AWS sandboxes that start in seconds.** Pick *AWS (Lambda MicroVMs)* when you add a place for sandboxes. AWS prepares the
   sandbox image once, in a few minutes, then each sandbox starts from it. *AWS (ECS Fargate)* stays for sandboxes that
   run longer than 8 hours.
+- **Swipes in the phone app.** Drag right anywhere on a page for your tasks, and left on a task for its changes, shell or notes; drag
+  back to close them. Pull a task to the right to settle it, or further to pin it; in Settled and For later the same pull brings it back.
+  Menus go down with your finger. All of it follows the finger, and the buttons and menus are where they were.
 
 ### Changed
 

@@ -10,11 +10,22 @@ use crate::theme;
 
 const ROW: f32 = 48.0;
 
+/// How far its rows stretch past their top before it goes: about twice that for the finger.
+const PULLED: f32 = 56.0;
+
 /// The menu asked for, if there's one.
 pub fn view(app: &App, l: &Look) -> Option<Vec<El>> {
     let req = app.menu.as_ref()?;
     let (menu, name) = inside(req.menu(), &app.menu_in);
-    let mut rows = col().key("sheet-rows").w_full().px(8.0).py(8.0).shrink().min_h(0.0).scroll(rune::ScrollSpec::default());
+    let mut rows =
+        col().key("sheet-rows").w_full().px(8.0).pb(8.0).shrink().min_h(0.0).scroll(rune::ScrollSpec::default()).on_scroll_offset_state(
+            |s: &mut App, at, tx| {
+                // pulled on past their top, they take the sheet with them
+                if at.source == rune::ScrollSource::Direct && at.offset[1] < -PULLED && s.menu.is_some() {
+                    s.menu_does(None, tx);
+                }
+            },
+        );
     if let Some(name) = name {
         rows = rows.child(
             line("sheet-back", l)
@@ -65,12 +76,13 @@ pub fn view(app: &App, l: &Look) -> Option<Vec<El>> {
             _ => el().w_full().h(1.0).my(8.0).shrink_by(0.0).fill(l.t.line),
         });
     }
-    Some(around(&format!("sheet-{}", app.menu_in.len()), rows, |s, tx| s.menu_does(None, tx), l))
+    Some(around(app, &format!("sheet-{}", app.menu_in.len()), rows, |s, tx| s.menu_does(None, tx), l))
 }
 
 /// The sheet itself, and what's dimmed behind it: a press there closes it.
-pub fn around(key: &str, rows: El, close: impl Fn(&mut App, &mut Tx) + 'static, l: &Look) -> Vec<El> {
+pub fn around(app: &App, key: &str, rows: El, close: impl Fn(&mut App, &mut Tx) + 'static, l: &Look) -> Vec<El> {
     let w = (l.width - 16.0).min(480.0);
+    let close: super::slide::Close = std::rc::Rc::new(close);
     let sheet = col()
         .key(key.to_owned())
         .role("menu")
@@ -78,8 +90,8 @@ pub fn around(key: &str, rows: El, close: impl Fn(&mut App, &mut Tx) + 'static, 
         .max_h((l.height - l.top - l.bottom) * 0.72)
         .radius(theme::round(16.0))
         .fill(l.t.bg)
-        .shadow(8.0, 32.0, l.t.shade)
-        .child(rows);
+        .shadow(8.0, 32.0, l.t.shade);
+    let sheet = super::slide::down(app, sheet, std::rc::Rc::clone(&close), l).child(rows);
     let at = col()
         .key("sheet-at")
         .absolute(0.0, 0.0)
@@ -100,7 +112,7 @@ pub fn around(key: &str, rows: El, close: impl Fn(&mut App, &mut Tx) + 'static, 
         .on_press(move |s: &mut App, tx: &mut Tx| close(s, tx));
     // the page behind is out of reach while it's open, for who listens to it too
     let over = super::holds(el().key("sheet-over")).role("dialog").label("Menu").absolute(0.0, 0.0).w_full().h_full();
-    vec![over.child(veil).child(at)]
+    vec![over.child(app.slide.sheet.dims(veil)).child(at)]
 }
 
 /// The menu you're in: the one asked for, or one it holds.

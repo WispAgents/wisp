@@ -26,6 +26,7 @@ What the phone apps did when they were a web page in Capacitor, line by line, an
 | What you were writing survives the app being closed | tried (sim) | build |
 | An update keeps computers, tokens and keys | tried (sim) over the app built from main: account, computers, the SSH computer, server keys and the phone's own key all kept | build, and `ComputersTest` reads the old app's records |
 | Back: Android's gesture, a swipe from the left edge on an iPhone | tried (sim): it shuts what's open, then goes back a page | build |
+| Swipes: the list, the panel beside a task, a task's row, a sheet (ADR-0259) | tried (sim): each follows the finger, and Back from the edge still works | build |
 | Menus | a sheet from the bottom with 48-point rows; tried (sim) | build |
 
 In a browser: links and Back and Forward, copy, cut and paste, dictation, a call, files, sign-in through a grid, and today's page

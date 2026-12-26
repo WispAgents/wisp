@@ -67,6 +67,7 @@ pub mod sheet;
 pub mod shell;
 pub mod side;
 mod sides;
+pub mod slide;
 mod spend;
 pub mod stuff;
 mod talks;
@@ -334,12 +335,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         base = base.child(side::view(app, &look));
     }
     let under = app.scenes.under(if app.page == Page::New { On::Home } else { On::Page }, t.dark, 0.0);
-    base = base.child(col().key("page").grow(1.0).min_w(0.0).h_full().pb(keys).children(under).child(page));
+    base = base.child(slide::across(col().key("page").grow(1.0).min_w(0.0).h_full().pb(keys).children(under).child(page), &look));
     if !phone {
         base = base.child(side::fold(&look));
     }
     if phone && app.drawer {
-        let over = over("side-over").role("dialog").label("Tasks and pages");
+        let over = if app.slide.list_coming() {
+            el().key("side-over").absolute(0.0, 0.0).w_full().h_full()
+        } else {
+            over("side-over").role("dialog").label("Tasks and pages")
+        };
         let veil = el()
             .key("veil")
             .absolute(0.0, 0.0)
@@ -347,7 +352,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .h_full()
             .fill(rune::Color::BLACK.alpha(0.45))
             .on_press(|s: &mut App| s.drawer = false);
-        base = base.child(over.child(veil).child(side::view(app, &look).absolute(0.0, 0.0)));
+        let side = side::view(app, &look).absolute(0.0, 0.0);
+        base = base.child(slide::across(over, &look).children(slide::list(app, veil, side, &look)));
     }
     base = base.children(call::window(app, &look));
     base = base.children(crew::beside(app, &look));
@@ -378,7 +384,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     // what covers the page covers the whole screen
     let look = Look { width: whole, height, ..look };
     if let Some(id) = app.back.as_ref().filter(|_| look.finger) {
-        root = root.children(back_sheet(id, &look));
+        root = root.children(back_sheet(app, id, &look));
     }
     root = root.children(flip::view(app, &look));
     if app.find.is_some() {
@@ -538,7 +544,7 @@ fn back_menu(id: &str, bar: bool, l: &Look) -> El {
 }
 
 /// The same under a finger: a sheet, as every other menu there.
-fn back_sheet(id: &str, l: &Look) -> Vec<El> {
+fn back_sheet(app: &App, id: &str, l: &Look) -> Vec<El> {
     let one = |key: String, name: &str| {
         sheet::line(&key, l).label(name).child(text(name.to_owned()).font(theme::row()).color(l.t.ink).truncate())
     };
@@ -553,7 +559,7 @@ fn back_sheet(id: &str, l: &Look) -> Vec<El> {
         s.back = None;
         s.park_at(&own, tx);
     }));
-    sheet::around("back-sheet", m, |s, _| s.back = None, l)
+    sheet::around(app, "back-sheet", m, |s, _| s.back = None, l)
 }
 
 /// The open task's prompt box is on the screen, with what stands over it: that can be a line or six.

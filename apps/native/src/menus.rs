@@ -398,7 +398,7 @@ impl App {
     }
 
     /// Turns a mark on or off: here at once, then on the wisp.
-    fn mark(&mut self, id: &str, name: &str, cmd: &'static str) {
+    pub(crate) fn mark(&mut self, id: &str, name: &str, cmd: &'static str) {
         let Some(was) = self.task(id).cloned() else { return };
         let now = !truthy(&was, name);
         self.set_row(id, name, json!(now));
