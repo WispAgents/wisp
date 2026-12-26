@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **The phone app says when an update is out.** A line on Home, and in Settings, General, says *Update available* and opens Google
+  Play or TestFlight. It shows only once the store can install the new build. Hide it on Home and it stays hidden until the
+  build after that one.
+
 ## [1.0.0-alpha.51] - 2026-12-26
 
 ### Added
