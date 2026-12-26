@@ -57,7 +57,6 @@ turned down for that: some thirty readers in fifteen plugins would each need it.
   turn then says how many left (`rewound: {messages, at}`).
 - **A task that moves takes them along** (`runtime.pack`, ADR-0203, ADR-0257): kept here from its sandbox or reopened in a new
   one, it can still undo. Without its conversation there it's told what stays instead of cut.
-- Not carried: a task moved to another computer (`runtime.pack`) goes without them.
 
 ### 3. Files only when you say so, and only when nothing else is hurt
 
