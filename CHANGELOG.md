@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Cursor, Grok and Antigravity left on the computer. It opens a list by project, the last 30 days ticked, with a search and an
   agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
   list, older ones in Settled. Find it again in Settings, *Past sessions*.
+- **AWS sandboxes that start in seconds.** Pick *AWS (Lambda MicroVMs)* when you add a place for sandboxes. AWS prepares the
+  sandbox image once, in a few minutes, then each sandbox starts from it. *AWS (ECS Fargate)* stays for sandboxes that
+  run longer than 8 hours.
 
 ### Changed
 

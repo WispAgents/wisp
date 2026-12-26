@@ -20,8 +20,21 @@ pub fn retention(region: &str) -> Call {
     call(region, "PutRetentionPolicy", &json!({ "logGroupName": LOG_GROUP, "retentionInDays": 7 }))
 }
 
-pub fn delete_group(region: &str) -> Call {
-    call(region, "DeleteLogGroup", &json!({ "logGroupName": LOG_GROUP }))
+pub fn delete_group(region: &str, group: &str) -> Call {
+    call(region, "DeleteLogGroup", &json!({ "logGroupName": group }))
+}
+
+/// The newest stream's last lines: why an image didn't build.
+pub fn last_stream(region: &str, group: &str) -> Call {
+    call(region, "DescribeLogStreams", &json!({ "logGroupName": group, "orderBy": "LastEventTime", "descending": true, "limit": 1 }))
+}
+
+pub fn parse_stream(v: &Value) -> Option<String> {
+    v.get("logStreams")?.get(0)?.get("logStreamName")?.as_str().map(str::to_owned)
+}
+
+pub fn last_events(region: &str, group: &str, stream: &str) -> Call {
+    call(region, "GetLogEvents", &json!({ "logGroupName": group, "logStreamName": stream, "limit": 20 }))
 }
 
 /// `sb/wisp/<task id>`: awslogs' stream for the task's container.
