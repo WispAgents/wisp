@@ -329,7 +329,7 @@ mod tests {
         let said = Folder::of(&json!({ "bytes": 16e9, "build": 9e9, "own": false, "measuring": false }));
         assert_eq!(said, Folder { bytes: Some(16e9), build: 9e9, own: false, measuring: false });
         let looked = Uses { folder: Some(4e9), build: 3e9, ..Uses::default() };
-        let of = |folder, now| Tally { folder, now, ..Tally::default() }.place();
+        let of = |folder, now| Tally { now, folder, ..Tally::default() }.place();
         assert_eq!(of(None, Some(looked.clone())), None, "not asked yet");
         assert_eq!(of(Some(said), Some(looked.clone())), Some(said));
         let first = Folder::of(&json!({ "bytes": null, "build": null, "own": true, "measuring": true }));
