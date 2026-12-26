@@ -2,7 +2,7 @@
 title: Wisp Agents vs Paseo: which one to pick (2026)
 h1: Wisp Agents vs Paseo
 description: Wisp Agents vs Paseo for running Claude Code, Codex and other agents from your desktop, phone and terminal. Phones, voice, privacy, automations and history compared.
-lede: These two are close. Paseo is ahead on phones and privacy defaults. Wisp Agents is ahead on keeping your setup and your agents' history in the repo.
+lede: Wisp Agents keeps your agent setup and your agents' history in the repo, and has a hosted option. Paseo is a workspace around the same agents.
 rival: Paseo
 ---
 
@@ -22,12 +22,6 @@ We make Wisp Agents. Facts about Paseo come from [its README](https://github.com
 | Telemetry | Anonymous usage counts, which you can turn off | None |
 | Licence | MIT | Apache-2.0 |
 
-## Where Paseo is better
-
-- **The phone.** Its native apps are in the App Store and Google Play. Ours still go through TestFlight and Play testing.
-- **Privacy by default.** No telemetry, and an optional end-to-end encrypted relay for remote access.
-- **A workspace around the agent.** Editor, terminals, diffs and a browser in split panes. Each worktree can run [its own dev servers](https://paseo.sh/docs/worktrees), each on its own port.
-
 ## Where Wisp Agents is better
 
 - **Your setup is reviewed like code.** Agents, crew, triggers and workflows are files in `.wisp/`, with `wisp plan` and `wisp apply`.
@@ -36,9 +30,7 @@ We make Wisp Agents. Facts about Paseo come from [its README](https://github.com
 - **No server to run.** [Wisp Agents Cloud](/cloud.html) hosts your agents. It's free during the preview.
 - **Team sign-in.** A [team hub](/docs/guides/declare/team-hubs/) supports SSO, SCIM and an audit log.
 
-## Which one to pick
-
-**Pick Paseo if** you mostly work from your phone, want split panes, or want no telemetry at all.
+## When to pick Wisp Agents
 
 **Pick Wisp Agents if** you want your agent setup in version control, a record of what wrote each line, or a hosted option.
 
