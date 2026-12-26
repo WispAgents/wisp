@@ -176,8 +176,7 @@ impl SandboxProvider for Fargate {
                     _ => {}
                 }
             }
-            setup::teardown(&aws, dest, others).await;
-            Ok(())
+            setup::teardown(&aws, dest, others).await
         })
     }
 

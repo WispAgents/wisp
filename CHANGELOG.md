@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   In a worktree of its own you can put the files back too: it says first which changes and commits would go. The messages
   aren't lost: bring them back until you send the next one. Off by default: Settings → Tasks → *Edit from here* (ADR-0256).
 
+## [1.0.0-alpha.50] - 2026-12-26
+
 ### Changed
 
 - **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
@@ -25,6 +27,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
+  just stopped. It's waited for now, and if AWS keeps it you're told.
 - **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed
   unless you named an image of your own.
 - **AWS sandboxes work with `aws login`.** A profile signed in with `aws login` is found when you add an AWS destination, with
