@@ -230,34 +230,34 @@ mod tests {
     #[tokio::test]
     async fn a_folder_to_remove_waits_for_every_process_in_it() {
         const MOST: Duration = Duration::from_secs(10);
-        let w = std::sync::Arc::new(Warm::default());
-        let home = |task: &str, p: &Parked, cwd: &str| w.spawned(task, p.pid, cwd.into(), p.ended.clone());
+        let warm = std::sync::Arc::new(Warm::default());
+        let home = |task: &str, p: &Parked, cwd: &str| warm.spawned(task, p.pid, cwd.into(), p.ended.clone());
         let ((a, mut ra, ea), (b, _rb, eb)) = (parked(1), parked(2));
         let ((c, mut rc, ec), (d, _rd, _ed)) = (parked(3), parked(4));
         home("a", &a, "/nowhere/tree/sub");
         home("b", &b, "/nowhere/tree");
         home("c", &c, "/nowhere/tree");
         home("d", &d, "/nowhere/tree-2");
-        w.put("a", a, 8);
-        w.put("b", b, 8);
-        w.put("d", d, 8);
+        warm.put("a", a, 8);
+        warm.put("b", b, 8);
+        warm.put("d", d, 8);
         // b's task was marked Done: out of the map, its process still exiting
-        w.cool("b");
+        warm.cool("b");
         let gone = tokio::spawn({
-            let w = w.clone();
-            async move { w.let_go("/nowhere/tree", MOST).await }
+            let warm = warm.clone();
+            async move { warm.let_go("/nowhere/tree", MOST).await }
         });
         assert!(ra.recv().await.is_none(), "a's drive hears it go");
         drop(ea);
         // c's turn had just ended: it parks only now
-        w.put("c", c, 8);
+        warm.put("c", c, 8);
         assert!(rc.recv().await.is_none(), "c's drive hears it go");
         drop(ec);
         tokio::time::sleep(Duration::from_millis(120)).await;
         assert!(!gone.is_finished(), "b is still exiting");
         drop(eb);
         assert!(gone.await.unwrap(), "every process left");
-        assert_eq!(w.len(), 1, "d, in another folder, stays");
-        assert!(!w.let_go("/nowhere/tree-2", Duration::from_millis(80)).await, "one that doesn't exit is waited on for so long");
+        assert_eq!(warm.len(), 1, "d, in another folder, stays");
+        assert!(!warm.let_go("/nowhere/tree-2", Duration::from_millis(80)).await, "one that doesn't exit is waited on for so long");
     }
 }
