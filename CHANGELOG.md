@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Bring in what you did with other agents.** Before your first task, Home says how many sessions Claude Code, Codex, opencode,
+  Cursor, Grok and Antigravity left on the computer. It opens a list by project, the last 30 days ticked, with a search and an
+  agent to pick, and one press brings them in. Each is then a task you go on with in the same session. The last 7 days are in your
+  list, older ones in Settled. Find it again in Settings, *Past sessions*.
+
 ### Changed
 
 - **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task

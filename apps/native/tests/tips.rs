@@ -73,3 +73,23 @@ fn the_change_tip_opens_the_page_that_asks() {
     rt.update(|s, _| assert!(s.page == Page::New && s.change.asking));
     assert!(has(&mut rt, "What should change?") && !has(&mut rt, TIPS[1]));
 }
+
+#[test]
+fn what_other_agents_did_is_offered_and_opens_with_the_last_month_ticked() {
+    let mut rt = open();
+    list(&mut rt, &[]);
+    assert!(!has(&mut rt, "Bring in your past"), "not before it's known there are some");
+    let now = wisp_native::state::now_ms();
+    let past = json!([
+        { "harness": "claude", "id": "a", "title": "Fix the cart", "root": "/code/shop", "updatedAt": now - 1000 },
+        { "harness": "codex", "id": "b", "title": "Add a page", "root": "/code/site", "updatedAt": now - 86_400_000 },
+        { "harness": "codex", "id": "c", "title": "From long ago", "root": "/code/site", "updatedAt": 1 },
+    ]);
+    rt.update(move |s, _| s.read_came("olds", Ok(past)));
+    settle(&mut rt);
+    assert!(has(&mut rt, "Bring in your past sessions. 3 from"));
+    rt.update(|s, _| s.open_olds());
+    settle(&mut rt);
+    assert!(has(&mut rt, "Past sessions") && has(&mut rt, "Fix the cart") && has(&mut rt, "site, 1 of 2"));
+    assert!(has(&mut rt, "Bring in 2"));
+}

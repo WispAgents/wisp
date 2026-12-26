@@ -347,6 +347,7 @@ pub struct App {
     pub noting: Option<crate::remarks::Noting>,
     pub offers: BTreeMap<String, Vec<Value>>,
     pub setup: crate::setup::Setup,
+    pub olds: crate::olds::Olds,
     /// a task dragged over another: which, and whether it lands after it
     pub over: Option<(String, bool)>,
     /// a project in hand, and where it went last, in words
@@ -832,6 +833,7 @@ impl App {
             noting: None,
             offers: BTreeMap::new(),
             setup: crate::setup::Setup::default(),
+            olds: crate::olds::Olds::default(),
             over: None,
             lift: None,
             moved_to: String::new(),
@@ -1263,6 +1265,7 @@ impl App {
                         self.take_shared();
                         self.wants.clear();
                         self.look_wants();
+                        self.wonder_olds();
                         list = true;
                     }
                     "config" => {
