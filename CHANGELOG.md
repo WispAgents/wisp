@@ -26,6 +26,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **opencode 2 starts in a new sandbox.** A task sent before wisp had looked at the installed agents ran opencode 2 with
+  version 1's flags, which it refuses (`Invalid value for flag --log-level`). wisp asks its version first now.
 - **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
   just stopped. It's waited for now, and if AWS keeps it you're told.
 - **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed
