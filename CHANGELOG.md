@@ -20,6 +20,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Three settings that never showed in the app.** *How many stay running* (Agents), the project for tasks from a message, and
   where new sandboxes go stayed hidden even with the switch they depend on turned on.
+- **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed
+  unless you named an image of your own.
 - **A question an agent asks you reads as it was written.** Its lists, bold and code showed as `**` and backticks, all in bold.
   Now the question itself is bold and what it says about it is drawn like any answer. On a call, in your lists and in
   notifications the marks are gone too.
@@ -30,6 +32,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   computer, with nothing on the page to say so. Now the box opens and the picture follows. Your projects and agents are
   fetched while you're still choosing how to point, so they're there when it opens. The thumbnail of something wide is wider
   and fades out instead of stopping in the middle of a word.
+
+- **A waiting task you settle goes away.** When its agent had a check-in scheduled, the task stayed under Waiting and started
+  again at that time. Settling it now drops the agent's check-ins, from any app; what you scheduled yourself stays. Undo
+  brings them back.
 
 ## [1.0.0-alpha.49] - 2026-12-26
 
