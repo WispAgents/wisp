@@ -1835,6 +1835,18 @@
           ],
           "type": "string"
         },
+        "settings.theme": {
+          "description": "Theme: the colours wisp has in the app, wisp tui and wisp for Chrome, each light and dark",
+          "enum": [
+            "wisp",
+            "github",
+            "dracula",
+            "tokyo-night",
+            "catppuccin",
+            "gruvbox"
+          ],
+          "type": "string"
+        },
         "settings.timeFormat": {
           "description": "Time format: system default, 12-hour, or 24-hour",
           "enum": [

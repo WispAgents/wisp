@@ -41,6 +41,20 @@
         "title": "Time zone: the one scheduled times are read in, an IANA name like Europe/Zurich (the app sets it from your device)"
       },
       {
+        "key": "settings.theme",
+        "type": "enum",
+        "values": [
+          "wisp",
+          "github",
+          "dracula",
+          "tokyo-night",
+          "catppuccin",
+          "gruvbox"
+        ],
+        "default": "wisp",
+        "title": "Theme: the colours wisp has in the app, wisp tui and wisp for Chrome, each light and dark"
+      },
+      {
         "key": "settings.editor",
         "type": "string",
         "default": "vscode",

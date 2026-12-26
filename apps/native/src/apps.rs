@@ -116,7 +116,7 @@ pub struct Pane {
     /// its address opens it once: loading it again asks for another
     once: bool,
     /// drawn dark, as it was last told
-    dark: Option<bool>,
+    drawn: Option<crate::theme::Theme>,
     /// it wants to know when the tasks change, and what it was last told
     watching: bool,
     told: String,
@@ -240,7 +240,7 @@ impl App {
             web: None,
             tab: String::new(),
             once: false,
-            dark: None,
+            drawn: None,
             watching: false,
             told: String::new(),
             writes: Vec::new(),
@@ -378,11 +378,11 @@ impl App {
 
     /// What shows around the app, and before it's there: the window's own colour.
     fn tone(&self) {
-        let c = if self.dark_now.get() { "#111111" } else { "#ffffff" };
+        let c = self.now().bg.hex();
         if let Some(w) = self.pane.as_ref().and_then(|p| p.web.as_ref()) {
             w.call(&format!("stage.tone(\"{c}\")"));
             #[cfg(target_os = "ios")]
-            w.tint(self.dark_now.get());
+            w.tint(self.now().bg);
         }
     }
 
@@ -396,6 +396,7 @@ impl App {
     /// What the app said since the last frame.
     pub fn poll_app(&mut self) -> bool {
         let waker = self.waker.clone();
+        let now = *self.now();
         let Some(p) = &mut self.pane else { return false };
         let Some(w) = &mut p.web else { return false };
         if let Err(e) = w.fill(waker) {
@@ -405,7 +406,7 @@ impl App {
         }
         let said = w.take();
         // the window is drawn the other way now: so is the app in it
-        if p.dark.replace(self.dark_now.get()).is_some_and(|was| was != self.dark_now.get()) {
+        if p.drawn.replace(now).is_some_and(|was| was != now) {
             self.tell_where();
         }
         for m in &said {

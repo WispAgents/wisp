@@ -86,6 +86,7 @@ function Composer(props: { readonly draft: Draft; readonly conn: { c: Kept; api:
     api.compose(props.draft.url).then(
       (got) => {
         setC(got);
+        void chrome.storage.local.set({ theme: got.theme ?? '' });
         setCwd(got.matched?.path ?? got.projects[0]?.path ?? NO_PROJECT);
         setRun({ agent: got.pick.agent, model: got.pick.model, effort: got.pick.effort });
         setMode(asMode(got.pick.mode));

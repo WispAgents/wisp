@@ -6,6 +6,7 @@ use wisp_view::model::s;
 
 use crate::link::For;
 use crate::state::App;
+use crate::theme::Theme;
 use crate::web::Web;
 
 /// The most bytes of HTML a block may carry, of state it may keep, and of words it may offer.
@@ -44,27 +45,44 @@ fn tall(h: f64) -> f32 {
     h
 }
 
-fn tokens(dark: bool) -> &'static str {
-    if dark {
-        "--bg:#111111;--bg-2:#0c0c0c;--surface:#111111;--surface-2:#1b1b1b;--ink:#ededed;--ink-2:#d4d4d4;--muted:#9a9a9a;--faint:#707070;--line:#262626;--line-2:#333333;--accent:#ededed;--accent-ink:#111111;--accent-soft:#1e1e1e;--good:#4cc38a;--warn:#f0a33e;--bad:#f2857d;--info:#6ea8fe;--add-bg:#12271d;--del-bg:#2d1716;--shadow-1:none;--shadow-2:none;--radius:10px;--sans:system-ui,sans-serif;--mono:ui-monospace,Menlo,monospace;--display:system-ui,sans-serif;color-scheme:dark"
-    } else {
-        "--bg:#ffffff;--bg-2:#f7f7f5;--surface:#ffffff;--surface-2:#f3f3f1;--ink:#171717;--ink-2:#333333;--muted:#666666;--faint:#8f8f8f;--line:#e6e6e3;--line-2:#d9d9d6;--accent:#171717;--accent-ink:#ffffff;--accent-soft:#efefec;--good:#157a4a;--warn:#a3610a;--bad:#c0392b;--info:#2563eb;--add-bg:#e7f5ed;--del-bg:#fbeae8;--shadow-1:none;--shadow-2:none;--radius:10px;--sans:system-ui,sans-serif;--mono:ui-monospace,Menlo,monospace;--display:system-ui,sans-serif;color-scheme:light"
-    }
+/// The window's own colours, by the names an agent's page has for them.
+fn tokens(t: &Theme) -> String {
+    let (bg, ink, mut_, line) = (t.bg.hex(), t.ink.hex(), t.mut_.hex(), t.line.hex());
+    // so much of one colour on what's under it all
+    let on = |c: &str, n: u8| format!("color-mix(in srgb, {c} {n}%, {bg})");
+    format!(
+        "--bg:{bg};--bg-2:{side};--surface:{bg};--surface-2:{up};--ink:{ink};--ink-2:{ink2};--muted:{mut_};--faint:{faint};--line:{line};--line-2:{line2};--accent:{main};--accent-ink:{on_main};--accent-soft:{hov};--good:{good};--warn:{warn};--bad:{bad};--info:{info};--add-bg:{add};--del-bg:{del};--shadow-1:none;--shadow-2:none;--radius:10px;--sans:system-ui,sans-serif;--mono:ui-monospace,Menlo,monospace;--display:system-ui,sans-serif;color-scheme:{scheme}",
+        side = t.side.hex(),
+        up = t.up.hex(),
+        ink2 = on(&ink, 88),
+        faint = on(&mut_, 75),
+        line2 = format_args!("color-mix(in srgb, {line} 88%, {ink})"),
+        main = t.main.hex(),
+        on_main = t.on_main.hex(),
+        hov = t.hov.hex(),
+        good = t.fin.hex(),
+        warn = t.ask.hex(),
+        bad = t.bad.hex(),
+        info = t.run.hex(),
+        add = on(&t.fin.hex(), 14),
+        del = on(&t.bad.hex(), 14),
+        scheme = if t.dark { "dark" } else { "light" },
+    )
 }
 
 /// The page around an agent's HTML: wisp's colours, its state, then its own.
-fn page(html: &str, state: &Value, dark: bool) -> String {
-    framed(html, state, dark, BRIDGE)
+fn page(html: &str, state: &Value, t: &Theme) -> String {
+    framed(html, state, t, BRIDGE)
 }
 
 /// The same with another script before the page's own.
 #[must_use]
-pub fn framed(html: &str, state: &Value, dark: bool, bridge: &str) -> String {
-    let init = json!({ "state": state, "scheme": if dark { "dark" } else { "light" } }).to_string().replace('<', "\\u003c");
+pub fn framed(html: &str, state: &Value, t: &Theme, bridge: &str) -> String {
+    let init = json!({ "state": state, "scheme": if t.dark { "dark" } else { "light" } }).to_string().replace('<', "\\u003c");
     let bridge = bridge.replacen("INIT", &init, 1);
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>:root{{{}}}</style><style>{BASE}</style><script>{bridge}</script></head><body>{html}</body></html>",
-        tokens(dark)
+        tokens(t)
     )
 }
 
@@ -92,7 +110,7 @@ impl App {
             html: html.to_owned(),
             here: true,
             tall: b.get("height").and_then(Value::as_f64).map_or(0.0, tall),
-            web: crate::web::APPS.then(|| Web::page(page(html, &state, self.dark_now.get()), CLOSED.to_owned())),
+            web: crate::web::APPS.then(|| Web::page(page(html, &state, self.now()), CLOSED.to_owned())),
             offer: String::new(),
             wrong: String::new(),
         });
@@ -104,7 +122,7 @@ impl App {
     pub fn mini_larger(&mut self) {
         // what it saved last counts, down to the tap just before this one
         self.poll_mini();
-        let dark = self.dark_now.get();
+        let t = *self.now();
         let Some(m) = &self.mini else { return };
         let kept = self.turns.iter().find(|t| t.id == m.turn).and_then(|t| t.apps.get(&m.key)).cloned();
         if let Some(m) = &mut self.mini {
@@ -112,7 +130,7 @@ impl App {
             self.card = Some(crate::ui::Card::Mini);
             // a browser starts a frame again when it's moved: from what it saved, not from how it began
             if let (true, false, Some(state)) = (cfg!(target_arch = "wasm32"), m.key.is_empty(), kept) {
-                m.web = Some(Web::page(page(&m.html, &state, dark), CLOSED.to_owned()));
+                m.web = Some(Web::page(page(&m.html, &state, &t), CLOSED.to_owned()));
             }
         }
     }
@@ -125,10 +143,10 @@ impl App {
 
     /// The app from its beginning, as its agent wrote it.
     pub fn restart_mini(&mut self) {
-        let dark = self.dark_now.get();
+        let t = *self.now();
         if let Some(m) = &mut self.mini {
             m.offer.clear();
-            m.web = Some(Web::page(page(&m.html, &Value::Null, dark), CLOSED.to_owned()));
+            m.web = Some(Web::page(page(&m.html, &Value::Null, &t), CLOSED.to_owned()));
         }
         self.keep_mini(&Value::Null);
     }
@@ -206,11 +224,12 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::page;
+    use crate::theme::Theme;
     use serde_json::json;
 
     #[test]
     fn an_apps_state_cant_end_its_script() {
-        let p = page("<b>hi</b>", &json!({ "note": "</script><script>x" }), true);
+        let p = page("<b>hi</b>", &json!({ "note": "</script><script>x" }), &Theme::of(true));
         assert!(!p.contains("</script><script>x") && p.contains("\\u003c/script>"), "{p}");
         assert!(p.ends_with("<body><b>hi</b></body></html>"));
     }

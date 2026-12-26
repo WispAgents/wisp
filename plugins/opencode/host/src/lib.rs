@@ -30,6 +30,9 @@ use crate::tools::{binary_dest, platform_package, tools_bins};
 
 pub const DEFAULT_BIN: &str = "opencode";
 
+/// opencode 1's code mode: every MCP tool behind one `execute` tool that searches and calls them (ADR-0249).
+const CODE_MODE: &str = "OPENCODE_EXPERIMENTAL_CODE_MODE";
+
 static VERBOSE_MODEL: Re = Re::new(r"(?m)^([\w.-]+/\S+)\n(\{[\s\S]*?\n\})$");
 static PLAIN_MODEL: Re = Re::new(r"^[\w.-]+/\S+$");
 
@@ -155,6 +158,11 @@ pub fn launch(run: &HarnessRun, bin: &str, v2: bool, user_config: Option<&str>) 
     let mut env = BTreeMap::new();
     if let Some(c) = config(user_config, &run.mcp_servers, &run.grants, mode(run.mode), run.delegating, run.capped, run.plan_commands) {
         env.insert("OPENCODE_CONFIG_CONTENT".to_owned(), c);
+    }
+    // opencode 1 puts every MCP tool's whole schema in each request: Linear, wisp and the computer are 235,000 tokens, more
+    // than most windows. opencode 2 has code mode on by itself; a value the user set stays.
+    if !v2 && !run.env.contains_key(CODE_MODE) && std::env::var_os(CODE_MODE).is_none() {
+        env.insert(CODE_MODE.to_owned(), "1".to_owned());
     }
     let notes: Vec<FileNote> =
         run.attachments.iter().filter_map(|a| a.path.clone().map(|path| FileNote { path, mime: a.mime.clone(), size: a.size })).collect();
@@ -421,6 +429,16 @@ mod tests {
         assert_eq!(cfg(false)["permission"]["bash"], "deny");
         let edits = HarnessRun { cwd: "/w".into(), mode: Mode::Edits, plan_commands: true, ..HarnessRun::default() };
         assert!(!launch(&edits, "opencode", false, None).env.contains_key("OPENCODE_CONFIG_CONTENT"), "Edits as it was");
+    }
+
+    /// ADR-0249: a big connector's schemas filled the window before the first word, and the run never ended.
+    #[test]
+    fn opencode_1_reaches_mcp_tools_through_code_mode() {
+        let mut run = HarnessRun { cwd: "/w".into(), prompt: "x".into(), ..HarnessRun::default() };
+        assert_eq!(launch(&run, "opencode", false, None).env.get(CODE_MODE).map(String::as_str), Some("1"));
+        assert!(!launch(&run, "opencode", true, None).env.contains_key(CODE_MODE), "opencode 2 has it on by itself");
+        run.env.insert(CODE_MODE.into(), "0".into());
+        assert!(!launch(&run, "opencode", false, None).env.contains_key(CODE_MODE), "the user's own value stays");
     }
 
     /// A computer with only the CLI's answers (`exec` by its arguments), its folders and its files: no real process.

@@ -534,6 +534,8 @@ pub struct App {
     /// phones: the list slides over the page
     pub drawer: bool,
     pub dark: Option<bool>,
+    /// the theme it wears: the wisp's, or the last it had while it hasn't said
+    pub theme: String,
     /// the microphone is in the prompt box
     pub mic: bool,
     /// how large everything is drawn, in percent
@@ -675,6 +677,10 @@ impl App {
     /// computer it showed before this one.
     pub fn as_kept(&mut self, kept: &Value) {
         self.dark = kept.get("dark").and_then(Value::as_bool);
+        if let Some(t) = kept.get("theme").and_then(Value::as_str) {
+            t.clone_into(&mut self.theme);
+            self.worn = [false, true].map(|dark| crate::theme::Theme::named(t, dark));
+        }
         let keys = kept.get("keys").and_then(Value::as_object).into_iter().flatten();
         self.keys = keys.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect();
         self.take_up(kept.get("middle").unwrap_or(&Value::Null));
@@ -914,6 +920,7 @@ impl App {
             clip: None,
             drawer: false,
             dark: None,
+            theme: wisp_view::themes::OWN.to_owned(),
             mic: false,
             size: 100,
             spells: true,
@@ -1153,6 +1160,9 @@ impl App {
 
     /// The turns are worked out again when a setting changes how they show.
     pub fn redraws(&mut self, key: &str) {
+        if key == wisp_view::themes::THEME {
+            self.themed();
+        }
         if matches!(key, "settings.chatFeed" | "settings.chatThinking") {
             self.dirty = Dirty::All;
             self.kept.clear();
@@ -1247,6 +1257,7 @@ impl App {
                         self.tasks.fold_task_order(Some(&rows), &[]);
                         self.conf = rows.iter().filter(|r| r.e == "setting").map(|r| (r.id.clone(), r.v.clone())).collect();
                         self.said.clone_from(&self.conf);
+                        self.themed();
                         self.notify = rows.iter().any(|r| r.e == "setting" && r.id == NOTIFY && on(&r.v));
                         self.pair_push();
                         self.tasks.projects.fold_on(None, Some(rows), Vec::new());
@@ -1364,6 +1375,9 @@ impl App {
             return;
         }
         self.as_said(&op.id);
+        if op.id == wisp_view::themes::THEME {
+            self.themed();
+        }
         if op.id == NOTIFY {
             self.notify = self.conf.get(NOTIFY).is_some_and(on);
             if self.notify {
@@ -1646,6 +1660,7 @@ impl App {
                     for x in l.iter().filter(|x| !x.get("value").unwrap_or(&Value::Null).is_null()) {
                         self.conf.insert(s(x, "key").to_owned(), json!({ "value": x["value"] }));
                     }
+                    self.themed();
                     self.last_pick();
                 } else {
                     self.link.cmd("settings.list", json!({}), For::Settings);

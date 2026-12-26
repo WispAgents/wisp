@@ -50,6 +50,13 @@ pub fn describe_tool(name: &str, input: &Value, paths: &RunPaths) -> Tool {
             let active = js::arr(&input["todos"]).iter().find(|x| x["status"] == "in_progress");
             t(ToolKind::Plan, active.map_or_else(|| "Planning".to_owned(), |a| clip_value(&a["content"], 80)))
         }
+        // code mode's script (ADR-0249) that called no tool, or looked for one
+        "execute" => {
+            let mut tool = t(ToolKind::Tool, "Running a tool script");
+            tool.detail = input["code"].as_str().map(str::to_owned);
+            tool
+        }
+        "$codemode_search" => t(ToolKind::Search, format!("Looking for a tool: {}", clip(&s("query"), 50))),
         "wisp_ask_user" => t(ToolKind::Wait, "Waiting for your answer"),
         "wisp_delegate" => {
             let mut seen: Vec<String> = Vec::new();

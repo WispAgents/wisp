@@ -817,7 +817,15 @@ fn contrast(a: ratatui::style::Color, b: ratatui::style::Color) -> f64 {
 /// themes, reads at 3:1 or better against its own background (rules and bars, which are decoration, aside).
 #[test]
 fn no_ghost_text_every_glyph_reads_against_its_background() {
-    for th in [Theme::DARK, Theme::LIGHT] {
+    let of = |id: &str, side: &'static str| {
+        super::themed::themed(id, &move |k| match k {
+            "COLORTERM" => Some("truecolor".into()),
+            "WISP_THEME" => Some(side.into()),
+            _ => None,
+        })
+    };
+    let picked = wisp_view::themes::THEMES.iter().flat_map(|t| [of(t.id, "dark"), of(t.id, "light")]);
+    for th in [Theme::DARK, Theme::LIGHT].into_iter().chain(picked) {
         let mut views: Vec<App> = vec![home()];
         for focus in [Zone::List, Zone::Task] {
             let mut a = opened();

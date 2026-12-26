@@ -15,7 +15,7 @@ use wisp_kernel::http::{Response, Route};
 use wisp_kernel::{Call, Ctx, Manifest, Plugin, Result, Setup, WireError};
 use wisp_runtime_api::SessionId;
 use wisp_runtime_api::commands as rt;
-use wisp_runtime_api::events::{SessionChanged, TurnEnded, TurnStarted};
+use wisp_runtime_api::events::{SessionChanged, TurnEnded, TurnHeld, TurnStarted};
 use wisp_runtime_api::model::{SessionState, TurnStatus};
 use wisp_voice_api::VoiceServiceV1;
 
@@ -229,6 +229,11 @@ impl Plugin for CallPlugin {
         let c = calls.clone();
         s.on::<TurnStarted, _, _>(move |_ctx, e| {
             c.news(&e.session_id.0, || In::Started { session: e.session_id.0.clone(), turn: e.turn_id.0.clone() });
+            async {}
+        });
+        let c = calls.clone();
+        s.on::<TurnHeld, _, _>(move |_ctx, e| {
+            c.news(&e.session_id.0, || In::Held { session: e.session_id.0.clone(), kind: e.kind.clone() });
             async {}
         });
         let c = calls.clone();

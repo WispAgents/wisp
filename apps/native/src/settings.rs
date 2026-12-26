@@ -11,6 +11,7 @@ use crate::state::App;
 pub enum Part {
     #[default]
     General,
+    Look,
     Answers,
     Notifications,
     Privacy,
@@ -33,7 +34,13 @@ pub enum Part {
 
 /// The parts as the list beside them has them, a group after a group.
 pub const PARTS: [&[(Part, &str)]; 5] = [
-    &[(Part::General, "General"), (Part::Answers, "Answers"), (Part::Notifications, "Notifications"), (Part::Privacy, "Privacy")],
+    &[
+        (Part::General, "General"),
+        (Part::Look, "Look"),
+        (Part::Answers, "Answers"),
+        (Part::Notifications, "Notifications"),
+        (Part::Privacy, "Privacy"),
+    ],
     &[(Part::Agents, "Agents"), (Part::Usage, "Usage and limits"), (Part::Memory, "Memory")],
     &[(Part::Tasks, "Tasks"), (Part::Pulls, "Pull requests"), (Part::Worktrees, "Worktrees")],
     &[
@@ -74,6 +81,7 @@ const KNOWN: &[Known] = &[
     k("terminal.command", Part::General, "Your own terminal command", "{cwd} and {cmd} are filled in"),
     k("terminal.design", Part::General, "Design mode", "Point at the page a task built and say what to change"),
     k("update.updateChannel", Part::General, "Which ones", "Beta and nightly get changes sooner, and break sooner"),
+    k("settings.theme", Part::Look, "Theme", ""),
     k("settings.chatFeed", Part::Answers, "Steps while it works", "Quiet folds them into one line. Detailed shows each one"),
     k("settings.chatThinking", Part::Answers, "Show its thinking", ""),
     k("settings.chatWidth", Part::Answers, "Reading width", ""),
@@ -207,7 +215,7 @@ const GROUPS: &[(&str, &[&str])] = &[
 ];
 
 /// Shown beside what they're about, not in a group.
-const BESIDE: [&str; 4] = ["update.updateChannel", "secrets.enabled", "sandbox.byoc", "sandbox.defaultDestination"];
+const BESIDE: [&str; 5] = ["settings.theme", "update.updateChannel", "secrets.enabled", "sandbox.byoc", "sandbox.defaultDestination"];
 
 /// Settings that only mean something once another one is on.
 #[must_use]
@@ -258,6 +266,7 @@ pub fn choice(key: &str, v: &str) -> String {
         ("settings.sendShortcut", "mod-enter-multiline") => "Return, or \u{2318}Return after a new line",
         ("settings.sendShortcut", "mod-enter") => "\u{2318}Return",
         ("settings.timeFormat", "locale") | ("runtime.browser", "default") => "Same as the system",
+        ("settings.theme", "wisp") => "wisp",
         ("settings.timeFormat", "12-hour") => "2:30 PM",
         ("settings.timeFormat", "24-hour") => "14:30",
         ("runtime.followUp", "interrupt") => "Interrupts it",
@@ -278,6 +287,9 @@ pub fn choice(key: &str, v: &str) -> String {
         (_, "on") => "On",
         _ => "",
     };
+    if let Some(t) = wisp_view::themes::named(v).filter(|_| key == wisp_view::themes::THEME) {
+        return t.name.to_owned();
+    }
     if !words.is_empty() {
         return words.to_owned();
     }

@@ -226,7 +226,9 @@ impl Host for Recorder {
         }
         // a yes to its own hold (Start now) goes through, as a real hook trusts a yes to its own hold
         let yes_to_mine = c.released.as_ref().is_some_and(|h| h.by == "test");
-        if let Some(kind) = self.hold.as_ref().filter(|_| !yes_to_mine) {
+        // and trust asks nothing of a run without the repo's own programs
+        let passes = yes_to_mine || (c.untrusted && self.hold.as_deref() == Some("trust"));
+        if let Some(kind) = self.hold.as_ref().filter(|_| !passes) {
             c.hold =
                 Some(wisp_runtime_api::model::Held { by: "test".into(), kind: kind.clone(), until: None, data: serde_json::Value::Null });
         }
