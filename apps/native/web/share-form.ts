@@ -1,6 +1,6 @@
 // What's shared to wisp from a phone's share sheet, DOM-free (v1 web/js/share-form.js): the caps, the
 // prompt it makes, and how the service worker keeps it until the page reads it once. The worker
-// (sw.ts) and the page (apps/web's shared.ts, wisp.stuff's share-in) import the same functions, so it lives
+// (sw.ts) and the page import the same functions, so it lives
 // here, under both (packages never import plugins); the Android app applies the same caps itself.
 // Any site can post the Home Screen app's form too, and neither side can tell, so nothing kept here
 // acts on its own: the page shows it as from outside and sends nothing until Send.

@@ -1,4 +1,4 @@
-//! The web UI (v1 http/static.js, edge cases 6–7): apps/web's built files, with index.html for every other
+//! The web UI (v1 http/static.js, edge cases 6–7): what tools/native-web.ts builds, with index.html for every other
 //! path (the app routes itself). The phone loads it through an SSH tunnel where each round trip is slow:
 //! - every file up to 4 MB is read once into memory, hashed, and compressed once (gzip 9, brotli 11 in
 //!   64 KB slices on the blocking pool, one file at a time; the plain body serves until it's ready);
