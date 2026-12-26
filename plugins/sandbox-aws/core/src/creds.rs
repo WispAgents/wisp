@@ -1,6 +1,7 @@
 //! A profile from `~/.aws` (the files the AWS CLI writes), so a user who has the CLI set up pastes nothing: static keys
-//! from `credentials` or `config`, or an IAM Identity Center (SSO) sign-in, whose short-lived role keys are fetched with
-//! the CLI's cached token (`aws sso login` refreshes it). The host reads the files; this parses them.
+//! from `credentials` or `config`, an IAM Identity Center (SSO) sign-in, whose short-lived role keys are fetched with
+//! the CLI's cached token (`aws sso login` refreshes it), or an `aws login` sign-in, whose keys the CLI gives (it renews
+//! them every 15 minutes with a token it changes each time). The host reads the files; this parses them.
 
 use std::collections::BTreeMap;
 
@@ -63,6 +64,8 @@ pub struct Sso {
 pub enum Source {
     Keys(Keys),
     Sso(Sso),
+    /// signed in with `aws login`: the CLI's session
+    Login(String),
 }
 
 /// The profile `name`'s source: its keys in `credentials` (or `config`), else its SSO settings; Err says what's missing.
@@ -95,12 +98,15 @@ pub fn profile(credentials: &Ini, config: &Ini, name: &str) -> Result<Source, St
         region_ok(&region)?;
         return Ok(Source::Sso(Sso { start_url, region, account_id: account.clone(), role_name: role.clone() }));
     }
+    if let Some(session) = c.get("login_session").filter(|v| !v.is_empty()) {
+        return Ok(Source::Login(session.clone()));
+    }
     if c.contains_key("role_arn") || c.contains_key("credential_process") {
         return Err(format!(
-            "The AWS profile {name:?} assumes a role or runs a credential process, which wisp doesn't do yet: paste an access key, or use a profile with keys or SSO."
+            "The AWS profile {name:?} assumes a role or runs a credential process, which wisp doesn't do yet: paste an access key, or use a profile with keys, SSO or `aws login`."
         ));
     }
-    Err(format!("The AWS profile {name:?} has no keys and no SSO sign-in."))
+    Err(format!("The AWS profile {name:?} has no keys and no sign-in: run `aws login`, or `aws configure`."))
 }
 
 /// The profile's region (`config`), if it names one.
@@ -168,6 +174,26 @@ pub fn parse_role_credentials(v: &Value) -> Option<Keys> {
     Some(Keys { key_id: s("accessKeyId")?, secret: s("secretAccessKey")?, session_token: s("sessionToken") })
 }
 
+/// `aws login`'s region, from the CLI's cache of that sign-in (`~/.aws/login/cache/<sha256 of the session>.json`): where
+/// its account works, when the profile names no region.
+pub fn login_region(cache: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(cache).ok()?;
+    v.get("signInRegion").and_then(Value::as_str).filter(|r| region_ok(r).is_ok()).map(str::to_owned)
+}
+
+/// What gives a profile's keys, renewed when they need it.
+pub fn export_args(profile: &str) -> Vec<String> {
+    ["configure", "export-credentials", "--profile", profile, "--format", "process"].map(str::to_owned).to_vec()
+}
+
+/// The keys `aws configure export-credentials` printed, and when they expire (ms).
+pub fn parse_exported(text: &str) -> Option<(Keys, Option<i64>)> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    let s = |k: &str| v.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
+    let until = s("Expiration").and_then(|t| t.parse::<jiff::Timestamp>().ok()).map(jiff::Timestamp::as_millisecond);
+    Some((Keys { key_id: s("AccessKeyId")?, secret: s("SecretAccessKey")?, session_token: s("SessionToken") }, until))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,5 +239,21 @@ mod tests {
         );
         let v = serde_json::json!({ "roleCredentials": { "accessKeyId": "ASIA", "secretAccessKey": "s", "sessionToken": "t", "expiration": 1 } });
         assert_eq!(parse_role_credentials(&v).map(|k| k.key_id), Some("ASIA".into()));
+    }
+
+    #[test]
+    fn an_aws_login_profile_is_a_source_with_its_own_region() {
+        let f = parse_ini("[default]\nlogin_session = arn:aws:sts::111122223333:assumed-role/Dev/me\n");
+        let c = Ini::default();
+        assert_eq!(profile(&c, &f, "default"), Ok(Source::Login("arn:aws:sts::111122223333:assumed-role/Dev/me".into())));
+        assert_eq!(profile_region(&f, "default"), None);
+        assert_eq!(login_region(r#"{"signInRegion":"eu-north-1"}"#).as_deref(), Some("eu-north-1"));
+        assert_eq!(login_region("{}"), None);
+        let (k, until) = parse_exported(
+            r#"{"Version":1,"AccessKeyId":"ASIAL","SecretAccessKey":"s","SessionToken":"t","Expiration":"2026-12-26T19:21:45+00:00"}"#,
+        )
+        .unwrap_or_else(|| panic!("the CLI's keys"));
+        assert_eq!((k.key_id.as_str(), k.session_token.as_deref(), until), ("ASIAL", Some("t"), Some(1_798_312_905_000)));
+        assert_eq!(parse_exported("nope"), None);
     }
 }
