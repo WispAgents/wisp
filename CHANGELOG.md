@@ -19,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task's Disk is measured wherever it works.** *Activity* said "Not measured" for good when a task worked in the project's
+  own folder, and for hours in a new worktree on a busy computer. Now the open task's folder is measured in the background, and
+  *Activity* and *Resources* say how much of it is builds (`target/`, `node_modules/`, `.next/`, `.turbo/`). In a shared folder
+  they say it's shared, and offer no *Delete*. Agents and the terminal have it too: `wisp worktrees folder <task>`.
 - **Continue with Apple signs you in.** wisp Cloud refused Apple's answer and showed *Nothing here* with a Home button, while the
   iPhone app kept waiting. It also goes back to the app by itself once you allow the phone, about two seconds after, on iPhone
   and Android and with every way of signing in. If a sign-in fails or you cancel it, picking another way still connects the phone.

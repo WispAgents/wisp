@@ -73,6 +73,9 @@ pub struct Cleanup {
     scanning: Mutex<()>,
     /// a `du` under way (it runs beside the looks, never inside one)
     sizing: Mutex<()>,
+    /// the folders tasks were asked about, by path (`folder.rs`), and the one measured now
+    pub(crate) folders: std::sync::Mutex<HashMap<String, crate::folder::Measured>>,
+    pub(crate) measuring: Mutex<()>,
     /// the longest a look runs (`sweep::LOOK_MAX_MS`; a test's shorter)
     look_max: std::sync::atomic::AtomicU64,
     /// a look started or ended, or a clean-up moved: the pane's rows are republished (`pane::publish`)
@@ -115,6 +118,8 @@ impl Cleanup {
             cleaning: std::sync::Mutex::new(None),
             scanning: Mutex::new(()),
             sizing: Mutex::new(()),
+            folders: std::sync::Mutex::default(),
+            measuring: Mutex::new(()),
             look_max: sweep::LOOK_MAX_MS.into(),
             changed: tokio::sync::Notify::new(),
             cleaned: std::sync::Mutex::new(None),
@@ -151,6 +156,9 @@ impl Cleanup {
     }
 
     fn set_cleaning(&self, v: Option<Progress>) {
+        if v.is_none() {
+            self.forget_folders();
+        }
         if let Ok(mut c) = self.cleaning.lock() {
             *c = v;
         }
@@ -187,23 +195,24 @@ impl Cleanup {
 
     /// Each worktree's size and its build output, in one `du` a few levels deep (it reads every file either way).
     async fn du(&self, dir: &str) -> Option<(HashMap<String, u64>, build::Builds)> {
+        let out = self.du_out(dir, build::DEPTH, std::time::Duration::from_secs(120)).await?;
+        Some(build::parse_du(&out, dir))
+    }
+
+    /// What `du` says of `dir`, `depth` levels deep.
+    pub(crate) async fn du_out(&self, dir: &str, depth: u32, max: std::time::Duration) -> Option<String> {
         // Windows has no `du`: the same answer from a walk, off the async threads
         if cfg!(windows) {
             let d = dir.to_owned();
-            let out = tokio::task::spawn_blocking(move || crate::du_walk::walk(&d, build::DEPTH)).await.ok()?;
-            return Some(build::parse_du(&out, dir));
+            return tokio::task::spawn_blocking(move || crate::du_walk::walk(&d, depth)).await.ok();
         }
         let r = self
             .engine
             .proc
-            .exec(
-                "du",
-                &["-k".into(), "-d".into(), build::DEPTH.to_string(), dir.into()],
-                ExecOpts { timeout: Some(std::time::Duration::from_secs(120)), ..ExecOpts::default() },
-            )
+            .exec("du", &["-k".into(), "-d".into(), depth.to_string(), dir.into()], ExecOpts { timeout: Some(max), ..ExecOpts::default() })
             .await
             .ok()?;
-        Some(build::parse_du(&r.stdout_text(), dir))
+        Some(r.stdout_text())
     }
 
     /// The free and total of the disk `dir` is on: read on the nearest folder that's there (a fresh home has no

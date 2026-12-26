@@ -177,6 +177,16 @@ pub fn view_last(s: &mut Setup, st: &Arc<State>) {
     });
 }
 
+/// `worktrees.folder`: the task's folder as last measured, measured behind when that's old.
+pub fn folder(s: &mut Setup, st: &Arc<State>) {
+    handle!(s, st, api::Folder, |st, ctx, call, args| {
+        let (_, c, _) = st.parts(&ctx).await?;
+        let task =
+            ctx.run::<wisp_runtime_api::commands::Get>(&call, wisp_runtime_api::commands::IdArgs { id: args.id.as_str().into() }).await?;
+        Ok(c.folder(&task.cwd).await)
+    });
+}
+
 pub fn register(s: &mut Setup, st: &Arc<State>) {
     handle!(s, st, api::Create, |st, ctx, call, args| create(&st, &ctx, &call, args).await);
     handle!(s, st, api::Warm, |st, ctx, call, args| warm(&st, &ctx, call, args).await);
