@@ -44,6 +44,12 @@ pub(super) fn edits(s: &mut Setup, slot: &Slot) {
             rt.set_state(a.id.as_str(), a.state).await.map_err(wisp_kernel::WireError::from)?;
             if a.state == wisp_runtime_api::model::SessionState::Done {
                 crate::term::done(&ctx, &call, &rt, a.id.as_str()).await;
+                // its agent's wake-ups go, or they'd keep it under Waiting and start it again. Not from `task.done`: a
+                // task settled twice in a day tells that once
+                let of = wisp_later_api::commands::SessionArgs { session_id: a.id.0.clone() };
+                if let Err(err) = ctx.run::<wisp_later_api::commands::Done>(&ctx.root_call(), of).await {
+                    tracing::warn!(error = %err.message, task = a.id.as_str(), "runtime: later.done as it's settled");
+                }
             }
             Ok(c::Ack {})
         }

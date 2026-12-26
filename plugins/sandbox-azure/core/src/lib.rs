@@ -13,7 +13,7 @@ pub mod arm;
 use serde_json::Value;
 
 /// The image a sandbox runs unless the destination names another (ACI's anonymous Docker Hub pulls are throttled).
-pub const IMAGE: &str = "public.ecr.aws/wispagents/sandbox:slim";
+pub const IMAGE: &str = "ghcr.io/wispagents/sandbox:slim";
 /// The resource group sandboxes live in unless the destination names one.
 pub const RESOURCE_GROUP: &str = "wisp-sandboxes";
 /// The region a destination uses unless it says.
