@@ -305,10 +305,11 @@ impl Web {
 
     /// What an iPhone shows under a page that ends before the screen does.
     #[cfg(target_os = "ios")]
-    pub fn tint(&self, dark: bool) {
-        let n = if dark { 0x11 } else { 0xff };
+    pub fn tint(&self, c: rune::Color) {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // held to a byte
+        let n = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
         if let Some(v) = &self.view {
-            let _ = v.set_background_color((n, n, n, 255));
+            let _ = v.set_background_color((n(c.r), n(c.g), n(c.b), 255));
         }
     }
 

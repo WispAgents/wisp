@@ -28,6 +28,8 @@ export interface Compose {
   readonly matched?: { readonly path: string; readonly why: 'repo' | 'site' | 'only' };
   readonly harnesses: readonly HarnessChoice[];
   readonly pick: DefaultPick;
+  /** the theme wisp wears; a wisp from before themes says none */
+  readonly theme?: string;
 }
 export interface Pick {
   /** `element`, `area`, `page` or `text` */

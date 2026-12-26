@@ -4,7 +4,7 @@ use std::cell::Cell;
 
 use rune::{Color, Family, TextStyle, hex};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Theme {
     pub dark: bool,
     pub bg: Color,
@@ -73,6 +73,29 @@ impl Theme {
 }
 
 impl Theme {
+    /// The theme of this name (`settings.theme`), light or dark; wisp's own when there's none of that name here.
+    #[must_use]
+    pub fn named(id: &str, dark: bool) -> Self {
+        let Some(p) = wisp_view::themes::named(id).map(|t| t.side(dark)) else { return Self::of(dark) };
+        let c = |s: &str| hex(s).unwrap_or(Color::BLACK);
+        Self {
+            bg: c(p.bg),
+            side: c(p.side),
+            up: c(p.up),
+            hov: c(p.hov),
+            line: c(p.line),
+            ink: c(p.ink),
+            mut_: c(p.mut_),
+            ask: c(p.ask),
+            run: c(p.run),
+            fin: c(p.fin),
+            bad: c(p.bad),
+            main: c(p.main),
+            on_main: c(p.on_main),
+            ..Self::of(dark)
+        }
+    }
+
     /// What an alert stands on. The light look's own amber is dark enough to read, so a wash of it is only mud.
     #[must_use]
     pub fn warm(&self) -> Color {

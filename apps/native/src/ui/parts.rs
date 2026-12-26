@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use wisp_view::model::s;
 
 use super::desk::part;
-use super::settings::{segments, setting};
+use super::settings::setting;
 use super::{Look, button};
 use crate::desk::{Kind, Sheet, field};
 use crate::settings::Part;
@@ -15,6 +15,7 @@ use crate::theme;
 pub fn view(app: &App, p: Part, l: &Look) -> Vec<El> {
     match p {
         Part::General => general(app, l),
+        Part::Look => super::looks::view(app, l),
         Part::Agents => super::agents::view(app, l),
         Part::Usage => super::spend::view(app, l),
         Part::Memory => super::memory::view(app, l),
@@ -78,6 +79,7 @@ impl App {
 
     pub fn ask_part(&mut self, p: Part) {
         match p {
+            Part::Look => {}
             Part::General => {
                 self.follow("plugin:wisp.update:state", "update");
                 self.read("update", "update.view", json!({}));
@@ -191,39 +193,11 @@ fn keys(app: &App, l: &Look) -> Vec<El> {
 }
 
 fn general(app: &App, l: &Look) -> Vec<El> {
-    let look = match app.dark {
-        None => "",
-        Some(true) => "dark",
-        Some(false) => "light",
-    };
-    let looks = [("", "System"), ("light", "Light"), ("dark", "Dark")].map(|(a, b)| (a.to_owned(), b.to_owned()));
-    let theme_row = segments("look", &looks, look, l, |s: &mut App, v: &str| {
-        s.dark = match v {
-            "dark" => Some(true),
-            "light" => Some(false),
-            _ => None,
-        };
-        s.keep();
-    });
-    let sizes = app.sizes().iter().map(|n| (n.to_string(), format!("{n}%"))).collect();
-    let size = super::settings::chooses(
-        "size",
-        sizes,
-        &app.size.min(app.sizes().last().copied().unwrap_or(100)).to_string(),
-        l,
-        |s: &mut App, v: &str| {
-            s.size = v.parse().unwrap_or(100);
-            s.keep();
-        },
-    );
     let spells = super::settings::switch("spells", "Check spelling", app.spells, l).on_press(|s: &mut App| {
         s.spells = !s.spells;
         s.keep();
     });
-    let mut rows = vec![
-        setting("look", "Look", "", theme_row, l).mt(8.0),
-        setting("size", "Text size", if l.finger { "" } else { "\u{2318}+ and \u{2318}\u{2212} change it anywhere" }, size, l),
-    ];
+    let mut rows = Vec::new();
     // a phone's keyboard and a browser do it themselves
     if !crate::native::here() {
         rows.push(setting(

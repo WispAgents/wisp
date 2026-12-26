@@ -149,6 +149,7 @@ fn index(app: &App, part: Part, l: &Look) -> El {
 fn mark(p: Part) -> &'static rune::Icon {
     match p {
         Part::General => &icons::GEAR,
+        Part::Look => &icons::PAINT,
         Part::Answers => &icons::ANSWER,
         Part::Notifications => &icons::BELL,
         Part::Privacy => &icons::LOCK,
@@ -171,9 +172,10 @@ fn mark(p: Part) -> &'static rune::Icon {
 }
 
 /// What a part's own page has besides wisp's settings, for the search to find.
-const OWN: [(Part, &str, &str); 14] = [
-    (Part::General, "Look", "Light, dark, or as the system is"),
-    (Part::General, "Text size", "Larger or smaller words, zoom"),
+const OWN: [(Part, &str, &str); 15] = [
+    (Part::Look, "Light or dark", "Or as the system is"),
+    (Part::Look, "Theme", "Colours, appearance: GitHub, Dracula, Tokyo Night, Catppuccin, Gruvbox"),
+    (Part::Look, "Text size", "Larger or smaller words, zoom"),
     (Part::General, "Check spelling", "As you write"),
     (Part::General, "Dictate into the prompt", "The microphone, your voice"),
     (Part::General, "Updates", "The version this is, and what's out"),

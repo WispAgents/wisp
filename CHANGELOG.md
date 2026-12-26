@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Themes.** Settings has a *Look* tab: light or dark, the text size, and a theme among wisp's own, GitHub, Dracula, Tokyo
+  Night, Catppuccin and Gruvbox, each light and dark. Pick it once: the app, your phones, the browser and `wisp tui` change
+  with it, and wisp for Chrome the next time its box opens. `wisp.yml` can set it too (`settings.theme`). Light or dark and the
+  text size stay with each device. A plugin that brings its own colours still wins, and the tab says so (ADR-0250).
 - **Call an agent.** Beside Dictate, *Call* opens a live voice call about the task you're on. The agent on it only talks, so
   it's free to answer the moment you speak: the work goes to helpers, and it tells you when one finishes or needs you. Talk
   over it and it stops; the work doesn't. It says a sentence or two aloud and leaves the rest on your screen. The call fills

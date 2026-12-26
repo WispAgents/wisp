@@ -11,7 +11,7 @@ import { ext } from './chrome.ts';
 import { around, dragBox, sizeLabel, type Rect } from './geometry.ts';
 import { onPage } from './i18n.ts';
 import { icon, type IconName } from './icons.ts';
-import { CONTROLS, TOKENS, wear } from './look.ts';
+import { CONTROLS, wear } from './look.ts';
 import { htmlOf, selectorOf, shortName, stylesOf, wordsOf } from './pick.ts';
 import type { Draft, FrameMsg, PagePick, PickMode, ToPage, ToWorker } from './wire.ts';
 
@@ -89,7 +89,7 @@ const rectOf = (el: Element): Rect => {
 function makePicker(): Picker {
   const host = document.createElement('wisp-for-chrome');
   const root = host.attachShadow({ mode: 'closed' });
-  wear(root, TOKENS, CONTROLS, PAGE);
+  wear(root, CONTROLS, PAGE);
 
   let layer: HTMLDivElement | undefined;
   let frame: HTMLIFrameElement | undefined;

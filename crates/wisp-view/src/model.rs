@@ -59,7 +59,7 @@ pub const CHAT_KEYS: [&str; 2] = ["settings.chatFeed", "settings.chatThinking"];
 pub const PROJECT_ORDER: &str = "runtime.projectOrder";
 
 fn kept(id: &str) -> bool {
-    id == PROJECT_ORDER || CHAT_KEYS.contains(&id)
+    id == PROJECT_ORDER || id == crate::themes::THEME || CHAT_KEYS.contains(&id)
 }
 
 /// A task's section, whether it's another's helper, its project, and where it sorts in the section.
@@ -182,6 +182,11 @@ impl Tasks {
             thinking,
             opened: Vec::new(),
         }
+    }
+
+    /// The theme you picked (`settings.theme`): its name, or `wisp`.
+    pub fn theme(&self) -> &str {
+        self.chat.get(crate::themes::THEME).and_then(|v| v.get("value").unwrap_or(v).as_str()).unwrap_or(crate::themes::OWN)
     }
 
     /// Your projects' names in the order you put them; the ones you never moved aren't in it.
