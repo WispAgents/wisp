@@ -5,11 +5,11 @@
 use std::time::Duration;
 
 use futures::future::join_all;
+use wisp_ship_api::time::parse_ms;
 use wisp_ship_api::{AttachedRun, ShipTask};
 use wisp_ship_core::Refusal;
 use wisp_ship_core::runs::{self, LOG_JOBS, LOG_LINES, NEWEST_WITHIN_MS, RUN_FIELDS, RunRef};
 use wisp_ship_core::text::log_tail;
-use wisp_ship_core::time::parse_ms;
 
 use crate::error::{Result, ShipError};
 use crate::gh::{Gh, strings};

@@ -196,6 +196,12 @@ pub fn check_log_job(url: &str) -> Option<(String, String, String)> {
     (!job.is_empty()).then(|| (parts[0].to_owned(), parts[1].to_owned(), job))
 }
 
+/// Whether two links are on the same scheme, host and port.
+pub fn same_site(a: &str, b: &str) -> bool {
+    let site = |u: &str| u.splitn(4, '/').take(3).collect::<Vec<_>>().join("/").to_ascii_lowercase();
+    a.contains("://") && site(a) == site(b)
+}
+
 /// The repo name of a PR URL (`…/acme/docs/pull/9` → `docs`), "" otherwise.
 pub fn repo_of_url(url: &str) -> String {
     let Some(at) = url.find("github.com/") else {

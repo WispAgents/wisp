@@ -19,6 +19,10 @@ pub struct GhState {
     /// the base branch's rules hold every merge but an `--admin` one
     pub protected: bool,
     pub review_comments: Value,
+    /// `gh pr create` fails with this
+    pub create_fails: Option<String>,
+    /// `ssh -G <alias>`: its host (ADR-0265)
+    pub ssh_alias: Option<(String, String)>,
     pub run_log: Option<String>,
     /// `gh api graphql`'s answer (review threads); null: none
     pub threads: Value,
@@ -132,6 +136,11 @@ impl FakeGh {
         let mut st = self.lock();
         let a = |i: usize| args.get(i).map_or("", String::as_str);
         match (a(0), a(1)) {
+            ("-G", alias) => match &st.ssh_alias {
+                Some((from, to)) if from == alias => ok(&format!("user git\nhostname {to}\nport 22\n")),
+                _ => ok(&format!("hostname {alias}\n")),
+            },
+            ("pr", "create") if st.create_fails.is_some() => fail(st.create_fails.as_deref().unwrap_or_default()),
             ("pr", "create") => {
                 let n = st.prs.len() as u64 + 1;
                 let head = flag(args, "--head").unwrap_or_default().to_owned();

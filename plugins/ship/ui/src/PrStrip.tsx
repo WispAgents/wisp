@@ -193,7 +193,7 @@ function PrRow(props: { readonly client: PluginClient; readonly k: EntityKey; re
         render: () => <IconButton icon="replay" size="sm" label={t('wisp.ship.strip.checkTitle')} loading={checking.busy()} onClick={check} part="pr.strip.check" />,
       });
     }
-    if (!several() && !inlineGithub()) out.push({ id: 'github', icon: 'external', label: t('wisp.ship.strip.github'), priority: 2, onSelect: () => ship.shell.platform.openExternal(first.pr.url) });
+    if (!several() && !inlineGithub()) out.push({ id: 'github', icon: 'external', label: first.pr.forge ?? t('wisp.ship.strip.github'), priority: 2, onSelect: () => ship.shell.platform.openExternal(first.pr.url) });
     const v = rv();
     if (v) {
       // a rerun the server didn't start says why (audit E5: the chip said "Not reviewed" before and after)
@@ -253,7 +253,7 @@ function PrRow(props: { readonly client: PluginClient; readonly k: EntityKey; re
                     icon="external"
                     size="xs"
                     variant="ghost"
-                    label={t('wisp.ship.strip.github')}
+                    label={prs()[0]?.pr.forge ?? t('wisp.ship.strip.github')}
                     part="pr.strip.github"
                     onClick={(e) => {
                       e.stopPropagation();

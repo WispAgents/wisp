@@ -35,7 +35,11 @@ waitingChecks?: boolean,
 /**
  * ms since the epoch: when wisp last asked GitHub
  */
-checkedAt: bigint, author: string, body: string, additions: number, deletions: number, changedFiles: number, 
+checkedAt: bigint, 
+/**
+ * the host it's on when that isn't GitHub (`GitLab`, ADR-0265). Additive (2026-12-26).
+ */
+forge?: string, author: string, body: string, additions: number, deletions: number, changedFiles: number, 
 /**
  * the first 300
  */

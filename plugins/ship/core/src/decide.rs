@@ -1,7 +1,7 @@
 //! The deciders of Ship it and Merge: what to do next given what git and GitHub said, and the words of
 //! each refusal. The host runs the git and gh calls between them.
 
-use wisp_ship_api::{AttachedPr, Changed, PrRef, PrSummary, RepoStatus, ShipRepo, ShipTask, Shipping, ToShip, Worktree};
+use wisp_ship_api::{AttachedPr, Changed, NewPr, PrRef, PrSummary, RepoStatus, ShipRepo, ShipTask, Shipping, ToShip, Worktree};
 
 /// A request Ship it can't do, with v1's words. Invalid is a 400, Conflict a 409.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,19 +81,19 @@ pub fn diverged(remote: &str, branch: &str, files: &[String]) -> Refusal {
     ))
 }
 
-/// An open PR is updated by the push alone: its number to view. Otherwise a new PR is created.
-pub fn reuse_pr(pr: Option<&PrSummary>) -> Option<u64> {
-    pr.filter(|p| p.is_open()).map(|p| p.number)
+/// An open PR is updated by the push alone: it's read again. Otherwise a new PR is created.
+pub fn reuse_pr(pr: Option<&PrSummary>) -> Option<&PrSummary> {
+    pr.filter(|p| p.is_open())
 }
 
 /// `gh pr create` for the branch against its base (an empty body is one space: gh asks otherwise).
-pub fn pr_create_args(wt: &Worktree, title: &str, body: &str, draft: bool) -> Vec<String> {
-    let body = if body.trim().is_empty() { " " } else { body.trim() };
-    let mut args: Vec<String> = ["pr", "create", "--base", &wt.base, "--head", &wt.branch, "--title", title.trim(), "--body", body]
+pub fn pr_create_args(new: &NewPr) -> Vec<String> {
+    let body = if new.body.trim().is_empty() { " " } else { new.body.trim() };
+    let mut args: Vec<String> = ["pr", "create", "--base", &new.base, "--head", &new.branch, "--title", new.title.trim(), "--body", body]
         .iter()
         .map(|s| (*s).to_owned())
         .collect();
-    if draft {
+    if new.draft {
         args.push("--draft".into());
     }
     args
@@ -113,16 +113,18 @@ pub struct MergePlan {
 
 /// Edge case Git 8. `pr_ref`: the number in the task's repo, or the URL of an attached PR.
 /// `admin`: bypass the base branch's rules (`gh pr merge --admin`), asked for after [`merge_blocked`].
-pub fn merge_plan(pr: &PrSummary, pr_ref: &str, admin: bool) -> Result<MergePlan, Refusal> {
-    if !pr.is_open() {
-        return Err(Refusal::Invalid(format!("PR #{} is {}.", pr.number, pr.state.to_lowercase())));
-    }
+pub fn merge_plan(pr: &PrSummary, pr_ref: &str, admin: bool) -> MergePlan {
     let ready = pr.draft.then(|| vec!["pr".into(), "ready".into(), pr_ref.to_owned()]);
     let mut merge = vec!["pr".into(), "merge".into(), pr_ref.to_owned(), "--squash".into(), "--match-head-commit".into(), pr.head.clone()];
     if admin {
         merge.push("--admin".into());
     }
-    Ok(MergePlan { ready, merge })
+    MergePlan { ready, merge }
+}
+
+/// Only an open PR merges.
+pub fn still_open(pr: &PrSummary) -> Result<(), Refusal> {
+    if pr.is_open() { Ok(()) } else { Err(Refusal::Invalid(format!("PR #{} is {}.", pr.number, pr.state.to_lowercase()))) }
 }
 
 /// gh's refusal when the base branch's rules (required checks or reviews, a ruleset) hold the merge: "the base
@@ -254,10 +256,10 @@ pub fn prs_of(task: &ShipTask) -> Vec<PrRef> {
         .collect()
 }
 
-/// A PR reference as `wisp_pr` takes it: a URL, or a number (with or without `#`).
+/// A PR reference as `wisp_pr` takes it: a URL, or a number (with or without `#`, or GitLab's `!`).
 pub fn normalize_ref(r: &str) -> Result<String, Refusal> {
     let r = r.trim();
-    let r = r.strip_prefix('#').unwrap_or(r);
+    let r = r.strip_prefix(['#', '!']).unwrap_or(r);
     if r.is_empty() {
         return Err(Refusal::Invalid(
             "Give the pull request’s URL (https://github.com/owner/repo/pull/123), or its number in this task’s repo.".into(),

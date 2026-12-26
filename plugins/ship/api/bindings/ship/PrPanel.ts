@@ -30,4 +30,8 @@ waitingChecks?: boolean,
 /**
  * ms since the epoch: when wisp last asked GitHub
  */
-checkedAt: bigint, };
+checkedAt: bigint, 
+/**
+ * the host it's on when that isn't GitHub (`GitLab`, ADR-0265). Additive (2026-12-26).
+ */
+forge?: string, };

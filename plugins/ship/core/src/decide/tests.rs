@@ -1,7 +1,7 @@
 //! v1 test/ship.test.js at the decider level: refusals, the unpushed count after a squash merge,
 //! tasks across repos, wisp_pr attach/detach, merge plans.
 
-use wisp_ship_api::{PrSummary, RepoStatus, ShipRepo, ShipTask, Worktree};
+use wisp_ship_api::{NewPr, PrSummary, RepoStatus, ShipRepo, ShipTask, Worktree};
 
 use super::*;
 
@@ -59,10 +59,11 @@ fn a_branch_the_remote_moved_past_is_refused_in_words() {
 
 #[test]
 fn an_open_pr_is_updated_by_the_push_a_closed_one_gets_a_new_pr() {
-    assert_eq!(reuse_pr(Some(&pr(3, "OPEN"))), Some(3));
+    assert_eq!(reuse_pr(Some(&pr(3, "OPEN"))).map(|p| p.number), Some(3));
     assert_eq!(reuse_pr(Some(&pr(3, "MERGED"))), None);
     assert_eq!(reuse_pr(None), None);
-    let args = pr_create_args(&wt("wisp/x"), " fix ", "", true);
+    let new = NewPr { branch: "wisp/x".into(), base: "main".into(), title: " fix ".into(), draft: true, ..NewPr::default() };
+    let args = pr_create_args(&new);
     assert_eq!(args, ["pr", "create", "--base", "main", "--head", "wisp/x", "--title", "fix", "--body", " ", "--draft"]);
     assert_eq!(
         created_url("Creating pull request for wisp/x into main\n\nhttps://github.com/acme/repo/pull/1\n"),
@@ -73,13 +74,13 @@ fn an_open_pr_is_updated_by_the_push_a_closed_one_gets_a_new_pr() {
 /// Edge case Git 8: squash with --match-head-commit, ready a draft first.
 #[test]
 fn merge_squashes_the_reviewed_head_and_readies_a_draft_first() {
-    let p = merge_plan(&pr(1, "OPEN"), "1", false).unwrap_or_else(|_| MergePlan { ready: None, merge: Vec::new() });
+    let p = merge_plan(&pr(1, "OPEN"), "1", false);
     assert_eq!(p.ready, None);
     assert_eq!(p.merge, ["pr", "merge", "1", "--squash", "--match-head-commit", "h1"]);
     let draft = PrSummary { draft: true, ..pr(2, "OPEN") };
-    assert_eq!(merge_plan(&draft, "2", false).ok().and_then(|p| p.ready), Some(vec!["pr".into(), "ready".into(), "2".into()]));
-    assert_eq!(merge_plan(&pr(4, "MERGED"), "4", false), Err(Refusal::Invalid("PR #4 is merged.".into())));
-    assert_eq!(merge_plan(&pr(4, "CLOSED"), "4", false), Err(Refusal::Invalid("PR #4 is closed.".into())));
+    assert_eq!(merge_plan(&draft, "2", false).ready, Some(vec!["pr".into(), "ready".into(), "2".into()]));
+    assert_eq!(still_open(&pr(4, "MERGED")), Err(Refusal::Invalid("PR #4 is merged.".into())));
+    assert_eq!(still_open(&pr(4, "CLOSED")), Err(Refusal::Invalid("PR #4 is closed.".into())));
     assert!(cleans_up(&wt("x")));
     assert!(!cleans_up(&Worktree { foreign: true, ..wt("x") }), "a foreign worktree is never ours to tidy");
 }
@@ -90,9 +91,9 @@ fn a_merge_held_by_branch_rules_is_recognised_and_admin_bypasses_it() {
     let gh = "X Pull request WispAgents/wisp#1064 is not mergeable: the base branch policy prohibits the merge. To have the pull request merged after all the requirements have been met, add the `--auto` flag.";
     assert!(merge_blocked(gh));
     assert!(!merge_blocked("GraphQL: Head branch was modified. Review and try the merge again."));
-    let p = merge_plan(&pr(1064, "OPEN"), "1064", true).map(|p| p.merge).unwrap_or_default();
-    assert_eq!(p.last().map(String::as_str), Some("--admin"));
-    assert!(p.iter().any(|a| a == "--match-head-commit"), "a bypass still merges only the reviewed head");
+    let p = merge_plan(&pr(1064, "OPEN"), "1064", true);
+    assert_eq!(p.merge.last().map(String::as_str), Some("--admin"));
+    assert!(p.merge.iter().any(|a| a == "--match-head-commit"), "a bypass still merges only the reviewed head");
     assert_eq!(blocked_text(1064), "PR #1064 can't merge yet: the base branch's rules (required checks or reviews) aren't met.");
 }
 

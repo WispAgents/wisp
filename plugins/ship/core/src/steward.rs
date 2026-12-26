@@ -5,6 +5,7 @@
 //! longer open. It never re-runs a check and never merges. Pure: the host reads gh and wisp.review and passes in
 //! what they said.
 
+pub use wisp_ship_api::OpenThread;
 use wisp_ship_api::{PrSummary, ShipTask, Steward};
 
 use crate::follow::Busy;
@@ -42,24 +43,6 @@ pub struct Failing {
     pub log: String,
     /// the same check fails on the base's latest commit too: not this branch's to fix
     pub on_base: bool,
-}
-
-/// An unresolved, not outdated review thread from a person.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct OpenThread {
-    pub id: String,
-    pub path: String,
-    pub line: Option<u32>,
-    /// (author, body), in order
-    pub comments: Vec<(String, String)>,
-    /// the time of its last comment: a new answer makes it news again
-    pub last_at: String,
-}
-
-impl OpenThread {
-    pub fn key(&self) -> String {
-        format!("{}@{}", self.id, self.last_at)
-    }
 }
 
 /// A review finding the task gets back: a high one, or a change nobody asked for (TRY-36) that isn't low.
@@ -294,7 +277,7 @@ pub fn prompt(
     ];
     if has("conflicts") {
         out.push("## Merge conflict".into());
-        out.push(format!("GitHub can't merge it into `{0}`. Fetch, merge `origin/{0}` into its branch and resolve the conflicts, keeping what both sides meant.", pr.base));
+        out.push(format!("{1} can't merge it into `{0}`. Fetch, merge `origin/{0}` into its branch and resolve the conflicts, keeping what both sides meant.", pr.base, pr.host()));
         out.push(String::new());
     }
     if has("checks") {
@@ -347,9 +330,9 @@ pub fn prompt(
             "This PR's branch is `{}`, not the one of this task's folder: work where you made it, or in a worktree of it (`git worktree list` shows them). Commit and push to that branch yourself, never with force, then end your turn: wisp watches its checks and comes back if one fails.",
             pr.branch
         ));
-        out.push("Don't re-run a failed check to get past it. Don't reply to or resolve the threads on GitHub.".into());
+        out.push(format!("Don't re-run a failed check to get past it. Don't reply to or resolve the threads on {}.", pr.host()));
     } else {
-        out.push("Don't push: wisp pushes when you're done. Don't reply to or resolve the threads on GitHub.".into());
+        out.push(format!("Don't push: wisp pushes when you're done. Don't reply to or resolve the threads on {}.", pr.host()));
     }
     out.push("If a comment is wrong, or a fix needs a decision only the user can make, say so and ask them.".into());
     out.join("\n")
