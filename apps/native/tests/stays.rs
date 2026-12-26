@@ -44,7 +44,7 @@ fn has(rt: &mut Runtime<App>, words: &str) -> bool {
 #[test]
 fn both_say_what_they_are_on() {
     let mut rt = open(true, &json!(3), &json!(10));
-    assert!(has(&mut rt, "How many stay running") && has(&mut rt, "3, best for this computer"));
+    assert!(has(&mut rt, "How many stay running") && has(&mut rt, "3, recommended"));
     assert!(has(&mut rt, "Stop one after") && has(&mut rt, "10 minutes"));
     let mut rt = open(true, &json!(7), &json!(0));
     assert!(has(&mut rt, "7") && has(&mut rt, "Never"), "a number not in the list shows too");

@@ -72,7 +72,7 @@ impl App {
                 let advised = self.settings.iter().find(|x| s(x, "key") == key)?.pointer("/decl/default").and_then(Value::as_u64);
                 [1, 2, 3, 4, 5, 6, 8, 12, 16]
                     .iter()
-                    .map(|n| (n.to_string(), if Some(*n) == advised { format!("{n}, best for this computer") } else { n.to_string() }))
+                    .map(|n| (n.to_string(), if Some(*n) == advised { format!("{n}, recommended") } else { n.to_string() }))
                     .collect()
             }
             "runtime.keepRunningFor" => [5, 10, 20, 30, 60, 0].iter().map(|n: &u64| (n.to_string(), idle(*n))).collect(),
