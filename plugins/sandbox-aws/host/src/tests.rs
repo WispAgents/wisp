@@ -28,6 +28,8 @@ struct Aws {
     /// what the task does: "run" (comes up), "stop" (stops at start), "deny" (`RunTask` refused)
     task: Mutex<&'static str>,
     stopped: AtomicUsize,
+    /// how many times a stopped task's interface still holds the security group
+    held: AtomicUsize,
 }
 
 fn ok(body: impl Into<Vec<u8>>) -> NetResponse {
@@ -57,7 +59,14 @@ impl Aws {
                 ok(json!({ "roleCredentials": { "accessKeyId": "ASIASSO", "secretAccessKey": "sso-secret", "sessionToken": "sso-session", "expiration": 1_900_000_000_000_i64 } }).to_string())
             }
             (_, "GetCallerIdentity") => ok("<GetCallerIdentityResponse><GetCallerIdentityResult><Account>111122223333</Account></GetCallerIdentityResult></GetCallerIdentityResponse>"),
-            (_, "CreateCluster" | "PutRetentionPolicy" | "AttachRolePolicy" | "RevokeSecurityGroupIngress") => ok("{}"),
+            (_, "CreateCluster" | "PutRetentionPolicy" | "AttachRolePolicy" | "RevokeSecurityGroupIngress" | "ListTaskDefinitions" | "DeleteCluster" | "DeleteLogGroup" | "DetachRolePolicy" | "DeleteRole") => ok("{}"),
+            (_, "DeleteSecurityGroup") => {
+                if self.held.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() {
+                    return xml_err("DependencyViolation");
+                }
+                *self.group.lock().unwrap() = false;
+                ok("<R/>")
+            }
             (_, "GetRole") if !*self.role.lock().unwrap() => NetResponse { status: 404, headers: Vec::new(), body: b"<ErrorResponse><Error><Code>NoSuchEntity</Code><Message>no role</Message></Error></ErrorResponse>".to_vec() },
             (_, "GetRole" | "CreateRole") => {
                 *self.role.lock().unwrap() = true;
@@ -379,4 +388,19 @@ async fn keys_come_from_an_aws_login() {
     let said = provider(&aws, Some(home.clone())).status(&dest).await.unwrap();
     assert!(said.message.contains("needs the AWS CLI"), "{}", said.message);
     let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A task stopped a moment ago still holds the security group: it's waited for, and one that stays is said.
+#[tokio::test]
+async fn teardown_takes_the_security_group_or_says_it_could_not() {
+    let aws = Arc::new(Aws { stopped: AtomicUsize::new(1), ..Aws::default() });
+    let p = provider(&aws, None);
+    let state = set_up(&p).await;
+    aws.held.store(3, Ordering::SeqCst);
+    p.teardown(&dest(state.clone())).await.unwrap();
+    assert!(!*aws.group.lock().unwrap(), "it went once the task let go of it");
+
+    aws.held.store(usize::MAX, Ordering::SeqCst);
+    let e = p.teardown(&dest(state)).await.unwrap_err();
+    assert!(e.message.contains("DeleteSecurityGroup") && e.message.contains("DependencyViolation"), "{}", e.message);
 }
