@@ -13,6 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A question an agent asks you reads as it was written.** Its lists, bold and code showed as `**` and backticks, all in bold.
+  Now the question itself is bold and what it says about it is drawn like any answer. On a call, in your lists and in
+  notifications the marks are gone too.
 - **New tasks from the app get the worktree they say.** *Own worktree* was ticked, but the app never asked for one, so tasks
   worked in the project's own folder; it didn't read *A worktree for each new task* in Settings either. The same goes for
   carrying a task on from another computer, or from a saved one.

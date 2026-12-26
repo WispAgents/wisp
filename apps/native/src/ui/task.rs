@@ -355,7 +355,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
                 .w_full()
                 .mt(20.0)
                 .gap(12.0)
-                .child(text(app.plainly(&a.question).trim_end().to_owned()).font(theme::strong()).color(l.t.ink).wrap().w_full())
+                .child(question(&app.plainly(&a.question), l))
                 .child(answers(app, id, Some(&a.id), &a.options, l))
                 .children(app.task(id).and_then(|t| super::home::way_on(app, id, t, l))),
         );
@@ -417,6 +417,38 @@ fn proposals(app: &App, id: &str, l: &Look) -> Vec<El> {
                 )
         })
         .collect()
+}
+
+/// What it asks stands out, what it says about it reads as an answer does.
+fn question(words: &str, l: &Look) -> El {
+    let (asked, about) = lead(words);
+    let part = |key: &str, words: &str, font| {
+        (!words.is_empty()).then(|| {
+            let style = crate::reading(&l.t).body_font(font);
+            marked(key, words, false, l).style(style).build(&crate::kit(&l.t)).w_full()
+        })
+    };
+    let asked = part("ask-q", asked, theme::strong());
+    col().w_full().gap(8.0).children(asked).children(part("ask-about", about, theme::body()))
+}
+
+/// A question's first paragraph, and what follows it. One that begins with a list, a heading or code has none.
+fn lead(words: &str) -> (&str, &str) {
+    let words = words.trim();
+    let block = |line: &str| {
+        let line = line.trim_start();
+        let after = line.trim_start_matches(|c: char| c.is_ascii_digit());
+        ["- ", "* ", "+ ", "#", ">", "```", "|"].iter().any(|m| line.starts_with(m))
+            || after.len() < line.len() && (after.starts_with(". ") || after.starts_with(") "))
+    };
+    let mut at = 0;
+    for line in words.split_inclusive('\n') {
+        if line.trim().is_empty() || block(line) {
+            break;
+        }
+        at += line.len();
+    }
+    (words[..at].trim_end(), words[at..].trim_start_matches(['\r', '\n']))
 }
 
 /// A question asked on the side, and what came back.
@@ -742,6 +774,10 @@ fn passage(key: &str, words: &str, streaming: bool, l: &Look) -> El {
 }
 
 fn markdown(key: &str, words: &str, streaming: bool, l: &Look) -> El {
+    marked(key, words, streaming, l).build(&crate::kit(&l.t)).w_full()
+}
+
+fn marked(key: &str, words: &str, streaming: bool, l: &Look) -> Markdown {
     Markdown::new(words.to_owned())
         .key(format!("md-{key}"))
         .streaming(streaming)
@@ -751,8 +787,6 @@ fn markdown(key: &str, words: &str, streaming: bool, l: &Look) -> El {
         .style(crate::reading(&l.t))
         .highlights(crate::seek::marks(words))
         .on_link_tx(|s: &mut App, url, tx| s.follow_url(url, tx))
-        .build(&crate::kit(&l.t))
-        .w_full()
 }
 
 /// The turn is one of a call on screen.
@@ -1091,7 +1125,18 @@ pub fn took(ms: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{fell_says, tree_of, worked};
+    use super::{fell_says, lead, tree_of, worked};
+
+    #[test]
+    fn a_question_is_its_first_paragraph() {
+        assert_eq!(lead("Which branch?\n"), ("Which branch?", ""));
+        assert_eq!(lead("May I?\n\nWhat this covers:\n\n- **One**\n"), ("May I?", "What this covers:\n\n- **One**"));
+        assert_eq!(lead("May I\ndo it?\n- one\n- two"), ("May I\ndo it?", "- one\n- two"));
+        assert_eq!(lead("Which?\r\n\r\n1. a\r\n2) b"), ("Which?", "1. a\r\n2) b"));
+        assert_eq!(lead("**Ship** it?\n2026 is near"), ("**Ship** it?\n2026 is near", ""));
+        assert_eq!(lead("- one\n- two"), ("", "- one\n- two"));
+        assert_eq!(lead(""), ("", ""));
+    }
 
     #[test]
     fn a_task_in_its_own_worktree_names_it() {
