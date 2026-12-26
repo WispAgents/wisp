@@ -118,6 +118,24 @@ impl HarnessSessions for GrokSessions {
             out
         })
     }
+    fn all(&self) -> BoxFuture<'static, Option<Vec<OutsideSession>>> {
+        let root = self.root.clone();
+        Box::pin(async move {
+            let mut out: Vec<OutsideSession> = Vec::new();
+            let Ok(mut dirs) = tokio::fs::read_dir(root.join("sessions")).await else { return Some(out) };
+            while let Ok(Some(d)) = dirs.next_entry().await {
+                let Ok(mut rd) = tokio::fs::read_dir(d.path()).await else { continue };
+                while let Ok(Some(e)) = rd.next_entry().await {
+                    let id = e.file_name().to_string_lossy().into_owned();
+                    if !safe_id(&id) {
+                        continue;
+                    }
+                    out.extend(load(&e.path(), &id).await.map(|f| f.0).filter(|s| s.prompts > 0 && !s.cwd.is_empty()));
+                }
+            }
+            Some(out)
+        })
+    }
     fn read(&self, id: &str) -> BoxFuture<'static, Option<(OutsideSession, Vec<SessionTurn>)>> {
         let (root, id) = (self.root.clone(), id.to_owned());
         Box::pin(async move {

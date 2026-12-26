@@ -19,6 +19,7 @@ pub fn view(app: &App, p: Part, l: &Look) -> Vec<El> {
         Part::Agents => super::agents::view(app, l),
         Part::Usage => super::spend::view(app, l),
         Part::Memory => super::memory::view(app, l),
+        Part::Past => super::olds::view(app, l),
         Part::Worktrees => super::trees::view(app, l),
         Part::Computers => super::computers::view(app, l),
         Part::Sandboxes => super::sandboxes::view(app, l),
@@ -107,6 +108,7 @@ impl App {
             }
             Part::Usage => self.ask_spend(),
             Part::Computers => self.ask_computers(),
+            Part::Past => self.ask_olds(),
             Part::Memory => {
                 self.follow("plugin:wisp.learn:view", "learn");
                 self.read("learn", "learn.view", json!({}));

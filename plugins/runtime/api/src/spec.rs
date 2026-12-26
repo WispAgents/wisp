@@ -306,4 +306,9 @@ pub struct AdoptArgs {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub fresh: bool,
+    /// when it was started and last worked on (ms), for one from the past: it keeps them, and one of the last week
+    /// stays listed. Else it's from now, and settled. Additive (2026-12-26).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "[number, number]")]
+    pub times: Option<(i64, i64)>,
 }
