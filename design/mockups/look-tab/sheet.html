@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;padding:24px;background:#808080;font:600 20px/28px -apple-system,sans-serif;color:#fff;display:grid;grid-template-columns:1fr 1fr;gap:16px 20px;width:1640px}iframe{width:1000px;height:560px;border:0;border-radius:14px;transform:scale(.786);transform-origin:0 0;display:block}div{height:476px;overflow:hidden}</style><script type="module">
+import { THEMES } from './themes.js'
+for (const k of new URLSearchParams(location.search).get('t').split(',')) for (const m of ['light', 'dark']) document.body.insertAdjacentHTML('beforeend', `<div>${THEMES[k].name}, ${m}<iframe src="index.html?t=${k}&m=${m}&v=task"></iframe></div>`)
+</script>

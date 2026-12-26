@@ -183,6 +183,9 @@ pub struct Compose {
     pub matched: Option<Matched>,
     pub harnesses: Vec<HarnessChoice>,
     pub pick: DefaultPick,
+    /// the theme wisp wears (`settings.theme`), for wisp for Chrome to wear too
+    #[serde(default)]
+    pub theme: String,
 }
 
 /// `browser.start`: the prompt and the picks; the screenshots already uploaded.
