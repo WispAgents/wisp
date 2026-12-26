@@ -1,5 +1,5 @@
 //! Where you are, as an address: what a browser shows in its bar and goes back through, what a shared link opens, what a
-//! phone's notification leads to. The same addresses today's page has (`packages/client/src/nav-url.ts`), and v1's
+//! phone's notification leads to. The same addresses the page before had, and v1's
 //! `#/s/<id>`, which old links and other tools still use.
 
 use wisp_view::model::s;

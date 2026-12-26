@@ -1,5 +1,5 @@
 //! What went into a task's first request (ADR-0208) in the terminal, for `wisp show <id> --context` and the TUI's `c`
-//! overlay: the GUI dialog's panel as text, in its words (`packages/shell/src/frame/context-view.ts`), and the one
+//! overlay: the GUI dialog's panel as text, in its words, and the one
 //! line the TUI draws under the first prompt, as the GUI's chip. `runtime.contextPeek` writes it. Pure, for tests.
 
 use serde_json::Value;

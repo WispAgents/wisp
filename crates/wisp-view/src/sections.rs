@@ -359,7 +359,7 @@ pub fn reset_order(order: &[String], id: &str, live: Option<&BTreeSet<String>>) 
 }
 
 /// Reorder `moved` before `before` (or to the end when None) inside one section whose displayed ids are `section_ids`.
-/// Mirrors `plugins/shell-list/ui/src/model/order.ts`: keeps every other section's entries untouched.
+/// Keeps every other section's entries untouched.
 pub fn reorder_in_section(
     order: &[String],
     section_ids: &[String],

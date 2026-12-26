@@ -17,7 +17,7 @@ by another harness once a PR was open.
   it. The driver writes where it stands to `ext["wisp.factory"]` and the list row (`runtime.summary`'s `factory`).
 - The decisions are pure (wisp-factory-core's machine). The host does the IO: `runtime.create`, `followUp`, `ask` and
   `pollAnswer`, `sh -c` for checks, and `ship.ship` / `ship.merge`.
-- UI: a band on `shell.task:band` (lazy) and New task's picker row (packages/shell `factory-pick.ts`). TUI: one line
+- App: a band on the task and New task's picker row. TUI: one line
   in the task header.
 
 ## Not yet

@@ -5,9 +5,6 @@
   "description": "wisp v2: the monorepo. The published package is apps/server (wisp-agents).",
   "workspaces": [
     "packages/*",
-    "plugins/*/api",
-    "plugins/*/host",
-    "plugins/*/ui",
     "apps/*"
   ],
   "engines": {
@@ -18,11 +15,9 @@
     "check": "node tools/check/index.ts",
     "typecheck": "node tools/typecheck.ts",
     "verify": "npm run check && npm run typecheck && npm test",
-    "build": "npm run build --workspace @wisp/web",
+    "build": "node tools/native-web.ts",
     "dev": "node tools/dev.ts",
     "dev:desktop": "node tools/dev.ts --desktop",
-    "dev:web": "npm run dev --workspace @wisp/web",
-    "budgets": "node tools/budgets.ts",
     "doctor": "node tools/doctor.ts",
     "start": "cargo run -p wisp -- serve"
   },

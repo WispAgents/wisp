@@ -14,15 +14,16 @@ Thanks for helping. Bug reports, harness adapters, spells and fixes are all welc
 ```sh
 git clone https://github.com/WispAgents/wisp && cd wisp
 npm install
-npm run dev         # wisp serve from this checkout + Vite HMR; Rust edits rebuild and restart it
+npm run dev         # wisp serve from this checkout; Rust edits rebuild and restart it
+npm run dev:desktop # the same, and the app on it
 npm run check       # structure rules; PR CI runs the full suites
 ```
 
 [AGENTS.md](AGENTS.md) explains how the code is laid out and the rules a change has to follow
 (it's written for coding agents, and for people). In short:
 
-- Rust for everything but the UI; TypeScript + Solid for the UI, built only from the kit (`packages/ui`).
-- Everything is a plugin (`plugins/<name>/{api,host,ui}`); a plugin reaches another only through its `api`.
+- Rust for everything, the app (`apps/native`) included.
+- Everything is a plugin (`plugins/<name>/{api,core,host}`); a plugin reaches another only through its `api`.
 - Tests sit next to the code (`<package>/test/`, a crate's `tests/`).
 - User-facing changes get a line under *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
 
@@ -43,8 +44,8 @@ a file, and the learned rules in `.corrections/` are checked as it writes.
 To record a decision (a convention, a constraint, a choice future code must follow), propose it:
 
 ```sh
-decisions add --propose "Settings panes use container queries, not fixed widths." \
-  --reason "they must work at phone widths" --scope "packages/ui/src/settings/**"
+decisions add --propose "Settings rows keep their title on one line." \
+  --reason "they must work at phone widths" --scope "apps/native/src/ui/settings.rs"
 decisions review                   # accept, edit or reject; then commit decisions/
 ```
 

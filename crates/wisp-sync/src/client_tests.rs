@@ -1,4 +1,4 @@
-//! `SyncClient` rules, one by one: packages/sync/test/client.test.ts, case for case.
+//! `SyncClient` rules, one by one.
 
 use serde_json::{Value, json};
 

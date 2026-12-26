@@ -10,7 +10,7 @@
 //! - **Priority:** acks, then the client's `session:*` topics, then `list`, then the rest.
 //! - **Backpressure:** past ~1 MB buffered, busy topics are dropped and the client told to `resync`.
 //! - **Cursor = watermark:** a frame's `id:` never passes a change still queued for the client.
-//! - **The client half** (`client::SyncClient`) is the Rust twin of `packages/sync`'s, for the CLI
+//! - **The client half** (`client::SyncClient`) is for the app, the CLI
 //!   and any Rust peer that attaches to a wisp.
 
 pub mod client;

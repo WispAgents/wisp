@@ -3,13 +3,12 @@
 // and the shell alone for npm, wisp-shell-<mac|windows>-<arch>.tar.gz (packShell).
 // .github/workflows/tauri-package.yml runs it for every release (release.yml's desktop job).
 //
-//   node desktop/scripts/package.mjs [--target <triple>] [--out dist/tauri] [--shell native|tauri] [--features qa] [--skip-build]
+//   node desktop/scripts/package.mjs [--target <triple>] [--out dist/tauri] [--skip-build]
 //
 // The app is the native one (apps/native, ADR-0227). Tauri's bundler packs it, with the id, names, icons, folders and
-// installer hooks the app before it had: an update puts it in that one's place. `--shell tauri` packs the app before it
-// (desktop/src-tauri; `--features` is for that one), should a release have to go back.
+// installer hooks the app before it had: an update puts it in that one's place.
 //
-// Needs Rust and the workspace's npm install (the web build). The app holds the `wisp` binary Homebrew and npm ship
+// Needs Rust, the wasm32 target, wasm-bindgen and the workspace's npm install (the web build). The app holds the `wisp` binary Homebrew and npm ship
 // (ADR-0013) with the web build beside it, nothing else: it runs `wisp serve` (apps/native/src/here.rs).
 // WISP_BIN and WISP_WEB_DIR take a binary and a web build made elsewhere instead of building them here, WISP_NATIVE_BIN
 // the native app.
@@ -86,16 +85,16 @@ const cargoTarget = () => process.env.CARGO_TARGET_DIR || path.join(ROOT, 'targe
 // The release binary for the target and the web build, unless WISP_BIN / WISP_WEB_DIR name ready ones.
 export function buildWisp(triple) {
   if (!process.env.WISP_BIN) execFileSync('cargo', ['build', '--release', '--locked', '-p', 'wisp', '--target', triple], { cwd: ROOT, stdio: 'inherit' });
-  if (!process.env.WISP_WEB_DIR) execFileSync('npm', ['run', 'build', '--workspace', '@wisp/web'], { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' });
+  if (!process.env.WISP_WEB_DIR) execFileSync('npm', ['run', 'build'], { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' });
 }
 
 export function stage(
   triple,
-  { bin = process.env.WISP_BIN || path.join(cargoTarget(), triple, 'release', binName(triple)), web = process.env.WISP_WEB_DIR || path.join(ROOT, 'apps/web/dist') } = {},
+  { bin = process.env.WISP_BIN || path.join(cargoTarget(), triple, 'release', binName(triple)), web = process.env.WISP_WEB_DIR || path.join(ROOT, 'apps/native/web/dist') } = {},
   dest = path.join(STAGE, 'app'),
 ) {
   if (!fs.existsSync(bin)) throw new Error(`no wisp binary at ${bin}: cargo build --release -p wisp --target ${triple}, or set WISP_BIN`);
-  if (!fs.existsSync(path.join(web, 'index.html'))) throw new Error(`no web build in ${web}: npm run build --workspace @wisp/web, or set WISP_WEB_DIR`);
+  if (!fs.existsSync(path.join(web, 'index.html'))) throw new Error(`no web build in ${web}: npm run build, or set WISP_WEB_DIR`);
   fs.rmSync(dest, { recursive: true, force: true });
   fs.mkdirSync(dest, { recursive: true });
   fs.copyFileSync(bin, path.join(dest, binName(triple)));
@@ -122,10 +121,9 @@ export function buildNative(triple) {
   return to;
 }
 
-function tauri(triple, config, features, native) {
+function tauri(triple, config) {
   const words = (process.env.TAURI_CLI || `npx --yes ${CLI}`).split(' ');
-  const what = native ? ['bundle'] : ['build'];
-  const args = [...words.slice(1), ...what, '--ci', '--target', triple, '--config', config, ...(features ? ['--features', features] : [])];
+  const args = [...words.slice(1), 'bundle', '--ci', '--target', triple, '--config', config];
   execFileSync(words[0], args, { cwd: SHELL, stdio: 'inherit', shell: process.platform === 'win32' });
 }
 
@@ -408,9 +406,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     stage(triple);
     const config = path.join(STAGE, 'tauri.conf.json');
     fs.writeFileSync(config, JSON.stringify(overlay(triple), null, 2));
-    const native = arg('--shell', 'native') !== 'tauri';
-    if (native) buildNative(triple);
-    tauri(triple, config, arg('--features'), native);
+    buildNative(triple);
+    tauri(triple, config);
   }
   (isMac(triple) ? packMac : isLinux(triple) ? packLinux : packWindows)(triple, out);
   if (!isLinux(triple)) packShell(triple, out);

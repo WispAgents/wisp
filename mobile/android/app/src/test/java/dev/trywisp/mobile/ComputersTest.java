@@ -89,11 +89,10 @@ public class ComputersTest {
         assertFalse(shelf.get(Computers.LIST).contains("wlt_old"));
     }
 
-    // The recording mobile/web's bridge-contract suite replays (fixtures/android-bridge.json): every
-    // answer in it is what Computers gives here, so the TypeScript fake can't drift from the Java.
+    // What the app is answered for each call, as recorded (fixtures/android-bridge.json).
     @Test
     public void theRecordedBridgeIsComputersOwn() throws Exception {
-        java.io.File f = new java.io.File("../../web/test/fixtures/android-bridge.json");
+        java.io.File f = new java.io.File("src/test/fixtures/android-bridge.json");
         JSONObject rec = new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
         TestVaults.MapShelf shelf = new TestVaults.MapShelf();
         Computers cs = new Computers(shelf, TestVaults.vault(shelf));

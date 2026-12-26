@@ -43,7 +43,7 @@ export function classify(dir: string): { kind: PkgKind; plugin: string | undefin
   const parts = dir.split('/');
   if (parts[0] === 'plugins' && parts.length === 3) {
     const half = parts[2];
-    const kind: PkgKind = half === 'api' ? 'plugin-api' : half === 'ui' ? 'plugin-ui' : 'plugin-host';
+    const kind: PkgKind = half === 'api' ? 'plugin-api' : 'plugin-host';
     return { kind, plugin: parts[1] };
   }
   if (parts[0] === 'apps') return { kind: 'app', plugin: undefined };
@@ -72,7 +72,7 @@ export function discover(root: string): Pkg[] {
       const v = manifest[k];
       return isRecord(v) ? Object.keys(v) : [];
     });
-    const ui = kind === 'plugin-ui' || dir === 'packages/ui' || dir === 'apps/web';
+    const ui = dir === 'apps/chrome';
     return { name, dir, kind, plugin, ui, declared: new Set(deps), exports: exportKeys(manifest), manifest };
   });
   const names = new Set(pkgs.map((p) => p.name));

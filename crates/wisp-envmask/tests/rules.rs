@@ -1,4 +1,4 @@
-//! The .env rules with v1's cases (test/env-mask.test.js) and the v2 page's (packages/ui/test/env-mask.test.tsx),
+//! The .env rules with v1's cases (test/env-mask.test.js) and the older app's,
 //! the CRLF fix over v1, and properties over random .env files: no value survives, masking is idempotent on what
 //! it leaves, keys and comments stay.
 #![allow(clippy::unwrap_used)]

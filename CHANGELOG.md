@@ -24,8 +24,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Play or TestFlight. It shows only once the store can install the new build. Hide it on Home and it stays hidden until the
   build after that one.
 
+### Changed
+
+- **The older web page is gone.** wisp has one UI now, the app: on your desktop, your phone and in a browser. A browser that
+  can't draw it (no WebGPU) used to get the older page; it now gets a short one that says what wisp needs and how to go on:
+  another browser, the desktop app, or `wisp tui`. A phone app from before the new one has to be updated.
+- **Finished tasks leave more memory free.** wisp keeps the agents of your last tasks running so your next message starts at
+  once, 200 to 400 MB each. It kept eight, however long you left them. Now how many goes by your computer's memory (one for
+  8 GB, two for 16, eight at most), and one you haven't written to for 10 minutes stops: its next message takes about a second
+  more, and nothing of the conversation is lost. Change both in Settings, Agents: *How many stay running* and *Stop one after*
+  (ADR-0252).
+
 ### Fixed
 
+- **A pull request isn't said to have no checks right after a push.** An agent waiting on one was told its repo likely runs no CI
+  when a commit was pushed during the wait and GitHub hadn't listed its checks yet. Each new commit's checks get their time to show.
+- **Three settings that never showed in the app.** *How many stay running* (Agents), the project for tasks from a message, and
+  where new sandboxes go stayed hidden even with the switch they depend on turned on.
+- **The comparison pages on trywisp.dev say what is true today.** They missed our simulators and voice calls, and said T3
+  Code can't start work by itself. Every page was checked again against the other tool's own docs.
+- **A task cut off by a crash remembers what it was doing when you follow up.** If wisp was killed during a task's first turn,
+  *Follow up to pick it back up* began a new conversation, and the agent asked what the task was. wisp kept the agent's
+  conversation only when a turn ended; it keeps it from the moment the agent names it.
 - **A new task starts on an agent you can use.** With nothing picked yet it took the first agent, Claude Code, signed in or not. It
   now skips the ones that are signed out, so on a new cloud computer it's opencode, which needs no account. What you pick stays.
 - **The phone waits for your cloud computer to wake.** It gave up after 4 seconds and asked you to try again, when a cloud computer
@@ -58,18 +78,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   uses it, and the sandbox starts the task first and looks for them after. A task's agent no longer waits for the
   sandbox's browser to start either: it opens the first time something uses it.
 
-### Changed
-
-- **Finished tasks leave more memory free.** wisp keeps the agents of your last tasks running so your next message starts at
-  once, 200 to 400 MB each. It kept eight, however long you left them. Now how many goes by your computer's memory (one for
-  8 GB, two for 16, eight at most), and one you haven't written to for 10 minutes stops: its next message takes about a second
-  more, and nothing of the conversation is lost. Change both in Settings, Agents: *How many stay running* and *Stop one after*
-  (ADR-0252).
-
 ### Fixed
 
-- **A pull request isn't said to have no checks right after a push.** An agent waiting on one was told its repo likely runs no CI
-  when a commit was pushed during the wait and GitHub hadn't listed its checks yet. Each new commit's checks get their time to show.
 - **A task's Disk is measured wherever it works.** *Activity* said "Not measured" for good when a task worked in the project's
   own folder, and for hours in a new worktree on a busy computer. Now the open task's folder is measured in the background, and
   *Activity* and *Resources* say how much of it is builds (`target/`, `node_modules/`, `.next/`, `.turbo/`). In a shared folder
@@ -77,8 +87,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Continue with Apple signs you in.** wisp Cloud refused Apple's answer and showed *Nothing here* with a Home button, while the
   iPhone app kept waiting. It also goes back to the app by itself once you allow the phone, about two seconds after, on iPhone
   and Android and with every way of signing in. If a sign-in fails or you cancel it, picking another way still connects the phone.
-- **Three settings that never showed in the app.** *How many stay running* (Agents), the project for tasks from a message, and
-  where new sandboxes go stayed hidden even with the switch they depend on turned on.
 - **opencode 2 starts in a new sandbox.** A task sent before wisp had looked at the installed agents ran opencode 2 with
   version 1's flags, which it refuses (`Invalid value for flag --log-level`). wisp asks its version first now.
 - **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
@@ -99,8 +107,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   computer, with nothing on the page to say so. Now the box opens and the picture follows. Your projects and agents are
   fetched while you're still choosing how to point, so they're there when it opens. The thumbnail of something wide is wider
   and fades out instead of stopping in the middle of a word.
-- **The comparison pages on trywisp.dev say what is true today.** They missed our simulators and voice calls, and said T3
-  Code can't start work by itself. Every page was checked again against the other tool's own docs.
 
 - **A waiting task you settle goes away.** When its agent had a check-in scheduled, the task stayed under Waiting and started
   again at that time. Settling it now drops the agent's check-ins, from any app; what you scheduled yourself stays. Undo
@@ -327,9 +333,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- **A task cut off by a crash remembers what it was doing when you follow up.** If wisp was killed during a task's first turn,
-  *Follow up to pick it back up* began a new conversation, and the agent asked what the task was. wisp kept the agent's
-  conversation only when a turn ended; it keeps it from the moment the agent names it.
 - **The first letter you type is never lost.** Type with no box pressed and it goes to the message. When the app was busy
   for a moment between the first two letters, the first could go missing and an open menu stayed over the box.
 - **Fork carries on from what the task is doing.** Forking a task still at work left its last message out of reach: the fork

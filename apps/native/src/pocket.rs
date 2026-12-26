@@ -1,6 +1,6 @@
 //! A phone's own computers. A phone runs no wisp: it signs in to wisp Cloud (or your own grid) and shows the wisp of each
 //! computer there, or takes one from the code a computer shows. The grid's device sign-in is the one the app before this
-//! had (`mobile/web/src/cloud.ts`), and so is what's kept, so an update finds the same computers.
+//! had, and so is what's kept, so an update finds the same computers.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;

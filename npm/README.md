@@ -26,7 +26,7 @@ For each target (`node npm/scripts/build.mjs --list-targets` prints them with th
 ```sh
 cargo build --release -p wisp --target aarch64-unknown-linux-musl
 node npm/scripts/build.mjs --target linux-arm64 \
-  --binary target/aarch64-unknown-linux-musl/release/wisp --web apps/web/dist
+  --binary target/aarch64-unknown-linux-musl/release/wisp --web apps/native/web/dist
 ```
 
 This writes `npm/dist/wisp-agents-linux-arm64/` and `npm/dist/wisp-agents/` (`--out` changes the folder,

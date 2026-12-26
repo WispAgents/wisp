@@ -42,10 +42,8 @@ async fn a_share_keeps_words_that_are_another_tasks_title_and_takes_out_a_mentio
 
 /// QA round 13 #1: the Share dialog read `targets` (and `shared`, `work`) that `share.preview` never answered, and
 /// crashed on open. QA round 14 #5: it draws what goes and what is hidden from this same answer. The answer the
-/// dialog gets (`share.preview { id, level: "report" }`, as plugins/stuff/ui/src/share/commands.ts sends it: what
-/// "Its work" sends) is kept as a golden (plugins/stuff/ui/test/goldens/share-preview.json); the dialog's readers are tested
-/// on this same file
-/// (`plugins/stuff/ui/test/share-preview.test.ts`), so a field one side drops fails on both.
+/// dialog gets (`share.preview { id, level: "report" }`, what "Its work" sends) is kept as a golden, so a field it reads
+/// can't drop unseen.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_share_dialogs_preview_is_the_golden_its_readers_are_tested_on() {
     let dir = temp("serve-share-preview");
@@ -77,8 +75,7 @@ async fn the_share_dialogs_preview_is_the_golden_its_readers_are_tested_on() {
             r["was"] = json!("/tmp/…/proj");
         }
     }
-    // in the UI package that reads it (a package imports nothing from outside itself)
-    let goldens = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/stuff/ui/test/goldens");
+    let goldens = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/goldens");
     wisp_testkit::assert_golden_at(&goldens, "share-preview", &p);
     drop(serve);
 }

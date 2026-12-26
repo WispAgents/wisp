@@ -1,6 +1,5 @@
-//! Whose model a harness runs (Anthropic, `OpenAI`, Google, `xAI`…), for review by another vendor (ADR-0132). The same
-//! table as the refusal card's (`plugins/shell-task/ui/src/cards/vendors.ts`, v1 web/js/vendors.js); the golden
-//! `tests/goldens/vendors.json` keeps the two in step. A model id names its vendor; a harness without one is sure only
+//! Whose model a harness runs (Anthropic, `OpenAI`, Google, `xAI`…), for review by another vendor (ADR-0132). The
+//! table is held by the golden `tests/goldens/vendors.json`. A model id names its vendor; a harness without one is sure only
 //! when it runs one vendor's models.
 
 /// (vendor, the words in a model id that name it), first match wins.

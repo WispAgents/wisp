@@ -1,6 +1,5 @@
-//! `contributes.partStyles` (ADR-0007): a trusted theme's styles, by `data-part`, which the shell writes into
-//! `@layer plugins`. The allow-list is `packages/shell/src/theme-styles/part-styles.json`, the same file the
-//! shell's compiler reads, so what passes here is exactly what the app applies (and nothing else does):
+//! `contributes.partStyles` (ADR-0007): a trusted theme's styles, by `data-part`, which the app reads
+//! (`apps/native/src/worn.rs`). The allow-list is `part-styles.json`:
 //!   - a key is a part name (`composer.send`: dot-namespaced, lowercase), `:root` (token overrides: custom
 //!     properties only), or a theme group `@light` / `@dark` holding the same map once;
 //!   - a property is on the list or a custom property (`--accent`);
@@ -13,7 +12,7 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-const ALLOW_JSON: &str = include_str!("../../../packages/shell/src/theme-styles/part-styles.json");
+const ALLOW_JSON: &str = include_str!("part-styles.json");
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

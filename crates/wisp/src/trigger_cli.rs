@@ -204,7 +204,7 @@ pub fn spec_of(s: &Said, p: &Parsed, cwd: &str) -> std::result::Result<(String, 
     }
     let does = ["prompt", "task", "crew", "workflow", "followUp"].iter().any(|k| m.contains_key(*k));
     if !does && let Some((prompt, plan)) = default_prompt(on) {
-        // the app's New trigger fills the same when its prompt is left empty (trigger-form.ts DEFAULT_PROMPTS): a review
+        // the app's New trigger fills the same when its prompt is left empty (apps/native/src/autos.rs): a review
         // in Plan, since what a PR says can steer the agent
         m.insert("prompt".into(), json!(prompt));
         if plan && !m.contains_key("mode") {
@@ -220,7 +220,7 @@ fn repo_of(dir: &Path) -> Option<PathBuf> {
 }
 
 /// What a trigger on `on` asks when it's given nothing to do, and whether it runs in Plan: the app's default prompts
-/// (`plugins/automations/ui/src/trigger-form.ts` `DEFAULT_PROMPTS`, `ci` and `review`), word for word.
+/// (`apps/native/src/autos.rs`), word for word.
 fn default_prompt(on: &str) -> Option<(&'static str, bool)> {
     Some(match on {
         "pr.review_requested" => (
@@ -594,7 +594,7 @@ mod tests {
 
     /// The app's review and filter choices and the CLI write one spec: Asked of me is `reviewer: me`, From people
     /// `bot: false`, From people who may push `trusted: true`, Skip drafts `draft: false`, Paths a list of globs and
-    /// a size `<=N` (plugins/automations/ui trigger-form.ts).
+    /// a size `<=N` (apps/native/src/autos.rs).
     #[test]
     fn review_and_filter_flags_write_the_same_match_as_the_app() {
         let argv: Vec<String> = ["trigger", "add"].iter().map(|s| (*s).to_owned()).chain(words("r")).collect();
@@ -612,7 +612,7 @@ mod tests {
     }
 
     /// The app's Issues choice and the CLI write one spec: Assigned to me is `match.assignees: me`, Opened by me
-    /// `match.author: me` (plugins/automations/ui trigger-form.ts), so a trigger made either way reads the same.
+    /// `match.author: me` (apps/native/src/autos.rs), so a trigger made either way reads the same.
     #[test]
     fn assignee_and_author_write_the_same_match_as_the_apps_issues_choice() {
         let s = read(&words("mine issue.labeled fix it --label agent --assignee me")).unwrap();
@@ -651,14 +651,14 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// The CLI's default prompts are the app's, word for word (`trigger-form.ts` `DEFAULT_PROMPTS`).
+    /// The CLI's default prompts are the app's, word for word.
     #[test]
     fn the_default_prompts_are_the_apps() {
-        let ts = include_str!("../../../plugins/automations/ui/src/trigger-form.ts");
+        let app = include_str!("../../../apps/native/src/autos.rs");
         for on in ["pr.review_requested", "ci.failed"] {
             let (text, _) = default_prompt(on).unwrap();
-            let quoted = format!("'{}'", text.replace('\n', "\\n"));
-            assert!(ts.contains(&quoted), "{on}: the app's says otherwise\n{quoted}");
+            let quoted = format!("{text:?}");
+            assert!(app.contains(&quoted), "{on}: the app's says otherwise\n{quoted}");
         }
     }
 

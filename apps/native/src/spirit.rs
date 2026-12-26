@@ -1,5 +1,5 @@
 //! The crew's faces: each is a small spirit drawn from a short code (`flame.teal.dots.smile.none`), the same shapes as
-//! the web app's (packages/ui/src/home/spirit-shape.ts). A member without a code gets the one their name rolls.
+//! the older web app's. A member without a code gets the one their name rolls.
 
 use std::cell::RefCell;
 use std::collections::HashMap;

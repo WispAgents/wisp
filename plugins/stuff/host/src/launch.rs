@@ -24,8 +24,8 @@ pub const PANE_JS: &str = include_str!("../assets/pane.js");
 const PANE_KIT: &str = include_str!("../assets/pane-kit.css");
 /// v1's base under the tokens (box-sizing, the page on --bg in --ink, buttons and links reset, focus ring).
 const PANE_BASE: &str = include_str!("../assets/pane-base.css");
-/// wisp's tokens (light and dark, off data-theme, which /_wisp/pane.js sets), from @wisp/tokens.
-const TOKENS: &str = include_str!("../../../../packages/tokens/dist/tokens.css");
+/// wisp's tokens (light and dark, off data-theme, which /_wisp/pane.js sets).
+const TOKENS: &str = include_str!("../assets/tokens.css");
 
 pub fn pane_css() -> String {
     format!("{TOKENS}{PANE_BASE}{PANE_KIT}")

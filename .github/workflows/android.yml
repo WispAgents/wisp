@@ -30,7 +30,6 @@ on:
     # what the bundle is built from; gradle copies plugins/machines/core/bootstrap.sh with Cargo.toml's wisp version
     paths:
       - mobile/**
-      - '!mobile/web/**'
       - '!mobile/ios/**'
       - apps/native/**
       - crates/wisp-view/**
@@ -40,7 +39,6 @@ on:
   pull_request:
     paths:
       - mobile/**
-      - '!mobile/web/**'
       - '!mobile/ios/**'
       - apps/native/**
       - crates/wisp-view/**

@@ -1,6 +1,6 @@
 // One SSH computer, as Android's Tunnel.java (ADR-0179): SSH in with this phone's key (or the password once), run wisp's
 // bootstrap script on `sh -s`, and once it says `@@wisp ready`, forward 127.0.0.1:<local> here to 127.0.0.1:<port> there.
-// Progress goes out as the script's `@@wisp …` lines plus a few of our own, which the page reads (mobile/web/src/bridge.ts:
+// Progress goes out as the script's `@@wisp …` lines plus a few of our own, which the app reads (apps/native/src/tunnel.rs:
 // the failure words below are matched there). A connection that drops after it was up is retried; a failure before that
 // waits for the user. `hold()` closes it while the app is in the background, `nudge()` brings it back at once.
 import Crypto

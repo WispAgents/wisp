@@ -1,5 +1,8 @@
 # Phone navigation motion
 
+> Written for the older web app, which is gone (ADR-0266): the rules here still hold, the file paths don't. The app is
+> `apps/native`.
+
 How every navigation in the phone apps moves, on Android (Material 3) and iOS (HIG). It fills in the one-line
 *Motion* bullets of `design/mobile.md` §A (Android, iOS) with numbers, one row per navigation. The live mock is
 `design/mockups/mobile-motion.html` (both phones side by side, slow motion, reduced motion, the drag-to-Back handle).

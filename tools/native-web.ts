@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// The app for a browser (ADR-0229): builds apps/native for the web with the pinned Rune's own script, then puts it in the
-// web bundle as `assets/native-<hash>/` with its page, `app.html`. `wisp serve` sends that page to a browser that can run
-// it and today's to the rest, so a bundle without this step is the one it always was.
+// What `wisp serve` sends a browser (ADR-0229, ADR-0266), written to apps/native/web/dist: the app, built for the web with the
+// pinned Rune's own script, as `assets/native-<hash>/` with its page `app.html`; its service worker, icons and manifest;
+// and `index.html`, for a browser that can't run the app.
 //
-//   node tools/native-web.ts [--dist=apps/web/dist] [--dev] [--from=<a folder already built>] [--json]
+//   node tools/native-web.ts [--dist=apps/native/web/dist] [--dev] [--page] [--from=<a folder already built>] [--json]
+//
+// --page: all but the app, in a second and without its toolchain, for what only needs wisp to have a page.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -11,6 +13,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statS
 import { dirname, join, resolve } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { buildSync } from 'esbuild';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const NATIVE = join(ROOT, 'apps/native');
@@ -37,7 +40,13 @@ function files(dir: string, under = ''): string[] {
 }
 
 const dev = flag('dev') !== undefined;
-const dist = resolve(ROOT, flag('dist') ?? 'apps/web/dist');
+const dist = resolve(ROOT, flag('dist') ?? 'apps/native/web/dist');
+rmSync(dist, { recursive: true, force: true });
+cpSync(join(NATIVE, 'web/public'), dist, { recursive: true });
+cpSync(join(NATIVE, 'web/index.html'), join(dist, 'index.html'));
+buildSync({ entryPoints: [join(NATIVE, 'web/sw.ts')], outfile: join(dist, 'sw.js'), bundle: true, format: 'iife', target: 'es2022', minify: !dev, logLevel: 'warning' });
+if (flag('page') !== undefined) process.exit(0);
+
 let built = flag('from');
 if (built === undefined) {
   built = join(process.env['CARGO_TARGET_DIR'] ?? join(NATIVE, 'target'), dev ? 'web-dev-site' : 'web-site');
@@ -45,7 +54,6 @@ if (built === undefined) {
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 const from = resolve(built);
-if (!existsSync(join(dist, 'index.html'))) throw new Error(`no page in ${dist}: npm run build first`);
 
 const SKIP = /(^\.)|(\.d\.ts$)|(^index\.html$)/;
 const mine = files(from).filter((f) => !SKIP.test(f));
@@ -55,7 +63,6 @@ const name = `native-${hash.digest('hex').slice(0, 16)}`;
 
 const assets = join(dist, 'assets');
 mkdirSync(assets, { recursive: true });
-for (const old of readdirSync(assets).filter((d) => /^native-[0-9a-f]+$/.test(d) && d !== name)) rmSync(join(assets, old), { recursive: true });
 const out = join(assets, name);
 for (const f of mine) {
   mkdirSync(dirname(join(out, f)), { recursive: true });

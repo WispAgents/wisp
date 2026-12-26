@@ -1,5 +1,5 @@
 //! The notes made on a page or a device's screen in Design mode (ADR-0182): what each is about, and the words they go
-//! to the agent in, as the web app writes them (`plugins/design/ui/src/model.ts`).
+//! to the agent in.
 
 use serde_json::{Value, json};
 use wisp_view::model::s;

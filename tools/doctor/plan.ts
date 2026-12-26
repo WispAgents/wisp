@@ -242,8 +242,8 @@ export function hooksCheck(monoflowStrays: readonly string[], otherHooks: readon
 
 export function webBuildCheck(present: boolean): Check {
   return present
-    ? { id: 'web-build', title: 'web build', status: 'ok', detail: 'apps/web/dist is built (wisp serve serves it)' }
-    : { id: 'web-build', title: 'web build', status: 'warn', detail: "apps/web/dist is missing: `wisp serve` from this checkout has no UI (npm run dev doesn't need it)", fix: 'npm run build' };
+    ? { id: 'web-build', title: 'web build', status: 'ok', detail: 'apps/native/web/dist is built (wisp serve sends it to a browser)' }
+    : { id: 'web-build', title: 'web build', status: 'warn', detail: "apps/native/web/dist is missing: `wisp serve` from this checkout has no page for a browser (the app doesn't need it)", fix: 'npm run build' };
 }
 
 export function fakeAgentsCheck(found: readonly string[], want: readonly string[], dir: string): Check {
@@ -255,9 +255,9 @@ export function fakeAgentsCheck(found: readonly string[], want: readonly string[
 
 export type Os = 'darwin' | 'linux' | 'win32' | 'other';
 
-/** The Tauri prerequisites for `npm run dev:desktop`. On macOS the CLT also give cargo its linker, so missing blocks. */
+/** What the app needs for `npm run dev:desktop`. On macOS the CLT also give cargo its linker, so missing blocks. */
 export function desktopCheck(os: Os, present: boolean | undefined): Check {
-  const base = { id: 'desktop', title: 'desktop (Tauri)' };
+  const base = { id: 'desktop', title: 'desktop' };
   const need: Record<Os, { what: string; fix: string }> = {
     darwin: { what: 'Xcode Command Line Tools', fix: 'xcode-select --install' },
     linux: { what: 'webkit2gtk-4.1', fix: 'sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev (or your distro\'s equivalent)' },

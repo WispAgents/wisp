@@ -1,12 +1,11 @@
-//! The kit an untrusted UI may describe (ADR-0048 §3): `packages/shell/src/remote/kit.json`, beside the shell's
-//! descriptor renderer that draws it (packages/shell/test/remote-kit.test.ts holds them equal), read once.
+//! The kit an untrusted UI may describe (ADR-0048 §3): `data/kit.json`, drawn by `apps/native/src/piece.rs`, read once.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-pub const KIT_JSON: &str = include_str!("../../../../packages/shell/src/remote/kit.json");
+pub const KIT_JSON: &str = include_str!("../data/kit.json");
 
 /// One prop: its kind (`string`, `bool`, `number`, `items`, `node`) or the values it takes.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

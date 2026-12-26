@@ -1,6 +1,6 @@
 //! Ship it wired to runtime's sessions: which tasks it follows, the slot it keeps on them, and the row's
 //! fields after a recheck (F-ship-2: nothing to ship, no Ship it; F-ship-7: more changes after a merge
-//! bring it back). The UI half of both rows is `plugins/ship/ui/test/pr.test.ts`.
+//! bring it back).
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};

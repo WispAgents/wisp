@@ -1,4 +1,4 @@
-//! All computers (the app's, `apps/web` `followMachines`): the TUI follows every linked machine's list and projects
+//! All computers (as the app's): the TUI follows every linked machine's list and projects
 //! besides this computer's, each on its own sync connection through this wisp (`--on`'s route), in its own task, so a
 //! slow or asleep machine never holds up a key or the others. What comes is tagged with the machine it came from.
 

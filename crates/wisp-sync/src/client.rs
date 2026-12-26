@@ -1,5 +1,4 @@
-//! The client half of sync, one per peer (plan §4.5, §7.2.1, §7.3.2), sans-IO: the Rust twin of
-//! `packages/sync/src/client.ts`, rule for rule (ADR-0024: the CLI and the TUI are sync clients like the
+//! The client half of sync, one per peer (plan §4.5, §7.2.1, §7.3.2), sans-IO (ADR-0024: the CLI and the TUI are sync clients like the
 //! phone). It keeps the cursor for (peer, epoch), refcounts subscriptions (two views of one session are
 //! one sub), resends pending mutations after the welcome with the same mid, and negotiates the
 //! protocol window. The host opens the stream, feeds frames in and carries the outputs out.

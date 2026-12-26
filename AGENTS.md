@@ -20,7 +20,7 @@ owner's decisions) before any change**, and update it in the same commit when yo
 From clone to a running, debuggable wisp (logs, debugger, one test per area, troubleshooting): `docs/dev.md`.
 
 ```sh
-npm install                      # once: links the TypeScript (UI) workspaces
+npm install                      # once: links the TypeScript workspaces (the Chrome extension, the docs site, tools)
 npm run doctor                   # is this checkout ready? toolchain, deps, monoflow, builds, ports: one ok/warn/FAIL line each with its fix; exit 1 on FAIL; --json for agents
 cargo build                      # the Rust workspace (one shared target dir per machine)
 npm run check                    # structure rules for both sides (layers, cycles, CSS, state, manifests, OpenAPI, sizes; rust-layers, -sans-io, -unsafe, -sizes, -manifests)
@@ -31,16 +31,15 @@ cargo deny check                 # licences, advisories, bans, sources (deny.tom
 cargo test -p <crate> --test <file> <name>  # the test you're writing: that's all a coder runs
 .agents/bin/monoflow graph impact <file>   # before changing a contract
 # full suites, e2e, monoflow verify and qa/*.mjs are the outer loop: PR CI and one batched pass (WISP_OUTER_LOOP=1)
-npm run dev                      # dev mode: `wisp serve` from this checkout on :4800 (next free if busy) with home ~/.wisp-dev, + Vite HMR proxying /api to it; prints the URL. Rust edits under crates/ or plugins/*/host rebuild + restart it (r+Enter by hand, --no-watch to skip); Ctrl-C stops all it started
-npm run dev:desktop              # the same + the Tauri window on Vite's URL, as dev.wisp.dev (tauri.dev.conf.json), attached to :4800 (never 4477, never ~/.wisp); options: npm run dev -- --help
+npm run dev                      # dev mode: `wisp serve` from this checkout on :4800 (next free if busy) with home ~/.wisp-dev; prints the URL. Rust edits under crates/ or plugins/*/host rebuild + restart it (r+Enter by hand, --no-watch to skip); Ctrl-C stops all it started
+npm run dev:desktop              # the same + the app (apps/native) on it (never 4477, never ~/.wisp); options: npm run dev -- --help
 ```
 
 ## Language and runtime (ADR-0013)
 
-- **Rust for everything but the UI.** The kernel, store, sync, HTTP edge, process supervision, the MCP
-  server, the CLI, the grid and **every plugin's backend** (harness runners included) are Rust crates.
-  **TypeScript + Solid only for UI** packages (`packages/{protocol,sync,client,tokens,ui,shell}`,
-  `plugins/*/ui`, `apps/web`).
+- **Rust for everything, the UI included.** The kernel, store, sync, HTTP edge, process supervision, the MCP
+  server, the CLI, the grid, every plugin's backend (harness runners included) and **the app** (`apps/native`) are Rust.
+  TypeScript is only for wisp for Chrome (`apps/chrome`), the docs site (`apps/docs`) and `tools/`.
 - **One Rust toolchain:** `rust-toolchain.toml` pins the version (rustup installs it on the first cargo call) and
   every CI workflow installs it from that file (`rustup toolchain install`, ADR-0157), so rustfmt and clippy agree
   everywhere. Bump it on purpose, in its own PR: the file is the only place the version is written.
@@ -48,7 +47,7 @@ npm run dev:desktop              # the same + the Tauri window on Vite's URL, as
   pedantic with the workspace's short allow list; no `unwrap`/`expect`/`panic` outside tests; one
   `thiserror` enum per crate, mapped to `WireError {code, message, retry}` at the edge; a `tracing` span per
   command; `core` crates are sans-IO (no tokio, fs, net or clock: inject them).
-- TypeScript (UI only): `strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, no `any`,
+- TypeScript: `strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, no `any`,
   erasable syntax only. Wire types come from Rust (`ts-rs`); never hand-edit a generated file.
 - Distribution: `wisp-agents` on npm is a dependency-free launcher plus per-platform binary packages
   (`npm/`). A new Rust dependency is pinned in the root `Cargo.toml` and justified in an ADR.
@@ -77,37 +76,24 @@ npm run dev:desktop              # the same + the Tauri window on Vite's URL, as
 - Secrets stay in `~/.wisp/secrets.json` (0600), never in the database.
 - Clients never poll. They subscribe to topics and resume from their cursor.
 
-## UI (ADR-0006, ADR-0007)
+## UI
 
-- **Kit components only.** App and plugin UI code has no CSS: no `class`, no `style` (except CSS custom
-  properties such as `--sb-w`), no `.css` files. A kit change may land in the same PR as the feature
-  that needs it.
-- **State has one home:** server data in the entity store (written only by sync and command patches),
-  derived values as selectors, what's open in navigation (`navigate(intent)`), flows as machines,
-  drafts in the drafts store, settings in the settings store. Everything else is a local signal.
-- **Every action answers within one frame** (`design/feedback.md`, ADR-0017): the optimistic result, an
-  immediate navigation with a skeleton, the new thing appearing where it goes, or the pressed control's
-  pending state. Commands declare `optimistic` or `pending`; kit controls bind to commands; `navigate()`
-  never waits on data. `qa/feedback.mjs` fails any click with no visible change within 100 ms.
-- **Writes are commands**: an idempotency key and a declared optimistic patch (or `optimistic: 'none'`).
-  The UI updates at once and rolls back with a toast on `reject`.
-- **Nothing jumps:** keyed lists move rows in place, entry animations run once per mount, and a list
-  over 200 rows uses `VirtualList`.
-- **v2 looks exactly like v1** (`design/foundation.md`, ADR-0016): the kit reproduces v1's values element by
-  element, and `qa/parity.mjs` diffs every screen against `design/v1-reference/` (pixels and computed
-  metrics, every width, theme and state). Features never pick a number.
-- **Nothing wraps that shouldn't** (`design/layout.md`, ADR-0012): control text (buttons, pills, chips,
-  tabs, row titles, bar labels) never wraps; bars are one line and collapse items to their icon, then into
-  More, by declared priority; only `Wrap` groups may wrap. `qa/layout.mjs` checks it at 320–1440 px.
-- Every user-facing string goes through `t('key')`. Every element a plugin may restyle has a `data-part`.
-- A UI change follows `design/` and ends with `design/checklist.md`: seen in real Chrome at desktop
-  and phone widths, in light and dark.
+- **There is one UI: `apps/native`** (Rust on Rune, ADR-0226, ADR-0229, ADR-0266). The same code is the Mac, Windows and Linux
+  app, the iPhone and Android apps and the browser's page. Screens are in `apps/native/src/ui/`, colours in
+  `crates/wisp-view/src/themes.rs`, shared pieces (rows, menus, buttons) in `apps/native/src/ui/parts.rs`. The Solid
+  web app (`apps/web`, `packages/ui`, `plugins/*/ui`) is gone: don't bring it back, and don't follow an older doc or ADR to it.
+- **It's a client like the TUI** (`wisp tui`) and the CLI: rows come from the sync stream, writes are commands. A feature people see
+  goes in each of the three where it belongs.
+- **Every action answers at once** (`design/feedback.md`, ADR-0017): the result, the next page, or the pressed control
+  waiting. A refusal puts it back and says why.
+- **Nothing jumps, nothing wraps that shouldn't** (`design/layout.md`): control text and row titles stay on one line.
+- **Look at it** before handing back: at desktop and phone widths, light and dark (the `change-the-app` skill).
 
 ## Performance is a feature (ADR-0011)
 
 wisp aims to be the fastest dev tool there is. Speed is checked like correctness:
 
-- **Budgets fail CI** (`tools/budgets.ts`, plan §8): initial JS ≤ 120 KB br, initial CSS ≤ 30.5 KB br (ADR-0207; back to 30 with its named cut), server
+- **Budgets fail CI** (`tools/budgets.ts`, plan §8): the app's download (`apps/native/budgets.json`), server
   cold start → first response ≤ 150 ms, idle RSS ≤ 120 MB with 5k sessions, list query ≤ 5 ms on 5k
   sessions, append ≥ 20k events/s, write amplification ≤ 15× payload, p99 patch latency ≤ 150 ms (one
   heavy user: 5k sessions, 10 running, 4 clients), tap → frame ≤ 50 ms p95 and 0 long tasks while
@@ -119,8 +105,8 @@ wisp aims to be the fastest dev tool there is. Speed is checked like correctness
   re-serialisation of whole sessions.
 - **Lazy by default:** plugins activate on their first event, UI extensions load with `import()`, and only
   open or running sessions stay in memory.
-- **The UI does the least work:** fine-grained signals (one row repaints), keyed lists that move nodes,
-  `VirtualList` past 200 rows, no layout reads after writes in one frame, no `:has()` on large boxes.
+- **The UI does the least work:** a frame is drawn only when something changed; `cargo run --release --example speed` in
+  `apps/native` holds its budgets.
 
 ## Meet users where they work (ADR-0040)
 

@@ -208,9 +208,9 @@ function triggers(all) {
 
 function pluginApi() {
   const m = JSON.parse(read('plugins/plugins/core/data/manifest-fields.json'));
-  const kit = JSON.parse(read('packages/shell/src/remote/kit.json'));
+  const kit = JSON.parse(read('plugins/plugins/core/data/kit.json'));
   // the allow-list the kernel checks a theme with and the shell applies it with (ADR-0007)
-  const styles = JSON.parse(read('packages/shell/src/theme-styles/part-styles.json'));
+  const styles = JSON.parse(read('crates/wisp-kernel/src/part-styles.json'));
   const rows = (o) => Object.entries(o).map(([k, v]) => `| \`${k}\` | ${esc(v)} |`).join('\n');
   const comps = Object.entries(kit.components ?? {})
     .map(([name, props]) => {

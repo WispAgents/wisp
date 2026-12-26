@@ -93,9 +93,8 @@ pub struct ShareArgs {
 }
 
 /// `share.preview`: exactly what goes, and every redaction; and what the Share dialog reads beside it (the link the
-/// task has, whether it has work to send, where a link would go). The UI's `SharePreview`
-/// (plugins/stuff/ui/src/share/types.ts) reads this binding's fields; `plugins/stuff/ui/test/goldens/share-preview.json`
-/// is a real answer, and the dialog's readers are tested on it.
+/// task has, whether it has work to send, where a link would go).
+/// `crates/wisp/tests/goldens/share-preview.json` is a real answer.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "share/")]
 pub struct Preview {

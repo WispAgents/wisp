@@ -22,7 +22,7 @@ fi
 web=${WISP_WEB_DIR:-}
 if [ -z "$web" ]; then
   (cd ../.. && npm run build)
-  web=../../apps/web/dist
+  web=web/dist
 fi
 [ -f "$web/index.html" ] || { echo "No web build in $web" >&2; exit 1; }
 new=$(mktemp -d "$out/wisp-app.XXXXXX")

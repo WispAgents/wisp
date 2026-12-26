@@ -38,7 +38,7 @@ async fn a_file_attached_by_upload_id_reaches_the_agents_prompt() {
         .await
         .unwrap();
     let id = up["id"].as_str().unwrap_or_else(|| panic!("an upload id: {up}")).to_owned();
-    // what the page keeps of the upload (packages/shell/src/frame/attach.ts): no path
+    // what the page keeps of the upload: no path
     let file = json!({ "id": id, "name": up["name"], "mime": up["mime"], "size": up["size"] });
     let made =
         api.cmd("runtime.create", json!({ "prompt": "read it", "cwd": dir.join("proj"), "agent": "claude", "attachments": [file] })).await;

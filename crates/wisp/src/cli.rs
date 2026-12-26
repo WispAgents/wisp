@@ -701,9 +701,9 @@ mod tests {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
         for e in rd.flatten() {
             let p = e.path();
-            if p.is_dir() && !p.ends_with("node_modules") && !p.ends_with("dist") {
+            if p.is_dir() && !p.ends_with("target") {
                 files(&p, out);
-            } else if p.extension().is_some_and(|x| x == "ts" || x == "tsx") {
+            } else if p.extension().is_some_and(|x| x == "rs") {
                 out.push(p);
             }
         }
@@ -730,22 +730,19 @@ mod tests {
         out
     }
 
-    /// The command ids the UI calls (`defineCommand({ id: '…' })`).
+    /// The command ids the app calls (`….cmd("…", …)`, `….act("…", …)`).
     fn ui_calls() -> BTreeSet<String> {
         let mut paths = Vec::new();
-        for d in ["packages/shell/src", "packages/client/src", "apps/web/src"] {
+        for d in ["apps/native/src", "crates/wisp-view/src"] {
             files(&root().join(d), &mut paths);
-        }
-        for e in std::fs::read_dir(root().join("plugins")).unwrap().flatten() {
-            files(&e.path().join("ui/src"), &mut paths);
         }
         let mut out = BTreeSet::new();
         for p in paths {
             let text = std::fs::read_to_string(&p).unwrap_or_default();
-            for (at, _) in text.match_indices("defineCommand") {
-                let near = &text[at..text.len().min(at + 400)];
-                if let Some(i) = near.find("id: '") {
-                    let id: String = near[i + 5..].chars().take_while(|c| *c != '\'').collect();
+            for call in [".cmd(", ".act("] {
+                for part in text.split(call).skip(1) {
+                    let Some(rest) = part.trim_start().strip_prefix('"') else { continue };
+                    let id: String = rest.chars().take_while(|c| *c != '"').collect();
                     if id.contains('.') {
                         out.insert(id);
                     }
@@ -771,20 +768,9 @@ mod tests {
             );
         }
         let calls = ui_calls();
-        assert!(calls.len() > 20, "the UI's commands were found: {calls:?}");
-        let missing: BTreeSet<String> = calls.iter().filter(|id| cat.by_id(id).is_none()).cloned().collect();
-        // the known gaps (UI written ahead of its host): the list only shrinks
-        let known: BTreeSet<String> = std::fs::read_to_string(root().join("plugins/cli/parity-gaps.txt"))
-            .unwrap()
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.starts_with('#'))
-            .map(str::to_owned)
-            .collect();
-        let new: Vec<&String> = missing.difference(&known).collect();
-        assert!(new.is_empty(), "the UI calls commands no manifest declares, so the CLI can't reach them: {new:?}");
-        let closed: Vec<&String> = known.difference(&missing).collect();
-        assert!(closed.is_empty(), "these have a host command now: take them off plugins/cli/parity-gaps.txt: {closed:?}");
+        assert!(calls.len() > 200, "the app's commands were found: {calls:?}");
+        let missing: Vec<&String> = calls.iter().filter(|id| cat.by_id(id).is_none()).collect();
+        assert!(missing.is_empty(), "the app calls commands no manifest declares, so the CLI can't reach them: {missing:?}");
     }
 
     /// Audit B #15: `wisp help runtime` lists "queue order"; asking help for that spelling shows the verb's help.

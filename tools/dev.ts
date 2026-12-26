@@ -1,31 +1,23 @@
 // `npm run dev` / `npm run dev:desktop`: wisp from this checkout, in dev mode.
 //   1. `cargo build -p wisp`, then `wisp serve` on its own port (4800, else the next free one) and its own home
 //      (~/.wisp-dev): never 4477/4791, never ~/.wisp or ~/.wisp-v2-preview (tools/dev/plan.ts).
-//   1b. no apps/web/dist yet: `vite build` once, alongside the cargo build, so the server has a page of its own for
-//      whatever reaches it without Vite (the grid tunnel to this computer forwards `/` to the server's port).
-//   2. Vite with HMR (apps/web), proxying /api to that server instead of the mock peer (WISP_DEV_API).
-//   3. --desktop: the Tauri shell (desktop/src-tauri) under dev.wisp.dev (tauri.dev.conf.json via TAURI_CONFIG),
-//      attached to that server (WISP_PORT) and loading Vite's page (WISP_DEV_URL).
-// UI edits hot reload; a change under crates/ or plugins/*/host rebuilds the server and restarts it on the same port
-// and home (the page reconnects); a failed build keeps the old one running. `r` + Enter rebuilds by hand.
+//   2. --desktop: the app (`cargo run` in apps/native) on that server (WISP_URL).
+// A change under crates/ or plugins/*/host rebuilds the server and restarts it on the same port and home (the app
+// reconnects); a failed build keeps the old one running. `r` + Enter rebuilds by hand.
 // Ctrl-C (or `q` + Enter) stops everything this started, by the pids it started; nothing is killed by name.
 
 import { type ChildProcess, spawn } from 'node:child_process';
 import { watch, type FSWatcher } from 'node:fs';
-import { access, mkdir, readdir, readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import { access, mkdir, readdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { homedir, tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import {
-  apiUrl, builtBinary, choosePort, desktopEnv, DevArgError, type DesktopOverlay, isRustChange, parseArgs, resolveHome,
-  serverEnv, USAGE, viteEnv, viteUrl, webIndex,
+  apiUrl, appEnv, builtBinary, choosePort, DevArgError, isRustChange, parseArgs, resolveHome, serverEnv, USAGE, webIndex,
 } from './dev/plan.ts';
 
 const ROOT = join(import.meta.dirname, '..');
-const WEB = join(ROOT, 'apps', 'web');
-const DESKTOP = join(ROOT, 'desktop', 'src-tauri');
 const STOP_GRACE_MS = 5000;
 const READY_LIMIT_MS = 60_000;
 
@@ -90,16 +82,10 @@ function buildServer(): Promise<string | undefined> {
   });
 }
 
-/** `vite build` once when apps/web/dist has no index.html; a failed build only means the server serves the API alone. */
-async function buildWebIfMissing(): Promise<void> {
+/** Says once that the server has no page for a browser yet; the app doesn't need one. */
+async function webMissing(): Promise<void> {
   if (await access(webIndex(ROOT)).then(() => true, () => false)) return;
-  say('no web build yet: vite build (once, for pages that reach wisp serve without Vite, like the grid tunnel) …');
-  const ok = await new Promise<boolean>((done) => {
-    const vite = track(spawn(process.execPath, [viteBin(), 'build', '--logLevel', 'warn'], { cwd: WEB, stdio: ['ignore', 'inherit', 'inherit'] }));
-    vite.once('error', () => done(false));
-    vite.once('exit', (code) => done(code === 0));
-  });
-  say(ok ? 'web build done (apps/web/dist; npm run build refreshes it)' : 'web build failed: wisp serve serves the API only, Vite is unaffected');
+  say('no web build: the app works, a browser gets no page (npm run build -- --dev makes one)');
 }
 
 async function waitFor(url: string, alive: () => boolean): Promise<boolean> {
@@ -184,24 +170,10 @@ async function watchRust(run: Run): Promise<FSWatcher[]> {
   return watchers;
 }
 
-function viteBin(): string {
-  return join(createRequire(join(WEB, 'package.json')).resolve('vite/package.json'), '..', 'bin', 'vite.js');
+function startApp(run: Run): ChildProcess {
+  say('cargo run (apps/native) …');
+  return track(spawn('cargo', ['run'], { cwd: join(ROOT, 'apps', 'native'), env: cargoEnv(appEnv(process.env, run.port)), stdio: ['ignore', 'inherit', 'inherit'] }));
 }
-
-function startVite(vitePort: number, apiPort: number): ChildProcess {
-  return track(spawn(process.execPath, [viteBin(), '--port', String(vitePort), '--strictPort'], {
-    cwd: WEB, env: viteEnv(process.env, vitePort, apiPort), stdio: ['ignore', 'inherit', 'inherit'],
-  }));
-}
-
-async function startDesktop(run: Run, vitePort: number): Promise<ChildProcess> {
-  const overlay = JSON.parse(await readFile(join(DESKTOP, 'tauri.dev.conf.json'), 'utf8')) as DesktopOverlay;
-  const target = process.env['WISP_DEV_DESKTOP_TARGET'] ?? join(tmpdir(), 'wisp-target-desktop-dev');
-  const env = desktopEnv(cargoEnv(), run.port, vitePort, run.home, overlay, target, run.bin ?? '');
-  say(`cargo run (desktop, ${overlay.identifier}) …`);
-  return track(spawn('cargo', ['run', '--manifest-path', join(DESKTOP, 'Cargo.toml')], { cwd: ROOT, env, stdio: ['ignore', 'inherit', 'inherit'] }));
-}
-
 
 /** Once: a second Ctrl-C while children are still stopping changes nothing (each still gets its grace period). */
 async function shutdown(code: number, watchers: readonly FSWatcher[]): Promise<void> {
@@ -219,30 +191,24 @@ async function main(): Promise<void> {
   const home = resolveHome(args.home, homedir(), process.cwd());
   await mkdir(home, { recursive: true });
   const port = await choosePort(args.port, isFree);
-  const vitePort = await choosePort(args.vitePort, isFree, [port]);
   if (port !== args.port) say(`port ${args.port} is busy: the server takes ${port}`);
   const run: Run = { port, home, bin: undefined, server: undefined };
   const watchers: FSWatcher[] = [];
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => void shutdown(0, watchers));
 
-  const [bin] = await Promise.all([buildServer(), buildWebIfMissing()]);
+  const [bin] = await Promise.all([buildServer(), webMissing()]);
   run.bin = bin;
   if (!run.bin) return void (await shutdown(1, watchers));
   const up = await startServer(run);
   if (stopping) return;
-  if (!up) say("wisp serve didn't answer /api/health; Vite still starts (r + Enter retries)");
-  const vite = startVite(vitePort, port);
-  vite.once('exit', (code) => void (stopping || (say(`vite exited (${code})`), shutdown(1, watchers))));
-  if (args.watch && !stopping) watchers.push(...(await watchRust(run)));
-  if (!(await waitFor(viteUrl(vitePort), () => vite.exitCode === null && !stopping))) say("vite didn't answer");
+  if (!up) say("wisp serve didn't answer /api/health (r + Enter retries)");
+  if (args.watch) watchers.push(...(await watchRust(run)));
   if (stopping) return;
-  say(`\x1b[1mopen ${viteUrl(vitePort)}\x1b[0m  (API ${apiUrl(port)}, home ${home}${args.watch ? ', Rust changes rebuild' : ''}; r + Enter rebuilds, Ctrl-C stops)`);
+  say(`\x1b[1m${apiUrl(port)}\x1b[0m  (home ${home}${args.watch ? ', Rust changes rebuild' : ''}; r + Enter rebuilds, Ctrl-C stops)`);
 
   if (args.desktop) {
-    // the shell attaches only to a server that answers; with none it would start its own on our port
-    if (!(await waitFor(`${apiUrl(port)}/api/health`, () => !stopping))) return void (await shutdown(1, watchers));
-    const app = await startDesktop(run, vitePort);
-    app.once('exit', (code) => void (stopping || (say(`desktop exited (${code})`), shutdown(code ?? 0, watchers))));
+    const app = startApp(run);
+    app.once('exit', (code) => void (stopping || (say(`the app exited (${code})`), shutdown(code ?? 0, watchers))));
   }
   if (process.stdin.isTTY) {
     createInterface({ input: process.stdin, terminal: false }).on('line', (l) => {

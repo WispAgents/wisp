@@ -6,7 +6,7 @@
 //!               (10 tasks streaming through the fake claude's `FAKE_STREAM`, 4 clients on `list` and all 10 tasks)
 //!   append      durable events a second (spikes/events' `append_rate`, 1 000 a transaction)      ≥ 20 000 /s
 //!   write amp   bytes the store wrote (WAL + database growth) ÷ the activity the 10 tasks kept    ≤ 15×
-//! The list is the UI's first read (packages/sync's hello: `fresh=list`), answered by the server's own snapshot path in
+//! The list is the UI's first read (`fresh=list`), answered by the server's own snapshot path in
 //! pages (ADR-0081): the first is what the first screen draws; the time to the last page (every task) is reported.
 //! The home is seeded through wisp.runtime's schema and `repo::save_session` (the fixture its list bench uses), never
 //! a hand-made database. Fake harness CLIs, a cleared environment, no network. The three timed budgets are gated on

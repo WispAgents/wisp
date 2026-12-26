@@ -1,5 +1,8 @@
 # Phones
 
+> Written for the older web app, which is gone (ADR-0266): the rules here still hold, the file paths don't. The app is
+> `apps/native`.
+
 wisp runs on a phone in three ways. Part A is the Android and iPhone apps (ADR-0065): each in its platform's
 look, built from the kit's platform variants. Part B is wisp in a phone's browser and the Home Screen web app:
 v1's look and rules, kept exactly (ADR-0016), and still the list of everything the apps must also do.
