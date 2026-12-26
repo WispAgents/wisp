@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wisp_kernel::{Caller, Kernel, Manifest, Plugin, Result, Setup, WireError};
 use wisp_later::LaterPlugin;
 use wisp_runtime_api::commands as r;
-use wisp_runtime_api::events::{TaskDone, TaskFact, TurnStarted};
+use wisp_runtime_api::events::TurnStarted;
 use wisp_runtime_api::model::{Session, SessionState};
 use wisp_store::{Location, Store, SystemClock};
 use wisp_testkit::{FakeClock, TestApp};
@@ -67,14 +67,6 @@ impl Plugin for Runtime {
             // the send starts a turn, as runtime's does
             ctx.emit(&ctx.root_call(), &TurnStarted { session_id: "t1".into(), turn_id: "u1".into() });
             async move { Ok(r::FollowedUp { turn_id: None, queued: None, interrupts: false, joins: false }) }
-        });
-        let rt = self.0.clone();
-        s.command::<r::SetState, _, _>(move |ctx, _, a: r::SetStateArgs| {
-            rt.set(a.state);
-            if a.state == SessionState::Done {
-                ctx.emit(&ctx.root_call(), &TaskDone(TaskFact { session_id: a.id, text: "marked".into(), ..TaskFact::default() }));
-            }
-            async move { Ok(r::Ack::default()) }
         });
         let rt = self.0.clone();
         s.command::<r::TurnSetExt, _, _>(move |_, call, a: r::TurnExtArgs| {
@@ -263,25 +255,4 @@ async fn a_fired_check_in_marks_its_turn_with_who_set_it_when_and_its_own_words(
     assert_eq!(c["at"].as_i64(), Some(1_800_000_060_000), "{ext}");
     assert!(c.get("late").is_none(), "on time: no late flag {ext}");
     assert_eq!(c["waitingOn"], "CI on #1502", "its first line, trimmed: {ext}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_settled_task_drops_its_agents_wake_ups_and_keeps_yours() {
-    let (rt, clock) = (Rt::default(), FakeClock::at(1_800_000_000_000));
-    rt.set(SessionState::Review);
-    let k = kernel(&rt, &clock).await;
-    k.call(Caller::user(), "later.agent.schedule", json!({ "session": "t1", "minutes": 30, "message": "is the swap done" })).await.unwrap();
-    k.call(Caller::user(), "later.add", json!({ "sessionId": "t1", "text": "mine", "in": 60 })).await.unwrap();
-    assert_eq!(listed(&k).await, 2);
-    k.call(Caller::user(), "runtime.setState", json!({ "id": "t1", "state": "done" })).await.unwrap();
-    let mut left = Value::Null;
-    for _ in 0..200 {
-        left = rt.later_ext()["later"].clone();
-        if left.as_array().is_some_and(|l| l.len() == 1) {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    }
-    assert_eq!((left.as_array().map(Vec::len), left[0]["text"].as_str()), (Some(1), Some("mine")), "the row's own list: {left}");
-    assert_eq!(listed(&k).await, 1);
 }

@@ -160,19 +160,6 @@ impl State {
         Ok(l)
     }
 
-    /// The task is done: the agent's and wisp's wake-ups go, the user's stay.
-    async fn done(&self, ctx: &Ctx, call: &Call, id: &str) -> Result<()> {
-        let ids: Vec<String> = rules::done_split(self.of_task(id)).1.into_iter().map(|l| l.id).collect();
-        if ids.is_empty() {
-            return Ok(());
-        }
-        let taken = self.take(&ids);
-        self.write(store::Ops { drop_entries: ids, ..store::Ops::default() }).await?;
-        self.mirror(ctx, id).await;
-        dropped(ctx, call, id, &taken, "done");
-        Ok(())
-    }
-
     fn take(&self, ids: &[String]) -> Vec<LaterEntry> {
         let mut all = lock(&self.entries);
         let (gone, keep): (Vec<LaterEntry>, Vec<LaterEntry>) = std::mem::take(&mut *all).into_iter().partition(|l| ids.contains(&l.id));
@@ -516,7 +503,16 @@ fn commands(s: &mut Setup, slot: &Slot) {
         Ok(c::Cancelled { ok: true, entry: gone.first().cloned(), entries: gone })
     });
     on!(s, slot, c::Done, |st, ctx, call, a| {
-        st.done(&ctx, &call, &a.session_id).await?;
+        let (keep, gone) = rules::done_split(st.of_task(&a.session_id));
+        if gone.is_empty() {
+            return Ok(c::Empty {});
+        }
+        let ids: Vec<String> = gone.into_iter().map(|l| l.id).collect();
+        let taken = st.take(&ids);
+        st.write(store::Ops { drop_entries: ids, ..store::Ops::default() }).await?;
+        let _ = keep;
+        st.mirror(&ctx, &a.session_id).await;
+        dropped(&ctx, &call, &a.session_id, &taken, "done");
         Ok(c::Empty {})
     });
     on!(s, slot, c::Park, |_st, ctx, call, a| {
@@ -717,15 +713,6 @@ impl Plugin for LaterPlugin {
                     logged(st.write(store::Ops { metas: vec![(sid.to_owned(), next)], ..store::Ops::default() }).await, "on turn");
                     st.mirror(&ctx, sid).await;
                 }
-            }
-        });
-        // Settled, from whichever app: its agent's wake-ups go, or they'd keep it under Waiting and start it again.
-        let settled = slot.clone();
-        s.on::<wisp_runtime_api::events::TaskDone, _, _>(move |ctx, e| {
-            let slot = settled.clone();
-            async move {
-                let Ok(st) = state(&slot) else { return };
-                logged(st.done(&ctx, &ctx.root_call(), e.0.session_id.as_str()).await, "a settled task's wake-ups");
             }
         });
         // A deleted task drops its scheduled entries and meta immediately rather than waiting for the next tick.
