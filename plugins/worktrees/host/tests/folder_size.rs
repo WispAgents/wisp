@@ -47,6 +47,8 @@ async fn size(c: &Arc<Cleanup>, p: &Path) -> FolderSize {
 async fn a_tasks_folder_is_measured_with_its_builds_wherever_it_works() {
     let dir = std::env::temp_dir().join(format!("wisp-wt-folder-{}", std::process::id()));
     let (repo, tree, plain) = (dir.join("u/code/web"), dir.join("u/.wisp/worktrees/web-1"), dir.join("u/Documents"));
+    let scratch = dir.join("u/.wisp/scratch/1");
+    std::fs::create_dir_all(&scratch).unwrap();
     for r in [&repo, &tree] {
         std::fs::create_dir_all(r.join("app/target/debug")).unwrap();
         std::fs::create_dir_all(r.join("src")).unwrap();
@@ -67,6 +69,9 @@ async fn a_tasks_folder_is_measured_with_its_builds_wherever_it_works() {
 
     let t = size(&c, &tree).await;
     assert!(t.own && t.build.unwrap() >= 200_000, "a worktree has its size on a busy computer too: {t:?}");
+
+    let s = size(&c, &scratch).await;
+    assert!(s.own && s.bytes.is_some() && s.build == Some(0), "a folder wisp made for a task with no project: {s:?}");
 
     for p in [plain, dir.join("u"), dir.clone(), dir.join("u/.wisp"), dir.join("u/gone")] {
         assert_eq!(size(&c, &p).await, FolderSize::default(), "never measured: {p:?}");

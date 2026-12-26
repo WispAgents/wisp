@@ -147,7 +147,7 @@ fn folder(app: &App, u: &Uses, l: &Look) -> Option<El> {
     };
     let right = if app.uses.clearing {
         vec![text("Deleting").font(theme::row()).color(l.t.mut_)]
-    } else if u.busy || !f.own {
+    } else if u.busy || !f.own || u.build <= 0.0 {
         Vec::new()
     } else {
         vec![button("clear", "Delete", false, l).on_press(App::clear_build)]

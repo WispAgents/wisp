@@ -203,7 +203,7 @@ pub struct FolderSize {
     pub bytes: Option<u64>,
     /// of them, the build output (`target/`, `node_modules/`, `.next/`, `.turbo/`)
     pub build: Option<u64>,
-    /// a worktree of its own; else other work shares the folder
+    /// a worktree or a folder wisp made for it; else other work shares the folder
     pub own: bool,
     pub measuring: bool,
 }

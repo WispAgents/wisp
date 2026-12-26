@@ -43,7 +43,7 @@ impl Cleanup {
     /// The size of the folder a task works in, as last measured; measured again behind when that's old.
     pub async fn folder(self: &Arc<Self>, cwd: &str) -> FolderSize {
         let Some(path) = measurable(cwd, &self.engine.home, &self.engine.user_home).await else { return FolderSize::default() };
-        let trees = fsx::real(&fsx::join(&self.engine.home, "worktrees")).await;
+        let wisps = fsx::real(&self.engine.home).await;
         let now = self.engine.clock.now_ms();
         let (due, found, busy) = {
             let mut all = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
@@ -52,7 +52,7 @@ impl Cleanup {
             m.busy |= due;
             (due, m.found, m.busy)
         };
-        let own = Path::new(&path).starts_with(&trees);
+        let own = Path::new(&path).starts_with(&wisps);
         if due {
             self.measure(path);
         }

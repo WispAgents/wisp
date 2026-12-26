@@ -69,7 +69,7 @@ pub struct Uses {
 pub struct Folder {
     pub bytes: Option<f64>,
     pub build: f64,
-    /// a worktree of its own, not the project's folder
+    /// made for it, not the project's folder
     pub own: bool,
     pub measuring: bool,
 }
