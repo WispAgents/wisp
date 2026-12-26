@@ -32,6 +32,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **GIFs move.** The app showed the first frame of a GIF as a still picture. It plays now, in answers, in what you send and
+  when you open it, and so do animated WebP and PNG.
 - **opencode 2 starts in a new sandbox.** A task sent before wisp had looked at the installed agents ran opencode 2 with
   version 1's flags, which it refuses (`Invalid value for flag --log-level`). wisp asks its version first now.
 - **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
