@@ -99,6 +99,12 @@ autoOverride?: AutoOverride,
  */
 worktreeKey?: string, 
 /**
+ * its agent only talks, as a call's does: no tools of the harness's own and none of wisp's but those a plugin gives
+ * it by name (`mcp.session@1` `only`), told only what plugins tell it (`runtime.prompt@1`), always in Plan, its
+ * process kept up between turns, and its turns land quietly.
+ */
+talk?: boolean, 
+/**
  * a run started for you (a crew job, a check-in, a trigger's run): its worktree goes when a turn ends with
  * nothing changed. Additive (2026-11-19).
  */
