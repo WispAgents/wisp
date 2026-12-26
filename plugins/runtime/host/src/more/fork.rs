@@ -135,7 +135,7 @@ impl Runtime {
         // a fresh task brought in (Settings → Worktrees) names no harness: it's the one its next follow-up runs on, New
         // task's last pick, else the first, as `runtime.create` picks (audit I IS13: its head read "· Default model" and
         // its box "Follow up with …")
-        let agent = if a.agent.trim().is_empty() && a.fresh { self.default_agent() } else { a.agent };
+        let agent = if a.agent.trim().is_empty() && a.fresh { self.default_agent().await } else { a.agent };
         let (created_at, updated_at) = a.times.unwrap_or((now, now));
         let listed = a.times.is_some() && now - updated_at < WEEK;
         let mut s = Session {

@@ -452,7 +452,12 @@ impl Phone for KPhone {
             .map(|s| wisp_channels_api::TaskRow { id: s.id, title: s.title, state: s.state })
             .collect();
         let adapters = agents.iter().map(|a| wisp_channels_api::AdapterView { agent: a.clone(), overrides: Vec::new() }).collect();
-        let default_agent = agents.iter().find(|a| a.available).map(|a| a.id.clone()).unwrap_or_default();
+        let default_agent = agents
+            .iter()
+            .find(|a| a.available && a.signed_in)
+            .or_else(|| agents.iter().find(|a| a.available))
+            .map(|a| a.id.clone())
+            .unwrap_or_default();
         Ok(ChannelCtx {
             default_project,
             projects,

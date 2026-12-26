@@ -16,6 +16,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Play or TestFlight. It shows only once the store can install the new build. Hide it on Home and it stays hidden until the
   build after that one.
 
+### Fixed
+
+- **A new task starts on an agent you can use.** With nothing picked yet it took the first agent, Claude Code, signed in or not. It
+  now skips the ones that are signed out, so on a new cloud computer it's opencode, which needs no account. What you pick stays.
+- **The phone waits for your cloud computer to wake.** It gave up after 4 seconds and asked you to try again, when a cloud computer
+  takes up to a minute the first time. Now it says so and opens by itself.
+
 ## [1.0.0-alpha.51] - 2026-12-26
 
 ### Added
