@@ -23,4 +23,9 @@ resumeId?: string,
  * a task with nothing run yet, to go on in `cwd` (Settings › Worktrees: Bring in): no turns
  * needed, and it isn't read-only. Additive (2026-11-18).
  */
-fresh?: boolean, };
+fresh?: boolean, 
+/**
+ * when it was started and last worked on (ms), for one from the past: it keeps them, and one of the last week
+ * stays listed. Else it's from now, and settled. Additive (2026-12-26).
+ */
+times?: [number, number], };
