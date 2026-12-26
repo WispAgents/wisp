@@ -746,6 +746,7 @@ mod tests {
     use super::App;
     use crate::link::{Link, News};
     use crate::state::{Page, Side};
+    use wisp_view::sections::Section;
 
     fn app(rows: &[serde_json::Value]) -> App {
         let mut a = App::with(Link::offline());
@@ -798,5 +799,19 @@ mod tests {
         assert_eq!(a.page, Page::Task("a".to_owned()));
         a.settle("b");
         assert!(!a.side.iter().any(|x| matches!(x, Side::Task(id) if id == "b")));
+    }
+
+    #[test]
+    fn a_waiting_task_leaves_when_settled_and_undo_brings_its_check_in_back() {
+        let wait = json!([{ "id": "l", "at": 9_000_000_000_000_i64, "text": "look at CI", "by": "agent", "waitingOn": "CI" }]);
+        let mut a = app(&[json!({ "id": "w", "state": "review", "title": "w", "later": wait, "updated_at": 1 })]);
+        let waits = |a: &App| a.list(Section::Scheduled).iter().any(|id| id == "w");
+        assert!(waits(&a));
+        a.settle("w");
+        assert!(!waits(&a) && a.list(Section::Done).iter().any(|id| id == "w"));
+        a.undo();
+        assert!(waits(&a));
+        a.settle_all(&["w".to_owned()]);
+        assert!(!waits(&a));
     }
 }
