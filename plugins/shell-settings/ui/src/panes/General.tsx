@@ -209,6 +209,7 @@ export default function General(props: { readonly client: PluginClient }): JSX.E
         <OnOffRow client={props.client} k={KEYS.nameTasks} dflt={true} title="shell-settings.name-tasks" hint="shell-settings.name-tasks.hint" />
         <OnOffRow client={props.client} k={KEYS.contextPeek} dflt={true} title="shell-settings.context-peek" hint="shell-settings.context-peek.hint" />
         <OnOffRow client={props.client} k={KEYS.makeAhead} dflt={false} title="shell-settings.make-ahead" hint="shell-settings.make-ahead.hint" />
+        <OnOffRow client={props.client} k={KEYS.rewind} dflt={false} title="shell-settings.rewind" hint="shell-settings.rewind.hint" />
         <OnOffRow client={props.client} k={KEYS.taskMessages} dflt={false} title="shell-settings.task-messages" hint="shell-settings.task-messages.hint" />
         {/* other plugins' switches for how tasks run (wisp.threads' Check compactions), where v1 had them */}
         <Slot input="shell.settings:tasks" layout="contents" />

@@ -81,10 +81,27 @@ impl Repo {
         Ok(turns)
     }
 
-    /// Every turn that started at or after `from` (Settings → Usage).
+    /// The turns rewinds took out of the task (ADR-0256), oldest first; `batch`: only that rewind's.
+    pub async fn removed_turns(&self, id: &str, batch: Option<i64>) -> Result<Vec<Turn>> {
+        let mut q = Query::new().eq("session_id", id).asc("started_at");
+        if let Some(b) = batch {
+            q = q.eq("batch", b);
+        }
+        let rows = self.store.read_async(move |r| r.query("removed_turn", &q)).await?;
+        rows.iter().map(rows::turn_of).collect()
+    }
+
+    /// Every turn that started at or after `from` (Settings → Usage), those a rewind took out too: they were paid for.
     pub async fn turns_since(&self, from: i64) -> Result<Vec<Turn>> {
         let q = Query::new().cond("started_at", Cond::Gte(from.into()));
-        let rows = self.store.read_async(move |r| r.query("turn", &q)).await?;
+        let rows = self
+            .store
+            .read_async(move |r| {
+                let mut rows = r.query("turn", &q)?;
+                rows.extend(r.query("removed_turn", &q)?);
+                Ok(rows)
+            })
+            .await?;
         rows.iter().map(rows::turn_of).collect()
     }
 

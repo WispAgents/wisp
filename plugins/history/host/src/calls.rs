@@ -19,15 +19,17 @@ pub(crate) async fn spec(ctx: &Ctx, call: &Call, id: &str) -> Result<TaskSpec> {
     ctx.run::<r::SpecOf>(call, r::IdArgs { id: id.into() }).await
 }
 
-/// How many turns a task has (`runtime.turns`, every one); 0 when refused (logged).
+/// How many turns a task has had (`runtime.turns`, every one, and those Edit from here took out: a turn sent after going
+/// back is a new one); 0 when refused (logged).
 pub(crate) async fn turn_count(ctx: &Ctx, call: &Call, id: &str) -> usize {
+    let gone = ctx.run::<r::RemovedTurns>(call, r::IdArgs { id: id.into() }).await.map_or(0, |t| t.len());
     let a = r::TurnsArgs { id: id.into(), before: None, limit: None, masked: None };
     ctx.run::<r::Turns>(call, a).await.map_or_else(
         |err| {
             tracing::warn!(task = id, error = %err.message, "history: runtime.turns");
             0
         },
-        |t| t.len(),
+        |t| t.len() + gone,
     )
 }
 

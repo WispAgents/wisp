@@ -14,7 +14,7 @@ use wisp_runtime_api::SessionId;
 use wisp_runtime_api::commands as rt;
 use wisp_runtime_api::events::TurnEnded;
 use wisp_runtime_api::model::{Ext, Session};
-use wisp_runtime_api::points::{RUN, RunPart};
+use wisp_runtime_api::points::{GoingBack, RUN, RunPart};
 
 use crate::service::{GitServiceImpl, Service};
 
@@ -30,6 +30,11 @@ pub struct Checkpoint {
 /// The checkpoint a turn keeps, from its ext.
 pub fn of_turn(ext: &Ext) -> Option<Checkpoint> {
     serde_json::from_value(ext.get(EXT)?.get("checkpoint")?.clone()).ok()
+}
+
+/// The checkpoint in git's slot of a turn.
+fn at_of(kept: &Value) -> Option<Checkpoint> {
+    serde_json::from_value(kept.get("checkpoint")?.clone()).ok()
 }
 
 struct Keep {
@@ -73,6 +78,39 @@ impl RunPart for Keep {
                 }
             };
             Some((EXT.to_owned(), json!({ "checkpoint": Checkpoint { to, head } })))
+        })
+    }
+    fn going_back(&self, session: &Session, kept: &Value) -> BoxFuture<'static, Option<Result<GoingBack, String>>> {
+        let (ctx, svc, cwd, cp) = (self.ctx.clone(), self.svc.clone(), session.cwd.clone(), at_of(kept));
+        Box::pin(async move {
+            let cp = cp?;
+            let call = ctx.root_call();
+            let l = match svc.repo(&call, ctx.scope(), &cwd).await {
+                Ok(repo) => repo.restore_loses(&call, &cp.to, &cp.head).await,
+                Err(e) => Err(e),
+            };
+            Some(match l {
+                Ok(l) if l.moved => Err("Its branch was rebased or switched since.".to_owned()),
+                Ok(l) if l.pushed > 0 => Err("Commits made since are pushed already.".to_owned()),
+                Ok(l) => Ok(GoingBack { files: l.files, commits: l.commits }),
+                Err(e) => {
+                    tracing::warn!(error = %e.message, cwd = %cwd, "git: what going back loses");
+                    Err("Git no longer has the files as they were.".to_owned())
+                }
+            })
+        })
+    }
+    fn go_back(&self, session: &Session, kept: &Value) -> BoxFuture<'static, Result<(), String>> {
+        let (ctx, svc, cwd, cp) = (self.ctx.clone(), self.svc.clone(), session.cwd.clone(), at_of(kept));
+        Box::pin(async move {
+            let cp = cp.ok_or("no checkpoint")?;
+            let call = ctx.root_call();
+            let repo = svc.repo(&call, ctx.scope(), &cwd).await.map_err(|e| e.message)?;
+            repo.restore(&call, &cp.to, &cp.head).await.map_err(|e| e.message)?;
+            if let Err(err) = repo.touch(&call, "restore") {
+                tracing::warn!(error = %err.message, cwd = %cwd, "git: touch after going back");
+            }
+            Ok(())
         })
     }
 }

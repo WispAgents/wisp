@@ -1078,3 +1078,95 @@ pub struct FoundRepo {
     #[ts(type = "number")]
     pub mtime: i64,
 }
+
+/// `runtime.rewindPreview`: what going back to before `turn_id` would do (ADR-0256).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "runtime/")]
+pub struct RewindPreviewArgs {
+    /// the task
+    pub id: SessionId,
+    /// the message of yours to go back to before
+    pub turn_id: TurnId,
+}
+
+/// How the agent goes on from the turns that stay.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, export_to = "runtime/")]
+pub enum RewindHow {
+    /// its own conversation, cut where the last turn that stays ended
+    Native,
+    /// a new conversation that is told what the turns that stay asked and answered
+    Told,
+    /// nothing stays: a new conversation
+    #[default]
+    Fresh,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "runtime/")]
+pub struct RewindPreview {
+    /// how many messages leave the conversation, the one asked about included
+    pub messages: u32,
+    /// the harness's name ("Claude Code")
+    pub agent: String,
+    pub how: RewindHow,
+    /// the task is at work: going back stops it
+    pub running: bool,
+    /// the subagents at work for a message that leaves: they stop
+    pub helpers: Vec<String>,
+    /// follow-ups that wait: they stay, held, and go after the edited message
+    pub queued: u32,
+    /// what putting the files back loses; None when they can't be put back
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub files: Option<crate::points::GoingBack>,
+    /// why the files can't be put back
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub no_files: Option<String>,
+}
+
+/// `runtime.rewind`: the conversation back to just before one of your messages, in the same task (ADR-0256).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "runtime/")]
+pub struct RewindArgs {
+    /// the task
+    pub id: SessionId,
+    /// the message of yours to go back to before: it and every later one leave the conversation
+    pub turn_id: TurnId,
+    /// put the task's worktree back too: every change made in it since goes, yours included
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    pub files: bool,
+    /// stop the task first when it is at work (refused without)
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    pub stop: bool,
+}
+
+/// The message taken out, to write again.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "runtime/")]
+pub struct Rewound {
+    pub text: String,
+    pub attachments: Vec<crate::model::Attachment>,
+    /// how many messages left the conversation
+    pub messages: u32,
+    pub how: RewindHow,
+    /// the files went back too
+    pub files: bool,
+}
+
+/// `runtime.rewindUndo`'s answer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "runtime/")]
+pub struct RewindUndone {
+    /// how many messages are back
+    pub messages: u32,
+    /// the files that had gone back stayed as they are: they changed since
+    pub kept: bool,
+}

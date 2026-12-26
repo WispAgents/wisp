@@ -163,7 +163,9 @@ impl LineParser for CodexParser {
                 let id = js::str(&msg["thread_id"]);
                 if !id.is_empty() {
                     self.thread.clone_from(&id);
-                    out.push(HarnessEvent::session(id).into());
+                    // the turn it is at, once there is one: a copy of the thread can end there
+                    let at = Some(js::str(&msg["turn_id"])).filter(|t| !t.is_empty());
+                    out.push(HarnessEvent::Session { id, at }.into());
                 }
             }
             t @ ("item.started" | "item.updated" | "item.completed") => {

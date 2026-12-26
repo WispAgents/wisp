@@ -109,7 +109,7 @@ fn drop_kept(v: &mut Value) {
 
 impl RowView for View {
     fn kinds(&self) -> &'static [&'static str] {
-        &["turn", "event", "session", "watch", "watch_page"]
+        &["turn", "removed_turn", "event", "session", "watch", "watch_page"]
     }
     fn row(&self, kind: &str, v: &mut Value) {
         if !on(&self.0) {
@@ -124,7 +124,7 @@ impl RowView for View {
         } else if kind == "session" {
             let known = session_known(&self.1, &self.2, v);
             env_session::mask_row(v, known.as_deref());
-        } else if kind == "turn" {
+        } else if kind == "turn" || kind == "removed_turn" {
             // a row written with its ranges needs no read: what its task read in memory, if it is, masks the rest; one
             // whose ranges don't hold its other plugins' slots or prompt yet (before ADR-0054) reads them back
             let kept = v.pointer("/body/envHide").is_some_and(|h| {
@@ -293,6 +293,19 @@ pub(crate) fn register(s: &mut Setup, slot: &Slot) {
             } else {
                 Ok(t)
             }
+        }
+    });
+    let sl = slot.clone();
+    s.command::<c::RemovedTurns, _, _>(move |ctx, _call, a| {
+        let slot = sl.clone();
+        async move {
+            let r = rt(&slot)?;
+            let t = r.repo.removed_turns(a.id.as_str(), None).await.map_err(WireError::from)?;
+            if !on(&ctx) {
+                return Ok(t);
+            }
+            let known = r.env_known(a.id.as_str()).await.ok().map(|v| v.0);
+            mask_turns(t, known.as_deref())
         }
     });
     let sl = slot.clone();

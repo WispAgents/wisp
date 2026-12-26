@@ -40,6 +40,7 @@ import { keptBehind, type EventRow, type TurnBody, type TurnRow } from './task-r
 import { useTaskActions } from './task-actions.ts';
 import { useTaskPlace } from './task-place.ts';
 import { useTaskFind } from './task-find-view.ts';
+import { REWIND_SETTING } from './rewind.ts';
 import { useTaskAsks } from './task-asks.tsx';
 
 import { useTaskReply } from './task-reply.ts';
@@ -350,6 +351,10 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
   // Rerun… (v1 rerunDialog): the task's prompt, mode, harness and computer, editable, then a new task (F-task-43/44)
   // Fork… (v1 forkTask): its dialog first, from a turn's Fork too (that turn); nothing is made until its Fork
   const openFork = (turn?: string): void => shell.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'shell.fork' as never, params: { id: key, ...(turn && { turn }) } } });
+  const openRewind = (turn: string): void => shell.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'shell.rewind' as never, params: { id: key, turn } } });
+  const rewindSetting = useSignal(shell.client.entities.row<{ value?: unknown }>('setting', entityKey(peer, REWIND_SETTING)));
+  /** Edit from here: on, and a task of yours (a subagent's conversation is its lead's) */
+  const canRewind = (): boolean => rewindSetting()?.value === true && (!row()?.parent_id || !!row()?.summary['sideOf']);
   const openRerun = (agent?: string): void => shell.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'shell.rerun' as never, params: { id: key, ...(agent && { agent }) } } });
   // Ship it is wisp.ship's dialog (an overlay view, `ship.dialog`); without that plugin, navigation drops it
   const ship = (): void => shell.navigate({ t: 'openOverlay', overlay: { kind: 'dialog', id: 'ship.dialog' as never, params: { key } } });
@@ -449,7 +454,7 @@ export function useTaskPage(props: { readonly id: string; readonly onBack?: () =
     peer, run, now, tick, delegating, hint, chat, clock, phone, detailsOpen, setDetailsOpen, phoneBar, notesOpen,
     setNotesOpen, whyFor, setWhyFor, rate, leave, showStream, stepsShown, fold, showEarlier, wholeNow, onBodyScroll, opener, openTurn,
     openLedgerTurn, openOf, findEnvs, finding, copyTurn, findTurns, closeFind, goFind, chatStepsOf,
-    ledger, nav, harnessView, clients, shellHome, attachmentUrl, projects, placeChips, side, sideNewest, openFork,
+    ledger, nav, harnessView, clients, shellHome, attachmentUrl, projects, placeChips, side, sideNewest, openFork, openRewind, canRewind,
     steps, stepTo, harnessName, setPaneWide, lastTurn, toggleTranscript, hasPr, diff, toShip, askStop, setStopAsk, stopping,
     setRestoreAsk, restoring, asks, more, onMore, headBar, unsent, checkIns,
   };

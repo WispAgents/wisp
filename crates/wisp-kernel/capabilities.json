@@ -54,6 +54,8 @@
         { "permission": "runtime:trial.keep", "why": "keep a run of Try it two ways: the user does" },
         { "permission": "runtime:exec", "why": "run a command on the user’s computer: an actions block’s command runs when the user clicks it" },
         { "permission": "runtime:delete", "why": "delete a task (its work and worktree go with it): the user does" },
+        { "permission": "runtime:rewind", "why": "take a conversation back to before a message, the files too: the user does" },
+        { "permission": "runtime:rewindUndo", "why": "bring back what the user took out of a conversation: the user does" },
         { "permission": "runtime:unpack", "why": "write a task from another wisp: wisp does, when a sandbox goes or a kept task reopens" },
         { "permission": "sandbox:restore", "why": "write a task from another wisp: wisp does, when a kept task reopens in a new sandbox" },
         { "permission": "sandbox:keep", "why": "pack a sandbox's task for the computer keeping it: wisp does, before the sandbox goes" },

@@ -20,6 +20,7 @@ mod propose;
 mod quick;
 mod report_back;
 mod retitle;
+mod rewind;
 mod sandbox;
 mod setup;
 mod sign_in;
@@ -43,6 +44,7 @@ pub(crate) use propose::take_applied;
 pub(crate) use quick::QuickRuns;
 pub(crate) use report_back::{lead_of, still_working};
 pub(crate) use retitle::NAME_TASKS;
+pub(crate) use rewind::{as_resumed, cut_run, has_conversation, sent_after, tells_all};
 pub(crate) use sign_in::SignIn;
 
 /// How often a wait on an answer or on subagents looks again.

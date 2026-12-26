@@ -2,7 +2,7 @@
 // (ADR-0068) with the latest whole after it, the /btw side questions and what side discussions proposed. Before the
 // page's body is built, their skeleton.
 import '../i18n/lazy.ts';
-import { Show, createEffect, createMemo, lazy, type JSX } from 'solid-js';
+import { Show, Suspense, createEffect, createMemo, lazy, type JSX } from 'solid-js';
 import { entityKey, ownerOf } from '@wisp/client';
 import { BtwList, Button, ForKeyed, Ledger, Skeleton, Stack } from '@wisp/ui';
 import { Slot, TaskLinks } from '../slot.tsx';
@@ -14,6 +14,8 @@ import type { SessionRow } from '../rows.ts';
 
 // a side discussion's proposed changes (audit user-side-edits-for-approval): their own chunk, loaded with the first one
 const Proposals = lazy(() => import('./Proposals.tsx'));
+// where Edit from here took messages out (ADR-0256): its own chunk
+const TakenOut = lazy(() => import('./TakenOut.tsx').then((m) => ({ default: m.TakenOut })));
 // Find in task (mod+f, R4-3): its own chunk, loaded when it first opens
 const TaskFind = lazy(() => import('./TaskFind.tsx'));
 
@@ -115,6 +117,13 @@ export function TaskTurns(props: { readonly p: TaskPage; readonly s: () => Sessi
         tools={turns().length > LEDGER_TOOLS}
       />
       </TaskLinks>
+      <Show when={Number(row()?.summary['rewound'] ?? 0)}>
+        {(n) => (
+          <Suspense>
+            <TakenOut id={key} n={n()} />
+          </Suspense>
+        )}
+      </Show>
       {/* the /btw side questions asked on it (v1 btw.js), after its turns: answered on the side, the run carries on */}
       <BtwList
         items={btwOf(row()).map((b) => ({

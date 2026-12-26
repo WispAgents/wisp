@@ -211,6 +211,7 @@ impl Runtime {
             .map(|s| s.id.0.clone())
             .collect();
         for id in working {
+            self.take_up_rewind(&id).await?;
             if let Ok(s) = self.repo.session(&id).await
                 && (!s.ext_of("wisp.runtime")[wisp_runtime_core::owed::WAITS_ON].is_null() || s.queue.iter().any(|q| q.reports))
             {
