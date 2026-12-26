@@ -45,7 +45,8 @@ Firecracker, up to 8 hours, reached at an HTTPS address of its own through AWS's
 - AWS's proxy sees requests in the clear, as Cloud Run's and Azure's do.
 - `flate2`'s CRC and `sha2`, both in the workspace already, are now used by the AWS core.
 - An image is as new as its last setup. A sandbox's wisp is then that version until the destination is set up again.
-- `spikes/sandbox-bench` measures it like every other destination.
+- `spikes/sandbox-bench` measures it like every other destination: 6.8 s from Send to a ready task (median of 3,
+  `results/aws-microvm.json`), where Fargate took 91.9 s (`results/aws-fargate.json`, one run).
 
 ## Not chosen
 
