@@ -100,6 +100,7 @@ impl Runtime {
         // that one doesn't resume this harness's conversation
         if head.resume_id.is_some() && s.agent == turn.agent {
             s.resume_id.clone_from(&head.resume_id);
+            crate::more::has_conversation(&mut s);
         }
         // v1 runner.js:1812: a question the turn left open goes with it (no stale ask in review); a setup card's agent
         // reads that it was taken back, and the turn says so (audit G GS5: never silently)
@@ -452,7 +453,7 @@ impl Runtime {
 
 /// What the turn's end keeps in runtime's slot on it, merged: what the turn already keeps there (its delegations, a
 /// checkpoint) stays (replaced, a lead forgot the delegates it owed).
-fn keep_in_slot<const N: usize>(turn: &mut Turn, fields: [(&str, serde_json::Value); N]) {
+pub(crate) fn keep_in_slot<const N: usize>(turn: &mut Turn, fields: [(&str, serde_json::Value); N]) {
     let own = turn.ext.entry("wisp.runtime".to_owned()).or_insert_with(|| json!({}));
     if !own.is_object() {
         *own = json!({});

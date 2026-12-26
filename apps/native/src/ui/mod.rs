@@ -52,6 +52,7 @@ pub mod preview;
 pub mod prompt;
 mod remarks;
 pub mod review;
+mod rewind;
 pub mod rich;
 mod rounds;
 pub mod runs;

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use wisp_kernel::services::Paths;
 use wisp_kernel::{Caller, Kernel, Manifest, Plugin, Result, Setup, WireError};
 use wisp_runtime_api::commands as r;
-use wisp_runtime_api::events::SessionDeleted;
+use wisp_runtime_api::events::{SessionDeleted, SessionRewound};
 use wisp_runtime_api::model::{Session, Turn, TurnStats};
 use wisp_runtime_api::points::{OFFLOAD_DIR_ENV, PROMPT, RUN, TurnNote};
 use wisp_store::{Location, Store, SystemClock};
@@ -67,7 +67,14 @@ async fn kernel(name: &str) -> Fixture {
     rt.task("t1", None);
     rt.task("c1", Some("t1"));
     let store = Store::open(Location::Memory, Arc::new(SystemClock)).unwrap();
-    let k = TestApp::new().service(store.clone()).service(Paths::new(&home)).with(ThreadsPlugin).with(rt.clone()).start().await;
+    let k = TestApp::new()
+        .service(Arc::new(SystemClock) as Arc<dyn wisp_kernel::Clock>)
+        .service(store.clone())
+        .service(Paths::new(&home))
+        .with(ThreadsPlugin)
+        .with(rt.clone())
+        .start()
+        .await;
     Fixture { k, rt, home, store }
 }
 
@@ -273,4 +280,39 @@ async fn a_turns_end_writes_nothing_for_a_healthy_thread_and_health_only_when_it
     let h = f.k.call(Caller::user(), "threads.health", json!({ "id": "t1" })).await.unwrap();
     assert_eq!(h["notesAge"], 0, "{h}");
     let _ = std::fs::remove_dir_all(&f.home);
+}
+
+/// ADR-0256: the Notes go back with the conversation: what the agent rewrote since the message reads as before, what you
+/// changed after stays, and taking the rewind back brings the agent's words again.
+#[tokio::test]
+async fn notes_go_back_with_the_conversation_and_forward_again() {
+    let f = kernel("rewind").await;
+    let now = || i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap();
+    set(&f.k, "t1", "goal", "Import CSV", "agent").await.unwrap();
+    set(&f.k, "t1", "state", "Reading rows", "agent").await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let since = now();
+    set(&f.k, "t1", "goal", "Import XML", "agent").await.unwrap();
+    set(&f.k, "t1", "decisions", "Use libxml", "agent").await.unwrap();
+    set(&f.k, "t1", "state", "Writing rows", "agent").await.unwrap();
+    set(&f.k, "t1", "state", "Stop at 100 rows", "you").await.unwrap();
+    let at = now() + 1;
+    let ctx = f.k.ctx("wisp.runtime").unwrap();
+    let reads = |want: [&'static str; 3], undone: bool| {
+        ctx.emit(&ctx.root_call(), &SessionRewound { session_id: "t1".into(), since, at, undone });
+        let k = f.k.clone();
+        async move {
+            let started = std::time::Instant::now();
+            loop {
+                let n = k.call(Caller::user(), "threads.notes", json!({ "id": "t1" })).await.unwrap();
+                if ["goal", "decisions", "state"].map(|s| text(&n, s).to_owned()) == want {
+                    return;
+                }
+                assert!(started.elapsed().as_secs() < 5, "undone {undone}: {n}");
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }
+    };
+    reads(["Import CSV", "", "Stop at 100 rows"], false).await;
+    reads(["Import XML", "Use libxml", "Stop at 100 rows"], true).await;
 }

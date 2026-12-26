@@ -347,6 +347,7 @@ const PLUGINS: PeerInfo['plugins'] = [
       'runtime.delete',
       'runtime.rerun',
       'runtime.fork',
+      'runtime.rewind',
       'runtime.setMode',
       'runtime.setAgent',
       'runtime.forLater',

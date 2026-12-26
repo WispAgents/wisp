@@ -77,6 +77,9 @@ export interface TurnCtx {
   readonly stopping: () => boolean;
   readonly askStop: () => void;
   readonly openFork: (turn?: string) => void;
+  /** Edit from here (ADR-0256), and whether this task offers it */
+  readonly openRewind: (turn: string) => void;
+  readonly canRewind: () => boolean;
   readonly copyTurn: (turn: TurnRow, b: TurnBody, prompt: string, steps: readonly TranscriptStepRow[], env: EnvReveal, here: (s: string) => string) => void;
   readonly side: (kind: 'changes' | 'shell') => void;
   /** an answer's chip, reply or option: sent as a follow-up */
@@ -98,7 +101,7 @@ export interface TurnCtx {
 export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
   const { shell, t, key, peer, s, row, turns, stepsOf, chatStepsOf, findEnvs, openOf, opener, chat, clients, clock, now, tick } = c;
   const { unsent, showStream, stepsShown, toggleTranscript, delegating, harnessName, harnessView, replyRun, attachmentUrl, rates, rate, whyFor, setWhyFor } = c;
-  const { notesOpen, setNotesOpen, restoring, setRestoreAsk, stopping, askStop, openFork, copyTurn, side, reply, draft, checkIns } = c;
+  const { notesOpen, setNotesOpen, restoring, setRestoreAsk, stopping, askStop, openFork, openRewind, canRewind, copyTurn, side, reply, draft, checkIns } = c;
   const turn = through(tr);
   const b = through(() => tr().body);
   // the harness this turn ran on, not the reply box's pick (audit B #6)
@@ -455,6 +458,7 @@ export function renderTaskTurn(c: TurnCtx, tr: () => TurnRow): JSX.Element {
               onClick: () => setRestoreAsk(turn.id),
             },
           },
+          ...(canRewind() && !b.by ? [{ id: 'rewind', icon: 'pen' as const, label: t('shell.rewind.menu'), part: 'turn.rewind', act: { onClick: () => openRewind(turn.id) } }] : []),
           { id: 'fork', icon: 'fork', label: t('shell.task.fork'), part: 'turn.fork', act: { onClick: () => openFork(turn.id) } },
           // on the trail on a computer, in the answer's menu on a phone (R4-6)
           { id: 'copy-md', icon: 'transcript', label: t('shell.task.copyMarkdown'), part: 'turn.copy-md', act: { onClick: () => copyTurn(turn, b, sent.rest, chatStepsOf(turn, b, turnEvents()), env, here) } },

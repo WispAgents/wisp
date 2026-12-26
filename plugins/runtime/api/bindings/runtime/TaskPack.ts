@@ -14,4 +14,8 @@ events: unknown[],
  * the harness's conversation log (`harness.sessions@1` `raw` of the task's resume id), base64; none when the
  * harness keeps none it can give
  */
-conversation?: string, };
+conversation?: string, 
+/**
+ * the turns an "Edit from here" took out (ADR-0256): `{id, session_id, batch, idx, started_at, body}`. Additive (2026-12-26).
+ */
+removed?: unknown[], };

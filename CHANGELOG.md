@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Edit from here: go back to a message you sent, in the same task.** Pick it on one of your messages: the conversation goes
+  back to just before it, its words and files return to the prompt box, and you carry on. The agent forgets what came after:
+  Claude Code and Codex go on from a copy of their conversation cut there, the others start afresh and are told what stayed.
+  In a worktree of its own you can put the files back too: it says first which changes and commits would go. The messages
+  aren't lost: bring them back until you send the next one. Off by default: Settings → Tasks → *Edit from here* (ADR-0256).
 - **The phone app says when an update is out.** A line on Home, and in Settings, General, says *Update available* and opens Google
   Play or TestFlight. It shows only once the store can install the new build. Hide it on Home and it stays hidden until the
   build after that one.

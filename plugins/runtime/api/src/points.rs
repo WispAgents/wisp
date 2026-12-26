@@ -167,6 +167,16 @@ pub struct McpQuery {
     pub sub: bool,
 }
 
+/// What putting a task's folder back to where it was before a turn loses (ADR-0256).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, export_to = "runtime/")]
+pub struct GoingBack {
+    /// the files that differ now, whoever changed them
+    pub files: Vec<String>,
+    /// how many commits made since leave the branch
+    pub commits: u32,
+}
+
 /// `runtime.run@1`: what a run gets besides its prompt: folders, env, MCP servers.
 pub trait RunPart: Send + Sync + 'static {
     fn id(&self) -> &str;
@@ -183,6 +193,15 @@ pub trait RunPart: Send + Sync + 'static {
     /// git's checkpoint (what the folder was, for the turn's rollback). Awaited, at most [`BEFORE_TURN_MS`]. Additive.
     fn before_turn(&self, _session: &Session) -> BoxFuture<'static, Option<(String, Value)>> {
         Box::pin(async { None })
+    }
+    /// What [`RunPart::go_back`] to `kept` would lose, or why it can't; None: this part keeps no folder. `kept` is what
+    /// its `before_turn` left on a turn. Additive (2026-12-26, ADR-0256).
+    fn going_back(&self, _session: &Session, _kept: &Value) -> BoxFuture<'static, Option<std::result::Result<GoingBack, String>>> {
+        Box::pin(async { None })
+    }
+    /// The task's folder back as it was when `kept` was made. Additive (2026-12-26, ADR-0256).
+    fn go_back(&self, _session: &Session, _kept: &Value) -> BoxFuture<'static, std::result::Result<(), String>> {
+        Box::pin(async { Ok(()) })
     }
     /// Before anything else about a turn (`before:run` included), for every turn (a follow-up, a rerun, a
     /// held one released, a crew wake): the task's folder made ready to run in (worktrees brings back one

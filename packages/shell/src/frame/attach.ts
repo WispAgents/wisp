@@ -46,6 +46,8 @@ export interface Attachments {
   /** picked, pasted or dropped: each starts up at once (v1), so sending waits for little or nothing */
   add(files: readonly File[]): void;
   remove(f: File): void;
+  /** files its computer has already (a message taken back to the box): chips again, sent as they are */
+  have(list: readonly Attachment[]): void;
   /** on send: what went up (waiting for any still going); the chips go. A failed one is dropped with a toast. */
   take(): Promise<Attachment[]>;
   /** a paste into the box: its files are taken (the text stays the box's) */
@@ -83,6 +85,14 @@ export function useAttachments(shell: ShellContext, peer: () => PeerId): Attachm
     remove: (f) => {
       going.delete(f);
       setFiles(files().filter((x) => x !== f));
+    },
+    have: (list) => {
+      const again = list.map((a) => {
+        const f = new File([], a.name, { type: a.mime });
+        going.set(f, { peer: peer(), up: Promise.resolve(a) });
+        return f;
+      });
+      setFiles([...files(), ...again]);
     },
     take: async () => {
       const now = files();

@@ -42,6 +42,7 @@ pub fn view(app: &App, ask: &Ask, l: &Look) -> El {
                 l.t.mut_,
             ))
             .child(answers("Undo them", true, l)),
+        Ask::Rewind(w) => super::rewind::ask(card("Edit from here?", 460.0, l), w, l),
         Ask::Remove(id) => {
             let name = app.member(id).map_or_else(String::new, |m| s(m, "name").to_owned());
             card(&format!("Remove {name} from the crew?"), 420.0, l)
@@ -86,7 +87,7 @@ fn card(title: &str, w: f32, l: &Look) -> El {
         .child(text(title.to_owned()).font(theme::head()).color(l.t.ink).wrap().w_full())
 }
 
-fn answers(yes: &str, gone: bool, l: &Look) -> El {
+pub(super) fn answers(yes: &str, gone: bool, l: &Look) -> El {
     let go = if gone {
         super::pressable("ask-yes", yes, true, l).fill(l.t.bad).child(text(yes.to_owned()).font(theme::row_b()).color(l.t.bg))
     } else {

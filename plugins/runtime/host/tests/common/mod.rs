@@ -582,6 +582,14 @@ pub async fn rig_on(host: Recorder, harnesses: Vec<Arc<dyn Harness>>) -> Rig {
     Rig { rt, host, store, sim }
 }
 
+/// `r`'s store under a new runtime, as after a restart.
+pub async fn again(r: &Rig, host: Recorder, harnesses: Vec<Arc<dyn Harness>>) -> Arc<Runtime> {
+    let host = Arc::new(Recorder { harnesses, ..host });
+    let rt = Runtime::new(Repo::new(r.store.clone()), host, Arc::new(r.sim.clone()), Arc::new(SystemClock));
+    rt.start().await.unwrap();
+    rt
+}
+
 /// A rig whose store runs on a clock the test moves (the coalescer's window waits on it); the runtime's own is real.
 pub async fn rig_clocked(clock: Arc<wisp_store::ManualClock>) -> Rig {
     let store = Store::open(Location::Memory, clock).unwrap();

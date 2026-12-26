@@ -1732,6 +1732,10 @@
           "minimum": 0.0,
           "type": "integer"
         },
+        "runtime.rewind": {
+          "description": "Edit from here: on a message you sent, take the conversation back to just before it and write it again in the same task, the files too if you choose",
+          "type": "boolean"
+        },
         "runtime.setupAnswerSets": {
           "description": "The API keys' capability sets (custom:<name>) you let answer an agent's setup cards (ADR-0113): none unless you list them"
         },
