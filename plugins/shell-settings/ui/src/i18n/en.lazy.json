@@ -36,6 +36,8 @@
   "shell-settings.name-tasks.hint": "A short run on the task's own agent writes its title from your first message, as Regenerate title does. It uses a few tokens of that agent's account. Off, the first answer names the task",
   "shell-settings.context-peek": "Show what went into a task's first request",
   "shell-settings.context-peek.hint": "A small button under a task's first message opens what the agent was sent before it answered: input tokens, instruction files like AGENTS.md, skills, MCP servers, agents and tools. Claude Code also gets an exact breakdown from its own /context, which costs nothing",
+  "shell-settings.rewind": "Edit from here",
+  "shell-settings.rewind.hint": "On a message you sent, take the conversation back to just before it and write it again in the same task. You choose whether the files go back too.",
   "shell-settings.task-messages": "Messages between tasks",
   "shell-settings.task-messages.hint": "An agent may leave a message for another of your tasks. It waits in that task's queue, marked as from the task that sent it, and that task's agent can answer the same way",
   "shell-settings.apps": "Interactive answers",

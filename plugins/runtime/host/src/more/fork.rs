@@ -18,7 +18,11 @@ const WEEK: i64 = 7 * 24 * 60 * 60 * 1000;
 /// extras, a /btw, Allow-always grants, a held queue's marks, side proposals and the applied ones its agent has yet to hear of), or the task's place among others (a side discussion's
 /// main task, a compare's group, a crew job, a pin). Everything else is the task's setup and carries over: its spec and
 /// the connectors it names, a formula's connector overlay, its subagents, variant, brief, `heldTo`, `startedBy`, cap.
-const NOT_FORKED: [&str; 30] = [
+const NOT_FORKED: [&str; 34] = [
+    "rewinding",
+    "rewound",
+    "resumeFrom",
+    "tellAll",
     "next",
     "btw",
     "ask",
@@ -135,7 +139,7 @@ impl Runtime {
         // a fresh task brought in (Settings → Worktrees) names no harness: it's the one its next follow-up runs on, New
         // task's last pick, else the first, as `runtime.create` picks (audit I IS13: its head read "· Default model" and
         // its box "Follow up with …")
-        let agent = if a.agent.trim().is_empty() && a.fresh { self.default_agent() } else { a.agent };
+        let agent = if a.agent.trim().is_empty() && a.fresh { self.default_agent().await } else { a.agent };
         let (created_at, updated_at) = a.times.unwrap_or((now, now));
         let listed = a.times.is_some() && now - updated_at < WEEK;
         let mut s = Session {
@@ -210,13 +214,14 @@ impl Runtime {
         let src = self.repo.session(a.id.as_str()).await?;
         let upto = self.turn_of(a.id.as_str(), a.turn_id.as_ref()).await?;
         let all = self.repo.turns(a.id.as_str(), None, None).await?;
-        let earlier = all.iter().any(|t| t.idx > upto.idx);
+        // a rewind took turns out of the conversation its last turn is in (ADR-0256): the copy ends before them too
+        let earlier = all.iter().any(|t| t.idx > upto.idx) || super::rewind::is_cut(&src);
         // the copy goes on from the turn asked, never with what came after it: a harness that shares one conversation
         // across turns ends its copy where that turn did; one that can't is refused, never forked with later context
         let mut next = json!({ "fork": true });
         let mut forked_at = json!({ "id": src.id, "turnId": upto.id, "title": src.title, "turn": upto.idx + 1 });
         let h = self.harness(&src.agent).ok();
-        let copies_talk = h.as_ref().is_some_and(|h| h.info().fork);
+        let copies_talk = h.as_ref().is_some_and(|h| h.info().fork) && !super::tells_all(&src);
         let going = (upto.status.is_live() && upto.by.as_deref() != Some("compact")).then(|| upto.clone());
         if let Some(t) = &going {
             next["goOn"] = self.goes_on(&src, t).await?;

@@ -631,6 +631,7 @@ async fn one_stray_word_is_a_slip_more_is_a_prompt_for_every_command_word() {
         (&["mcp", "foo"], "wisp mcp has no foo"),
         (&["init", "foo"], "auto, ask or manual"),
         (&["fork"], "wisp runtime fork --id <id>"),
+        (&["rewind"], "wisp runtime rewind --id <id> --turn-id <turn>"),
         (&["help", "me"], "wisp help lists every command and plugin"),
         // audit B #15: help never starts a task, however many words follow; the task is `wisp -- help …`
         (&["help", "me", "write", "a", "test", "for", "add()"], "wisp -- help me write a test for add()"),

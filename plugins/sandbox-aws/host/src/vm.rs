@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde_json::{Value, json};
 use wisp_kernel::{BoxFuture, Result, WireError};
 use wisp_sandbox_api::provider::{
-    Access, BootstrapOut, CreateSpec, CreatedSandbox, DestConfig, DetectedConfig, FieldSpec, ProviderCaps, ProviderMeta, ProviderStatus,
-    RemoteSandbox, RemoteState, SandboxProvider, SetupIo,
+    Access, BootstrapOut, CreateSpec, CreatedSandbox, DestConfig, DetectedConfig, FieldSpec, LastWords, ProviderCaps, ProviderMeta,
+    ProviderStatus, RemoteSandbox, RemoteState, SandboxProvider, SetupIo,
 };
 use wisp_sandbox_aws_core::microvm::{self, Build, Image};
 use wisp_sandbox_aws_core::{IMAGE, caller_identity, iam, logs, parse_account};
@@ -294,6 +294,16 @@ impl SandboxProvider for MicroVms {
                 Err(f) if f.code() == "ResourceNotFoundException" => Ok(RemoteState::Gone),
                 Err(f) => Err(f.into()),
             }
+        })
+    }
+
+    fn last_words<'a>(&'a self, dest: &'a DestConfig, id: &'a str) -> BoxFuture<'a, LastWords> {
+        Box::pin(async move {
+            let Ok(aws) = self.aws(dest).await else { return LastWords::default() };
+            let v = aws.json(microvm::get(&aws.region, id)).await.unwrap_or_default();
+            // "Success." is what a MicroVM ended by an API call says
+            let why = v.get("stateReason").and_then(Value::as_str).filter(|w| !w.starts_with("Success")).unwrap_or_default();
+            LastWords { why: why.to_owned(), log: String::new() }
         })
     }
 

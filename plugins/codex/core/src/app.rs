@@ -25,6 +25,8 @@ pub struct AppStart {
     pub images: Vec<String>,
     pub resume: Option<String>,
     pub fork: bool,
+    /// with `fork`: the copy ends with this turn (`lastTurnId`)
+    pub until: Option<String>,
 }
 
 /// `codex app-server` with `exec`'s config (`exec_args`: what [`crate::args`] built), and the rest of what `exec` would
@@ -178,6 +180,9 @@ impl AppClient {
         let method = match &s.resume {
             Some(id) => {
                 p["threadId"] = json!(id);
+                if let Some(t) = s.until.as_ref().filter(|_| s.fork) {
+                    p["lastTurnId"] = json!(t);
+                }
                 if s.fork { "thread/fork" } else { "thread/resume" }
             }
             None => "thread/start",
@@ -236,7 +241,12 @@ impl AppClient {
                 self.thread = Some(t);
                 self.start_turn(step);
             }
-            (Req::Turn, None) => self.turn = m["result"]["turn"]["id"].as_str().map(str::to_owned),
+            (Req::Turn, None) => {
+                self.turn = m["result"]["turn"]["id"].as_str().map(str::to_owned);
+                if let (Some(thread), Some(turn)) = (&self.thread, &self.turn) {
+                    step.lines.push(line(&json!({ "type": "thread.started", "thread_id": thread, "turn_id": turn })));
+                }
+            }
             (Req::Thread, Some(e)) => self.fail(step, &format!("Codex didn't open the thread: {e}")),
             (Req::Turn, Some(e)) => self.fail(step, &e),
             // turned down (its turn just ended): never echoed, so the runtime runs it as its own turn
@@ -372,6 +382,7 @@ mod tests {
                 images: v(&["/a.png"]),
                 resume: Some("t-1".into()),
                 fork: false,
+                until: None,
             }
         );
     }

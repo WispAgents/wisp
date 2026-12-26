@@ -337,6 +337,7 @@ fn tail(app: &App, id: &str, l: &Look) -> El {
             None => super::words("opening", "Opening", theme::body(), l.t.mut_),
         });
     }
+    c = c.children(super::rewind::gone(app, id, l));
     // a task beside this one has its own last turn, and says so over its own box
     if matches!(&app.page, Page::Task(p) if p == id) && !steps_say(app) {
         c = c.children(app.task(id).and_then(|t| work::now(t, doing(app), l)));

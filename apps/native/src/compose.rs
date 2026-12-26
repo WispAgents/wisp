@@ -178,10 +178,15 @@ impl App {
     /// Files the wisp has already, beside what you write.
     pub fn have(&mut self, files: &[Value]) {
         let key = self.draft_key().to_owned();
+        self.have_in(&key, files);
+    }
+
+    /// The same, in the box that `key` names.
+    pub(crate) fn have_in(&mut self, key: &str, files: &[Value]) {
         for f in files {
             self.files_made += 1;
             let one = File { n: self.files_made, name: s(f, "name").to_owned(), sent: Some(f.clone()) };
-            self.files.entry(key.clone()).or_default().push(one);
+            self.files.entry(key.to_owned()).or_default().push(one);
         }
     }
 

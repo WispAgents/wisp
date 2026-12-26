@@ -205,3 +205,9 @@ Push, CI green on every OS, merge PR #756, release through release.yml, install 
 | 10 | "QA and very thorough UI check with separate agents" | done: 4 agents (desktop, phone, agents + text frontends, perf), 17 bugs triaged in `/tmp/wisp-feed-qa/TRIAGE.md` |
 | 11 | "Fix all 17 bugs in this PR. A: keep prose written before the tools visible when it's long; B: Detailed draws every call as its own row; C: mask only the .env part of a combined output; D: attach follows Quiet/Detailed; E: keep v1's row heights. Then re-run the QA agents on the fixes." | fixed, uncommitted (ADR-0221 §3 as-built note, CHANGELOG); QA round 2 running |
 | 12 | "Fix the one not in the PR also" (the held card's *Trust and start*) | not reproduced in 4 real scenarios (project trust, harness changed, both stacked, built page); a fix would go in its own PR |
+
+## Edit from here, 2026-12-26
+
+| # | Point | Status |
+|---|---|---|
+| 1 | "Let a wisp user rewind a chat in place": on a message of yours, the conversation back to just before it, its text and attachments in the box, the same task, the files too if you choose; never one the agent doesn't know about | in PR: ADR-0256, `runtime.rewind` (off by default). Native on Claude Code and Codex, told what stayed elsewhere; what left is kept and can come back until the next message |

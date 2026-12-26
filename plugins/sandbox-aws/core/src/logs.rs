@@ -34,7 +34,7 @@ pub fn parse_stream(v: &Value) -> Option<String> {
 }
 
 pub fn last_events(region: &str, group: &str, stream: &str) -> Call {
-    call(region, "GetLogEvents", &json!({ "logGroupName": group, "logStreamName": stream, "limit": 20 }))
+    call(region, "GetLogEvents", &json!({ "logGroupName": group, "logStreamName": stream, "limit": 1000 }))
 }
 
 /// `sb/wisp/<task id>`: awslogs' stream for the task's container.

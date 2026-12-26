@@ -558,6 +558,32 @@ async fn restore_puts_the_folder_and_the_branch_back_at_a_checkpoint() {
     assert!(r.restore(&stranger(), &snap, &head).await.is_err(), "git:restore is checked");
 }
 
+/// ADR-0256: what a restore would lose is said first: every file that differs, whoever changed it, the commits made since,
+/// those a remote has, and a branch that no longer holds the commit it was on.
+#[tokio::test]
+async fn what_a_restore_loses_is_said_before_it_does() {
+    let t = tmp("loses");
+    let dir = repo(&t);
+    let (_, s) = service();
+    let r = s.repo(&user(), &owner(), dir.to_str().unwrap()).await.unwrap();
+    let head = r.rev_parse(&user(), "HEAD").await.unwrap().unwrap();
+    let none = r.restore_loses(&user(), &head, &head).await.unwrap();
+    assert_eq!(none, wisp_git_api::Loses::default(), "nothing changed");
+    edit(&dir);
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-qm", "agent work"]);
+    write(&dir, "later.txt", "mine\n");
+    let l = r.restore_loses(&user(), &head, &head).await.unwrap();
+    assert!(l.files.contains(&"later.txt".to_owned()) && l.files.contains(&"new.txt".to_owned()), "{l:?}");
+    assert_eq!((l.commits, l.pushed, l.moved), (1, 0, false));
+    git(&dir, &["push", "-q", "origin", "HEAD:refs/heads/work"]);
+    git(&dir, &["fetch", "-q", "origin"]);
+    assert_eq!(r.restore_loses(&user(), &head, &head).await.unwrap().pushed, 1);
+    let ahead = r.rev_parse(&user(), "HEAD").await.unwrap().unwrap();
+    git(&dir, &["checkout", "-q", "-B", "other", &head]);
+    assert!(r.restore_loses(&user(), &ahead, &ahead).await.unwrap().moved, "another branch, without that commit");
+}
+
 /// v1 services/places.js: a task's folder on another computer is that computer's checkout of the same repo, found
 /// (a project's folder, else the usual repo folders) or cloned.
 #[tokio::test]

@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Edit from here: mocks</title>
+<style>
+.light{--bg:#fff;--side:#f7f7f6;--up:#f3f3f2;--hov:#ececea;--line:#e6e6e4;--ink:#1b1b1b;--mut:#666;--ask:#8f5400;--bad:#bd3a2c;--fin:#147a4e;--main:#1b1b1b;--on:#fff;--page:#dcdcda}
+.dark{--bg:#111;--side:#0c0c0c;--up:#1b1b1b;--hov:#1e1e1e;--line:#262626;--ink:#ededed;--mut:#a0a0a0;--ask:#f0b35a;--bad:#f08a80;--fin:#5fc99a;--main:#ededed;--on:#111;--page:#2b2b2b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.5 -apple-system,Inter,sans-serif;padding:24px;width:1440px}
+h1{font-size:17px;margin:0 0 14px;font-weight:620}
+.pair{display:flex;gap:24px;align-items:flex-start}
+.app{position:relative;width:1000px;height:640px;background:var(--bg);border-radius:12px;overflow:hidden;display:grid;grid-template-columns:220px 1fr}
+.phone{position:relative;width:368px;height:640px;background:var(--bg);border-radius:32px;overflow:hidden}
+.side{background:var(--side);padding:18px 14px;color:var(--mut)}
+.side b{display:block;color:var(--ink);font-weight:500;background:var(--hov);border-radius:8px;padding:6px 10px;margin:4px 0}
+.side span{display:block;padding:6px 10px}
+.main{position:relative;display:flex;flex-direction:column;padding:18px 28px;min-width:0;height:640px}
+.phone .main{padding:22px 16px 18px}
+.head{font-weight:600;margin-bottom:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.col{flex:1;width:100%;max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.me{align-self:flex-end;background:var(--up);border-radius:12px;padding:8px 12px;max-width:80%}
+.att{align-self:flex-end;display:flex;gap:6px;margin-bottom:-6px}
+.pic{width:52px;height:38px;border-radius:8px;border:1px solid var(--line);background:linear-gradient(135deg,var(--hov),var(--up))}
+.work{color:var(--mut)}
+.box{max-width:640px;width:100%;margin:12px auto 0;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg)}
+.box .foot{display:flex;color:var(--mut);margin-top:10px;font-size:13px;align-items:center;gap:12px}
+.box .foot i{flex:1}
+.send{background:var(--main);color:var(--on);border-radius:50%;width:26px;height:26px;display:grid;place-items:center}
+.off{color:var(--mut)}
+.veil{position:absolute;inset:0;background:rgba(0,0,0,.3);display:grid;place-items:center;z-index:3}
+.phone .veil{grid-template-columns:minmax(0,1fr);place-items:end center;padding:12px}.phone .btns{flex-wrap:nowrap}
+.card{width:460px;max-width:100%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:22px;box-shadow:0 16px 60px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:12px}
+.card h2{font-size:17px;margin:0;font-weight:620}
+.card p{margin:0;color:var(--mut)}
+.pick{display:flex;gap:12px;padding:9px 0;align-items:flex-start}
+.pick+.pick{border-top:1px solid var(--line)}
+.dot{flex:none;width:16px;height:16px;border-radius:50%;border:1.5px solid var(--mut);margin-top:3px}
+.dot.on{border:5px solid var(--main)}
+.pick b,.lost b{font-weight:550}
+.pick small,.lost{font-size:13px;color:var(--mut);display:block}
+.lost code{font:12px ui-monospace,Menlo,monospace;color:var(--ink);display:block;line-height:1.7}
+.btns{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+.btn{border-radius:8px;padding:6px 13px;background:var(--up);font-weight:500;white-space:nowrap}
+.btn.go{background:var(--main);color:var(--on)}
+.btn.red{background:var(--bad);color:var(--bg)}
+.menu{position:absolute;right:52px;top:236px;width:210px;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.25);padding:5px;z-index:3}
+.phone .menu{right:16px;top:262px}
+.menu div{padding:5px 10px;border-radius:6px}.menu div.on{background:var(--hov)}.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.gone{color:var(--mut);display:flex;gap:10px;align-items:center;white-space:nowrap;font-size:13px}
+.gone u{text-decoration:none;color:var(--ink);font-weight:500}
+.gone:before,.gone:after{content:"";height:1px;background:var(--line);flex:1}
+.bar{max-width:640px;width:100%;margin:0 auto;color:var(--mut);display:flex;gap:14px;font-size:13px;padding:0 4px;white-space:nowrap}
+.bar i{flex:1;font-style:normal;overflow:hidden;text-overflow:ellipsis}.bar u{text-decoration:none;color:var(--ink);font-weight:500}
+</style>
+<body><script>
+const q=new URLSearchParams(location.search),which=q.get('v')||'B';document.body.className=q.get('t')||'light'
+const said='Keep people signed in for 30 days, like in this picture'
+const first=`<div class=me>Fix the login redirect</div><div class=work>Worked for 1m 12s</div><div>The redirect now goes back to the page you came from. 14 tests pass.</div>`
+const rest=`<div class=att><div class=pic></div></div><div class=me>${said}</div><div class=work>Worked for 3m 40s</div><div>Sessions last 30 days now, and the cookie is renewed on each visit.</div><div class=me>Add a test for it</div><div class=work>Worked for 58s</div><div>Added <b>session.test.ts</b>, 3 cases.</div>`
+const box=(t,a)=>`<div class=box>${a?'<div class=att style="justify-content:flex-start;margin:0 0 8px"><div class=pic></div></div>':''}<div class="${t?'':'off'}">${t||'Reply…'}</div><div class=foot><span>+</span><span>Claude Code</span><i></i><span class=send>↑</span></div></div>`
+const lost=`<div class=lost><b style="color:var(--bad)">Lost: 4 files’ changes since then, yours included</b><code>src/session.ts<br>src/cookie.ts<br>test/session.test.ts<br>README.md</code></div>`
+const btn=(t,c='')=>`<div class="btn ${c}">${t}</div>`
+const card={
+A:`<div class=card><h2>Edit from here?</h2><p>This message and the one after it leave the conversation, and this one goes back to the box. Claude Code forgets both.</p>${lost.replace('Lost: 4 files’ changes since then, yours included','Putting the files back loses 4 files’ changes, yours included')}<div class=btns>${btn('Cancel')}${btn('Files too','red')}${btn('Keep files','go')}</div></div>`,
+B:`<div class=card><h2>Edit from here?</h2><p>This message and the one after it leave the conversation, and this one goes back to the box. Claude Code forgets both.</p><div><div class=pick><span class=dot></span><div><b>Keep the files as they are</b><small>Only the conversation goes back.</small></div></div><div class=pick><span class="dot on"></span><div><b>Put the files back too</b><small>The worktree goes back to how it was before this message.</small><div style="height:6px"></div>${lost}</div></div></div><div class=btns>${btn('Cancel')}${btn('Edit and put files back','red')}</div></div>`}
+const menu=`<div class=menu><div>Copy answer</div><div>Copy your message</div><hr><div class=on>Edit from here…</div><div>Write it again</div><div>Fork from here</div><hr><div>Undo its changes…</div></div>`
+const gone=`<div class=gone>2 messages taken out <u>Bring them back</u></div>`
+const shot=(state)=>{let over='',mid=first+rest,b=box()
+if(state=='menu')over=menu
+if(state=='A'||state=='B')over=`<div class=veil>${card[state]}</div>`
+if(state=='C'){mid=first;b=`<div class=bar><i>2 messages taken out · files kept</i><u>Put files back…</u><u>Undo</u></div>`+box(said,1)}
+if(state=='after'){mid=first+gone;b=box(said,1)}
+const m=`<div class=main><div class=head>Fix the login redirect</div><div class=col>${mid}</div>${b}</div>`
+return `<div class=pair><div class=app><div class=side><b>Fix the login redirect</b><span>Weekly report</span><span>Upgrade the runner</span></div>${m}${over}</div><div class=phone>${m}${over}</div></div>`}
+const T={menu:'All options: the message’s menu gets one line',A:'A. Ask with two answers',B:'B. Ask with a choice, files kept unless you pick otherwise',C:'C. No question: goes back at once keeping files, and a line over the box does the rest',after:'After A or B: the message is in the box, and what left can come back until you send'}
+document.body.innerHTML=`<h1>${T[which]}</h1>`+shot(which)
+</script>

@@ -56,6 +56,7 @@ pub mod more;
 pub mod native;
 pub mod near;
 pub mod net;
+pub mod newer;
 pub mod notice;
 pub mod nth;
 pub mod olds;
@@ -78,6 +79,7 @@ pub mod reach;
 mod remake;
 mod remarks;
 pub mod review;
+mod rewind;
 pub mod route;
 pub mod saved;
 pub mod scene;
@@ -462,6 +464,7 @@ pub fn app() -> rune::App<App> {
                 s.pocket.since = s.pocket.since.map(|_| crate::sys::Instant::now());
                 s.link.try_now();
                 s.link.wake_in(3);
+                s.look_newer();
             }
             if !seen {
                 s.keep_now();
