@@ -1,6 +1,6 @@
 # sandbox-bench
 
-How long a sandbox takes, from Send to the agent's first answer, on a real wisp and a real provider (ADR-0252).
+How long a sandbox takes, from Send to the agent's first answer, on a real wisp and a real provider (ADR-0253).
 
 ```sh
 node spikes/sandbox-bench/bench.mjs --url http://127.0.0.1:4810 --home ~/.wisp-dev --cwd ~/code/app   # the grid, 3 runs

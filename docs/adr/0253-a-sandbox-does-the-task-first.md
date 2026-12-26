@@ -1,4 +1,4 @@
-# ADR-0252: A sandbox does the task first, everything else after
+# ADR-0253: A sandbox does the task first, everything else after
 
 - Status: accepted
 - Date: 2026-12-26
