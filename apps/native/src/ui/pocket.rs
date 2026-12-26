@@ -148,7 +148,11 @@ fn waits(app: &App, now: &Value, l: &Look) -> Vec<El> {
         return tunnel(app, now, w, l);
     }
     let Stage::Gone(_) = &app.here.stage else {
-        return vec![super::hand(64.0).mb(16.0), words("line", format!("Connecting to {name}"), theme::title(), l.t.ink)];
+        let mut v = vec![super::hand(64.0).mb(16.0), words("line", format!("Connecting to {name}"), theme::title(), l.t.ink)];
+        if crate::pocket::in_cloud(now) {
+            v.push(words("sub", "If it was asleep, it takes up to a minute to wake.", theme::body(), l.t.mut_).mt(6.0));
+        }
+        return v;
     };
     let mut v = vec![
         super::hand(64.0).mb(16.0),
