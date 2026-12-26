@@ -19,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A new task starts on an agent you can use.** With nothing picked yet it took the first agent, Claude Code, signed in or not. It
+  now skips the ones that are signed out, so on a new cloud computer it's opencode, which needs no account. What you pick stays.
+- **The phone waits for your cloud computer to wake.** It gave up after 4 seconds and asked you to try again, when a cloud computer
+  takes up to a minute the first time. Now it says so and opens by itself.
 - **A task's Disk is measured wherever it works.** *Activity* said "Not measured" for good when a task worked in the project's
   own folder, and for hours in a new worktree on a busy computer. Now the open task's folder is measured in the background, and
   *Activity* and *Resources* say how much of it is builds (`target/`, `node_modules/`, `.next/`, `.turbo/`). In a shared folder

@@ -1537,7 +1537,7 @@ impl App {
                     })
                     .collect();
                 if self.pick.agent.is_empty()
-                    && let Some(a) = self.agents.first()
+                    && let Some(a) = self.agents.iter().find(|a| !a.out).or_else(|| self.agents.first())
                 {
                     self.pick.agent.clone_from(&a.id);
                 }
@@ -2207,6 +2207,23 @@ mod tests {
             .collect();
         a.hear(vec![News::Snapshot("list".to_owned(), rows)]);
         a
+    }
+
+    #[test]
+    fn a_new_task_starts_on_an_agent_that_is_signed_in() {
+        let row = |id: &str, on: Value| json!({ "id": id, "name": id, "available": true, "signedIn": on });
+        let first = |rows: Value| {
+            let mut a = App::with(crate::link::Link::offline());
+            a.answered(crate::link::For::Agents, Ok(rows));
+            a.pick.agent
+        };
+        assert_eq!(first(json!([row("claude", json!(false)), row("codex", json!(false)), row("opencode", Value::Null)])), "opencode");
+        assert_eq!(first(json!([row("claude", Value::Null), row("opencode", Value::Null)])), "claude");
+        assert_eq!(
+            first(json!([row("claude", json!(false)), row("codex", json!(false))])),
+            "claude",
+            "none is: the first, which offers Sign in"
+        );
     }
 
     #[test]
