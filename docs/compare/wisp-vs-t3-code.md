@@ -21,9 +21,22 @@ We make Wisp Agents. Facts about T3 Code come from [its README](https://github.c
 | Phone | iPhone on TestFlight, Android through Play testing | App Store and Google Play |
 | Licence | MIT | MIT |
 
+## Speed and memory, measured
+
+We ran both with Claude Haiku 5.5 on the same Mac (Apple M2, 24 GB) on 26 December 2026, with the same prompts in the same repo.
+
+![Medians in seconds, Wisp Agents then T3 Code. Send until Claude has your prompt: 0.39 and 1.94. A one-line edit: 4.30 and 5.63. Write a function and test it: 10.32 and 12.22. Follow-up on a recent task: 1.05 and 1.82. Follow-up on an older task: 1.23 and 1.96.](/assets/compare/t3-code-time.svg)
+
+![Megabytes, Wisp Agents then T3 Code. Mac app download: 54 and 248. Installed: 162 and 591. Memory of the server just started: 188 and 278. After 20 tasks and 14 follow-ups: 1,495 and 514.](/assets/compare/t3-code-size.svg)
+
+**T3 Code uses less memory after many tasks.** Wisp Agents kept eight finished tasks' Claudes running so your next message starts at once. T3 Code kept one.
+
+**How we measured.** Each new task ran 10 times per app, the start is the median of those 20 runs, and follow-ups ran 8 and 6 times. Memory counts each app's server and the Claudes it runs, without a window: the median of 3 readings at the start, one reading after the tasks. Wisp Agents ran the changes that shipped in 1.0.0-alpha.49, and alpha.48 for the memory at the start. T3 Code was 0.1.17, and 0.1.18 for the download. It's one computer and two small tasks, so expect other numbers on yours.
+
 ## Where T3 Code is better
 
 - **Focus.** Threads, diffs and a button that commits, pushes and opens a pull request. There's less to learn.
+- **Less memory after many tasks.** 514 MB against 1,495 MB in the test above.
 - **Speed as a goal.** Its README says a dropped frame is treated as a bug.
 - **More git hosts.** It works with [GitLab, Bitbucket, Azure DevOps and Forgejo](https://github.com/pingdotgg/t3code/blob/main/docs/user/source-control.md) as well as GitHub. We only open pull requests on GitHub.
 - **Phone apps in both stores.** Ours still go through TestFlight and Play testing.

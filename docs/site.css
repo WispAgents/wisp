@@ -283,6 +283,7 @@ html[data-os='mac'] #pane-mac, html[data-os='windows'] #pane-windows, html[data-
 .prose div.table { overflow-x: auto; }
 .prose div.table td + td a { white-space: normal; }
 .prose table table, .prose div.table table { width: 100%; border-collapse: collapse; }
+.prose .chart { width: 100%; max-width: 600px; height: auto; margin: 0.4em 0 0.8em; }
 .prose blockquote { margin: 0 0 1em; padding-left: 1.2em; color: var(--muted); }
 .prose .logos { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 24px; }
 .logos li { margin: 0; }
