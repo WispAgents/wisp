@@ -151,6 +151,7 @@ wisp-ntfy-core = { path = "plugins/ntfy/core" }
 wisp-push-api = { path = "plugins/push/api" }
 wisp-push-core = { path = "plugins/push/core" }
 wisp-github-core = { path = "plugins/github/core" }
+wisp-gitlab-core = { path = "plugins/gitlab/core" }
 wisp-email-core = { path = "plugins/email/core" }
 wisp-mcp-api = { path = "plugins/mcp/api" }
 wisp-mcp-core = { path = "plugins/mcp/core" }

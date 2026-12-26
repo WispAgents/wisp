@@ -14,6 +14,14 @@ pub struct Checks {
     pub pending: u32,
 }
 
+impl Checks {
+    /// The tally of a list of checks; a skipped one stands in nobody's way.
+    pub fn of(list: &[CheckItem]) -> Self {
+        let n = |f: fn(&str) -> bool| u32::try_from(list.iter().filter(|c| f(&c.state)).count()).unwrap_or(u32::MAX);
+        Self { pass: n(|s| matches!(s, "pass" | "skip")), fail: n(|s| s == "fail"), pending: n(|s| s == "pending") }
+    }
+}
+
 /// What a card keeps of a PR (`session.pr`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +51,10 @@ pub struct PrSummary {
     pub waiting_checks: bool,
     /// ms since the epoch: when wisp last asked GitHub
     pub checked_at: i64,
+    /// the host it's on when that isn't GitHub (`GitLab`, ADR-0265). Additive (2026-12-26).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(optional, as = "Option<String>")]
+    pub forge: String,
 }
 
 impl PrSummary {
@@ -51,6 +63,10 @@ impl PrSummary {
     }
     pub fn is_merged(&self) -> bool {
         self.state == "MERGED"
+    }
+    /// The host it's on, as a person reads it.
+    pub fn host(&self) -> &str {
+        if self.forge.is_empty() { "GitHub" } else { &self.forge }
     }
 }
 

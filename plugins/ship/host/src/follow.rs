@@ -37,17 +37,17 @@ impl Ship {
         let mut open = Vec::new();
         for r in task.repos.iter().skip(1).filter(|r| r.pr.as_ref().is_some_and(PrSummary::is_open)) {
             let pr = r.pr.clone().unwrap_or_default();
-            open.push((Shipper::dir_of(&r.worktree).await, pr.number.to_string(), pr));
+            open.push((self.shipper.ask(&Shipper::dir_of(&r.worktree).await, &pr), pr));
         }
-        open.extend(task.prs.iter().filter(|x| x.pr.is_open()).map(|x| (gh_dir.clone(), x.pr.url.clone(), x.pr.clone())));
+        open.extend(task.prs.iter().filter(|x| x.pr.is_open()).map(|x| (self.shipper.ask_url(&gh_dir, &x.pr.url), x.pr.clone())));
         if open.is_empty() {
             return Ok(());
         }
         let now = self.shipper.now();
-        let got = join_all(open.iter().map(|(dir, r, _)| self.shipper.gh.pr_view(dir, r, now))).await;
+        let got = join_all(open.iter().map(|(asked, _)| asked.view(now))).await;
         let changed = self.change(session, |task| {
             let mut out = Vec::new();
-            for ((_, _, prev), pr) in open.into_iter().zip(got) {
+            for ((_, prev), pr) in open.into_iter().zip(got) {
                 let mut pr = pr.unwrap_or_else(|_| PrSummary { checked_at: now, ..prev.clone() });
                 // the Steward reads a head with no checks listed yet as waiting for them, not green
                 if task.prs.iter().any(|x| x.pr.url == pr.url && x.steward.is_some()) {
@@ -110,7 +110,7 @@ impl Ship {
                 if p.checks.fail == 0 || !p.is_open() {
                     return Vec::new();
                 }
-                let d = self.shipper.gh.pr_detail(&dir, &p.url, now).await;
+                let d = self.shipper.ask_url(&dir, &p.url).detail(now).await;
                 d.map(|d| d.more.check_list.into_iter().filter(|c| c.state == "fail").map(|c| c.name).collect()).unwrap_or_default()
             }
         }))
@@ -128,7 +128,7 @@ impl Ship {
             return Ok(other);
         };
         let now = self.shipper.now();
-        let mut pr = self.shipper.gh.pr_view(&Shipper::dir_of(&wt).await, &prev.number.to_string(), now).await?;
+        let mut pr = self.shipper.ask(&Shipper::dir_of(&wt).await, &prev).view(now).await?;
         self.change(session, |task| {
             // just pushed and no checks listed yet: waiting for them, not passed (news and the Steward read it so)
             follow::mark_waiting(&mut pr, task.pushed_at, now);
@@ -161,9 +161,10 @@ impl Ship {
                     if force {
                         let wt = &task.repos[0].worktree;
                         return Err(Refusal::Invalid(format!(
-                            "Git sees no conflict between this branch and {}/{}: GitHub hasn't caught up yet, so no turn was spent. Refresh in a minute.",
+                            "Git sees no conflict between this branch and {}/{}: {} hasn't caught up yet, so no turn was spent. Refresh in a minute.",
                             wt.remote.as_deref().unwrap_or("origin"),
-                            wt.base
+                            wt.base,
+                            task.pr().map_or("GitHub", PrSummary::host)
                         ))
                         .into());
                     }

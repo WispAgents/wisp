@@ -7,7 +7,7 @@ use serde_json::Value;
 use wisp_ship_api::{AttachedRun, RunJob, ShipTask};
 
 use crate::decide::Refusal;
-use crate::time::parse_ms;
+use wisp_ship_api::time::parse_ms;
 
 /// `gh run view --json` fields.
 pub const RUN_FIELDS: &str =

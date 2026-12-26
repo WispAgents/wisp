@@ -1,4 +1,4 @@
-# ADR-0259: The older web UI is gone
+# ADR-0266: The older web UI is gone
 
 - Status: accepted (owner, 2026-12-26)
 - Supersedes: the older page as the fallback in ADR-0229; ADR-0006, 0007, 0012, 0016, 0065, 0067, 0104, 0105 and 0207 where they

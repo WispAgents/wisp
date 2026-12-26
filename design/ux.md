@@ -1,6 +1,6 @@
 # UX: how wisp behaves
 
-> Written for the older web app, which is gone (ADR-0259): the rules here still hold, the file paths don't. The app is
+> Written for the older web app, which is gone (ADR-0266): the rules here still hold, the file paths don't. The app is
 > `apps/native`.
 
 wisp is something people glance at between other work: a list of agents, some of which need them.

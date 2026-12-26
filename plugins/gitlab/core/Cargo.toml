@@ -1,0 +1,15 @@
+[package]
+name = "wisp-gitlab-core"
+description = "wisp.gitlab's pure logic: which remotes and links are GitLab's, its answers as ship's pull request model, its errors in words. Sans-IO."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+wisp-ship-api.workspace = true
+
+[lints]
+workspace = true

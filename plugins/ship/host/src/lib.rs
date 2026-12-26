@@ -9,6 +9,8 @@ pub mod draft;
 pub mod error;
 pub mod flow;
 pub mod follow;
+mod forge_cmd;
+pub mod forges;
 pub mod gh;
 pub mod ops;
 pub mod pasted;
@@ -271,6 +273,7 @@ impl Plugin for ShipPlugin {
                         (*proc).clone(),
                         std::env::var("WISP_GH_BIN").ok().filter(|b| !b.is_empty()).unwrap_or_else(|| "gh".into()),
                     ),
+                    more: forges::more(&ctx),
                     owner: ctx.scope().clone(),
                     clock: ctx.clock()?,
                     tidier: wire::tidier(&ctx),

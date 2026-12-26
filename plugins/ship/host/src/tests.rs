@@ -7,6 +7,7 @@ mod fake_gh;
 mod fake_git;
 mod flows;
 mod follows;
+mod forges;
 mod pr_wait;
 mod runs;
 mod steward;
@@ -17,7 +18,7 @@ use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use wisp_kernel::{BoxFuture, Call, Caller, CancellationToken, Clock};
-use wisp_ship_api::{PrSummary, ShipRepo, ShipTask, Worktree};
+use wisp_ship_api::{Forge, PrSummary, ShipRepo, ShipTask, Worktree};
 use wisp_ship_core::decide::Tidied;
 
 use crate::gh::Gh;
@@ -52,6 +53,8 @@ pub struct H {
     pub call: Call,
     /// what the worktrees plugin answers a merged task's removal (None: the folder goes)
     pub tidy: Arc<Mutex<Option<Tidied>>>,
+    /// the other hosts that are on (none: GitHub only, as every test but forges.rs)
+    pub forges: Arc<Mutex<Vec<Arc<dyn Forge>>>>,
 }
 
 static N: AtomicU32 = AtomicU32::new(0);
@@ -78,12 +81,15 @@ pub fn h() -> H {
             Tidied::Removed
         })
     });
+    let forges: Arc<Mutex<Vec<Arc<dyn Forge>>>> = Arc::default();
+    let m = Arc::clone(&forges);
     let shipper = Shipper {
         git: Arc::new(git.clone()),
         gh: Gh::new(Arc::new(gh.clone()), "gh"),
         owner: CancellationToken::new(),
         clock: clock.clone(),
         tidier,
+        more: Arc::new(move || m.lock().unwrap_or_else(PoisonError::into_inner).clone()),
     };
     let ship = Arc::new(Ship::new(
         shipper,
@@ -92,7 +98,7 @@ pub fn h() -> H {
     ));
     let dir = std::env::temp_dir().join(format!("wisp-ship-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
     let _ = std::fs::remove_dir_all(&dir);
-    H { ship, git, gh, outs, clock, dir, call: Call::new_root(Caller::user()), tidy }
+    H { ship, git, gh, outs, clock, dir, call: Call::new_root(Caller::user()), tidy, forges }
 }
 
 impl H {

@@ -98,6 +98,7 @@ pub fn pr_summary(j: &Value, checked_at: i64) -> PrSummary {
         checks: checks_of(j.get("statusCheckRollup")),
         waiting_checks: false,
         checked_at,
+        forge: String::new(),
     }
 }
 

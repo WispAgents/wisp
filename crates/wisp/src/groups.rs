@@ -20,7 +20,7 @@ pub struct Where {
     pub user_home: PathBuf,
 }
 
-pub const DEFAULT: [&str; 68] = [
+pub const DEFAULT: [&str; 69] = [
     "cli",
     "events",
     "threads",
@@ -66,6 +66,7 @@ pub const DEFAULT: [&str; 68] = [
     "slack",
     "discord",
     "github",
+    "gitlab",
     "email",
     "ntfy",
     "push",
@@ -274,6 +275,8 @@ fn add(g: PluginGroup, name: &str, at: &Where) -> PluginGroup {
         "discord" => g.add(wisp_discord::DiscordPlugin),
         #[cfg(feature = "github")]
         "github" => g.add(wisp_github::GithubPlugin),
+        #[cfg(feature = "gitlab")]
+        "gitlab" => g.add(wisp_gitlab::GitlabPlugin),
         #[cfg(feature = "email")]
         "email" => g.add(wisp_email::EmailPlugin),
         #[cfg(feature = "ntfy")]
@@ -374,6 +377,7 @@ pub fn in_build(name: &str) -> bool {
         "slack" => cfg!(feature = "slack"),
         "discord" => cfg!(feature = "discord"),
         "github" => cfg!(feature = "github"),
+        "gitlab" => cfg!(feature = "gitlab"),
         "email" => cfg!(feature = "email"),
         "ntfy" => cfg!(feature = "ntfy"),
         "push" => cfg!(feature = "push"),
