@@ -16,6 +16,7 @@ mod du_walk;
 pub mod engine;
 pub mod error;
 mod files;
+mod folder;
 pub mod fsx;
 mod held_setup;
 pub mod pane;
@@ -246,6 +247,7 @@ impl Plugin for WorktreesPlugin {
         let st = State::new(self.clone());
         commands::register(s, &st);
         commands::view_last(s, &st);
+        commands::folder(s, &st);
         source::register(s);
         files::register(s);
         s.contribute(&wisp_runtime_api::points::SUMMARY, Arc::new(summary::Summary) as Arc<dyn wisp_runtime_api::points::SummaryField>);

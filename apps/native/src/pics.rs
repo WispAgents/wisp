@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use rune::image::{Image, ImageCache};
+use rune::image::{Image, ImageCache, ImageLimits};
 use serde_json::{Value, json};
 
 use crate::state::App;
@@ -16,6 +16,8 @@ const CARD: f32 = 480.0;
 const WHOLE: f32 = 2400.0;
 /// The longest side a picture can be drawn with.
 const LONGEST: f32 = 8192.0;
+/// A moving picture whose frames take more than this together has them read as they're shown, not kept.
+const MOVING: u64 = 4 * 1024 * 1024;
 
 /// The longest side the opened one is kept at: a long page has few pixels across, and keeps them all.
 #[allow(clippy::cast_precision_loss)] // a picture's sides
@@ -238,7 +240,7 @@ impl App {
         let cache = self.pics.cache.get_or_insert_with(|| ImageCache::new(waker));
         *at = match r {
             Ok(b) => {
-                let i = cache.load_scaled(b, side, 1.0);
+                let i = cache.load_scaled_with_limits(b, side, 1.0, ImageLimits::new().with_stream_animations_over(MOVING));
                 self.pics.raw.push(i.clone());
                 Pic::Here(i)
             }
@@ -249,7 +251,26 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{file_of, opened};
+    use super::{App, Pic, file_of, opened};
+
+    /// One dot, red then blue, a tenth of a second each.
+    const GIF: &[u8] = b"GIF89a\x01\0\x01\0\x80\0\0\xff\0\0\0\0\xff\
+        \x21\xff\x0bNETSCAPE2.0\x03\x01\0\0\0\
+        \x21\xf9\x04\0\x0a\0\0\0\x2c\0\0\0\0\x01\0\x01\0\0\x02\x02\x44\x01\0\
+        \x21\xf9\x04\0\x0a\0\0\0\x2c\0\0\0\0\x01\0\x01\0\0\x02\x02\x4c\x01\0\x3b";
+
+    #[test]
+    fn a_gif_moves_small_and_opened() {
+        let mut a = App::with(crate::link::Link::offline());
+        a.waker = Some(std::sync::Arc::new(|| {}));
+        for key in ["p", "whole:p"] {
+            a.pics.by.insert(key.to_owned(), Pic::Coming);
+            a.pic_came(key, Ok(GIF.to_vec()));
+            let Some(Pic::Here(i)) = a.pics.get(key) else { panic!("{key} isn't here") };
+            assert_eq!(i.wait(), Ok([1, 1]));
+            assert_eq!(i.frame_count(), 2, "{key}");
+        }
+    }
 
     #[test]
     fn a_long_page_opens_with_the_pixels_it_has_across() {
