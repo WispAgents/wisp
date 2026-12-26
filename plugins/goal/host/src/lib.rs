@@ -507,7 +507,9 @@ impl Plugin for GoalPlugin {
             let (id, undone, c, l) = (e.session_id.0.clone(), e.undone, ctx.clone(), lr.clone());
             ctx.spawn(async move {
                 let Ok(task) = calls::task_of(&c, &c.root_call(), &id).await else { return };
-                if undone || state_of(&task).is_none_or(|st| st.state != "working") {
+                let st = state_of(&task);
+                let at_work = st.as_ref().is_none_or(|st| matches!(st.state.as_str(), "" | "judging"));
+                if undone || !at_work || goal_with(&spec_of(&task), st.as_ref(), &kinds::GoalSpec::default()).is_none() {
                     return;
                 }
                 let a = wisp_goal_api::TaskArgs { id: id.clone(), why: Some("You went back in the conversation.".into()) };
