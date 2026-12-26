@@ -275,7 +275,7 @@ impl Runtime {
 
     /// The topic's rows by id, each with what its `agent` says. By the row's id: one whose `agent` no longer reads (an
     /// older shape) is still deleted when its harness goes.
-    async fn harness_rows(&self) -> HashMap<String, Option<AgentStatus>> {
+    pub(crate) async fn harness_rows(&self) -> HashMap<String, Option<AgentStatus>> {
         let read = self.repo.store.read_async(|r| {
             Ok(r.query(HARNESS.kind, &Query::new())?
                 .into_iter()

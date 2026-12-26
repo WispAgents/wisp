@@ -153,9 +153,42 @@ pub fn kept() -> Value {
     crate::sys::kept("window", kept_in()).and_then(|b| serde_json::from_str(&b).ok()).unwrap_or(Value::Null)
 }
 
+/// A cloud computer that sleeps is woken by the first thing asked of it, and its grid answers once it's up.
+#[cfg(not(desk))]
+const WAKES: u64 = 90;
+/// How long until one that waits for room on its grid is asked again.
+#[cfg(not(desk))]
+const IN_LINE: u64 = 5_000;
+
 /// Asks a wisp whether it's there.
-fn health(url: &str) -> Ask {
-    Ask::get(format!("{url}/api/health")).within(4)
+fn health(url: &str, secs: u64) -> Ask {
+    Ask::get(format!("{url}/api/health")).within(secs)
+}
+
+/// Its grid has no room for it yet, and keeps its place in line.
+#[cfg(any(not(desk), test))]
+fn in_line(r: Option<&Full>) -> bool {
+    r.is_some_and(|r| r.status == 503 && r.json().is_some_and(|v| v.get("queued") == Some(&Value::Bool(true))))
+}
+
+/// Asks until there's an answer that isn't its place in line.
+#[cfg(not(desk))]
+fn asks(url: String, secs: u64, link: crate::link::Link) {
+    net::ask(health(&url, secs), move |r| {
+        if in_line(r.as_ref()) {
+            return net::later(IN_LINE, move || asks(url, secs, link));
+        }
+        link.tell(News::Here(match there(r.as_ref()) {
+            Ok(pid) => {
+                if let Some(p) = pid {
+                    link.tell(News::Serves(p, false));
+                }
+                link.try_now();
+                Stage::Up
+            }
+            Err(why) => Stage::Gone(why.unwrap_or_else(|| format!("Nothing answers at {}.", short(&url)))),
+        }));
+    });
 }
 
 /// `Ok` when it's there, with its process; else why not. `Err(None)`: nothing answered.
@@ -258,7 +291,7 @@ fn ended(ours: &Ours) -> Option<String> {
 #[cfg(desk)]
 /// Finds the wisp at `url`, starting the one on this computer when `may`.
 fn look(url: &str, may: bool, ours: &Ours, tell: &dyn Fn(Stage), whose: &dyn Fn(u64, bool)) {
-    let asks = || there(net::wait(health(url)).as_ref());
+    let asks = || there(net::wait(health(url, 4)).as_ref());
     match asks() {
         Ok(pid) => {
             if let Some(p) = pid {
@@ -333,20 +366,13 @@ impl App {
         });
         // a phone or a page starts no wisp: it's there or it isn't
         #[cfg(not(desk))]
-        net::later(u64::try_from(wait.as_millis()).unwrap_or(0), move || {
-            let _ = (may, ours);
-            net::ask(health(&url), move |r| {
-                link.tell(News::Here(match there(r.as_ref()) {
-                    Ok(pid) => {
-                        if let Some(p) = pid {
-                            link.tell(News::Serves(p, false));
-                        }
-                        Stage::Up
-                    }
-                    Err(why) => Stage::Gone(why.unwrap_or_else(|| format!("Nothing answers at {}.", short(&url)))),
-                }));
+        {
+            let secs = if self.pocket.current().is_some_and(crate::pocket::in_cloud) { WAKES } else { 4 };
+            net::later(u64::try_from(wait.as_millis()).unwrap_or(0), move || {
+                let _ = (may, ours);
+                asks(url, secs, link);
             });
-        });
+        }
     }
 
     /// The wisp that answers is this process. One this app started is remembered, so the next run knows it for its own.
@@ -616,6 +642,14 @@ impl Link {
 mod tests {
     /// Quitting ends an idle wisp this app started, and leaves one that works.
     #[cfg(unix)]
+    #[test]
+    fn a_cloud_computer_in_line_is_asked_again_and_one_that_failed_is_not() {
+        let r = |status, body: serde_json::Value| crate::net::Full { status, body: body.to_string().into_bytes() };
+        assert!(super::in_line(Some(&r(503, serde_json::json!({ "queued": true, "position": 2 })))));
+        assert!(!super::in_line(Some(&r(503, serde_json::json!({ "error": "It stopped as it started." })))));
+        assert!(!super::in_line(None));
+    }
+
     #[test]
     fn a_test_never_writes_over_what_the_app_keeps() {
         assert!(!crate::state::App::with(crate::link::Link::offline()).keeps);

@@ -599,9 +599,18 @@ impl Runtime {
         self.host.harnesses().into_iter().find(|h| h.info().id == id)
     }
 
-    /// The harness a task that names none runs on: New task's last pick, else the first installed (as `create`).
-    pub(crate) fn default_agent(&self) -> String {
-        self.last_pick().or_else(|| self.host.harnesses().into_iter().next()).map(|h| h.info().id.clone()).unwrap_or_default()
+    /// The harness a task that names none runs on: New task's last pick, else the first here that isn't signed out, as
+    /// the last look found them; else the first.
+    pub(crate) async fn default_agent(&self) -> String {
+        if let Some(h) = self.last_pick() {
+            return h.info().id.clone();
+        }
+        let ids: Vec<String> = self.host.harnesses().iter().map(|h| h.info().id.clone()).collect();
+        let seen = self.harness_rows().await;
+        let out = |id: &String| seen.get(id).and_then(Option::as_ref).is_some_and(|a| a.signed_in == Some(false));
+        let ready = |id: &String| seen.get(id).and_then(Option::as_ref).is_some_and(|a| a.available && a.signed_in != Some(false));
+        let first = ids.first().filter(|id| !out(id)).or_else(|| ids.iter().find(|id| ready(id))).or_else(|| ids.first());
+        first.cloned().unwrap_or_default()
     }
 
     /// Auto's pick for a new task, or `None` (no router on, or nothing allowed can run now: the first
@@ -720,16 +729,14 @@ impl Runtime {
         if a.prompt.trim().is_empty() {
             return Err(RuntimeError::Invalid("a task needs a prompt".into()));
         }
-        // nothing named (or `auto`), Auto off: New task's last pick (v1 config.defaults.agent), else the first harness
-        let first = self.last_pick().or_else(|| self.host.harnesses().into_iter().next());
         // Auto (v1 router.js): nothing named, or `auto`: the router picks harness, model and level, while Auto is on
         let pick = if self.auto_on() && a.agent.as_deref().is_none_or(|x| x.is_empty() || x == "auto") { self.auto_pick(&a) } else { None };
-        let agent = pick
-            .as_ref()
-            .map(|p| p.agent.clone())
-            .or_else(|| a.agent.clone().filter(|x| !x.is_empty() && x != "auto"))
-            .or_else(|| first.as_ref().map(|h| h.info().id.clone()))
-            .unwrap_or_default();
+        let named = pick.as_ref().map(|p| p.agent.clone()).or_else(|| a.agent.clone().filter(|x| !x.is_empty() && x != "auto"));
+        // nothing named (or `auto`), Auto off: the default (v1 config.defaults.agent)
+        let agent = match named {
+            Some(id) => id,
+            None => self.default_agent().await,
+        };
         let (model, effort) = self.model_and_effort(pick.as_ref(), &a, &agent);
         // under its client's id: a Stop before its row is in finds it (the create handler took it first; a trial's run now)
         let _made = a.id.as_ref().and_then(|id| self.creating.begin(id.as_str()));
