@@ -1,8 +1,8 @@
 ---
 title: Wisp Agents vs Multica: which one to pick (2026)
 h1: Wisp Agents vs Multica
-description: Wisp Agents vs Multica for teams using Claude Code, Codex and other agents. Issue board or repo, hosting, price and licence compared, and who should pick which.
-lede: Multica puts agents on a shared issue board next to your team. Wisp Agents puts them in your repo. Pick by where your team already plans its work.
+description: Wisp Agents vs Multica for teams using Claude Code, Codex and other agents. Issue board or repo, hosting, price and licence compared, and when to pick Wisp Agents.
+lede: Multica puts agents on a shared issue board. Wisp Agents puts them in your repo, where the work happens.
 rival: Multica
 ---
 
@@ -21,13 +21,6 @@ We make Wisp Agents. Facts about Multica come from [its README](https://github.c
 | Price | Free | Free for up to 2 members, then paid plans. Self-hosting inside your organisation is free |
 | Licence | MIT | Multica License: Apache 2.0 with extra conditions |
 
-## Where Multica is better
-
-- **A board everyone can use.** Issues, projects, comments and guests, with agents as assignees.
-- **Squads.** A leader agent routes work to people and other agents.
-- **More git hosts.** GitLab, Gitea and Forgejo work, self-hosted ones included.
-- **Who can run what.** Roles and access scopes control each agent.
-
 ## Where Wisp Agents is better
 
 - **Your setup is in the repo.** Agents, rules and workflows are files in `.wisp/`, reviewed in a pull request. There's no second place to keep in sync.
@@ -36,9 +29,7 @@ We make Wisp Agents. Facts about Multica come from [its README](https://github.c
 - **A plain MIT licence.** Multica adds conditions to Apache 2.0, so read them before you build on it.
 - **Hosted agents.** [Wisp Agents Cloud](/cloud.html) runs the agents too, not only the board.
 
-## Which one to pick
-
-**Pick Multica if** your team plans on a board and wants to assign issues to agents.
+## When to pick Wisp Agents
 
 **Pick Wisp Agents if** you work from the repo, alone or as a team, and want agents set up and tracked there. Teams can share a [hub](/docs/guides/declare/team-hubs/).
 
