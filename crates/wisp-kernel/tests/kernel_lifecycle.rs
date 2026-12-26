@@ -12,8 +12,8 @@
 )]
 mod common;
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde_json::json;
 use wisp_kernel::http::{Request, Response, Route};
@@ -99,6 +99,36 @@ async fn switching_off_cascades_and_leaks_nothing() {
     tokio::time::sleep(std::time::Duration::from_millis(30)).await;
     assert_eq!(ticks.load(Ordering::SeqCst), n, "the scope's task stopped");
     assert_eq!(k.call(Caller::user(), "runtime.ping", json!(null)).await.unwrap_err().code, Code::NotFound);
+}
+
+/// What a plugin does at start that nobody waits for (asking each agent CLI its version) comes after every `on_start`.
+#[tokio::test]
+async fn up_is_reached_once_every_plugin_started() {
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let (o1, o2) = (order.clone(), order.clone());
+    let early = common::plugin("wisp.early", json!({}), move |s| {
+        let o = o1.clone();
+        s.on_start(move |ctx| async move {
+            let c = ctx.clone();
+            ctx.spawn(async move {
+                c.up().await;
+                o.lock().unwrap().push("up");
+            });
+            Ok(())
+        });
+    });
+    let slow = common::plugin("wisp.slow", json!({ "requires": { "wisp.early": "^1" } }), move |s| {
+        let o = o2.clone();
+        s.on_start(move |_| async move {
+            tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+            o.lock().unwrap().push("slow started");
+            Ok(())
+        });
+    });
+    let k = common::start(PluginGroup::new().add(early).add(slow)).await;
+    k.ctx("wisp.early").unwrap().up().await;
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    assert_eq!(*order.lock().unwrap(), ["slow started", "up"]);
 }
 
 #[tokio::test]

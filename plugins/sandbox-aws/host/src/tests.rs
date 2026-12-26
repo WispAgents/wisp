@@ -9,6 +9,8 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use wisp_kernel::services::{Net, NetRequest, NetResponse};
 use wisp_kernel::{BoxFuture, Clock, Code};
+use wisp_proc::Exit;
+use wisp_proc::sim::{SimIo, SimProc};
 use wisp_sandbox_api::provider::{CreateSpec, DestConfig, QuietSetup, RemoteState, SandboxProvider};
 
 use super::*;
@@ -26,6 +28,8 @@ struct Aws {
     /// what the task does: "run" (comes up), "stop" (stops at start), "deny" (`RunTask` refused)
     task: Mutex<&'static str>,
     stopped: AtomicUsize,
+    /// how many times a stopped task's interface still holds the security group
+    held: AtomicUsize,
 }
 
 fn ok(body: impl Into<Vec<u8>>) -> NetResponse {
@@ -55,7 +59,14 @@ impl Aws {
                 ok(json!({ "roleCredentials": { "accessKeyId": "ASIASSO", "secretAccessKey": "sso-secret", "sessionToken": "sso-session", "expiration": 1_900_000_000_000_i64 } }).to_string())
             }
             (_, "GetCallerIdentity") => ok("<GetCallerIdentityResponse><GetCallerIdentityResult><Account>111122223333</Account></GetCallerIdentityResult></GetCallerIdentityResponse>"),
-            (_, "CreateCluster" | "PutRetentionPolicy" | "AttachRolePolicy" | "RevokeSecurityGroupIngress") => ok("{}"),
+            (_, "CreateCluster" | "PutRetentionPolicy" | "AttachRolePolicy" | "RevokeSecurityGroupIngress" | "ListTaskDefinitions" | "DeleteCluster" | "DeleteLogGroup" | "DetachRolePolicy" | "DeleteRole") => ok("{}"),
+            (_, "DeleteSecurityGroup") => {
+                if self.held.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() {
+                    return xml_err("DependencyViolation");
+                }
+                *self.group.lock().unwrap() = false;
+                ok("<R/>")
+            }
             (_, "GetRole") if !*self.role.lock().unwrap() => NetResponse { status: 404, headers: Vec::new(), body: b"<ErrorResponse><Error><Code>NoSuchEntity</Code><Message>no role</Message></Error></ErrorResponse>".to_vec() },
             (_, "GetRole" | "CreateRole") => {
                 *self.role.lock().unwrap() = true;
@@ -161,8 +172,18 @@ impl Clock for Time {
 }
 
 fn provider(aws: &Arc<Aws>, home: Option<std::path::PathBuf>) -> Fargate {
+    provider_with(aws, home, SimProc::new())
+}
+
+fn provider_with(aws: &Arc<Aws>, home: Option<std::path::PathBuf>, proc: SimProc) -> Fargate {
     let p = Fargate::default();
-    let env = Env { net: Arc::new(Fake(aws.clone())), clock: Arc::new(Time(AtomicI64::new(1_796_644_800_000))), home, tick_ms: 2_000 };
+    let env = Env {
+        net: Arc::new(Fake(aws.clone())),
+        clock: Arc::new(Time(AtomicI64::new(1_796_644_800_000))),
+        proc: Arc::new(proc),
+        home,
+        tick_ms: 2_000,
+    };
     let _ = p.env.set(env);
     p
 }
@@ -316,4 +337,70 @@ async fn keys_come_from_a_profile_and_an_sso_sign_in() {
     p.status(&with("work")).await.unwrap();
     assert_eq!(aws.ops().iter().filter(|o| o.contains("portal.sso")).count(), 0);
     let _ = std::fs::remove_dir_all(&home);
+}
+
+/// `aws login` leaves no keys in `~/.aws`: the CLI gives them, and says when the sign-in is over.
+#[tokio::test]
+async fn keys_come_from_an_aws_login() {
+    let home = std::env::temp_dir().join(format!("wisp-aws-login-{}", std::process::id()));
+    let cache = home.join(".aws/login/cache");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::write(home.join(".aws/config"), "[default]\nlogin_session = arn:aws:sts::111122223333:assumed-role/Dev/me\n").unwrap();
+    // named by the sha256 of its session, as the CLI does; another sign-in's isn't read
+    let file = "76658e151655f29d9f2f9d49e88a1a94bf408e503589df95b742524a584b9dd3.json";
+    std::fs::write(cache.join(file), r#"{"signInRegion":"eu-north-1"}"#).unwrap();
+    std::fs::write(cache.join("other.json"), r#"{"signInRegion":"us-west-2"}"#).unwrap();
+
+    let (runs, over) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(false)));
+    let (r, o) = (runs.clone(), over.clone());
+    let cli = SimProc::new().program("aws", move |io: SimIo| {
+        r.lock().unwrap().push(io.args.join(" "));
+        let over = *o.lock().unwrap();
+        async move {
+            if over {
+                io.eprint(b"\naws: [ERROR]: Your session has expired. Please reauthenticate using 'aws login'.\n").await;
+                return Exit { code: Some(255), signal: None };
+            }
+            let keys = json!({ "Version": 1, "AccessKeyId": "ASIALOGIN", "SecretAccessKey": "s", "SessionToken": "t", "Expiration": "2026-12-07T12:15:00+00:00" });
+            io.print(keys.to_string().as_bytes()).await;
+            Exit { code: Some(0), signal: None }
+        }
+    });
+    let aws = Arc::new(Aws::default());
+    let p = provider_with(&aws, Some(home.clone()), cli.clone());
+    let found = p.detect().await.unwrap().unwrap();
+    assert_eq!(found.found.as_deref(), Some("AWS profile default (eu-north-1)"));
+    let dest = DestConfig { secrets: BTreeMap::new(), config: found.config, ..dest(Value::Null) };
+    for _ in 0..2 {
+        assert!(p.status(&dest).await.unwrap().message.contains("Set up aws-work first"));
+    }
+    let auth = aws.seen.lock().unwrap().iter().flat_map(|r| r.headers.clone()).find(|(k, _)| k == "authorization").unwrap().1;
+    assert!(auth.contains("Credential=ASIALOGIN/"), "{auth}");
+    assert_eq!(*runs.lock().unwrap(), ["configure export-credentials --profile default --format process"], "asked once, then kept");
+
+    // an expired sign-in is still offered, and says what to run
+    *over.lock().unwrap() = true;
+    let p = provider_with(&aws, Some(home.clone()), cli);
+    assert!(p.detect().await.unwrap().is_some());
+    let said = p.status(&dest).await.unwrap();
+    assert!(!said.ready && said.message.contains("run `aws login --profile default`"), "{}", said.message);
+    // no CLI here any more
+    let said = provider(&aws, Some(home.clone())).status(&dest).await.unwrap();
+    assert!(said.message.contains("needs the AWS CLI"), "{}", said.message);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A task stopped a moment ago still holds the security group: it's waited for, and one that stays is said.
+#[tokio::test]
+async fn teardown_takes_the_security_group_or_says_it_could_not() {
+    let aws = Arc::new(Aws { stopped: AtomicUsize::new(1), ..Aws::default() });
+    let p = provider(&aws, None);
+    let state = set_up(&p).await;
+    aws.held.store(3, Ordering::SeqCst);
+    p.teardown(&dest(state.clone())).await.unwrap();
+    assert!(!*aws.group.lock().unwrap(), "it went once the task let go of it");
+
+    aws.held.store(usize::MAX, Ordering::SeqCst);
+    let e = p.teardown(&dest(state)).await.unwrap_err();
+    assert!(e.message.contains("DeleteSecurityGroup") && e.message.contains("DependencyViolation"), "{}", e.message);
 }

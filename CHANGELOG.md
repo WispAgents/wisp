@@ -12,16 +12,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   8 GB, two for 16, eight at most), and one you haven't written to for 10 minutes stops: its next message takes about a second
   more, and nothing of the conversation is lost. Change both in Settings, Agents: *How many stay running* and *Stop one after*
   (ADR-0252).
-- **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
-  runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
-  that has its own rule for worktrees keeps it: there your pick is for that one task.
 
 ### Fixed
 
 - **Three settings that never showed in the app.** *How many stay running* (Agents), the project for tasks from a message, and
   where new sandboxes go stayed hidden even with the switch they depend on turned on.
+
+## [1.0.0-alpha.50] - 2026-12-26
+
+### Changed
+
+- **Own worktree or project folder is picked where you pick the computer.** The menu over the box that says where a new task
+  runs has *Works in*, and the box says which one it is. It left the + menu. What you pick is kept for the next tasks. A project
+  that has its own rule for worktrees keeps it: there your pick is for that one task.
+
+- **A sandbox gets to your task sooner.** Your computer no longer waits for a new sandbox to list its coding agents before it
+  uses it, and the sandbox starts the task first and looks for them after. A task's agent no longer waits for the
+  sandbox's browser to start either: it opens the first time something uses it.
+
+### Fixed
+
+- **Removing an AWS destination with everything it made leaves nothing behind.** Its security group stayed when a sandbox had
+  just stopped. It's waited for now, and if AWS keeps it you're told.
 - **AWS and Azure sandboxes start with the default image.** They pointed at one that was never published, so every sandbox failed
   unless you named an image of your own.
+- **AWS sandboxes work with `aws login`.** A profile signed in with `aws login` is found when you add an AWS destination, with
+  the region you signed in to, and an expired sign-in says what to run. Before, wisp offered nothing and asked for keys.
 - **A question an agent asks you reads as it was written.** Its lists, bold and code showed as `**` and backticks, all in bold.
   Now the question itself is bold and what it says about it is drawn like any answer. On a call, in your lists and in
   notifications the marks are gone too.

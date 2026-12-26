@@ -84,7 +84,7 @@ ENV WISP_COMPUTER=on WISP_COMPUTER_DRIVER=/usr/local/bin/wisp-computer \
 COPY apps/grid/deploy/image/sandbox/apt apps/grid/deploy/image/sandbox/apt-get /usr/local/sbin/
 COPY apps/grid/deploy/image/sandbox/wisp-desktop apps/grid/deploy/image/sandbox/wisp-browser-mcp apps/grid/deploy/image/sandbox/wisp-computer apps/grid/deploy/image/sandbox/sudo /usr/local/bin/
 COPY apps/grid/deploy/image/sandbox/wisp-sandbox-init /usr/local/sbin/
-COPY apps/grid/deploy/image/sandbox/rootd.mjs /usr/local/lib/wisp/
+COPY apps/grid/deploy/image/sandbox/rootd.mjs apps/grid/deploy/image/sandbox/on-desktop.mjs /usr/local/lib/wisp/
 COPY apps/grid/deploy/image/sandbox/wisp.html /usr/share/novnc/
 # What the agent installs without root lands in the home, which stays: npm -g, pip.
 # Copilot CLI would otherwise look for newer versions of itself in the home; the image brings the newest every day

@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use wisp_kernel::{Manifest, Plugin, Result as WireResult, Setup, WireError};
+use wisp_kernel::{CancellationToken, Manifest, Plugin, Result as WireResult, Setup, WireError};
 use wisp_proc::Proc;
 use wisp_store::Store;
 
@@ -14,6 +14,9 @@ use crate::runtime::Runtime;
 
 /// When the harnesses not found at start are asked once more.
 const SECOND_LOOK_MS: u64 = 60_000;
+/// How long a sandbox works on what it was made for before it looks for its harnesses: every CLI started at once takes
+/// over 9 s of a grid sandbox's 1.5 CPUs, just as the project is cloned and its first turn starts.
+const SANDBOX_LOOK_MS: u64 = 20_000;
 
 /// The plugin.
 #[derive(Debug, Default)]
@@ -73,7 +76,7 @@ pub(crate) async fn track(ctx: &wisp_kernel::Ctx, event: &str, props: serde_json
 }
 
 /// Registers every command; the `harnesses:` kind, for the start's detection.
-fn commands(s: &mut Setup, slot: &Slot) -> Arc<wisp_resources_api::StoredKind> {
+fn commands(s: &mut Setup, slot: &Slot, look: &CancellationToken) -> Arc<wisp_resources_api::StoredKind> {
     let made_kinds = crate::kinds::register(s);
     let harness_kind = made_kinds.harness.clone();
     let project_kind = made_kinds.project.clone();
@@ -90,7 +93,7 @@ fn commands(s: &mut Setup, slot: &Slot) -> Arc<wisp_resources_api::StoredKind> {
     reads::reads(s, slot);
     reads::for_agents(s, slot);
     agent_tools::setup(s, slot);
-    more::more(s, slot, harness_kind.clone(), project_kind);
+    more::more(s, slot, harness_kind.clone(), project_kind, look.clone());
     crate::term::setup(s, slot);
     crate::group::setup(s);
     crate::watch::setup(s, slot);
@@ -104,7 +107,8 @@ impl Plugin for RuntimePlugin {
 
     fn setup(&self, s: &mut Setup) -> WireResult<()> {
         let slot: Slot = Arc::default();
-        let harness_kind = commands(s, &slot);
+        let look = CancellationToken::new();
+        let harness_kind = commands(s, &slot, &look);
         s.route(crate::media::route(&slot));
         // My Stuff asks a task its title, its Full auto and the file Save to My Stuff copies
         task_files::provide(s, &slot);
@@ -143,11 +147,21 @@ impl Plugin for RuntimePlugin {
                 }
             });
             retention::retention(&ctx, &slot);
+            let (c, open) = (ctx.clone(), look.clone());
+            ctx.spawn(async move {
+                c.up().await;
+                if std::env::var("WISP_SANDBOX").is_ok_and(|v| v == "1")
+                    && let Ok(clock) = c.clock()
+                {
+                    clock.sleep(SANDBOX_LOOK_MS).await;
+                }
+                open.cancel();
+            });
             // the `harnesses` topic filled before anyone asks (ADR-0066): every harness `checking` at once, each as
             // its detect lands; off the start's way (a hung CLI takes 15 s)
             let rt = runtime.clone();
             runtime.host.spawn(Box::pin(async move {
-                let first = more::detect(&rt, &harness_kind, &wisp_runtime_api::commands::AgentsArgs::default()).await;
+                let first = more::detect(&rt, &harness_kind, &look, &wisp_runtime_api::commands::AgentsArgs::default()).await;
                 // a CLI that didn't answer while wisp and everything else started (a busy machine: its `--version` past
                 // its time limit) isn't left "Not found" until Re-check: each one not found is asked once more, a minute
                 // on, past the probes' memo. One that isn't installed costs a PATH lookup.
@@ -160,6 +174,7 @@ impl Plugin for RuntimePlugin {
                     more::detect(
                         &rt,
                         &harness_kind,
+                        &look,
                         &wisp_runtime_api::commands::AgentsArgs { fresh: Some(id), ..wisp_runtime_api::commands::AgentsArgs::default() },
                     )
                     .await;

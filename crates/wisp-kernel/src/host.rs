@@ -319,6 +319,14 @@ impl Ctx {
         });
     }
 
+    /// Waits until every plugin has started, so what a plugin does at start but nobody waits for (asking each agent CLI
+    /// its version) never slows the first answer. Never await it from `on_start` itself, which it waits for: from a task
+    /// it spawned. Returns at once when the kernel is up already, or gone.
+    pub async fn up(&self) {
+        let Some(up) = self.inner.kernel.upgrade().map(|k| k.up.clone()) else { return };
+        up.cancelled().await;
+    }
+
     /// Waits until this plugin's event handlers have run on every event published before the call (ADR-0073), at
     /// most `within`: a command that answers from what its subscriptions learned (a turn's tokens) answers with the
     /// latest, so a client that saw a turn end and asks next isn't told the turn before it; a handler stuck on
