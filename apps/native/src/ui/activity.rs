@@ -273,7 +273,7 @@ fn running(app: &App, id: &str, l: &Look) -> Option<El> {
 }
 
 /// What it has running takes this much memory, and its folder this much of the disk. Their lines are there while it's
-/// first measured, so nothing moves when it is.
+/// first measured, so nothing moves when it is; a folder nobody measures has none.
 fn weighs(app: &App, id: &str, l: &Look) -> Vec<El> {
     let read = &app.uses;
     if read.task == id && !read.bad.is_empty() {
@@ -284,14 +284,22 @@ fn weighs(app: &App, id: &str, l: &Look) -> Vec<El> {
     let memory = now.map_or_else(String::new, |u| {
         if u.count == 0 && u.left.is_empty() { "Nothing runs".to_owned() } else { of(u.memory, u.all_memory) }
     });
-    let disk = now.map_or_else(String::new, |u| u.folder.map_or_else(|| "Not measured".to_owned(), size));
+    let place = read.place().filter(|_| read.task == id);
+    let disk = match place {
+        None => Some(String::new()),
+        Some(f) => match f.bytes {
+            Some(all) if f.build > 0.0 => Some(format!("{}, {} of builds", size(all), size(f.build))),
+            Some(all) => Some(size(all)),
+            None => f.measuring.then(|| "Measuring\u{2026}".to_owned()),
+        },
+    };
+    let whose = if place.is_some_and(|f| !f.own) { "The project's folder, shared by all that works in it" } else { "Its folder" };
     let one = |key: &str, i: &'static rune::Icon, name: &str, says: &str| {
         way(key, ic(i, 16.0, l.t.mut_), name, says, l).on_press(|s: &mut App| s.show(Some(Tab::Uses)))
     };
-    vec![
-        one("act-memory", &icons::CHIP, "Memory", &memory).help("What it has running now"),
-        one("act-disk", &icons::DISK, "Disk", &disk).help("Its folder"),
-    ]
+    let mut rows = vec![one("act-memory", &icons::CHIP, "Memory", &memory).help("What it has running now")];
+    rows.extend(disk.map(|d| one("act-disk", &icons::DISK, "Disk", &d).help(whose)));
+    rows
 }
 
 fn logo(agent: &str, l: &Look) -> El {

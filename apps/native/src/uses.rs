@@ -64,6 +64,24 @@ pub struct Uses {
     pub all_disk: f64,
 }
 
+/// The folder a task works in, as `worktrees.folder` says it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Folder {
+    pub bytes: Option<f64>,
+    pub build: f64,
+    /// made for it, not the project's folder
+    pub own: bool,
+    pub measuring: bool,
+}
+
+impl Folder {
+    #[must_use]
+    pub fn of(v: &Value) -> Self {
+        let is = |k: &str| v.get(k) == Some(&Value::Bool(true));
+        Self { bytes: v.get("bytes").and_then(Value::as_f64), build: num(v, "build"), own: is("own"), measuring: is("measuring") }
+    }
+}
+
 fn num(v: &Value, k: &str) -> f64 {
     v.get(k).and_then(Value::as_f64).unwrap_or(0.0)
 }
@@ -191,6 +209,8 @@ pub fn took(ms: i64) -> String {
 pub struct Tally {
     pub task: String,
     pub now: Option<Uses>,
+    /// its folder, once its wisp answered
+    pub folder: Option<Folder>,
     pub ran: Vec<Ran>,
     /// why nothing could be read
     pub bad: String,
@@ -200,6 +220,18 @@ pub struct Tally {
     pub clearing: bool,
     asked: Option<Instant>,
     busy: bool,
+}
+
+impl Tally {
+    /// The task's folder: as measured for it, else as the computer's own look has it (worktrees only, and all an older
+    /// wisp says).
+    #[must_use]
+    pub fn place(&self) -> Option<Folder> {
+        let said = self.folder?;
+        let looked =
+            self.now.as_ref().and_then(|u| u.folder.map(|b| Folder { bytes: Some(b), build: u.build, own: true, measuring: false }));
+        Some(if said.bytes.is_some() { said } else { looked.unwrap_or(said) })
+    }
 }
 
 impl App {
@@ -225,6 +257,12 @@ impl App {
         (self.uses.asked, self.uses.busy) = (Some(Instant::now()), true);
         let is = self.open.as_ref().map_or_default(ran);
         let moved = std::mem::replace(&mut self.uses.ran, is) != self.uses.ran;
+        let of = id.clone();
+        self.then(&id, "worktrees.folder", json!({ "id": id }), move |me, r| {
+            if me.uses.task == of {
+                me.uses.folder = Some(r.map_or_else(|_| Folder::default(), |v| Folder::of(&v)));
+            }
+        });
         let of = id.clone();
         self.then(&id, "machine.read", json!({}), move |me, r| {
             if me.uses.task != of {
@@ -285,6 +323,20 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::float_cmp, reason = "tests")]
     use super::*;
     use wisp_protocol::Row;
+
+    #[test]
+    fn a_folder_is_as_measured_else_as_the_computer_looked() {
+        let said = Folder::of(&json!({ "bytes": 16e9, "build": 9e9, "own": false, "measuring": false }));
+        assert_eq!(said, Folder { bytes: Some(16e9), build: 9e9, own: false, measuring: false });
+        let looked = Uses { folder: Some(4e9), build: 3e9, ..Uses::default() };
+        let of = |folder, now| Tally { now, folder, ..Tally::default() }.place();
+        assert_eq!(of(None, Some(looked.clone())), None, "not asked yet");
+        assert_eq!(of(Some(said), Some(looked.clone())), Some(said));
+        let first = Folder::of(&json!({ "bytes": null, "build": null, "own": true, "measuring": true }));
+        assert_eq!(of(Some(first), Some(looked)).unwrap().bytes, Some(4e9));
+        assert!(of(Some(first), None).unwrap().measuring);
+        assert_eq!(of(Some(Folder::default()), None), Some(Folder::default()), "a folder nobody measures");
+    }
 
     #[test]
     fn a_task_reads_only_its_own_part() {

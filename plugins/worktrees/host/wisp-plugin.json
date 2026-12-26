@@ -90,6 +90,11 @@
         "uiOnly": "the Machine page's frequent read of the last look; an agent uses worktrees.view"
       },
       {
+        "id": "worktrees.folder",
+        "title": "What a task's folder takes on the disk, and its build output",
+        "readOnly": true
+      },
+      {
         "id": "worktrees.clean",
         "title": "Remove worktrees by hand"
       },
