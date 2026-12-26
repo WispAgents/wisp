@@ -194,6 +194,17 @@ pub fn state_of(s: &str) -> RemoteState {
     }
 }
 
+/// Why a container ended, from `<OOMKilled> <ExitCode>`. A kill from outside and one for memory both exit with 137.
+pub fn ended(inspect: &str) -> String {
+    match inspect.split_whitespace().collect::<Vec<_>>()[..] {
+        ["true", _] => "it ran out of memory".into(),
+        [_, "137"] => "it was killed".into(),
+        [_, "0" | "143"] => "it was stopped".into(),
+        [_, code] => format!("it exited with code {code}"),
+        _ => String::new(),
+    }
+}
+
 /// Labels as Docker prints them (`a=b,c=d`) or as Podman does (an object).
 fn labels(v: Option<&Value>) -> BTreeMap<String, String> {
     match v {
@@ -277,6 +288,15 @@ mod tests {
 
     /// ADR-0192 edge case (Docker's request builder): the `docker run` a box is made with holds the claim's hash and
     /// nothing a secret could be: no nonce, bearer, sign-in or user env var reaches `docker inspect`.
+    #[test]
+    fn a_container_says_why_it_ended() {
+        assert_eq!(ended("true 137\n"), "it ran out of memory");
+        assert_eq!(ended("false 137"), "it was killed");
+        assert_eq!(ended("false 143"), "it was stopped");
+        assert_eq!(ended("false 2"), "it exited with code 2");
+        assert_eq!(ended(""), "");
+    }
+
     #[test]
     fn secrets_never_appear_in_provider_create_request() {
         let a = run_args(&spec(), &opts(Runtime::Runc, true));
