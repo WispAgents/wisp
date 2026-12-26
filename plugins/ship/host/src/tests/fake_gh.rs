@@ -21,7 +21,7 @@ pub struct GhState {
     pub review_comments: Value,
     /// `gh pr create` fails with this
     pub create_fails: Option<String>,
-    /// `ssh -G <alias>`: its host (ADR-0258)
+    /// `ssh -G <alias>`: its host (ADR-0265)
     pub ssh_alias: Option<(String, String)>,
     pub run_log: Option<String>,
     /// `gh api graphql`'s answer (review threads); null: none

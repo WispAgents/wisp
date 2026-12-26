@@ -1,4 +1,4 @@
-# ADR-0258: Pull requests on any host
+# ADR-0265: Pull requests on any host
 
 - Status: accepted
 - Date: 2026-12-26

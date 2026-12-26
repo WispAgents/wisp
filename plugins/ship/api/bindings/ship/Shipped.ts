@@ -34,6 +34,6 @@ waitingChecks?: boolean,
  */
 checkedAt: bigint, 
 /**
- * the host it's on when that isn't GitHub (`GitLab`, ADR-0258). Additive (2026-12-26).
+ * the host it's on when that isn't GitHub (`GitLab`, ADR-0265). Additive (2026-12-26).
  */
 forge?: string, };

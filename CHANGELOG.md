@@ -11,7 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   approvals, threads and conflicts; *Fix what fails* sends a failing job's log back to the agent, and Merge squashes what you
   reviewed. A merge request's link in a message, `wisp_pr` and `wisp ship` work too. Off by default: switch it on in
   Settings → Pull requests, and sign in with `glab auth login` or an access token saved as `GITLAB_TOKEN` in Secrets. A plugin
-  of yours can add another host the same way (ADR-0258).
+  of yours can add another host the same way (ADR-0265).
+- **The phone app says when an update is out.** A line on Home, and in Settings, General, says *Update available* and opens Google
+  Play or TestFlight. It shows only once the store can install the new build. Hide it on Home and it stays hidden until the
+  build after that one.
 
 ## [1.0.0-alpha.51] - 2026-12-26
 

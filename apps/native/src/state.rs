@@ -670,6 +670,7 @@ impl App {
         if std::env::var_os("WISP_URL").is_none() && me.pocket.current().is_some_and(crate::tunnel::is) {
             me.pocket_again();
         }
+        me.look_newer();
         me.as_kept(&kept);
         if let Some(id) = std::env::var(crate::here::ONE).ok().filter(|x| !x.is_empty()) {
             (me.solo, me.nav.shut) = (true, true);
