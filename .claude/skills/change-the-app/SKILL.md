@@ -6,7 +6,7 @@ description: Use when changing anything people see in wisp's app - a screen, a r
 # Change the app
 
 1. **It's all `apps/native`** (Rust on Rune): one program for Mac, Windows, Linux, iPhone, Android and the browser. There is no
-   web UI beside it (ADR-0254).
+   web UI beside it (ADR-0256).
 2. Find the place: a screen's look is in `apps/native/src/ui/<name>.rs`, what it knows and does in `apps/native/src/<name>.rs`,
    shared rows, menus and buttons in `src/ui/parts.rs`, colours in `crates/wisp-view/src/themes.rs`. A setting's name, hint and
    group are in `src/settings.rs`; its type and default in its plugin's `wisp-plugin.json`.

@@ -270,6 +270,21 @@ pub struct RemoteSandbox {
     pub state: RemoteState,
 }
 
+/// What each request to a sandbox carries besides its bearer: a cloud proxy's own token.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Access {
+    pub headers: Vec<(String, String)>,
+    /// UTC unix ms to ask again at; None: they don't change
+    pub until_ms: Option<i64>,
+}
+
+impl std::fmt::Debug for Access {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // never a header's value
+        f.debug_struct("Access").field("headers", &self.headers.iter().map(|(k, _)| k).collect::<Vec<_>>()).finish_non_exhaustive()
+    }
+}
+
 pub trait SandboxProvider: Send + Sync + 'static {
     fn meta(&self) -> ProviderMeta;
     /// What's here already (a running engine, local credentials); None: nothing found.
@@ -290,6 +305,11 @@ pub trait SandboxProvider: Send + Sync + 'static {
     fn remove<'a>(&'a self, dest: &'a DestConfig, remote_id: &'a str) -> BoxFuture<'a, Result<()>>;
     /// Its state from the control plane only: never a request that wakes it.
     fn probe<'a>(&'a self, dest: &'a DestConfig, remote_id: &'a str) -> BoxFuture<'a, Result<RemoteState>>;
+    /// What a request to it needs besides its bearer; most need nothing.
+    fn access<'a>(&'a self, dest: &'a DestConfig, remote_id: &'a str) -> BoxFuture<'a, Result<Access>> {
+        let _ = (dest, remote_id);
+        Box::pin(async { Ok(Access::default()) })
+    }
     /// Wakes one asleep; its endpoint when that changed.
     fn wake<'a>(&'a self, dest: &'a DestConfig, remote_id: &'a str) -> BoxFuture<'a, Result<Option<String>>> {
         let _ = (dest, remote_id);

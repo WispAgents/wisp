@@ -1,6 +1,6 @@
 # Phones
 
-> Written for the older web app, which is gone (ADR-0254): the rules here still hold, the file paths don't. The app is
+> Written for the older web app, which is gone (ADR-0256): the rules here still hold, the file paths don't. The app is
 > `apps/native`.
 
 wisp runs on a phone in three ways. Part A is the Android and iPhone apps (ADR-0065): each in its platform's
