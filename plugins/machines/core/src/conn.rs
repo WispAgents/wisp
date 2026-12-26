@@ -221,19 +221,28 @@ impl Conn {
         }
     }
 
-    /// The tunnel answered `/health`, with the peer's harnesses (None: it didn't say, an older wisp): online.
-    #[allow(clippy::too_many_arguments)] // each is one field of the /health answer
-    pub fn online(
-        &mut self,
-        label: &str,
-        agents: Option<Vec<RemoteAgent>>,
-        home: Option<String>,
-        version: Option<String>,
-        pid: Option<u32>,
-        proto: u32,
-        now: i64,
-    ) {
+    /// The tunnel answered `/health`: online, its harnesses still to come ([`Self::agents`]).
+    pub fn online(&mut self, label: &str, home: Option<String>, version: Option<String>, pid: Option<u32>, proto: u32, now: i64) {
         self.step(if self.grid { "wake" } else { TUNNEL }, StepStatus::Done, Some(label));
+        self.step(AGENTS, StepStatus::Run, None);
+        let r = self.status.remote.get_or_insert_with(RemoteInfo::default);
+        r.version = version.or(r.version.take());
+        r.pid = pid.or(r.pid);
+        r.home = home;
+        r.proto = Some(proto);
+        self.status.state = PeerState::Online;
+        self.status.error.clear();
+        self.status.hint = None;
+        self.status.attempt = 0;
+        self.status.since = Some(now);
+        self.status.wakes = false;
+        self.was_online = true;
+        self.waking = false;
+    }
+
+    /// Its coding agents (None: it didn't say, an older wisp), asked once it's online: a wisp that just started takes
+    /// seconds to look for them, and what waits for the machine (a sandbox's launch) doesn't wait for that.
+    pub fn agents(&mut self, agents: Option<Vec<RemoteAgent>>) {
         let ready: Vec<&str> = agents.iter().flatten().filter(|a| a.available).map(|a| a.name.as_str()).collect();
         let (st, detail) = if agents.is_none() {
             // not answering isn't having none (QA r1 #22: v1's wisp read "No coding agent there yet")
@@ -247,20 +256,7 @@ impl Conn {
             (StepStatus::Done, ready.join(", "))
         };
         self.step(AGENTS, st, Some(&detail));
-        let r = self.status.remote.get_or_insert_with(RemoteInfo::default);
-        r.version = version.or(r.version.take());
-        r.pid = pid.or(r.pid);
-        r.home = home;
-        r.agents = agents;
-        r.proto = Some(proto);
-        self.status.state = PeerState::Online;
-        self.status.error.clear();
-        self.status.hint = None;
-        self.status.attempt = 0;
-        self.status.since = Some(now);
-        self.status.wakes = false;
-        self.was_online = true;
-        self.waking = false;
+        self.status.remote.get_or_insert_with(RemoteInfo::default).agents = agents;
     }
 
     /// v1 `#streamLost`: the event stream ended while online. A grid box went to sleep (watch it); an

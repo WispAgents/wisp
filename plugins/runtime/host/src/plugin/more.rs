@@ -3,14 +3,14 @@
 
 use std::sync::Arc;
 
-use wisp_kernel::{Setup, WireError};
+use wisp_kernel::{CancellationToken, Setup, WireError};
 use wisp_resources_api::StoredKind;
 use wisp_runtime_api::commands as c;
 
 use super::{Slot, rt, track};
 
 /// asks, approvals, /btw, compact, rerun, fork, subagents, quick, sign-in, overage, agents (more.rs)
-pub(super) fn more(s: &mut Setup, slot: &Slot, harness_kind: Arc<StoredKind>, kinds_for_run: Arc<StoredKind>) {
+pub(super) fn more(s: &mut Setup, slot: &Slot, harness_kind: Arc<StoredKind>, kinds_for_run: Arc<StoredKind>, look: CancellationToken) {
     cmd!(s, slot, c::Ask, |r, call, a| {
         // a guard question (ADR-0115) is wisp.mcp's for the user's harness: an agent's token can't mark one (the review of
         // audit I IS2: it would take follow-ups away from its own task for good)
@@ -51,7 +51,7 @@ pub(super) fn more(s: &mut Setup, slot: &Slot, harness_kind: Arc<StoredKind>, ki
     super::projects::project_run(s, kinds_for_run);
     super::sessions::sessions(s, slot);
     task_setup(s, slot);
-    agents(s, slot, harness_kind);
+    agents(s, slot, harness_kind, look);
     cmd!(s, slot, c::DefaultModel, |r, call, a| Ok(r.default_model(&a).await));
 }
 
@@ -84,20 +84,29 @@ fn task_setup(s: &mut Setup, slot: &Slot) {
 
 /// `runtime.agents`: the harnesses as Settings → Agents shows them, with the declared ones; each lands on the
 /// `harnesses` topic as it settles (ADR-0066).
-fn agents(s: &mut Setup, slot: &Slot, harness_kind: Arc<StoredKind>) {
+fn agents(s: &mut Setup, slot: &Slot, harness_kind: Arc<StoredKind>, look: CancellationToken) {
     let (agents, harnesses) = (slot.clone(), harness_kind);
     s.command::<c::Agents, _, _>(move |_ctx, _call, a| {
-        let (slot, harnesses) = (agents.clone(), harnesses.clone());
+        let (slot, harnesses, look) = (agents.clone(), harnesses.clone(), look.clone());
         async move {
             let rt = rt(&slot)?;
-            Ok(detect(&rt, &harnesses, &a).await)
+            Ok(detect(&rt, &harnesses, &look, &a).await)
         }
     });
 }
 
 /// Every harness detected, with what `harnesses:` declares applied to each as it lands (the topic and the answer
-/// agree). At start too (`plugin/mod.rs`), so the topic is filled before anyone asks.
-pub(super) async fn detect(rt: &Arc<crate::runtime::Runtime>, harnesses: &StoredKind, a: &c::AgentsArgs) -> Vec<c::AgentStatus> {
+/// agree). At start too (`plugin/mod.rs`), so the topic is filled before anyone asks. `look`: cancelled once a look may
+/// take the CPU; until then only a Re-check does.
+pub(super) async fn detect(
+    rt: &Arc<crate::runtime::Runtime>,
+    harnesses: &StoredKind,
+    look: &CancellationToken,
+    a: &c::AgentsArgs,
+) -> Vec<c::AgentStatus> {
+    if a.fresh.is_none() {
+        look.cancelled().await;
+    }
     let specs = harnesses.specs().await.unwrap_or_default();
     rt.agents_as(a, Arc::new(move |s: &mut c::AgentStatus| crate::kinds::declared(std::slice::from_mut(s), &specs))).await
 }

@@ -116,6 +116,14 @@ pub fn list_in(c: &Connection, forms: &[String]) -> Vec<OutsideSession> {
     out
 }
 
+/// Every session, the ones a session started for its own agents left out.
+pub fn all_in(c: &Connection) -> Vec<OutsideSession> {
+    let q = "SELECT id, directory, title, time_created, time_updated FROM session WHERE parent_id IS NULL
+             AND EXISTS (SELECT 1 FROM message WHERE session_id = session.id)";
+    let Ok(mut st) = c.prepare(q) else { return Vec::new() };
+    st.query_map([], row).map(|r| r.flatten().map(|r| session(r, 1)).collect()).unwrap_or_default()
+}
+
 pub fn read_in(c: &Connection, id: &str) -> Option<(OutsideSession, Vec<SessionTurn>)> {
     let r = c.query_row("SELECT id, directory, title, time_created, time_updated FROM session WHERE id = ?1", params![id], row).ok()?;
     let t = turns(c, id);
@@ -133,6 +141,10 @@ impl HarnessSessions for OpencodeSessions {
             let forms = folder_forms(&cwd, resolved.as_deref());
             tokio::task::spawn_blocking(move || open(&db).map(|c| list_in(&c, &forms)).unwrap_or_default()).await.unwrap_or_default()
         })
+    }
+    fn all(&self) -> BoxFuture<'static, Option<Vec<OutsideSession>>> {
+        let db = self.db.clone();
+        Box::pin(async move { tokio::task::spawn_blocking(move || open(&db).map(|c| all_in(&c)).unwrap_or_default()).await.ok() })
     }
     fn read(&self, id: &str) -> BoxFuture<'static, Option<(OutsideSession, Vec<SessionTurn>)>> {
         let (db, id) = (self.db.clone(), id.to_owned());

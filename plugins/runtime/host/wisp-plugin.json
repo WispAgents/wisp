@@ -2,7 +2,7 @@
   "wispPlugin": 1,
   "id": "wisp.runtime",
   "name": "Tasks",
-  "version": "1.0.0-alpha.49",
+  "version": "1.0.0-alpha.50",
   "api": "1",
   "description": "Tasks (sessions), their turns and activity, the follow-up queue and the harness lifecycle",
   "author": "wisp",
@@ -419,6 +419,11 @@
       {
         "id": "runtime.projectRun",
         "title": "Run a project's run scripts"
+      },
+      {
+        "id": "runtime.pastSessions",
+        "title": "Sessions other agents ran on this computer, outside wisp",
+        "readOnly": true
       },
       {
         "id": "runtime.discover",

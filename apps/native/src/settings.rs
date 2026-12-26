@@ -19,6 +19,7 @@ pub enum Part {
     Usage,
     Memory,
     Tasks,
+    Past,
     Pulls,
     Worktrees,
     Computers,
@@ -42,7 +43,7 @@ pub const PARTS: [&[(Part, &str)]; 5] = [
         (Part::Privacy, "Privacy"),
     ],
     &[(Part::Agents, "Agents"), (Part::Usage, "Usage and limits"), (Part::Memory, "Memory")],
-    &[(Part::Tasks, "Tasks"), (Part::Pulls, "Pull requests"), (Part::Worktrees, "Worktrees")],
+    &[(Part::Tasks, "Tasks"), (Part::Past, "Past sessions"), (Part::Pulls, "Pull requests"), (Part::Worktrees, "Worktrees")],
     &[
         (Part::Computers, "Computers"),
         (Part::Sandboxes, "Sandboxes"),
