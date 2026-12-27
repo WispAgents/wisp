@@ -18,6 +18,12 @@ use wisp_runtime_api::model::{SessionState, TurnStatus};
 pub const OWED: &str = "owed";
 /// The lead's slot: the members it waits on while it stays in Working on them.
 pub const WAITS_ON: &str = "waitsOn";
+/// A record's mark: given out for the lead, not by it. The turn it's on may have been stopped before it was put there.
+pub const WAITED: &str = "waited";
+/// Why such a job never started.
+pub const ERROR: &str = "error";
+/// A waited-for job's slot, when the lead isn't its parent: the task that gets its report.
+pub const REPORTS_TO: &str = "reportsTo";
 /// The lead's turn's delegation records.
 pub const DELEGATIONS: &str = "delegations";
 
@@ -94,6 +100,11 @@ pub fn far_open(name: &str, state: Option<SessionState>, job: Option<TurnStatus>
     Open { name: name.to_owned(), running, stopped }
 }
 
+/// A record of a job given out on a call (`runtime.waitFor`).
+pub fn is_waited(d: &Value) -> bool {
+    d.get(WAITED).and_then(Value::as_bool).unwrap_or(false)
+}
+
 /// The records a new turn of the lead takes over from its last one (v1 `#startTurn`: an interrupting follow-up's turn
 /// waits on them, `subagent_results` finds them, their edits count on it): the owed ones, taken out of `prev`.
 pub fn take_owed(prev: &mut serde_json::Map<String, Value>) -> Vec<Value> {
@@ -124,7 +135,8 @@ pub fn mark_read(slot: &mut serde_json::Map<String, Value>, ids: &[String]) -> b
     changed
 }
 
-/// The follow-up's text: the header, then each report, apart.
-pub fn report_text(reports: &[String]) -> String {
-    format!("{}\n\n{}", crate::prompt::subagents::REPORTS_BACK, reports.join("\n\n---\n\n"))
+/// The follow-up's text: the header, then each report, apart. `called`: they were given out on a call.
+pub fn report_text(reports: &[String], called: bool) -> String {
+    use crate::prompt::subagents::{CALLS_REPORTS_BACK, REPORTS_BACK};
+    format!("{}\n\n{}", if called { CALLS_REPORTS_BACK } else { REPORTS_BACK }, reports.join("\n\n---\n\n"))
 }

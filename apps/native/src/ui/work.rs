@@ -161,7 +161,7 @@ pub fn side_rows(app: &App, id: &str, l: &Look) -> Vec<El> {
 
 /// The task that handed this one its work, or that it talks about, while it's still there.
 pub fn caller_row(app: &App, t: &Value, l: &Look) -> Option<El> {
-    let lead = s(t, "parentId");
+    let lead = [s(t, "parentId"), s(t, "calledFrom")].into_iter().find(|l| !l.is_empty()).unwrap_or_default();
     app.task(lead).map(|t| task_row(lead, t, l))
 }
 

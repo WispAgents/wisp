@@ -4503,6 +4503,7 @@ name = "wisp-call"
 version = "1.0.0-alpha.51"
 dependencies = [
  "base64 0.22.1",
+ "serde",
  "serde_json",
  "tokio",
  "tracing",
@@ -4513,6 +4514,7 @@ dependencies = [
  "wisp-kernel",
  "wisp-mcp-api",
  "wisp-runtime-api",
+ "wisp-testkit",
  "wisp-voice-api",
 ]
 

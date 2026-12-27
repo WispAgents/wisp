@@ -33,6 +33,27 @@ pub struct SetLeanArgs {
     pub lean: Option<String>,
 }
 
+/// `runtime.waitFor`: a task waits for jobs that were given out for it, as a lead does for its subagents: it stays in Working
+/// while they work, gets each report as it comes, and is what the user is told about. Additive (2026-12-27, ADR-0270).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "runtime/")]
+pub struct WaitForArgs {
+    pub id: SessionId,
+    pub jobs: Vec<WaitedJob>,
+}
+
+/// One of them: its task, and the name it goes by.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "runtime/")]
+pub struct WaitedJob {
+    pub id: SessionId,
+    pub name: String,
+    /// it never started: why, for the report
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub error: Option<String>,
+}
+
 /// `runtime.putToWork`: a task whose agent only talked (`StartArgs::talk`) is one like any other from now on. Its next turn
 /// is a new conversation, told what was said. What isn't named is what New task would give it. One that works already
 /// stays as it is. Additive (2026-12-27, ADR-0267).

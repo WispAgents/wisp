@@ -25,16 +25,19 @@ pub fn asking(t: &Value) -> bool {
     matches!(s(t, "state"), "waiting" | "asking")
 }
 
-/// The change worth telling: a question that appeared, or a run that ended by itself. A helper's says nothing: its lead
-/// is the task you follow.
+/// The change worth telling: a question that appeared, or a run that ended by itself. A helper's end says nothing: its lead
+/// is the task you follow. What it asks does: nobody else can answer.
 #[must_use]
 pub fn edge(was: (bool, bool), t: &Value) -> Option<Edge> {
     let (ran, asked) = was;
-    if truthy(t, "archived") || truthy(t, "parentId") || truthy(t, "factoryStation") {
+    if truthy(t, "archived") || truthy(t, "factoryStation") || wisp_view::model::is_side(t) {
         return None;
     }
     if asking(t) {
         return (!asked).then_some(Edge::Asks);
+    }
+    if truthy(t, "parentId") || truthy(t, "reportsTo") {
+        return None;
     }
     (ran && s(t, "state") != "running" && !truthy(t, "stopped")).then_some(Edge::Ended)
 }
@@ -51,6 +54,8 @@ impl App {
         }
         for (id, was) in was {
             match self.task(&id).and_then(|t| edge(was, t)) {
+                // said aloud, and on the call's own card
+                Some(Edge::Asks) if self.call.as_ref().is_some_and(|c| c.helpers.iter().any(|h| h.id == id)) => {}
                 Some(Edge::Asks) => {
                     self.due.insert(id, Instant::now());
                 }
@@ -130,5 +135,7 @@ mod tests {
         assert_eq!(edge((false, false), &t(json!({ "state": "review" }))), None);
         assert_eq!(edge((true, false), &t(json!({ "state": "review", "stopped": true }))), None);
         assert_eq!(edge((true, false), &t(json!({ "state": "review", "parentId": "lead" }))), None);
+        assert_eq!(edge((true, false), &t(json!({ "state": "waiting", "parentId": "lead" }))), Some(Edge::Asks), "a helper's question");
+        assert_eq!(edge((true, false), &t(json!({ "state": "review", "reportsTo": "lead" }))), None, "the one that waits for it tells you");
     }
 }

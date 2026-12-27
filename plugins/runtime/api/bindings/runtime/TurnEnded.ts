@@ -30,6 +30,11 @@ first?: boolean,
  */
 inner?: boolean, 
 /**
+ * no news by itself, whoever asked to hear of ends: a subagent's or another waited-for job's (its lead is the task the
+ * user follows), a lead's that waits on them or goes on with a follow-up, an answer on a call. Additive (2026-12-27).
+ */
+untold?: boolean, 
+/**
  * the harness's version this turn: what its CLI said, else what wisp detected. Burn-rate watch compares the plan
  * each version takes per token (TRY-37, ADR-0150). Additive (2026-11-30).
  */

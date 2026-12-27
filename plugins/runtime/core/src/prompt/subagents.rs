@@ -327,6 +327,9 @@ pub fn still_working_note(list: &[(String, String)]) -> String {
 /// Heads the follow-up wisp sends a lead whose turn ended before its delegates finished.
 pub const REPORTS_BACK: &str = "Subagents you delegated to earlier have finished. Review their work below and carry on with the task.";
 
+/// Heads it when they were given out on a voice call the task's own agent wasn't on.
+pub const CALLS_REPORTS_BACK: &str = "Jobs given out on the voice call have finished. Review their work below, carry on with what the user asked for, and tell them how each one went: they hung up before they heard.";
+
 /// What the lead gets back for one delegation. `status`: the delegate's turn's, None when its session
 /// is gone. `report`: its blocks as markdown. `files`: the files it changed.
 pub fn delegation_report(

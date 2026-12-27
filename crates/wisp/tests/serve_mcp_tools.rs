@@ -1106,6 +1106,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "runtime.profile.remove",
         "runtime.projectAdd",
         "runtime.putToWork",
+        "runtime.waitFor",
         "runtime.setExt",
         "runtime.turn.setExt",
         "runtime.approveBlocked",
