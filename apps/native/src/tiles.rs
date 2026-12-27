@@ -3,11 +3,15 @@
 
 use std::collections::BTreeMap;
 
+use rune::{Key, KeyEvent};
 use serde_json::{Value, json};
 
 use crate::beside::Seat;
+use crate::halves::{Spot, of_kind};
 use crate::link::For;
+use crate::panel::{Panel, Tab};
 use crate::state::{App, Dirty, Page};
+use crate::term::{Kind, Room, Term};
 
 /// The setting: off until you want it.
 pub const SHOW: &str = "runtime.sideBySide";
@@ -70,7 +74,7 @@ pub struct Aim {
     pub to: To,
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Tiles {
     pub cols: Vec<Col>,
     /// the ones that aren't the page
@@ -90,6 +94,55 @@ pub struct Tiles {
     pub top: std::cell::Cell<f32>,
     /// the one to bring into sight
     pub reveal: Option<String>,
+    /// the tab's own place you're in, when it isn't the task itself
+    pub part: Option<String>,
+    enter: Option<String>,
+    /// the same as you left the tasks for another page, for when you're back
+    pub back: Option<String>,
+    /// what was read of the changes of those that aren't the page, by task
+    pub outs: BTreeMap<String, Panel>,
+    pub shells: BTreeMap<String, Own>,
+    /// the shell that takes the keys once it's there
+    pub typing: Option<String>,
+}
+
+/// A shell that stands among the tasks, and the room it has there.
+#[derive(Default)]
+pub struct Own {
+    pub term: Option<Term>,
+    pub room: Option<Room>,
+}
+
+/// A tab of a task's panel that has a place of its own (ADR-0289): `<task>#shell-2`.
+#[must_use]
+pub fn part_id(task: &str, x: &Spot) -> String {
+    format!("{task}#{}", x.key().trim_start_matches("tab-"))
+}
+
+/// Whose it is, and which of its tabs; none for a task itself.
+#[must_use]
+pub fn part_of(id: &str) -> Option<(&str, Spot)> {
+    let (task, key) = id.split_once('#')?;
+    let (kind, n) = key.split_once('-').map_or((key, Some(1)), |(k, n)| (k, n.parse::<u32>().ok()));
+    let tab = of_kind(kind).filter(|t| stands(*t))?;
+    Some((task, Spot { tab, nth: n?.checked_sub(1)?, app: String::new() }))
+}
+
+/// What its title says: Review, Shell 2.
+#[must_use]
+pub fn name(x: &Spot) -> String {
+    if x.tab == Tab::Review { "Review".to_owned() } else { crate::more::name(x.tab, x.nth) }
+}
+
+#[must_use]
+pub fn task_of(id: &str) -> &str {
+    id.split('#').next().unwrap_or(id)
+}
+
+/// The ones that can have a place of their own.
+#[must_use]
+pub fn stands(tab: Tab) -> bool {
+    matches!(tab, Tab::Review | Tab::Preview | Tab::Shell)
 }
 
 fn alone(id: &str, w: f32) -> Col {
@@ -246,10 +299,43 @@ impl App {
         find(&self.tiles.cols, id).is_some()
     }
 
-    /// The page is one of several.
+    /// The page is one of several, or a tab of it is.
     #[must_use]
     pub fn tiled(&self) -> bool {
-        self.tiles_on() && self.page_task().is_some_and(|id| self.tile(id))
+        let part = self.tiles.part.as_deref();
+        self.tiles_on() && self.page_task().is_some_and(|id| self.tile(id) || part.is_some_and(|x| task_of(x) == id && self.tile(x)))
+    }
+
+    /// A task or something of it has a place.
+    #[must_use]
+    pub fn stands(&self, task: &str) -> bool {
+        ids(&self.tiles.cols).into_iter().any(|x| task_of(x) == task)
+    }
+
+    /// The one you're in.
+    #[must_use]
+    pub fn in_tile(&self) -> Option<&str> {
+        self.tiles.part.as_deref().or_else(|| self.page_task())
+    }
+
+    /// The place this tab of the open task has among the tasks.
+    #[must_use]
+    pub fn out(&self, tab: Tab, nth: u32) -> Option<String> {
+        let id = part_id(self.page_task()?, &Spot { tab, nth, app: String::new() });
+        (stands(tab) && self.tiled() && self.tile(&id)).then_some(id)
+    }
+
+    /// Every tab with a place of its own: its id, its task, and which it is.
+    fn parts(&self) -> Vec<(String, String, Spot)> {
+        ids(&self.tiles.cols).into_iter().filter_map(|x| part_of(x).map(|(t, s)| (x.to_owned(), t.to_owned(), s))).collect()
+    }
+
+    /// Which of this kind the open task has out, the first of them.
+    #[must_use]
+    pub fn out_nth(&self, tab: Tab) -> Option<u32> {
+        let page = self.page_task().filter(|_| self.tiled())?;
+        let mine = |x: &str| part_of(x).filter(|(t, s)| *t == page && s.tab == tab).map(|x| x.1.nth);
+        self.tiles.part.as_deref().and_then(mine).or_else(|| ids(&self.tiles.cols).into_iter().find_map(mine))
     }
 
     /// The columns on screen: the page's own when it's alone.
@@ -262,15 +348,24 @@ impl App {
     /// only from one of them to another.
     pub(crate) fn tiles_go(&mut self, page: &Page) -> bool {
         let was = self.tiled();
-        let Page::Task(id) = page else { return false };
+        let left = self.tiles.part.take();
+        let enter = self.tiles.enter.take();
+        let Page::Task(id) = page else {
+            self.tiles.back = left.or_else(|| self.tiles.back.take());
+            return false;
+        };
         if !self.tiles_on() || self.tiles.cols.is_empty() {
+            self.tiles.back = left.or_else(|| self.tiles.back.take());
             return false;
         }
-        let there = self.tile(id);
-        if !there {
-            let to = To { id: self.tiles.at.clone(), at: At::In };
-            self.tiles.cols = with(&self.tiles.cols, id, &to);
+        self.tiles.part = enter.or_else(|| self.come_back(id));
+        self.tiles.back = None;
+        if self.tiles.part.is_some() {
+            self.tiles.reveal.clone_from(&self.tiles.part);
+            return was;
         }
+        let there = self.tile(id);
+        self.make_place(id);
         if !self.tile(id) {
             // the one it was to take the place of is gone
             self.tiles.cols.clear();
@@ -281,10 +376,82 @@ impl App {
         was && there
     }
 
+    /// The tab of this task you were in, when it's all of it that stands there.
+    fn come_back(&self, id: &str) -> Option<String> {
+        self.tiles.back.clone().filter(|x| task_of(x) == id && !self.tile(id) && self.tile(x))
+    }
+
+    /// Where a task that opens goes: the place of the one you were in last. Only tabs of others stand there: beside them.
+    fn make_place(&mut self, id: &str) {
+        if self.tile(id) {
+            return;
+        }
+        let all = ids(&self.tiles.cols);
+        let to = match all.first().filter(|_| !self.tile(&self.tiles.at)) {
+            Some(x) => To { id: (*x).to_owned(), at: if all.len() < MOST { At::Left } else { At::In } },
+            None => To { id: self.tiles.at.clone(), at: At::In },
+        };
+        self.tiles.cols = with(&self.tiles.cols, id, &to);
+    }
+
+    /// To the task you're in already: out of the tab of it you were in, with a place of its own if it had none.
+    pub(crate) fn tiles_same(&mut self) {
+        let Some(id) = self.page_task().map(str::to_owned) else { return };
+        if !self.tiles_on() || self.tiles.cols.is_empty() || self.tiles.part.take().is_none() && self.tile(&id) {
+            return;
+        }
+        self.make_place(&id);
+        self.tiles.at.clone_from(&id);
+        self.tiles.reveal = Some(id);
+        self.seat();
+        self.keep();
+    }
+
+    /// To one of them: a task, or a tab with a place of its own, which takes you to its task.
+    pub fn go_tile(&mut self, id: &str) {
+        let Some((task, spot)) = part_of(id) else { return self.go(Page::Task(id.to_owned())) };
+        if !self.tile(id) || self.tiles.part.as_deref() == Some(id) && self.page_task() == Some(task) {
+            return;
+        }
+        if self.page_task() == Some(task) {
+            self.tiles.part = Some(id.to_owned());
+            self.tiles.reveal = Some(id.to_owned());
+        } else {
+            self.tiles.enter = Some(id.to_owned());
+            self.go(Page::Task(task.to_owned()));
+        }
+        match spot.tab {
+            Tab::Preview => self.take_page(spot.nth),
+            Tab::Shell => self.tiles.typing = Some(id.to_owned()),
+            _ => {}
+        }
+        self.read_panel();
+    }
+
     /// Those on screen beside the page are listened to, and only those.
     pub(crate) fn seat(&mut self) {
-        let on = if self.tiled() { ids(&self.tiles.cols).into_iter().map(str::to_owned).collect() } else { Vec::new() };
-        let want: Vec<String> = on.into_iter().filter(|id| self.page_task() != Some(id)).collect();
+        let parts = self.parts();
+        let page = self.page_task().unwrap_or_default().to_owned();
+        // back in the panel, it still has what you were doing there
+        let mut outs = std::mem::take(&mut self.tiles.outs);
+        outs.retain(|id, p| {
+            let yours = p.writing.is_some() || p.commit.is_some() || !p.viewed.is_empty();
+            parts.iter().any(|x| x.1 == *id) || yours && self.task(id).is_some()
+        });
+        self.tiles.outs = outs;
+        for (_, id, _) in parts.iter().filter(|p| p.1 != page) {
+            if !self.tiles.outs.contains_key(id) {
+                self.tiles.outs.insert(id.clone(), self.panel.next());
+            }
+        }
+        let tiled = self.tiled();
+        self.tiles.shells.retain(|id, _| tiled && parts.iter().any(|p| p.0 == *id));
+        let mut want: Vec<String> = Vec::new();
+        for id in ids(&self.tiles.cols).into_iter().map(task_of).filter(|id| tiled && *id != page) {
+            if !want.iter().any(|x| x == id) {
+                want.push(id.to_owned());
+            }
+        }
         let gone: Vec<String> = self.tiles.seats.keys().filter(|id| !want.contains(id)).cloned().collect();
         for id in gone {
             if let Some(s) = self.tiles.seats.remove(&id) {
@@ -327,6 +494,17 @@ impl App {
         }
         self.tiles.cols = if ids(&now).len() > 1 { now } else { Vec::new() };
         self.tiles.full = false;
+        if let Some((task, spot)) = part_of(id) {
+            if !self.tile(&self.tiles.at) && self.tile(&page) {
+                self.tiles.at.clone_from(&page);
+            }
+            if find(&was, id).is_none() && task == page {
+                self.leave_panel(id, &spot);
+            }
+            self.go_tile(id);
+            self.seat();
+            return self.keep();
+        }
         id.clone_into(&mut self.tiles.at);
         if page == id {
             self.seat();
@@ -334,6 +512,104 @@ impl App {
             self.keep();
         } else {
             self.go(Page::Task(id.to_owned()));
+        }
+    }
+
+    /// The panel is without that tab from here on: closed, if it was all it showed.
+    fn leave_panel(&mut self, id: &str, spot: &Spot) {
+        self.panel.wide = false;
+        if spot.tab == Tab::Shell {
+            let of = task_of(id);
+            let is = |t: &mut Term| t.kind == Kind::Shell && t.task == of && t.nth == spot.nth;
+            let term = self.shell.take_if(is).or_else(|| self.shell_by.take_if(is));
+            self.tiles.shells.entry(id.to_owned()).or_default().term = term;
+        }
+        self.leave_half(spot);
+    }
+
+    /// A tab of the open task gets a place of its own, on the right of the one you're in.
+    pub fn stand_tab(&mut self, spot: &Spot) {
+        let (Some(task), Some(at)) = (self.page_task(), self.in_tile()) else { return };
+        let to = To { id: at.to_owned(), at: At::Right };
+        self.land_tile(&part_id(task, spot), &to);
+    }
+
+    /// Back among the tabs of its task's panel, and open there.
+    pub fn back_beside(&mut self, id: &str) {
+        let Some((task, spot)) = part_of(id) else { return };
+        self.go(Page::Task(task.to_owned()));
+        self.put_tile_away(id);
+        self.show_nth(spot.tab, spot.nth);
+    }
+
+    /// What's read of a task that isn't the page goes in its own panel's place: `f` runs as if you were in it.
+    pub(crate) fn in_out(&mut self, id: &str, f: impl FnOnce(&mut Self)) {
+        let Some(mut out) = self.tiles.outs.remove(id) else { return };
+        // no panel shows it
+        out.tab = None;
+        let page = std::mem::replace(&mut self.page, Page::Task(id.to_owned()));
+        let panel = std::mem::replace(&mut self.panel, out);
+        let (t, turns, dirty, settled) = match self.tiles.seats.remove(id) {
+            Some(x) => (Some(x.t), x.turns, x.dirty, x.settled),
+            None => (None, Vec::new(), Dirty::No, true),
+        };
+        let (open, mine) = (std::mem::replace(&mut self.open, t), std::mem::replace(&mut self.turns, turns));
+        f(self);
+        let (t, turns) = (std::mem::replace(&mut self.open, open), std::mem::replace(&mut self.turns, mine));
+        if let Some(t) = t {
+            self.tiles.seats.insert(id.to_owned(), Seat { t, turns, dirty, settled });
+        }
+        self.page = page;
+        let out = std::mem::replace(&mut self.panel, panel);
+        self.tiles.outs.insert(id.to_owned(), out);
+    }
+
+    /// Asks again for what the tabs out there show, when it moved.
+    pub(crate) fn read_outs(&mut self) {
+        if !self.tiled() {
+            return;
+        }
+        for (_, task, x) in self.parts() {
+            if x.tab == Tab::Shell || x.tab == Tab::Preview && !self.page_free(&task, x.nth) {
+                continue;
+            }
+            if self.page_task() == Some(&task) {
+                self.read_tab(x.tab, x.nth);
+            } else {
+                self.in_out(&task, move |s| s.read_tab(x.tab, x.nth));
+            }
+        }
+    }
+
+    /// Changes are laid out the same everywhere.
+    pub(crate) fn look_alike(&mut self) {
+        let look = self.panel.look;
+        for id in self.tiles.outs.keys().cloned().collect::<Vec<_>>() {
+            self.in_out(&id, |s| {
+                s.panel.look = look;
+                s.relay();
+            });
+        }
+    }
+
+    /// One page is live at a time: this one is it, or none is on screen.
+    #[must_use]
+    pub fn page_free(&self, task: &str, nth: u32) -> bool {
+        let p = &self.preview;
+        if p.task.is_empty() || p.task == task && p.nth == nth {
+            return true;
+        }
+        let x = Spot { tab: Tab::Preview, nth: p.nth, app: String::new() };
+        let among = self.tiled() && self.tile(&part_id(&p.task, &x));
+        !(among || self.page_task() == Some(&p.task) && self.shown_spots().any(|s| s == x))
+    }
+
+    /// The live page is this one of the open task's from here on.
+    pub(crate) fn take_page(&mut self, nth: u32) {
+        let Some(id) = self.page_task().map(str::to_owned) else { return };
+        if !self.page_free(&id, nth) {
+            self.panel.page_again();
+            self.read_tab(Tab::Preview, nth);
         }
     }
 
@@ -354,22 +630,38 @@ impl App {
         if !self.tile(id) {
             return;
         }
+        let was = self.tiled();
         let i = ids(&self.tiles.cols).iter().position(|x| *x == id).unwrap_or_default();
         self.tiles.cols = without(&self.tiles.cols, id);
         self.tiles.full = false;
         let left: Vec<String> = ids(&self.tiles.cols).into_iter().map(str::to_owned).collect();
         let near = left.get(i.min(left.len().saturating_sub(1))).cloned();
+        let has = |x: &str| x != id && left.iter().any(|l| l == x);
+        let stays = !was || self.page_task().is_none_or(|p| has(p) || self.tiles.part.as_deref().is_some_and(has));
+        self.tiles.part.take_if(|x| x == id || left.len() < 2);
         if left.len() < 2 {
             self.tiles.cols.clear();
         }
         if self.tiles.at == id {
-            self.tiles.at = near.clone().unwrap_or_default();
+            let task = |x: &&String| part_of(x).is_none();
+            self.tiles.at = near.as_ref().filter(task).or_else(|| left.iter().find(task)).cloned().unwrap_or_default();
         }
-        if let Some(n) = near.filter(|_| self.page_task() == Some(id)) {
-            self.go(Page::Task(n));
-        } else {
-            self.seat();
-            self.keep();
+        if let Some(n) = near.filter(|_| !stays) {
+            if self.tile(&n) {
+                self.go_tile(&n);
+            } else {
+                self.go(Page::Task(task_of(&n).to_owned()));
+            }
+        }
+        self.seat();
+        self.read_panel();
+        self.keep();
+    }
+
+    /// Its tabs that have a place of their own go with it.
+    pub(crate) fn put_parts_away(&mut self, task: &str) {
+        for (id, ..) in self.parts().into_iter().filter(|p| p.1 == task) {
+            self.put_tile_away(&id);
         }
     }
 
@@ -378,18 +670,57 @@ impl App {
         if !self.loaded || self.tiles.cols.is_empty() {
             return;
         }
-        let gone: Vec<String> = ids(&self.tiles.cols).into_iter().filter(|id| self.task(id).is_none()).map(str::to_owned).collect();
+        // the app opened on it before the setting was here
+        if self.tiles_on() && self.tiles.part.is_none() {
+            self.tiles.part = self.page_task().and_then(|id| self.come_back(id));
+        }
+        let shut = |id: &str| {
+            let there = |(task, x): (&str, Spot)| x.nth == 0 || self.more_tabs(task).iter().any(|m| m.tab == x.tab && m.nth == x.nth);
+            id.contains('#') && !part_of(id).is_some_and(there)
+        };
+        let gone = ids(&self.tiles.cols).into_iter().filter(|id| self.task(task_of(id)).is_none() || shut(id));
+        let gone: Vec<String> = gone.map(str::to_owned).collect();
         for id in gone {
             self.put_tile_away(&id);
         }
         self.seat();
     }
 
+    /// ⌥⌘ is theirs: ⌘ alone goes by the sidebar. True: nothing else has the key.
+    pub(crate) fn tile_key(&mut self, e: &KeyEvent) -> bool {
+        // where ⌘ is Control both are said; on a Mac they're two keys
+        if e.mods.shift || e.mods.ctrl && e.mods.logo || !self.tiled() || self.tiles_covered() {
+            return false;
+        }
+        let Some(id) = self.in_tile().map(str::to_owned) else { return false };
+        match e.key {
+            Key::Left => self.tile_to(At::Left),
+            Key::Right => self.tile_to(At::Right),
+            Key::Up => self.tile_to(At::Over),
+            Key::Down => self.tile_to(At::Under),
+            Key::Enter => self.fill_tile(&id),
+            Key::Command('x') => self.put_tile_away(&id),
+            Key::Command(c @ '1'..='9') => {
+                let n = usize::from(c as u8 - b'1');
+                if let Some(to) = ids(&self.tiles.cols).get(n).map(|x| (*x).to_owned()) {
+                    self.go_tile(&to);
+                }
+            }
+            _ => return false,
+        }
+        // you came by the keyboard: what you type next is for it
+        if self.tiled() && self.in_tile().is_some_and(|x| part_of(x).is_none()) {
+            let own = self.page_task().and_then(|id| self.task(id)).is_some_and(crate::term::in_terminal);
+            self.focus = Some(if own { "screen" } else { "prompt" });
+        }
+        true
+    }
+
     /// To the one on that side.
     pub fn tile_to(&mut self, at: At) {
-        let Some(id) = self.page_task().filter(|_| self.tiled()) else { return };
+        let Some(id) = self.in_tile().filter(|_| self.tiled()) else { return };
         if let Some(n) = next(&stand(&self.tiles.cols, self.tiles.room.get()).0, id, at) {
-            self.go(Page::Task(n));
+            self.go_tile(&n);
         }
     }
 
@@ -397,7 +728,7 @@ impl App {
     pub fn fill_tile(&mut self, id: &str) {
         if self.tiled() {
             self.tiles.full = !self.tiles.full;
-            self.go(Page::Task(id.to_owned()));
+            self.go_tile(id);
         }
     }
 
@@ -446,9 +777,10 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use rune::{Env, Key, KeyEvent, Mods, Runtime};
+    use rune::{Env, Mods, Runtime};
 
     use super::*;
+    use crate::link::Link;
 
     #[test]
     fn the_arrows_go_from_one_to_another_and_escape_lets_them_all_stand() {
@@ -475,5 +807,140 @@ mod tests {
             assert!(crate::on_key(s, &KeyEvent { key: Key::Escape, mods: Mods::default() }, tx));
         });
         assert!(!rt.state.tiles.full && rt.state.tiled());
+    }
+
+    fn row(id: &str) -> wisp_protocol::Row {
+        let v = json!({ "id": id, "agent": "claude", "state": "review", "title": id,
+            "ext": { "wisp.worktrees": { "path": format!("/code/{id}") } } });
+        wisp_protocol::Row { e: "session".to_owned(), id: id.to_owned(), v }
+    }
+
+    /// A and b beside each other, with a's Review standing there too, and you in a.
+    fn two(link: Link) -> App {
+        let mut s = App::with(link);
+        s.conf.insert(SHOW.to_owned(), json!({ "value": true }));
+        s.hear(vec![crate::link::News::Snapshot("list".to_owned(), ["a", "b", "c"].map(row).to_vec())]);
+        s.tiles.cols = taken(&json!([[1.0, [["a", 1.0]]], [1.0, [["b", 1.0]]], [1.0, [["a#review", 1.0]]]]));
+        s.go(Page::Task("a".to_owned()));
+        let mut d = wisp_git_api::FileDiff::new("x.rs", 'M');
+        d.staged = Some(true);
+        s.panel_came(crate::link::For::Files("a".to_owned()), Ok(json!({ "body": { "files": [d] } })));
+        s
+    }
+
+    #[test]
+    fn an_answer_that_comes_late_is_for_the_task_that_asked() {
+        let (link, mut asked) = Link::caught();
+        let mut s = two(link);
+        let mut answer = |s: &mut App, name: &str, r: Result<Value, String>| {
+            let (_, args, why) = asked().into_iter().find(|x| x.0 == name).unwrap_or_else(|| panic!("no {name}"));
+            s.hear(vec![crate::link::News::Answer(why, r)]);
+            args
+        };
+        s.hear(vec![crate::link::News::Snapshot("session:a".to_owned(), vec![row("a")])]);
+        s.revert("x.rs", None);
+        s.panel.commit = Some(rune::TextEdit::new("words"));
+        s.go(Page::Task("b".to_owned()));
+        answer(&mut s, "worktrees.source", Ok(json!({ "text": "was" })));
+        let args = answer(&mut s, "git.revert", Ok(json!({ "hash": "h" })));
+        assert_eq!(args["dir"], json!("/code/a"), "its own folder");
+        // refused once you're in another task: the words are back where they were
+        s.go(Page::Task("a".to_owned()));
+        s.commit();
+        assert_eq!(s.panel.asking, "commit");
+        s.go(Page::Task("b".to_owned()));
+        answer(&mut s, "git.commit", Err("no".to_owned()));
+        assert!(s.panel.commit.is_none() && s.panel.asking.is_empty());
+        s.go(Page::Task("a".to_owned()));
+        assert_eq!((s.panel.asking.as_str(), s.panel.commit.as_ref().map(|c| c.text.as_str())), ("", Some("words")));
+        // the same with its Review in the panel, which another task has by then
+        s.put_tile_away("a#review");
+        s.commit();
+        s.go(Page::Task("b".to_owned()));
+        answer(&mut s, "git.commit", Err("no".to_owned()));
+        s.go(Page::Task("a".to_owned()));
+        assert_eq!(s.panel.commit.as_ref().map(|c| c.text.as_str()), Some("words"));
+    }
+
+    #[test]
+    fn what_was_written_in_a_review_outlives_its_place() {
+        let mut s = two(Link::offline());
+        s.panel.commit = Some(rune::TextEdit::new("half"));
+        s.go(Page::Task("b".to_owned()));
+        s.put_tile_away("a#review");
+        assert!(!s.tile("a#review"));
+        s.go(Page::Task("a".to_owned()));
+        assert_eq!(s.panel.commit.as_ref().map(|c| c.text.as_str()), Some("half"));
+    }
+
+    #[test]
+    fn a_task_that_only_has_its_tab_there_is_still_there_after_another_page() {
+        let mut s = two(Link::offline());
+        s.go_tile("a#review");
+        s.put_tile_away("a");
+        assert!(s.tiled() && s.page_task() == Some("a"));
+        let was = kept(&s.tiles.cols);
+        s.go(Page::Settings(crate::settings::Part::default()));
+        s.go(Page::Task("a".to_owned()));
+        assert_eq!((s.in_tile(), kept(&s.tiles.cols)), (Some("a#review"), was));
+        // away from them while the setting was off, then pressed again: it takes a place
+        s.tiles.part = None;
+        assert!(!s.tiled());
+        s.go(Page::Task("a".to_owned()));
+        assert!(s.tiled() && s.tile("a") && s.tile("a#review"));
+    }
+
+    #[test]
+    fn with_the_setting_off_one_put_away_moves_you_nowhere() {
+        let mut s = two(Link::offline());
+        s.conf.insert(SHOW.to_owned(), json!({ "value": false }));
+        s.go(Page::Task("c".to_owned()));
+        s.put_tile_away("b");
+        assert_eq!(s.page_task(), Some("c"));
+    }
+
+    #[test]
+    fn their_keys_go_to_any_of_them_and_leave_the_list_its_own() {
+        let mut s = two(Link::offline());
+        s.stand_tab(&part_of("a#shell").unwrap().1);
+        let all: Vec<String> = ids(&s.tiles.cols).into_iter().map(str::to_owned).collect();
+        assert_eq!(all.len(), 4);
+        let mut rt = Runtime::new(s, crate::ui::view, (1800.0, 900.0), Env::default());
+        rt.frame(0.0);
+        let far = Mods { alt: true, cmd: true, ..Mods::default() };
+        let press = |rt: &mut Runtime<App>, key: Key, mods: Mods| {
+            rt.update(move |s, tx| assert!(crate::on_key(s, &KeyEvent { key, mods }, tx)));
+            rt.frame(0.1);
+        };
+        // each by its place, from a shell too
+        for i in [0u8, 3, 1, 2, 0] {
+            press(&mut rt, Key::Command(char::from(b'1' + i)), far);
+            assert_eq!(rt.state.in_tile(), Some(all[usize::from(i)].as_str()));
+        }
+        assert_eq!(rt.state.focus, Some("prompt"), "what you type next is for it");
+        // Control and Alt, where there's no Command
+        press(&mut rt, Key::Command('2'), Mods { ctrl: true, ..far });
+        assert_eq!(rt.state.in_tile(), Some(all[1].as_str()));
+        press(&mut rt, Key::Command('1'), Mods { ctrl: true, ..far });
+        press(&mut rt, Key::Command('9'), far);
+        assert_eq!(rt.state.in_tile(), Some("a"), "there's no ninth, and it's not the list's");
+        // without the other key it's the list's, by its own order
+        let third = rt.state.listed().nth(2).cloned().unwrap();
+        press(&mut rt, Key::Command('3'), Mods { cmd: true, ..Mods::default() });
+        assert_eq!(rt.state.page_task(), Some(third.as_str()));
+        press(&mut rt, Key::Enter, far);
+        assert!(rt.state.tiles.full);
+        press(&mut rt, Key::Enter, far);
+        assert!(!rt.state.tiles.full);
+        // while they're held each says its number, and the list doesn't
+        rt.update(move |s, _| s.hold(far));
+        std::thread::sleep(std::time::Duration::from_millis(260));
+        rt.update(|s, _| assert!(s.numbers_waited()));
+        rt.frame(0.1);
+        assert!(rt.find("nth").is_some());
+        let s = &rt.state;
+        assert_eq!((s.number_in(ids(&s.tiles.cols)[0]), (0..9).find_map(|i| s.number_of(i))), (Some(1), None));
+        press(&mut rt, Key::Command('x'), far);
+        assert!(!rt.state.tile(&third));
     }
 }

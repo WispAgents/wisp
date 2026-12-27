@@ -306,6 +306,38 @@ impl Panel {
         }
     }
 
+    /// What was read of a task's changes, and what you were doing there, in the panel as it stands now.
+    #[must_use]
+    pub fn with(&self, was: Self) -> Self {
+        Self {
+            files: was.files,
+            none: was.none,
+            open: was.open,
+            at: was.at,
+            said: was.said,
+            viewed: was.viewed,
+            bare: was.bare,
+            writing: was.writing,
+            prs: was.prs,
+            pr: was.pr,
+            more: was.more,
+            asking: was.asking,
+            commit: was.commit,
+            seen: was.seen,
+            seen_prs: was.seen_prs,
+            noted: was.noted,
+            busy: was.busy,
+            of: was.of,
+            want: was.want,
+            ..self.next()
+        }
+    }
+
+    /// Its page is asked about again, whatever its row said.
+    pub(crate) fn page_again(&mut self) {
+        self.seen_page = Value::Null;
+    }
+
     /// Which files show their lines from the start: a few whole, or the first of many.
     fn first_open(&mut self) {
         let files = self.files.iter().flatten();
@@ -442,11 +474,28 @@ pub fn diffs(v: &Value) -> Vec<File> {
 static NONE_GONE: BTreeSet<String> = BTreeSet::new();
 static NOTHING: Value = Value::Null;
 
-impl App {
+/// A task as its Review reads it: the one you're in with the panel's own, or one whose Review stands among the tasks
+/// (ADR-0289).
+pub struct Seen<'a> {
+    app: &'a App,
+    pub id: &'a str,
+    pub panel: &'a Panel,
+}
+
+impl std::ops::Deref for Seen<'_> {
+    type Target = App;
+
+    fn deref(&self) -> &App {
+        self.app
+    }
+}
+
+impl<'a> Seen<'a> {
     /// The open task's own worktree, and the ref its work left from. A task that works in the project's folder has none:
     /// what git says there is everybody's.
+    #[must_use]
     pub fn work(&self) -> Option<(String, String)> {
-        let session = self.open.as_ref()?.session();
+        let session = self.app.open_of(self.id)?.session();
         let tree = session.pointer("/ext/wisp.worktrees")?;
         let path = Some(s(tree, "path")).filter(|x| !x.is_empty())?;
         let base = if s(tree, "baseRef").is_empty() { "HEAD" } else { s(tree, "baseRef") };
@@ -454,31 +503,35 @@ impl App {
     }
 
     /// The pull request on the page: as GitHub has it, else as the task's row does.
-    pub fn pull(&self) -> Option<&Value> {
-        let row = self.task(self.draft_key()).and_then(|t| t.get("pr")).filter(|p| n(p, "number") > 0);
+    #[must_use]
+    pub fn pull(&self) -> Option<&'a Value> {
+        let row = self.app.task(self.id).and_then(|t| t.get("pr")).filter(|p| n(p, "number") > 0);
         self.panel.prs.as_ref().and_then(|p| p.get(self.panel.pr).or_else(|| p.first())).or(row)
     }
 
     /// Who reviewed it, by name.
+    #[must_use]
     pub fn reviewer(&self) -> String {
-        let id = self.task(self.draft_key()).and_then(|t| t.pointer("/review/by/agent")).and_then(Value::as_str).unwrap_or_default();
-        if id.is_empty() { "Another agent".to_owned() } else { self.named(id, "").0 }
+        let id = self.app.task(self.id).and_then(|t| t.pointer("/review/by/agent")).and_then(Value::as_str).unwrap_or_default();
+        if id.is_empty() { "Another agent".to_owned() } else { self.app.named(id, "").0 }
     }
 
-    pub fn facts<'a>(&'a self, by: &'a str) -> Facts<'a> {
-        let tests = self.turns.iter().rev().flat_map(|t| t.blocks.iter().rev()).find(|b| s(b, "type") == "tests");
+    #[must_use]
+    pub fn facts(&self, by: &'a str) -> Facts<'a> {
+        let tests = self.app.turns_of(self.id).iter().rev().flat_map(|t| t.blocks.iter().rev()).find(|b| s(b, "type") == "tests");
         Facts {
-            task: self.task(self.draft_key()).unwrap_or(&NOTHING),
+            task: self.app.task(self.id).unwrap_or(&NOTHING),
             pr: self.pull(),
             by,
-            gone: self.gone.get(self.draft_key()).unwrap_or(&NONE_GONE),
+            gone: self.app.gone.get(self.id).unwrap_or(&NONE_GONE),
             tests: tests.map(|b| (n(b, "passed"), n(b, "failed"))),
         }
     }
 
     /// The task's work as the page's foot weighs it.
+    #[must_use]
     pub fn standing(&self) -> Work {
-        let t = self.task(self.draft_key()).unwrap_or(&NOTHING);
+        let t = self.app.task(self.id).unwrap_or(&NOTHING);
         let ship = t.get("toShip").unwrap_or(&NOTHING);
         let busy = s(t, "state") == "running";
         // a settled one is brought back first
@@ -494,6 +547,30 @@ impl App {
             single: self.panel.prs.as_ref().is_none_or(|p| p.len() < 2),
         }
     }
+}
+
+impl App {
+    #[must_use]
+    pub fn seen<'a>(&'a self, id: &'a str) -> Seen<'a> {
+        let out = self.tiles.outs.get(id).filter(|_| id != self.draft_key());
+        Seen { app: self, id, panel: out.unwrap_or(&self.panel) }
+    }
+
+    pub fn work(&self) -> Option<(String, String)> {
+        self.seen(self.draft_key()).work()
+    }
+
+    pub fn pull(&self) -> Option<&Value> {
+        self.seen(self.draft_key()).pull()
+    }
+
+    pub fn reviewer(&self) -> String {
+        self.seen(self.draft_key()).reviewer()
+    }
+
+    pub fn facts<'a>(&'a self, by: &'a str) -> Facts<'a> {
+        self.seen(self.draft_key()).facts(by)
+    }
 
     /// Shows this beside the task, the first of its kind, or puts the panel away.
     pub fn show(&mut self, tab: Option<Tab>) {
@@ -505,6 +582,11 @@ impl App {
     }
 
     fn show_it(&mut self, tab: Option<Tab>, nth: u32) {
+        if let Some(out) = tab.and_then(|t| self.out(t, nth)) {
+            self.go_tile(&out);
+            self.keep();
+            return;
+        }
         if self.preview.pointing && (tab != Some(Tab::Preview) || nth != self.preview.nth) {
             self.nav.before = None;
             self.end_design();
@@ -546,6 +628,9 @@ impl App {
         self.panel.seen = Value::Null;
         self.panel.seen_page = Value::Null;
         self.panel.seen_prs = Value::Null;
+        if tab == Some(Tab::Preview) {
+            self.take_page(nth);
+        }
         self.read_panel();
     }
 
@@ -556,7 +641,11 @@ impl App {
                 self.show_nth(at.tab, at.nth);
                 self.take_layout();
             }
-            None => self.show(if self.panel.tab.is_some() { None } else { Some(Tab::Review) }),
+            None if self.panel.tab.is_some() => self.show(None),
+            None => {
+                let first = [Tab::Review, Tab::Preview, Tab::Shell].into_iter().find(|t| self.out(*t, 0).is_none());
+                self.show(Some(first.unwrap_or(Tab::Notes)));
+            }
         }
     }
 
@@ -568,8 +657,12 @@ impl App {
         }
         self.beside_piece();
         for x in self.shown_spots().collect::<Vec<_>>() {
-            self.read_tab(x.tab);
+            let free = x.tab != Tab::Preview || self.page_task().is_none_or(|id| self.page_free(id, x.nth));
+            if free && self.out(x.tab, x.nth).is_none() {
+                self.read_tab(x.tab, x.nth);
+            }
         }
+        self.read_outs();
     }
 
     /// What the task changed in its folder.
@@ -583,7 +676,7 @@ impl App {
         }
     }
 
-    fn read_tab(&mut self, tab: Tab) {
+    pub(crate) fn read_tab(&mut self, tab: Tab, nth: u32) {
         let id = self.draft_key().to_owned();
         let Some(t) = self.task(&id) else { return };
         let get = |k: &str| t.get(k).cloned().unwrap_or(Value::Null);
@@ -591,9 +684,9 @@ impl App {
             // its page and its app are asked about each time the row says something new, never waited for
             Tab::Preview => {
                 let now = json!(["v", crate::preview::row_of(t)]);
-                if self.panel.seen_page != now {
+                if self.panel.seen_page != now || self.preview.task != id || self.preview.nth != nth {
                     self.panel.seen_page = now;
-                    self.read_preview(&id);
+                    self.read_preview(&id, nth);
                 }
             }
             Tab::Shell | Tab::Side | Tab::Notes | Tab::Uses | Tab::Watch | Tab::App | Tab::Piece => {}
@@ -732,8 +825,13 @@ impl App {
 
     pub fn panel_came(&mut self, why: For, r: Result<Value, String>) {
         let now = self.draft_key().to_owned();
+        if let For::Files(id) | For::File(id) | For::Prs(id) = &why
+            && *id != now
+        {
+            let id = id.clone();
+            return self.in_out(&id, move |s| s.panel_came(why, r));
+        }
         match why {
-            For::Files(id) | For::Prs(id) if id != now => {}
             For::Files(id) => {
                 self.panel.busy = false;
                 match r {
@@ -771,8 +869,8 @@ impl App {
                 }
                 self.relay();
             }
-            For::File(id) => {
-                if let (true, Ok(v)) = (id == now, r) {
+            For::File(_) => {
+                if let Ok(v) = r {
                     self.panel.file_came(&v);
                     self.relay();
                 }
@@ -785,6 +883,27 @@ impl App {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// What's read of this task's changes, wherever that stands: an answer may come once you're in another one.
+    pub(crate) fn panel_of(&mut self, id: &str) -> Option<&mut Panel> {
+        if self.draft_key() == id { Some(&mut self.panel) } else { self.tiles.outs.get_mut(id) }
+    }
+
+    /// Something changed this task's files: they're read again, in place.
+    pub(crate) fn files_again_of(&mut self, id: &str) {
+        if let Some(p) = self.panel_of(id) {
+            p.seen = Value::Null;
+        }
+        self.read_panel();
+    }
+
+    fn relay_of(&mut self, id: &str) {
+        if self.draft_key() == id {
+            self.relay();
+        } else {
+            self.in_out(id, Self::relay);
         }
     }
 
@@ -886,32 +1005,41 @@ impl App {
             f.d.unstaged = Some(if f.hunks.is_empty() { back } else { f.hunks.iter().any(|h| h.unstaged) });
         }
         let id = self.draft_key().to_owned();
-        self.then(&id, "git.stage", args, |s, r| {
+        self.then(&id.clone(), "git.stage", args, move |s, r| {
             if let Err(e) = r {
                 s.say(e);
             }
-            s.files_again();
+            s.files_again_of(&id);
         });
     }
 
     /// Puts a file, or one run of its lines, back as it was before the task; Undo brings the work back.
     pub fn revert(&mut self, path: &str, hunk: Option<usize>) {
         let id = self.draft_key().to_owned();
+        // its own folder, whichever task you're in once the answer is there
+        let Some(work) = self.work() else { return };
         let Some(f) = self.panel.files.iter().flatten().find(|f| f.d.path == path) else { return };
         let key = hunk.and_then(|h| f.hunks.get(h)).map(|h| h.key.clone());
         let (gone, from, path) = (f.d.status == 'D', f.d.from.clone().filter(|_| hunk.is_none()), path.to_owned());
         if gone {
-            return self.revert_now(&id, path, hunk.zip(key), from, Some(Value::Null));
+            return self.revert_now(&id, work, path, hunk.zip(key), from, Some(Value::Null));
         }
         // read first, so Undo is exact; a file that can't be read as text has none
         self.then(&id.clone(), "worktrees.source", json!({ "id": id, "path": path }), move |s, r| {
             let before = r.ok().and_then(|v| v.get("text").cloned());
-            s.revert_now(&id, path, hunk.zip(key), from, before);
+            s.revert_now(&id, work, path, hunk.zip(key), from, before);
         });
     }
 
-    fn revert_now(&mut self, id: &str, path: String, hunk: Option<(usize, String)>, from: Option<String>, before: Option<Value>) {
-        let Some((dir, base)) = self.work() else { return };
+    fn revert_now(
+        &mut self,
+        id: &str,
+        (dir, base): (String, String),
+        path: String,
+        hunk: Option<(usize, String)>,
+        from: Option<String>,
+        before: Option<Value>,
+    ) {
         let mut args = json!({ "dir": dir, "base": base, "path": path });
         if let Some((i, key)) = hunk {
             args["hunk"] = json!(i);
@@ -919,7 +1047,7 @@ impl App {
         }
         let me = id.to_owned();
         self.then(id, "git.revert", args, move |s, r| {
-            s.files_again();
+            s.files_again_of(&me);
             let v = match r {
                 Ok(v) => v,
                 Err(e) => return s.say(e),
@@ -931,13 +1059,14 @@ impl App {
                 if !hash.is_null() {
                     a["hash"] = hash.clone();
                 }
-                let again = |s: &mut Self, r: Result<Value, String>| {
+                let of = me.clone();
+                let again = move |s: &mut Self, r: Result<Value, String>| {
                     if let Err(e) = r {
                         s.say(e);
                     }
-                    s.files_again();
+                    s.files_again_of(&of);
                 };
-                s.then(&me, "git.revert", a, again);
+                s.then(&me, "git.revert", a, again.clone());
                 // a rename: the old name came back with the revert, and goes again
                 if let Some(old) = &from {
                     s.then(&me, "git.revert", json!({ "dir": dir, "base": base, "path": old, "restore": Value::Null }), again);
@@ -958,7 +1087,9 @@ impl App {
         "commit".clone_into(&mut self.panel.asking);
         let of = id.clone();
         self.then(&id, "git.commit", args, move |s, r| {
-            s.panel.asking.clear();
+            if let Some(p) = s.panel_of(&of) {
+                p.asking.clear();
+            }
             match r {
                 Ok(v) => {
                     s.say(format!("Committed {}", wisp_view::model::s(&v, "sha")));
@@ -966,11 +1097,18 @@ impl App {
                     s.on(&of).cmd("ship.recheck", json!({ "session": of }), For::Quiet);
                 }
                 Err(e) => {
-                    s.panel.commit = Some(m);
+                    // in another task by now: its words wait for you there
+                    if s.draft_key() != of {
+                        let new = s.panel.next();
+                        s.tiles.outs.entry(of.clone()).or_insert(new);
+                    }
+                    if let Some(p) = s.panel_of(&of) {
+                        p.commit = Some(m);
+                    }
                     s.say(e);
                 }
             }
-            s.files_again();
+            s.files_again_of(&of);
         });
     }
 
@@ -982,7 +1120,7 @@ impl App {
         let text = TextEdit::new(had.map_or("", |c| c.note.as_str()));
         self.panel.writing = Some(Writing { file: file.to_owned(), line, quote: quote.to_owned(), text });
         self.relay();
-        tx.focus_when_shown("comment", false);
+        tx.focus_when_shown(format!("comment-{}", self.draft_key()), false);
     }
 
     pub fn keep_comment(&mut self) {
@@ -1024,7 +1162,7 @@ impl App {
         self.undoable("Comment removed", move |s| {
             let l = s.comments.entry(key.clone()).or_default();
             l.insert(i.min(l.len()), was.clone());
-            s.relay();
+            s.relay_of(&key);
         });
     }
 
@@ -1039,7 +1177,7 @@ impl App {
                 g.remove(&key);
             }
             s.keep();
-            s.relay();
+            s.relay_of(&id);
         });
     }
 
@@ -1076,11 +1214,13 @@ impl App {
             Some(review::Act::Changes) => self.to_reply(&review::changes_text(&p), tx),
             Some(review::Act::Conflict) => {
                 l.id.clone_into(&mut self.panel.asking);
-                self.then(&id.clone(), "ship.fix_conflicts", json!({ "session": id }), |s, r| s.asked_it(r, "Asked it to resolve them"));
+                self.then(&id.clone(), "ship.fix_conflicts", json!({ "session": id }), move |s, r| {
+                    s.asked_it(&id, r, "Asked it to resolve them");
+                });
             }
             Some(review::Act::Review) => {
                 l.id.clone_into(&mut self.panel.asking);
-                self.then(&id.clone(), "review.maybe", json!({ "id": id, "force": true }), |s, r| s.asked_it(r, ""));
+                self.then(&id.clone(), "review.maybe", json!({ "id": id, "force": true }), move |s, r| s.asked_it(&id, r, ""));
             }
             None => {}
         }
@@ -1093,8 +1233,10 @@ impl App {
         self.to_reply(&words, tx);
     }
 
-    fn asked_it(&mut self, r: Result<Value, String>, done: &str) {
-        self.panel.asking.clear();
+    fn asked_it(&mut self, id: &str, r: Result<Value, String>, done: &str) {
+        if let Some(p) = self.panel_of(id) {
+            p.asking.clear();
+        }
         match r {
             Err(e) => self.say(e),
             Ok(v) if !s(&v, "why").is_empty() => self.say(s(&v, "why").to_owned()),
@@ -1122,6 +1264,8 @@ impl App {
             let Some(url) = left.pop() else {
                 if s.draft_key() == id {
                     done(s, got);
+                } else if let Some(p) = s.panel_of(&id) {
+                    p.asking.clear();
                 }
                 return;
             };
@@ -1140,7 +1284,7 @@ impl App {
         match x {
             Step::Commit => {
                 self.panel.commit = Some(TextEdit::new(""));
-                tx.focus_when_shown("commit", false);
+                tx.focus_when_shown(format!("commit-{id}"), false);
             }
             Step::Open | Step::Push => self.ship_sheet(tx),
             Step::Merge => self.merge(&id),
@@ -1170,9 +1314,11 @@ impl App {
     pub fn check_now(&mut self) {
         let id = self.draft_key().to_owned();
         "now".clone_into(&mut self.panel.asking);
-        self.then(&id.clone(), "ship.refresh", json!({ "session": id }), |s, r| {
-            s.asked_it(r, "");
-            s.panel.seen_prs = Value::Null;
+        self.then(&id.clone(), "ship.refresh", json!({ "session": id }), move |s, r| {
+            s.asked_it(&id, r, "");
+            if let Some(p) = s.panel_of(&id) {
+                p.seen_prs = Value::Null;
+            }
             s.read_panel();
         });
     }
@@ -1213,8 +1359,10 @@ impl App {
             Ok(v) => {
                 let kept: Vec<String> = list(&v, "kept").filter_map(Value::as_str).map(kept).collect();
                 s.say(if kept.is_empty() { "Merged".to_owned() } else { format!("Merged. {}", kept.join(" ")) });
-                s.panel.seen_prs = Value::Null;
-                s.files_again();
+                if let Some(p) = s.panel_of(&me) {
+                    p.seen_prs = Value::Null;
+                }
+                s.files_again_of(&me);
             }
             Err(e) if !admin && e.contains("rules") => {
                 let me = me.clone();

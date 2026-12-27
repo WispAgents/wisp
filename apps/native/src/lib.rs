@@ -244,6 +244,7 @@ fn to_shell(s: &mut App, tx: &mut Tx) {
     }
 }
 
+#[allow(clippy::too_many_lines)] // one key after another
 pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     // the box over your other apps has only its own keys: none of the page's reach it
     if tx.focused().is_some_and(|k| k.starts_with("anywhere")) {
@@ -255,6 +256,10 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     // the same key takes you to the shell and back
     if e.mods.ctrl && matches!(&e.key, Key::Text(t) if t == "`") {
         to_shell(s, tx);
+        return true;
+    }
+    // from a shell too, or you'd never leave it without the mouse
+    if e.mods.cmd && e.mods.alt && s.tile_key(e) {
         return true;
     }
     // a program has the keyboard: only the window's own ⌘ keys stay here
@@ -328,7 +333,7 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     // the browser would go to that tab: it's this page's even with fewer tasks
-    if let Some(n) = ('1'..='9').position(|c| e.is_command(c)) {
+    if let Some(n) = ('1'..='9').position(|c| !e.mods.alt && e.is_command(c)) {
         s.go_nth(n);
         return true;
     }
@@ -410,15 +415,6 @@ fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
             if let Some(p) = s.on_heading(tx.focused()) {
                 s.shift_project(&p, e.key == Key::Down);
             }
-            true
-        }
-        Key::Left | Key::Right | Key::Up | Key::Down if e.mods.alt && e.mods.cmd && s.tiled() => {
-            s.tile_to(match e.key {
-                Key::Left => tiles::At::Left,
-                Key::Right => tiles::At::Right,
-                Key::Up => tiles::At::Over,
-                _ => tiles::At::Under,
-            });
             true
         }
         Key::Up | Key::Down if e.mods.alt && !typing && matches!(s.page, Page::Task(_)) => {
@@ -521,7 +517,8 @@ pub fn app() -> rune::App<App> {
         .on_ime(|s, i, tx| {
             // dead keys and the input method, for the shell: a text field takes its own
             let rune::Ime::Commit(t) = i else { return false };
-            let Some(key) = s.shell.as_ref().map(|t| t.key).filter(|_| term::is_screen(tx.focused())) else { return false };
+            let on = tx.focused().filter(|k| term::is_screen(Some(k)));
+            let Some(key) = on.and_then(|k| s.shell_in(k)).map(|t| t.key) else { return false };
             s.type_in(key, t);
             true
         });
@@ -575,6 +572,10 @@ fn spec() -> AppSpec<App> {
             } else if std::mem::take(&mut s.popped) && s.focus.is_none() && s.card.is_none() && s.sheet.is_none() && s.writes_here() {
                 s.focus = Some("prompt");
             }
+            // keys go to the one you're in, not to what had them in another
+            if s.tiles.reveal.is_some() && tx.focused_path().is_some_and(|p| ui::tiles::elsewhere(p, s.in_tile().unwrap_or_default())) {
+                tx.blur();
+            }
             if let Some(key) = s.focus.take() {
                 tx.focus_when_shown(key, false);
             }
@@ -593,6 +594,9 @@ fn spec() -> AppSpec<App> {
             }
             if let Some(id) = s.tiles.reveal.take() {
                 tx.scroll_into_view(ui::tiles::key(&id));
+            }
+            if let Some(id) = s.tiles.typing.take() {
+                tx.focus_when_shown(term::Place::Tile(id).screen(), false);
             }
             s.form_came(tx);
             if let Some(words) = s.clip.take() {

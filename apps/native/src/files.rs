@@ -444,14 +444,21 @@ impl App {
         f.busy = true;
         let (path, text) = (f.path.clone(), f.text.text.clone());
         let args = json!({ "id": id, "path": path, "text": text, "hash": f.hash });
-        self.then(&id, "worktrees.save", args, move |s, r| {
-            let Some(f) = s.opened_mut(&path) else { return };
+        self.then(&id.clone(), "worktrees.save", args, move |s, r| {
+            // another task may have the same file open by now
+            let here = s.draft_key() == id;
+            let Some(f) = s.opened_mut(&path).filter(|_| here) else {
+                if r.is_ok() {
+                    s.files_again_of(&id);
+                }
+                return;
+            };
             f.busy = false;
             match r {
                 Ok(v) => {
                     f.was = text;
                     wisp_view::model::s(&v, "hash").clone_into(&mut f.hash);
-                    s.files_again();
+                    s.files_again_of(&id);
                     next(s);
                 }
                 Err(e) => s.say(e),

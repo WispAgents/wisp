@@ -6,10 +6,11 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
-use wisp_native::link::{Link, News};
+use wisp_native::halves::Spot;
+use wisp_native::link::{For, Link, News};
 use wisp_native::panel::Tab;
 use wisp_native::state::{App, Page};
-use wisp_native::tiles::{At, Col, Row as Tall, SHOW, To, aimed, ids, kept, next, stand, taken, with, without};
+use wisp_native::tiles::{At, Col, Row as Tall, SHOW, To, aimed, ids, kept, next, part_of, stand, taken, with, without};
 use wisp_native::ui;
 use wisp_protocol::Row;
 
@@ -439,4 +440,227 @@ fn a_press_on_words_goes_there_and_selects_none() {
     let w = words(&rt);
     sweep(&mut rt, w);
     assert!(rt.selected_text().is_some(), "in the one you're in they can be selected");
+}
+
+/// Its middle.
+fn mid(rt: &Runtime<App>, key: &str) -> (f32, f32) {
+    let t = at(rt, key);
+    (t[0] + t[2] / 2.0, t[1] + t[3] / 2.0)
+}
+
+fn spot(tab: Tab) -> Spot {
+    Spot { tab, nth: 0, app: String::new() }
+}
+
+/// Two tasks, and the panel of the one you're in on Review.
+fn with_review() -> Runtime<App> {
+    let mut rt = open(true, (1800.0, 900.0));
+    rt.update(|s, _| {
+        s.open_tile("b");
+        s.go(Page::Task("a".to_owned()));
+        s.show(Some(Tab::Review));
+    });
+    rest(&mut rt);
+    rt
+}
+
+fn files(rt: &Runtime<App>, id: &str) -> usize {
+    rt.state.seen(id).panel.files.as_ref().map_or(0, Vec::len)
+}
+
+/// What the wisp says changed in a task's folder.
+fn came(rt: &mut Runtime<App>, id: &str, names: &[&str]) {
+    let one = |n: &&str| {
+        let mut d = wisp_git_api::FileDiff::new(*n, 'M');
+        d.rows.push(wisp_git_api::Row { op: '+', text: Some("one".to_owned()), a: None, b: Some(1), count: None });
+        d
+    };
+    let v = json!({ "body": { "files": names.iter().map(one).collect::<Vec<_>>() } });
+    let id = id.to_owned();
+    rt.update(move |s, _| s.panel_came(For::Files(id), Ok(v)));
+    rest(rt);
+}
+
+#[test]
+fn a_tab_pulled_out_of_the_panel_stands_among_the_tasks() {
+    let _one = alone();
+    let mut rt = with_review();
+    let (from, b) = (mid(&rt, "tab-review"), at(&rt, "tile-b"));
+    // the middle of a conversation isn't a tab's to take
+    carry(&mut rt, from, (b[0] + b[2] / 2.0, b[1] + b[3] / 2.0));
+    assert!(rt.state.tiles.aim.is_none());
+    let to = (b[0] + b[2] - 20.0, b[1] + b[3] / 2.0);
+    rt.pointer_move(to.0, to.1);
+    rest(&mut rt);
+    assert_eq!(rt.state.tiles.aim.as_ref().map(|a| a.id.as_str()), Some("a#review"));
+    let place = at(&rt, "tile-a#review");
+    assert!(place[0] + place[2] <= at(&rt, "panel")[0] + 1.0, "where it lands is in sight, beside the panel: {place:?}");
+    drop_at(&mut rt, to);
+    assert_eq!((shown(&rt).as_str(), on(&rt).as_str()), ("a b a#review", "a"));
+    assert!(rt.state.panel.tab.is_none(), "it was all the panel showed");
+    // the panel has the others, and going to Review is going there
+    rt.update(|s, _| s.toggle_panel());
+    rest(&mut rt);
+    assert!(!sees(&rt, "tab-review") && sees(&rt, "tab-shell"));
+    rt.update(|s, _| s.show(Some(Tab::Review)));
+    rest(&mut rt);
+    assert_eq!((rt.state.panel.tab, rt.state.tiles.part.as_deref()), (Some(Tab::Preview), Some("a#review")));
+}
+
+#[test]
+fn it_stays_with_its_task_and_a_press_there_takes_you_to_it() {
+    let _one = alone();
+    let mut rt = with_review();
+    rt.update(|s, _| s.stand_tab(&spot(Tab::Review)));
+    came(&mut rt, "a", &["one.rs", "two.rs"]);
+    rt.update(|s, _| {
+        s.go(Page::Task("b".to_owned()));
+        s.show(Some(Tab::Review));
+    });
+    came(&mut rt, "b", &["three.rs"]);
+    assert_eq!((files(&rt, "a"), files(&rt, "b")), (2, 1));
+    // what comes for it while you're elsewhere is its own
+    came(&mut rt, "a", &["one.rs", "two.rs", "four.rs"]);
+    assert_eq!((files(&rt, "a"), files(&rt, "b"), on(&rt).as_str()), (3, 1, "b"));
+    let was = shown(&rt);
+    // pressed once: you're in it, and the file you pressed folds
+    let head = rt.elements().iter().find(|e| e.label.as_deref() == Some("two.rs")).unwrap().rect;
+    let open = |rt: &Runtime<App>| rt.state.seen("a").panel.open.contains("two.rs");
+    let before = open(&rt);
+    press(&mut rt, (head[0] + 40.0, head[1] + 10.0));
+    assert_eq!((on(&rt).as_str(), shown(&rt)), ("a", was));
+    assert_ne!(open(&rt), before);
+    // the panel stayed open on what it was on, and says where this one's is
+    assert_eq!(rt.state.panel.tab, Some(Tab::Review));
+    let back = mid(&rt, "back-here");
+    press(&mut rt, back);
+    assert_eq!((shown(&rt).as_str(), rt.state.panel.tab, files(&rt, "a")), ("a b", Some(Tab::Review), 3));
+}
+
+#[test]
+fn it_goes_back_by_its_title_or_with_its_task() {
+    let _one = alone();
+    let mut rt = with_review();
+    rt.update(|s, _| {
+        s.stand_tab(&spot(Tab::Review));
+        s.show(Some(Tab::Shell));
+    });
+    rest(&mut rt);
+    let (t, to) = (at(&rt, "take-a#review"), mid(&rt, "tab-shell"));
+    carry(&mut rt, (t[0] + 20.0, t[1] + 16.0), to);
+    drop_at(&mut rt, to);
+    assert_eq!((shown(&rt).as_str(), rt.state.panel.tab), ("a b", Some(Tab::Review)));
+    // its task alone put away: it stays, and you're in what's left
+    rt.update(|s, _| {
+        s.stand_tab(&spot(Tab::Review));
+        s.put_tile_away("a");
+    });
+    rest(&mut rt);
+    assert_eq!(shown(&rt), "a#review b");
+    // the task opened again takes a task's place, not its
+    rt.update(|s, _| s.go(Page::Task("b".to_owned())));
+    rt.update(|s, _| s.go_tile("a#review"));
+    rt.update(|s, _| s.go(Page::Task("a".to_owned())));
+    rest(&mut rt);
+    assert_eq!((shown(&rt).as_str(), on(&rt).as_str()), ("a#review a", "a"));
+    // gone from the list, it takes its tabs with it
+    rt.update(|s, _| s.open_tile("c"));
+    rt.update(|s, _| {
+        s.hear(vec![News::Snapshot("list".to_owned(), ["b", "c"].map(row).to_vec())]);
+    });
+    rest(&mut rt);
+    assert_eq!((shown(&rt).as_str(), on(&rt).as_str()), ("", "c"));
+}
+
+#[test]
+fn a_shell_out_there_keeps_its_program_and_takes_the_keys() {
+    let _one = alone();
+    let mut rt = with_review();
+    rt.update(|s, _| s.show(Some(Tab::Shell)));
+    rest(&mut rt);
+    let key = rt.state.shell.as_ref().map(|t| t.key);
+    assert!(key.is_some());
+    rt.update(|s, _| s.stand_tab(&spot(Tab::Shell)));
+    rest(&mut rt);
+    let own = |rt: &Runtime<App>| rt.state.tiles.shells.get("a#shell").and_then(|x| x.term.as_ref()).map(|t| t.key);
+    assert_eq!((own(&rt), rt.state.shell.is_none()), (key, true));
+    // another task's shell in the panel is another one, and both are there
+    rt.update(|s, _| {
+        s.go(Page::Task("b".to_owned()));
+        s.show(Some(Tab::Shell));
+    });
+    rest(&mut rt);
+    assert_eq!(own(&rt), key);
+    let of = |screen: &str| rt.state.shell_in(screen).map(|t| t.task.as_str());
+    assert_eq!((of("screen-a#shell"), of("screen")), (Some("a"), Some("b")));
+}
+
+#[test]
+fn one_page_is_live_and_the_other_says_so() {
+    let _one = alone();
+    let mut rt = with_review();
+    rt.update(|s, _| {
+        s.show(Some(Tab::Preview));
+        s.stand_tab(&spot(Tab::Preview));
+        s.go(Page::Task("b".to_owned()));
+    });
+    rest(&mut rt);
+    assert_eq!(rt.state.preview.task, "a", "it stays live beside another task");
+    rt.update(|s, _| s.stand_tab(&spot(Tab::Preview)));
+    rest(&mut rt);
+    assert_eq!((rt.state.preview.task.as_str(), shown(&rt).as_str()), ("b", "a a#preview b b#preview"));
+    let here = mid(&rt, "page-here");
+    press(&mut rt, here);
+    assert_eq!((rt.state.preview.task.as_str(), on(&rt).as_str()), ("a", "a"));
+}
+
+#[test]
+fn words_go_to_the_review_you_write_in() {
+    let _one = alone();
+    let mut rt = with_review();
+    came(&mut rt, "a", &["x.rs"]);
+    rt.update(|s, _| {
+        s.stand_tab(&spot(Tab::Review));
+        s.go(Page::Task("b".to_owned()));
+        s.show(Some(Tab::Review));
+    });
+    for (to, place) in [("a#review", "tile-a#review"), ("b", "panel")] {
+        rt.update(|s, _| s.go_tile(to));
+        came(&mut rt, &to[..1], &["x.rs"]);
+        rt.update(|s, tx| {
+            s.write_on("x.rs", (false, 1), "one", tx);
+        });
+        rest(&mut rt);
+        rt.update(|_, tx| {
+            let on = tx.focused_path().unwrap_or_default();
+            assert!(on.contains(place) && on.ends_with(&format!("comment-{}", &to[..1])), "{on}");
+        });
+        assert_eq!(on(&rt), to[..1]);
+    }
+    // both out there, and pressed in turn
+    rt.update(|s, _| s.stand_tab(&spot(Tab::Review)));
+    rest(&mut rt);
+    for id in ["a", "b", "a"] {
+        let box_ = format!("comment-{id}");
+        let to = mid(&rt, &box_);
+        press(&mut rt, to);
+        rest(&mut rt);
+        assert_eq!(on(&rt), id);
+        rt.update(move |_, tx| assert!(tx.focused_path().is_some_and(|p| p.ends_with(&box_)), "{:?}", tx.focused_path()));
+    }
+}
+
+#[test]
+fn off_a_tab_has_no_place_of_its_own() {
+    let mut rt = open(false, (1800.0, 900.0));
+    rt.update(|s, _| {
+        s.show(Some(Tab::Review));
+        s.stand_tab(&spot(Tab::Review));
+    });
+    rest(&mut rt);
+    assert_eq!((shown(&rt).as_str(), rt.state.panel.tab), ("", Some(Tab::Review)));
+    let all = cols(&[&["a"], &["a#shell-2", "b#review"]]);
+    assert_eq!(taken(&kept(&all)), all);
+    let x = part_of("a#shell-2").unwrap();
+    assert_eq!((x.0, x.1.tab, x.1.nth, part_of("a#notes")), ("a", Tab::Shell, 1, None));
 }

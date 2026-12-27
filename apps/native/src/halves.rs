@@ -170,9 +170,13 @@ impl App {
         now.into_iter().chain(other)
     }
 
-    /// It's on the screen, in either half.
+    /// It's on the screen, in either half or in a place of its own.
     #[must_use]
     pub fn in_sight(&self, tab: Tab) -> bool {
+        self.in_panel(tab) || self.out_nth(tab).is_some()
+    }
+
+    fn in_panel(&self, tab: Tab) -> bool {
         self.panel.tab == Some(tab) || self.panel.tab.is_some() && self.split().is_some_and(|x| x.other.tab == tab)
     }
 
@@ -296,6 +300,23 @@ impl App {
         let same = |s: &Spot| split.as_ref().is_none_or(|x| x.keys.contains(&s.key()) == x.second);
         if let Some(to) = near(&all, &key, same).cloned() {
             self.put(to);
+        }
+    }
+
+    /// A tab went to stand among the tasks: the half that showed it turns to another, and goes when it had no other.
+    pub(crate) fn leave_half(&mut self, gone: &Spot) {
+        let Some(second) = [false, true].into_iter().find(|x| self.in_half(*x).as_ref() == Some(gone)) else { return };
+        let Some(split) = self.split().cloned() else { return self.show(None) };
+        self.face(second);
+        self.step_off(gone);
+        if self.spot().as_ref() == Some(gone) {
+            if let Some(other) = self.in_half(!second) {
+                self.put(other);
+            }
+            self.join_halves();
+        } else {
+            self.settle_panel();
+            self.face(split.second);
         }
     }
 

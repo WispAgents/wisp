@@ -84,8 +84,8 @@ pub fn view(app: &App, key: &str, name: &str, wide: f32, size: Option<[u32; 2]>,
 }
 
 /// A picture that changed: as it was, and as it is, the same room for both.
-pub fn changed(app: &App, path: &str, room: f32, l: &Look) -> El {
-    let keys = crate::pics::changed(path);
+pub fn changed(app: &App, task: &str, path: &str, room: f32, l: &Look) -> El {
+    let keys = crate::pics::changed(task, path);
     let got = |i: usize| app.pics.get(&keys[i]);
     let none = |i: usize| matches!(got(i), Some(Pic::Gone(e)) if e.is_empty());
     let which: &[(usize, &str)] = match (none(0), none(1)) {
@@ -104,8 +104,8 @@ pub fn changed(app: &App, path: &str, room: f32, l: &Look) -> El {
         };
         let mut pic = view(app, &keys[*i], &format!("{name}, {}", what.to_lowercase()), each - 24.0, None, l);
         if got(*i).is_none() {
-            let p = path.to_owned();
-            pic = el().w(each - 24.0).h(120.0).on_layout(move |s: &mut App, _: [f32; 4]| s.want_changed(&p));
+            let (t, p) = (task.to_owned(), path.to_owned());
+            pic = el().w(each - 24.0).h(120.0).on_layout(move |s: &mut App, _: [f32; 4]| s.want_changed(&t, &p));
         } else if matches!(got(*i), Some(Pic::Coming)) {
             pic = el().w(each - 24.0).h(120.0);
         }

@@ -60,9 +60,9 @@ pub struct Nav {
     /// whose card is open beside their face, whose should be, and when that's settled
     pub card: Option<String>,
     pub want: Option<(Option<String>, crate::sys::Instant)>,
-    /// since when ⌘ is held, alone
-    pub held: Option<crate::sys::Instant>,
-    /// long enough that the first tasks say their number
+    /// since when ⌘ is held, alone or (`true`) with ⌥
+    pub held: Option<(crate::sys::Instant, bool)>,
+    /// long enough that the first tasks say their number; with ⌥, those side by side
     pub numbers: bool,
 }
 
@@ -740,6 +740,7 @@ impl App {
         self.take_more(kept.get("more").unwrap_or(&Value::Null));
         self.tiles.cols = crate::tiles::taken(kept.pointer("/tiles/1").unwrap_or(&Value::Null));
         kept.pointer("/tiles/0").and_then(Value::as_str).unwrap_or_default().clone_into(&mut self.tiles.at);
+        self.tiles.back = kept.pointer("/tiles/2").and_then(Value::as_str).map(str::to_owned);
         self.take_layouts(kept.get("panels").unwrap_or(&Value::Null));
         self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(kept, "cleans").clone_into(&mut self.cleans);
@@ -1115,7 +1116,7 @@ impl App {
         self.anywhere.went = true;
         if self.page == page {
             self.drawer = false;
-            return;
+            return self.tiles_same();
         }
         self.pad_left();
         self.pad.back = false;
@@ -1158,7 +1159,11 @@ impl App {
             }
         }
         // the panel stays open where you left it, for the task you go to
-        self.panel = self.panel.next();
+        let was = self.panel.next();
+        let was = std::mem::replace(&mut self.panel, was);
+        if let Some(id) = self.page_task().filter(|id| self.stands(id)) {
+            self.tiles.outs.insert(id.to_owned(), was);
+        }
         if !within {
             self.pics.clear();
             self.films.clear();
@@ -1215,6 +1220,9 @@ impl App {
                 self.on(id).watch(format!("session:{id}"), true);
                 let (open, turns) = self.from_kept(id);
                 (self.open, self.turns) = (Some(open), turns);
+            }
+            if let Some(was) = self.tiles.outs.remove(id) {
+                self.panel = self.panel.with(was);
             }
             self.panel.by = self.left.remove(id).unwrap_or_default();
             self.drafts.entry(id.clone()).or_insert_with(|| TextEdit::new(""));
@@ -1996,6 +2004,7 @@ impl App {
         self.on(id).cmd(cmd, args, For::Moved(id.to_owned(), Box::new(was.clone())));
         self.toast(said, Some(Undo::Task(id.to_owned(), was)));
         self.back = None;
+        self.put_parts_away(id);
         if self.tiled() && self.tile(id) {
             self.put_tile_away(id);
         } else if self.page == Page::Task(id.to_owned()) {

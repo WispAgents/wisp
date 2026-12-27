@@ -5,7 +5,7 @@ use vt100::Screen;
 
 use super::{Look, button};
 use crate::state::App;
-use crate::term::{Kind, Room, Term, key_bytes, screen_in};
+use crate::term::{Kind, Place, Room, Term, key_bytes};
 use crate::theme::{self, Theme};
 
 const TYPE: TextStyle = TextStyle::new(13.0, 400.0).lh(LINE).mono();
@@ -121,28 +121,28 @@ pub fn lines(term: &Term, cell: Option<(f32, f32)>, typing: bool, l: &Look) -> E
     c
 }
 
-pub fn view(app: &App, id: &str, second: bool, l: &Look) -> El {
-    let nth = app.in_half(second).map_or(0, |x| x.nth);
-    let cell = app.rooms[usize::from(second)].map(|r| r.cell);
+pub fn view(app: &App, id: &str, nth: u32, place: &Place, l: &Look) -> El {
+    let cell = app.room_in(place).map(|r| r.cell);
+    let (of, on) = (place.clone(), (id, nth, place));
     // one line of zeros nobody sees says how wide a cell is
     let rule = text(RULE).key("rule").font(TYPE).nowrap().absolute(0.0, 0.0).opacity(0.0).on_layout(move |s: &mut App, r: [f32; 4]| {
         let one = r[2] / 50.0;
-        let at = s.rooms[usize::from(second)].map_or([0.0; 4], |x| x.at);
-        s.shell_room(second, Room { at, cell: (one, LINE) });
+        let at = s.room_in(&of).map_or([0.0; 4], |x| x.at);
+        s.shell_room(&of, Room { at, cell: (one, LINE) });
     });
-    let Some(term) = app.shell_at(id, nth) else {
+    let Some(term) = app.shell_of(place, id, nth) else {
         // settled: it stays closed until you want it
         if app.task(id).is_some_and(|t| crate::term::in_terminal(t) && wisp_view::model::s(t, "state") == "done") {
             let id = id.to_owned();
             let open = button("again", "Open it again", false, l).on_press(move |s: &mut App| s.start_cli(&id));
             let c = col().grow(1.0).w_full().center().gap(12.0);
             let say = text("The agent's terminal is closed.").font(theme::row()).color(l.t.mut_);
-            return screen(None, second, l).child(rule).child(c.absolute(0.0, 0.0).h_full().child(say).child(open));
+            return screen(None, on, l).child(rule).child(c.absolute(0.0, 0.0).h_full().child(say).child(open));
         }
-        return screen(None, second, l).child(rule);
+        return screen(None, on, l).child(rule);
     };
     if term.ended {
-        let id = id.to_owned();
+        let (id, again) = (id.to_owned(), place.clone());
         let cli = term.kind == Kind::Cli;
         let ended = if cli { "The agent's terminal is closed." } else { "The shell has ended." };
         let said = if term.wrong.is_empty() { ended } else { &term.wrong };
@@ -153,7 +153,7 @@ pub fn view(app: &App, id: &str, second: bool, l: &Look) -> El {
             .w_full()
             .px(20.0)
             .pb(16.0)
-            .child(screen(Some(lines(term, cell, false, l)), second, l).px(0.0).pb(0.0).opacity(0.6))
+            .child(screen(Some(lines(term, cell, false, l)), on, l).px(0.0).pb(0.0).opacity(0.6))
             .child(
                 row()
                     .w_full()
@@ -168,7 +168,7 @@ pub fn view(app: &App, id: &str, second: bool, l: &Look) -> El {
                             } else {
                                 s.start_shell(&id, nth, true);
                             }
-                            tx.focus(screen_in(second), false);
+                            tx.focus(again.screen(), false);
                         },
                     )),
             );
@@ -180,16 +180,18 @@ pub fn view(app: &App, id: &str, second: bool, l: &Look) -> El {
         let says = text(format!("Starting {name}")).font(theme::row()).color(l.t.mut_);
         row().key("starts").absolute(20.0, 20.0).child(says)
     });
-    screen(Some(lines(term, cell, !quiet, l)), second, l).child(rule).children(starts)
+    screen(Some(lines(term, cell, !quiet, l)), on, l).child(rule).children(starts)
 }
 
 /// The box a screen sits in: it takes the keys, the wheel and what's pasted.
-fn screen(inside: Option<El>, second: bool, l: &Look) -> El {
+fn screen(inside: Option<El>, (task, nth, place): (&str, u32, &Place), l: &Look) -> El {
+    let (key, of, wheel, task) = (place.screen(), place.clone(), place.clone(), task.to_owned());
+    let (press, typed, paste) = (key.clone(), key.clone(), key.clone());
     let body = el().key("cells").w_full().h_full().clip_x().clip_y().children(inside).on_layout(move |s: &mut App, r: [f32; 4]| {
-        let cell = s.rooms[usize::from(second)].map_or((0.0, LINE), |x| x.cell);
-        s.shell_room(second, Room { at: r, cell });
+        let cell = s.room_in(&of).map_or((0.0, LINE), |x| x.cell);
+        s.shell_room(&of, Room { at: r, cell });
     });
-    el().key(screen_in(second))
+    el().key(key)
         .role("terminal")
         .label("Shell")
         .focusable(true)
@@ -201,23 +203,22 @@ fn screen(inside: Option<El>, second: bool, l: &Look) -> El {
         .pb(16.0)
         .fill(l.t.bg)
         .child(body)
-        .on_press(move |_: &mut App, tx: &mut rune::Tx| tx.focus(screen_in(second), false))
-        .on_key(|s: &mut App, e: &rune::KeyEvent, _: &mut rune::Tx| {
+        .on_press(move |_: &mut App, tx: &mut rune::Tx| tx.focus(press.clone(), false))
+        .on_key(move |s: &mut App, e: &rune::KeyEvent, _: &mut rune::Tx| {
             if e.is_command('v') {
                 return false;
             }
-            let Some((key, bytes)) = s.shell.as_ref().and_then(|t| key_bytes(e, t.screen().application_cursor()).map(|b| (t.key, b)))
+            let Some((key, bytes)) = s.shell_in(&typed).and_then(|t| key_bytes(e, t.screen().application_cursor()).map(|b| (t.key, b)))
             else {
                 return false;
             };
             s.type_in(key, &bytes);
             true
         })
-        .on_paste(|s: &mut App, t: &str, _: &mut rune::Tx| s.paste_in(t))
+        .on_paste(move |s: &mut App, t: &str, _: &mut rune::Tx| s.paste_in(&paste, t))
         .on_wheel(move |s: &mut App, e: rune::WheelEvent, _: &mut rune::Tx| {
-            let Some(r) = s.rooms[usize::from(second)] else { return false };
-            let nth = s.in_half(second).map_or(0, |x| x.nth);
-            let Some(t) = s.shell_at_mut(nth) else { return false };
+            let Some(r) = s.room_in(&wheel) else { return false };
+            let Some(t) = s.shell_of_mut(&wheel, &task, nth) else { return false };
             let (key, send) = (t.key, t.scroll(&e, r.cell, (e.x - r.at[0], e.y - r.at[1])));
             s.type_in(key, &send);
             true
