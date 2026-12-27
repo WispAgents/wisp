@@ -168,7 +168,7 @@ impl App {
     /// The wisp that has a picture: the page's, but one put on a call is the call's.
     fn keeper(&self, key: &str) -> &crate::link::Link {
         let id = key.strip_prefix("/api/uploads/");
-        let call = self.call.as_ref().filter(|c| c.files.iter().any(|f| Some(f.id.as_str()) == id));
+        let call = self.calls_on().find(|c| c.files.iter().any(|f| Some(f.id.as_str()) == id));
         call.map_or_else(|| self.on(self.draft_key()), |c| &c.link)
     }
 

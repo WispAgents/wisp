@@ -9,7 +9,7 @@ mod parts;
 use std::sync::Arc;
 
 use serde_json::json;
-use wisp_call_api::{Ack, ENABLED, End, Give, GiveArgs, MODEL, Mute, PLUGIN_ID, Start, StartArgs, Started, TALK};
+use wisp_call_api::{Ack, ENABLED, End, Give, GiveArgs, Hold, MODEL, Mute, PLUGIN_ID, Start, StartArgs, Started, TALK};
 use wisp_crew_api::commands as crew;
 use wisp_kernel::http::{Response, Route};
 use wisp_kernel::{Call, Ctx, Manifest, Plugin, Result, Setup, WireError};
@@ -228,6 +228,11 @@ impl Plugin for CallPlugin {
         let c = calls.clone();
         s.command::<Mute, _, _>(move |_ctx, _call, a| {
             let there = c.on_line(&a.line, || In::Mute(a.on));
+            async move { if there { Ok(Ack {}) } else { Err(over()) } }
+        });
+        let c = calls.clone();
+        s.command::<Hold, _, _>(move |_ctx, _call, a| {
+            let there = c.on_line(&a.line, || In::Hold(a.on));
             async move { if there { Ok(Ack {}) } else { Err(over()) } }
         });
         let c = calls.clone();

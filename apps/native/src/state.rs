@@ -573,8 +573,10 @@ pub struct App {
     pub page_asks: std::collections::BTreeMap<String, u64>,
     /// a dictation going on
     pub voice: Option<crate::voice::Voice>,
-    /// a call going on: one at a time, whatever page you're on
+    /// the call you're on, whatever page you're on. After Hang up, one on hold that waits to be taken up
     pub call: Option<crate::call::Call>,
+    /// the others: on hold, the one left last at the end
+    pub on_hold: Vec<crate::call::Call>,
     /// where its window was left
     pub call_at: crate::call::Place,
     /// and on the desktop
@@ -956,6 +958,7 @@ impl App {
             no_tips: false,
             voice: None,
             call: None,
+            on_hold: Vec::new(),
             call_at: crate::call::Place::default(),
             afloat: crate::afloat::Afloat::default(),
             spared: (0, Vec::new()),
@@ -1804,7 +1807,7 @@ impl App {
             // settled is out of sight, wherever it was settled and whether or not it's still pinned
             let sec = if sec == Section::Pinned && s(t, "state") == "done" { Section::Done } else { sec };
             // your call has its line from the start, though its agent is done after each answer; another device's has none
-            let sec = if self.call.as_ref().is_some_and(|c| c.task == *id) { Section::Working } else { sec };
+            let sec = if self.calls_on().any(|c| c.task == *id) { Section::Working } else { sec };
             if crate::ui::call::was(t) == Some(None) && !matches!(sec, Section::Working | Section::Done | Section::Archived) {
                 continue;
             }

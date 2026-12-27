@@ -387,7 +387,11 @@ pub fn section(title: &str, rows: Vec<El>, l: &Look) -> El {
 /// What a working task is doing now, whose job it is, and how many help it.
 fn doing(app: &App, id: &str, t: &Value) -> String {
     let live = first_line(s(t, "live"));
-    let idle = if app.calling(id) { "On a call with you" } else { "Starting" };
+    let idle = match app.call_with(id) {
+        Some(c) if c.held => "On hold",
+        Some(_) => "On a call with you",
+        None => "Starting",
+    };
     let mut say = if live.is_empty() { idle.to_owned() } else { live };
     if let Some(m) = app.member(crate::crew::of(t)) {
         say = format!("{}: {say}", s(m, "name"));

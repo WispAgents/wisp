@@ -108,6 +108,7 @@ pub enum In {
     },
     Played(u32),
     Mute(bool),
+    Hold(bool),
     /// a client opens the stream
     Attach {
         out: mpsc::Sender<Vec<u8>>,
@@ -890,6 +891,7 @@ impl Line {
             In::Apart { id, why } => self.apart(&id, &why),
             In::Played(n) => self.played(n),
             In::Mute(on) => self.on(Event::Mute(on)),
+            In::Hold(on) => self.on(Event::Hold(on)),
             In::Attach { out, played } => {
                 self.attach(out);
                 if let Some(n) = played {

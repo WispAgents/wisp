@@ -269,6 +269,10 @@ command!(
     Mute = "call.mute": MuteArgs => Ack
 );
 command!(
+    /// Puts the call on hold while the user talks on another, or takes it up again. Its helpers go on.
+    Hold = "call.hold": MuteArgs => Ack
+);
+command!(
     /// Puts files on the call: its agent has them with the user's next words.
     Give = "call.give": GiveArgs => Ack
 );
