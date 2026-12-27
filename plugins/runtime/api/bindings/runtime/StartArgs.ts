@@ -105,6 +105,11 @@ worktreeKey?: string,
  */
 talk?: boolean, 
 /**
+ * with `talk`: it does short jobs itself too, with its harness's tools and in its task's mode (never in Plan, where
+ * it only talks). Additive (2026-12-27).
+ */
+works?: boolean, 
+/**
  * a run started for you (a crew job, a check-in, a trigger's run): its worktree goes when a turn ends with
  * nothing changed. Additive (2026-11-19).
  */

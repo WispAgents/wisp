@@ -38,6 +38,7 @@ mod mention_cli;
 mod notes_cli;
 mod offload_cli;
 mod own_box;
+mod pad_cli;
 mod plugin_cmd;
 mod presets;
 mod repo_cli;
@@ -1259,6 +1260,8 @@ async fn shared_and_cloud(first: &str, p: &Parsed, o: &code::Opts, port: u16, cw
             let c = connect().await?;
             notes_cli::run(&c, &scripted::with_whole_id(&c, o.clone(), 0).await?.words, o.json).await?
         }
+        // `wisp pad`, `pad add …`, `pad run 3`; "pad the numbers with zeros" stays a task
+        "pad" if pad_cli::is(&o.words) => pad_cli::run(&connect().await?, &o.words, o.json).await?,
         // `wisp fresh <task>` or bare (WISP_TASK); "fresh look at the parser" stays a task. `-d`/`--detach` as launches
         // take it (audit G17 printed the usage): fresh returns once the thread is asked for, so it changes nothing
         "fresh"

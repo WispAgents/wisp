@@ -368,6 +368,32 @@ async fn an_interrupting_follow_up_keeps_the_process() {
     r.parked_soon(&id).await;
 }
 
+/// ADR-0277: one that does short jobs too keeps its task's mode, only the argument makes it one, and in Plan it only talks.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_talking_run_that_works_keeps_its_mode() {
+    use wisp_runtime_api::model::Mode;
+    let r = rig(false).await;
+    let start = |mode, works| StartArgs {
+        prompt: "[the call starts]".into(),
+        agent: Some("warm".into()),
+        cwd: Some(common::tmp()),
+        mode: Some(mode),
+        talk: true,
+        works,
+        ext: BTreeMap::from([("wisp.runtime".to_owned(), json!({ "works": true }))]),
+        ..StartArgs::default()
+    };
+    for (mode, works, runs, does) in
+        [(Mode::Edits, true, Mode::Edits, true), (Mode::Plan, true, Mode::Plan, false), (Mode::Edits, false, Mode::Plan, false)]
+    {
+        let id = r.rt.create(start(mode, works)).await.unwrap().id.0;
+        r.turns_ended(&id, 1).await;
+        let s = r.rt.get(&id).await.unwrap();
+        assert!(s.talks());
+        assert_eq!((s.mode, s.works()), (runs, does), "{mode:?} {works}");
+    }
+}
+
 /// ADR-0242: the agent on a call keeps its process from answer to answer though the setting is off and it reads, and lets
 /// it go once the call hangs up (Done). It hears its call's rules, not wisp's, and never leaves Plan.
 #[tokio::test(flavor = "multi_thread")]

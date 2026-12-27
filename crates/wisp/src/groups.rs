@@ -20,10 +20,11 @@ pub struct Where {
     pub user_home: PathBuf,
 }
 
-pub const DEFAULT: [&str; 69] = [
+pub const DEFAULT: [&str; 70] = [
     "cli",
     "events",
     "threads",
+    "pad",
     "secrets",
     "resources",
     "workflows",
@@ -217,6 +218,8 @@ fn add(g: PluginGroup, name: &str, at: &Where) -> PluginGroup {
         "events" => g.add(wisp_events::EventsPlugin),
         #[cfg(feature = "threads")]
         "threads" => g.add(wisp_threads::ThreadsPlugin),
+        #[cfg(feature = "pad")]
+        "pad" => g.add(wisp_pad::PadPlugin),
         #[cfg(feature = "secrets")]
         "secrets" => g.add(wisp_secrets::SecretsPlugin),
         #[cfg(feature = "termctx")]
@@ -348,6 +351,7 @@ pub fn in_build(name: &str) -> bool {
         "machines" => cfg!(feature = "machines"),
         "events" => cfg!(feature = "events"),
         "threads" => cfg!(feature = "threads"),
+        "pad" => cfg!(feature = "pad"),
         "secrets" => cfg!(feature = "secrets"),
         "termctx" => cfg!(feature = "termctx"),
         "voice" => cfg!(feature = "voice"),

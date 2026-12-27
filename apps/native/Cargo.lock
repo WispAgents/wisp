@@ -4196,12 +4196,31 @@ dependencies = [
  "wisp-git-api",
  "wisp-git-core",
  "wisp-mac",
+ "wisp-pad-api",
+ "wisp-pad-core",
  "wisp-protocol",
  "wisp-runtime-api",
  "wisp-stuff-api",
  "wisp-sync",
  "wisp-view",
  "wry",
+]
+
+[[package]]
+name = "wisp-pad-api"
+version = "1.0.0-alpha.51"
+dependencies = [
+ "serde",
+ "ts-rs",
+ "wisp-kernel",
+]
+
+[[package]]
+name = "wisp-pad-core"
+version = "1.0.0-alpha.51"
+dependencies = [
+ "serde_json",
+ "wisp-pad-api",
 ]
 
 [[package]]

@@ -1518,6 +1518,14 @@
           "description": "Keep a call over your other apps: its small window stays on the desktop when you leave the app or the call",
           "type": "boolean"
         },
+        "call.jobs": {
+          "description": "Who does a short job on a call: a helper, so the agent on the call stays free to talk, or itself: it answers once it's done, and long jobs still go to a helper",
+          "enum": [
+            "helper",
+            "itself"
+          ],
+          "type": "string"
+        },
         "call.model": {
           "description": "The model of the agent on a call; empty: a fast one of the task's harness. Its helpers keep the task's model",
           "type": "string"
@@ -1645,6 +1653,10 @@
             "25"
           ],
           "type": "string"
+        },
+        "pad.show": {
+          "description": "Show the Pad: a page for what you'd write in a notes app, whose lines run as tasks",
+          "type": "boolean"
         },
         "review.harness": {
           "description": "Review by another harness",

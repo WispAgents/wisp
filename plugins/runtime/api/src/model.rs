@@ -645,6 +645,11 @@ impl Session {
         self.ext_of("wisp.runtime").get("talk").and_then(Value::as_bool) == Some(true)
     }
 
+    /// It talks and does short jobs itself (`StartArgs::works`, ADR-0277). In Plan it only talks.
+    pub fn works(&self) -> bool {
+        self.talks() && self.mode != Mode::Plan && self.ext_of("wisp.runtime").get("works").and_then(Value::as_bool) == Some(true)
+    }
+
     /// The main task a side discussion is about (`ext["wisp.runtime"].sideOf`, which only the user's own create writes).
     pub fn side_of(&self) -> Option<&str> {
         self.ext_of("wisp.runtime").pointer("/sideOf/id").and_then(Value::as_str).filter(|id| !id.is_empty())

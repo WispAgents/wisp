@@ -1,0 +1,75 @@
+---
+title: The Pad
+description: Write things down as you would in a notes app, and run a line as a task when it's ready.
+sidebar:
+  order: 2
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+The Pad is one list per project. Write anything: a bug you just saw, an idea, half a plan. When a line is ready, run it, and
+from then on it says how its task stands.
+
+Switch it on in **Settings → Tasks → Pad**. It's then in the sidebar, under Search (**⇧P**).
+
+## Write
+
+| Key | What it does |
+| --- | --- |
+| **Enter** | the next line |
+| **⇧↵** | go on in the same line |
+| **Tab**, **⇧Tab** | make it a subtask of the line above; back out |
+| **⌥↑**, **⌥↓** | move the line |
+| **⌘↵** | run it, or open its task |
+| **⌘Z** | take the last change back |
+
+Markdown works: `# a heading`, `**bold**`, `` `code` ``, links, and `- bullets` in a line's later rows. Paste a picture and it
+goes with the line. Drag a line by the dots on its left; on a phone, hold its circle and drag.
+
+## Run
+
+Point at a line and press **Run**. Its task gets the line, what's written under it, and the heading it's in. A line with
+subtasks runs each of them. The line then says *Working*, what the agent asks you, or *Merged #12*; press that to open the task,
+and **‹ Pad** at its top to come back. When its pull request merges, the line is done.
+
+Press the circles of several lines to run them together, each as its own task or all as one.
+
+**Board** shows the same lines as To do, Working, Needs you and Done. Drag a card to Working to start it, or to Done to
+tick it off.
+
+## Ask about some words
+
+Select words in a line:
+
+- **Ask** (**⌘J**) puts a question about them to an agent, which reads the project and changes nothing.
+- **Run as a task** starts just those words.
+- **Break into tasks** proposes the parts; untick what you don't want.
+- **Make it clearer** says the line so an agent can work from it.
+- **⋯** has *Is this already done?*, *What would it touch?*, and *Send to* a task you have.
+
+## Paste a list
+
+Paste three lines or more and the Pad shows where each would go: a new task, a follow-up to a task you have, the same as a line
+you have, or already merged. Change any of them. Nothing runs until you say so.
+
+## From elsewhere
+
+<Tabs syncKey="way">
+<TabItem label="Any app (macOS)">
+**⌥W** opens the New task box over the app you're in. **⌥↵** keeps what you wrote on the Pad, with the picture of that window.
+</TabItem>
+<TabItem label="CLI">
+```sh
+wisp pad                        # this project's lines, numbered
+wisp pad add "the login loops on iPhone"
+wisp pad run 3                  # done 3, open 3
+```
+</TabItem>
+<TabItem label="TUI">
+**g p** opens it: **n** writes a line, **s** runs one, **x** deletes it.
+</TabItem>
+<TabItem label="Your agent">
+Agents read the Pad with `wisp_pad`, and suggest lines for what they notice outside their task. Those wait under **Agents
+noticed** until you press **Keep**.
+</TabItem>
+</Tabs>

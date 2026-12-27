@@ -101,6 +101,21 @@ async fn an_agent_keeps_its_tasks_notes_with_wisp_notes() {
     a.serve.stop();
 }
 
+/// ADR-0278: an agent reads its project's Pad and suggests a line, which waits for the user apart from their own.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_suggests_a_line_for_the_pad() {
+    let a = Agent::start("mcp-pad").await;
+    let (said, failed) = a.call("wisp_pad", json!({ "suggest": ["The GIF test sleeps 2 s"] })).await;
+    assert!(!failed, "wisp_pad suggest: {said}");
+    let lines = a.api.cmd("pad.list", json!({})).await;
+    assert_eq!((&lines[0]["text"], &lines[0]["from"]["task"]), (&json!("The GIF test sleeps 2 s"), &json!(a.id)), "{lines}");
+    let (read, failed) = a.call("wisp_pad", json!({})).await;
+    assert!(!failed && !read.contains("GIF"), "yours only once you keep it: {read}");
+    let (put, failed) = a.call("wisp_command", json!({ "name": "pad.run", "args": { "ids": [lines[0]["id"]] } })).await;
+    assert!(failed, "an agent never starts a line: {put}");
+    a.serve.stop();
+}
+
 /// #4: every tool `tools/list` offers can be called: none answers "doesn't declare … in its manifest". The audit's
 /// refused ones still refused (review, git, history) aren't offered; automations are granted since audit H; the threads ones are
 /// callable now (wisp.mcp grants threads:read and threads:write for `wisp_notes`, #3).

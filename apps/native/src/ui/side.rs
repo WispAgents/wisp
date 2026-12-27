@@ -36,6 +36,11 @@ fn place(key: &str, i: &'static Icon, label: &str, on: bool, tail: Option<El>, l
     }
 }
 
+fn pad(app: &App, l: &Look) -> El {
+    let hint = (!l.finger).then(|| key_hint(&crate::keys::shown(&app.raw_key(crate::keys::Do::Pad)), l));
+    place("go-pad", &icons::LIST, "Pad", app.page == Page::Pad, hint, l).on_press(|s: &mut App| s.go(Page::Pad))
+}
+
 /// The apps of My Stuff you keep in the sidebar.
 fn kept(app: &App, l: &Look) -> Vec<El> {
     let one = |it: &serde_json::Value| {
@@ -74,6 +79,7 @@ pub fn view(app: &App, l: &Look) -> El {
             place("go-find", &icons::SEARCH, "Search", app.find.is_some(), (!l.finger).then(|| key_hint(crate::keys::SEARCH, l)), l)
                 .on_press(|s: &mut App, tx: &mut rune::Tx| s.open_find(tx)),
         );
+    top = top.children(app.pad_on().then(|| pad(app, l)));
     for at in crate::change::placed(&["crew", "automations", "stuff", "later"], &app.shape.hide, &app.shape.order) {
         top = match at {
             "crew" => top.child(

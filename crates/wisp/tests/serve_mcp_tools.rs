@@ -1185,6 +1185,7 @@ async fn an_agents_capability_set_writes_only_its_own_work() {
         "machines.send",
         "machines.uncarry",
         "mcp.rpc",
+        "pad.suggest",
         "runtime.agent.message",
         "runtime.agent.tag",
         "runtime.agent.task",
