@@ -23,7 +23,9 @@ wisp-stuff-api.workspace = true
 wisp-voice-api.workspace = true
 
 [dev-dependencies]
+serde.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+wisp-testkit.workspace = true
 
 [lints]
 workspace = true

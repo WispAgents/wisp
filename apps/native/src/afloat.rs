@@ -48,6 +48,11 @@ pub fn install(app: rune::AppHandle<App>) {
     let _ = HANDLE.set(app);
 }
 
+/// The app, for what reaches it from outside its windows.
+pub fn handle() -> Option<&'static rune::AppHandle<App>> {
+    HANDLE.get()
+}
+
 /// A desktop whose windows can stay over the others. Wayland lets no app ask for that.
 fn can() -> bool {
     cfg!(desk) && (!cfg!(target_os = "linux") || std::env::var_os("WAYLAND_DISPLAY").is_none_or(|x| x.is_empty()))

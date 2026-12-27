@@ -5,6 +5,7 @@ pub mod accounts;
 pub mod activity;
 pub mod adding;
 pub mod afloat;
+pub mod anywhere;
 pub mod apps;
 pub mod autos;
 pub mod ax;
@@ -225,6 +226,13 @@ fn enter_sends(s: &App, at: Option<&str>) -> bool {
 }
 
 pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
+    // the box over your other apps has only its own keys: none of the page's reach it
+    if tx.focused().is_some_and(|k| k.starts_with("anywhere")) {
+        if e.key == Key::Escape {
+            s.anywhere_shut();
+        }
+        return e.key == Key::Escape;
+    }
     // the same key takes you to the shell and back
     if e.mods.ctrl && matches!(&e.key, Key::Text(t) if t == "`") {
         if let Page::Task(id) = s.page.clone() {
@@ -573,7 +581,7 @@ fn spec() -> AppSpec<App> {
             // after the answers are in
             let found = s.seek_late(tx);
             s.post();
-            s.float_call(tx) || asked || drew || found || swiped
+            s.anywhere_beat() || s.float_call(tx) || asked || drew || found || swiped
         }),
         ..AppSpec::new("wisp", (1280.0, 820.0), App::start, ui::view)
     }

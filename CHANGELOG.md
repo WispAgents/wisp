@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Pick the voice you talk with on a call.** Settings has a page for Calls, and *Voice on a call* there has the twelve voices: you hear
   each as you pick it. On a call it's in the top bar, and the agent speaks with the new one from its next sentence. A crew member with no
   voice of their own has this one; their *Edit* plays them too. Until now only a crew member's voice could be changed (ADR-0271).
+- **Start a task from any app on your Mac.** ⌥W opens a small New task box over the app you're in, with a picture of its window
+  attached; ✕ takes it off. Enter starts the task and you're back where you were. Hold the key instead and say it: letting go starts
+  it. + adds the whole screen or a part of it. wisp is then in the menu bar too, with the tasks that need you and their answers.
+  Off by default: Settings, General, *Start a task from any app* (ADR-0274).
 - **A call stays with you in your other apps.** Its small window now leaves wisp and sits on your desktop, over your editor or
   browser, with Mute, Hang up and the way back. ✕ hides it and the call goes on; it's then inside wisp, with a button to put it back.
   Drag it anywhere, or pull it taller to read what's said. On macOS, Windows and Linux with X11; on Wayland it stays inside the app.
@@ -42,6 +46,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **A call's helpers are in its task, and it waits for them after you hang up.** They weren't shown there: the first job was a
+  task apart and the rest were under that one. Now every helper is listed in the call's task, during the call and after. When you
+  hang up, the task stays in Working until they're done, its agent gets what they did and writes to you, and you're notified once,
+  on the desktop and the phone. One that failed or never started is in that answer. A helper that asks you something now says so
+  on the desktop too. Your phone no longer gets "It's done" for each helper, or for each answer on a call (ADR-0270).
 - **A call's red button says *Hang up*.** It said *End*. It's the same on the call's page, its line over the prompt box, its small
   window, the phone's bar and its row in the list, and the bars now fit a 320 pt phone and large text.
 - **A call you hung up is a task like any other.** One you started from New task, or to a crew member, had no prompt box once it

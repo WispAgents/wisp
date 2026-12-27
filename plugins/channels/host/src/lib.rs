@@ -194,9 +194,17 @@ fn due_for(notes: Vec<kinds::NotificationSpec>, event: &str, trigger: Option<&st
         .collect()
 }
 
-/// Sends `event` about a task to every notification that asks for it. `fanned`: the same event goes to the channels
-/// the task came from (report.rs), so a notification to one of them is already said.
-async fn notify(ctx: &Ctx, live: &Arc<Live>, event: &str, session: &str, text: &str, actions: Vec<Action>, fanned: bool) {
+/// Where else an event is said.
+#[derive(Clone, Copy, Default)]
+struct Said {
+    /// it goes to the channels the task came from (report.rs), so a notification to one of them is already said
+    fanned: bool,
+    /// no news by itself (`TurnEnded::untold`): only a notification that names its trigger hears of it
+    untold: bool,
+}
+
+/// Sends `event` about a task to every notification that asks for it.
+async fn notify(ctx: &Ctx, live: &Arc<Live>, event: &str, session: &str, text: &str, actions: Vec<Action>, said: Said) {
     let notes: Vec<kinds::NotificationSpec> = lock(&live.notes).iter().map(|(_, n)| n.clone()).collect();
     // `on:` names an event, or a trigger: that trigger's run finished or failed (a standup digest to Slack)
     let ends = matches!(event, "finished" | "failed");
@@ -205,7 +213,10 @@ async fn notify(ctx: &Ctx, live: &Arc<Live>, event: &str, session: &str, text: &
     }
     let Ok(task) = hub::typed::<wisp_runtime_api::commands::Get>(ctx, hub::get(session)).await else { return };
     let trigger = task.pointer("/ext/wisp.automations/trigger").and_then(Value::as_str);
-    let due = due_for(notes, event, trigger);
+    let mut due = due_for(notes, event, trigger);
+    if said.untold {
+        due.retain(|(_, by_name)| *by_name);
+    }
     if due.is_empty() {
         return;
     }
@@ -242,7 +253,7 @@ async fn notify(ctx: &Ctx, live: &Arc<Live>, event: &str, session: &str, text: &
         } else {
             &msg
         };
-        if let Err(e) = deliver(ctx, live, &n.to, event, msg, &view, fanned, setup).await {
+        if let Err(e) = deliver(ctx, live, &n.to, event, msg, &view, said.fanned, setup).await {
             tracing::warn!(to = %n.to, "notification not sent: {}", e.message);
         }
     }
@@ -322,7 +333,7 @@ fn events(s: &mut Setup, live: &Arc<Live>) {
                 let why = e.error_text.clone().unwrap_or_else(|| "It's done.".into());
                 let acts =
                     vec![Action { label: "Done".into(), kind: ActionKind::Done, reference: e.turn_id.as_str().to_owned(), index: 0 }];
-                notify(&c, &live, event, e.session_id.as_str(), &why, acts, fanned).await;
+                notify(&c, &live, event, e.session_id.as_str(), &why, acts, Said { fanned, untold: e.untold }).await;
             });
         }
         async {}
@@ -347,7 +358,9 @@ fn events(s: &mut Setup, live: &Arc<Live>) {
     s.on::<TaskAsked, _, _>(move |ctx, e| {
         let (live, e, c) = (l.clone(), e.0.clone(), ctx.clone());
         report::asked(&ctx, &l, e.session_id.as_str());
-        ctx.spawn(async move { notify(&c, &live, "asks", e.session_id.as_str(), &e.text, Vec::new(), true).await });
+        ctx.spawn(async move {
+            notify(&c, &live, "asks", e.session_id.as_str(), &e.text, Vec::new(), Said { fanned: true, untold: false }).await;
+        });
         async {}
     });
     // a deleted task's origin goes with it (`chan_task`)
@@ -395,7 +408,7 @@ fn commands(s: &mut Setup, live: &Arc<Live>) {
         let live = l.clone();
         async move {
             let text = a.summary.as_ref().and_then(|s| s.preview.clone()).unwrap_or_default();
-            notify(&ctx, &live, "finished", &a.session_id, &text, Vec::new(), false).await;
+            notify(&ctx, &live, "finished", &a.session_id, &text, Vec::new(), Said::default()).await;
             Ok(wisp_channels_api::Empty {})
         }
     });

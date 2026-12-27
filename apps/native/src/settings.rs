@@ -163,6 +163,12 @@ const KNOWN: &[Known] = &[
     ),
     k("call.voice", Part::Calls, "Voice on a call", "How the agent sounds. A crew member can have their own, in Edit"),
     k("call.model", Part::Calls, "Who talks", "The model on the call. The work is done by the task's own"),
+    k(
+        "runtime.anywhere",
+        Part::General,
+        "Start a task from any app",
+        "\u{2325}W opens a box over the app you're in, with a picture of its window. Hold it to talk. wisp is in the menu bar too",
+    ),
     k("worktrees.worktree", Part::Worktrees, "A worktree for each new task", "Your own files stay as they are"),
     k("worktrees.makeAhead", Part::Worktrees, "Make it while you type", "So the task starts at once"),
     k("worktrees.onDone", Part::Worktrees, "When you settle a task", "What becomes of its worktree"),
@@ -191,6 +197,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Writing", &["settings.sendShortcut", "settings.readTimes"]),
     ("Opening things", &["settings.editor", "terminal.terminal", "terminal.command"]),
     ("Time", &["settings.timeFormat", "settings.timeZone"]),
+    ("From any app", &["runtime.anywhere"]),
     ("Talking with an agent", &["call.on", "call.voice", "call.desktop", "call.model"]),
     ("While it works", &["settings.chatFeed", "settings.chatThinking"]),
     ("How they read", &["settings.chatWidth", "settings.transcript", "runtime.blocks", "runtime.apps"]),
@@ -374,7 +381,7 @@ pub fn halves(title: &str) -> (String, String) {
 pub fn about(x: &Value) -> Option<(Part, String, String)> {
     let key = s(x, "key");
     // a phone and a browser have no window to put there
-    if HIDDEN.contains(&key) || (key == "call.desktop" && !cfg!(desk)) {
+    if HIDDEN.contains(&key) || (key == "call.desktop" && !cfg!(desk)) || (key == crate::anywhere::ON && !cfg!(target_os = "macos")) {
         return None;
     }
     if let Some(k) = KNOWN.iter().find(|k| k.key == key) {

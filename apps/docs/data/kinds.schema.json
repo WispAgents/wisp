@@ -1676,6 +1676,10 @@
           ],
           "type": "string"
         },
+        "runtime.anywhere": {
+          "description": "Start a task from any app: on a Mac, Option-W opens a small box over the app you are in with a picture of its window, and holding it listens",
+          "type": "boolean"
+        },
         "runtime.apps": {
           "description": "Interactive answers: agents may answer with a small app",
           "type": "boolean"

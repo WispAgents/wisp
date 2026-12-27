@@ -4,6 +4,7 @@ pub mod activity;
 mod adding;
 pub mod agents;
 mod answers;
+pub mod anywhere;
 pub mod ask;
 mod auto;
 mod autopick;
