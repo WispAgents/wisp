@@ -508,7 +508,9 @@ impl App {
             let was = self.call.as_ref().map(|c| c.n);
             self.hold_call();
             self.call = Some(c);
-            was.into_iter().for_each(|was| self.keep_put_away(was));
+            if let Some(was) = was {
+                self.keep_put_away(was);
+            }
         }
         let Some(c) = self.call.as_mut().filter(|c| c.n == n) else { return };
         self.voice = None;
