@@ -139,6 +139,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A phone keeps up with the computers on your account.** Its list was made as you signed in and never again: a computer you added
+  later wasn't there, and one that signed in to the grid again had a new address the phone never learned, so it couldn't be reached.
+  Now the list follows your account each time you open the app, come back to it, open *Computers* or press *Retry*: new computers
+  come, moved ones are found, removed ones leave. On Android and iPhone.
 - In a browser, code is coloured and words are spell-checked on a task's own page too: their files were looked for beside the page.
 - **A new task no longer says it's finished before it began.** When its worktree took more than two seconds to make, the
   notification "It's finished" could come while the task was still being set up.
