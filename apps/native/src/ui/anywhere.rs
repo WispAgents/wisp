@@ -2,22 +2,22 @@
 
 use rune::{El, Key, col, el, row, text, text_input};
 use wisp_view::model::s;
-use wisp_view::sections::Section;
 
 use super::{Look, home, ic, icon_button};
-use crate::anywhere::{FIELD, KEY};
+use crate::anywhere::{DONE, FIELD, How, KEY};
 use crate::icons;
 use crate::state::App;
 use crate::theme;
 
-/// The menu bar's window: what needs you with its answers, what's at work, and a new task.
+/// The menu bar's window: what needs you with its answers, what's at work, what finished, and a new task.
 pub fn tray(app: &App, cx: &mut rune::Cx<App>) -> El {
     let l = &look(app, cx);
     let t = &l.t;
     let need = home::needs(app);
     let cards = need.iter().map(|(id, x)| home::card(app, id, x, l));
-    let works = app.list(Section::Working).iter().filter_map(|id| Some((id, app.task(id)?))).map(|(id, x)| {
+    let works = home::working(app).into_iter().chain(home::finished(app).into_iter().take(DONE)).map(|(id, x)| {
         let to = id.clone();
+        let logo = crate::logos::of(s(x, "agent"), t).map(|(i, c)| ic(i, 14.0, c));
         row()
             .key(format!("tray-{id}"))
             .role("button")
@@ -25,11 +25,15 @@ pub fn tray(app: &App, cx: &mut rune::Cx<App>) -> El {
             .w_full()
             .h(40.0)
             .px(8.0)
+            .gap(12.0)
             .center_y()
             .radius(theme::round(8.0))
             .hover_fill(t.hov)
+            .label(super::aloud(x, s(x, "title")))
+            .child(super::dot_of(app, id, x, l))
             .child(text(s(x, "title").to_owned()).font(theme::row()).color(t.ink).grow(1.0).min_w(0.0).truncate())
-            .child(text("Working").font(theme::small()).color(t.mut_).nowrap())
+            .children(logo)
+            .child(row().min_w(30.0).justify_end().shrink_by(0.0).child(super::when(x, l)))
             .on_press(move |a: &mut App| a.go(crate::state::Page::Task(to.clone())))
     });
     let none = need.is_empty().then(|| text("Nothing needs you").font(theme::row()).color(t.mut_));
@@ -52,6 +56,26 @@ pub fn tray(app: &App, cx: &mut rune::Cx<App>) -> El {
     let list =
         col().w_full().grow(1.0).min_h(0.0).gap(8.0).scroll(rune::ScrollSpec::default()).children(none).children(cards).children(works);
     frame("tray", "wisp", l).child(list).child(new)
+}
+
+/// What became of what you sent, for a moment.
+pub fn note(app: &App, cx: &mut rune::Cx<App>) -> El {
+    let l = &look(app, cx);
+    let t = &l.t;
+    let all = row().key("anywhere-note").role("status").w_full().h_full().px(16.0).gap(12.0).center_y();
+    let all = all.radius(12.0).fill(t.bg).border(1.0, t.line);
+    let Some(n) = app.anywhere.note() else { return all };
+    let mark = match n.how {
+        How::Goes => super::at_work(12.0, l),
+        How::Done => ic(&icons::CHECK, 16.0, t.fin),
+        How::Failed => ic(&icons::X, 16.0, t.bad),
+    };
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(text(n.says).font(theme::row_b()).color(t.ink).nowrap())
+        .child(text(home::first_line(&n.under)).font(theme::small()).color(t.mut_).truncate());
+    all.child(el().size(16.0, 16.0).center().shrink_by(0.0).child(mark)).child(words)
 }
 
 fn look(app: &App, cx: &mut rune::Cx<App>) -> Look {

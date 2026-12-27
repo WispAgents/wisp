@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The box over your other apps answers you.** Esc closes it and keeps your words. Once you send a task, a line at the bottom of the
+  screen says it's starting, that it started, or why it didn't. In the menu bar wisp is its mark instead of its name, and its window
+  lists your newest finished tasks under what's working, each with its agent and how long ago. Esc closes that one too.
 - **A call hears you from the moment you press it.** What you said before the agent's hello was lost, or lost its beginning: the app
   threw your voice away until the voice had loaded. It's kept now (the last 10 seconds) and heard as soon as the call is picked up.
   A short sentence is no longer taken for a cough when the computer is busy, either.
