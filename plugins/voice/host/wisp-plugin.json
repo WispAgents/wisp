@@ -9,7 +9,7 @@
   "server": { "builtin": "wisp_voice" },
   "provides": { "voice.service": { "version": "1.0.0" } },
   "requires": {},
-  "permissions": ["git:repo", "git:read", "proc:spawn{bin:*}", "proc:exec{bin:tar}", "net:connect{host:github.com}", "net:connect{host:release-assets.githubusercontent.com}", "net:connect{host:objects.githubusercontent.com}", "net:connect{host:127.0.0.1}"],
+  "permissions": ["git:repo", "git:read", "proc:spawn{bin:*}", "proc:exec{bin:tar}", "net:connect{host:github.com}", "net:connect{host:release-assets.githubusercontent.com}", "net:connect{host:objects.githubusercontent.com}", "net:connect{host:127.0.0.1}", "net:connect{host:streaming.assemblyai.com}", "net:connect{host:api.elevenlabs.io}", "secrets:read"],
   "activation": ["onStartup"],
   "contributes": {
     "commands": [
@@ -20,9 +20,16 @@
       {
         "key": "voice.model",
         "type": "enum",
-        "values": ["moonshine-base", "parakeet-v3"],
+        "values": ["moonshine-base", "parakeet-v3", "cloud"],
         "default": "moonshine-base",
-        "title": "The speech model that hears you, when you dictate and on calls: moonshine-base is fast and knows English, parakeet-v3 understands accents better, is slower and downloads ~490 MB the first time"
+        "title": "The speech model that hears you, when you dictate and on calls: moonshine-base is fast and knows English, parakeet-v3 understands accents better, is slower and downloads ~490 MB the first time, cloud sends your voice to the service in voice.cloud, with your own key"
+      },
+      {
+        "key": "voice.cloud",
+        "type": "enum",
+        "values": ["assemblyai", "elevenlabs"],
+        "default": "assemblyai",
+        "title": "The service that hears you when voice.model is cloud. Its key is the secret ASSEMBLYAI_API_KEY or ELEVENLABS_API_KEY. When it doesn't answer, this computer hears you"
       }
     ]
   }

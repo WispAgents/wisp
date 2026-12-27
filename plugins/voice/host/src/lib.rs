@@ -7,12 +7,14 @@
 //! One dictation is an SSE stream (`GET /voice/:id`) that carries the words while the user speaks, the audio `POSTed`
 //! beside it in ~100 ms pieces, and a stop. The first ever downloads the model (`loading` with its progress).
 
+mod cloud;
 mod engine;
 mod install;
 mod service;
 mod speak;
 mod tidy;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
@@ -22,8 +24,9 @@ use tokio::sync::mpsc;
 use wisp_kernel::http::{Response, Route, sse_frame};
 use wisp_kernel::{Ctx, Manifest, Plugin, Result, Setup, WireError};
 use wisp_proc::Proc;
-use wisp_voice_api::{Install, LISTEN, NoArgs, PLUGIN_ID, Status, VoiceStatus};
+use wisp_voice_api::{Cloud, Install, LISTEN, NoArgs, PLUGIN_ID, Status, VoiceStatus};
 
+use cloud::wire::Service;
 pub use engine::{Ev, parse_line};
 
 /// The engine stops after this long with no dictation: an idle wisp keeps no speech model in memory.
@@ -49,8 +52,19 @@ pub(crate) struct State {
     pub(crate) voice: tokio::sync::Mutex<Option<Arc<speak::Voice>>>,
     /// the engine while a call may use it: read for every 100 ms of sound, without waiting on a start
     pub(crate) calling: Mutex<Option<Arc<engine::Engine>>>,
+    /// per dictation and call, the service in the cloud that hears it too (ADR-0296)
+    pub(crate) clouds: Mutex<HashMap<String, mpsc::UnboundedSender<cloud::In>>>,
+    /// why a service stopped the last time, and the key it had then
+    trouble: Mutex<Option<Trouble>>,
     /// calls that wait for all of it to load
     pub(crate) waiting: std::sync::atomic::AtomicUsize,
+}
+
+#[derive(PartialEq)]
+pub(crate) struct Trouble {
+    service: &'static str,
+    key: String,
+    says: String,
 }
 
 type Slot = Arc<OnceLock<Arc<State>>>;
@@ -99,18 +113,89 @@ impl State {
         engine_bin(&self.home, exe.as_deref(), env.as_deref(), path.as_deref())
     }
 
-    /// The speech model the user picked.
+    /// The speech model the user picked. Beside the cloud, the best one that's already here.
     fn model(&self) -> &'static engine::Model {
+        if self.service().is_some() {
+            return engine::MODELS.iter().rev().find(|m| model_ready(&self.home, m)).unwrap_or(&engine::MODELS[0]);
+        }
         engine::model(self.ctx.setting(engine::SETTING).as_ref())
     }
 
+    /// The service in the cloud the user picked.
+    fn service(&self) -> Option<&'static Service> {
+        let on = self.ctx.setting(engine::SETTING).is_some_and(|v| v == cloud::CLOUD);
+        on.then(|| Service::pick(self.ctx.setting(cloud::SETTING).as_ref()))
+    }
+
+    async fn key(&self, s: &Service) -> Option<String> {
+        let key = wisp_kernel::services::reveal(&self.ctx, s.secret).await.unwrap_or_else(|e| {
+            tracing::warn!("voice: {}: {}", s.secret, e.message);
+            None
+        });
+        key.map(|k| k.trim().to_owned()).filter(|k| !k.is_empty())
+    }
+
+    /// Where the engine's words of `id` go: to `out`, or through the cloud the user picked, which hears it too.
+    pub(crate) async fn with_cloud(self: &Arc<Self>, id: &str, out: mpsc::Sender<Ev>, call: bool) -> mpsc::Sender<Ev> {
+        let Some(service) = self.service() else { return out };
+        let Some(key) = self.key(service).await else {
+            self.fell_back(&out, service, String::new(), &format!("{} needs your key, in Settings", service.name));
+            return out;
+        };
+        let net = match wisp_kernel::services::net(&self.ctx) {
+            Ok(net) => net,
+            Err(e) => {
+                tracing::warn!("voice: {}", e.message);
+                return out;
+            }
+        };
+        let at = std::env::var("WISP_VOICE_CLOUD_URL").ok();
+        let access = cloud::Access { net, service, key: key.clone(), url: service.url(call, at.as_deref()) };
+        let (tx, here) = mpsc::channel(256);
+        let (me, out2) = (self.clone(), out.clone());
+        let to = cloud::beside(&self.ctx, access, call, here, out, move |why| match why {
+            Some(why) => me.fell_back(&out2, service, key.clone(), &cloud::trouble(service, &why)),
+            None => *lock(&me.trouble) = None,
+        });
+        let mut clouds = lock(&self.clouds);
+        clouds.retain(|_, c| !c.is_closed());
+        clouds.insert(id.to_owned(), to);
+        tx
+    }
+
+    /// This computer hears the user instead: said once, not at each dictation.
+    fn fell_back(&self, out: &mpsc::Sender<Ev>, s: &Service, key: String, says: &str) {
+        let now = Some(Trouble { service: s.id, key, says: says.to_owned() });
+        let mut t = lock(&self.trouble);
+        if *t != now {
+            tracing::warn!("voice: {says}");
+            let _ = out.try_send(Ev::Note(format!("{says}. This computer heard you instead")));
+            *t = now;
+        }
+    }
+
+    pub(crate) fn to_cloud(&self, id: &str, m: impl FnOnce() -> cloud::In) {
+        if let Some(c) = lock(&self.clouds).get(id) {
+            let _ = c.send(m());
+        }
+    }
+
+    async fn cloud(&self) -> Option<Cloud> {
+        let s = self.service()?;
+        let key = self.key(s).await;
+        let trouble = lock(&self.trouble).as_ref().filter(|t| t.service == s.id && key.as_ref() == Some(&t.key)).map(|t| t.says.clone());
+        Some(Cloud { name: s.name.to_owned(), secret: s.secret.to_owned(), key: key.is_some(), trouble })
+    }
+
     async fn status(&self) -> VoiceStatus {
+        let cloud = self.cloud().await;
         let running = self.engine.lock().await.as_ref().is_some_and(|e| e.running());
         VoiceStatus {
             engine: self.bin().is_some(),
             model: model_ready(&self.home, self.model()),
             running,
             downloading: *lock(&self.downloading),
+            cloud,
         }
     }
 
@@ -233,6 +318,7 @@ pub fn frame(ev: &Ev) -> Vec<u8> {
         Ev::Final(t, ms) => sse_frame(Some("final"), &json!({ "text": t, "ms": ms }).to_string()),
         // a call's, never on a dictation's stream
         Ev::Voice(_) | Ev::Judged(_) | Ev::Next => Vec::new(),
+        Ev::Note(t) => sse_frame(Some("note"), &json!({ "text": t }).to_string()),
         Ev::Error(m) => sse_frame(Some("error"), &json!({ "message": m }).to_string()),
     }
 }
@@ -253,7 +339,7 @@ fn words_route(slot: &Slot) -> Route {
         pattern: "/voice/:id",
         permission: LISTEN,
         doc: true,
-        summary: "Start a dictation: its words as an event stream (loading, ready, partial, final, error) while its audio is POSTed",
+        summary: "Start a dictation: its words as an event stream (loading, ready, partial, note, final, error) while its audio is POSTed",
         raw: false,
         max_body: None,
         handler: Arc::new(move |_ctx, call, req| {
@@ -277,7 +363,10 @@ fn words_route(slot: &Slot) -> Route {
                 let (st2, id2) = (st.clone(), id.clone());
                 st.ctx.spawn(async move {
                     match st2.engine(&tx).await {
-                        Ok(e) => e.open(&id2, tx),
+                        Ok(e) => {
+                            let tx = st2.with_cloud(&id2, tx, false).await;
+                            e.open(&id2, tx);
+                        }
                         Err(e) => {
                             let _ = tx.send(Ev::Error(e.message)).await;
                         }
@@ -333,6 +422,7 @@ fn routes(s: &mut Setup, slot: &Slot) {
             Box::pin(async move {
                 let st = state(&sl)?;
                 let id = session_id(req.param("id").unwrap_or_default())?;
+                st.to_cloud(&id, || cloud::In::Audio(req.body.clone()));
                 let eng = st.engine.lock().await.clone();
                 let ok = eng.is_some_and(|e| e.audio(&id, &req.body));
                 // before `ready`, or after the stop: nothing to hear it (the client waits for `ready`)
@@ -354,6 +444,7 @@ fn routes(s: &mut Setup, slot: &Slot) {
             Box::pin(async move {
                 let st = state(&sl)?;
                 let id = session_id(req.param("id").unwrap_or_default())?;
+                st.to_cloud(&id, || cloud::In::End);
                 let eng = st.engine.lock().await.clone();
                 Response::ok(json!({ "ok": eng.is_some_and(|e| e.end(&id)) }))
             })
@@ -420,6 +511,8 @@ impl Plugin for VoicePlugin {
                 fetching: tokio::sync::Mutex::new(()),
                 voice: tokio::sync::Mutex::new(None),
                 calling: Mutex::new(None),
+                clouds: Mutex::default(),
+                trouble: Mutex::new(None),
                 waiting: std::sync::atomic::AtomicUsize::new(0),
             }));
             Ok(())

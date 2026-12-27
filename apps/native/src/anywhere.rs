@@ -1,6 +1,6 @@
 //! A new task from any app (ADR-0274): ⌥W opens a small box over what you're in, with a picture of that window in it.
 //! Held, it listens, and letting go sends what you said. The box has words and files of its own: what's half written in
-//! the app stays as it is.
+//! the app stays as it is. The box, the menu bar and ⌥C call an agent too (ADR-0297).
 
 use rune::{Key, KeyEvent, PopupItem, PopupMenu, SharedWindowSpec, TextEdit, Tx, WindowOptions};
 use serde_json::{Value, json};
@@ -48,6 +48,8 @@ pub struct Anywhere {
     goes: bool,
     /// it's written down on the Pad, and no task starts
     keeps: bool,
+    /// it's a call, and no task starts
+    rings: bool,
     window: Option<rune::WindowHandle>,
     #[cfg(target_os = "macos")]
     item: Option<wisp_mac::status::Item>,
@@ -107,6 +109,11 @@ impl Anywhere {
     #[must_use]
     pub fn keeps(&self) -> bool {
         self.keeps
+    }
+
+    #[must_use]
+    pub fn rings(&self) -> bool {
+        self.rings
     }
 
     #[must_use]
@@ -399,7 +406,7 @@ impl App {
     /// The box went, whoever closed it. Its words stay for the next time; its pictures were of then.
     fn anywhere_closed(&mut self) {
         let a = &mut self.anywhere;
-        (a.window, a.down, a.talks, a.goes, a.keeps) = (None, None, false, false, false);
+        (a.window, a.down, a.talks, a.goes, a.keeps, a.rings) = (None, None, false, false, false, false);
         a.turn += 1;
         self.files.remove(KEY);
         if self.voice.as_ref().is_some_and(|v| v.key == KEY) {
@@ -433,8 +440,30 @@ impl App {
 
     /// Enter: it goes now, or as soon as its files are up.
     pub fn anywhere_send(&mut self) {
-        self.anywhere.keeps = false;
+        (self.anywhere.keeps, self.anywhere.rings) = (false, false);
         self.anywhere_sends();
+    }
+
+    /// A call can start from any app: that's switched on, and you're on none.
+    #[must_use]
+    pub fn may_ring(&self) -> bool {
+        self.calls() && self.call.is_none() && *self.conf(ON) == Value::Bool(true) && !self.solo
+    }
+
+    /// Calls the agent New task has picked, from the box, the menu bar's window or the key. What's in the box's pictures goes
+    /// on the call once it's up; its words stay for the next time.
+    pub fn anywhere_call(&mut self, _: &mut Tx) -> bool {
+        if let Some(w) = self.anywhere.tray.take() {
+            w.close();
+        }
+        let a = &mut self.anywhere;
+        (a.down, a.talks, a.keeps) = (None, false, false);
+        (a.goes, a.rings) = (true, true);
+        if self.voice.as_ref().is_some_and(|v| v.key == KEY) {
+            self.voice = None;
+        }
+        self.anywhere_go();
+        true
     }
 
     fn anywhere_sends(&mut self) {
@@ -447,6 +476,7 @@ impl App {
 
     /// ⌥↵: a line of the project's Pad, its picture with it, and nothing starts.
     pub fn anywhere_keep(&mut self) {
+        self.anywhere.rings = false;
         self.anywhere.keeps = self.pad_on() && !self.anywhere_words().is_empty();
         self.anywhere_sends();
     }
@@ -458,6 +488,12 @@ impl App {
         }
         let words = self.anywhere_words();
         let files: Vec<Value> = files.into_iter().filter_map(|f| f.sent).collect();
+        if self.anywhere.rings {
+            self.anywhere_shut();
+            self.ring_from_afar(&files);
+            self.show_new_call();
+            return true;
+        }
         if self.anywhere.keeps {
             self.anywhere_to_pad(words, &files);
             return true;
@@ -484,7 +520,7 @@ impl App {
     }
 
     /// Says it over the app you're in: the box is gone, and wisp's own window may be behind everything.
-    fn anywhere_notes(&mut self, says: &'static str, under: String, how: How) {
+    pub(crate) fn anywhere_notes(&mut self, says: &'static str, under: String, how: How) {
         self.anywhere.note = Some((Note { says, under, how }, Instant::now()));
         #[cfg(not(target_arch = "wasm32"))]
         for ms in [0, NOTED + 20] {
@@ -711,6 +747,43 @@ mod tests {
         assert!(a.anywhere_go());
         assert_eq!(a.anywhere_words(), "", "it went");
         assert!(!a.files.contains_key(KEY) && !a.anywhere.goes());
+    }
+
+    #[test]
+    fn a_call_takes_the_picture_and_leaves_the_words() {
+        let mut rt = rune::Runtime::new(app(), crate::ui::anywhere::view, SIZE, rune::Env::new(true, 2.0));
+        rt.update(|a, tx| {
+            a.drafts.insert(KEY.to_owned(), TextEdit::new("fix it"));
+            a.shot_came(0, "This window.png", vec![1]);
+            assert!(a.anywhere_call(tx) && a.call.is_none() && a.anywhere.rings(), "its picture is on its way");
+            let n = a.files[KEY][0].n;
+            a.attached(KEY, n, Ok(json!({ "id": "f", "name": "This window.png", "mime": "image/png", "size": 1 })));
+            assert!(a.anywhere_beat());
+            let c = a.call.as_ref().unwrap();
+            assert_eq!(c.adding.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["This window.png"]);
+            assert!(!a.anywhere.rings() && !a.files.contains_key(KEY));
+            assert_eq!(a.anywhere_words(), "fix it");
+            assert!(a.page != crate::state::Page::Calls, "the app stays where it was");
+            a.hang_up();
+        });
+    }
+
+    /// All that can be under your words fits the box, with the longest of the usual names.
+    #[test]
+    fn call_fits_beside_keep_on_pad() {
+        let mut a = app();
+        for k in ["call.on", ON, crate::pad::SHOW] {
+            a.conf.insert(k.to_owned(), json!({ "value": true }));
+        }
+        a.pick.project = "wisp-header-activity".to_owned();
+        a.pick.agent = "antigravity".to_owned();
+        a.drafts.insert(KEY.to_owned(), TextEdit::new("fix it"));
+        let mut rt = rune::Runtime::new(a, crate::ui::anywhere::view, SIZE, rune::Env::new(true, 2.0));
+        rt.frame(1.0 / 60.0);
+        let at = |k: &str| rt.elements().iter().find(|e| e.key.as_deref() == Some(k)).unwrap().rect;
+        let (keep, call, send) = (at("anywhere-keep"), at("anywhere-call"), at("anywhere-send"));
+        assert!(keep[0] + keep[2] <= call[0] && call[0] + call[2] <= send[0], "{keep:?} {call:?} {send:?}");
+        assert!(send[0] + send[2] <= SIZE.0 - 15.0, "{send:?}");
     }
 
     #[test]

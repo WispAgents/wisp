@@ -40,6 +40,8 @@ pub enum Heard {
     Words(String, usize),
     /// the last of them
     Last(String),
+    /// something to know, while it goes on
+    Note(String),
     Bad(String),
 }
 
@@ -408,6 +410,7 @@ impl App {
             v.stop.store(STOPS, Relaxed);
         }
         match h {
+            Heard::Note(says) => self.say(says),
             Heard::Getting(p) => {
                 if matches!(v.phase, Phase::Coming(_)) {
                     v.phase = Phase::Coming(p);
@@ -569,6 +572,7 @@ fn words(url: &str, n: u64, link: Link, ready: Arc<OnceLock<()>>, stop: Arc<Atom
                             let n = v.get("settled").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
                             Heard::Words(text(), n.unwrap_or(usize::MAX))
                         }
+                        "note" => Heard::Note(text()),
                         "final" => {
                             over = true;
                             Heard::Last(text())

@@ -448,11 +448,28 @@ impl App {
             let args = json!({ "task": key });
             return (String::new(), key, args);
         }
+        (String::new(), key, self.picked_call())
+    }
+
+    /// An agent of its own, as New task has it picked.
+    fn picked_call(&self) -> Value {
         let mut a = json!({ "agent": self.pick.agent });
         if let Some(p) = self.projects().list.iter().find(|p| p.id == self.pick.project).filter(|p| !p.path.is_empty()) {
             a["cwd"] = json!(p.path);
         }
-        (String::new(), key, a)
+        a
+    }
+
+    /// Calls it from another app (ADR-0297), with files that are up already: your page of the app stays, and Calls has it.
+    pub(crate) fn ring_from_afar(&mut self, files: &[Value]) {
+        let args = self.picked_call();
+        self.ring_to(String::new(), String::new(), args);
+        let Some(c) = self.call.as_mut() else { return };
+        c.at = Page::Calls;
+        for f in files {
+            self.files_made += 1;
+            c.adding.push(Coming { n: self.files_made, name: s(f, "name").to_owned(), id: s(f, "id").to_owned(), told: false });
+        }
     }
 
     /// Calls the agent of the task on screen, the crew member whose page it is, or from New task an agent of its own.
@@ -565,6 +582,7 @@ impl App {
                 self.give_due(n);
             }
             (Some(_), Err(e)) => {
+                self.never_rang(n, &e);
                 self.take_call(n);
                 self.say(e);
             }
@@ -889,9 +907,17 @@ impl App {
             }
             Said::Bad(why) => {
                 let why = self.of_which(n, why);
+                self.never_rang(n, &why);
                 self.hang_up_on(n);
                 self.say(why);
             }
+        }
+    }
+
+    /// One that failed before it was on, with wisp behind the app you're in: said there too.
+    fn never_rang(&mut self, n: u64, why: &str) {
+        if self.call_afloat() && self.call.as_ref().is_some_and(|c| c.n == n && c.since.is_none()) {
+            self.anywhere_notes("The call didn't start", why.to_owned(), crate::anywhere::How::Failed);
         }
     }
 

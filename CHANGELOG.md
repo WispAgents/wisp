@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Call an agent from any app.** With *Start a task from any app* on, ⌥C on a Mac starts a call over the app you're in, and ⌥W's box
+  and wisp's menu bar window have a Call button. From the box, the picture of your window goes on the call. During a call ⌥C hides its
+  window and brings it back, as before.
+- **A service in the cloud can be what hears you, with your own key.** Settings → Calls → *What hears you* → Cloud, then AssemblyAI
+  or ElevenLabs and your key, for when the models on your computer don't get your accent. Your voice goes to the service you
+  pick, and it bills you. When it doesn't answer, this computer hears you and wisp says why. Off until you pick it (ADR-0296).
 - **A team's hub works on GitLab repos**, on gitlab.com and your own server. Give it an access token
   (`wisp team secret <team> GITLAB_TOKEN`) and it clones, fetches and pushes with it, as its agents and sandboxes do; a clone
   that fails says which token is missing. Webhook triggers take GitLab's `X-Gitlab-Token` (`header: X-Gitlab-Token`). The

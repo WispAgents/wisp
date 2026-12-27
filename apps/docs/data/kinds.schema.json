@@ -1689,7 +1689,7 @@
           "type": "string"
         },
         "runtime.anywhere": {
-          "description": "Start a task from any app: on a Mac, Option-W opens a small box over the app you are in with a picture of its window, and holding it listens",
+          "description": "Start a task from any app: on a Mac, Option-W opens a small box over the app you are in with a picture of its window, and holding it listens; Option-C calls an agent",
           "type": "boolean"
         },
         "runtime.apps": {
@@ -1992,11 +1992,20 @@
           ],
           "type": "string"
         },
+        "voice.cloud": {
+          "description": "The service that hears you when voice.model is cloud. Its key is the secret ASSEMBLYAI_API_KEY or ELEVENLABS_API_KEY. When it doesn't answer, this computer hears you",
+          "enum": [
+            "assemblyai",
+            "elevenlabs"
+          ],
+          "type": "string"
+        },
         "voice.model": {
-          "description": "The speech model that hears you, when you dictate and on calls: moonshine-base is fast and knows English, parakeet-v3 understands accents better, is slower and downloads ~490 MB the first time",
+          "description": "The speech model that hears you, when you dictate and on calls: moonshine-base is fast and knows English, parakeet-v3 understands accents better, is slower and downloads ~490 MB the first time, cloud sends your voice to the service in voice.cloud, with your own key",
           "enum": [
             "moonshine-base",
-            "parakeet-v3"
+            "parakeet-v3",
+            "cloud"
           ],
           "type": "string"
         },
