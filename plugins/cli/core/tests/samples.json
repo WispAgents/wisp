@@ -11,6 +11,7 @@
   {"type":"tree","title":"New module","items":[{"path":"src/auth/limiter.ts","change":"added","note":"the window"},{"path":"src/auth/login.ts","change":"modified"},{"path":"test/limiter.test.ts","change":"added"}]},
   {"type":"code","language":"ts","file":"src/auth/limiter.ts","line":10,"highlight":[11],"code":"export function limit(h: Handler) {\n  return (req) => window.hit(req.ip) ? h(req) : tooMany();\n}","caption":"the new API"},
   {"type":"compare","before":{"label":"Before","items":["any number of tries","no Retry-After"]},"after":{"label":"After","items":["5 tries a minute","429 with Retry-After"]}},
+  {"type":"walk","title":"How booking works","stops":[{"title":"Who asks","say":"Nobody signed in, no booking.","file":"src/book.ts","lines":[5,6],"line":4,"code":"export async function book(req) {\n  const user = await session(req)\n  if (!user) return deny(401)\n"},{"title":"Is there room","say":"Full: you go on the waitlist.","file":"src/book.ts","lines":[8,8],"line":8,"code":"  if (slot.full) return waitlist(user)"}]},
   {"type":"flow","title":"A request","nodes":[{"id":"a","label":"Request"},{"id":"b","label":"Limiter","note":"per IP"},{"id":"c","label":"Handler"}],"edges":[["a","b","in"],["b","c","allowed"]]},
   {"type":"chart","title":"Latency","unit":"ms","items":[{"label":"before","value":420},{"label":"after","value":95}]},
   {"type":"terminal","command":"npm test","output":"48 passing\n1 failing","exitCode":1},

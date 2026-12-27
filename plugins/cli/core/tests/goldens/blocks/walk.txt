@@ -1,0 +1,32 @@
+── 80 plain
+How booking works
+1. Who asks
+   src/book.ts:5
+   Nobody signed in, no booking.
+2. Is there room
+   src/book.ts:8
+   Full: you go on the waitlist.
+── 40 plain
+How booking works
+1. Who asks
+   src/book.ts:5
+   Nobody signed in, no booking.
+2. Is there room
+   src/book.ts:8
+   Full: you go on the waitlist.
+── 80 colour
+␛[1mHow booking works␛[0m
+1. ␛[1mWho asks␛[0m
+␛[2m   src/book.ts:5␛[0m
+   Nobody signed in, no booking.
+2. ␛[1mIs there room␛[0m
+␛[2m   src/book.ts:8␛[0m
+   Full: you go on the waitlist.
+── 40 colour
+␛[1mHow booking works␛[0m
+1. ␛[1mWho asks␛[0m
+␛[2m   src/book.ts:5␛[0m
+   Nobody signed in, no booking.
+2. ␛[1mIs there room␛[0m
+␛[2m   src/book.ts:8␛[0m
+   Full: you go on the waitlist.
