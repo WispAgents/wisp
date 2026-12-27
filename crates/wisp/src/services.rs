@@ -262,6 +262,10 @@ impl ReqwestNet {
 }
 
 impl Net for ReqwestNet {
+    fn socket(&self, req: NetRequest) -> BoxFuture<'static, Result<Arc<dyn wisp_kernel::services::Socket>>> {
+        Box::pin(crate::socket::open(req))
+    }
+
     fn fetch(&self, req: NetRequest) -> BoxFuture<'static, Result<NetResponse>> {
         let client = self.client.clone();
         Box::pin(async move {

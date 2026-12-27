@@ -178,7 +178,13 @@ const KNOWN: &[Known] = &[
         "voice.model",
         Part::Calls,
         "What hears you",
-        "On calls and when you dictate. Accurate understands accents better; it's slower, and downloads 490 MB the first time you talk",
+        "On calls and when you dictate. Accurate understands accents better and downloads 490 MB the first time. Cloud sends your voice to the service you pick; the other two keep it on this computer",
+    ),
+    k(
+        "voice.cloud",
+        Part::Calls,
+        "Cloud service",
+        "With your own key: the service bills you. When it doesn't answer, this computer hears you",
     ),
     k("call.model", Part::Calls, "Model on a call", "The one you talk with. Subagents use the task's own"),
     k(
@@ -217,7 +223,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Time", &["settings.timeFormat", "settings.timeZone"]),
     ("From any app", &["runtime.anywhere"]),
     ("Talking with an agent", &["call.on", "call.voice", "call.jobs", "call.model", "call.desktop"]),
-    ("Hearing you", &["voice.model"]),
+    ("Hearing you", &["voice.model", "voice.cloud"]),
     ("While it works", &["settings.chatFeed", "settings.chatThinking"]),
     ("How they read", &["settings.chatWidth", "settings.transcript", "runtime.blocks", "runtime.apps"]),
     ("What an agent sees", &["runtime.contextPeek"]),
@@ -269,6 +275,7 @@ pub fn needs(key: &str) -> Option<(&'static str, &'static str)> {
         "sandbox.defaultDestination" => Some(("sandbox.byoc", "true")),
         "channels.project" => Some(("channels.acceptChannels", "true")),
         "call.voice" | "call.jobs" | "call.model" => Some(("call.on", "true")),
+        "voice.cloud" => Some(("voice.model", "cloud")),
         "gitlab.hosts" => Some(("gitlab.enabled", "true")),
         _ => None,
     }
@@ -315,6 +322,8 @@ pub fn choice(key: &str, v: &str) -> String {
         ("settings.timeFormat", "24-hour") => "14:30",
         ("voice.model", "moonshine-base") => "Fast",
         ("voice.model", "parakeet-v3") => "Accurate",
+        ("voice.cloud", "assemblyai") => "AssemblyAI",
+        ("voice.cloud", "elevenlabs") => "ElevenLabs",
         ("call.jobs", "helper") => "A subagent",
         ("call.jobs", "itself") => "The same agent",
         ("runtime.followUp", "interrupt") => "Interrupts it",
@@ -444,7 +453,12 @@ impl App {
         self.typing.remove(key);
         let k = key.to_owned();
         let came = Then::new(move |a: &mut Self, r: Result<Value, String>| match r {
-            Ok(_) => a.link.cmd("settings.list", json!({}), For::Settings),
+            Ok(_) => {
+                a.link.cmd("settings.list", json!({}), For::Settings);
+                if k.starts_with("voice.") {
+                    a.reread(&["voice".to_owned()]);
+                }
+            }
             Err(e) => {
                 // changed again since: that one has its own answer
                 if a.conf.get(&k) == Some(&kept) {

@@ -1,7 +1,7 @@
 //! A WebSocket client's wire (RFC 6455), sans-IO: the handshake's key and the `Sec-WebSocket-Accept` the server must
 //! answer, client frames (always masked; the mask comes from the host), and a decoder for server frames (never
 //! masked) that joins fragments and hands control frames back to answer (a ping's pong, a close). The host does
-//! the upgrade (reqwest) and the reads and writes; Slack's Socket Mode and Discord's gateway run on it.
+//! the upgrade (reqwest) and the reads and writes (`socket.rs`).
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;

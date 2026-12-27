@@ -58,6 +58,8 @@ pub enum Ev {
     Judged(f32),
     /// on a call: a new turn began, what came before this was the last one's
     Next,
+    /// something the user should know, while it goes on (the cloud isn't what hears them, ADR-0296)
+    Note(String),
     Error(String),
 }
 
@@ -373,7 +375,7 @@ mod tests {
         let manifest: Value = serde_json::from_str(include_str!("../wisp-plugin.json")).unwrap_or_default();
         let set = &manifest["contributes"]["settings"][0];
         assert_eq!(set["key"], SETTING);
-        assert_eq!(set["values"], serde_json::json!(MODELS.map(|m| m.id)));
+        assert_eq!(set["values"], serde_json::json!([MODELS[0].id, MODELS[1].id, crate::cloud::CLOUD]));
         assert_eq!(set["default"], MODELS[0].id);
         assert_eq!(model(Some(&"parakeet-v3".into())).id, "parakeet-v3");
         assert_eq!(model(Some(&"from-a-later-wisp".into())), &MODELS[0]);
