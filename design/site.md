@@ -22,10 +22,12 @@ the seven-scene walk through the field (2026-12-21), which was too much.
   and `--far` from one part of the page to the next. Don't add another width or gap.
 - **App, Code, CLI and TUI are one window.** Same tasks, same crew, same box: switching moves nothing. They're radios and CSS, so it
   works before any script. What they show is `scripts/site-demo.json`, `native-*` pictures and all, taken from one real wisp
-  (fake agents): its `.wisp/` files the command line's own output, and `wisp tui`'s
-  screen cell for cell (128×36, and 46×31 for phones; dark and light differ only in colour). Retake them together, or they stop agreeing.
-- **The team hub comes last, and has no screenshots** (owner, 2026-12-27: option C of `design/mockups/site-hub/`). One line per job: what
+  (fake agents): its `.wisp/` files, the command line's own output, and `wisp tui`'s screen cell for cell (128×36, and 46×31 for
+  phones; dark and light differ only in colour). Retake them together, or they stop agreeing.
+- **The team hub has no screenshots** (owner, 2026-12-27: option C of `design/mockups/site-hub/`). One line per job: what
   starts it, who does it, what comes back. Every line is something `team-hubs.mdx` shows how to set up.
+- **Where it runs comes last** (owner, 2026-12-27: `design/mockups/site-anywhere/`). Agents on open ground, then each in a sandbox you
+  could play in, with the name on its front: ours first, twice as wide, then your own providers. Only providers a public release has, and the guide for AWS.
 - **It stays true.** Each flower is a commit, coloured by its kind (the build writes `/field.json` from git, so it needs the
   full history). The speeds are ADR-0226's and ADR-0229's measured numbers; change them there first.
 - **The words come first.** The page works with no WebGL, no JavaScript, reduced motion or data saver. The field loads after

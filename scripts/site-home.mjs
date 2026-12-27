@@ -56,14 +56,39 @@ const RUNS = [
   ['It’s Thursday at 9', ['docs', 'release', 'bench'], 'Release check', 'Tests, security, notes'],
 ];
 // A spirit finds its colour by id: with the hero's id, it would lose it on phones, where the hero's twin is hidden.
-const face = (name) => spiritSvg(CREW.find((c) => c.name === name).code).replace('id="g', 'id="hub-g').replace('url(#g', 'url(#hub-g');
+const own = (code, at) => spiritSvg(code).replace('id="g', `id="${at}-g`).replace('url(#g', `url(#${at}-g`);
+const code = (name) => CREW.find((c) => c.name === name).code;
 const hub = `<section id="hub" aria-labelledby="hub-h">
     <h2 id="hub-h">Manage your team’s agents and workflows.</h2>
     <p class="lead">Give your team one hub. Everyone uses the same agents, and the work runs there, even with every laptop closed.</p>
     <ul class="runs">
-      ${RUNS.map(([when, who, name, back]) => `<li><span>${when}</span><i></i><div><span class="faces">${who.map(face).join('')}</span><b>${name}</b></div><i></i><span>${back}</span></li>`).join('\n      ')}
+      ${RUNS.map(([when, who, name, back]) => `<li><span>${when}</span><i></i><div><span class="faces">${who.map((w) => own(code(w), 'hub')).join('')}</span><b>${name}</b></div><i></i><span>${back}</span></li>`).join('\n      ')}
     </ul>
     <p class="get"><a href="/docs/guides/declare/team-hubs/" data-cta="team-hub">Set up your team’s hub</a></p>
+  </section>`;
+
+/** Where a task can run: open ground, or a sandbox of its own in our cloud or on your provider's account. */
+const GROUND = [['This computer', 'Nothing to set up', 'fixer'], ['Another of yours', 'Over SSH, or through the cloud', 'reviewer'], ['One in our cloud', 'With your laptop closed', 'release']];
+const BOXES = [['AWS', code('triage')], ['Google Cloud', code('docs')], ['Azure', code('nightly')], ['Cloudflare', code('bench')], ['Vercel', code('spare')], ['Docker', 'blob.teal.happy.smile.beanie']];
+// A sandbox: boards the colour of the page's buttons, sand, something to play with, the name on the front.
+const DUNE = ['M22 80C48 62 72 68 94 64S140 66 158 80', 'M22 80C42 68 62 60 88 65S138 60 158 80', 'M22 80C50 60 76 69 100 66S142 69 158 80'];
+const castle = (x) => `<path class="wet" d="M${x} 86v-17h4v3h4v-3h5v3h4v-3h4v17z"/><path class="wet door" d="M${x + 8} 86v-5a2.5 2.5 0 0 1 5 0v5z"/>`;
+const pail = (x) => `<path d="M${x + 2} 70q8-13 16 0" fill="none" stroke="#7c3f2c" stroke-width="1.6"/><path d="M${x} 69h20l-3 18h-14z" fill="#e0694b"/><path d="M${x} 69h20l-.7 4h-18.6z" fill="#f08b6c"/>`;
+const flag = (x) => `<path class="wet" d="M${x - 9} 87q9-15 20 0z"/><path d="M${x} 79V52" stroke="#5b4a33" stroke-width="1.8" stroke-linecap="round"/><path d="M${x + 1} 52l14 5-14 5z" fill="#2fb39f"/>`;
+const TOY = [castle(130), pail(22), flag(140), pail(134), castle(26), flag(30)];
+const crate = ([name, spirit], i) => `<li><svg viewBox="0 -6 180 154" aria-hidden="true"><path class="back" d="M32 56H148V82H32Z"/><path class="side" d="M32 56 8 88V92H32ZM148 56 172 88V92H148Z"/><path class="sand" d="${DUNE[i % 3]}L172 92H8Z"/><ellipse class="shade" cx="90" cy="81" rx="33" ry="5"/>${own(spirit, 'box').replace('width="256" height="256"', 'class="who" x="48" y="1" width="84" height="89.25"')}${TOY[i]}<path class="sand front" d="M8 93C24 85 40 86 58 80S122 76 140 83 162 88 172 93Z"/><rect class="board" x="5" y="92" width="170" height="56" rx="6"/><path class="edge" d="M5 98H175"/><rect class="rim" x="0" y="87" width="180" height="10" rx="5"/></svg><b>${name}</b></li>`;
+// Ours: the same box, as wide as two.
+const ours = `<li class="ours"><svg viewBox="0 -6 384 154" aria-hidden="true"><path class="back" d="M32 56H352V82H32Z"/><path class="side" d="M32 56 8 88V92H32ZM352 56 376 88V92H352Z"/><path class="sand" d="M22 80C70 58 130 66 192 64S318 60 362 80L376 92H8Z"/><ellipse class="shade" cx="192" cy="81" rx="33" ry="5"/>${own('flame.rose.happy.grin.none', 'box').replace('width="256" height="256"', 'class="who" x="150" y="1" width="84" height="89.25"')}${castle(74)}${pail(262)}${flag(318)}<path class="sand front" d="M8 93C40 84 90 86 140 81S232 76 276 83 352 87 376 93Z"/><rect class="board" x="5" y="92" width="374" height="56" rx="6"/><path class="edge" d="M5 98H379"/><rect class="rim" x="0" y="87" width="384" height="10" rx="5"/></svg><b>Wisp Agents Cloud</b></li>`;
+const anywhere = `<section id="anywhere" aria-labelledby="any-h">
+    <h2 id="any-h">Run agents anywhere, or each in its own sandbox.</h2>
+    <p class="lead">Start a task on your computer, on another one, or in the cloud. Or give it a fresh computer that goes when the task does.</p>
+    <ul class="ground">${GROUND.map(([name, how, who]) => `<li>${own(code(who), 'any')}<p><b>${name}</b><span>${how}</span></p></li>`).join('')}</ul>
+    <h3>Sandboxes in our cloud, or bring your own provider</h3>
+    <ul class="boxes">
+      ${ours}
+      ${BOXES.map(crate).join('\n      ')}
+    </ul>
+    <p class="get"><a href="/docs/guides/run/aws-sandboxes/" data-cta="sandboxes-aws">Set up sandboxes on AWS</a><a href="/docs/guides/run/machines/" data-cta="places">All the places to run</a></p>
   </section>`;
 
 /** The window's three views. Radios and CSS: it works before any script, and with the arrow keys. */
@@ -140,5 +165,6 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, 
     <p class="more"><a class="btn" href="/docs/" data-cta="docs-home">Go to docs</a></p>
   </section>
   ${hub}
+  ${anywhere}
 </div>`;
 }
