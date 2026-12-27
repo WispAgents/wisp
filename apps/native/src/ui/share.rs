@@ -355,14 +355,13 @@ pub fn sent(app: &App, x: &Sent, l: &Look) -> El {
         format!("Says it's from {from}, but its signature doesn't match")
     };
     let asks = crate::share::asked(got);
-    let mut does = row()
+    let does = row()
         .w_full()
         .gap(8.0)
         .mt(4.0)
-        .child(button("sent-use", "Use its words", true, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.use_sent(tx)));
-    if s(&b, "level") == "full" {
-        does = does.child(button("sent-keep", "Read all of it", false, l).on_press(App::keep_sent));
-    }
+        .child(button("sent-use", "Use its words", true, l).on_press(|s: &mut App, tx: &mut rune::Tx| s.use_sent(tx)))
+        .child(button("sent-keep", "Import as a task", false, l).on_press(App::keep_sent));
+    let bare = s(&b, "level") == "spec";
     let missing: Vec<&str> = b
         .get("needs")
         .and_then(Value::as_array)
@@ -385,5 +384,6 @@ pub fn sent(app: &App, x: &Sent, l: &Look) -> El {
     .children(missing.first().map(|h| {
         words("missing", format!("It ran on {}, which isn't here. Yours will do it.", app.named(h, "").0), theme::row(), l.t.mut_)
     }))
+    .children(bare.then(|| words("bare", "Its answers weren't shared, only what was asked.", theme::row(), l.t.mut_)))
     .child(does)
 }

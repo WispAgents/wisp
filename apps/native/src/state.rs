@@ -713,10 +713,11 @@ impl App {
             }
         }
         #[cfg(target_arch = "wasm32")]
-        if let Some(at) = web_sys::window().and_then(|w| w.location().href().ok())
-            && crate::route::page_of(&at).is_some_and(|p| p != Page::New)
-        {
-            me.come_from(&at);
+        if let Some(at) = web_sys::window().and_then(|w| w.location().href().ok()) {
+            if crate::route::page_of(&at).is_some_and(|p| p != Page::New) {
+                me.come_from(&at);
+            }
+            me.bring(&at);
         }
         me
     }

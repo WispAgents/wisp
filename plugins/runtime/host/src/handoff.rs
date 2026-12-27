@@ -13,7 +13,9 @@ use serde_json::{Value, json};
 use wisp_runtime_api::Harness;
 use wisp_runtime_api::commands::{HandoffChoice, HandoffContext, HandoffPreviewView};
 use wisp_runtime_api::model::{Session, Turn};
-use wisp_runtime_core::prompt::handoff::{ForkedFrom, Handoff, PastTurn, Render, constraints_of, handoff_note, map_effort, missed_turns};
+use wisp_runtime_core::prompt::handoff::{
+    ForkedFrom, Handoff, PastTurn, Render, SharedFrom, constraints_of, handoff_note, map_effort, missed_turns,
+};
 
 use crate::runtime::Runtime;
 
@@ -90,6 +92,13 @@ fn is_forked(t: &Turn) -> bool {
     t.ext.get("wisp.runtime").and_then(|r| r.get("forked")) == Some(&Value::Bool(true))
 }
 
+/// Whose task a turn ran in, on their own wisp (`ext["wisp.runtime"].shared`: name, title), when it was imported.
+fn shared_from(t: &Turn) -> Option<SharedFrom> {
+    let f = t.ext.get("wisp.runtime")?.get("shared")?;
+    let of = |k: &str| f.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+    Some(SharedFrom { name: of("name"), title: of("title"), ..SharedFrom::default() })
+}
+
 /// The task `s` was forked from, as its hand-off says it.
 fn forked_from(s: &Session) -> Option<ForkedFrom> {
     let f = s.ext.get("wisp.runtime")?.get("forkOf")?;
@@ -150,11 +159,19 @@ impl Runtime {
                 env: &known.0,
                 moved: moved_of(t),
                 forked: is_forked(t),
+                shared: shared_from(t).is_some(),
                 ..PastTurn::new(t, name(if t.agent.is_empty() { &s.agent } else { &t.agent }))
             })
             .collect();
         let resume = if agent == s.agent { s.resume_id.as_deref() } else { None };
-        let base = Handoff { turns: &past, agent, resume_id: resume, forked_from: forked_from(&s), ..Handoff::default() };
+        let base = Handoff {
+            turns: &past,
+            agent,
+            resume_id: resume,
+            forked_from: forked_from(&s),
+            shared_from: all.iter().rev().find_map(shared_from),
+            ..Handoff::default()
+        };
         let missed = missed_turns(&base);
         let full = handoff_note(&base, Render::default());
         let brief = handoff_note(&Handoff { summary_only: true, ..base }, Render::default());
@@ -208,6 +225,7 @@ impl Runtime {
                 env: &known.0,
                 moved: moved_of(t),
                 forked: told || is_forked(t),
+                shared: shared_from(t).is_some(),
                 ..PastTurn::new(t, name(if t.agent.is_empty() { &s.agent } else { &t.agent }))
             })
             .collect();
@@ -219,6 +237,7 @@ impl Runtime {
             resume_id: s.resume_id.as_deref(),
             summary_only,
             forked_from: forked_from(s),
+            shared_from: all.iter().rev().find_map(shared_from),
             went_back: told,
             called: crate::more::tells_call(s),
             ..Handoff::default()
@@ -231,6 +250,18 @@ impl Runtime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An imported task's follow-up started a conversation that had never heard of it.
+    #[test]
+    fn an_imported_task_s_agent_is_told_whose_it_was_and_what_was_said() {
+        let mut said = Turn { prompt: "Fix the login".into(), agent: "claude".into(), ..Turn::default() };
+        said.ext.insert("wisp.runtime".into(), json!({ "shared": { "name": "Ada", "title": "Login" } }));
+        let next = Turn { idx: 1, agent: "claude".into(), ..Turn::default() };
+        let past = [&said, &next].map(|t| PastTurn { shared: shared_from(t).is_some(), ..PastTurn::new(t, "Claude Code") });
+        let h = Handoff { turns: &past, agent: "claude", shared_from: shared_from(&said), ..Handoff::default() };
+        let note = handoff_note(&h, Render::default());
+        assert!(note.contains("a task that Ada shared from their wisp (“Login”)") && note.contains("Fix the login"), "{note}");
+    }
 
     #[test]
     fn handoff_switch_mark_records_from_to_and_the_context() {

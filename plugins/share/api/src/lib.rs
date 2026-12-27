@@ -158,6 +158,17 @@ pub struct OpenArgs {
     pub bundle: Bundle,
 }
 
+/// `share.import`: a bundle to take in, and the folder its follow-ups work in.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+pub struct ImportArgs {
+    #[ts(type = "unknown")]
+    pub bundle: Bundle,
+    /// none: the task has no folder. Additive (2026-12-27).
+    #[serde(default)]
+    #[ts(as = "Option<String>", optional)]
+    pub cwd: String,
+}
+
 /// `share.open`: what a bundle is and whether it can run here.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Opened {
@@ -197,7 +208,7 @@ pub mod guest;
 command!(PreviewCmd = "share.preview" ["share:make"] read yes : ShareArgs => Preview; typed);
 command!(Make = "share.bundle" ["share:make"] : ShareArgs => Bundle; typed);
 command!(Open = "share.open" ["share:open"] read yes : OpenArgs => Opened; typed);
-command!(Import = "share.import" ["share:open"] : OpenArgs => Value; typed);
+command!(Import = "share.import" ["share:open"] : ImportArgs => Value; typed);
 
 /// What goes to a destination: the content's exact bytes, signed with this wisp's share key. Additive
 /// (2026-11-09, ADR-0038).
