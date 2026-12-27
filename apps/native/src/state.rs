@@ -268,6 +268,8 @@ pub struct App {
     pub pane: Option<crate::apps::Pane>,
     /// what your plugins show in Settings, while it's open
     pub pieces: Vec<crate::piece::Piece>,
+    /// what they run with nothing to see ([`crate::acts`])
+    pub ran: Vec<crate::piece::Piece>,
     /// the window is dark right now, whoever decided it
     pub dark_now: std::cell::Cell<bool>,
     /// this window is the one in use, as far as a plugin's page need know
@@ -433,6 +435,8 @@ pub struct App {
     pub hit: usize,
     /// a page to open in the browser
     pub visit: Option<String>,
+    /// words a plugin's action copies, once there's a clipboard at hand
+    pub copies: Option<String>,
     /// the task you were on before this page
     pub before: Option<String>,
     /// the pages you came through, for a phone's Back
@@ -825,6 +829,7 @@ impl App {
             answered: BTreeSet::new(),
             pane: None,
             pieces: Vec::new(),
+            ran: Vec::new(),
             dark_now: std::cell::Cell::new(true),
             looked_at: std::cell::Cell::new(true),
             pics: crate::pics::Pics::default(),
@@ -912,6 +917,7 @@ impl App {
             hits: Vec::new(),
             hit: 0,
             visit: None,
+            copies: None,
             before: None,
             way: Vec::new(),
             swiped: false,
@@ -1502,9 +1508,11 @@ impl App {
             let ids: BTreeSet<String> = list.iter().map(|o| o.id.clone()).collect();
             let places = |t: &Tasks| ids.iter().map(|id| t.place(id)).collect::<Vec<_>>();
             let before = places(&self.tasks);
-            let was = ids.iter().map(|id| (id.clone(), self.stood(id))).collect();
+            let was: Vec<_> = ids.iter().map(|id| (id.clone(), self.stood(id))).collect();
+            let at: Vec<String> = ids.iter().filter(|id| self.at_it(id)).cloned().collect();
             self.tasks.fold(None, list);
             self.rewant(ids.iter());
+            self.tell_acts(&was, &at);
             self.heard(was);
             // it's over: what it didn't take goes on as a message of its own
             let rows = &self.tasks.rows;

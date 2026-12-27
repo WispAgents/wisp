@@ -205,6 +205,7 @@
     "shell.box": {
       "words": "a button in the prompt box, which opens a card over it or runs at once",
       "drawn": true
-    }
+    },
+    "shell.run": { "words": "code that shows nothing and runs while the app is open: actions in Search, on a key and in a task's menu, and what it does when a task starts, asks, finishes or fails", "drawn": true }
   }
 }

@@ -25,6 +25,11 @@ pub fn asking(t: &Value) -> bool {
     matches!(s(t, "state"), "waiting" | "asking")
 }
 
+/// No turn of its own ran yet: its folder is being made. A factory's task never has one, and says how it stands.
+fn unmade(t: &Value) -> bool {
+    s(t, "status") == "info" && t.get("turnCount").and_then(Value::as_i64) == Some(0)
+}
+
 /// The change worth telling: a question that appeared, or a run that ended by itself. A helper's end says nothing: its lead
 /// is the task you follow. What it asks does: nobody else can answer.
 #[must_use]
@@ -39,13 +44,31 @@ pub fn edge(was: (bool, bool), t: &Value) -> Option<Edge> {
     if truthy(t, "parentId") || truthy(t, "reportsTo") {
         return None;
     }
-    (ran && s(t, "state") != "running" && !truthy(t, "stopped")).then_some(Edge::Ended)
+    let waits = s(t, "state") == "review" && unmade(t);
+    (ran && s(t, "state") != "running" && !waits && !truthy(t, "stopped")).then_some(Edge::Ended)
+}
+
+/// A turn of it runs, or asks.
+fn at_it(t: &Value) -> bool {
+    asking(t) || s(t, "state") == "running" && !unmade(t)
+}
+
+/// A turn of it runs now, and none did: a task you follow, not a helper of one.
+#[must_use]
+pub fn begins(was: bool, t: &Value) -> bool {
+    let quiet = ["archived", "factoryStation", "parentId", "reportsTo"].iter().any(|k| truthy(t, k)) || wisp_view::model::is_side(t);
+    !was && at_it(t) && !asking(t) && !quiet
 }
 
 impl App {
     /// Whether it works and whether it asks, before news is taken in.
     pub fn stood(&self, id: &str) -> (bool, bool) {
         self.task(id).map_or((false, false), |t| (s(t, "state") == "running", asking(t)))
+    }
+
+    /// Whether a turn of it runs or asks, before news is taken in.
+    pub fn at_it(&self, id: &str) -> bool {
+        self.task(id).is_some_and(at_it)
     }
 
     pub fn heard(&mut self, was: Vec<(String, (bool, bool))>) {
@@ -137,5 +160,17 @@ mod tests {
         assert_eq!(edge((true, false), &t(json!({ "state": "review", "parentId": "lead" }))), None);
         assert_eq!(edge((true, false), &t(json!({ "state": "waiting", "parentId": "lead" }))), Some(Edge::Asks), "a helper's question");
         assert_eq!(edge((true, false), &t(json!({ "state": "review", "reportsTo": "lead" }))), None, "the one that waits for it tells you");
+    }
+
+    #[test]
+    fn a_folder_being_made_is_no_end() {
+        let made = json!({ "state": "review", "status": "info", "turnCount": 0, "queueHeld": true });
+        assert_eq!(edge((true, false), &made), None);
+        assert_eq!(
+            edge((true, false), &json!({ "state": "error", "status": "info", "turnCount": 0 })),
+            Some(Edge::Ended),
+            "it couldn't be"
+        );
+        assert_eq!(edge((true, false), &json!({ "state": "review", "status": "done", "turnCount": 0 })), Some(Edge::Ended), "a factory's");
     }
 }

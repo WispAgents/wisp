@@ -11,6 +11,7 @@ pub mod page;
 pub mod part_styles;
 pub mod picture;
 pub mod reference;
+pub mod run_piece;
 pub mod sample;
 pub mod shader;
 pub mod summary;

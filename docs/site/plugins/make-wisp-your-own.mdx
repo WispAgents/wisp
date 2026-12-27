@@ -127,7 +127,51 @@ The agent gets four extra tools for it: `wisp_plugins` (what you have), `wisp_pl
 examples), `wisp_plugin_data` (a sample of real data, so it reads the right fields) and `wisp_plugin_check` (the same check
 Wisp Agents runs before it takes a plugin).
 
-## 5. Write one yourself
+## 5. Give it a key
+
+A plugin can have **actions**. Each one is a line in Search (**⌘K**), and in a task's menu when it's about a task. It can come
+with a key, too: one letter or sign, pressed outside a text box.
+
+- **Settings → Keys → From your plugins** lists them. Press a key there to change it. A key Wisp Agents or another plugin has
+  stays theirs until you give it away.
+- An action can ask you something in a form, put words in the prompt box, copy text, open a task, or show a page or a panel.
+- A plugin can also run when a task starts, asks, finishes or fails.
+
+This one writes a standup from what finished since yesterday when you press **;**.
+
+```json
+{
+  "wispPlugin": 1,
+  "id": "user.standup",
+  "name": "Standup",
+  "version": "1.0.0",
+  "api": "^1",
+  "permissions": ["runtime:list"],
+  "contributes": {
+    "ui": [{
+      "id": "user.standup.run",
+      "attachTo": { "id": "shell.run", "input": "pane" },
+      "component": "./run.js",
+      "title": "Standup",
+      "actions": [{ "id": "write", "title": "Write my standup", "key": ";" }]
+    }]
+  }
+}
+```
+
+```js
+// run.js
+const DAY = 24 * 60 * 60 * 1000;
+wisp.on('action.write', async () => {
+  const tasks = await wisp.call('runtime.list', {});
+  const done = tasks.filter((t) => t.status !== 'running' && Date.now() - t.updatedAt < DAY);
+  await wisp.write(`Yesterday:\n${done.map((t) => `- ${t.title}`).join('\n')}\n`);
+});
+```
+
+Actions work in the desktop app, the browser and on iPhone. Android can't run a plugin's code, so it doesn't list them.
+
+## 6. Write one yourself
 
 A plugin is a folder with a `wisp-plugin.json`:
 
@@ -185,6 +229,8 @@ it in.
 - A shader is drawn only once you trust its plugin. Gradients and pictures need no trust.
 - A plugin's button in the prompt box can put words where your cursor is, and Undo takes them out. Reading what you typed needs
   the `box:read` permission, which its card says, and works only for a few seconds after you press it.
+- What an action does works only for a few seconds after you start it. A form it shows says which plugin asks, and can't ask for
+  a secret.
 - No plugin can press Send, pick an agent or a mode, or hear what you type as you type it.
 - A plugin talks to the rest of Wisp Agents only through public commands and events, so the built-ins it uses can change
   inside without breaking it.
