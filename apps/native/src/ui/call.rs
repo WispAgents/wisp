@@ -79,7 +79,8 @@ fn tab(app: &App, c: &Call, l: &Look) -> El {
     };
     r.child(mark)
         .child(text(title).font(font).color(l.t.ink).truncate().shrink().min_w(0.0))
-        .child(text(says).font(theme::row()).color(ink).nowrap().shrink_by(0.0))
+        // on a phone the name needs the room, and the time is by Hang up
+        .children((c.held || !l.phone).then(|| text(says).font(theme::row()).color(ink).nowrap().shrink_by(0.0)))
 }
 
 /// The calls there are, in the order they began; those there's no room for are behind the last.
@@ -754,7 +755,9 @@ pub fn line(app: &App, l: &Look) -> Vec<El> {
     if c.held {
         let state = stands(c, l).truncate().shrink().min_w(0.0);
         let r = row().key("call-line").role("group").label("Call on hold").w_full().h(l.tall(40.0)).px(8.0).gap(8.0).center_y();
-        let r = r.child(row().w(16.0).shrink_by(0.0).child(waits(c, l))).child(state).child(el().grow(1.0));
+        // large text on a phone: the words say it alone
+        let mark = (room >= 300.0).then(|| row().w(16.0).shrink_by(0.0).child(waits(c, l)));
+        let r = r.children(mark).child(state).child(el().grow(1.0));
         v.push(r.child(mute_or_resume(c, 32.0, l)).child(end_it(c, "end-line", 32.0, l)));
         return v;
     }

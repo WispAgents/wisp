@@ -12,6 +12,8 @@
 //!
 //! `call.give` puts files on it (ADR-0269): they go up first, as a message's do (`POST /api/uploads`).
 //!
+//! `call.hold` is for one who talks on another call meanwhile (ADR-0276): it hears and says nothing until they're back.
+//!
 //! `call.mute` and `call.end` do what they say. The helpers' work goes on after the call.
 
 use serde::{Deserialize, Serialize};

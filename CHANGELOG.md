@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Go from one call to another without hanging up.** Press Call on another task while you talk: the call you were on goes on
+  hold, and its helpers go on. Your calls are tabs at the top of the call's page, with *Needs you* on one that waits for your
+  answer; press one to go back to it, and its agent goes on from where it was and tells you what came meanwhile. The small window
+  and the phone's bar say how many are on hold, and a press switches. Hang up ends only the call you're on (ADR-0276).
 - **Start a task from any app on your Mac.** ⌥W opens a small New task box over the app you're in, with a picture of its window
   attached; ✕ takes it off. Enter starts the task and you're back where you were. Hold the key instead and say it: letting go starts
   it. + adds the whole screen or a part of it. wisp is then in the menu bar too, with the tasks that need you and their answers.

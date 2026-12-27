@@ -1210,23 +1210,28 @@ fn points(level: f32, t: f32) -> Vec<[f32; 2]> {
 
 #[cfg(any(test, debug_assertions))]
 impl App {
-    /// Such a call, in a task of this title, once its wisp said all this: `{ "title": …, "says": [Down, …] }`.
+    /// Such calls, each in a task of its title, once its wisp said all this: `{ "title": …, "says": [Down, …] }`, or a list of
+    /// them with an `id` each. You're on the last.
     pub fn pretend_says(&mut self, what: &str) {
         let v: Value = serde_json::from_str(what).unwrap_or_default();
-        let row = json!({ "id": "c", "agent": "claude", "state": "running", "title": s(&v, "title"), "createdAt": 1, "updatedAt": 2 });
-        self.hear(vec![News::Snapshot(
-            "list".to_owned(),
-            vec![wisp_protocol::Row { e: "session".to_owned(), id: "c".to_owned(), v: row }],
-        )]);
-        self.go(Page::Task("c".to_owned()));
-        let n = N.fetch_add(1, Relaxed);
-        self.pretend_call(n, "c");
-        for d in v.get("says").and_then(Value::as_array).into_iter().flatten() {
-            let Ok(d) = serde_json::from_value::<Down>(d.clone()) else { continue };
-            let began = if let Down::Say { n, .. } = &d { Some(*n) } else { None };
-            self.called(n, Said::Down(d));
-            if let Some(i) = began {
-                self.called(n, Said::Began(i));
+        let all = if let Value::Array(all) = v { all } else { vec![v] };
+        let id = |v: &Value| if s(v, "id").is_empty() { "c".to_owned() } else { s(v, "id").to_owned() };
+        let row = |v: &Value| {
+            let is = json!({ "id": id(v), "agent": "claude", "state": "running", "title": s(v, "title"), "createdAt": 1, "updatedAt": 2 });
+            wisp_protocol::Row { e: "session".to_owned(), id: id(v), v: is }
+        };
+        self.hear(vec![News::Snapshot("list".to_owned(), all.iter().map(row).collect())]);
+        for v in &all {
+            self.go(Page::Task(id(v)));
+            let n = N.fetch_add(1, Relaxed);
+            self.pretend_call(n, &id(v));
+            for d in v.get("says").and_then(Value::as_array).into_iter().flatten() {
+                let Ok(d) = serde_json::from_value::<Down>(d.clone()) else { continue };
+                let began = if let Down::Say { n, .. } = &d { Some(*n) } else { None };
+                self.called(n, Said::Down(d));
+                if let Some(i) = began {
+                    self.called(n, Said::Began(i));
+                }
             }
         }
     }
@@ -1487,7 +1492,7 @@ mod tests {
         a.gone_up(1, n, Ok(json!({ "id": "up" })));
         assert_eq!(adding(&a), [("shot.png".to_owned(), false)], "the call hasn't answered yet");
         a.call.as_mut().unwrap().id = line;
-        a.give_due();
+        a.give_due(1);
         assert_eq!(adding(&a), [("shot.png".to_owned(), true)]);
         let given = Given { id: "up".to_owned(), name: "shot.png".to_owned(), mime: "image/png".to_owned() };
         a.hear(vec![said(Down::Files { files: vec![given.clone()] })]);
