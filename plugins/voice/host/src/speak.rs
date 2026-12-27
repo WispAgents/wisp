@@ -179,6 +179,21 @@ impl Voice {
         self.handle.running()
     }
 
+    /// All of `text` in `voice`, or why not: here the usual one would be a lie.
+    pub async fn sample(self: &Arc<Self>, text: String, voice: &str, ctx: &Ctx) -> Result<Vec<u8>> {
+        // asked for by name: tried again, whatever came of it before
+        crate::lock(&self.gone).retain(|v| v != voice);
+        let mut from = self.speak(text, voice.to_owned(), ctx);
+        let mut all = Vec::new();
+        while let Some(b) = from.recv().await {
+            all.extend(b);
+        }
+        if all.is_empty() || crate::lock(&self.gone).iter().any(|v| v == voice) {
+            return Err(WireError::unavailable("That voice couldn't be fetched. Is this computer online?"));
+        }
+        Ok(all)
+    }
+
     pub async fn stop(&self) {
         let _ = self.handle.kill().await;
     }

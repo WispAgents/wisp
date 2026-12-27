@@ -123,6 +123,8 @@ pub struct Call {
     /// the crew member who was called; else empty
     pub member: String,
     link: Link,
+    /// what its agent speaks with, once it answered
+    pub voice: String,
     /// what comes before it's on: how much of the voice's download is here
     pub coming: Option<f64>,
     pub state: State,
@@ -147,6 +149,12 @@ pub struct Call {
 }
 
 impl Call {
+    /// The wisp it's on, its line there, and the crew member whose voice it is; else empty.
+    #[must_use]
+    pub fn keeps_voice(&self) -> (Link, String, String) {
+        (self.link.clone(), self.id.clone(), self.member.clone())
+    }
+
     /// What it said to your last words, as far as it's heard.
     #[must_use]
     pub fn says(&self) -> String {
@@ -269,6 +277,7 @@ impl App {
         }
         // one microphone: what was being dictated stays as it is
         self.voice = None;
+        self.hush_voice();
         let (member, key, args) = self.whom();
         let link = match () {
             () if !member.is_empty() => &self.link,
@@ -288,6 +297,7 @@ impl App {
             key,
             task: String::new(),
             link: link.clone(),
+            voice: String::new(),
             coming: Some(0.0),
             state: State::Listening,
             muted: false,
@@ -345,6 +355,7 @@ impl App {
             (Some(c), Ok(v)) => {
                 s(&v, "line").clone_into(&mut c.id);
                 s(&v, "id").clone_into(&mut c.task);
+                s(&v, "voice").clone_into(&mut c.voice);
                 let _ = line.url.set(line.link.address(&format!("/api/call/{}", c.id)));
                 listen(line.clone(), 0);
             }
@@ -410,6 +421,12 @@ impl App {
             self.go(to);
         }
         true
+    }
+
+    /// Where a voice tried on the call is heard, once the call is on.
+    #[must_use]
+    pub fn call_speaks(&self) -> Option<(Link, Speaker)> {
+        self.call.as_ref().map(|c| (c.link.clone(), c.speaker.clone()))
     }
 
     pub fn mute_call(&mut self) {
@@ -575,7 +592,7 @@ impl Line {
 }
 
 /// Base64 of signed 16-bit little endian, as samples.
-fn samples(b64: &str) -> Vec<f32> {
+pub(crate) fn samples(b64: &str) -> Vec<f32> {
     let bytes = crate::pins::from_base64(b64).unwrap_or_default();
     bytes.as_chunks::<2>().0.iter().map(|x| f32::from(i16::from_le_bytes(*x)) / 32_768.0).collect()
 }
@@ -921,6 +938,7 @@ impl App {
             key,
             task: task.to_owned(),
             link: self.link.clone(),
+            voice: String::new(),
             coming: Some(0.0),
             state: State::Listening,
             muted: false,

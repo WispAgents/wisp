@@ -1526,6 +1526,23 @@
           "description": "Calls: talk with an agent from the prompt box, by voice. The voice runs on this computer and downloads the first time (~350 MB)",
           "type": "boolean"
         },
+        "call.voice": {
+          "description": "The voice of the agent on a call. A crew member can have their own",
+          "enum": [
+            "marius",
+            "javert",
+            "charles",
+            "bill_boerst",
+            "peter_yearsley",
+            "stuart_bell",
+            "paul",
+            "eve",
+            "anna",
+            "fantine",
+            "caro_davy",
+            "azelma"
+          ]
+        },
         "channels.acceptChannels": {
           "description": "Accept tasks from channels: messages routed here through wisp Cloud (“on this computer …”) may start tasks. Switch it on at this computer.",
           "type": "boolean"

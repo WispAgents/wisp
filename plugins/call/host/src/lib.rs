@@ -8,8 +8,11 @@ mod parts;
 
 use std::sync::Arc;
 
+use base64::Engine;
 use serde_json::json;
-use wisp_call_api::{Ack, ENABLED, End, MODEL, Mute, PLUGIN_ID, Start, StartArgs, Started, TALK};
+use wisp_call_api::{
+    Ack, ENABLED, End, Hear, MODEL, Mute, PLUGIN_ID, Sample, SampleArgs, Speak, Start, StartArgs, Started, TALK, VOICE, VOICES,
+};
 use wisp_crew_api::commands as crew;
 use wisp_kernel::http::{Response, Route};
 use wisp_kernel::{Call, Ctx, Manifest, Plugin, Result, Setup, WireError};
@@ -17,7 +20,7 @@ use wisp_runtime_api::SessionId;
 use wisp_runtime_api::commands as rt;
 use wisp_runtime_api::events::{SessionChanged, TurnEnded, TurnHeld, TurnStarted};
 use wisp_runtime_api::model::{SessionState, TurnStatus};
-use wisp_voice_api::VoiceServiceV1;
+use wisp_voice_api::{SPOKEN_RATE, VoiceServiceV1};
 
 use calls::{Calls, In, TurnEnd};
 
@@ -50,10 +53,34 @@ async fn model(ctx: &Ctx, harness: &str) -> Option<String> {
 /// task's own effort is its helpers'.
 const EFFORT: &str = "low";
 
+fn is_on(ctx: &Ctx) -> Result<()> {
+    let on = ctx.setting(ENABLED).and_then(|v| v.as_bool()) == Some(true);
+    on.then_some(()).ok_or_else(|| WireError::forbidden("Calls are off: Settings, Calls turns them on."))
+}
+
+/// The voice of a call: the crew member's own, else the one picked in Settings.
+fn speaks_as(own: &str, usual: &str) -> String {
+    wisp_call_api::voice_of(if own.is_empty() { usual } else { own }).id.to_owned()
+}
+
+/// One of the voices there are. The word goes to the voice's own program, which would fetch any address it is given.
+fn known(voice: &str) -> Result<&'static wisp_call_api::Voice> {
+    VOICES.iter().find(|v| v.id == voice).ok_or_else(|| {
+        let all: Vec<_> = VOICES.iter().map(|v| v.id).collect();
+        WireError::invalid(format!("voice is one of: {}", all.join(", ")))
+    })
+}
+
+async fn sample(ctx: Ctx, a: SampleArgs) -> Result<Sample> {
+    is_on(&ctx)?;
+    let v = known(&a.voice)?;
+    let text = format!("Hi, I'm {}. What shall we work on?", v.name);
+    let pcm = ctx.use_service::<VoiceServiceV1>()?.sample(text, v.id).await?;
+    Ok(Sample { pcm: base64::engine::general_purpose::STANDARD.encode(pcm), rate: SPOKEN_RATE })
+}
+
 async fn start(ctx: Ctx, call: Call, calls: Arc<Calls>, a: StartArgs) -> Result<Started> {
-    if ctx.setting(ENABLED).and_then(|v| v.as_bool()) != Some(true) {
-        return Err(WireError::forbidden("Calls are off: Settings, Calls turns them on."));
-    }
+    is_on(&ctx)?;
     let voice = ctx.use_service::<VoiceServiceV1>()?;
     let id = wisp_kernel::ids::uuid7();
     let task = a.task.filter(|t| !t.is_empty());
@@ -106,12 +133,25 @@ async fn start(ctx: Ctx, call: Call, calls: Arc<Calls>, a: StartArgs) -> Result<
     }
     let main = main.map(|m| (m.id.0, m.state == SessionState::Running));
     let cwd = if who.is_some() { first.cwd.clone() } else { a.cwd };
-    let set = calls::Setup { id: id.clone(), main, who, helper, agent: a.agent, cwd, start: first, after, user: call.caller().clone() };
+    let usual = ctx.setting(VOICE).and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
+    let speaks = speaks_as(who.as_ref().map_or("", |w| w.member.voice.as_str()), &usual);
+    let set = calls::Setup {
+        id: id.clone(),
+        voice: speaks.clone(),
+        main,
+        who,
+        helper,
+        agent: a.agent,
+        cwd,
+        start: first,
+        after,
+        user: call.caller().clone(),
+    };
     // a secret, not the task's id: on a team's hub everyone sees that one
     let line = uuid::Uuid::new_v4().simple().to_string();
     let rx = calls.open(&id, &line);
     ctx.spawn(calls::run(ctx.clone(), calls, voice, set, rx));
-    Ok(Started { id, line })
+    Ok(Started { id, line, voice: speaks })
 }
 
 /// The crew member who is called, and their jobs under way on this computer.
@@ -215,6 +255,12 @@ impl Plugin for CallPlugin {
             let there = c.on_line(&a.line, || In::Mute(a.on));
             async move { if there { Ok(Ack {}) } else { Err(over()) } }
         });
+        let c = calls.clone();
+        s.command::<Speak, _, _>(move |_ctx, _call, a| {
+            let there = known(&a.voice).map(|v| c.on_line(&a.line, || In::Voice(v.id.to_owned())));
+            async move { if there? { Ok(Ack {}) } else { Err(over()) } }
+        });
+        s.command::<Hear, _, _>(|ctx, _call, a| sample(ctx, a));
         let c = calls.clone();
         s.command::<End, _, _>(move |_ctx, _call, a| {
             // one already over is what was asked for
@@ -345,13 +391,37 @@ mod tests {
     }
 
     #[test]
+    fn a_member_speaks_as_themselves_and_everyone_else_as_settings_has_it() {
+        assert_eq!(speaks_as("eve", "paul"), "eve");
+        assert_eq!(speaks_as("", "paul"), "paul");
+        assert_eq!(speaks_as("", ""), "marius");
+        assert_eq!(speaks_as("one that went", "paul"), "marius");
+        assert!(known("eve").is_ok());
+        assert!(known("https://example.com/a.wav").is_err() && known("").is_err());
+    }
+
+    /// The voice changes under a call that goes on, and only under that one.
+    #[test]
+    fn a_new_voice_reaches_the_call_it_is_for() {
+        let c = Calls::default();
+        let (mut mine, mut other) = (c.open("a", "one"), c.open("b", "two"));
+        assert!(c.on_line("one", || In::Voice("eve".into())));
+        assert!(matches!(mine.try_recv(), Ok(In::Voice(v)) if v == "eve"));
+        assert!(other.try_recv().is_err());
+    }
+
+    #[test]
     fn the_manifest_is_valid_and_calls_are_on() {
         let m = CallPlugin.manifest();
         assert_eq!(m.id, PLUGIN_ID);
         let v: serde_json::Value = serde_json::from_str(include_str!("../wisp-plugin.json")).unwrap_or_default();
-        assert_eq!(v["contributes"]["settings"][0]["key"], ENABLED);
-        assert_eq!(v["contributes"]["settings"][0]["default"], true);
-        assert_eq!(v["contributes"]["settings"][1]["key"], MODEL);
+        let of = |key: &str| v["contributes"]["settings"].as_array().into_iter().flatten().find(|s| s["key"] == key).cloned();
+        assert_eq!(of(ENABLED).unwrap_or_default()["default"], true);
+        assert!(of(MODEL).is_some());
+        let voice = of(VOICE).unwrap_or_default();
+        let ids: Vec<_> = VOICES.iter().map(|v| v.id).collect();
+        assert_eq!(voice["values"], json!(ids), "the setting offers each voice there is");
+        assert_eq!(voice["default"], ids[0]);
         let may: Vec<_> = v["permissions"].as_array().into_iter().flatten().filter_map(|p| p.as_str()).collect();
         assert!(may.contains(&"runtime:agents"), "or which harness has the picked model is never known");
     }

@@ -111,6 +111,7 @@ pub mod uses;
 pub mod vault;
 pub mod versus;
 pub mod voice;
+pub mod voices;
 pub mod wants;
 pub mod watch;
 pub mod way;

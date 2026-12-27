@@ -29,6 +29,8 @@
     "commands": [
       { "id": "call.start", "title": "Call an agent from the app", "uiOnly": "a call needs the user's own microphone and speaker, which only an app has" },
       { "id": "call.mute", "title": "Mute or unmute yourself on a call", "uiOnly": "only the person on the call mutes themselves" },
+      { "id": "call.voice", "title": "Change the voice of the agent on a call", "uiOnly": "only the person on the call hears it; the usual voice is the setting call.voice" },
+      { "id": "call.sample", "title": "Hear a voice before you pick it", "uiOnly": "hearing it needs the user's own speaker" },
       { "id": "call.end", "title": "Hang up; the helpers go on", "uiOnly": "only the person on the call hangs up" }
     ],
     "settings": [
@@ -37,6 +39,13 @@
         "type": "bool",
         "default": true,
         "title": "Calls: talk with an agent from the prompt box, by voice. The voice runs on this computer and downloads the first time (~350 MB)"
+      },
+      {
+        "key": "call.voice",
+        "type": "enum",
+        "values": ["marius", "javert", "charles", "bill_boerst", "peter_yearsley", "stuart_bell", "paul", "eve", "anna", "fantine", "caro_davy", "azelma"],
+        "default": "marius",
+        "title": "The voice of the agent on a call. A crew member can have their own"
       },
       {
         "key": "call.desktop",

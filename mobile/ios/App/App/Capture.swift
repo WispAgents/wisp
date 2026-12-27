@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// The camera for a picture that goes with a prompt, and the microphone for what's said into it. The words are made on
 /// the computer (ADR-0220): only the sound leaves here.
 final class Capture: PhonePart, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-    override var calls: [String] { ["picture", "listen", "talk"] }
+    override var calls: [String] { ["picture", "listen", "talk", "say"] }
 
     // MARK: a picture
 
@@ -154,6 +154,8 @@ final class Capture: PhonePart, UIImagePickerControllerDelegate, UINavigationCon
     private func converse() throws {
         hush()
         line?.stop()
+        voice?.stop()
+        voice = nil
         let s = AVAudioSession.sharedInstance()
         // out loud: a call with an agent isn't held to the ear
         try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .defaultToSpeaker])
@@ -164,12 +166,7 @@ final class Capture: PhonePart, UIImagePickerControllerDelegate, UINavigationCon
         try from.setVoiceProcessingEnabled(true)
         let rate = 48_000.0
         guard let one = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1) else { throw CocoaError(.featureUnsupported) }
-        let says = AVAudioSourceNode(format: one) { _, _, n, list in
-            let out = UnsafeMutableAudioBufferListPointer(list)
-            guard let to = out.first?.mData?.assumingMemoryBound(to: Float.self) else { return noErr }
-            if !wispPhoneSpeak(UInt32(rate), to, Int(n)) { to.update(repeating: 0, count: Int(n)) }
-            return noErr
-        }
+        let says = speaker(one, rate)
         e.attach(says)
         e.connect(says, to: e.mainMixerNode, format: one)
         let format = from.outputFormat(forBus: 0)
@@ -181,6 +178,54 @@ final class Capture: PhonePart, UIImagePickerControllerDelegate, UINavigationCon
         }
         e.prepare()
         try e.start()
+    }
+
+    /// What the app says next, as the engine asks for it.
+    private func speaker(_ one: AVAudioFormat, _ rate: Double) -> AVAudioSourceNode {
+        AVAudioSourceNode(format: one) { _, _, n, list in
+            let out = UnsafeMutableAudioBufferListPointer(list)
+            guard let to = out.first?.mData?.assumingMemoryBound(to: Float.self) else { return noErr }
+            if !wispPhoneSpeak(UInt32(rate), to, Int(n)) { to.update(repeating: 0, count: Int(n)) }
+            return noErr
+        }
+    }
+
+    // MARK: a voice heard before it's picked (ADR-0271)
+
+    private var voice: AVAudioEngine?
+
+    /// `{on}`: plays what the app says until told not to. The microphone isn't used, so it isn't asked for.
+    @objc func say(_ call: PhoneCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async {
+            // a call has the speaker, and what it plays is the call's
+            if self.line != nil { return call.resolve([:]) }
+            self.voice?.stop()
+            let was = self.voice != nil
+            self.voice = nil
+            let s = AVAudioSession.sharedInstance()
+            guard on else {
+                if was { try? s.setActive(false, options: .notifyOthersOnDeactivation) }
+                return call.resolve([:])
+            }
+            do {
+                self.hush()
+                try s.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+                try s.setActive(true)
+                let rate = 48_000.0
+                guard let one = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1) else { throw CocoaError(.featureUnsupported) }
+                let e = AVAudioEngine()
+                let says = self.speaker(one, rate)
+                e.attach(says)
+                e.connect(says, to: e.mainMixerNode, format: one)
+                e.prepare()
+                try e.start()
+                self.voice = e
+                call.resolve([:])
+            } catch {
+                call.reject("The speaker can’t be used now: \(error.localizedDescription)")
+            }
+        }
     }
 
     private func hangUp() {
