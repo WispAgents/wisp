@@ -97,7 +97,7 @@ fn told(program: &str, args: &[&str]) -> String {
     // no console window beside the app
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
-    c.output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+    c.output().map_or_default(|o| String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
 #[cfg(target_os = "windows")]
