@@ -103,7 +103,7 @@ impl App {
     fn call_away(&self) -> bool {
         let f = &self.afloat;
         let gone = f.left.is_some_and(|t| t.elapsed().as_millis() >= u128::from(LEFT));
-        self.call.is_some() && !f.refused && *self.conf(ON) != Value::Bool(false) && (gone || !self.at_call())
+        self.call.is_some() && !f.refused && *self.conf(ON) != Value::Bool(false) && (gone || !self.sees_call())
     }
 
     /// The app's own window is the one you're in, or not any more.

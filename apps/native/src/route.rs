@@ -14,6 +14,7 @@ pub fn path_of(page: &Page) -> String {
     match page {
         Page::New | Page::Launch(_) => "/".to_owned(),
         Page::Task(t) => id("task", t),
+        Page::Calls => "/calls".to_owned(),
         Page::Crew => "/crew".to_owned(),
         Page::Member(m) => id("crew", m),
         Page::Scheduled => "/scheduled".to_owned(),
@@ -54,6 +55,7 @@ pub fn page_of(url: &str) -> Option<Page> {
     Some(match (kind, one, two) {
         ("", None, _) => Page::New,
         ("task" | "s", Some(Some(id)), None) => Page::Task(id),
+        ("calls", None, _) => Page::Calls,
         ("crew", None, _) => Page::Crew,
         ("crew", Some(Some(id)), None) => Page::Member(id),
         ("scheduled" | "automations", None, _) => Page::Scheduled,
@@ -185,6 +187,7 @@ impl App {
             Page::New => String::new(),
             Page::Task(t) | Page::Trace(t, _) => of(t),
             Page::Launch(_) => "Sandbox".to_owned(),
+            Page::Calls => "Calls".to_owned(),
             Page::Crew => "Crew".to_owned(),
             Page::Member(m) => self.member(m).map_or_default(|m| s(m, "name").to_owned()),
             Page::Scheduled => "Automations".to_owned(),
@@ -309,6 +312,7 @@ mod tests {
         let mut all = vec![
             Page::New,
             Page::Task(id()),
+            Page::Calls,
             Page::Crew,
             Page::Member(id()),
             Page::Scheduled,

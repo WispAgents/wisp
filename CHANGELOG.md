@@ -112,6 +112,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and the phone's bar say how many are on hold, and a press switches. Hang up ends only the call you're on (ADR-0276).
 - **Put the call you're on on hold.** Hold is beside Mute: the microphone is free, its helpers go on, and Resume takes it up again. All
   your calls can be on hold at once, with none hung up (ADR-0294).
+- **Calls is in the sidebar.** It goes to the call you're on. With none it says whom you can call: anyone in your crew, or an agent in one
+  of your projects. **+** after the call tabs opens the same, while your call goes on. Search is now the icon beside the one that hides
+  the sidebar, and stays there once it's hidden; on a phone it's beside New task. ⌘K is the same (ADR-0295).
 - **Pick the voice you talk with on a call.** Settings has a page for Calls, and *Voice on a call* there has the twelve voices: you hear
   each as you pick it. On a call it's in the top bar, and the agent speaks with the new one from its next sentence. A crew member with no
   voice of their own has this one; their *Edit* plays them too. Until now only a crew member's voice could be changed (ADR-0271).
