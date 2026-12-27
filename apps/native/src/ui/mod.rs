@@ -22,6 +22,7 @@ pub mod cover;
 pub mod crew;
 pub mod desk;
 mod device;
+mod dictate;
 pub mod ends;
 pub mod file;
 pub mod films;

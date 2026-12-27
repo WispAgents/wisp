@@ -209,7 +209,8 @@ pub fn frame(ev: &Ev) -> Vec<u8> {
     match ev {
         Ev::Loading(p) => sse_frame(Some("loading"), &json!({ "progress": p }).to_string()),
         Ev::Ready => sse_frame(Some("ready"), "{}"),
-        Ev::Partial(t) => sse_frame(Some("partial"), &json!({ "text": t }).to_string()),
+        Ev::Partial(t, None) => sse_frame(Some("partial"), &json!({ "text": t }).to_string()),
+        Ev::Partial(t, Some(n)) => sse_frame(Some("partial"), &json!({ "text": t, "settled": n }).to_string()),
         Ev::Final(t, ms) => sse_frame(Some("final"), &json!({ "text": t, "ms": ms }).to_string()),
         // a call's, never on a dictation's stream
         Ev::Voice(_) | Ev::Judged(_) | Ev::Next => Vec::new(),
@@ -270,7 +271,11 @@ fn words_route(slot: &Slot) -> Route {
                     let typed = |t: &str| tidy::tidy(t, names.get().unwrap_or(&none));
                     while let Some(ev) = rx.recv().await {
                         let ev = match ev {
-                            Ev::Partial(t) => Ev::Partial(typed(&t)),
+                            Ev::Partial(t, n) => {
+                                let shown = typed(&t);
+                                let n = n.map(|n| tidy::settled(&t, n, &shown, names.get().unwrap_or(&none)));
+                                Ev::Partial(shown, n)
+                            }
                             Ev::Final(t, ms) => Ev::Final(typed(&t), ms),
                             ev => ev,
                         };
@@ -451,9 +456,11 @@ mod tests {
 
     #[test]
     fn each_event_is_one_sse_frame_with_its_name() {
-        let f = String::from_utf8(frame(&Ev::Partial("Fix the \"login\"".into()))).unwrap();
+        let f = String::from_utf8(frame(&Ev::Partial("Fix the \"login\"".into(), None))).unwrap();
         assert!(f.starts_with("event: partial\n"), "{f}");
         assert!(f.contains(r#"{"text":"Fix the \"login\""}"#), "{f}");
+        let f = String::from_utf8(frame(&Ev::Partial("Fix the".into(), Some(1)))).unwrap();
+        assert!(f.contains(r#""settled":1"#), "{f}");
         let f = String::from_utf8(frame(&Ev::Final("ok".into(), 3))).unwrap();
         assert!(f.contains(r#""ms":3"#) && f.starts_with("event: final\n"), "{f}");
     }

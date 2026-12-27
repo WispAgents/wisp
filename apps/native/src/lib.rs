@@ -230,7 +230,7 @@ fn enter_sends(s: &App, at: Option<&str>) -> bool {
 pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     // the box over your other apps has only its own keys: none of the page's reach it
     if tx.focused().is_some_and(|k| k.starts_with("anywhere")) {
-        if e.key == Key::Escape {
+        if e.key == Key::Escape && !s.anywhere_unsays() {
             s.anywhere_shut();
         }
         return e.key == Key::Escape;
@@ -375,6 +375,9 @@ fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
     if e.is_command('z') && !e.mods.shift && !typing && s.page == Page::Pad && s.pad_undo() {
         return true;
     }
+    if e.is_command('z') && !e.mods.shift && !typing && s.took_from(s.draft_key()) && s.untake_here() {
+        return true;
+    }
     // a field undoes its own words
     if e.is_command('z') && !e.mods.shift && !typing && s.toasts.iter().any(|t| t.undo.is_some()) {
         s.undo();
@@ -429,7 +432,7 @@ fn escape(s: &mut App) -> bool {
             s.home_pieces();
         }
         () if !s.lens.offers.is_empty() => s.no_offers(),
-        () if s.voice.is_some() => s.dictate(),
+        () if s.listening().is_some() => s.undictate(),
         () if s.on_call().is_some_and(|c| c.full && c.jobs && !c.helpers.is_empty()) => s.list_jobs(),
         () if s.on_call().is_some_and(|c| c.full) => s.fold_call(),
         () if s.back.is_some() => s.back = None,

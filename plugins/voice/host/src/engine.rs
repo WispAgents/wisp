@@ -30,7 +30,8 @@ pub enum Ev {
     /// the model downloads (0..1), then loads (1)
     Loading(f64),
     Ready,
-    Partial(String),
+    /// all the words so far, and how many of them are settled (none said by an engine from before ADR-0282)
+    Partial(String, Option<usize>),
     /// the words, and how long the engine took from the stop
     Final(String, u64),
     /// on a call: the user's voice starts, stops
@@ -66,7 +67,7 @@ pub fn parse_line(line: &str) -> Line {
     }
     let Some(id) = v["id"].as_str() else { return Line::Other };
     if let Some(t) = v["partial"].as_str() {
-        return Line::Session(id.to_owned(), Ev::Partial(t.to_owned()));
+        return Line::Session(id.to_owned(), Ev::Partial(t.to_owned(), v["settled"].as_u64().and_then(|n| usize::try_from(n).ok())));
     }
     if let Some(on) = v["voice"].as_bool() {
         return Line::Session(id.to_owned(), Ev::Voice(on));
@@ -359,7 +360,9 @@ mod tests {
         assert!(lines(&mut buf, br#"{"id":"a","par"#).is_empty(), "half a line waits");
         let got = lines(&mut buf, b"tial\":\"Fix\"}\n{\"ready\":true}\n{\"progress\":0.5");
         assert_eq!(got.len(), 2);
-        assert_eq!(parse_line(&got[0]), Line::Session("a".into(), Ev::Partial("Fix".into())));
+        assert_eq!(parse_line(&got[0]), Line::Session("a".into(), Ev::Partial("Fix".into(), None)));
+        let settled = Ev::Partial("Fix the login".into(), Some(1));
+        assert_eq!(parse_line(r#"{"id":"a","partial":"Fix the login","settled":1}"#), Line::Session("a".into(), settled));
         assert_eq!(parse_line(&got[1]), Line::Ready);
         assert_eq!(parse_line(&lines(&mut buf, b"}\n")[0]), Line::Progress(0.5));
     }

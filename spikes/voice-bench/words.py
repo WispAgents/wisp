@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The words `wisp-voice` gets right, on a Mac: sentences spoken by four of `say`'s voices (to files, no sound), fed at
-real-time pace, four at a time. Per engine and set: word errors, words rewritten on screen, and each clip got wrong.
+real-time pace, four at a time. Per engine and set: word errors, words rewritten on screen, those of them said to be
+settled (ADR-0282) and how many are open at a time, and each clip got wrong.
 For what a change does to the words; `drive.py` times one clip at a time. Usage: words.py <models> <wisp-voice>..."""
 import json, os, re, subprocess, sys, tempfile, threading, time, wave
 from concurrent.futures import ThreadPoolExecutor
@@ -57,6 +58,7 @@ def hear(exe, models, clips):
     p = subprocess.Popen([exe, "serve", models], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     p.stdout.readline()
     final, shown, flips, lock = {}, {}, [0], threading.Lock()
+    firm, broken, still = {}, [0], []
     over = [threading.Event() for _ in clips]
 
     def read():
@@ -68,6 +70,12 @@ def hear(exe, models, clips):
             kept = next((n for n, (a, b) in enumerate(zip(was, now)) if a != b), min(len(was), len(now)))
             flips[0] += len(was) - kept
             shown[i] = now
+            words = [re.sub(r"\W", "", w.lower()) for w in e.get("partial", e.get("final", "")).split()]
+            old = firm.get(i, [])
+            broken[0] += len(old) - next((n for n, (a, b) in enumerate(zip(old, words)) if a != b), min(len(old), len(words)))
+            firm[i] = words[: e.get("settled", len(words))]
+            if "partial" in e:
+                still.append(len(words) - len(firm[i]))
             if "final" in e:
                 final[i] = e["final"]
                 over[i].set()
@@ -94,7 +102,7 @@ def hear(exe, models, clips):
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(feed, range(len(clips))))
     p.kill()
-    return final, flips[0]
+    return final, flips[0], broken[0], sum(still) / max(1, len(still))
 
 
 def main():
@@ -116,11 +124,11 @@ def main():
         for exe in engines:
             for name in SETS:
                 own = [c for c in clips if c[3] == name]
-                final, flips = hear(exe, models, own)
+                final, flips, broken, still = hear(exe, models, own)
                 bad = [(errors(norm(c[1]), norm(final[i])), c, final[i]) for i, c in enumerate(own)]
                 wrong, total = sum(b[0] for b in bad), sum(len(norm(c[1])) for c in own)
                 extra = sum(max(0, stops(final[i]) - stops(c[1])) for i, c in enumerate(own))
-                print(f"{exe} {name}: {wrong}/{total} words wrong ({100 * wrong / total:.1f}%), {extra} stops too many, {flips} rewritten on screen")
+                print(f"{exe} {name}: {wrong}/{total} words wrong ({100 * wrong / total:.1f}%), {extra} stops too many, {flips} rewritten on screen, {broken} of them settled, {still:.1f} open")
                 for n, c, got in bad:
                     if n:
                         print(f"   {n} {c[2]}: {c[1]}\n      -> {got}")

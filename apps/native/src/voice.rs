@@ -19,7 +19,7 @@ use crate::net::{self, Ask, Piece};
 use crate::state::App;
 
 /// How many of the last loudnesses the wave shows.
-pub const BARS: usize = 28;
+pub const BARS: usize = 180;
 /// How long an agent has to clean what was said: a cold start is most of it.
 const CLEANING: u64 = 25_000;
 /// No sound at all for this many parts of a listening (50 ms each): the system gives an app that isn't allowed silence.
@@ -36,8 +36,8 @@ pub enum Heard {
     Getting(f32),
     Ready,
     Loud(f32),
-    /// all the words so far
-    Words(String),
+    /// all the words so far, and how many of them are settled
+    Words(String, usize),
     /// the last of them
     Last(String),
     Bad(String),
@@ -53,6 +53,13 @@ pub enum Phase {
     Cleaning(String),
 }
 
+/// A stretch of the box that was dictated, spaces around it too, and what was selected there before.
+#[derive(Debug, Clone, PartialEq)]
+struct Said {
+    at: Range<usize>,
+    over: String,
+}
+
 /// The words in the box: each new reading of the whole dictation takes the last one's place.
 #[derive(Debug, Default)]
 pub struct Typed {
@@ -61,32 +68,129 @@ pub struct Typed {
     /// words the box held before you typed over it: never typed again
     skipped: Vec<String>,
     words: Vec<String>,
+    /// the stretch that grows, and those before it that you wrote after
+    now: Option<Said>,
+    earlier: Vec<Said>,
+    /// the words in it that may still change
+    open: Range<usize>,
 }
 
 impl Typed {
-    /// The box's text and its caret with `words` (all so far) in it, given what the box holds now and what's selected.
-    pub fn say(&mut self, now: &str, sel: Range<usize>, words: &str) -> (String, usize) {
+    /// The box's text and its caret with `words` (all so far, the first `settled` of them for good) in it, given what the
+    /// box holds now and what's selected.
+    pub fn say(&mut self, now: &str, sel: Range<usize>, words: &str, settled: usize) -> (String, usize) {
         if self.shown.as_deref().is_some_and(|s| s != now) {
             // you wrote in it: what's there stays, and only what comes after goes in, where the caret is
+            self.earlier = self.said(now);
             self.skipped.clone_from(&self.words);
             self.around = None;
         }
         let all: Vec<String> = words.split_whitespace().map(str::to_owned).collect();
-        let new = all[after(&self.skipped, &all)..].join(" ");
-        let (before, rest) = self.around.get_or_insert_with(|| {
+        let skip = after(&self.skipped, &all);
+        let new = all[skip..].join(" ");
+        if self.around.is_none() {
             let from = if sel.is_empty() { out_of_word(now, sel.start) } else { sel.start };
-            (now[..from].to_owned(), now[sel.end.max(from)..].to_owned())
-        });
+            let to = sel.end.max(from);
+            let over = self.say_over(now, from..to);
+            self.around = Some((now[..from].to_owned(), now[to..].to_owned()));
+            self.now = Some(Said { at: from..to, over });
+        }
+        let Some((before, rest)) = &self.around else { return (now.to_owned(), sel.end) };
         let (text, caret) = between(before, rest, &new);
+        if let Some(said) = &mut self.now {
+            let end = text.len() - rest.len();
+            for s in self.earlier.iter_mut().filter(|s| s.at.start >= said.at.end) {
+                s.at = s.at.start + end - said.at.end..s.at.end + end - said.at.end;
+            }
+            said.at.end = end;
+        }
+        let firm: usize = all[skip..].iter().take(settled.saturating_sub(skip)).map(|w| w.len() + 1).sum();
+        self.open = (caret - new.len() + firm).min(caret)..caret;
         self.words = all;
         self.shown = Some(text.clone());
         (text, caret)
+    }
+
+    /// What you wrote of what's selected: the rest was dictated too, and doesn't come back.
+    fn say_over(&mut self, now: &str, sel: Range<usize>) -> String {
+        let mut over = now[sel.clone()].to_owned();
+        for s in std::mem::take(&mut self.earlier).into_iter().rev() {
+            let (a, b) = (s.at.start.max(sel.start), s.at.end.min(sel.end));
+            if a >= b {
+                self.earlier.push(s);
+                continue;
+            }
+            over.replace_range(a - sel.start..b - sel.start, "");
+            for at in [s.at.start..a, b..s.at.end].into_iter().filter(|r| !r.is_empty()) {
+                self.earlier.push(Said { at, over: String::new() });
+            }
+        }
+        self.earlier.sort_by_key(|s| s.at.start);
+        over
     }
 
     /// The same words, cleaned, in their place: none when the box was changed since.
     fn cleaned(&self, now: &str, words: &str) -> Option<(String, usize)> {
         let (a, b) = self.around.as_ref()?;
         (self.shown.as_deref() == Some(now)).then(|| between(a, b, words))
+    }
+
+    /// Every stretch that was dictated, as the box is `now`: what you wrote in one isn't of it.
+    fn said(&self, now: &str) -> Vec<Said> {
+        let all = self.earlier.iter().chain(&self.now);
+        match self.shown.as_deref() {
+            Some(was) if was != now => all.flat_map(|s| past_edit(s, was, now)).collect(),
+            _ => all.cloned().collect(),
+        }
+    }
+
+    /// The box without what was dictated, and its caret: none when nothing was.
+    fn without(&self, now: &str) -> Option<(String, usize)> {
+        let mut all = self.said(now);
+        all.sort_by_key(|s| s.at.start);
+        let (mut text, mut caret) = (now.to_owned(), None);
+        for s in all.iter().rev().filter(|s| !s.at.is_empty()) {
+            text.replace_range(s.at.clone(), &s.over);
+            let end = s.at.start + s.over.len();
+            caret = Some(caret.map_or(end, |c: usize| c - s.at.len() + s.over.len()));
+        }
+        caret.map(|c| (text, c))
+    }
+}
+
+/// Where a stretch of `was` is once you wrote in it once: in two pieces when that was inside it.
+fn past_edit(s: &Said, was: &str, now: &str) -> Vec<Said> {
+    let head = was.char_indices().zip(now.chars()).take_while(|((_, a), b)| a == b).map(|((_, a), _)| a.len_utf8()).sum::<usize>();
+    let tail = was[head..].chars().rev().zip(now[head..].chars().rev()).take_while(|(a, b)| a == b).map(|x| x.0.len_utf8()).sum::<usize>();
+    let end = was.len() - tail;
+    let moved = |at: usize| at + now.len() - was.len();
+    let first = s.at.start..s.at.end.min(head);
+    let last = s.at.start.max(end)..s.at.end;
+    let mut pieces: Vec<Said> = [first, moved(last.start)..moved(last.end.max(last.start))]
+        .into_iter()
+        .filter(|at| !at.is_empty())
+        .map(|at| Said { at, over: String::new() })
+        .collect();
+    if let Some(p) = pieces.first_mut() {
+        p.over.clone_from(&s.over);
+    }
+    pieces
+}
+
+/// What a dictation you cancelled took out of a box: said over it for a moment, and ⌘Z brings it back until you write there.
+#[derive(Debug)]
+pub struct Took {
+    pub key: String,
+    was: String,
+    now: String,
+    /// none once it's no longer said
+    until: Option<Instant>,
+}
+
+impl Took {
+    /// Whether it stops being said now.
+    pub(crate) fn gone(&mut self, now: Instant) -> bool {
+        self.until.take_if(|t| *t <= now).is_some()
     }
 }
 
@@ -133,6 +237,31 @@ pub struct Voice {
     stop: Arc<AtomicU8>,
 }
 
+impl Voice {
+    fn new(n: u64, key: &str) -> Self {
+        Self {
+            n,
+            key: key.to_owned(),
+            phase: Phase::Coming(0.0),
+            since: Instant::now(),
+            loud: VecDeque::new(),
+            silent: 0,
+            typed: Typed::default(),
+            heard: String::new(),
+            stop: Arc::new(AtomicU8::new(GOES)),
+        }
+    }
+
+    /// One that listens to nobody.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn test(key: &str) -> Self {
+        let mut v = Self::new(1, key);
+        v.phase = Phase::Listening;
+        v
+    }
+}
+
 impl Drop for Voice {
     fn drop(&mut self) {
         // one that ended by itself has nothing left to drop
@@ -163,14 +292,78 @@ fn clean_of(answer: &str, said: &str) -> Option<String> {
 }
 
 impl App {
-    /// The microphone: listens, stops listening, or keeps the words as they were said.
+    /// The microphone: listens in the box on screen.
     pub fn dictate(&mut self) {
         let key = self.draft_key().to_owned();
-        let starts = self.voice.is_none();
+        self.voice = None;
         self.dictate_in(&key);
-        if starts {
+        self.focus = Some("prompt");
+    }
+
+    /// Done: the last words are on their way, or it's kept as it was said when they're here.
+    pub fn dictated_all(&mut self) {
+        self.focus = Some("prompt");
+        match self.voice.as_mut() {
+            Some(v) if matches!(v.phase, Phase::Coming(_) | Phase::Listening) => {
+                v.phase = Phase::Ending;
+                v.stop.store(STOPS, Relaxed);
+            }
+            Some(v) if v.phase == Phase::Ending => {}
+            _ => self.voice = None,
+        }
+    }
+
+    /// Cancel: what was said goes, what you wrote stays, and one press brings it back.
+    pub fn undictate(&mut self) {
+        let Some(v) = self.voice.take() else { return };
+        // also one that was stopping: nobody waits for its last words
+        v.stop.store(DROPPED, Relaxed);
+        if v.key != crate::anywhere::KEY {
             self.focus = Some("prompt");
         }
+        let Some(d) = self.drafts.get_mut(&v.key) else { return };
+        let Some((now, caret)) = v.typed.without(&d.text) else { return };
+        let was = std::mem::replace(d, rune::TextEdit::new(now.clone())).text.clone();
+        d.set_caret(caret);
+        self.took = Some(Took { key: v.key.clone(), was, now, until: Some(Instant::now() + crate::state::TOAST) });
+        self.link.wake_in(crate::state::TOAST.as_secs());
+    }
+
+    /// Whether something was just taken out of this box.
+    #[must_use]
+    pub fn took_from(&self, key: &str) -> bool {
+        self.can_untake(key) && self.took.as_ref().is_some_and(|t| t.until.is_some())
+    }
+
+    fn can_untake(&self, key: &str) -> bool {
+        let here = |t: &Took| t.key == key && self.drafts.get(key).is_some_and(|d| d.text == t.now);
+        self.voice.is_none() && self.took.as_ref().is_some_and(here)
+    }
+
+    /// The same in the box on screen, for its key.
+    pub fn untake_here(&mut self) -> bool {
+        let key = self.draft_key().to_owned();
+        self.untake(&key)
+    }
+
+    /// Whether it's back.
+    pub fn untake(&mut self, key: &str) -> bool {
+        if !self.can_untake(key) {
+            return false;
+        }
+        let Some(t) = self.took.take() else { return false };
+        let mut d = rune::TextEdit::new(t.was);
+        d.set_caret(d.text.len());
+        self.drafts.insert(t.key, d);
+        true
+    }
+
+    /// The words in a box that may still change.
+    #[must_use]
+    pub fn unsettled(&self, key: &str) -> Option<Range<usize>> {
+        let v = self.voice.as_ref().filter(|v| v.key == key && matches!(v.phase, Phase::Listening | Phase::Ending))?;
+        let here = self.drafts.get(key).is_some_and(|d| v.typed.shown.as_deref() == Some(d.text.as_str()));
+        Some(v.typed.open.clone()).filter(|r| here && !r.is_empty())
     }
 
     /// The same, in the box that `key` names.
@@ -184,18 +377,9 @@ impl App {
             None => {
                 static N: AtomicU8 = AtomicU8::new(0);
                 let n = u64::from(N.fetch_add(1, Relaxed)) | (u64::try_from(crate::state::now_ms()).unwrap_or(0) << 8);
-                let stop = Arc::new(AtomicU8::new(GOES));
-                self.voice = Some(Voice {
-                    n,
-                    key: key.to_owned(),
-                    phase: Phase::Coming(0.0),
-                    since: Instant::now(),
-                    loud: VecDeque::new(),
-                    silent: 0,
-                    typed: Typed::default(),
-                    heard: String::new(),
-                    stop: stop.clone(),
-                });
+                let v = Voice::new(n, key);
+                let stop = v.stop.clone();
+                self.voice = Some(v);
                 listen(self.there(), n, &self.said_about(key), stop);
             }
         }
@@ -224,7 +408,11 @@ impl App {
             v.stop.store(STOPS, Relaxed);
         }
         match h {
-            Heard::Getting(p) => v.phase = Phase::Coming(p),
+            Heard::Getting(p) => {
+                if matches!(v.phase, Phase::Coming(_)) {
+                    v.phase = Phase::Coming(p);
+                }
+            }
             Heard::Ready => {
                 if matches!(v.phase, Phase::Coming(_)) {
                     v.phase = Phase::Listening;
@@ -241,9 +429,9 @@ impl App {
                     self.say("No sound comes from the microphone. Allow wisp in System Settings, Privacy, Microphone".to_owned());
                 }
             }
-            Heard::Words(w) => self.type_heard(&w),
+            Heard::Words(w, settled) => self.type_heard(&w, settled),
             Heard::Last(w) => {
-                self.type_heard(&w);
+                self.type_heard(&w, usize::MAX);
                 self.clean();
             }
             Heard::Bad(why) => {
@@ -253,14 +441,14 @@ impl App {
         }
     }
 
-    fn type_heard(&mut self, words: &str) {
+    fn type_heard(&mut self, words: &str, settled: usize) {
         let Some(v) = self.voice.as_mut().filter(|_| !words.trim().is_empty()) else { return };
         words.trim().clone_into(&mut v.heard);
         let d = self.drafts.entry(v.key.clone()).or_default();
         let (a, b) = d.range();
         let (follows, len) = (a == b && v.typed.shown.as_deref() == Some(d.text.as_str()), d.text.len());
         let was = v.typed.around.as_ref().map(|x| x.1.len());
-        let (text, caret) = v.typed.say(&d.text, a..b, words);
+        let (text, caret) = v.typed.say(&d.text, a..b, words, settled);
         if text == d.text {
             return;
         }
@@ -376,7 +564,11 @@ fn words(url: &str, n: u64, link: Link, ready: Arc<OnceLock<()>>, stop: Arc<Atom
                             let _ = ready.set(());
                             Heard::Ready
                         }
-                        "partial" => Heard::Words(text()),
+                        // a wisp from before ADR-0282 doesn't say
+                        "partial" => {
+                            let n = v.get("settled").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
+                            Heard::Words(text(), n.unwrap_or(usize::MAX))
+                        }
                         "final" => {
                             over = true;
                             Heard::Last(text())
@@ -515,17 +707,19 @@ impl Goes {
 #[cfg(test)]
 mod tests {
     use super::{Typed, after, clean_of};
+    use crate::link::Link;
+    use crate::state::App;
 
     #[test]
     fn words_go_where_the_caret_is_and_each_reading_takes_the_last_ones_place() {
         let mut t = Typed::default();
-        let (x, at) = t.say("Fix  now", 4..4, "the login");
+        let (x, at) = t.say("Fix  now", 4..4, "the login", usize::MAX);
         assert_eq!((x.as_str(), at), ("Fix the login now", 13));
-        let (x, _) = t.say(&x, at..at, "The login page.");
+        let (x, _) = t.say(&x, at..at, "The login page.", usize::MAX);
         assert_eq!(x, "Fix The login page. now");
         // you type at its end: that stays, and only the new words go in
         let y = format!("{x}, please");
-        let (z, _) = t.say(&y, y.len()..y.len(), "The login page. And the footer");
+        let (z, _) = t.say(&y, y.len()..y.len(), "The login page. And the footer", usize::MAX);
         assert_eq!(z, "Fix The login page. now, please And the footer");
         assert_eq!(t.cleaned(&z, "and the footer").map(|c| c.0).as_deref(), Some("Fix The login page. now, please and the footer"));
         assert_eq!(t.cleaned("other", "x"), None);
@@ -533,9 +727,9 @@ mod tests {
 
     #[test]
     fn a_selection_is_replaced_and_a_caret_in_a_word_goes_past_it() {
-        assert_eq!(Typed::default().say("one two three", 4..7, "2").0, "one 2 three");
-        assert_eq!(Typed::default().say("onetwo é", 3..3, "x").0, "onetwo x é");
-        assert_eq!(Typed::default().say("", 0..0, "Hi").0, "Hi");
+        assert_eq!(Typed::default().say("one two three", 4..7, "2", usize::MAX).0, "one 2 three");
+        assert_eq!(Typed::default().say("onetwo é", 3..3, "x", usize::MAX).0, "onetwo x é");
+        assert_eq!(Typed::default().say("", 0..0, "Hi", usize::MAX).0, "Hi");
     }
 
     #[test]
@@ -552,5 +746,73 @@ mod tests {
         assert_eq!(clean_of("\u{201c}Fix it.\u{201d}", "fix it").as_deref(), Some("Fix it."));
         assert_eq!(clean_of("", "fix"), None);
         assert_eq!(clean_of(&"Sure, here is how. ".repeat(9), "fix it"), None);
+    }
+
+    #[test]
+    fn the_words_that_may_still_change_are_known() {
+        let mut t = Typed::default();
+        let (x, at) = t.say("Hi. ", 4..4, "fix the login page", 2);
+        assert_eq!(&x[t.open.clone()], "login page");
+        let (x, _) = t.say(&x, at..at, "fix the login page", usize::MAX);
+        assert_eq!(&x[t.open.clone()], "");
+        // the first four are in the box since you wrote after them
+        let y = format!("{x}!");
+        let (z, _) = t.say(&y, y.len()..y.len(), "fix the login page and the footer", 5);
+        assert_eq!((z.as_str(), &z[t.open.clone()]), ("Hi. fix the login page! and the footer", "the footer"));
+    }
+
+    #[test]
+    fn cancelling_takes_out_what_was_said_and_nothing_else() {
+        let mut t = Typed::default();
+        assert_eq!(t.without("Fix  now"), None);
+        let (x, at) = t.say("Fix  now", 4..4, "the login", 0);
+        assert_eq!(t.without(&x), Some(("Fix  now".to_owned(), 4)));
+        // written after it, then more said, then written inside what was said
+        let y = format!("{}, please{}", &x[..at], &x[at..]);
+        let c = at + ", please".len();
+        let (z, _) = t.say(&y, c..c, "the login and more", 0);
+        assert_eq!(z, "Fix the login, please and more now");
+        assert_eq!(t.without(&z).map(|x| x.0).as_deref(), Some("Fix , please now"));
+        let w = z.replace("login", "loXgin");
+        assert_eq!(t.without(&w).map(|x| x.0).as_deref(), Some("Fix X, please now"));
+        assert_eq!(t.without(&format!("Oh. {z}")).map(|x| x.0).as_deref(), Some("Oh. Fix , please now"));
+    }
+
+    #[test]
+    fn cancelling_brings_back_what_was_said_over() {
+        let mut t = Typed::default();
+        let (x, _) = t.say("one two three", 4..7, "2 é", 0);
+        assert_eq!(t.without(&x), Some(("one two three".to_owned(), 7)));
+        // the same words again, and one of yours, are picked and said over
+        let mut t = Typed::default();
+        let (x, _) = t.say("one", 3..3, "two three", 0);
+        let y = format!("{x} four");
+        let (z, _) = t.say(&y, 4..y.len(), "two three and five", 0);
+        assert_eq!((z.as_str(), t.without(&z).map(|x| x.0).as_deref()), ("one and five", Some("one four")));
+    }
+
+    #[test]
+    fn what_was_taken_out_comes_back_until_you_write() {
+        let mut a = App::with(Link::offline());
+        a.drafts.insert(String::new(), rune::TextEdit::new("Hi."));
+        let key = a.draft_key().to_owned();
+        a.drafts.insert(key.clone(), rune::TextEdit::new("Hi."));
+        a.voice = Some(super::Voice::test(&key));
+        a.type_heard("fix the login", 1);
+        let said = a.drafts[&key].text.clone();
+        assert_eq!(a.unsettled(&key).map(|r| said[r].to_owned()).as_deref(), Some("the login"));
+        a.undictate();
+        assert!(a.voice.is_none() && a.took_from(&key));
+        assert!(!a.drafts[&key].text.contains("fix"));
+        // the line over the box goes, and the way back stays
+        let later = super::Instant::now() + crate::state::TOAST;
+        assert!(a.took.as_mut().unwrap().gone(later) && !a.took_from(&key));
+        assert!(a.untake(&key) && a.drafts[&key].text == said && !a.took_from(&key));
+
+        a.voice = Some(super::Voice::test(&key));
+        a.type_heard("again", 0);
+        a.undictate();
+        a.drafts.insert(key.clone(), rune::TextEdit::new("Mine"));
+        assert!(!a.untake(&key) && a.drafts[&key].text == "Mine");
     }
 }
