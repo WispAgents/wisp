@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Tasks side by side.** Drag a task from the list onto the page and have several on screen, each as wide and as tall as you make
+  it. The others make room while you hold it. Move one by its title, let it go over the list or press its ✕ to put it away,
+  double-press a title to give it the window, and Esc to have the others back. Each one streams; press one to be in it, or use ⌥⌘
+  and the arrows. The app opens with them where you left them. Off by default: Settings → Tasks → *Tasks side by side* (ADR-0285).
 - **Files are tabs in the side panel, and a tab can split it.** Each file opens in a tab of its own, from a path in an answer, the new
   *Files* tab, or the +, which now finds any file by its name or its words. Drag a tab to the panel's bottom, top or side to see two
   things at once: a file over its shell, two files, two shells. Drag it back, or along the tabs to put them in your order. A right

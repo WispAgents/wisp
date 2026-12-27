@@ -111,7 +111,8 @@ impl App {
         if !open {
             m = m.item(item("open", "Open"));
             if matches!(self.page, Page::Task(_)) && !self.narrow.get() {
-                m = m.item(item("beside", "Open beside this one"));
+                let name = if self.tiles_on() { "Open side by side" } else { "Open beside this one" };
+                m = m.item(item("beside", name));
             }
         }
         if self.solo || self.narrow.get() || cfg!(phone) { m } else { m.item(item("window", "Open in its own window")) }
@@ -152,14 +153,18 @@ impl App {
     }
 
     /// Everything one task can do, in the same order wherever it's asked for.
+    #[allow(clippy::too_many_lines)] // a line for each thing it offers
     pub fn task_menu(&self, id: &str) -> PopupMenu {
         let Some(t) = self.task(id) else { return PopupMenu::new() };
         let sec = Section::of(t);
         let away = matches!(sec, Section::Done | Section::Archived | Section::Later);
         let open = self.page == Page::Task(id.to_owned());
         let working = matches!(s(t, "state"), "running" | "starting" | "queued");
-        let mut m = self.places(open).separator();
-        m = self.act_items(m, open);
+        let mut m = self.places(open);
+        if self.tiled() && self.tile(id) {
+            m = m.item(item("untile", "Put it away"));
+        }
+        let mut m = self.act_items(m.separator(), open);
         if working {
             m = m.item(item("stop", "Stop"));
         }
@@ -264,6 +269,7 @@ impl App {
         });
     }
 
+    #[allow(clippy::too_many_lines)] // a line for each thing it offers
     pub fn task_do(&mut self, id: &str, what: &str, tx: &mut Tx) {
         let Some(t) = self.task(id) else { return };
         let copy = |k: &str| s(t, k).to_owned();
@@ -284,7 +290,9 @@ impl App {
             "compact" => self.compact(id),
             "used" => self.show_resources(id),
             "hand" => self.hand_on(id, None, None, tx),
+            "beside" if self.tiles_on() => self.open_tile(id),
             "beside" => self.open_beside(id),
+            "untile" => self.put_tile_away(id),
             "window" => self.own_window(id),
             "save" => self.save_in_repo(id),
             "stop" => self.ask_stop(id),

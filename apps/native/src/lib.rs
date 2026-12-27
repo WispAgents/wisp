@@ -110,6 +110,7 @@ pub mod sys;
 pub mod team;
 pub mod term;
 pub mod theme;
+pub mod tiles;
 pub mod toasts;
 pub mod trace;
 pub mod tree;
@@ -189,6 +190,9 @@ fn look_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> Option<bool> {
             Key::Up => s.move_find(-1, tx),
             Key::Enter => {
                 let at = s.find.as_ref().map_or(0, |f| f.at);
+                if e.mods.alt && s.find_beside(at) {
+                    return Some(true);
+                }
                 s.pick_find(at, tx);
             }
             _ => return Some(false),
@@ -408,6 +412,15 @@ fn loose_key(s: &mut App, e: &KeyEvent, typing: bool, tx: &mut Tx) -> bool {
             }
             true
         }
+        Key::Left | Key::Right | Key::Up | Key::Down if e.mods.alt && e.mods.cmd && s.tiled() => {
+            s.tile_to(match e.key {
+                Key::Left => tiles::At::Left,
+                Key::Right => tiles::At::Right,
+                Key::Up => tiles::At::Over,
+                _ => tiles::At::Under,
+            });
+            true
+        }
         Key::Up | Key::Down if e.mods.alt && !typing && matches!(s.page, Page::Task(_)) => {
             if let Page::Task(id) = s.page.clone() {
                 s.shift(&id, e.key == Key::Down);
@@ -459,6 +472,7 @@ fn escape(s: &mut App) -> bool {
         () if s.panel.tab == Some(panel::Tab::File) && s.split().is_none() => s.show(Some(panel::Tab::Review)),
         () if s.panel.wide => s.panel.wide = false,
         () if s.panel.tab.is_some() => s.show(None),
+        () if s.tiled() && s.tiles.full => s.tiles.full = false,
         () if s.panel.activity && s.narrow.get() => s.panel.activity = false,
         () if s.drawer => s.drawer = false,
         () if matches!(s.page, Page::Settings(_)) && !s.setting_q.text.is_empty() => s.setting_q = rune::TextEdit::new(""),
@@ -576,6 +590,9 @@ fn spec() -> AppSpec<App> {
                 s.reveal.take_if(|k| k.strip_prefix("tasks/").is_none_or(|id| id.starts_with("p:") || s.tasks.rows.contains_key(id)))
             {
                 tx.scroll_into_view(key);
+            }
+            if let Some(id) = s.tiles.reveal.take() {
+                tx.scroll_into_view(ui::tiles::key(&id));
             }
             s.form_came(tx);
             if let Some(words) = s.clip.take() {

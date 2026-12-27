@@ -54,7 +54,9 @@ pub fn beside(app: &App, id: &str, talk: El, room: f32, l: &Look) -> El {
             }
         },
     );
-    let list = col().key("activity-side").w(w).h_full().shrink_by(0.0).child(view(app, id, w, l)).child(grip);
+    // beside several tasks it has no bar over it
+    let top = if app.tiles_on() { super::BAR + l.over() } else { 0.0 };
+    let list = col().key("activity-side").w(w).h_full().pt(top).shrink_by(0.0).child(view(app, id, w, l)).child(grip);
     if takes(app, room) > 0.0 {
         return page.child(list);
     }

@@ -1802,6 +1802,10 @@
         "runtime.subagents": {
           "description": "The team new tasks start with: [{ name, agent, model?, effort?, use? }] (New task pre-fills it; a task's own team wins)"
         },
+        "runtime.sideBySide": {
+          "description": "Tasks side by side: in the app, drag a task from the list onto the page to have several on screen, each as wide and as tall as you make it",
+          "type": "boolean"
+        },
         "runtime.taskMessages": {
           "description": "Messages between tasks: an agent may leave a message for another of your tasks (wisp_message); it waits in that task's queue, marked as from the task that sent it",
           "type": "boolean"

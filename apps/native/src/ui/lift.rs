@@ -71,9 +71,18 @@ pub fn onto(app: &App, list: El) -> El {
 
 /// Past the list's ends, over the rest of the sidebar, it lands first or last.
 pub fn around(side: El) -> El {
-    side.accepts_payload(|_: &App, p: &rune::DragPayload| is_ours(p))
-        .on_payload_hover(|s: &mut App, p: &rune::PayloadHover, tx: &mut rune::Tx| s.over_end(p.point().map(|at| at.y > at.h / 2.0), tx))
-        .on_payload_drop(|s: &mut App, _: &rune::DragPayload, at: rune::PointerEvent, tx: &mut rune::Tx| {
+    side.accepts_payload(|_: &App, p: &rune::DragPayload| is_ours(p) || p.is::<super::tiles::Carried>())
+        .on_payload_hover(|s: &mut App, p: &rune::PayloadHover, tx: &mut rune::Tx| {
+            if is_ours(p.payload()) {
+                s.over_end(p.point().map(|at| at.y > at.h / 2.0), tx);
+            }
+        })
+        .on_payload_drop(|s: &mut App, p: &rune::DragPayload, at: rune::PointerEvent, tx: &mut rune::Tx| {
+            // the list takes back one that stands on the page: it's put away
+            if let Some(x) = p.downcast_ref::<super::tiles::Carried>() {
+                s.put_tile_away(&x.0);
+                return tx.animated();
+            }
             s.over_end(Some(at.y > at.h / 2.0), tx);
             s.set_down(true, tx);
         })
