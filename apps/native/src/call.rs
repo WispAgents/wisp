@@ -129,6 +129,9 @@ pub struct Call {
     pub key: String,
     /// the task its agent runs as, once it answered
     pub task: String,
+    /// ⌥C, while it's this call's to hide its window: none inside when another app has it
+    #[cfg(target_os = "macos")]
+    pub(crate) hides: Option<Option<wisp_mac::hotkey::Held>>,
     /// where you called from
     at: Page,
     /// the crew member who was called; else empty
@@ -301,6 +304,8 @@ impl App {
         self.call = Some(Call {
             n,
             id: String::new(),
+            #[cfg(target_os = "macos")]
+            hides: None,
             at: self.page.clone(),
             member,
             key,
@@ -1024,6 +1029,8 @@ impl App {
         self.call = Some(Call {
             n,
             id: "line".to_owned(),
+            #[cfg(target_os = "macos")]
+            hides: None,
             at: self.page.clone(),
             member,
             key,

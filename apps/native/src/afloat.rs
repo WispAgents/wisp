@@ -1,6 +1,6 @@
 //! A call's window on the desktop (ADR-0268): once the call isn't in front of you, it's a small window of the system's own,
 //! over whatever app you're in and on every desktop. It shares this app's state, so it's the same call. Closed, the call
-//! goes on, and its window is back inside the app.
+//! goes on, and its window is back inside the app. On a Mac ⌥C hides it and brings it back from any app (ADR-0275).
 
 use std::sync::OnceLock;
 
@@ -18,6 +18,10 @@ const ON: &str = "call.desktop";
 const LEFT: u64 = 400;
 /// How far from the display's corner it first is, clear of a Mac's menu bar.
 const EDGE: f32 = 40.0;
+/// For how long it says how to bring back what you hid, in ms.
+const HINT: u64 = 4000;
+/// That hint's window.
+pub const HINTS: (f32, f32) = (272.0, 44.0);
 /// How tall the low one gets while a helper waits for an answer.
 pub const ASKS: f32 = 216.0;
 /// macOS: on every desktop, beside an app that fills the screen, and out of the way of the key that goes through an app's windows.
@@ -37,6 +41,9 @@ pub struct Afloat {
     window: Option<rune::WindowHandle>,
     /// where you left it, for the next time
     at: Option<WindowPlacement>,
+    /// when you hid it, while that's still said
+    hid: Option<Instant>,
+    hint: Option<rune::WindowHandle>,
     /// how tall it was before a question made it taller
     low: Option<f32>,
     /// how large it's drawn, in the app's own points
@@ -53,6 +60,23 @@ pub fn handle() -> Option<&'static rune::AppHandle<App>> {
     HANDLE.get()
 }
 
+/// Takes a key from every other app, for as long as what it gives is kept.
+#[cfg(target_os = "macos")]
+pub fn hold(key: wisp_mac::hotkey::Key) -> Option<wisp_mac::hotkey::Held> {
+    use wisp_mac::hotkey::{Key, on_key};
+    on_key(|key, down| {
+        if let Some(app) = handle() {
+            app.update_if(move |s: &mut App, tx| match (key, down) {
+                (Key::Task, true) => s.key_down(tx),
+                (Key::Task, false) => s.key_up(),
+                (Key::Call, true) => s.call_key(tx),
+                (Key::Call, false) => false,
+            });
+        }
+    });
+    wisp_mac::hotkey::hold(key)
+}
+
 /// A desktop whose windows can stay over the others. Wayland lets no app ask for that.
 fn can() -> bool {
     cfg!(desk) && (!cfg!(target_os = "linux") || std::env::var_os("WAYLAND_DISPLAY").is_none_or(|x| x.is_empty()))
@@ -66,10 +90,14 @@ impl App {
     }
 
     fn may_float(&self) -> bool {
-        let Some(c) = &self.call else { return false };
+        self.call_away() && self.call.as_ref().is_some_and(|c| self.afloat.put_away != Some(c.n))
+    }
+
+    /// The call isn't in front of you, and may have a window on the desktop.
+    fn call_away(&self) -> bool {
         let f = &self.afloat;
         let gone = f.left.is_some_and(|t| t.elapsed().as_millis() >= u128::from(LEFT));
-        !f.refused && f.put_away != Some(c.n) && *self.conf(ON) != Value::Bool(false) && (gone || self.on_call().is_none())
+        self.call.is_some() && !f.refused && *self.conf(ON) != Value::Bool(false) && (gone || self.on_call().is_none())
     }
 
     /// The app's own window is the one you're in, or not any more.
@@ -86,9 +114,11 @@ impl App {
 
     /// Opens the window or closes it, as it should be now. True when that changed.
     pub fn float_call(&mut self, tx: &mut Tx) -> bool {
+        self.hold_call_key();
+        let said = self.call_hint(tx);
         let on = self.call_afloat();
         if on == self.afloat.window.is_some() {
-            return false;
+            return said;
         }
         if on {
             self.afloat.window = Some(tx.open_shared_window(self.floating()));
@@ -97,6 +127,83 @@ impl App {
             w.close();
         }
         true
+    }
+
+    /// ⌥C is this app's only while there's a window to hide or bring back: elsewhere it types a letter. It goes with the call.
+    #[cfg(target_os = "macos")]
+    fn hold_call_key(&mut self) {
+        let away = can() && self.call_away();
+        let Some(c) = &mut self.call else { return };
+        if !away {
+            c.hides = None;
+        } else if c.hides.is_none() {
+            c.hides = Some(hold(wisp_mac::hotkey::Key::Call));
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn hold_call_key(&mut self) {}
+
+    /// The key: hides the call's window, or brings it back.
+    pub fn call_key(&mut self, tx: &mut Tx) -> bool {
+        if self.can_lift() {
+            self.lift_call();
+        } else {
+            self.sink_call_now();
+        }
+        self.float_call(tx)
+    }
+
+    /// Whether the key would bring it back: another app may have it.
+    #[must_use]
+    pub fn has_call_key(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.call.as_ref().is_some_and(|c| matches!(c.hides, Some(Some(_))));
+        #[cfg(not(target_os = "macos"))]
+        false
+    }
+
+    /// Says for a moment where the window you hid went.
+    fn call_hint(&mut self, tx: &mut Tx) -> bool {
+        let on = self.can_lift() && self.afloat.hid.is_some_and(|t| t.elapsed().as_millis() < u128::from(HINT));
+        if on == self.afloat.hint.is_some() {
+            return false;
+        }
+        if on {
+            self.afloat.hint = Some(tx.open_shared_window(self.hinting()));
+        } else if let Some(w) = self.afloat.hint.take() {
+            w.close();
+        }
+        true
+    }
+
+    fn hinting(&self) -> SharedWindowSpec<Self> {
+        let k = self.drawn_at();
+        let options = WindowOptions::default()
+            .borderless(true)
+            .transparent(true)
+            .always_on_top(true)
+            .click_through(true)
+            .macos(|m| m.nonactivating_panel(true).shadow(true).corner_radius(12.0 * k).collection_behavior(EVERYWHERE))
+            .windows(|w| w.no_activate(true).tool_window(true).undecorated_shadow(true))
+            .linux(|l| l.skip_taskbar(true));
+        SharedWindowSpec::new("call-hint", "Call hidden", (HINTS.0 * k, HINTS.1 * k), crate::ui::call::hint)
+            .options(options)
+            .open_inactive()
+            .poll(|s, _, tx| {
+                if std::env::var_os("WISP_NATIVE_QA_HIDDEN").is_some() {
+                    tx.set_window_opacity(0.01);
+                }
+                s.float_call(tx)
+            })
+            .on_close(|s, _| s.afloat.hint = None)
+            .on_open_failed(|s, _, _| (s.afloat.hint, s.afloat.hid) = (None, None))
+            .on_created(|w| {
+                // over a Mac's Dock
+                let low =
+                    rune::OverlayPlacement::Edge { edge: rune::ScreenEdge::Bottom, margin: 110.0, align: rune::Align::Center, inset: 0.0 };
+                w.place(rune::DisplayTarget::UnderPointer, low);
+            })
     }
 
     fn floating(&self) -> SharedWindowSpec<Self> {
@@ -143,6 +250,15 @@ impl App {
         if self.afloat.window.take().is_some() {
             self.afloat.put_away = self.call.as_ref().map(|c| c.n);
             self.afloat.low = None;
+            self.afloat.hid = Some(Instant::now());
+            // the app may draw nothing meanwhile
+            for ms in [0, HINT + 20] {
+                net::later(ms, || {
+                    if let Some(app) = HANDLE.get() {
+                        app.update_if(App::float_call);
+                    }
+                });
+            }
         }
     }
 
@@ -157,6 +273,7 @@ impl App {
 
     /// Back on the desktop, from the window in the app.
     pub fn lift_call(&mut self) {
+        self.afloat.hid = None;
         self.afloat.put_away = None;
     }
 
@@ -246,6 +363,34 @@ mod tests {
         a.afloat.put_away = Some(1);
         a.pretend_call(2, "");
         assert!(a.may_float(), "another call");
+    }
+
+    /// Hidden, it says so, for a moment and not once it's back; the key is only wanted while there's a window to hide or bring back.
+    #[test]
+    fn hidden_it_says_how_to_bring_it_back() {
+        let mut a = on_a_call();
+        assert!(!a.call_away(), "you're looking at it: the letter is yours");
+        a.go(Page::Crew);
+        assert!(a.call_away());
+        a.afloat.window = Some(rune::WindowHandle::new("call"));
+        a.sink_call_now();
+        assert!(a.call_away() && a.can_lift() && a.afloat.hid.is_some());
+        a.lift_call();
+        assert!(a.may_float() && a.afloat.hid.is_none());
+        a.conf.insert(ON.to_owned(), json!({ "value": false }));
+        assert!(!a.call_away(), "calls stay in the app");
+    }
+
+    /// All of the hint is in its window, in both of its wordings.
+    #[test]
+    fn the_hint_fits() {
+        for held in [false, true] {
+            let view = move |a: &App, cx: &mut rune::Cx<App>| crate::ui::call::hinted(a, held, cx);
+            let mut rt = Runtime::new(on_a_call(), view, HINTS, Env::new(true, 2.0));
+            rt.frame(1.0 / 60.0);
+            let [x, _, w, _] = find(&rt, "hint-words");
+            assert!(x >= 12.0 && x + w <= HINTS.0 - 12.0, "{x} {w}");
+        }
     }
 
     /// The app closing the window itself puts nothing away; switched off or refused, there's none.

@@ -157,7 +157,11 @@ const KNOWN: &[Known] = &[
         "call.desktop",
         Part::General,
         "Keep a call over your other apps",
-        "Its small window stays on your desktop when you leave the app or the call",
+        if cfg!(target_os = "macos") {
+            "Its small window stays on your desktop when you leave the app or the call. \u{2325}C hides it and brings it back"
+        } else {
+            "Its small window stays on your desktop when you leave the app or the call"
+        },
     ),
     k(
         "runtime.anywhere",

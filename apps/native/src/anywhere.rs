@@ -164,12 +164,7 @@ impl App {
             self.anywhere.said.clear();
             self.anywhere.taken = false;
         } else if self.anywhere.key.is_none() && !self.anywhere.taken {
-            wisp_mac::hotkey::on_key(|down| {
-                if let Some(app) = crate::afloat::handle() {
-                    app.update_if(move |s: &mut Self, tx| if down { s.key_down(tx) } else { s.key_up() });
-                }
-            });
-            self.anywhere.key = wisp_mac::hotkey::hold();
+            self.anywhere.key = crate::afloat::hold(wisp_mac::hotkey::Key::Task);
             if self.anywhere.key.is_none() {
                 self.anywhere.taken = true;
                 self.say("Another app has \u{2325}W, so it can't start a task from here".to_owned());
