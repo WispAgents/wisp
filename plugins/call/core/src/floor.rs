@@ -139,6 +139,12 @@ impl Floor {
         self.talking || self.quiet.is_some()
     }
 
+    /// Nobody is speaking or about to be answered: what isn't the user's words may be told now.
+    #[must_use]
+    pub fn free(&self) -> bool {
+        !self.busy && !self.talking && self.quiet.is_none() && self.playing.is_empty() && self.held.is_empty()
+    }
+
     pub fn on(&mut self, now: u64, e: Event) -> Vec<Act> {
         let mut out = Vec::new();
         match e {
@@ -288,8 +294,7 @@ impl Floor {
 
     /// Helpers' messages wait until nobody is speaking or about to be answered.
     fn tell(&mut self, out: &mut Vec<Act>) {
-        let free = !self.busy && !self.talking && self.quiet.is_none() && self.playing.is_empty() && self.held.is_empty();
-        if free && !self.news.is_empty() {
+        if self.free() && !self.news.is_empty() {
             self.turn += 1;
             self.busy = true;
             self.heard.clear();

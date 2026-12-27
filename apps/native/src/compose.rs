@@ -149,6 +149,13 @@ impl App {
     }
 
     pub fn attach_paths(&mut self, paths: &[std::path::PathBuf]) {
+        if self.takes_files() {
+            let files: Vec<_> = paths.iter().filter(|p| p.is_file()).cloned().map(rune::FileHandle::from_path).collect();
+            if files.len() < paths.len() {
+                self.say("A folder can't go on the call: say where it is, or drop its files".to_owned());
+            }
+            return self.give_picked(files);
+        }
         if self.page == crate::state::Page::Stuff {
             return self.keep_files(paths);
         }
@@ -192,6 +199,13 @@ impl App {
 
     /// Files copied elsewhere, or a picture. False: only words, which the box takes itself.
     pub fn pasted(&mut self, c: &rune::ClipboardContent) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        if !c.web_files().is_empty() {
+            for f in c.web_files() {
+                self.attach(f.name().to_owned(), Bytes::Pasted(f.clone()));
+            }
+            return true;
+        }
         if !c.files().is_empty() {
             self.attach_paths(c.files());
         } else if let Some(png) = c.image() {
@@ -205,6 +219,9 @@ impl App {
     pub fn attach(&mut self, name: String, from: Bytes) {
         if self.page == crate::state::Page::Stuff {
             return self.keep_bytes(name, from);
+        }
+        if self.takes_files() {
+            return self.put_on_call(name, from);
         }
         let key = self.draft_key().to_owned();
         self.files_made += 1;

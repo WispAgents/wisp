@@ -4513,6 +4513,7 @@ dependencies = [
  "wisp-kernel",
  "wisp-mcp-api",
  "wisp-runtime-api",
+ "wisp-stuff-api",
  "wisp-voice-api",
 ]
 

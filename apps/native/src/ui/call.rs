@@ -3,7 +3,7 @@
 
 use rune::{El, canvas_live, col, el, row, text};
 use serde_json::Value;
-use wisp_call_api::{Helper, HelperState, Layout};
+use wisp_call_api::{Given, Helper, HelperState, Layout};
 
 use super::{Look, button, ic, icon_button};
 use crate::call::{Call, Place};
@@ -34,6 +34,55 @@ fn mute(c: &Call, size: f32, l: &Look) -> El {
     let (fill, ink) = if c.muted { (l.t.ink, l.t.bg) } else { (l.t.up, l.t.mut_) };
     let b = row().key("mute").role("button").label(name).help(name).focusable(true).size(size, size).radius(size / 2.0);
     b.shrink_by(0.0).center_y().justify_center().fill(fill).child(ic(i, 18.0, ink)).on_press(App::mute_call)
+}
+
+/// A file or a picture for the call, picked: what a hand on a phone has in place of dropping it.
+fn add(size: f32, l: &Look) -> El {
+    let help = if l.finger { "Add a file or a picture" } else { "Add files. You can drop or paste them too" };
+    let b = row().key("call-add").role("button").label("Add files to the call").help(help).focusable(true).size(size, size);
+    b.radius(size / 2.0)
+        .shrink_by(0.0)
+        .center_y()
+        .justify_center()
+        .fill(l.t.up)
+        .child(ic(&icons::CLIP, 18.0, l.t.mut_))
+        .on_press(|_: &mut App, tx: &mut rune::Tx| super::prompt::pick_files(tx))
+}
+
+/// What's let go over it goes on the call, whatever the page under it is about.
+fn takes(e: El) -> El {
+    e.on_drop_file_handles(|s: &mut App, l: &[rune::FileHandle], _: &mut rune::Tx| {
+        (s.dropping, s.drops_on_call) = (0, false);
+        s.give_picked(l.to_vec());
+    })
+    .on_drop_hover(|s: &mut App, over: bool, tx: &mut rune::Tx| {
+        s.dropping = if over { tx.drag_paths().map_or(1, <[_]>::len) } else { 0 };
+        s.drops_on_call = over;
+    })
+}
+
+/// What you put on the call, by the name its agent knows it by, and what's still on its way.
+fn yours(app: &App, c: &Call, l: &Look) -> Option<El> {
+    if c.files.is_empty() && c.adding.is_empty() {
+        return None;
+    }
+    let chip = |key: String, mark: El, name: &str| {
+        let r = row().key(key).h(40.0).pl(4.0).pr(12.0).gap(8.0).center_y().radius(theme::round(8.0)).fill(l.t.hov).max_w_full();
+        let name = text(name.to_owned()).font(theme::row()).color(l.t.ink).max_w(220.0).truncate();
+        r.child(el().size(32.0, 32.0).center().shrink_by(0.0).child(mark)).child(name.shrink().min_w(0.0))
+    };
+    let one = |f: &Given| {
+        let mark = if f.mime.starts_with("image/") {
+            super::pics::mark(app, &format!("/api/uploads/{}", f.id), &f.name, 32.0, l)
+        } else {
+            ic(&icons::CLIP, 14.0, l.t.mut_)
+        };
+        chip(format!("given-{}", f.id), mark, &f.name)
+    };
+    let coming =
+        c.adding.iter().map(|f| chip(format!("adding-{}", f.n), super::at_work(12.0, l), &f.name).label(format!("Adding {}", f.name)));
+    let r = row().key("yours").role("group").label("What you put on the call").w_full().shrink_by(0.0).gap(8.0).flex_wrap();
+    Some(r.children(c.files.iter().map(one)).children(coming))
 }
 
 /// The line that moves. It says nothing a reader can't see in words.
@@ -485,12 +534,14 @@ fn stand(c: &Call, l: &Look) -> Stand {
     }
 }
 
-/// What the agent put here. With nothing to look at, who is at work for you, unless they're in the list you opened.
+/// What you put here and what the agent did. With nothing to look at, who is at work for you, unless they're in the list you
+/// opened. A thing that has the page stays first on it.
 fn things(app: &App, c: &Call, l: &Look) -> El {
     let gap = if l.phone { 4.0 } else { 8.0 };
     let on = c.screen.iter().enumerate().map(|(i, b)| put(app, c, i, b, l));
-    let alone = c.screen.is_empty() && !c.jobs;
-    col().key("screen").w_full().shrink_by(0.0).gap(gap).children(on).children(alone.then(|| jobs(app, c, l)).into_iter().flatten())
+    let (over, under) = if stand(c, l) == Stand::Full { (None, yours(app, c, l)) } else { (yours(app, c, l), None) };
+    let alone = (c.screen.is_empty() && !c.jobs).then(|| jobs(app, c, l)).into_iter().flatten();
+    col().key("screen").w_full().shrink_by(0.0).gap(gap).children(over).children(on).children(under).children(alone)
 }
 
 /// The words, the line that moves, and what's on the screen, as they stand to each other.
@@ -562,20 +613,26 @@ fn stage(app: &App, c: &Call, (how, at): (Stand, At), shown: El, l: &Look) -> El
 
 /// Where it stands, and what ends it.
 fn foot(c: &Call, short: bool, l: &Look) -> El {
-    row()
-        .key("call-bar")
-        .w_full()
-        .shrink_by(0.0)
-        .justify_center()
-        .center_y()
-        .gap(if tight(l) { 8.0 } else { 16.0 })
-        .px(8.0)
-        .pt(8.0)
-        .pb(if short { 12.0 } else { 32.0 } + if l.phone { l.bottom } else { 0.0 })
-        .child(stands(c, l).truncate().shrink().min_w(0.0))
-        .child(time(c, l))
-        .child(if stand(c, l) == Stand::Sheet && !c.muted { mute(c, 48.0, l).fill(l.t.bg) } else { mute(c, 48.0, l) })
-        .child(end_it("end-call", 48.0, l))
+    let on = stand(c, l) == Stand::Sheet;
+    let gap = match () {
+        () if tight(l) => 8.0,
+        () if l.phone => 12.0,
+        () => 16.0,
+    };
+    let line = || row().w_full().shrink_by(0.0).justify_center().center_y().gap(gap).px(8.0);
+    let says = [stands(c, l).truncate().shrink().min_w(0.0), time(c, l)];
+    let press = [
+        if on { add(48.0, l).fill(l.t.bg) } else { add(48.0, l) },
+        if on && !c.muted { mute(c, 48.0, l).fill(l.t.bg) } else { mute(c, 48.0, l) },
+        end_it("end-call", 48.0, l),
+    ];
+    // large text on a phone leaves no room for both in one line
+    let bar = if l.width - l.side < 300.0 {
+        col().w_full().shrink_by(0.0).gap(8.0).child(line().children(says)).child(line().children(press))
+    } else {
+        line().children(says).children(press)
+    };
+    bar.key("call-bar").pt(8.0).pb(if short { 12.0 } else { 32.0 } + if l.phone { l.bottom } else { 0.0 })
 }
 
 /// The call on one line, over the box of the page it's in.
@@ -594,7 +651,7 @@ pub fn line(app: &App, l: &Look) -> Vec<El> {
         (!help.is_empty() && !c.muted && !c.lost && c.coming.is_none() && c.needs().is_none())
             .then(|| text(help).font(theme::row()).color(l.t.ink).nowrap()),
     );
-    v.push(
+    v.push(takes(
         row()
             .key("call-line")
             .role("group")
@@ -610,7 +667,7 @@ pub fn line(app: &App, l: &Look) -> Vec<El> {
             .children((room >= 300.0).then(|| time(c, l)))
             .child(mute(c, l.tall(32.0), l).fill(if c.muted { l.t.ink } else { rune::Color::TRANSPARENT }))
             .child(end_it("end-line", 32.0, l)),
-    );
+    ));
     v
 }
 
@@ -621,6 +678,9 @@ fn elsewhere(app: &App) -> Option<&Call> {
 
 /// What it says of itself there: something new to look at, else where it stands.
 fn news(c: &Call, l: &Look) -> El {
+    if let Some((x, _)) = c.put.as_ref().filter(|x| crate::state::now_ms() - x.1 < 4000) {
+        return text(x.clone()).key("stands").font(theme::row()).color(l.t.ink).truncate();
+    }
     match unseen(c) {
         Some(x) if c.needs().is_none() && !c.lost => {
             text(format!("On your screen: {x}")).key("stands").font(theme::row()).color(l.t.ink).truncate()
@@ -644,6 +704,7 @@ fn more(app: &App, c: &Call, l: &Look) -> El {
         .scroll(rune::ScrollSpec::default())
         .children((!big.is_empty()).then(|| super::words("saying", big, font, ink)))
         .children(c.needs().and_then(|h| asks(h, l)))
+        .children(yours(app, c, l))
         .children(c.screen.iter().enumerate().map(|(i, b)| put(app, c, i, b, l)))
         .children(jobs(app, c, l))
 }
@@ -710,7 +771,7 @@ pub fn afloat(app: &App, cx: &mut rune::Cx<App>) -> El {
         .py(8.0)
         .gap(4.0)
         .radius(12.0)
-        .fill(t.bg)
+        .fill(if app.drops_on_call { t.hov } else { t.bg })
         .border(1.0, t.line)
         .instant_changes()
         .window_drag()
@@ -722,7 +783,7 @@ pub fn afloat(app: &App, cx: &mut rune::Cx<App>) -> El {
         None if h > Place::LOW + 24.0 => all.child(more(app, c, l)),
         None => all.child(el().grow(1.0)),
     };
-    all.child(strip(c, l))
+    takes(all.child(strip(c, l)))
         .child(edge("size-start", rune::ResizeEdge::West).absolute(0.0, 0.0).w(5.0).h_full())
         .child(edge("size-end", rune::ResizeEdge::East).absolute(w - 5.0, 0.0).w(5.0).h_full())
         .child(edge("size-low", rune::ResizeEdge::South).absolute(0.0, h - 5.0).w_full().h(5.0))
@@ -794,7 +855,7 @@ pub fn window(app: &App, l: &Look) -> Option<El> {
         .child(side("pull-start", [-1, 0], rune::Cursor::ResizeEw).absolute(-g / 2.0, 0.0).w(g).h_full())
         .child(side("pull-end", [1, 0], rune::Cursor::ResizeEw).absolute(at.w - g / 2.0, 0.0).w(g).h_full())
         .child(low);
-    Some(w.absolute(end - at.right - at.w, over + at.top))
+    Some(takes(w).absolute(end - at.right - at.w, over + at.top))
 }
 
 /// On a phone it's a bar over the page instead: it covers nothing.
