@@ -530,7 +530,7 @@ fn head(app: &App, c: &Call, l: &Look) -> El {
         .child(time(c, l))
 }
 
-/// Where it stands, with Mute and End.
+/// Where it stands, with Mute and Hang up.
 fn strip(c: &Call, l: &Look) -> El {
     row()
         .w_full()
@@ -696,9 +696,9 @@ pub fn which(app: &App, card: El, l: &Look) -> El {
     let all = [
         button("ask-no", "Cancel", false, l).on_press(|s: &mut App| s.ask = None),
         button("ask-back", "Back to that call", false, l).on_press(App::back_to_call),
-        super::pressable("ask-yes", "Hang up and call here", true, l)
+        super::pressable("ask-yes", "Hang up and call", true, l)
             .fill(l.t.bad)
-            .child(text("Hang up and call here").font(theme::row_b()).color(l.t.bg).nowrap())
+            .child(text("Hang up and call").font(theme::row_b()).color(l.t.bg).nowrap())
             .on_press(App::asked_yes),
     ];
     // under a thumb they stand one over the other, what you came for first

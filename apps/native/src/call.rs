@@ -1078,6 +1078,29 @@ mod tests {
         assert_eq!(at(far.within(984.0, 52.0, [1_000.0, 700.0])), (-8.0, 0.0, 984.0, Some(640.0)));
     }
 
+    /// The choice between two calls keeps its buttons under its words, not past the card's edge.
+    #[test]
+    fn the_choice_between_calls_fits_its_card() {
+        for size in [(1280.0, 800.0), (320.0, 640.0)] {
+            let mut rt = rune::Runtime::new(App::with(Link::offline()), crate::ui::view, size, rune::Env::new(true, 2.0));
+            rt.update(|a, _| {
+                a.conf.insert("call.on".to_owned(), json!({ "value": true }));
+                a.go(Page::Task("t".to_owned()));
+                calling(a, "c");
+                a.go(Page::New);
+                a.ring();
+            });
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+            }
+            let all = rt.elements();
+            let of = |k: &str| all.iter().find(|e| e.key.as_deref() == Some(k)).map(|e| e.rect);
+            let (why, no, yes) = (of("why"), of("ask-no"), of("ask-yes"));
+            let fits = why.zip(no).zip(yes).is_some_and(|((w, n), y)| n[0] >= w[0] && y[0] + y[2] <= size.0);
+            assert!(fits, "{size:?}: {why:?} {no:?} {yes:?}");
+        }
+    }
+
     /// Hang up is whole, and nothing is under it, wherever the call shows and however little room there is.
     #[test]
     fn hang_up_fits_wherever_a_call_shows() {
@@ -1094,6 +1117,8 @@ mod tests {
                         a.hear(vec![list(vec![t("t"), t("u")])]);
                         a.conf.insert("call.on".to_owned(), json!({ "value": true }));
                         a.go(Page::Task("t".to_owned()));
+                        // the window inside the app, not the desktop's
+                        a.conf.insert("call.desktop".to_owned(), json!({ "value": false }));
                         calling(a, "c");
                         if let Some(c) = &mut a.call {
                             (c.full, c.muted, c.coming) = (full, muted, coming);
