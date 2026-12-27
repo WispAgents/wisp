@@ -317,8 +317,11 @@ impl App {
         }
         // what's laid behind it is light or dark as the window is said to be, not as the page is drawn
         let says = self.dark.filter(|_| clear);
-        if (clear, says) != (self.clear, self.clear_dark) {
-            tx.set_color_scheme(match says {
+        if (clear, says) != (self.clear, self.clear_dark)
+            && let Some(app) = crate::afloat::handle()
+        {
+            // the whole app: its windows over other apps have glass of their own
+            app.set_color_scheme(match says {
                 None => rune::ColorScheme::System,
                 Some(true) => rune::ColorScheme::Dark,
                 Some(false) => rune::ColorScheme::Light,

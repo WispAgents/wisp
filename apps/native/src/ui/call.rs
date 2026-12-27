@@ -946,11 +946,10 @@ pub fn afloat(app: &App, cx: &mut rune::Cx<App>) -> El {
         .py(8.0)
         .gap(4.0)
         .radius(12.0)
-        .fill(if app.drops_on_call { t.hov } else { t.bg })
-        .border(1.0, t.line)
         .instant_changes()
-        .window_drag()
-        .child(head(app, c, l).child(back).child(shut));
+        .window_drag();
+    let all = if app.drops_on_call { all.fill(t.hov).border(1.0, t.line) } else { t.afloat(all) };
+    let all = all.child(head(app, c, l).child(back).child(shut));
     // just tall enough for a helper's question, that's all it says: its answers have to be in sight
     let asked = c.needs().filter(|_| h <= crate::afloat::ASKS).and_then(|q| asks(q, l));
     let all = match asked {
@@ -982,7 +981,7 @@ pub fn hinted(app: &App, held: bool, cx: &mut rune::Cx<App>) -> El {
     } else {
         words.child(says("Call hidden. It goes on inside wisp"))
     };
-    row().key("call-hint").w_full().h_full().center().radius(12.0).fill(t.bg).border(1.0, t.line).child(words)
+    t.afloat(row().key("call-hint").w_full().h_full().center().radius(12.0)).child(words)
 }
 
 /// Its own window over any other page, where you left it: what the call is about, and the way back to it. It's dragged by
