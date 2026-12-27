@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Carry on after a restart (mocks)</title>
+<style>
+/* ?v=a|b|c &s=one|three|many|went &theme=dark ; colours from apps/native/src/theme.rs, shell from ../calls-page */
+:root{--bg:#fff;--side:#f7f7f6;--up:#f3f3f2;--hov:#ececea;--line:#e6e6e4;--ink:#1b1b1b;--mut:#666;--run:#2f5bea;--fin:#147a4e;--on:#fff;--pop:#fff;--shade:rgba(0,0,0,.16);--veil:rgba(0,0,0,.28)}
+[data-theme=dark]{--bg:#111;--side:#0c0c0c;--up:#1b1b1b;--hov:#1e1e1e;--line:#262626;--ink:#ededed;--mut:#a0a0a0;--run:#7d9bff;--fin:#5fc99a;--on:#111;--pop:#1b1b1b;--shade:rgba(0,0,0,.6);--veil:rgba(0,0,0,.55)}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/20px Inter,-apple-system,BlinkMacSystemFont,sans-serif;display:flex;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}button:focus-visible{outline:2px solid var(--run);outline-offset:2px}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+b{font-weight:600}.m{color:var(--mut)}.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.sp{flex:1}
+nav{width:256px;background:var(--side);padding:54px 8px;flex:none;position:relative}nav>div.p{height:32px;display:flex;gap:10px;align-items:center;padding:0 12px;border-radius:8px}nav .on{background:var(--hov)}nav .h{font-size:12px;color:var(--mut);padding:18px 12px 6px}
+.dots{position:absolute;left:20px;top:20px;display:flex;gap:8px}.dots i{width:12px;height:12px;border-radius:6px;background:var(--line)}
+.mk{width:16px;display:grid;place-items:center;flex:none}.stop{width:8px;height:8px;border-radius:2px;background:var(--mut)}.spin{width:12px;height:12px;border-radius:50%;border:1.6px solid var(--run);border-right-color:transparent;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+main{flex:1;position:relative;min-width:0;display:flex;flex-direction:column}.top{height:52px;display:flex;align-items:center;gap:10px;padding:0 20px;flex:none}
+.read{flex:1;width:100%;max-width:680px;margin:0 auto;padding:16px 20px}.me{margin:0 0 20px auto;width:fit-content;max-width:85%;background:var(--up);border-radius:12px;padding:10px 14px}.read p{margin:0 0 14px}
+.box{width:calc(100% - 40px);max-width:640px;margin:0 auto 20px;border:1px solid var(--line);border-radius:12px;padding:14px 16px;color:var(--mut)}
+.bt{height:32px;padding:0 12px;border-radius:8px;font-weight:600;background:var(--up);display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}[data-theme=dark] .bt{background:#2a2a2a}.bt.k,[data-theme=dark] .bt.k{background:var(--ink);color:var(--on)}
+.x{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;color:var(--mut);flex:none}
+.pop{position:absolute;z-index:2;background:var(--pop);border-radius:12px;box-shadow:0 0 0 1px var(--line),0 12px 36px var(--shade)}
+.a{left:50%;transform:translateX(-50%);top:8px;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;width:max-content;max-width:calc(100% - 24px)}
+.b{right:16px;top:56px;width:344px;padding:16px}.c{left:50%;top:44%;transform:translate(-50%,-50%);width:420px;max-width:calc(100% - 24px);padding:20px}
+.veil{position:fixed;inset:0;background:var(--veil);z-index:1}
+.t{font-weight:600;font-size:15px;margin:0}.list{margin:10px 0 14px}.li{display:flex;gap:10px;align-items:center;height:32px;width:100%}.li .m{font-size:13px;margin-left:auto;flex:none}
+.acts{display:flex;gap:8px}.c .acts{justify-content:flex-end}.tick{width:16px;height:16px;border-radius:4px;border:1.5px solid var(--mut);display:grid;place-items:center;flex:none;color:transparent}.tick svg{width:12px;height:12px;stroke-width:2.4}[aria-checked=true] .tick{background:var(--ink);border-color:var(--ink);color:var(--on)}
+.ph nav{display:none}.ph .bt{height:44px;padding:0 16px}.ph .x{width:44px;height:44px}.ph .li{height:44px}.ph .a{width:calc(100% - 24px);padding:6px 6px 6px 16px;gap:8px}.ph .a .one{white-space:normal;flex:1}
+.ph .b{left:12px;right:12px;top:auto;bottom:12px;width:auto}.ph .acts .bt{flex:1}
+</style></head><body><script>
+const q=new URLSearchParams(location.search),v=q.get('v')||'b',ph=innerWidth<600;let s=q.get('s')||'three';
+if(q.get('theme')=='dark')document.documentElement.dataset.theme='dark';document.body.className=ph?'ph':'';
+const X='<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>',OK='<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>',PEN='<svg viewBox="0 0 16 16"><path d="M3 13l.6-2.8L10.8 3l2.2 2.2-7.2 7.2z"/></svg>',NAV='<svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/></svg>';
+const all=[['Fix the flaky reconnect test','shop'],['Move invoices to the new API','billing'],['Rewrite the install guide','docs'],['Cache the product list','shop'],['Dark mode for emails','shop'],['Upgrade to Node 24','billing'],['Retry failed webhooks','billing']];
+const off=new Set();let gone=false;
+function draw(){
+ const n=s=='one'?1:s=='many'?7:3,went=s=='went',list=all.slice(0,n),few=list.slice(0,3),mark=i=>`<span class="mk"><i class="${went&&!off.has(i)?'spin':'stop'}"></i></span>`;
+ const said=n==1?'1 task stopped when wisp restarted':`${n} tasks stopped when wisp restarted`,k=n-off.size;
+ const rows=(f)=>few.map(f).join('')+(n>3?`<button class="li m"><span class="mk"></span>${n-3} more</button>`:'');
+ const pops={
+  a:went?`<div class="pop a" role="status" style="padding-right:16px;min-height:48px">${mark(0)}<span class="one">Carrying on with ${n} tasks</span></div>`
+   :`<div class="pop a" role="status"><span class="one">${n==1?`<b>${all[0][0]}</b> stopped when wisp restarted`:said}</span><button class="bt k" data-go>Carry on</button><button class="x" aria-label="Not now" data-no>${X}</button></div>`,
+  b:`<div class="pop b" role="status"><p class="t">${went?`Carrying on with ${n} tasks`:said}</p><div class="list" ${went?'style="margin-bottom:0"':''}>${rows((t,i)=>`<button class="li">${mark(i)}<span class="one">${t[0]}</span><span class="m">${t[1]}</span></button>`)}</div>${went?'':`<div class="acts"><button class="bt k" data-go>${n==1?'Carry on':`Carry on with all ${n}`}</button><button class="bt" data-no>Not now</button></div>`}</div>`,
+  c:went?'':`<div class="veil"></div><div class="pop c" role="dialog" aria-modal="true"><p class="t">${said}</p><div class="list">${list.map((t,i)=>`<button class="li" role="checkbox" aria-checked="${!off.has(i)}" data-i="${i}"><span class="tick">${OK}</span><span class="one">${t[0]}</span><span class="m">${t[1]}</span></button>`).join('')}</div><div class="acts"><button class="bt" data-no>Not now</button><button class="bt k" data-go ${k?'':'disabled style="opacity:.4"'}>${n==1?'Carry on':`Carry on with ${k}`}</button></div></div>`};
+ document.body.innerHTML=`<nav><div class="dots"><i></i><i></i><i></i></div><div class="p">${PEN}New task<span class="sp"></span><span class="m">⌘N</span></div><div class="h">Tasks</div><div class="p on"><span class="mk" style="color:var(--fin)">${OK}</span><span class="one">Add rate limiting to /login</span></div>${list.map((t,i)=>`<div class="p">${mark(i)}<span class="one">${t[0]}</span></div>`).join('')}</nav>
+ <main><div class="top">${ph?NAV:''}<b class="one">Add rate limiting to /login</b><span class="m">shop</span></div><div class="read"><div class="me">Limit /login so nobody can guess passwords.</div><p class="m">Worked for 1m 2s, 2 steps ›</p><p><b>Login now allows 5 tries a minute.</b> The sixth gets a 429 with the time to wait. Tries are counted per address and per account.</p></div><div class="box">Follow up</div>${gone?'':pops[v]}</main>`;
+ document.querySelectorAll('[data-i]').forEach(e=>e.onclick=()=>{const i=+e.dataset.i;off.has(i)?off.delete(i):off.add(i);draw()});
+ document.querySelectorAll('[data-go]').forEach(e=>e.onclick=()=>{if(n==1||n==7){gone=true}else s='went';draw()});
+ document.querySelectorAll('[data-no]').forEach(e=>e.onclick=()=>{gone=true;draw()});
+}
+draw();
+</script></body></html>

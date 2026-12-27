@@ -548,6 +548,7 @@ pub struct App {
     pub watch_seen: BTreeMap<String, i64>,
     /// the prompt the pointer is on (or a finger tapped)
     pub hover: Option<String>,
+    pub cut: crate::cutoff::Cut,
     pub toasts: Vec<crate::toasts::Toast>,
     pub toast_n: u64,
     /// a field has the keyboard, so a letter is one of its words and not a key
@@ -757,6 +758,7 @@ impl App {
         self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(kept, "cleans").clone_into(&mut self.cleans);
         self.no_tips = kept.get("noTips") == Some(&Value::Bool(true));
+        self.cut.answered = kept.get("cut").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.spared.1 = kept.get("spared").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         self.panel.activity = kept.pointer("/activity/0") == Some(&Value::Bool(true)) && !crate::pocket::is();
         #[allow(clippy::cast_possible_truncation)] // a width in points
@@ -988,6 +990,7 @@ impl App {
             picking: None,
             watch_seen: BTreeMap::new(),
             hover: None,
+            cut: crate::cutoff::Cut::default(),
             toasts: Vec::new(),
             toast_n: 0,
             typing_now: false,
@@ -1469,7 +1472,7 @@ impl App {
         self.check_beside();
         self.check_tiles();
         self.read_panel();
-        self.old_toasts() || drew
+        self.cut_gone() | self.old_toasts() || drew
     }
 
     /// Words are the note's that listens, or what you dictate.

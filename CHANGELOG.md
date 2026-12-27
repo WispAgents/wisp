@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **After wisp restarts, a card names the tasks it cut off.** *Carry on with all* sets every one going again; *Not now* puts the card
+  away, and they stay on Home. It asks once for each restart, and never about tasks you stopped yourself. In the app on computers and
+  phones, and in the browser.
 - **Three more themes.** *Glass* is see-through on a Mac: your desktop shows blurred through the window, more in the sidebar than in
   the page. On other computers, phones, in the browser and the terminal it's the same greys, solid. *Horizon* is one quiet gradient
   across the window, night blue to plum in dark and pale blue to peach in light. *Fern* is greens. Pick them in Settings → Look
