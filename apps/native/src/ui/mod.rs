@@ -9,6 +9,7 @@ pub mod ask;
 mod auto;
 mod autopick;
 pub mod autos;
+mod bits;
 pub mod blocks;
 pub mod boxes;
 pub mod call;
@@ -390,7 +391,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         base = base.children(remarks::writer(app, &look));
     }
     // code of plugins that runs with nothing to see
-    base = base.children(app.ran.iter().map(|p| el().key(format!("ran-{}", p.id)).absolute(0.0, 0.0).child(piece::hidden(p))));
+    base = base.children(
+        app.ran
+            .iter()
+            .filter(|p| p.place == crate::acts::RUN)
+            .map(|p| el().key(format!("ran-{}", p.id)).absolute(0.0, 0.0).child(piece::hidden(p))),
+    );
     if let Some(p) = app.pop.filter(|_| app.field_for().is_none()) {
         let top = |key: &str| cx.window_layout(key).map(|r| r[1]);
         let lift = top("pick-agent").zip(top("box")).map(|(a, b)| a - b);

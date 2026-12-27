@@ -81,6 +81,13 @@ fn places(app: &App, id: &str, l: &Look) -> Vec<Place> {
     } else if app.panel.tab == Some(Tab::Preview) {
         v.push(one("preview", "Preview", Tab::Preview));
     }
+    // a tab you put there yourself comes before the ones that are always there
+    if crate::web::APPS {
+        v.extend(
+            app.pieces_in(crate::bits::BESIDE)
+                .map(|u| Place { app: s(u, "id").to_owned(), ..one(&format!("piece-{}", s(u, "id")), s(u, "title"), Tab::Piece) }),
+        );
+    }
     v.push(one("notes", "Notes", Tab::Notes));
     v.push(one("uses", "Resources", Tab::Uses));
     if app.watched().is_some() && !l.phone {
@@ -182,7 +189,9 @@ fn add_menu(app: &App, tx: &mut rune::Tx) {
 /// The tabs there's room for, and a list of the others.
 fn tabs(app: &App, id: &str, tab: Tab, room: f32, l: &Look) -> Vec<El> {
     let all = places(app, id, l);
-    let on = all.iter().position(|p| p.tab == tab && p.nth == app.panel.nth && (tab != Tab::App || p.app == app.panel.app));
+    let on = all
+        .iter()
+        .position(|p| p.tab == tab && p.nth == app.panel.nth && (!matches!(tab, Tab::App | Tab::Piece) || p.app == app.panel.app));
     // about eight a letter, and the gap
     #[allow(clippy::cast_precision_loss)] // a handful of letters
     let wide: Vec<f32> = all
@@ -279,6 +288,7 @@ pub fn view(app: &App, id: &str, room: f32, l: &Look) -> El {
         Tab::Notes => super::notes::view(app, id, l),
         Tab::Uses => super::uses::view(app, id, l),
         Tab::Watch => super::watch::view(app, l),
+        Tab::Piece => super::bits::tab(app, l),
         Tab::App => app.pane.as_ref().map_or_else(el, |p| super::stuff::run(p, l).mx(1.0)),
     };
     let page = row().key("panel").w(w).h_full().shrink_by(0.0);

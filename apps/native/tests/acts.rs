@@ -153,6 +153,59 @@ fn its_keys_are_in_settings_and_on_the_sheet_of_keys() {
     assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("From your plugins")));
 }
 
+#[test]
+fn it_puts_words_only_where_its_manifest_says() {
+    if !APPS {
+        return;
+    }
+    let mut u = plugin("a", &json!([{ "id": "x", "title": "X" }]), &json!([]));
+    u["shows"] = json!(["mark", "foot"]);
+    let mut rt = open(vec![u], Page::New);
+    rt.update(|s, _| {
+        assert_eq!(s.ran.len(), 1, "one that shows something runs by itself");
+        let mut put = |what: &str, v: Value| s.act_asked("user.a.run", &json!({ "id": 1, "do": what, "value": v }));
+        put("mark", json!({ "task": "t", "bits": [{ "text": "a mark that is far too long" }] }));
+        put("mark", json!({ "task": "gone", "bits": [{ "text": "x" }] }));
+        put("under", json!({ "task": "t", "bits": [{ "text": "x" }] }));
+        put("foot", json!({ "bits": [{ "text": "up\u{202e}\nnow", "action": "x" }, { "text": "b", "action": "nope" }, { "text": " " }] }));
+        assert_eq!(s.bits.marks("t")[0].text, "a mark that is f");
+        assert_eq!(s.bits.marks("gone").len(), 0);
+        assert!(s.bits.unders("t").is_empty(), "its manifest doesn't say it shows a line there");
+        let foot: Vec<_> = s.bits.foot().iter().map(|b| (b.text.clone(), b.act.clone())).collect();
+        assert_eq!(foot, [("up now".to_owned(), Some("user.a.run#x".to_owned())), ("b".to_owned(), None)]);
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.element_details("foot-bits-do-0").is_some());
+    rt.update(|s, _| {
+        s.change.drawn.clear();
+        s.run_acts();
+        assert!(s.bits.marks("t").is_empty() && s.bits.foot().is_empty(), "off, its words go");
+    });
+}
+
+#[test]
+fn its_tab_runs_while_its_in_sight_and_goes_when_its_off() {
+    if !APPS {
+        return;
+    }
+    let tab = json!({ "plugin": "user.a", "id": "user.a.tab", "place": "shell.beside", "title": "Facts", "module": "1" });
+    let mut rt = open(vec![tab], Page::Task("t".to_owned()));
+    assert!(rt.state.ran.is_empty(), "nothing runs before it's in sight");
+    rt.update(|s, _| {
+        s.panel.app = "user.a.tab".to_owned();
+        s.show(Some(wisp_native::panel::Tab::Piece));
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.element_details("tab-piece-user.a.tab").is_some());
+    assert_eq!(rt.state.ran.len(), 1);
+    rt.update(|s, _| {
+        s.change.drawn.clear();
+        s.run_acts();
+    });
+    assert!(rt.state.ran.is_empty());
+    assert_eq!(rt.state.panel.tab, Some(wisp_native::panel::Tab::Review), "off, the panel shows Review");
+}
+
 /// A letter is also how a message begins: the action waits for a slow writer's second one, since it can't be taken back.
 #[test]
 fn a_word_typed_slowly_begins_a_message_and_starts_nothing() {

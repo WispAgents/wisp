@@ -12,6 +12,16 @@ pub const RUN: &str = "shell.run";
 pub const HEARS: [&str; 4] = ["task.started", "task.asks", "task.done", "task.failed"];
 /// The permission hearing of tasks takes.
 pub const HEARS_NEED: &str = "runtime:list";
+/// Where it may put a few words of its own: on a task's row, under a task's last answer, under the prompt box (ADR-0285).
+pub const SHOWS: [&str; 3] = ["mark", "under", "foot"];
+/// The steps of an agent it may draw, by what they do.
+pub const STEPS: [&str; 6] = ["read", "edit", "run", "search", "web", "tool"];
+/// The permission drawing what an agent wrote or did takes: its code is given the words.
+pub const DRAWS_NEED: &str = "runtime:turns";
+/// The most kinds of code one plugin draws.
+pub const DRAWS: usize = 20;
+/// The keys only such an entry has.
+const OWN: [&str; 5] = ["actions", "hears", "shows", "draws", "steps"];
 /// The most actions one plugin has.
 pub const ACTIONS: usize = 20;
 
@@ -22,6 +32,11 @@ pub fn key_ok(key: &str) -> bool {
     c.next().is_some_and(|c| c.is_ascii_graphic() && !c.is_ascii_digit()) && c.next().is_none()
 }
 
+/// A language as a code block names it. `wisp` is the app's own.
+fn lang_ok(l: &str) -> bool {
+    l != "wisp" && (1..=30).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-+#.".contains(&b))
+}
+
 fn id_ok(id: &str) -> bool {
     (1..=40).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
@@ -29,7 +44,7 @@ fn id_ok(id: &str) -> bool {
 pub(crate) fn check(x: &Map<String, Value>, at: &str, p: &mut Problems) {
     let place = x.get("attachTo").and_then(|a| a.get("id").or(Some(a)).and_then(Value::as_str)).unwrap_or_default();
     if place.split(':').next() != Some(RUN) {
-        for k in ["actions", "hears"].into_iter().filter(|k| x.contains_key(*k)) {
+        for k in OWN.into_iter().filter(|k| x.contains_key(*k)) {
             p.add(format!("{at}.{k}"), format!("only code that runs by itself ({RUN}) has them"));
         }
         return;
@@ -38,13 +53,22 @@ pub(crate) fn check(x: &Map<String, Value>, at: &str, p: &mut Problems) {
         p.add(format!("{at}.html"), format!("{RUN} shows nothing: give it a component"));
     }
     let some = |k: &str| x.get(k).is_some_and(|v| v.as_array().is_none_or(|a| !a.is_empty()));
-    if !some("actions") && !some("hears") {
-        p.add(at, "never runs: give it actions, or something it hears");
+    if !OWN.into_iter().any(some) {
+        p.add(at, "never runs: give it actions, something it hears, or something it shows or draws");
     }
-    match x.get("hears").map(Value::as_array) {
+    for (k, all) in [("hears", &HEARS[..]), ("shows", &SHOWS[..]), ("steps", &STEPS[..])] {
+        match x.get(k).map(Value::as_array) {
+            None => {}
+            Some(Some(l)) if l.iter().all(|h| h.as_str().is_some_and(|h| all.contains(&h))) => {}
+            Some(_) => p.add(format!("{at}.{k}"), format!("must be a list of {}", all.join(", "))),
+        }
+    }
+    match x.get("draws").map(Value::as_array) {
         None => {}
-        Some(Some(l)) if l.iter().all(|h| h.as_str().is_some_and(|h| HEARS.contains(&h))) => {}
-        Some(_) => p.add(format!("{at}.hears"), format!("must be a list of {}", HEARS.join(", "))),
+        Some(Some(l)) if l.len() <= DRAWS && l.iter().all(|h| h.as_str().is_some_and(lang_ok)) => {}
+        Some(_) => {
+            p.add(format!("{at}.draws"), format!("must be a list of up to {DRAWS} languages of a code block (\"explain\", \"csv\")"));
+        }
     }
     match x.get("actions").map(Value::as_array) {
         None => {}
@@ -135,6 +159,12 @@ mod tests {
         assert_eq!(wrong(&json!({})), ["contributes.ui[0]"]);
         assert_eq!(wrong(&json!({ "actions": [], "hears": [] })), ["contributes.ui[0]"]);
         assert_eq!(wrong(&json!({ "hears": ["key.pressed"] })), ["contributes.ui[0].hears"]);
+        assert_eq!(wrong(&json!({ "shows": ["mark", "under", "foot"], "draws": ["explain", "c++"], "steps": ["run"] })), NONE);
+        assert_eq!(wrong(&json!({ "shows": ["header"] })), ["contributes.ui[0].shows"]);
+        assert_eq!(wrong(&json!({ "steps": ["Bash"] })), ["contributes.ui[0].steps"]);
+        for bad in [json!(["wisp"]), json!(["A B"]), json!("csv")] {
+            assert_eq!(wrong(&json!({ "draws": bad })), ["contributes.ui[0].draws"], "{bad}");
+        }
         assert_eq!(
             wrong(&json!({ "attachTo": { "id": "shell.home", "input": "pane" }, "hears": ["task.done"] })),
             ["contributes.ui[0].hears"]

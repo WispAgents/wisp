@@ -12,6 +12,7 @@ pub mod autos;
 pub mod ax;
 pub mod bar;
 pub mod beside;
+pub mod bits;
 pub mod box_piece;
 pub mod box_shape;
 pub mod boxes;

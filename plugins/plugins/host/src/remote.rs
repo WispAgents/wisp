@@ -15,7 +15,8 @@ use wisp_kernel::{Ctx, Result};
 /// The largest module the app runs.
 pub const MAX_MODULE: u64 = 256 * 1024;
 /// Where an untrusted UI may show (ADR-0048 §5): `attachTo.id` of its `contributes.ui` entry.
-pub const PLACES: [&str; 7] = ["shell.settings", "shell.side", "shell.block", "shell.toolbar", "shell.home", "shell.box", "shell.run"];
+pub const PLACES: [&str; 8] =
+    ["shell.settings", "shell.side", "shell.block", "shell.toolbar", "shell.beside", "shell.home", "shell.box", "shell.run"];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoteUi {
@@ -50,6 +51,14 @@ pub struct RemoteUi {
     /// what of your tasks it's told, when it may read them
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hears: Vec<String>,
+    /// where it puts a few words of its own (ADR-0285): `mark`, `under`, `foot`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shows: Vec<String>,
+    /// the code blocks and the kinds of step it draws, when it may read what agents wrote
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub draws: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<String>,
 }
 
 /// A module's path inside its plugin's folder (`./ui.js#default` → `ui.js`); and the `contributes.ui` entries an
@@ -147,7 +156,26 @@ pub(crate) fn ui(m: &wisp_kernel::Manifest, modules: &[(String, String)]) -> Vec
         let (icon, silent) = (e.icon, e.silent);
         let (plugin, id, place, bottom) = (m.id.clone(), e.id, e.place, e.bottom);
         let hears = if wisp_plugins_core::run_piece::may_hear(m) { e.hears } else { Vec::new() };
-        out.push(RemoteUi { plugin, id, place, title, module, html, bottom, height, icon, silent, reads, actions: e.actions, hears });
+        let (draws, steps) = if wisp_plugins_core::run_piece::may_draw(m) { (e.draws, e.steps) } else { (Vec::new(), Vec::new()) };
+        let (actions, shows) = (e.actions, e.shows);
+        out.push(RemoteUi {
+            plugin,
+            id,
+            place,
+            title,
+            module,
+            html,
+            bottom,
+            height,
+            icon,
+            silent,
+            reads,
+            actions,
+            hears,
+            shows,
+            draws,
+            steps,
+        });
     }
     out
 }

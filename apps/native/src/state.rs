@@ -269,6 +269,8 @@ pub struct App {
     pub pieces: Vec<crate::piece::Piece>,
     /// what they run with nothing to see ([`crate::acts`])
     pub ran: Vec<crate::piece::Piece>,
+    /// what plugins put in the app by themselves
+    pub bits: crate::bits::Bits,
     /// the window is dark right now, whoever decided it
     pub dark_now: std::cell::Cell<bool>,
     /// this window is the one in use, as far as a plugin's page need know
@@ -826,6 +828,7 @@ impl App {
             pane: None,
             pieces: Vec::new(),
             ran: Vec::new(),
+            bits: crate::bits::Bits::default(),
             dark_now: std::cell::Cell::new(true),
             looked_at: std::cell::Cell::new(true),
             pics: crate::pics::Pics::default(),

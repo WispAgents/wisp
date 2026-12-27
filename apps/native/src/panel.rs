@@ -28,6 +28,8 @@ pub enum Tab {
     Watch,
     /// an app of My Stuff pinned beside every task
     App,
+    /// a plugin's, which `app` names
+    Piece,
 }
 
 /// Rows the first read brings: past them a file comes without its rows, read when it's opened.
@@ -511,6 +513,7 @@ impl App {
     /// Asks again when what it shows has moved since; called after every batch of news.
     pub fn read_panel(&mut self) {
         self.shell_here();
+        self.beside_piece();
         let Some(tab) = self.panel.tab else { return };
         let id = self.draft_key().to_owned();
         let Some(t) = self.task(&id) else { return };
@@ -524,7 +527,7 @@ impl App {
                     self.read_preview(&id);
                 }
             }
-            Tab::Shell | Tab::Side | Tab::Notes | Tab::Uses | Tab::Watch | Tab::App => {}
+            Tab::Shell | Tab::Side | Tab::Notes | Tab::Uses | Tab::Watch | Tab::App | Tab::Piece => {}
             Tab::Review => {
                 let ship = t.get("toShip").cloned().unwrap_or(Value::Null);
                 let files = json!(["c", get("changed"), get("state"), get("turnCount"), ship, self.panel.pr]);

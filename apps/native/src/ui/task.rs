@@ -607,7 +607,7 @@ pub(super) fn turn_view(app: &App, id: &str, turn: &Turn, last: bool, l: &Look) 
     }
     c = c.children(halt);
     if matches!(turn.status.as_str(), "done" | "error" | "stopped") {
-        c = c.hover_group().child(ends::foot(app, id, turn, l));
+        c = c.children(super::bits::under(app, id, last, l)).hover_group().child(ends::foot(app, id, turn, l));
     }
     c.children(super::answers::under(app, id, &turn.id, l)).children(super::call::after(app, id, turn, l))
 }
@@ -809,7 +809,11 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
             let said = if of_call(app, turn) { crate::state::unmarked(&said) } else { said };
             // why it failed is wisp's own words, an agent's answer is left as it wrote it
             let said = if turn.status == "error" { app.as_there(app.draft_key(), said) } else { said };
-            return passage(&format!("p-{}-{}", turn.id, r.id), &said, false, l);
+            let key = |i: usize| if i == 0 { format!("p-{}-{}", turn.id, r.id) } else { format!("p-{}-{}-{i}", turn.id, r.id) };
+            if !matches!(turn.status.as_str(), "done" | "error" | "stopped") {
+                return passage(&key(0), &said, false, l);
+            }
+            return super::bits::prose(app, &app.owner_of(turn), &said, l, |i, t| passage(&key(i), t, false, l));
         }
         // a question the next one took the place of was answered by nobody
         Mark::Reply if w.text.starts_with("Replaced by a newer question") => return el().key(format!("r-{}", r.id)),
@@ -886,7 +890,7 @@ fn row_view(app: &App, turn: &Turn, reducer: &Reducer, r: &Row, depth: u8, l: &L
                 inner = inner.child(row_view(app, turn, reducer, &x, depth + 1, l));
             }
         }
-        inner = inner.children(call.map(|i| ran(app, turn, i, l)));
+        inner = inner.children(call.map(|i| super::bits::step(app, &app.owner_of(turn), i, l).unwrap_or_else(|| ran(app, turn, i, l))));
         for x in &r.children {
             inner = inner.child(row_view(app, turn, reducer, x, depth + 1, l));
         }

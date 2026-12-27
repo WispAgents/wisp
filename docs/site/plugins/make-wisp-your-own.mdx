@@ -171,7 +171,28 @@ wisp.on('action.write', async () => {
 
 Actions work in the desktop app, the browser and on iPhone. Android can't run a plugin's code, so it doesn't list them.
 
-## 6. Write one yourself
+## 6. Put something of yours beside a task
+
+The same code can show things, too. Say which in its entry:
+
+| In the entry | In the code | Where it shows |
+| --- | --- | --- |
+| `"shows": ["mark"]` | `wisp.mark(taskId, { text: '$1.20' })` | on that task's row in the list |
+| `"shows": ["under"]` | `wisp.under(taskId, [{ text: 'Coverage 84%', tone: 'good' }])` | under that task's last answer |
+| `"shows": ["foot"]` | `wisp.foot([{ text: 'staging: up' }])` | under the prompt box |
+| `"draws": ["explain"]` | `wisp.draw('explain', ({ text }) => tree)` | in place of every code block in that language |
+| `"steps": ["run"]` | `wisp.draw('step.run', ({ text, out }) => tree)` | in place of what a step ran and printed, when you open it |
+
+`tone` is `good`, `warn`, `bad`, `accent` or `muted`. A word with an `action` starts that action when you press it. Drawing needs
+the `runtime:turns` permission, since the code is given what an agent wrote. Return `null` to leave a block as it was.
+
+For a whole tab next to Review and Preview, attach an entry to `shell.beside`. Its code is told which task it's on:
+
+```js
+wisp.on('task', (t) => wisp.render({ c: 'Text', k: [`On ${t.branch}`] }));
+```
+
+## 7. Write one yourself
 
 A plugin is a folder with a `wisp-plugin.json`:
 

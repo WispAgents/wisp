@@ -118,6 +118,7 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
         match Some(crate::check::place_of(&u).as_str()) {
             Some("shell.side") => add("page", format!("A page in the sidebar: {title}")),
             Some("shell.toolbar") => add("button", format!("A button on every task: {title}")),
+            Some("shell.beside") => add("page", format!("A tab beside every task: {title}")),
             Some("shell.block") => add("block", format!("Draws in agents' answers: {title}")),
             Some("shell.settings") => add("pane", format!("A page in Settings, Plugins: {title}")),
             Some("shell.home") => add("page", format!("A section on New task: {title}")),

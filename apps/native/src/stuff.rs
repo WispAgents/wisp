@@ -505,7 +505,7 @@ impl App {
 
     /// Shows this beside the task; a shell takes the keys at once.
     pub fn show_place(&mut self, p: &crate::ui::panel::Place, tx: &mut Tx) {
-        if p.tab == crate::panel::Tab::App {
+        if matches!(p.tab, crate::panel::Tab::App | crate::panel::Tab::Piece) {
             self.panel.app.clone_from(&p.app);
         }
         if p.tab == crate::panel::Tab::Side {

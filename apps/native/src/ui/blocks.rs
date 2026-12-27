@@ -29,10 +29,11 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
         if t.is_empty() { c } else { c.child(words("title", t, theme::row_b(), l.t.ink)) }
     };
     match s(b, "type") {
-        "markdown" => c.child(
-            Markdown::new(s(b, "text").to_owned())
-                .highlights(crate::seek::marks(s(b, "text")))
-                .key(format!("block-md-{i}"))
+        "markdown" => c.child(super::bits::prose(app, id, s(b, "text"), l, |n, words| {
+            let key = if n == 0 { format!("block-md-{i}") } else { format!("block-md-{i}-{n}") };
+            Markdown::new(words.to_owned())
+                .highlights(crate::seek::marks(words))
+                .key(key)
                 .selectable(true)
                 .scroll_wide(true)
                 .wrap_anywhere(true)
@@ -41,8 +42,8 @@ pub fn view(app: &App, id: &str, b: &Value, i: usize, last: bool, l: &Look) -> E
                 .build(&crate::kit(&l.t))
                 // the turn it's in is one: a drag goes on past this block
                 .selection_group(false)
-                .w_full(),
-        ),
+                .w_full()
+        })),
         "hero" => {
             let sum = s(b, "summary");
             let c = c.child(words("title", s(b, "title"), theme::head(), l.t.ink).selectable(true));
@@ -247,7 +248,10 @@ fn more(app: &App, id: &str, b: &Value, c: El, l: &Look) -> El {
     match s(b, "type") {
         "stats" => c.child(row().key("stats").w_full().gap(24.0).flex_wrap().children(items(b).enumerate().map(|(n, x)| stat(n, x, l)))),
         "chart" => chart(b, c, l),
-        "code" | "terminal" => c.child(code(b, l)),
+        "code" | "terminal" => {
+            let own = (s(b, "type") == "code").then(|| super::bits::code(app, id, s(b, "language"), s(b, "code"), l)).flatten();
+            c.child(own.unwrap_or_else(|| code(b, l)))
+        }
         "diff" => diff(app, id, b, c, l),
         "commits" => c.children(items(b).enumerate().map(|(n, x)| commit(n, x, l))),
         "walk" => c.child(super::shown::walk(app, id, b, l.most.is_some(), l)),
