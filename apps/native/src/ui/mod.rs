@@ -82,6 +82,7 @@ pub mod task;
 pub mod team;
 pub mod tips;
 mod trace;
+mod tree;
 pub mod trees;
 pub mod used;
 pub mod uses;
@@ -441,7 +442,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let whole = root
         .children(films::large(app, &look))
         .children(app.zoom.as_ref().map(|k| pics::whole(app, k, &look)))
-        .children(lens::offers(app, || cx.caret("editor"), &look))
+        .children(lens::offers(app, || cx.caret(app.editor_now()), &look))
         .children(said(app, &look))
         .children(system_menu(app, &look));
     crate::turn::end(cx);
@@ -503,6 +504,13 @@ fn card(app: &App, look: &Look) -> Option<El> {
         Card::Vault => vault::pick(app, look),
         Card::Files => file::finder(app, look),
     })
+}
+
+/// What's dragged is one for the whole process: one test at a time.
+#[cfg(test)]
+pub(crate) fn one_drag() -> std::sync::MutexGuard<'static, ()> {
+    static HAND: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    HAND.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// A right click on it offers what the task can do.

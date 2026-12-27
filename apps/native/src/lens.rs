@@ -219,7 +219,7 @@ impl App {
             f.text.set_selection(from, at);
             f.text.insert(&o.insert);
         }
-        self.focus = Some("editor");
+        self.focus = Some(self.editor_now());
         self.lens.due = Some(Instant::now() + REST);
         self.link.wake_ms(REST.as_millis().try_into().unwrap_or(400) + 5);
     }
@@ -374,8 +374,8 @@ impl App {
         if what.is_empty() || files.is_empty() || what == with {
             return;
         }
-        if self.panel.file.as_ref().is_some_and(crate::files::Opened::changed) {
-            return self.say("Save the file that's open first".to_owned());
+        if self.panel.file.iter().chain(&self.panel.by).any(crate::files::Opened::changed) {
+            return self.say("Save the files that are open first".to_owned());
         }
         self.card = None;
         let task = self.draft_key().to_owned();

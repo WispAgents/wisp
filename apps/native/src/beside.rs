@@ -131,7 +131,7 @@ impl App {
                 // you went to another task meanwhile: it's in this one's list
                 Ok(v) => {
                     let id = v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")).to_owned();
-                    if here && me.panel.tab == Some(Tab::Side) && me.panel.fresh {
+                    if here && me.in_sight(Tab::Side) && me.panel.fresh {
                         me.open_beside(&id);
                     }
                 }
@@ -226,7 +226,7 @@ impl App {
         if !over {
             return;
         }
-        let shown = self.panel.tab == Some(Tab::Side) && !self.panel.fresh;
+        let shown = self.in_sight(Tab::Side) && !self.panel.fresh;
         self.leave_beside();
         let next = self.page_task().and_then(|id| self.sides_of(id).first().map(|x| x.0.clone()));
         if let Some(k) = next.filter(|_| shown) {
