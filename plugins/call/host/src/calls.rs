@@ -883,6 +883,15 @@ impl Line {
         }
     }
 
+    /// A helper's job never started: said, as its news.
+    fn not_handed(&mut self, id: &str, why: &str) {
+        self.helper_state(id, HelperState::Failed);
+        if let Some(h) = self.helpers.iter().find(|h| h.id == id) {
+            let news = prompt::helper(&h.name, &format!("The job couldn't start: {why}"));
+            self.on(Event::News(news));
+        }
+    }
+
     fn take(&mut self, i: In) {
         match i {
             In::Prose { turn, more, end } => self.wrote(&turn, &more, end),
@@ -958,13 +967,7 @@ impl Line {
             In::Pick(option) => self.pressed(&option),
             In::Give(files) => self.given(files),
             In::Untold(ids) => self.untold(&ids),
-            In::NotHanded { id, why } => {
-                self.helper_state(&id, HelperState::Failed);
-                if let Some(h) = self.helpers.iter().find(|h| h.id == id) {
-                    let news = prompt::helper(&h.name, &format!("The job couldn't start: {why}"));
-                    self.on(Event::News(news));
-                }
-            }
+            In::NotHanded { id, why } => self.not_handed(&id, &why),
             In::Began { was, id } => self.began(&was, &id),
             In::Apart { id, why } => self.apart(&id, &why),
             In::Played(n) => self.played(n),
