@@ -22,7 +22,7 @@ From clone to a running, debuggable wisp (logs, debugger, one test per area, tro
 ```sh
 npm install                      # once: links the TypeScript workspaces (the Chrome extension, the docs site, tools)
 npm run doctor                   # is this checkout ready? toolchain, deps, monoflow, builds, ports: one ok/warn/FAIL line each with its fix; exit 1 on FAIL; --json for agents
-cargo build                      # the Rust workspace (one shared target dir per machine)
+cargo build                      # the Rust workspace (target dir: see Git and CI)
 npm run check                    # structure rules for both sides (layers, cycles, CSS, state, manifests, OpenAPI, sizes; rust-layers, -sans-io, -unsafe, -sizes, -manifests)
 npm run typecheck                # tsc strict for every TS package, tests, dev and gallery included (tools/typecheck.ts: 4 programs in parallel)
 cargo fmt --all                  # format the Rust workspace (rustfmt.toml); CI runs `cargo fmt --all --check`
@@ -137,7 +137,9 @@ wisp aims to be the fastest dev tool there is. Speed is checked like correctness
 
 ## Git and CI
 
-- Rust builds: share one target dir (`CARGO_TARGET_DIR`) per machine; never run two full
+- Rust builds: with [mbx](https://github.com/jdx/mr-boxington) set up (`command -v cargo` is in `mbx/bin`), never set
+  `CARGO_TARGET_DIR` or `--target-dir`: mbx shares the cache and the CPU limit between worktrees and cleans up after
+  them. Without it, share one target dir (`CARGO_TARGET_DIR`) per machine. Either way, never run two full
   `cargo build --workspace` at once on a shared machine.
 - `main` is protected. Work on a branch, open a PR. Commit by file name, never `git add -A`.
 - PR CI (`.github/workflows/suite.yml`) on Linux, Node 22 and 24, as parallel jobs that each run a check once
