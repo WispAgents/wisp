@@ -362,6 +362,14 @@ impl Link {
     }
 }
 
+impl Link {
+    /// Both go to one wisp.
+    #[must_use]
+    pub fn same(&self, other: &Self) -> bool {
+        self.at == other.at
+    }
+}
+
 /// How a word reaches the connection: an app keeps it on a thread of its own, a browser runs it between two frames.
 #[cfg(not(target_arch = "wasm32"))]
 type Tx = std::sync::mpsc::Sender<In>;

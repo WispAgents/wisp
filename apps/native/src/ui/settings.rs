@@ -156,6 +156,7 @@ fn mark(p: Part) -> &'static rune::Icon {
         Part::General => &icons::GEAR,
         Part::Look => &icons::PAINT,
         Part::Answers => &icons::ANSWER,
+        Part::Calls => &icons::CALL,
         Part::Notifications => &icons::BELL,
         Part::Privacy => &icons::LOCK,
         Part::Agents => &icons::SPARK,
@@ -388,6 +389,9 @@ fn one(app: &App, x: &Value, l: &Look) -> El {
         );
     }
     let control = match ty {
+        _ if key == wisp_call_api::VOICE => {
+            super::voices::choose(app, &key, crate::voices::all(), app.usual_voice().id, l, |s: &mut App, v: &str| s.pick_voice(v))
+        }
         "bool" => {
             let on = now.as_bool() == Some(true);
             switch(&format!("set-{key}"), &name, on, l).on_press(move |s: &mut App| s.set(&k, &json!(!on)))

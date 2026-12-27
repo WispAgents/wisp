@@ -12,7 +12,8 @@
 //!
 //! `call.give` puts files on it (ADR-0269): they go up first, as a message's do (`POST /api/uploads`).
 //!
-//! `call.mute` and `call.end` do what they say. The helpers' work goes on after the call.
+//! `call.mute` and `call.end` do what they say; `call.voice` has the call speak with another voice from its next sentence,
+//! and `call.sample` gives any voice's sound with no call on. The helpers' work goes on after the call.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -23,6 +24,8 @@ pub const PLUGIN_ID: &str = "wisp.call";
 pub const ENABLED: &str = "call.on";
 /// The model of the agent on the call; empty: the harness's fast one.
 pub const MODEL: &str = "call.model";
+/// The voice of an agent on a call, one of [`VOICES`]; a crew member may have their own.
+pub const VOICE: &str = "call.voice";
 /// A voice an agent may speak with (Kyutai's, ADR-0246).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Voice {
@@ -40,7 +43,7 @@ const fn voice(id: &'static str, name: &'static str, sounds: &'static str) -> Vo
 /// are CC0; Charles, Paul, Eve, Anna, Fantine and Azelma are from VCTK (CC BY 4.0). Kyutai's others that may not be used
 /// commercially (Cosette, Jean) stay out.
 pub const VOICES: [Voice; 12] = [
-    voice("marius", "Marius", "the usual one"),
+    voice("marius", "Marius", "deep"),
     voice("javert", "Javert", "very deep"),
     voice("charles", "Charles", "very deep"),
     voice("bill_boerst", "Bill", "deep"),
@@ -53,6 +56,12 @@ pub const VOICES: [Voice; 12] = [
     voice("caro_davy", "Caro", "higher"),
     voice("azelma", "Azelma", "highest"),
 ];
+
+/// The voice of this id; one there isn't is the usual one.
+#[must_use]
+pub fn voice_of(id: &str) -> &'static Voice {
+    VOICES.iter().find(|v| v.id == id).unwrap_or(&VOICES[0])
+}
 
 /// Its routes' permission.
 pub const TALK: &str = "call:talk";
@@ -84,6 +93,9 @@ pub struct Started {
     pub id: String,
     /// what its stream, its sound, `call.mute` and `call.end` are asked with
     pub line: String,
+    /// the voice it speaks with, one of [`VOICES`]
+    #[serde(default)]
+    pub voice: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -105,6 +117,30 @@ pub struct PickArgs {
     pub line: String,
     /// the option's label, as it is on the screen
     pub option: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "call/")]
+pub struct VoiceArgs {
+    pub line: String,
+    /// one of [`VOICES`], by its id
+    pub voice: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "call/")]
+pub struct SampleArgs {
+    /// one of [`VOICES`], by its id
+    pub voice: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "call/")]
+pub struct Sample {
+    /// base64, mono signed 16-bit little endian
+    pub pcm: String,
+    /// samples a second
+    pub rate: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -263,6 +299,14 @@ command!(
 command!(
     /// Picks one of the choices the call's agent put on the screen, as if it was said.
     Pick = "call.pick": PickArgs => Ack
+);
+command!(
+    /// The call's agent speaks with this voice from its next sentence. What the next call has is the setting's.
+    Speak = "call.voice": VoiceArgs => Ack
+);
+command!(
+    /// How a voice sounds: it introduces itself.
+    Hear = "call.sample": SampleArgs => Sample
 );
 command!(
     /// Puts files on the call: its agent has them with the user's next words.

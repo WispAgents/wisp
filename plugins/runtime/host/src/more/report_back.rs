@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use wisp_runtime_api::commands::WaitForArgs;
 use wisp_runtime_api::model::{QueueItem, Session, SessionState, Turn, TurnStatus};
 use wisp_runtime_core::blocks::render::Context;
 use wisp_runtime_core::owed::{self, DELEGATIONS, Next, OWED, Open, WAITS_ON};
@@ -16,7 +17,7 @@ use wisp_runtime_core::queue::{self, Queue, ReportBack, Run};
 
 use super::machine::{BROUGHT_NOTE, There, far_text};
 use super::{SLOT, slot, str_at, with_slot};
-use crate::error::Result;
+use crate::error::{Result, RuntimeError};
 use crate::runtime::Runtime;
 
 /// How many of the lead's last turns are looked through for the one that owes (held or refused follow-ups between).
@@ -91,6 +92,16 @@ impl Runtime {
             };
             return Some(OwedRec { rec: rec.clone(), open, far });
         }
+        if rec.get(owed::ERROR).is_some_and(Value::is_string) {
+            return Some(OwedRec { rec: rec.clone(), open: Open { name, running: false, stopped: false }, far: None });
+        }
+        // given out on a call: whatever turn it's on, with one more to come, a question open or a start you have to allow
+        if owed::is_waited(rec) {
+            let (state, turn) = delegate_turn(self, rec).await.map_or((None, None), |(s, t)| (Some(s.state), t.map(|t| t.status)));
+            let running = matches!(state, Some(SessionState::Running | SessionState::Waiting))
+                || matches!(turn, Some(TurnStatus::Running | TurnStatus::Held));
+            return Some(OwedRec { rec: rec.clone(), open: Open { name, running, stopped: turn == Some(TurnStatus::Stopped) }, far: None });
+        }
         // gone (deleted) counts as ended: its report says so
         let status = delegate_turn(self, rec).await.and_then(|(_, t)| t).map(|t| t.status);
         let open = Open { name, running: status == Some(TurnStatus::Running), stopped: status == Some(TurnStatus::Stopped) };
@@ -137,6 +148,10 @@ impl Runtime {
                 let text = far_text(lead, &key, t, &str_at(&d.rec, BROUGHT_NOTE));
                 let status = t.job_status().unwrap_or(TurnStatus::Done);
                 out.push(delegation_report(&m, Some(status), &text, &[], &name_of));
+                continue;
+            }
+            if let Some(why) = d.rec.get(owed::ERROR).and_then(Value::as_str) {
+                out.push(delegation_report(&m, Some(TurnStatus::Error), &format!("It couldn't start: {why}"), &[], &name_of));
                 continue;
             }
             let (status, report, files) = match delegate_turn(self, &d.rec).await {
@@ -196,7 +211,8 @@ impl Runtime {
                 let reports = self.reports_of(s, &list).await;
                 let ids: Vec<String> = list.iter().map(|d| str_at(&d.rec, "sessionId")).collect();
                 with_slot(&mut t.ext, |x| owed::mark_read(x, &ids));
-                self.queue_report(s, &reports, Run::Idle, true);
+                self.reported(s.id.as_str(), &ids);
+                self.queue_report(s, &reports, list.iter().all(|d| owed::is_waited(&d.rec)), Run::Idle, true);
                 // the ones still at work go on with that follow-up's turn: watched from now
                 self.watch_far(s.id.as_str(), &rest);
                 None
@@ -206,10 +222,10 @@ impl Runtime {
 
     /// wisp's follow-up with these reports, in the lead's queue: merged into one waiting there, else added. Queued, not
     /// started here: the write that marks them read is the one that queues it, so a restart in between loses nothing.
-    fn queue_report(&self, s: &mut Session, reports: &[String], run: Run, ending: bool) {
+    fn queue_report(&self, s: &mut Session, reports: &[String], called: bool, run: Run, ending: bool) {
         let item = QueueItem {
             id: wisp_kernel::ids::uuid7(),
-            text: owed::report_text(reports),
+            text: owed::report_text(reports, called),
             at: self.now(),
             by: Some("wisp".into()),
             reports: true,
@@ -276,7 +292,9 @@ impl Runtime {
                 None => Vec::new(),
             };
             let opens: Vec<Open> = list.iter().map(|d| d.open.clone()).collect();
-            match (owed::next(&opens, busy, last.status == TurnStatus::Stopped), owed_turn) {
+            // a stop lets go of all it owed: what a call left after one is owed still
+            let stopped = last.status == TurnStatus::Stopped && !list.iter().any(|d| owed::is_waited(&d.rec));
+            match (owed::next(&opens, busy, stopped), owed_turn) {
                 (Next::Hold(names), _) => {
                     // a restart, or one elsewhere it now waits on: watched there until it ends
                     self.watch_far(id, &list);
@@ -294,7 +312,8 @@ impl Runtime {
                     let ids: Vec<String> = list.iter().map(|d| str_at(&d.rec, "sessionId")).collect();
                     with_slot(&mut t.ext, |x| owed::mark_read(x, &ids));
                     clear_waits(&mut s);
-                    self.queue_report(&mut s, &reports, Run::Idle, false);
+                    self.reported(id, &ids);
+                    self.queue_report(&mut s, &reports, list.iter().all(|d| owed::is_waited(&d.rec)), Run::Idle, false);
                     // a queue the user held keeps it there for them: the lead waits on you, not on wisp
                     (s.state, s.unread) = if s.queue_held { (SessionState::Review, true) } else { (SessionState::Running, false) };
                     self.persist(&mut s, vec![t]).await?;
@@ -346,16 +365,91 @@ impl Runtime {
         let mut s = self.repo.session(lead).await?;
         let Some(mut t) = self.owed_turn(lead, None).await? else { return Ok(()) };
         if with_slot(&mut t.ext, |x| owed::mark_read(x, ids)) {
+            self.reported(lead, ids);
             self.persist(&mut s, vec![t]).await?;
         }
         Ok(())
+    }
+
+    /// `runtime.waitFor`: task `a.id` waits for these jobs as if it had handed them out itself (ADR-0270). One that isn't its
+    /// child says whose report it is, until that has it.
+    pub async fn wait_for(self: &Arc<Self>, a: WaitForArgs) -> Result<()> {
+        // a subagent or a side discussion waits for nobody: the task it's under does
+        let mut top = a.id.0.clone();
+        for _ in 0..16 {
+            let Some(up) = self.repo.session(&top).await?.parent_id else { break };
+            top = up.0;
+        }
+        let id = top.as_str();
+        let mut recs = Vec::with_capacity(a.jobs.len());
+        for j in a.jobs.iter().filter(|j| j.id.0 != top) {
+            let mut rec = json!({ "name": j.name, "sessionId": j.id, "startedAt": self.now(), "owed": true, "waited": true });
+            if let Some(why) = &j.error {
+                rec[owed::ERROR] = json!(why);
+            } else {
+                // gone meanwhile: there's no word to wait for
+                let Ok(s) = self.repo.session(j.id.as_str()).await else { continue };
+                (rec["agent"], rec["model"]) = (json!(s.agent), json!(s.model));
+                if s.parent_id.as_ref().is_none_or(|p| p.0 != top) {
+                    self.edit(j.id.as_str(), |s| {
+                        with_slot(&mut s.ext, |x| x.insert(owed::REPORTS_TO.into(), json!(id)));
+                        Ok(())
+                    })
+                    .await?;
+                }
+            }
+            recs.push(rec);
+        }
+        if recs.is_empty() {
+            return Ok(());
+        }
+        {
+            let _g = self.task_lock(id).await;
+            let mut s = self.repo.session(id).await?;
+            let Some(mut last) = self.repo.turns(id, None, Some(1)).await?.pop() else {
+                return Err(RuntimeError::Invalid("nothing was asked of that task yet".into()));
+            };
+            let known: Vec<String> = records(&last).iter().filter(|d| owed::is_owed(d)).map(|d| str_at(d, "sessionId")).collect();
+            recs.retain(|r| !known.contains(&str_at(r, "sessionId")));
+            with_slot(&mut last.ext, |x| {
+                if let Value::Array(list) = x.entry(DELEGATIONS).or_insert_with(|| json!([])) {
+                    list.append(&mut recs);
+                }
+            });
+            // at work itself, or waiting on you: its own end takes them up
+            let busy = self.run_state(id) != Run::Idle
+                || self.claims.count(id) > 0
+                || matches!(last.status, TurnStatus::Running | TurnStatus::Held);
+            if !busy {
+                (s.state, s.unread) = (SessionState::Running, false);
+            }
+            self.persist(&mut s, vec![last]).await?;
+        }
+        self.check_lead(id).await
+    }
+
+    /// Lead `lead` has these jobs' reports: what they do from now on is theirs to tell. Beside its lock, never under it.
+    fn reported(self: &Arc<Self>, lead: &str, jobs: &[String]) {
+        for job in jobs.iter().filter(|j| !j.contains('|')) {
+            let (rt, job, lead) = (self.clone(), job.clone(), lead.to_owned());
+            self.host.spawn(Box::pin(async move {
+                let had = rt.repo.session(&job).await.is_ok_and(|s| waited_for(&s) == Some(lead.as_str()));
+                let let_go = |s: &mut Session| {
+                    with_slot(&mut s.ext, |x| x.remove(owed::REPORTS_TO));
+                    Ok(())
+                };
+                if had && let Err(err) = rt.edit(&job, let_go).await {
+                    tracing::warn!(task = %job, %err, "runtime: a job still says it's waited for");
+                }
+            }));
+        }
     }
 
     /// The user stopped lead `s` (`stop`, under its lock): it's owed nothing (v1: a stopped run owes nothing, and Stop
     /// stops its delegates too, a relayed one's run there included). Its last turn, marked, to write with it; and the
     /// delegates it owed still at work, to stop: its children and crew jobs here, and the ones elsewhere
     /// (`<machine>|<task>`, stopped there by `stop_far`).
-    pub(crate) async fn stop_owed(&self, s: &mut Session) -> Result<(Option<Turn>, Vec<String>)> {
+    pub(crate) async fn stop_owed(self: &Arc<Self>, s: &mut Session) -> Result<(Option<Turn>, Vec<String>)> {
         clear_waits(s);
         if s.parent_id.is_some() {
             return Ok((None, Vec::new()));
@@ -363,6 +457,9 @@ impl Runtime {
         let Some(mut t) = self.owed_turn(s.id.as_str(), None).await? else { return Ok((None, Vec::new())) };
         let kids: Vec<String> =
             self.owed_on(&t, &HashMap::new()).await.into_iter().filter(|d| d.open.running).map(|d| str_at(&d.rec, "sessionId")).collect();
+        let ids: Vec<String> =
+            records(&t).iter().filter(|d| owed::is_waited(d) && owed::is_owed(d)).map(|d| str_at(d, "sessionId")).collect();
+        self.reported(s.id.as_str(), &ids);
         let changed = with_slot(&mut t.ext, |x| {
             let Some(Value::Array(list)) = x.get_mut(DELEGATIONS) else { return false };
             let mut changed = false;
@@ -424,9 +521,17 @@ pub(super) fn note_brought(slot: &mut serde_json::Map<String, Value>, key: &str,
     put
 }
 
-/// The lead a task works for: a delegate's parent, or the lead that handed this crew job out (`ext["wisp.crew"].from`,
+/// The task that waits for this job (`runtime.waitFor`) without being its parent.
+pub(crate) fn waited_for(s: &Session) -> Option<&str> {
+    s.ext.get(SLOT)?.get(owed::REPORTS_TO)?.as_str()
+}
+
+/// The lead a task works for: whoever waits for it, a delegate's parent, or the lead that handed this crew job out (`ext["wisp.crew"].from`,
 /// v1 crew.js `#delegate`: the lead waits on it as on its own children).
 pub(crate) fn lead_of(s: &Session) -> Option<String> {
+    if let Some(lead) = waited_for(s) {
+        return Some(lead.to_owned());
+    }
     if let Some(p) = &s.parent_id {
         return Some(p.0.clone());
     }

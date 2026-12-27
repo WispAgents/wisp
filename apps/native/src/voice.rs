@@ -165,6 +165,16 @@ fn clean_of(answer: &str, said: &str) -> Option<String> {
 impl App {
     /// The microphone: listens, stops listening, or keeps the words as they were said.
     pub fn dictate(&mut self) {
+        let key = self.draft_key().to_owned();
+        let starts = self.voice.is_none();
+        self.dictate_in(&key);
+        if starts {
+            self.focus = Some("prompt");
+        }
+    }
+
+    /// The same, in the box that `key` names.
+    pub(crate) fn dictate_in(&mut self, key: &str) {
         match self.voice.as_mut() {
             Some(v) if v.phase == Phase::Listening => {
                 v.phase = Phase::Ending;
@@ -177,7 +187,7 @@ impl App {
                 let stop = Arc::new(AtomicU8::new(GOES));
                 self.voice = Some(Voice {
                     n,
-                    key: self.draft_key().to_owned(),
+                    key: key.to_owned(),
                     phase: Phase::Coming(0.0),
                     since: Instant::now(),
                     loud: VecDeque::new(),
@@ -186,7 +196,6 @@ impl App {
                     heard: String::new(),
                     stop: stop.clone(),
                 });
-                self.focus = Some("prompt");
                 listen(self.there(), n, stop);
             }
         }
@@ -202,7 +211,7 @@ impl App {
         let here = self.draft_key().to_owned();
         let Some(v) = self.voice.as_mut().filter(|v| v.n == n) else { return };
         // you went somewhere else: nobody is dictating there
-        if v.key != here && matches!(v.phase, Phase::Coming(_) | Phase::Listening) {
+        if v.key != here && v.key != crate::anywhere::KEY && matches!(v.phase, Phase::Coming(_) | Phase::Listening) {
             v.phase = Phase::Ending;
             v.stop.store(STOPS, Relaxed);
         }

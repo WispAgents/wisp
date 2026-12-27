@@ -140,3 +140,68 @@ fn what_is_shown_on_a_call_is_under_the_words_and_has_the_room() {
         }
     }
 }
+
+/// The voice of a call is in Settings with the rest of Calls, with a way to hear it, and in the bar of a call.
+#[test]
+fn the_voice_of_a_call_is_in_settings_and_on_the_call() {
+    for size in [(1280.0, 800.0), (390.0, 844.0), (320.0, 640.0)] {
+        let mut rt = open(size, Page::Settings(wisp_native::settings::Part::Calls), true);
+        rt.update(|s, _| {
+            s.settings = vec![
+                json!({ "key": "call.voice", "value": "eve", "decl": { "type": "enum", "values": ["marius", "eve"], "title": "Voice" } }),
+            ];
+            s.conf.insert("call.voice".to_owned(), json!({ "value": "eve" }));
+        });
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        for key in ["set-call.voice", "hear-call.voice"] {
+            let r = find(&rt, key).unwrap_or_else(|| panic!("no {key} at {size:?}"));
+            assert!(r[0] >= 0.0 && r[0] + r[2] <= size.0 + 0.5, "{key} {r:?} is past the edge at {size:?}");
+        }
+        rt.update(|s, _| {
+            s.go(Page::New);
+            s.pretend_call(1, "");
+        });
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        let (v, fold) = (find(&rt, "call-voice").unwrap(), find(&rt, "fold-call").unwrap());
+        assert!(v[0] >= 0.0 && v[0] + v[2] <= fold[0] + 0.5, "Voice {v:?} is over Minimize {fold:?} at {size:?}");
+        assert!(fold[0] + fold[2] <= size.0 + 0.5, "{fold:?} at {size:?}");
+    }
+}
+
+/// Who works for a call is in its task, as a subagent is in its lead's: while it goes on and after, on a desktop and a phone.
+/// A crew member's job is their own task, and one from before is the task the first job began.
+#[test]
+fn a_calls_helpers_are_in_its_task() {
+    let row = |id: &str, more: serde_json::Value| {
+        let mut v = json!({ "id": id, "agent": "claude", "state": "running", "title": id, "created_at": 1, "updated_at": 2,
+            "body": { "cwd": "/code/web" }, "summary": { "project": "web" } });
+        for (k, x) in more.as_object().unwrap() {
+            if k == "parentId" { v[k] = x.clone() } else { v["summary"][k] = x.clone() }
+        }
+        Row { e: "session".to_owned(), id: id.to_owned(), v }
+    };
+    for size in [(1280.0, 800.0), (390.0, 844.0), (320.0, 640.0)] {
+        for (call, helper) in [
+            (json!({}), json!({ "parentId": "c" })),
+            (json!({ "seconds": 9, "task": null }), json!({ "parentId": "c" })),
+            (json!({}), json!({ "calledFrom": "c" })),
+            (json!({ "seconds": 9, "task": "h" }), json!({})),
+        ] {
+            let mut rt = open(size, Page::New, true);
+            let rows = vec![row("c", json!({ "call": call })), row("h", helper.clone())];
+            rt.update(move |s, _| {
+                s.hear(vec![News::Snapshot("list".to_owned(), rows)]);
+                s.go(Page::Task("c".to_owned()));
+            });
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+            }
+            assert_eq!(rt.state.kids.get("c"), Some(&vec!["h".to_owned()]), "{call} {helper}");
+            assert!(find(&rt, "helpers-all").is_some() || find(&rt, "act-Helpers").is_some(), "{call} {helper} at {size:?}");
+        }
+    }
+}

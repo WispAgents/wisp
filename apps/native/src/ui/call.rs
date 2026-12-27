@@ -36,6 +36,33 @@ fn mute(c: &Call, size: f32, l: &Look) -> El {
     b.shrink_by(0.0).center_y().justify_center().fill(fill).child(ic(i, 18.0, ink)).on_press(App::mute_call)
 }
 
+/// What its agent speaks with, and the others: one picked is heard, and speaks from the next sentence on.
+fn voice(c: &Call, l: &Look) -> El {
+    let now = wisp_call_api::voice_of(&c.voice);
+    let says = format!("Voice: {}", crate::voices::name(now));
+    let b = row().key("call-voice").role("button").label(says.clone()).help(says).focusable(true).h(l.tall(32.0)).min_w(l.tall(32.0));
+    b.px(8.0)
+        .gap(8.0)
+        .center_y()
+        .justify_center()
+        .radius(theme::round(8.0))
+        .hover_fill(l.t.hov)
+        .child(ic(&icons::VOICE, 16.0, l.t.mut_))
+        .children((!l.phone).then(|| text(now.name).font(theme::row()).color(l.t.mut_).nowrap()))
+        .on_press(move |_: &mut App, tx: &mut rune::Tx| {
+            let list = |m: rune::PopupMenu, (id, name): (String, String)| {
+                let on = id == now.id;
+                m.item(rune::PopupItem::new(id, name).checked(on))
+            };
+            let m = crate::voices::all().into_iter().fold(rune::PopupMenu::new(), list);
+            tx.popup_menu(m, "call-voice", |s: &mut App, picked, _| {
+                if let Some(v) = picked {
+                    s.pick_call_voice(v);
+                }
+            });
+        })
+}
+
 /// A file or a picture for the call, picked: what a hand on a phone has in place of dropping it.
 fn add(size: f32, l: &Look) -> El {
     let help = if l.finger { "Add a file or a picture" } else { "Add files. You can drop or paste them too" };
@@ -476,7 +503,7 @@ pub fn view(app: &App, c: &Call, l: &Look) -> El {
         // on a phone the call's name needs the room
         .children((!l.phone).then(|| text("Minimize").font(theme::row()).color(l.t.mut_).nowrap()))
         .on_press(App::fold_call);
-    let head = super::header(Some(&title), None, lists(c, l).into_iter().chain([fold]).collect(), l);
+    let head = super::header(Some(&title), None, lists(c, l).into_iter().chain([voice(c, l), fold]).collect(), l);
     let at = list_at(c, l);
     // what stands beside the list is made for the room that's left
     let own = if at == At::Beside { Look { width: l.width - LIST, ..*l } } else { *l };

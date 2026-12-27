@@ -455,3 +455,21 @@ async fn a_call_that_is_over_is_put_to_work() {
     r.turns_ended(id.as_str(), 2).await;
     assert_eq!(r.sim.spawned().len(), 2, "not the process that only talked");
 }
+
+/// ADR-0270: hanging up stops the answer being said; the task says that, not that you stopped a run you can pick back up.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_the_hang_up_cut_isnt_a_run_you_stopped() {
+    let r = rig(false).await;
+    let call =
+        StartArgs { prompt: "slow words".into(), agent: Some("warm".into()), cwd: Some(common::tmp()), talk: true, ..StartArgs::default() };
+    let id = r.rt.create(call).await.unwrap().id;
+    until("it is speaking", || {
+        let (rt, id) = (r.rt.clone(), id.clone());
+        async move { rt.get(id.as_str()).await.unwrap().resume_id.is_some() }
+    })
+    .await;
+    r.rt.stop(id.as_str(), true).await.unwrap();
+    r.turns_ended(id.as_str(), 1).await;
+    let said = r.rt.turns(id.as_str(), None, None).await.unwrap()[0].presentation.clone().unwrap();
+    assert_eq!(said.blocks[0]["title"], "Cut short", "{:?}", said.blocks);
+}

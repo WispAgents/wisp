@@ -13,7 +13,7 @@ use common::{Rig, open, rig, until};
 use serde_json::{Value, json};
 use wisp_runtime::{Emitted, Runtime, repo::Repo};
 use wisp_runtime_api::SessionId;
-use wisp_runtime_api::commands::{DelegateArgs, DelegateTask, FollowUpArgs, ResultsArgs, StartArgs};
+use wisp_runtime_api::commands::{DelegateArgs, DelegateTask, FollowUpArgs, ResultsArgs, StartArgs, WaitForArgs, WaitedJob};
 use wisp_runtime_api::model::{SessionState, Turn, TurnStatus};
 use wisp_store::SystemClock;
 
@@ -627,4 +627,79 @@ async fn a_later_turn_on_the_task_there_doesnt_hold_the_lead_on_its_job() {
     let p = turns(&r, id.as_str()).await[1].prompt.clone();
     assert!(p.contains("### far (") && p.contains("— done") && p.contains("fixed it"), "{p}");
     assert_eq!(asked(&r, "machines.bring").len(), 1);
+}
+
+/// A job held at `gate`, under `parent` or a task of its own.
+async fn job(r: &Rig, gate: &str, parent: Option<&SessionId>) -> SessionId {
+    let a = StartArgs { prompt: format!("gate {gate} work"), cwd: Some(common::tmp()), parent_id: parent.cloned(), ..StartArgs::default() };
+    let id = r.rt.create(a).await.unwrap().id;
+    until("the job runs", || async { last(r, id.as_str()).await.is_some_and(|t| t.status == TurnStatus::Running) }).await;
+    id
+}
+
+fn untold(r: &Rig, id: &str) -> Vec<bool> {
+    let all = r.host.events.lock().unwrap();
+    all.iter().filter_map(|e| if let Emitted::Ended(e) = e { (e.session_id.as_str() == id).then_some(e.untold) } else { None }).collect()
+}
+
+/// What a call leaves behind (ADR-0270): its task is at work on the jobs given out on it, a child or a task apart, hears of
+/// each as it ends, one that never started too, and is the one the user is told about.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_waits_for_the_jobs_a_call_gave_out_for_it() {
+    let r = rig().await;
+    let id = lead(&r, "call-l", &[]).await;
+    open("call-l");
+    until("it landed", || async { finished(&r, id.as_str()) == 1 }).await;
+    let kid = job(&r, "call-k", Some(&id)).await;
+    let apart = job(&r, "call-a", None).await;
+    let named = |id: &SessionId, name: &str| WaitedJob { id: id.clone(), name: name.into(), error: None };
+    r.rt.wait_for(WaitForArgs { id: id.clone(), jobs: vec![named(&kid, "kid"), named(&apart, "apart")] }).await.unwrap();
+    let s = r.rt.get(id.as_str()).await.unwrap();
+    assert_eq!((s.state, s.unread, waits_on(&s)), (SessionState::Running, false, json!(["kid", "apart"])));
+    assert_eq!(r.rt.get(apart.as_str()).await.unwrap().ext_of("wisp.runtime")["reportsTo"], json!(id));
+
+    open("call-a");
+    until("its report came", || async { turns(&r, id.as_str()).await.len() == 2 }).await;
+    let p = turns(&r, id.as_str()).await[1].prompt.clone();
+    assert!(p.starts_with("Jobs given out on the voice call have finished.") && p.contains("### apart") && !p.contains("### kid"), "{p}");
+    assert_eq!(untold(&r, apart.as_str()), [true], "the task that waits for it tells the user");
+    until("what it does next is its own", || async {
+        r.rt.get(apart.as_str()).await.is_ok_and(|s| s.ext_of("wisp.runtime")["reportsTo"].is_null())
+    })
+    .await;
+    open("call-k");
+    until("the last report came and it landed", || async { finished(&r, id.as_str()) == 2 }).await;
+    let t = turns(&r, id.as_str()).await;
+    assert!(t.len() == 3 && t[2].prompt.contains("### kid"), "{}", t[2].prompt);
+    assert_eq!(untold(&r, id.as_str()), [false, true, false], "told once it's all in");
+
+    let gone = WaitedJob { id: "never".into(), name: "third".into(), error: Some("no such model".into()) };
+    r.rt.wait_for(WaitForArgs { id: id.clone(), jobs: vec![gone] }).await.unwrap();
+    until("it hears of one that never started", || async { finished(&r, id.as_str()) == 3 }).await;
+    let t = turns(&r, id.as_str()).await;
+    assert!(t[3].prompt.contains("### third") && t[3].prompt.contains("It couldn't start: no such model"), "{}", t[3].prompt);
+}
+
+/// Hanging up stops the call's agent in the middle of a word: that stop is no reason to forget the jobs. One of yours is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_before_the_jobs_were_left_doesnt_drop_them_and_one_after_does() {
+    let r = rig().await;
+    let id = lead(&r, "cut-l", &[]).await;
+    let kid = job(&r, "cut-k", Some(&id)).await;
+    r.rt.stop(id.as_str(), true).await.unwrap();
+    until("it stopped", || async { last(&r, id.as_str()).await.is_some_and(|t| t.status == TurnStatus::Stopped) }).await;
+    until("its run let go", || async { r.rt.get(id.as_str()).await.is_ok_and(|s| s.state != SessionState::Running) }).await;
+    let wait = |job: &SessionId| WaitForArgs { id: id.clone(), jobs: vec![WaitedJob { id: job.clone(), name: "kid".into(), error: None }] };
+    r.rt.wait_for(wait(&kid)).await.unwrap();
+    open("cut-k");
+    until("its report came", || async { turns(&r, id.as_str()).await.len() == 2 }).await;
+    until("it landed", || async { finished(&r, id.as_str()) > 0 }).await;
+
+    let next = job(&r, "cut-n", Some(&id)).await;
+    r.rt.wait_for(wait(&next)).await.unwrap();
+    r.rt.stop(id.as_str(), true).await.unwrap();
+    until("the job stops with it", || async { last(&r, next.as_str()).await.is_some_and(|t| t.status == TurnStatus::Stopped) }).await;
+    let s = r.rt.get(id.as_str()).await.unwrap();
+    assert!(s.state != SessionState::Running && waits_on(&s).is_null());
+    assert_eq!(turns(&r, id.as_str()).await.len(), 2, "nothing comes back to a task you stopped");
 }

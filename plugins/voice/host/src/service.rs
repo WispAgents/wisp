@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot};
 use wisp_kernel::{BoxFuture, Result, WireError};
@@ -10,6 +11,11 @@ use wisp_voice_api::{Heard, VoiceService};
 
 use crate::engine::Ev;
 use crate::{Slot, State, engine, install, lock, model_ready, models_dir, speak, state};
+
+/// How long the voice stays up after a sample: whoever tries one tries the next.
+const TRIES: Duration = Duration::from_secs(60);
+/// The longest a sample is waited for; the voice's first download goes on after it.
+const SAMPLE_WAIT: Duration = Duration::from_secs(45);
 
 /// The file beside a downloaded engine that says which wisp it came with.
 const STAMP: &str = "wisp-voice.version";
@@ -238,6 +244,28 @@ impl VoiceService for Calls {
             }
         });
         rx
+    }
+
+    /// The load goes on by itself, as [`Self::prepare`]'s does.
+    fn sample(&self, text: String, voice: &str) -> BoxFuture<'static, Result<Vec<u8>>> {
+        let (slot, voice) = (self.slot.clone(), voice.to_owned());
+        Box::pin(async move {
+            let st = state(&slot)?;
+            let (tx, rx) = oneshot::channel();
+            let me = st.clone();
+            st.ctx.spawn(async move {
+                let here = Waiting::new(&me);
+                let got = async { me.voice().await?.sample(text, &voice, &me.ctx).await }.await;
+                let _ = tx.send(got);
+                tokio::time::sleep(TRIES).await;
+                drop(here);
+                me.let_go().await;
+            });
+            match tokio::time::timeout(SAMPLE_WAIT, rx).await {
+                Ok(got) => got.map_err(|_| WireError::unavailable("wisp's voice stopped while loading"))?,
+                Err(_) => Err(WireError::unavailable("The voices are still downloading. Try again in a minute.")),
+            }
+        })
     }
 }
 

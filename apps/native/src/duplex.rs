@@ -10,6 +10,8 @@ use crate::speaker::Speaker;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 const NONE: &str = "The microphone or the speaker couldn't be used. Check that both are plugged in and allowed.";
 
+const MUTE: &str = "The speaker couldn't be used. Check that one is plugged in.";
+
 /// Hears and speaks until what it gives back is dropped. In words: why it can't.
 pub fn open(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
     // a recording in place of the microphone, for a test of the whole way: nothing is heard then
@@ -31,6 +33,63 @@ fn silent(from: Speaker) {
             std::thread::sleep(at.saturating_duration_since(std::time::Instant::now()));
         }
     });
+}
+
+/// Plays until what it gives back is dropped, with no microphone: a voice heard before it's picked.
+pub fn play(from: Speaker) -> Result<Box<dyn Any>, String> {
+    if std::env::var_os("WISP_NATIVE_MIC").is_some() {
+        silent(from);
+        return Ok(Box::new(()));
+    }
+    only(from)
+}
+
+#[cfg(target_os = "macos")]
+fn only(from: Speaker) -> Result<Box<dyn Any>, String> {
+    use coreaudio::audio_unit::audio_format::LinearPcmFlags;
+    use coreaudio::audio_unit::render_callback::{Args, data};
+    use coreaudio::audio_unit::{AudioUnit, Element, IOType, SampleFormat, Scope, StreamFormat};
+
+    const RATE: u32 = 48_000;
+    let made = || -> Result<AudioUnit, coreaudio::Error> {
+        let mut unit = AudioUnit::new_uninitialized(IOType::DefaultOutput)?;
+        let format = StreamFormat {
+            sample_rate: f64::from(RATE),
+            sample_format: SampleFormat::F32,
+            flags: LinearPcmFlags::IS_FLOAT | LinearPcmFlags::IS_PACKED | LinearPcmFlags::IS_NON_INTERLEAVED,
+            channels: 1,
+        };
+        unit.set_stream_format(format, Scope::Input, Element::Output)?;
+        unit.set_render_callback(move |mut a: Args<data::NonInterleaved<f32>>| {
+            if let Some(x) = a.data.channels_mut().next() {
+                #[allow(clippy::cast_precision_loss)]
+                from.fill(RATE as f32, x);
+            }
+            Ok(())
+        })?;
+        unit.initialize()?;
+        unit.start()?;
+        Ok(unit)
+    };
+    made().map(|u| Box::new(u) as Box<dyn Any>).map_err(|_| MUTE.to_owned())
+}
+
+#[cfg(phone)]
+fn only(from: Speaker) -> Result<Box<dyn Any>, String> {
+    crate::native::play(from)
+}
+
+#[cfg(target_os = "windows")]
+fn only(from: Speaker) -> Result<Box<dyn Any>, String> {
+    speaks(from, |_, _| Ok(((), |_: &[f32]| ()))).map(|(s, ())| Box::new(s) as Box<dyn Any>).map_err(|_: String| MUTE.to_owned())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", phone)))]
+fn only(from: Speaker) -> Result<Box<dyn Any>, String> {
+    let (mut into, on) = program()?;
+    let goes = on.0.clone();
+    std::thread::spawn(move || paced(&from, &goes, &mut into, |_| ()));
+    Ok(Box::new(on))
 }
 
 /// The system's own voice unit: one device for both ways, and it knows what it plays.
@@ -93,19 +152,33 @@ fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
 
 #[cfg(target_os = "windows")]
 fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
+    let (plays, clean) = speaks(from, |rate, _| {
+        let (echo, clean) = echo::between(to, rate);
+        Ok((clean, move |x: &[f32]| echo.spoke(x)))
+    })?;
+    let hears = crate::mic::open(clean)?;
+    Ok(Box::new((hears, plays)))
+}
+
+/// The system's speaker, playing. `with` is told its rate and channels, and gives what hears each piece as it's played.
+#[cfg(target_os = "windows")]
+fn speaks<T, F: FnMut(&[f32]) + Send + 'static>(
+    from: Speaker,
+    with: impl FnOnce(u32, usize) -> Result<(T, F), String>,
+) -> Result<(cpal::Stream, T), String> {
     use cpal::SampleFormat;
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
     let dev = cpal::default_host().default_output_device().ok_or(NONE)?;
     let conf = dev.default_output_config().map_err(|_| NONE)?;
     let (rate, channels, format) = (conf.sample_rate(), usize::from(conf.channels().max(1)), conf.sample_format());
-    let (echo, clean) = echo::between(to, rate);
+    let (kept, mut spoke) = with(rate, channels)?;
     let mut one = Vec::new();
     let mut play = move |frames: usize| -> Vec<f32> {
         one.resize(frames, 0.0);
         #[allow(clippy::cast_precision_loss)]
         from.fill(rate as f32, &mut one);
-        echo.spoke(&one);
+        spoke(&one);
         one.clone()
     };
     let lost = |_| {};
@@ -127,31 +200,30 @@ fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
         };
         dev.build_output_stream(conf.into(), put, lost, None)
     };
-    let speaks = made.map_err(|_| NONE)?;
-    speaks.play().map_err(|_| NONE)?;
-    let hears = crate::mic::open(clean)?;
-    Ok(Box::new((hears, speaks)))
+    let stream = made.map_err(|_| NONE)?;
+    stream.play().map_err(|_| NONE)?;
+    Ok((stream, kept))
+}
+
+/// Dropped, the voice stops: opened again (headphones pulled out), two would play the same line, half each.
+#[cfg(not(any(target_os = "macos", target_os = "windows", phone)))]
+struct Stop(std::sync::Arc<std::sync::atomic::AtomicBool>, std::process::Child);
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", phone)))]
+impl Drop for Stop {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::Relaxed);
+        // ended from here: a program that no longer reads would keep the thread at its write for good
+        let _ = self.1.kill();
+        let _ = self.1.wait();
+    }
 }
 
 /// On Linux a program plays too, as one records: `PipeWire`'s own, `PulseAudio`'s, then ALSA's.
 #[cfg(not(any(target_os = "macos", target_os = "windows", phone)))]
-fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
-    use std::io::Write;
-    use std::process::{Child, Command, Stdio};
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-    use std::time::{Duration, Instant};
+fn program() -> Result<(std::process::ChildStdin, Stop), String> {
+    use std::process::{Command, Stdio};
 
-    /// Dropped, the voice stops: opened again (headphones pulled out), two would play the same line, half each.
-    struct Stop(Arc<AtomicBool>, Child);
-    impl Drop for Stop {
-        fn drop(&mut self) {
-            self.0.store(false, Relaxed);
-            // ended from here: a program that no longer reads would keep the thread at its write for good
-            let _ = self.1.kill();
-            let _ = self.1.wait();
-        }
-    }
     let ways: [(&str, &[&str]); 3] = [
         ("pw-play", &["--rate", "48000", "--channels", "1", "--format", "s16", "--latency", "40ms", "-"]),
         ("paplay", &["--raw", "--rate=48000", "--channels=1", "--format=s16le", "--latency-msec=40"]),
@@ -163,42 +235,46 @@ fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
         let Ok(mut c) = run.stdin(Stdio::piped()).stderr(Stdio::null()).stdout(Stdio::null()).spawn() else {
             continue;
         };
-        let Some(mut into) = c.stdin.take() else { continue };
+        let Some(into) = c.stdin.take() else { continue };
         // one that is there and can't play (no sound server of its kind) ends at once: the next may
-        std::thread::sleep(Duration::from_millis(60));
+        std::thread::sleep(std::time::Duration::from_millis(60));
         if c.try_wait().is_ok_and(|x| x.is_some()) {
             continue;
         }
-        let (echo, clean) = echo::between(to, 48_000);
-        let hears = match crate::mic::open(clean) {
-            Ok(h) => h,
-            Err(e) => {
-                let _ = c.kill();
-                let _ = c.wait();
-                return Err(e);
-            }
-        };
-        let on = Stop(Arc::new(AtomicBool::new(true)), c);
-        let goes = on.0.clone();
-        std::thread::spawn(move || {
-            // paced here, two pieces ahead: a pipe takes half a second of sound, and a voice that's told to stop would go on
-            let mut at = Instant::now().checked_sub(Duration::from_millis(20)).unwrap_or_else(Instant::now);
-            let mut b = [0.0; 480];
-            while goes.load(Relaxed) && from.shared() {
-                from.fill(48_000.0, &mut b);
-                echo.spoke(&b);
-                #[allow(clippy::cast_possible_truncation)]
-                let bytes: Vec<u8> = b.iter().flat_map(|x| ((x.clamp(-1.0, 1.0) * 32_767.0) as i16).to_le_bytes()).collect();
-                if into.write_all(&bytes).and_then(|()| into.flush()).is_err() {
-                    break;
-                }
-                at += Duration::from_millis(10);
-                std::thread::sleep(at.saturating_duration_since(Instant::now()));
-            }
-        });
-        return Ok(Box::new((hears, on)));
+        return Ok((into, Stop(std::sync::Arc::new(true.into()), c)));
     }
-    Err("A call needs pw-play, paplay or aplay on this computer.".to_owned())
+    Err("Hearing an agent needs pw-play, paplay or aplay on this computer.".to_owned())
+}
+
+/// Paced here, two pieces ahead: a pipe takes half a second of sound, and a voice that's told to stop would go on.
+#[cfg(not(any(target_os = "macos", target_os = "windows", phone)))]
+fn paced(from: &Speaker, goes: &std::sync::atomic::AtomicBool, into: &mut impl std::io::Write, spoke: impl Fn(&[f32])) {
+    use std::time::{Duration, Instant};
+
+    let mut at = Instant::now().checked_sub(Duration::from_millis(20)).unwrap_or_else(Instant::now);
+    let mut b = [0.0; 480];
+    while goes.load(std::sync::atomic::Ordering::Relaxed) && from.shared() {
+        from.fill(48_000.0, &mut b);
+        spoke(&b);
+        #[allow(clippy::cast_possible_truncation)]
+        let bytes: Vec<u8> = b.iter().flat_map(|x| ((x.clamp(-1.0, 1.0) * 32_767.0) as i16).to_le_bytes()).collect();
+        if into.write_all(&bytes).and_then(|()| into.flush()).is_err() {
+            break;
+        }
+        at += Duration::from_millis(10);
+        std::thread::sleep(at.saturating_duration_since(Instant::now()));
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", phone)))]
+fn device(to: Sender<Vec<i16>>, from: Speaker) -> Result<Box<dyn Any>, String> {
+    let (mut into, on) = program()?;
+    let (echo, clean) = echo::between(to, 48_000);
+    // one that fails takes the program with it
+    let hears = crate::mic::open(clean)?;
+    let goes = on.0.clone();
+    std::thread::spawn(move || paced(&from, &goes, &mut into, |x| echo.spoke(x)));
+    Ok(Box::new((hears, on)))
 }
 
 /// WebRTC's canceller, where the system has none of its own.

@@ -77,6 +77,49 @@ public final class Capture extends PhonePart {
         }));
     }
 
+    private volatile Thread says;
+
+    /** {on}: plays what the app says until told not to: a voice heard before it's picked (ADR-0271). No microphone. */
+    @PhoneMethod
+    public void say(PhoneCall call) {
+        says = null;
+        // a call has the speaker, and what it plays is the call's
+        if (!Boolean.TRUE.equals(call.getBoolean("on", false)) || talks != null) {
+            call.resolve();
+            return;
+        }
+        AudioTrack out;
+        try {
+            out = speaker(AudioAttributes.USAGE_MEDIA, AudioManager.AUDIO_SESSION_ID_GENERATE);
+        } catch (RuntimeException e) {
+            call.reject("The speaker can’t be used now.", e);
+            return;
+        }
+        Thread t = new Thread(() -> {
+            short[] part = new short[VOICE / 100];
+            while (says == Thread.currentThread() && Native.speak(VOICE, part) && out.write(part, 0, part.length) > 0) {}
+            out.pause();
+            out.flush();
+            out.release();
+        }, "wisp-voice");
+        t.setDaemon(true);
+        says = t;
+        t.start();
+        call.resolve();
+    }
+
+    private static AudioTrack speaker(int usage, int session) {
+        int least = AudioTrack.getMinBufferSize(VOICE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        AudioTrack out = new AudioTrack.Builder()
+            .setAudioAttributes(new AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setAudioFormat(new AudioFormat.Builder().setSampleRate(VOICE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+            .setBufferSizeInBytes(least)
+            .setSessionId(session)
+            .build();
+        out.play();
+        return out;
+    }
+
     @SuppressLint("MissingPermission") // askFor said yes just now
     private void start(PhoneCall call) {
         int least = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -117,6 +160,7 @@ public final class Capture extends PhonePart {
     @PhoneMethod
     public void talk(PhoneCall call) {
         boolean was = talks != null;
+        says = null;
         talks = null;
         speaks = null;
         if (!Boolean.TRUE.equals(call.getBoolean("on", false))) {
@@ -154,14 +198,7 @@ public final class Capture extends PhonePart {
             return;
         }
         try {
-            int least = AudioTrack.getMinBufferSize(VOICE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            out = new AudioTrack.Builder()
-                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                .setAudioFormat(new AudioFormat.Builder().setSampleRate(VOICE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                .setBufferSizeInBytes(least)
-                .setSessionId(first.getAudioSessionId())
-                .build();
-            out.play();
+            out = speaker(AudioAttributes.USAGE_VOICE_COMMUNICATION, first.getAudioSessionId());
         } catch (RuntimeException e) {
             first.release(); // it already records
             route(false);
