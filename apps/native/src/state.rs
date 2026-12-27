@@ -470,6 +470,8 @@ pub struct App {
     pub lens: crate::lens::Lens,
     /// how many files are held over the window, about to be let go
     pub dropping: usize,
+    /// they're held over the call's own window or line
+    pub drops_on_call: bool,
     /// what the pages asked the wisp for
     pub reads: BTreeMap<String, crate::desk::Read>,
     /// what an open task's next messages run on, once picked: its agent, model and effort
@@ -757,6 +759,7 @@ impl App {
             hint: String::new(),
             lens: crate::lens::Lens::default(),
             dropping: 0,
+            drops_on_call: false,
             conf: BTreeMap::new(),
             said: BTreeMap::new(),
             pop_q: TextEdit::new(""),
@@ -1219,6 +1222,10 @@ impl App {
             | self.poll_device()
             | self.look_launch();
         #[cfg(target_arch = "wasm32")]
+        let pasted = self.poll_pasted();
+        #[cfg(not(target_arch = "wasm32"))]
+        let pasted = false;
+        #[cfg(target_arch = "wasm32")]
         self.poll_own_pages();
         self.stuff_due();
         self.words_due();
@@ -1237,7 +1244,7 @@ impl App {
         }
         let flip = self.flip_waited() | self.numbers_waited() | self.pics.read();
         let late = self.past.gone_late(now_ms());
-        self.hear(news) || far || web || old || flip || late || carded || uses
+        self.hear(news) || far || web || old || flip || late || carded || uses || pasted
     }
 
     fn conn_is(&mut self, c: Conn) {

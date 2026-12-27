@@ -19,6 +19,7 @@ wisp-crew-api.workspace = true
 wisp-kernel.workspace = true
 wisp-mcp-api.workspace = true
 wisp-runtime-api.workspace = true
+wisp-stuff-api.workspace = true
 wisp-voice-api.workspace = true
 
 [dev-dependencies]

@@ -290,3 +290,19 @@ fn a_press_takes_the_floor_muted_or_not() {
     f.on(20, E::Pressed("2. B".to_owned()));
     assert_eq!(f.tick(20 + JUDGE_MS + LONGEST_MS), []);
 }
+
+/// Files put on the call with no word about them are told once nobody speaks or waits for an answer.
+#[test]
+fn it_is_free_only_between_answers() {
+    let mut f = Floor::default();
+    assert!(f.free());
+    asked(&mut f, "Go");
+    assert!(!f.free(), "it's answering");
+    f.on(500, say(1, "Done."));
+    f.on(600, E::Answered { turn: 1 });
+    assert!(!f.free(), "it's speaking");
+    f.on(900, E::Played);
+    assert!(f.free());
+    f.on(1000, E::Voice(true));
+    assert!(!f.free(), "they are");
+}

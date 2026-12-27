@@ -9,7 +9,7 @@ mod parts;
 use std::sync::Arc;
 
 use serde_json::json;
-use wisp_call_api::{Ack, ENABLED, End, MODEL, Mute, PLUGIN_ID, Pick, Start, StartArgs, Started, TALK};
+use wisp_call_api::{Ack, ENABLED, End, Give, GiveArgs, MODEL, Mute, PLUGIN_ID, Pick, Start, StartArgs, Started, TALK};
 use wisp_crew_api::commands as crew;
 use wisp_kernel::http::{Response, Route};
 use wisp_kernel::{Call, Ctx, Manifest, Plugin, Result, Setup, WireError};
@@ -17,6 +17,7 @@ use wisp_runtime_api::SessionId;
 use wisp_runtime_api::commands as rt;
 use wisp_runtime_api::events::{SessionChanged, TurnEnded, TurnHeld, TurnStarted};
 use wisp_runtime_api::model::{SessionState, TurnStatus};
+use wisp_stuff_api::commands as stuff;
 use wisp_voice_api::VoiceServiceV1;
 
 use calls::{Calls, In, TurnEnd};
@@ -131,6 +132,20 @@ fn suits(has: &[&str], harness: &str) -> bool {
     has.is_empty() || has.contains(&harness)
 }
 
+/// Files that went up already, put on the call. Read as the one who gives them: nobody gives what they can't see.
+async fn give(ctx: Ctx, call: Call, calls: Arc<Calls>, a: GiveArgs) -> Result<Ack> {
+    // asked for none, wisp.stuff answers with all there are
+    if a.files.is_empty() {
+        return Err(WireError::invalid("files names the uploads to put on the call"));
+    }
+    let many = a.files.len();
+    let files = ctx.run::<stuff::Uploads>(&call, stuff::Ids { ids: a.files }).await?;
+    if files.len() < many {
+        return Err(WireError::not_found("That file isn't here any more. Add it again."));
+    }
+    if calls.on_line(&a.line, || In::Give(files)) { Ok(Ack {}) } else { Err(over()) }
+}
+
 fn over() -> WireError {
     WireError::not_found("That call is over.")
 }
@@ -220,6 +235,8 @@ impl Plugin for CallPlugin {
             let there = c.on_line(&a.line, || In::Pick(a.option));
             async move { if there { Ok(Ack {}) } else { Err(over()) } }
         });
+        let c = calls.clone();
+        s.command::<Give, _, _>(move |ctx, call, a| give(ctx, call, c.clone(), a));
         let c = calls.clone();
         s.command::<End, _, _>(move |_ctx, _call, a| {
             // one already over is what was asked for

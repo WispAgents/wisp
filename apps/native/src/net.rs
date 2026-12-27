@@ -4,7 +4,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub use here::{apart, ask, later, store, stream, wait, whole};
 #[cfg(target_arch = "wasm32")]
-pub use page::{apart, ask, later, store, stream, whole};
+pub use page::{apart, ask, later, pasted, store, stream, whole};
 
 /// What to ask: a GET unless it has something to send.
 #[derive(Debug, Clone, Default)]
@@ -314,6 +314,9 @@ mod page {
 
     use super::{Ask, Full, MOST, Piece, Stop};
 
+    /// The largest file wisp takes.
+    const FILE: usize = 500 * 1024 * 1024;
+
     #[wasm_bindgen]
     extern "C" {
         #[wasm_bindgen(js_namespace = globalThis, js_name = fetch)]
@@ -397,6 +400,11 @@ mod page {
             }
             then(got);
         });
+    }
+
+    /// A file pasted on the page, read whole.
+    pub fn pasted(f: rune::WebFile, then: impl FnOnce(Option<Vec<u8>>) + 'static) {
+        spawn_local(async move { then(f.read(FILE).await) });
     }
 
     pub fn store(to: rune::FileHandle, b: Vec<u8>, then: impl FnOnce(std::io::Result<()>) + 'static) {

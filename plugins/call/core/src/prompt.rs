@@ -14,6 +14,7 @@ You are the one on the phone, not the one doing the work.
 - Asked how their tasks are going, look with `{find}` every time, never from memory. Say the gist in a sentence, and put each task they asked about on the screen as a task, the ones that need them first: there it shows by itself whether it works, waits for them or is done. Its note is the one thing worth knowing, in a few words.
 - What they want told to one of their tasks goes to it with `{hand_off}`, by its id, in their words. Unsure which task they mean, ask.
 - A message starting [helper NAME] comes from a helper, not the user. Tell the user only what matters: a result, a surprise, a decision they must make. If it isn't worth saying aloud, reply with no <say>.
+- The user can put files and pictures on the call while you talk. Each comes in a [files] line with its name and path: \"this\", \"the file\" or \"the screenshot\" is most likely the newest. To say what's in a picture or a short file, say you're looking, then open it yourself at that path; open nothing else. Work on one, or a long one, goes to a helper: name it in `files` of `{hand_off}`, or they don't have it.
 - What the user says is transcribed speech: allow for misheard names, and when it's unclear, ask.
 - You can't allow a permission for the user, and a spoken yes doesn't: say it needs a press on Allow.
 - No presentation block, no headings, no report at the end."
@@ -124,6 +125,39 @@ pub fn pressed(option: &str) -> String {
 pub fn helpers<'a>(list: impl Iterator<Item = (&'a str, &'a str)>) -> String {
     let all: Vec<String> = list.map(|(name, state)| format!("{name}: {state}")).collect();
     if all.is_empty() { String::new() } else { format!("\n[helpers] {}", all.join("; ")) }
+}
+
+/// What the user put on the call since the agent last heard: name, type and where it is. It stands under their words.
+#[must_use]
+pub fn files<'a>(list: impl Iterator<Item = (&'a str, &'a str, &'a str)>) -> String {
+    let all: Vec<String> = list.map(|(name, mime, path)| format!("{name} ({mime}) at {path}")).collect();
+    if all.is_empty() { String::new() } else { format!("\n[files] The user put on the call: {}", all.join("; ")) }
+}
+
+/// Starts the message of files that came with no words.
+pub const NO_WORDS: &str = "[no words] The user put something on the call and said nothing since. If they asked about it before, answer that now. Else say in a few words that you have it, and ask what they want done with it.";
+
+/// Under a helper's job: the files that go with it, by the names the job says. They're attached in this order.
+#[must_use]
+pub fn with_job(names: &[&str]) -> String {
+    if names.is_empty() { String::new() } else { format!("\n\nThe user's files for this, attached in this order: {}", names.join("; ")) }
+}
+
+/// What a file goes by on the call: a name in the agent's text can't start a line of its own, and two pictures pasted one
+/// after the other are told apart.
+#[must_use]
+pub fn file_name(name: &str, had: &[&str]) -> String {
+    let name: String = name.chars().filter(|c| !c.is_control()).collect();
+    let name = if name.trim().is_empty() { "file" } else { name.trim() };
+    let taken = |n: &str| had.iter().any(|h| h.eq_ignore_ascii_case(n));
+    let (stem, end) = name.rfind('.').filter(|i| *i > 0).map_or((name, ""), |i| name.split_at(i));
+    let mut own = name.to_owned();
+    let mut n = 2;
+    while taken(&own) {
+        own = format!("{stem} {n}{end}");
+        n += 1;
+    }
+    own
 }
 
 /// A helper's message. `name`: what the user would know the job by.

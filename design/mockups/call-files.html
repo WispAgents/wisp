@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Files on a call (mocks, ADR-0269)</title>
+<style>
+:root{--bg:#fff;--up:#f3f3f2;--hov:#ececea;--ink:#1b1b1b;--mut:#666;--run:#2f5bea;--bad:#bd3a2c;--onbad:#fff}
+[data-theme=dark]{--bg:#111;--up:#1b1b1b;--hov:#262626;--ink:#ededed;--mut:#a0a0a0;--run:#7d9bff;--bad:#c9483b}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/20px -apple-system,BlinkMacSystemFont,Inter,sans-serif;display:flex;flex-direction:column}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+main{flex:1;width:100%;max-width:780px;margin:0 auto;padding:0 32px;display:flex;flex-direction:column;min-height:0}
+.top{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 27px;font-weight:600}.top span{color:var(--mut);font-weight:400}
+.words{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:16px}.you{color:var(--mut);font-size:15px}.big{font-size:28px;line-height:37px;font-weight:600}
+.wave{height:80px;display:flex;align-items:center}.wave i{height:1.5px;width:100%;background:var(--run)}
+.on{flex:1.2;display:flex;flex-direction:column;gap:8px}.row{display:flex;flex-wrap:wrap;gap:8px}
+.chip{height:40px;display:flex;align-items:center;gap:8px;padding:0 12px 0 4px;border-radius:8px;background:var(--hov);max-width:100%;white-space:nowrap}
+.chip>:first-child{width:32px;height:32px;border-radius:6px;display:grid;place-items:center;color:var(--mut)}.pic{background:linear-gradient(135deg,#7d9bff,#5fc99a)}.chip svg{width:14px;height:14px}.spin:before{content:"";width:9px;height:9px;border-radius:9px;background:var(--run)}
+.job{height:32px;display:flex;gap:8px;align-items:center}.job b{font-weight:600}.job span{color:var(--mut)}
+.bar{display:flex;justify-content:center;align-items:center;gap:16px;padding:8px 0 32px}.bar span{color:var(--mut)}.r{width:48px;height:48px;border-radius:48px;background:var(--up);display:grid;place-items:center;color:var(--mut)}.end{height:48px;padding:0 21px;border-radius:48px;background:var(--bad);color:var(--onbad);display:flex;align-items:center;font-weight:600}
+@media(max-width:600px){main{padding:0 20px}.big{font-size:25px;line-height:33px}.bar{gap:12px}}
+</style></head><body><div class="top">Fix the login<span>Minimize</span></div>
+<main><div class="words"><div class="you">Look at this screenshot, and give the log to someone</div><div class="big">The button sits under the keyboard. A helper has the log and is looking for the crash.</div></div><div class="wave"><i></i></div>
+<div class="on"><div class="row"><div class="chip"><div class="pic"></div>login on iPhone.png</div><div class="chip"><div><svg viewBox="0 0 24 24"><path d="M18 11l-6.5 6.5a3.7 3.7 0 0 1-5.2-5.2L13 5.500a2.500 2.500 0 0 1 3.500 3.500L10 15.500"/></svg></div>crash.log</div><div class="chip"><div class="spin"></div>recording.mov</div></div><div class="job"><b>Crash log</b><span>Reading crash.log</span></div></div></main>
+<div class="bar">Listening<span>1:06</span><div class="r" title="Add files"><svg viewBox="0 0 24 24"><path d="M18 11l-6.5 6.5a3.7 3.7 0 0 1-5.2-5.2L13 5.500a2.500 2.500 0 0 1 3.500 3.500L10 15.500"/></svg></div><div class="r"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div><div class="end">End</div></div>
+<script>document.documentElement.dataset.theme=new URLSearchParams(location.search).get('theme')||'light'</script></body></html>
