@@ -126,7 +126,7 @@ pub fn tabs(app: &App, l: &Look) -> El {
             })
     });
     // large text on a phone leaves room for your call's name or for this: Calls in the sidebar has it too
-    let last = if picks { Some(picking(app, l)) } else { (l.width - l.side >= 250.0).then(|| plus(l)) };
+    let last = if picks { Some(picking(app, l)) } else { (l.width - l.side >= 300.0).then(|| plus(l)) };
     let r = row().key("call-tabs").role("tablist").label("Your calls").gap(4.0).center_y().shrink().min_w(0.0);
     r.children(shown.into_iter().map(|c| tab(app, c, l))).children(more).children(last)
 }
@@ -642,7 +642,7 @@ pub fn view(app: &App, c: &Call, l: &Look) -> El {
         .children((!l.phone).then(|| text("Minimize").font(theme::row()).color(l.t.mut_).nowrap()))
         .on_press(App::fold_call);
     // on a narrow line the names of your calls need the voice's room
-    let speaks = (l.width - l.side >= if app.on_hold.is_empty() { 330.0 } else { 375.0 }).then(|| voice(c, l));
+    let speaks = (app.on_hold.is_empty() || l.width - l.side >= 375.0).then(|| voice(c, l));
     let acts = lists(c, l).into_iter().chain(speaks).chain([fold]).collect();
     let head = super::header_by(None, Some(tabs(app, l)), Vec::new(), acts, l);
     let at = list_at(c, l);
