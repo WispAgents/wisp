@@ -159,7 +159,11 @@ const KNOWN: &[Known] = &[
         "call.desktop",
         Part::Calls,
         "Keep a call over your other apps",
-        "Its small window stays on your desktop when you leave the app or the call",
+        if cfg!(target_os = "macos") {
+            "Its small window stays on your desktop when you leave the app or the call. \u{2325}C hides it and brings it back"
+        } else {
+            "Its small window stays on your desktop when you leave the app or the call"
+        },
     ),
     k("call.voice", Part::Calls, "Voice on a call", "How the agent sounds. A crew member can have their own, in Edit"),
     k("call.model", Part::Calls, "Who talks", "The model on the call. The work is done by the task's own"),

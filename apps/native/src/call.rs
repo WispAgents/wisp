@@ -485,6 +485,7 @@ impl App {
         let next = self.on_hold.iter().position(|c| c.needs().is_some()).or(self.on_hold.len().checked_sub(1));
         self.call = next.map(|i| self.on_hold.remove(i));
         self.keep_put_away(n);
+        self.hold_call_key();
         Some(c)
     }
 
