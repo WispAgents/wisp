@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Pick the speech model that hears you.** Settings → Calls → *What hears you*: Accurate (Parakeet v3) makes half the mistakes of
+  Fast on English spoken with an accent, when you dictate and on calls. It's slower and downloads 490 MB the first time you talk.
+  Fast stays the default (ADR-0292).
+
 ### Fixed
 
 - **The box over your other apps answers you.** Esc closes it and keeps your words. Once you send a task, a line at the bottom of the
@@ -30,6 +36,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   The app has to be this version or later.
 - **A shared task can be imported.** Its card in New task has *Import as a task* for every share, with the answers if they were
   shared. It was there only for a kind of share the app never makes. `wisp open <link> --import` takes them all too.
+- **A team you change while a queued follow-up starts stays changed.** The follow-up's start put the task's old team back.
 - **Backspace deletes an empty first line of the Pad.** It did nothing there, so the only line couldn't be deleted with it.
 
 ## [1.0.0-alpha.52] - 2026-12-27
