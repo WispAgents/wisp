@@ -309,6 +309,9 @@ fn misc(o: &Map<String, Value>, p: &mut Problems) {
     if let Some(b) = o.get("blocks") {
         blocks(b, p);
     }
+    if let Some(x) = o.get("prompts") {
+        crate::prompts::check(x, p);
+    }
     if o.get("triggerSources").is_some_and(|r| {
         !r.as_array().is_some_and(|a| a.iter().all(|x| x.as_str().is_some_and(|s| !s.is_empty() && !s.contains(char::is_whitespace))))
     }) {

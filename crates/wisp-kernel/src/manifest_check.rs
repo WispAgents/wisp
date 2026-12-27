@@ -46,6 +46,8 @@ pub(crate) const CONTRIB: &[&str] = &[
     "icons",
     "blocks",
     "recipes",
+    // what it tells agents, and does with a prompt before it goes (ADR-0288)
+    "prompts",
     // the `on` names a plugin offers to triggers (ADR-0043): known by name even while the plugin is off
     "triggerSources",
 ];

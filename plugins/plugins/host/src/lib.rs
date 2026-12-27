@@ -9,6 +9,7 @@ mod install;
 pub mod keep;
 mod kept;
 mod kinds;
+mod prompts;
 pub mod remote;
 pub mod styles;
 mod swap;
@@ -231,6 +232,8 @@ impl Plugin for PluginsPlugin {
         // ADR-0287: what a plugin keeps, and your own init.js
         keep::register(s);
         init::register(s);
+        // ADR-0288: what plugins tell agents, and do with a prompt
+        prompts::register(s);
         Ok(())
     }
 }

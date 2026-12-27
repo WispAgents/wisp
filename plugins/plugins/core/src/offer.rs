@@ -113,6 +113,9 @@ pub fn does(m: &Manifest, commands: &[CommandInfo]) -> Vec<Does> {
     for w in m.contributes.get("look").map(wisp_kernel::look::words).unwrap_or_default() {
         add("look", w);
     }
+    for w in crate::prompts::words(m) {
+        add("writes", w);
+    }
     for u in list("ui") {
         let title = u.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()).unwrap_or(&name);
         match Some(crate::check::place_of(&u).as_str()) {

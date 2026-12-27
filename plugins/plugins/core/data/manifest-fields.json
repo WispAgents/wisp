@@ -34,6 +34,7 @@
     "icons": "Icons it adds by name (a trusted plugin; an untrusted UI's descriptors take no icons).",
     "blocks": "[{ \"type\": \"deploy\", \"doc\": \"{\\\"type\\\":\\\"deploy\\\",\\\"env\\\":\\\"staging\\\",\\\"url\\\":\\\"https://…\\\"} after you deploy\", \"view\": { \"c\": \"Callout\", \"p\": { \"title\": \"Live on {env}\" }, \"k\": [\"{url}\"] } }]: something agents can show in their answers while the plugin is on. doc is how an agent is told to write it; view is one kit descriptor with the block's own fields in braces. No code: nothing in it can be pressed.",
     "look": "How the app looks while it's on: { \"light\": { … }, \"dark\": { … }, \"scenes\": { … }, \"title\", \"font\", \"rows\", \"corners\", \"box\": { … }, \"hide\", \"order\" }. Colours, gradients, moving backgrounds, pictures and the prompt box (its shape, spacing and hints), with no code and no trust needed (a shader needs trust). See Look below.",
+    "prompts": "{ \"tell\": \"…\", \"rules\": [{ \"match\": \"^ship it$\", \"replace\": \"Run the tests, then open a pull request.\" }] }: tell is said to every agent, in every task. A rule is for a prompt the user types: match is a regular expression (upper and lower case alike), and it has one of replace (other words for what matched, $1 for a group), add (words after the prompt) and refuse (why it isn't sent). No code, no permission.",
     "recipes": "Automation recipes it brings, read-only to the user.",
     "triggerSources": "Event names automations can start on (\"on\" names), known even while it's off."
   }

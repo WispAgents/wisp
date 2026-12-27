@@ -21,6 +21,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   a form, put words in the prompt box, copy, open a task or a page, and move the app about. A plugin can also be told when a task
   starts, asks, finishes or fails. It still runs fenced in, with only what you allowed, and never sends a prompt. Ask *Change wisp*
   for "a key that writes my standup". On desktop, web and iPhone (ADR-0283).
+- **Plugins can set house rules for prompts.** A plugin can tell every agent something, write a long prompt for a short one (`ship it`),
+  add words to prompts that mention a thing, or refuse one, saying why. No code: its card shows all of it. In the app, the TUI,
+  `wisp run` and on phones (ADR-0288).
 - **An `init.js` of your own, like Vim's.** `wisp plugin init` (or *Load your init.js* in Search) makes `~/.wisp/init.js` and runs it in
   the app: a few lines add a key, a line in Search, a `/command`, words on your tasks, or your own drawing of a code block. Change
   it, load it again. It reads your tasks and nothing more until a line in it says what else it may do (ADR-0287).

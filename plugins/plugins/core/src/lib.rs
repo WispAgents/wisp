@@ -10,6 +10,7 @@ pub mod offer;
 pub mod page;
 pub mod part_styles;
 pub mod picture;
+pub mod prompts;
 pub mod reference;
 pub mod run_piece;
 pub mod sample;
