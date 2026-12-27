@@ -60,6 +60,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   shared. It was there only for a kind of share the app never makes. `wisp open <link> --import` takes them all too.
 - **A team you change while a queued follow-up starts stays changed.** The follow-up's start put the task's old team back.
 - **Backspace deletes an empty first line of the Pad.** It did nothing there, so the only line couldn't be deleted with it.
+- **The home page of trywisp.dev shows a call.** Talk to an agent about a bug, look at a page before and after, choose between three
+  designs, or switch to another call: four real pictures of the app, on a computer and on a phone.
 
 ## [1.0.0-alpha.52] - 2026-12-27
 
