@@ -18,9 +18,9 @@ const SIDE_FREE: [&str; 3] = ["Bash", "WebFetch", "WebSearch"];
 /// A side run that only answers (v1 claude.js:21).
 const LEAN: [&str; 7] =
     ["--tools", "", "--strict-mcp-config", "--setting-sources", "user", "--disable-slash-commands", "--no-session-persistence"];
-/// A run that only talks (`HarnessRun::talk`, ADR-0242): no tools but wisp's, none of the project's hooks, servers or
-/// skills. Less to read, too, before its first word.
-const TALK: [&str; 6] = ["--tools", "", "--strict-mcp-config", "--setting-sources", "user", "--disable-slash-commands"];
+/// A run that only talks (`HarnessRun::talk`, ADR-0242): no tools but wisp's and Read, which is how it sees what the user
+/// puts on the call (ADR-0269); none of the project's hooks, servers or skills. Less to read, too, before its first word.
+const TALK: [&str; 6] = ["--tools", "Read", "--strict-mcp-config", "--setting-sources", "user", "--disable-slash-commands"];
 /// A repo the user hasn't trusted: none of its hooks or MCP servers (v1 claude.js:25).
 const UNTRUSTED: [&str; 3] = ["--setting-sources", "user", "--strict-mcp-config"];
 /// A parent Claude Code session must not leak into the child (v1 pty.js:131), nor costly extras (:135).
@@ -335,14 +335,15 @@ pub fn interrupt_line() -> Vec<u8> {
 }
 
 /// ADR-0183: `next` as the next user line of the process `live` launched, when that process can run it: the same
-/// launch (`same_process`), its attachments' folders among those the process was given, and not a slash command
+/// launch (`same_process`), its attachments' folders among those the process was given or inside one, and not a slash command
 /// (`/compact` changes the flags, and Claude Code reads a command on stdin as text).
 pub fn next_turn(live: &HarnessRun, next: &HarnessRun) -> Option<Vec<u8>> {
     let had = add_dirs(live);
+    let given = |d: &String| had.iter().any(|h| std::path::Path::new(d).starts_with(h));
     let fits = wisp_runtime_api::harness::same_process(live, next)
         && !next.lean
         && !next.prompt.trim_start().starts_with('/')
-        && add_dirs(next).iter().all(|d| had.contains(d));
+        && add_dirs(next).iter().all(given);
     fits.then(|| user_line(&format!("{}{}", next.prompt, attachment_note(&next.attachments))))
 }
 
@@ -738,7 +739,7 @@ mod tests {
 
     /// ADR-0242: a call's agent has wisp's tools and no other, and its process stays for the next thing said.
     #[test]
-    fn a_talk_run_has_no_tools_but_wisps_and_stays_up() {
+    fn a_talk_run_has_wisps_tools_and_read_and_stays_up() {
         let r = HarnessRun {
             talk: true,
             side: true,
@@ -749,7 +750,7 @@ mod tests {
             ..run()
         };
         let a = launch(&r, "claude").args;
-        assert_eq!(flag(&a, "--tools"), "");
+        assert_eq!(flag(&a, "--tools"), "Read");
         assert_eq!(flag(&a, "--system-prompt"), "ON A CALL");
         assert_eq!(flag(&a, "--permission-mode"), "default", "plan mode would have it write a plan");
         assert_eq!(flag(&a, "--allowedTools"), "mcp__wisp");
@@ -771,5 +772,13 @@ mod tests {
         assert!(next_turn(&live, &HarnessRun { prompt: "/compact".into(), ..next.clone() }).is_none(), "a slash command");
         let far = Attachment { path: Some("/elsewhere/a.png".into()), ..Attachment::default() };
         assert!(next_turn(&live, &HarnessRun { attachments: vec![far], ..next.clone() }).is_none(), "a folder it can't read");
+        let live = HarnessRun { dirs: vec!["/up".into()], ..live };
+        let put = |path: &str| HarnessRun {
+            attachments: vec![Attachment { path: Some(path.into()), ..Attachment::default() }],
+            dirs: live.dirs.clone(),
+            ..next.clone()
+        };
+        assert!(next_turn(&live, &put("/up/ab12/a.png")).is_some(), "inside one it was given");
+        assert!(next_turn(&live, &put("/upper/a.png")).is_none(), "only its name starts the same");
     }
 }

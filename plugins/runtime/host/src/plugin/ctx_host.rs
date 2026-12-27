@@ -22,6 +22,9 @@ impl Host for CtxHost {
     fn shots(&self) -> Option<std::path::PathBuf> {
         self.ctx.service::<wisp_kernel::services::Paths>().ok().map(|p| p.join("shots"))
     }
+    fn uploads(&self) -> Option<std::path::PathBuf> {
+        self.ctx.service::<wisp_kernel::services::Paths>().ok().map(|p| p.join("stuff").join("files"))
+    }
     fn net(&self) -> Option<wisp_kernel::services::NetService> {
         wisp_kernel::services::net(&self.ctx).ok()
     }

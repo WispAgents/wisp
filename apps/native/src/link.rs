@@ -172,6 +172,9 @@ pub enum Bytes {
     Here(Vec<u8>),
     /// one the system's picker gave
     Picked(rune::FileHandle),
+    /// one pasted in a browser, which reads it itself
+    #[cfg(target_arch = "wasm32")]
+    Pasted(rune::WebFile),
 }
 
 enum In {
@@ -565,15 +568,10 @@ impl Wire {
 
     fn upload(&self, to: &str, name: String, mime: &str, from: Bytes, why: For) {
         let (out, url) = (self.out.clone(), format!("{}{to}?name={}&type={}", self.url, encoded(&name), encoded(mime)));
-        // read where the window doesn't wait for it
-        let from = match from {
-            Bytes::Here(b) => rune::FileHandle::from_bytes(name.clone(), b),
-            Bytes::File(p) => rune::FileHandle::from_path(p),
-            Bytes::Picked(f) => f,
-        };
-        net::whole(vec![from], move |b| {
-            let Some(Ok(b)) = b.into_iter().next() else {
-                return put(&out, News::Answer(why, Err(format!("{name} couldn't be read."))));
+        let said = name.clone();
+        let send = move |b: Option<Vec<u8>>| {
+            let Some(b) = b else {
+                return put(&out, News::Answer(why, Err(format!("{said} couldn't be read."))));
             };
             net::ask(Ask::post(url, "application/octet-stream", b).within(300), move |r| {
                 let answer = match r {
@@ -590,7 +588,16 @@ impl Wire {
                 };
                 put(&out, News::Answer(why, answer));
             });
-        });
+        };
+        // read where the window doesn't wait for it
+        let from = match from {
+            Bytes::Here(b) => rune::FileHandle::from_bytes(name, b),
+            Bytes::File(p) => rune::FileHandle::from_path(p),
+            Bytes::Picked(f) => f,
+            #[cfg(target_arch = "wasm32")]
+            Bytes::Pasted(f) => return net::pasted(f, send),
+        };
+        net::whole(vec![from], move |b| send(b.into_iter().next().and_then(Result::ok)));
     }
 
     fn cmd(&self, cmd: &str, args: &Value, of: &str, why: For) {

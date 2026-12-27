@@ -73,6 +73,11 @@ pub trait Host: Send + Sync + 'static {
     fn shots(&self) -> Option<std::path::PathBuf> {
         None
     }
+    /// Where the files that go with a message are read from (`~/.wisp/stuff/files`, each in a folder of its own).
+    /// None: not known. Additive.
+    fn uploads(&self) -> Option<std::path::PathBuf> {
+        None
+    }
     /// How a task's agent reaches wisp, if the install provides it.
     fn agent_access(&self) -> Option<Arc<dyn wisp_runtime_api::points::AgentAccess>> {
         None

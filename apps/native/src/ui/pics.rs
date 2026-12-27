@@ -160,6 +160,23 @@ fn thumb(app: &App, key: &str, name: &str, many: bool, l: &Look) -> El {
     }
 }
 
+/// A picture as the mark of a line about it. Pressed, it's shown whole.
+pub fn mark(app: &App, key: &str, name: &str, side: f32, l: &Look) -> El {
+    let (want, zoom) = (key.to_owned(), key.to_owned());
+    let b = el().key("pic").label(name.to_owned()).size(side, side).shrink_by(0.0).clip_rounded(6.0);
+    match app.pics.get(key) {
+        Some(Pic::Here(i)) if i.error().is_none() => b
+            .role("button")
+            .label(format!("Show whole: {name}"))
+            .focusable(true)
+            .pixels_fit(i.pixels(), SurfaceFit::Fill)
+            .on_press(move |s: &mut App| s.zoom = Some(zoom.clone())),
+        Some(Pic::Gone(_) | Pic::Here(_)) => b.role("img").center().child(super::ic(&icons::CLIP, 14.0, l.t.mut_)),
+        None => b.role("img").fill(l.t.up).on_layout(move |s: &mut App, _: [f32; 4]| s.want_pic(&want)),
+        Some(Pic::Coming) => b.role("img").fill(l.t.up),
+    }
+}
+
 /// Something sent with a message: a picture as a small one, any other file by its name.
 pub fn sent(app: &App, a: &serde_json::Value, many: bool, l: &Look) -> El {
     let s = |k: &str| a.get(k).and_then(serde_json::Value::as_str).unwrap_or_default();

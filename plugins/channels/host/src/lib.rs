@@ -359,7 +359,7 @@ fn events(s: &mut Setup, live: &Arc<Live>) {
         let (live, e, c) = (l.clone(), e.0.clone(), ctx.clone());
         report::asked(&ctx, &l, e.session_id.as_str());
         ctx.spawn(async move {
-            notify(&c, &live, "asks", e.session_id.as_str(), &e.text, Vec::new(), Said { fanned: true, untold: false }).await
+            notify(&c, &live, "asks", e.session_id.as_str(), &e.text, Vec::new(), Said { fanned: true, untold: false }).await;
         });
         async {}
     });

@@ -10,6 +10,8 @@
 //!
 //! The call is a task of its own from the moment it starts ([`Started::id`]), and stays one after it.
 //!
+//! `call.give` puts files on it (ADR-0269): they go up first, as a message's do (`POST /api/uploads`).
+//!
 //! `call.mute` and `call.end` do what they say. The helpers' work goes on after the call.
 
 use serde::{Deserialize, Serialize};
@@ -95,6 +97,25 @@ pub struct LineArgs {
 pub struct MuteArgs {
     pub line: String,
     pub on: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "call/")]
+pub struct GiveArgs {
+    pub line: String,
+    /// the uploads' ids
+    pub files: Vec<String>,
+}
+
+/// A file the user put on the call.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "call/")]
+pub struct Given {
+    /// its upload
+    pub id: String,
+    /// what it goes by on this call: two of one name are told apart
+    pub name: String,
+    pub mime: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -213,6 +234,10 @@ pub enum Down {
         #[serde(default)]
         layout: Layout,
     },
+    /// all the user put on the call, the oldest first
+    Files {
+        files: Vec<Given>,
+    },
     Ended {
         why: String,
     },
@@ -242,6 +267,10 @@ command!(
 command!(
     /// Mutes or unmutes the user.
     Mute = "call.mute": MuteArgs => Ack
+);
+command!(
+    /// Puts files on the call: its agent has them with the user's next words.
+    Give = "call.give": GiveArgs => Ack
 );
 command!(
     /// Hangs up. The helpers go on.

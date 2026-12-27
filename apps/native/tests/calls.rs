@@ -48,6 +48,34 @@ fn every_box_has_call_beside_send_when_calls_are_on() {
     }
 }
 
+/// What you put on a call is on its page by name at every width, and Add files stands with Mute and End inside the edge.
+#[test]
+fn what_you_drop_on_a_call_is_on_its_page() {
+    for size in [(1280.0, 800.0), (390.0, 844.0), (320.0, 640.0)] {
+        let mut rt = open(size, Page::Task("t".to_owned()), true);
+        rt.update(|s, _| {
+            s.ring();
+            let n = s.call.as_ref().unwrap().n;
+            let file = |id: &str, name: &str, mime: &str| json!({ "id": id, "name": name, "mime": mime });
+            let long = "a very long name for a spreadsheet of last quarter's numbers, final, really final.csv";
+            let files = json!({ "type": "files", "files": [file("up", "shot.png", "image/png"), file("doc", long, "text/csv")] });
+            for d in [json!({ "type": "ready", "rate": 24_000 }), files] {
+                s.hear(vec![News::Call(n, Box::new(wisp_native::call::Said::Down(serde_json::from_value(d).unwrap())))]);
+            }
+        });
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        for key in ["given-up", "given-doc", "call-add", "mute", "end-call"] {
+            let [x, _, w, h] = find(&rt, key).unwrap_or_else(|| panic!("no {key} at {size:?}"));
+            assert!(x >= 0.0 && x + w <= size.0 && w > 20.0 && h >= 32.0, "{key} at {x}, {w} by {h}, at {size:?}");
+        }
+        let (add, end) = (find(&rt, "call-add").unwrap(), find(&rt, "end-call").unwrap());
+        assert!(add[0] + add[2] <= end[0], "at {size:?}");
+        rt.update(|s, _| s.hang_up());
+    }
+}
+
 /// A call that was a task of its own is written to like any once it's over; while it goes on, or as a part of another
 /// task, it isn't.
 #[test]
