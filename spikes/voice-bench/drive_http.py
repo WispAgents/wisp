@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Drives a running wisp's voice routes as the web client does: GET /api/voice/:id (SSE), the clip POSTed in 100 ms
 pieces at real-time pace (one in flight), 300 ms of silence, then POST .../stop. Prints, per clip: open -> ready, first
-words after the audio began, updates and their mean gap, stop -> final (wall). Usage: drive_http.py <base> <clips>"""
+words after the audio began, updates and their mean gap, stop -> final (wall). Usage: drive_http.py <base> <clips> [<project folder>]"""
 import http.client, json, os, sys, threading, time, urllib.parse, uuid, wave
 
 base, clips = sys.argv[1:3]
+about = "?" + urllib.parse.urlencode({"cwd": sys.argv[3]}) if len(sys.argv) > 3 else ""
 u = urllib.parse.urlparse(base)
 
 def sse(path, events, opened):
@@ -39,7 +40,7 @@ for name in sorted(f for f in os.listdir(clips) if f.endswith(".wav")):
     path = f"/api/voice/{sid}"
     events, opened = [], threading.Event()
     t0 = time.time()
-    th = threading.Thread(target=sse, args=(path, events, opened), daemon=True)
+    th = threading.Thread(target=sse, args=(path + about, events, opened), daemon=True)
     th.start()
     while not any(e[1] in ("ready", "error") for e in events):
         time.sleep(0.002)

@@ -333,7 +333,7 @@ fn voice(app: &App, l: &Look) -> Option<El> {
         }
         Some((Phase::Ending, _)) => r.child(say("Finishing".to_owned())).child(press(&icons::X, "Keep it as it is")),
         Some((Phase::Cleaning(by), _)) => {
-            r.help(format!("{by} takes out the ums")).child(say("Cleaning up".to_owned())).child(press(&icons::X, "Keep it as you said it"))
+            r.help(format!("{by} tidies what you said")).child(say("Cleaning up".to_owned())).child(press(&icons::X, "Keep it as you said it"))
         }
     })
 }

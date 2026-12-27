@@ -201,7 +201,7 @@ impl App {
 }
 
 /// What it's called when nobody cleans up what you say.
-pub const NOBODY: &str = "Nobody, as you said it";
+pub const NOBODY: &str = "Nobody, only the ums go";
 
 #[cfg(test)]
 mod tests {
