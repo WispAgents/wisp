@@ -239,7 +239,7 @@ async fn blocks_shown_early_have_their_lines_and_pictures_and_nothing_from_outsi
     for n in ["before.png", "after.png"] {
         std::fs::write(work.join(n), PNG).unwrap();
     }
-    let r = rig().await;
+    let r = rig_with(Recorder { shots: Some(tmp.join("shots")), ..Recorder::default() }).await;
     let args = StartArgs { prompt: "x".into(), cwd: Some(work.display().to_string()), ..StartArgs::default() };
     let id = r.rt.create(args).await.unwrap().id.0;
     let walk = |file: &str| vec![serde_json::json!({ "type": "walk", "stops": [{ "file": file, "lines": 1, "say": "Here." }] })];

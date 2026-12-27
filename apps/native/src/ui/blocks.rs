@@ -200,7 +200,7 @@ fn file(n: usize, path: &str, change: &str, end: El, l: &Look) -> El {
 }
 
 /// A file's path within its task's folder: some agents name files whole, and through a link (`/private/tmp`).
-fn inside<'a>(dir: &str, path: &'a str) -> &'a str {
+pub(super) fn inside<'a>(dir: &str, path: &'a str) -> &'a str {
     if let Some(i) = path.find(dir).filter(|_| !dir.is_empty()) {
         return path[i + dir.len()..].trim_start_matches('/');
     }

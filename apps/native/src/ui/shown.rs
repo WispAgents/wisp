@@ -157,6 +157,7 @@ pub fn walk(app: &App, id: &str, b: &Value, aloud: bool, l: &Look) -> El {
         }
     };
     let many = all.len() > 1;
+    let file = blocks::inside(app.task(id).map_or("", |t| s(t, "cwd")), s(x, "file"));
     let mut head = row()
         .key("walk-head")
         .w_full()
@@ -165,7 +166,7 @@ pub fn walk(app: &App, id: &str, b: &Value, aloud: bool, l: &Look) -> El {
         .pr(4.0)
         .gap(4.0)
         .center_y()
-        .child(text(s(x, "file").to_owned()).font(theme::CODE).color(l.t.ink).truncate_head().grow(1.0).min_w(0.0));
+        .child(text(file.to_owned()).font(theme::CODE).color(l.t.ink).truncate_head().grow(1.0).min_w(0.0));
     if many {
         head = head
             .child(text(format!("{} of {}", at + 1, all.len())).font(theme::small()).color(l.t.mut_).nowrap().shrink_by(0.0).mr(4.0))

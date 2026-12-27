@@ -592,5 +592,71 @@
         "text": "Here it is.\n\n`````json\n{\"blocks\": oops not json\n`````"
       }
     ]
+  },
+  {
+    "blocks": [
+      {
+        "type": "hero",
+        "title": "Pricing has three plans",
+        "topic": "Pricing page",
+        "status": "done"
+      },
+      {
+        "type": "compare",
+        "title": "The sign up page",
+        "before": {
+          "path": "before.png"
+        },
+        "after": {
+          "path": "after.png"
+        }
+      },
+      {
+        "type": "walk",
+        "title": "How booking works",
+        "stops": [
+          {
+            "title": "Who asks",
+            "say": "Nobody signed in, no booking.",
+            "file": "src/book.ts",
+            "lines": [
+              5,
+              6
+            ],
+            "code": "  const user = await session(req)\n  if (!user) return deny(401)",
+            "line": 5
+          },
+          {
+            "title": "Is there room",
+            "say": "Full: you go on the waitlist.",
+            "file": "src/book.ts",
+            "lines": [
+              8,
+              8
+            ],
+            "code": "  if (slot.full) return waitlist(user)",
+            "line": 8
+          }
+        ]
+      },
+      {
+        "type": "question",
+        "question": "Which one?",
+        "options": [
+          {
+            "label": "Price first",
+            "note": "One price, said large",
+            "path": "first.png",
+            "reply": "Build the first"
+          },
+          {
+            "label": "Three plans",
+            "path": "plans.png",
+            "reply": "Build the second"
+          }
+        ]
+      }
+    ],
+    "topic": "Pricing page"
   }
 ]
