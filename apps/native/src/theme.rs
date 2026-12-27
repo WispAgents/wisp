@@ -130,6 +130,16 @@ impl Theme {
         e.linear_gradient(165_f32.to_radians(), [(0.0, a), (0.5, b), (1.0, c)])
     }
 
+    /// `e` as a window of its own over other apps: glass as clear as the sidebar's, a sky's gradient, or flat.
+    #[must_use]
+    pub fn afloat(&self, e: El) -> El {
+        let e = e.border(1.0, self.line);
+        match self.ground {
+            Ground::Glass { side, .. } => e.fill(side).system_material(rune::SystemMaterial::Popover),
+            _ => self.sky(e.fill(self.bg)),
+        }
+    }
+
     /// What an alert stands on. The light look's own amber is dark enough to read, so a wash of it is only mud.
     #[must_use]
     pub fn warm(&self) -> Color {

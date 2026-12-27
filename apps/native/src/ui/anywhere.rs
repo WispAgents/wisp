@@ -89,7 +89,7 @@ pub fn note(app: &App, cx: &mut rune::Cx<App>) -> El {
     let l = &look(app, cx);
     let t = &l.t;
     let all = row().key("anywhere-note").role("status").w_full().h_full().px(16.0).gap(12.0).center_y();
-    let all = all.radius(12.0).fill(t.bg).border(1.0, t.line);
+    let all = t.afloat(all.radius(12.0));
     let Some(n) = app.anywhere.note() else { return all };
     let mark = match n.how {
         How::Goes => super::at_work(12.0, l),
@@ -129,7 +129,7 @@ fn look(app: &App, cx: &mut rune::Cx<App>) -> Look {
 
 fn frame(key: &'static str, name: &'static str, l: &Look) -> El {
     let all = col().key(key).role("group").label(name).w_full().h_full().px(16.0).py(16.0).gap(12.0);
-    all.radius(16.0).fill(l.t.bg).border(1.0, l.t.line)
+    l.t.afloat(all.radius(16.0))
 }
 
 pub fn view(app: &App, cx: &mut rune::Cx<App>) -> El {

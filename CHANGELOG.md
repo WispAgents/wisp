@@ -13,7 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Three more themes.** *Glass* is see-through on a Mac: your desktop shows blurred through the window, more in the sidebar than in
   the page. On other computers, phones, in the browser and the terminal it's the same greys, solid. *Horizon* is one quiet gradient
   across the window, night blue to plum in dark and pale blue to peach in light. *Fern* is greens. Pick them in Settings → Look
-  (ADR-0298).
+  (ADR-0298). The windows over your other apps wear them too: ⌥W's box, the menu bar's, a call's and their short notes.
 - **Call an agent from any app.** With *Start a task from any app* on, ⌥C on a Mac starts a call over the app you're in, and ⌥W's box
   and wisp's menu bar window have a Call button. From the box, the picture of your window goes on the call. During a call ⌥C hides its
   window and brings it back, as before.
@@ -31,6 +31,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Each task keeps its side panel.** Open or closed, the tab it was on and the side discussion you were in come back with the task,
+  after a restart too. Going to another task no longer closes the panel when it showed a side discussion: it opens on Review.
 - **A task's buttons stay at the right when Activity is open.** With *Tasks side by side* on, Activity stood beside the whole page and
   pushed them to its left. It's part of its task now, under the task's title and buttons, also with several on screen.
 - **The box over your other apps answers you.** Esc closes it and keeps your words. Once you send a task, a line at the bottom of the

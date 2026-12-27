@@ -1158,8 +1158,14 @@ impl App {
         }
         self.pieces.clear();
         (self.change.asking, self.change.open) = (false, None);
+        self.end_design();
         self.note_layout();
+        // a discussion is its own task's: the next one shows its changes
+        let on_side = self.panel.tab == Some(crate::panel::Tab::Side) && !self.narrow.get();
         self.leave_beside();
+        if on_side {
+            self.panel.tab = Some(crate::panel::Tab::Review);
+        }
         self.leave_talks();
         self.unfollow();
         let turns = std::mem::take(&mut self.turns);
@@ -1171,14 +1177,12 @@ impl App {
                 self.put_by(t, turns);
             }
         }
-        self.end_design();
         if let (Some(id), Page::Task(_)) = (self.before.clone(), &self.page) {
             let mine = self.unsaved();
             if !mine.is_empty() {
                 self.left.insert(id, mine);
             }
         }
-        // the panel stays open where you left it, for the task you go to
         let was = self.panel.next();
         let was = std::mem::replace(&mut self.panel, was);
         if let Some(id) = self.page_task().filter(|id| self.stands(id)) {
@@ -1253,7 +1257,7 @@ impl App {
         }
         self.turn_to(page);
         self.seat();
-        self.take_layout();
+        self.come_layout();
         self.home_pieces();
         self.past.versus.clear();
         self.read_runs();
