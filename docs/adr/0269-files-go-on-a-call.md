@@ -26,7 +26,7 @@
    file by its name, one on its way with the mark of work. The stream says them (`files`) and says them again on a new line.
 7. **How they get there is the device's own way.** The call's page takes a drop anywhere on it and a paste; *Add files* stands
    with Mute and End, and on a phone offers Photos, the camera and Files. With the call folded or on another page, a drop on
-   its line or its window goes to the call, and one anywhere else to the prompt box, as before.
+   its line or its window (the one over your other apps too, ADR-0268) goes to the call, and one anywhere else to the prompt box, as before.
 8. **What was given is kept**: in the turn it came with, and by name and path in what the task's own agent reads of the call.
 
 ## Consequences

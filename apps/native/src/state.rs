@@ -577,6 +577,8 @@ pub struct App {
     pub call: Option<crate::call::Call>,
     /// where its window was left
     pub call_at: crate::call::Place,
+    /// and on the desktop
+    pub afloat: crate::afloat::Afloat,
     pub nav: Nav,
     /// the turns something came for since they were last read
     dirty: Dirty,
@@ -955,6 +957,7 @@ impl App {
             voice: None,
             call: None,
             call_at: crate::call::Place::default(),
+            afloat: crate::afloat::Afloat::default(),
             spared: (0, Vec::new()),
             page_asks: std::collections::BTreeMap::new(),
             solo: false,

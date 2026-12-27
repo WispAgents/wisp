@@ -153,6 +153,12 @@ const KNOWN: &[Known] = &[
         "Call an agent",
         "A button beside the prompt. One agent is always free to talk while others do the work. Its voice runs on the computer wisp runs on, and downloads the first time (350 MB)",
     ),
+    k(
+        "call.desktop",
+        Part::General,
+        "Keep a call over your other apps",
+        "Its small window stays on your desktop when you leave the app or the call",
+    ),
     k("call.model", Part::General, "Who talks", "The model on the call. The work is done by the task's own"),
     k("worktrees.worktree", Part::Worktrees, "A worktree for each new task", "Your own files stay as they are"),
     k("worktrees.makeAhead", Part::Worktrees, "Make it while you type", "So the task starts at once"),
@@ -182,7 +188,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Writing", &["settings.sendShortcut", "settings.readTimes"]),
     ("Opening things", &["settings.editor", "terminal.terminal", "terminal.command"]),
     ("Time", &["settings.timeFormat", "settings.timeZone"]),
-    ("Calls", &["call.on", "call.model"]),
+    ("Calls", &["call.on", "call.desktop", "call.model"]),
     ("While it works", &["settings.chatFeed", "settings.chatThinking"]),
     ("How they read", &["settings.chatWidth", "settings.transcript", "runtime.blocks", "runtime.apps"]),
     ("What an agent sees", &["runtime.contextPeek"]),
@@ -363,7 +369,8 @@ pub fn halves(title: &str) -> (String, String) {
 /// A setting's part, name and what it does. None: not shown.
 pub fn about(x: &Value) -> Option<(Part, String, String)> {
     let key = s(x, "key");
-    if HIDDEN.contains(&key) {
+    // a phone and a browser have no window to put there
+    if HIDDEN.contains(&key) || (key == "call.desktop" && !cfg!(desk)) {
         return None;
     }
     if let Some(k) = KNOWN.iter().find(|k| k.key == key) {

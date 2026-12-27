@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A call stays with you in your other apps.** Its small window now leaves wisp and sits on your desktop, over your editor or
+  browser, with Mute, End and the way back. ✕ hides it and the call goes on; it's then inside wisp, with a button to put it back.
+  Drag it anywhere, or pull it taller to read what's said. On macOS, Windows and Linux with X11; on Wayland it stays inside the app.
+  Settings, Calls, *Keep a call over your other apps* turns it off (ADR-0268).
 - **Drop files and screenshots into a call.** While you talk, drop a file on the call, paste a screenshot, or press *Add files*
   (Photos, the camera or Files on a phone), and say what it's for: "look at this", "I dropped the log, have someone find the
   crash". The agent sees pictures and reads short files itself, and passes a file on with the work it hands to a helper, a task

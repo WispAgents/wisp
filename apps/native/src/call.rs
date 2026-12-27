@@ -71,7 +71,7 @@ impl Default for Place {
 
 impl Place {
     pub const LOW: f32 = 90.0;
-    const THIN: f32 = 264.0;
+    pub const THIN: f32 = 264.0;
 
     /// What a hand on it makes of `was`: its whole, or the sides it holds. The other sides stay where they are.
     #[must_use]
@@ -154,6 +154,8 @@ pub struct Call {
     /// what you put on the call, and what's on its way there
     pub files: Vec<Given>,
     pub adding: Vec<Coming>,
+    /// what became of a file let go over its small window, and when: there's no more room there
+    pub put: Option<(String, i64)>,
     pub seen: bool,
     pub wave: Arc<Wave>,
     speaker: Speaker,
@@ -316,6 +318,7 @@ impl App {
             layout: Layout::default(),
             files: Vec::new(),
             adding: Vec::new(),
+            put: None,
             seen: true,
             wave: wave.clone(),
             speaker: speaker.clone(),
@@ -414,8 +417,10 @@ impl App {
     /// True when it just came to be.
     pub(crate) fn call_home(&mut self) -> bool {
         let shows = self.on_call().is_some();
+        // behind another app, what it puts there isn't before you yet
+        let sees = shows && !self.call_afloat();
         let Some(c) = self.call.as_mut() else { return false };
-        c.seen |= shows;
+        c.seen |= sees;
         if !c.key.is_empty() || c.task.is_empty() || !self.tasks.rows.contains_key(&c.task) {
             return false;
         }
@@ -471,9 +476,13 @@ impl App {
 
     pub fn give_picked(&mut self, l: Vec<rune::FileHandle>) {
         // over the page of another task nothing shows them: said instead
-        if !self.takes_files() && self.call.is_some() {
+        if (!self.takes_files() || self.call_afloat()) && self.call.is_some() {
             let what = if let [one] = &l[..] { one.name().to_owned() } else { format!("{} files", l.len()) };
-            self.say(format!("{what} on the call"));
+            let put = Some((format!("{what} on the call"), crate::state::now_ms()));
+            self.call.iter_mut().for_each(|c| c.put.clone_from(&put));
+            if !self.call_afloat() {
+                self.say(format!("{what} on the call"));
+            }
         }
         for f in l {
             self.put_on_call(f.name().to_owned(), Bytes::Picked(f));
@@ -491,6 +500,7 @@ impl App {
             }
             Err(e) => {
                 c.adding.retain(|f| f.n != n);
+                c.put = Some((e.clone(), crate::state::now_ms()));
                 self.say(e);
             }
         }
@@ -969,6 +979,64 @@ fn points(level: f32, t: f32) -> Vec<[f32; 2]> {
         .collect()
 }
 
+#[cfg(any(test, debug_assertions))]
+impl App {
+    /// Such a call, in a task of this title, once its wisp said all this: `{ "title": …, "says": [Down, …] }`.
+    pub fn pretend_says(&mut self, what: &str) {
+        let v: Value = serde_json::from_str(what).unwrap_or_default();
+        let row = json!({ "id": "c", "agent": "claude", "state": "running", "title": s(&v, "title"), "createdAt": 1, "updatedAt": 2 });
+        self.hear(vec![News::Snapshot(
+            "list".to_owned(),
+            vec![wisp_protocol::Row { e: "session".to_owned(), id: "c".to_owned(), v: row }],
+        )]);
+        self.go(Page::Task("c".to_owned()));
+        let n = N.fetch_add(1, Relaxed);
+        self.pretend_call(n, "c");
+        for d in v.get("says").and_then(Value::as_array).into_iter().flatten() {
+            let Ok(d) = serde_json::from_value::<Down>(d.clone()) else { continue };
+            let began = if let Down::Say { n, .. } = &d { Some(*n) } else { None };
+            self.called(n, Said::Down(d));
+            if let Some(i) = began {
+                self.called(n, Said::Began(i));
+            }
+        }
+    }
+
+    /// A call with no voice and no microphone, for a test and the app's own check (`bar::obey`): it's on, and says nothing.
+    pub fn pretend_call(&mut self, n: u64, task: &str) {
+        let (tell, _) = channel();
+        let (member, key, _) = self.whom();
+        self.call = Some(Call {
+            n,
+            id: "line".to_owned(),
+            at: self.page.clone(),
+            member,
+            key,
+            task: task.to_owned(),
+            link: self.link.clone(),
+            coming: Some(0.0),
+            state: State::Listening,
+            muted: false,
+            lost: false,
+            full: true,
+            since: None,
+            yours: (String::new(), false),
+            said: Vec::new(),
+            heard: 0,
+            helpers: Vec::new(),
+            screen: Vec::new(),
+            layout: Layout::default(),
+            files: Vec::new(),
+            adding: Vec::new(),
+            put: None,
+            seen: true,
+            wave: Arc::new(Wave::default()),
+            speaker: Speaker::new(tell),
+            stop: Arc::new(AtomicU8::new(GOES)),
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -986,36 +1054,9 @@ mod tests {
         assert!(member.is_empty() && key.is_empty() && args.get("agent").is_some() && args.get("task").is_none());
         assert_eq!(a.page, Page::New);
     }
+
     fn calling(a: &mut App, task: &str) {
-        let (tell, _) = channel();
-        let (member, key, _) = a.whom();
-        a.call = Some(Call {
-            n: 1,
-            id: "line".to_owned(),
-            at: a.page.clone(),
-            member,
-            key,
-            task: task.to_owned(),
-            link: a.link.clone(),
-            coming: Some(0.0),
-            state: State::Listening,
-            muted: false,
-            lost: false,
-            full: true,
-            since: None,
-            yours: (String::new(), false),
-            said: Vec::new(),
-            heard: 0,
-            helpers: Vec::new(),
-            screen: Vec::new(),
-            layout: Layout::default(),
-            files: Vec::new(),
-            adding: Vec::new(),
-            seen: true,
-            wave: Arc::new(Wave::default()),
-            speaker: Speaker::new(tell),
-            stop: Arc::new(AtomicU8::new(GOES)),
-        });
+        a.pretend_call(1, task);
     }
 
     fn list(rows: Vec<Value>) -> News {

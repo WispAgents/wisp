@@ -1514,6 +1514,10 @@
           "description": "Tool caches: show the caches your tools make again in Free up space, and free the ones you pick",
           "type": "boolean"
         },
+        "call.desktop": {
+          "description": "Keep a call over your other apps: its small window stays on the desktop when you leave the app or the call",
+          "type": "boolean"
+        },
         "call.model": {
           "description": "The model of the agent on a call; empty: a fast one of the task's harness. Its helpers keep the task's model",
           "type": "string"
