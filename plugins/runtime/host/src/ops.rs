@@ -695,6 +695,7 @@ impl Runtime {
                 }
                 if let Some(p) = t.presentation.as_mut() {
                     self.keep_docs(&s, &mut p.blocks).await;
+                    self.keep_walks(&s, &mut p.blocks).await;
                 }
             }
             let row = t.clone();

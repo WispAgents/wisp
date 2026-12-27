@@ -143,11 +143,39 @@ pub fn media_file<'a>(
 pub const MAX_KEPT_IMAGE: u64 = 25 * 1024 * 1024;
 pub const MAX_KEPT_VIDEO: u64 = 200 * 1024 * 1024;
 
+/// Where a block names a picture or a video, as JSON pointers in it: itself, a comparison's two sides, a question's options.
+fn places(b: &Value) -> Vec<String> {
+    match b.get("type").and_then(Value::as_str) {
+        Some("image" | "video") => vec![String::new()],
+        Some("compare") => vec!["/before".to_owned(), "/after".to_owned()],
+        Some("question") => {
+            let n = b.get("options").and_then(Value::as_array).map_or(0, Vec::len);
+            (0..n).map(|i| format!("/options/{i}")).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Every picture and video these blocks name, each as a block of its own: what may be served for them.
+#[must_use]
+pub fn named(blocks: &[Value]) -> Vec<Value> {
+    let one = |b: &Value| {
+        let mut all: Vec<Value> =
+            places(b).iter().filter_map(|at| b.pointer(at)).filter(|p| p.get("path").or_else(|| p.get("src")).is_some()).cloned().collect();
+        for p in all.iter_mut().filter_map(Value::as_object_mut) {
+            p.entry("type").or_insert_with(|| "image".into());
+        }
+        all
+    };
+    blocks.iter().flat_map(one).collect()
+}
+
 /// One copy to make (v1 `keepImages`): block `index`'s file `from` goes to `to`, the block then names `to`, with
-/// `source` the path the agent wrote.
+/// `source` the path the agent wrote. `at`: where in the block it's named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Keep {
     pub index: usize,
+    pub at: String,
     pub from: PathBuf,
     pub to: PathBuf,
     pub source: String,
@@ -162,37 +190,39 @@ pub fn keep_plan(dir: &Path, blocks: &[Value], turn: &str, shots: &Path) -> Vec<
     let mut out = Vec::new();
     for (index, b) in blocks.iter().enumerate() {
         let video = b.get("type").and_then(Value::as_str) == Some("video");
-        if !video && b.get("type").and_then(Value::as_str) != Some("image") {
-            continue;
+        for (n, at) in places(b).into_iter().enumerate() {
+            let Some(rel) = b
+                .pointer(&at)
+                .unwrap_or(&Value::Null)
+                .get("path")
+                .or_else(|| b.get("src"))
+                .and_then(Value::as_str)
+                .filter(|r| !r.is_empty() && !r.starts_with("http:") && !r.starts_with("https:") && !r.starts_with("data:"))
+            else {
+                continue;
+            };
+            let from = resolve(dir, rel);
+            let ext = ext_of(&from);
+            let known = if video { VIDEO_EXT.contains(&ext.as_str()) } else { IMAGE_EXT.contains(&ext.as_str()) };
+            if !known || from.starts_with(shots.parent().unwrap_or(shots)) {
+                continue;
+            }
+            out.push(Keep {
+                index,
+                to: shots.join(if at.is_empty() { format!("{turn}-{index}.{ext}") } else { format!("{turn}-{index}-{n}.{ext}") }),
+                at,
+                from,
+                source: rel.to_owned(),
+                max: if video { MAX_KEPT_VIDEO } else { MAX_KEPT_IMAGE },
+            });
         }
-        let Some(rel) = b
-            .get("path")
-            .or_else(|| b.get("src"))
-            .and_then(Value::as_str)
-            .filter(|r| !r.is_empty() && !r.starts_with("http:") && !r.starts_with("https:") && !r.starts_with("data:"))
-        else {
-            continue;
-        };
-        let from = resolve(dir, rel);
-        let ext = ext_of(&from);
-        let known = if video { VIDEO_EXT.contains(&ext.as_str()) } else { IMAGE_EXT.contains(&ext.as_str()) };
-        if !known || from.starts_with(shots.parent().unwrap_or(shots)) {
-            continue;
-        }
-        out.push(Keep {
-            index,
-            to: shots.join(format!("{turn}-{index}.{ext}")),
-            from,
-            source: rel.to_owned(),
-            max: if video { MAX_KEPT_VIDEO } else { MAX_KEPT_IMAGE },
-        });
     }
     out
 }
 
 /// The block once its copy is made: it names the copy, `source` keeps where the agent saved it.
 pub fn kept(block: &mut Value, k: &Keep) {
-    if let Some(o) = block.as_object_mut() {
+    if let Some(o) = block.pointer_mut(&k.at).and_then(Value::as_object_mut) {
         o.insert("path".into(), Value::String(k.to.display().to_string()));
         o.insert("source".into(), Value::String(k.source.clone()));
         o.remove("src");

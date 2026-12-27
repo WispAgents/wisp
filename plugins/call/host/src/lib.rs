@@ -12,7 +12,7 @@ use std::sync::Arc;
 use base64::Engine;
 use serde_json::json;
 use wisp_call_api::{
-    Ack, ENABLED, End, Give, GiveArgs, Hear, Hold, ITSELF, JOBS, MODEL, Mute, PLUGIN_ID, Sample, SampleArgs, Speak, Start, StartArgs,
+    Ack, ENABLED, End, Give, GiveArgs, Hear, Hold, ITSELF, JOBS, MODEL, Mute, PLUGIN_ID, Pick, Sample, SampleArgs, Speak, Start, StartArgs,
     Started, TALK, VOICE, VOICES,
 };
 use wisp_crew_api::commands as crew;
@@ -282,6 +282,11 @@ impl Plugin for CallPlugin {
             async move { if there { Ok(Ack {}) } else { Err(over()) } }
         });
         let c = calls.clone();
+        s.command::<Pick, _, _>(move |_ctx, _call, a| {
+            let there = c.on_line(&a.line, || In::Pick(a.option));
+            async move { if there { Ok(Ack {}) } else { Err(over()) } }
+        });
+        let c = calls.clone();
         s.command::<Hold, _, _>(move |_ctx, _call, a| {
             let there = c.hold(&a.line, a.on);
             async move { if there { Ok(Ack {}) } else { Err(over()) } }
@@ -347,8 +352,6 @@ impl Plugin for CallPlugin {
 
 #[cfg(test)]
 mod tests {
-    use wisp_call_api::Layout;
-
     use super::*;
 
     #[test]
@@ -388,14 +391,14 @@ mod tests {
     fn what_was_shown_is_kept_with_one_answer() {
         const NONE: [serde_json::Value; 0] = [];
         let c = Calls::default();
-        assert!(!c.put("task", vec![json!({ "type": "markdown", "text": "nobody" })], Layout::Side));
+        assert!(!c.put("task", vec![json!({ "type": "markdown", "text": "nobody" })]));
         assert_eq!(c.gave("task", "t1").shown, NONE);
         let mut rx = c.open("task", "secret");
-        assert!(c.put("task", vec![json!({ "type": "link", "url": "https://a.io", "title": "A" })], Layout::Side));
-        assert!(matches!(rx.try_recv(), Ok(In::Screen(b, Layout::Side)) if b[0]["type"] == "link"), "the call draws it as a link");
+        assert!(c.put("task", vec![json!({ "type": "link", "url": "https://a.io", "title": "A" })]));
+        assert!(matches!(rx.try_recv(), Ok(In::Screen(b)) if b[0]["type"] == "link"), "the call draws it as a link");
         assert_eq!(c.gave("task", "t1").shown, [json!({ "type": "markdown", "text": "[A](<https://a.io>)" })]);
         assert_eq!(c.gave("task", "t1").shown, NONE);
-        c.put("task", vec![json!({ "type": "task", "id": "t" })], Layout::Side);
+        c.put("task", vec![json!({ "type": "task", "id": "t" })]);
         c.over("task");
         assert_eq!(c.gave("task", "t1").shown, NONE);
     }
@@ -412,7 +415,7 @@ mod tests {
         c.writes("task", "t1", "Done.", true);
         assert_eq!(c.gave("task", "t1").words, "<say>Hello.</say>\nDone.\n");
         c.writes("task", "t2", "<say>Cut", false);
-        c.put("task", vec![json!({ "type": "task", "id": "t" })], Layout::Side);
+        c.put("task", vec![json!({ "type": "task", "id": "t" })]);
         c.writes("task", "t3", "<say>New.</say>", true);
         let g = c.gave("task", "t3");
         assert!(g.words == "<say>New.</say>\n" && g.shown.is_empty(), "nothing of the one talked over");

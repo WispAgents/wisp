@@ -119,6 +119,14 @@ pub struct MuteArgs {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "call/")]
+pub struct PickArgs {
+    pub line: String,
+    /// the option's label, as it is on the screen
+    pub option: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "call/")]
 pub struct VoiceArgs {
     pub line: String,
     /// one of [`VOICES`], by its id
@@ -202,20 +210,6 @@ pub struct Question {
     pub options: Vec<String>,
 }
 
-/// How the screen of a call stands to its words: the agent's pick, by what it shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-#[ts(export, export_to = "call/")]
-pub enum Layout {
-    /// beside them; on a phone a sheet under them
-    #[default]
-    Side,
-    /// under them, no more than a few lines
-    Below,
-    /// it has the page, and the words are its subtitles
-    Full,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export, export_to = "call/")]
@@ -273,8 +267,6 @@ pub enum Down {
     Screen {
         #[ts(type = "Array<unknown>")]
         blocks: Vec<serde_json::Value>,
-        #[serde(default)]
-        layout: Layout,
     },
     /// all the user put on the call, the oldest first
     Files {
@@ -309,6 +301,10 @@ command!(
 command!(
     /// Mutes or unmutes the user.
     Mute = "call.mute": MuteArgs => Ack
+);
+command!(
+    /// Picks one of the choices the call's agent put on the screen, as if it was said.
+    Pick = "call.pick": PickArgs => Ack
 );
 command!(
     /// Puts the call on hold while the user talks on another, or takes it up again. Its helpers go on.

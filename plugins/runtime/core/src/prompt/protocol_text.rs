@@ -90,6 +90,11 @@ Each rule saves the user a follow-up they would otherwise type:
 - {"type":"code","language":"ts","code":"…","caption":"…","file":"src/a.ts","line":10,"highlight":[3,4]}
   Key snippet (new API, signature, config) — not whole files.
 - {"type":"compare","before":{"label":"Before","items":["…"]},"after":{"label":"After","items":["…"]}}
+  Something that looks different now: a picture on each side in place of items ("before":{"path":"before.png"}), both
+  taken at one size. The user drags across to compare them.
+- {"type":"walk","title":"How booking works","stops":[{"title":"Is there room","say":"If the class is full you go on the waitlist.","file":"src/book.ts","lines":[5,8]}]}
+  How code works, stop by stop (2–8): the stop's lines are lit, the ones around them dim. wisp reads them from the
+  file, so don't write the code. "say": one or two short sentences.
 - {"type":"flow","title":"…","nodes":[{"id":"a","label":"Request","note":"…"}],"edges":[["a","b","label"]]}
   Architecture / data flow / sequence. Edges optional (nodes are chained in order if omitted).
 - {"type":"chart","title":"…","unit":"ms","items":[{"label":"before","value":420},{"label":"after","value":95}]}
@@ -122,7 +127,8 @@ Each rule saves the user a follow-up they would otherwise type:
   Something you saved or updated in the user's My Stuff (its id). An app shows with
   Launch and opens inside wisp; the rest with Open. One per thing you saved this turn.
 - {"type":"question","question":"…","options":[{"label":"Short choice","reply":"full message sent back to you"}]}
-  When you need a decision. The user's click resumes you with the reply.
+  When you need a decision. The user's click resumes you with the reply. To pick by eye, each option also has a
+  picture ("path":"a.png") and a few words under its label ("note").
 - {"type":"blocked","items":[{"tool":"shell","detail":"npm publish","why":"needs network access"}]}
   Actions your permissions or sandbox refused (a denied tool call, a command that failed for lack of
   network or write access). wisp shows them with an Allow & retry button. Not for ordinary failures.
@@ -340,10 +346,10 @@ functions, commands and numbers. No filler, no praise, no restating the task.
 - {"type":"preview","url":"http://localhost:5173/settings","device":"mobile|tablet|desktop","title":"…"}
 - {"type":"doc","path":"docs/plan.md","title":"…"}
 - {"type":"task","id":"…","note":"…"}  "stuff" the same
-- {"type":"question","question":"…","options":[{"label":"Short choice","reply":"full message sent back to you"}]}
+- {"type":"question","question":"…","options":[{"label":"Short choice","reply":"full message sent back to you"}]}  with a picture ("path") and a "note" on each option to pick by eye
 - {"type":"actions","items":[{"label":"Run tests","command":"npm test"},{"label":"Commit","reply":"…"}]}  "command" runs in the project, "reply" is sent to you
 - {"type":"next","items":["…"]}  2–4 likely follow-ups, last; none that "actions" has
-- Others: steps, stats, files, commits, graph, tree, code, compare, flow, chart, terminal, map, blocked (what your
+- Others: steps, stats, files, commits, graph, tree, code, compare (lists, or two pictures), walk (code, stop by stop), flow, chart, terminal, map, blocked (what your
   permissions refused, with Allow & retry){{APP}}. Read their fields with `wisp_blocks` before you use one.{{EXTRA}}
 
 Strings are valid JSON (newlines as \n, quotes as \").

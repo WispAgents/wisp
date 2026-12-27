@@ -21,6 +21,7 @@ pub(super) fn render(ty: &str, b: Fields<'_>, cx: &Context<'_>) -> Option<Out> {
         "graph" => rich::graph(b),
         "terminal" => Ok(terminal(b)),
         "compare" => Ok(compare(b)),
+        "walk" => walk(b),
         "flow" => rich::flow(b),
         "chart" => chart(b),
         "checklist" => checklist(b),
@@ -137,9 +138,22 @@ fn compare(b: Fields<'_>) -> String {
     [("before", "Before"), ("after", "After")]
         .map(|(k, default)| {
             let side = b.get(k);
-            format!("**{}**\n{}", or_default(js::str_of(prop(side, "label")), default), bullets(list(prop(side, "items"))))
+            let path = js::str_of(js::or(prop(side, "source"), prop(side, "path")));
+            let picture = if path.is_empty() { String::new() } else { format!("🖼️ `{path}`\n") };
+            format!("**{}**\n{picture}{}", or_default(js::str_of(prop(side, "label")), default), bullets(list(prop(side, "items"))))
         })
         .join("\n\n")
+}
+
+fn walk(b: Fields<'_>) -> Out {
+    let stops = lines(list(b.get("stops")), |i, s| {
+        let x = Fields::item(Some(s))?;
+        let file = or_default(x.s("file"), &b.s("file"));
+        let at = crate::walk::lines(s).map_or(String::new(), |(a, z)| if a == z { format!(":{a}") } else { format!(":{a}-{z}") });
+        let place = if file.is_empty() { String::new() } else { format!(" `{file}{at}`") };
+        Ok(format!("{}. **{}**{place}{}", i + 1, or_default(x.s("title"), "Stop"), x.opt("say", " — ", "")))
+    })?;
+    Ok(format!("{}{stops}", titled(b)))
 }
 
 fn chart(b: Fields<'_>) -> Out {
@@ -193,7 +207,8 @@ fn pointer(b: Fields<'_>, icon: &str, default: &str, what: &str) -> String {
 fn question(b: Fields<'_>) -> Out {
     let options = lines(list(b.get("options")), |i, x| {
         let label = Fields::item(Some(x))?.get("label");
-        Ok(format!("{}. {}", i + 1, js::str_of(js::or(label, Some(x)))))
+        let note = Fields::item(Some(x))?.opt("note", " — ", "");
+        Ok(format!("{}. {}{note}", i + 1, js::str_of(js::or(label, Some(x)))))
     })?;
     Ok(format!("**❓ {}**\n{options}", b.s("question")))
 }

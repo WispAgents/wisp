@@ -234,6 +234,24 @@ fn onward(b: &Value, th: &Theme, out: &mut Vec<Line<'static>>) {
     }
 }
 
+/// A walk through code: each stop, where it is and what is said of it.
+fn walk(b: &Value, th: &Theme, out: &mut Vec<Line<'static>>) {
+    if !s(b, "title").is_empty() {
+        out.push(Line::from(Span::styled(s(b, "title").to_owned(), th.strong())));
+    }
+    for (n, x) in b.get("stops").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        let file = if s(x, "file").is_empty() { s(b, "file") } else { s(x, "file") };
+        let from = x.get("lines").map(|l| l.get(0).unwrap_or(l)).map_or(String::new(), |l| format!(":{}", l.to_string().trim_matches('"')));
+        out.push(Line::from(vec![
+            Span::styled(format!("{}. {}", n + 1, s(x, "title")), th.text()),
+            Span::styled(if file.is_empty() { String::new() } else { format!("  {file}{from}") }, th.dim()),
+        ]));
+        if !s(x, "say").is_empty() {
+            out.push(Line::from(Span::styled(format!("   {}", s(x, "say")), th.text())));
+        }
+    }
+}
+
 /// The rest of [`render`]'s types.
 fn more(b: &Value, th: &Theme, out: &mut Vec<Line<'static>>) {
     match s(b, "type") {
@@ -301,6 +319,9 @@ fn more(b: &Value, th: &Theme, out: &mut Vec<Line<'static>>) {
                     if s(x, "label").is_empty() { side.to_owned() } else { s(x, "label").to_owned() },
                     th.strong(),
                 )));
+                if let Some(p) = [s(x, "source"), s(x, "path")].into_iter().find(|p| !p.is_empty()) {
+                    out.push(Line::from(Span::styled(p.to_owned(), th.dim())));
+                }
                 for i in x.get("items").and_then(Value::as_array).into_iter().flatten() {
                     out.push(Line::from(vec![
                         Span::styled("• ", th.dim()),
@@ -309,6 +330,7 @@ fn more(b: &Value, th: &Theme, out: &mut Vec<Line<'static>>) {
                 }
             }
         }
+        "walk" => walk(b, th, out),
         "actions" | "next" => onward(b, th, out),
         "blocked" => {
             for i in items(b) {

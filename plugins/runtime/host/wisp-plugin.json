@@ -167,6 +167,11 @@
         "readOnly": true
       },
       {
+        "id": "runtime.readyBlocks",
+        "title": "Read and copy what blocks shown on a call name",
+        "uiOnly": "wisp.call does it for put_in_screen, which is the agent's own way to show blocks"
+      },
+      {
         "id": "runtime.setExt",
         "title": "Set a plugin's slot on a task"
       },

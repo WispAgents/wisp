@@ -18,7 +18,7 @@ pub fn view(app: &App, url: &str, name: &str, wide: f32, l: &Look, whole: impl F
     let open = icon_button("film-whole", &icons::OPEN, "Open it larger", l)
         .size(l.tall(28.0), l.tall(28.0))
         .on_press(move |s: &mut App| larger(s));
-    fit(app, url, name, (wide, TALL), Some(open), l, whole)
+    fit(app, url, name, (wide, l.most.map_or(TALL, |m| m - 32.0)), Some(open), l, whole)
 }
 
 /// One over the page, as large as the window lets it be. A press beside it puts it away.

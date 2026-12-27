@@ -44,6 +44,7 @@
         { "permission": "runtime:adoptSession", "why": "adopt another harness’s sessions: the user does" },
         { "permission": "runtime:signIn", "why": "sign a harness in: the user does" },
         { "permission": "runtime:signInDone", "why": "sign a harness in: the user does" },
+        { "permission": "runtime:readyBlocks", "why": "copy and read what a call’s screen shows: wisp.call does, when its agent puts it there" },
         { "permission": "runtime:waitFor", "why": "have a call’s task wait for the jobs given out on it: wisp.call does, once the call is over" },
         { "permission": "runtime:putToWork", "why": "give a call’s task the hands its agent didn’t have: wisp.call does, once the call is over" },
         { "permission": "runtime:setExt", "why": "write a task’s plugin fields: the plugins do" },

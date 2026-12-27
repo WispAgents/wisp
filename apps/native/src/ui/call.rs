@@ -3,10 +3,10 @@
 
 use rune::{El, canvas_live, col, el, row, text};
 use serde_json::Value;
-use wisp_call_api::{Given, Helper, HelperState, Layout};
+use wisp_call_api::{Given, Helper, HelperState};
 
 use super::{Look, button, ic, icon_button};
-use crate::call::{Call, Place};
+use crate::call::{Call, ON_CALL, Place};
 use crate::icons;
 use crate::state::{App, Turn};
 use crate::theme;
@@ -392,7 +392,8 @@ fn task(app: &App, i: usize, id: &str, note: &str, l: &Look) -> El {
 }
 
 /// What the agent put here, drawn as the helpers are: what opens is a line, the rest as an answer has it.
-fn put(app: &App, c: &Call, i: usize, b: &Value, l: &Look) -> El {
+/// `small`: in the call's own little window, where a page would be too small to be one.
+fn put(app: &App, c: &Call, (i, b): (usize, &Value), small: bool, l: &Look) -> El {
     let word = |k: &str| wisp_view::model::s(b, k);
     let line = |mark: El, name: &str, under: &str| {
         let r = row().key(format!("put-{i}")).role("button").label(format!("Open {name}")).focusable(true).w_full().min_h(l.tall(32.0));
@@ -411,6 +412,28 @@ fn put(app: &App, c: &Call, i: usize, b: &Value, l: &Look) -> El {
                 .on_press(move |s: &mut App, tx: &mut rune::Tx| s.follow_url(&url, tx))
         }
         "task" => task(app, i, word("id"), word("note"), l),
+        "preview" if small => {
+            let site = crate::cover::short(word("url"));
+            let name = if word("title").is_empty() { site } else { word("title") };
+            line(ic(&icons::GLOBE, 14.0, l.t.mut_), name, if name == site { "" } else { site }).on_press(App::back_to_call)
+        }
+        "preview" => {
+            let at = super::cover::At { task: &c.task, key: format!("{ON_CALL}{}:{}:{i}", c.n, c.nth), with: &c.screen, opens: true };
+            super::cover::page(app, &at, b, i, l).mt(0.0)
+        }
+        "question" => {
+            let labels: Vec<String> =
+                b["options"].as_array().into_iter().flatten().map(|o| wisp_view::model::s(o, "label").to_owned()).collect();
+            let pick = move |s: &mut App, i: usize| {
+                if let Some(x) = labels.get(i) {
+                    s.pick_on_call(x);
+                }
+            };
+            let q = super::reads("q", word("question"), theme::strong(), l.t.ink);
+            let ways = super::shown::ways(app, &c.task, b, c.picked.as_deref(), l, pick);
+            let hint = c.picked.is_none().then(|| text("Say it or press it").font(theme::small()).color(l.t.mut_));
+            col().key(format!("block-{i}")).w_full().gap(12.0).child(q).child(ways).children(hint)
+        }
         _ => super::blocks::view(app, &c.task, b, i, false, l).mt(0.0),
     }
 }
@@ -418,7 +441,7 @@ fn put(app: &App, c: &Call, i: usize, b: &Value, l: &Look) -> El {
 /// What's on the call that isn't before you, by its name.
 fn unseen(c: &Call) -> Option<String> {
     let b = c.screen.first().filter(|_| !c.seen)?;
-    let named = ["title", "caption", "note"].into_iter().map(|k| wisp_view::model::s(b, k)).find(|x| !x.is_empty());
+    let named = ["title", "question", "caption", "note"].into_iter().map(|k| wisp_view::model::s(b, k)).find(|x| !x.is_empty());
     let said = named.unwrap_or("Something to look at");
     let more = c.screen.len() - 1;
     Some(if more > 0 { format!("{said} and {more} more") } else { said.to_owned() })
@@ -568,7 +591,7 @@ fn under_list(app: &App, c: &Call, at: At, under: El, wide: f32, l: &Look) -> El
     room.child(on.shadow(12.0, 36.0, l.t.shade).hit().absolute(x, 0.0))
 }
 
-/// The whole page.
+/// The whole page: its words, large, in the middle; or once something is on the screen, over it at the top.
 pub fn view(app: &App, c: &Call, l: &Look) -> El {
     let title = name(app, c);
     let fold = row()
@@ -594,166 +617,130 @@ pub fn view(app: &App, c: &Call, l: &Look) -> El {
     } else {
         super::header_by(None, Some(tabs(app, l)), Vec::new(), acts, l)
     };
-    let (yours, mine) = (c.yours.0.trim(), c.yours.1);
-    let says = c.says();
-    // your words are the big ones while you say them, then its answer is
-    let (over, big, ink) = match () {
-        () if mine && !yours.is_empty() => (String::new(), yours.to_owned(), l.t.mut_),
-        () if !says.is_empty() => (yours.to_owned(), says, l.t.ink),
-        () => (String::new(), yours.to_owned(), l.t.mut_),
-    };
-    let list_at = list_at(c, l);
-    let beside = list_at == At::Beside;
+    let at = list_at(c, l);
     // what stands beside the list is made for the room that's left
-    let own = if beside { Look { width: l.width - LIST, ..*l } } else { *l };
-    let how = match stand(c, &own) {
-        Stand::Sheet if beside => Stand::Below,
-        x => x,
-    };
-    let size = match how {
-        Stand::Full => 18.0,
-        Stand::Sheet => 22.0,
-        _ if l.phone => 25.0,
-        _ => 28.0,
-    };
-    let large = rune::TextStyle { size, ..theme::title() }.lh(size * 1.32);
-    // under what has the page, they're its subtitles
-    let at = if how == Stand::Full { rune::Align::Center } else { rune::Align::Start };
-    let shown =
-        col()
-            .key("said")
-            .w_full()
-            .gap(if how == Stand::Full { 4.0 } else { 16.0 })
-            // the words stand on the line: it stays where it is as they come and go
-            .justify_end()
-            .shrink()
-            .min_h(0.0)
-            .clip_rounded(0.0)
-            .children((!over.is_empty()).then(|| {
-                text(over).font(theme::body()).color(l.t.mut_).max_lines(if how == Stand::Full { 1 } else { 2 }).w_full().align(at)
-            }))
-            .child(super::words("saying", big, large, ink).align(at));
-    let short = l.free() < 520.0;
-    let foot = foot(c, short, l);
-    let body = stage(app, c, (how, list_at), shown, &own);
-    let body = if beside {
+    let own = if at == At::Beside { Look { width: l.width - LIST, ..*l } } else { *l };
+    let body = if c.screen.is_empty() { talk(app, c, at, &own) } else { show(app, c, at, &own) };
+    let body = if at == At::Beside {
         let left = col().key("call-rest").w(own.width - own.side).h_full().min_h(0.0).child(body);
         row().w_full().flex_basis(0.0).grow(1.0).min_h(0.0).child(left).child(list(app, c, l).w(LIST).h_full().pt(8.0).pr(16.0))
     } else {
         body
     };
-    let page = col().key("on-call").role("group").label("Call").w_full().h_full().child(head);
-    if how != Stand::Sheet {
-        return page.child(body).child(foot);
-    }
-    // it goes on past the lower edge, so only its upper corners are round
-    let round = 16.0;
-    let sheet = col().w_full().flex_basis(0.0).grow(1.5).min_h(0.0).mb(-round).pb(round).radius(round).fill(l.t.up);
-    let on = col().w_full().grow(1.0).min_h(0.0).px(20.0).pt(16.0).scroll(rune::ScrollSpec::default()).child(things(app, c, l));
-    page.child(body).child(sheet.child(under_list(app, c, list_at, on, l.width - l.side, l)).child(foot))
+    col().key("on-call").role("group").label("Call").w_full().h_full().child(head).child(body).child(foot(c, l))
 }
 
-/// How the screen stands to the words, in the room there is.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Stand {
-    /// nothing is on it, or a line or two under the words
-    Below,
-    Side,
-    /// as `Side`, where two don't fit beside each other
-    Sheet,
-    Full,
+/// Too low a window for everything to have its room.
+fn short(l: &Look) -> bool {
+    l.free() < 520.0
 }
 
-fn stand(c: &Call, l: &Look) -> Stand {
-    match c.layout {
-        _ if c.screen.is_empty() => Stand::Below,
-        Layout::Below => Stand::Below,
-        Layout::Full => Stand::Full,
-        Layout::Side if !l.phone && l.width - l.side >= 720.0 => Stand::Side,
-        Layout::Side => Stand::Sheet,
-    }
+/// What it says to your words, large, and yours over it. Your words are the big ones while you say them.
+fn said(c: &Call, l: &Look) -> El {
+    let (yours, mine) = (c.yours.0.trim(), c.yours.1);
+    let says = c.says();
+    let (over, big, ink) = match () {
+        () if mine && !yours.is_empty() => (String::new(), yours.to_owned(), l.t.mut_),
+        () if !says.is_empty() => (yours.to_owned(), says, l.t.ink),
+        () => (String::new(), yours.to_owned(), l.t.mut_),
+    };
+    let size = if l.phone { 25.0 } else { 28.0 };
+    let large = rune::TextStyle { size, ..theme::title() }.lh(size * 1.32);
+    // the words stand on the line: it stays where it is as they come and go
+    let all = col().key("said").w_full().gap(16.0).justify_end().shrink().min_h(0.0).clip_rounded(0.0);
+    let over = (!over.is_empty()).then(|| text(over).font(theme::body()).color(l.t.mut_).max_lines(2).w_full());
+    all.children(over).child(super::words("saying", big, large, ink))
 }
 
-/// What you put here and what the agent did. With nothing to look at, who is at work for you, unless they're in the list you
-/// opened. A thing that has the page stays first on it.
-fn things(app: &App, c: &Call, l: &Look) -> El {
+/// The same in a strip over what's shown: the line that moves, short, and beside it the one sentence that's heard now, or
+/// yours while you say it. It's as tall whatever is said, so nothing under it moves.
+fn heard(c: &Call, l: &Look) -> El {
+    let (yours, mine) = (c.yours.0.trim(), c.yours.1);
+    let now = c.saying().filter(|_| !mine || yours.is_empty());
+    let (words, ink) = now.map_or((yours, l.t.mut_), |x| (x, l.t.ink));
+    let font = rune::TextStyle { size: if l.phone { 15.0 } else { 16.0 }, ..theme::row_b() }.lh(STRIP / 2.0);
+    row()
+        .key("call-strip")
+        .w_full()
+        .h(STRIP)
+        .shrink_by(0.0)
+        .gap(if l.phone { 12.0 } else { 16.0 })
+        .center_y()
+        .child(el().w(if l.phone { 56.0 } else { 96.0 }).shrink_by(0.0).child(wave(c, 24.0, l).w_full()))
+        .child(text(words.to_owned()).key("saying").font(font).color(ink).wrap_anywhere().max_lines(2).grow(1.0).min_w(0.0))
+}
+
+/// How tall the strip is: two lines.
+const STRIP: f32 = 42.0;
+
+fn beside(l: &Look) -> f32 {
+    if l.phone { 20.0 } else { 32.0 }
+}
+
+/// Nothing to look at: the words have the page, and under them what you put on the call and those at work, unless they're in the
+/// list you opened.
+fn talk(app: &App, c: &Call, at: At, l: &Look) -> El {
+    let asked = c.needs().and_then(|h| asks(h, l)).map(|a| a.shrink_by(0.0).pb(16.0));
+    let words = col().w_full().flex_basis(0.0).grow(1.0).min_h(0.0).justify_end().child(said(c, l));
+    let line = el().w_full().py(if short(l) { 8.0 } else { 20.0 }).child(wave(c, 40.0, l).w_full());
+    let alone = (!c.jobs).then(|| jobs(app, c, l)).into_iter().flatten();
     let gap = if l.phone { 4.0 } else { 8.0 };
-    let on = c.screen.iter().enumerate().map(|(i, b)| put(app, c, i, b, l));
-    let (over, under) = if stand(c, l) == Stand::Full { (None, yours(app, c, l)) } else { (yours(app, c, l), None) };
-    let alone = (c.screen.is_empty() && !c.jobs).then(|| jobs(app, c, l)).into_iter().flatten();
-    col().key("screen").w_full().shrink_by(0.0).gap(gap).children(over).children(on).children(under).children(alone)
+    let on = col().key("screen").w_full().shrink_by(0.0).gap(gap).children(yours(app, c, l)).children(alone);
+    let under = col().w_full().flex_basis(0.0).grow(1.0).min_h(0.0).scroll(rune::ScrollSpec::default()).child(on);
+    let wide = (l.width - l.side).min(780.0) - 2.0 * beside(l);
+    let all = col().grow(1.0).w_full().min_h(0.0).max_w(780.0).px(beside(l));
+    let all = all.child(words).child(line).children(asked).child(under_list(app, c, at, under, wide, l));
+    col().grow(1.0).w_full().min_h(0.0).items_center().child(all)
 }
 
-/// The words, the line that moves, and what's on the screen, as they stand to each other.
-fn stage(app: &App, c: &Call, (how, at): (Stand, At), shown: El, l: &Look) -> El {
-    let short = l.free() < 520.0;
-    let side = if l.phone { 20.0 } else { 32.0 };
-    let line = |y: f32| el().w_full().py(if short { 8.0 } else { y }).child(wave(c, 40.0, l).w_full());
-    let asked = c.needs().and_then(|h| asks(h, l));
-    let all = col().grow(1.0).w_full().min_h(0.0).items_center();
-    let over = |grow: f32| col().w_full().flex_basis(0.0).grow(grow).min_h(0.0).scroll(rune::ScrollSpec::default());
-    match how {
-        Stand::Below => all.child(
-            col()
-                .grow(1.0)
-                .w_full()
-                .min_h(0.0)
-                .max_w(780.0)
-                .px(side)
-                .child(col().w_full().flex_basis(0.0).grow(1.0).min_h(0.0).justify_end().child(shown))
-                .child(line(20.0))
-                .children(asked.map(|a| a.shrink_by(0.0).pb(16.0)))
-                // what's there to look at has the room, and the words keep theirs over the line
-                .child({
-                    let wide = (l.width - l.side).min(780.0) - 2.0 * side;
-                    under_list(app, c, at, over(1.0).child(things(app, c, l)), wide, l).grow(if c.screen.is_empty() { 1.0 } else { 1.8 })
-                }),
-        ),
-        Stand::Sheet => all
-            .flex_basis(0.0)
-            .px(side)
-            .child(col().w_full().grow(1.0).min_h(0.0).justify_end().child(shown).child(line(12.0)).children(asked.map(|a| a.pb(16.0)))),
-        Stand::Full => {
-            let wide = Look { col: 960.0, ..*l };
-            all.child(
-                col()
-                    .grow(1.0)
-                    .w_full()
-                    .min_h(0.0)
-                    .max_w(1024.0)
-                    .px(side)
-                    .child({
-                        let on = over(1.0).child(el().grow(1.0)).child(things(app, c, &wide)).child(el().grow(1.0));
-                        under_list(app, c, at, on, (l.width - l.side).min(1024.0) - 2.0 * side, l)
-                    })
-                    .child(col().w_full().shrink_by(0.0).max_w(716.0).self_center().pt(12.0).child(shown).child(line(8.0)).children(asked)),
-            )
-        }
-        Stand::Side => {
-            // the panel's own room: a picture or a table in it is no wider
-            let col_w = ((l.width - l.side).min(1240.0) - 2.0 * side - 32.0) * 0.54 - 40.0;
-            let panel = col()
-                .key("beside-words")
-                .flex_basis(0.0)
-                .grow(1.17)
-                .min_w(0.0)
-                .max_h_full()
-                .px(20.0)
-                .py(16.0)
-                .radius(theme::round(12.0))
-                .fill(l.t.up)
-                .scroll(rune::ScrollSpec::default())
-                .child(things(app, c, &Look { col: col_w.min(l.col), ..*l }));
-            let words = col().flex_basis(0.0).grow(1.0).min_w(0.0).max_h_full().child(shown).child(line(20.0)).children(asked);
-            let two = row().grow(1.0).w_full().min_h(0.0).max_w(1240.0).px(side).pt(8.0).gap(32.0).center_y().child(words).child(panel);
-            all.child(under_list(app, c, at, two, (l.width - l.side).min(1240.0) - 16.0, l))
-        }
-    }
+/// Something to look at: the words and the line that moves are a strip at the top, and what's shown has the page's whole
+/// width and all that's left of its height (ADR-0272). Who is at work is in the list the button opens.
+fn show(app: &App, c: &Call, at: At, l: &Look) -> El {
+    let (side, page) = (beside(l), l.width - l.side);
+    let asked = c.needs().and_then(|h| asks(h, l)).map(|a| a.pt(8.0).max_w(780.0));
+    let wide = (page.min(1240.0 + 2.0 * side) - 2.0 * side).max(200.0);
+    let gap = if l.phone { 12.0 } else { 16.0 };
+    let mine = yours(app, c, l);
+    let taken = if asked.is_some() { 96.0 } else { 0.0 } + if mine.is_some() { 40.0 + gap } else { 0.0 };
+    let rest = l.free() - super::BAR - STRIP - foot_h(c, l) - 16.0 - taken;
+    // of several, the next one shows that it's there
+    let most = (if c.screen.len() > 1 { rest * 0.78 } else { rest } - 32.0).max(180.0);
+    let own = Look { col: wide, most: Some(most), ..*l };
+    let on = c.screen.iter().enumerate().map(|x| {
+        let looks = matches!(
+            wisp_view::model::s(x.1, "type"),
+            "preview" | "image" | "video" | "compare" | "walk" | "question" | "code" | "terminal" | "diff" | "map" | "app"
+        );
+        // words and rows are read at the width they always are
+        let l = if looks { own } else { Look { col: wide.min(780.0), ..own } };
+        let e = put(app, c, x, false, &l);
+        if looks { e } else { e.max_w(780.0) }
+    });
+    let shown = col().key("screen").w_full().shrink_by(0.0).gap(gap).pb(16.0).children(mine).children(on);
+    let room = col().key(format!("shown-{}", c.nth)).w_full().flex_basis(0.0).grow(1.0).min_h(0.0).pt(12.0).px(side);
+    let room = room.items_center().scroll(rune::ScrollSpec::default()).child(shown.max_w(wide));
+    let room = col().w_full().flex_basis(0.0).grow(1.0).min_h(0.0).child(room);
+    let top = col().w_full().px(side).items_center().child(col().w_full().max_w(wide).child(heard(c, l)).children(asked));
+    let edge = if l.phone { page } else { page - side };
+    col().grow(1.0).w_full().min_h(0.0).child(top).child(under_list(app, c, at, room, edge, l))
+}
+
+/// What's free under the buttons: less once there is something to look at.
+fn low(c: &Call, l: &Look) -> f32 {
+    if short(l) || !c.screen.is_empty() { 12.0 } else { 32.0 }
+}
+
+fn two_lines(l: &Look) -> bool {
+    l.width - l.side < 300.0
+}
+
+/// How tall the foot is.
+fn foot_h(c: &Call, l: &Look) -> f32 {
+    8.0 + 48.0 + low(c, l) + if two_lines(l) { 28.0 } else { 0.0 }
 }
 
 /// Where it stands, and what ends it.
-fn foot(c: &Call, short: bool, l: &Look) -> El {
-    let on = stand(c, l) == Stand::Sheet;
+fn foot(c: &Call, l: &Look) -> El {
     let gap = match () {
         () if tight(l) => 8.0,
         () if l.phone => 12.0,
@@ -761,18 +748,14 @@ fn foot(c: &Call, short: bool, l: &Look) -> El {
     };
     let line = || row().w_full().shrink_by(0.0).justify_center().center_y().gap(gap).px(8.0);
     let says = [stands(c, l).truncate().shrink().min_w(0.0), time(c, l)];
-    let press = [
-        if on { add(48.0, l).fill(l.t.bg) } else { add(48.0, l) },
-        if on && !c.muted { mute(c, 48.0, l).fill(l.t.bg) } else { mute(c, 48.0, l) },
-        end_it(c, "end-call", 48.0, l),
-    ];
+    let press = [add(48.0, l), mute(c, 48.0, l), end_it(c, "end-call", 48.0, l)];
     // large text on a phone leaves no room for both in one line
-    let bar = if l.width - l.side < 300.0 {
+    let bar = if two_lines(l) {
         col().w_full().shrink_by(0.0).gap(8.0).child(line().children(says)).child(line().children(press))
     } else {
         line().children(says).children(press)
     };
-    bar.key("call-bar").pt(8.0).pb(if short { 12.0 } else { 32.0 } + if l.phone { l.bottom } else { 0.0 })
+    bar.key("call-bar").pt(8.0).pb(low(c, l) + if l.phone { l.bottom } else { 0.0 })
 }
 
 /// The call on one line, over the box of the page it's in.
@@ -856,7 +839,7 @@ fn more(app: &App, c: &Call, l: &Look) -> El {
         .children((!big.is_empty()).then(|| super::words("saying", big, font, ink)))
         .children(c.needs().and_then(|h| asks(h, l)))
         .children(yours(app, c, l))
-        .children(c.screen.iter().enumerate().map(|(i, b)| put(app, c, i, b, l)))
+        .children(c.screen.iter().enumerate().map(|x| put(app, c, x, true, l)))
         .children(jobs(app, c, l))
 }
 
@@ -902,6 +885,7 @@ pub fn afloat(app: &App, cx: &mut rune::Cx<App>) -> El {
         rows: app.shape.rows,
         width: w,
         col: w - 24.0,
+        most: Some((h - 120.0).max(120.0)),
         side: 0.0,
         lead: 0.0,
         trail: 0.0,
@@ -1013,7 +997,9 @@ pub fn window(app: &App, l: &Look) -> Option<El> {
         .cursor(rune::Cursor::Default)
         .on_drag(pull([0, 0]))
         .child(head);
-    w = if at.h.is_some() { w.h(h).child(more(app, c, l)) } else { w.children(c.needs().and_then(|h| asks(h, l))) };
+    // what's shown in it is no wider than it is
+    let own = Look { col: at.w - 24.0, most: Some((h - 120.0).max(120.0)), ..*l };
+    w = if at.h.is_some() { w.h(h).child(more(app, c, &own)) } else { w.children(c.needs().and_then(|h| asks(h, l))) };
     // what a helper asks makes the small one taller: these hang from its last line, wherever that is
     let (y, corner) = (8.0 - g / 2.0, g * 1.6);
     let low = row()

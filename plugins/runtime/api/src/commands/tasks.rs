@@ -658,6 +658,16 @@ pub struct ActivityPage {
     pub items: Vec<Step>,
 }
 
+/// `runtime.readyBlocks`: blocks of task `id`'s agent, shown before its answer is over: its pictures copied where they can
+/// be read, a `doc`'s and a `walk`'s file read into them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "runtime/")]
+pub struct ReadyBlocksArgs {
+    pub id: SessionId,
+    #[ts(type = "Array<unknown>")]
+    pub blocks: Vec<Value>,
+}
+
 /// A plugin writes its own ext slot only: the kernel's caller says which plugin speaks. Its own: its id, or `<its id>.<name>`
 /// (one feature's state beside the plugin's). Additive (2026-12-06).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
