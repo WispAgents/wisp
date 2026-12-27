@@ -26,11 +26,11 @@ pub async fn open(req: NetRequest) -> Result<Arc<dyn Socket>> {
     let key = ws::key(rand::random());
     let wait = Duration::from_millis(if req.timeout_ms == 0 { 30_000 } else { req.timeout_ms });
     let client = reqwest::Client::builder().http1_only().build().map_err(|e| WireError::unavailable(e.to_string()))?;
-    let mut b = client.get(&http);
+    let mut ask = client.get(&http);
     for (k, v) in &req.headers {
-        b = b.header(k, v);
+        ask = ask.header(k, v);
     }
-    let r = b
+    let r = ask
         .header("connection", "Upgrade")
         .header("upgrade", "websocket")
         .header("sec-websocket-version", "13")
@@ -58,7 +58,7 @@ pub async fn open(req: NetRequest) -> Result<Arc<dyn Socket>> {
     let heard = Arc::new(AtomicBool::new(true));
     let seen = heard.clone();
     tokio::spawn(async move {
-        let mut d = Decoder::default();
+        let mut frames = Decoder::default();
         let mut buf = vec![0u8; 16 * 1024];
         let close = loop {
             let n = match rd.read(&mut buf).await {
@@ -67,7 +67,7 @@ pub async fn open(req: NetRequest) -> Result<Arc<dyn Socket>> {
             };
             let mut end = None;
             heard.store(true, Relaxed);
-            for ev in d.feed(&buf[..n]) {
+            for ev in frames.feed(&buf[..n]) {
                 match ev {
                     Event::Text(t) => {
                         let _ = tx.send(SocketMsg::Text(t)).await;
