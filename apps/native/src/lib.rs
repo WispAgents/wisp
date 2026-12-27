@@ -554,7 +554,7 @@ fn spec() -> AppSpec<App> {
             s.app_here();
             s.told_address(tx);
             s.go_for_newer(tx);
-            bar::obey(s, tx);
+            let asked = bar::obey(s, tx);
             let pressed = s.letter_due(tx);
             let moved = s.film_beat();
             let typing = tx.text_focused();
@@ -567,7 +567,7 @@ fn spec() -> AppSpec<App> {
             // after the answers are in
             let found = s.seek_late(tx);
             s.post();
-            s.float_call(tx) || drew || found || swiped
+            s.float_call(tx) || asked || drew || found || swiped
         }),
         ..AppSpec::new("wisp", (1280.0, 820.0), App::start, ui::view)
     }

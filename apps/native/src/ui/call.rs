@@ -577,7 +577,13 @@ pub fn afloat(app: &App, cx: &mut rune::Cx<App>) -> El {
         .instant_changes()
         .window_drag()
         .child(head(app, c, l).child(back).child(shut));
-    let all = if h > Place::LOW + 24.0 { all.child(more(app, c, l)) } else { all.child(el().grow(1.0)) };
+    // just tall enough for a helper's question, that's all it says: its answers have to be in sight
+    let asked = c.needs().filter(|_| h <= crate::afloat::ASKS).and_then(|q| asks(q, l));
+    let all = match asked {
+        Some(q) => all.child(col().w_full().grow(1.0).min_h(0.0).py(4.0).scroll(rune::ScrollSpec::default()).child(q)),
+        None if h > Place::LOW + 24.0 => all.child(more(app, c, l)),
+        None => all.child(el().grow(1.0)),
+    };
     all.child(strip(c, l))
         .child(edge("size-start", rune::ResizeEdge::West).absolute(0.0, 0.0).w(5.0).h_full())
         .child(edge("size-end", rune::ResizeEdge::East).absolute(w - 5.0, 0.0).w(5.0).h_full())

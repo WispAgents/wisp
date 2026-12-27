@@ -19,7 +19,7 @@ const LEFT: u64 = 400;
 /// How far from the display's corner it first is, clear of a Mac's menu bar.
 const EDGE: f32 = 40.0;
 /// How tall the low one gets while a helper waits for an answer.
-const ASKS: f32 = 216.0;
+pub const ASKS: f32 = 216.0;
 /// macOS: on every desktop, beside an app that fills the screen, and out of the way of ⌘`.
 const EVERYWHERE: usize = 1 | 1 << 6 | 1 << 8;
 
@@ -273,6 +273,22 @@ mod tests {
 
     fn find(rt: &Runtime<App>, key: &str) -> [f32; 4] {
         rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).map(|e| e.rect).unwrap_or_else(|| unreachable!("no {key}"))
+    }
+
+    /// A question has its answers in sight at the size it opens to, with nothing else said there.
+    #[test]
+    fn a_question_shows_its_answers() {
+        let says = json!([{ "type": "ready", "rate": 24_000 }, { "type": "say", "n": 1, "text": "The layout is fixed and the tests pass. I'm checking it now." },
+            { "type": "helpers", "helpers": [{ "id": "h", "name": "Fix", "state": "needs",
+                "ask": { "id": "q", "question": "The fix also changes the page where people sign up, and its two emails. Shall I include them?", "options": ["Include them", "Only login"] } }] }]);
+        let mut a = App::with(Link::offline());
+        a.pretend_says(&json!({ "title": "T", "says": says }).to_string());
+        let mut rt = Runtime::new(a, crate::ui::call::afloat, (Place::THIN, ASKS), Env::new(true, 2.0));
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+        }
+        let (b, end) = (find(&rt, "say-1"), find(&rt, "end-window"));
+        assert!(b[1] + b[3] <= end[1], "its answers {b:?} are over End {end:?}");
     }
 
     /// Everything in it has its place, however narrow or tall it's pulled.

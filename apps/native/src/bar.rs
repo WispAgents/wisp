@@ -98,8 +98,8 @@ pub fn heed(asked: &Asked, waker: &rune::Waker) {
     });
 }
 
-/// Does what it asked.
-pub fn obey(s: &mut App, tx: &mut Tx) {
+/// Does what it asked. True when it asked for something: a call's own window has to hear of it too.
+pub fn obey(s: &mut App, tx: &mut Tx) -> bool {
     static UNSEEN: std::sync::Once = std::sync::Once::new();
     UNSEEN.call_once(|| {
         // before the first frame. Not zero: macOS stops drawing a window nobody could see
@@ -128,7 +128,7 @@ pub fn obey(s: &mut App, tx: &mut Tx) {
         Some("end call") => s.hang_up(),
         // a page in a web view can't be tried without a window: this opens the first one in the answer
         Some("open page") if cfg!(debug_assertions) => {
-            let Page::Task(id) = s.page.clone() else { return };
+            let Page::Task(id) = s.page.clone() else { return false };
             let of = |t: &crate::state::Turn| {
                 let i = t.blocks.iter().position(|b| wisp_view::model::s(b, "type") == "preview")?;
                 Some((format!("{}:{i}", t.id), wisp_view::model::s(&t.blocks[i], "url").to_owned(), crate::cover::size(&t.blocks[i])))
@@ -139,6 +139,7 @@ pub fn obey(s: &mut App, tx: &mut Tx) {
         }
         _ => {}
     }
+    word.is_some()
 }
 
 /// What this system expects of an app: on a Mac a menu bar, and a window that closes without ending the app; elsewhere
