@@ -254,7 +254,7 @@ fn the_others_heard_through_the_speakers_are_said_once() {
         [(3, Who::Them), (9, Who::You), (60, Who::You), (61, Who::Them), (61, Who::You)]
     );
     assert_eq!(clean(all.clone()), all, "cleaning twice changes nothing");
-    assert!(clean(Vec::new()).is_empty());
+    assert_eq!(clean(Vec::new()), []);
 }
 
 #[test]
@@ -290,7 +290,7 @@ fn a_long_meeting_is_read_in_parts_and_loses_no_line() {
     assert!(parts.len() > 2);
     assert_eq!(parts.iter().map(|p| p.1.len()).sum::<usize>(), 3000);
     assert_eq!(parts[1].0, parts[0].1.len());
-    assert!(heard::parts(&[]).is_empty());
+    assert_eq!(heard::parts(&[]), []);
     assert!(heard::along("x", &Heard::default(), &said).chars().count() < 101_000);
 }
 

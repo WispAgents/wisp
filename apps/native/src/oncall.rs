@@ -19,7 +19,7 @@ const EVERY: Duration = Duration::from_secs(if cfg!(target_os = "macos") { 3 } e
 /// An app that uses it for this many looks is on a call, not trying its microphone; one that let go for that many isn't.
 const LOOKS: u32 = 2;
 /// How large the offer is.
-const SIZE: (f32, f32) = (360.0, 132.0);
+const SIZE: (f32, f32) = (360.0, 152.0);
 /// macOS: on every desktop, and beside an app that fills the screen.
 const EVERYWHERE: usize = 1 | 1 << 6 | 1 << 8;
 
@@ -324,9 +324,10 @@ mod tests {
         a.oncall.app = Some("Chromium");
         let mut rt = Runtime::new(a, offer, SIZE, Env::new(true, 2.0));
         rt.frame(1.0 / 60.0);
+        // the middle of each: half a button and the edge are under it
         let at = |k: &str| rt.find(k).unwrap();
         assert!(
-            at("offer-words").1 < at("offer-yes").1 && at("offer-yes").1 < SIZE.1 - 16.0,
+            at("offer-words").1 < at("offer-yes").1 && at("offer-yes").1 <= SIZE.1 - 32.0,
             "{:?} {:?}",
             at("offer-words"),
             at("offer-yes")

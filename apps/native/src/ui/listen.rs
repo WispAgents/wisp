@@ -225,7 +225,7 @@ fn todos(x: &Line, h: &Heard, deep: f32, l: &Look) -> Option<El> {
         .child(quiet(says, l).truncate().grow(1.0).min_w(0.0))
         .children((all.len() > 1).then(|| act("keep-all", "Keep all", false, false)))
         .children((all.len() > 1).then(|| act("run-all", "Run all", true, true)));
-    Some(col().w_full().child(head).children(all.into_iter().map(|(i, t)| one(x, h, i, t, deep, l))))
+    Some(col().key(format!("todos-{}", x.id)).w_full().child(head).children(all.into_iter().map(|(i, t)| one(x, h, i, t, deep, l))))
 }
 
 fn one(x: &Line, h: &Heard, i: usize, t: &Todo, deep: f32, l: &Look) -> El {

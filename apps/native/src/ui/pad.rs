@@ -156,11 +156,11 @@ pub fn under(app: &App, lines: &Rc<Vec<Line>>, i: usize, l: &Look) -> El {
     let r = one(app, lines, i, l);
     let r = match lines[i].heard.as_ref().and_then(|h| listen::todo(&lines[i], h, l)) {
         // on its own page they're in a place of their own
-        Some(t) if app.pad.reading.is_none() => col().w_full().child(r).child(t),
+        Some(t) if app.pad.reading.is_none() => col().key(format!("of-{}", lines[i].id)).w_full().child(r).child(t),
         _ => r,
     };
     match app.pad.prop.as_ref().filter(|p| p.line == lines[i].id) {
-        Some(p) => col().w_full().child(r).child(proposed(p, lines[i].depth, l)),
+        Some(p) => col().key(format!("of-{}", lines[i].id)).w_full().child(r).child(proposed(p, lines[i].depth, l)),
         None => r,
     }
 }
