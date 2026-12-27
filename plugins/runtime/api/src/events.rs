@@ -78,6 +78,7 @@ durable!(TurnFinished = "turn.finished", |e| subject: e.session_id.0.clone(), ke
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "runtime/")]
+#[allow(clippy::struct_excessive_bools)] // a wire shape: each says its own thing of how the turn ended
 pub struct TurnEnded {
     pub session_id: SessionId,
     pub turn_id: TurnId,
@@ -125,6 +126,11 @@ pub struct TurnEnded {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub inner: bool,
+    /// no news by itself, whoever asked to hear of ends: a subagent's or another waited-for job's (its lead is the task the
+    /// user follows), a lead's that waits on them or goes on with a follow-up, an answer on a call. Additive (2026-12-27).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub untold: bool,
     /// the harness's version this turn: what its CLI said, else what wisp detected. Burn-rate watch compares the plan
     /// each version takes per token (TRY-37, ADR-0150). Additive (2026-11-30).
     #[serde(default, skip_serializing_if = "Option::is_none")]

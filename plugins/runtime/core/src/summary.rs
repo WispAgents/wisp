@@ -215,6 +215,10 @@ pub fn summarize(s: &Session, f: &RowFacts<'_>, mut fields: BTreeMap<String, Val
     if s.side_of().is_some() {
         out.insert("sideOf".into(), s.ext_of("wisp.runtime")["sideOf"].clone());
     }
+    // another task gets its report and says how it went (`runtime.waitFor`, ADR-0270)
+    if let Some(lead) = s.ext.get("wisp.runtime").and_then(|r| r.get(crate::owed::REPORTS_TO)).filter(|l| l.is_string()) {
+        out.insert("reportsTo".into(), lead.clone());
+    }
     // a fork: the task it came from, for its page's Activity
     if let Some(f) = s.ext.get("wisp.runtime").and_then(|r| r.get("forkOf")).filter(|f| f.get("id").is_some_and(Value::is_string)) {
         let of = json!({ "id": f["id"], "title": f.get("title").and_then(Value::as_str).unwrap_or_default(), "turn": f["turn"] });

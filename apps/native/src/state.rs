@@ -581,6 +581,7 @@ pub struct App {
     pub call_at: crate::call::Place,
     /// and on the desktop
     pub afloat: crate::afloat::Afloat,
+    pub anywhere: crate::anywhere::Anywhere,
     pub nav: Nav,
     /// the turns something came for since they were last read
     dirty: Dirty,
@@ -961,6 +962,7 @@ impl App {
             on_hold: Vec::new(),
             call_at: crate::call::Place::default(),
             afloat: crate::afloat::Afloat::default(),
+            anywhere: crate::anywhere::Anywhere::default(),
             spared: (0, Vec::new()),
             page_asks: std::collections::BTreeMap::new(),
             solo: false,
@@ -1075,6 +1077,7 @@ impl App {
     }
 
     pub fn go(&mut self, page: Page) {
+        self.anywhere.went = true;
         if self.page == page {
             self.drawer = false;
             return;
@@ -1860,8 +1863,13 @@ impl App {
             if wisp_view::model::is_side(t) {
                 self.sides.entry(s(t, "parentId").to_owned()).or_default().push(id.clone());
             } else if let Some(began) = t.pointer("/call/task").and_then(Value::as_str) {
-                // a call from New task, kept with the task it began
+                // a call from before ADR-0270, whose first job was a task apart: each is found from the other
                 self.sides.entry(began.to_owned()).or_default().push(id.clone());
+                if s(t, "parentId").is_empty() && began != id {
+                    self.kids.entry(id.clone()).or_default().push(began.to_owned());
+                }
+            } else if !s(t, "calledFrom").is_empty() && s(t, "parentId").is_empty() {
+                self.kids.entry(s(t, "calledFrom").to_owned()).or_default().push(id.clone());
             } else if !s(t, "parentId").is_empty() {
                 self.kids.entry(s(t, "parentId").to_owned()).or_default().push(id.clone());
             }

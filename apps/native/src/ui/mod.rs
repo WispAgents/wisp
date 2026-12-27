@@ -1,6 +1,7 @@
 //! The screens. Each takes the state and returns what to draw; every number is the mock's.
 
 pub mod activity;
+pub mod anywhere;
 mod adding;
 pub mod agents;
 mod answers;

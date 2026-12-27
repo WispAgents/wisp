@@ -96,3 +96,37 @@ fn a_call_that_is_over_has_a_box() {
         }
     }
 }
+
+/// Who works for a call is in its task, as a subagent is in its lead's: while it goes on and after, on a desktop and a phone.
+/// A crew member's job is their own task, and one from before is the task the first job began.
+#[test]
+fn a_calls_helpers_are_in_its_task() {
+    let row = |id: &str, more: serde_json::Value| {
+        let mut v = json!({ "id": id, "agent": "claude", "state": "running", "title": id, "created_at": 1, "updated_at": 2,
+            "body": { "cwd": "/code/web" }, "summary": { "project": "web" } });
+        for (k, x) in more.as_object().unwrap() {
+            if k == "parentId" { v[k] = x.clone() } else { v["summary"][k] = x.clone() }
+        }
+        Row { e: "session".to_owned(), id: id.to_owned(), v }
+    };
+    for size in [(1280.0, 800.0), (390.0, 844.0), (320.0, 640.0)] {
+        for (call, helper) in [
+            (json!({}), json!({ "parentId": "c" })),
+            (json!({ "seconds": 9, "task": null }), json!({ "parentId": "c" })),
+            (json!({}), json!({ "calledFrom": "c" })),
+            (json!({ "seconds": 9, "task": "h" }), json!({})),
+        ] {
+            let mut rt = open(size, Page::New, true);
+            let rows = vec![row("c", json!({ "call": call })), row("h", helper.clone())];
+            rt.update(move |s, _| {
+                s.hear(vec![News::Snapshot("list".to_owned(), rows)]);
+                s.go(Page::Task("c".to_owned()));
+            });
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+            }
+            assert_eq!(rt.state.kids.get("c"), Some(&vec!["h".to_owned()]), "{call} {helper}");
+            assert!(find(&rt, "helpers-all").is_some() || find(&rt, "act-Helpers").is_some(), "{call} {helper} at {size:?}");
+        }
+    }
+}

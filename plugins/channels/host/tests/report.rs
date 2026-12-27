@@ -175,6 +175,8 @@ async fn a_finished_channel_task_reports_in_its_thread_once_and_another_only_whe
     let ctx = k.ctx("wisp.runtime").unwrap();
     ctx.emit(&ctx.root_call(), &finished("s1"));
     ctx.emit(&ctx.root_call(), &finished("s3"));
+    // a helper's end, a lead's that waits on one, an answer on a call: the phone buzzed for each
+    ctx.emit(&ctx.root_call(), &TurnEnded { turn_id: "t0".into(), untold: true, ..finished("s3") });
     let mut got = settle(&out, 2).await;
     got.sort_by(|a, b| a.0.cmp(&b.0));
     assert_eq!(got.len(), 2, "s1 once (its notification is covered by the report), s3 by its notification only: {got:?}");
