@@ -7,7 +7,7 @@ use serde_json::json;
 use wisp_call_api::Down;
 use wisp_native::call::Said;
 use wisp_native::link::{Link, News};
-use wisp_native::state::{App, Page};
+use wisp_native::state::{Agent, App, Page};
 use wisp_native::ui;
 use wisp_protocol::Row;
 
@@ -169,6 +169,31 @@ fn the_voice_of_a_call_is_in_settings_and_on_the_call() {
         let (v, fold) = (find(&rt, "call-voice").unwrap(), find(&rt, "fold-call").unwrap());
         assert!(v[0] >= 0.0 && v[0] + v[2] <= fold[0] + 0.5, "Voice {v:?} is over Minimize {fold:?} at {size:?}");
         assert!(fold[0] + fold[2] <= size.0 + 0.5, "{fold:?} at {size:?}");
+    }
+}
+
+/// Who does a quick job and which model talks are picked, never typed, on a desktop and a phone. The model was a field that
+/// opened on a press, named as if it were about jobs.
+#[test]
+fn who_works_on_a_call_and_its_model_are_picked() {
+    for size in [(1280.0, 800.0), (390.0, 844.0), (320.0, 640.0)] {
+        let mut rt = open(size, Page::Settings(wisp_native::settings::Part::Calls), true);
+        rt.update(|s, _| {
+            s.agents = vec![Agent { id: "claude".into(), name: "Claude Code".into(), models: vec![("opus".into(), "Opus".into())], ..Agent::default() }];
+            s.settings = vec![
+                json!({ "key": "call.jobs", "value": "helper", "decl": { "type": "enum", "values": ["helper", "itself"], "title": "Jobs" } }),
+                json!({ "key": "call.model", "value": "", "decl": { "type": "string", "title": "Model" } }),
+            ];
+            let list = s.list_for("call.model", &json!("")).unwrap().0;
+            assert_eq!(list, [("", "Picked for you"), ("opus", "Claude Code, Opus")].map(|(a, b)| (a.to_owned(), b.to_owned())));
+        });
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        for key in ["set-call.jobs", "set-call.model"] {
+            let r = find(&rt, key).unwrap_or_else(|| panic!("no {key} at {size:?}"));
+            assert!(r[0] >= 0.0 && r[0] + r[2] <= size.0 + 0.5, "{key} {r:?} is past the edge at {size:?}");
+        }
     }
 }
 

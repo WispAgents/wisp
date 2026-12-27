@@ -21,6 +21,9 @@ const LEAN: [&str; 7] =
 /// A run that only talks (`HarnessRun::talk`, ADR-0242): no tools but wisp's and Read, which is how it sees what the user
 /// puts on the call (ADR-0269); none of the project's hooks, servers or skills. Less to read, too, before its first word.
 const TALK: [&str; 6] = ["--tools", "Read", "--strict-mcp-config", "--setting-sources", "user", "--disable-slash-commands"];
+/// One that does short jobs too (`HarnessRun::works`, ADR-0277): the tools for that, and the project's own rules and hooks,
+/// which hold here as in any task. No agents of its own and no skills: a long job is a helper's.
+const WORKS: [&str; 4] = ["--tools", "Read,Edit,Write,Bash,Glob,Grep", "--strict-mcp-config", "--disable-slash-commands"];
 /// A repo the user hasn't trusted: none of its hooks or MCP servers (v1 claude.js:25).
 const UNTRUSTED: [&str; 3] = ["--setting-sources", "user", "--strict-mcp-config"];
 /// A parent Claude Code session must not leak into the child (v1 pty.js:131), nor costly extras (:135).
@@ -198,8 +201,8 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
     args.push(if plan_runs { format!("{}{PLAN_NOTE}", run.system_prompt) } else { run.system_prompt.clone() });
     args.push("--permission-mode".into());
     args.push(
-        // it has no tool to hold back, and plan mode would tell it to write a plan
-        if run.gate || run.talk {
+        // one that only talks has no tool to hold back, and plan mode would tell it to write a plan
+        if run.gate || (run.talk && !run.works) {
             "default"
         } else if plan_runs {
             "bypassPermissions"
@@ -214,6 +217,9 @@ pub fn launch(run: &HarnessRun, bin: &str) -> Launch {
     }
     if run.lean {
         args.extend(LEAN.iter().map(|s| (*s).to_owned()));
+    } else if run.talk && run.works {
+        let theirs = UNTRUSTED[..2].iter().filter(|_| run.untrusted);
+        args.extend(WORKS.iter().chain(theirs).map(|s| (*s).to_owned()));
     } else if run.talk {
         args.extend(TALK.iter().map(|s| (*s).to_owned()));
     } else if run.untrusted {
@@ -757,6 +763,28 @@ mod tests {
         assert!(a.iter().any(|x| x == "--strict-mcp-config"));
         assert!(!a.iter().any(|x| x == "--permission-prompt-tool"));
         assert_eq!(flag(&a, "--input-format"), "stream-json");
+    }
+
+    /// ADR-0277: one that does short jobs has the tools for them, in its task's mode, and asks as any task does.
+    #[test]
+    fn a_talk_run_that_works_has_the_tools_and_asks() {
+        let r = HarnessRun {
+            talk: true,
+            works: true,
+            keep_running: true,
+            mode: Mode::Edits,
+            mcp_servers: [("wisp".to_owned(), serde_json::json!({}))].into(),
+            ..run()
+        };
+        let a = launch(&r, "claude").args;
+        assert_eq!(flag(&a, "--tools"), "Read,Edit,Write,Bash,Glob,Grep");
+        assert_eq!(flag(&a, "--permission-mode"), "acceptEdits");
+        assert_eq!(flag(&a, "--permission-prompt-tool"), APPROVE_TOOL);
+        assert!(!a.iter().any(|x| x == "--setting-sources"), "the project's own rules hold");
+        let a = launch(&HarnessRun { untrusted: true, ..r.clone() }, "claude").args;
+        assert_eq!(flag(&a, "--setting-sources"), "user");
+        let a = launch(&HarnessRun { mode: Mode::Auto, ..r }, "claude").args;
+        assert_eq!(flag(&a, "--permission-mode"), "bypassPermissions");
     }
 
     /// The next turn is a user line when the process can run it; a new launch, a slash command or an attachment in a

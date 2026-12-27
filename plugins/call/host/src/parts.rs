@@ -31,7 +31,7 @@ impl PromptPart for Part {
         "wisp.call"
     }
     fn part(&self, s: &Session) -> String {
-        if s.talks() { prompt::rules(TOOL, PUT, FIND) } else { String::new() }
+        if s.talks() { prompt::rules(TOOL, PUT, FIND, s.works()) } else { String::new() }
     }
     /// The task's own agent wasn't on the call: with the next message it reads what was said there.
     fn before(&self, q: TurnNote) -> BoxFuture<'static, String> {
@@ -114,7 +114,9 @@ impl SessionFlags for Part {
     }
     fn flags(&self, _session: &str, ext: &Value) -> SessionInfo {
         let talks = ext.pointer("/wisp.runtime/talk").and_then(Value::as_bool) == Some(true);
-        SessionInfo { only: if talks { [TOOL, PUT, FIND, READ].map(str::to_owned).to_vec() } else { Vec::new() }, ..SessionInfo::default() }
+        // `approve` is there only for a run that asks: one that does short jobs itself (ADR-0277)
+        let names = [TOOL, PUT, FIND, READ, "approve"];
+        SessionInfo { only: if talks { names.map(str::to_owned).to_vec() } else { Vec::new() }, ..SessionInfo::default() }
     }
 }
 

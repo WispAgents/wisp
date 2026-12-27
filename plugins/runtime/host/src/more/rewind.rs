@@ -72,6 +72,7 @@ pub(crate) fn talked(s: &mut Session) {
     s.resume_id = None;
     with_slot(&mut s.ext, |m| {
         m.remove("talk");
+        m.remove("works");
         m.insert(TELL.into(), json!(CALLED));
     });
 }

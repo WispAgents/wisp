@@ -376,7 +376,7 @@ fn one(app: &App, x: &Value, l: &Look) -> El {
     let now = x.get("value").unwrap_or(&Value::Null);
     let ty = s(d, "type");
     let k = key.clone();
-    if let Some((list, now)) = app.list_for(&key, now, l) {
+    if let Some((list, now)) = app.list_for(&key, now) {
         let int = ty == "int";
         return setting(
             &key,
@@ -427,7 +427,6 @@ fn one(app: &App, x: &Value, l: &Look) -> El {
 fn empty(key: &str) -> &'static str {
     match key {
         "settings.timeZone" => "This computer's",
-        "call.model" => "A quick one",
         "git.cloneDir" => "Beside your others",
         "terminal.command" => "Write it",
         _ => "Not set",

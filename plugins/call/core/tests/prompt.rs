@@ -29,9 +29,21 @@ fn a_call_that_waits_says_why_and_where() {
 /// The agent said "it's on your screen" when nothing was: it only is once the tool put it there.
 #[test]
 fn the_agent_knows_how_something_gets_on_the_screen() {
-    let r = rules("hand_off", "put_in_screen", "wisp_sessions");
+    let r = rules("hand_off", "put_in_screen", "wisp_sessions", false);
     assert!(r.contains("what you put there with `put_in_screen`") && r.contains("only when you put it there"));
     assert!(r.contains("look with `wisp_sessions`") && r.contains("with `hand_off`, by its id"));
+}
+
+/// Settings, Calls: with short jobs its own, it still gives the long ones away, and is told that talking over it stops it.
+#[test]
+fn the_agent_does_short_jobs_only_where_it_is_told_to() {
+    let r = |works| rules("hand_off", "put_in_screen", "wisp_sessions", works);
+    assert!(
+        r(false).contains("Always be free to answer") && r(false).contains("open nothing else") && !r(false).contains("you do yourself")
+    );
+    let own = r(true);
+    assert!(own.contains("you do yourself") && own.contains("goes to a helper with `hand_off`") && own.contains("your work stops there"));
+    assert!(!own.contains("Always be free") && !own.contains("not the one doing the work") && !own.contains("open nothing else"));
 }
 
 #[test]

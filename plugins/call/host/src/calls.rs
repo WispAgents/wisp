@@ -403,6 +403,10 @@ struct Line {
     /// the sentences the floor thinks are being played, by number
     unplayed: VecDeque<(u32, String)>,
     helpers: Vec<Helping>,
+    /// what the call's own agent asks the user, doing a short job itself (ADR-0277)
+    own: (Look, Option<Question>),
+    /// it does short jobs itself
+    works: bool,
     /// what's on the call's screen, and the answer that put it there
     screen: (String, Vec<Value>),
     /// what the user put on the call, and those its agent hasn't been told of
@@ -464,6 +468,8 @@ pub async fn run(ctx: Ctx, calls: Arc<Calls>, voice: Arc<dyn VoiceService>, set:
         saying: None,
         unplayed: VecDeque::new(),
         helpers: Vec::new(),
+        own: (Look::No, None),
+        works: set.start.works,
         screen: (String::new(), Vec::new()),
         files: Vec::new(),
         fresh: Vec::new(),
@@ -938,6 +944,7 @@ impl Line {
             }
             In::Report { name, text } => self.on(Event::News(prompt::helper(&name, &text))),
             In::Changed { session } => self.look(&session),
+            In::Asks { session, ask } if session == self.set.id => self.own_ask(ask),
             In::Asks { session, ask } => {
                 let Some(h) = self.helpers.iter_mut().find(|h| h.id == session) else { return };
                 let again = std::mem::take(&mut h.look) == Look::Again;
@@ -1160,7 +1167,15 @@ impl Line {
         }
         let shown = self.helpers.iter().filter(|h| h.worked);
         let one = |h: &Helping| Helper { id: h.id.clone(), name: h.name.clone(), state: h.state, ask: h.ask.clone(), theirs: h.theirs };
-        let helpers = shown.map(one).collect();
+        // the call's agent is in the list only while it waits for a press
+        let own = self.own.1.clone().map(|q| Helper {
+            id: self.set.id.clone(),
+            name: "The agent on the call".into(),
+            state: HelperState::Needs,
+            ask: Some(q),
+            theirs: false,
+        });
+        let helpers = shown.map(one).chain(own).collect();
         self.down(&Down::Helpers { helpers });
     }
 
@@ -1244,14 +1259,35 @@ impl Line {
         });
     }
 
+    /// What the call's own agent asks the user now. No news for it: it's the one waiting.
+    fn own_ask(&mut self, ask: Option<Question>) {
+        let again = std::mem::take(&mut self.own.0) == Look::Again;
+        if self.own.1 != ask {
+            self.own.1 = ask;
+            self.helpers_changed();
+        }
+        if again {
+            self.look(&self.set.id.clone());
+        }
+    }
+
     /// Reads what a helper asks, one read at a time: a change while one is on its way is looked at after it.
     fn look(&mut self, session: &str) {
-        let Some(h) = self.helpers.iter_mut().find(|h| h.id == session) else { return };
-        if h.look == Look::No {
-            h.look = Look::On;
+        let look = if session == self.set.id {
+            // one that only talks has nothing to ask
+            if !self.works {
+                return;
+            }
+            &mut self.own.0
+        } else {
+            let Some(h) = self.helpers.iter_mut().find(|h| h.id == session) else { return };
+            &mut h.look
+        };
+        if *look == Look::No {
+            *look = Look::On;
             self.ctx.spawn(asks(self.ctx.clone(), session.to_owned(), self.me.clone()));
         } else {
-            h.look = Look::Again;
+            *look = Look::Again;
         }
     }
 

@@ -60,6 +60,13 @@
         "title": "Keep a call over your other apps: its small window stays on the desktop when you leave the app or the call"
       },
       {
+        "key": "call.jobs",
+        "type": "enum",
+        "values": ["helper", "itself"],
+        "default": "helper",
+        "title": "Who does a short job on a call: a helper, so the agent on the call stays free to talk, or itself: it answers once it's done, and long jobs still go to a helper"
+      },
+      {
         "key": "call.model",
         "type": "string",
         "default": "",

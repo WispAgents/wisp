@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Pick who does quick jobs on a call.** Settings, Calls, *Quick jobs on a call*: a subagent, as until now, so the agent you talk with
+  stays free, or the same agent, which does it and then answers. It works in the task's folder and mode, asks you on the call's screen
+  where the task would ask, and still gives long jobs to a subagent. The model you talk with is now a list to pick from, under *Model
+  on a call*: it was called *Who talks* and opened a text field (ADR-0277).
 - **A call shows you more.** Ask to see something and the agent can put it on the call's screen: **a live page** you can scroll and
   press, **before and after** (drag across two pictures of a page), **a walk through code** whose lines light up as they're
   explained, and **a choice with pictures** you make by saying it or pressing it. All four work in ordinary answers too, on

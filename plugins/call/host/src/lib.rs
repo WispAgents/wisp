@@ -1,7 +1,8 @@
 //! wisp.call (ADR-0242): a live voice call with an agent, from the prompt box.
 //!
 //! The one who answers is an agent of the call's own: a side discussion of the task that only talks (`StartArgs::talk`)
-//! and gives every job to a helper, so it is always free. It says what goes in `<say>`; the voice is wisp.voice's.
+//! and gives every job to a helper, so it is always free; or does the short ones itself, where Settings says so
+//! (`StartArgs::works`, ADR-0277). It says what goes in `<say>`; the voice is wisp.voice's.
 
 mod calls;
 mod parts;
@@ -11,8 +12,8 @@ use std::sync::Arc;
 use base64::Engine;
 use serde_json::json;
 use wisp_call_api::{
-    Ack, ENABLED, End, Give, GiveArgs, Hear, Hold, MODEL, Mute, PLUGIN_ID, Pick, Sample, SampleArgs, Speak, Start, StartArgs, Started,
-    TALK, VOICE, VOICES,
+    Ack, ENABLED, End, Give, GiveArgs, Hear, Hold, ITSELF, JOBS, MODEL, Mute, PLUGIN_ID, Pick, Sample, SampleArgs, Speak, Start, StartArgs,
+    Started, TALK, VOICE, VOICES,
 };
 use wisp_crew_api::commands as crew;
 use wisp_kernel::http::{Response, Route};
@@ -93,6 +94,7 @@ async fn start(ctx: Ctx, call: Call, calls: Arc<Calls>, a: StartArgs) -> Result<
     let mut first = rt::StartArgs {
         title: Some("Call".into()),
         talk: true,
+        works: ctx.setting(JOBS).and_then(|v| v.as_str().map(|v| v == ITSELF)).unwrap_or(false),
         worktree: Some(false),
         effort: Some(EFFORT.into()),
         ..rt::StartArgs::default()
@@ -112,10 +114,17 @@ async fn start(ctx: Ctx, call: Call, calls: Arc<Calls>, a: StartArgs) -> Result<
         (after.model, after.effort, after.mode) = (own(&m.model), own(&m.effort), serde_json::from_value(json!(m.mode)).ok());
         // their folder is on the computer they work on
         first.cwd = Some(m.cwd.clone()).filter(|c| !c.is_empty() && m.machine.is_empty());
+        // short jobs are done as they would do them, and never here for one who works elsewhere
+        first.works &= m.machine.is_empty();
+        first.mode = after.mode.filter(|_| first.works);
     } else if let Some(m) = &main {
         first.parent_id = Some(m.id.clone());
         first.agent = Some(m.agent.clone());
         first.model = model(&ctx, &m.agent).await;
+        // where and how its own agent works
+        if first.works {
+            (first.mode, first.cwd, first.account) = (Some(m.mode), Some(m.cwd.clone()), m.account.clone());
+        }
         helper = rt::StartArgs {
             agent: Some(m.agent.clone()),
             model: Some(m.model.clone()),

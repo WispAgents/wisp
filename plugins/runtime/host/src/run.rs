@@ -172,7 +172,12 @@ async fn only_talks(s: &Session, run: &mut HarnessRun, uploads: Option<std::path
     if !s.talks() {
         return;
     }
-    (run.talk, run.keep_running, run.plan_commands, run.mode) = (true, true, false, Mode::Plan);
+    (run.talk, run.keep_running, run.plan_commands) = (true, true, false);
+    // the turn's own mode may be Plan where the task's isn't
+    run.works = s.works() && run.mode != Mode::Plan;
+    if !run.works {
+        run.mode = Mode::Plan;
+    }
     if let Some(dir) = uploads {
         if let Err(e) = tokio::fs::create_dir_all(&dir).await {
             tracing::warn!(error = %e, "runtime: no folder for what's put on a call");
@@ -328,7 +333,8 @@ impl Runtime {
     /// made so its MCP servers are that mode's too.
     async fn side_once(&self, s: &Session, once: Option<Mode>) -> Option<Mode> {
         if s.talks() {
-            return Some(Mode::Plan);
+            // one that works does so in the mode it was given, never raised as a side discussion's is
+            return if s.works() { once } else { Some(Mode::Plan) };
         }
         let Some(main) = side_main(s) else { return once };
         let floor = crate::side_task::side_mode(self.repo.session(main).await.map_or(s.mode, |m| m.mode));
@@ -1247,8 +1253,9 @@ fn run_ctx(s: &Session, turn: &Turn, item: &QueueItem) -> BeforeRunCtx {
         account_env: BTreeMap::new(),
         once: None,
         // a project declared without trusting its hooks or MCP servers (crate::kinds), or Run without them on a hold; an
-        // agent that only talks (ADR-0242) never runs them, so nobody on a call is kept waiting to be asked about them
-        untrusted: s.talks()
+        // agent that only talks (ADR-0242) never runs them, so nobody on a call is kept waiting to be asked about them. One
+        // that works too is held by the project's rules as any other
+        untrusted: (s.talks() && !s.works())
             || s.ext.get("wisp.runtime").and_then(|o| o.pointer("/brief/untrusted")).and_then(serde_json::Value::as_bool).unwrap_or(false)
             || item.opts.as_ref().and_then(|o| o.get("untrusted")).and_then(serde_json::Value::as_bool).unwrap_or(false),
         kind: if turn.idx == 0 { RunKind::First } else { RunKind::FollowUp },
