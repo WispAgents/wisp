@@ -137,7 +137,8 @@ fn one(app: &App, v: &Value, t: &Tile, many: bool, slides: bool, page: &str, pan
         .w_full()
         .h_full()
         .child(bar(app, &t.id, v, false, Vec::new(), Vec::new(), &look))
-        .child(row().key("talk").w_full().grow(1.0).min_h(0.0).child(talk))
+        // its words move as its box opens under the press: that's not you selecting them
+        .child(row().key("talk").w_full().grow(1.0).min_h(0.0).keeps_text_selection().child(talk))
         // you're in the one you press, whatever you press in it, before that does what it does
         .on_any_press(move |s: &mut App, b: PointerButton, p: PointerEvent, tx: &mut Tx| {
             let inside = p.x >= 0.0 && p.y >= BAR && p.x < p.w && p.y < p.h;
@@ -147,6 +148,7 @@ fn one(app: &App, v: &Value, t: &Tile, many: bool, slides: bool, page: &str, pan
             if p.y > p.h - LINE_H - 16.0 {
                 s.focus = Some("prompt");
             }
+            tx.clear_text_selection();
             s.go(Page::Task(go.clone()));
         })
 }

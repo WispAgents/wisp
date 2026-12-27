@@ -411,3 +411,32 @@ fn the_panel_is_on_what_it_was_for_the_one_you_go_to() {
     rt.update(|s, _| s.go(Page::Task("a".to_owned())));
     assert!(rt.state.panel.tab.is_none(), "going to one never opens it");
 }
+
+#[test]
+fn a_press_on_words_goes_there_and_selects_none() {
+    let _one = alone();
+    let mut rt = open(true, (1400.0, 800.0));
+    rt.update(|s, _| {
+        s.open_tile("b");
+        let turn = json!({ "id": "u", "idx": 0, "session_id": "a", "status": "done", "prompt": "Go", "started_at": 1, "ended_at": 2,
+            "answer": "Some words to press on.", "body": { "agent": "claude" } });
+        let turn = Row { e: "turn".to_owned(), id: "u".to_owned(), v: turn };
+        s.hear(vec![News::Snapshot("session:a".to_owned(), vec![row("a"), turn])]);
+    });
+    rest(&mut rt);
+    let words =
+        |rt: &Runtime<App>| rt.elements().iter().find(|e| e.text.as_deref().is_some_and(|t| t.contains("Some words"))).unwrap().rect;
+    let sweep = |rt: &mut Runtime<App>, w: [f32; 4]| {
+        rt.pointer_move(w[0] + 10.0, w[1] + 8.0);
+        rt.pointer_down(w[0] + 10.0, w[1] + 8.0);
+        rt.pointer_move(w[0] + 80.0, w[1] + 8.0);
+        rt.pointer_up(w[0] + 80.0, w[1] + 8.0);
+        rest(rt);
+    };
+    let w = words(&rt);
+    sweep(&mut rt, w);
+    assert_eq!((on(&rt).as_str(), rt.selected_text()), ("a", None));
+    let w = words(&rt);
+    sweep(&mut rt, w);
+    assert!(rt.selected_text().is_some(), "in the one you're in they can be selected");
+}
