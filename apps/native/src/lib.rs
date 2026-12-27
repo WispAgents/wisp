@@ -42,6 +42,7 @@ pub mod formula;
 mod frame;
 pub mod ghost;
 pub mod goes;
+pub mod halves;
 pub mod here;
 pub mod icons;
 pub mod keeps;
@@ -111,6 +112,7 @@ pub mod theme;
 pub mod tiles;
 pub mod toasts;
 pub mod trace;
+pub mod tree;
 pub mod tunnel;
 pub mod turn;
 pub mod ui;
@@ -232,6 +234,15 @@ fn enter_sends(s: &App, at: Option<&str>) -> bool {
     at.is_none_or(|k| k == "sheet-go" || asks && k != "sheet-no" && k != "sheet-also")
 }
 
+fn to_shell(s: &mut App, tx: &mut Tx) {
+    let Page::Task(id) = s.page.clone() else { return };
+    match s.panel.tab {
+        Some(panel::Tab::Shell) if s.split().is_some() => tx.focus("prompt", false),
+        Some(panel::Tab::Shell) => s.show(None),
+        _ => s.task_do(&id, "shell", tx),
+    }
+}
+
 pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     // the box over your other apps has only its own keys: none of the page's reach it
     if tx.focused().is_some_and(|k| k.starts_with("anywhere")) {
@@ -242,13 +253,11 @@ pub(crate) fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     }
     // the same key takes you to the shell and back
     if e.mods.ctrl && matches!(&e.key, Key::Text(t) if t == "`") {
-        if let Page::Task(id) = s.page.clone() {
-            if s.panel.tab == Some(panel::Tab::Shell) { s.show(None) } else { s.task_do(&id, "shell", tx) }
-        }
+        to_shell(s, tx);
         return true;
     }
     // a program has the keyboard: only the window's own ⌘ keys stay here
-    if tx.focused() == Some("screen") && !matches!(e.key, Key::Command(_)) {
+    if term::is_screen(tx.focused()) && !matches!(e.key, Key::Command(_)) {
         return false;
     }
     let typing = tx.text_focused();
@@ -459,7 +468,7 @@ fn escape(s: &mut App) -> bool {
             s.relay();
         }
         () if s.panel.commit.is_some() => s.panel.commit = None,
-        () if s.panel.file.is_some() => s.close_file(),
+        () if s.panel.tab == Some(panel::Tab::File) && s.split().is_none() => s.show(Some(panel::Tab::Review)),
         () if s.panel.wide => s.panel.wide = false,
         () if s.panel.tab.is_some() => s.show(None),
         () if s.tiled() && s.tiles.full => s.tiles.full = false,
@@ -511,7 +520,7 @@ pub fn app() -> rune::App<App> {
         .on_ime(|s, i, tx| {
             // dead keys and the input method, for the shell: a text field takes its own
             let rune::Ime::Commit(t) = i else { return false };
-            let Some(key) = s.shell.as_ref().map(|t| t.key).filter(|_| tx.focused() == Some("screen")) else { return false };
+            let Some(key) = s.shell.as_ref().map(|t| t.key).filter(|_| term::is_screen(tx.focused())) else { return false };
             s.type_in(key, t);
             true
         });

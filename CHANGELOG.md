@@ -11,6 +11,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   it. The others make room while you hold it. Move one by its title, let it go over the list or press its ✕ to put it away,
   double-press a title to give it the window, and Esc to have the others back. Each one streams; press one to be in it, or use ⌥⌘
   and the arrows. The app opens with them where you left them. Off by default: Settings → Tasks → *Tasks side by side* (ADR-0285).
+- **Files are tabs in the side panel, and a tab can split it.** Each file opens in a tab of its own, from a path in an answer, the new
+  *Files* tab, or the +, which now finds any file by its name or its words. Drag a tab to the panel's bottom, top or side to see two
+  things at once: a file over its shell, two files, two shells. Drag it back, or along the tabs to put them in your order. A right
+  click on a tab does the same. Each task keeps its files and its layout, and an open file is read again when the agent changes it.
+  Notes and Resources moved into the +. Phones have the file tabs, one page at a time (ADR-0284).
 - **Plugins can have actions and keys, and act when a task changes.** A plugin's action is a line in Search (⌘K), in a task's menu
   if it's about a task, and on a key of its own, which Settings → Keys lets you change like any other. It can ask you something in
   a form, put words in the prompt box, copy, open a task or a page, and move the app about. A plugin can also be told when a task

@@ -725,7 +725,7 @@ impl App {
                 let id = id.clone();
                 self.start_app(&id, At::Page);
             }
-            Page::Task(t) if self.panel.tab == Some(crate::panel::Tab::App) => {
+            Page::Task(t) if self.in_sight(crate::panel::Tab::App) => {
                 let (id, t) = (self.panel.app.clone(), t.clone());
                 self.start_app(&id, At::Task(t));
             }

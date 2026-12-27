@@ -98,7 +98,8 @@ impl App {
         if self.beside.is_some() && !self.panel.fresh {
             return self.show(Some(Tab::Side));
         }
-        match self.sides_of(&id).first().map(|x| x.0.clone()) {
+        // one that has a place among the tasks isn't the panel's too
+        match self.sides_of(&id).into_iter().map(|x| x.0.clone()).find(|k| !self.tiled() || !self.tile(k)) {
             Some(k) => self.open_beside(&k),
             None => self.fresh_side(),
         }
@@ -132,7 +133,7 @@ impl App {
                 // you went to another task meanwhile: it's in this one's list
                 Ok(v) => {
                     let id = v.pointer("/session/id").and_then(Value::as_str).unwrap_or_else(|| s(&v, "id")).to_owned();
-                    if here && me.panel.tab == Some(Tab::Side) && me.panel.fresh {
+                    if here && me.in_sight(Tab::Side) && me.panel.fresh {
                         me.open_beside(&id);
                     }
                 }
@@ -230,7 +231,7 @@ impl App {
         if !over {
             return;
         }
-        let shown = self.panel.tab == Some(Tab::Side) && !self.panel.fresh;
+        let shown = self.in_sight(Tab::Side) && !self.panel.fresh;
         self.leave_beside();
         let next = self.page_task().and_then(|id| self.sides_of(id).first().map(|x| x.0.clone()));
         if let Some(k) = next.filter(|_| shown) {

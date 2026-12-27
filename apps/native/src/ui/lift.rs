@@ -90,7 +90,6 @@ pub fn around(side: El) -> El {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Mutex, MutexGuard, PoisonError};
 
     use rune::{Env, Key, KeyEvent, Mods, Runtime};
     use serde_json::json;
@@ -99,11 +98,8 @@ mod tests {
     use crate::link::{Link, News};
     use crate::state::App;
 
-    /// What's dragged is one for the whole process: one test at a time.
-    static HAND: Mutex<()> = Mutex::new(());
-
-    fn alone() -> MutexGuard<'static, ()> {
-        HAND.lock().unwrap_or_else(PoisonError::into_inner)
+    fn alone() -> std::sync::MutexGuard<'static, ()> {
+        crate::ui::one_drag()
     }
 
     /// A sidebar of projects: `(name, tasks)`. Only `api` and `web` were added; the rest are folders tasks name.

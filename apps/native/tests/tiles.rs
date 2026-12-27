@@ -386,7 +386,28 @@ fn with_less_room_the_one_you_are_in_stays_in_sight() {
     rt.update(|s, _| s.open_tile("b"));
     rest(&mut rt);
     rt.update(|s, _| s.tiles.reveal = None);
-    rt.update(|s, _| s.show(Some(wisp_native::panel::Tab::Review)));
+    rt.update(|s, _| s.show(Some(Tab::Review)));
     rest(&mut rt);
     assert_eq!(rt.state.tiles.reveal.as_deref(), Some(on(&rt).as_str()));
+}
+
+#[test]
+fn the_panel_is_on_what_it_was_for_the_one_you_go_to() {
+    let _one = alone();
+    let mut rt = open(true, (1600.0, 800.0));
+    rt.update(|s, _| {
+        s.open_tile("b");
+        s.show(Some(Tab::Shell));
+    });
+    rest(&mut rt);
+    let was = at(&rt, "panel");
+    for id in ["a", "b"] {
+        rt.update(move |s, _| s.go(Page::Task(id.to_owned())));
+        rest(&mut rt);
+        assert_eq!((on(&rt).as_str(), rt.state.panel.tab), (id, Some(Tab::Shell)));
+        assert!(same(at(&rt, "panel"), was));
+    }
+    rt.update(|s, _| s.show(None));
+    rt.update(|s, _| s.go(Page::Task("a".to_owned())));
+    assert!(rt.state.panel.tab.is_none(), "going to one never opens it");
 }

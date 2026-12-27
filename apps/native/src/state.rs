@@ -251,8 +251,10 @@ pub struct App {
     pub tiles: crate::tiles::Tiles,
     /// the open task's shell, and the app it runs
     pub shell: Option<crate::term::Term>,
+    /// the other one on the screen, in the half you are not in
+    pub shell_by: Option<crate::term::Term>,
     pub run: Option<crate::term::Term>,
-    pub room: Option<crate::term::Room>,
+    pub rooms: [Option<crate::term::Room>; 2],
     pub preview: crate::preview::Preview,
     pub web: Option<crate::web::Web>,
     pub stuff: crate::stuff::Shelf,
@@ -309,6 +311,8 @@ pub struct App {
     pub devices: crate::devices::Devices,
     /// each task's further shells and previews, and the previews that aren't looked at now, their pages as they were
     pub more: BTreeMap<String, Vec<crate::more::More>>,
+    /// how each task's panel is laid out
+    pub layouts: BTreeMap<String, crate::halves::Layout>,
     pub pages: Vec<(crate::preview::Preview, Option<crate::web::Web>)>,
     /// each task's side discussions, the last one first; they aren't its helpers (ADR-0241)
     pub sides: BTreeMap<String, Vec<String>>,
@@ -427,7 +431,7 @@ pub struct App {
     /// comments waiting to go with each task's next message
     pub comments: BTreeMap<String, Vec<crate::review::Comment>>,
     /// files changed and not saved, by the task they're in: there again when you come back
-    pub left: BTreeMap<String, crate::files::Opened>,
+    pub left: BTreeMap<String, Vec<crate::files::Opened>>,
     /// the findings you said no to, by task
     pub gone: BTreeMap<String, BTreeSet<String>>,
     /// lines of files with the words looked for, and the one picked
@@ -734,6 +738,7 @@ impl App {
         self.take_more(kept.get("more").unwrap_or(&Value::Null));
         self.tiles.cols = crate::tiles::taken(kept.pointer("/tiles/1").unwrap_or(&Value::Null));
         kept.pointer("/tiles/0").and_then(Value::as_str).unwrap_or_default().clone_into(&mut self.tiles.at);
+        self.take_layouts(kept.get("panels").unwrap_or(&Value::Null));
         self.spot.take_up(kept.get("places").unwrap_or(&Value::Null));
         s(kept, "cleans").clone_into(&mut self.cleans);
         self.no_tips = kept.get("noTips") == Some(&Value::Bool(true));
@@ -818,8 +823,9 @@ impl App {
             panel: Panel::default(),
             tiles: crate::tiles::Tiles::default(),
             shell: None,
+            shell_by: None,
             run: None,
-            room: None,
+            rooms: [None; 2],
             preview: crate::preview::Preview::default(),
             web: None,
             stuff: crate::stuff::Shelf::default(),
@@ -848,6 +854,7 @@ impl App {
             marked: BTreeMap::new(),
             devices: crate::devices::Devices::default(),
             more: BTreeMap::new(),
+            layouts: BTreeMap::new(),
             pages: Vec::new(),
             sides: BTreeMap::new(),
             kids: BTreeMap::new(),
@@ -1111,7 +1118,6 @@ impl App {
         self.pad.back = false;
         // from one task on screen to another: neither was left
         let within = self.tiles_go(&page);
-        let side = within && self.panel.tab == Some(crate::panel::Tab::Side);
         if !within {
             self.left_page();
             self.tiles.full = false;
@@ -1128,6 +1134,7 @@ impl App {
         }
         self.pieces.clear();
         (self.change.asking, self.change.open) = (false, None);
+        self.note_layout();
         self.leave_beside();
         self.leave_talks();
         self.unfollow();
@@ -1141,8 +1148,11 @@ impl App {
             }
         }
         self.end_design();
-        if let (Some(id), Some(f)) = (&self.before, self.panel.file.take().filter(crate::files::Opened::changed)) {
-            self.left.insert(id.clone(), f);
+        if let (Some(id), Page::Task(_)) = (self.before.clone(), &self.page) {
+            let mine = self.unsaved();
+            if !mine.is_empty() {
+                self.left.insert(id, mine);
+            }
         }
         // the panel stays open where you left it, for the task you go to
         self.panel = self.panel.next();
@@ -1203,7 +1213,7 @@ impl App {
                 let (open, turns) = self.from_kept(id);
                 (self.open, self.turns) = (Some(open), turns);
             }
-            self.panel.file = self.left.remove(id);
+            self.panel.by = self.left.remove(id).unwrap_or_default();
             self.drafts.entry(id.clone()).or_insert_with(|| TextEdit::new(""));
             if self.task(id).is_some_and(|t| t.get("unread").and_then(Value::as_bool) == Some(true)) {
                 self.on(id).cmd("runtime.markRead", json!({ "id": id, "unread": false }), For::Other);
@@ -1211,9 +1221,7 @@ impl App {
         }
         self.turn_to(page);
         self.seat();
-        if side {
-            self.tiles_side();
-        }
+        self.take_layout();
         self.home_pieces();
         self.past.versus.clear();
         self.read_runs();
@@ -1717,6 +1725,7 @@ impl App {
             (For::Names(k), Ok(v)) => {
                 let all = v.get("files").and_then(Value::as_array).into_iter().flatten();
                 self.names.insert(k, all.filter_map(|x| x.as_str().map(str::to_owned)).collect());
+                self.lay_tree();
                 if self.suggest.is_some() || self.draft_ends_at() {
                     self.suggest();
                 }

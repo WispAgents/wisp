@@ -505,23 +505,26 @@ impl App {
 
     /// Shows this beside the task; a shell takes the keys at once.
     pub fn show_place(&mut self, p: &crate::ui::panel::Place, tx: &mut Tx) {
-        if p.tab == crate::panel::Tab::App {
-            self.panel.app.clone_from(&p.app);
+        use crate::panel::Tab;
+        if p.spot.tab == Tab::App {
+            self.panel.app.clone_from(&p.spot.app);
         }
-        if p.tab == crate::panel::Tab::Side {
+        if p.spot.tab == Tab::Side {
             return self.open_sides();
         }
-        self.show_nth(p.tab, p.nth);
-        if p.tab == crate::panel::Tab::Shell {
-            tx.focus_when_shown("screen", false);
+        self.show_nth(p.spot.tab, p.spot.nth);
+        match p.spot.tab {
+            Tab::Shell => tx.focus_when_shown(self.screen_key(), false),
+            Tab::File => tx.focus_when_shown(self.editor_now(), false),
+            _ => {}
         }
     }
 
     /// The ones the panel's bar has no room for.
-    pub fn more_places(list: &[crate::ui::panel::Place], tx: &mut Tx) {
+    pub fn more_places(list: &[crate::ui::panel::Place], from: &str, tx: &mut Tx) {
         let m = list.iter().fold(PopupMenu::new(), |m, p| m.item(PopupItem::new(p.key.clone(), p.name.clone())));
         let list = list.to_vec();
-        tx.popup_menu(m, "tab-more", move |a: &mut Self, picked, tx| {
+        tx.popup_menu(m, from.to_owned(), move |a: &mut Self, picked, tx| {
             if let Some(p) = picked.and_then(|k| list.iter().find(|p| p.key == k)) {
                 a.show_place(p, tx);
             }

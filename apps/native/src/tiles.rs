@@ -7,7 +7,6 @@ use serde_json::{Value, json};
 
 use crate::beside::Seat;
 use crate::link::For;
-use crate::panel::Tab;
 use crate::state::{App, Dirty, Page};
 
 /// The setting: off until you want it.
@@ -442,14 +441,6 @@ impl App {
             self.tiles.cols.iter_mut().for_each(|c| c.w = 1.0);
         }
         self.keep();
-    }
-
-    /// The side discussion in the panel stays with its task: the one you go to has its own, or the panel shows its changes.
-    pub(crate) fn tiles_side(&mut self) {
-        match self.page_task().map(|id| self.sides_of(id).is_empty()) {
-            Some(false) => self.open_sides(),
-            _ => self.show(Some(Tab::Review)),
-        }
     }
 }
 
