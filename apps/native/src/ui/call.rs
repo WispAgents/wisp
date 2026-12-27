@@ -485,9 +485,9 @@ pub fn line(app: &App, l: &Look) -> Vec<El> {
     v
 }
 
-/// The call, when you're on a page that isn't its own.
+/// The call, when you're on a page that isn't its own and its window isn't on the desktop.
 fn elsewhere(app: &App) -> Option<&Call> {
-    app.call.as_ref().filter(|_| app.on_call().is_none())
+    app.call.as_ref().filter(|_| app.on_call().is_none() && !app.call_afloat())
 }
 
 /// What it says of itself there: something new to look at, else where it stands.
@@ -519,6 +519,88 @@ fn more(app: &App, c: &Call, l: &Look) -> El {
         .children(jobs(app, c, l))
 }
 
+/// What the call is about and how long it's been.
+fn head(app: &App, c: &Call, l: &Look) -> El {
+    row()
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(ic(&icons::CALL, 14.0, l.t.run))
+        .child(text(name(app, c)).font(theme::row_b()).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
+        .child(time(c, l))
+}
+
+/// Where it stands, with Mute and End.
+fn strip(c: &Call, l: &Look) -> El {
+    row()
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(news(c, l).shrink().min_w(0.0))
+        .child(wave(c, 28.0, l).grow(1.0).min_w(24.0))
+        .child(mute(c, 32.0, l))
+        .child(end_it("end-window", 32.0, l))
+}
+
+/// The same window on the desktop, over whatever app you're in: this fills one of the system's own (`afloat.rs`).
+pub fn afloat(app: &App, cx: &mut rune::Cx<App>) -> El {
+    cx.press_cursor(rune::Cursor::Pointer);
+    // as large as in the app, unless this window has no room for that
+    let (w, h) = cx.window_size();
+    let k = app.drawn_at().min(w / Place::THIN).max(0.5);
+    cx.zoom(k);
+    let (w, h) = (w / k, h / k);
+    app.afloat.size.set([w, h]);
+    let t = app.worn[usize::from(app.dark.unwrap_or_else(|| cx.system_dark()))];
+    let Some(c) = &app.call else { return el() };
+    let l = &Look {
+        t,
+        phone: false,
+        finger: crate::sys::finger(),
+        rows: app.shape.rows,
+        width: w,
+        col: w - 24.0,
+        side: 0.0,
+        lead: 0.0,
+        trail: 0.0,
+        height: h,
+        top: 0.0,
+        clock: 0.0,
+        bottom: 0.0,
+    };
+    let back = icon_button("back-to-call", &icons::GROW, "Back to the call", l).on_press(App::surface_call);
+    let shut = icon_button("sink-call", &icons::X, "Hide this. The call goes on", l).on_press(App::sink_call_now);
+    let edge = |key: &str, e: rune::ResizeEdge| el().key(key.to_owned()).window_resize(e);
+    let all = col()
+        .key("call-afloat")
+        .role("group")
+        .label(format!("On a call: {}", name(app, c)))
+        .w_full()
+        .h_full()
+        .px(12.0)
+        .py(8.0)
+        .gap(4.0)
+        .radius(12.0)
+        .fill(t.bg)
+        .border(1.0, t.line)
+        .instant_changes()
+        .window_drag()
+        .child(head(app, c, l).child(back).child(shut));
+    // just tall enough for a helper's question, that's all it says: its answers have to be in sight
+    let asked = c.needs().filter(|_| h <= crate::afloat::ASKS).and_then(|q| asks(q, l));
+    let all = match asked {
+        Some(q) => all.child(col().w_full().grow(1.0).min_h(0.0).py(4.0).scroll(rune::ScrollSpec::default()).child(q)),
+        None if h > Place::LOW + 24.0 => all.child(more(app, c, l)),
+        None => all.child(el().grow(1.0)),
+    };
+    all.child(strip(c, l))
+        .child(edge("size-start", rune::ResizeEdge::West).absolute(0.0, 0.0).w(5.0).h_full())
+        .child(edge("size-end", rune::ResizeEdge::East).absolute(w - 5.0, 0.0).w(5.0).h_full())
+        .child(edge("size-low", rune::ResizeEdge::South).absolute(0.0, h - 5.0).w_full().h(5.0))
+        .child(edge("size-low-start", rune::ResizeEdge::SouthWest).absolute(0.0, h - 12.0).size(12.0, 12.0))
+        .child(edge("size-low-end", rune::ResizeEdge::SouthEast).absolute(w - 12.0, h - 12.0).size(12.0, 12.0))
+}
+
 /// Its own window over any other page, where you left it: what the call is about, and the way back to it. It's dragged by
 /// any part of it, and grows from its sides and its lower corners.
 pub fn window(app: &App, l: &Look) -> Option<El> {
@@ -541,22 +623,9 @@ pub fn window(app: &App, l: &Look) -> Option<El> {
             }
         }
     };
-    let head = row()
-        .w_full()
-        .gap(8.0)
-        .center_y()
-        .child(ic(&icons::CALL, 14.0, l.t.run))
-        .child(text(name(app, c)).font(theme::row_b()).color(l.t.ink).truncate().grow(1.0).min_w(0.0))
-        .child(time(c, l))
-        .child(icon_button("back-to-call", &icons::GROW, "Back to the call", l).on_press(App::back_to_call));
-    let foot = row()
-        .w_full()
-        .gap(8.0)
-        .center_y()
-        .child(news(c, l).shrink().min_w(0.0))
-        .child(wave(c, 28.0, l).grow(1.0).min_w(24.0))
-        .child(mute(c, 32.0, l))
-        .child(end_it("end-window", 32.0, l));
+    let out = app.can_lift().then(|| icon_button("lift-call", &icons::LIFT, "Keep it over your other apps", l).on_press(App::lift_call));
+    let back = icon_button("back-to-call", &icons::GROW, "Back to the call", l).on_press(App::back_to_call);
+    let (head, foot) = (head(app, c, l).children(out).child(back), strip(c, l));
     // a finger needs more to hold than a pointer
     let g = if l.finger { 20.0 } else { 9.0 };
     let side = |key: &str, held: [i8; 2], cursor: rune::Cursor| el().key(key.to_owned()).cursor(cursor).on_drag(pull(held));

@@ -98,8 +98,8 @@ pub fn heed(asked: &Asked, waker: &rune::Waker) {
     });
 }
 
-/// Does what it asked.
-pub fn obey(s: &mut App, tx: &mut Tx) {
+/// Does what it asked. True when it asked for something: a call's own window has to hear of it too.
+pub fn obey(s: &mut App, tx: &mut Tx) -> bool {
     static UNSEEN: std::sync::Once = std::sync::Once::new();
     UNSEEN.call_once(|| {
         // before the first frame. Not zero: macOS stops drawing a window nobody could see
@@ -112,9 +112,23 @@ pub fn obey(s: &mut App, tx: &mut Tx) {
     match word.as_deref() {
         Some("quit") => tx.quit(),
         Some("close") => tx.close_window(),
+        // a call's window on the desktop can't be tried without a call, nor a call without someone to speak
+        #[cfg(debug_assertions)]
+        Some(w) if w.starts_with("call ") => s.pretend_says(&w[5..]),
+        // left for another app: a window nobody sees never had the keys to lose
+        #[cfg(debug_assertions)]
+        Some("leave") => s.in_front(false),
+        #[cfg(debug_assertions)]
+        Some("return") => s.in_front(true),
+        #[cfg(debug_assertions)]
+        Some("sink") => s.sink_call_now(),
+        #[cfg(debug_assertions)]
+        Some("lift") => s.lift_call(),
+        #[cfg(debug_assertions)]
+        Some("end call") => s.hang_up(),
         // a page in a web view can't be tried without a window: this opens the first one in the answer
         Some("open page") if cfg!(debug_assertions) => {
-            let Page::Task(id) = s.page.clone() else { return };
+            let Page::Task(id) = s.page.clone() else { return false };
             let of = |t: &crate::state::Turn| {
                 let i = t.blocks.iter().position(|b| wisp_view::model::s(b, "type") == "preview")?;
                 Some((format!("{}:{i}", t.id), wisp_view::model::s(&t.blocks[i], "url").to_owned(), crate::cover::size(&t.blocks[i])))
@@ -125,6 +139,7 @@ pub fn obey(s: &mut App, tx: &mut Tx) {
         }
         _ => {}
     }
+    word.is_some()
 }
 
 /// What this system expects of an app: on a Mac a menu bar, and a window that closes without ending the app; elsewhere
