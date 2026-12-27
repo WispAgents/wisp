@@ -79,8 +79,8 @@ export function homeBody(data, { REPO, DL, GRID, OS_ICON, SEND_ICON, esc, shot, 
 <div id="tip" hidden><b></b><span></span></div>
 
 <section class="top" aria-labelledby="hero-h">
-  <h1 id="hero-h">Your coding agents, as code.</h1>
-  <p>Declare them, run them anywhere, and track every line they write.</p>
+  <h1 id="hero-h">The control room for your coding agents.</h1>
+  <p>Run them anywhere, set them up as code, and track every line they write.</p>
   <div class="cta not-phone" id="install" data-where="hero">
     ${os.map(([k, name, file, dl]) => `<a class="btn primary for-os" data-for="${k}" href="${DL}/${file}" data-dl="${dl}">${OS_ICON[k]}Download for ${name}</a>`).join('\n    ')}
     <a class="plain" href="${GRID}/" data-cta="cloud">Open in the browser</a>

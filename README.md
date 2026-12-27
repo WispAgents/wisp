@@ -4,9 +4,9 @@
 
 # Wisp Agents
 
-**Your coding agents, as code.** ([What that means](https://trywisp.dev/agents-as-code.html))
+**The control room for your coding agents.**
 
-Declare them. Run them anywhere, many at once. Track every line they write, right next to your code. From the desktop app, the terminal UI, the command line or your phone.
+Run them anywhere, many at once. Set them up [as code](https://trywisp.dev/agents-as-code.html). Track every line they write, right next to your code. From the desktop app, the terminal UI, the command line or your phone.
 
 [![npm](https://img.shields.io/npm/v/wisp-agents?color=cb3837&logo=npm)](https://www.npmjs.com/package/wisp-agents)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6a5cff.svg)](#license)
