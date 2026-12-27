@@ -144,6 +144,61 @@ mod tests {
         assert_eq!(rt.turns(ID, None, None).await.unwrap().len(), 0, "no turn");
     }
 
+    /// The bug: a new task read as finished (Needs review) while its worktree was made, and phones said it was done.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_task_waiting_for_its_worktree_is_working() {
+        let rt = runtime();
+        rt.create_for_worktree(start(false)).await.unwrap();
+        let s = rt.get(ID).await.unwrap();
+        assert_eq!((s.state, s.queue_held, s.queue.len()), (SessionState::Running, true, 1));
+        assert!(rt.worktree_ready(ID, None, None).await.unwrap().is_some());
+    }
+
+    /// One created held (a workflow's breakpoint) waits for you, not for a worktree.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_task_created_held_is_not_working() {
+        let rt = runtime();
+        rt.create(start(true)).await.unwrap();
+        assert_eq!(rt.get(ID).await.unwrap().state, SessionState::Review);
+    }
+
+    /// Stopped, or its prompt taken out, while its worktree was made: nothing starts, so it doesn't stay in Working.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_task_with_nothing_to_start_leaves_working() {
+        for stop in [true, false] {
+            let rt = runtime();
+            let made = rt.creating.begin(ID).unwrap();
+            rt.create_for_worktree(start(false)).await.unwrap();
+            if stop {
+                rt.stop(ID, false).await.unwrap();
+                assert_eq!(rt.get(ID).await.unwrap().state, SessionState::Review, "at once");
+            } else {
+                let item = rt.get(ID).await.unwrap().queue[0].id.clone();
+                rt.queue_cancel(ID, &item).await.unwrap();
+            }
+            assert_eq!(rt.worktree_ready(ID, None, None).await.unwrap(), None, "nothing started");
+            assert_eq!(rt.get(ID).await.unwrap().state, SessionState::Review);
+            drop(made);
+        }
+    }
+
+    /// wisp stopped while the worktree was made: the next start leaves the prompt held, not a task working for good.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_restart_holds_a_task_whose_worktree_was_being_made() {
+        let rt = runtime();
+        rt.create_for_worktree(start(false)).await.unwrap();
+        let sim = wisp_proc::sim::SimProc::new();
+        let again = Runtime::new(
+            Repo::new(rt.repo.store.clone()),
+            Arc::new(crate::host::Recorder::default()),
+            Arc::new(sim),
+            Arc::new(SystemClock),
+        );
+        again.start().await.unwrap();
+        let s = again.get(ID).await.unwrap();
+        assert_eq!((s.state, s.queue_held, s.queue.len()), (SessionState::Review, true, 1));
+    }
+
     /// Unstopped, the worktree coming back starts it as before.
     #[tokio::test(flavor = "multi_thread")]
     async fn without_a_stop_the_worktree_coming_back_starts_the_first_turn() {

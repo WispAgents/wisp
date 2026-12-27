@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **A new task no longer reads as finished while its worktree is made.** For those few seconds it sat in *Needs you* on every
+  screen and phones got a "finished" notification just as it started. It's in *Working* from the start now.
+
 ## [1.0.0-alpha.52] - 2026-12-27
 
 ### Added
