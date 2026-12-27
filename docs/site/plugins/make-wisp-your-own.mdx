@@ -192,7 +192,40 @@ For a whole tab next to Review and Preview, attach an entry to `shell.beside`. I
 wisp.on('task', (t) => wisp.render({ c: 'Text', k: [`On ${t.branch}`] }));
 ```
 
-## 7. Write one yourself
+## 7. Keep an init.js
+
+For a key or a command of your own you need no plugin folder: one file does it, as a vimrc does for Vim.
+
+```sh
+wisp plugin init
+```
+
+The first time, this writes `~/.wisp/init.js` with two examples and loads it. Change the file, then run it again (or pick
+*Load your init.js* in Search).
+
+```js
+// may: runtime:create
+
+// A line in Search, the key ; and /branch in the prompt box, all at once
+wisp.action({ id: 'copy-branch', title: 'Copy the branch name', key: ';', slash: 'branch', task: true }, async ({ task }) => {
+  await wisp.copy(task.branch);
+  wisp.say(`${task.branch} is copied.`);
+});
+
+// What you type after a command comes as text, and wisp.keep remembers it on every device
+wisp.action({ id: 'note', title: 'Keep a note', slash: 'note' }, async ({ text }) => {
+  const notes = (await wisp.kept('notes')) || [];
+  await wisp.keep('notes', [...notes, text]);
+});
+
+// Told when a task finishes
+wisp.on('task.done', (task) => wisp.mark(task.id, { text: 'new', tone: 'accent' }));
+```
+
+It can read your tasks and keep its own data. Anything more is asked for on a `// may:` line. It has no files and no network, like
+every plugin's code. A key that wisp or another plugin has stays theirs until you free it in Settings, *Keys*.
+
+## 8. Write one yourself
 
 A plugin is a folder with a `wisp-plugin.json`:
 

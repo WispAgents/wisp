@@ -53,6 +53,7 @@ pub const HTML_PLACES: [&str; 4] = ["shell.side", "shell.toolbar", "shell.home",
 
 /// What a plugin draws in one place, and the file it draws it from.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // each a key of the manifest
 pub struct Entry {
     pub id: String,
     pub place: String,
@@ -74,6 +75,8 @@ pub struct Entry {
     pub shows: Vec<String>,
     pub draws: Vec<String>,
     pub steps: Vec<String>,
+    /// its code adds actions as it runs (ADR-0287)
+    pub adds: bool,
 }
 
 /// Each `contributes.ui` entry an untrusted UI may have (a place it may show, a `.js` module or an `.html` page in its
@@ -101,6 +104,7 @@ pub fn entries(contributes: &BTreeMap<String, Value>) -> Vec<Entry> {
                 silent: !crate::box_button::has_card(x),
                 actions: x.get("actions").and_then(Value::as_array).cloned().unwrap_or_default(),
                 hears: crate::run_piece::words_of(x, "hears"),
+                adds: x.get("adds") == Some(&Value::Bool(true)),
                 shows: crate::run_piece::words_of(x, "shows"),
                 draws: crate::run_piece::words_of(x, "draws"),
                 steps: crate::run_piece::words_of(x, "steps"),
@@ -282,6 +286,10 @@ fn module(path: &str, text: &str, (place, card): (&str, bool), m: &Manifest, com
     crate::box_button::code(path, &code, place, m, r);
     if !card {
         crate::box_button::silent(path, &code, r);
+    }
+    let need = crate::run_piece::KEEPS_NEED;
+    if ["wisp.keep(", "wisp.kept("].iter().any(|k| code.contains(k)) && !m.permissions.iter().any(|g| perm::covers(g, need)) {
+        r.problems.push(format!("{path} keeps data of its own, which needs \"{need}\": add it to permissions"));
     }
     components(path, text, r);
     calls(path, text, m, commands, r);

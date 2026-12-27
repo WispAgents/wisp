@@ -249,6 +249,16 @@ impl App {
             insert: format!("/{} ", s(r, "name")),
             link: String::new(),
         });
+        let open = !self.starts();
+        let taken = |k: &str| ON_NEW.iter().chain(&ON_TASK).any(|(n, _)| *n == k);
+        let theirs =
+            self.acts().into_iter().filter(|a| a.slash.starts_with(&low) && !a.slash.is_empty() && (open || !a.task) && !taken(&a.slash));
+        let theirs = theirs.map(|a| Item {
+            label: format!("/{}", a.slash),
+            detail: format!("{}, {}", a.title, a.from),
+            insert: format!("/{} ", a.slash),
+            link: String::new(),
+        });
         list.iter()
             .filter(|(name, _)| name.starts_with(&q.to_lowercase()))
             .map(|(name, says)| Item {
@@ -257,6 +267,7 @@ impl App {
                 insert: format!("/{name} "),
                 link: String::new(),
             })
+            .chain(theirs)
             .chain(own)
             .collect()
     }
@@ -429,8 +440,17 @@ impl App {
             }
             ("wisp" | "plugin", _) => return false,
             ("btw", false) => self.say("Say what you want to ask after it".to_owned()),
-            _ => return self.recipe_said(name, &words, tx),
+            _ => return self.act_said(name, &words) || self.recipe_said(name, &words, tx),
         }
+        true
+    }
+
+    /// A plugin's command: what it does, with the words typed after it.
+    fn act_said(&mut self, name: &str, words: &str) -> bool {
+        let open = !self.starts();
+        let Some(a) = self.acts().into_iter().find(|a| !a.slash.is_empty() && a.slash == name && (open || !a.task)) else { return false };
+        self.clear_box();
+        self.start_with(&a.id, None, words);
         true
     }
 

@@ -47,7 +47,12 @@ pub struct Bits {
     unders: BTreeMap<(String, String), Vec<Bit>>,
     foot: BTreeMap<String, Vec<Bit>>,
     draws: RefCell<BTreeMap<String, Drawing>>,
+    /// the actions code added as it ran (ADR-0287), by its entry
+    added: BTreeMap<String, Vec<Value>>,
 }
+
+/// The most actions one entry adds.
+const ADDED: usize = 30;
 
 impl Bits {
     /// Only what those that run put there stays.
@@ -55,7 +60,23 @@ impl Bits {
         self.marks.retain(|k, _| on.contains(&k.0));
         self.unders.retain(|k, _| on.contains(&k.0));
         self.foot.retain(|k, _| on.contains(k));
+        self.added.retain(|k, _| on.contains(k));
         self.draws.borrow_mut().retain(|_, d| on.contains(&d.from));
+    }
+
+    /// What this one added.
+    pub fn added(&self, entry: &str) -> &[Value] {
+        self.added.get(entry).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn add(&mut self, entry: &str, one: Value) -> Result<(), &'static str> {
+        let all = self.added.entry(entry.to_owned()).or_default();
+        match all.iter().position(|a| s(a, "id") == s(&one, "id")) {
+            Some(at) => all[at] = one,
+            None if all.len() >= ADDED => return Err("30 actions at most"),
+            None => all.push(one),
+        }
+        Ok(())
     }
 
     fn of<'a>(all: &'a BTreeMap<(String, String), Vec<Bit>>, task: &str) -> Vec<&'a Bit> {

@@ -224,6 +224,7 @@ fn ui(v: Option<&Value>, p: &mut Problems) {
                 "actions",
                 "hears",
                 "shows",
+                "adds",
                 "draws",
                 "steps",
             ],

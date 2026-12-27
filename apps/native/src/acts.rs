@@ -33,6 +33,13 @@ pub struct Act {
     /// the key its plugin gave it, and the one it has: yours, or that one while nothing else has it
     pub own: String,
     pub key: String,
+    /// its command in the prompt box, without the /
+    pub slash: String,
+}
+
+/// One line of its words, as long as it may be.
+fn line(v: &Value, k: &str, most: usize) -> String {
+    crate::box_piece::seen(s(v, k)).replace('\n', " ").trim().chars().take(most).collect()
 }
 
 impl App {
@@ -44,7 +51,7 @@ impl App {
             return out;
         }
         for u in self.pieces_in(RUN) {
-            for a in u.get("actions").and_then(Value::as_array).into_iter().flatten() {
+            for a in u.get("actions").and_then(Value::as_array).into_iter().flatten().chain(self.bits.added(s(u, "id"))) {
                 let id = format!("{}#{}", s(u, "id"), s(a, "id"));
                 let own = s(a, "key").to_owned();
                 let key = self.keys.get(&id).cloned().unwrap_or_else(|| own.clone());
@@ -57,6 +64,7 @@ impl App {
                     task: a.get("task") == Some(&Value::Bool(true)),
                     own,
                     key: if taken { String::new() } else { key },
+                    slash: s(a, "slash").to_owned(),
                 });
             }
         }
@@ -72,6 +80,11 @@ impl App {
 
     /// Started, on this task or on the one that's open.
     pub fn start_act(&mut self, id: &str, task: Option<&str>) {
+        self.start_with(id, task, "");
+    }
+
+    /// The same, with the words typed after its command.
+    pub fn start_with(&mut self, id: &str, task: Option<&str>, text: &str) {
         let Some((entry, name)) = id.split_once('#') else { return };
         let Some(u) = self.pieces_in(RUN).find(|u| s(u, "id") == entry).cloned() else { return };
         let open = match &self.page {
@@ -84,7 +97,7 @@ impl App {
         }
         let Some(p) = self.ran.iter_mut().find(|p| p.id == entry) else { return };
         p.pressed = Some(Instant::now());
-        p.tell(&format!("action.{name}"), &json!({ "task": about }));
+        p.tell(&format!("action.{name}"), &json!({ "task": about, "text": text }));
     }
 
     /// What plugins run now: one that changed starts again, one that's off stops, and one that hears, shows or draws runs.
@@ -97,8 +110,8 @@ impl App {
         let on: Vec<String> = self.ran.iter().map(|p| p.id.clone()).collect();
         self.bits.only(&on);
         for (u, trying) in all {
-            let waits =
-                ["hears", "shows", "draws", "steps"].iter().any(|k| u.get(k).and_then(Value::as_array).is_some_and(|l| !l.is_empty()));
+            let waits = u.get("adds") == Some(&Value::Bool(true))
+                || ["hears", "shows", "draws", "steps"].iter().any(|k| u.get(k).and_then(Value::as_array).is_some_and(|l| !l.is_empty()));
             if waits && !self.ran.iter().any(|p| p.id == s(&u, "id")) {
                 self.ran.push(Piece::of(&u, trying, None));
             }
@@ -150,6 +163,9 @@ impl App {
         let p = self.ran.iter().find(|p| p.id == id && p.place == RUN).ok_or("only code that runs by itself can do that")?;
         let (title, soon) = (p.title.clone(), p.pressed.is_some_and(|t| t.elapsed() < SOON));
         let v = m.get("value").unwrap_or(&Value::Null);
+        if s(m, "do") == "action" {
+            return self.act_added(id, v).map(|()| Some(Value::Null));
+        }
         if s(m, "do") == "say" {
             let line = crate::box_piece::seen(v.as_str().unwrap_or_default()).replace('\n', " ");
             let line: String = line.trim().chars().take(LINE).collect();
@@ -191,9 +207,6 @@ impl App {
         if self.sheet.is_some() {
             return Err("something else is being asked");
         }
-        let line = |v: &Value, k: &str, most: usize| -> String {
-            crate::box_piece::seen(s(v, k)).replace('\n', " ").trim().chars().take(most).collect()
-        };
         let asked: Vec<&Value> = v.get("fields").and_then(Value::as_array).into_iter().flatten().take(FIELDS.len()).collect();
         let names: Vec<(&'static str, String)> = FIELDS.into_iter().zip(asked.iter().map(|f| s(f, "id").to_owned())).collect();
         let to = id.to_owned();
@@ -243,6 +256,35 @@ impl App {
         self.focus = Some(if asked.iter().any(|f| matches!(s(f, "kind"), "line" | "area" | "")) { "f-f0" } else { "sheet-no" });
         self.sheet = Some(sheet);
         Ok(None)
+    }
+
+    /// One more of its actions, from code that adds its own. One of the same name takes its place.
+    fn act_added(&mut self, id: &str, v: &Value) -> Result<(), &'static str> {
+        let adds = self.pieces_in(RUN).any(|u| s(u, "id") == id && u.get("adds") == Some(&Value::Bool(true)));
+        if !adds {
+            return Err("its entry needs \"adds\": true");
+        }
+        let word = |k: &str, most: usize| {
+            let x = s(v, k);
+            x.len() <= most && x.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        };
+        if s(v, "id").is_empty() || !word("id", 40) {
+            return Err("id must be a short name in lowercase (write-standup)");
+        }
+        if !word("slash", 20) {
+            return Err("slash must be a word in lowercase, without its /");
+        }
+        let (title, key) = (line(v, "title", 40), s(v, "key"));
+        if title.is_empty() {
+            return Err("it needs a title");
+        }
+        if key.chars().count() > 1 || key.chars().any(|c| c.is_control() || c.is_whitespace() || c.is_ascii_digit()) {
+            return Err("key must be one letter or sign, not a digit");
+        }
+        let task = v.get("task") == Some(&Value::Bool(true));
+        let one =
+            json!({ "id": s(v, "id"), "title": title, "key": key, "slash": s(v, "slash"), "task": task, "words": line(v, "words", 100) });
+        self.bits.add(id, one)
     }
 
     /// Another place, or something shown or put away: what a key of yours does, less what starts or ends work.

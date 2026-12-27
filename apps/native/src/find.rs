@@ -65,11 +65,12 @@ const PLACES: [(&str, Page); 10] = [
 ];
 
 /// What can be done from anywhere: its name, what does it, and other words people look for it by.
-const DOES: [(&str, &str, &str); 19] = [
+const DOES: [(&str, &str, &str); 20] = [
     ("Light", "light", "theme look appearance white day"),
     ("Dark", "dark", "theme look appearance black night"),
     ("Light or dark, as the system", "system", "theme look appearance auto"),
     ("Change wisp", "change", "customize customise theme look plugin ask colours own make yours"),
+    ("Load your init.js", "init", "reload vimrc config script plugin customize setup own"),
     ("Show or hide the list", "side", "sidebar left collapse expand toggle"),
     ("Show or hide Activity", "activity", "overview outputs pictures servers goal helpers where"),
     ("Show or hide the panel", "panel", "right review shell preview notes toggle"),
@@ -401,6 +402,18 @@ impl App {
             "change" => {
                 self.ask_change();
                 tx.focus("prompt", false);
+            }
+            "init" => {
+                let done = crate::link::Then::new(|me: &mut Self, r: Result<Value, String>| {
+                    me.say(match r {
+                        Ok(v) if v.get("created") == Some(&Value::Bool(true)) => {
+                            format!("Made {}: change it, then load it again", s(&v, "path"))
+                        }
+                        Ok(_) => "Your init.js is loaded".to_owned(),
+                        Err(why) => format!("init.js: {why}"),
+                    });
+                });
+                self.link.cmd("plugins.init", json!({}), For::Then(done));
             }
             "side" => self.toggle_side(),
             "activity" if matches!(self.page, Page::Task(_)) => self.toggle_activity(),
