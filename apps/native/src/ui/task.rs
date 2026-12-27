@@ -112,7 +112,7 @@ pub fn view(app: &App, id: &str, l: &Look) -> El {
     };
     let talk = col().grow(1.0).min_w(0.0).h_full();
     let talk = if crate::term::in_terminal(t) {
-        talk.child(super::shell::view(app, id, l))
+        talk.child(super::shell::view(app, id, false, l))
     } else {
         talk.children(super::seek::view(app, l)).child(feed).children(latest(app, id, l)).child(foot)
     };
@@ -317,7 +317,7 @@ fn acts(app: &App, id: &str, t: &Value, gone: bool, l: &Look) -> Vec<El> {
         acts.push(icon_button("settle", &icons::SETTLED, "Settle", l).on_press(move |s: &mut App| s.settle(&idv)));
     } else if let Some(name) = can_ship(t).filter(|_| !working) {
         // Review has a next step of its own at its foot
-        acts.push(button("ship-it", &name, app.panel.tab != Some(crate::panel::Tab::Review), l).on_press(App::ship_sheet));
+        acts.push(button("ship-it", &name, !app.in_sight(crate::panel::Tab::Review), l).on_press(App::ship_sheet));
     }
     acts
 }

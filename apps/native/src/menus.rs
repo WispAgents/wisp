@@ -319,7 +319,7 @@ impl App {
                     _ => Tab::Preview,
                 }));
                 if what == "shell" {
-                    tx.focus("screen", false);
+                    tx.focus(self.screen_key(), false);
                 }
             }
             "sides" => {
@@ -587,7 +587,7 @@ impl App {
     pub fn file_menu(&self, path: &str, at: impl Into<PopupAnchor>, tx: &mut Tx) {
         let id = self.draft_key().to_owned();
         let full = self.whole_path(path);
-        let on = self.panel.files.iter().flatten().find(|f| f.d.path == path).filter(|_| self.panel.tab == Some(Tab::Review));
+        let on = self.panel.files.iter().flatten().find(|f| f.d.path == path).filter(|_| self.in_sight(Tab::Review));
         let mut m = PopupMenu::new();
         if on.is_none() {
             m = m.item(item("changes", "Show its changes"));

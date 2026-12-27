@@ -393,7 +393,7 @@ impl App {
             "new-side" if matches!(self.page, Page::Task(_)) => self.new_side(tx),
             "new-shell" if matches!(self.page, Page::Task(_)) => {
                 self.open_more(crate::panel::Tab::Shell);
-                tx.focus_when_shown("screen", false);
+                tx.focus_when_shown(self.screen_key(), false);
             }
             "new-preview" if matches!(self.page, Page::Task(_)) && crate::web::APPS => self.open_more(crate::panel::Tab::Preview),
             "project" => self.new_project(tx),

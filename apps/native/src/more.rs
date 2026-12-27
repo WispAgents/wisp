@@ -1,8 +1,10 @@
 //! The panel's further tabs (ADR-0241): a task's second shell or preview, and those after it. The first of each is
-//! always there; these come from the + and go with their ×. The wisp knows them as `<task>~2`, `<task>~3`…
+//! always there; these come from the + and go with their ×. The wisp knows them as `<task>~2`, `<task>~3`… A file you
+//! open is one too, and so are Files, Notes and Resources once you ask for them (ADR-0283).
 
 use serde_json::{Value, json};
 
+use crate::halves::{Spot, kind, of_kind};
 use crate::link::For;
 use crate::panel::Tab;
 use crate::preview::Preview;
@@ -12,7 +14,10 @@ use crate::web::Web;
 /// How many of one kind a task has at most: each is a program or a page kept open.
 const MOST: u32 = 9;
 
-/// One more shell or preview of a task.
+/// As many files as a bar and its list can tell apart.
+const FILES: u32 = 40;
+
+/// One more tab of a task.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct More {
     pub tab: Tab,
@@ -20,7 +25,7 @@ pub struct More {
     pub nth: u32,
     /// a preview of another server than the task's: its port there
     pub port: Option<u16>,
-    /// the page it was on
+    /// the page it was on, or the file it is
     pub path: String,
 }
 
@@ -39,7 +44,7 @@ pub fn name(tab: Tab, nth: u32) -> String {
 
 /// The first number free: closing the second and opening one more gives the second again.
 fn free(list: &[More], tab: Tab) -> Option<u32> {
-    (1..MOST).find(|n| !list.iter().any(|m| m.tab == tab && m.nth == *n))
+    (1..if tab == Tab::File { FILES } else { MOST }).find(|n| !list.iter().any(|m| m.tab == tab && m.nth == *n))
 }
 
 impl App {
@@ -52,7 +57,42 @@ impl App {
     /// Which of its kind is open now; the first when another kind is.
     #[must_use]
     pub fn nth(&self, tab: Tab) -> u32 {
-        if self.panel.tab == Some(tab) { self.panel.nth } else { 0 }
+        self.shown_spots().find(|x| x.tab == tab).map_or(0, |x| x.nth)
+    }
+
+    /// The file that tab is.
+    #[must_use]
+    pub fn path_of(&self, nth: u32) -> Option<&str> {
+        self.more_tabs(self.page_task()?).iter().find(|m| m.tab == Tab::File && m.nth == nth).map(|m| m.path.as_str())
+    }
+
+    /// The tab of a file: the one it has, or a new one.
+    pub(crate) fn tab_of(&mut self, path: &str) -> Option<u32> {
+        let Page::Task(id) = self.page.clone() else { return None };
+        let list = self.more.entry(id).or_default();
+        if let Some(m) = list.iter().find(|m| m.tab == Tab::File && m.path == path) {
+            return Some(m.nth);
+        }
+        let Some(nth) = free(list, Tab::File) else {
+            self.say(format!("{} files at once is the most: close one first", FILES - 1));
+            return None;
+        };
+        list.push(More { tab: Tab::File, nth, port: None, path: path.to_owned() });
+        self.join(&Spot { tab: Tab::File, nth, app: String::new() });
+        Some(nth)
+    }
+
+    /// Files, Notes and Resources have a tab from when you first ask for them.
+    pub(crate) fn ask_for(&mut self, tab: Tab) {
+        let Page::Task(id) = self.page.clone() else { return };
+        if self.narrow.get() || !matches!(tab, Tab::Files | Tab::Notes | Tab::Uses) {
+            return;
+        }
+        let list = self.more.entry(id).or_default();
+        if !list.iter().any(|m| m.tab == tab) {
+            list.push(More { tab, nth: 0, port: None, path: String::new() });
+            self.keep();
+        }
     }
 
     /// One more shell or preview beside the task, open at once.
@@ -63,13 +103,25 @@ impl App {
             return self.say(format!("{MOST} at once is the most: close one first"));
         };
         list.push(More { tab, nth, port: None, path: String::new() });
+        self.join(&Spot { tab, nth, app: String::new() });
         self.show_nth(tab, nth);
         self.keep();
     }
 
-    /// Closes one of them: its shell ends, its page goes. The one that was open gives way to the first of its kind.
+    /// Closes one of them: its shell ends, its page goes, its file is saved first if you want. The one that was open gives
+    /// way to the tab beside it.
     pub fn close_more(&mut self, tab: Tab, nth: u32) {
         let Page::Task(id) = self.page.clone() else { return };
+        let gone = Spot { tab, nth, app: String::new() };
+        if tab == Tab::File
+            && let Some(path) = self.path_of(nth).map(str::to_owned)
+        {
+            if self.opened(&path).is_some_and(crate::files::Opened::changed) {
+                return self.save_first(&path, move |s| s.close_more(tab, nth));
+            }
+            self.shut_file(&path);
+        }
+        self.step_off(&gone);
         let at = id_of(&id, nth);
         if tab == Tab::Shell {
             self.on(&id).cmd("terminal.close", json!({ "kind": "shell", "id": at }), For::Quiet);
@@ -83,17 +135,20 @@ impl App {
         if had {
             self.on(&id).cmd("terminal.preview.attach", json!({ "id": at, "port": 0 }), For::Quiet);
         }
-        if self.panel.tab == Some(tab) && self.panel.nth == nth {
-            self.show_nth(tab, 0);
-        }
         if tab == Tab::Preview {
             self.pages.retain(|(p, _)| p.nth != nth);
             if self.preview.task == id && self.preview.nth == nth {
                 (self.preview, self.web) = (Preview::default(), None);
             }
-        } else if self.shell.as_ref().is_some_and(|t| t.task == id && t.nth == nth) {
-            self.shell = None;
+        } else if tab == Tab::Shell {
+            for x in [&mut self.shell, &mut self.shell_by] {
+                x.take_if(|t| t.task == id && t.nth == nth);
+            }
         }
+        self.tidy_panel();
+        self.panel.seen = Value::Null;
+        self.settle_panel();
+        self.read_panel();
         self.keep();
     }
 
@@ -135,19 +190,21 @@ impl App {
 
     /// For the next window. A task that's gone takes its tabs with it.
     pub fn kept_more(&self) -> Value {
-        let one = |m: &More| json!([if m.tab == Tab::Shell { "shell" } else { "preview" }, m.nth, m.port, m.path]);
+        let one = |m: &More| json!([kind(m.tab), m.nth, m.port, m.path]);
         let of = self.more.iter().filter(|(id, l)| !l.is_empty() && (!self.loaded || self.task(id).is_some()));
         Value::Object(of.map(|(id, l)| (id.clone(), l.iter().map(one).collect())).collect())
     }
 
     pub fn take_more(&mut self, v: &Value) {
         let one = |x: &Value| {
-            let tab = match x.get(0)?.as_str()? {
-                "shell" => Tab::Shell,
-                "preview" => Tab::Preview,
+            let tab = of_kind(x.get(0)?.as_str()?)?;
+            let may = match tab {
+                Tab::Shell | Tab::Preview => 1..MOST,
+                Tab::File => 1..FILES,
+                Tab::Files | Tab::Notes | Tab::Uses => 0..1,
                 _ => return None,
             };
-            let nth = u32::try_from(x.get(1)?.as_u64()?).ok().filter(|n| (1..MOST).contains(n))?;
+            let nth = u32::try_from(x.get(1)?.as_u64()?).ok().filter(|n| may.contains(n))?;
             let port = x.get(2).and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()).filter(|p| *p > 0);
             Some(More { tab, nth, port, path: x.get(3).and_then(Value::as_str).unwrap_or_default().to_owned() })
         };
@@ -168,7 +225,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tab_added_opens_and_its_x_goes_back_to_the_first() {
+    fn a_tab_added_opens_and_its_x_goes_to_the_one_beside_it() {
         let mut a = at_task();
         a.open_more(Tab::Shell);
         a.open_more(Tab::Shell);
@@ -178,6 +235,8 @@ mod tests {
         a.open_more(Tab::Shell);
         assert_eq!(a.panel.nth, 1, "the number that came free");
         a.close_more(Tab::Shell, 1);
+        assert_eq!((a.panel.tab, a.panel.nth), (Some(Tab::Shell), 2));
+        a.close_more(Tab::Shell, 2);
         assert_eq!((a.panel.tab, a.panel.nth), (Some(Tab::Shell), 0));
         assert_eq!((id_of("t", 0), id_of("t", 1), name(Tab::Preview, 1)), ("t".into(), "t~2".into(), "Preview 2".into()));
     }

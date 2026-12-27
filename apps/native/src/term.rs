@@ -271,6 +271,17 @@ fn last_line(all: &str) -> String {
     all.lines().rfind(|x| !x.trim().is_empty()).unwrap_or_default().trim().to_owned()
 }
 
+/// The screen of a half, by its key.
+#[must_use]
+pub fn screen_in(second: bool) -> &'static str {
+    if second { "screen-2" } else { "screen" }
+}
+
+#[must_use]
+pub fn is_screen(key: Option<&str>) -> bool {
+    matches!(key, Some("screen" | "screen-2"))
+}
+
 /// The room a screen has, and one cell of it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Room {
@@ -292,19 +303,53 @@ impl App {
         let Page::Task(id) = &self.page else { return };
         let cli = self.task(id).is_some_and(in_terminal);
         let over = cli && self.task(id).is_some_and(|t| s(t, "state") == "done");
-        if over
-            || !cli && self.panel.tab != Some(Tab::Shell)
-            || self.shell.as_ref().is_some_and(|t| t.task == *id && (cli || t.nth == self.panel.nth))
-        {
+        if over || !cli && !self.in_sight(Tab::Shell) || cli && self.shell.as_ref().is_some_and(|t| t.task == *id) {
             return;
         }
         let id = id.clone();
-        if cli { self.start_cli(&id) } else { self.start_shell(&id, false) }
+        if cli {
+            return self.start_cli(&id);
+        }
+        for x in self.shown_spots().filter(|x| x.tab == Tab::Shell).collect::<Vec<_>>() {
+            if self.shell_at(&id, x.nth).is_none() {
+                self.start_shell(&id, x.nth, false);
+            }
+        }
+    }
+
+    /// The shell of a task that's on the screen, by which one it is.
+    #[must_use]
+    pub fn shell_at(&self, task: &str, nth: u32) -> Option<&Term> {
+        [&self.shell, &self.shell_by].into_iter().flatten().find(|t| t.task == task && (t.kind == Kind::Cli || t.nth == nth))
+    }
+
+    /// The one you turn the wheel over, in the half you're in or not.
+    pub fn shell_at_mut(&mut self, nth: u32) -> Option<&mut Term> {
+        [&mut self.shell, &mut self.shell_by].into_iter().flatten().find(|t| t.kind == Kind::Cli || t.nth == nth)
+    }
+
+    /// The shell you're in takes the keys; a second one on the screen goes on beside it.
+    pub(crate) fn settle_shells(&mut self) {
+        let Some(id) = self.page_task().map(str::to_owned) else { return };
+        let seen: Vec<u32> = self.shown_spots().filter(|x| x.tab == Tab::Shell).map(|x| x.nth).collect();
+        let is = |t: &Term, n: Option<&u32>| t.kind == Kind::Shell && t.task == id && n == Some(&t.nth);
+        if self.shell_by.as_ref().is_some_and(|t| is(t, seen.first())) {
+            std::mem::swap(&mut self.shell, &mut self.shell_by);
+        } else if self.shell_by.is_none() && self.shell.as_ref().is_some_and(|t| is(t, seen.get(1))) {
+            self.shell_by = self.shell.take();
+        }
+        self.shell_by.take_if(|t| !is(t, seen.get(1)));
+    }
+
+    /// The screen of the half you're in, for the keyboard.
+    #[must_use]
+    pub fn screen_key(&self) -> &'static str {
+        screen_in(self.split().is_some_and(|x| x.second))
     }
 
     /// The agent's own terminal: opened on the first prompt, or where its conversation was.
     pub fn start_cli(&mut self, id: &str) {
-        let Some(r) = self.room.filter(Room::known) else { return };
+        let Some(r) = self.rooms[0].filter(Room::known) else { return };
         let size = fits(r.at[2], r.at[3], r.cell);
         let t = Term::new(Kind::Cli, id, size);
         self.on(id).cmd("runtime.terminal", json!({ "id": id, "cols": size.0, "rows": size.1 }), For::Started(t.key));
@@ -313,17 +358,17 @@ impl App {
         self.focus = Some("screen");
     }
 
-    pub fn start_shell(&mut self, id: &str, restart: bool) {
-        let Some(r) = self.room.filter(Room::known) else { return };
+    pub fn start_shell(&mut self, id: &str, nth: u32, restart: bool) {
+        let Some(r) = self.rooms[usize::from(self.half_of(Tab::Shell, nth))].filter(Room::known) else { return };
         let size = fits(r.at[2], r.at[3], r.cell);
         let mut t = Term::new(Kind::Shell, id, size);
-        t.nth = self.nth(Tab::Shell);
+        t.nth = nth;
         let mut a = json!({ "id": t.at(), "cols": size.0, "rows": size.1 });
         if restart {
             a["restart"] = json!(true);
         }
         self.on(id).cmd("terminal.shell.start", a, For::Started(t.key));
-        self.shell = Some(t);
+        *(if nth == self.nth(Tab::Shell) { &mut self.shell } else { &mut self.shell_by }) = Some(t);
     }
 
     /// A command an answer offers: run in the task's shell, where what it says is seen.
@@ -348,7 +393,7 @@ impl App {
         self.to_run = Some((id.clone(), cmd.to_owned()));
         self.show(Some(Tab::Shell));
         if over {
-            self.start_shell(&id, true);
+            self.start_shell(&id, 0, true);
         }
     }
 
@@ -359,7 +404,7 @@ impl App {
     }
 
     fn by_key(&mut self, key: u64) -> Option<&mut Term> {
-        [self.shell.as_mut(), self.run.as_mut()].into_iter().flatten().find(|t| t.key == key)
+        [self.shell.as_mut(), self.shell_by.as_mut(), self.run.as_mut()].into_iter().flatten().find(|t| t.key == key)
     }
 
     /// The wisp has it running: its screen from here on.
@@ -374,7 +419,7 @@ impl App {
                 let (task, at, stop) = (t.task.clone(), t.kind.stream(&t.at()), t.stop.clone());
                 self.on(&task).follow(at, key, stop);
                 // its room may have changed while it started
-                self.tell_size();
+                self.tell_size(key);
             }
             Err(e) => {
                 t.ended = true;
@@ -429,25 +474,30 @@ impl App {
     }
 
     /// The screen's room moved: the program is told its new size.
-    pub fn shell_room(&mut self, r: Room) {
-        if self.room == Some(r) {
+    pub fn shell_room(&mut self, second: bool, r: Room) {
+        let room = &mut self.rooms[usize::from(second)];
+        if *room == Some(r) {
             return;
         }
-        self.room = Some(r);
+        *room = Some(r);
         if !r.known() {
             return;
         }
         self.shell_here();
         let size = fits(r.at[2], r.at[3], r.cell);
-        let Some(t) = self.shell.as_mut().filter(|t| t.size() != size) else { return };
+        let nth = self.in_half(second).filter(|x| x.tab == Tab::Shell).map_or(0, |x| x.nth);
+        let all = [&mut self.shell, &mut self.shell_by].into_iter().flatten();
+        let Some(t) = all.into_iter().find(|t| (t.kind == Kind::Cli || t.nth == nth) && t.size() != size) else { return };
         t.screen.screen_mut().set_size(some(size.1), some(size.0));
-        self.tell_size();
+        let key = t.key;
+        self.tell_size(key);
     }
 
-    fn tell_size(&self) {
-        let Some(t) = self.shell.as_ref().filter(|t| t.started) else { return };
+    fn tell_size(&mut self, key: u64) {
+        let Some(t) = self.by_key(key).filter(|t| t.started && t.kind != Kind::Run) else { return };
         let (cols, rows) = t.size();
-        self.on(&t.task).cmd("terminal.input", json!({ "kind": t.kind.id(), "id": t.at(), "cols": cols, "rows": rows }), For::Quiet);
+        let (task, a) = (t.task.clone(), json!({ "kind": t.kind.id(), "id": t.at(), "cols": cols, "rows": rows }));
+        self.on(&task).cmd("terminal.input", a, For::Quiet);
     }
 }
 

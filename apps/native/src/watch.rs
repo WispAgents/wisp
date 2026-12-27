@@ -60,8 +60,8 @@ impl App {
         let Some((now, works)) = self.task(id).map(|t| (opened(t), matches!(s(t, "state"), "running" | "waiting"))) else { return };
         if now == 0 {
             // the panel stays as you go from task to task, but this one shows nothing
-            if self.panel.tab == Some(Tab::Watch) {
-                self.show(None);
+            if self.in_sight(Tab::Watch) {
+                if self.split().is_some() { self.tidy_panel() } else { self.show(None) }
             }
             return;
         }
@@ -73,7 +73,7 @@ impl App {
 
     /// Keeps the page what it should be. True: something to draw.
     pub fn poll_watch(&mut self) -> bool {
-        let wanted = self.panel.tab == Some(Tab::Watch) && matches!(self.page, Page::Task(_));
+        let wanted = self.in_sight(Tab::Watch) && matches!(self.page, Page::Task(_));
         let Some((w, id)) = self.watched().filter(|_| wanted).cloned().zip(self.open.as_ref().map(|o| o.task.clone())) else {
             return self.watch.take().is_some();
         };
