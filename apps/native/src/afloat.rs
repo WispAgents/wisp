@@ -279,7 +279,10 @@ mod tests {
     #[test]
     fn a_file_let_go_over_it_is_on_the_call() {
         let mut rt = open((Place::THIN, Place::LOW), true);
-        rt.update(|s, _| s.give_picked(vec![rune::FileHandle::from_bytes("crash.log", "x")]));
+        rt.update(|s, _| {
+            s.call.iter_mut().for_each(|c| c.full = false);
+            s.give_picked(vec![rune::FileHandle::from_bytes("crash.log", "x")]);
+        });
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.call.as_ref().map(|c| c.adding.len()), Some(1));
         assert!(
