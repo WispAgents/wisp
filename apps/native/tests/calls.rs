@@ -47,3 +47,24 @@ fn every_box_has_call_beside_send_when_calls_are_on() {
         }
     }
 }
+
+/// A call that was a task of its own is written to like any once it's over; while it goes on, or as a part of another
+/// task, it isn't.
+#[test]
+fn a_call_that_is_over_has_a_box() {
+    for size in [(1280.0, 800.0), (390.0, 844.0), (320.0, 640.0)] {
+        for (call, lead, has) in [(json!({ "seconds": 9 }), "", true), (json!({}), "", false), (json!({ "seconds": 9 }), "t", false)] {
+            let mut rt = open(size, Page::New, true);
+            let row = json!({ "id": "c", "agent": "claude", "state": "review", "title": "Call: how is it", "createdAt": 1, "updatedAt": 2,
+                "call": call, "parentId": lead });
+            rt.update(move |s, _| {
+                s.hear(vec![News::Snapshot("list".to_owned(), vec![Row { e: "session".to_owned(), id: "c".to_owned(), v: row }])]);
+                s.go(Page::Task("c".to_owned()));
+            });
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+            }
+            assert_eq!(find(&rt, "send").is_some(), has, "{call} under {lead:?} at {size:?}");
+        }
+    }
+}
