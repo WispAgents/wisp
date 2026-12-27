@@ -89,9 +89,6 @@ async fn a_merged_tasks_fork_and_follow_up_say_where_they_are_audit_f_orchestrat
     let dir = temp("serve-auditF-merged");
     let (_serve, port) = start(&dir);
     let api = Api { http: reqwest::Client::new(), port, n: 0.into() };
-    // this test removes the worktree with git itself, so its process ends with its turn here instead of being kept for the
-    // next (`runtime.keepRunning`): Windows refuses to delete a folder a process works in, and wisp's own removal lets it go
-    api.cmd("settings.set", json!({ "key": "runtime.keepRunning", "value": false })).await;
     let repo = dir.join("proj");
     std::fs::create_dir_all(&repo).unwrap();
     let repo = wisp_proc::canonical_blocking(&repo).unwrap();
@@ -119,8 +116,11 @@ async fn a_merged_tasks_fork_and_follow_up_say_where_they_are_audit_f_orchestrat
         assert!(at.elapsed() < std::time::Duration::from_secs(30), "ship never rechecked the ended turn: {ship}");
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
-    // merged: ship's tidy removes its worktree and deletes its branch
-    git(&repo, &["worktree", "remove", "--force", &cwd]);
+    // merged: ship's tidy removes its worktree and deletes its branch. By wisp's own removal, not git's: Windows refuses to
+    // delete a folder a process works in, and only wisp lets the task's agent go first and waits for it
+    let opts = json!({ "strict": false, "branch": "keep", "force": true });
+    let gone = api.cmd("worktrees.remove", json!({ "worktree": task["ext"]["wisp.worktrees"], "opts": opts })).await;
+    assert!(gone["removed"] == true && !Path::new(&cwd).exists(), "its worktree is gone: {gone}");
     git(&repo, &["branch", "-D", &branch]);
 
     let fork = api.cmd("runtime.fork", json!({ "id": id })).await;
