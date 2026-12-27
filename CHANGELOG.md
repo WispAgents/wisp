@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A task's buttons stay at the right when Activity is open.** With *Tasks side by side* on, Activity stood beside the whole page and
+  pushed them to its left. It's part of its task now, under the task's title and buttons, also with several on screen.
 - **A call hears you from the moment you press it.** What you said before the agent's hello was lost, or lost its beginning: the app
   threw your voice away until the voice had loaded. It's kept now (the last 10 seconds) and heard as soon as the call is picked up.
   A short sentence is no longer taken for a cough when the computer is busy, either.

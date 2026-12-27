@@ -146,11 +146,10 @@ pub fn middle(app: &App, id: &str, t: &Value, taken: f32, how: Stands, l: &Look)
     } else {
         talk.children(super::seek::view(app, l)).child(feed).children(latest(app, id, l)).child(foot)
     };
-    let talk = if how == Stands::Page {
-        super::activity::beside(app, id, talk, l.width - l.side, l)
-    } else {
-        row().key("talk").w_full().grow(1.0).min_h(0.0).child(talk)
-    };
+    let room = l.width - l.side;
+    // one of several has its own room, with no panel in it
+    let panel = if how == Stands::Page && app.panel.tab.is_some() { super::panel::width(app, room) } else { 0.0 };
+    let talk = super::activity::beside(app, id, talk, room - panel, l);
     col().grow(1.0).min_w(0.0).h_full().child(head).child(talk).children(super::change::opened(app, l))
 }
 

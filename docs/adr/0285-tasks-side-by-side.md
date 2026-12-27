@@ -29,6 +29,7 @@ layout is still there tomorrow.
    nothing else in the app has to know. The others are `Seat`s: read, streamed and drawn by the same code as the page's
    conversation, with a one-line box. A press anywhere in one goes to it, and the press still does what it was on.
 6. **One panel, at the window's right**, showing the task you're in. Going to another task never opens, closes or sizes it.
+   Activity is part of the task: it stands in the tile you're in, under its title and buttons.
 7. **Without the mouse:** ⌥⌘ and an arrow goes to the next one, ⌥ and a press in the list or ⌥↵ in search opens one side by side,
    and so does *Open side by side* in a task's menu; *Put it away* is there too.
 8. **The layout is the window's**, kept with its size and open task in `window.json`. It isn't synced: a layout made for a wide
