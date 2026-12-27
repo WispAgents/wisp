@@ -71,6 +71,8 @@ to run shows as blocked on the task.
 
 - Wisp Agents' MCP server and your grants go in with each run, merged over your own `OPENCODE_CONFIG_CONTENT`.
 - When a provider rate-limits it, opencode retries in silence. Wisp Agents notices and stops the run, so it doesn't hang.
+- opencode 2 asks who may search the web the first time. A task can't show that question, so it searches with whichever provider
+  opencode picks. Choose your own, or turn it off, with `websearch` in your opencode config: Wisp Agents leaves it as it is.
 - **Update it** (opencode's **⋯** in Settings → Agents) runs opencode's own upgrade.
 
 ## Open in opencode

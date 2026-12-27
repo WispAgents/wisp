@@ -95,6 +95,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **opencode 2 can search the web in a task.** The first time, opencode asks who may search, a question a task had no way to show:
+  the turn failed with "Cancelled a request for input this run cannot answer: Web Search". Now a task searches with whichever
+  provider opencode picks. A provider you chose in opencode, or search turned off there, stays as it is, and a task that
+  asks before it fetches a page asks before it searches too.
 - **Repeating yourself no longer loses what you say next.** While dictating or on a call, "I am, I am sure the header is wrong" came
   out as "I am,": a natural repeat was taken for a loop the speech model makes up, and the words after it were dropped. Dictation
   also moves to a newer wisp's speech engine by itself now; until now only a call did that.

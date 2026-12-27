@@ -6,8 +6,10 @@ mod argv;
 mod describe;
 mod parser;
 mod stats;
+mod websearch;
 
 pub use argv::{OpencodeArgs, args, config, has_key, major_version};
 pub use describe::describe_tool;
 pub use parser::{OpencodeOptions, OpencodeParser, RATE_LIMIT_GRACE_MS};
 pub use stats::{OpencodeStats, stats};
+pub use websearch::{is_web_search_choice, sets_web_search, with_web_search};
